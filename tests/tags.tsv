@@ -149,6 +149,7 @@ brave/publish	tests/brave/publish.bats units/systemd/smortress-agent-collect@bra
 calendar/publish	tests/calendar/publish.bats tests/calendar/* units/systemd/smortress-agent-collect@calendar.service.d/* libs/data_plane/*
 core/syncthing-hostcheck	tests/core/syncthing-hostcheck.bats scripts/syncthing-hostcheck.sh units/systemd/smortress-syncthing-hostcheck.service units/systemd/smortress-syncthing-gui-proxy.service units/systemd/smortress-selinux-caddy-proxy.service bootc/server/Containerfile scripts/tailscale-serve.sh tofu/tailscale.tf tests/core/*
 python/raw-collectors	tests/python/raw-collectors.bats tests/python/* libs/data_plane/*
+data-plane/cli	tests/data-plane/cli.bats libs/data_plane/cli.py libs/data_plane/__main__.py tests/data-plane/*
 
 image/lib-drift	tests/image/lib-drift.bats lib/deploy/* lib/containers/* lib/containers/policy.d/* lib/containers/registries.d/* lib/sudoers/* lib/greenboot/required.d/* lib/greenboot/assertions.d/server/* lib/greenboot/assertions.d/edge/* scripts/check-lib-drift.sh bootc/server/Containerfile bootc/server/rootfs/etc/* bootc/edge/Containerfile bootc/edge/rootfs/etc/* hosts/laptop/Containerfile hosts/laptop/rootfs/etc/* hosts/laptop/scripts/build-image.sh hosts/laptop/tests/check.sh scripts/build-image.sh scripts/render-ignition.sh scripts/check/server/* .github/workflows/*image*.yml README.md tests/image/*
 image/publish-workflows	tests/image/publish-workflows.bats scripts/check-publish-inputs.sh .github/workflows/_publish-image.yml .github/workflows/publish-images.yml images/* tests/image/*
