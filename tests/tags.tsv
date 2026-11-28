@@ -134,6 +134,7 @@ actionlint	tests/actionlint.bats .github/*
 python/agent-proxy	tests/python/agent-proxy.bats apps/agent_proxy/* tests/python/*
 tofu/check	tests/tofu/check.bats tests/tofu/* tofu/* scripts/check-tofu-providers.py .github/workflows/tofu-*.yml .github/workflows/ci.yml hosts/server/runbook.md bootc/edge/runbook.md
 tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv
+gate	tests/gate.bats tests/gate.sh
 core/agent-recovery	tests/core/agent-recovery.bats scripts/restic-plane-common.sh scripts/smortress-restic-backup.sh scripts/smortress-restic-verify.sh scripts/smortress-restic-restore-drill.sh units/systemd/smortress-restic-* units/systemd/smortress-agent-*.service units/systemd/smortress-agent-*.service.d/* units/quadlet/agent-*.container scripts/storage-layout.sh tests/core/*
 core/smortress-restic-progress	tests/core/smortress-restic-progress.bats scripts/smortress-restic-progress.sh scripts/restic-plane-common.sh scripts/storage-layout.sh tests/core/*
 fleet/check	tests/fleet/check.bats scripts/verify-fleet.sh scripts/verify-caa.sh tests/fleet/*
