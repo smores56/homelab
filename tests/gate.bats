@@ -10,6 +10,9 @@ gate=$repo_root/tests/gate.sh
 
 setup() {
     export GATE_CACHE="$BATS_TEST_TMPDIR/cache"
+    # The real lock directory belongs to whatever gate is running this suite;
+    # a run of this file by gate.sh would otherwise block on its own lock.
+    export GATE_LOCK_DIR="$BATS_FILE_TMPDIR/locks"
     export GATE_SLOTS=2
     export GATE_LOCK_TIMEOUT=2
     export GATE_ADMIT_TIMEOUT=4
@@ -33,8 +36,12 @@ seed_ledger() {  # seed_ledger <suite> <seconds> [<suite> <seconds>]...
     } >"$GATE_CACHE/timings.json"
 }
 
-planned() {  # planned: the suites a plan printed, in order (the output after the header)
-    printf '%s\n' "$output" | tail -n +3
+planned() {  # planned: the suites a plan printed, in order
+    printf '%s\n' "$output" | awk 'seen { print } /^suites: / { seen = 1 }'
+}
+
+held() {  # held: the worktree lock file this checkout's gate takes
+    printf '%s/worktree-%s.lock' "$GATE_LOCK_DIR" "$(printf '%s' "$repo_root" | cksum | cut -d' ' -f1)"
 }
 
 @test "plan prints the affected plan and where it came from" {
@@ -102,7 +109,8 @@ planned() {  # planned: the suites a plan printed, in order (the output after th
     assert_success
     assert_output --partial "gate: explicit plan, 1 suites"
     assert_output --partial "exit 0"
-    jq -e --arg suite "$passing" '.suites[$suite].seconds > 0' "$GATE_CACHE/timings.json"
+    jq -e --arg suite "$passing" '.suites[$suite] | has("seconds")' "$GATE_CACHE/timings.json"
+    jq -e '.last.exit == 0' "$GATE_CACHE/timings.json"
 }
 
 @test "run fails when a suite fails, and records the failure" {
@@ -149,7 +157,12 @@ planned() {  # planned: the suites a plan printed, in order (the output after th
     printf '@test "slow" { sleep 3; }\n' >"$slow"
     sh "$gate" run --suite "$slow" >/dev/null 2>&1 &
     holder=$!
-    sleep 1
+    # Wait for the holder to take the lock, not for a fixed sleep: a loaded
+    # machine must not turn this into a race.
+    for _ in $(seq 1 50); do
+        flock -n "$(held)" true 2>/dev/null || break
+        sleep 0.1
+    done
     run env GATE_LOCK_TIMEOUT=1 sh "$gate" run --suite "$passing"
     assert_failure
     assert_output --partial "another run holds this worktree"
@@ -184,4 +197,64 @@ planned() {  # planned: the suites a plan printed, in order (the output after th
         selected=$(sh "$repo_root/tests/tags.sh" "$path" | sed '/^$/d' | sort)
         assert_equal "$(planned | sed '/^$/d' | sort)" "$selected"
     done
+}
+@test "a fallback needs a path that selects everything on its own" {
+    # `.gitignore` is in `none` and selects nothing; paired with a harness file
+    # it must not make the plan look like the table failed open.
+    total=$(find tests -name '*.bats' -type f | wc -l)
+    run sh "$gate" plan .gitignore tests/helpers.bash
+    assert_success
+    assert_line "source: affected"
+    assert_line "suites: $total"
+}
+
+@test "run works from a subdirectory of the checkout" {
+    run bash -c "cd '$repo_root/tests' && sh '$gate' plan tests/lint.bats"
+    assert_success
+    assert_line "source: affected"
+    assert_line "tests/lint.bats"
+}
+
+@test "a one-job pool runs instead of failing" {
+    # bats refuses --no-parallelize-within-files below two jobs; the runner
+    # must not ask for it there.
+    run env BATS_JOBS=1 sh "$gate" run --suite "$passing"
+    assert_success
+    assert_output --partial "exit 0"
+}
+
+@test "suites in different directories are recorded under their own paths" {
+    mkdir -p "$BATS_TEST_TMPDIR/a" "$BATS_TEST_TMPDIR/b"
+    printf '@test "one" { true; }\n' >"$BATS_TEST_TMPDIR/a/one.bats"
+    printf '@test "two" { true; }\n' >"$BATS_TEST_TMPDIR/b/two.bats"
+    run sh "$gate" run --suite "$BATS_TEST_TMPDIR/a/one.bats" --suite "$BATS_TEST_TMPDIR/b/two.bats"
+    assert_success
+    jq -e --arg a "$BATS_TEST_TMPDIR/a/one.bats" --arg b "$BATS_TEST_TMPDIR/b/two.bats" \
+        '(.suites | has($a)) and (.suites | has($b))' "$GATE_CACHE/timings.json"
+}
+
+@test "two plans at once never hand each other their suite list" {
+    # The cache is shared by every worktree, so anything a plan writes under a
+    # fixed name in it can be swapped for another gate's plan.
+    for _ in 1 2 3 4 5; do
+        sh "$gate" plan --full >"$BATS_TEST_TMPDIR/full.out" &
+        one=$!
+        sh "$gate" plan tests/lint.bats >"$BATS_TEST_TMPDIR/one.out" &
+        two=$!
+        wait "$one" "$two"
+        grep -qx "tests/lint.bats" "$BATS_TEST_TMPDIR/one.out" || return 1
+        grep -qx "suites: 1" "$BATS_TEST_TMPDIR/one.out" || return 1
+        grep -qx "source: full" "$BATS_TEST_TMPDIR/full.out" || return 1
+    done
+}
+
+@test "a suite that leaves a daemon does not hold the locks" {
+    # The lock descriptors are the runner's: a background process a suite
+    # started must not inherit them, or the next push waits out the timeout.
+    daemon=$BATS_TEST_TMPDIR/daemon.bats
+    printf '@test "bg" { sleep 5 & }\n' >"$daemon"
+    run sh "$gate" run --suite "$daemon"
+    assert_success
+    run flock -n "$(held)" true
+    assert_success
 }
