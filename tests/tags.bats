@@ -223,6 +223,66 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
     assert_equal "$bad" ""
 }
 
+@test "a row token that vanishes never stops selecting its paths" {
+    # Narrowing a row is how the gate gets cheap, and how it silently stops
+    # covering a file: the edit only has to drop one pattern, and the suite it
+    # used to select still passes -- because it no longer runs. Every path the
+    # dropped pattern named must still select that row; a drop that is meant to
+    # lose coverage has to be named with GATE_TABLE_SHRINK=1.
+    if [ "${GATE_TABLE_SHRINK:-0}" = 1 ]; then
+        skip "GATE_TABLE_SHRINK=1: the shrunk selection is acknowledged"
+    fi
+    base=$(git -C "$repo_root" merge-base origin/main HEAD 2>/dev/null) ||
+        skip "no origin/main to compare the table with"
+    git -C "$repo_root" show "$base:tests/tags.tsv" >"$BATS_TEST_TMPDIR/old.tsv"
+    dropped=$(mktemp)
+    awk -F'\t' '
+        function has(list, p,   n, i, a) {
+            n = split(list, a, " ")
+            for (i = 1; i <= n; i++) if (a[i] == p) return 1
+            return 0
+        }
+        FNR == NR { if ($0 == "" || $0 ~ /^#/) next; old[$1] = $2; next }
+        { if ($0 == "" || $0 ~ /^#/) next; new[$1] = $2 }
+        END {
+            for (tag in old) {
+                if (tag == "all" || tag == "none") continue
+                n = split(old[tag], pats, " ")
+                for (i = 1; i <= n; i++)
+                    if (!(tag in new) || !has(new[tag], pats[i])) print tag "\t" pats[i]
+            }
+        }
+    ' "$BATS_TEST_TMPDIR/old.tsv" "$tags_file" >"$dropped"
+    bad=$(awk -F'\t' '
+        function glob(p,   re, i, c) {
+            re = "^"
+            for (i = 1; i <= length(p); i++) {
+                c = substr(p, i, 1)
+                if (c == "*") re = re ".*"
+                else if (c == "?") re = re "."
+                else if (index("\\^$.[](){}|+", c)) re = re "\\" c
+                else re = re c
+            }
+            return re "$"
+        }
+        NR == FNR { rows[$1] = $2; next }
+        {
+            re = glob($2)
+            for (path in rows) {
+                if (path !~ re) continue
+                hit = 0
+                if (rows[path] != "-") {
+                    n = split(rows[path], a, " ")
+                    for (i = 1; i <= n; i++) if (a[i] == "all" || a[i] == $1) hit = 1
+                }
+                if (!hit) print path "->" $1
+            }
+        }
+    ' <(claim_map "$tags_file") "$dropped" | paste -sd' ')
+    rm -f "$dropped"
+    assert_equal "$bad" ""
+}
+
 @test "a path a row claims selects that row's suite" {
     # The table is shared: six suites read it, so the row for one of them must
     # not have to enumerate the others. Membership, not an exact list.
