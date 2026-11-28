@@ -30,7 +30,8 @@
 # the moment it exits and an immediate retry turns one 429 into a loop that
 # spends the unit's start limit. A held deploy is popped too: the hold record is
 # the resume point, and `smortress-deploy release --force` plus the next request
-# is what carries it forward.
+# is what carries it forward. One infrastructure failure is final: `no-artifact`
+# past `artifact_grace`, because a commit that published no image never will.
 #
 # Every knob is environment-overridable so tests/deploy/*.bats can drive this
 # exact code. Production sets none of them.
@@ -49,6 +50,16 @@ rescan_pause=${DEPLOY_DRAIN_RESCAN_PAUSE:-1}
 # goes unnoticed.
 retry_delay=${DEPLOY_RETRY_DELAY:-300}
 defer_cap=${DEPLOY_DRAIN_DEFER_CAP:-60}
+# The longest a `no-artifact` verdict keeps its place. The edge builds its image
+# only when its own tree moves, so a commit that does not rebuild never gets one:
+# unbounded, that entry defers for ever, parks this drain on the deploy lock and
+# masks the poll's dead-man -- a queue holding nothing it could ever deploy
+# reported green for hours on 2026-11-28 while one entry aged past 9,800 s. One
+# poll interval is the window a publish still in flight needs; past it the commit
+# is not-deployable like a docs-only commit on the server, and the next poll
+# re-enqueues it if an image does turn up. Every other infrastructure failure
+# keeps its place: an outage says nothing about the commit.
+artifact_grace=${DEPLOY_ARTIFACT_GRACE:-900}
 
 # The verifier bounds each HTTP call itself; this bounds the call as a whole, so
 # a wedged process cannot hold the deploy lock until the unit's timeout.
@@ -338,7 +349,25 @@ drain_main() {
         not_deployable=$((not_deployable + 1))
         ;;
       *)
-        defer_entry "$id" "$verify_reason"
+        # A no-artifact verdict is the one infrastructure failure with a known
+        # end: the artifact either appears inside the publish window or never
+        # will. Past the window the entry is popped as not-deployable instead of
+        # parked on again.
+        queued_at=''
+        age=0
+        if queued_at=$(queue_field "$id" queued_at 2>/dev/null) && [[ $queued_at =~ ^[0-9]+$ ]]; then
+          age=$(($(date +%s) - queued_at))
+        fi
+        if [[ $verify_reason == no-artifact ]] && ((age >= artifact_grace)); then
+          journal_append verify-not-deployable "$(jq -nc --arg id "$id" --arg repo "$repo" \
+            --arg commit "$commit" --arg reason "$verify_reason" --argjson age "$age" \
+            '{id:$id,repo:$repo,commit:$commit,reason:$reason,age:$age}')" ||
+            warn "cannot journal the not-deployable verdict for $id"
+          say "$repo $commit: no image after ${age}s; not deployable"
+          not_deployable=$((not_deployable + 1))
+        else
+          defer_entry "$id" "$verify_reason"
+        fi
         ;;
     esac
     queue_pop "$id" || {

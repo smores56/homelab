@@ -114,9 +114,9 @@ STUB
     deploy_state_init
 }
 
-queue_seed() { # <id> <commit> [<repo>]
+queue_seed() { # <id> <commit> [<repo>] [<age-seconds>]
     jq -cn --arg id "$1" --arg commit "$2" --arg repo "${3:-homelab-platform}" \
-        --argjson at "$(date +%s)" \
+        --argjson at "$(($(date +%s) - ${4:-0}))" \
         '{schema:1,id:$id,repo:$repo,commit:$commit,queued_at:$at,source:"event"}' \
         >"$state/queue/$1.json"
 }
@@ -213,6 +213,50 @@ contains() {
     assert_equal "$(journal_field drain-finish .rejected)" 1
     run rebooted
     assert_failure
+}
+
+# --- a no-artifact verdict is final once the publish has had its window ------
+
+no_artifact() { # <exit> <reason>
+    printf '%s\n' "$1" >"$FAKE_VERDICT_EXIT"
+    jq -nc --arg reason "$2" '{verdict:"infra-failure",repo:"homelab-platform",reason:$reason}' \
+        >"$work/verdict"
+}
+
+# The edge image is built only when that host's tree moves, so a commit that does
+# not rebuild never gets an artifact. Deferring it for ever is what parked this
+# drain on the deploy lock and masked the poll's dead-man (2026-11-28 live: one
+# entry held since 14:15, the poll green at 9,851 s old against a 900 s limit).
+@test "an artifact that never comes stops holding the queue" {
+    queue_seed 44444444-4444-4444-8444-444444444444 "$commit" homelab-platform 901
+    no_artifact 4 no-artifact
+    run_drain
+    assert_equal "$rc" 0
+    assert_equal "$(queued)" 0
+    assert_equal "$(journal_count deferred)" 0
+    assert_equal "$(journal_field drain-finish .notDeployable)" 1
+    assert_equal "$(journal_field verify-not-deployable .reason)" no-artifact
+    run rebooted
+    assert_failure
+}
+
+@test "an artifact still inside the publish window keeps its place" {
+    queue_seed 55555555-5555-4555-8555-555555555555 "$commit" homelab-platform 60
+    no_artifact 4 no-artifact
+    # A deferred entry parks the drain rather than ending it, so this is one pass.
+    timeout 5 bash "$image/usr/libexec/deploy-drain-edge" >/dev/null 2>&1 || true
+    assert_equal "$(queued)" 1
+    assert_equal "$(journal_count deferred)" 1
+    assert_equal "$(journal_count verify-not-deployable)" 0
+}
+
+@test "only a missing artifact ages out; an outage keeps its place" {
+    queue_seed 66666666-6666-4666-8666-666666666666 "$commit" homelab-platform 901
+    no_artifact 4 registry-502
+    timeout 5 bash "$image/usr/libexec/deploy-drain-edge" >/dev/null 2>&1 || true
+    assert_equal "$(queued)" 1
+    assert_equal "$(journal_count deferred)" 1
+    assert_equal "$(journal_count verify-not-deployable)" 0
 }
 
 # --- the deadline pair clears the verifier's switch --------------------------
