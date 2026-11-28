@@ -126,7 +126,7 @@ secrets/decrypt	tests/secrets/decrypt.bats scripts/sops-decrypt.sh tests/secrets
 secrets/migration	tests/secrets/migration.bats scripts/smortress-secrets-seed.sh scripts/secrets-index.py tests/secrets/*
 secrets/policy	tests/secrets/policy.bats scripts/sops-policy.py tests/secrets/* secrets/*.json secrets/*.yaml
 secrets/rotate	tests/secrets/rotate.bats scripts/secret.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py tests/secrets/*
-lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml scripts/* tests/* backrest/* .githooks/* bootc/lib/* hosts/*
+lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml scripts/* tests/* backrest/* .githooks/* bootc/lib/* hosts/* secrets/*.yaml
 ci-gate	tests/ci-gate.bats scripts/ci-gate.py scripts/ci-areas.sh .github/workflows/ci.yml .github/workflows/tofu-plan-pr.yml tests/ci-gate.bats
 docs	tests/docs.bats scripts/check-doc-refs.py scripts/doc-refs-baseline.txt hosts/*/runbook.md bootc/*/runbook.md *.md docs/*
 tofu-fmt	tests/tofu-fmt.bats tofu/*
@@ -138,17 +138,17 @@ core/agent-recovery	tests/core/agent-recovery.bats scripts/restic-plane-common.s
 core/smortress-restic-progress	tests/core/smortress-restic-progress.bats scripts/smortress-restic-progress.sh scripts/restic-plane-common.sh scripts/storage-layout.sh tests/core/*
 fleet/check	tests/fleet/check.bats scripts/verify-fleet.sh scripts/verify-caa.sh tests/fleet/*
 agent-egress/check	tests/agent-egress/check.bats apps/agent_egress/* tests/agent-egress/*
-brave/check	tests/brave/check.bats apps/brave_ingest/* libs/data_plane/collectors/* tests/brave/*
-tuta-calendar/check	tests/tuta-calendar/check.bats apps/tuta_calendar/* libs/data_plane/collectors/* images/tuta-calendar/* tests/tuta-calendar/*
+brave/check	tests/brave/check.bats apps/brave_ingest/* tests/brave/* libs/data_plane/*
+tuta-calendar/check	tests/tuta-calendar/check.bats apps/tuta_calendar/* images/tuta-calendar/* tests/tuta-calendar/* libs/data_plane/*
 backrest/check	tests/backrest/check.bats tests/backrest/guard.sh backrest/* bootc/edge/* scripts/edge-bootstrap.sh tests/backrest/*
 source-watch/source-watch	tests/source-watch/source-watch.bats tests/source-watch/* scripts/source-watch.py units/systemd/smortress-source-watch.service bootc/server/rootfs/etc/smortress/agent/watch-roots.json bootc/server/Containerfile .github/workflows/ci.yml
-finance/publish	tests/finance/publish.bats tests/finance/* libs/data_plane/collectors/raw/publish_finance.py units/systemd/smortress-agent-collect@finance.service.d/*
-mail/publish	tests/mail/publish.bats tests/mail/* libs/data_plane/collectors/raw/publish_mail.py units/systemd/smortress-agent-mail-stream.service
-stream/imap	tests/stream/imap.bats tests/stream/* libs/data_plane/collectors/stream/* units/systemd/smortress-agent-mail-stream.service
-brave/publish	tests/brave/publish.bats libs/data_plane/collectors/raw/publish_brave.py units/systemd/smortress-agent-collect@brave.service.d/*
-calendar/publish	tests/calendar/publish.bats tests/calendar/* libs/data_plane/collectors/raw/publish_calendar.py units/systemd/smortress-agent-collect@calendar.service.d/*
+finance/publish	tests/finance/publish.bats tests/finance/* units/systemd/smortress-agent-collect@finance.service.d/* libs/data_plane/*
+mail/publish	tests/mail/publish.bats tests/mail/* units/systemd/smortress-agent-mail-stream.service libs/data_plane/*
+stream/imap	tests/stream/imap.bats tests/stream/* units/systemd/smortress-agent-mail-stream.service libs/data_plane/*
+brave/publish	tests/brave/publish.bats units/systemd/smortress-agent-collect@brave.service.d/* libs/data_plane/*
+calendar/publish	tests/calendar/publish.bats tests/calendar/* units/systemd/smortress-agent-collect@calendar.service.d/* libs/data_plane/*
 core/syncthing-hostcheck	tests/core/syncthing-hostcheck.bats scripts/syncthing-hostcheck.sh units/systemd/smortress-syncthing-hostcheck.service units/systemd/smortress-syncthing-gui-proxy.service units/systemd/smortress-selinux-caddy-proxy.service bootc/server/Containerfile scripts/tailscale-serve.sh tofu/tailscale.tf tests/core/*
-python/raw-collectors	tests/python/raw-collectors.bats libs/data_plane/collectors/raw/tasks.py libs/data_plane/collectors/raw/notes.py libs/data_plane/collectors/* tests/python/* libs/data_plane/*
+python/raw-collectors	tests/python/raw-collectors.bats tests/python/* libs/data_plane/*
 
 image/lib-drift	tests/image/lib-drift.bats lib/deploy/* lib/containers/* lib/containers/policy.d/* lib/containers/registries.d/* lib/sudoers/* lib/greenboot/required.d/* lib/greenboot/assertions.d/server/* lib/greenboot/assertions.d/edge/* scripts/check-lib-drift.sh bootc/server/Containerfile bootc/server/rootfs/etc/* bootc/edge/Containerfile bootc/edge/rootfs/etc/* hosts/laptop/Containerfile hosts/laptop/rootfs/etc/* hosts/laptop/scripts/build-image.sh hosts/laptop/tests/check.sh scripts/build-image.sh scripts/render-ignition.sh scripts/check/server/* .github/workflows/*image*.yml README.md tests/image/*
 image/publish-workflows	tests/image/publish-workflows.bats scripts/check-publish-inputs.sh .github/workflows/_publish-image.yml .github/workflows/publish-images.yml images/* tests/image/*

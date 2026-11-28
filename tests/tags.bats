@@ -9,6 +9,11 @@ tags_file=$repo_root/tests/tags.tsv
 tags_sh=$repo_root/tests/tags.sh
 tab=$(printf '\t')
 
+setup_file() {
+    # Four checks read the same path -> rows mapping, and one pass costs 0.8 s.
+    claim_map "$tags_file" >"$BATS_FILE_TMPDIR/claims.tsv"
+}
+
 suites() {  # every suite path under tests/, one per line
     find tests -name '*.bats' -type f | sort
 }
@@ -85,6 +90,25 @@ suites() {  # every suite path under tests/, one per line
     assert_equal "$stale" ""
 }
 
+@test "no pattern uses syntax the matchers do not share" {
+    # `*` and `?` mean the same thing in shell `case`, in the awk this suite
+    # matches with, and in the replay's fnmatch. A bracket class or a backslash
+    # does not: `case` and fnmatch read `[a-z]` as a class, awk would read it as
+    # literal characters and silently match nothing. Keep the table inside the
+    # shared subset rather than teaching three readers the same dialect.
+    bad=$(awk -F'\t' '$0 !~ /^#/ && $2 ~ /[][\\]/ { printf " %s", $1 }' "$tags_file")
+    assert_equal "$bad" ""
+}
+
+@test "all holds the files that decide what runs" {
+    # The selector, the helper every suite loads, and the hook change which
+    # suites run, so a change to them has to run everything once. Exact list:
+    # `tags.tsv` and `tags.bats` assert the table instead, and the ratchet below
+    # covers them, so dropping a harness file is a deliberate edit here.
+    all=$(awk -F'\t' '$1 == "all" { print $2 }' "$tags_file")
+    assert_equal "$all" "tests/tags.sh tests/helpers.bash .githooks/*"
+}
+
 # --- the ratchet -------------------------------------------------------------
 # The checks above catch a pattern that names nothing. These catch the table's
 # two silent failures: a tracked path no suite row claims -- it selects every
@@ -133,7 +157,7 @@ claim_map() {  # claim_map <table>: "<tracked path>\t<rows claiming it>", as tag
     # `none` runs nothing, so a path that lands there is a path no suite reads.
     # That is true of the meta files git owns and of nothing else; anything else
     # would select every suite on every change and no check would say so.
-    bad=$(claim_map "$tags_file" | awk -F'\t' -v meta="$meta_files" '
+    bad=$(awk -F'\t' -v meta="$meta_files" '
         function is_meta(p,   n, i, a) {
             n = split(meta, a, " ")
             for (i = 1; i <= n; i++) if (a[i] == p) return 1
@@ -147,7 +171,7 @@ claim_map() {  # claim_map <table>: "<tracked path>\t<rows claiming it>", as tag
             }
             if (!real && !is_meta($1)) print $1
         }
-    ' | paste -sd' ')
+    ' "$BATS_FILE_TMPDIR/claims.tsv" | paste -sd' ')
     assert_equal "$bad" ""
 }
 
@@ -162,7 +186,7 @@ claim_map() {  # claim_map <table>: "<tracked path>\t<rows claiming it>", as tag
 @test "every meta file but .gitignore keeps a row that runs" {
     # `none` may list CODEOWNERS because git owns it, but CODEOWNERS is also
     # held to the critical doc, so a real row has to keep claiming it.
-    bad=$(claim_map "$tags_file" | awk -F'\t' -v meta="$meta_files" '
+    bad=$(awk -F'\t' -v meta="$meta_files" '
         BEGIN { n = split(meta, a, " "); for (i = 1; i <= n; i++) if (a[i] != ".gitignore") want[a[i]] = 1 }
         {
             real = 0
@@ -172,7 +196,7 @@ claim_map() {  # claim_map <table>: "<tracked path>\t<rows claiming it>", as tag
             }
             if (($1 in want) && !real) print $1
         }
-    ' | paste -sd' ')
+    ' "$BATS_FILE_TMPDIR/claims.tsv" | paste -sd' ')
     assert_equal "$bad" ""
 }
 
@@ -232,7 +256,7 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
                 for (i = 1; i <= n; i++) if (a[i] == "all" || a[i] == $2) hit = 1
             }
             if (!hit) print $1 "->" $2
-        }' <(claim_map "$tags_file") "$edges" | paste -sd' ')
+        }' "$BATS_FILE_TMPDIR/claims.tsv" "$edges" | paste -sd' ')
     rm -f "$edges"
     assert_equal "$bad" ""
 }
@@ -241,15 +265,17 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
     # Narrowing a row is how the gate gets cheap, and how it silently stops
     # covering a file: the edit only has to drop one pattern, and the suite it
     # used to select still passes -- because it no longer runs. Every path the
-    # dropped pattern named must still select that row; a drop that is meant to
-    # lose coverage has to be named with GATE_TABLE_SHRINK=1.
-    if [ "${GATE_TABLE_SHRINK:-0}" = 1 ]; then
-        skip "GATE_TABLE_SHRINK=1: the shrunk selection is acknowledged"
-    fi
-    base=$(git -C "$repo_root" merge-base origin/main HEAD 2>/dev/null) ||
-        skip "no origin/main to compare the table with"
-    git -C "$repo_root" show "$base:tests/tags.tsv" >"$BATS_TEST_TMPDIR/old.tsv"
-    dropped=$(mktemp)
+    # dropped pattern still names must keep selecting that row. A drop that is
+    # meant to lose coverage is named in GATE_TABLE_SHRINK as `tag:pattern`,
+    # one per comma, so the acknowledgement sits in the command, not a file a
+    # commit can quietly export.
+    base=$(git -C "$repo_root" merge-base origin/main HEAD 2>/dev/null ||
+        git -C "$repo_root" rev-parse -q --verify HEAD^1 2>/dev/null) || base=''
+    [ -n "$base" ] || skip "no base to compare the table with"
+    old=$(git -C "$repo_root" show "$base:tests/tags.tsv" 2>/dev/null) || old=''
+    [ -n "$old" ] || skip "$base has no tests/tags.tsv to compare with"
+    printf '%s\n' "$old" >"$BATS_TEST_TMPDIR/old.tsv"
+    dropped=$BATS_TEST_TMPDIR/dropped.tsv
     awk -F'\t' '
         function has(list, p,   n, i, a) {
             n = split(list, a, " ")
@@ -267,6 +293,12 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
             }
         }
     ' "$BATS_TEST_TMPDIR/old.tsv" "$tags_file" >"$dropped"
+    if [ -n "${GATE_TABLE_SHRINK:-}" ]; then
+        printf '%s\n' "$GATE_TABLE_SHRINK" | tr ',' '\n' | sed '/^$/d' >"$BATS_TEST_TMPDIR/ack"
+        awk -F'\t' 'NR == FNR { ok[$0] = 1; next } { if (($1 ":" $2) in ok) next; print }' \
+            "$BATS_TEST_TMPDIR/ack" "$dropped" >"$BATS_TEST_TMPDIR/unacked"
+        dropped=$BATS_TEST_TMPDIR/unacked
+    fi
     bad=$(awk -F'\t' '
         function glob(p,   re, i, c) {
             re = "^"
@@ -292,8 +324,7 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
                 if (!hit) print path "->" $1
             }
         }
-    ' <(claim_map "$tags_file") "$dropped" | paste -sd' ')
-    rm -f "$dropped"
+    ' "$BATS_FILE_TMPDIR/claims.tsv" "$dropped" | paste -sd' ')
     assert_equal "$bad" ""
 }
 
@@ -458,13 +489,24 @@ suite_tags() {  # the area each suite declares
     # Two `bats --count` spawns per suite ran serially here and were most of
     # this suite's wall time. They do not depend on each other, and a count is
     # the whole answer, so they run side by side and collect failures after.
-    bad=$(suites | xargs -P "$(nproc)" -n1 sh -c '
+    # Both counts come from the same spawn pair; a count that could not be read
+    # is a failure of this check, not a pass, so the worker prints it as one and
+    # the pipeline's status is read instead of dropped.
+    out=$BATS_TEST_TMPDIR/counts
+    if ! suites | xargs -P "${BATS_JOBS:-$(nproc)}" -n1 sh -c '
+        set -e
         suite=$1
         tag=$(sed -nE "s/^# bats file_tags=//p" "$suite" | head -n1)
+        [ -n "$tag" ] || { printf "%s(no file_tags)\n" "$suite"; exit 0; }
         all=$(bats --count "$suite")
+        case $all in "" | *[!0-9]*) printf "%s(count unreadable)\n" "$suite"; exit 0 ;; esac
         tagged=$(bats --filter-tags "$tag" --count "$suite" 2>/dev/null | tr -dc 0-9)
         [ "$all" = "$tagged" ] || printf "%s(%s/%s)\n" "$suite" "$tagged" "$all"
-    ' _ | paste -sd' ')
+    ' _ >"$out"; then
+        bad="could not count the suites: $out"
+    else
+        bad=$(paste -sd' ' <"$out")
+    fi
     assert_equal "$bad" ""
 }
 
