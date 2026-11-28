@@ -45,6 +45,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass
@@ -536,6 +537,31 @@ def signature_refused(output: str) -> bool:
     return any(marker in text for marker in SIGNATURE_REFUSALS)
 
 
+def registry_host() -> str:
+    """The host part of the registry the API calls go to.
+
+    `REGISTRY` carries a scheme because it is a URL prefix; bootc wants the host,
+    and it will not guess.
+    """
+    return urllib.parse.urlsplit(REGISTRY).netloc
+
+
+def switch_reference(image_repo: str, digest: str) -> str:
+    """The reference `bootc switch` takes: qualified with the registry host.
+
+    The policy's `images` value is the repository path the registry API needs.
+    bootc resolves a short name on docker.io instead, where the pull is denied --
+    measured on the edge 2026-11-28, the switch named no registry and the pull
+    answered "requested access to the resource is denied" -- so the host from
+    `REGISTRY` has to be part of the reference. A policy that already names it is
+    left alone.
+    """
+    host = registry_host()
+    if image_repo.split("/", 1)[0] == host:
+        return f"{image_repo}@{digest}"
+    return f"{host}/{image_repo}@{digest}"
+
+
 def switch(resolved: Resolved, image_repo: str) -> None:
     """Run the one signature check the system has, and read its exit code.
 
@@ -551,7 +577,7 @@ def switch(resolved: Resolved, image_repo: str) -> None:
     policy rejection may become the refusal. A switch stages a boot entry and
     never applies it: the reboot is the deploy, and the drain owns it.
     """
-    reference = f"{image_repo}@{resolved.manifest}"
+    reference = switch_reference(image_repo, resolved.manifest)
     command = [BOOTC_BIN, "switch", "--enforce-container-sigpolicy", reference]
     try:
         completed = subprocess.run(

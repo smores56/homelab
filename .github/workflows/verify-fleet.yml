@@ -7,11 +7,12 @@
 # names and the zone's `CAA` policy, and pages once. The script says what each leg
 # means; the summary it prints is the whole verdict.
 #
-# The join is the deploy path's, unchanged: the same OAuth client, the same tag,
-# the same pinned action. CI is also the only place a genuine non-owner client
-# exists -- the runner joins as `tag:deploy`, which the policy grants one port on
-# each of the six Services (`tofu/tailscale.tf`) and nothing else -- so the run
-# proves the names work for a node that is not the owner's laptop.
+# The join is a probe, not a deploy identity: `tag:probe`, the tag #848's client
+# mints, which the policy grants the six Service ports on and nothing else
+# (`tofu/tailscale.tf`). It kept the retired deploy tag for a while after #1018
+# deleted that grant, which no policy admits any more, so the daily run could not
+# join at all. CI is also the only place a genuine non-owner client exists, so
+# the run proves the names work for a node that is not the owner's laptop.
 #
 # The Healthchecks ping is `FLEET_PING_URL` from the `deploy-notify` environment: a
 # capability URL, so a secret, and the same shape the host's own monitors use
@@ -55,7 +56,7 @@ jobs:
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_CLIENT_SECRET }}
-          tags: tag:deploy
+          tags: tag:probe
       # One step, three checks: the edge probe sets its own exit status, the tailnet
       # legs and the CAA scan ride in the same run, and the step's outcome is the
       # whole fleet's.
