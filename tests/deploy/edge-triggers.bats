@@ -239,6 +239,15 @@ PY
     refute grep -qF 'tag:deploy' tofu/tailscale.tf
 }
 
+@test "no workflow still joins as the retired deploy tag" {
+    # #1018 deleted the grant; the fleet probe kept asking for the tag, which no
+    # policy admits any more, so the daily run could not mint it and failed
+    # without ever reaching a host. A workflow is the one place the policy cannot
+    # refuse the name at apply time, so the tree is what has to forbid it.
+    run git grep -n 'tag:deploy' -- .github tofu
+    assert_failure
+}
+
 # --- the public ssh window before the join ----------------------------------
 #
 # The image admits no ssh on the public zone, and that is right for a host with a

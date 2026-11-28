@@ -252,11 +252,15 @@ parity() { # <fixture>
 
     # A verified document is also the staged boot entry: the switch is the one
     # thing the edge does that the server's verifier does not, and it names the
-    # digest the verification just resolved, never the tag.
+    # digest the verification just resolved, never the tag. It also carries the
+    # registry: the policy's `images` value is the repository path the API calls
+    # need, and bootc resolves a short name on docker.io, where the pull is
+    # denied (measured on the edge, 2026-11-28).
     if ((edge_rc == 0)); then
         manifest=$(jq -r '.digests.manifest' "$work/edge.out")
-        assert_equal "$(bootc_calls)" "switch --enforce-container-sigpolicy $edge_image@$manifest"
-        assert_equal "$(cat "$FAKE_BOOTC_STAGED")" "$edge_image@$manifest"
+        assert_equal "$(bootc_calls)" \
+            "switch --enforce-container-sigpolicy ${base#*//}/$edge_image@$manifest"
+        assert_equal "$(cat "$FAKE_BOOTC_STAGED")" "${base#*//}/$edge_image@$manifest"
     else
         assert_equal "$(bootc_calls)" "" "a refusal spends no switch"
     fi
@@ -322,7 +326,7 @@ done
     absent "$FAKE_BOOTC_STAGED" "a refused signature staged a boot entry"
     # ... but the switch was attempted, and on the digest, not on the tag.
     assert_equal "$(bootc_calls)" \
-        "switch --enforce-container-sigpolicy $edge_image@$(jq -r '.world.tag.manifest' "$fixture")"
+        "switch --enforce-container-sigpolicy ${base#*//}/$edge_image@$(jq -r '.world.tag.manifest' "$fixture")"
 }
 
 @test "a switch that fails for any other reason stays retryable" {
