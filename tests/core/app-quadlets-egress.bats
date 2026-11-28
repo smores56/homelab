@@ -280,7 +280,7 @@ unset _flag
 }
 
 @test "no stage has a network" {
-  # The fragment inherits the template's `--network ${AGENT_COLLECT_NETWORK}`, whose
+  # The fragment inherits the template's `--network $AGENT_COLLECT_NETWORK`, whose
   # default is `none`, and overrides nothing: both stages it writes name `none`.
   grep -qxF 'Environment=AGENT_COLLECT_NETWORK=none' units/systemd/smortress-agent-collect@.service
   assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$brave_frag")" 2
