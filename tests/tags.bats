@@ -23,7 +23,8 @@ suites() {  # every suite path under tests/, one per line
     while IFS= read -r suite; do
         name=${suite#tests/}
         name=${name%.bats}
-        grep -qF "$name$tab" "$tags_file" || missing="$missing $name"
+        awk -F'\t' -v name="$name" '$1 == name { found = 1 } END { exit(found ? 0 : 1) }' \
+            "$tags_file" || missing="$missing $name"
     done < <(suites)
     assert_equal "$missing" ""
 }
@@ -42,7 +43,7 @@ suites() {  # every suite path under tests/, one per line
     while IFS= read -r suite; do
         name=${suite#tests/}
         name=${name%.bats}
-        row=$(grep -F "$name$tab" "$tags_file" | head -n1)
+        row=$(awk -F'\t' -v name="$name" '$1 == name { print; exit }' "$tags_file")
         pattern=$(cut -f2 <<<"$row")
         # shellcheck disable=SC2086  # a row lists its patterns space-separated
         for p in $pattern; do
@@ -470,7 +471,7 @@ suite_tags() {  # the area each suite declares
         declared=$(grep -hE '^# bats file_tags=' "$suite" | head -n1 | sed -E 's/.*file_tags=//')
         case $suite in
             tests/*/*.bats) expected=${suite#tests/}; expected=${expected%%/*} ;;
-            tests/lint.bats | tests/tags.bats | tests/ci-gate.bats) expected=lint ;;
+            tests/lint.bats | tests/tags.bats | tests/ci-gate.bats | tests/gate.bats) expected=lint ;;
             tests/docs.bats) expected=docs ;;
             tests/actionlint.bats) expected=actionlint ;;
             tests/tofu-fmt.bats) expected=tofu ;;
