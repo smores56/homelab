@@ -39,7 +39,7 @@ assert_contains() {
 # gate). tests/tags.bats holds this table to the `# bats file_tags=` lines.
 register() {
     case $BATS_TEST_FILENAME in
-        */tests/*/*.bats) tag=${BATS_TEST_FILENAME#*tests/}; tag=${tag%%/*} ;;
+        */tests/*/*.bats) tag=${BATS_TEST_FILENAME##*tests/}; tag=${tag%%/*} ;;
         */tests/lint.bats | */tests/tags.bats) tag=lint ;;
         */tests/docs.bats) tag=docs ;;
         */tests/actionlint.bats) tag=actionlint ;;
