@@ -1,12 +1,18 @@
 #!/usr/bin/env bats
 # bats file_tags=secrets
-# The SOPS policy checker must pass the real tree and fail each drift shape.
+# The tracked ciphertext under secrets/ is read keyless, and the SOPS policy
+# checker passes that same tree and fails each drift shape.
 #
 #   bats tests/secrets/policy.bats
 #
-# The shell suite this replaced built every drift shape in one scratch tree and
-# kept a running count; here each shape is its own test with its own scratch
-# repository under $BATS_TEST_TMPDIR, so a failure names the drift it found.
+# The keyless tests read the real checkout: every tracked ciphertext reports
+# encrypted, carries a complete sops block, holds no plaintext leaf, and every
+# secrets/index.json output resolves in its bundle. Each drift shape is then
+# rebuilt in its own scratch repository under $BATS_TEST_TMPDIR, so a failure
+# names the drift it found.
+#
+# The two tests that decrypt need an identity in $SOPS_AGE_KEY_FILE; with none
+# they report a skip, never a silent pass.
 load ../helpers
 
 policy=scripts/sops-policy.py
@@ -122,3 +128,229 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
     run check_repo "$scratch"
     assert_failure
 }
+
+# --- the tracked corpus ------------------------------------------------------
+# The fixtures above prove the checker's rules against shapes built here; these
+# read the checkout, which is the coverage tests/tags.tsv already claims. All of
+# it is keyless: `sops filestatus` and the checker parse metadata, never a value.
+
+# ciphertexts: every tracked file the platform rule must encrypt. Derived from
+# the tree rather than listed here, so a bundle added by a later commit is
+# covered by that same commit. secrets/index.json is plaintext by design and the
+# policy names it as such (scripts/sops-policy.py:40).
+ciphertexts() {
+    git ls-files 'secrets/*.yaml' 'secrets/*.json' |
+        grep -Ev '^secrets/index(\.bundles)?\.json$'
+}
+
+# sops_block_problem <file>: empty when the metadata a decrypt needs is present,
+# else what is missing. `sops filestatus` only asks whether the file carries the
+# metadata it can parse, so a block whose age payload or mac was edited still
+# reports encrypted. YAML is read with regexes because neither CI nor the host
+# installs a YAML parser for shell, and these files are sops output, not
+# hand-written.
+sops_block_problem() {
+    case $1 in
+        *.json)
+            jq -r '
+                def enced: type == "string" and startswith("ENC[");
+                def armored: type == "string"
+                    and test("^-----BEGIN AGE ENCRYPTED FILE-----\n([A-Za-z0-9+/=\n]+)-----END AGE ENCRYPTED FILE-----$")
+                    and test("\n[A-Za-z0-9+/=]{40,}\n");
+                .sops as $s
+                | if ($s | type) != "object" then "no sops block"
+                  elif ($s.age | type) != "array" or ($s.age | length) == 0 then "no age recipient"
+                  elif ([$s.age[] | select((.recipient // "" | test("^age1[0-9a-z]+$")) and (.enc | armored))] | length) != ($s.age | length)
+                    then "an age entry has no recipient or armored enc"
+                  elif ($s.mac | enced | not) then "no mac"
+                  elif ($s.version | type) != "string" or ($s.version | length) == 0 then "no version"
+                  elif (($s.lastmodified | type) != "string"
+                    or ($s.lastmodified | test("^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T") | not))
+                    then "no lastmodified"
+                  else "" end' "$1" 2>/dev/null ||
+                printf 'not readable as a JSON bundle\n'
+            ;;
+        *.yaml)
+            awk '
+                /^sops:[[:space:]]*$/ { inblock = 1; found = 1; next }
+                inblock && /^[^[:space:]]/ { inblock = 0 }
+                # Each enc entry is one armor block: every recipient needs its
+                # own payload, so the count and each block are checked apart.
+                inblock && /^[[:space:]]+(-[[:space:]]+)?enc:[[:space:]]*\|/ {
+                    entries++; inside = 1; payload = 0; next
+                }
+                inblock && inside && /BEGIN AGE ENCRYPTED FILE/ { next }
+                inblock && inside && /END AGE ENCRYPTED FILE/ {
+                    inside = 0; if (!payload) empty++; next
+                }
+                inblock && inside && /^[[:space:]]+[A-Za-z0-9+\/=]+$/ && length($0) > 40 { payload++ }
+                inblock && /^[[:space:]]+-?[[:space:]]*recipient:[[:space:]]*age1[0-9a-z]+[[:space:]]*$/ { recipients++ }
+                inblock && /^[[:space:]]+mac:[[:space:]]*ENC\[/ { mac++ }
+                inblock && /^[[:space:]]+version:[[:space:]]*"?[0-9][0-9.]*"?[[:space:]]*$/ { version++ }
+                inblock && /^[[:space:]]+lastmodified:[[:space:]]*"?[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T/ { lastmod++ }
+                END {
+                    if (!found) print "no sops block"
+                    else if (recipients == 0) print "no age recipient"
+                    else if (entries != recipients) print "an age recipient has no enc entry"
+                    else if (inside || empty) print "an age entry has no armored payload"
+                    else if (mac != 1) print "no mac"
+                    else if (version != 1) print "no version"
+                    else if (lastmod != 1) print "no lastmodified"
+                }' "$1"
+            ;;
+    esac
+}
+
+# plaintext_problem <file>: empty when every leaf outside the sops block is an
+# ENC[ ciphertext, else the first line that is not. A JSON leaf is walked with
+# jq; sops leaves keys and structure in plaintext, so an unsealed value shows up
+# as a string that is not ciphertext, or as a number or boolean.
+plaintext_problem() {
+    case $1 in
+        *.json)
+            if ! jq -e . "$1" >/dev/null 2>&1; then
+                printf 'not readable as a JSON bundle\n'
+            elif ! jq -e 'del(.sops)
+                | [paths(type != "object" and type != "array") as $p | getpath($p)]
+                | map(type == "string" and startswith("ENC["))
+                | all' "$1" >/dev/null 2>&1; then
+                printf 'a leaf outside sops is not ciphertext\n'
+            fi
+            ;;
+        *.yaml)
+            awk '
+                /^sops:[[:space:]]*$/ { exit }
+                /^[[:space:]]*$/ { next }
+                /^#/ { next }
+                /^[^:]+:[[:space:]]*ENC\[/ { next }
+                { printf "line %d is plaintext: %s\n", NR, $0; exit }' "$1"
+            ;;
+    esac
+}
+
+@test "every tracked ciphertext reports encrypted" {
+    bad=''
+    while IFS= read -r file; do
+        encrypted=$(sops filestatus "$file" 2>/dev/null | jq -r '.encrypted' 2>/dev/null)
+        [[ $encrypted == true ]] || bad="$bad $file"
+    done < <(ciphertexts)
+    assert_equal "$bad" ""
+}
+
+# The test this file's header promised before it had one: the policy checker,
+# with no key, against the checkout the tests live in.
+@test "the policy checker passes the tracked corpus" {
+    run python3 "$policy" check --repo "$repo_root"
+    assert_success
+}
+
+@test "every tracked ciphertext carries a complete sops block" {
+    bad=''
+    while IFS= read -r file; do
+        problem=$(sops_block_problem "$file")
+        [[ -z $problem ]] || bad="$bad $file($problem)"
+    done < <(ciphertexts)
+    assert_equal "$bad" ""
+}
+
+@test "no plaintext leaf survives outside the sops block" {
+    bad=''
+    while IFS= read -r file; do
+        problem=$(plaintext_problem "$file")
+        [[ -z $problem ]] || bad="$bad $file($problem)"
+    done < <(ciphertexts)
+    assert_equal "$bad" ""
+}
+
+# A bundle key the index names and the ciphertext does not hold is an output the
+# boot decrypt cannot extract: every consumer of it starts with no secret.
+@test "every indexed output resolves in its bundle" {
+    bad=''
+    while IFS=$'\t' read -r name bundle key; do
+        if [[ ! -s secrets/$bundle ]]; then
+            bad="$bad $name($bundle is missing)"
+            continue
+        fi
+        jq -e --arg key "$key" 'getpath($key | split(".")) != null' "secrets/$bundle" >/dev/null 2>&1 ||
+            bad="$bad $name($bundle:$key)"
+    done < <(jq -r '.outputs[] | [.name, .bundle, .key] | @tsv' secrets/index.json)
+    assert_equal "$bad" ""
+}
+
+# --- the keyed checks --------------------------------------------------------
+# Decrypting is the only thing here that needs a key: an age identity that is a
+# recipient of this corpus, staged by the operator in $SOPS_AGE_KEY_FILE. A
+# fresh checkout and CI have none. The variable is the guard and not a probe --
+# `sops --decrypt` with no identity blocks on a prompt instead of failing.
+manifest=$repo_root/bootc/server/rootfs/usr/share/smortress/secrets.manifest
+
+# corpus_copy: the ciphertext the manifest's bundle column names, copied into
+# $BATS_TEST_TMPDIR beside a copy of the manifest. The decrypt's first check is
+# that the ciphertext set is exactly the manifest's, and the operator files are
+# not part of that set. Only the owner and group columns are rewritten, to the
+# user running the test: they are the one thing a non-root run cannot satisfy
+# and they decide no decryption. It fills $src, $run_dir and $copied for the
+# test that calls it.
+corpus_copy() {
+    src=$BATS_TEST_TMPDIR/src
+    run_dir=$BATS_TEST_TMPDIR/run
+    copied=$BATS_TEST_TMPDIR/secrets.manifest
+    current_user=$(id -un)
+    current_group=$(id -gn)
+    mkdir -p "$src"
+    awk -v user="$current_user" -v group="$current_group" '
+        !/^[[:space:]]*(#|$)/ {
+            if (NF >= 7) { $4 = user; $5 = group } else { $2 = user; $3 = group }
+            print
+        }' "$manifest" >"$copied"
+    while IFS= read -r bundle; do
+        cp "secrets/$bundle" "$src/$bundle"
+    done < <(awk '!/^[[:space:]]*(#|$)/ { print (NF >= 7 ? $2 : $1) }' "$copied" | sort -u)
+}
+
+# The committed manifest's names, bundles, keys and formats, against the
+# committed ciphertext: a corpus re-encrypted to a recipient the operator does
+# not hold, or a bundle whose key moved, fails here.
+corpus_decrypts() {
+    corpus_copy
+    run env SMORTRESS_AGE_KEY="$SOPS_AGE_KEY_FILE" SMORTRESS_SECRETS_SRC="$src" \
+        SMORTRESS_SECRETS_DST="$run_dir" SMORTRESS_SECRETS_MANIFEST="$copied" \
+        scripts/sops-decrypt.sh
+    assert_success
+    for name in restic-password.yaml r2-credentials.yaml immich-db-password.yaml; do
+        assert [ -s "$run_dir/$name" ]
+    done
+}
+
+# The operator store: both files decrypt, and the unpacker accepts them -- it
+# checks the tokens differ, consumers_json is JSON text, and the restic R2 pair
+# is the raw hex length. No value is printed; the plaintext stays in
+# $BATS_TEST_TMPDIR, which bats removes.
+corpus_unpacks() {
+    plain=$BATS_TEST_TMPDIR/plain
+    unpacked=$BATS_TEST_TMPDIR/unpacked
+    mkdir -p "$plain"
+    for file in 660-host.yaml cloudflare.yaml; do
+        if ! sops --decrypt "secrets/$file" >"$plain/$file" 2>/dev/null; then
+            printf 'sops could not decrypt secrets/%s; is SOPS_AGE_KEY_FILE a recipient?\n' "$file" >&2
+            return 1
+        fi
+    done
+    run python3 scripts/unpack-host-secrets.py --bundle "$plain/660-host.yaml" \
+        --cloudflare "$plain/cloudflare.yaml" --dest "$unpacked"
+    assert_success
+    for name in restic/data-plane.password event-service/consumers.json restic/r2.env; do
+        assert [ -s "$unpacked/$name" ]
+    done
+}
+
+if [[ -n ${SOPS_AGE_KEY_FILE:-} && -r ${SOPS_AGE_KEY_FILE:-} ]]; then
+    register 'the boot decrypt extracts every output the manifest names' corpus_decrypts
+    register 'the unpacker accepts both operator bundles' corpus_unpacks
+else
+    # Reported as skipped, not omitted: a host with no identity must not look
+    # like one that decrypted the corpus.
+    why='no age identity: SOPS_AGE_KEY_FILE is unset or unreadable'
+    register_skip 'the boot decrypt extracts every output the manifest names' "$why"
+    register_skip 'the unpacker accepts both operator bundles' "$why"
+fi

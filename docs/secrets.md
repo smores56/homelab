@@ -75,6 +75,22 @@ sinks, never sources: this file is where a value is authored.
 | `smores` account password | the kit only, Bitwarden plus the paper copy; git holds the sha512crypt hash | the operator | `docs/manual-steps.md` section 37 |
 | `luks-root` passphrase | a key slot on the OS disk, and the kit | the operator; Clevis (Tang + TPM2, threshold 2) is the unattended path | `cryptsetup luksAddKey` the new one, then remove the old slot |
 
+What a checkout without a key proves: `bats tests/secrets/policy.bats` reads the
+tracked corpus and fails on drift. Every file must report encrypted, carry a
+complete `sops:` block — an armored age payload per recipient, `mac`, `version`,
+`lastmodified` — hold no plaintext leaf outside that block, and every
+`secrets/index.json` output must name a key its bundle holds. The same run puts
+`scripts/sops-policy.py check` against the real tree, so a recipient
+`.sops.yaml` does not name, a dropped block, or a per-host rotation that drops
+the machine identity fails locally with no key.
+
+That is metadata only: none of it proves a holder can decrypt. The two tests
+that do decrypt need `SOPS_AGE_KEY_FILE` set to an identity that is a recipient
+— the admin identity, staged by the operator — and report a skip when it is
+unset or unreadable, never a pass. With one, they run `scripts/sops-decrypt.sh`
+over the bundles the committed manifest names and
+`scripts/unpack-host-secrets.py` over both operator files.
+
 ## GitHub settings no token here can set
 
 | Setting | Where it is set | Who applies it | Verify |
