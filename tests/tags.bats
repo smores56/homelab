@@ -58,16 +58,30 @@ suites() {  # every suite path under tests/, one per line
 }
 
 @test "every tags.tsv pattern names a path in the tree" {
-    set -f  # a pattern is a glob to match with, not one to expand against the tree
-    stale=''
-    while IFS=$tab read -r tag patterns || [ -n "$tag" ]; do
-        case $tag in ''|'#'*) continue ;; esac
-        for pattern in $patterns; do
-            found=$(git ls-files --cached --others --exclude-standard -- "$pattern")
-            [ -n "$found" ] || stale="$stale $pattern"
-        done
-    done <"$tags_file"
-    set +f
+    # One pass over the tree: a `git ls-files` per pattern was 2,000 spawns and
+    # a fifth of this suite's wall time.
+    stale=$(git -C "$repo_root" ls-files --cached --others --exclude-standard |
+        awk -F'\t' '
+            function glob(p,   re, i, c) {
+                re = "^"
+                for (i = 1; i <= length(p); i++) {
+                    c = substr(p, i, 1)
+                    if (c == "*") re = re ".*"
+                    else if (c == "?") re = re "."
+                    else if (index("\\^$.[](){}|+", c)) re = re "\\" c
+                    else re = re c
+                }
+                return re "$"
+            }
+            FNR == NR {
+                if ($0 == "" || $0 ~ /^#/) next
+                n = split($2, pats, " ")
+                for (i = 1; i <= n; i++) { k++; pattern[k] = pats[i]; regex_of[k] = glob(pats[i]) }
+                next
+            }
+            { for (i = 1; i <= k; i++) if ($0 ~ regex_of[i]) seen[i] = 1 }
+            END { for (i = 1; i <= k; i++) if (!seen[i]) printf " %s", pattern[i] }
+        ' "$tags_file" -)
     assert_equal "$stale" ""
 }
 
@@ -440,13 +454,17 @@ suite_tags() {  # the area each suite declares
     # The area jobs select by tag, so an untagged test runs in no job. A file's
     # `# bats file_tags=` covers its literal @tests but not the ones register()
     # creates, which is why register reads the same line; this counts both.
-    bad=''
-    while IFS= read -r suite; do
-        tag=$(grep -hE '^# bats file_tags=' "$suite" | head -n1 | sed -E 's/.*file_tags=//')
+    #
+    # Two `bats --count` spawns per suite ran serially here and were most of
+    # this suite's wall time. They do not depend on each other, and a count is
+    # the whole answer, so they run side by side and collect failures after.
+    bad=$(suites | xargs -P "$(nproc)" -n1 sh -c '
+        suite=$1
+        tag=$(sed -nE "s/^# bats file_tags=//p" "$suite" | head -n1)
         all=$(bats --count "$suite")
         tagged=$(bats --filter-tags "$tag" --count "$suite" 2>/dev/null | tr -dc 0-9)
-        [[ $all == "$tagged" ]] || bad="$bad $suite($tagged/$all)"
-    done < <(suites)
+        [ "$all" = "$tagged" ] || printf "%s(%s/%s)\n" "$suite" "$tagged" "$all"
+    ' _ | paste -sd' ')
     assert_equal "$bad" ""
 }
 
