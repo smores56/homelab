@@ -71,6 +71,158 @@ suites() {  # every suite path under tests/, one per line
     assert_equal "$stale" ""
 }
 
+# --- the ratchet -------------------------------------------------------------
+# The checks above catch a pattern that names nothing. These catch the table's
+# two silent failures: a tracked path no suite row claims -- it selects every
+# suite from now on -- and a file a suite loads that no row names -- the change
+# selects nothing that reads it. Both read the tree, not the table.
+#
+# Matching runs in one awk process per check. bats installs a DEBUG trap, so a
+# bash loop costs about 300us per command: the same pass written as shell loops
+# took minutes here, and this suite is already one of the gate's slowest.
+
+meta_files='.gitignore CODEOWNERS'
+
+claim_map() {  # claim_map <table>: "<tracked path>\t<rows claiming it>", as tags.sh matches
+    git -C "$repo_root" ls-files | awk -F'\t' '
+        function glob(p,    re, i, c) {
+            re = "^"
+            for (i = 1; i <= length(p); i++) {
+                c = substr(p, i, 1)
+                if (c == "*") re = re ".*"
+                else if (c == "?") re = re "."
+                else if (index("\\^$.[](){}|+", c)) re = re "\\" c
+                else re = re c
+            }
+            return re "$"
+        }
+        FNR == NR {
+            if ($0 == "" || $0 ~ /^#/) next
+            m = split($2, pats, " ")
+            for (i = 1; i <= m; i++) {
+                k++
+                row_of[k] = $1
+                regex_of[k] = glob(pats[i])
+            }
+            next
+        }
+        {
+            rows = ""
+            for (i = 1; i <= k; i++)
+                if ($0 ~ regex_of[i]) rows = rows (rows == "" ? "" : " ") row_of[i]
+            print $0 "\t" (rows == "" ? "-" : rows)
+        }
+    ' "$1" -
+}
+
+@test "every tracked path is claimed by a row other than none" {
+    # `none` runs nothing, so a path that lands there is a path no suite reads.
+    # That is true of the meta files git owns and of nothing else; anything else
+    # would select every suite on every change and no check would say so.
+    bad=$(claim_map "$tags_file" | awk -F'\t' -v meta="$meta_files" '
+        function is_meta(p,   n, i, a) {
+            n = split(meta, a, " ")
+            for (i = 1; i <= n; i++) if (a[i] == p) return 1
+            return 0
+        }
+        {
+            real = 0
+            if ($2 != "-") {
+                n = split($2, a, " ")
+                for (i = 1; i <= n; i++) if (a[i] != "none") real = 1
+            }
+            if (!real && !is_meta($1)) print $1
+        }
+    ' | paste -sd' ')
+    assert_equal "$bad" ""
+}
+
+@test "none holds exactly the files nothing reads" {
+    # A token here is a promise that no suite can break. `*.md docs/*` sat in it
+    # while tests/docs.bats checked every link and anchor in those files.
+    none=$(awk -F'\t' '$1 == "none" { print $2 }' "$tags_file" |
+        tr ' ' '\n' | sed '/^$/d' | LC_ALL=C sort | paste -sd' ')
+    assert_equal "$none" "$meta_files"
+}
+
+@test "every meta file but .gitignore keeps a row that runs" {
+    # `none` may list CODEOWNERS because git owns it, but CODEOWNERS is also
+    # held to the critical doc, so a real row has to keep claiming it.
+    bad=$(claim_map "$tags_file" | awk -F'\t' -v meta="$meta_files" '
+        BEGIN { n = split(meta, a, " "); for (i = 1; i <= n; i++) if (a[i] != ".gitignore") want[a[i]] = 1 }
+        {
+            real = 0
+            if ($2 != "-") {
+                m = split($2, r, " ")
+                for (i = 1; i <= m; i++) if (r[i] != "none") real = 1
+            }
+            if (($1 in want) && !real) print $1
+        }
+    ' | paste -sd' ')
+    assert_equal "$bad" ""
+}
+
+loads() {  # loads <suite>: the literal load/source targets the suite names
+    local suite=$1 token
+    while read -r _ token; do
+        token=${token%\"}
+        token=${token#\"}
+        token=${token%\'}
+        token=${token#\'}
+        # A value it read from the tree (`source "$lib"`), an assignment, or an
+        # absolute path names no file this table can hold to.
+        case $token in '' | *'$'* | *=* | /*) continue ;; esac
+        printf '%s\n' "$token"
+    done < <(sed -nE 's/^[[:space:]]*(load|source)[[:space:]]+([^[:space:]]+).*/\1 \2/p' "$suite")
+}
+
+NORM=''
+normalize() {  # normalize <path>: drop . and .. segments without touching the disk
+    local part out=''
+    local IFS=/
+    for part in $1; do
+        case $part in
+            '' | .) ;;
+            ..) out=${out%/*} ;;
+            *) out=${out:+$out/}$part ;;
+        esac
+    done
+    NORM=$out
+}
+
+@test "every file a suite loads selects that suite" {
+    # A suite that loads a lib depends on it as much as on its own file: drop
+    # the edge and a change to the lib stops running the suite that reads it.
+    edges=$(mktemp)
+    while IFS= read -r suite; do
+        tag=${suite#tests/}
+        tag=${tag%.bats}
+        dir=${suite%/*}
+        while IFS= read -r token; do
+            normalize "$dir/$token"
+            lib=$NORM
+            [ -f "$repo_root/$lib" ] ||
+                { normalize "$dir/${token%.bash}.bash"; lib=$NORM; }
+            [ -f "$repo_root/$lib" ] ||
+                { normalize "tests/${token%.bash}.bash"; lib=$NORM; }
+            [ -f "$repo_root/$lib" ] || continue
+            case $lib in tests/*) ;; *) continue ;; esac
+            printf '%s\t%s\n' "$lib" "$tag" >>"$edges"
+        done < <(loads "$suite")
+    done < <(suites)
+    bad=$(awk -F'\t' 'NR == FNR { rows[$1] = $2; next }
+        {
+            hit = 0
+            if ($1 in rows && rows[$1] != "-") {
+                n = split(rows[$1], a, " ")
+                for (i = 1; i <= n; i++) if (a[i] == "all" || a[i] == $2) hit = 1
+            }
+            if (!hit) print $1 "->" $2
+        }' <(claim_map "$tags_file") "$edges" | paste -sd' ')
+    rm -f "$edges"
+    assert_equal "$bad" ""
+}
+
 @test "a path a row claims selects that row's suite" {
     # The table is shared: six suites read it, so the row for one of them must
     # not have to enumerate the others. Membership, not an exact list.
@@ -99,9 +251,11 @@ tests/core/storage-layout.bats"
     assert_equal "$(printf '%s\n' "$output" | wc -l)" "$(find tests -name '*.bats' | wc -l)"
 }
 
-@test "a documentation change selects nothing" {
+@test "a documentation change selects the docs suite" {
+    # tests/docs.bats checks every markdown link and anchor, which is all a
+    # docs-only commit can break; `none` used to swallow it and run nothing.
     run sh "$tags_sh" docs/core/apps-tenant.md
-    assert_output ""
+    assert_output "tests/docs.bats"
 }
 
 @test "a lib/-only change selects every suite that compares the lib" {
