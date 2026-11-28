@@ -213,6 +213,10 @@ collector_stages() { # instance -> number of stages the merged unit runs
   # defaults follow the same rule: an unbraced empty variable expands to no
   # argument, a braced one to an empty argument.
   assert_equal "$(grep -rnE '^[^#]*\$\{AGENT_COLLECT_' units/systemd/ || true)" ""
+  # A brace left behind is not a reference either: systemd reads the trailing
+  # `}` as part of the name and refuses the unit with "Invalid environment
+  # variable name ... AGENT_COLLECT_ENV}" (shipped once, 2026-11-28).
+  assert_equal "$(grep -rnE '^[^#]*\$AGENT_COLLECT_[A-Z_]*\}' units/systemd/ || true)" ""
 }
 
 @test "the template's collection stage replaces a stale container" {
@@ -273,7 +277,7 @@ stage_blocks() { # file
   for file in "$template" units/systemd/smortress-agent-collect@*.service.d/*.conf; do
     stages=$(grep -cE '^ExecStart(Pre)?=' "$file" || true)
     images=$(stage_blocks "$file" |
-      grep -oE '\$AGENT_COLLECT_IMAGE\b|ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}' | wc -l)
+      grep -oE '\$AGENT_COLLECT_IMAGE([[:space:]]|$)|ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}' | wc -l)
     if [[ $stages != "$images" ]]; then
       printf '%s: %s stages, %s images\n' "$file" "$stages" "$images" >&2
       return 1

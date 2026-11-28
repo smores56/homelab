@@ -84,13 +84,13 @@ Environment=AGENT_COLLECT_ARGS=
 # tree is the only writable mount a collection stage ever gets, and the source is
 # read-only wherever it comes from, so nothing here can edit what it reads.
 ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-collect-%i \
-  --network $AGENT_COLLECT_NETWORK} \
-  $AGENT_COLLECT_HARDENING} \
+  --network $AGENT_COLLECT_NETWORK \
+  $AGENT_COLLECT_HARDENING \
   --tmpfs /tmp:rw,size=16m \
-  $AGENT_COLLECT_FLAGS} \
-  $AGENT_COLLECT_SOURCE} \
+  $AGENT_COLLECT_FLAGS \
+  $AGENT_COLLECT_SOURCE \
   --volume /var/lib/agent/local/replica:/replica:z \
-  $AGENT_COLLECT_ENV} \
+  $AGENT_COLLECT_ENV \
   --entrypoint python3 \
-  $AGENT_COLLECT_IMAGE} \
-  -m data_plane.collectors.raw --root /replica/%i $AGENT_COLLECT_ARGS}
+  $AGENT_COLLECT_IMAGE \
+  -m data_plane.collectors.raw --root /replica/%i $AGENT_COLLECT_ARGS
