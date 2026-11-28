@@ -56,7 +56,14 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 NoNewPrivileges=yes
-RestrictSUIDSGID=yes
+# No RestrictSUIDSGID: it makes `bootc switch` fail before the pull --
+# "Loading global authfile: Opening runtime auth file: Function not implemented
+# (os error 38)" -- measured on this host 2026-11-28 with identical transient
+# units, one with the directive and one without: with it the switch never
+# reaches the registry, without it the pull answers. NoNewPrivileges=yes was
+# tested the same way and is not the one; the server's unit drops
+# RestrictSUIDSGID for its own measured ENOSYS (a tenant apply's chmod), so
+# neither image carries it.
 LockPersonality=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
