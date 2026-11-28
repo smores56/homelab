@@ -48,9 +48,17 @@ UMask=0077
 Restart=no
 # The runtime image, at the digest `scripts/app-images.sh` pins it to and the
 # runtime image's own publish workflow printed. It is written once, here: every
-# stage in every drop-in names `${AGENT_COLLECT_IMAGE}` and never the digest, so
+# stage in every drop-in names `$AGENT_COLLECT_IMAGE` and never the digest, so
 # a rebuild moves one line and no collector can run a different runtime than its
 # neighbour.
+#
+# Every one of these values is named **unbraced**, `$AGENT_COLLECT_HARDENING` and
+# not `${AGENT_COLLECT_HARDENING}`: systemd expands `${...}` to a single word
+# whatever the value holds, so a flag list arrives at podman as one argument and
+# the collector answers `unknown flag: --read-only --cap-drop` on every tick
+# (seen on systemd 262, 2026-11-28). The unbraced form splits at whitespace, and
+# the empty defaults depend on the same rule -- an unbraced empty variable
+# disappears, where a braced one becomes an empty argument.
 Environment=AGENT_COLLECT_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:dd5dc3547ed57bd7b797ddb2afa4b7536f336257a358be3c801bb5da5d37c5c7
 # Every stage runs the package out of the image (images/agent-runtime puts it
 # under /usr/lib/data-plane) and nothing from the host, so no stage may mount a
@@ -76,13 +84,13 @@ Environment=AGENT_COLLECT_ARGS=
 # tree is the only writable mount a collection stage ever gets, and the source is
 # read-only wherever it comes from, so nothing here can edit what it reads.
 ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-collect-%i \
-  --network ${AGENT_COLLECT_NETWORK} \
-  ${AGENT_COLLECT_HARDENING} \
+  --network $AGENT_COLLECT_NETWORK \
+  $AGENT_COLLECT_HARDENING \
   --tmpfs /tmp:rw,size=16m \
-  ${AGENT_COLLECT_FLAGS} \
-  ${AGENT_COLLECT_SOURCE} \
+  $AGENT_COLLECT_FLAGS \
+  $AGENT_COLLECT_SOURCE \
   --volume /var/lib/agent/local/replica:/replica:z \
-  ${AGENT_COLLECT_ENV} \
+  $AGENT_COLLECT_ENV \
   --entrypoint python3 \
-  ${AGENT_COLLECT_IMAGE} \
-  -m data_plane.collectors.raw --root /replica/%i ${AGENT_COLLECT_ARGS}
+  $AGENT_COLLECT_IMAGE \
+  -m data_plane.collectors.raw --root /replica/%i $AGENT_COLLECT_ARGS

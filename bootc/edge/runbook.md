@@ -143,7 +143,8 @@ journalctl -u edge-boot-gate.service -b -n 50 --no-pager
 
 A request resolves against the **tip of `main`**, and the edge image is published
 only for the commits that touch its tree, so a request that lands on a tip which did
-not rebuild is `no-artifact` and the next request supersedes it. Until
+not rebuild is `no-artifact`: it keeps its place for one poll interval — a publish
+still in flight — and is then resolved not deployable instead of deferred again. Until
 `edge-bootstrap` has seeded `/var/lib/homelab/deploy/state.json` every request is
 `bootstrap-required`.
 

@@ -614,7 +614,11 @@ class Policy:
     - `missing_artifact`: `not-deployable` on the server, where a docs-only
       commit never gets an image and never will; `infrastructure` on the edge,
       where the image is built only when the edge's tree moves, so an absent tag
-      may be a publish still in flight and the entry must keep its place.
+      may be a publish still in flight. The entry keeps its place for one poll
+      interval and no longer: `bootc/lib/deploy/drain.sh` resolves a `no-artifact`
+      verdict past `artifact_grace` as not-deployable, because unbounded it
+      deferred for ever, parked that drain on the deploy lock and masked the
+      poll's dead-man.
     - `signature_gate`: none on the server, whose snapshot gate judges the image
       after the reboot; `bootc-switch` on the edge, where bootc's policy exit
       code is the only signature verdict in the system.

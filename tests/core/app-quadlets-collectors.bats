@@ -145,7 +145,8 @@ collector_stages_all_run_with() { # instance variable
   # Every stage this collector runs carries the template's flag set -- including
   # the stage the template itself holds, and every stage the fragment adds: the
   # shared half is not optional for a stage that was written here.
-  assert_equal "$(cat "$template" "$(drop_in "$1")" | grep -cF "\${$2}" || true)" \
+  # Comment lines are excluded: the template documents the unbraced spelling.
+  assert_equal "$(cat "$template" "$(drop_in "$1")" | grep -v '^#' | grep -cF "\$$2" || true)" \
     "$(collector_stages "$1")"
 }
 
@@ -186,7 +187,7 @@ collector_stages() { # instance -> number of stages the merged unit runs
 @test "the collector template is the only collector unit that names the runtime digest" {
   # `units/systemd/smortress-agent-collect*` covers the template, the seven
   # fragments and the seven timers: the digest belongs to the template alone, and
-  # every stage in every fragment spells `${AGENT_COLLECT_IMAGE}` instead.
+  # every stage in every fragment spells `$AGENT_COLLECT_IMAGE` instead.
   assert_equal "$(grep -rlF 'agent-runtime@sha256' units/systemd/smortress-agent-collect*)" \
     "$template"
 }
@@ -203,6 +204,19 @@ collector_stages() { # instance -> number of stages the merged unit runs
   for flag in '--read-only' '--cap-drop=all' '--security-opt no-new-privileges' '--user 1000:1000'; do
     assert_contains "$hardening" "$flag"
   done
+}
+
+@test "every stage names a flag set unbraced, so it splits" {
+  # systemd expands `${...}` to a single word whatever the value holds, so a
+  # braced flag list reaches podman as one argument and every tick fails with
+  # `unknown flag: --read-only --cap-drop` (systemd 262, 2026-11-28). The empty
+  # defaults follow the same rule: an unbraced empty variable expands to no
+  # argument, a braced one to an empty argument.
+  assert_equal "$(grep -rnE '^[^#]*\$\{AGENT_COLLECT_' units/systemd/ || true)" ""
+  # A brace left behind is not a reference either: systemd reads the trailing
+  # `}` as part of the name and refuses the unit with "Invalid environment
+  # variable name ... AGENT_COLLECT_ENV}" (shipped once, 2026-11-28).
+  assert_equal "$(grep -rnE '^[^#]*\$AGENT_COLLECT_[A-Z_]*\}' units/systemd/ || true)" ""
 }
 
 @test "the template's collection stage replaces a stale container" {
@@ -263,7 +277,7 @@ stage_blocks() { # file
   for file in "$template" units/systemd/smortress-agent-collect@*.service.d/*.conf; do
     stages=$(grep -cE '^ExecStart(Pre)?=' "$file" || true)
     images=$(stage_blocks "$file" |
-      grep -oE '\$\{AGENT_COLLECT_IMAGE\}|ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}' | wc -l)
+      grep -oE '\$AGENT_COLLECT_IMAGE([[:space:]]|$)|ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}' | wc -l)
     if [[ $stages != "$images" ]]; then
       printf '%s: %s stages, %s images\n' "$file" "$stages" "$images" >&2
       return 1
@@ -277,8 +291,8 @@ stage_blocks() { # file
   # another image (the calendar's exporter) is not given a path it cannot use.
   local file
   for file in "$template" units/systemd/smortress-agent-collect@*.service.d/*.conf; do
-    assert_equal "$(stage_blocks "$file" | grep -cF '${AGENT_COLLECT_IMAGE}')" \
-      "$(stage_blocks "$file" | grep -cF '${AGENT_COLLECT_ENV}')"
+    assert_equal "$(stage_blocks "$file" | grep -cF '$AGENT_COLLECT_IMAGE')" \
+      "$(stage_blocks "$file" | grep -cF '$AGENT_COLLECT_ENV')"
   done
 }
 
