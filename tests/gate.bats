@@ -258,3 +258,74 @@ held() {  # held: the worktree lock file this checkout's gate takes
     run flock -n "$(held)" true
     assert_success
 }
+
+# --- the hook -----------------------------------------------------------------
+# git gives a pre-push hook the refs it is about to update on stdin. Which ref
+# decides the plan: a push to main runs everything, a feature branch runs what
+# its diff selects, and a delete runs nothing.
+
+hook=$repo_root/.githooks/pre-push
+
+hook_repo() {  # hook_repo: a checkout whose only gate is the hook and a stub runner
+    hrepo=$BATS_TEST_TMPDIR/hookrepo
+    calls=$BATS_TEST_TMPDIR/hook.calls
+    mkdir -p "$hrepo/.githooks" "$hrepo/tests"
+    cp "$hook" "$hrepo/.githooks/pre-push"
+    cat >"$hrepo/tests/gate.sh" <<SH
+#!/bin/sh
+printf '%s\\n' "\$*" >>"$calls"
+exit "\${STUB_EXIT:-0}"
+SH
+    chmod +x "$hrepo/tests/gate.sh"
+    : >"$calls"
+}
+
+hook_push() {  # hook_push <stdin line>: run the hook as git would
+    printf '%s\n' "$1" | sh "$hrepo/.githooks/pre-push"
+}
+
+zero=0000000000000000000000000000000000000000
+
+@test "a feature branch push runs the affected plan" {
+    hook_repo
+    run hook_push "refs/heads/topic aaaa refs/heads/topic bbbb"
+    assert_success
+    assert_equal "$(cat "$calls")" "run --base origin/main"
+}
+
+@test "a push that updates main runs everything" {
+    hook_repo
+    run hook_push "refs/heads/main aaaa refs/heads/main bbbb"
+    assert_success
+    assert_equal "$(cat "$calls")" "run --base origin/main --full"
+}
+
+@test "a push to main among several refs still runs everything" {
+    hook_repo
+    printf '%s\n' "refs/heads/topic aaaa refs/heads/topic bbbb" | sh "$hrepo/.githooks/pre-push"
+    : >"$calls"
+    printf '%s\n' \
+        "refs/heads/topic aaaa refs/heads/topic bbbb" \
+        "refs/heads/main cccc refs/heads/main dddd" | sh "$hrepo/.githooks/pre-push"
+    assert_equal "$(cat "$calls")" "run --base origin/main --full"
+}
+
+@test "GATE_FULL=1 forces the full plan on a feature branch" {
+    hook_repo
+    run env GATE_FULL=1 sh -c "printf '%s\\n' 'refs/heads/topic aaaa refs/heads/topic bbbb' | sh '$hrepo/.githooks/pre-push'"
+    assert_success
+    assert_equal "$(cat "$calls")" "run --base origin/main --full"
+}
+
+@test "a push that only deletes a ref runs nothing" {
+    hook_repo
+    run hook_push "refs/heads/main $zero refs/heads/gone bbbb"
+    assert_success
+    assert_equal "$(cat "$calls")" ""
+}
+
+@test "the hook hands the runner's verdict to git" {
+    hook_repo
+    run env STUB_EXIT=3 sh -c "printf '%s\\n' 'refs/heads/topic aaaa refs/heads/topic bbbb' | sh '$hrepo/.githooks/pre-push'"
+    assert_failure 3
+}
