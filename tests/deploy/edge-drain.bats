@@ -326,6 +326,16 @@ no_artifact() { # <exit> <reason>
     done
 }
 
+@test "the edge drain's sandbox is one a bootc switch survives" {
+    # Measured on the edge 2026-11-28: with RestrictSUIDSGID=yes every switch
+    # dies before the pull -- "Loading global authfile: Opening runtime auth
+    # file: Function not implemented (os error 38)" -- and with it off the switch
+    # reaches the registry. NoNewPrivileges=yes was tested the same way and is
+    # fine here; the server needs it off for a different reason (runuser), which
+    # the edge has no tenant apply to require.
+    ! grep -qE '^[[:space:]]*RestrictSUIDSGID[[:space:]]*=[[:space:]]*yes' "$drain_unit"
+}
+
 @test "the edge drain unit is started by the queue, not by boot" {
     # The trigger is the queue: smoresnet-deploy.path fires on the first request a
     # notify or the poll enqueued (design #939, T11). The drain itself must exist
