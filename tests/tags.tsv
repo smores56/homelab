@@ -102,6 +102,7 @@ deploy/platform-released	tests/deploy/platform-released.bats scripts/deploy-plat
 deploy/platform-denylist	tests/deploy/platform-denylist.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
 deploy/platform-recover	tests/deploy/platform-recover.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
 deploy/poll	tests/deploy/poll.bats scripts/deploy-poll.sh scripts/deploy-state.sh lib/deploy/verify.py lib/deploy/policy.d/server.json units/systemd/smortress-deploy-poll.* bootc/server/Containerfile tests/deploy/*
+deploy/poll-liveness	tests/deploy/poll-liveness.bats scripts/deploy-poll.sh scripts/deploy-state.sh lib/deploy/verify.py lib/deploy/policy.d/server.json units/systemd/smortress-deploy-poll.* bootc/server/Containerfile tests/deploy/*
 deploy/verify	tests/deploy/verify.bats lib/deploy/verify.py lib/deploy/policy.d/server.json scripts/deploy-state.sh scripts/deploy-drain.sh bootc/lib/deploy/* tests/deploy/*
 deploy/fixtures	tests/deploy/fixtures.bats bootc/lib/deploy/* lib/deploy/verify.py lib/deploy/policy.d/server.json tests/deploy/*
 deploy/edge-verify	tests/deploy/edge-verify.bats lib/deploy/verify.py lib/deploy/policy.d/edge.json bootc/edge/Containerfile bootc/lib/deploy/* tests/deploy/fixture-server.py tests/deploy/fixtures.bats tests/deploy/*
