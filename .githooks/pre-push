@@ -1,6 +1,11 @@
 #!/bin/sh
-# The local gate before any push: the suites the changed paths select.
+# The local gate before any push: tests/gate.sh decides the plan and runs it.
 # `git config core.hooksPath .githooks` enables it.
+#
+# The refs git hands us on stdin decide the plan. A push that updates `main`
+# runs everything, because that is the tree the next reader starts from; a
+# feature branch runs only the suites its diff selects. GATE_FULL=1 forces the
+# full plan, and a push that only deletes refs has no object to gate.
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 # git exports these to a hook; several suites make fixture repositories.
@@ -8,14 +13,23 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
     GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE \
     GIT_PREFIX GIT_QUARANTINE_PATH
 cd "$root" || exit 1
-# tests/tags.sh prints the suites a changed path selects, or nothing.
-selected=$(tests/tags.sh --changed) || exit 2
-[ -n "$selected" ] || exit 0
-# shellcheck disable=SC2086  # one path per line, deliberately unquoted
-# Across files, not within them: with every file asking the pool for its own
-# jobs the 572-test Quadlet suite starved while the rest finished (a 23s file
-# did not complete in fifteen minutes). 55 files take 334s this way. No
-# BATS_TEST_TIMEOUT: with --jobs, bats 1.14's watchdog leaves a `sleep 120`
-# child behind and the run stops making progress. A hung test is a hang, and
-# CI's own job timeout is what bounds it there.
-exec bats --jobs "${BATS_JOBS:-$(nproc)}" --no-parallelize-within-files $selected
+
+zero=0000000000000000000000000000000000000000
+full=${GATE_FULL:-0}
+updates=false
+while read -r _local_ref local_sha remote_ref _remote_sha; do
+    [ -n "${remote_ref:-}" ] || continue
+    # A delete names no object, so there is nothing to gate.
+    [ "$local_sha" = "$zero" ] && continue
+    updates=true
+    case $remote_ref in
+        refs/heads/main) full=1 ;;
+    esac
+done
+
+$updates || exit 0
+
+set -- run --base origin/main
+[ "$full" = 1 ] && set -- "$@" --full
+# Bats stays the only judge: whatever it returns is the push's verdict.
+exec tests/gate.sh "$@"
