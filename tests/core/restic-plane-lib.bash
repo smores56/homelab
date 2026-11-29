@@ -1,7 +1,7 @@
 # The shared half of the Restic plane suite (SDLC #706): the stubs, the storage
 # table, the per-test scratch tree, the drivers and every case helper the
 # section files call. Split out of tests/core/restic-plane.bats so the sections
-# run as parallel files; sourced with `load ./restic-plane_lib`.
+# run as parallel files; sourced with `load ./restic-plane-lib`.
 # `repo_root` comes from tests/helpers.bash; the storage table is read in
 # setup_file into `mounts`/`unit_keys` and the case helpers below hand on
 # fixtures the section files read, so a check of this file alone cannot see
@@ -261,7 +261,7 @@ drive() {
     out=$(env "$@" 2>&1) || rc=$?
 }
 
-state_json() { jq -r "$2" "$work/state/state/$1.json" 2>/dev/null; }
+restic_state_json() { jq -r "$2" "$work/state/state/$1.json" 2>/dev/null; }
 
 # mount_for <dataset key>: this test's scratch mountpoint for a dataset.
 mount_for() {
@@ -401,9 +401,9 @@ unit_count() {
     for entry in $unit_keys; do n=$((n + 1)); done
     printf '%s\n' "$n"
 }
-# seed_state <backend> <unit> [<result>] [<exit>] [<snapshot>]: one unit's status
+# seed_restic_state <backend> <unit> [<result>] [<exit>] [<snapshot>]: one unit's status
 # file and journal, as a run with that result leaves them.
-seed_state() {
+seed_restic_state() {
     local backend=$1 unit=$2 now
     now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     install -d -m 0700 "$work/state/state" "$work/state/journal"
@@ -422,7 +422,7 @@ seed_state() {
         >"$work/state/journal/$backend-$unit.jsonl"
 }
 # Every healthy unit of every backend in one jq, then one write per file: 27
-# units x 3 backends through seed_state would be 54 jq processes, and nearly
+# units x 3 backends through seed_restic_state would be 54 jq processes, and nearly
 # every freshness case seeds the plane before its assertion.
 seed_all_healthy() {
     local now entry
@@ -483,7 +483,7 @@ healthy_plane() {
 # failing_destination: one unit's newest attempt failed after a recent success.
 failing_destination() {
     healthy_plane
-    seed_state ssd photos failure 1 ""
+    seed_restic_state ssd photos failure 1 ""
 }
 # local_query: the gate's question about a healthy plane, with a Healthchecks URL
 # configured to prove the query never uses it.
@@ -540,7 +540,7 @@ uncreatable_cache() {
 # stale_recorded_path_set: music's state records only raw/music, the set it
 # archived before state/navidrome joined the unit.
 stale_recorded_path_set() {
-    seed_state ssd music
+    seed_restic_state ssd music
     jq --arg p "$(mount_for raw/music)/.zfs/snapshot/ssd" '.paths = [$p]' \
         "$work/state/state/ssd-music.json" >"$work/state/state/ssd-music.json.tmp" &&
         mv "$work/state/state/ssd-music.json.tmp" "$work/state/state/ssd-music.json"

@@ -6,7 +6,7 @@
 # One file of the suite that was tests/core/app-quadlets.bats, split so bats can
 # run the sections as parallel files (a file is one job). The tables, the
 # file-scope sources and every checker more than one section calls are in
-# tests/core/app-quadlets_lib.bash; the checkers only this file uses stay here.
+# tests/core/app-quadlets-lib.bash; the checkers only this file uses stay here.
 #
 # SDLC #1021 collapsed thirteen units into `smortress-agent-collect@.service` and
 # `smortress-agent-collect@<name>.service.d/`. The suite changed with it and stayed
@@ -18,7 +18,7 @@
 #
 #   bats tests/core/app-quadlets-collectors.bats
 load ../helpers
-load ./app-quadlets_lib
+load ./app-quadlets-lib
 
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }

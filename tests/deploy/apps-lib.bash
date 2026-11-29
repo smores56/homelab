@@ -2,7 +2,7 @@
 # commits, the per-test fixture, the drivers and the assertions (§1-§16 of the
 # suite that was tests/deploy/apps.sh, split by section for parallel files).
 #
-# Sourced by tests/deploy/apps-*.bats through `load ./apps_lib`; bats sources it
+# Sourced by tests/deploy/apps-*.bats through `load ./apps-lib`; bats sources it
 # afresh for every test, so it only defines functions and the paths they read.
 # `repo_root` comes from tests/helpers.bash, and the fixtures and driver outputs
 # here are read by the section files that source this one, so a check of this
@@ -506,10 +506,6 @@ json_list() {
 # tests/deploy/receiver.bats' reader of the journal this library writes. The shell
 # harness retires with the suites it was written for (#931), so this file carries
 # the one function of it that it still needs.
-journal_field() { # <event> <jq-path>
-    jq -r "select(.event==\"$1\") | $2" "${DEPLOY_STATE_DIR:?}/journal.jsonl" 2>/dev/null
-}
-
 # --- an interrupted apply, staged by hand ------------------------------------
 # §11's staging of the crash state a killed process leaves: apply.json, the new
 # plan and units already installed, one secret already replaced, and the previous

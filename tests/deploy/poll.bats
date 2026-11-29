@@ -6,11 +6,11 @@
 #
 # One file of the suite that was tests/deploy/poll.bats, split along its fixtures
 # so bats can run the halves in parallel (a single file is one job); the fake
-# `curl`, the per-test fixture and the drivers are in poll_lib.bash.
+# `curl`, the per-test fixture and the drivers are in poll-lib.bash.
 #
 #   bats tests/deploy/poll.bats
 load ../helpers
-load ./poll_lib
+load ./poll-lib
 
 # entry_count: the requests waiting in the queue, one file each as the drain
 # reads them.
@@ -105,19 +105,19 @@ denylist_tip() {
 # --- a tip that is already deployed is not enqueued --------------------------
 
 @test "a poll with nothing to do succeeds" {
-    seed_state homelab-apps "$sha_ahead"
+    seed_apps_state homelab-apps "$sha_ahead"
     poll_once
     assert_equal "$rc" 0
 }
 
 @test "a deployed tip enqueues nothing" {
-    seed_state homelab-apps "$sha_ahead"
+    seed_apps_state homelab-apps "$sha_ahead"
     poll_once
     assert_equal "$(entry_count)" 0
 }
 
 @test "the no-op is journaled" {
-    seed_state homelab-apps "$sha_ahead"
+    seed_apps_state homelab-apps "$sha_ahead"
     poll_once
     assert_equal "$(journal_events poll-current)" 1
 }

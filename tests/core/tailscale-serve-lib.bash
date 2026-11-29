@@ -1,7 +1,7 @@
 # The shared half of the Serve route suite (SDLC #726, T7 of #701): the fake
 # tailscaled, the Serve state helpers, the drivers and every case helper more
 # than one section file calls. Split out of tests/core/tailscale-serve.bats so
-# the sections run as parallel files; sourced with `load ./tailscale-serve_lib`.
+# the sections run as parallel files; sourced with `load ./tailscale-serve-lib`.
 #
 # Serve is the tenant's only ingress. The core applications own their root
 # paths, the two agent gateways own `/apps/agent-local` and `/apps/agent-general`

@@ -7,7 +7,7 @@
 #
 # One file of the suite that was tests/deploy/verify.bats, split so bats can run
 # the sections in parallel (a single file is one job); the fake GitHub API and
-# registry, the fixture and the shared drivers are in verify_lib.bash. The
+# registry, the fixture and the shared drivers are in verify-lib.bash. The
 # verdicts are tests/deploy/verify.bats; the drain is
 # tests/deploy/verify-drain*.bats.
 #
@@ -19,7 +19,7 @@
 # which is what makes the rows data rather than a branch the next host would have
 # to edit. tests/deploy/edge-verify.bats proves the edge's table end to end.
 load ../helpers
-load ./verify_lib
+load ./verify-lib
 
 setup_file() { verify_setup_file; }
 setup() { verify_setup; }
@@ -30,7 +30,7 @@ teardown() { verify_teardown; }
 # `first` is the number of tip and compare requests the cold run made.
 cached_run() {
     scenario .
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     : >"$requests"
     run_verify homelab-platform "$commit"
     first_rc=$rc
@@ -82,7 +82,7 @@ cached_run() {
 
 stalled() {
     scenario '.stall = true | .stall_seconds = 5'
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     run_verify homelab-platform "$commit" 1
 }
 
@@ -99,7 +99,7 @@ stalled() {
 # A cache the verifier cannot write is an infrastructure failure, not a verdict.
 unwritable_cache() {
     scenario .
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     chmod 0500 "$state_dir" || fail "cannot make the state tree read-only"
     run_verify homelab-platform "$commit"
     chmod 0700 "$state_dir"
@@ -132,7 +132,7 @@ policy_run() { # <jq-filter> <repo> <commit>: one run under a table written here
 
 verifiable() {
     scenario .
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     : >"$requests"
 }
 
@@ -152,7 +152,7 @@ verifiable() {
 
 @test "an absent artifact is the verdict the table names" {
     scenario '.tag.found = false'
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     policy_run '.missing_artifact = {"kind": "infrastructure", "reason": "no-artifact"}' \
         homelab-platform "$commit"
     assert_equal "$rc" 4
@@ -202,7 +202,7 @@ verifiable() {
 # --- apps: no registry, no digests -------------------------------------------
 apps_verified() {
     scenario .
-    seed_state "$deployed" "$deployed" >/dev/null
+    seed_verified_state "$deployed" "$deployed" >/dev/null
     : >"$requests"
     cache_clear
     run_verify homelab-apps "$commit"

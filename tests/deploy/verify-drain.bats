@@ -8,7 +8,7 @@
 # One file of the suite that was tests/deploy/verify.bats, split so bats can run
 # the sections in parallel (a single file is one job); the fake GitHub API and
 # registry, the fakes the drain calls, the fixture and the shared drivers are in
-# verify_lib.bash. The verdicts are tests/deploy/verify.bats, the host's table is
+# verify-lib.bash. The verdicts are tests/deploy/verify.bats, the host's table is
 # tests/deploy/verify-policy.bats, and the gate's own outcomes and the apps
 # entries are tests/deploy/verify-drain-outcomes.bats.
 #
@@ -19,7 +19,7 @@
 # digests the verdict resolved, and that the entry's fate is decided by the drain
 # and not by the next trigger's luck.
 load ../helpers
-load ./verify_lib
+load ./verify-lib
 
 setup_file() { verify_setup_file; }
 setup() { verify_setup; }
@@ -28,7 +28,7 @@ teardown() { verify_teardown; }
 # --- the drain's verification action ---------------------------------------
 verified_platform_entry() {
     scenario .
-    seed_state "$deployed" "$deployed" >/dev/null
+    seed_verified_state "$deployed" "$deployed" >/dev/null
     queue_seed "$id_a" homelab-platform "$commit"
     drain_once
     gate_digests=$(sed -n 's/.*--digests \(.*\)$/\1/p' "$work/platform-calls" | head -n1)
@@ -72,7 +72,7 @@ verified_platform_entry() {
 # A rejection is final for that entry: the same commit is popped, not retried.
 rejected_entry() {
     scenario '.tip["homelab-platform"] = "89abcdef0123456789abcdef0123456789abcdef"'
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     queue_seed "$id_b" homelab-platform "$commit"
     drain_once
 }
@@ -95,7 +95,7 @@ rejected_entry() {
 # A commit the state already records is a no-op: no verification, no API call.
 already_deployed_entry() {
     scenario .
-    seed_state "$commit" "$deployed" >/dev/null
+    seed_verified_state "$commit" "$deployed" >/dev/null
     : >"$requests"
     queue_seed "$id_d" homelab-platform "$commit"
     drain_once
@@ -127,7 +127,7 @@ already_deployed_entry() {
 deferred_entry() {
     scenario '.github_status = 403'
     # Back to a commit that is not the deployed one, or the drain would no-op.
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     queue_seed "$id_c" homelab-platform "$commit"
     drain_once
     retry_at=$(queue_field "$id_c" retry_at 2>/dev/null) || retry_at=0

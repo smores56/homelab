@@ -4,11 +4,11 @@
 #
 # One file of the suite that was tests/deploy/apps.sh, split so bats can run the
 # sections in parallel (a single file is one job). The fakes, the published
-# commits, the fixture, the drivers and the assertions are in apps_lib.bash.
+# commits, the fixture, the drivers and the assertions are in apps-lib.bash.
 #
 #   bats tests/deploy/apps-settle-health.bats
 load ../helpers
-load ./apps_lib
+load ./apps-lib
 
 setup_file() { apps_setup_file; }
 setup() { apps_setup; }

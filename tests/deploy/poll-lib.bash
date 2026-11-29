@@ -9,7 +9,7 @@
 # entries and the command line are real. No network, no root, no image.
 #
 # Sourced by tests/deploy/poll.bats and tests/deploy/poll-liveness.bats through
-# `load ./poll_lib`; bats sources it afresh for every test, so it only defines
+# `load ./poll-lib`; bats sources it afresh for every test, so it only defines
 # functions and the values they read. `repo_root` comes from tests/helpers.bash,
 # and the fixture vars and drivers here are read by the suites that source this
 # one, so a check of this file alone sees them unassigned or unused.
@@ -99,7 +99,7 @@ setup() {
     # shellcheck source=/dev/null
     source "$lib"
     api_tip homelab-apps "$sha_ahead"
-    seed_state homelab-apps "$sha_current"
+    seed_apps_state homelab-apps "$sha_current"
 }
 
 # The API answer for `main` of one repository, named the way the fake curl looks
@@ -109,8 +109,8 @@ api_tip() { # <repo> <sha>
         >"$api/repos_smores56_${1}_git_ref_heads_main.json"
 }
 
-# seed_state <repo> <commit>: merges, so both repositories can be seeded.
-seed_state() {
+# seed_apps_state <repo> <commit>: merges, so both repositories can be seeded.
+seed_apps_state() {
     local current
     current=$(cat "$state/state.json" 2>/dev/null) || current='{"schema":1,"apps":{}}'
     jq --arg repo "$1" --arg commit "$2" \
@@ -133,6 +133,6 @@ poll_once() {
 poll_both_repos() {
     export DEPLOY_POLL_REPOS='homelab-platform homelab-apps'
     api_tip homelab-platform "$sha_ahead"
-    seed_state homelab-platform "$sha_current"
-    seed_state homelab-apps "$sha_current"
+    seed_apps_state homelab-platform "$sha_current"
+    seed_apps_state homelab-apps "$sha_current"
 }

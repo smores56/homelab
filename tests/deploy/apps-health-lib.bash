@@ -1,5 +1,5 @@
 # Shared prober helpers for the split apps-health suites. Sourced by
-# tests/deploy/apps-health-*.bats through `load ./apps_health_lib`; bats
+# tests/deploy/apps-health-*.bats through `load ./apps-health-lib`; bats
 # sources it afresh for every test, so it only defines functions and the
 # variables they read.
 # shellcheck disable=SC2154,SC2034
@@ -210,10 +210,6 @@ health_setup() {
     source "$lib"
     deploy_state_init
     reset_case
-}
-
-journal_field() { # <event> <jq-path>
-    jq -r "select(.event==\"$1\") | $2" "$state/journal.jsonl" 2>/dev/null
 }
 
 plan_with_port() { # <loopback port>

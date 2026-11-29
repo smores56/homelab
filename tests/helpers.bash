@@ -57,3 +57,15 @@ bats_skip() { skip "$2"; }
 # reported as skipped rather than omitted, so a closed host gate is visible and
 # never mistaken for a proof.
 register_skip() { register "$1" bats_skip "$1" "$2"; }
+
+# journal_field <event> <jq-path>: a field from every journal record with that
+# event. Every deploy suite exports DEPLOY_STATE_DIR, so one definition covers
+# the server gate, the edge gate, the apps plane and the deploy CLI.
+journal_field() {
+    jq -r "select(.event==\"$1\") | $2" "${DEPLOY_STATE_DIR:?}/journal.jsonl" 2>/dev/null
+}
+
+# deploy_state_json: the recorded deploy state, or an empty object.
+deploy_state_json() {
+    cat "${DEPLOY_STATE_DIR:?}/state.json" 2>/dev/null || printf '{}'
+}

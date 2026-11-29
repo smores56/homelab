@@ -4,11 +4,11 @@
 #
 # One file of the suite that was tests/deploy/boot.bats, split so bats can run
 # the sections in parallel; the fakes, the fixture, the drivers and the
-# assertions are in boot_lib.bash.
+# assertions are in boot-lib.bash.
 #
 #   bats tests/deploy/boot-gate-reconcile.bats
 load ../helpers
-load ./boot_lib
+load ./boot-lib
 
 setup_file() { bt_setup_file; }
 setup() { bt_setup; }

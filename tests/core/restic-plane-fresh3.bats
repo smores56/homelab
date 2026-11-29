@@ -5,11 +5,11 @@
 # One file of the suite that was tests/core/restic-plane.bats, split so bats
 # can run the sections as parallel files (a file is one job). The stubs, the
 # storage table, the scratch tree, the drivers and the case helpers are in
-# tests/core/restic-plane_lib.bash.
+# tests/core/restic-plane-lib.bash.
 #
 #   bats tests/core/restic-plane-fresh3.bats
 load ../helpers
-load ./restic-plane_lib
+load ./restic-plane-lib
 
 setup_file() { rp_setup_file; }
 setup() { rp_setup; }

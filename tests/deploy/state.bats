@@ -9,12 +9,12 @@
 # One file of the suite that was tests/deploy/state.bats, split so bats can run
 # the sections in parallel (a single file is one job); the stubs, the
 # without-a-clock helpers and the queue and journal fixtures are in
-# state_lib.bash, and the drain's own sections are tests/deploy/state-drain.bats
+# state-lib.bash, and the drain's own sections are tests/deploy/state-drain.bats
 # and tests/deploy/state-drain-defer.bats.
 #
 #   bats tests/deploy/state.bats
 load ../helpers
-load ./state_lib
+load ./state-lib
 
 setup_file() { state_setup_file; }
 setup() { state_setup; }

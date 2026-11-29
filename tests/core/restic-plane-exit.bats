@@ -5,11 +5,11 @@
 # One file of the suite that was tests/core/restic-plane.bats, split so bats
 # can run the sections as parallel files (a file is one job). The stubs, the
 # storage table, the scratch tree, the drivers and the case helpers are in
-# tests/core/restic-plane_lib.bash.
+# tests/core/restic-plane-lib.bash.
 #
 #   bats tests/core/restic-plane-exit.bats
 load ../helpers
-load ./restic-plane_lib
+load ./restic-plane-lib
 
 setup_file() { rp_setup_file; }
 setup() { rp_setup; }
@@ -24,12 +24,12 @@ setup() { rp_setup; }
 
 @test "failed run is recorded as failure" {
     backup_exit_1
-    assert_equal "$(state_json ssd-photos '.last_attempt.result')" failure
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" failure
 }
 
 @test "failure reason records the exit code" {
     backup_exit_1
-    assert_equal "$(state_json ssd-photos '.last_attempt.reason')" exit-1
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" exit-1
 }
 
 @test "no verified tag after exit 1" {
@@ -45,12 +45,12 @@ setup() { rp_setup; }
 
 @test "exit 3 keeps its own reason" {
     backup_exit_3
-    assert_equal "$(state_json ssd-photos '.last_attempt.reason')" exit-3
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" exit-3
 }
 
 @test "an incomplete snapshot ID is recorded for reaping" {
     backup_exit_3
-    assert_equal "$(state_json ssd-photos '.pending_reap[0]')" incomplete1
+    assert_equal "$(restic_state_json ssd-photos '.pending_reap[0]')" incomplete1
 }
 
 @test "an exit-3 snapshot is never tagged verified" {
@@ -66,12 +66,12 @@ setup() { rp_setup; }
 
 @test "success is recorded" {
     backup_exit_0
-    assert_equal "$(state_json ssd-photos '.last_attempt.result')" success
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" success
 }
 
 @test "the final snapshot ID is persisted" {
     backup_exit_0
-    assert_equal "$(state_json ssd-photos '.final.snapshot')" complete1
+    assert_equal "$(restic_state_json ssd-photos '.final.snapshot')" complete1
 }
 
 @test "the successful snapshot is tagged verified" {
@@ -87,7 +87,7 @@ setup() { rp_setup; }
 
 @test "the tree selects the snapshot this attempt wrote" {
     backup_with_two_verified_snapshots
-    assert_equal "$(state_json ssd-photos '.final.snapshot')" newer2
+    assert_equal "$(restic_state_json ssd-photos '.final.snapshot')" newer2
 }
 
 @test "the staging snapshot was destroyed" {
@@ -105,7 +105,7 @@ setup() { rp_setup; }
 
 @test "the post-tag snapshot ID is the one recorded" {
     backup_with_retagged_snapshot
-    assert_equal "$(state_json ssd-photos .final.snapshot)" tagged1
+    assert_equal "$(restic_state_json ssd-photos .final.snapshot)" tagged1
 }
 
 @test "the tag is applied to the pre-tag snapshot" {
@@ -121,12 +121,12 @@ setup() { rp_setup; }
 
 @test "tagging failure is its own reason" {
     backup_with_failing_tag
-    assert_equal "$(state_json ssd-photos '.last_attempt.reason')" tag-failed
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" tag-failed
 }
 
 @test "an untagged snapshot is reaped by recorded ID" {
     backup_with_failing_tag
-    assert_equal "$(state_json ssd-photos '.pending_reap[0]')" complete2
+    assert_equal "$(restic_state_json ssd-photos '.pending_reap[0]')" complete2
 }
 
 
