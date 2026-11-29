@@ -228,13 +228,13 @@ fi
 # templates name, so all three read one shape and the document the installer
 # writes is the one the image renders.
 files_dir=$tmp/files
-mkdir -p "$files_dir/lib/containers/registries.d" "$files_dir/hosts/server/ignition/operator" \
-  "$files_dir/hosts/server/rootfs/etc/ssh/authorized_keys.d"
+mkdir -p "$files_dir/lib/containers/registries.d" "$files_dir/lib/ssh/authorized-keys.d" \
+  "$files_dir/hosts/server/ignition/operator"
 "$repo/lib/containers/render-policy.sh" smortress >"$files_dir/lib/containers/policy.json"
 cp "$repo/lib/containers/registries.d/ghcr.io-smortress.yaml" \
   "$files_dir/lib/containers/registries.d/ghcr.io-smortress.yaml"
-cp "$repo/hosts/server/rootfs/etc/ssh/authorized_keys.d/smores" \
-  "$files_dir/hosts/server/rootfs/etc/ssh/authorized_keys.d/smores"
+cp "$repo/lib/ssh/authorized-keys.d/smores" \
+  "$files_dir/lib/ssh/authorized-keys.d/smores"
 # A synthetic render must not be mistakable for a real one, so it carries the
 # fixture key rather than the operator's public one.
 if $synthetic; then
