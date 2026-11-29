@@ -22,7 +22,7 @@ setup() { aq_setup; }
 #     exists".
 @test "platform digests skip attestation manifests" {
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   local fixture
   fixture='{"manifests":[
   {"digest":"sha256:aa","platform":{"os":"linux","architecture":"amd64"}},
@@ -34,7 +34,7 @@ setup() { aq_setup; }
 
 @test "a single-manifest image yields no platform digests" {
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   assert_equal "$(printf '{"schemaVersion":2,"layers":[]}' | app_image_platform_digests)" ""
 }
 

@@ -1,4 +1,5 @@
 [Unit]
+Description=/var/lib/restic/ssd, the Restic SSD repository (ext4, LABEL=restic-ssd)
 # The 970 after its wipe: ext4, LABEL=restic-ssd, one Restic repository.
 # The label is the identity, not the device name. Wiping the disk re-creates the
 # filesystem and therefore a new UUID, which is exactly how this unit stopped

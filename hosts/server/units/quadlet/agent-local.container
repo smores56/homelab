@@ -44,8 +44,8 @@
 # relabel and no ACL grant are involved.
 [Unit]
 Description=Hermes Agent gateway, personal deployment (no egress)
-Requires=zfs-ready@state-agent-local.service zfs-ready@raw-files.service sops-decrypt.service smortress-app-secrets.service smortress-agent-config.service
-After=network-online.target zfs-ready@state-agent-local.service zfs-ready@raw-files.service sops-decrypt.service smortress-app-secrets.service smortress-agent-config.service
+Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
+After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
 Wants=network-online.target
 # BindsTo/PartOf on the workspace stop and restart it with this unit; Upholds is
 # the other direction, so a workspace that exits on its own comes back.

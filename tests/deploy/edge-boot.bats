@@ -23,7 +23,7 @@ load ../helpers
 
 source_file=hosts/edge/rootfs/usr/libexec/edge-boot-gate
 lib=scripts/deploy-state.sh
-unit=hosts/edge/rootfs/usr/lib/systemd/system/edge-boot-gate.service
+unit=hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-edge-boot-gate.service
 units_file=hosts/edge/rootfs/usr/share/smoresnet/deploy-units.txt
 
 commit=9f2c0d3b1a4e5f60718293a4b5c6d7e8f9012345

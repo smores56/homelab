@@ -72,9 +72,9 @@ done
     for flag in --no-same-owner --no-same-permissions --no-overwrite-dir; do
         in_text "$extract" "$flag" "the extraction passes $flag"
     done
-    in_file "$log/actions" 'system start smortress-app-ingress@alpha' \
+    in_file "$log/actions" 'system start smortress-apps-ingress@alpha' \
         "alpha's ingress is started"
-    in_file "$log/actions" 'system start smortress-app-ingress@beta' \
+    in_file "$log/actions" 'system start smortress-apps-ingress@beta' \
         "beta's ingress is started"
 
     # The quota applier must have read the new plan before any container started.
@@ -127,7 +127,7 @@ done
         "the internal network goes with the last egress-none app"
     nothing_in "$secret_store" "the emptied tenant has no secrets"
     in_file "$log/actions" 'user stop alpha.service' "a departed app is stopped"
-    in_file "$log/actions" 'system stop smortress-app-ingress@alpha' \
+    in_file "$log/actions" 'system stop smortress-apps-ingress@alpha' \
         "a departed app's ingress is stopped"
     same "$(jq -r '.apps.apps | length' "$state_dir/state.json")" 0 \
         "the emptied tenant records no app"

@@ -28,7 +28,7 @@ that removes the last app has to be able to render the empty plan that stops
 every unit and prunes every Serve route.
 
 Quadlets are user units for the unprivileged ``apps`` user: they publish
-nothing — ingress is the root-owned proxy in ``hosts/server/scripts/apps-ingress.sh``,
+nothing — ingress is the root-owned proxy in ``hosts/server/scripts/serve-apps-ingress.sh``,
 because a rootless publish forwards as the tenant uid and the tenant's egress
 table drops tenant traffic — receive pasta networking for ``egress = "internet"`` and the
 tenant's internal (routeless) network otherwise, mount exactly their own data

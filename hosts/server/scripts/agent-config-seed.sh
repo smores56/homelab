@@ -63,10 +63,10 @@ for spec in personal:local general:general; do
   api_key=$secrets_dir/agent-$state-api-key.yaml
   ui_password=$secrets_dir/agent-ui-$deployment-password.yaml
 
-  # A missing dataset means zfs-ready@state-agent-<deployment> did not run, and the
+  # A missing dataset means smortress-zfs-ready@state-agent-<deployment> did not run, and the
   # copy would land on the root filesystem: a gateway that starts against an empty
   # home that looks configured.
-  [[ -d $home ]] || die "$home is missing; zfs-ready@state-agent-$state.service did not run"
+  [[ -d $home ]] || die "$home is missing; smortress-zfs-ready@state-agent-$state.service did not run"
   [[ -s $template ]] || die "the image has no config template for $state"
   [[ -s $api_key ]] || die "$api_key is missing; sops-decrypt did not produce it"
   [[ -s $ui_password ]] || die "$ui_password is missing; sops-decrypt did not produce it"

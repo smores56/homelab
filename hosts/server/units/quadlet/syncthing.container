@@ -16,8 +16,8 @@
 # inert, and a restored, root-owned tree would stay unwritable.
 [Unit]
 Description=Syncthing service (syncthing and notes recovery groups)
-Requires=zfs-ready@raw-files.service zfs-ready@state-syncthing-config.service
-After=network-online.target zfs-ready@raw-files.service zfs-ready@state-syncthing-config.service
+Requires=smortress-zfs-ready@raw-files.service smortress-zfs-ready@state-syncthing-config.service
+After=network-online.target smortress-zfs-ready@raw-files.service smortress-zfs-ready@state-syncthing-config.service
 Wants=network-online.target
 
 [Container]

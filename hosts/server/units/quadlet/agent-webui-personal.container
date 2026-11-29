@@ -23,8 +23,8 @@
 # trailing newline into a password that never compares equal.
 [Unit]
 Description=Hermes Web UI, personal deployment (no egress)
-Requires=zfs-ready@state-agent-local.service sops-decrypt.service smortress-agent-config.service
-After=network-online.target zfs-ready@state-agent-local.service sops-decrypt.service smortress-agent-config.service agent-local.service
+Requires=smortress-zfs-ready@state-agent-local.service smortress-sops-decrypt.service smortress-agent-config.service
+After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-sops-decrypt.service smortress-agent-config.service agent-local.service
 Wants=network-online.target agent-local.service
 
 [Container]

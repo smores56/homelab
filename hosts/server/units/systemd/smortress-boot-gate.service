@@ -7,17 +7,17 @@ Description=Keep or roll back the deployment this host just booted
 # an interrupted apps apply is reconciled too.
 Before=boot-complete.target
 After=multi-user.target
-After=sops-decrypt.service network-online.target
+After=smortress-sops-decrypt.service network-online.target
 After=smortress-tailscale-serve.service
 # systemd rejects a template glob in an ordering dependency ("Failed to add
-# dependency on zfs-ready@*.service"), and After=multi-user.target already orders
+# dependency on smortress-zfs-ready@*.service"), and After=multi-user.target already orders
 # this unit after every readiness unit the image enables. The apps dataset is the
 # one the health gate mounts-checks, so its instance is named outright.
-After=zfs-ready@raw-apps.service
+After=smortress-zfs-ready@raw-apps.service
 # Wants, not Requires: a dependency that failed is exactly what the health gate
 # is there to judge, and a unit skipped for a failed dependency would leave a
 # broken deployment recorded as landed. The GRUB counter is the net under this.
-Wants=sops-decrypt.service zfs-ready@raw-apps.service network-online.target
+Wants=smortress-sops-decrypt.service smortress-zfs-ready@raw-apps.service network-online.target
 Wants=smortress-tailscale-serve.service
 Conflicts=shutdown.target
 Before=shutdown.target

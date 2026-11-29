@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # One operator path for editing, staging, rotating, and verifying a secret.
 #
-#   scripts/secret.sh list
-#   scripts/secret.sh edit <output>
-#   scripts/secret.sh stage <output-or-bundle> [--no-restart]
-#   scripts/secret.sh rotate <output>
-#   scripts/secret.sh rekey [--rotate]
-#   scripts/secret.sh verify
+#   scripts/secrets-operator.sh list
+#   scripts/secrets-operator.sh edit <output>
+#   scripts/secrets-operator.sh stage <output-or-bundle> [--no-restart]
+#   scripts/secrets-operator.sh rotate <output>
+#   scripts/secrets-operator.sh rekey [--rotate]
+#   scripts/secrets-operator.sh verify
 #
 # `edit` and `rekey` need the operator identity; `stage`, `rotate`, and `rekey`
 # write the host; `verify` is keyless and runs anywhere.
@@ -89,8 +89,8 @@ case $command in
     as_root install -m 0600 -o "$stage_owner" -g "$stage_group" "$src" "$stage_dst/$bundle"
     say "staged $bundle into $stage_dst"
     if $restart; then
-      as_root "$systemctl_bin" restart sops-decrypt.service
-      say "restarted sops-decrypt.service"
+      as_root "$systemctl_bin" restart smortress-sops-decrypt.service
+      say "restarted smortress-sops-decrypt.service"
     fi
     say "restart the consumers that read this bundle:"
     consumers "$bundle"
@@ -100,7 +100,7 @@ case $command in
     src=$(path_of "$1")
     "$sops_bin" --config "$root/.sops.yaml" rotate --in-place "$src"
     say "generated a new data key for $src"
-    "$here/secret.sh" stage "$1"
+    "$here/secrets-operator.sh" stage "$1"
     ;;
   rekey)
     python3 "$here/sops-policy.py" rekey --repo "$root" "$@"

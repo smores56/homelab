@@ -125,7 +125,7 @@ readonly bridge=hosts/server/units/quadlet/agent-tmail.container
 
 @test "the bridge runs a pinned image from the table" {
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   local image
   image=$(grep -oE '^Image=.*' "$bridge" | cut -d= -f2-)
   if ! app_image_matches "$image"; then

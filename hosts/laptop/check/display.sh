@@ -6,16 +6,16 @@
 # The dock's DP link can be up before its EDID reads, which leaves niri on
 # 640x480 until the hub is re-plugged. The unit has to finish before greetd
 # starts niri, and has to be a oneshot or that ordering is empty.
-unit=rootfs/usr/lib/systemd/system/dp-edid-reprobe.service
+unit=rootfs/usr/lib/systemd/system/smorespro-dp-edid-reprobe.service
 dropin=rootfs/usr/lib/systemd/system/greetd.service.d/10-dp-edid-reprobe.conf
 if grep -qx 'ExecStart=/usr/libexec/smorespro/dp-edid-reprobe' "$unit" 2>/dev/null \
     && grep -qx 'Type=oneshot' "$unit" \
     && grep -qx 'Before=greetd.service' "$unit" \
     && grep -qx 'WantedBy=graphical.target' "$unit" \
     && ! grep -qE '^[A-Za-z]+=.*systemd-udev-settle' "$unit" \
-    && grep -qx 'Wants=dp-edid-reprobe.service' "$dropin" \
-    && grep -qx 'After=dp-edid-reprobe.service' "$dropin" \
-    && grep -qE '^ +dp-edid-reprobe\.service \\$' Containerfile; then
+    && grep -qx 'Wants=smorespro-dp-edid-reprobe.service' "$dropin" \
+    && grep -qx 'After=smorespro-dp-edid-reprobe.service' "$dropin" \
+    && grep -qE '^ +smorespro-dp-edid-reprobe\.service \\$' Containerfile; then
   ok "the DP EDID re-probe is a boot oneshot that greetd always waits for"
 else
   bad "the DP EDID re-probe is a boot oneshot that greetd always waits for"

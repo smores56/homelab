@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Root-owned ingress for one apps-tenant app (SDLC #726, T7 of #701).
 #
-#   apps-ingress <name>
+#   serve-apps-ingress <name>
 #
 # Serve terminates TLS and proxies `/apps/<name>` to `127.0.0.1:<loopbackPort>`
 # on the host. That address is deliberately not a Podman publish: rootless
@@ -38,7 +38,7 @@ wait_attempts=${APPS_INGRESS_WAIT:-60}
 socket_attempts=${APPS_INGRESS_SOCKET_WAIT:-50}
 
 usage() {
-  echo 'usage: apps-ingress <app>' >&2
+  echo 'usage: serve-apps-ingress <app>' >&2
 }
 
 [[ $# -eq 1 ]] || {
@@ -49,27 +49,27 @@ name=$1
 # The name becomes a path component below; refuse anything the schema would not
 # accept as an app name, so no definition or command line can name `../..`.
 if [[ ! $name =~ ^[a-z]([a-z0-9-]{0,29}[a-z0-9])?$ ]]; then
-  echo "apps-ingress: invalid app name: $name" >&2
+  echo "serve-apps-ingress: invalid app name: $name" >&2
   exit 2
 fi
 
 if ! problems=$("$schema" verify-plan --plan "$plan" 2>&1); then
-  printf 'apps-ingress: %s is not accepted:\n%s\n' "$plan" "$problems" >&2
+  printf 'serve-apps-ingress: %s is not accepted:\n%s\n' "$plan" "$problems" >&2
   exit 1
 fi
 
 entry=$(jq -er --arg n "$name" '.apps[$n] // empty | "\(.loopbackPort) \(.containerPort)"' "$plan") || {
-  echo "apps-ingress: $name is not in $plan" >&2
+  echo "serve-apps-ingress: $name is not in $plan" >&2
   exit 1
 }
 read -r loopback container_port <<<"$entry"
 if [[ ! $loopback =~ ^[0-9]+$ || ! $container_port =~ ^[0-9]+$ ]]; then
-  echo "apps-ingress: $name has no usable ports in $plan" >&2
+  echo "serve-apps-ingress: $name has no usable ports in $plan" >&2
   exit 1
 fi
 
 uid=$(id -u "$apps_user") || {
-  echo "apps-ingress: there is no account named $apps_user" >&2
+  echo "serve-apps-ingress: there is no account named $apps_user" >&2
   exit 1
 }
 
@@ -100,7 +100,7 @@ for _ in $(seq 1 "$wait_attempts"); do
   sleep 1
 done
 if [[ -z $pid ]]; then
-  echo "apps-ingress: container smortress-app-$name did not appear" >&2
+  echo "serve-apps-ingress: container smortress-app-$name did not appear" >&2
   exit 1
 fi
 
@@ -129,7 +129,7 @@ for _ in $(seq 1 "$socket_attempts"); do
   sleep 0.1
 done
 if [[ ! -S $sock ]]; then
-  echo "apps-ingress: $sock did not appear" >&2
+  echo "serve-apps-ingress: $sock did not appear" >&2
   exit 1
 fi
 

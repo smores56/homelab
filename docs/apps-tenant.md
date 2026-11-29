@@ -91,7 +91,7 @@ path is the machine user's PAT through the shell, measured above.
 ## Bounds
 
 - **Quota.** Nothing on the host can grow past the table: `raw/apps`
-  carries a 200G dataset quota, and `apps-quota` gives each app a ZFS project id
+  carries a 200G dataset quota, and `apply-apps-quota` gives each app a ZFS project id
   with the inherit flag and a project quota no larger than 50G. `--check`
   reports drift for a deploy gate.
 - **Egress.** `egress = "internet"` renders pasta, and a tenant-wide nftables
@@ -115,7 +115,7 @@ path is the machine user's PAT through the shell, measured above.
   so `tailscale-serve` puts each app on `/apps/<name>` at 443 and
   removes a path the plan no longer names. Serve proxies to the app's
   `loopbackPort` on the host, and that listener belongs to
-  `smortress-app-ingress@<name>`, a root unit: `hosts/server/scripts/apps-ingress.sh` binds
+  `smortress-apps-ingress@<name>`, a root unit: `hosts/server/scripts/serve-apps-ingress.sh` binds
   `127.0.0.1:<loopbackPort>` and forwards over a unix socket into the
   container's network namespace, where it connects to `127.0.0.1:<port>`.
 
@@ -128,7 +128,7 @@ path is the machine user's PAT through the shell, measured above.
   it joined, the unit exits, and systemd restarts it against the new pid.
 
   The instance **set** is reconciled from the plan at boot by
-  `smortress-app-ingress-reconcile.service` (`hosts/server/scripts/apps-ingress-reconcile.sh`):
+  `smortress-apps-ingress-reconcile.service` (`hosts/server/scripts/reconcile-apps-ingress.sh`):
   it starts one instance per app the plan names and stops the instances of a
   name the plan dropped. The template is static, so an apps apply is the only
   other thing that starts an instance, and without this reconcile a reboot
@@ -140,9 +140,9 @@ path is the machine user's PAT through the shell, measured above.
 
     sysusers -> smortress-apps-deny -> smortress-apps-egress
              -> smortress-apps-user
-             -> zfs-ready@raw-apps -> smortress-apps-quota
+             -> smortress-zfs-ready@raw-apps -> smortress-apps-quota
              -> systemd-logind -> user@<uid> (lingering) -> tenant units
-             -> smortress-app-ingress-reconcile (one ingress per planned app)
+             -> smortress-apps-ingress-reconcile (one ingress per planned app)
 
 The reconcile is ordered after `systemd-logind` rather than after the tenant
 manager, which a system unit cannot name: the helper it starts waits up to a
@@ -277,7 +277,7 @@ same way, without waiting for a rejection: `smortress-deploy block commit <sha>`
    (rotation included; `rm` then `create` fails on an in-use secret),
    `systemctl --user daemon-reload`, start the new apps, restart the changed
    ones, stop the removed ones, and start/stop
-   `smortress-app-ingress@<name>` to match. Root never writes inside the
+   `smortress-apps-ingress@<name>` to match. Root never writes inside the
    tenant's home: every write there runs as the tenant through `runuser`.
    Every app this step started or restarted must then answer health: one
    `systemctl show -p ActiveState -p NRestarts` must read `active`, first

@@ -150,8 +150,8 @@ plan_findings() { # tree
     }
     for key in state-agent-local state-agent-general; do
         for prefix in After Wants; do
-            [[ $(unit_value "$tree/hosts/server/units/systemd/smortress-restic-backup@.service" "$prefix") == *"zfs-ready@$key.service"* ]] ||
-                emit plane-readiness-missing "$prefix lacks zfs-ready@$key"
+            [[ $(unit_value "$tree/hosts/server/units/systemd/smortress-restic-backup@.service" "$prefix") == *"smortress-zfs-ready@$key.service"* ]] ||
+                emit plane-readiness-missing "$prefix lacks smortress-zfs-ready@$key"
         done
     done
 
@@ -496,7 +496,7 @@ mutate() { # file perl-expression
 
 @test "readiness-order-dropped is caught as plane-readiness-missing" {
     expect_finding readiness-order-dropped 0 plane-readiness-missing \
-        mutate hosts/server/units/systemd/smortress-restic-backup@.service 's/ zfs-ready\@state-agent-general\.service//g'
+        mutate hosts/server/units/systemd/smortress-restic-backup@.service 's/ smortress-zfs-ready\@state-agent-general\.service//g'
 }
 
 @test "retention-skips-an-agent-group is caught as plane-retention-skipped" {

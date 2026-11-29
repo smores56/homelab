@@ -2,8 +2,8 @@
 Description=Drain the deploy queue
 # The drain reads the decrypted secrets (deploy ping URL, webhook secret) and
 # writes state.json, so it needs the decrypt step finished, not just started.
-Requires=sops-decrypt.service
-After=sops-decrypt.service
+Requires=smortress-sops-decrypt.service
+After=smortress-sops-decrypt.service
 # The state tree and the queue are tmpfiles' to create; ordering after the setup
 # step keeps the first drain of a boot from finding no directory at all.
 After=systemd-tmpfiles-setup.service

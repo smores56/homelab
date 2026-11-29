@@ -348,7 +348,7 @@ verdict() {
 
 @test "the poll's ordering is the decrypt, the network and the boot gate" {
     assert_equal "$(grep -E '^After=' "$service" | sort | tr '\n' ' ')" \
-        'After=network-online.target After=smortress-boot-gate.service After=sops-decrypt.service After=systemd-tmpfiles-setup.service '
+        'After=network-online.target After=smortress-boot-gate.service After=smortress-sops-decrypt.service After=systemd-tmpfiles-setup.service '
 }
 
 # The poll is the deploy plane's only unit of its own since #1019: the drain is

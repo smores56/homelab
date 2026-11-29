@@ -404,7 +404,7 @@ poll_backstop_ships() {
     grep -qF 'chmod 0755 /usr/libexec/deploy-poll' "$containerfile" || return 1
   fi
   grep -qxF 'ExecStart=/usr/libexec/deploy-poll' "$poll_service" || return 1
-  grep -qxF 'After=edge-boot-gate.service' "$poll_service" || return 1
+  grep -qxF 'After=smoresnet-edge-boot-gate.service' "$poll_service" || return 1
   if grep -qE '^(Requires|Wants)=.*sops-decrypt' "$poll_service"; then return 1; fi
   grep -qxF 'ReadWritePaths=/var/lib/homelab/deploy' "$poll_service" || return 1
   grep -qxF 'Environment=DEPLOY_POLL_REPOS=homelab-platform' "$poll_service" || return 1

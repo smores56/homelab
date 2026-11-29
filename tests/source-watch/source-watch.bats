@@ -108,7 +108,7 @@ PY
   assert_success
   # The feed directory is inside the state dataset, so the unit has to wait for
   # it as well as for the roots; config seeding creates the directory itself.
-  run grep -F 'zfs-ready@state-agent-local.service' "$unit"
+  run grep -F 'smortress-zfs-ready@state-agent-local.service' "$unit"
   assert_success
   run grep -F 'smortress-agent-config.service' "$unit"
   assert_success

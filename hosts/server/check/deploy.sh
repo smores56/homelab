@@ -164,7 +164,7 @@ else
   ok "pruning never removes the wallpaper route"
 fi
 check "the Serve unit is ordered after the wallpapers dataset is ready" \
-  grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' hosts/server/units/systemd/smortress-tailscale-serve.service
+  grep -qE '^After=.*smortress-zfs-ready@raw-wallpapers\.service' hosts/server/units/systemd/smortress-tailscale-serve.service
 
 # The web terminal (#954, #1058) is machine-owned but still a user unit: SELinux
 # refuses a system service an exec into a home file, and every pane is the
@@ -186,8 +186,8 @@ else
   ok "the terminal has no system unit"
 fi
 
-# shellcheck source=app-images.sh disable=SC1091
-source scripts/app-images.sh
+# shellcheck source=quadlet-images.sh disable=SC1091
+source scripts/quadlet-images.sh
 # A table entry is used either as a Quadlet's Image= or as an argument of a
 # hand-written unit that runs podman itself (the collectors), and both must name
 # the signed mirror at the pinned digest rather than a tag.

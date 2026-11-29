@@ -2,8 +2,8 @@
 Description=Poll GitHub for a newer main, enqueue a deploy, and answer the deploy check
 # Every run reads the decrypted ping URL -- the start ping before it polls and the
 # verdict after -- so the decrypt step has to be finished, not merely started.
-Requires=sops-decrypt.service
-After=sops-decrypt.service
+Requires=smortress-sops-decrypt.service
+After=smortress-sops-decrypt.service
 After=network-online.target
 Wants=network-online.target
 After=systemd-tmpfiles-setup.service

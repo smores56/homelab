@@ -16,7 +16,7 @@ subid_range=${APPS_SUBID_RANGE:-200000:65536}
 required_bins=${APPS_REQUIRE_BINS-pasta newuidmap newgidmap}
 
 fail() {
-  echo "apps-user: $*" >&2
+  echo "provision-apps-user: $*" >&2
   exit 1
 }
 
@@ -62,7 +62,7 @@ add_range() { # file start:count
       count=${BASH_REMATCH[2]}
       overlaps "$file" "$start" "$count" \
         && fail "the existing $user allocation $start:$count overlaps another account in $file"
-      echo "apps-user: keeping the existing allocation $user:$start:$count in $file" >&2
+      echo "provision-apps-user: keeping the existing allocation $user:$start:$count in $file" >&2
       return 0
     fi
     # Drop the malformed line(s) for this user before writing a valid one.
@@ -75,4 +75,4 @@ add_range() { # file start:count
 add_range "$subuid_file" "$subid_range"
 add_range "$subgid_file" "$subid_range"
 
-echo "apps-user: $user has $subid_range and rootless dependencies"
+echo "provision-apps-user: $user has $subid_range and rootless dependencies"

@@ -79,7 +79,7 @@ gateway_network() { # quadlet
   assert_success
   # Without the mount the shell sees an empty /srv/files and the agent reports a
   # plane that has no data rather than a mount that never happened.
-  run grep -F 'zfs-ready@raw-files.service' "$agent_local"
+  run grep -F 'smortress-zfs-ready@raw-files.service' "$agent_local"
   assert_success
 }
 
@@ -93,9 +93,9 @@ gateway_network() { # quadlet
   assert_success
   # Both datasets must be up first, or the bind mounts an empty directory over
   # the mountpoint and the agent reads a plane that is not there yet.
-  run grep -F 'zfs-ready@raw-git.service' "$agent_general"
+  run grep -F 'smortress-zfs-ready@raw-git.service' "$agent_general"
   assert_success
-  run grep -F 'zfs-ready@raw-books.service' "$agent_general"
+  run grep -F 'smortress-zfs-ready@raw-books.service' "$agent_general"
   assert_success
 }
 

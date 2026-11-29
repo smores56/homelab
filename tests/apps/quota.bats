@@ -16,7 +16,7 @@
 # $BATS_TEST_TMPDIR, so no state outlives the check that wrote it.
 load ../helpers
 
-script=hosts/server/scripts/apps-quota.sh
+script=hosts/server/scripts/apply-apps-quota.sh
 digest=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 
 setup() {

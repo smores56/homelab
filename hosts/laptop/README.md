@@ -95,7 +95,7 @@ rebooting. `--download-only` is not the alternative it looks like: a download is
 discarded by the reboot that would have applied it.
 
 A staged deployment waits for a person, so the session has to say so.
-`bootc-update-reminder.service` is a user unit enabled globally at build time --
+`smorespro-bootc-update-reminder.service` is a user unit enabled globally at build time --
 greetd's autologin session is not a login shell, so `/etc/profile.d` would never
 run for the only user this laptop has -- and at the start of every session it
 reads `rpm-ostree status`, shows a `notify-send` reminder, and writes the marker

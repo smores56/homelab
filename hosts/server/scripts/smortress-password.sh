@@ -7,7 +7,7 @@
 # boot, and the operator changes it by minting a new ciphertext
 # (hosts/server/runbook.md, "Rotate the smores account password"). The ciphertext is
 # secrets/boot.json (smores.password_hash), decrypted into /run by
-# sops-decrypt.service; `value` in the manifest is what makes the file the bare
+# smortress-sops-decrypt.service; `value` in the manifest is what makes the file the bare
 # hash.
 #
 # `chpasswd -e` writes the field verbatim, so a value that is empty or is not

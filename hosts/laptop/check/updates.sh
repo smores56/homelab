@@ -61,13 +61,13 @@ else
     "the schedule belongs in $timer_dropin alone, and the Containerfile enables the timer"
 fi
 
-reminder_unit=rootfs/usr/lib/systemd/user/bootc-update-reminder.service
+reminder_unit=rootfs/usr/lib/systemd/user/smorespro-bootc-update-reminder.service
 reminder_script=rootfs/usr/libexec/smorespro/bootc-update-reminder
 if grep -qx 'Type=oneshot' "$reminder_unit" 2>/dev/null \
     && grep -qx 'ExecStart=/usr/libexec/smorespro/bootc-update-reminder' "$reminder_unit" \
     && grep -qx 'WantedBy=default.target' "$reminder_unit" \
     && [[ -x $reminder_script ]] \
-    && grep -qE '^ +systemctl --global enable bootc-update-reminder\.service;' Containerfile \
+    && grep -qE '^ +systemctl --global enable smorespro-bootc-update-reminder\.service;' Containerfile \
     && grep -qE '^ +(.* )?libnotify[ ;]' Containerfile \
     && grep -q 'test -x /usr/bin/notify-send' Containerfile; then
   ok "the reminder is a user unit enabled globally, with the notifier it calls in the image"

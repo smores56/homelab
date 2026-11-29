@@ -111,7 +111,7 @@ app_unit() { printf '%s.container\n' "$1"; }
 app_service() { printf '%s.service\n' "$1"; }
 
 # The schema's APP_NAME, verbatim from scripts/apps-schema.py. A name becomes a
-# unit instance (`smortress-app-ingress@<name>`, `<name>.service`), a file in the
+# unit instance (`smortress-apps-ingress@<name>`, `<name>.service`), a file in the
 # tenant's unit directory and a Serve path, so a plan outside it is one this
 # script refuses to act on -- the renderer never emits one, but the sets guarded
 # below are state, not render output: the previous unit set is files found in the

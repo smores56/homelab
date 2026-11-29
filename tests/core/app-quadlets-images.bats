@@ -29,7 +29,7 @@ declares_one_image() { # quadlet
 
 runs_the_pinned_signed_mirror() { # quadlet
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   local images
   mapfile -t images < <(quadlet_images "$1")
   printf '%s\n' "${images[0]:-}" >&2
@@ -44,7 +44,7 @@ unset _q
 
 pin_is_a_digest() { # name
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   local digest
   digest=$(app_image_digest "$1")
   printf '%s\n' "$digest" >&2
@@ -53,7 +53,7 @@ pin_is_a_digest() { # name
 
 builds_from_an_existing_containerfile() { # name
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   local built
   built=$(app_image_built "$1") || return 1
   if [[ ! -f $built ]]; then
@@ -64,13 +64,13 @@ builds_from_an_existing_containerfile() { # name
 
 built_row_has_no_copyable_source() { # name
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   [[ $(app_image_source "$1" 2>/dev/null) == "" ]]
 }
 
 upstream_digest_equals_the_pin() { # name
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   local digest upstream
   digest=$(app_image_digest "$1")
   upstream=$(app_image_upstream "$1")
@@ -79,7 +79,7 @@ upstream_digest_equals_the_pin() { # name
 
 pin_is_upstream() { # name
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   local upstream
   upstream=$(app_image_upstream "$1")
   printf '%s\n' "$upstream" >&2
@@ -118,7 +118,7 @@ unset _row _name _upstream _digest _built
 #     their workflow pushes them by digest and nothing copies them.
 skopeo_source_is_repo_at_digest() { # name
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   local digest upstream want_repo
   digest=$(app_image_digest "$1")
   upstream=$(app_image_upstream "$1")
@@ -146,7 +146,7 @@ built_row_probe() {
 
 @test "a built row has no copyable source" {
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   built_row_probe
   run app_image_source probe
   assert_failure
@@ -154,14 +154,14 @@ built_row_probe() {
 
 @test "a built row names its Containerfile" {
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   built_row_probe
   assert_equal "$(app_image_built probe)" images/agent-webui/Containerfile
 }
 
 @test "a built row is referenced by our namespace at the pinned digest" {
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   built_row_probe
   assert_equal "$(app_image_ref probe)" \
     "ghcr.io/smores56/homelab-platform/probe@sha256:$(printf 'a%.0s' {1..64})"

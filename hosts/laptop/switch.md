@@ -130,7 +130,7 @@ Then, in the session:
 | Polkit | a privileged app shows Noctalia's auth prompt |
 | Lock/idle | wait 10 minutes, or `noctalia msg session lock` |
 | Tailscale | `sudo tailscale up --operator=smores` on a fresh node; if it is already joined, `sudo tailscale set --operator=smores` (no prefs reset); then `tailscale status` |
-| NymVPN | `sudo nym-vpnc status` answers, `systemctl status nym-vpnd` is active; the daemon logs to `/var/log/nym-vpnd/nym-vpnd.log`, not the journal. A "DNS intercepted" warning with the tunnel down is worth a look at `resolvectl status` |
+| NymVPN | `sudo nym-vpnc status` answers, `systemctl status smorespro-nym-vpnd` is active; the daemon logs to `/var/log/nym-vpnd/nym-vpnd.log`, not the journal. A "DNS intercepted" warning with the tunnel down is worth a look at `resolvectl status` |
 | Firmware | `fwupdmgr get-updates` |
 
 Keyring, once, before any app stores a secret. Autologin gives no PAM
@@ -145,7 +145,7 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
 
 - `Ctrl+Alt+F2` reaches a TTY (logind's autovt) even when VT1 is black.
 - A session on 640x480 means the dock's EDID did not read at boot;
-  `systemctl status dp-edid-reprobe` and `journalctl -u dp-edid-reprobe -b` say
+  `systemctl status smorespro-dp-edid-reprobe` and `journalctl -u smorespro-dp-edid-reprobe -b` say
   whether the re-probe gave up. Writing `detect` into the connector's status
   refreshes the kernel's mode list but sends no hotplug event, so a running niri
   stays on 640x480: restart the session (`sudo systemctl restart greetd`, which

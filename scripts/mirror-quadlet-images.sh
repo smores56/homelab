@@ -14,8 +14,8 @@ set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo"
-# shellcheck source=./app-images.sh disable=SC1091
-source scripts/app-images.sh
+# shellcheck source=./quadlet-images.sh disable=SC1091
+source scripts/quadlet-images.sh
 
 : "${COSIGN_PRIVATE_KEY:?COSIGN_PRIVATE_KEY is not set}"
 cosign_bin=${COSIGN_BIN:-cosign}
@@ -23,7 +23,7 @@ skopeo_bin=${SKOPEO_BIN:-skopeo}
 authfile=${AUTHFILE:-${DOCKER_CONFIG:-$HOME/.docker}/config.json}
 
 if [[ ! -s lib/containers/cosign.pub ]]; then
-  echo "mirror-app-images: lib/containers/cosign.pub is missing; nothing to verify against" >&2
+  echo "mirror-quadlet-images: lib/containers/cosign.pub is missing; nothing to verify against" >&2
   exit 1
 fi
 
@@ -47,7 +47,7 @@ while IFS= read -r name; do
   # A built row is published, signed and proved by its own workflow; there is no
   # upstream image to copy, and its digest would never equal ours.
   if upstream=$(app_image_built "$name"); then
-    echo "mirror-app-images: skipping $name, which publish-images.yml builds from $upstream"
+    echo "mirror-quadlet-images: skipping $name, which publish-images.yml builds from $upstream"
     continue
   fi
   # The source is repo@digest, never tag@digest: skopeo rejects a reference that
@@ -55,12 +55,12 @@ while IFS= read -r name; do
   src=$(app_image_source "$name")
   dst=docker://$app_repo/$name
 
-  echo "mirror-app-images: copying $src"
+  echo "mirror-quadlet-images: copying $src"
   "$skopeo_bin" copy --all --preserve-digests --authfile "$authfile" "$src" "$dst"
 
   got=$("$skopeo_bin" inspect --no-tags --authfile "$authfile" --format '{{.Digest}}' "$dst")
   if [[ $got != "$digest" ]]; then
-    echo "mirror-app-images: $name landed as $got, not the pinned $digest" >&2
+    echo "mirror-quadlet-images: $name landed as $got, not the pinned $digest" >&2
     exit 1
   fi
 
@@ -77,8 +77,8 @@ while IFS= read -r name; do
   # the push is not finished until an anonymous read works.
   if ! "$skopeo_bin" inspect --no-tags --format '{{.Digest}}' "docker://$app_repo/$name@$digest" \
       >/dev/null 2>&1; then
-    echo "mirror-app-images: $name is not anonymously pullable; make the package public" >&2
+    echo "mirror-quadlet-images: $name is not anonymously pullable; make the package public" >&2
     exit 1
   fi
-  echo "mirror-app-images: $name is signed and publicly readable at $digest"
+  echo "mirror-quadlet-images: $name is signed and publicly readable at $digest"
 done < <(app_image_names)

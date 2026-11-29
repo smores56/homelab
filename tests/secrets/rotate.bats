@@ -6,7 +6,7 @@
 #   bats tests/secrets/rotate.bats
 load ../helpers
 
-cli=scripts/secret.sh
+cli=scripts/secrets-operator.sh
 
 # `list` asks the committed index; the row the old suite grepped for is the one
 # output whose bundle and consumer are both named.

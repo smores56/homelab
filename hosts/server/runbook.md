@@ -202,7 +202,7 @@ sudo lsinitrd /boot/ostree/*/initramfs-*.img | grep -E '/etc/luks|/etc/crypttab'
 sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
 sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
   /var/lib/homelab/age/keys.txt
-sudo systemctl restart sops-decrypt.service
+sudo systemctl restart smortress-sops-decrypt.service
 sudo cat /run/smortress/secrets/canary.yaml     # canary: sops-decrypt-ok
 ```
 
@@ -237,12 +237,12 @@ sudo touch /var/lib/homelab/tailscale-enrolled
 sudo /usr/libexec/access-lockdown
 sudo firewall-cmd --get-active-zones            # default drop, tailscale0 only
 sudo zfs unmount smortress/raw/photos
-sudo systemctl restart zfs-ready@photos.service # fails: nothing is mounted at /srv/photos
+sudo systemctl restart smortress-zfs-ready@photos.service # fails: nothing is mounted at /srv/photos
 sudo zfs mount smortress/raw/photos
-sudo systemctl restart zfs-ready@photos.service
+sudo systemctl restart smortress-zfs-ready@photos.service
 ```
 
-While `photos` is unmounted `zfs-ready@books` and unrelated backups stay up. From a
+While `photos` is unmounted `smortress-zfs-ready@books` and unrelated backups stay up. From a
 LAN host that is not on Tailscale, `ssh smores@<lan-ip>` and every application port
 must fail. Then update the kit, run its drill with only kit material, and repeat
 the media write through this point on a scratch disk before the production wipe.
@@ -490,8 +490,8 @@ The R2 pair is authored only in the Cloudflare bundle, then derived:
 ```sh
 sops secrets/cloudflare.json          # restic-backup-rw-*
 scripts/cloudflare-derive.sh
-scripts/secret.sh stage r2-credentials.yaml
-scripts/secret.sh verify
+scripts/secrets-operator.sh stage r2-credentials.yaml
+scripts/secrets-operator.sh verify
 ```
 
 ### 3.2 Add an output the index does not name
@@ -501,9 +501,9 @@ is an index line plus its key in a bundle, in one commit.
 
 ```sh
 python3 scripts/secrets-index.py list | grep deploy-ping-url   # bundle and consumer
-scripts/secret.sh edit deploy-ping-url.yaml    # deploy.ping_url
-scripts/secret.sh stage deploy-ping-url.yaml
-scripts/secret.sh verify                       # policy, index and bundles agree
+scripts/secrets-operator.sh edit deploy-ping-url.yaml    # deploy.ping_url
+scripts/secrets-operator.sh stage deploy-ping-url.yaml
+scripts/secrets-operator.sh verify                       # policy, index and bundles agree
 python3 scripts/secrets-check.py --shadow      # manifest matches the index
 ```
 
@@ -518,9 +518,9 @@ seed rewrites the read copy on every boot.
 read -rsp 'smores account password: ' password; echo
 printf '%s\n' "$password" | openssl passwd -6 -stdin   # the hash to paste
 unset password
-scripts/secret.sh edit smores-password-hash.yaml     # smores.password_hash
-scripts/secret.sh stage smores-password-hash.yaml
-scripts/secret.sh verify
+scripts/secrets-operator.sh edit smores-password-hash.yaml     # smores.password_hash
+scripts/secrets-operator.sh stage smores-password-hash.yaml
+scripts/secrets-operator.sh verify
 ```
 
 Commit the bundle, put the password in the recovery kit, then apply it and prove
@@ -540,11 +540,11 @@ Rotate the ciphertext and stage it, then change the password in PostgreSQL from 
 staged copy before restarting the containers that read it:
 
 ```sh
-scripts/secret.sh edit immich-db-password.yaml   # immich.db_password: openssl rand -hex 32
-scripts/secret.sh stage immich-db-password.yaml
+scripts/secrets-operator.sh edit immich-db-password.yaml   # immich.db_password: openssl rand -hex 32
+scripts/secrets-operator.sh stage immich-db-password.yaml
 sudo podman exec -i immich-postgres psql -U immich -d immich \
   -c "ALTER USER immich WITH PASSWORD '$(sudo sops --decrypt --extract '["immich"]["db_password"]' /var/lib/smortress/secrets/apps.json)'"
-sudo systemctl restart smortress-app-secrets.service immich-postgres.service immich-server.service
+sudo systemctl restart smortress-quadlet-secrets.service immich-postgres.service immich-server.service
 git commit -am 'chore(core): rotate the Immich database password'
 git push
 ```
@@ -555,17 +555,17 @@ The gateways read none of these from a `_FILE`: `smortress-agent-config.service`
 rewrites `API_SERVER_KEY` into `/var/lib/agent/{local,general}/.env`, the UI's key
 and password into `webui.env`, and the workspace's pair into
 `/run/smortress/workspace.env` at every start, and
-`smortress-app-secrets.service` recreates the Podman secret the Quadlets mount.
+`smortress-quadlet-secrets.service` recreates the Podman secret the Quadlets mount.
 A rotation therefore reaches nothing until the writers restart first and the
 containers that read them restart after:
 
 ```sh
-scripts/secret.sh edit agent-local-api-key.yaml       # agent.local_api_key: openssl rand -hex 32
-scripts/secret.sh edit agent-general-api-key.yaml     # agent.general_api_key: same
-scripts/secret.sh edit agent-hosted-key.yaml          # agent.hosted_key: the provider's key, not ours
-scripts/secret.sh edit agent-ui-personal-password.yaml   # ui.personal_password
-scripts/secret.sh stage agent-local-api-key.yaml      # all four are in agents.json
-sudo systemctl restart smortress-app-secrets.service smortress-agent-config.service
+scripts/secrets-operator.sh edit agent-local-api-key.yaml       # agent.local_api_key: openssl rand -hex 32
+scripts/secrets-operator.sh edit agent-general-api-key.yaml     # agent.general_api_key: same
+scripts/secrets-operator.sh edit agent-hosted-key.yaml          # agent.hosted_key: the provider's key, not ours
+scripts/secrets-operator.sh edit agent-ui-personal-password.yaml   # ui.personal_password
+scripts/secrets-operator.sh stage agent-local-api-key.yaml      # all four are in agents.json
+sudo systemctl restart smortress-quadlet-secrets.service smortress-agent-config.service
 sudo systemctl restart agent-local.service agent-general.service
 sudo systemctl restart agent-webui-personal.service agent-webui-general.service
 git commit -am 'chore(agent): rotate the agent credentials'
@@ -597,8 +597,8 @@ reverse. Change the policy here, copy it to dotfiles, then render and rekey:
 
 ```sh
 python3 scripts/sops-policy.py render --profile platform >.sops.yaml
-scripts/secret.sh rekey --rotate
-scripts/secret.sh verify
+scripts/secrets-operator.sh rekey --rotate
+scripts/secrets-operator.sh verify
 ```
 
 ## 4. Deploy
@@ -687,7 +687,7 @@ put its ping URL in the bundle, and let the decrypt units carry it:
 
 ```sh
 sops secrets/boot.json     # healthchecks: apps-ping-url: <ping url>
-sudo systemctl restart sops-decrypt.service smortress-app-secrets.service
+sudo systemctl restart smortress-sops-decrypt.service smortress-quadlet-secrets.service
 sudo grep -o '^[a-z-]*ping-url:' /run/smortress/secrets/healthchecks.yaml | sort -u
 ```
 
@@ -784,7 +784,7 @@ commits; `deploy-apps revert` puts the previous revision back. A merge to
 
 ```sh
 sudo /usr/libexec/smortress-deploy status | jq '.apps'
-sudo systemctl status smortress-apps-user.service smortress-app-secrets.service
+sudo systemctl status smortress-apps-user.service smortress-quadlet-secrets.service
 sudo systemctl list-timers 'smortress-apps-*'
 ```
 
@@ -809,7 +809,7 @@ names. Nothing here is Funnel. The wallpaper route is a `Path` target rather tha
 
 ```sh
 curl -fsS https://smortress.<tailnet>.ts.net/wallpapers/ | head
-systemctl status zfs-ready@raw-wallpapers.service   # an empty listing means not mounted
+systemctl status smortress-zfs-ready@raw-wallpapers.service   # an empty listing means not mounted
 ```
 
 The Syncthing GUI is reachable only through the `svc:sync` Service: a loopback
@@ -859,7 +859,7 @@ skopeo inspect --no-tags --format '{{.Digest}}' \
 
 The images this repository builds itself are one workflow over a matrix
 (`publish-images.yml`), so a dispatch publishes all six and each row prints the
-pin row for `scripts/app-images.sh`:
+pin row for `scripts/quadlet-images.sh`:
 
 ```sh
 gh workflow run publish-images.yml --repo smores56/homelab-platform
@@ -996,8 +996,8 @@ sudo systemctl start agent-local-network.service agent-model.service \
 ```
 
 ```sh
-sudo systemctl start zfs-ready@state-agent-model.service zfs-ready@state-agent-local.service \
-  zfs-ready@state-agent-general.service smortress-nvidia-cdi.service
+sudo systemctl start smortress-zfs-ready@state-agent-model.service smortress-zfs-ready@state-agent-local.service \
+  smortress-zfs-ready@state-agent-general.service smortress-nvidia-cdi.service
 sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
 sudo systemctl start smortress-agent-config.service
 sudo systemctl start agent-proxy.service agent-model.service agent-general.service agent-local.service
@@ -1067,7 +1067,7 @@ human reconciles it.
 
 **A fresh `tmail init` regenerates the bridge password**, and the value travels
 three hops: `stage` rewrites the ciphertext, `sops-decrypt` re-renders `/run`, and
-`smortress-app-secrets` copies it into the Podman secret. Until that last restart
+`smortress-quadlet-secrets` copies it into the Podman secret. Until that last restart
 the old password stays in the secret: LOGIN fails, and the restarts park the unit
 in `start-limit-hit`.
 

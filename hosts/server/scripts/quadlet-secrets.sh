@@ -21,15 +21,15 @@ readonly names=(immich-db-password opdshelf-admin-password agent-local-api-key a
 for name in "${names[@]}"; do
   src=$secrets_dir/$name.yaml
   if [[ ! -s $src ]]; then
-    echo "app-secrets: $src is missing; sops-decrypt did not produce it" >&2
+    echo "quadlet-secrets: $src is missing; sops-decrypt did not produce it" >&2
     exit 1
   fi
   # --replace keeps a stale secret from a previous boot from shadowing the
   # current ciphertext. Existing containers keep the value they were created
   # with, and this unit is ordered before every container that declares one.
   if ! "$podman_bin" secret create --replace "$name" "$src" >/dev/null 2>&1; then
-    echo "app-secrets: could not create the $name secret" >&2
+    echo "quadlet-secrets: could not create the $name secret" >&2
     exit 1
   fi
-  echo "app-secrets: secret $name is current"
+  echo "quadlet-secrets: secret $name is current"
 done

@@ -15,7 +15,7 @@
 # checks never share a log or a socket with another test.
 load ../helpers
 
-script=hosts/server/scripts/apps-ingress.sh
+script=hosts/server/scripts/serve-apps-ingress.sh
 
 setup() {
     [ -r "$script" ]
@@ -233,9 +233,9 @@ done
 # A helper that is tested but never shipped is dead code, and a unit that is
 # shipped but never tested is a listener nobody checked.
 @test "the image installs the ingress helper" {
-    grep -q 'hosts/server/scripts/apps-ingress.sh' hosts/server/Containerfile
+    grep -q 'hosts/server/scripts/serve-apps-ingress.sh' hosts/server/Containerfile
 }
 
 @test "the unit runs the installed helper for its instance" {
-    grep -q 'ExecStart=/usr/libexec/apps-ingress %i' hosts/server/units/systemd/smortress-app-ingress@.service
+    grep -q 'ExecStart=/usr/libexec/serve-apps-ingress %i' hosts/server/units/systemd/smortress-apps-ingress@.service
 }

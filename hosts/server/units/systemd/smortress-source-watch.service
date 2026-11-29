@@ -13,9 +13,9 @@
 # `rescan` line per source, so a reader can tell "nothing happened" from "the
 # watcher was down and missed whatever it missed".
 Description=Append agent source changes to the JSONL feed
-Requires=zfs-ready@raw-files.service zfs-ready@state-agent-local.service
+Requires=smortress-zfs-ready@raw-files.service smortress-zfs-ready@state-agent-local.service
 Requires=smortress-agent-config.service
-After=zfs-ready@raw-files.service zfs-ready@state-agent-local.service
+After=smortress-zfs-ready@raw-files.service smortress-zfs-ready@state-agent-local.service
 After=smortress-agent-config.service
 # The roots are raw/files and the published views under state/agent-local. A
 # dataset that is not mounted yet is a skip, not a restart loop; the watcher
