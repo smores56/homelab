@@ -330,3 +330,15 @@ else
     why='no age identity: SOPS_AGE_KEY_FILE is unset or unreadable'
     register_skip 'the boot decrypt extracts every output the manifest names' "$why"
 fi
+
+# --- the profile the rendered config names -----------------------------------
+
+@test "the rendered config reports the profile it was rendered for" {
+    local profile
+    for profile in platform apps dotfiles; do
+        scratch_repo "$profile"
+        run python3 "$policy" check --repo "$scratch"
+        assert_success
+        assert_output --partial "ok   $profile:"
+    done
+}

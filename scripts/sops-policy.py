@@ -109,6 +109,26 @@ def config_parts(path: Path) -> tuple[list[str], list[str]]:
     return keys, rules
 
 
+PROFILE_MARKER = re.compile(r"sops-policy\.py render --profile ([a-z]+)")
+
+
+def profile_of(config: Path, rules: list[str]) -> str | None:
+    """The profile the renderer stamped into the config.
+
+    The rule cannot decide: every profile currently shares one catch-all rule
+    (#1078), so matching rules would pick whichever profile the dict yields
+    first and silently apply another profile's `must`/`exclude`.
+    """
+    marker = PROFILE_MARKER.search(config.read_text(encoding="utf-8"))
+    if marker is None:
+        return None
+    name = marker.group(1)
+    spec = PROFILES.get(name)
+    if spec is None or spec["rule"] not in rules:
+        return None
+    return name
+
+
 def tracked(repo: Path) -> list[str]:
     return run(["git", "-C", str(repo), "ls-files"]).splitlines()
 
@@ -141,12 +161,7 @@ def check(repo: Path, config: Path | None) -> int:
     if not rules:
         err(f"{config} has no creation rule")
         return 1
-    # The rule, not the config path, identifies the profile: platform and apps
-    # both commit a .sops.yaml, so the path alone is ambiguous.
-    profile = next(
-        (name for name, spec in PROFILES.items() if spec["rule"] in rules),
-        None,
-    )
+    profile = profile_of(config, rules)
     if profile is None:
         err(f"{config} matches no known policy profile")
         return 1
