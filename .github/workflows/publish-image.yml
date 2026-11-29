@@ -20,7 +20,7 @@
 # The concurrency group is here, not in the caller. Two publishes of the same
 # image must not overlap, and a caller that forgot its group would silently allow
 # exactly that. Keyed on the name, a matrix run and a dispatch serialise per image.
-name: _publish-image
+name: publish-image
 
 on:
   workflow_call:

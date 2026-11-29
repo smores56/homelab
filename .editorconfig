@@ -1,0 +1,10 @@
+# The shell style, in the one file both the formatter and an editor read.
+# `shfmt` takes its options from here, so `shfmt -d` with no flags is the whole
+# instruction -- locally, in tests/lint.bats and in .github/workflows/ci.yml --
+# and two spaces with indented case bodies is the shape every script already has.
+root = true
+
+[*.sh]
+indent_style = space
+indent_size = 2
+switch_case_indent = true

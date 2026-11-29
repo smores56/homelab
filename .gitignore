@@ -14,6 +14,9 @@ crash.log
 # Python bytecode from the local observability checks
 __pycache__/
 *.pyc
+# ruff's and pytest's local caches
+.ruff_cache/
+.pytest_cache/
 
 # A root-level image/ is never repository content: image sources live under
 # images/, apps/<name>/image/ and tests/image/, so a tree here is a mis-mounted

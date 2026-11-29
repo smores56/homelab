@@ -90,8 +90,10 @@ The suites need the tools CI installs: on a fresh host run
 `scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH; it also fills
 `$XDG_DATA_HOME/bats` with the assertion libraries the `.bats` suites load.
 
-Run the formatters only where the repository defines them; this repo has no
-formatter beyond `tofu fmt -check -recursive tofu`.
+The formatters are the tree's own: `ruff format` and `ruff check` for Python
+(`pyproject.toml`), `shfmt` for shell with the style `.editorconfig` gives it,
+and `tofu fmt -check -recursive tofu`. The lint job runs them, and
+`tests/lint.bats` holds the same command lines for the local gate.
 
 Behavioural suites are `.bats` files run by bats; a new one needs a row in
 `tests/tags.tsv` (the tag is its path under `tests/`), which `tests/tags.bats`

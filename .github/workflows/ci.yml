@@ -248,6 +248,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-ci-tools
+      # The formatters and the two repo-wide convention checkers run here as
+      # well as in tests/lint.bats: the job fails on the command's own output,
+      # and the suite holds the same command lines one test each for the gate.
+      - name: formatters and conventions
+        run: |
+          set -euo pipefail
+          ruff format --check .
+          ruff check .
+          git ls-files -z '*.sh' | xargs -0 shfmt -d
+          scripts/check/conventions.sh
+          scripts/check/orphans.py
       - name: lint
         run: |
           git ls-files -z 'tests/*.bats' 'tests/*/*.bats' |
