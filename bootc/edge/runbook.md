@@ -148,14 +148,21 @@ still in flight — and is then resolved not deployable instead of deferred agai
 `edge-bootstrap` has seeded `/var/lib/homelab/deploy/state.json` every request is
 `bootstrap-required`.
 
-**The gate arms the boot counter**: greenboot ships the snippet and
-`smoresnet-boot-counter.service` puts it at `/boot/grub2/custom.cfg` — the hook
-`grub.cfg` actually reads — but greenboot 0.16 no longer writes
-`boot_success`/`boot_counter`. The boot gate does: `boot_success=1 boot_counter=3`
-on every boot it reaches, `boot_success=0 boot_counter=-1 default=0` on a
-deployment it rejects. GRUB spends one attempt per boot and selects the rollback
-entry when they run out, so a deployment whose PID1 never reaches userspace falls
-back without the console; the userspace rollback is the immediate one.
+**greenboot owns the boot counter, and it cannot cover a dead PID1**: the image
+ships greenboot and `smoresnet-boot-counter.service` puts its snippet at
+`/boot/grub2/custom.cfg` — the hook `grub.cfg` actually reads. On a boot that
+passes its healthcheck greenboot unsets `boot_counter` and sets `boot_success=1`;
+on one that fails it arms the counter and reboots, and GRUB spends an attempt per
+boot and selects the rollback entry when they run out. A deployment whose PID1
+never reaches userspace never runs that healthcheck, so nothing arms the counter:
+it is the vendor console and the previous boot entry. The gate's rollback in
+userspace is the separate, immediate one and writes no GRUB flags — a second
+writer would fight greenboot's success path.
+
+The proof, on a host that has just booted:
+
+    grub2-editenv /boot/grub2/grubenv list     # boot_success=1, no boot_counter
+    journalctl -b -u greenboot-healthcheck.service -u edge-boot-gate.service
 
 To let a denied digest back in, remove that one entry under the deploy lock; the
 state library on the host is the supported editor and `denylist_remove` is its

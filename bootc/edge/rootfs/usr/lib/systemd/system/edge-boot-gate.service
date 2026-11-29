@@ -44,11 +44,8 @@ RuntimeDirectory=ostree
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 
-# The gate writes the deploy records, the landed marker and the boot counter's
-# grubenv, and `bootc rollback --apply` writes the ostree deployment it switches
-# to. Nothing else is writable. /boot arrives read-only and smoresnet-boot-rw
-# remounts it rw; ReadWritePaths is what lets this unit's own namespace write the
-# flag file, the same way the server's gate does.
+# The gate writes the deploy records and the landed marker, and `bootc rollback
+# --apply` writes the ostree deployment it switches to. Nothing else is writable.
 # The rollback needs `/sysroot` itself and not just `/sysroot/ostree`: bootc
 # remounts /sysroot writable before it writes anything, and that remount is what
 # ProtectSystem=strict turns into "Initializing storage: Read-only file system".
@@ -56,7 +53,6 @@ ProtectSystem=strict
 ReadWritePaths=/var/lib/homelab/deploy
 ReadWritePaths=/var/lib/smoresnet
 ReadWritePaths=/sysroot
-ReadWritePaths=/boot
 # `bootc rollback --apply` runs the same SELinux install_t probe a switch does, so
 # the gate needs the same private scratch the server's drain does.
 ReadWritePaths=/tmp
