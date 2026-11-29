@@ -186,11 +186,22 @@ entry_age() { # <id>
 # brings that attempt when no event does. Exits 0: there is nothing to fail here.
 #
 # The delay defaults to the retry period. A caller with a deadline of its own --
-# a `no-artifact` entry inside its grace -- passes the seconds it has left, so the
-# next attempt lands inside the window instead of a whole period past it.
-defer_entry() { # <id> <reason> [<delay>]
-  local id=$1 reason=$2 delay=${3:-$retry_delay}
-  if ! queue_defer "$id" "$(($(date +%s) + delay))" "$reason"; then
+# a `no-artifact` entry inside its grace -- calls `defer_until` with the absolute
+# stamp it derived, because a deadline computed from a second clock read is a
+# second past the window whenever the two reads straddle a tick.
+defer_entry() { # <id> <reason>
+  defer_until "$1" "$2" "$(($(date +%s) + retry_delay))"
+}
+
+# defer_until <id> <reason> <retry_at>
+#
+# One stamp, one clock read: the entry may be tried again at that second, and the
+# journaled `retryIn` is that second less the one this runs in.
+defer_until() { # <id> <reason> <retry_at>
+  local id=$1 reason=$2 retry_at=$3 delay
+  delay=$((retry_at - $(date +%s)))
+  ((delay < 1)) && delay=1
+  if ! queue_defer "$id" "$retry_at" "$reason"; then
     warn "cannot stamp a retry on $id; leaving it queued"
     exit 1
   fi
@@ -422,11 +433,21 @@ drain_main() {
         else
           # Never sleep past the window: an entry 700 s into a 900 s grace has
           # 200 s left, and a whole retry period would put the attempt that
-          # decides it past the grace it is judged on.
-          delay=$((artifact_grace - age))
-          ((delay > retry_delay)) && delay=$retry_delay
-          ((delay < 1)) && delay=1
-          defer_entry "$id" "$verify_reason" "$delay"
+          # decides it past the grace it is judged on. The deadline is the
+          # entry's own stamp plus one grace, not this run's clock plus the
+          # seconds left: two reads a tick apart made it one past the window.
+          queued=$(queue_field "$id" queued_at 2>/dev/null) || queued=''
+          if [[ $queued =~ ^[0-9]{1,12}$ ]]; then
+            retry_at=$((10#$queued + artifact_grace))
+            now=$(date +%s)
+            ((retry_at > now + retry_delay)) && retry_at=$((now + retry_delay))
+            ((retry_at < now + 1)) && retry_at=$((now + 1))
+          else
+            # An unreadable stamp is not "just queued": spend the retry period,
+            # and the attempt bound above ends it.
+            retry_at=$(($(date +%s) + retry_delay))
+          fi
+          defer_until "$id" "$verify_reason" "$retry_at"
         fi
         ;;
     esac
