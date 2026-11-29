@@ -51,15 +51,16 @@ app_images=(
   # republish instead of only a refusal. The package path inside the image is
   # now `/usr/lib/data-plane`, the facade name having outlived the facade. The
   # f243233 build adds todo.txt-cli 2.14.0 and the `/usr/local/bin/todo`
-  # wrapper (SDLC #1000).
+  # wrapper (SDLC #1000). The d1ebfd1 build carries `lib/python/data_plane` at
+  # `/usr/lib/data-plane/python`, the path the collector units name.
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
-  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:dd5dc3547ed57bd7b797ddb2afa4b7536f336257a358be3c801bb5da5d37c5c7'
+  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:aa19a3c0615fc2201f577b7963653f330f01080251becc51b0dafa490c9fbb7b'
   # Built by this repository (SDLC #775), not mirrored: upstream's entrypoint
   # installs its Python dependencies from PyPI at container start, which a sealed
   # deployment can never do. The digest is the publish-images run for the
   # Containerfile at that path; a rebuild prints a new row.
-  'agent-webui|built:images/agent-webui/Containerfile|sha256:fb50509ef43bcdbe4dc5bda35d725a839ba851a3455a74bb5135d706cf622220'
+  'agent-webui|built:images/agent-webui/Containerfile|sha256:78783648359df0cb5e8c963cfd4c2818a3d08b973564fb75c1748aee80998166'
   # The personal browser workspace. Mirrored, not built: upstream ships a Node
   # build and a sealed deployment never fetches at runtime. There is no version
   # tag past 2.1.3, so `main-c631425` names the v2.3.0 tree and the digest is
@@ -74,18 +75,18 @@ app_images=(
   # The calendar's provider half: our own Tuta client (apps/tuta_calendar), built
   # and signed here because Tuta serves no CalDAV and no SDK of theirs ships. The
   # digest is the publish-images run for the Containerfile at that path.
-  'tuta-calendar|built:apps/tuta_calendar/image/Containerfile|sha256:c2eb3babf933250fefc9ead2cf993e5dd7c4b009e1ed00138315d46c44822111'
+  'tuta-calendar|built:apps/tuta_calendar/image/Containerfile|sha256:f27cee2665a8395d942e333b084a0b07af6ab7d19e16cdd19b22442fbdc9fe3f'
   # The collector egress gate (apps/agent_egress): an allowlist proxy and its DNS
   # responder, the only two peers a browsing collector may reach. Built here
   # because the policy and the checks that enforce it are ours.
-  'agent-egress|built:apps/agent_egress/image/Containerfile|sha256:535b96b8ca9efd303a168c9efe59c5acc8ef65e624d64f0ca22dbf58a31919c4'
+  'agent-egress|built:apps/agent_egress/image/Containerfile|sha256:f862acefaabd2bb1d82e186140198b402f38c8a64cb554d959a54e7ac91cda80'
   # The browsing collector's provider half: a real Brave from Brave's own release
   # `.deb`, which is the only way to get a browser that speaks the Sync protocol.
   # Built and signed here because the artifact is pinned by version and hash in the
   # Containerfile rather than mirrored. The digest is the publish-images run for
   # that Containerfile; a rebuild prints a new row, and the Quadlet's `Image=` is
   # the other half and moves with it.
-  'brave|built:apps/brave_ingest/image/Containerfile|sha256:9b505ba383925597812ffb1d52876b3b5f8f00b2bf999418936521cbb13d707e'
+  'brave|built:apps/brave_ingest/image/Containerfile|sha256:13f4a20a77a8457a59edb024a80e83aa8922b1372e1521f67f2d738b9dee6a1d'
 )
 
 # app_image_ref NAME -> the only reference a Quadlet may contain.
