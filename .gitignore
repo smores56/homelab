@@ -15,6 +15,11 @@ crash.log
 __pycache__/
 *.pyc
 
+# A root-level image/ is never repository content: image sources live under
+# images/, apps/<name>/image/ and tests/image/, so a tree here is a mis-mounted
+# build that only leaves ghosts behind.
+/image/
+
 # Operator values for the Ignition renderer (public keys, disk id, passphrases)
 ignition/operator/
 
