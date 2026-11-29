@@ -20,7 +20,7 @@ load helpers
 
 @test "every shell script passes shellcheck" {
     # shellcheck disable=SC2046
-    run shellcheck scripts/*.sh scripts/lib/*.sh scripts/deploy/apps/*.sh lib/deploy/*.sh scripts/check/server/*.sh backrest/scripts/*.sh backrest/container/entrypoint.sh .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash' 'hosts/*/tests/*.sh')
+    run shellcheck scripts/*.sh scripts/lib/*.sh scripts/deploy/apps/*.sh lib/deploy/*.sh scripts/check/*.sh backrest/scripts/*.sh backrest/container/entrypoint.sh .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
     assert_success
 }
 
@@ -31,17 +31,17 @@ load helpers
 }
 
 @test "every remote action is pinned to a full commit sha" {
-    run scripts/check-action-pins.sh
+    run scripts/check/action-pins.sh
     assert_success
 }
 
 @test "no pull_request workflow reads a secret outside the exempt one" {
-    run scripts/check-pr-secret-boundary.sh
+    run scripts/check/pr-secret-boundary.sh
     assert_success
 }
 
 @test "CODEOWNERS and the critical doc agree" {
-    run scripts/check-codeowners.sh
+    run scripts/check/codeowners.sh
     assert_success
 }
 

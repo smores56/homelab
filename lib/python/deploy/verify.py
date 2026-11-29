@@ -21,7 +21,7 @@ repositories this host deploys, the image repository each one publishes to, what
 an absent image means on this host, whether the anonymous API answers are cached,
 and which gate has the last word; the image installs the host's table as
 /usr/libexec/deploy/policy.json. The program carries no host name, no repository
-name and no image name of its own -- `scripts/check-lib-drift.sh` fails the tree
+name and no image name of its own -- `scripts/check/lib-drift.sh` fails the tree
 if one appears -- because two copies of this file drifting apart is the thing
 that split exists to stop.
 
@@ -627,7 +627,7 @@ class Policy:
       code is the only signature verdict in the system.
 
     `user_agent` is the name the registry sees, and `role` is the name this table
-    is compared under: scripts/check-lib-drift.sh holds `repos` and `images` to
+    is compared under: scripts/check/lib-drift.sh holds `repos` and `images` to
     the shared role table in `deploy.decisions`, which is also what the
     drain refuses a queued request by. Both are rows here because naming a host is
     the one thing this program must never do.

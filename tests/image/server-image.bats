@@ -2,18 +2,18 @@
 # bats file_tags=image
 # The `server-image` area checks, as bats (SDLC #907, T13).
 #
-# The group was a chain of commands in the old driver:
+# The group was a chain of commands; the first is the image's own driver:
 #
-#   scripts/check-server-image.sh
+#   hosts/server/check.sh
 #   scripts/render-ignition.sh --synthetic --check
 #   tests/core/ignition-boundary.sh            -> tests/image/ignition-boundary.bats
 #   scripts/render-ignition.sh --synthetic --stock --check
 #
 # The Ignition boundary suite is its own file; this one holds the two commands
-# that are assertions by exiting 0. check-server-image.sh prints its own ~770
+# that are assertions by exiting 0. The server driver prints its own ~770
 # per-check `ok` lines and its verdict, so the file does not restate them: what
 # the group proved about the image is that command's exit status, and a failure
-# here is reproduced with `bash scripts/check-server-image.sh`.
+# here is reproduced with `bash hosts/server/check.sh`.
 #
 # The edge artifact (design #939, T3 and T4) is asserted here as well, because
 # both Containerfiles are the same doctrine and the group claims hosts/edge/*:
@@ -21,13 +21,13 @@
 # workflow that publishes it, and the rootfs it ships -- the Caddyfile's path, the
 # emptied public zone, the sshd policy and the credential-based tailnet join.
 # The runtime half (firewalld's state, the zone bindings, 22 unreachable on the
-# public interface) is a boot on the box and belongs to hosts/edge/tests/check.sh
+# public interface) is a boot on the box and belongs to hosts/edge/check.sh
 # in T5.
 #
 #   bats tests/image/server-image.bats
 load ../helpers
 
-static_checks=scripts/check-server-image.sh
+static_checks=hosts/server/check.sh
 renderer=scripts/render-ignition.sh
 server_containerfile=hosts/server/Containerfile
 edge_containerfile=hosts/edge/Containerfile
@@ -183,7 +183,7 @@ contains() {
     contains '<interface name="tailscale0"/>' "$zone"
     contains '<port port="22" protocol="tcp"/>' "$zone"
     # Pinned whole rather than one port at a time, exactly as the server's zone is
-    # (scripts/check/server/deploy.sh): a port added to this zone is a port open on
+    # (hosts/server/check/deploy.sh): a port added to this zone is a port open on
     # the only route in, and nothing else would notice.
     ports=$(grep -oE '<port port="[0-9]+" protocol="[a-z]+"/>' "$zone" | tr '\n' ' ')
     [[ $ports == '<port port="22" protocol="tcp"/> ' ]] ||

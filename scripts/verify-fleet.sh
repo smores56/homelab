@@ -50,7 +50,7 @@
 # cannot make the assertions at all (a missing tool, an unreadable suffix). No
 # repository check can see the VPS or a tailnet VIP: this script and
 # `.github/workflows/verify-fleet.yml` on its daily schedule are the outside-in
-# gate. The image's own static halves are `hosts/edge/tests/check.sh` and the
+# gate. The image's own static halves are `hosts/edge/check.sh` and each
 # host's `hosts/*/check.sh`.
 #
 #   scripts/verify-fleet.sh

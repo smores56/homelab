@@ -35,9 +35,25 @@ bad() {
 # reader serves both.
 directives() { grep -vE '^[[:space:]]*(#|$)' "$1"; }
 
-for section in "$host"/check/*.sh; do
+# section <file>: source one check/ section. This file cannot use `set -e` (a
+# section runs commands whose failure is the row's answer), so the load is what
+# fails loudly: a driver that cannot read a section would otherwise report a
+# green run with the assertions it never ran.
+section() {
   # shellcheck source=/dev/null
-  source "$section"
+  source "$1" || {
+    printf 'FAIL %s does not load\n' "${1#"$host"/}" >&2
+    exit 1
+  }
+}
+
+sections=("$host"/check/*.sh)
+if [[ ! -e ${sections[0]} ]]; then
+  printf 'FAIL hosts/laptop/check/ holds no section\n' >&2
+  exit 1
+fi
+for file in "${sections[@]}"; do
+  section "$file"
 done
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

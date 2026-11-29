@@ -2,7 +2,7 @@
 # Hold lib/ and the host trees to each other: every shared artifact exists once,
 # every host installs it from lib/, and nothing still names the copy it replaced.
 #
-#   scripts/check-lib-drift.sh
+#   scripts/check/lib-drift.sh
 #
 # Design #1011 asks for one copy per contract and a comparison that fails on
 # drift, and SDLC #1024 lands the artifacts that were duplicated: the containers
@@ -31,11 +31,10 @@
 #      have.
 #
 # Exit 0 when every rule holds; otherwise one `FAIL <what>: <why>` line per
-# problem and `N checks, N problems`, in the style of
-# scripts/check-edge-unit-paths.sh.
+# problem and `N checks, N problems`, in the style of hosts/server/check.sh.
 set -uo pipefail
 
-repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 lib=$repo/lib
 
 problems=0
@@ -373,7 +372,7 @@ stale=(
   'rootfs/usr/libexec/deploy-verify.py'
 )
 for pattern in "${stale[@]}"; do
-  hit=$(grep -rIlF --exclude-dir=.git --exclude-dir=node_modules --exclude=check-lib-drift.sh --exclude=lib-drift.bats -- "$pattern" "$repo" 2>/dev/null |
+  hit=$(grep -rIlF --exclude-dir=.git --exclude-dir=node_modules --exclude=lib-drift.sh --exclude=lib-drift.bats -- "$pattern" "$repo" 2>/dev/null |
     sed "s|^$repo/||" | sort | tr '\n' ' ') || true
   if [[ -z ${hit// /} ]]; then
     ok "nothing names the retired path $pattern"

@@ -13,7 +13,7 @@
 #
 # Nothing carries a rendered copy: both Containerfiles render at build time,
 # scripts/render-ignition.sh renders the document the installer writes, the
-# publish job renders the one entry it pulls with, and scripts/check-lib-drift.sh
+# publish job renders the one entry it pulls with, and scripts/check/lib-drift.sh
 # renders both hosts to prove the halves still compose. A second copy of the
 # finished document is the thing this file exists to make impossible.
 #

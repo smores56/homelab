@@ -231,7 +231,7 @@ gate() {
 # --- selection ---------------------------------------------------------------
 
 @test "a docs-only diff selects the lint area alone" {
-    # check-doc-refs.py is what reads docs/, so a documentation change needs the
+    # scripts/check/doc-refs.py is what reads docs/, so a documentation change needs the
     # area that runs it -- and nothing else.
     run scripts/ci-areas.sh docs/apps-tenant.md
     assert_success

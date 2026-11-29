@@ -14,7 +14,7 @@ Every `module` source must be a local path: there are none today, and a remote
 module is code from outside the repository.
 
 usage:
-  scripts/check-tofu-providers.py [DIR]    # DIR defaults to tofu
+  scripts/check/tofu-providers.py [DIR]    # DIR defaults to tofu
 """
 from __future__ import annotations
 
@@ -155,7 +155,7 @@ def provider_entries(body: list[tuple[int, str]]):
 
 def main(argv: list[str]) -> int:
     if len(argv) > 2:
-        sys.exit("usage: scripts/check-tofu-providers.py [DIR]")
+        sys.exit("usage: scripts/check/tofu-providers.py [DIR]")
     config = Path(argv[1] if len(argv) == 2 else "tofu")
     if not config.is_dir():
         sys.exit(f"FAIL {config} is not a directory")

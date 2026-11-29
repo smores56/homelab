@@ -22,7 +22,7 @@ plan_pr=.github/workflows/tofu-plan-pr.yml
 ci=.github/workflows/ci.yml
 drift=.github/workflows/tofu-drift.yml
 backend=tofu/backend.tf
-providers=scripts/check-tofu-providers.py
+providers=scripts/check/tofu-providers.py
 
 setup_file() {
     # Marker comment lines are file boundaries; a match is reported with its file.
@@ -769,7 +769,7 @@ done
 # The plan's own client, not the apply's (design #841 T1): the provider still
 # reads TAILSCALE_OAUTH_CLIENT_*, so those two names are the environment keys,
 # but the values behind them are the read-only pair in `cloudflare-plan`.
-# scripts/check-pr-secret-boundary.sh allowlists exactly those two secrets.
+# scripts/check/pr-secret-boundary.sh allowlists exactly those two secrets.
 plan_holds() { grep -qF "secrets.$1 }}" "$plan_pr"; }
 
 for name in TAILSCALE_PLAN_OAUTH_CLIENT_ID TAILSCALE_PLAN_OAUTH_CLIENT_SECRET; do
@@ -895,7 +895,7 @@ done
 }
 
 @test "the provider allowlist step runs the checker" {
-    grep -qF 'scripts/check-tofu-providers.py tofu' "$plan_pr"
+    grep -qF 'scripts/check/tofu-providers.py tofu' "$plan_pr"
 }
 
 @test "the provider allowlist runs before tofu init" {
@@ -1456,8 +1456,8 @@ EOF
     hasnt 'self_hosted_domains'
 }
 
-@test "Actions stay SHA-pinned (scripts/check-action-pins.sh)" {
-    scripts/check-action-pins.sh >"$BATS_TEST_TMPDIR/pins.log" 2>&1 && return 0
+@test "Actions stay SHA-pinned (scripts/check/action-pins.sh)" {
+    scripts/check/action-pins.sh >"$BATS_TEST_TMPDIR/pins.log" 2>&1 && return 0
     cat "$BATS_TEST_TMPDIR/pins.log" >&2
     return 1
 }

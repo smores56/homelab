@@ -40,7 +40,7 @@ other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case`
   (`lib/python/<package>/`, `apps/<package>/tests/`).
-- Executable programs in any language: kebab (`scripts/check-doc-refs.py`).
+- Executable programs in any language: kebab (`scripts/check/doc-refs.py`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
 - An application's deployed name is kebab; its Python import name is snake.
@@ -67,7 +67,8 @@ hosts/
 apps/
   <name>/       source, tests, and image/ when it builds a container
 images/         only images with no application source
-scripts/        shared CI, deploy, operator, and repo-wide checkers
+scripts/        shared CI, deploy, and operator scripts
+scripts/check/  the repo-wide checkers, one file per subject
 tests/          bats suites for host and shell contracts
 docs/           flat topic pages
 ```
@@ -106,7 +107,7 @@ what each file holds.
 
 ## Enforcement
 
-[`scripts/check-doc-refs.py`](../scripts/check-doc-refs.py) holds references to
+[`scripts/check/doc-refs.py`](../scripts/check/doc-refs.py) holds references to
 live paths, `docs/kanbei-critical.md` names the paths that need owner review,
 and `tests/gate.sh` is the check every change runs. Each rule above gains a
 mechanical check where the tree can express it: ruff and pytest for Python,

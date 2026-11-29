@@ -19,7 +19,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | Path | Contents |
 | --- | --- |
 | `hosts/server/` | The server image: Containerfile and rootfs, built from the shared pins in `lib/pins.env` (`hosts/server/runbook.md`) |
-| `lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the shared tool pins and the deploy package both hosts verify a request with (`scripts/check-lib-drift.sh`, `lib/python/deploy/`) |
+| `lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the shared tool pins and the deploy package both hosts verify a request with (`scripts/check/lib-drift.sh`, `lib/python/deploy/`) |
 | `hosts/server/units/systemd/` | systemd units baked into the image: gates, backup timers, mounts (Quadlets are below) |
 | `hosts/server/units/quadlet/` | Podman Quadlet workloads: the agents, Immich, OPDShelf, Syncthing and their networks |
 | `hosts/server/ignition/` | First-boot Ignition for the server's bootc deployment |

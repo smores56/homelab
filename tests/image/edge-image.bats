@@ -2,7 +2,8 @@
 # bats file_tags=image
 # The edge image's checker, and the mutations it must refuse (SDLC #939, T5).
 #
-# hosts/edge/tests/check.sh carries the edge's static invariants onto the image:
+# hosts/edge/check.sh carries the edge's static invariants onto the image, its
+# check/<subject>.sh sections sourced by that one driver:
 # the Caddyfile's shape, the firewalld zones, the sshd policy, the units, plus the
 # Caddyfile's path, the absent secret, the base-tag doctrine and
 # `bootc container lint`. It runs in the `image` area, which is what the image
@@ -17,19 +18,19 @@
 #   bats tests/image/edge-image.bats
 load ../helpers
 
-checker=hosts/edge/tests/check.sh
+checker=hosts/edge/check.sh
 
 # fixture <dir>: the tree the checker derives from its own location (repo,
 # Containerfile, pins, build script, both workflows) and nothing else. The
-# unit-path row shells out to scripts/check-edge-unit-paths.sh, which reads the
-# table, the bootstrap script and the runbook the table's reasons name; the runbook
-# arrives with the `cp -a hosts/edge/.` above.
+# unit-path section ships inside hosts/edge/check/, so it arrives with the
+# `cp -a hosts/edge/.` below; it reads the table, the bootstrap script and the
+# runbook the table's reasons name, and the last two are not part of the fixture.
 fixture() {
     local dir=$1
     mkdir -p "$dir/hosts/edge" "$dir/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
     cp -a hosts/edge/. "$dir/hosts/edge/"
     cp lib/pins.env "$dir/lib/"
-    cp scripts/build-image.sh scripts/check-edge-unit-paths.sh "$dir/scripts/"
+    cp scripts/build-image.sh "$dir/scripts/"
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"
     cp .github/workflows/ci.yml "$dir/.github/workflows/"
 }
@@ -85,7 +86,7 @@ mutation_fails() {
         touch) mkdir -p "$(dirname "$file")" && : >"$file" || fail "mutation touch failed: $path" ;;
         *) fail "unknown mutation op $op" ;;
     esac
-    run bash "$dir/hosts/edge/tests/check.sh" --no-lint
+    run bash "$dir/hosts/edge/check.sh" --no-lint
     assert_failure
     assert_output --partial "FAIL $fragment"
 }

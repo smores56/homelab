@@ -362,8 +362,8 @@ for directory in apps lib/python; do
 done
 
 # Repository-wide CI rules that new files must not evade.
-probe "workflow actions are SHA-pinned" scripts/check-action-pins.sh
-probe "PR workflows hold no secrets" scripts/check-pr-secret-boundary.sh
+probe "workflow actions are SHA-pinned" scripts/check/action-pins.sh
+probe "PR workflows hold no secrets" scripts/check/pr-secret-boundary.sh
 
 if ((fail)); then
   echo "server image static checks failed" >&2

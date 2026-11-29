@@ -38,20 +38,20 @@ name: tofu-plan-pr
 #      applied the label is only knowable from the issue timeline -- a call the
 #      guard cannot make cheaply and no PR has ever needed.
 #
-# A fifth step, `scripts/check-tofu-providers.py`, closes the fetch set before
+# A fifth step, `scripts/check/tofu-providers.py`, closes the fetch set before
 # `tofu init` on the same reasoning: `init` downloads every provider a config
 # names and runs it with the plan's credentials in the environment, so only the
 # providers in the committed lock file may be declared and no `module` may name
 # a remote source.
 #
-# scripts/check-pr-secret-boundary.sh asserts these guards statically, and
+# scripts/check/pr-secret-boundary.sh asserts these guards statically, and
 # tests/tofu/check.bats asserts the credential split.
 #
 # The plan is `ci.yml`'s `plan` job, and `ci.yml` holds the pull request trigger:
 # `PR gate` is the one required check, so the plan's verdict has to reach it
 # through `needs` rather than sit beside it as a second required check (a
 # docs-only pull request used to wait on a plan with nothing to plan).
-# scripts/check-pr-secret-boundary.sh follows a caller into this file, so the
+# scripts/check/pr-secret-boundary.sh follows a caller into this file, so the
 # secret rule still polices it even though nothing here says `pull_request`.
 on:
   workflow_call:
@@ -147,7 +147,7 @@ jobs:
       - name: assert only locked providers and no remote module
         # guard: provider-allowlist
         if: steps.guard.outputs.run == 'true'
-        run: scripts/check-tofu-providers.py tofu
+        run: scripts/check/tofu-providers.py tofu
 
       # The header's claim, observed: a write with each credential must come
       # back 403. Every attempt below is chosen so that a credential which could

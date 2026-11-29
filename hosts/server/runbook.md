@@ -588,7 +588,7 @@ no dataset at all.
 
 ### 3.6 Change the SOPS policy
 
-`scripts/sops-policy.py` is canonical in this repository. `scripts/check-sops-drift.sh`
+`scripts/sops-policy.py` is canonical in this repository. `scripts/check/sops-drift.sh`
 renders `.sops.yaml` from it and runs the keyless policy check, so CI fails when
 the committed config or any ciphertext's recipient block drifts. Dotfiles keeps a
 byte-identical vendored copy and compares toward this repository in its own test,

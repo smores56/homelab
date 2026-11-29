@@ -12,7 +12,7 @@ check "the account hash is a manifest value" \
   hosts/server/rootfs/usr/share/smortress/secrets.manifest
 check "the renderer reads the hash from ciphertext" \
   has 'secrets/boot.json' scripts/render-ignition.sh
-if grep -rIl --exclude=check-server-image.sh --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
+if grep -rIl --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
     scripts hosts/server image docs ignition >/dev/null 2>&1; then
   bad "the operator hash file is required nowhere"
 else
@@ -171,7 +171,7 @@ rm -f "$nnp_fixture"
 # a command that names one is. The derivation is a function so the fixture check
 # below can hold both halves: the comment passes, the reference still fails.
 libexec_programs() { # <paths...>
-  grep -rnE --exclude=check-server-image.sh --exclude-dir=check \
+  grep -rnE --exclude-dir=check \
     '/usr/libexec/[A-Za-z0-9._-]*[A-Za-z0-9_-]' "$@" |
     awk '{ line = $0; sub(/^([^:]*:)?[0-9]+:/, "", line); if (line !~ /^[[:space:]]*#/) print line }' |
     grep -oE '/usr/libexec/[A-Za-z0-9._-]*[A-Za-z0-9_-]' | sed 's|.*/||' | sort -u
@@ -214,7 +214,7 @@ done
 # same holds for every shell helper: the install loop strips the `.sh` and the
 # unit runs the result, which is how smortress-boot-gate.sh shipped 100644 and
 # would have failed the boot gate with 203/EXEC on the first boot after a deploy.
-for program in lib/python/deploy/verify.py scripts/*.sh; do
+for program in lib/python/deploy/verify.py scripts/*.sh scripts/check/*.sh; do
   check "$program is committed executable" \
     test "$(git ls-files -s "$program" | cut -d' ' -f1)" = 100755
 done
@@ -225,6 +225,14 @@ check "the loop installs every staged helper 0755" \
 for program in deploy-state deploy-drain deploy-platform deploy-apps deploy-poll; do
   check "the image installs scripts/$program.sh" has "scripts/$program.sh" hosts/server/Containerfile
 done
+# The verifier is the one python helper the drain resolves by name
+# (`deploy_resolve ... deploy-verify.py`), so the COPY that puts it in /usr/libexec
+# under that name is the assertion. It is stated here rather than derived:
+# `libexec_programs` reads what the tree names, and the only file that spelled the
+# path out was the drift checker, which lives under scripts/check/ where that
+# derivation deliberately does not look.
+check "the image installs /usr/libexec/deploy-verify.py" \
+  has 'COPY lib/python/deploy/verify.py /usr/libexec/deploy-verify.py' hosts/server/Containerfile
 # The poll is the deploy plane's only program with a unit of its own: the drain is
 # queue-triggered, and the poll is the dead-man since #1019 retired the heartbeat.
 check "a unit runs the installed deploy-poll" has '/usr/libexec/deploy-poll' hosts/server/units/systemd

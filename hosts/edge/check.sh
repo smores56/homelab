@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Static checks for the public edge image (design #939, T5).
 #
-#   hosts/edge/tests/check.sh [--root DIR] [--lint|--no-lint]
+#   hosts/edge/check.sh [--root DIR] [--lint|--no-lint]
 #
 # The image is the edge's whole configuration, so the shape an on-box verify
 # proved at runtime is asserted here against the tree the
@@ -53,12 +53,12 @@ while (($#)); do
   shift
 done
 
-# The repository is three levels above the checker (hosts/edge/tests/check.sh), so
+# The repository is two levels above the checker (hosts/edge/check.sh), so
 # a copy of the tree -- which is what the mutation test builds -- reads its own
 # copy. Inside the image the script is mounted somewhere with no checkout above
 # it, which is the one case the build-side rows skip.
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-repo=$(CDPATH='' cd -- "$here/../../.." && pwd -P)
+repo=$(CDPATH='' cd -- "$here/../.." && pwd -P)
 if [[ -z $root ]]; then
   if [[ -d $repo/hosts/edge/rootfs ]]; then
     root=$repo/hosts/edge/rootfs
@@ -109,6 +109,18 @@ check_build() {
   check "$name" "$@"
 }
 count() { grep -cE -- "$1" "$2" 2>/dev/null || true; }
+
+# Every image assertion of this host that is not a row of its own lives in a
+# section under check/, so the driver stays one list of rows and each section
+# owns the facts it holds. The section ships beside the driver: a checkout has it
+# and the copy that runs inside the built image has neither, which the row that
+# calls it reports rather than this file.
+if [[ -d $here/check ]]; then
+  for section in "$here"/check/*.sh; do
+    # shellcheck source=/dev/null
+    source "$section"
+  done
+fi
 
 # --- Caddy: the whole of what the edge serves ---------------------------------
 
@@ -362,20 +374,13 @@ pull_request_runs_this_checker() {
 
 # Every path a unit writes, reads or watches is one row of
 # hosts/edge/unit-paths.tsv, with what creates it. The table is the single answer
-# to "who makes this directory", and scripts/check-edge-unit-paths.sh holds both
-# halves to the tree: a missing row, a stale row and a creator that is not there
-# all exit non-zero. It reads the repository (the rootfs, the bootstrap script and
-# the manual steps), none of which is in the image, so it is a build-side row.
+# to "who makes this directory", and check/unit-paths.sh holds both halves to the
+# tree: a missing row, a stale row and a creator that is not there all return
+# non-zero. It reads the repository (the rootfs, the bootstrap script and the
+# manual steps), none of which is in the image, so it is a build-side row.
 #
 # The failures are printed verbatim: "FAIL <path>: <why>" is what names the
 # directory an operator would have found on the console.
-unit_paths_are_created() {
-  local out
-  out=$("$repo/scripts/check-edge-unit-paths.sh" 2>&1) || {
-    printf '%s\n' "$out" | grep -E '^FAIL' >&2
-    return 1
-  }
-}
 
 # --- the deploy triggers (T11) ------------------------------------------------
 
@@ -456,7 +461,7 @@ check_build 'the base is a stream tag and the build records its digest' base_is_
 check_build 'a pull_request workflow runs this checker on the edge tree' pull_request_runs_this_checker
 check 'the quarter-hour poll backstop ships and its timer is enabled' poll_backstop_ships
 check 'the queue starts the drain when a request lands' queue_starts_the_drain
-check_build 'every path the units name is created before boot' unit_paths_are_created
+check_build 'every path the units name is created before boot' unit_paths_check
 
 # The invariant the image cannot state, kept visible so the port is not mistaken
 # for the whole of the provisioned box's proof.

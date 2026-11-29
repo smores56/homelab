@@ -16,7 +16,7 @@ load ../helpers
 
 reusable=.github/workflows/_publish-image.yml
 matrix=.github/workflows/publish-images.yml
-checker=scripts/check-publish-inputs.sh
+checker=scripts/check/publish-inputs.sh
 
 # contains <text> <file>: a failure names the line that went missing instead of a
 # bare status, because these assertions read files rather than run commands.
@@ -91,7 +91,7 @@ YAML
 }
 
 @test "the publishing job does not exist until the inputs are validated" {
-    contains 'run: scripts/check-publish-inputs.sh' "$reusable"
+    contains 'run: scripts/check/publish-inputs.sh' "$reusable"
     # The publishing job is the one that installs cosign, holds the key and logs
     # in to the registry; `needs:` is what keeps it off the queue until the
     # validate job has passed, which is the "before any shell runs" claim.

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016,SC2034,SC2154  # the storage table's values and the source text the sections quote are literal
+# Static checks for the server image, its Ignition template, its Quadlets and its
+# SOPS layout. No registry, no cosign key and no operator secret is required.
+#
+#   hosts/server/check.sh
+#
+# This file is the driver and the only entry point: it derives the repository
+# root, sources the storage table and the pins every section reads, defines the
+# `ok`/`FAIL` helpers, and sources each `check/` section in the order below. An
+# assertion lives in the section that owns it -- image and Containerfile in
+# image.sh, the sudo and access surface in access.sh, the secrets layout in
+# secrets.sh, the deploy plane in deploy.sh -- and this file holds none of its
+# own.
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+# The storage table is the only list of datasets: a volume is a dataset iff its
+# mountpoint is in the table, and the readiness instance is derived from it.
+# shellcheck source=/dev/null
+source "$repo/scripts/storage-layout.sh"
+declare -A mount_to_instance=()
+for _key in "${dataset_order[@]}"; do
+  for _alias in $(mountpoint_aliases "$_key"); do
+    mount_to_instance[$_alias]=$(readiness_instance "$_key")
+  done
+done
+unset _key
+cd "$repo"
+# shellcheck source=../../lib/pins.env disable=SC1091
+source lib/pins.env
+
+fail=0
+ok() { printf 'ok   %s\n' "$1"; }
+bad() { printf 'FAIL %s\n' "$1" >&2; fail=1; }
+check() { local name=$1; shift; if "$@"; then ok "$name"; else bad "$name"; fi; }
+has() { grep -rqF -- "$1" "$2"; }
+lacks() { ! grep -rqF -- "$1" "$2"; }
+count() { grep -cF -- "$1" "$2" || true; }
+probe() { local name=$1; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name"; fi; }
+no_file_exists() { [[ ! -e $1 ]]; }
+
+# shellcheck source=/dev/null
+source "$repo/hosts/server/check/image.sh"
+# shellcheck source=/dev/null
+source "$repo/hosts/server/check/access.sh"
+# shellcheck source=/dev/null
+source "$repo/hosts/server/check/secrets.sh"
+# shellcheck source=/dev/null
+source "$repo/hosts/server/check/deploy.sh"

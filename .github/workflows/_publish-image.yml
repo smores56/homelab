@@ -11,7 +11,7 @@
 # #1011). Each input arrives as the environment variable that step's `env:` names
 # and is used quoted, so a value is data to the shell rather than text spliced
 # into the script before bash parses it. The one value that becomes a registry
-# path -- the name -- is validated by `scripts/check-publish-inputs.sh` in a job
+# path -- the name -- is validated by `scripts/check/publish-inputs.sh` in a job
 # of its own, which the publishing job `needs:`: no runner that installs cosign,
 # holds the signing key or logs in to the registry exists until the input is
 # proven safe, so a name carrying a command substitution fails with nothing of
@@ -66,7 +66,7 @@ jobs:
           DOCKERFILE: ${{ inputs.dockerfile }}
           CONTEXT: ${{ inputs.context }}
           PIN_PREFIX: ${{ inputs.pin_prefix }}
-        run: scripts/check-publish-inputs.sh
+        run: scripts/check/publish-inputs.sh
 
   publish:
     name: build, sign, verify

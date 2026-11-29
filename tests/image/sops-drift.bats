@@ -5,7 +5,7 @@
 #
 # `scripts/sops-policy.py` is canonical in this repository. `.sops.yaml` is its
 # platform render, and the keyless `check --repo` covers every tracked
-# ciphertext's recipient block. scripts/check-sops-drift.sh owns both rules; no
+# ciphertext's recipient block. scripts/check/sops-drift.sh owns both rules; no
 # fetch, no dotfiles checkout, no identity.
 #
 # A comparison nobody has seen fail is a comparison that proves nothing, so each
@@ -16,18 +16,19 @@
 #   bats tests/image/sops-drift.bats
 load ../helpers
 
-checker=scripts/check-sops-drift.sh
+checker=scripts/check/sops-drift.sh
 
 # fixture <dir>: a small git checkout the checker derives from its own location.
 # It is a real repository because `sops-policy.py check` reads `git ls-files`.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/scripts" "$dir/secrets"
-    cp scripts/sops-policy.py scripts/check-sops-drift.sh "$dir/scripts/"
+    mkdir -p "$dir/scripts/check" "$dir/secrets"
+    cp scripts/sops-policy.py "$dir/scripts/"
+    cp scripts/check/sops-drift.sh "$dir/scripts/check/"
     cp .sops.yaml "$dir/"
     cp secrets/boot.json "$dir/secrets/"
     git init -q "$dir"
-    git -C "$dir" add scripts/sops-policy.py scripts/check-sops-drift.sh \
+    git -C "$dir" add scripts/sops-policy.py scripts/check/sops-drift.sh \
         .sops.yaml secrets/boot.json
     git -C "$dir" -c user.name=fixture -c user.email=fixture@example.invalid \
         commit -qm fixture
@@ -77,12 +78,12 @@ fixture() {
     }
     run drift_job
     assert_success
-    assert_output --partial 'scripts/check-sops-drift.sh'
-    assert_output --partial 'scripts/check-lib-drift.sh'
+    assert_output --partial 'scripts/check/sops-drift.sh'
+    assert_output --partial 'scripts/check/lib-drift.sh'
 }
 
 @test "the drift comparison selects its own suite" {
-    run sh tests/tags.sh scripts/check-sops-drift.sh
+    run sh tests/tags.sh scripts/check/sops-drift.sh
     assert_output --partial 'tests/image/sops-drift.bats'
 }
 
@@ -96,7 +97,7 @@ mutation_fails() {
     rm -rf "$dir"
     fixture "$dir"
     (cd "$dir" && "$@")
-    out=$(bash "$dir/scripts/check-sops-drift.sh" 2>&1) && {
+    out=$(bash "$dir/scripts/check/sops-drift.sh" 2>&1) && {
         printf 'the comparison passed a mutated tree; it was looking for %s\n%s\n' "$fragment" "$out" >&2
         return 1
     }
