@@ -15,11 +15,6 @@
 #                       denylisted and rolled back for it:
 #     digest            `bootc status --booted` reports the digest the request
 #                       recorded (either form, index or platform manifest);
-#     boot complete     `systemctl is-system-running` reached `running` or
-#                       `degraded` -- the boot's own transaction finished. A boot
-#                       still `starting` is a boot nothing may be judged on, so it
-#                       is a verdict, not a wait, and the unit list below is what
-#                       decides whether the failed units in a degraded boot matter;
 #     units             no unit in /usr/share/smoresnet/deploy-units.txt is
 #                       inactive or failed: caddy, firewalld, sshd, the three
 #                       things whose absence is a box that is not serving;
@@ -56,10 +51,22 @@
 # it decides normally. A missing marker therefore costs one alert per host life,
 # which is also the one moment the operator wants to hear from a new box.
 #
-# There is no boot counter and no `boot-counting-absent` fiction: the edge ships
-# no GRUB snippet and T13's boot counting is unproven, so this gate journals
-# `boot-counting-absent` on every boot and the verdict above is the only rollback
-# the host has. A deployment that never reaches userspace is a console recovery.
+# There is no separate "the boot finished" input, because this gate cannot see
+# one: it runs inside the boot transaction (`WantedBy=multi-user.target`,
+# `Before=boot-complete.target`), so `systemctl is-system-running` answers
+# `starting` for as long as the gate itself is running, on every boot. Judged on
+# that answer, every deployment would look like a boot that never finished --
+# which is how two healthy images were rolled back on 2026-11-29. The units above
+# are the fact that matters: caddy, firewalld and sshd serving is what a finished
+# boot means on this host.
+#
+# The boot counter is greenboot's, and it is installed: the image ships
+# greenboot and `smoresnet-boot-counter.service` puts its snippet at
+# /boot/grub2/custom.cfg, the one hook grub.cfg reads (scripts/boot-counter-install.sh),
+# so the counter arms on every boot and greenboot rolls a sick deployment back.
+# The gate still names the counter's absence once per boot when custom.cfg does
+# not read `boot_counter`, because a missing counter is a gap an operator has to
+# know about and silence would be a lie. The verdict above is not a substitute.
 #
 # Exit codes: 0 nothing to do, a deployment was recorded, or the bootloader had
 # already rolled back; 1 held (an infrastructure input is down, or this is the
@@ -122,6 +129,7 @@ resolve_bin=${EDGE_RESOLVE_BIN:-getent}
 # the reason the server's list is one -- what "serving" means is data an operator
 # can read, and the gate keeps none of it.
 deploy_units_file=${EDGE_DEPLOY_UNITS_FILE:-/usr/share/smoresnet/deploy-units.txt}
+grub_custom_cfg=${EDGE_GRUB_CUSTOM_CFG:-/boot/grub2/custom.cfg}
 # The names the edge is the public surface for: the Caddyfile's three vhosts.
 # The apex is not among them -- the zone publishes no apex A record. Space
 # separated, one word per name: the list is a word list, not a document.
@@ -177,16 +185,12 @@ digest_matches() { # <booted> <index> <manifest>
   return 1
 }
 
-# --- the verdict inputs -----------------------------------------------------
-# `running` is a finished startup with nothing failed; `degraded` is a finished
-# startup with at least one failed unit, and which of those matters is the unit
-# list's question. `starting` is a transaction that never finished, and nothing
-# about a boot that is still assembling itself is a fact yet.
-boot_state() {
-  local state
-  state=$(timeout --signal=TERM "$(clamp_timeout "$ctl_timeout")" \
-    "$systemctl_bin" is-system-running 2>/dev/null) || true
-  printf '%s\n' "${state:-unknown}"
+# --- the boot counter -------------------------------------------------------
+# The server's predicate and the same file: custom.cfg is what grub.cfg's
+# 41_custom.cfg sources, so a snippet anywhere else would be written and never
+# read.
+boot_counting_present() {
+  [[ -r $grub_custom_cfg ]] && grep -q 'boot_counter' "$grub_custom_cfg" 2>/dev/null
 }
 
 # verdict_units: the first deploy-critical unit that is not serving, on stdout.
@@ -492,7 +496,7 @@ first_boot() { # <booted>
 
 # --- main -------------------------------------------------------------------
 main() {
-  local doc commit index manifest booted state reason
+  local doc commit index manifest booted reason
   deploy_state_init || {
     warn "cannot create $deploy_state_dir"
     exit 1
@@ -505,10 +509,11 @@ main() {
   trap deploy_lock_release EXIT
 
   journal_append boot-gate-start '{"role":"edge"}' || warn "cannot journal the gate start"
-  # Named once per boot rather than assumed: a host with no counter is a host
-  # whose only rollback is the verdict below, and an operator reading the journal
-  # has to be told which of the two exists.
-  journal_append boot-counting-absent '{"reason":"the edge ships no boot counter"}' || true
+  # Named only when it is true: the image arms the counter, so an absence is a
+  # host whose custom.cfg was lost, and silence would hide it.
+  boot_counting_present ||
+    journal_append boot-counting-absent '{"reason":"custom.cfg does not read boot_counter"}' ||
+    true
 
   if ! booted=$(booted_digest); then
     # Nothing is decided and nothing is denylisted: a host that cannot say what it
@@ -547,15 +552,6 @@ main() {
     rolled_back "$booted" "$commit" "$index" "$manifest" || exit 1
     exit 0
   fi
-
-  state=$(boot_state)
-  case $state in
-    running | degraded) ;;
-    *)
-      fail_verdict "boot-not-complete:$state" "$commit" "$index" "$manifest" || exit 1
-      exit 1
-      ;;
-  esac
 
   if ! reason=$(verdict_units); then
     fail_verdict "$reason" "$commit" "$index" "$manifest" || exit 1

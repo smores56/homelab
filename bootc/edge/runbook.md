@@ -148,10 +148,12 @@ still in flight — and is then resolved not deployable instead of deferred agai
 `edge-bootstrap` has seeded `/var/lib/homelab/deploy/state.json` every request is
 `bootstrap-required`.
 
-**There is no boot counting on this box**: a deployment whose PID1 never reaches
-userspace is the RackNerd HTML5 console and the previous boot entry, and no
-automatic rollback is coming. The gate's only rollback is the one it runs in
-userspace.
+**The boot counter is greenboot's**: the image ships greenboot, and
+`smoresnet-boot-counter.service` installs its snippet at `/boot/grub2/custom.cfg`
+— the hook `grub.cfg` actually reads — so a deployment that never reaches userspace
+falls back to the previous one after its attempts are spent, with nobody at the
+console. The gate's rollback in userspace is the separate, immediate one: it judges
+a deployment that did boot and rolls back before greenboot's counter is spent.
 
 ## The zone, when it changes
 
