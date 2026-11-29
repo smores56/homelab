@@ -59,6 +59,13 @@ defer_cap=${DEPLOY_DRAIN_DEFER_CAP:-60}
 # is not-deployable like a docs-only commit on the server, and the next poll
 # re-enqueues it if an image does turn up. Every other infrastructure failure
 # keeps its place: an outage says nothing about the commit.
+#
+# Two invariants hold that window to one poll interval minus one retry delay at
+# most, so the grace cannot become the same mask at a slower rate. The window is
+# judged before every deferral and the last deferral is clamped to land inside it,
+# so an entry is decided at most one retry delay short of the grace. And the drain
+# releases the deploy lock while it is parked, so the poll's liveness judge reads
+# an idle queue instead of an apply that is running.
 artifact_grace=${DEPLOY_ARTIFACT_GRACE:-900}
 
 # The verifier bounds each HTTP call itself; this bounds the call as a whole, so
@@ -146,7 +153,29 @@ drain_verify() {
   esac
 }
 
-# defer_entry <id> <reason>
+# entry_age <id>: seconds since the entry was queued, clamped at zero.
+#
+# Only a plausible epoch is a stamp: a leading zero would make bash read the
+# subtraction as octal, and a field that is longer than any timestamp is not one.
+# A stamp that cannot be read answers 0 and the caller has to fall back to another
+# fact -- an unreadable queued_at is not "just queued", and reading it as one is
+# the forever-defer the artifact grace exists to end.
+entry_age() { # <id>
+  local queued at now
+  now=$(date +%s)
+  queued=$(queue_field "$1" queued_at 2>/dev/null) || queued=''
+  # Twelve digits of seconds reaches the year 53670.
+  [[ $queued =~ ^[0-9]{1,12}$ ]] || {
+    printf '0\n'
+    return 0
+  }
+  at=$((10#$queued))
+  # A stamp in the future is a clock that stepped, not an old request.
+  ((at > now)) && at=$now
+  printf '%s\n' "$((now - at))"
+}
+
+# defer_entry <id> <reason> [<delay>]
 #
 # An infrastructure failure -- a 429, a dead tailnet, a full image store -- says
 # nothing about the commit, so the entry keeps its place in the queue. It does not
@@ -155,17 +184,21 @@ drain_verify() {
 # its action until systemd's start limit fails the unit and the queue freezes.
 # The entry carries the time it may be tried again, and the retry timer is what
 # brings that attempt when no event does. Exits 0: there is nothing to fail here.
-defer_entry() { # <id> <reason>
-  local id=$1 reason=$2
-  if ! queue_defer "$id" "$(($(date +%s) + retry_delay))" "$reason"; then
+#
+# The delay defaults to the retry period. A caller with a deadline of its own --
+# a `no-artifact` entry inside its grace -- passes the seconds it has left, so the
+# next attempt lands inside the window instead of a whole period past it.
+defer_entry() { # <id> <reason> [<delay>]
+  local id=$1 reason=$2 delay=${3:-$retry_delay}
+  if ! queue_defer "$id" "$(($(date +%s) + delay))" "$reason"; then
     warn "cannot stamp a retry on $id; leaving it queued"
     exit 1
   fi
   journal_append deferred "$(jq -nc --arg id "$id" --arg repo "$repo" --arg commit "$commit" \
-    --arg reason "$reason" --argjson retry "$retry_delay" \
+    --arg reason "$reason" --argjson retry "$delay" \
     '{id:$id,repo:$repo,commit:$commit,reason:$reason,retryIn:$retry}')" ||
     warn "cannot journal the deferred entry $id"
-  say "$repo $commit: $reason; retrying in ${retry_delay}s"
+  say "$repo $commit: $reason; retrying in ${delay}s"
   exit 0
 }
 
@@ -253,7 +286,18 @@ drain_main() {
       journal_append drain-parked "$(jq -nc --argjson wait "$park" '{wait:$wait}')" ||
         warn "cannot journal the parked drain"
       say "every queued request is deferred; next attempt in ${park}s"
+      # The lock is the poll's whole definition of "an apply is running", so a
+      # sleep taken under it reports an idle queue as busy for as long as the
+      # queue holds only deferrals -- and a main that keeps merging keeps it
+      # holding one (2026-11-28: five-minute parks back to back, the dead-man
+      # silent throughout). Give it up for the sleep and take it back before the
+      # next pass touches the queue; the EXIT trap covers the gap either way.
+      deploy_lock_release
       sleep "$park"
+      if ! deploy_lock_acquire; then
+        warn "cannot take $deploy_lock_file back after parking; the retry timer brings the next attempt"
+        exit 1
+      fi
       continue
     fi
     repo=
@@ -352,13 +396,23 @@ drain_main() {
         # A no-artifact verdict is the one infrastructure failure with a known
         # end: the artifact either appears inside the publish window or never
         # will. Past the window the entry is popped as not-deployable instead of
-        # parked on again.
-        queued_at=''
-        age=0
-        if queued_at=$(queue_field "$id" queued_at 2>/dev/null) && [[ $queued_at =~ ^[0-9]+$ ]]; then
-          age=$(($(date +%s) - queued_at))
+        # parked on again. Every other failure keeps its place, because an outage
+        # says nothing about the commit.
+        if [[ $verify_reason != no-artifact ]]; then
+          defer_entry "$id" "$verify_reason"
         fi
-        if [[ $verify_reason == no-artifact ]] && ((age >= artifact_grace)); then
+        # Two facts bound the window and neither is enough alone: the entry's age,
+        # whose stamp a superseding request replaces, and the deferrals it has
+        # survived, each of which cost at least a retry delay. An entry that keeps
+        # its place through re-queues cannot outlive the grace on the second fact
+        # alone, and an unreadable stamp cannot restore the forever-defer on the
+        # first.
+        age=$(entry_age "$id")
+        attempts=$(queue_field "$id" attempts 2>/dev/null) || attempts=''
+        [[ $attempts =~ ^[0-9]{1,12}$ ]] || attempts=0
+        attempts_grace=$((artifact_grace / (retry_delay > 0 ? retry_delay : 1)))
+        ((attempts_grace < 1)) && attempts_grace=1
+        if ((age >= artifact_grace || 10#$attempts >= attempts_grace)); then
           journal_append verify-not-deployable "$(jq -nc --arg id "$id" --arg repo "$repo" \
             --arg commit "$commit" --arg reason "$verify_reason" --argjson age "$age" \
             '{id:$id,repo:$repo,commit:$commit,reason:$reason,age:$age}')" ||
@@ -366,7 +420,13 @@ drain_main() {
           say "$repo $commit: no image after ${age}s; not deployable"
           not_deployable=$((not_deployable + 1))
         else
-          defer_entry "$id" "$verify_reason"
+          # Never sleep past the window: an entry 700 s into a 900 s grace has
+          # 200 s left, and a whole retry period would put the attempt that
+          # decides it past the grace it is judged on.
+          delay=$((artifact_grace - age))
+          ((delay > retry_delay)) && delay=$retry_delay
+          ((delay < 1)) && delay=1
+          defer_entry "$id" "$verify_reason" "$delay"
         fi
         ;;
     esac
