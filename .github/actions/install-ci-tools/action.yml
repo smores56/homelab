@@ -1,0 +1,16 @@
+name: install the pinned CI tools
+description: >-
+  Installs the pinned CI binaries and the bats assertion libraries, then puts
+  them on PATH for the rest of the job. scripts/install-ci-tools.sh is the one
+  definition of what is installed, at which version and at which digest, so no
+  workflow restates it.
+
+runs:
+  using: composite
+  steps:
+    # The action's own directory is not the checkout, and the script resolves
+    # its pins from the tree it sits in.
+    - shell: bash
+      run: |
+        "$GITHUB_WORKSPACE/scripts/install-ci-tools.sh" "$RUNNER_TEMP/bin"
+        echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"

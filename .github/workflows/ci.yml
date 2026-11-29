@@ -103,10 +103,7 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - name: install the pinned test runner
-        run: |
-          scripts/install-ci-tools.sh "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - uses: ./.github/actions/install-ci-tools
       - name: core
         run: |
           git ls-files -z 'tests/*.bats' 'tests/*/*.bats' |
@@ -122,10 +119,7 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - name: install the pinned test runner
-        run: |
-          scripts/install-ci-tools.sh "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - uses: ./.github/actions/install-ci-tools
       - name: deploy
         run: |
           git ls-files -z 'tests/*.bats' 'tests/*/*.bats' |
@@ -141,10 +135,7 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - name: install the pinned test runner
-        run: |
-          scripts/install-ci-tools.sh "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - uses: ./.github/actions/install-ci-tools
       - name: apps
         run: |
           git ls-files -z 'tests/*.bats' 'tests/*/*.bats' |
@@ -165,10 +156,7 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - name: install the pinned test runner
-        run: |
-          scripts/install-ci-tools.sh "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - uses: ./.github/actions/install-ci-tools
       # Stubs only: the fleet probe itself needs a public host and a tailnet node,
       # and verify-fleet.yml has them.
       - name: edge
@@ -194,10 +182,7 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - name: install pinned tools
-        run: |
-          scripts/install-ci-tools.sh "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - uses: ./.github/actions/install-ci-tools
       - name: install pinned butane
         # tests/image/ignition-boundary renders the Ignition configs, and a
         # render without butane is a failure, not a skip.
@@ -237,10 +222,7 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - name: install pinned sops and age
-        run: |
-          scripts/install-ci-tools.sh "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - uses: ./.github/actions/install-ci-tools
       - name: lint
         env:
           # The four data-plane suites deleted with the unwired broker stack
@@ -274,10 +256,7 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - name: install the pinned test runner
-        run: |
-          scripts/install-ci-tools.sh "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - uses: ./.github/actions/install-ci-tools
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.0.0
         with:
           node-version: "22"
