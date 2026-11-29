@@ -27,9 +27,9 @@ that split exists to stop.
 
 The questions themselves -- the tag name, the digest and label shapes,
 descendancy, the journal vocabulary, the state and denylist records -- are pure
-functions in bootc/lib/deploy/decisions.py, installed beside this program as
-/usr/libexec/deploy/decisions.py, and the golden fixtures under
-bootc/lib/deploy/fixtures/ pin both policies' answers.
+functions in `deploy.decisions` (`lib/python/deploy/decisions.py`), installed as
+/usr/libexec/deploy/decisions.py beside this program's entry, and the golden
+fixtures under `lib/deploy/fixtures/` pin both policies' answers.
 
 Stdlib only: the image installs no distribution package, and the build writes
 this file into the image itself rather than through a shell install loop.
@@ -51,33 +51,10 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-
-# -- the shared decisions ---------------------------------------------------
-
-
-def _shared_dir() -> str:
-    """Where decisions.py is: beside this program, in the checkout, or installed.
-
-    The program's own directory is searched first, so a suite run on a host that
-    carries an image never tests the installed copy of the shared code.
-    """
-    here = os.path.dirname(os.path.abspath(__file__))
-    for candidate in (
-        os.environ.get("DEPLOY_LIB_DIR", ""),
-        here,
-        os.path.join(here, os.pardir, os.pardir, "bootc", "lib", "deploy"),
-        "/usr/libexec/deploy",
-    ):
-        if candidate and os.path.isfile(os.path.join(candidate, "decisions.py")):
-            return os.path.abspath(candidate)
-    raise SystemExit(
-        "deploy-verify: no decisions.py beside this program, in the checkout or in "
-        "/usr/libexec/deploy"
-    )
-
-
-sys.path.insert(0, _shared_dir())
-import decisions  # noqa: E402  # the path above is what makes it importable
+# The shared decisions are a package the program imports by name: the checkout
+# names `lib/python` on PYTHONPATH, and the image installs the package at
+# /usr/libexec/deploy, which is this program's own directory.
+from deploy import decisions
 
 STATE_DIR = os.environ.get("DEPLOY_STATE_DIR", "/var/lib/homelab/deploy")
 GITHUB_API = os.environ.get("DEPLOY_GITHUB_API", "https://api.github.com").rstrip("/")
@@ -641,7 +618,7 @@ class Policy:
       commit never gets an image and never will; `infrastructure` on the edge,
       where the image is built only when the edge's tree moves, so an absent tag
       may be a publish still in flight. The entry keeps its place for one poll
-      interval and no longer: `bootc/lib/deploy/drain.sh` resolves a `no-artifact`
+      interval and no longer: `lib/deploy/drain.sh` resolves a `no-artifact`
       verdict past `artifact_grace` as not-deployable, because unbounded it
       deferred for ever, parked that drain on the deploy lock and masked the
       poll's dead-man.
@@ -651,7 +628,7 @@ class Policy:
 
     `user_agent` is the name the registry sees, and `role` is the name this table
     is compared under: scripts/check-lib-drift.sh holds `repos` and `images` to
-    the shared role table in bootc/lib/deploy/decisions.py, which is also what the
+    the shared role table in `deploy.decisions`, which is also what the
     drain refuses a queued request by. Both are rows here because naming a host is
     the one thing this program must never do.
     """

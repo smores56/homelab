@@ -18,9 +18,9 @@ load ../helpers
 checker=scripts/check-lib-drift.sh
 
 # fixture <dir>: the tree the checker derives from its own location, which is
-# lib/ (the artifacts and their halves), the three host trees it holds copies
-# against, the Containerfiles that state which lib files each host installs, and
-# bootc/lib/deploy (the role table each policy has to agree with).
+# lib/ (the artifacts and their halves, including the deploy package the role
+# tables are compared under), the three host trees it holds copies
+# against, and the Containerfiles that state which lib files each host installs.
 fixture() {
     local dir=$1
     mkdir -p "$dir/lib" "$dir/scripts" "$dir/bootc/server" "$dir/bootc/edge" "$dir/hosts/laptop"
@@ -29,9 +29,8 @@ fixture() {
     cp bootc/server/Containerfile "$dir/bootc/server/"
     cp bootc/edge/Containerfile "$dir/bootc/edge/"
     cp hosts/laptop/Containerfile "$dir/hosts/laptop/"
-    mkdir -p "$dir/bootc/lib" "$dir/bootc/server/rootfs/etc" "$dir/bootc/edge/rootfs/etc" \
+    mkdir -p "$dir/bootc/server/rootfs/etc" "$dir/bootc/edge/rootfs/etc" \
         "$dir/hosts/laptop/rootfs/etc"
-    cp -a bootc/lib/deploy "$dir/bootc/lib/"
 }
 
 @test "the drift comparison passes on the tree as committed" {
@@ -171,26 +170,26 @@ mutation_fails() {
 # to differ on -- and the table must say what the rest of the deploy plane says.
 @test "a host name in the shared verifier fails the comparison" {
     mutation_fails 'carries no host' \
-        bash -c 'printf "\n# the smortress verifier\n" >>lib/deploy/verify.py'
+        bash -c 'printf "\n# the smortress verifier\n" >>lib/python/deploy/verify.py'
 }
 
 @test "a verifier that names a role in code fails the comparison" {
     mutation_fails 'picks no role' \
-        bash -c 'printf "\nROLE = decisions.role(decisions.SERVER)\n" >>lib/deploy/verify.py'
+        bash -c 'printf "\nROLE = decisions.role(decisions.SERVER)\n" >>lib/python/deploy/verify.py'
 }
 
 @test "a second copy of the verifier in a host rootfs fails the comparison" {
     mutation_fails 'one copy of the deploy verifier' \
-        bash -c 'mkdir -p bootc/edge/rootfs/usr/libexec && cp lib/deploy/verify.py bootc/edge/rootfs/usr/libexec/deploy-verify.py'
+        bash -c 'mkdir -p bootc/edge/rootfs/usr/libexec && cp lib/python/deploy/verify.py bootc/edge/rootfs/usr/libexec/deploy-verify.py'
 }
 
 @test "a verifier committed non-executable fails the comparison" {
-    mutation_fails 'ships executable' chmod 0644 lib/deploy/verify.py
+    mutation_fails 'ships executable' chmod 0644 lib/python/deploy/verify.py
 }
 
 @test "a Containerfile that stops installing the verifier fails the comparison" {
     mutation_fails 'installs its lib/ files' \
-        sed -i 's|^COPY lib/deploy/verify.py |COPY nothing-here |' bootc/edge/Containerfile
+        sed -i 's|^COPY lib/python/deploy/verify.py |COPY nothing-here |' bootc/edge/Containerfile
 }
 
 # The allowlist and the image repository are stated twice -- in the policy table

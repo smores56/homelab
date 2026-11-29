@@ -3,9 +3,9 @@
 # The golden fixtures for the deploy decision (design #939, T2).
 #
 # The server and the edge ask the same question with different policy, and they
-# run one verifier (lib/deploy/verify.py) under two policy tables. What keeps the
-# two answers honest is this directory: every document under
-# bootc/lib/deploy/fixtures/ names a request, the world behind it (GitHub, the
+# run one verifier (lib/python/deploy/verify.py) under two policy tables. What
+# keeps the two answers honest is this directory: every document under
+# lib/deploy/fixtures/ names a request, the world behind it (GitHub, the
 # registry, the host's state and denylist) and the outcome today produces -- byte
 # for byte. Both policies are meant to replay the same documents, so a fixture
 # this suite accepts is the contract the edge has to meet, not a description of
@@ -30,12 +30,12 @@
 # other byte is compared as it stands.
 load ../helpers
 
-fixtures=bootc/lib/deploy/fixtures
-verify=lib/deploy/verify.py
+fixtures=lib/deploy/fixtures
+verify=lib/python/deploy/verify.py
 policy=lib/deploy/policy.d/server.json
 drain=scripts/deploy-drain.sh
 state_lib=scripts/deploy-state.sh
-decisions=bootc/lib/deploy/decisions.py
+decisions=lib/python/deploy/decisions.py
 # The GitHub API and the ghcr registry: one loopback server, shared with
 # tests/deploy/edge-verify.bats, answering out of the fixture document it is
 # pointed at. The fixture *is* the world, so a new case needs no new server code,
@@ -96,7 +96,7 @@ setup() {
     # decisions; `drain_main` is not called, so sourcing it is inert. The role's
     # repo list is the server script's, read from it rather than restated here.
     # shellcheck source=/dev/null
-    source "$repo_root/bootc/lib/deploy/drain.sh"
+    source "$repo_root/lib/deploy/drain.sh"
     drain_repos=$(sed -nE 's/^drain_repos="([^"]*)"$/\1/p' "$repo_root/scripts/deploy-drain.sh")
     [[ -n $drain_repos ]] || fail "scripts/deploy-drain.sh names no drain_repos"
 }
@@ -233,8 +233,7 @@ import json
 import sys
 
 root, fixture, prepare, stage = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
-sys.path.insert(0, f"{root}/bootc/lib/deploy")
-import decisions  # noqa: E402
+from deploy import decisions
 
 document = json.load(open(fixture))
 action, reason = decisions.step(decisions.GATE_STEPS, prepare, "snapshot-gate")
@@ -267,8 +266,7 @@ import pathlib
 import re
 import sys
 
-sys.path.insert(0, f"{sys.argv[1]}/bootc/lib/deploy")
-import decisions  # noqa: E402
+from deploy import decisions
 
 problems = []
 if sorted(decisions.ROLES[decisions.SERVER].repos) != [decisions.APPS, decisions.PLATFORM]:
@@ -310,7 +308,7 @@ PY
         printf '%s\n' "$entry" >"$state_dir/queue/$id_e.json"
         run drain_entry_valid "$id_e"
         shell=$([[ $status == 0 ]] && echo accept || echo drop)
-        want=$(python3 -c "import json, sys; sys.path.insert(0, '$repo_root/bootc/lib/deploy'); import decisions; print('accept' if decisions.entry_valid(json.loads(sys.argv[1]), 'server') else 'drop')" "$entry")
+        want=$(python3 -c "import json, sys; from deploy import decisions; print('accept' if decisions.entry_valid(json.loads(sys.argv[1]), 'server') else 'drop')" "$entry")
         if [[ $shell != "$want" ]]; then
             mismatched+="$entry: shell=$shell decisions=$want"$'\n'
         fi
@@ -326,8 +324,7 @@ PY
     run python3 - "$repo_root" <<'PY'
 import sys
 
-sys.path.insert(0, f"{sys.argv[1]}/bootc/lib/deploy")
-import decisions  # noqa: E402
+from deploy import decisions
 
 commit = "0123456789abcdef0123456789abcdef01234567"
 tag = "sha-" + commit[:12]
@@ -358,13 +355,12 @@ import re
 import sys
 
 root = pathlib.Path(sys.argv[1])
-sys.path.insert(0, str(root / "bootc/lib/deploy"))
-import decisions  # noqa: E402
+from deploy import decisions
 
 used = set()
 for name in (
     "scripts/deploy-state.sh",
-    "bootc/lib/deploy/drain.sh",
+    "lib/deploy/drain.sh",
     "scripts/deploy-drain.sh",
 ):
     for line in (root / name).read_text().splitlines():

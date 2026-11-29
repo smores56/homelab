@@ -76,7 +76,7 @@ contains() {
 }
 
 @test "the edge base is a uCore stream tag and the image has its own repository" {
-    run bash -c '. bootc/lib/pins.env
+    run bash -c '. lib/pins.env
         printf "%s\n%s\n" "$EDGE_IMAGE" "$EDGE_IMAGE_REPO"'
     assert_success
     assert_regex "${lines[0]}" '^ghcr\.io/ublue-os/ucore-minimal:[A-Za-z0-9._-]+$'
@@ -104,7 +104,7 @@ contains() {
     run test -s "$edge_workflow"
     assert_success
     contains '- "bootc/edge/**"' "$edge_workflow"
-    contains '- "bootc/lib/**"' "$edge_workflow"
+    contains '- "lib/pins.env"' "$edge_workflow"
     contains 'run: scripts/build-image.sh edge' "$edge_workflow"
     contains 'environment: server-image' "$edge_workflow"
     contains 'cosign sign --key env://COSIGN_PRIVATE_KEY --yes "$image@$digest"' "$edge_workflow"

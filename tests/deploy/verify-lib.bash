@@ -10,10 +10,10 @@
 # per-entry drain fixtures) stays in that file, as in platform-lib.bash.
 # shellcheck disable=SC2154,SC2034
 
-# The verifier both hosts install (lib/deploy/verify.py). What this suite answers
+# The verifier both hosts install (lib/python/deploy/verify.py). What this suite answers
 # is the server's policy: the two-repository allowlist, the 120 s API cache, and
 # a commit with no image being not-deployable rather than a failure.
-verify=lib/deploy/verify.py
+verify=lib/python/deploy/verify.py
 policy=lib/deploy/policy.d/server.json
 lib=scripts/deploy-state.sh
 drain=scripts/deploy-drain.sh

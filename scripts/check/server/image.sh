@@ -30,7 +30,7 @@ image_repo_agrees() { # <pins.env> <stage script> <verifier>
   grep -qF -- "IMAGE_REPO = \"$bare\"" "$verify"
 }
 check "the image repository agrees across the pins, the stage and the verifier" \
-  image_repo_agrees bootc/lib/pins.env scripts/deploy-platform.sh bootc/lib/deploy/decisions.py
+  image_repo_agrees lib/pins.env scripts/deploy-platform.sh lib/python/deploy/decisions.py
 # bootc's first act in a mutation is to remount /sysroot writable; with
 # ProtectSystem=strict that remount is the failure unless the unit re-opens
 # /sysroot itself. `/sysroot/ostree` alone produced "Initializing storage:
@@ -41,10 +41,10 @@ done
 # The same assertion on a drifted copy: a check that only ever sees the tree it
 # was written for cannot fail for the reason it exists.
 repo_fixture=$(mktemp -d)
-sed -E 's|^IMAGE_REPO=.*$|IMAGE_REPO=ghcr.io/example/other/server|' bootc/lib/pins.env \
+sed -E 's|^IMAGE_REPO=.*$|IMAGE_REPO=ghcr.io/example/other/server|' lib/pins.env \
   >"$repo_fixture/pins.env"
 if image_repo_agrees "$repo_fixture/pins.env" scripts/deploy-platform.sh \
-  bootc/lib/deploy/decisions.py; then
+  lib/python/deploy/decisions.py; then
   bad "a drifted image repository is refused"
 else
   ok "a drifted image repository is refused"
@@ -73,7 +73,7 @@ check "nothing rewrites a base pin" lacks 'sed -i' scripts/refresh-pins.sh
 check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/smortress.pub' bootc/server/Containerfile
 check "Containerfile masks Podman auto-update" has 'podman-auto-update.timer' bootc/server/Containerfile
 check "Containerfile enables the bootc update timer" has 'systemctl enable bootc-fetch-apply-updates.timer' bootc/server/Containerfile
-check "the terminal pin is the reviewed zellij release" has 'ZELLIJ_VERSION=0.46.1' bootc/lib/pins.env
+check "the terminal pin is the reviewed zellij release" has 'ZELLIJ_VERSION=0.46.1' lib/pins.env
 check "Containerfile installs zellij at /usr/bin" \
   has 'install -m 0755 /tmp/zellij /usr/bin/zellij' bootc/server/Containerfile
 check "Containerfile enables the terminal globally" \
@@ -86,7 +86,7 @@ check "Containerfile sets the default firewall zone to drop" has '--set-default-
 # fronted it must not come back: each assertion here fails on a re-introduction.
 check "no tunnel connector unit ships" test ! -e units/systemd/smortress-cloudflared.service
 check "the image enables no tunnel connector" lacks 'smortress-cloudflared' bootc/server/Containerfile
-check "no release pin installs a tunnel connector" lacks 'CLOUDFLARED' bootc/lib/pins.env
+check "no release pin installs a tunnel connector" lacks 'CLOUDFLARED' lib/pins.env
 check "the build fetches no tunnel connector" lacks 'cloudflared' bootc/server/Containerfile
 check "the build script passes no tunnel connector pin" lacks 'CLOUDFLARED' scripts/build-image.sh
 check "no tunnel ciphertext ships" test ! -e secrets/cloudflared-tunnel.yaml
@@ -362,7 +362,7 @@ check "the sshd configuration is parsed at build time" has 'sshd -t -o HostKey='
 # and the commit it must land on are both pinned, the agent submodule is required
 # (the crate vendors its protocol there) and the cdylib lands where PAM looks.
 check "the image builds pam_rssh in a build stage" has 'AS sudo-build' bootc/server/Containerfile
-check "the build pins a pam_rssh tag" has 'PAM_RSSH_VERSION' bootc/lib/pins.env
+check "the build pins a pam_rssh tag" has 'PAM_RSSH_VERSION' lib/pins.env
 if [[ ${PAM_RSSH_COMMIT:-} =~ ^[0-9a-f]{40}$ ]]; then ok "PAM_RSSH_COMMIT format"; else bad "PAM_RSSH_COMMIT format"; fi
 check "the build refuses a retagged release" has 'rev-parse HEAD^{commit}' bootc/server/Containerfile
 check "the build takes the agent submodule" has '--recurse-submodules' bootc/server/Containerfile

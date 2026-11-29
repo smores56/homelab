@@ -474,7 +474,7 @@ done
 }
 
 @test "the backrest binary is hash-pinned in the pins table" {
-    run bash -c '. bootc/lib/pins.env
+    run bash -c '. lib/pins.env
         printf "%s\n%s\n" "$BACKREST_VERSION" "$BACKREST_SHA256"'
     assert_success
     assert_regex "${lines[0]}" '^[0-9]+\.[0-9]+\.[0-9]+$'

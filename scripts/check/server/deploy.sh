@@ -91,8 +91,8 @@ rm -rf "$path_fixture"
 publish=.github/workflows/publish-server-image.yml
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
-  printf '%s\n' scripts/deploy-*.sh scripts/smortress-boot-gate.sh bootc/lib/deploy/*.py \
-    bootc/lib/deploy/*.sh bootc/lib/deploy/fixtures/*.json \
+  printf '%s\n' scripts/deploy-*.sh scripts/smortress-boot-gate.sh lib/python/deploy/*.py \
+    lib/deploy/*.sh lib/deploy/fixtures/*.json \
     bootc/server/rootfs/usr/share/smortress/deploy-units.txt \
     units/systemd/smortress-deploy* units/systemd/smortress-boot-gate.service \
     secrets/boot.json

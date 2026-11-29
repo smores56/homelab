@@ -3,7 +3,7 @@
 # .github/workflows/publish-edge-image.yml.
 #
 # The base doctrine is bootc/server/Containerfile's, unchanged: the base is the
-# uCore `stable` stream tag from bootc/lib/pins.env, not a digest-pinned build.
+# uCore `stable` stream tag from lib/pins.env, not a digest-pinned build.
 # Upstream publishes new streams constantly and ghcr garbage-collects superseded
 # digests within hours, so a pinned digest rots into "manifest unknown" build
 # failures. The build resolves the tag and passes the digest as BASE_DIGEST,
@@ -90,11 +90,11 @@ COPY lib/greenboot/assertions.d/edge/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 
 # The shared deploy decision (design #939, T2) that the edge verifier and the
-# listener call, at the path both resolve it from: the program's own directory
-# first, then this one. A COPY of the single file, like the server's image, keeps
-# the golden fixtures out of the artifact -- they name hosts and digests and are
-# test data.
-COPY bootc/lib/deploy/decisions.py /usr/libexec/deploy/decisions.py
+# listener call, installed as the `deploy` package's module at the directory the
+# program imports it from. A COPY of the two package files, like the server's
+# image, keeps the golden fixtures out of the artifact -- they name hosts and
+# digests and are test data.
+COPY lib/python/deploy/__init__.py lib/python/deploy/decisions.py /usr/libexec/deploy/
 # The deploy state library the boot gate shares with the server's deploy plane:
 # one implementation of the journal, the denylist, the records and the lock, so a
 # gate cannot write a record the drain reads differently. The server's build
@@ -109,13 +109,13 @@ COPY scripts/deploy-state.sh /usr/libexec/deploy-state
 # edge-boot-gate are the edge rootfs's own and arrive with the COPY above. There is
 # no receiver: since #1010 nothing reaches in, and the quarter-hour poll is the
 # only trigger and the only dead-man.
-COPY bootc/lib/deploy/drain.sh /usr/libexec/deploy/drain.sh
+COPY lib/deploy/drain.sh /usr/libexec/deploy/drain.sh
 # The verifier and this host's policy table (SDLC #1025). The program is the one
 # the server runs, byte for byte; the table is the edge's -- one repository, the
 # edge image, no API cache, an absent tag held rather than refused, and bootc's
 # switch as the gate. It installs at the path the program reads, so the image, not
 # the program, says which host it is.
-COPY lib/deploy/verify.py /usr/libexec/deploy-verify.py
+COPY lib/python/deploy/verify.py /usr/libexec/deploy-verify.py
 COPY lib/deploy/policy.d/edge.json /usr/libexec/deploy/policy.json
 # The poll backstop, under the name its timer runs it by (design #939, T11). It is
 # the server's program unmodified: the two hosts differ in what the unit around it

@@ -17,8 +17,8 @@ for _key in "${dataset_order[@]}"; do
 done
 unset _key
 cd "$repo"
-# shellcheck source=../bootc/lib/pins.env disable=SC1091
-source bootc/lib/pins.env
+# shellcheck source=../lib/pins.env disable=SC1091
+source lib/pins.env
 
 fail=0
 ok() { printf 'ok   %s\n' "$1"; }

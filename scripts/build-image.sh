@@ -3,7 +3,7 @@
 #
 #   scripts/build-image.sh [server|edge]     # server is the default
 #
-# Each artifact's base tracks a uCore stream tag in bootc/lib/pins.env; this
+# Each artifact's base tracks a uCore stream tag in lib/pins.env; this
 # script resolves that tag's digest and passes it as BASE_DIGEST, so a local build
 # records the same org.opencontainers.image.base.digest label a CI build does. The
 # build fails closed on a digest-pinned or `:latest` base, on a base the registry
@@ -12,8 +12,8 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../bootc/lib/pins.env disable=SC1091
-source "$repo/bootc/lib/pins.env"
+# shellcheck source=../lib/pins.env disable=SC1091
+source "$repo/lib/pins.env"
 
 artifact=server
 case ${1:-} in
@@ -88,7 +88,7 @@ if ! grep -q 'BEGIN PUBLIC KEY' "$repo/lib/containers/cosign.pub"; then
   exit 1
 fi
 for var in "${pins[@]}"; do
-  [[ -n ${!var:-} ]] || { echo "build-image: $var is unset in bootc/lib/pins.env" >&2; exit 1; }
+  [[ -n ${!var:-} ]] || { echo "build-image: $var is unset in lib/pins.env" >&2; exit 1; }
 done
 
 tag="sha-$(git -C "$repo" rev-parse --short=12 HEAD)"

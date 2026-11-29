@@ -7,7 +7,7 @@
 # so two shapes are checked below: every line is an sk line, and no line carries
 # the `no-touch-required` option text. Neither check proves the credential is
 # touch-required, and nothing read from the file could: the public half does not
-# record a touch policy, and pam_rssh at the pinned commit (bootc/lib/pins.env,
+# record a touch policy, and pam_rssh at the pinned commit (lib/pins.env,
 # e8dd046) rebuilds the signed message with sig.flags but never reads the
 # user-presence bit, so a credential minted with `-O no-touch-required` looks
 # identical here. The only proof of the property is the cover-the-sensor drill

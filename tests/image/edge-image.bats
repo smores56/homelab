@@ -26,9 +26,9 @@ checker=bootc/edge/tests/check.sh
 # arrives with the `cp -a bootc/edge/.` above.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/bootc/edge" "$dir/bootc/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
+    mkdir -p "$dir/bootc/edge" "$dir/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
     cp -a bootc/edge/. "$dir/bootc/edge/"
-    cp bootc/lib/pins.env "$dir/bootc/lib/"
+    cp lib/pins.env "$dir/lib/"
     cp scripts/build-image.sh scripts/check-edge-unit-paths.sh "$dir/scripts/"
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"
     cp .github/workflows/ci.yml "$dir/.github/workflows/"
@@ -124,8 +124,8 @@ sshd accepts a password|sshd refuses passwords|bootc/edge/rootfs/etc/ssh/sshd_co
 root logs in with a password|sshd refuses a root password login|bootc/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|sed|s#^PermitRootLogin prohibit-password#PermitRootLogin yes#
 a firewall unit is no longer enabled|every unit the edge needs is enabled|bootc/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-firewall-public\.service#d
 an auth key enters the image|no secret, key or operator file is in the image|bootc/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|append|tskey-auth-k123CNTRL-0123456789abcdef
-the base becomes :latest|the base is a stream tag and the build records its digest|bootc/lib/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
-the base becomes a pinned digest|the base is a stream tag and the build records its digest|bootc/lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
+the base becomes :latest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
+the base becomes a pinned digest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
 no pull_request workflow runs the image area|a pull_request workflow runs this checker on the edge tree|.github/workflows/ci.yml|sed|\#^  pull_request:$#d
 the poll timer is no longer enabled|the quarter-hour poll backstop ships and its timer is enabled|bootc/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-deploy-poll\.timer#d
 the poll asks for a repository the edge does not run|the quarter-hour poll backstop ships and its timer is enabled|bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.service|sed|s#^Environment=DEPLOY_POLL_REPOS=homelab-platform$#Environment=DEPLOY_POLL_REPOS=homelab-platform homelab-apps#
