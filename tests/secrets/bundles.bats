@@ -102,6 +102,16 @@ bundle_round_trip() {
     assert_success
 }
 
+# --- a missing identity is refused ------------------------------------------
+@test "an apply without an explicit identity is refused before writing" {
+    bundle_fixture
+    run env -u SOPS_AGE_KEY_FILE -u SOPS_AGE_KEY -u SOPS_AGE_KEY_CMD \
+        python3 scripts/secrets-bundle.py --repo "$work" --apply --write-index
+    assert_failure
+    assert_output --partial 'SOPS_AGE_KEY'
+    assert [ ! -e "$work/secrets/boot.json" ]
+}
+
 # --- a missing source set is refused -----------------------------------------
 @test "a missing source set is refused before anything is written" {
     missing_source_fixture
