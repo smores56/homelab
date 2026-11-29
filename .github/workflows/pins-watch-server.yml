@@ -21,6 +21,9 @@ permissions:
 jobs:
   watch:
     name: check the built pins
+    concurrency:
+      group: pins-watch-server
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -53,7 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRIFT: ${{ steps.check.outputs.drift }}
-          PUBLISH: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion || 'schedule' }}
+          PUBLISH: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion || github.event_name }}
         run: |
           set -euo pipefail
           title="Image pins are behind main"
@@ -71,7 +74,8 @@ jobs:
           a unit no longer imports from the pinned digest. Refresh with:
 
           ```sh
-          scripts/check/pin-provenance.sh --write --commit "$(git rev-parse origin/main)"
+          SHA=$(gh run list --workflow publish-images.yml --limit 1 --json headSha --jq '.[0].headSha')
+          scripts/check/pin-provenance.sh --write --commit "$SHA"
           ```
 
           Commit the table row and every unit it rewrites, then let
@@ -86,7 +90,7 @@ jobs:
           body=${body//\$PUBLISH/$PUBLISH}
           body=${body//\$detail/$detail}
           if [[ -n $number ]]; then
-            gh issue comment "$number" --body "$body"
+            gh issue edit "$number" --body "$body"
           else
             gh issue create --title "$title" --body "$body"
           fi

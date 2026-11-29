@@ -90,6 +90,9 @@ done
 [[ -d $units ]] || die "no unit tree at $units"
 # shellcheck source=/dev/null
 source "$table"
+declare -F app_image_names >/dev/null || die "the pin table has no app_image_names"
+# shellcheck disable=SC2154 # app_images is set by the sourced table
+((${#app_images[@]})) || die "the pin table has no rows"
 
 commit=$(git -C "$repo" rev-parse --verify --quiet "$commit_arg^{commit}") ||
   die "cannot resolve $commit_arg in $repo"
@@ -131,7 +134,7 @@ inputs_of() {
       for (i = 2; i < n; i++) if (f[i] ~ /^--from=/) from_stage = 1
       if (from_stage) next
       for (i = 2; i < n; i++) {
-        if (f[i] ~ /^--/ || f[i] == "." || f[i] ~ /^\//) continue
+        if (f[i] ~ /^--/ || f[i] ~ /^\//) continue
         print f[i]
       }
     }
@@ -146,7 +149,7 @@ modules_in_units() {
 
 # check_name <name>: 0 current, 1 stale, 2 infrastructure.
 check_name() {
-  local name=$1 ref cf config rev first p found
+  local name=$1 ref cf config rev first p found status input_text
   ref=$(app_image_ref "$name") || return 2
 
   found=$(grep -rhoE "${escaped}/${name}@sha256:[0-9a-f]{64}" "$units" 2>/dev/null |
@@ -173,14 +176,21 @@ check_name() {
   git -C "$repo" cat-file -e "$rev^{commit}" 2>/dev/null ||
     die "pinned revision $rev is not in $repo (shallow clone?)"
 
-  if ! git -C "$repo" merge-base --is-ancestor "$rev" "$commit"; then
+  if git -C "$repo" merge-base --is-ancestor "$rev" "$commit"; then
+    :
+  else
+    status=$?
+    ((status == 1)) || die "cannot compare $rev with $commit"
     printf 'stale %s: pinned revision %s is not an ancestor of %s\n' "$name" "$rev" "$commit" >&2
     return 1
   fi
 
+  local input_text
+  input_text=$(inputs_of "$cf") || die "cannot parse $cf"
   local -a inputs=()
-  mapfile -t inputs < <(inputs_of "$cf")
-  first=$(git -C "$repo" log --format=%h -n1 "$rev..$commit" -- "${inputs[@]}")
+  mapfile -t inputs <<<"$input_text"
+  first=$(git -C "$repo" log --format=%h -n1 "$rev..$commit" -- "${inputs[@]}") ||
+    die "cannot read the history for $name"
   if [[ -n $first ]]; then
     {
       printf 'stale %s: pinned revision %s predates %s\n' "$name" "$rev" "$first"
@@ -201,6 +211,8 @@ check_name() {
       IFS=,
       printf '%s' "${modules[*]}"
     )
+    timeout 300 "$container" pull "$ref" >/dev/null 2>&1 ||
+      die "cannot pull $ref"
     for p in "${paths[@]}"; do
       if ! imports=$(timeout 150 "$container" run --rm --network none --read-only \
         --cap-drop=all --tmpfs /tmp:rw,size=16m --security-opt no-new-privileges \

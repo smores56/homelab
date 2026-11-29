@@ -1260,14 +1260,22 @@ To refresh:
 
 ```sh
 git fetch origin && git switch -c smores/refresh-image-pin origin/main
-scripts/check/pin-provenance.sh --check
-scripts/check/pin-provenance.sh --write --commit "$(git rev-parse origin/main)"
+scripts/check/pin-provenance.sh --offline
+scripts/check/pin-provenance.sh --write \
+  --commit "$(gh run list --workflow publish-images.yml --limit 1 --json headSha --jq '.[0].headSha')"
 git diff                        # the table row and every unit that repeats it
 git commit -am 'chore(pins): move <name> to the build of <sha>'
+scripts/check/pin-provenance.sh --offline
 ```
 
+The full check runs the pinned image and is the `validate` job's; a laptop
+whose container policy rejects the public image reports exit 2 there, not a
+stale pin. `--offline` is the local copy check.
+
 `--write` accepts only the image tagged `sha-<commit12>` whose revision label is
-that commit and whose cosign `.sig` lookaside tag exists. It refuses an unsigned
+that commit and whose cosign `.sig` lookaside tag exists. The commit must be one
+`publish-images` built; the last run's head is the one that exists, so the command
+names that, not `origin/main`. It refuses an unsigned
 digest, a revision that is not the commit, and a row that is already current. It
 never touches an upstream row: those pins are a choice, and the freezes are the
 comments in `scripts/quadlet-images.sh`.

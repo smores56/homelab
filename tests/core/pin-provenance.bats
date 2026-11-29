@@ -34,6 +34,7 @@ EOF
 
     git -C "$repo" init -q
     git -C "$repo" config user.email test@example.invalid
+    git -C "$repo" config commit.gpgsign false
     git -C "$repo" config user.name test
     git -C "$repo" add -A
     git -C "$repo" commit -qm base
@@ -71,6 +72,7 @@ EOF
     cat >"$BATS_TEST_TMPDIR/bin/podman" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR:?}/podman.calls"
+if [[ ${1:-} == pull ]]; then exit "${FAKE_PULL_RC:-0}"; fi
 exit "${FAKE_IMPORT_RC:-0}"
 EOF
     chmod +x "$BATS_TEST_TMPDIR/bin/skopeo" "$BATS_TEST_TMPDIR/bin/podman"
