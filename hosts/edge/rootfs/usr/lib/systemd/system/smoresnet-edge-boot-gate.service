@@ -1,23 +1,28 @@
 [Unit]
 Description=Judge the deployment the public edge just booted
-# The server's ordering, and the same reason for it: the gate runs late in boot,
-# after every service it asks about has been started, and the boot is not
-# declared complete until it has recorded, held or rolled back the deployment.
-# Unlike the server there is no tenant to reconcile and this gate does not write
-# the boot counter, so this unit has one job.
+# The server's reasoning, but not its ordering: the boot is not declared complete
+# until this gate has recorded, held or rolled back the deployment. Unlike the
+# server there is no tenant to reconcile and this gate does not write the boot
+# counter, so this unit has one job.
+#
+# It is deliberately NOT ordered after multi-user.target or after any long-running
+# unit: a target's start job waits for the units it wants, so
+# `After=multi-user.target` deadlocks whenever a wanted unit never finishes
+# (2026-11-29, with caddy in activating/auto-restart). The gate is pulled in by
+# multi-user.target, runs once its oneshot prerequisites are done, and
+# verdict_units gives the services their own settle window. Because it is
+# WantedBy=multi-user.target, the target's job now waits for this one: every
+# boot completes with a verdict on the deployment.
 Before=boot-complete.target
-After=multi-user.target
-After=network-online.target
-# Wants and never Requires: a unit that failed is exactly what the gate is there
-# to judge, and a service skipped for a failed dependency would leave a broken
-# deployment recorded as landed. `After=` alone orders without requiring success.
+# Wants and never Requires, and no After=: a unit that failed is exactly what the
+# gate is there to judge, and the network coming up is an infrastructure input
+# the gate retries itself. Ordering after network-online.target would put the
+# gate behind a wait-online job that has no systemd timeout of its own.
 Wants=network-online.target
-# Every unit in deploy-units.txt, so each one's start job has finished when
-# verdict_units reads it: sshd is in that list and WantedBy=multi-user.target
-# orders nothing, so without this line an `activating` sshd read as a failed
-# deployment and rolled a healthy image back. The counter installer is ordered
-# too, so the counter read below sees the custom.cfg this boot installs.
-After=tailscaled.service caddy.service firewalld.service sshd.service
+# Only the oneshots: they have finished when the gate reads them, and neither
+# can restart. Every service the gate judges is waited for by verdict_units
+# instead, because caddy, sshd and tailscaled are all Restart=on-failure on this
+# host and an ordering edge to any of them is the deadlock above.
 After=smoresnet-boot-counter.service smoresnet-boot-rw.service
 Conflicts=shutdown.target
 Before=shutdown.target
@@ -25,9 +30,13 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/edge-boot-gate
-# The infrastructure budget (300 s) and one bounded rollback (900 s), so a wedged
-# tailscale or `bootc` cannot hold the boot for ever.
-TimeoutStartSec=1500
+# Worst case: the deploy lock (300 s), the bootc status read (70 s with its
+# kill-after), the units' settle window (120 s plus one pass at ctl_timeout), the
+# infrastructure budget (300 s plus one pass) and one bounded rollback (930 s
+# with its kill-after). The settle default is 120 s because that is longer than
+# systemd's own 90 s start allowance: a unit the platform still considers to be
+# starting must not be judged dead.
+TimeoutStartSec=2100
 UMask=0077
 User=root
 # The deploy lock's own directory, never /run/smortress: the gate takes the same

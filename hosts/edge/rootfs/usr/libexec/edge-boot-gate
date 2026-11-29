@@ -4,8 +4,10 @@
 #
 #   edge-boot-gate
 #
-# Runs on every boot from smoresnet-edge-boot-gate.service, late in boot
-# (After=multi-user.target) and before boot-complete.target. The server's
+# Runs on every boot from smoresnet-edge-boot-gate.service, pulled in by
+# multi-user.target and before boot-complete.target, but deliberately not
+# ordered after it: a target waits for its wanted units, so ordering after it
+# hands the gate's start job to any unit that never finishes. The server's
 # hosts/server/scripts/smortress-boot-gate.sh is the same idea with a snapshot plane, a tenant
 # and a GRUB counter behind it; the edge has none of the three, so this gate is
 # what is left once those are gone. Its inputs fall into two classes, and the
@@ -15,9 +17,10 @@
 #                       denylisted and rolled back for it:
 #     digest            `bootc status --booted` reports the digest the request
 #                       recorded (either form, index or platform manifest);
-#     units             no unit in /usr/share/smoresnet/deploy-units.txt is
-#                       inactive or failed: caddy, firewalld, sshd, the three
-#                       things whose absence is a box that is not serving;
+#     units             after a bounded settle window, no unit in
+#                       /usr/share/smoresnet/deploy-units.txt is inactive or
+#                       failed: caddy, firewalld, sshd, the three things whose
+#                       absence is a box that is not serving;
 #     landed record     state.json records this commit and these digests, read
 #                       back after the write. A host running an image its own
 #                       record does not name polls forever and reports healthy on
@@ -162,10 +165,15 @@ loopback_resolve=${EDGE_LOOPBACK_RESOLVE:-${public_names[0]}:443:127.0.0.1}
 marker=${EDGE_BOOT_MARKER:-/var/lib/smoresnet/boot-gate-landed.json}
 # The infrastructure budget, not the whole gate's: DNS and the tailnet come up
 # seconds after multi-user, and a check that gave up on the first look would hold
-# every boot. The verdict inputs are not retried -- a booted digest, a finished
-# boot and a failed unit are facts, not races.
+# every boot. The verdict inputs are mostly not retried -- a booted digest is a
+# fact, not a race -- but the units are the exception: a unit still activating is
+# a boot that has not settled, and is given a short window before it is judged.
+# The default is longer than systemd's own 90 s start allowance, so a unit the
+# platform still considers to be starting is never judged dead.
 gate_budget=${EDGE_BOOT_GATE_BUDGET:-300}
 gate_pause=${EDGE_BOOT_GATE_PAUSE:-4}
+verdict_budget=$(clamp_timeout "${EDGE_BOOT_GATE_VERDICT_BUDGET:-120}")
+verdict_interval=$(clamp_timeout "${EDGE_BOOT_GATE_VERDICT_INTERVAL:-1}")
 # Five minutes is the deploy plane's retry period (drain `retry_delay`), so a held
 # record carries the stamp every other deferred record carries.
 retry_delay=${EDGE_RETRY_DELAY:-300}
@@ -207,8 +215,28 @@ boot_counting_present() {
 }
 
 # verdict_units: the first deploy-critical unit that is not serving, on stdout.
+#
+# A start job that has not finished is not yet a verdict: the 2026-11-29 red
+# boot read an `activating` Caddy as a dead one, and a healthy image was rolled
+# back for it. The loop gives the declared set `verdict_budget` to settle, and
+# judges only what is still not active when the window closes. `is-active` prints
+# the ActiveState, so `failed` is the one state that is a verdict on sight.
+unit_state() { # <unit> -> ActiveState, empty when systemctl cannot answer
+  timeout --signal=TERM "$(clamp_timeout "$ctl_timeout")" \
+    "$systemctl_bin" is-active "$1" 2>/dev/null || true
+}
+
+# A unit with a queued start job has not had its chance yet: an `inactive` state
+# plus a job means the job is waiting on an ordering edge (network-online, a slow
+# tailscaled), not that the unit is dead. That is an infrastructure hold, never a
+# denylist. A skipped condition has no job, so it is still the verdict.
+unit_job() { # <unit> -> the queued job id, empty when none
+  timeout --signal=TERM "$(clamp_timeout "$ctl_timeout")" \
+    "$systemctl_bin" show -p Job --value "$1" 2>/dev/null || true
+}
+
 verdict_units() {
-  local unit
+  local unit deadline now state pending=
   local -a units=()
   [[ -r $deploy_units_file ]] || {
     printf 'units-file-missing\n'
@@ -220,23 +248,40 @@ verdict_units() {
     printf 'units-file-empty\n'
     return 1
   }
-  for unit in "${units[@]}"; do
-    if [[ $(timeout --signal=TERM "$(clamp_timeout "$ctl_timeout")" \
-      "$systemctl_bin" is-active "$unit" 2>/dev/null) != active ]]; then
-      printf 'unit-inactive:%s\n' "$unit"
-      return 1
-    fi
+  deadline=$(($(date -u +%s) + verdict_budget))
+  while :; do
+    pending=
+    for unit in "${units[@]}"; do
+      state=$(unit_state "$unit")
+      case $state in
+        active) ;;
+        failed)
+          printf 'unit-failed:%s\n' "$unit"
+          return 1
+          ;;
+        *) [[ -n $pending ]] || pending=$unit ;;
+      esac
+    done
+    [[ -n $pending ]] || return 0
+    now=$(date -u +%s)
+    ((now < deadline)) || break
+    sleep "$verdict_interval"
   done
-  # `failed` is asked about the declared units only: an unrelated unit that failed
-  # must not roll the box back.
+  # Re-read at the deadline: the first unit that is still not active is the
+  # verdict, unless its start job is merely queued behind an ordering edge.
+  pending=
   for unit in "${units[@]}"; do
-    if [[ $(timeout --signal=TERM "$(clamp_timeout "$ctl_timeout")" \
-      "$systemctl_bin" is-failed "$unit" 2>/dev/null) == failed ]]; then
-      printf 'unit-failed:%s\n' "$unit"
-      return 1
-    fi
+    [[ $(unit_state "$unit") == active ]] && continue
+    pending=$unit
+    break
   done
-  return 0
+  [[ -n $pending ]] || return 0
+  if [[ $(unit_state "$pending") == inactive && -n $(unit_job "$pending") ]]; then
+    printf 'unit-starting:%s\n' "$pending"
+  else
+    printf 'unit-inactive:%s\n' "$pending"
+  fi
+  return 1
 }
 
 # landed_record_written <commit> <index> <manifest>
@@ -570,7 +615,19 @@ main() {
   fi
 
   if ! reason=$(verdict_units); then
-    fail_verdict "$reason" "$commit" "$index" "$manifest" || exit 1
+    case $reason in
+      unit-starting:*)
+        # A unit whose start job is still queued is not a deployment verdict.
+        # Hold it like any other infrastructure input: the record stays, the
+        # digest is not denylisted, and the next boot decides again.
+        infra_input=${reason%%:*}
+        infra_detail=${reason#*:}
+        hold "$commit" "$index" "$manifest" || exit 1
+        ;;
+      *)
+        fail_verdict "$reason" "$commit" "$index" "$manifest" || exit 1
+        ;;
+    esac
     exit 1
   fi
 

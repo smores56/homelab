@@ -62,9 +62,9 @@ case ${1-} in
 esac
 STUB
 
-    # `is-system-running` answers with the state the test names, and the unit
-    # queries answer `active`/`inactive` and `failed`/`inactive` off two lists, so
-    # a healthy boot is two empty files.
+    # `is-system-running` answers with the state the test names. The unit queries
+    # answer `active`/`activating`/`inactive`/`failed` from their own lists, so a
+    # healthy boot is a set of empty files.
     cat >"$bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG/systemctl-calls"
@@ -77,19 +77,41 @@ case $verb in
     [[ $state == running || $state == degraded ]] || exit 1
     ;;
   is-active)
+    # `activating` is the state the 2026-11-29 deadlock hid in: a unit ordered
+    # before the gate whose boot job never finishes. The `_ONCE` list answers
+    # `activating` for one call and `active` after, so a test can prove the gate
+    # waits for a unit that settles inside its budget.
+    if grep -qxF -- "$target" "$STUB_SYSTEMCTL_ACTIVATING_ONCE" 2>/dev/null; then
+      printf 'activating\n'
+      grep -vxF -- "$target" "$STUB_SYSTEMCTL_ACTIVATING_ONCE" >"$STUB_SYSTEMCTL_ACTIVATING_ONCE.tmp" || true
+      mv "$STUB_SYSTEMCTL_ACTIVATING_ONCE.tmp" "$STUB_SYSTEMCTL_ACTIVATING_ONCE"
+      exit 3
+    fi
+    if grep -qxF -- "$target" "$STUB_SYSTEMCTL_ACTIVATING" 2>/dev/null; then
+      printf 'activating\n'
+      exit 3
+    fi
+    # Real `systemctl is-active` prints `failed` for a failed unit; the gate
+    # depends on that, and not on a separate is-failed probe.
+    if grep -qxF -- "$target" "$STUB_SYSTEMCTL_FAILED" 2>/dev/null; then
+      printf 'failed\n'
+      exit 1
+    fi
     if grep -qxF -- "$target" "$STUB_SYSTEMCTL_INACTIVE" 2>/dev/null; then
       printf 'inactive\n'
       exit 3
     fi
     printf 'active\n'
     ;;
-  is-failed)
-    if grep -qxF -- "$target" "$STUB_SYSTEMCTL_FAILED" 2>/dev/null; then
-      printf 'failed\n'
-      exit 1
+  show)
+    # Only `show -p Job --value <unit>` is asked: a job id while the unit waits
+    # on an ordering edge, an empty value otherwise.
+    target=${!#}
+    if grep -qxF -- "$target" "$STUB_SYSTEMCTL_JOB" 2>/dev/null; then
+      printf 'job-1\n'
+    else
+      printf '\n'
     fi
-    printf 'inactive\n'
-    exit 1
     ;;
   *) ;;
 esac
@@ -199,10 +221,14 @@ setup() {
     # One second of retries keeps the held cases short while still proving the
     # gate looks twice instead of deciding on the first look.
     export EDGE_BOOT_GATE_BUDGET=1 EDGE_BOOT_GATE_PAUSE=1 EDGE_RETRY_DELAY=300
+    export EDGE_BOOT_GATE_VERDICT_BUDGET=1 EDGE_BOOT_GATE_VERDICT_INTERVAL=1
     export STUB_LOG=$log
     export STUB_BOOTC_STATE=$work/bootc-state
     export STUB_SYSTEMCTL_INACTIVE=$work/inactive-units
     export STUB_SYSTEMCTL_FAILED=$work/failed-units
+    export STUB_SYSTEMCTL_ACTIVATING=$work/activating-units
+    export STUB_SYSTEMCTL_ACTIVATING_ONCE=$work/activating-once
+    export STUB_SYSTEMCTL_JOB=$work/job-units
     export STUB_DNS_FILE=$work/dns
     # shellcheck source=/dev/null
     source "$lib"
@@ -228,6 +254,9 @@ reset_case() {
     printf 'caddy.service\nfirewalld.service\nsshd.service\n' >"$EDGE_DEPLOY_UNITS_FILE"
     : >"$STUB_SYSTEMCTL_INACTIVE"
     : >"$STUB_SYSTEMCTL_FAILED"
+    : >"$STUB_SYSTEMCTL_ACTIVATING"
+    : >"$STUB_SYSTEMCTL_ACTIVATING_ONCE"
+    : >"$STUB_SYSTEMCTL_JOB"
     printf '%s\n' "$ping_url" >"$DEPLOY_PING_SECRET"
     # The counter the image installs (greenboot's snippet at the hook grub.cfg
     # actually reads), so a host that has one is the default the tests start on.
@@ -412,20 +441,42 @@ healthy_boot() {
     refute grep -q 'is-system-running' "$log/systemctl-calls"
 }
 
-@test "the gate is ordered after every unit it asks about" {
-    # `After=` is what makes a unit's start job a finished fact when verdict_units
-    # reads it. A unit in the list without one is read while still `activating`,
-    # which is the same healthy-image rollback this suite's boot-state test is
-    # about; sshd had no ordering until 2026-11-29.
+@test "the gate is not ordered after a unit that can auto-restart" {
+    # `After=` on a unit whose start job can never finish holds the gate's own
+    # job forever. caddy, sshd and tailscaled are all Restart=on-failure on the
+    # host (measured 2026-11-29), and `After=multi-user.target` is the same
+    # deadlock one level up: the target's job waits for the units it wants.
     after=$(grep -h '^After=' "$unit" | sed 's/^After=//' | tr '\n' ' ')
-    run grep -h -v '^#' "$units_file"
-    assert_success
-    for u in $output; do
+    for u in multi-user.target caddy.service sshd.service tailscaled.service; do
+        [[ " $after " != *" $u "* ]] || {
+            echo "the gate is ordered after $u, which can hold the boot transaction" >&2
+            return 1
+        }
+    done
+    # The oneshots are still ordered: they cannot restart and the gate reads the
+    # counter and /boot they install.
+    for u in smoresnet-boot-counter.service smoresnet-boot-rw.service; do
         [[ " $after " == *" $u "* ]] || {
             echo "the gate is not ordered after $u" >&2
             return 1
         }
     done
+}
+
+@test "caddy fails fast instead of auto-restarting forever" {
+    conf=hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf
+    grep -q '^StartLimitIntervalSec=' "$conf" || fail "$conf has no StartLimitIntervalSec"
+    grep -q '^StartLimitBurst=' "$conf" || fail "$conf has no StartLimitBurst"
+}
+
+@test "the gate timeout covers the sum of its budgets" {
+    grep -q '^TimeoutStartSec=2100$' "$unit" || fail "$unit does not bound the worst-case boot"
+}
+
+@test "greenboot waits for the gate's verdict before it can roll back" {
+    conf=hosts/edge/rootfs/usr/lib/systemd/system/greenboot-healthcheck.service.d/20-after-edge-boot-gate.conf
+    grep -qxF 'After=smoresnet-edge-boot-gate.service' "$conf" ||
+        fail "$conf does not order greenboot after the gate"
 }
 
 # --- verdict input: the deploy-critical units -------------------------------
@@ -439,6 +490,70 @@ healthy_boot() {
     assert denied "$digest_manifest"
     assert rolled_back
     assert paged /fail
+}
+
+@test "a unit that settles from activating to active inside the budget is green" {
+    seed_pending "$digest_index" "$digest_manifest"
+    printf 'caddy.service\n' >"$STUB_SYSTEMCTL_ACTIVATING_ONCE"
+    export EDGE_BOOT_GATE_VERDICT_BUDGET=5
+    run_gate
+    assert_equal "$rc" 0
+    assert_equal "$(journal_field boot-gate-green '.commit')" "$commit"
+    refute rolled_back
+}
+
+@test "a unit still activating at the budget is judged inactive" {
+    seed_pending "$digest_index" "$digest_manifest"
+    printf 'caddy.service\n' >"$STUB_SYSTEMCTL_ACTIVATING"
+    run_gate
+    assert_equal "$rc" 1
+    assert_equal "$(journal_field boot-gate-failed '.reason')" unit-inactive:caddy.service
+    # The gate waited instead of judging the first sample: more than one read of
+    # the unit is the difference between this fix and the old single pass.
+    assert [ "$(count_in "$log/systemctl-calls" 'is-active caddy.service')" -ge 2 ]
+    assert denied "$digest_index"
+    assert rolled_back
+}
+
+@test "a unit still queued behind its start job holds instead of denylisting" {
+    seed_pending "$digest_index" "$digest_manifest"
+    printf 'caddy.service\n' >"$STUB_SYSTEMCTL_INACTIVE"
+    printf 'caddy.service\n' >"$STUB_SYSTEMCTL_JOB"
+    run_gate
+    assert_equal "$rc" 1
+    assert_equal "$(journal_field deploy-held '.reason')" infra-unit-starting
+    assert_equal "$(journal_field deploy-held '.detail')" caddy.service
+    refute rolled_back
+    assert paged /fail
+}
+
+@test "a failed unit is judged without waiting out the settle budget" {
+    seed_pending "$digest_index" "$digest_manifest"
+    printf 'sshd.service\n' >"$STUB_SYSTEMCTL_FAILED"
+    export EDGE_BOOT_GATE_VERDICT_BUDGET=60
+    run_gate
+    assert_equal "$(journal_field boot-gate-failed '.reason')" unit-failed:sshd.service
+    assert [ "$(count_in "$log/systemctl-calls" 'is-active sshd.service')" -eq 1 ]
+}
+
+@test "the crash-loop limit trips inside the settle budget" {
+    conf=hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf
+    burst=$(sed -n 's/^StartLimitBurst=//p' "$conf")
+    secs=$(sed -n 's/^RestartSec=\([0-9]*\)s$/\1/p' "$conf")
+    budget=$(grep -o 'EDGE_BOOT_GATE_VERDICT_BUDGET:-[0-9]*' "$source_file" | cut -d: -f2 | tr -d '-')
+    [[ $burst =~ ^[0-9]+$ && $secs =~ ^[0-9]+$ && $budget =~ ^[0-9]+$ ]] ||
+        fail "cannot read the crash-loop bounds"
+    ((burst * secs <= budget)) ||
+        fail "StartLimitBurst x RestartSec ($burst x $secs) exceeds the settle budget ($budget)"
+}
+
+@test "a malformed verdict budget is clamped instead of rolling back with an empty reason" {
+    healthy_boot
+    export EDGE_BOOT_GATE_VERDICT_BUDGET=60s EDGE_BOOT_GATE_VERDICT_INTERVAL=abc
+    run_gate
+    assert_equal "$rc" 0
+    assert_equal "$(journal_field boot-gate-green '.commit')" "$commit"
+    refute rolled_back
 }
 
 @test "a failed deploy-critical unit denylists and rolls back" {
@@ -700,7 +815,7 @@ first_boot() {
 # --- the unit ---------------------------------------------------------------
 @test "the shipped unit runs the shipped program and waits for the boot" {
     for line in 'ExecStart=/usr/libexec/edge-boot-gate' 'Before=boot-complete.target' \
-        'After=multi-user.target' 'ReadWritePaths=/var/lib/smoresnet'; do
+        'After=smoresnet-boot-counter.service smoresnet-boot-rw.service' 'ReadWritePaths=/var/lib/smoresnet'; do
         grep -qF -- "$line" "$unit" || fail "$unit is missing: $line"
     done
 }
