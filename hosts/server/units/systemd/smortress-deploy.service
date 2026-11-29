@@ -1,6 +1,6 @@
 [Unit]
 Description=Drain the deploy queue
-# The drain reads the decrypted secrets (deploy ping URL, webhook secret) and
+# The drain reads the decrypted deploy ping URL and
 # writes state.json, so it needs the decrypt step finished, not just started.
 Requires=smortress-sops-decrypt.service
 After=smortress-sops-decrypt.service

@@ -23,7 +23,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `hosts/server/units/systemd/` | systemd units baked into the image: gates, backup timers, mounts (Quadlets are below) |
 | `hosts/server/units/quadlet/` | Podman Quadlet workloads: the agents, Immich, OPDShelf, Syncthing and their networks |
 | `hosts/server/ignition/` | First-boot Ignition for the server's bootc deployment |
-| `ignition/` | The edge's Ignition source and its committed config |
+| `hosts/edge/ignition/` | The edge's Ignition source and its committed config |
 | `scripts/deploy-platform.sh` | The platform deploy path: image change plus a maintenance-window reboot |
 | `scripts/deploy-apps.sh` | The `homelab-apps` tenant deploy path: schemas in, rootless Quadlets out (`docs/apps-tenant.md`) |
 | `lib/python/data_plane/` | The portable replica library the collectors run: provider bytes into one transactional state per source (`lib/python/data_plane/README.md`) |

@@ -57,7 +57,6 @@ sinks, never sources: this file is where a value is authored.
 | `homelab-tofu-state-ro-*` | `secrets/cloudflare.json`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
 | `restic-backup-rw-*` | `secrets/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `scripts/cloudflare-derive.sh` | re-issue, sops edit, re-derive `r2` |
 | `restic-backup-ro-*` | `secrets/cloudflare.json`; installed root-only in `/etc/backrest/env` on smortress, the host the recovery reader runs on | Backrest at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, rewrite that env file, update the kit |
-| `tailnet-dns-api-token` | still in `secrets/cloudflare.json` | nothing reads it | revoke it in the Cloudflare dashboard |
 
 ## Identities and keys
 

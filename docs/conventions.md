@@ -17,8 +17,9 @@ machine. Human environment is what is used from an interactive terminal or
 desktop session.
 
 - Nothing in `homelab-platform` depends on `dotfiles`: no unit, script, image
-  build, check, or CI job reads a checkout, a `$HOME` path, or a value only a
-  bootstrap produces. A host that has never seen `dotfiles` boots, serves
+  build, host check, or CI job reads a checkout or a value only a bootstrap
+  produces. A tool's own cache or install directory under `$HOME` is not
+  machine configuration. A host that has never seen `dotfiles` boots, serves
   everything it advertises, and passes its gate.
 - The machine ships what it advertises. The terminal is zellij from the image,
   pinned by sha256 and started by a machine-owned user unit; the laptop image
