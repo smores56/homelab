@@ -36,6 +36,14 @@ BATS_ASSERT_VERSION=2.2.4
 BATS_ASSERT_SHA256=e305df20c4c36cba4570e10f1cd824efb1ae71d88b5ef474550781ebee04192f
 BATS_LIB_DEST=${BATS_LIB_DEST:-${XDG_DATA_HOME:-$HOME/.local/share}/bats}
 
+# The two formatters the lint area runs. ruff ships its binary inside a release
+# archive named for the target, so the tarball digest is the pin and the path
+# inside it is fixed; shfmt publishes the binary alone, like sops.
+RUFF_VERSION=0.17.5
+RUFF_SHA256=7d261fc981a784668e19e9fa6ad437bfd95b67f2dc263fc1eab87d54d72fcc90
+SHFMT_VERSION=3.14.1
+SHFMT_SHA256=76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -63,6 +71,15 @@ fetch "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-
   age.tar.gz "$AGE_SHA256"
 tar -xzf "$tmp/age.tar.gz" -C "$tmp"
 install -m 0755 "$tmp/age/age" "$tmp/age/age-keygen" "$dest/"
+
+fetch "https://github.com/astral-sh/ruff/releases/download/${RUFF_VERSION}/ruff-x86_64-unknown-linux-gnu.tar.gz" \
+  ruff.tar.gz "$RUFF_SHA256"
+tar -xzf "$tmp/ruff.tar.gz" -C "$tmp"
+install -m 0755 "$tmp/ruff-x86_64-unknown-linux-gnu/ruff" "$dest/ruff"
+
+fetch "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64" \
+  shfmt "$SHFMT_SHA256"
+install -m 0755 "$tmp/shfmt" "$dest/shfmt"
 
 # bats installs bin/ libexec/ and lib/ under a prefix, so dest must be its bin.
 fetch "https://github.com/bats-core/bats-core/archive/refs/tags/v${BATS_VERSION}.tar.gz" \
@@ -103,3 +120,5 @@ install_lib bats-assert "$BATS_ASSERT_VERSION" "$BATS_ASSERT_SHA256"
 "$dest/age" --version
 "$dest/bats" --version
 "$dest/parallel" --version | head -n 1
+"$dest/ruff" --version
+"$dest/shfmt" --version

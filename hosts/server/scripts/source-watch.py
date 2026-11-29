@@ -144,7 +144,7 @@ def load_roots(path):
     """
 
     try:
-        with open(path, "r", encoding="utf-8") as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
     except FileNotFoundError as error:
         raise ConfigError(f"{path} is missing") from error
@@ -195,7 +195,7 @@ class Feed:
         self.seq = 0
         self.lines = 0
         try:
-            with open(path, "r", encoding="utf-8", errors="replace") as feed:
+            with open(path, encoding="utf-8", errors="replace") as feed:
                 lines = feed.readlines()
         except FileNotFoundError:
             lines = []
@@ -206,7 +206,7 @@ class Feed:
         for line in reversed(lines):
             try:
                 self.seq = int(json.loads(line).get("seq", 0))
-            except (ValueError, AttributeError):
+            except ValueError, AttributeError:
                 continue
             break
 
@@ -235,7 +235,7 @@ class Feed:
 
     def trim(self):
         try:
-            with open(self.path, "r", encoding="utf-8") as feed:
+            with open(self.path, encoding="utf-8") as feed:
                 lines = feed.readlines()
         except FileNotFoundError:
             return

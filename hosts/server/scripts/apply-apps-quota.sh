@@ -65,13 +65,13 @@ quota_bytes() {
 
 ceiling_bytes=$(quota_bytes "$ceiling") || fail "invalid ceiling: $ceiling"
 
-dataset_quota=${dataset_quota[raw/apps]:-}
+dataset_quota=${dataset_quota["raw/apps"]:-}
 dataset_quota_bytes=
 if [[ -n $dataset_quota ]]; then
-  dataset_quota_bytes=$(quota_bytes "$dataset_quota") \
-    || fail "the storage table names an invalid apps dataset quota: $dataset_quota"
-  ((dataset_quota_bytes >= ceiling_bytes)) \
-    || fail "the apps dataset quota $dataset_quota is below the per-app ceiling $ceiling"
+  dataset_quota_bytes=$(quota_bytes "$dataset_quota") ||
+    fail "the storage table names an invalid apps dataset quota: $dataset_quota"
+  ((dataset_quota_bytes >= ceiling_bytes)) ||
+    fail "the apps dataset quota $dataset_quota is below the per-app ceiling $ceiling"
 fi
 
 # The verifier is the renderer's own; it fails closed on a non-object entry, a
@@ -94,8 +94,8 @@ if [[ -e $plan ]]; then
   done <<<"$rows"
 fi
 
-"$zfs_bin" list -H -o name "$dataset" >/dev/null 2>&1 \
-  || fail "dataset $dataset does not exist"
+"$zfs_bin" list -H -o name "$dataset" >/dev/null 2>&1 ||
+  fail "dataset $dataset does not exist"
 
 if [[ -z ${APPS_ROOT:-} ]] && ! mountpoint -q "$apps_root"; then
   fail "$apps_root is not a mountpoint; refusing to write into an empty tree"
@@ -123,8 +123,8 @@ if [[ -n $dataset_quota_bytes ]]; then
     if $check; then
       report "$dataset quota is $got, want $dataset_quota_bytes"
     else
-      "$zfs_bin" set "quota=$dataset_quota_bytes" "$dataset" \
-        || fail "could not set the quota on $dataset"
+      "$zfs_bin" set "quota=$dataset_quota_bytes" "$dataset" ||
+        fail "could not set the quota on $dataset"
     fi
   fi
 fi
@@ -137,7 +137,10 @@ collision() { # wanted-id own-dir
     [[ -d $dir ]] || continue
     [[ $(cd "$dir" && pwd) == "$(cd "$own" 2>/dev/null && pwd)" ]] && continue
     read -r id _ < <(dir_project "$dir") || continue
-    [[ $id == "$wanted" ]] && { printf '%s\n' "$dir"; return 0; }
+    [[ $id == "$wanted" ]] && {
+      printf '%s\n' "$dir"
+      return 0
+    }
   done
   return 1
 }
@@ -169,8 +172,8 @@ for index in "${!names[@]}"; do
       continue
     fi
     if ((EUID == 0)); then
-      install -d -m 0700 -o "$owner_user" -g "$owner_group" "$dir" \
-        || fail "could not create $dir"
+      install -d -m 0700 -o "$owner_user" -g "$owner_group" "$dir" ||
+        fail "could not create $dir"
     else
       install -d -m 0700 "$dir" || fail "could not create $dir"
     fi
@@ -190,8 +193,8 @@ for index in "${!names[@]}"; do
     if $check; then
       report "$name: project id is $current_id/${current_flag:--}, want $project/P"
     else
-      "$zfs_bin" project -p "$project" -r -s "$dir" \
-        || fail "could not assign project $project to $dir"
+      "$zfs_bin" project -p "$project" -r -s "$dir" ||
+        fail "could not assign project $project to $dir"
     fi
   fi
 
@@ -202,8 +205,8 @@ for index in "${!names[@]}"; do
     if $check; then
       report "$name: project quota is $got, want $bytes"
     else
-      "$zfs_bin" set "projectquota@$project=$bytes" "$dataset" \
-        || fail "could not set the project quota for $name"
+      "$zfs_bin" set "projectquota@$project=$bytes" "$dataset" ||
+        fail "could not set the project quota for $name"
     fi
   fi
 

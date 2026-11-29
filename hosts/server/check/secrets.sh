@@ -13,7 +13,7 @@ check "the account hash is a manifest value" \
 check "the renderer reads the hash from ciphertext" \
   has 'secrets/boot.json' scripts/render-ignition.sh
 if grep -rIl --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
-    scripts hosts/server image docs ignition >/dev/null 2>&1; then
+  scripts hosts/server image docs ignition >/dev/null 2>&1; then
   bad "the operator hash file is required nowhere"
 else
   ok "the operator hash file is required nowhere"
@@ -411,7 +411,7 @@ done < <(image_enabled_units hosts/server/Containerfile)
 # A parser that finds nothing must not pass the loop below vacuously, and one unit
 # the enable block certainly names anchors the rest: a regression in the parser is
 # a broken check, never a new exemption to write.
-if [[ -n ${enabled[smortress-sops-decrypt.service]:-} ]]; then
+if [[ -n ${enabled["smortress-sops-decrypt.service"]:-} ]]; then
   ok "the enable parser finds the units the image enables"
 else
   bad "the enable parser finds the units the image enables"
@@ -429,10 +429,10 @@ fi
 # a directive that is not named here falls through to the list/allowlist decision,
 # so an unknown name fails instead of disappearing.
 declare -A self_skipping=(
-  [smortress-tailscale-up.service]='enrolls the tailnet once: its negated enrollment marker makes it inactive after the first boot, when the work is done'
-  [smortress-access-bootstrap.service]='holds SSH open on the wired LAN until enrollment: the same marker makes it inactive on every later boot'
-  [smortress-boot-gate.service]='the gate cannot require itself: a bare one-shot reads `inactive` between runs, so listing it would roll back every deployment it judged'
-  [smortress-agent-brave-seed.service]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
+  ["smortress-tailscale-up.service"]='enrolls the tailnet once: its negated enrollment marker makes it inactive after the first boot, when the work is done'
+  ["smortress-access-bootstrap.service"]='holds SSH open on the wired LAN until enrollment: the same marker makes it inactive on every later boot'
+  ["smortress-boot-gate.service"]='the gate cannot require itself: a bare one-shot reads `inactive` between runs, so listing it would roll back every deployment it judged'
+  ["smortress-agent-brave-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
 )
 # The same staleness rule as unlisted_why: a name here that the image no longer
 # enables is an exemption that outlived its unit and reads like a decision.
@@ -471,51 +471,51 @@ local_unit_file() { # <unit>
 # nobody reads is how an exemption turns permanent (the loop below fails a stale
 # key), and a pattern would read as a decision while hiding the next instance.
 declare -A unlisted_why=(
-  [smortress-cryptsetup-hdd.service]='best-effort HDD unlock (ExecStart=-) is green with the backup disk unplugged, so it asserts nothing about the disk'
-  [smortress-tailscale-ssh-off.service]='ConditionPathExists on tailscaled.state: a missing state file makes systemd skip it before the first enrollment, and a skip reads inactive'
-  [smortress-agent-config.service]='seeds the agent state datasets: an agent-plane fault must not roll the platform digest back'
-  [smortress-nvidia-cdi.service]='ConditionPathExists on /usr/bin/nvidia-ctk: on a host with no NVIDIA tooling the unit is skipped, not failed'
-  [smortress-selinux-nvidia-map.service]='ConditionPathExists on the model CIL module: without SELinux or that module it is skipped, not failed'
-  [smortress-selinux-caddy-proxy.service]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
-  [smortress-source-watch.service]='ConditionPathIsDirectory on /srv/files: before raw/files is mounted systemd skips it and a skip reads inactive, and the watcher skips any single missing root to keep the rest; a stopped feed degrades the agent plane, not the host'
-  [smortress-agent-mail-stream.service]='ConditionPathExists on the Tuta bridge cert: without the cert it is skipped, not failed, until the bridge is provisioned'
-  [smortress-backrest.service]='the recovery reader: its credential is the operator file /etc/backrest/env, so a reader that cannot start is a tailnet Service with no listener and pages through its watchdog, never a reason to roll an image that deployed cleanly back'
-  [smortress-syncthing-hostcheck.service]='the host-check enforcement (design #897, T2) is a oneshot that stays active after success, so systemd reads it as running for the rest of the boot: it is not a serving signal, because a failure here is already visible as the GUI proxy it gates going down, and rolling the image back cannot fix a config.xml it could not read'
-  [smortress-syncthing-gui-proxy.service]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
-  [smortress-restic-init.service]='initialises the Restic repositories: a backup-plane fault must not roll the platform digest back'
+  ["smortress-cryptsetup-hdd.service"]='best-effort HDD unlock (ExecStart=-) is green with the backup disk unplugged, so it asserts nothing about the disk'
+  ["smortress-tailscale-ssh-off.service"]='ConditionPathExists on tailscaled.state: a missing state file makes systemd skip it before the first enrollment, and a skip reads inactive'
+  ["smortress-agent-config.service"]='seeds the agent state datasets: an agent-plane fault must not roll the platform digest back'
+  ["smortress-nvidia-cdi.service"]='ConditionPathExists on /usr/bin/nvidia-ctk: on a host with no NVIDIA tooling the unit is skipped, not failed'
+  ["smortress-selinux-nvidia-map.service"]='ConditionPathExists on the model CIL module: without SELinux or that module it is skipped, not failed'
+  ["smortress-selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
+  ["smortress-source-watch.service"]='ConditionPathIsDirectory on /srv/files: before raw/files is mounted systemd skips it and a skip reads inactive, and the watcher skips any single missing root to keep the rest; a stopped feed degrades the agent plane, not the host'
+  ["smortress-agent-mail-stream.service"]='ConditionPathExists on the Tuta bridge cert: without the cert it is skipped, not failed, until the bridge is provisioned'
+  ["smortress-backrest.service"]='the recovery reader: its credential is the operator file /etc/backrest/env, so a reader that cannot start is a tailnet Service with no listener and pages through its watchdog, never a reason to roll an image that deployed cleanly back'
+  ["smortress-syncthing-hostcheck.service"]='the host-check enforcement (design #897, T2) is a oneshot that stays active after success, so systemd reads it as running for the rest of the boot: it is not a serving signal, because a failure here is already visible as the GUI proxy it gates going down, and rolling the image back cannot fix a config.xml it could not read'
+  ["smortress-syncthing-gui-proxy.service"]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
+  ["smortress-restic-init.service"]='initialises the Restic repositories: a backup-plane fault must not roll the platform digest back'
   # The boot counter's two units are boot plumbing, not serving signals: a host
   # that cannot write /boot has no counter, and greenboot journals that, but
   # rolling the image back would not create a writable mount or a GRUB snippet.
   # The deployments that reach this host are the ones a missing counter would
   # fail to protect, and that is a reason to fix /boot, not to boot an old image.
-  [smortress-boot-rw.service]='remounts /boot writable before greenboot writes grubenv: a failed remount is reported by the counter unit, and rolling back would not create the mount'
-  [smortress-boot-counter.service]='installs greenboot GRUB snippet as /boot/grub2/custom.cfg: boot plumbing, and a rolled-back image would not have a different /boot'
+  ["smortress-boot-rw.service"]='remounts /boot writable before greenboot writes grubenv: a failed remount is reported by the counter unit, and rolling back would not create the mount'
+  ["smortress-boot-counter.service"]='installs greenboot GRUB snippet as /boot/grub2/custom.cfg: boot plumbing, and a rolled-back image would not have a different /boot'
   # The two Restic repository mounts are enabled and long-running, and `nofail` is
   # what makes them the opposite of a serving signal: an absent or unpowered backup
   # disk is a red destination, not a failed host. The hourly verifier pings the
   # backup check red when a destination is not current, so the plane pages on its
   # own and a missing disk must not roll the platform digest back.
-  [var-lib-restic-ssd.mount]='the SSD Restic repository: nofail by design, and the hourly verifier pages the backup check red when it is not mounted, so a missing backup disk must not roll the platform digest back'
-  [var-lib-restic-hdd.mount]='the HDD Restic repository: nofail by design, and the verifier pages the backup check red, so an unplugged or unpowered backup disk must not roll the platform digest back'
+  ["var-lib-restic-ssd.mount"]='the SSD Restic repository: nofail by design, and the hourly verifier pages the backup check red when it is not mounted, so a missing backup disk must not roll the platform digest back'
+  ["var-lib-restic-hdd.mount"]='the HDD Restic repository: nofail by design, and the verifier pages the backup check red, so an unplugged or unpowered backup disk must not roll the platform digest back'
   # The readiness instances are one mount probe per dataset and only `raw-apps` is
   # in the list above, because the tenant apply chain is ordered after it. The rest
   # fail on their own path, and a dataset that is not mounted is a storage-plane
   # fault no image rollback can fix.
-  [smortress-zfs-ready@raw-files.service]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@raw-photos.service]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@raw-books.service]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@raw-music.service]='mount probe for raw/music: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@raw-wallpapers.service]='mount probe for raw/wallpapers: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@raw-git.service]='mount probe for raw/git: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@raw-repo-archive.service]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@state-immich-postgres.service]='mount probe for state/immich-postgres: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@state-immich-dumps.service]='mount probe for state/immich-dumps: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@state-syncthing-config.service]='mount probe for state/syncthing-config: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@state-opdshelf.service]='mount probe for state/opdshelf: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@state-navidrome.service]='mount probe for state/navidrome: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@state-agent-local.service]='mount probe for state/agent-local: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@state-agent-general.service]='mount probe for state/agent-general: a storage-plane fault must not roll the platform digest back'
-  [smortress-zfs-ready@state-agent-model.service]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@raw-files.service"]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@raw-photos.service"]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@raw-books.service"]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@raw-music.service"]='mount probe for raw/music: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@raw-wallpapers.service"]='mount probe for raw/wallpapers: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@raw-git.service"]='mount probe for raw/git: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-immich-postgres.service"]='mount probe for state/immich-postgres: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-immich-dumps.service"]='mount probe for state/immich-dumps: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-syncthing-config.service"]='mount probe for state/syncthing-config: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-opdshelf.service"]='mount probe for state/opdshelf: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-navidrome.service"]='mount probe for state/navidrome: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-agent-local.service"]='mount probe for state/agent-local: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-agent-general.service"]='mount probe for state/agent-general: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-agent-model.service"]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
 )
 # Judge a candidate whatever kind of unit it is. A `.service` carries a `Type`; a
 # `.mount` or a `.socket` carries none and is long-running by definition, which is

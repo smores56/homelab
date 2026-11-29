@@ -15,13 +15,13 @@ not be published as an artist.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable
 from urllib.parse import quote
 
 from ...errors import PublishError
-from .media import media_files
 from ..state import ReplicaState
+from .media import media_files
 from .replica import (
     ABSENCE_NO_TOMBSTONE,
     CollectReport,
@@ -87,9 +87,7 @@ def collect_music(
     if not files:
         # An empty walk would carry every previous track forward as absent and
         # look like a library someone emptied on purpose.
-        raise PublishError(
-            f"{root} holds no audio track; refusing to publish an empty library"
-        )
+        raise PublishError(f"{root} holds no audio track; refusing to publish an empty library")
     for media in files:
         try:
             object_id = f"music::{quote(media.relative, safe='')}"

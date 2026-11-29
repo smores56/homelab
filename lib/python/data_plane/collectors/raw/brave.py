@@ -25,8 +25,9 @@ from __future__ import annotations
 
 import base64
 import sqlite3
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 from urllib.parse import quote
 
 from ...errors import PublishError
@@ -35,8 +36,8 @@ from ..state import ReplicaState
 from .replica import (
     ABSENCE_RETENTION,
     CollectReport,
-    commit_pass,
     canonical_json,
+    commit_pass,
     file_sha256,
 )
 
@@ -107,8 +108,7 @@ def _tables(connection: sqlite3.Connection) -> list[str]:
 def _dump_table(connection: sqlite3.Connection, table: str) -> dict[str, Any]:
     escaped = table.replace('"', '""')
     columns = [
-        str(row[1])
-        for row in connection.execute(f'PRAGMA table_info("{escaped}")').fetchall()
+        str(row[1]) for row in connection.execute(f'PRAGMA table_info("{escaped}")').fetchall()
     ]
     rows = connection.execute(f'SELECT * FROM "{escaped}"').fetchall()
     return {

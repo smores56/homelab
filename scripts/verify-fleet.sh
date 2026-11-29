@@ -338,7 +338,10 @@ for entry in "${hosts[@]}"; do
   case $class in
     edge) probe_edge "$name" "$app" ;;
     tailnet) probe_tailnet "$name" "$app" ;;
-    *) printf 'verify-fleet: unknown class %s\n' "$class" >&2; exit 2 ;;
+    *)
+      printf 'verify-fleet: unknown class %s\n' "$class" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -355,7 +358,7 @@ else
     ok "all six names resolve to distinct tailnet addresses"
   else
     bad "all six names resolve to distinct tailnet addresses" \
-      "$(for app in "${tailnet_apps[@]}"; do printf '%s=%s ' "$app.$suffix" "${vip[$app.$suffix]}"; done)"
+      "$(for app in "${tailnet_apps[@]}"; do printf '%s=%s ' "$app.$suffix" "${vip["$app.$suffix"]}"; done)"
   fi
 fi
 

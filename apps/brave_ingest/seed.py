@@ -37,9 +37,10 @@ import json
 import os
 import sys
 import tempfile
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 #: A refusal is exit 3, the same code the raw collectors use: the unit is failed
 #: and the journal names the reason, and nothing is written.
@@ -69,7 +70,7 @@ def log(event: str, **fields: object) -> None:
     """One JSON line, and never the seed: callers pass presence, not value."""
 
     record = {
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "ts": datetime.now(UTC).isoformat(timespec="seconds"),
         "unit": UNIT,
         "event": event,
     }
@@ -93,9 +94,7 @@ def oscrypt_blob(seed: str) -> bytes:
     except (binascii.Error, ValueError) as exc:
         raise SeedError(f"the seed is not base64 after v10: {exc}") from None
     if len(decoded) < 2 * _BLOCK or len(decoded) % _BLOCK:
-        raise SeedError(
-            "the seed is not an OSCrypt blob: expected a 16-byte IV and CBC ciphertext"
-        )
+        raise SeedError("the seed is not an OSCrypt blob: expected a 16-byte IV and CBC ciphertext")
     return _OSCRYPT_PREFIX.encode("ascii") + decoded
 
 
@@ -135,7 +134,7 @@ def load_preferences(path: str | Path) -> dict[str, Any]:
         document = json.loads(target.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         raise SeedError(f"{target} is unreadable") from None
     except json.JSONDecodeError:
         raise SeedError(f"{target} is not JSON") from None

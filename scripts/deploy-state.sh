@@ -470,7 +470,10 @@ queue_next_retry_in() {
     ((retry > now)) || retry=$now
     if ((best == 0 || retry < best)); then best=$retry; fi
   done < <(queue_list)
-  if ((best == 0)); then printf '%s\n' "$cap"; return 0; fi
+  if ((best == 0)); then
+    printf '%s\n' "$cap"
+    return 0
+  fi
   delta=$((best - now))
   ((delta < 1)) && delta=1
   ((delta > cap)) && delta=$cap

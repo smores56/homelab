@@ -219,9 +219,15 @@ drain_main() {
   : "${verify_bin:?drain_main: the role must resolve verify_bin}"
   : "${drain_repos:?drain_main: the role must name the repos it deploys}"
   declare -F drain_role_recover >/dev/null ||
-    { warn "drain_main: the role defines no drain_role_recover"; exit 1; }
+    {
+      warn "drain_main: the role defines no drain_role_recover"
+      exit 1
+    }
   declare -F drain_role_apply >/dev/null ||
-    { warn "drain_main: the role defines no drain_role_apply"; exit 1; }
+    {
+      warn "drain_main: the role defines no drain_role_apply"
+      exit 1
+    }
 
   # Bounded wait, not an unbounded one: a wedged holder turns into a failing unit
   # instead of a drain that never returns.

@@ -34,7 +34,11 @@ if (($# == 0)); then
   targets=("${backends[@]}")
 else
   for b in "$@"; do
-    case $b in ssd | hdd | r2) ;; *) usage; exit 2 ;; esac
+    case $b in ssd | hdd | r2) ;; *)
+      usage
+      exit 2
+      ;;
+    esac
     targets+=("$b")
   done
 fi

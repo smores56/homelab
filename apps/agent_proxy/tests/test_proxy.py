@@ -261,14 +261,22 @@ class ProxyTest(unittest.TestCase):
         # No argument, so no request-derived value can reach the dial.
         self.open_upstream.assert_called_once_with()
         sent = self.upstream.requests[0]
-        self.assertEqual(sent["target"], "/v1/models?upstream=https://attacker.invalid/v1&host=attacker.invalid")
-        self.assertNotIn("attacker.invalid", json.dumps({k: v for k, v in sent["headers"].items() if k.lower() != "authorization"}))
+        self.assertEqual(
+            sent["target"], "/v1/models?upstream=https://attacker.invalid/v1&host=attacker.invalid"
+        )
+        self.assertNotIn(
+            "attacker.invalid",
+            json.dumps({k: v for k, v in sent["headers"].items() if k.lower() != "authorization"}),
+        )
 
     def test_upstream_redirect_is_not_followed_and_location_is_dropped(self):
         self.upstream.response = FakeResponse(
             status=302,
             reason="Found",
-            headers=[("Location", "https://attacker.invalid/steal"), ("Content-Type", "text/plain")],
+            headers=[
+                ("Location", "https://attacker.invalid/steal"),
+                ("Content-Type", "text/plain"),
+            ],
             body=b"",
         )
         response, _body = self.json_request("POST", "/v1/chat/completions", {"model": "hosted"})

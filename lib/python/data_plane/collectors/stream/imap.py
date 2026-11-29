@@ -44,17 +44,16 @@ import ssl
 import sys
 import threading
 import time
-
-from ..raw import publish_mail
 from abc import ABC, abstractmethod
-from functools import partial
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from urllib.parse import quote
+from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
-from typing import Callable, Iterable, Mapping
+from urllib.parse import quote
 
 from ...errors import DataPlaneError, EpochError, PublishError, ValidationError
+from ..raw import publish_mail
 from ..raw.mail import SOURCE_ID, UIDVALIDITY_OBJECT, _headers, epoch_map
 from ..raw.replica import CollectReport, canonical_json
 from ..state import ReplicaState
@@ -145,9 +144,7 @@ def _uid_order(uid: str) -> int:
     return int(uid)
 
 
-def uid_diff(
-    previous: Iterable[str], current: Iterable[str]
-) -> tuple[list[str], list[str]]:
+def uid_diff(previous: Iterable[str], current: Iterable[str]) -> tuple[list[str], list[str]]:
     """``(added, removed)`` UIDs, each in numeric order.
 
     Numeric, not lexicographic: UID 10 follows UID 9, and a string sort would put
@@ -208,9 +205,7 @@ class Mailbox(ABC):
         """Every UID in the selected folder mapped to its flags."""
 
 
-def _announce(
-    progress: Callable[[str], None], heading: str, text: str
-) -> None:
+def _announce(progress: Callable[[str], None], heading: str, text: str) -> None:
     """Hand ``progress`` a line that keeps the folder it belongs to."""
 
     progress(f"{heading}: {text}")
@@ -335,10 +330,7 @@ def collect_folder(
         )
         fetched += 1
         if progress is not None and fetched % FETCH_PROGRESS == 0:
-            progress(
-                f"{fetched}/{len(current)} fetched, "
-                f"{time.monotonic() - sweep_started:.1f}s"
-            )
+            progress(f"{fetched}/{len(current)} fetched, {time.monotonic() - sweep_started:.1f}s")
 
     deleted = 0
     if stable:
@@ -649,8 +641,7 @@ class ImapMailbox(Mailbox):
             if uid_match is None or flags_match is None:
                 continue
             flags[uid_match.group(1).decode("ascii")] = normalize_flags(
-                token.decode("ascii", "replace")
-                for token in flags_match.group(1).split()
+                token.decode("ascii", "replace") for token in flags_match.group(1).split()
             )
         return flags
 
@@ -681,9 +672,7 @@ class ImapMailbox(Mailbox):
             if line.startswith(b"+"):
                 break
             if line.startswith(tag + b" "):
-                raise OSError(
-                    "the bridge refused IDLE: " + line.decode("ascii", "replace").strip()
-                )
+                raise OSError("the bridge refused IDLE: " + line.decode("ascii", "replace").strip())
         while not stop.is_set():
             line = self._client.readline()
             if not line:
@@ -697,7 +686,7 @@ class ImapMailbox(Mailbox):
     def close(self) -> None:
         try:
             self._client.logout()
-        except (OSError, imaplib.IMAP4.error):
+        except OSError, imaplib.IMAP4.error:
             pass
 
     def shutdown(self) -> None:
@@ -722,7 +711,7 @@ class ImapMailbox(Mailbox):
 
 
 def _captured_at() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def backoff_delay(attempt: int) -> float:
@@ -786,9 +775,7 @@ class StreamCollector:
     # -- the wire ---------------------------------------------------------- #
 
     def connect(self) -> ImapMailbox:
-        return ImapMailbox(
-            self._host, self._port, self._user, self._password, self._ca_file
-        )
+        return ImapMailbox(self._host, self._port, self._user, self._password, self._ca_file)
 
     def run(self) -> int:
         self._install_signal_handlers()
@@ -852,9 +839,7 @@ class StreamCollector:
     def _progress(line: str) -> None:
         print(f"mail-stream: {line}", file=sys.stderr, flush=True)
 
-    def _retrying(
-        self, action: Callable[[], list[str]], label: str
-    ) -> list[str] | None:
+    def _retrying(self, action: Callable[[], list[str]], label: str) -> list[str] | None:
         attempt = 0
         while not self._stop.is_set():
             try:
@@ -962,8 +947,7 @@ class StreamCollector:
                     return
                 delay = backoff_delay(attempt)
                 print(
-                    f"mail-stream: idle {folder} lost: {error}; "
-                    f"reconnecting in {delay:.0f}s",
+                    f"mail-stream: idle {folder} lost: {error}; reconnecting in {delay:.0f}s",
                     file=sys.stderr,
                     flush=True,
                 )

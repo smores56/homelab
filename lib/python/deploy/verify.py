@@ -40,7 +40,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import socket
 import subprocess
 import sys
 import time
@@ -230,7 +229,7 @@ def http_get(url: str, headers: dict[str, str] | None, user_agent: str) -> Reply
             {key.lower(): value for key, value in (error.headers or {}).items()},
             body,
         )
-    except (urllib.error.URLError, OSError, socket.timeout) as error:
+    except (TimeoutError, urllib.error.URLError, OSError) as error:
         raise Infrastructure(
             "timeout" if _timed_out(error) else "network", f"{url}: {error}"
         ) from error
@@ -285,7 +284,7 @@ class Cache:
         try:
             with open(self._path, "rb") as handle:
                 document = json.loads(handle.read())
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return {}
         entries = document.get("entries") if isinstance(document, dict) else None
         return dict(entries) if isinstance(entries, dict) else {}
@@ -297,7 +296,7 @@ class Cache:
         try:
             if time.time() - int(entry["at"]) > self._ttl:
                 return None
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             return None
         return entry.get("value")
 
@@ -319,7 +318,7 @@ class Cache:
             return False
         try:
             return now - int(entry.get("at", 0)) <= self._ttl
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return False
 
 
@@ -696,14 +695,15 @@ def load_policy(path: str) -> Policy:
         raise SystemExit(f"deploy-verify: {path} is not a JSON object")
 
     repos = document.get("repos")
-    if not isinstance(repos, list) or not repos or not all(
-        isinstance(repo, str) and repo for repo in repos
+    if (
+        not isinstance(repos, list)
+        or not repos
+        or not all(isinstance(repo, str) and repo for repo in repos)
     ):
         raise SystemExit(f"deploy-verify: {path}: repos must be a non-empty list of names")
     images = document.get("images", {})
     if not isinstance(images, dict) or not all(
-        isinstance(repo, str) and isinstance(image, str) and image
-        for repo, image in images.items()
+        isinstance(repo, str) and isinstance(image, str) and image for repo, image in images.items()
     ):
         raise SystemExit(f"deploy-verify: {path}: images must map a repository to an image")
     foreign = sorted(set(images) - set(repos))

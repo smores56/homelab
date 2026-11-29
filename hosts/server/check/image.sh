@@ -21,7 +21,10 @@ if [[ -n ${IMAGE_REPO:-} ]]; then ok "image repository is set"; else bad "image 
 image_repo_agrees() { # <pins.env> <stage script> <verifier>
   local pins=$1 stage=$2 verify=$3 repo bare
   repo=$(sed -nE 's/^IMAGE_REPO=//p' "$pins" | head -n 1)
-  repo=${repo%\"}; repo=${repo#\"}; repo=${repo%\'}; repo=${repo#\'}
+  repo=${repo%\"}
+  repo=${repo#\"}
+  repo=${repo%\'}
+  repo=${repo#\'}
   [[ -n $repo ]] || return 1
   # The verifier's policy table names the repository below its registry host: the
   # API path is built from that value.

@@ -14,7 +14,7 @@
 #   bats tests/image/publish-workflows.bats
 load ../helpers
 
-reusable=.github/workflows/_publish-image.yml
+reusable=.github/workflows/publish-image.yml
 matrix=.github/workflows/publish-images.yml
 checker=scripts/check/publish-inputs.sh
 
@@ -122,7 +122,7 @@ YAML
 }
 
 @test "one caller publishes the application images" {
-    run grep -lF 'uses: ./.github/workflows/_publish-image.yml' .github/workflows/*.yml
+    run grep -lF 'uses: ./.github/workflows/publish-image.yml' .github/workflows/*.yml
     assert_success
     assert_equal "$output" "$matrix"
 }

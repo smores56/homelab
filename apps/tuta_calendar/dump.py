@@ -51,11 +51,12 @@ import json
 import os
 import sys
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import crypto, session as session_store
+from . import crypto
+from . import session as session_store
 from .api import TutaApi
 from .errors import CalendarError
 from .session import Session
@@ -94,7 +95,7 @@ _DAY_MS = 86_400_000
 
 def _utc(milliseconds: int) -> datetime:
     seconds, _ = divmod(milliseconds, 1000)
-    return datetime.fromtimestamp(seconds, tz=timezone.utc)
+    return datetime.fromtimestamp(seconds, tz=UTC)
 
 
 def _stamp(milliseconds: int | None) -> str | None:
@@ -407,9 +408,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Dump Tuta calendar entities as JSON for the raw calendar collector.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    init = commands.add_parser(
-        "init", help="sign in once and seal the session on the store"
-    )
+    init = commands.add_parser("init", help="sign in once and seal the session on the store")
     init.add_argument("--store", type=Path, required=True, help="directory holding the seal")
     dump = commands.add_parser("dump", help="write one JSON entity per calendar event")
     dump.add_argument("--store", type=Path, required=True, help="directory holding the seal")

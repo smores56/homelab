@@ -20,26 +20,26 @@ pool=smortress
 #: ostree symlink to /var/srv, so the mountpoint property is /var/srv/<group>
 #: and either path works for a consumer.
 declare -A dataset_mount=(
-  [raw/files]=/var/srv/files
-  [raw/photos]=/var/srv/photos
-  [raw/books]=/var/srv/books
-  [raw/music]=/var/srv/music
-  [raw/wallpapers]=/var/srv/wallpapers
-  [raw/git]=/var/srv/git
-  [raw/apps]=/var/srv/apps
-  [raw/repo-archive]=/var/srv/repo-archive
-  [state/immich-postgres]=/var/lib/immich/postgres
-  [state/immich-dumps]=/var/lib/immich/dumps
-  [state/syncthing-config]=/var/lib/syncthing/config
-  [state/opdshelf]=/var/lib/opdshelf
+  ["raw/files"]=/var/srv/files
+  ["raw/photos"]=/var/srv/photos
+  ["raw/books"]=/var/srv/books
+  ["raw/music"]=/var/srv/music
+  ["raw/wallpapers"]=/var/srv/wallpapers
+  ["raw/git"]=/var/srv/git
+  ["raw/apps"]=/var/srv/apps
+  ["raw/repo-archive"]=/var/srv/repo-archive
+  ["state/immich-postgres"]=/var/lib/immich/postgres
+  ["state/immich-dumps"]=/var/lib/immich/dumps
+  ["state/syncthing-config"]=/var/lib/syncthing/config
+  ["state/opdshelf"]=/var/lib/opdshelf
   # Navidrome's database: playlists, play counts, users and shares, none of
   # which the library files regenerate.
-  [state/navidrome]=/var/lib/navidrome
+  ["state/navidrome"]=/var/lib/navidrome
   # Agent deployments (SDLC #711): one state dataset per gateway, and one for the
   # 4.7 GiB model file the personal gateway's server loads.
-  [state/agent-local]=/var/lib/agent/local
-  [state/agent-general]=/var/lib/agent/general
-  [state/agent-model]=/var/lib/agent/model
+  ["state/agent-local"]=/var/lib/agent/local
+  ["state/agent-general"]=/var/lib/agent/general
+  ["state/agent-model"]=/var/lib/agent/model
 )
 
 #: Tests run this exact table against a scratch tree. Nothing on the host sets
@@ -67,7 +67,7 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
 #: the only writer that can fill the pool, so the apps dataset is bounded here
 #: and each app gets its own project quota inside it (hosts/server/scripts/apply-apps-quota.sh).
 declare -A dataset_quota=(
-  [raw/apps]=200G
+  ["raw/apps"]=200G
 )
 
 #: Dataset root ownership and mode. Every core dataset belongs to uid 1000 and
@@ -78,18 +78,18 @@ declare -A dataset_root_owner=(
   # entry they take the numeric default, which is uid 1000 -- `core` on this
   # host, not the operator -- and init-zpool chowns every dataset root at each
   # boot, so the operator's access has to be re-applied by hand every time.
-  [raw/git]=smores:smores
-  [raw/repo-archive]=smores:smores
-  [raw/wallpapers]=smores:smores
+  ["raw/git"]=smores:smores
+  ["raw/repo-archive"]=smores:smores
+  ["raw/wallpapers"]=smores:smores
   # The tenant account by name, never by id: systemd-sysusers allocates the id,
   # so a number here would hand /srv/apps to whoever holds it after the account
   # is recreated. init-zpool resolves the name when it chowns, and the pool unit
   # is ordered After=systemd-sysusers.service for exactly that reason — it sets
   # DefaultDependencies=no, so nothing would otherwise order it there.
-  [raw/apps]=apps:apps
+  ["raw/apps"]=apps:apps
 )
 declare -A dataset_root_mode=(
-  [raw/apps]=0700
+  ["raw/apps"]=0700
 )
 : "${dataset_root_owner_default:=1000:1000}"
 : "${dataset_root_mode_default:=0750}"
@@ -110,11 +110,11 @@ declare -A dataset_root_acl=(
   # /srv/git is the operator's bare-repo tree and the general deployment edits it
   # (SDLC #995, #1009). uid 1000 is the container's contract, deliberately not a
   # name: the account behind it is an implementation detail of this host.
-  [raw/git]='u:1000:rwX,m::rwx'
+  ["raw/git"]='u:1000:rwX,m::rwx'
 )
 declare -A dataset_root_acl_default=(
   # So a repo the operator clones after the boot is writable without another pass.
-  [raw/git]='d:u:1000:rwX,d:m::rwx'
+  ["raw/git"]='d:u:1000:rwX,d:m::rwx'
 )
 
 dataset_owner_for() { printf '%s\n' "${dataset_root_owner[$1]:-$dataset_root_owner_default}"; }
@@ -131,12 +131,12 @@ declare -A unit_datasets=(
   [wallpapers]="raw/wallpapers"
   [git]="raw/git"
   [apps]="raw/apps"
-  [repo-archive]="raw/repo-archive"
+  ["repo-archive"]="raw/repo-archive"
   # A gateway's state is its sessions, its memory and its skills: not derivable
   # from anything else on the host, so it is a recovery point. The model file is
   # not (see dataset_unrestored).
-  [agent-local]="state/agent-local"
-  [agent-general]="state/agent-general"
+  ["agent-local"]="state/agent-local"
+  ["agent-general"]="state/agent-general"
 )
 units=(files photos books music wallpapers git apps repo-archive agent-local agent-general)
 

@@ -11,5 +11,8 @@ SMOLIB_PROG=${SMOLIB_PROG%.sh}
 
 say() { printf '%s: %s\n' "$SMOLIB_PROG" "$*"; }
 warn() { printf '%s: %s\n' "$SMOLIB_PROG" "$*" >&2; }
-die() { printf '%s: %s\n' "$SMOLIB_PROG" "$*" >&2; exit 1; }
+die() {
+  printf '%s: %s\n' "$SMOLIB_PROG" "$*" >&2
+  exit 1
+}
 note() { printf '%s\n' "$*"; }

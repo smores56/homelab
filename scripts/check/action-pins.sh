@@ -26,7 +26,7 @@ while IFS= read -r match; do
   value="${value//\'/}"
 
   case "$value" in
-    ./*|docker://*) continue ;;
+    ./* | docker://*) continue ;;
   esac
 
   ref="${value##*@}"

@@ -22,12 +22,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from ...errors import PublishError, ValidationError
-from ..state import ABSENCE_REASON, ABSENT_SINCE
 
 ABSENCE_PROVIDER_WINDOW = "provider-window"
 ABSENCE_NO_TOMBSTONE = "provider-supplies-no-tombstone"
@@ -77,9 +77,7 @@ def commit_pass(
             deleted=deleted or 0,
             details=details,
         )
-    stats = state.commit(
-        complete=True, absence_reason=absence_reason, captured_at=captured_at
-    )
+    stats = state.commit(complete=True, absence_reason=absence_reason, captured_at=captured_at)
     return CollectReport(
         source_id=source_id,
         objects=objects,
@@ -94,9 +92,7 @@ def commit_pass(
 def canonical_json(value: Any) -> bytes:
     """One byte representation per value, so a re-collection is reproducible."""
 
-    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode(
-        "utf-8"
-    )
+    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
 
 
 def resolve_source_dir(root: str | Path, label: str) -> Path:

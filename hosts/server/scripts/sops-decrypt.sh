@@ -55,7 +55,7 @@ if [[ $unlisted != "$listed" ]]; then
   exit 1
 fi
 
-extract() {  # extract <bundle> <key>: write the extracted YAML to $tmp
+extract() { # extract <bundle> <key>: write the extracted YAML to $tmp
   local bundle=$1 key=$2 input=yaml path=''
   case $bundle in *.json) input=json ;; esac
   if [[ $key == '*' ]]; then
@@ -85,18 +85,36 @@ while read -r a b c d e f rest; do
   else
     name=$a bundle=$a key='*' uid=$b gid=$c mode=$d output=${e:-document} legacy=1
   fi
-  [[ $name =~ ^[A-Za-z0-9._-]+\.(yaml|json)$ ]] || { echo "sops-decrypt: bad name: $name" >&2; exit 1; }
-  [[ $bundle =~ ^[A-Za-z0-9._-]+\.(yaml|json)$ ]] || { echo "sops-decrypt: bad bundle: $bundle" >&2; exit 1; }
+  [[ $name =~ ^[A-Za-z0-9._-]+\.(yaml|json)$ ]] || {
+    echo "sops-decrypt: bad name: $name" >&2
+    exit 1
+  }
+  [[ $bundle =~ ^[A-Za-z0-9._-]+\.(yaml|json)$ ]] || {
+    echo "sops-decrypt: bad bundle: $bundle" >&2
+    exit 1
+  }
   # Only owner-only modes: a manifest typo must not publish a secret
-  [[ $mode =~ ^0?[46]00$ ]] || { echo "sops-decrypt: mode must be 0400 or 0600: $mode" >&2; exit 1; }
+  [[ $mode =~ ^0?[46]00$ ]] || {
+    echo "sops-decrypt: mode must be 0400 or 0600: $mode" >&2
+    exit 1
+  }
   output=${output:-document}
   [[ $output == yaml ]] && output=document
   case $output in
     document | value) ;;
-    *) echo "sops-decrypt: unknown output for $name: $output" >&2; exit 1 ;;
+    *)
+      echo "sops-decrypt: unknown output for $name: $output" >&2
+      exit 1
+      ;;
   esac
-  getent passwd "$uid" >/dev/null || { echo "sops-decrypt: unknown user: $uid" >&2; exit 1; }
-  getent group "$gid" >/dev/null || { echo "sops-decrypt: unknown group: $gid" >&2; exit 1; }
+  getent passwd "$uid" >/dev/null || {
+    echo "sops-decrypt: unknown user: $uid" >&2
+    exit 1
+  }
+  getent group "$gid" >/dev/null || {
+    echo "sops-decrypt: unknown group: $gid" >&2
+    exit 1
+  }
   if [[ ! -s $src/$bundle ]]; then
     echo "sops-decrypt: missing ciphertext $bundle" >&2
     exit 1
@@ -136,7 +154,10 @@ while read -r a b c d e f rest; do
         exit 1
       fi
       value=$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' "$tmp")
-      [[ -n $value ]] || { echo "sops-decrypt: $name extracted to an empty value" >&2; exit 1; }
+      [[ -n $value ]] || {
+        echo "sops-decrypt: $name extracted to an empty value" >&2
+        exit 1
+      }
       printf '%s\n' "$value" >"$tmp"
     fi
   fi

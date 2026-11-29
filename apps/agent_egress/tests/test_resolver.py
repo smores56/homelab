@@ -15,7 +15,9 @@ import agent_egress_fixtures as fixtures
 class ResolveTest(unittest.TestCase):
     def setUp(self) -> None:
         self.resolver, self.log, self.asked, self.sock = fixtures.resolver_of(
-            fixtures.brave_policy(), "brave", ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"]
+            fixtures.brave_policy(),
+            "brave",
+            ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"],
         )
         self.peer = ("127.0.0.1", 5353)
 
@@ -49,7 +51,9 @@ class ResolveTest(unittest.TestCase):
         self.assertIn("unsupported_type", self.log.text())
 
     def test_a_non_public_answer_is_dropped(self) -> None:
-        resolver, _log, _asked, sock = fixtures.resolver_of(fixtures.brave_policy(), "brave", ["127.0.0.1"])
+        resolver, _log, _asked, sock = fixtures.resolver_of(
+            fixtures.brave_policy(), "brave", ["127.0.0.1"]
+        )
         resolver.handle(sock, fixtures.dns_query("sync-v2.brave.com"), self.peer)
         self.assertEqual(fixtures.dns_answer_count(sock.sent[-1]), 0)
 

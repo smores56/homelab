@@ -168,8 +168,8 @@ if [[ $host == laptop ]]; then
 
   # A yanked release must not rewrite the pin backwards; the bump is reviewed by
   # a human anyway, so refuse instead of guessing.
-  if [[ $NYM_VERSION != "$nym_latest" ]] \
-      && [[ $(printf '%s\n%s\n' "$NYM_VERSION" "$nym_latest" | sort -V | tail -n1) == "$NYM_VERSION" ]]; then
+  if [[ $NYM_VERSION != "$nym_latest" ]] &&
+    [[ $(printf '%s\n%s\n' "$NYM_VERSION" "$nym_latest" | sort -V | tail -n1) == "$NYM_VERSION" ]]; then
     echo "refresh-pins.sh: pinned ${NYM_VERSION} is newer than ${nym_latest}; not downgrading" >&2
     exit 2
   fi

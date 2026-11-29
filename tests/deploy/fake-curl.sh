@@ -39,14 +39,29 @@ body=
 url=
 while (($#)); do
   case $1 in
-    --output | -o) out=$2; shift 2 ;;
-    --write-out) write_out=$2; shift 2 ;;
-    --fail | --fail-with-body) fail=1; shift ;;
+    --output | -o)
+      out=$2
+      shift 2
+      ;;
+    --write-out)
+      write_out=$2
+      shift 2
+      ;;
+    --fail | --fail-with-body)
+      fail=1
+      shift
+      ;;
     --config) shift 2 ;;
-    --data-binary | -d) body=${2-}; shift 2 ;;
+    --data-binary | -d)
+      body=${2-}
+      shift 2
+      ;;
     -H | --header | --max-time | --retry | --retry-delay | --connect-timeout) shift 2 ;;
     -*) shift ;;
-    *) url=$1; shift ;;
+    *)
+      url=$1
+      shift
+      ;;
   esac
 done
 if [[ -z $url ]]; then

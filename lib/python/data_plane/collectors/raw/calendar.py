@@ -19,8 +19,9 @@ nothing that the raw entity does not already contain.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from ...errors import PublishError, ValidationError
 from ...model import FidelityLimit
@@ -28,8 +29,8 @@ from ..state import ReplicaState
 from .replica import (
     ABSENCE_NO_TOMBSTONE,
     CollectReport,
-    commit_pass,
     canonical_json,
+    commit_pass,
     resolve_source_dir,
 )
 
@@ -156,7 +157,11 @@ def to_ics(entity: Mapping[str, Any]) -> bytes:
         all_day = len(str(end).strip()) == 10
         parameter = ";VALUE=DATE" if all_day else ""
         lines.append(f"DTEND{parameter}:{_stamp(end)}")
-    for field, prefix in (("summary", "SUMMARY"), ("description", "DESCRIPTION"), ("location", "LOCATION")):
+    for field, prefix in (
+        ("summary", "SUMMARY"),
+        ("description", "DESCRIPTION"),
+        ("location", "LOCATION"),
+    ):
         value = entity.get(field)
         if value not in (None, ""):
             lines.append(f"{prefix}:{_escape(str(value))}")
@@ -227,7 +232,9 @@ def collect_calendar(
                 "kind": "sdk-entity",
                 "uid": str(entity.get("uid") or entity_id),
                 "revision": "" if entity.get("revision") is None else str(entity.get("revision")),
-                "recurrence_id": "" if entity.get("recurrence_id") is None else str(entity.get("recurrence_id")),
+                "recurrence_id": ""
+                if entity.get("recurrence_id") is None
+                else str(entity.get("recurrence_id")),
                 "dtstart": "" if entity.get("dtstart") is None else str(entity.get("dtstart")),
                 "dtend": "" if entity.get("dtend") is None else str(entity.get("dtend")),
                 "rrule": "" if entity.get("rrule") is None else str(entity.get("rrule")),

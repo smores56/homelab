@@ -16,6 +16,7 @@ module is code from outside the repository.
 usage:
   scripts/check/tofu-providers.py [DIR]    # DIR defaults to tofu
 """
+
 from __future__ import annotations
 
 import re
@@ -27,7 +28,7 @@ LOCK = re.compile(r'^provider[ \t]+"([^"]+)"', re.MULTILINE)
 # first so a `//` inside one ("https://...") is not read as a comment.
 TOKEN = re.compile(
     r'"(?:[^"\\]|\\.)*"|#[^\n]*|//[^\n]*|/\*(?:[^*]|\*(?!/))*\*/'
-    r'|[A-Za-z_][A-Za-z0-9_-]*|\{|\}|=',
+    r"|[A-Za-z_][A-Za-z0-9_-]*|\{|\}|=",
     re.DOTALL,
 )
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
@@ -169,7 +170,7 @@ def main(argv: list[str]) -> int:
     for path in files:
         text = path.read_text()
 
-        def line_at(offset: int) -> int:
+        def line_at(offset: int, text: str = text) -> int:
             return text.count("\n", 0, offset) + 1
 
         tokens = tokenize(text)

@@ -9,6 +9,7 @@ these objects, and cannot be rebuilt from a projection that dropped what it did
 not understand.
 """
 
+from ..state import ABSENCE_REASON, ABSENT_SINCE
 from .brave import collect_brave_db
 from .calendar import collect_calendar
 from .finance import collect_simplefin
@@ -18,11 +19,9 @@ from .music import collect_music
 from .notes import collect_notes
 from .photos import collect_photos
 from .replica import (
-    ABSENCE_REASON,
     ABSENCE_NO_TOMBSTONE,
     ABSENCE_PROVIDER_WINDOW,
     ABSENCE_RETENTION,
-    ABSENT_SINCE,
     CollectReport,
     canonical_json,
     commit_pass,

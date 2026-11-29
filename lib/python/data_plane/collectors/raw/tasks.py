@@ -26,8 +26,9 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from ...errors import PublishError
 from ..state import ReplicaState
@@ -115,8 +116,7 @@ def collect_tasks(
 
     if not (root / "todo.txt").is_file():
         raise PublishError(
-            f"todo directory {root} does not hold todo.txt; "
-            "refusing to publish an empty list"
+            f"todo directory {root} does not hold todo.txt; refusing to publish an empty list"
         )
 
     present = [name for name in FILES if (root / name).is_file()]
@@ -136,9 +136,7 @@ def collect_tasks(
             parsed = parse(line)
             state.put(
                 object_id,
-                canonical_json(
-                    {"task_id": object_id, "text": line, "file": name, **parsed}
-                ),
+                canonical_json({"task_id": object_id, "text": line, "file": name, **parsed}),
                 {
                     "source_id": SOURCE_ID,
                     "captured_at": captured_at,

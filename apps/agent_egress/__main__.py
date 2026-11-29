@@ -16,10 +16,15 @@ from . import proxy, resolver
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-egress")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, help_text in (("proxy", "allowlist forward proxy"), ("resolver", "allowlist DNS responder")):
+    for name, help_text in (
+        ("proxy", "allowlist forward proxy"),
+        ("resolver", "allowlist DNS responder"),
+    ):
         command = commands.add_parser(name, help=help_text)
         command.add_argument("--policy", required=True, help="policy document (JSON)")
-        command.add_argument("--source", required=True, help="the label whose allowlist this listener enforces")
+        command.add_argument(
+            "--source", required=True, help="the label whose allowlist this listener enforces"
+        )
         command.add_argument("--listen", required=True, metavar="HOST:PORT")
     args = parser.parse_args(argv)
 

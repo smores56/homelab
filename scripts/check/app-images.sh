@@ -151,7 +151,7 @@ done
 
 # --- 4. a built pin row names the context it was built from ------------------
 
-# `name|built:<Containerfile>|sha256:...` is what `_publish-image.yml` prints
+# `name|built:<Containerfile>|sha256:...` is what `publish-image.yml` prints
 # for an image this repository builds itself; the path in it is the one the
 # matrix built and the one a rebuild will print again.
 built_rows() {

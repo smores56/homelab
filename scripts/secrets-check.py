@@ -9,6 +9,7 @@ consumer reference names an output. It does not decrypt anything.
 usage:
   scripts/secrets-check.py [--shadow]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -72,7 +73,9 @@ def manifest_rows() -> list[tuple[str, str, str, str, str, str, str]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--shadow", action="store_true", help="compare the rendered manifest and exit")
+    parser.add_argument(
+        "--shadow", action="store_true", help="compare the rendered manifest and exit"
+    )
     args = parser.parse_args()
 
     if not INDEX.exists():
@@ -156,7 +159,10 @@ def main() -> int:
     actual = sorted(manifest_rows())
     if args.shadow:
         if expected != actual:
-            print("secrets-check: rendered manifest differs from the committed manifest", file=sys.stderr)
+            print(
+                "secrets-check: rendered manifest differs from the committed manifest",
+                file=sys.stderr,
+            )
             for row in sorted(set(expected) - set(actual)):
                 print(f"  missing from manifest: {row}", file=sys.stderr)
             for row in sorted(set(actual) - set(expected)):
@@ -184,7 +190,9 @@ def main() -> int:
     if problems:
         print(f"secrets-check: {problems} problem(s)", file=sys.stderr)
         return 1
-    print(f"ok   {len(outputs)} output(s), {len(set(bundles.values()))} bundle(s), {len(operators)} operator file(s)")
+    print(
+        f"ok   {len(outputs)} output(s), {len(set(bundles.values()))} bundle(s), {len(operators)} operator file(s)"
+    )
     return 0
 
 

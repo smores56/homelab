@@ -35,7 +35,7 @@ import sqlite3
 import sys
 import tempfile
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -67,7 +67,7 @@ class PublishRefused(RuntimeError):
 
 def log(event: str, **fields: object) -> None:
     record = {
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "ts": datetime.now(UTC).isoformat(timespec="seconds"),
         "unit": "agent-brave-publish",
         "event": event,
     }
@@ -78,18 +78,14 @@ def log(event: str, **fields: object) -> None:
 def iso(moment: datetime) -> str:
     """One timestamp spelling everywhere: UTC, seconds, ``Z`` suffix."""
 
-    return (
-        moment.astimezone(timezone.utc)
-        .isoformat(timespec="seconds")
-        .replace("+00:00", "Z")
-    )
+    return moment.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def visit_moment(micros: int) -> datetime:
     """The instant a ``visits.visit_time`` value names."""
 
     seconds, remainder = divmod(int(micros), MICROS)
-    return datetime.fromtimestamp(seconds - CHROMIUM_OFFSET, timezone.utc) + timedelta(
+    return datetime.fromtimestamp(seconds - CHROMIUM_OFFSET, UTC) + timedelta(
         microseconds=remainder
     )
 
@@ -134,9 +130,7 @@ def _open(path: Path) -> sqlite3.Connection:
         # writable file this stays off: immutable also tells SQLite to skip the
         # rollback journal check it exists for.
         query += "&immutable=1"
-    connection = sqlite3.connect(
-        f"file:{quote(str(path))}?{query}", uri=True, timeout=5
-    )
+    connection = sqlite3.connect(f"file:{quote(str(path))}?{query}", uri=True, timeout=5)
     connection.text_factory = _text
     return connection
 
@@ -150,9 +144,7 @@ def _quick_check(connection: sqlite3.Connection, path: Path) -> None:
         raise PublishRefused(f"{path.name} fails quick_check: {check!r}")
 
 
-def _visits(
-    connection: sqlite3.Connection, floor: int
-) -> tuple[list[dict[str, Any]], bool]:
+def _visits(connection: sqlite3.Connection, floor: int) -> tuple[list[dict[str, Any]], bool]:
     """The windowed visits, newest first, and whether the size bound dropped any."""
 
     try:
@@ -222,9 +214,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def publish(
-    history: str | Path, out: str | Path, *, now: int, days: int
-) -> dict[str, Any]:
+def publish(history: str | Path, out: str | Path, *, now: int, days: int) -> dict[str, Any]:
     """Build the view under ``out`` and return the state document it published."""
 
     source = Path(history)
@@ -252,7 +242,7 @@ def publish(
     )
     state: dict[str, Any] = {
         "source": SOURCE,
-        "last_run": iso(datetime.fromtimestamp(now, timezone.utc)),
+        "last_run": iso(datetime.fromtimestamp(now, UTC)),
         "ok": True,
         "visits": len(visits),
         "window_days": days,

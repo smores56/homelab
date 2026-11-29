@@ -30,7 +30,10 @@ cosign verify --key "$repo/lib/containers/cosign.pub" "$ref"
 # legacy `.sig` lookaside tag. Assert the tag the host actually needs, and that
 # the registry digest matches the pin.
 digest=$(skopeo inspect --format "{{.Digest}}" "docker://$ref")
-[[ $digest == "${ref##*@}" ]] || { echo "verify-image: registry digest $digest differs from $ref" >&2; exit 1; }
+[[ $digest == "${ref##*@}" ]] || {
+  echo "verify-image: registry digest $digest differs from $ref" >&2
+  exit 1
+}
 skopeo inspect --raw "docker://${ref%@*}:${digest/:/-}.sig" >/dev/null 2>&1 || {
   echo "verify-image: no legacy .sig lookaside for $digest; bootc cannot verify this image" >&2
   exit 1

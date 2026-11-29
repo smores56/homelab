@@ -16,11 +16,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from apps.brave_ingest import snapshot as snapper
-from data_plane.collectors.state import ReplicaState
 from data_plane.collectors.raw.cli import EXIT_REFUSED, main
-
+from data_plane.collectors.state import ReplicaState
 from history_fixture import create_history, url_count
+
+from apps.brave_ingest import snapshot as snapper
 
 
 class _View:

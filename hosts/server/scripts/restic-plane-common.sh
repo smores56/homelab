@@ -183,7 +183,6 @@ unit_staging_paths() { # unit backend
   done
 }
 
-
 state_file_for() { printf '%s/state/%s-%s.json\n' "$state_root" "$1" "$2"; }
 journal_for() { printf '%s/journal/%s-%s.jsonl\n' "$state_root" "$1" "$2"; }
 lock_for() { printf '%s/locks/%s-%s.lock\n' "$state_root" "$1" "$2"; }
@@ -273,7 +272,10 @@ job_retry_sleep() { if [[ $1 == r2 ]]; then printf '%s\n' "$retry_sleep_r2"; els
 # a current recovery point.
 max_age_for() { # <backend> [unit]
   local schedule=3600 grace=1080
-  if [[ $1 == r2 ]]; then schedule=86400; grace=2400; fi
+  if [[ $1 == r2 ]]; then
+    schedule=86400
+    grace=2400
+  fi
   printf '%s\n' "$((schedule + attempts * ($(job_deadline "$1" "${2-}") + $(job_retry_sleep "$1")) + grace))"
 }
 # An attempt that is still running is legal for as long as its own retries plus

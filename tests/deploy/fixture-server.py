@@ -87,8 +87,16 @@ class Handler(BaseHTTPRequestHandler):
         image = state["tag"]
         if "/manifests/" in path:
             ref = path.rsplit("/", 1)[1]
-            digest = image["index_digest"] if image["index"] and ref == image["name"] else image["manifest"]
-            if not image["found"] or ref not in (image["name"], image["manifest"], image["index_digest"]):
+            digest = (
+                image["index_digest"]
+                if image["index"] and ref == image["name"]
+                else image["manifest"]
+            )
+            if not image["found"] or ref not in (
+                image["name"],
+                image["manifest"],
+                image["index_digest"],
+            ):
                 self._send(404, {"errors": [{"code": "MANIFEST_UNKNOWN"}]})
                 return
             if ref == image["name"] and image["index"]:

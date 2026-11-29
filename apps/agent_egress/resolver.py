@@ -26,7 +26,7 @@ import select
 import socket
 import sys
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import policy
 
@@ -37,7 +37,11 @@ Sink = Callable[..., None]
 
 
 def log(event: str, **fields: object) -> None:
-    record = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "unit": "agent-egress-resolver", "event": event}
+    record = {
+        "ts": datetime.now(UTC).isoformat(timespec="seconds"),
+        "unit": "agent-egress-resolver",
+        "event": event,
+    }
     record.update(fields)
     print(json.dumps(record, sort_keys=True), flush=True)
 
@@ -45,7 +49,13 @@ def log(event: str, **fields: object) -> None:
 class Resolver:
     """One UDP listener, one source label, one allowlist."""
 
-    def __init__(self, policy_data: policy.Policy, source: str, resolve: Callable[[str], list[str]] | None = None, emit: Sink = log):
+    def __init__(
+        self,
+        policy_data: policy.Policy,
+        source: str,
+        resolve: Callable[[str], list[str]] | None = None,
+        emit: Sink = log,
+    ):
         self.allowlist = policy_data.hostnames(source)
         self.source = source
         self._resolve = resolve or self._resolve_upstream
@@ -58,12 +68,20 @@ class Resolver:
             self._emit("drop", reason=str(exc), peer=peer[0], source=self.source)
             return
         if qclass != 1 or qtype not in SUPPORTED_TYPES:
-            self._emit("refuse", source=self.source, qname=qname, qtype=qtype, reason="unsupported_type")
-            sock.sendto(policy.build_dns_response(ident, question, qtype, [], rcode=RCODE_REFUSED), peer)
+            self._emit(
+                "refuse", source=self.source, qname=qname, qtype=qtype, reason="unsupported_type"
+            )
+            sock.sendto(
+                policy.build_dns_response(ident, question, qtype, [], rcode=RCODE_REFUSED), peer
+            )
             return
         if qname not in self.allowlist:
-            self._emit("refuse", source=self.source, qname=qname, qtype=qtype, reason="not_allowlisted")
-            sock.sendto(policy.build_dns_response(ident, question, qtype, [], rcode=RCODE_REFUSED), peer)
+            self._emit(
+                "refuse", source=self.source, qname=qname, qtype=qtype, reason="not_allowlisted"
+            )
+            sock.sendto(
+                policy.build_dns_response(ident, question, qtype, [], rcode=RCODE_REFUSED), peer
+            )
             return
         addresses = self._public(qname, self._resolve(qname))
         self._emit("answer", source=self.source, qname=qname, qtype=qtype, addresses=len(addresses))
@@ -82,7 +100,13 @@ class Resolver:
                 continue
             ip = ipaddress.ip_address(address)
             if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
-                self._emit("refuse", source=self.source, qname=qname, address=address, reason="non_public_answer")
+                self._emit(
+                    "refuse",
+                    source=self.source,
+                    qname=qname,
+                    address=address,
+                    reason="non_public_answer",
+                )
                 continue
             kept.append(address)
         return kept[:8]
@@ -121,7 +145,9 @@ class Resolver:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-egress resolver")
     parser.add_argument("--policy", required=True, help="policy document (JSON)")
-    parser.add_argument("--source", required=True, help="the label whose allowlist this listener answers from")
+    parser.add_argument(
+        "--source", required=True, help="the label whose allowlist this listener answers from"
+    )
     parser.add_argument("--listen", required=True, metavar="HOST:PORT")
     args = parser.parse_args(argv)
 

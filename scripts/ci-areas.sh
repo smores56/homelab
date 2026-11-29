@@ -33,24 +33,30 @@ guard=false
 paths=''
 
 while [ $# -gt 0 ]; do
-    case $1 in
-        --changed) changed=true ;;
-        --base) base=${2:?--base needs a ref}; shift ;;
-        --guard) guard=true ;;
-        --areas) mode='areas' ;;
-        --jobs) mode='jobs' ;;
-        -*) printf 'usage: %s [--changed [--base <ref>] [--guard]] [--areas|--jobs] [<path>...]\n' "$0" >&2; exit 2 ;;
-        *) paths="$paths$1
+  case $1 in
+    --changed) changed=true ;;
+    --base)
+      base=${2:?--base needs a ref}
+      shift
+      ;;
+    --guard) guard=true ;;
+    --areas) mode='areas' ;;
+    --jobs) mode='jobs' ;;
+    -*)
+      printf 'usage: %s [--changed [--base <ref>] [--guard]] [--areas|--jobs] [<path>...]\n' "$0" >&2
+      exit 2
+      ;;
+    *) paths="$paths$1
 " ;;
-    esac
-    shift
+  esac
+  shift
 done
 
 # gated_jobs: every ci.yml job except the gate itself, in file order. The gate's
 # `needs:` list is held to this by tests/ci-gate.bats, so a job cannot be added
 # without the gate following it, or dropped without the gate noticing.
 gated_jobs() {
-    awk '
+  awk '
         /^jobs:/ { jobs = 1; next }
         jobs && /^  [a-z][a-z0-9-]*:[[:space:]]*$/ {
             job = $1
@@ -62,27 +68,33 @@ gated_jobs() {
 
 # area_jobs: gated_jobs without the selector, which always runs.
 area_jobs() {
-    gated_jobs | grep -vx changes
+  gated_jobs | grep -vx changes
 }
 
 case ${mode:-select} in
-    areas) area_jobs; exit 0 ;;
-    jobs) gated_jobs; exit 0 ;;
+  areas)
+    area_jobs
+    exit 0
+    ;;
+  jobs)
+    gated_jobs
+    exit 0
+    ;;
 esac
 
 if [ -z "$paths" ]; then
-    if $changed; then
-        compare=$(git -C "$root" merge-base "$base" HEAD) || {
-            printf 'ci-areas: %s has no merge base with HEAD\n' "$base" >&2
-            exit 2
-        }
-        paths=$(
-            git -C "$root" diff --name-only "$compare" || exit 1
-            git -C "$root" ls-files --others --exclude-standard || exit 1
-        ) || exit 1
-    else
-        paths=$(cat)
-    fi
+  if $changed; then
+    compare=$(git -C "$root" merge-base "$base" HEAD) || {
+      printf 'ci-areas: %s has no merge base with HEAD\n' "$base" >&2
+      exit 2
+    }
+    paths=$(
+      git -C "$root" diff --name-only "$compare" || exit 1
+      git -C "$root" ls-files --others --exclude-standard || exit 1
+    ) || exit 1
+  else
+    paths=$(cat)
+  fi
 fi
 
 # --- the gate's own definition ----------------------------------------------
@@ -92,50 +104,50 @@ fi
 # file that merges is still the head's, so the refusal does not depend on where
 # the branch came from.
 gate_definition() {
-    case $1 in
-        .github/workflows/* | scripts/ci-areas.sh | scripts/ci-gate.py) return 0 ;;
-    esac
-    return 1
+  case $1 in
+    .github/workflows/* | scripts/ci-areas.sh | scripts/ci-gate.py) return 0 ;;
+  esac
+  return 1
 }
 
 if $guard; then
-    : "${OWNER:?--guard needs OWNER}"
-    : "${ACTOR:?--guard needs ACTOR}"
-    edits=''
-    while IFS= read -r path; do
-        [ -n "$path" ] || continue
-        gate_definition "$path" && edits="$edits $path"
-    done <<EOF
+  : "${OWNER:?--guard needs OWNER}"
+  : "${ACTOR:?--guard needs ACTOR}"
+  edits=''
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    gate_definition "$path" && edits="$edits $path"
+  done <<EOF
 $paths
 EOF
-    if [ -n "$edits" ]; then
-        if [ "$ACTOR" != "$OWNER" ]; then
-            printf 'ci-areas: this diff edits the gate itself, and %s is not %s:%s\n' \
-                "$ACTOR" "$OWNER" "$edits" >&2
-            printf 'ci-areas: the workflow that runs on the pull request is the head file, so only %s may change it.\n' \
-                "$OWNER" >&2
-            exit 1
-        fi
-        printf 'ci-areas: gate definition edited by the owner:%s\n' "$edits" >&2
+  if [ -n "$edits" ]; then
+    if [ "$ACTOR" != "$OWNER" ]; then
+      printf 'ci-areas: this diff edits the gate itself, and %s is not %s:%s\n' \
+        "$ACTOR" "$OWNER" "$edits" >&2
+      printf 'ci-areas: the workflow that runs on the pull request is the head file, so only %s may change it.\n' \
+        "$OWNER" >&2
+      exit 1
     fi
+    printf 'ci-areas: gate definition edited by the owner:%s\n' "$edits" >&2
+  fi
 fi
 
 # --- selection ---------------------------------------------------------------
 
 # script_areas <path>: the areas no suite names.
 script_areas() {
-    case $1 in
-        *.md | docs/*) printf 'lint\n' ;;
-        tofu/*) printf 'plan\n' ;;
-        .github/* | scripts/check/pr-secret-boundary.sh) printf 'fork-pr-secret-boundary\n' ;;
-        # The shared library and the apps carry the unit suites beside their
-        # packages; pyproject.toml is the only file that decides which of them
-        # pytest collects. lib/python is a drift path too, so it names both.
-        lib/python/*) printf 'drift\npytest\n' ;;
-        apps/* | pyproject.toml) printf 'pytest\n' ;;
-        .sops.yaml | lib/* | hosts/* | scripts/check/sops-drift.sh | scripts/check/lib-drift.sh | scripts/sops-policy.py) printf 'drift\n' ;;
-    esac
-    return 0
+  case $1 in
+    *.md | docs/*) printf 'lint\n' ;;
+    tofu/*) printf 'plan\n' ;;
+    .github/* | scripts/check/pr-secret-boundary.sh) printf 'fork-pr-secret-boundary\n' ;;
+    # The shared library and the apps carry the unit suites beside their
+    # packages; pyproject.toml is the only file that decides which of them
+    # pytest collects. lib/python is a drift path too, so it names both.
+    lib/python/*) printf 'drift\npytest\n' ;;
+    apps/* | pyproject.toml) printf 'pytest\n' ;;
+    .sops.yaml | lib/* | hosts/* | scripts/check/sops-drift.sh | scripts/check/lib-drift.sh | scripts/sops-policy.py) printf 'drift\n' ;;
+  esac
+  return 0
 }
 
 work=$(mktemp) || exit 1
@@ -162,46 +174,46 @@ awk '
 
 want=''
 add() {
-    case " $want " in
-        *" $1 "*) ;;
-        *) want="$want $1" ;;
-    esac
+  case " $want " in
+    *" $1 "*) ;;
+    *) want="$want $1" ;;
+  esac
 }
 
 selected=$(printf '%s\n' "$paths" | sh "$root/tests/tags.sh" | sort) || exit 1
 all_suites=$(
-    find "$root/tests" -name '*.bats' -type f | sed "s#^$root/##" | sort
+  find "$root/tests" -name '*.bats' -type f | sed "s#^$root/##" | sort
 )
 
 if [ "$selected" = "$all_suites" ]; then
-    # tags.sh selected every suite because some path in the diff claims no row:
-    # every area runs, the script-only ones included.
-    want=" $(area_jobs | tr '\n' ' ')"
+  # tags.sh selected every suite because some path in the diff claims no row:
+  # every area runs, the script-only ones included.
+  want=" $(area_jobs | tr '\n' ' ')"
 else
-    while IFS= read -r suite; do
-        [ -n "$suite" ] || continue
-        tag=$(sed -nE 's/^# bats file_tags=(.*)$/\1/p' "$root/$suite" | head -n1)
-        [ -n "$tag" ] || continue
-        job=$(awk -F"$tab" -v want="$tag" '$1 == want { print $2; exit }' "$work")
-        # A local-only tag (actionlint) no job claims: it runs where it is
-        # installed, which no runner is.
-        [ -n "$job" ] && add "$job"
-    done <<EOF
+  while IFS= read -r suite; do
+    [ -n "$suite" ] || continue
+    tag=$(sed -nE 's/^# bats file_tags=(.*)$/\1/p' "$root/$suite" | head -n1)
+    [ -n "$tag" ] || continue
+    job=$(awk -F"$tab" -v want="$tag" '$1 == want { print $2; exit }' "$work")
+    # A local-only tag (actionlint) no job claims: it runs where it is
+    # installed, which no runner is.
+    [ -n "$job" ] && add "$job"
+  done <<EOF
 $selected
 EOF
-    while IFS= read -r path; do
-        [ -n "$path" ] || continue
-        # shellcheck disable=SC2046 # an area names no space: the split is the loop
-        for area in $(script_areas "$path"); do
-            add "$area"
-        done
-    done <<EOF
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    # shellcheck disable=SC2046 # an area names no space: the split is the loop
+    for area in $(script_areas "$path"); do
+      add "$area"
+    done
+  done <<EOF
 $paths
 EOF
 fi
 
 for job in $(area_jobs); do
-    case " $want " in
-        *" $job "*) printf '%s\n' "$job" ;;
-    esac
+  case " $want " in
+    *" $job "*) printf '%s\n' "$job" ;;
+  esac
 done

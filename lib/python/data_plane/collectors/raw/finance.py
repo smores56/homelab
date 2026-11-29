@@ -27,7 +27,8 @@ from __future__ import annotations
 
 import hashlib
 import time
-from typing import Any, Iterable, Mapping
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from ...errors import PublishError, ValidationError
 from ...model import FidelityLimit
@@ -35,8 +36,8 @@ from ..state import ReplicaState
 from .replica import (
     ABSENCE_PROVIDER_WINDOW,
     CollectReport,
-    commit_pass,
     canonical_json,
+    commit_pass,
 )
 
 SOURCE_ID = "finance.ledger"
@@ -127,9 +128,7 @@ def _transaction_time(record: Mapping[str, Any]) -> int | None:
 def _requires_id(record: Mapping[str, Any], account_id: str) -> str:
     value = record.get("id")
     if value in (None, ""):
-        raise PublishError(
-            f"account {account_id} has a transaction the provider did not identify"
-        )
+        raise PublishError(f"account {account_id} has a transaction the provider did not identify")
     text = str(value)
     if "/" in text or "\x00" in text:
         raise ValidationError(f"account {account_id} has an unusable transaction id {text!r}")
@@ -199,9 +198,7 @@ def collect_simplefin(
         account_id = str(account_id)
         problems = _errors(account) + _missing_data(account)
         if problems:
-            raise PublishError(
-                f"account {account_id} is incomplete: " + "; ".join(problems)
-            )
+            raise PublishError(f"account {account_id} is incomplete: " + "; ".join(problems))
         conn_id = _connection_id(account, connections)
         accounts_seen += 1
         state.put(
@@ -219,7 +216,9 @@ def collect_simplefin(
 
         for record in account.get("transactions") or ():
             if not isinstance(record, Mapping):
-                raise ValidationError(f"account {account_id} has a transaction that is not an object")
+                raise ValidationError(
+                    f"account {account_id} has a transaction that is not an object"
+                )
             transaction_id = _requires_id(record, account_id)
             raw = canonical_json(record)
             is_pending = bool(record.get("pending"))

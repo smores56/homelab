@@ -33,8 +33,11 @@ BCRYPT_B64 = "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 def bcrypt_salt(salt: bytes) -> bytes:
     """The salt string rebuilt from the alphabet mapping documented upstream."""
 
-    encoded = base64.b64encode(salt).decode("ascii").rstrip("=").translate(
-        str.maketrans(BCRYPT_ALPHABET, BCRYPT_B64)
+    encoded = (
+        base64.b64encode(salt)
+        .decode("ascii")
+        .rstrip("=")
+        .translate(str.maketrans(BCRYPT_ALPHABET, BCRYPT_B64))
     )
     return f"$2b$08${encoded[:22].ljust(22, '.')}".encode("ascii")
 
@@ -116,7 +119,8 @@ class EnvelopeTest(unittest.TestCase):
         key = bytes(range(32))
         session_key = bytes(range(32, 64))
         self.assertEqual(
-            session_key, crypto.unwrap_key(key, crypto.encrypt(key, session_key, padding=Padding.NONE))
+            session_key,
+            crypto.unwrap_key(key, crypto.encrypt(key, session_key, padding=Padding.NONE)),
         )
 
     def test_the_padding_trap_truncates_and_the_key_path_does_not(self) -> None:

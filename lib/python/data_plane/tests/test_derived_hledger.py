@@ -16,8 +16,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from data_plane.collectors.raw.replica import canonical_json
 from data_plane.collectors.state import ReplicaState
@@ -130,9 +131,7 @@ def _headings(text: str) -> list[str]:
     """The transaction lines, in file order."""
 
     return [
-        line
-        for line in text.splitlines()
-        if line and not line.startswith((" ", ";", "account "))
+        line for line in text.splitlines() if line and not line.startswith((" ", ";", "account "))
     ]
 
 
@@ -388,9 +387,7 @@ class RenderTests(_Base):
         )
         text, _ = render_journal(replica, {"acct-1": "assets:bank:checking"})
         asset_amounts = [
-            line.split()[1]
-            for line in text.splitlines()
-            if line.startswith("    assets:")
+            line.split()[1] for line in text.splitlines() if line.startswith("    assets:")
         ]
 
         self.assertEqual(asset_amounts, ["12.30", "1.005", "-1.00", "12.34"])
@@ -483,9 +480,7 @@ class WriteTests(_Base):
 class MappingFileTests(_Base):
     def test_reads_and_trims_the_operators_mapping(self) -> None:
         path = self.work / "accounts.json"
-        path.write_text(
-            json.dumps({"acct-1": "  assets:bank:checking  "}), encoding="utf-8"
-        )
+        path.write_text(json.dumps({"acct-1": "  assets:bank:checking  "}), encoding="utf-8")
 
         self.assertEqual(load_accounts(path), {"acct-1": "assets:bank:checking"})
 

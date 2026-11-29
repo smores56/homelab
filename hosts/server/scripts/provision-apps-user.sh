@@ -60,16 +60,16 @@ add_range() { # file start:count
     if [[ $line =~ ^${user}:([0-9]+):([0-9]+)$ ]]; then
       start=${BASH_REMATCH[1]}
       count=${BASH_REMATCH[2]}
-      overlaps "$file" "$start" "$count" \
-        && fail "the existing $user allocation $start:$count overlaps another account in $file"
+      overlaps "$file" "$start" "$count" &&
+        fail "the existing $user allocation $start:$count overlaps another account in $file"
       echo "provision-apps-user: keeping the existing allocation $user:$start:$count in $file" >&2
       return 0
     fi
     # Drop the malformed line(s) for this user before writing a valid one.
     sed -i "/^${user}:/d" "$file"
   fi
-  overlaps "$file" "$start" "$count" \
-    && fail "the allocation $start:$count overlaps another account in $file"
+  overlaps "$file" "$start" "$count" &&
+    fail "the allocation $start:$count overlaps another account in $file"
   printf '%s:%s:%s\n' "$user" "$start" "$count" >>"$file"
 }
 add_range "$subuid_file" "$subid_range"

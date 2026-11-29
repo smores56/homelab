@@ -23,7 +23,10 @@ set -eu
 : "${BACKREST_BOOTSTRAP_BCRYPT:?BACKREST_BOOTSTRAP_BCRYPT is required}"
 
 case $BACKREST_REPO_GUID in
-  *[!0-9a-f]* | "") echo "smortress-backrest: BACKREST_REPO_GUID must be lowercase hex" >&2; exit 1 ;;
+  *[!0-9a-f]* | "")
+    echo "smortress-backrest: BACKREST_REPO_GUID must be lowercase hex" >&2
+    exit 1
+    ;;
 esac
 if [ "${#BACKREST_REPO_GUID}" -ne 64 ]; then
   echo "smortress-backrest: BACKREST_REPO_GUID must be the 64-character restic repository id" >&2

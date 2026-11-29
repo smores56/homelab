@@ -132,7 +132,7 @@ secrets/decrypt	tests/secrets/decrypt.bats tests/helpers.bash hosts/server/scrip
 secrets/migration	tests/secrets/migration.bats tests/helpers.bash hosts/server/scripts/smortress-secrets-seed.sh scripts/secrets-index.py
 secrets/policy	tests/secrets/policy.bats tests/helpers.bash scripts/sops-policy.py secrets/*.json
 secrets/rotate	tests/secrets/rotate.bats tests/helpers.bash scripts/secrets-operator.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py
-lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml scripts/* tests/* backrest/* .githooks/* lib/* hosts/* pyproject.toml
+lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml .editorconfig scripts/* tests/* backrest/* .githooks/* lib/* hosts/* pyproject.toml
 ci-gate	tests/ci-gate.bats scripts/ci-gate.py scripts/ci-areas.sh .github/workflows/ci.yml .github/workflows/tofu-plan-pr.yml
 docs	tests/docs.bats scripts/check/doc-refs.py hosts/*/runbook.md *.md docs/*
 tofu-fmt	tests/tofu-fmt.bats tofu/*
@@ -153,5 +153,5 @@ calendar/publish	tests/calendar/publish.bats tests/helpers.bash lib/python/data_
 core/syncthing-hostcheck	tests/core/syncthing-hostcheck.bats tests/helpers.bash hosts/server/scripts/syncthing-hostcheck.sh hosts/server/units/systemd/smortress-syncthing-hostcheck.service hosts/server/units/systemd/smortress-syncthing-gui-proxy.service hosts/server/units/systemd/smortress-selinux-caddy-proxy.service hosts/server/Containerfile hosts/server/scripts/tailscale-serve.sh tofu/tailscale.tf
 python/raw-collectors	tests/python/raw-collectors.bats tests/helpers.bash lib/python/data_plane/collectors/raw/tasks.py lib/python/data_plane/collectors/raw/notes.py lib/python/data_plane/collectors/* pyproject.toml lib/python/data_plane/*
 image/lib-drift	tests/image/lib-drift.bats tests/helpers.bash tests/tags.sh lib/deploy/* lib/python/deploy/* lib/containers/* lib/containers/policy.d/* lib/containers/registries.d/* lib/sudoers/* lib/greenboot/required.d/* lib/greenboot/assertions.d/server/* lib/greenboot/assertions.d/edge/* scripts/check/lib-drift.sh hosts/server/Containerfile hosts/server/rootfs/etc/* hosts/edge/Containerfile hosts/edge/rootfs/etc/* hosts/laptop/Containerfile hosts/laptop/rootfs/etc/* hosts/laptop/check.sh hosts/laptop/check/* scripts/build-image.sh scripts/render-ignition.sh hosts/server/check.sh hosts/server/check/* hosts/edge/check.sh hosts/edge/check/* .github/workflows/*image*.yml README.md
-image/publish-workflows	tests/image/publish-workflows.bats tests/helpers.bash scripts/check/publish-inputs.sh .github/workflows/_publish-image.yml .github/workflows/publish-images.yml images/* apps/*/image/*
+image/publish-workflows	tests/image/publish-workflows.bats tests/helpers.bash scripts/check/publish-inputs.sh .github/workflows/publish-image.yml .github/workflows/publish-images.yml images/* apps/*/image/*
 image/sops-drift	tests/image/sops-drift.bats tests/helpers.bash tests/tags.sh scripts/check/sops-drift.sh scripts/sops-policy.py .sops.yaml .github/workflows/ci.yml

@@ -63,8 +63,11 @@ while (($#)); do
     --synthetic) synthetic=true ;;
     --stock) stock=true ;;
     --no-account) no_account=true ;;
-    --output) output=${2:?--output needs a value}; shift ;;
-    -h|--help) usage ;;
+    --output)
+      output=${2:?--output needs a value}
+      shift
+      ;;
+    -h | --help) usage ;;
     *) usage ;;
   esac
   shift
@@ -86,7 +89,10 @@ fi
 sops_bin=${SOPS_BIN:-sops}
 hash_ciphertext=$repo/secrets/boot.json
 
-die() { echo "render-ignition: $*" >&2; exit 1; }
+die() {
+  echo "render-ignition: $*" >&2
+  exit 1
+}
 escape() {
   local s=$1
   s=${s//\\/\\\\}
@@ -96,7 +102,11 @@ escape() {
 }
 
 require_file() { [[ -s $1 ]] || die "missing or empty operator file: $1"; }
-read_line() { local v=""; IFS= read -r v <"$1" || true; printf '%s' "$v"; }
+read_line() {
+  local v=""
+  IFS= read -r v <"$1" || true
+  printf '%s' "$v"
+}
 
 # Both flags produce a value the edge document must never carry: --synthetic
 # substitutes a fixture digest, --stock installs onto the uCore base instead of
@@ -133,11 +143,11 @@ if $no_account; then
   # is refused here rather than rendered.
   template=$repo/hosts/edge/ignition/edge.bu
   require_file "$template"
-  [[ -s $repo/lib/containers/cosign.pub ]] \
-    || die "lib/containers/cosign.pub is missing; the document installs it as the key its policy trusts"
+  [[ -s $repo/lib/containers/cosign.pub ]] ||
+    die "lib/containers/cosign.pub is missing; the document installs it as the key its policy trusts"
   derived_image=${EDGE_REF:-}
-  [[ -n $derived_image ]] \
-    || die "--no-account needs EDGE_REF=<registry>/<repo>@sha256:<digest>: the published edge digest, pinned after the signature verifies"
+  [[ -n $derived_image ]] ||
+    die "--no-account needs EDGE_REF=<registry>/<repo>@sha256:<digest>: the published edge digest, pinned after the signature verifies"
   if grep -qF '@SMORES_PASSWORD_HASH@' "$template"; then
     die "$template carries an account hash placeholder; the edge document has no account, and the only values that could fill it are a sops decrypt or a fixture"
   fi
@@ -155,16 +165,16 @@ else
   for f in derived-image disk tang-thumbprint ssh_authorized_keys; do
     require_file "$repo/hosts/server/ignition/operator/$f"
   done
-  command -v "$sops_bin" >/dev/null 2>&1 \
-    || die "sops is not installed; install sops or set SOPS_BIN"
+  command -v "$sops_bin" >/dev/null 2>&1 ||
+    die "sops is not installed; install sops or set SOPS_BIN"
   if $stock; then
     # The base is a stream tag and Ignition takes a digest only, so the tag is
     # resolved here: a render that cannot reach the registry fails instead of
     # writing a tag into a deployment reference.
-    command -v skopeo >/dev/null 2>&1 \
-      || die "--stock resolves the uCore tag to a digest; install skopeo"
-    base_digest=$(skopeo inspect --format '{{.Digest}}' "docker://$UCORE_IMAGE") \
-      || die "cannot resolve ${UCORE_IMAGE} to a digest; the installer must boot a digest"
+    command -v skopeo >/dev/null 2>&1 ||
+      die "--stock resolves the uCore tag to a digest; install skopeo"
+    base_digest=$(skopeo inspect --format '{{.Digest}}' "docker://$UCORE_IMAGE") ||
+      die "cannot resolve ${UCORE_IMAGE} to a digest; the installer must boot a digest"
     derived_image="${UCORE_IMAGE%%:*}@${base_digest}"
   else
     derived_image=$(read_line "$repo/hosts/server/ignition/operator/derived-image")
@@ -190,8 +200,8 @@ else
   require_file "$repo/hosts/server/ignition/operator/ssh_authorized_keys"
 fi
 
-[[ $derived_image =~ ^[a-z0-9][a-z0-9./-]*@sha256:[0-9a-f]{64}$ ]] \
-  || die "derived image must be <registry>/<repo>@sha256:<digest>: $derived_image"
+[[ $derived_image =~ ^[a-z0-9][a-z0-9./-]*@sha256:[0-9a-f]{64}$ ]] ||
+  die "derived image must be <registry>/<repo>@sha256:<digest>: $derived_image"
 # The base is a tag, so the reference is compared by repository: a derived image
 # that names the uCore repository is the base itself, not a published build.
 if ! $stock && [[ ${derived_image%@*} == "${UCORE_IMAGE%%:*}" ]]; then
@@ -200,14 +210,14 @@ fi
 # The remaining references are the smortress install's: the edge has no disk,
 # no Tang binding and no account, so it has nothing here to validate.
 if ! $no_account; then
-  [[ $disk =~ ^/dev/disk/by-id/[A-Za-z0-9._:-]+$ ]] \
-    || die "disk must be a /dev/disk/by-id path: $disk"
-  [[ $password_hash =~ ^\$6\$[^$]{1,16}\$[./A-Za-z0-9]{86}$ ]] \
-    || die "the smores password hash must be sha512crypt (openssl passwd -6)"
-  [[ $tang_url =~ ^https?://[A-Za-z0-9.:-]+$ ]] \
-    || die "Tang URL must be http(s)://host:port: $tang_url"
-  [[ $tang_thumbprint =~ ^[A-Za-z0-9_-]{43}$ ]] \
-    || die "Tang thumbprint must be 43 base64url characters: $tang_thumbprint"
+  [[ $disk =~ ^/dev/disk/by-id/[A-Za-z0-9._:-]+$ ]] ||
+    die "disk must be a /dev/disk/by-id path: $disk"
+  [[ $password_hash =~ ^\$6\$[^$]{1,16}\$[./A-Za-z0-9]{86}$ ]] ||
+    die "the smores password hash must be sha512crypt (openssl passwd -6)"
+  [[ $tang_url =~ ^https?://[A-Za-z0-9.:-]+$ ]] ||
+    die "Tang URL must be http(s)://host:port: $tang_url"
+  [[ $tang_thumbprint =~ ^[A-Za-z0-9_-]{43}$ ]] ||
+    die "Tang thumbprint must be 43 base64url characters: $tang_thumbprint"
 fi
 
 # Every file a template names as `contents.local:` is resolved under --files-dir,

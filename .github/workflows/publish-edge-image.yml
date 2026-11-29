@@ -6,7 +6,7 @@
 # digest is signed and verified with the repository's single cosign key from the
 # `server-image` Environment.
 #
-# _publish-image.yml is not the vehicle: it takes no build arguments, so
+# publish-image.yml is not the vehicle: it takes no build arguments, so
 # BASE_DIGEST could not reach the Containerfile, and its summary is an apps pin
 # row in scripts/quadlet-images.sh that a bootc artifact does not have. What this job
 # shares with it is the contract, not the file: the Environment, the pinned

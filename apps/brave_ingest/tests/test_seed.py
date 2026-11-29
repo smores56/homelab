@@ -181,9 +181,7 @@ class SeedLogTests(unittest.TestCase):
             secret.write_text(CONTRACT_SEED + "\n", encoding="utf-8")
             output = io.StringIO()
             with redirect_stdout(output):
-                code = seeder.main(
-                    ["--prefs", str(prefs), "--seed-file", str(secret)]
-                )
+                code = seeder.main(["--prefs", str(prefs), "--seed-file", str(secret)])
                 seeder.main(["--prefs", str(prefs), "--seed-file", str(secret)])
             self.assertEqual(code, 0)
             logged = output.getvalue()

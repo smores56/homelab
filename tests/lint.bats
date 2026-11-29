@@ -50,6 +50,32 @@ load helpers
     assert_success
 }
 
+@test "every path follows the naming, layout, unit and image conventions" {
+    run scripts/check/conventions.sh
+    assert_success
+}
+
+@test "no python module is imported by no code and no test" {
+    run scripts/check/orphans.py
+    assert_success
+}
+
+@test "the python is formatted with ruff" {
+    run ruff format --check .
+    assert_success
+}
+
+@test "ruff finds nothing" {
+    run ruff check .
+    assert_success
+}
+
+@test "the tracked shell is formatted with shfmt" {
+    # shellcheck disable=SC2046  # the group's own word split is under test
+    run shfmt -d $(git ls-files '*.sh')
+    assert_success
+}
+
 @test "the branch adds no whitespace errors" {
     run diff_check
     assert_success

@@ -12,6 +12,7 @@ usage:
   scripts/secrets-bundle.py --check
   scripts/secrets-bundle.py --apply --write-index
 """
+
 from __future__ import annotations
 
 import argparse
@@ -113,8 +114,14 @@ def main() -> int:
 
     repo = Path(args.repo).resolve()
     index_path = Path(args.index).resolve() if args.index else repo / "secrets" / "index.json"
-    spec_path = Path(args.spec).resolve() if args.spec else repo / "scripts" / "secrets-bundles.json"
-    out_index = Path(args.out_index).resolve() if args.out_index else repo / "secrets" / "index.bundles.json"
+    spec_path = (
+        Path(args.spec).resolve() if args.spec else repo / "scripts" / "secrets-bundles.json"
+    )
+    out_index = (
+        Path(args.out_index).resolve()
+        if args.out_index
+        else repo / "secrets" / "index.bundles.json"
+    )
     config = repo / ".sops.yaml"
     sops = "sops"
     env = os.environ.copy()
@@ -146,7 +153,12 @@ def main() -> int:
                     "uid": source["uid"],
                     "gid": source["gid"],
                     "mode": source["mode"],
-                    "output": ("document" if (source.get("output") or source.get("format", "document")) in ("document", "yaml") else "value"),
+                    "output": (
+                        "document"
+                        if (source.get("output") or source.get("format", "document"))
+                        in ("document", "yaml")
+                        else "value"
+                    ),
                     "consumer": source.get("consumer", ""),
                     **({"staged": True} if source.get("staged") else {}),
                     **({"indirect": True} if source.get("indirect") else {}),
@@ -175,9 +187,7 @@ def main() -> int:
         err(f"{config} is missing")
         return 1
 
-    if not any(
-        env.get(name) for name in ("SOPS_AGE_KEY_CMD", "SOPS_AGE_KEY_FILE", "SOPS_AGE_KEY")
-    ):
+    if not any(env.get(name) for name in ("SOPS_AGE_KEY_CMD", "SOPS_AGE_KEY_FILE", "SOPS_AGE_KEY")):
         err(
             "no SOPS identity: set SOPS_AGE_KEY_FILE or SOPS_AGE_KEY_CMD; "
             "this tool reads no identity from $HOME"
@@ -219,7 +229,9 @@ def main() -> int:
     if args.write_index:
         out_index.write_text(json.dumps(target, indent=2) + "\n", encoding="utf-8")
         print(f"ok   wrote {out_index}")
-    print(f"ok   verified {len(values)} output(s); review, then swap index.json and remove secrets/server/")
+    print(
+        f"ok   verified {len(values)} output(s); review, then swap index.json and remove secrets/server/"
+    )
     return 0
 
 

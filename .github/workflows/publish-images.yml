@@ -1,10 +1,10 @@
 # Publishes every application image this repository builds itself: one matrix
-# caller over `_publish-image.yml` (design #1011).
+# caller over `publish-image.yml` (design #1011).
 #
 # The six workflows this replaces differed in nothing but their inputs. A matrix
 # row is those inputs; the contract -- the signing environment, the pinned cosign,
 # the key match, the signature policy, the anonymous pull and the pin row -- is
-# `_publish-image.yml`'s, unchanged for every row.
+# `publish-image.yml`'s, unchanged for every row.
 #
 # What one caller costs is trigger precision. `on.push.paths` is a property of the
 # workflow, not of a row, so the filter below is the union of the six trees and a
@@ -37,7 +37,7 @@ on:
       - "lib/python/data_plane/**"
       - "!lib/python/data_plane/**/tests/**"
       - ".github/workflows/publish-images.yml"
-      - ".github/workflows/_publish-image.yml"
+      - ".github/workflows/publish-image.yml"
   workflow_dispatch:
 
 permissions:
@@ -67,7 +67,7 @@ jobs:
             dockerfile: apps/tuta_calendar/image/Containerfile
     # The pin row's prefix is the Containerfile in every row, so the matrix
     # carries one path instead of two copies of the same string.
-    uses: ./.github/workflows/_publish-image.yml
+    uses: ./.github/workflows/publish-image.yml
     with:
       name: ${{ matrix.name }}
       dockerfile: ${{ matrix.dockerfile }}

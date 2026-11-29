@@ -11,12 +11,12 @@ from __future__ import annotations
 import tempfile
 import unittest
 
+import agent_egress_fixtures as fixtures
+
 from apps.agent_egress import policy as policy_module
 from apps.agent_egress.policy import Policy, PolicyError
 from apps.agent_egress.proxy import main as proxy_main
 from apps.agent_egress.resolver import main as resolver_main
-
-import agent_egress_fixtures as fixtures
 
 
 def a_policy(**sources: list[str]) -> dict:
@@ -34,7 +34,10 @@ class DocumentTest(unittest.TestCase):
 
     def test_a_second_label_carries_its_own_hosts_and_ports(self) -> None:
         policy = Policy.from_document(
-            a_policy(brave=["sync-v2.brave.com:443"], search=["api.search.example.com:443", "api.search.example.com:80"])
+            a_policy(
+                brave=["sync-v2.brave.com:443"],
+                search=["api.search.example.com:443", "api.search.example.com:80"],
+            )
         )
         self.assertEqual(policy.source_names, ("brave", "search"))
         self.assertEqual(
@@ -76,7 +79,11 @@ class DocumentTest(unittest.TestCase):
             Policy.from_document(document)
 
     def test_a_document_with_no_sources_is_refused(self) -> None:
-        for document in ({"version": 1}, {"version": 1, "sources": {}}, {"version": 1, "sources": []}):
+        for document in (
+            {"version": 1},
+            {"version": 1, "sources": {}},
+            {"version": 1, "sources": []},
+        ):
             with self.assertRaisesRegex(PolicyError, "no sources"):
                 Policy.from_document(document)
 
@@ -101,7 +108,9 @@ class DocumentTest(unittest.TestCase):
     def test_a_source_label_is_a_plain_name(self) -> None:
         for name in ("Brave", "../brave", "brave/../../etc", "", "a b"):
             with self.assertRaisesRegex(PolicyError, "not a source label"):
-                Policy.from_document({"version": 1, "sources": {name: {"allow": ["sync-v2.brave.com:443"]}}})
+                Policy.from_document(
+                    {"version": 1, "sources": {name: {"allow": ["sync-v2.brave.com:443"]}}}
+                )
 
     def test_a_grant_must_carry_its_port(self) -> None:
         for grant in ("sync-v2.brave.com", "sync-v2.brave.com:", ":443", "sync-v2.brave.com:https"):
@@ -146,14 +155,22 @@ class StartupTest(unittest.TestCase):
             path = f"{tmp}/policy.json"
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write("[]")
-            self.assertEqual(proxy_main(["--policy", path, "--source", "brave", "--listen", "127.0.0.1:0"]), 1)
-            self.assertEqual(resolver_main(["--policy", path, "--source", "brave", "--listen", "127.0.0.1:0"]), 1)
+            self.assertEqual(
+                proxy_main(["--policy", path, "--source", "brave", "--listen", "127.0.0.1:0"]), 1
+            )
+            self.assertEqual(
+                resolver_main(["--policy", path, "--source", "brave", "--listen", "127.0.0.1:0"]), 1
+            )
 
     def test_the_proxy_refuses_a_source_the_document_does_not_name(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = fixtures.write_policy(tmp, a_policy(brave=["sync-v2.brave.com:443"]))
-            self.assertEqual(proxy_main(["--policy", path, "--source", "nope", "--listen", "127.0.0.1:0"]), 1)
-            self.assertEqual(resolver_main(["--policy", path, "--source", "nope", "--listen", "127.0.0.1:0"]), 1)
+            self.assertEqual(
+                proxy_main(["--policy", path, "--source", "nope", "--listen", "127.0.0.1:0"]), 1
+            )
+            self.assertEqual(
+                resolver_main(["--policy", path, "--source", "nope", "--listen", "127.0.0.1:0"]), 1
+            )
 
     def test_a_listen_address_must_be_host_and_port(self) -> None:
         self.assertEqual(policy_module.parse_bind("127.0.0.1:3128"), ("127.0.0.1", 3128))

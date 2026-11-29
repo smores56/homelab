@@ -100,7 +100,6 @@ def is_nonce(value: Any) -> bool:
     return isinstance(value, str) and NONCE_RE.match(value) is not None
 
 
-
 # -- the tag -----------------------------------------------------------------
 
 TAG_PREFIX = "sha-"
@@ -415,7 +414,9 @@ def amd64_digest(children: Any, what: str) -> Decision:
 def config_digest(manifest: Any) -> Decision:
     """The config blob a manifest names: where the revision label lives."""
     config = manifest.get("config") if isinstance(manifest, dict) else None
-    return checked_digest(config.get("digest") if isinstance(config, dict) else None, "config digest")
+    return checked_digest(
+        config.get("digest") if isinstance(config, dict) else None, "config digest"
+    )
 
 
 def revision_label(config_document: Any, image_repo: str, tag: str) -> Decision:

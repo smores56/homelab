@@ -12,7 +12,8 @@ import base64
 import hashlib
 import json
 import unittest
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from apps.tuta_calendar import api as api_module
@@ -51,7 +52,9 @@ class Recorder:
         self.answers = answers
         self.calls: list[tuple[str, str, Mapping[str, str], Mapping[str, Any]]] = []
 
-    def __call__(self, method: str, url: str, headers: Mapping[str, str], body: bytes | None) -> tuple[int, bytes]:
+    def __call__(
+        self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
+    ) -> tuple[int, bytes]:
         requested = body_of(url)
         self.calls.append((method, url, headers, requested))
         # The first page is asked for by Tuta's own start-of-list marker; the
@@ -67,7 +70,9 @@ class Recorder:
         return [call[3].get("start", "") for call in self.calls]
 
 
-def a_page(page_size: int, first: int, marker_prefix: str = "m", last_marker: str | None = None) -> list:
+def a_page(
+    page_size: int, first: int, marker_prefix: str = "m", last_marker: str | None = None
+) -> list:
     page = [entry(f"{marker_prefix}{index}") for index in range(first, first + page_size)]
     if last_marker is not None and page:
         page[-1] = entry(last_marker)
@@ -110,7 +115,9 @@ class PaginationTest(unittest.TestCase):
     def test_a_marker_that_comes_back_again_stops_the_walk(self) -> None:
         """A full page whose last id repeats the marker would loop forever."""
 
-        transport = Recorder({"": (200, a_page(2, 0, last_marker="m1")), "m1": (200, a_page(2, 0, last_marker="m1"))})
+        transport = Recorder(
+            {"": (200, a_page(2, 0, last_marker="m1")), "m1": (200, a_page(2, 0, last_marker="m1"))}
+        )
         client = TutaApi(transport=transport, page_size=2, max_pages=5)
 
         with self.assertRaises(PaginationError) as caught:
@@ -202,9 +209,7 @@ class SessionIdTest(unittest.TestCase):
         list_id, element_id = api_module._session_id(token)
 
         self.assertEqual(list_id, prefix.translate(api_module._STD_TO_EXT))
-        self.assertEqual(
-            element_id, crypto.b64url_encode(hashlib.sha256(raw[9:]).digest())
-        )
+        self.assertEqual(element_id, crypto.b64url_encode(hashlib.sha256(raw[9:]).digest()))
         self.assertNotIn("+", list_id)
         self.assertNotIn("/", list_id)
         self.assertTrue(any(character.islower() for character in list_id))
@@ -257,7 +262,11 @@ class CalendarGroupTest(unittest.TestCase):
         encrypted = crypto.encrypt(user_group_key, group_key, padding=Padding.NONE)
         answer = {
             "96": [
-                {"1030": "2", "27": base64.b64encode(b"mail").decode(), "29": ["mailList", "mailGroup"]},
+                {
+                    "1030": "2",
+                    "27": base64.b64encode(b"mail").decode(),
+                    "29": ["mailList", "mailGroup"],
+                },
                 {
                     "1030": "9",
                     "27": base64.b64encode(encrypted).decode(),

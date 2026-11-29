@@ -79,7 +79,7 @@ class Session:
         }
 
     @classmethod
-    def from_document(cls, document: Any) -> "Session":
+    def from_document(cls, document: Any) -> Session:
         if not isinstance(document, dict):
             raise SealError("the seal does not hold a session document")
         version = document.get("version")
@@ -121,8 +121,7 @@ def _gpg(home: Path, *args: str, stdin: bytes = b"") -> tuple[int, bytes, bytes]
     program = shutil.which("gpg")
     if program is None:
         raise SealError(
-            "gpg is not on PATH; the session seal needs it (the image installs gnupg at "
-            "build time)"
+            "gpg is not on PATH; the session seal needs it (the image installs gnupg at build time)"
         )
     command = [
         program,
@@ -221,9 +220,7 @@ def unseal(store: Path) -> Session:
 
     path = session_path(store)
     if not path.is_file():
-        raise SealError(
-            f"no session seal at {path}; run `init --store {store}` to sign in once"
-        )
+        raise SealError(f"no session seal at {path}; run `init --store {store}` to sign in once")
     if not _secret_key_ids(seal_keyring(store)):
         raise SealError(
             f"the seal key under {seal_keyring(store)} is missing, so {path} cannot be "

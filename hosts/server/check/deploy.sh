@@ -36,7 +36,7 @@ runtime_installs_only_caddy() { # <containerfile>
       *) bad=1 ;;
     esac
   done <<<"$dnf_lines"
-  ((!bad))
+  ((! bad))
 }
 check "the runtime stage installs only the GUI proxy's caddy and greenboot" \
   runtime_installs_only_caddy hosts/server/Containerfile
@@ -203,8 +203,8 @@ for name in $(app_image_names); do
   pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\\./\\\\./g')[[:space:]]+\\\\$"
   defined="^Environment=AGENT_([A-Z_]+_)?IMAGE=$(printf '%s' "$ref" | sed 's/\\./\\\\./g')\$"
   if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container ||
-     grep -qE "$pattern" hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf ||
-     grep -qE "$defined" hosts/server/units/systemd/*.service; then
+    grep -qE "$pattern" hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf ||
+    grep -qE "$defined" hosts/server/units/systemd/*.service; then
     ok "$name runs the signed mirror at its pinned digest"
   else
     bad "$name runs the signed mirror at its pinned digest"
@@ -229,7 +229,7 @@ for template in local-config.yaml general-config.yaml; do
   # Any `api_key:` with a value would put a credential in a template that both
   # gateways receive.
   if grep -qE '^[[:space:]]*api_key:[[:space:]]*[^[:space:]]' \
-      "hosts/server/rootfs/etc/smortress/agent/$template"; then
+    "hosts/server/rootfs/etc/smortress/agent/$template"; then
     bad "the agent template $template carries no api key"
   else
     ok "the agent template $template carries no api key"

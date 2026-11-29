@@ -174,7 +174,6 @@ new_apps=()
 changed_apps=()
 departed_apps=()
 
-
 # The image installs the modules under /usr/libexec/deploy/apps; a checkout has
 # them beside this script itself.
 apps_lib=$self_dir/deploy/apps

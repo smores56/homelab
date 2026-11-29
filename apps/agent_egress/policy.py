@@ -269,7 +269,9 @@ def parse_dns_question(data: bytes) -> tuple[int, str, int, int, bytes]:
     return ident, qname, qtype, qclass, data[12:off]
 
 
-def build_dns_response(ident: int, question: bytes, qtype: int, addresses: list[str], rcode: int = 0) -> bytes:
+def build_dns_response(
+    ident: int, question: bytes, qtype: int, addresses: list[str], rcode: int = 0
+) -> bytes:
     flags = 0x8180 | (rcode & 0xF)  # QR, RD, RA
     answers: list[bytes] = []
     if rcode == 0 and addresses:
@@ -297,7 +299,9 @@ class Policy:
 
     def __init__(self, sources: Mapping[str, Iterable[Grant]]):
         self._grants = {name: frozenset(grants) for name, grants in sources.items()}
-        self._hosts = {name: frozenset(host for host, _port in grants) for name, grants in self._grants.items()}
+        self._hosts = {
+            name: frozenset(host for host, _port in grants) for name, grants in self._grants.items()
+        }
 
     @classmethod
     def from_document(cls, document: object) -> Policy:

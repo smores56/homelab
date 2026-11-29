@@ -33,3 +33,16 @@ pythonpath = [".", "lib/python"]
 [tool.ruff]
 line-length = 100
 target-version = "py314"
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, warnings, import order, pyupgrade and bugbear: the
+# families the tree already meets. E501 is left to the formatter -- a long
+# string or URL cannot be split, and line layout is `ruff format`'s decision.
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = [
+  "E501",
+  # `(str, Enum)` prints as `Class.MEMBER` where StrEnum prints as the value,
+  # and the data plane's journals and payloads carry that text; the contract
+  # types stay as they are.
+  "UP042",
+]

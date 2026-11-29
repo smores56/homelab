@@ -62,11 +62,26 @@ want_json=0
 ping=1
 while (($#)); do
   case $1 in
-    --no-ping) ping=0; shift ;;
-    --local) mode=local; shift ;;
-    --json) want_json=1; shift ;;
-    -h | --help) usage; exit 0 ;;
-    *) usage; exit 2 ;;
+    --no-ping)
+      ping=0
+      shift
+      ;;
+    --local)
+      mode=local
+      shift
+      ;;
+    --json)
+      want_json=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage
+      exit 2
+      ;;
   esac
 done
 if [[ $mode == local && $want_json == 0 ]] || [[ $mode == aggregate && $want_json == 1 ]]; then

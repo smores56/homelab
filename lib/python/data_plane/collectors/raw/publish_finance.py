@@ -38,9 +38,10 @@ import os
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
+from collections.abc import Iterable, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from ...errors import DataPlaneError, PublishError
 from ..state import ReplicaState
@@ -96,14 +97,12 @@ def _date_text(epoch: int | None) -> str | None:
     if epoch is None:
         return None
     try:
-        return datetime.fromtimestamp(epoch, timezone.utc).date().isoformat()
-    except (OverflowError, OSError, ValueError):
+        return datetime.fromtimestamp(epoch, UTC).date().isoformat()
+    except OverflowError, OSError, ValueError:
         return None
 
 
-def _posted_epoch(
-    metadata: Mapping[str, Any], record: Mapping[str, Any]
-) -> int | None:
+def _posted_epoch(metadata: Mapping[str, Any], record: Mapping[str, Any]) -> int | None:
     """The record's own time, from the collector's field and then its words."""
 
     epoch = _epoch(metadata.get("posted"))
@@ -164,9 +163,7 @@ def _account_row(account_id: str, record: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _transaction_row(
-    metadata: Mapping[str, Any], record: Mapping[str, Any]
-) -> dict[str, Any]:
+def _transaction_row(metadata: Mapping[str, Any], record: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "account_id": str(metadata.get("account_id", "")),
         "amount": _text(record.get("amount")),
@@ -241,15 +238,13 @@ def build_view(
 
 def _timestamp(now: int) -> str:
     try:
-        return datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     except (OverflowError, OSError, ValueError) as exc:
         raise PublishError(f"--now {now} is not a timestamp") from exc
 
 
 def _jsonl(rows: Iterable[Mapping[str, Any]]) -> str:
-    return "".join(
-        json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n" for row in rows
-    )
+    return "".join(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n" for row in rows)
 
 
 def _json(document: Mapping[str, Any]) -> str:
@@ -314,9 +309,7 @@ def publish(
     """
 
     replica = ReplicaState(raw, read_only=True)
-    accounts, transactions, state = build_view(
-        replica, now=now, window_days=window_days
-    )
+    accounts, transactions, state = build_view(replica, now=now, window_days=window_days)
     directory = Path(out)
     written = write_atomic(_jsonl(accounts), directory / ACCOUNTS_FILE)
     written |= write_atomic(_jsonl(transactions), directory / TRANSACTIONS_FILE)

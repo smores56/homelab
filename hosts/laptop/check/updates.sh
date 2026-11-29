@@ -49,12 +49,12 @@ else
 fi
 
 timer_dropin=rootfs/usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf
-if grep -qxF 'OnBootSec=' "$timer_dropin" 2>/dev/null \
-    && grep -qxF 'OnUnitInactiveSec=' "$timer_dropin" \
-    && [[ $(grep -c '^OnCalendar=' "$timer_dropin") -eq 1 ]] \
-    && grep -qx 'RandomizedDelaySec=0' "$timer_dropin" \
-    && [[ $(grep -rl 'OnCalendar=' rootfs 2>/dev/null | wc -l) -eq 1 ]] \
-    && grep -qE '^ +bootc-fetch-apply-updates\.timer[ ;]' Containerfile; then
+if grep -qxF 'OnBootSec=' "$timer_dropin" 2>/dev/null &&
+  grep -qxF 'OnUnitInactiveSec=' "$timer_dropin" &&
+  [[ $(grep -c '^OnCalendar=' "$timer_dropin") -eq 1 ]] &&
+  grep -qx 'RandomizedDelaySec=0' "$timer_dropin" &&
+  [[ $(grep -rl 'OnCalendar=' rootfs 2>/dev/null | wc -l) -eq 1 ]] &&
+  grep -qE '^ +bootc-fetch-apply-updates\.timer[ ;]' Containerfile; then
   ok "the laptop's update schedule is its own: the vendor boot+1h and 8h cycle is cleared"
 else
   bad "the laptop's update schedule is its own: the vendor boot+1h and 8h cycle is cleared" \
@@ -63,13 +63,13 @@ fi
 
 reminder_unit=rootfs/usr/lib/systemd/user/smorespro-bootc-update-reminder.service
 reminder_script=rootfs/usr/libexec/smorespro/bootc-update-reminder
-if grep -qx 'Type=oneshot' "$reminder_unit" 2>/dev/null \
-    && grep -qx 'ExecStart=/usr/libexec/smorespro/bootc-update-reminder' "$reminder_unit" \
-    && grep -qx 'WantedBy=default.target' "$reminder_unit" \
-    && [[ -x $reminder_script ]] \
-    && grep -qE '^ +systemctl --global enable smorespro-bootc-update-reminder\.service;' Containerfile \
-    && grep -qE '^ +(.* )?libnotify[ ;]' Containerfile \
-    && grep -q 'test -x /usr/bin/notify-send' Containerfile; then
+if grep -qx 'Type=oneshot' "$reminder_unit" 2>/dev/null &&
+  grep -qx 'ExecStart=/usr/libexec/smorespro/bootc-update-reminder' "$reminder_unit" &&
+  grep -qx 'WantedBy=default.target' "$reminder_unit" &&
+  [[ -x $reminder_script ]] &&
+  grep -qE '^ +systemctl --global enable smorespro-bootc-update-reminder\.service;' Containerfile &&
+  grep -qE '^ +(.* )?libnotify[ ;]' Containerfile &&
+  grep -q 'test -x /usr/bin/notify-send' Containerfile; then
   ok "the reminder is a user unit enabled globally, with the notifier it calls in the image"
 else
   bad "the reminder is a user unit enabled globally, with the notifier it calls in the image" \
@@ -83,10 +83,10 @@ status_line=$(grep -n 'rpm-ostree status' "$reminder_script" 2>/dev/null | head 
 # shellcheck disable=SC2016 # the literal "$marker" is what the script reads
 marker_read=$(grep -n '"$marker"' "$reminder_script" 2>/dev/null | head -n1 | cut -d: -f1)
 other_writers=$(grep -rlF 'bootc-update-pending' rootfs 2>/dev/null | grep -vx "$reminder_script")
-if [[ -n $status_line && -n $marker_read ]] && ((status_line < marker_read)) \
-    && grep -qF 'rpm-ostree status --json' "$reminder_script" \
-    && grep -q 'notify-send --app-name=bootc' "$reminder_script" \
-    && [[ -z $other_writers ]]; then
+if [[ -n $status_line && -n $marker_read ]] && ((status_line < marker_read)) &&
+  grep -qF 'rpm-ostree status --json' "$reminder_script" &&
+  grep -q 'notify-send --app-name=bootc' "$reminder_script" &&
+  [[ -z $other_writers ]]; then
   ok "the marker is read from rpm-ostree every session, and only the reminder writes it"
 else
   bad "the marker is read from rpm-ostree every session, and only the reminder writes it" \
@@ -94,8 +94,8 @@ else
 fi
 
 # shellcheck disable=SC2088 # a literal ~ in prose is the path a prompt opens
-if grep -qF '~/.local/state/bootc-update-pending' "$repo/hosts/laptop/runbook.md" \
-    && grep -qF '~/.local/state/bootc-update-pending' README.md; then
+if grep -qF '~/.local/state/bootc-update-pending' "$repo/hosts/laptop/runbook.md" &&
+  grep -qF '~/.local/state/bootc-update-pending' README.md; then
   ok "the docs name the marker path the reminder writes"
 else
   bad "the docs name the marker path the reminder writes"

@@ -21,7 +21,10 @@ if [[ ${1:-} == --print-plan ]]; then
   printf '%s %s %s\n' "$name" "$device" "$keyfile"
   exit 0
 fi
-[[ -z ${1:-} ]] || { echo "usage: init-data-luks [--print-plan]" >&2; exit 2; }
+[[ -z ${1:-} ]] || {
+  echo "usage: init-data-luks [--print-plan]" >&2
+  exit 2
+}
 
 # The partlabel node is udev's, and this unit is ordered before cryptsetup.target
 # and the pool, not after udev settled. Bounded wait, then fail loudly: the pool
@@ -39,7 +42,10 @@ fi
 # sibling and renamed so a crash mid-write cannot leave a truncated key.
 install -d -m 0700 -o root -g root "$keydir"
 if [[ ! -s $keyfile ]]; then
-  ( umask 077; head -c 64 /dev/urandom | base64 >"$keyfile.new" )
+  (
+    umask 077
+    head -c 64 /dev/urandom | base64 >"$keyfile.new"
+  )
   chmod 0400 "$keyfile.new"
   mv -f "$keyfile.new" "$keyfile"
   echo "init-data-luks: generated $keyfile from the kernel RNG"

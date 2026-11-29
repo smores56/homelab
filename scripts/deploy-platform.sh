@@ -127,7 +127,6 @@ gate_backup_cap=${DEPLOY_GATE_BACKUP_TIMEOUT:-}
 gate_budget=${DEPLOY_GATE_BUDGET:-$((gate_lock_wait + plane_long_deadline + plane_kill_after + 2 * gate_verify_timeout + 300))}
 gate_deadline=0
 
-
 usage() {
   cat >&2 <<'EOF'
 usage: deploy-platform prepare --commit <40-hex> --digests <json>
@@ -304,7 +303,10 @@ cmd_prepare() {
         digests=${2-}
         shift 2
         ;;
-      *) usage; return 2 ;;
+      *)
+        usage
+        return 2
+        ;;
     esac
   done
   check_commit_digests "$commit" "$digests" || return 2
@@ -455,7 +457,7 @@ staged_once() {
 # staged entry from the previous deployment is not this switch's result, so any
 # other digest keeps the poll going; the last one is returned for the refusal.
 staged_digest() { # <expected digest>...
-  local i staged want last='' deadline=$(( $(date -u +%s) + stage_poll_budget ))
+  local i staged want last='' deadline=$(($(date -u +%s) + stage_poll_budget))
   for ((i = 0; i < stage_poll_attempts; i++)); do
     staged=$(staged_once) || staged=''
     if [[ -n $staged ]]; then
@@ -467,7 +469,7 @@ staged_digest() { # <expected digest>...
         }
       done
     fi
-    (( $(date -u +%s) >= deadline )) && break
+    (($(date -u +%s) >= deadline)) && break
     sleep "$stage_poll_interval"
   done
   [[ -n $last ]] && {
@@ -553,7 +555,10 @@ cmd_stage() {
         digests=${2-}
         shift 2
         ;;
-      *) usage; return 2 ;;
+      *)
+        usage
+        return 2
+        ;;
     esac
   done
   check_commit_digests "$commit" "$digests" || return 2
