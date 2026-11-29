@@ -25,8 +25,8 @@
 # The base is pinned by digest, not tagged: a tag would move under the next build
 # and the digest this repository signs, pins in `scripts/app-images.sh` and points
 # a Quadlet at would then name different bytes than the ones reviewed. This is
-# the same `python:3.13-slim` digest `images/agent-egress/Containerfile` and
-# `images/tuta-calendar/Containerfile` build from -- a Debian slim base this
+# the same `python:3.13-slim` digest `apps/agent_egress/image/Containerfile` and
+# `apps/tuta_calendar/image/Containerfile` build from -- a Debian slim base this
 # repository already trusts -- so a base refresh happens in one deliberate change
 # across all three.
 FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90

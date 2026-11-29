@@ -103,15 +103,18 @@ YAML
 @test "the matrix is the tree's list of application images" {
     rows=()
     while IFS= read -r dockerfile; do
-        directory=${dockerfile#images/}
-        directory=${directory%/Containerfile}
-        rows+=("$directory")
-        contains "          - name: $directory" "$matrix"
+        # An app-owned context builds from the whole application tree, a
+        # standalone one from its own; the row's name is not derivable from
+        # either path, which is why scripts/check/app-images.sh holds the
+        # name-to-owner declaration and this holds the matrix to the tree.
+        tree=${dockerfile%/Containerfile}
+        tree=${tree%/image}
+        rows+=("$dockerfile")
         contains "            dockerfile: $dockerfile" "$matrix"
         # The trigger has to name the tree the row builds, or a change to it
         # republishes everything but the image that changed.
-        contains "      - \"images/$directory/**\"" "$matrix"
-    done < <(git ls-files 'images/*/Containerfile' | sort)
+        contains "      - \"$tree/**\"" "$matrix"
+    done < <(git ls-files 'images/*/Containerfile' 'apps/*/image/Containerfile' | sort)
     # Six, and the count is derived from the tree above: a seventh image with no
     # row would pass every other assertion here.
     assert [ "${#rows[@]}" -gt 0 ]
@@ -125,16 +128,16 @@ YAML
 }
 
 @test "the check accepts a name this repository could have written" {
-    run env NAME=brave DOCKERFILE=images/brave/Containerfile CONTEXT=. \
-        PIN_PREFIX=images/brave/Containerfile bash "$checker"
+    run env NAME=brave DOCKERFILE=apps/brave_ingest/image/Containerfile CONTEXT=. \
+        PIN_PREFIX=apps/brave_ingest/image/Containerfile bash "$checker"
     assert_success
-    assert_output --partial 'check-publish-inputs: brave from images/brave/Containerfile'
+    assert_output --partial 'check-publish-inputs: brave from apps/brave_ingest/image/Containerfile'
 }
 
 @test "a name carrying a command substitution is refused and nothing runs" {
     canary=$BATS_TEST_TMPDIR/canary
-    run env NAME="\$(touch $canary)" DOCKERFILE=images/brave/Containerfile CONTEXT=. \
-        PIN_PREFIX=images/brave/Containerfile bash "$checker"
+    run env NAME="\$(touch $canary)" DOCKERFILE=apps/brave_ingest/image/Containerfile CONTEXT=. \
+        PIN_PREFIX=apps/brave_ingest/image/Containerfile bash "$checker"
     assert_failure
     assert_output --partial "name '\$(touch $canary)' does not match ^[a-z0-9-]+\$"
     refute test -e "$canary"
@@ -143,8 +146,8 @@ YAML
 @test "a rejected input cannot write a second workflow command" {
     # The failure message carries the offending value, and a workflow command is
     # parsed per line: an unfolded newline would be a command of the caller's.
-    run env NAME=$'evil\n::error::pwned' DOCKERFILE=images/brave/Containerfile CONTEXT=. \
-        PIN_PREFIX=images/brave/Containerfile bash "$checker"
+    run env NAME=$'evil\n::error::pwned' DOCKERFILE=apps/brave_ingest/image/Containerfile CONTEXT=. \
+        PIN_PREFIX=apps/brave_ingest/image/Containerfile bash "$checker"
     assert_failure
     assert_output --partial 'evil ::error::pwned'
     assert_equal "$(grep -c '^::error::' <<<"$output")" 1
@@ -152,8 +155,8 @@ YAML
 
 @test "a name that is a path, not a name, is refused" {
     for name in 'smores/brave' '../images/brave' 'Brave' 'brave$(id)' 'brave;id'; do
-        run env NAME="$name" DOCKERFILE=images/brave/Containerfile CONTEXT=. \
-            PIN_PREFIX=images/brave/Containerfile bash "$checker"
+        run env NAME="$name" DOCKERFILE=apps/brave_ingest/image/Containerfile CONTEXT=. \
+            PIN_PREFIX=apps/brave_ingest/image/Containerfile bash "$checker"
         assert_failure
         assert_output --partial "name '$name' does not match"
     done
@@ -161,8 +164,8 @@ YAML
 
 @test "an unset or empty input is refused before it is used" {
     for variable in NAME DOCKERFILE CONTEXT PIN_PREFIX; do
-        run env NAME=brave DOCKERFILE=images/brave/Containerfile CONTEXT=. \
-            PIN_PREFIX=images/brave/Containerfile "$variable=" bash "$checker"
+        run env NAME=brave DOCKERFILE=apps/brave_ingest/image/Containerfile CONTEXT=. \
+            PIN_PREFIX=apps/brave_ingest/image/Containerfile "$variable=" bash "$checker"
         assert_failure
         assert_output --partial "$variable is unset or empty"
     done
@@ -171,7 +174,7 @@ YAML
 @test "a path input outside the checkout is refused" {
     for dockerfile in '/etc/passwd' '../secrets/boot.json' 'images/$(id)/Containerfile'; do
         run env NAME=brave DOCKERFILE="$dockerfile" CONTEXT=. \
-            PIN_PREFIX=images/brave/Containerfile bash "$checker"
+            PIN_PREFIX=apps/brave_ingest/image/Containerfile bash "$checker"
         assert_failure
         refute_output --partial 'check-publish-inputs: brave from'
     done

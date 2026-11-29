@@ -27,7 +27,8 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `scripts/deploy-apps.sh` | The `homelab-apps` tenant deploy path: schemas in, rootless Quadlets out (`docs/core/apps-tenant.md`) |
 | `lib/python/data_plane/` | The portable replica library the collectors run: provider bytes into one transactional state per source (`lib/python/data_plane/README.md`) |
 | `backrest/` | The Backrest reader Worker: source, TypeScript typecheck and static tests (`docs/core/backrest.md`) |
-| `images/` | Container image sources: agent egress, agent mail, agent runtime, agent WebUI, brave, tuta-calendar |
+| `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |
+| `images/` | Container image sources with no application source: agent mail, agent runtime, agent WebUI |
 | `tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`bootc/edge/runbook.md`), tailnet policy |
 | `bootc/edge/` | The edge image: Caddyfile, firewalld zones, sshd drop-in and deploy units (`bootc/edge/runbook.md`) |
 | `hosts/laptop/` | The laptop image: Containerfile, rootfs, pins, its checker and runbook; merged in with `smorespro-image`'s history (`hosts/laptop/README.md`) |

@@ -31,12 +31,9 @@ on:
       - "apps/agent_proxy/**"
       - "apps/brave_ingest/**"
       - "apps/tuta_calendar/**"
-      - "images/agent-egress/**"
       - "images/agent-mail/**"
       - "images/agent-runtime/**"
       - "images/agent-webui/**"
-      - "images/brave/**"
-      - "images/tuta-calendar/**"
       - "lib/python/data_plane/**"
       - "!lib/python/data_plane/**/tests/**"
       - ".github/workflows/publish-images.yml"
@@ -57,7 +54,7 @@ jobs:
       matrix:
         include:
           - name: agent-egress
-            dockerfile: images/agent-egress/Containerfile
+            dockerfile: apps/agent_egress/image/Containerfile
           - name: agent-mail
             dockerfile: images/agent-mail/Containerfile
           - name: agent-runtime
@@ -65,9 +62,9 @@ jobs:
           - name: agent-webui
             dockerfile: images/agent-webui/Containerfile
           - name: brave
-            dockerfile: images/brave/Containerfile
+            dockerfile: apps/brave_ingest/image/Containerfile
           - name: tuta-calendar
-            dockerfile: images/tuta-calendar/Containerfile
+            dockerfile: apps/tuta_calendar/image/Containerfile
     # The pin row's prefix is the Containerfile in every row, so the matrix
     # carries one path instead of two copies of the same string.
     uses: ./.github/workflows/_publish-image.yml

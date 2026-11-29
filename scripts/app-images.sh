@@ -74,18 +74,18 @@ app_images=(
   # The calendar's provider half: our own Tuta client (apps/tuta_calendar), built
   # and signed here because Tuta serves no CalDAV and no SDK of theirs ships. The
   # digest is the publish-images run for the Containerfile at that path.
-  'tuta-calendar|built:images/tuta-calendar/Containerfile|sha256:c2eb3babf933250fefc9ead2cf993e5dd7c4b009e1ed00138315d46c44822111'
+  'tuta-calendar|built:apps/tuta_calendar/image/Containerfile|sha256:c2eb3babf933250fefc9ead2cf993e5dd7c4b009e1ed00138315d46c44822111'
   # The collector egress gate (apps/agent_egress): an allowlist proxy and its DNS
   # responder, the only two peers a browsing collector may reach. Built here
   # because the policy and the checks that enforce it are ours.
-  'agent-egress|built:images/agent-egress/Containerfile|sha256:535b96b8ca9efd303a168c9efe59c5acc8ef65e624d64f0ca22dbf58a31919c4'
+  'agent-egress|built:apps/agent_egress/image/Containerfile|sha256:535b96b8ca9efd303a168c9efe59c5acc8ef65e624d64f0ca22dbf58a31919c4'
   # The browsing collector's provider half: a real Brave from Brave's own release
   # `.deb`, which is the only way to get a browser that speaks the Sync protocol.
   # Built and signed here because the artifact is pinned by version and hash in the
   # Containerfile rather than mirrored. The digest is the publish-images run for
   # that Containerfile; a rebuild prints a new row, and the Quadlet's `Image=` is
   # the other half and moves with it.
-  'brave|built:images/brave/Containerfile|sha256:9b505ba383925597812ffb1d52876b3b5f8f00b2bf999418936521cbb13d707e'
+  'brave|built:apps/brave_ingest/image/Containerfile|sha256:9b505ba383925597812ffb1d52876b3b5f8f00b2bf999418936521cbb13d707e'
 )
 
 # app_image_ref NAME -> the only reference a Quadlet may contain.
