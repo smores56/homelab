@@ -488,7 +488,7 @@ restarts.
 The R2 pair is authored only in the Cloudflare bundle, then derived:
 
 ```sh
-sops secrets/cloudflare.yaml          # restic-backup-rw-*
+sops secrets/cloudflare.json          # restic-backup-rw-*
 scripts/cloudflare-derive.sh
 scripts/secret.sh stage r2-credentials.yaml
 scripts/secret.sh verify
@@ -1311,9 +1311,9 @@ read -rsp 'restic password: ' RESTIC_PASSWORD
 {
   printf 'RESTIC_PASSWORD=%s\n' "$RESTIC_PASSWORD"
   printf 'R2_ACCESS_KEY_ID=%s\n' \
-    "$(mise x -- sops -d --extract '["restic-backup-ro-access-key-id"]' secrets/cloudflare.yaml)"
+    "$(mise x -- sops -d --extract '["restic-backup-ro-access-key-id"]' secrets/cloudflare.json)"
   printf 'R2_SECRET_ACCESS_KEY=%s\n' \
-    "$(mise x -- sops -d --extract '["restic-backup-ro-secret-access-key"]' secrets/cloudflare.yaml)"
+    "$(mise x -- sops -d --extract '["restic-backup-ro-secret-access-key"]' secrets/cloudflare.json)"
   printf 'BACKREST_INSTANCE=smortress\n'
   printf 'BACKREST_REPO_ID=r2\n'
   printf 'BACKREST_REPO_URI=%s\n' \
@@ -1437,7 +1437,7 @@ account is the only place to prove they are gone:
 
 ```sh
 account=$(awk -F'"' '/^account_id/ { print $2 }' tofu/terraform.tfvars)
-export CLOUDFLARE_API_TOKEN=$(sops -d --extract '["platform-zone-rw-api-token"]' secrets/cloudflare.yaml)
+export CLOUDFLARE_API_TOKEN=$(sops -d --extract '["platform-zone-rw-api-token"]' secrets/cloudflare.json)
 curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
   "https://api.cloudflare.com/client/v4/accounts/$account/cfd_tunnel?is_deleted=false" |
   jq -r '.result[] | "\(.id)  \(.name)  \(.status)"'

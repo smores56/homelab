@@ -37,9 +37,9 @@ DIGEST = hashlib.sha256(("\n".join(RECIPIENTS) + "\n").encode()).hexdigest()[:16
 
 PROFILES = {
     "platform": {
-        "rule": r"^secrets/.*\.(yaml|json)$",
+        "rule": r"^secrets/.*\.json$",
         "config": ".sops.yaml",
-        "must": r"^secrets/.*\.(yaml|json)$",
+        "must": r"^secrets/.*\.json$",
         "exclude": r"^secrets/index(\.bundles)?\.json$",
     },
     "apps": {

@@ -34,7 +34,7 @@ boot_fixture() {
     sops --config "$tmp/.sops.yaml" --encrypt --age "$recipient" --input-type json --output-type json "$tmp/bundle.json" >"$src/boot.json"
     cat >"$manifest" <<M
 restic-password.yaml boot.json restic.password $uid $gid 0400 value
-misc.yaml boot.json misc.flag $uid $gid 0400 yaml
+misc.yaml boot.json misc.flag $uid $gid 0400 document
 M
 }
 

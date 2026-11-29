@@ -130,9 +130,9 @@ secrets/bundles	tests/secrets/bundles.bats tests/helpers.bash scripts/secrets-bu
 secrets/cloudflare-derive	tests/secrets/cloudflare-derive.bats tests/helpers.bash scripts/cloudflare-derive.sh
 secrets/decrypt	tests/secrets/decrypt.bats tests/helpers.bash scripts/sops-decrypt.sh
 secrets/migration	tests/secrets/migration.bats tests/helpers.bash scripts/smortress-secrets-seed.sh scripts/secrets-index.py
-secrets/policy	tests/secrets/policy.bats tests/helpers.bash scripts/sops-policy.py secrets/*.json secrets/*.yaml
+secrets/policy	tests/secrets/policy.bats tests/helpers.bash scripts/sops-policy.py secrets/*.json
 secrets/rotate	tests/secrets/rotate.bats tests/helpers.bash scripts/secret.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py
-lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml scripts/* tests/* backrest/* .githooks/* bootc/lib/* hosts/* secrets/*.yaml
+lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml scripts/* tests/* backrest/* .githooks/* bootc/lib/* hosts/*
 ci-gate	tests/ci-gate.bats scripts/ci-gate.py scripts/ci-areas.sh .github/workflows/ci.yml .github/workflows/tofu-plan-pr.yml tests/ci-gate.bats
 docs	tests/docs.bats scripts/check-doc-refs.py scripts/doc-refs-baseline.txt hosts/*/runbook.md bootc/*/runbook.md *.md docs/*
 tofu-fmt	tests/tofu-fmt.bats tofu/*

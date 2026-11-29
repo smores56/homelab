@@ -146,7 +146,7 @@ def main() -> int:
                     "uid": source["uid"],
                     "gid": source["gid"],
                     "mode": source["mode"],
-                    "format": source.get("format", "yaml"),
+                    "output": ("document" if (source.get("output") or source.get("format", "document")) in ("document", "yaml") else "value"),
                     "consumer": source.get("consumer", ""),
                     **({"staged": True} if source.get("staged") else {}),
                     **({"indirect": True} if source.get("indirect") else {}),

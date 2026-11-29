@@ -3,7 +3,7 @@
 
 The index is the single declaration of a secret output. This checker proves the
 three copies of that fact agree: the ciphertext exists and has the named key,
-the manifest is exactly the outputs rendered in five columns, and every
+the manifest is exactly the outputs rendered in seven columns, and every
 consumer reference names an output. It does not decrypt anything.
 
 usage:
@@ -47,10 +47,13 @@ def top_keys(path: Path) -> list[str]:
 
 
 def bundle_path(name: str) -> Path | None:
-    for candidate in (SECRETS / "server" / name, SECRETS / name):
-        if candidate.exists():
-            return candidate
-    return None
+    candidate = SECRETS / name
+    return candidate if candidate.exists() else None
+
+
+def output_shape(output: dict) -> str:
+    shape = output.get("output") or output.get("format", "document")
+    return "document" if shape == "yaml" else shape
 
 
 def manifest_rows() -> list[tuple[str, str, str, str, str, str, str]]:
@@ -62,7 +65,7 @@ def manifest_rows() -> list[tuple[str, str, str, str, str, str, str]]:
         if len(parts) >= 7:
             rows.append(tuple(parts[:7]))
         elif len(parts) >= 4:
-            fmt = parts[4] if len(parts) > 4 else "yaml"
+            fmt = parts[4] if len(parts) > 4 else "document"
             rows.append((parts[0], parts[0], "*", parts[1], parts[2], parts[3], fmt))
     return rows
 
@@ -100,9 +103,9 @@ def main() -> int:
         mode = output.get("mode", "")
         if not re.fullmatch(r"0?[46]00", mode):
             bad(f"{name}: mode must be 0400 or 0600, got {mode!r}")
-        fmt = output.get("format", "yaml")
-        if fmt not in {"value", "yaml"}:
-            bad(f"{name}: unknown format {fmt!r}")
+        fmt = output_shape(output)
+        if fmt not in {"value", "document"}:
+            bad(f"{name}: unknown output {fmt!r}")
         bundle = bundle_path(output.get("bundle", ""))
         if bundle is None:
             bad(f"{name}: bundle {output.get('bundle')!r} is missing under secrets/")
@@ -114,7 +117,7 @@ def main() -> int:
             if key == "*" or first not in keys:
                 bad(f"{name}: value output needs a key under {keys}, got {key!r}")
         elif not key:
-            bad(f"{name}: yaml output has no key")
+            bad(f"{name}: document output has no key")
 
         consumer = output.get("consumer", "")
         if output.get("staged"):
@@ -136,8 +139,9 @@ def main() -> int:
         for path in sorted(SECRETS.glob(pattern)):
             if path.name in {"index.json", "index.bundles.json"}:
                 continue
-            if path.name not in set(bundles.values()):
-                bad(f"{path.relative_to(ROOT)} is ciphertext but not a declared bundle")
+            if path.name in set(bundles.values()) or path.name in operators:
+                continue
+            bad(f"{path.relative_to(ROOT)} is ciphertext but not a declared bundle")
     for name in operators:
         path = SECRETS / name
         if not path.exists():
@@ -146,7 +150,7 @@ def main() -> int:
             bad(f"operator bundle {name} has no SOPS metadata")
 
     expected = sorted(
-        (o["name"], o["bundle"], o["key"], o["uid"], o["gid"], o["mode"], o.get("format", "yaml"))
+        (o["name"], o["bundle"], o["key"], o["uid"], o["gid"], o["mode"], output_shape(o))
         for o in outputs
     )
     actual = sorted(manifest_rows())

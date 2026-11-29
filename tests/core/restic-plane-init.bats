@@ -59,12 +59,12 @@ setup() { rp_setup; }
     assert_equal "$rc" 0
 }
 
-@test "format=value writes only the password" {
+@test "output=value writes only the password" {
     decrypt_listed_set
     assert_equal "$(cat "$dec/dst/restic-password.yaml")" "hunter2"
 }
 
-@test "format=yaml stays verbatim" {
+@test "output=document stays verbatim" {
     decrypt_listed_set
     assert_equal "$(cat "$dec/dst/canary.yaml")" "canary: sops-decrypt-ok"
 }

@@ -7,9 +7,9 @@
 # outside /run.
 #
 # The manifest is rendered from secrets/index.json by the seed. It has seven
-# columns: name bundle key uid gid mode [format]. A five-column line from an
+# columns: name bundle key uid gid mode [output]. A five-column line from an
 # older image or a fixture is still accepted: bundle = name and key = *.
-# `format` is `yaml` (the default; the extracted document is written verbatim)
+# `output` is `document` (the default; the extracted document is written verbatim)
 # or `value` (the extracted scalar is written, which is what a restic password
 # file must be).
 set -euo pipefail
@@ -81,18 +81,19 @@ extract() {  # extract <bundle> <key>: write the extracted YAML to $tmp
 while read -r a b c d e f rest; do
   if [[ $a =~ ^[[:space:]]*(#|$) ]]; then continue; fi
   if [[ -n ${rest:-} && -n ${f:-} ]]; then
-    name=$a bundle=$b key=$c uid=$d gid=$e mode=$f format=$rest legacy=0
+    name=$a bundle=$b key=$c uid=$d gid=$e mode=$f output=$rest legacy=0
   else
-    name=$a bundle=$a key='*' uid=$b gid=$c mode=$d format=${e:-yaml} legacy=1
+    name=$a bundle=$a key='*' uid=$b gid=$c mode=$d output=${e:-document} legacy=1
   fi
   [[ $name =~ ^[A-Za-z0-9._-]+\.(yaml|json)$ ]] || { echo "sops-decrypt: bad name: $name" >&2; exit 1; }
   [[ $bundle =~ ^[A-Za-z0-9._-]+\.(yaml|json)$ ]] || { echo "sops-decrypt: bad bundle: $bundle" >&2; exit 1; }
   # Only owner-only modes: a manifest typo must not publish a secret
   [[ $mode =~ ^0?[46]00$ ]] || { echo "sops-decrypt: mode must be 0400 or 0600: $mode" >&2; exit 1; }
-  format=${format:-yaml}
-  case $format in
-    yaml | value) ;;
-    *) echo "sops-decrypt: unknown format for $name: $format" >&2; exit 1 ;;
+  output=${output:-document}
+  [[ $output == yaml ]] && output=document
+  case $output in
+    document | value) ;;
+    *) echo "sops-decrypt: unknown output for $name: $output" >&2; exit 1 ;;
   esac
   getent passwd "$uid" >/dev/null || { echo "sops-decrypt: unknown user: $uid" >&2; exit 1; }
   getent group "$gid" >/dev/null || { echo "sops-decrypt: unknown group: $gid" >&2; exit 1; }
@@ -104,7 +105,7 @@ while read -r a b c d e f rest; do
     echo "sops-decrypt: failed to decrypt $name from $bundle" >&2
     exit 1
   fi
-  if [[ $format == value ]]; then
+  if [[ $output == value ]]; then
     if [[ $legacy == 1 ]]; then
       # A five-column value line decrypted the whole document: its sole key is
       # the value. A second key or an empty value is a manifest mistake.
@@ -141,5 +142,5 @@ while read -r a b c d e f rest; do
   fi
   install -o "$uid" -g "$gid" -m "$mode" "$tmp" "$dst/$name"
   : >"$tmp"
-  echo "sops-decrypt: wrote $dst/$name ($uid:$gid $mode $format)"
+  echo "sops-decrypt: wrote $dst/$name ($uid:$gid $mode $output)"
 done < <(awk '!/^[[:space:]]*(#|$)/ { print $1, $2, $3, $4, $5, $6, $7 }' "$manifest")

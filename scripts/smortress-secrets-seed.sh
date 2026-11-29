@@ -13,7 +13,7 @@
 # no-op, which is why it can stay in the unit until then.
 #
 # The manifest is the other half, and it is the opposite rule: it holds metadata
-# (name, owner, group, mode, format), never a secret, so the image owns it and the
+# (name, owner, group, mode, output shape), never a secret, so the image owns it and the
 # host copy is replaced on every run. It is rendered from the image's index, so a
 # new line is a boot and an /etc edit is neither needed nor kept.
 #

@@ -582,10 +582,10 @@ init_non_repository_directory() {
     printf 'not a repo\n' >"$repos/ssd/restic/stray"
     drive STUB_CAT_EXIT=10 "$init" ssd
 }
-# --- 7. sops-decrypt format column ---------------------------------------
+# --- 7. sops-decrypt output column ---------------------------------------
 # The decrypt writes /run from a manifest whose last column decides how a
 # secret is written: `value` takes the one scalar (what a restic password file
-# must be), `yaml` keeps the document verbatim. The fixture is the age identity,
+# must be), `document` keeps the document verbatim. The fixture is the age identity,
 # the ciphertext set and that manifest, per test because every scenario breaks
 # one of them.
 sops_fixture() {
@@ -661,7 +661,7 @@ seeded_from_nothing() {
     seed_run
 }
 # --- 7c. the manifest the image owns --------------------------------------
-# The manifest is metadata (name, owner, group, mode, format), never a secret, so
+# The manifest is metadata (name, owner, group, mode, output), never a secret, so
 # the image is authoritative for it. bootc merges /etc once per deployment and
 # keeps whatever the host already had, so on 2026-11-22 the image added two lines
 # and an existing host never saw them: the seed copied both ciphertexts, /etc
