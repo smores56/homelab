@@ -64,8 +64,9 @@ the table's safety net ran everything.
 
 `pytest -q` from the root runs the unit suites that live beside their packages
 (`lib/python/data_plane/tests/`, `apps/<package>/tests/`), selected by
-`pyproject.toml`; the gate runs bats only, so nothing else runs them yet. The
-exporter's tests need the versions `apps/tuta_calendar/image/requirements.lock` pins.
+`pyproject.toml`; CI runs them in its `pytest` job, and the local gate runs bats
+only. The exporter's tests need the versions
+`apps/tuta_calendar/image/requirements.lock` pins, which that job installs.
 
 `git config core.hooksPath .githooks` installs the pre-push hook, which runs
 `tests/gate.sh run --base origin/main`. A push that updates `main` runs the
@@ -76,9 +77,8 @@ nothing. `GATE_FULL=1` forces the full plan, `BATS_JOBS` sizes the bats pool,
 `GATE_LOCK_TIMEOUT`/`GATE_ADMIT_TIMEOUT` bound the waits for the worktree and
 a slot. A table edit that drops a row token is a deliberate coverage loss:
 `tests/tags.bats` rejects it unless `GATE_TABLE_SHRINK` names every vanished
-`tag:pattern`, and the acknowledgement sits in the command (CI exports the
-block from `ci.yml`'s lint job) rather than in a file a commit can quietly
-carry.
+`tag:pattern`, and the acknowledgement sits in the command rather than in a file
+a commit can quietly carry.
 
 `tests/tags.tsv` maps changed paths to suites and is the only selector: a path
 no row claims selects every suite, so a new file cannot fall through to a green

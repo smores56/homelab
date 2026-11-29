@@ -114,7 +114,7 @@ deploy/edge-verify	tests/deploy/edge-verify.bats tests/helpers.bash lib/deploy/p
 deploy/edge-boot	tests/deploy/edge-boot.bats tests/helpers.bash hosts/edge/rootfs/usr/libexec/edge-boot-gate hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-edge-boot-gate.service hosts/edge/rootfs/usr/share/smoresnet/deploy-units.txt hosts/edge/Containerfile .github/workflows/publish-edge-image.yml scripts/deploy-state.sh
 deploy/edge-boot-counter	tests/deploy/edge-boot-counter.bats scripts/boot-counter-install.sh hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-*.service hosts/edge/Containerfile
 deploy/edge-health	tests/deploy/edge-health.bats lib/greenboot/required.d/* lib/greenboot/assertions.d/edge/* hosts/edge/Containerfile
-deploy/edge-drain	tests/deploy/edge-drain.bats tests/helpers.bash hosts/edge/rootfs/usr/libexec/deploy-drain-edge hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy* hosts/edge/rootfs/usr/lib/tmpfiles.d/smoresnet-deploy.conf hosts/edge/Containerfile lib/deploy/* lib/python/deploy/* scripts/deploy-state.sh tests/deploy/edge-drain.bats .github/workflows/publish-edge-image.yml
+deploy/edge-drain	tests/deploy/edge-drain.bats tests/helpers.bash hosts/edge/rootfs/usr/libexec/deploy-drain-edge hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy* hosts/edge/rootfs/usr/lib/tmpfiles.d/smoresnet-deploy.conf hosts/edge/Containerfile lib/deploy/* lib/python/deploy/* scripts/deploy-state.sh .github/workflows/publish-edge-image.yml
 deploy/edge-bootstrap	tests/deploy/edge-bootstrap.bats tests/helpers.bash scripts/edge-bootstrap.sh scripts/deploy-state.sh
 deploy/edge-triggers	tests/deploy/edge-triggers.bats hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.* hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy.path hosts/edge/Containerfile .github/workflows/publish-edge-image.yml .github/workflows/ci.yml scripts/deploy-poll.sh
 apps/check	tests/apps/check.bats tests/helpers.bash scripts/apps-schema.py
@@ -133,7 +133,7 @@ secrets/migration	tests/secrets/migration.bats tests/helpers.bash hosts/server/s
 secrets/policy	tests/secrets/policy.bats tests/helpers.bash scripts/sops-policy.py secrets/*.json
 secrets/rotate	tests/secrets/rotate.bats tests/helpers.bash scripts/secrets-operator.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py
 lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml scripts/* tests/* backrest/* .githooks/* lib/* hosts/* pyproject.toml
-ci-gate	tests/ci-gate.bats scripts/ci-gate.py scripts/ci-areas.sh .github/workflows/ci.yml .github/workflows/tofu-plan-pr.yml tests/ci-gate.bats
+ci-gate	tests/ci-gate.bats scripts/ci-gate.py scripts/ci-areas.sh .github/workflows/ci.yml .github/workflows/tofu-plan-pr.yml
 docs	tests/docs.bats scripts/check/doc-refs.py hosts/*/runbook.md *.md docs/*
 tofu-fmt	tests/tofu-fmt.bats tofu/*
 actionlint	tests/actionlint.bats .github/*
