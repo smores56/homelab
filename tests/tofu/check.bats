@@ -293,7 +293,7 @@ fi
 # Two unpinned records (design #842 T4): the policy names the CA and the account
 # is deliberately absent, because the edge's Caddy account is disposable and a
 # pin expires with it. The proxied names' CA set is Cloudflare's and is not this
-# repository's to declare (bootc/edge/runbook.md, "The zone, when it changes").
+# repository's to declare (hosts/edge/runbook.md, "The zone, when it changes").
 @test "exactly two CAA records (issue and issuewild)" {
     eq "$(count '^[[:space:]]*type[[:space:]]*=[[:space:]]*"CAA"')" 2
 }
@@ -603,7 +603,7 @@ residual() {
 # control that replaced the gate is write denial, not the gate.
 
 @test "the edge runbook states the zone has one rate-limit rule" {
-    grep -qF 'allows exactly one `http_ratelimit` rule' bootc/edge/runbook.md
+    grep -qF 'allows exactly one `http_ratelimit` rule' hosts/edge/runbook.md
 }
 
 @test "backrest.md states the reader has no Access gate" {
@@ -616,7 +616,7 @@ residual() {
 
 @test "the edge runbook states recovery is served password-only" {
     grep -qF '`recovery.sammohr.dev` is password-only and has no Access gate' \
-        bootc/edge/runbook.md
+        hosts/edge/runbook.md
 }
 
 @test "no doc calls the reader Access-protected" {
@@ -624,7 +624,7 @@ residual() {
 }
 
 @test "the edge runbook states prevent_destroy is read from configuration" {
-    grep -qF '`prevent_destroy` is read from' bootc/edge/runbook.md
+    grep -qF '`prevent_destroy` is read from' hosts/edge/runbook.md
 }
 
 # --- state backend -----------------------------------------------------------

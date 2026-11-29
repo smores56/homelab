@@ -16,12 +16,12 @@
 # here is reproduced with `bash scripts/check-server-image.sh`.
 #
 # The edge artifact (design #939, T3 and T4) is asserted here as well, because
-# both Containerfiles are the same doctrine and the group claims bootc/edge/*:
+# both Containerfiles are the same doctrine and the group claims hosts/edge/*:
 # what this file proves about the edge is the base tag, the recorded digest, the
 # workflow that publishes it, and the rootfs it ships -- the Caddyfile's path, the
 # emptied public zone, the sshd policy and the credential-based tailnet join.
 # The runtime half (firewalld's state, the zone bindings, 22 unreachable on the
-# public interface) is a boot on the box and belongs to bootc/edge/tests/check.sh
+# public interface) is a boot on the box and belongs to hosts/edge/tests/check.sh
 # in T5.
 #
 #   bats tests/image/server-image.bats
@@ -30,9 +30,9 @@ load ../helpers
 static_checks=scripts/check-server-image.sh
 renderer=scripts/render-ignition.sh
 server_containerfile=hosts/server/Containerfile
-edge_containerfile=bootc/edge/Containerfile
+edge_containerfile=hosts/edge/Containerfile
 edge_workflow=.github/workflows/publish-edge-image.yml
-edge_rootfs=bootc/edge/rootfs
+edge_rootfs=hosts/edge/rootfs
 
 # contains <text> <file>: a failure names the line that went missing instead of a
 # bare status, because these assertions read files rather than run commands.
@@ -93,7 +93,7 @@ contains() {
     run scripts/build-image.sh nosuch
     assert_failure 2
     assert_output --partial 'unknown artifact nosuch'
-    contains 'bootc/edge/Containerfile' scripts/build-image.sh
+    contains 'hosts/edge/Containerfile' scripts/build-image.sh
     contains 'hosts/server/Containerfile' scripts/build-image.sh
 }
 
@@ -103,7 +103,7 @@ contains() {
 @test "the edge publish workflow triggers on its tree and signs the digest" {
     run test -s "$edge_workflow"
     assert_success
-    contains '- "bootc/edge/**"' "$edge_workflow"
+    contains '- "hosts/edge/**"' "$edge_workflow"
     contains '- "lib/pins.env"' "$edge_workflow"
     contains 'run: scripts/build-image.sh edge' "$edge_workflow"
     contains 'environment: server-image' "$edge_workflow"
@@ -293,7 +293,7 @@ contains() {
 }
 
 @test "the edge Containerfile copies the whole rootfs and gates the build on it" {
-    contains 'COPY bootc/edge/rootfs/ /' "$edge_containerfile"
+    contains 'COPY hosts/edge/rootfs/ /' "$edge_containerfile"
     contains 'dnf5 -y --setopt=install_weak_deps=False install caddy' "$edge_containerfile"
     # firewalld's own validator is the only thing that proves the shipped zones
     # parse; the copies it checks are removed so the image leaves no zone in /etc

@@ -128,7 +128,7 @@ script_areas() {
         *.md | docs/*) printf 'lint\n' ;;
         tofu/*) printf 'plan\n' ;;
         .github/* | scripts/check-pr-secret-boundary.sh) printf 'fork-pr-secret-boundary\n' ;;
-        .sops.yaml | lib/* | bootc/* | hosts/* | scripts/check-sops-drift.sh | scripts/check-lib-drift.sh | scripts/sops-policy.py) printf 'drift\n' ;;
+        .sops.yaml | lib/* | hosts/* | scripts/check-sops-drift.sh | scripts/check-lib-drift.sh | scripts/sops-policy.py) printf 'drift\n' ;;
     esac
     return 0
 }

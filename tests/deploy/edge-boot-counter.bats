@@ -15,8 +15,8 @@
 load ../helpers
 
 counter=scripts/boot-counter-install.sh
-installer_unit=bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-counter.service
-rw_unit=bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-rw.service
+installer_unit=hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-counter.service
+rw_unit=hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-rw.service
 
 # The snippet is greenboot's own at boot; here it only has to be a file whose
 # content is copied or not, so it carries the one word the installer verifies.

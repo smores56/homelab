@@ -44,7 +44,7 @@ case $artifact in
     base_var=EDGE_IMAGE
     base_image=$EDGE_IMAGE
     target_repo=$EDGE_IMAGE_REPO
-    containerfile=bootc/edge/Containerfile
+    containerfile=hosts/edge/Containerfile
     # No tool build arguments: the edge's one added package is Caddy from
     # Fedora's repository, and the auth key and Caddy environment file are the
     # operator's. There is nothing here to hash-pin, and an empty list is what

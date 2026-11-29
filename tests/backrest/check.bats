@@ -28,7 +28,7 @@ watchdog_unit=hosts/server/units/systemd/smortress-backrest-watchdog.service
 watchdog_timer=hosts/server/units/systemd/smortress-backrest-watchdog.timer
 watchdog=scripts/smortress-backrest-watchdog.sh
 serve=scripts/tailscale-serve.sh
-edge_caddyfile=bootc/edge/rootfs/usr/share/smoresnet/Caddyfile
+edge_caddyfile=hosts/edge/rootfs/usr/share/smoresnet/Caddyfile
 
 # has <needle> <file>: the file must carry the literal text.
 has() {
@@ -103,9 +103,9 @@ done
 # start rather than three names that serve two applications.
 @test "the image refuses a box with no reader upstream" {
     has 'ExecStartPre=/usr/bin/caddy validate --config /usr/share/smoresnet/Caddyfile' \
-        bootc/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf
+        hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf
     has 'EnvironmentFile=/etc/caddy/edge.env' \
-        bootc/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf
+        hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf
 }
 
 @test "repository location is not a checked-in default" {
@@ -489,7 +489,7 @@ done
     has 'ExecStart=/usr/libexec/smortress-backrest-watchdog' "$watchdog_unit"
     has 'ConditionPathExists=/etc/backrest/env' "$watchdog_unit"
     has 'OnUnitActiveSec=5min' "$watchdog_timer"
-    run grep -rlF 'backrest-watchdog' bootc/edge
+    run grep -rlF 'backrest-watchdog' hosts/edge
     assert_failure
 }
 
@@ -510,7 +510,7 @@ done
 # because a credential reintroduced in either place is the same downgrade.
 @test "the edge image and its /etc carry no restic or R2 credential" {
     hits=$(grep -rInE 'RESTIC_PASSWORD|R2_(ACCESS|SECRET)_ACCESS_KEY|AWS_(ACCESS|SECRET)_ACCESS_KEY|restic-password|r2-credentials' \
-        bootc/edge || true)
+        hosts/edge || true)
     if [[ -n $hits ]]; then
         printf '%s\n' "$hits" >&2
         return 1
@@ -522,7 +522,7 @@ done
 # directory are as much of the credential's old home as the key was.
 @test "the edge runs no reader of its own" {
     hits=$(grep -rInE 'backrest\.(service|container)|/etc/backrest|/usr/local/bin/backrest|/etc/containers/systemd/backrest' \
-        bootc/edge || true)
+        hosts/edge || true)
     if [[ -n $hits ]]; then
         printf '%s\n' "$hits" >&2
         return 1

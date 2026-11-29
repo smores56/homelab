@@ -23,7 +23,7 @@ on:
   push:
     branches: [main]
     # Every path the edge Containerfile reads, and nothing else. The tree it
-    # copies is bootc/edge/rootfs, so the rootfs and every unit in it arrive
+    # copies is hosts/edge/rootfs, so the rootfs and every unit in it arrive
     # under the first entry; the rest is the pins file the build sources, the one
     # signing key the image is verified against (the repository has a single
     # key, shared with the server) and the build script itself.
@@ -35,7 +35,7 @@ on:
     # publishing the last build that happened to touch something else, so the
     # image is silently stale instead of absent.
     paths:
-      - "bootc/edge/**"
+      - "hosts/edge/**"
       - "lib/pins.env"
       # The boot gate sources the deploy state library and the output helpers the
       # Containerfile copies in (design #939, T7), so a change to either is a

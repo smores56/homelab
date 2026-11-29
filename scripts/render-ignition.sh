@@ -4,7 +4,7 @@
 #   scripts/render-ignition.sh --check            # validate real operator values
 #   scripts/render-ignition.sh                   # write hosts/server/ignition/smortress.ign
 #   scripts/render-ignition.sh --synthetic --check  # CI: fixtures, no operator data
-#   scripts/render-ignition.sh --no-account      # write ignition/edge.json (public)
+#   scripts/render-ignition.sh --no-account      # write hosts/edge/ignition/edge.json (public)
 #
 # --no-account renders the edge's document (design #939): no console account, no
 # sops, and no `--check` fixture fallback, because that document is committed to
@@ -48,11 +48,11 @@ usage: render-ignition.sh [--check] [--synthetic] [--stock] [--no-account] [--ou
   --synthetic  use committed fixtures; no hosts/server/ignition/operator values required
   --stock      uCore installer media only: install onto the base and drop the
                autorebase units. Plain FCOS media MUST keep them.
-  --no-account render ignition/edge.bu: the public, committed edge document.
+  --no-account render hosts/edge/ignition/edge.bu: the public, committed edge document.
                No console account, no sops, no fixture fallback, and the image
                reference must come from EDGE_REF as a resolved digest.
   --output     output path (default: hosts/server/ignition/smortress.ign, or
-               ignition/edge.json with --no-account)
+               hosts/edge/ignition/edge.json with --no-account)
 EOF
   exit 2
 }
@@ -72,7 +72,7 @@ done
 
 if [[ -z $output ]]; then
   if $no_account; then
-    output=$repo/ignition/edge.json
+    output=$repo/hosts/edge/ignition/edge.json
   else
     output=$repo/hosts/server/ignition/smortress.ign
   fi
@@ -131,7 +131,7 @@ if $no_account; then
   # resolved reference supplied by the publisher. A template that carried the
   # hash placeholder would be reachable only through sops or the fixture, so it
   # is refused here rather than rendered.
-  template=$repo/ignition/edge.bu
+  template=$repo/hosts/edge/ignition/edge.bu
   require_file "$template"
   [[ -s $repo/lib/containers/cosign.pub ]] \
     || die "lib/containers/cosign.pub is missing; the document installs it as the key its policy trusts"
@@ -290,7 +290,7 @@ if $no_account; then
   chmod 0644 "$output"
   echo "wrote $output" >&2
   printf 'sha512 %s: sha512-%s\n' "$output" "$(sha512sum -- "$output" | cut -d' ' -f1)" >&2
-  echo "next: pass that value as --ignition-hash on the install line in bootc/edge/runbook.md, \"Install the edge from the live ISO\"" >&2
+  echo "next: pass that value as --ignition-hash on the install line in hosts/edge/runbook.md, \"Install the edge from the live ISO\"" >&2
   exit 0
 fi
 
