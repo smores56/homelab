@@ -1235,6 +1235,49 @@ system interpreter:
 The grep must show `mode: off` and a `disabled_toolsets` list without `terminal`
 or `file`; a line still naming either one means the block did not write.
 
+### 5.12 Refresh an image pin
+
+`scripts/quadlet-images.sh` pins every built application image by digest, and the
+unit files repeat that digest. A pin is stale when the image was built before a
+change to the code it contains: the stale `agent-runtime@sha256:dd5dc354…` shipped
+with units that expected a different import path, and every collector died while
+the table and the units still agreed with each other.
+
+`scripts/check/pin-provenance.sh --check` proves each built pin. It resolves the
+digest's `org.opencontainers.image.revision`, requires that commit to be an
+ancestor of the tree, requires no commit since to have touched the image's
+Containerfile, COPY/ADD sources or `.dockerignore`, and for `agent-runtime` runs
+the pinned digest with each consuming unit's own `PYTHONPATH` and imports every
+`-m` module the units run. Exit 0 current, 1 stale, 2 infrastructure.
+
+The `validate` job of `publish-server-image.yml` runs it before the build, so a
+stale pin publishes no server artifact and the deploy poll holds. The
+`pins-watch-server` workflow runs it after `publish-images` and weekly, and opens
+or updates one issue, **Image pins are behind main**, with the output and the
+command.
+
+To refresh:
+
+```sh
+git fetch origin && git switch -c smores/refresh-image-pin origin/main
+scripts/check/pin-provenance.sh --check
+scripts/check/pin-provenance.sh --write --commit "$(git rev-parse origin/main)"
+git diff                        # the table row and every unit that repeats it
+git commit -am 'chore(pins): move <name> to the build of <sha>'
+```
+
+`--write` accepts only the image tagged `sha-<commit12>` whose revision label is
+that commit and whose cosign `.sig` lookaside tag exists. It refuses an unsigned
+digest, a revision that is not the commit, and a row that is already current. It
+never touches an upstream row: those pins are a choice, and the freezes are the
+comments in `scripts/quadlet-images.sh`.
+
+When the change is to the image's own code rather than only the pin, sequence it:
+land the input change and let `publish-images` publish, then run `--write` and land
+the pin. A PR that moves the units and the code before the new image exists fails
+the import probe by design, and the server `validate` job holds the OS image until
+the pin moves.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
