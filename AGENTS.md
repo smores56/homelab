@@ -44,16 +44,28 @@
 ## Before you commit
 
 ```sh
-# every suite, tracked or not
-git ls-files -z --cached --others --exclude-standard \
-    'tests/*.bats' 'tests/*/*.bats' |
-    xargs -0 bats --jobs "$(nproc)" --no-parallelize-within-files
-# the suites this branch touches -- and what the pre-push hook runs
-tests/tags.sh --changed
+tests/gate.sh plan --base origin/main   # which suites would run, and why
+tests/gate.sh run --base origin/main    # run them
+tests/gate.sh status                    # last run, and the slowest suites
 ```
 
-`git config core.hooksPath .githooks` installs the pre-push hook, which runs the
-suites `tests/tags.sh --changed` prints.
+`run` orders the suites longest-first from a per-machine ledger
+(`${XDG_CACHE_HOME:-$HOME/.cache}/homelab-gate/<repo>/timings.json`, never
+committed), executes them in one bats process with junit output in a fresh
+directory, and folds the times back. Nothing is cached and nothing is skipped:
+every suite the plan prints executes. `plan` also says where the selection came
+from — `affected`, `full`, or `fallback` when a changed path no row claims and
+the table's safety net ran everything.
+
+`git config core.hooksPath .githooks` installs the pre-push hook, which runs
+`tests/gate.sh run --base origin/main`. A push that updates `main` runs the
+full plan, because that is the tree the next reader starts from; a feature
+branch runs the suites its diff selects; a push that only deletes refs runs
+nothing. `GATE_FULL=1` forces the full plan, `BATS_JOBS` sizes the bats pool,
+`GATE_SLOTS` (default 2) bounds concurrent gates on this machine, and
+`GATE_LOCK_TIMEOUT`/`GATE_ADMIT_TIMEOUT` bound the waits for the worktree and
+a slot.
+
 `tests/tags.tsv` maps changed paths to suites and is the only selector: a path
 no row claims selects every suite, so a new file cannot fall through to a green
 run that tested nothing. `tests/tags.bats` holds the table to the tree, and its
