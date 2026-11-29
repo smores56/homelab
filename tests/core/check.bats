@@ -155,13 +155,6 @@ FIXTURE
     assert_equal "$(cli_documented_verbs "$fixture/runbook.md")" ""
 }
 
-# `--force` is not decoration: release refuses without it, so a runbook that
-# dropped the flag would document a command that always exits 2.
-@test "release --force is documented and required" {
-    grep -q -- '--force' "$runbook"
-    grep -q 'force=1' "$cli"
-}
-
 # ----------------------------------------------------------- the runbook steps
 
 runbook_names() { # <step>
@@ -211,31 +204,11 @@ done
     grep -qF 'journal.jsonl' "$runbook"
 }
 
-# The drain reaches the tenant's manager as the tenant (#1097), so it needs no
-# systemd-machined: the machine transport was a transient unit PID1 refuses after
-# a rootless pull, and machined was never the cause. ProtectHome=read-only made
-# /run/user read-only over its submounts, which left rootless podman unable to
-# write /run/user/<uid>; both the drain and the boot gate's revert dropped it.
-deploy_unit_tenant_ready() {
-    local unit
-    ! grep -q 'systemd-machined' hosts/server/units/systemd/smortress-deploy.service &&
-        ! grep -qx 'ProtectHome=read-only' hosts/server/units/systemd/smortress-deploy.service &&
-        ! grep -qx 'ProtectHome=read-only' hosts/server/units/systemd/smortress-boot-gate.service &&
-        grep -qx 'ReadWritePaths=/run/user' hosts/server/units/systemd/smortress-deploy.service &&
-        grep -qx 'ReadWritePaths=/run/user' hosts/server/units/systemd/smortress-boot-gate.service ||
-        return 1
-    # runuser/PAM cannot drop to the tenant under NoNewPrivileges.
-    for unit in smortress-deploy smortress-boot-gate smortress-apps-health; do
-        grep -qx 'NoNewPrivileges=no' "hosts/server/units/systemd/$unit.service" || return 1
-    done
-}
-register "the drain needs no machined and leaves /run/user writable" deploy_unit_tenant_ready
-
-# The poll is the only deploy trigger design #1010 leaves, and a host's /etc can
+# The daily update timer is the only deploy trigger (#1010), and a host's /etc can
 # outlive the image with a disabled override on it (the drift #1014 exists to
 # clear): the build is where enablement has to be stated, so a fresh image boots
-# with a trigger whatever the last window left in /etc. The daily platform timer
-# is the only trigger; the vendor bootc timer is masked beside it.
+# with a trigger whatever the last window left in /etc. The vendor bootc timer is
+# masked beside it.
 deploy_triggers_enabled_at_build() {
     grep -qE "^[[:space:]]+smortress-platform-update\\.timer \\\\$" hosts/server/Containerfile
 }

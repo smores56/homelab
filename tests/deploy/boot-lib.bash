@@ -9,7 +9,6 @@
 # alone sees them unassigned or unused.
 # shellcheck disable=SC2154,SC2034
 
-platform=scripts/deploy-platform.sh
 gate=hosts/server/scripts/smortress-boot-gate.sh
 lib=scripts/deploy-state.sh
 containerfile=hosts/server/Containerfile
@@ -312,11 +311,6 @@ reset_case() { # keep the fakes' healthy answers, drop every record
         '{version:1,apps:{demo:{basePath:"/apps/demo",containerPort:8080,loopbackPort:$port}}}' \
         >"$APPS_PLAN"
     serve_healthy
-}
-
-run_stage() {
-    rc=0
-    out=$(bash "$platform" stage "$@" 2>&1) || rc=$?
 }
 
 run_gate() {

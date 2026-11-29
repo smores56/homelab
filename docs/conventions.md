@@ -55,7 +55,7 @@ One shared-library root, one root per host, one root per application.
 ```
 lib/
   containers/   policy, registries.d, cosign.pub
-  deploy/       drain.sh, policy.d/
+  deploy/       pre-switch.d/
   greenboot/    required checks
   ssh/          authorized-keys.d/: the one key every host reads
   sudoers/      the sudoers gate

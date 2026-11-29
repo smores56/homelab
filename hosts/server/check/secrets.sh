@@ -124,17 +124,11 @@ check "the boot gate is sandboxed" grep -qE '^ProtectSystem=strict' "$gate_unit"
 # nothing else: a wider writable tree would let a compromised gate rewrite a unit.
 check "the boot gate widens /boot and the sysroot tree only" \
   grep -qE '^ReadWritePaths=(-)?/sysroot' "$gate_unit"
-check "the drain waits for the boot gate" \
-  grep -qE '^After=.*smortress-boot-gate\.service' hosts/server/units/systemd/smortress-deploy.service
-check "the drain can write the boot it stages" \
-  grep -qE '^ReadWritePaths=(-)?/boot$' hosts/server/units/systemd/smortress-deploy.service
 # RestrictSUIDSGID made tar's mode-restoring chmod on directories fail with
 # ENOSYS ("Cannot mkdir/open: Function not implemented"), which broke every
-# tenant extraction (#824). Both units run as root and execute arbitrary tooling,
-# so the filter bought little beyond a false sense of containment.
-for unit in hosts/server/units/systemd/smortress-deploy.service hosts/server/units/systemd/smortress-boot-gate.service; do
-  check "$unit does not set RestrictSUIDSGID" lacks 'RestrictSUIDSGID=yes' "$unit"
-done
+# tenant extraction (#824). The gate runs as root and executes arbitrary tooling,
+# so the filter would buy little beyond a false sense of containment.
+check "the boot gate does not set RestrictSUIDSGID" lacks 'RestrictSUIDSGID=yes' "$gate_unit"
 suidgid_fixture=$(mktemp)
 printf 'RestrictSUIDSGID=yes\n' >"$suidgid_fixture"
 if lacks 'RestrictSUIDSGID=yes' "$suidgid_fixture"; then
@@ -145,12 +139,10 @@ fi
 rm -f "$suidgid_fixture"
 # The host needed both of these under #824: the apply's floor must measure the
 # writable data root, and the tenant helper must be able to drop to uid 972.
-for unit in hosts/server/units/systemd/smortress-deploy.service hosts/server/units/systemd/smortress-boot-gate.service; do
-  check "$unit measures the writable data root" \
-    grep -qxF 'Environment=APPS_FREE_ROOT_PATH=/var' "$unit"
-  check "$unit lets the tenant helper drop privileges" \
-    lacks 'NoNewPrivileges=yes' "$unit"
-done
+check "the boot gate measures the writable data root" \
+  grep -qxF 'Environment=APPS_FREE_ROOT_PATH=/var' "$gate_unit"
+check "the boot gate lets the tenant helper drop privileges" \
+  lacks 'NoNewPrivileges=yes' "$gate_unit"
 nnp_fixture=$(mktemp)
 printf 'NoNewPrivileges=yes\n' >"$nnp_fixture"
 if lacks 'NoNewPrivileges=yes' "$nnp_fixture"; then
@@ -162,11 +154,11 @@ rm -f "$nnp_fixture"
 
 # Every program a unit or a script names under /usr/libexec has to be installed by
 # the image, and the set is derived rather than listed: the `smortress-src` loop
-# installs only what its COPY line names and strips the `.sh`, so `deploy-apps`
-# was written in T5 and never listed and the drain's apps child was a path the
-# image did not have. A program is installed by one of the three deliveries: the
-# rootfs copy, an explicit `/usr/libexec/<name>` destination, or the `.sh` loop --
-# except the operator CLI, which is staged under the name the runbook uses.
+# installs only what its COPY line names and strips the `.sh`, so a helper written
+# but never listed is a path the image does not have. A program is installed by one
+# of the three deliveries: the rootfs copy, an explicit `/usr/libexec/<name>`
+# destination, or the `.sh` loop -- except the operator CLI, which is staged under
+# the name the runbook uses.
 # A comment that names a retired helper is not a dependency on it; a directive or
 # a command that names one is. The derivation is a function so the fixture check
 # below can hold both halves: the comment passes, the reference still fails.
@@ -216,51 +208,23 @@ done
 # same holds for every shell helper: the install loop strips the `.sh` and the
 # unit runs the result, which is how smortress-boot-gate.sh shipped 100644 and
 # would have failed the boot gate with 203/EXEC on the first boot after a deploy.
-for program in lib/python/deploy/verify.py scripts/*.sh scripts/check/*.sh hosts/server/scripts/*.sh; do
+for program in scripts/*.sh scripts/check/*.sh hosts/server/scripts/*.sh; do
   check "$program is committed executable" \
     test "$(git ls-files -s "$program" | cut -d' ' -f1)" = 100755
 done
 check "the loop installs every staged helper 0755" \
   has 'install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"' hosts/server/Containerfile
-# The deploy's own programs: the python helpers are copied from where they live
-# (the loop would drop them), and the shell helpers go through it.
-for program in deploy-state deploy-drain deploy-platform deploy-apps deploy-poll deploy-update; do
+# The deploy's own programs: every shell helper goes through the `.sh` loop.
+for program in deploy-state deploy-apps deploy-update; do
   check "the image installs scripts/$program.sh" has "scripts/$program.sh" hosts/server/Containerfile
 done
-# The verifier is the one python helper the drain resolves by name
-# (`deploy_resolve ... deploy-verify.py`), so the COPY that puts it in /usr/libexec
-# under that name is the assertion. It is stated here rather than derived:
-# `libexec_programs` reads what the tree names, and the only file that spelled the
-# path out was the drift checker, which lives under scripts/check/ where that
-# derivation deliberately does not look.
-check "the image installs /usr/libexec/deploy-verify.py" \
-  has 'COPY lib/python/deploy/verify.py /usr/libexec/deploy-verify.py' hosts/server/Containerfile
-# The poll is the deploy plane's only program with a unit of its own: the drain is
-# queue-triggered, and the poll is the dead-man since #1019 retired the heartbeat.
-check "a unit runs the installed deploy-poll" has '/usr/libexec/deploy-poll' hosts/server/units/systemd
-# deploy-apps has no unit of its own: the drain runs it for a queued apps request.
-# It reaches it through the library's one resolver now, so the assertion follows
-# the call, not a literal path that only the old inline probe carried.
-check "the drain resolves the installed deploy-apps" has 'deploy_resolve' scripts/deploy-drain.sh
+# deploy-apps has no unit of its own: the apps role and the boot gate run it, and
+# it reaches its tools through the library's one resolver.
 check "the resolver searches /usr/libexec" has '/usr/libexec' scripts/deploy-state.sh
 
-# The units the image starts at boot. The drain is the exception and is asserted
-# as such: it is a queue-triggered oneshot with no [Install] section, so enabling
-# it would fail the build and starting it at boot would drain an empty queue.
+# The units the image starts at boot: the boot gate and the daily update timer.
 for unit in smortress-boot-gate.service smortress-platform-update.timer; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
-done
-check "the queue path triggers the drain" \
-  grep -qxF 'Unit=smortress-deploy.service' hosts/server/units/systemd/smortress-deploy.path
-check "the queue path watches the deploy queue" \
-  grep -qxF 'DirectoryNotEmpty=/var/lib/homelab/deploy/queue' hosts/server/units/systemd/smortress-deploy.path
-check "the drain is triggered by the queue, not enabled at boot" \
-  lacks 'WantedBy=' hosts/server/units/systemd/smortress-deploy.service
-# A oneshot that its own trigger starts must not also be enabled: an enabled
-# drain runs its snapshot gate on an empty queue, and an enabled poll service
-# fires once at boot with no timer behind it.
-for unit in smortress-deploy.service smortress-deploy-poll.service; do
-  check "the image leaves $unit to its trigger" lacks "$unit" hosts/server/Containerfile
 done
 # The tenant prober is a timer and a timer-triggered oneshot: enabling the timer
 # is the whole delivery, because a timer the image does not enable never fires.
@@ -283,12 +247,10 @@ check "the prober is not ordered into the boot" \
 # is read: probing first would report every base path missing on a healthy host.
 check "the prober waits for the Serve routes" \
   grep -qE '^After=.*smortress-tailscale-serve\.service' hosts/server/units/systemd/smortress-apps-health.service
-check "the tmpfiles entry creates the queue" \
-  has 'd /var/lib/homelab/deploy/queue 0700 root root -' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 
-# The one secret the deploy path reads is a `value` scalar: the poll hands the
-# bare URL to curl and sops-decrypt writes the scalar alone, so a `yaml` entry
-# would hand it a document.
+# The one secret the deploy path reads is a `value` scalar: the notify helper
+# hands the bare URL to curl and sops-decrypt writes the scalar alone, so a
+# `yaml` entry would hand it a document.
 check "deploy-ping-url is a manifest value" \
   grep -qE '^deploy-ping-url\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$' \
   hosts/server/rootfs/usr/share/smortress/secrets.manifest
@@ -524,13 +486,10 @@ while IFS= read -r unit; do
   [[ -n ${self_skipping[$unit]:-} ]] && continue
   # The deploy units are the third exclusion the list header names: their secrets
   # are seeded by hand after the first landing, so none of them is a serving signal
-  # and none is judgeable here. The path unit and the three timers are already
-  # outside the suffix filter above; they stay in the case so the decision survives
-  # a wider filter.
+  # and none is judgeable here. The timers are already outside the suffix filter
+  # above; they stay in the case so the decision survives a wider filter.
   case $unit in
-    smortress-deploy.path | \
-      smortress-deploy-poll.timer | \
-      smortress-deploy-retry.timer) continue ;;
+    smortress-deploy-retry.timer) continue ;;
   esac
   # And the plan readers plus the prober: their failures belong to the tenant, so
   # none may decide the platform digest. The prober's timer is outside the suffix

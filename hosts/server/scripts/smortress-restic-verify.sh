@@ -13,8 +13,8 @@
 # fail closed. An older successful snapshot never excuses a newer failed run: the
 # latest recorded attempt is authoritative.
 #
-# The local mode answers the pre-reboot snapshot gate instead (deploy-platform
-# `prepare`): per restore unit, per local repository, is the newest snapshot for
+# The local mode answers a pre-update freshness question: per restore unit, per
+# local repository, is the newest snapshot for
 # this host and this unit's path set tagged `verified` and inside the max age.
 # It is read-only -- no ping, no restic lock, no writes -- and it does not judge
 # the plane: freshness and unusability are payload, because the caller owns the

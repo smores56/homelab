@@ -710,13 +710,14 @@ The page and the journal line carry the same body,
 
 ### 4.4 The operator's view of the deploy state
 
-`/usr/libexec/smortress-deploy` is the whole operator surface. `status` is
-read-only and takes no lock, so it answers on a host whose drain is wedged.
+`/usr/libexec/smortress-deploy` has two verbs. `status` is read-only and takes no
+lock, so it answers while an update is mid-switch: it prints what `bootc status`
+says the host booted and staged, and the apps apply record when one is in flight.
 
 ```sh
 sudo /usr/libexec/smortress-deploy status | jq .
 sudo tail -n 20 /var/lib/homelab/deploy/journal.jsonl | jq -c .
-sudo journalctl -u smortress-deploy.service \
+sudo journalctl -u smortress-platform-update.service \
   -u smortress-boot-gate.service -u smortress-apps-health.service --no-pager -n 50
 ```
 
@@ -727,65 +728,48 @@ owns it as `smores:smores`, and re-applies its ACL at every boot, so no
 repository or script takes ownership of it. `dotfiles` creates the root only on
 a host whose machine layer does not.
 
-### 4.5 A held deploy
+### 4.5 The daily update
 
-A platform deploy whose snapshot gate cannot make one restore unit fresh holds
-instead of rebooting: nothing is staged, nothing reboots, the check is red.
-
-```sh
-sudo /usr/libexec/smortress-deploy status | jq '.held'
-# {"schema":1,"digest":"sha256:…","commit":"…","missingUnits":["books"],
-#  "reason":"no-usable-repository","heldAt":"…","released":false}
-sudo /usr/libexec/smortress-deploy release --force
-```
-
-Fix the repository, or take the break-glass flag, which records the operator, the
-digest and the missing units and changes nothing else. A release covers one
-digest only.
-
-A deploy deferred as `host-drift` never reached the snapshot gate: `prepare` found
-something on the host the image does not ship. The journal names it and the path:
+`smortress-platform-update.timer` fires at 03:00 and starts
+`smortress-platform-update.service`, which runs `/usr/libexec/deploy-update
+platform`: the pre-switch hooks, then `bootc switch --enforce-container-sigpolicy
+--apply` to the published tag. Nothing on the host polls GitHub; the timer is the
+only trigger, and the published tag is the reference.
 
 ```sh
-sudo jq -c 'select(.event == "deploy-drift")' /var/lib/homelab/deploy/journal.jsonl | tail -3
+systemctl list-timers smortress-platform-update.timer
+systemctl status smortress-platform-update.service
+journalctl -u smortress-platform-update.service -b --no-pager
 ```
 
-- `reason: "manager-drop-in"` — a `user@<uid>.service.d` carrying `Requires=`.
-- `reason: "quadlet-shadow"` — an `/etc/containers/systemd/<name>.container`
-  whose basename the image also ships at `/usr/share/containers/systemd/`.
-  Quadlet reads `/etc` first, so the stale copy wins; on 2026-11-29 that left
-  `agent-model` dead on a green boot.
+The update does not judge its own boot. The next boot is judged by greenboot and
+the boot gate, and that verdict is 4.6.
 
-Remove the named files, reload, and let the retry timer drain (it runs every five
-minutes):
+### 4.6 The boot verdict and the rollback
+
+Greenboot's counter is the pre-userspace net: a boot whose PID 1 never reaches
+userspace spends an attempt, and GRUB selects the previous entry when they run
+out. `smortress-boot-gate.service` decides in userspace on every boot: a healthy
+boot records the deployment, and a failed one journals `boot-gate-failed`,
+reports the deploy check and runs `bootc rollback --apply`.
 
 ```sh
-sudo rm /etc/containers/systemd/<name>.container
-sudo systemctl daemon-reload
+journalctl -b -u smortress-boot-gate.service --no-pager
+sudo tail -n 5 /var/lib/homelab/deploy/journal.jsonl | jq -c .
+sudo /usr/libexec/smortress-deploy status | jq '.booted'
 ```
 
-Do not delete a whole `/etc` `.container` that is a deliberate per-host change;
-convert it to a drop-in, which the refusal accepts. A host-only Quadlet with no
-image copy is left alone.
-
-### 4.6 A denylisted commit or digest
-
-A failed gate, a rollback and a rejected apps definition all denylist what they
-refused, and a denial is final. **Set the value only after the cause is gone**: a
-fixed definition is a *new* commit and needs no unblock.
-
-```sh
-sudo /usr/libexec/smortress-deploy status | jq '.denylist'
-sudo /usr/libexec/smortress-deploy unblock digest sha256:…
-sudo /usr/libexec/smortress-deploy unblock commit <40-hex>
-sudo /usr/libexec/smortress-deploy block commit <40-hex>   # the way on, in reverse
-```
+The gate also records the digest it refused in `denylist.json`; with the queue
+gone nothing consults that list, so the journal's `boot-gate-failed` and
+`rolled-back-by-bootloader` records are what an operator reads. A refused image
+is fixed by publishing a new one — there is no unblock verb.
 
 ### 4.7 A restored or rebuilt host
 
-`state.json` lives outside every recovery group because it is rebuildable, and the
-one thing that cannot be inferred is the commit the host is running: no recorded
-ancestor means every deploy is refused with `bootstrap-required`.
+`state.json` lives outside every recovery group because it is rebuildable, and
+the one thing that cannot be inferred is the commit the host is running.
+`bootstrap` records it, once, so the record names what the host runs and the apps
+apply does not restart a revision it already has.
 
 ```sh
 sudo bootc status --json | jq -r '.status.booted.image.imageDigest'
@@ -793,21 +777,16 @@ sudo /usr/libexec/smortress-deploy bootstrap homelab-platform <40-hex>
 sudo /usr/libexec/smortress-deploy bootstrap homelab-apps <40-hex>
 ```
 
-```sh
-sudo bootc status --booted --json | jq -r '.status.booted.image.imageDigest'
-sudo /usr/libexec/smortress-deploy reconcile --commit <40-hex>
-```
-
-After a rollback `status` can name a staged digest the host never booted; **do not
-hand-edit `state.json`**, because the next stage and gate overwrite it. A recorded
-commit that is not an ancestor of `main` needs the console/restore path, not a
-state edit.
+**Do not hand-edit `state.json`**: the boot gate and the apps apply overwrite it.
+A recorded commit that is not an ancestor of `main` needs the console and restore
+path, not a state edit.
 
 ### 4.8 Deploy the apps tenant
 
-`deploy-apps apply --commit <sha>` fetches, renders, validates, pulls, installs and
-commits; `deploy-apps revert` puts the previous revision back. A merge to
-`homelab-apps` `main` is the normal path.
+`deploy-apps apply --commit <sha>` fetches, renders, validates, pulls, installs
+and commits; `deploy-apps revert` puts the recorded revision back. A merge to
+`homelab-apps` `main` is the normal path, and `deploy-update apps` is the role
+that runs the apply; until that role lands, run it directly.
 
 ```sh
 sudo /usr/libexec/smortress-deploy status | jq '.apps'

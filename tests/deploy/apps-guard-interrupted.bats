@@ -12,13 +12,13 @@ load ./apps-lib
 
 setup_file() { apps_setup_file; }
 setup() { apps_setup; }
-# --- 11. an interrupted apply is reverted by the drain and by the boot gate ---
+# --- 11. an interrupted apply is reverted ------------------------------------
 # The state a killed process leaves: apply.json, the new plan and units already
 # installed, one secret already replaced, and the previous revision saved under
-# work/render.prev. Both entry points must put all of it back, so the two trees
-# stage the same crash state and stay one test: a replay per assertion would
-# stage it again for a check that reads the other entry point's aftermath.
-@test "the drain exits after reverting the interrupted apply (§11: drain and boot gate)" {
+# work/render.prev. `deploy-apps revert` must put all of it back. The boot gate
+# reverts the same crash state on the next boot, and that half is
+# tests/deploy/boot-gate-reconcile.bats.
+@test "a revert restores the interrupted apply (§11)" {
     fixture
     run_apply "$c_v1"
     plan_before=$(sha "$APPS_PLAN")
@@ -28,43 +28,18 @@ setup() { apps_setup; }
     same "$(sha "$APPS_PLAN")" "$(sha "$state_dir/work/apps-$c_v2/render.next/plan.json")" \
         "the interrupted apply left the new plan installed"
     : >"$log/actions"
-    run_drain
-    same "$rc" 0 "the drain exits after reverting the interrupted apply"
-    same "$(sha "$APPS_PLAN")" "$plan_before" "the drain restores the previous plan"
+    run_revert
+    same "$rc" 0 "the revert restores the interrupted apply"
+    same "$(sha "$APPS_PLAN")" "$plan_before" "the revert restores the previous plan"
     same "$(sha "$APPS_UNIT_DIR/alpha.container")" "$unit_before" \
-        "the drain restores the previous unit"
-    same "$(cat "$secret_store/app-alpha-api-key")" one "the drain restores the previous secret"
-    same "$(sha "$state_dir/state.json")" "$state_before" "the drain restores the previous state"
-    absent "$state_dir/apply.json" "the drain clears the crash record"
-    same "$(journal_field apply-reverted '.by')" drain "the drain journals the reverted apply"
+        "the revert restores the previous unit"
+    same "$(cat "$secret_store/app-alpha-api-key")" one "the revert restores the previous secret"
+    same "$(sha "$state_dir/state.json")" "$state_before" "the revert restores the previous state"
+    absent "$state_dir/apply.json" "the revert clears the crash record"
+    same "$(journal_field apps-reverted '.phase')" installing \
+        "the revert journals the interrupted phase it found"
     in_file "$log/actions" 'system restart smortress-tailscale-serve.service' \
-        "the drain regenerates Serve after the revert"
-
-    reset_case
-    run_apply "$c_v1"
-    plan_before=$(sha "$APPS_PLAN")
-    unit_before=$(sha "$APPS_UNIT_DIR/alpha.container")
-    state_before=$(sha "$state_dir/state.json")
-    stage_interrupted "$c_v2" "$trees/$c_v2/homelab-apps-$c_v2"
-    : >"$log/actions"
-    : >"$log/bootc-calls"
-    run_gate
-    same "$rc" 0 "the boot gate passes on a boot with no pending deploy"
-    same "$(sha "$APPS_PLAN")" "$plan_before" "the gate restores the previous plan"
-    same "$(sha "$APPS_UNIT_DIR/alpha.container")" "$unit_before" \
-        "the gate restores the previous unit"
-    same "$(cat "$secret_store/app-alpha-api-key")" one "the gate restores the previous secret"
-    same "$(sha "$state_dir/state.json")" "$state_before" "the gate restores the previous state"
-    absent "$state_dir/apply.json" "the gate clears the crash record"
-    same "$(journal_field apply-interrupted '.phase')" installing \
-        "the gate journals the interrupted phase it found"
-    same "$(journal_field apply-reverted '.by')" boot-gate \
-        "the gate journals the reverted apply"
-    # The gate reads the booted digest even here, so a boot state.json does not
-    # name is noticed (tests/deploy/apps.bats owns that check); it must not switch
-    # or roll back on a boot with no pending deployment.
-    not_matching "$log/bootc-calls" '^(switch|rollback)' \
-        "a boot with no pending deploy switches nothing"
+        "the revert regenerates Serve after the revert"
 }
 
 # --- 11b. work trees do not outlive their apply ----------------------------

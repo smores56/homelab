@@ -258,8 +258,7 @@ gate() {
     assert_equal "$output" "$(scripts/ci-areas.sh --areas)"
 }
 
-@test "an unclaimed script selects every area too" {
-    run scripts/ci-areas.sh lib/python/deploy/verify.py
-    assert_output --partial 'drift'
+@test "the daily update program selects the deploy area" {
+    run scripts/ci-areas.sh scripts/deploy-update.sh
     assert_output --partial 'deploy'
 }

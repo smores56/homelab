@@ -9,8 +9,8 @@ case $helpers_dir in /*) ;; *) helpers_dir=$BATS_TEST_DIRNAME ;; esac
 repo_root=$(CDPATH='' cd -- "$helpers_dir/.." && pwd -P)
 
 # The shared packages are imported by name, the way every consumer names them:
-# the deploy verifier a suite runs from the checkout imports `deploy.decisions`
-# from lib/python, exactly as the image's copy resolves the installed package.
+# a suite puts lib/python on the path, exactly as an image's program resolves the
+# installed package.
 PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONPATH
 

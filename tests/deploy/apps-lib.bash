@@ -12,8 +12,6 @@
 apps=scripts/deploy-apps.sh
 schema=scripts/apps-schema.py
 lib=scripts/deploy-state.sh
-drain=scripts/deploy-drain.sh
-gate=hosts/server/scripts/smortress-boot-gate.sh
 ping_url=https://hc.invalid/ping/abc
 
 # The fakes, the published commits and the published tarballs are the same for
@@ -29,7 +27,7 @@ apps_setup_file() {
 }
 
 apps_setup() {
-    for file in "$apps" "$schema" "$lib" "$drain" "$gate"; do
+    for file in "$apps" "$schema" "$lib"; do
         [[ -r $file ]] || fail "$file is missing"
     done
     [[ -x $apps ]] || fail "$apps is not executable"
@@ -379,7 +377,7 @@ EOF
 
     # The commit tarball carries repository metadata as well as app definitions.
     # Extract it once with the exact flags the apply uses, so a future archive or
-    # flag change fails here rather than on a drain. On the host this is the step
+    # flag change fails here rather than during an apply. On the host this is the step
     # that returned ENOSYS while RestrictSUIDSGID was set (#824). The five paths
     # it must yield are the five tests below, since a preamble check that prints
     # an `ok` line is a test like any other.
@@ -438,13 +436,10 @@ fixture() {
     # and the window stays at the host's default unless a case is proving it;
     # `sleep` itself is not shadowed on PATH, because the settle window §9e/§9i
     # prove is paced by it -- a fake sleep would turn that window into a fork
-    # storm. The boot gate pauses 4 s before its rescan on a real boot; that pause
-    # is off here.
+    # storm.
     export APPS_CTL_RETRIES=3
     unset APPS_CTL_RETRY_WINDOW
-    export DEPLOY_BOOT_GATE_PAUSE=0
     export DEPLOY_APPS_BIN=$repo_root/$apps
-    export DEPLOY_DRAIN_RESCAN_PAUSE=0
 
     # The library reads its state directory, its lock and its journal paths when
     # it is sourced, so it is sourced after the environment above.
@@ -483,14 +478,6 @@ run_apply() { # <commit>
     rc=0
     out=$(bash "$apps" apply --commit "$1" 2>&1) || rc=$?
 }
-run_drain() {
-    rc=0
-    out=$(timeout 60 bash "$drain" 2>&1) || rc=$?
-}
-run_gate() {
-    rc=0
-    out=$(timeout 60 bash "$gate" 2>&1) || rc=$?
-}
 run_revert() {
     rc=0
     out=$(bash "$apps" revert 2>&1) || rc=$?
@@ -517,8 +504,8 @@ json_list() {
 # --- an interrupted apply, staged by hand ------------------------------------
 # §11's staging of the crash state a killed process leaves: apply.json, the new
 # plan and units already installed, one secret already replaced, and the previous
-# revision saved under work/render.prev. §11 stages it for the drain and for the
-# boot gate, and §15 bends the state it saved.
+# revision saved under work/render.prev. §11 stages it for the revert, and §15
+# bends the state it saved.
 stage_interrupted() { # <intended-commit> <tree>
     local dir=$state_dir/work/apps-$1 tree=$2 prev='{}' name pname
     local -a previous=() intended=() intended_secrets=()

@@ -15,39 +15,33 @@ else
   ok "base image is neither :latest nor digest-pinned"
 fi
 if [[ -n ${IMAGE_REPO:-} ]]; then ok "image repository is set"; else bad "image repository is set"; fi
-# One repository string in three places: the pins, the `bootc switch` reference
-# and the verifier's registry scope. A rename that misses one leaves a host that
-# resolves a digest in a repository it then cannot switch to.
-image_repo_agrees() { # <pins.env> <stage script> <verifier>
-  local pins=$1 stage=$2 verify=$3 repo bare
+# One repository string in two places: the pins and the daily update's switch. A
+# rename that misses one leaves a host that resolves an image in a repository it
+# then cannot switch to.
+image_repo_agrees() { # <pins.env> <update script>
+  local pins=$1 program=$2 repo
   repo=$(sed -nE 's/^IMAGE_REPO=//p' "$pins" | head -n 1)
   repo=${repo%\"}
   repo=${repo#\"}
   repo=${repo%\'}
   repo=${repo#\'}
   [[ -n $repo ]] || return 1
-  # The verifier's policy table names the repository below its registry host: the
-  # API path is built from that value.
-  bare=${repo#*/}
-  grep -qF -- "$repo" "$stage" || return 1
-  grep -qF -- "IMAGE_REPO = \"$bare\"" "$verify"
+  grep -qF -- "$repo" "$program"
 }
-check "the image repository agrees across the pins, the stage and the verifier" \
-  image_repo_agrees lib/pins.env scripts/deploy-platform.sh lib/python/deploy/decisions.py
+check "the image repository agrees across the pins and the update" \
+  image_repo_agrees lib/pins.env scripts/deploy-update.sh
 # bootc's first act in a mutation is to remount /sysroot writable; with
 # ProtectSystem=strict that remount is the failure unless the unit re-opens
 # /sysroot itself. `/sysroot/ostree` alone produced "Initializing storage:
 # Read-only file system" on every deploy.
-for unit in hosts/server/units/systemd/smortress-deploy.service hosts/server/units/systemd/smortress-boot-gate.service; do
-  check "$unit lets bootc remount /sysroot" grep -qxF 'ReadWritePaths=/sysroot' "$unit"
-done
+check "the boot gate lets bootc remount /sysroot" \
+  grep -qxF 'ReadWritePaths=/sysroot' hosts/server/units/systemd/smortress-boot-gate.service
 # The same assertion on a drifted copy: a check that only ever sees the tree it
 # was written for cannot fail for the reason it exists.
 repo_fixture=$(mktemp -d)
 sed -E 's|^IMAGE_REPO=.*$|IMAGE_REPO=ghcr.io/example/other/server|' lib/pins.env \
   >"$repo_fixture/pins.env"
-if image_repo_agrees "$repo_fixture/pins.env" scripts/deploy-platform.sh \
-  lib/python/deploy/decisions.py; then
+if image_repo_agrees "$repo_fixture/pins.env" scripts/deploy-update.sh; then
   bad "a drifted image repository is refused"
 else
   ok "a drifted image repository is refused"

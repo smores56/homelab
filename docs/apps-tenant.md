@@ -188,11 +188,10 @@ stopped the tenant) but its numeric name meant it would silently stop applying
 the moment the uid moved, which is the failure this design rejects; a name-based
 equivalent is a system unit that gates the tenant's manager by account name.
 
-A host that acquires one anyway cannot stage a deploy: `deploy-platform prepare`
-refuses while any `/etc/systemd/system/user@*.service.d/` exists, journals the
-paths as `deploy-drift`, and the drain keeps the entry queued as `host-drift`.
-The image checks only prove what a build ships, and the file that did this
-survived a week on the host while six apps applies reverted (#152).
+A host that grows one back is outside this plane's reach: the apps apply reads no
+drop-in, and the image checks only prove what a build ships. The file that did
+this survived a week on the host while six apps applies reverted (#152), which is
+why the ordering above is named units rather than a drop-in.
 
 Limits are properties of each rendered app unit, not of `user-<uid>.slice`:
 every Quadlet carries `MemoryHigh`, `MemoryMax`, `CPUQuota` and `TasksMax` in
@@ -219,22 +218,21 @@ designed for it.
 
 ## What applies a revision
 
-`scripts/deploy-apps.sh` is the only writer of the tenant, and the deploy
-receiver (#798) is the only thing that runs it: `deploy-apps apply --commit
-<sha>` for a queued apps request, `deploy-apps revert` when an apply has to be
-undone. Nothing on the host pulls `homelab-apps` on its own.
+`scripts/deploy-apps.sh` is the only writer of the tenant: `deploy-apps apply
+--commit <sha>` changes it and `deploy-apps revert` puts the recorded revision
+back. Nothing on the host pulls `homelab-apps` on its own, and no request queue
+exists any more: `deploy-update apps` is the role that runs the apply, and until
+that role lands an operator runs it directly.
 
-**Verification first, on the host.**
-`/usr/libexec/deploy-verify.py --repo homelab-apps --commit <sha>`
-refuses the commit unless it is off the denylist, is the tip of `main` *now*,
-is not the deployed commit, and `compare/<deployed>...<commit>` answers `ahead`
-— descendancy in one request, against the ancestor `state.json` records. No
+**The applied record is the gate.** The apply refuses a commit `state.json`
+already records for `homelab-apps` — the same applied-record comparison the
+revert and the boot gate read — so a hand-run apply cannot restart a healthy
+tenant for a revision it already has. What else bounds a commit is the schema
+validator, run before anything is changed, and the digest pins it requires. No
 commit-signature check: signed commits are not required in this repository
-(operator decision above), and tip + descendancy + the validator are what
-actually bound a commit. A rejection is final — the drain pops the entry and
-the same commit is refused at the listener and by the poll until an operator
-runs `smortress-deploy unblock commit <sha>`. An operator can refuse a commit the
-same way, without waiting for a rejection: `smortress-deploy block commit <sha>`.
+(operator decision above). A definition the validator rejects is denylisted as
+`apps:definition-rejected`, and that denial is final — a fixed definition is a
+new commit.
 
 **Then the apply, in this order**, with a revert path behind every step:
 
@@ -299,11 +297,9 @@ same way, without waiting for a rejection: `smortress-deploy block commit <sha>`
    refusing every later commit over one stale down app would also refuse the
    commit that fixes it. A failure reverts the apply, journals `apps-unhealthy`
    with the unit and what was seen, and journals `apps-failed` with
-   `reason: app-unhealthy`. The drain retries an exit 5 every 300 s, so a
-   revision that cannot stay up keeps being attempted (the queue's `attempts` is
-   the signal) until it is fixed forward or until an operator runs
-   `smortress-deploy block commit <sha>`, which makes the next attempt the
-   verifier's refusal. The apply-time check
+   `reason: app-unhealthy`. Nothing retries a refused revision: the tenant is
+   back on the recorded revision, and the revision that cannot stay up is fixed
+   forward with a new commit. The apply-time check
    covers the unit-active third of what the tenant prober asks: an app that is
    `active` but never binds its loopback port is still a failure, and the
    five-minute `smortress-apps-health.timer` is what finds it. That prober is the
@@ -332,7 +328,5 @@ starts the removed ones again, regenerates Serve and clears the record.
 `apply.json` is also the crash state: an apply interrupted by a reboot is
 reverted by the boot gate at the next boot — before it decides anything, because
 the tenant may be half of two revisions, and the tenant prober stands down while
-the record exists — or by the drain before it acts on the queue. An apps deploy
-reboots nothing, so it has no boot gate and no boot counting; the platform half of
-the receiver, and the pre-userspace counter that covers it, are in
-`hosts/server/runbook.md`.
+the record exists. An apps deploy reboots nothing; the boot gate and its
+pre-userspace counter are in `hosts/server/runbook.md`.

@@ -1,23 +1,49 @@
 #!/usr/bin/env bats
 # bats file_tags=deploy
 # Offline checks for the deploy state library: the atomic write, the fsynced
-# journal that rotates, the denylist, the held/apply/pending records, the queue
-# order and its same-repo coalescing, the lock that keeps the drain, the poll and
-# the CLI from losing each other's write, and the one resolver they all run a
-# tool through.
-#
-# One file of the suite that was tests/deploy/state.bats, split so bats can run
-# the sections in parallel (a single file is one job); the stubs, the
-# without-a-clock helpers and the queue and journal fixtures are in
-# state-lib.bash, and the drain's own sections are tests/deploy/state-drain.bats
-# and tests/deploy/state-drain-defer.bats.
+# journal that rotates, the denylist, the held/apply/pending records, the lock
+# that keeps two writers from losing each other's write, and the one resolver
+# every deploy script runs a tool through.
 #
 #   bats tests/deploy/state.bats
 load ../helpers
-load ./state-lib
 
-setup_file() { state_setup_file; }
-setup() { state_setup; }
+state_lib=scripts/deploy-state.sh
+platform_commit=0123456789abcdef0123456789abcdef01234567
+denylisted_commit=deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+
+# Every test runs against a throwaway state directory. The library reads its
+# paths at source time, so it is sourced after the environment below; no test
+# needs root, bootc or the network.
+setup() {
+    export DEPLOY_STATE_DIR=$BATS_TEST_TMPDIR/state
+    export DEPLOY_LOCK_FILE=$BATS_TEST_TMPDIR/deploy.lock
+    export DEPLOY_JOURNAL_MAX_BYTES=5242880
+    # shellcheck source=/dev/null
+    source "$state_lib"
+}
+
+# Nothing in this suite waits on the clock: the lock tests hand-shake on a fifo
+# instead of sleeping. A fifo opened read-write never reports EOF, so `read -t`
+# on it is a bounded pause of that length.
+tick() { # a 10 ms pause
+    if [[ -z ${tick_fd:-} ]]; then
+        mkfifo "$BATS_TEST_TMPDIR/tick"
+        exec {tick_fd}<>"$BATS_TEST_TMPDIR/tick"
+    fi
+    read -r -t 0.01 -u "$tick_fd" || :
+    return 0
+}
+
+wait_until() { # <predicate...>: poll it for 2 s, then fail the test
+    local i
+    for ((i = 0; i < 200; i++)); do
+        "$@" && return 0
+        tick
+    done
+    printf 'timed out waiting for: %s\n' "$*" >&2
+    return 1
+}
 
 # --- deploy_state_init -------------------------------------------------------
 @test "deploy_state_init creates the tree" {
@@ -28,11 +54,6 @@ setup() { state_setup; }
 @test "the state root is root-only" {
     deploy_state_init
     assert_equal "$(stat -c %a "$DEPLOY_STATE_DIR")" 700
-}
-
-@test "the queue directory is root-only" {
-    deploy_state_init
-    assert_equal "$(stat -c %a "$DEPLOY_STATE_DIR/queue")" 700
 }
 
 @test "the work directory exists" {
@@ -105,25 +126,25 @@ seed_platform_state() {
 # --- journal -----------------------------------------------------------------
 @test "journal_append writes a record" {
     deploy_state_init
-    run journal_append 'drain-start' "$(jq -nc --arg id 'x' '{id:$id}')"
+    run journal_append 'update-start' "$(jq -nc --arg id 'x' '{id:$id}')"
     assert_success
 }
 
 @test "the journal carries the event" {
     deploy_state_init
-    journal_append 'drain-start' "$(jq -nc --arg id 'x' '{id:$id}')"
-    assert_equal "$(jq -r .event <<<"$(tail -n 1 "$DEPLOY_STATE_DIR/journal.jsonl")")" drain-start
+    journal_append 'update-start' "$(jq -nc --arg id 'x' '{id:$id}')"
+    assert_equal "$(jq -r .event <<<"$(tail -n 1 "$DEPLOY_STATE_DIR/journal.jsonl")")" update-start
 }
 
 @test "the journal carries the details" {
     deploy_state_init
-    journal_append 'drain-start' "$(jq -nc --arg id 'x' '{id:$id}')"
+    journal_append 'update-start' "$(jq -nc --arg id 'x' '{id:$id}')"
     assert_equal "$(jq -r .id <<<"$(tail -n 1 "$DEPLOY_STATE_DIR/journal.jsonl")")" x
 }
 
 @test "the journal carries a UTC timestamp" {
     deploy_state_init
-    journal_append 'drain-start' "$(jq -nc --arg id 'x' '{id:$id}')"
+    journal_append 'update-start' "$(jq -nc --arg id 'x' '{id:$id}')"
     run jq -e '.ts | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T")' "$DEPLOY_STATE_DIR/journal.jsonl"
     assert_success
 }
@@ -224,8 +245,8 @@ seed_denylist() {
 }
 
 # --- held, apply and pending are distinct records ----------------------------
-# seed_records writes the four documents the drain may write and the denylist it
-# reads before it acts; the round-trip tests below each assert one of them lands.
+# seed_records writes the documents this library owns; the round-trip tests below
+# each assert one of them lands.
 seed_records() {
     deploy_state_init
     jq -nc '{schema:1,repos:{},apps:{}}' | atomic_write "$DEPLOY_STATE_DIR/state.json"
@@ -266,196 +287,7 @@ seed_records() {
     assert_failure
 }
 
-# --- queue -------------------------------------------------------------------
-# Three pending requests, two of them for the same repository: homelab-apps at
-# 30 and 20, homelab-platform at 10, so FIFO by queued_at is b, c, a.
-seed_queue() {
-    deploy_state_init
-    queue_seed "$id_a" homelab-apps 30
-    queue_seed "$id_b" homelab-platform 10
-    queue_seed "$id_c" homelab-apps 20
-}
-
-@test "queue_list is FIFO by queued_at" {
-    seed_queue
-    assert_equal "$(queue_list | tr '\n' ' ')" "${id_b} ${id_c} ${id_a} "
-}
-
-@test "queue_count counts the entries" {
-    seed_queue
-    assert_equal "$(queue_count)" 3
-}
-
-@test "queue_field reads the entry" {
-    seed_queue
-    assert_equal "$(queue_field "$id_a" repo)" homelab-apps
-}
-
-@test "queue_pop refuses an id that is not a uuid" {
-    seed_queue
-    run queue_pop '../state'
-    assert_failure
-}
-
-@test "a refused queue_pop removes nothing" {
-    seed_queue
-    run queue_pop '../state'
-    assert_equal "$(queue_count)" 3
-}
-
-# Coalescing: two pending requests for one repository are one deploy. The older
-# entry is dropped and the newer one keeps its place in the queue.
-@test "queue_coalesce reports the superseded entry" {
-    seed_queue
-    assert_equal "$(queue_coalesce)" "$id_c"
-}
-
-@test "queue_coalesce keeps the newest per repo" {
-    seed_queue
-    queue_coalesce >/dev/null
-    assert_equal "$(queue_list | tr '\n' ' ')" "${id_b} ${id_a} "
-}
-
-@test "queue_coalesce removes the superseded entry" {
-    seed_queue
-    queue_coalesce >/dev/null
-    assert_equal "$(queue_count)" 2
-}
-
-# Two requests that land in the same second: queued_at is equal and the listener
-# and the poll both mint a random uuid, so only the file's own mtime says which
-# arrived last. The uuid order below is the wrong way round on purpose: ordering
-# by it would coalesce onto the older commit and deploy the one main had moved
-# past.
-seed_same_second() {
-    seed_queue
-    for entry in "$DEPLOY_STATE_DIR"/queue/*.json; do rm -f "$entry"; done
-    queue_seed "$id_d" homelab-platform 50 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-    queue_seed "$id_e" homelab-platform 50 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-    touch -d '2026-01-01 00:00:00.100000000' "$DEPLOY_STATE_DIR/queue/$id_d.json"
-    touch -d '2026-01-01 00:00:00.900000000' "$DEPLOY_STATE_DIR/queue/$id_e.json"
-}
-
-@test "a same-second queue is ordered by mtime, not by uuid" {
-    seed_same_second
-    assert_equal "$(queue_list | tr '\n' ' ')" "${id_d} ${id_e} "
-}
-
-@test "the same-second older request is the one superseded" {
-    seed_same_second
-    assert_equal "$(queue_coalesce)" "$id_d"
-}
-
-@test "the same-second newer commit is the one kept" {
-    seed_same_second
-    queue_coalesce >/dev/null
-    assert_equal "$(queue_field "$id_e" commit)" bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-}
-
-@test "the same-second older entry is removed" {
-    seed_same_second
-    queue_coalesce >/dev/null
-    assert_equal "$(queue_count)" 1
-}
-
-# An infrastructure failure is not a verdict about the commit: the entry stays,
-# stamped with when it may be tried again, and the drain exits 0 so the path unit
-# is not re-fired into a loop that spends the start limit and freezes the queue.
-seed_deferred_entry() {
-    deploy_state_init
-    queue_seed "$id_a" homelab-platform 60
-}
-
-@test "a fresh entry carries no retry stamp" {
-    seed_deferred_entry
-    retry_at=$(queue_field "$id_a" retry_at 2>/dev/null) || retry_at=""
-    assert_equal "$retry_at" ""
-}
-
-@test "queue_defer stamps the entry" {
-    seed_deferred_entry
-    run queue_defer "$id_a" "$(($(date +%s) + 300))" verify-infra-failure
-    assert_success
-}
-
-@test "a deferral counts the attempt" {
-    seed_deferred_entry
-    queue_defer "$id_a" "$(($(date +%s) + 300))" verify-infra-failure
-    assert_equal "$(queue_field "$id_a" attempts)" 1
-}
-
-@test "a deferred entry is not ready before its retry_at" {
-    seed_deferred_entry
-    queue_defer "$id_a" "$(($(date +%s) + 300))" verify-infra-failure
-    run queue_ready "$id_a"
-    assert_failure
-}
-
-@test "a deferred entry is ready once its retry_at passes" {
-    seed_deferred_entry
-    queue_defer "$id_a" "$(($(date +%s) - 1))" verify-infra-failure
-    run queue_ready "$id_a"
-    assert_success
-}
-
-@test "each deferral counts an attempt" {
-    seed_deferred_entry
-    queue_defer "$id_a" "$(($(date +%s) + 300))" verify-infra-failure
-    queue_defer "$id_a" "$(($(date +%s) - 1))" verify-infra-failure
-    assert_equal "$(queue_field "$id_a" attempts)" 2
-}
-
-# --- the queue-directory contract, shared with the Python receiver ------------
-# Count regular `.json` files one level deep and nothing else: a directory or a
-# non-JSON name is not a queued request. tests/deploy/receiver.sh asserts the
-# Python listener's count agrees on the same fixture.
-@test "queue_count ignores a directory and a non-json file" {
-    deploy_state_init
-    queue_seed "$id_e" homelab-platform 50
-    queue_seed "$id_a" homelab-platform 60
-    mkdir -p "$DEPLOY_STATE_DIR/queue/not-an-entry.json"
-    : >"$DEPLOY_STATE_DIR/queue/entry.txt"
-    assert_equal "$(queue_count)" 2
-}
-
-@test "queue_has finds a queued revision" {
-    seed_deferred_entry
-    run queue_has homelab-platform 1111111111111111111111111111111111111111
-    assert_success
-}
-
-@test "queue_has refuses a revision that is not queued" {
-    seed_deferred_entry
-    run queue_has homelab-platform 2222222222222222222222222222222222222222
-    assert_failure
-}
-
-@test "queue_oldest names the oldest entry" {
-    deploy_state_init
-    queue_seed "$id_e" homelab-platform 50
-    queue_seed "$id_a" homelab-platform 60
-    read -r oldest_age oldest_id < <(queue_oldest)
-    assert_equal "$oldest_id" "$id_e"
-}
-
-# An entry nobody can read is a record the drain must reach, so it counts as
-# infinitely old rather than as fresh.
-@test "queue_oldest treats an unreadable entry as oldest" {
-    deploy_state_init
-    queue_seed "$id_e" homelab-platform 50
-    queue_seed "$id_a" homelab-platform 60
-    printf 'not json\n' | atomic_write "$DEPLOY_STATE_DIR/queue/unreadable.json"
-    read -r _ oldest_id < <(queue_oldest)
-    assert_equal "$oldest_id" unreadable
-}
-
-@test "queue_oldest reports an empty queue as age 0" {
-    deploy_state_init
-    read -r oldest_age oldest_id < <(queue_oldest)
-    assert_equal "$oldest_age $oldest_id" "0 "
-}
-
-# --- timers and caches ------------------------------------------------------
+# --- timers -------------------------------------------------------------------
 # `timeout 0` is no limit at all, so a zeroed knob or an exhausted budget must
 # still reach the child as a one-second bound.
 @test "a zero timeout is clamped to one second" {
@@ -474,15 +306,6 @@ seed_deferred_entry() {
     assert_equal "$(clamp_timeout nonsense)" 1
 }
 
-@test "cache_clear drops the verifier's and the poll's cache" {
-    deploy_state_init
-    : >"$DEPLOY_STATE_DIR/cache.json"
-    : >"$DEPLOY_STATE_DIR/poll-cache.json"
-    cache_clear
-    assert [ ! -e "$DEPLOY_STATE_DIR/cache.json" ]
-    assert [ ! -e "$DEPLOY_STATE_DIR/poll-cache.json" ]
-}
-
 # --- bootc runs with the scratch it needs, and nothing wider -----------------
 # bootc creates /run/bootc/storage while it stages a pull; ProtectSystem=strict
 # leaves /run read-only, and the failure is a staging exit on every deploy.
@@ -491,15 +314,14 @@ check_bootc_runtime_dir() { # <unit> <dir>
     assert_success
 }
 
-for unit in hosts/server/units/systemd/smortress-deploy.service hosts/server/units/systemd/smortress-boot-gate.service; do
-    for dir in bootc ostree; do
-        register "$(basename "$unit") gives bootc /run/$dir" check_bootc_runtime_dir "$unit" "$dir"
-    done
+for dir in bootc ostree; do
+    register "the boot gate gives bootc /run/$dir" check_bootc_runtime_dir \
+        hosts/server/units/systemd/smortress-boot-gate.service "$dir"
 done
 
 # --- the deploy lock ---------------------------------------------------------
-# The drain unit, the hourly poll and the CLI all write state.json; the lock is
-# what keeps one of them from losing another's write.
+# The daily update, the boot gate and the CLI all write these records; the lock
+# is what keeps one of them from losing another's write.
 #
 # The shell suite this replaced held the lock in a child for three seconds and
 # raced the parent's half-second pause. Instead the child touches $lock_ready
@@ -548,10 +370,10 @@ release_lock_holder() {
     deploy_lock_release
 }
 
-# The lock's home, and the units that create it. /run/smortress holds the
-# decrypted secrets: a lock file there would be a write the units have to allow
-# inside the ciphertexts' own tree, so the lock moved to its own RuntimeDirectory
-# and neither unit may name /run/smortress as a writable path.
+# The lock's home, and the unit that creates it. /run/smortress holds the
+# decrypted secrets: a lock file there would be a write the unit has to allow
+# inside the ciphertexts' own tree, so the lock has its own RuntimeDirectory and
+# the unit may not name /run/smortress as a writable path.
 @test "the deploy lock defaults to its own runtime directory" {
     assert_equal \
         "$(sed -nE 's/^deploy_lock_file=\$\{DEPLOY_LOCK_FILE:-([^}]+)\}$/\1/p' "$state_lib")" \
@@ -570,24 +392,22 @@ check_runtime_directory_preserved() { # <unit>
     assert_success
 }
 
-# Directive lines only: both files explain the move in a comment.
+# Directive lines only: the file explains the move in a comment.
 check_no_smortress_wide_path() { # <unit>
     run grep -vE '^[[:space:]]*#' "$1"
     refute_output --partial '/run/smortress'
 }
 
-for unit in hosts/server/units/systemd/smortress-deploy.service hosts/server/units/systemd/smortress-boot-gate.service; do
-    register "$(basename -- "$unit") creates the lock's runtime directory" \
-        check_lock_runtime_directory "$unit"
-    register "$(basename -- "$unit") keeps the runtime directory across its exits" \
-        check_runtime_directory_preserved "$unit"
-    register "$(basename -- "$unit") never widens /run/smortress" \
-        check_no_smortress_wide_path "$unit"
-done
+gate_unit=hosts/server/units/systemd/smortress-boot-gate.service
+register "the boot gate creates the lock's runtime directory" \
+    check_lock_runtime_directory "$gate_unit"
+register "the boot gate keeps the runtime directory across its exits" \
+    check_runtime_directory_preserved "$gate_unit"
+register "the boot gate never widens /run/smortress" check_no_smortress_wide_path "$gate_unit"
 
 # A hand-run command has no unit, so the library creates the directory itself;
-# without that, every CLI command on a host whose drain has not run yet reports
-# "another drain holds the lock".
+# without that, every CLI command on a host whose unit has not run yet reports
+# "another deploy holds the lock".
 @test "the library creates the lock's directory when no unit has" {
     fresh_lock=$BATS_TEST_TMPDIR/fresh-run/deploy.lock
     run env DEPLOY_LOCK_FILE="$fresh_lock" bash -c '
@@ -601,11 +421,9 @@ done
     assert [ -f "$fresh_lock" ]
 }
 
-# Every tool a deploy script runs -- apps-schema, deploy-verify.py,
-# deploy-platform, deploy-apps, smortress-restic-verify, smortress-restic-backup
-# and storage-layout -- resolves through one function. The gate and the apps
-# apply each carried a copy, and the drain carried three inline blocks with a
-# different order; a fix to one missed the others.
+# Every tool a deploy script runs -- apps-schema, deploy-apps,
+# smortress-restic-verify, smortress-restic-backup and storage-layout -- resolves
+# through one function, so a fix to the order reaches every caller.
 @test "deploy_resolve has one definition" {
     assert_equal "$(grep -c '^deploy_resolve()' scripts/*.sh | awk -F: '{ sum += $2 } END { print sum }')" 1
 }
@@ -614,17 +432,15 @@ done
     assert_equal "$(grep -c '^resolve_tool()' scripts/*.sh | awk -F: '{ sum += $2 } END { print sum }')" 0
 }
 
-# The drain and the gate must not carry an inline `/usr/libexec` probe for a
-# tool; only the state-library bootstrap may name that path in those scripts.
+# No deploy script may carry an inline `/usr/libexec` probe for a tool; only the
+# state-library bootstrap may name that path.
 check_no_inline_resolver() { # <script>
     run grep -qE 'if \[\[ -[xr] /usr/libexec/(deploy-|apps-schema|smortress-restic|storage-layout)' "$1"
     assert_failure
 }
 
-for script in scripts/deploy-drain.sh scripts/deploy-platform.sh scripts/deploy-apps.sh; do
-    register "$(basename -- "$script") resolves tools through deploy_resolve" \
-        check_no_inline_resolver "$script"
-done
+register "deploy-apps.sh resolves tools through deploy_resolve" \
+    check_no_inline_resolver scripts/deploy-apps.sh
 
 @test "deploy_resolve keeps its environment override" {
     assert_equal "$(env DEPLOY_STATE_DIR="$DEPLOY_STATE_DIR" bash -c '

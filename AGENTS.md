@@ -41,10 +41,11 @@
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
   Cloudflare OpenTofu (`tofu/`) owns the zone, and the VPS runs this
   repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).
-- `apps/` holds the source and unit tests of what ships. Two deploy paths exist
-  and never overlap: `scripts/deploy-platform.sh` for the platform plane, and
-  `scripts/deploy-apps.sh` for the unprivileged `homelab-apps` tenant
-  (`docs/apps-tenant.md`).
+- `apps/` holds the source and unit tests of what ships. Deploys are pull-only
+  and timer-triggered: `scripts/deploy-update.sh` runs from the daily
+  `smortress-platform-update.timer` for the platform plane, and
+  `scripts/deploy-apps.sh` lands the unprivileged `homelab-apps` tenant
+  (`docs/apps-tenant.md`). greenboot owns the boot verdict.
 
 ## Before you commit
 

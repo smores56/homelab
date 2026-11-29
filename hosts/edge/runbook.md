@@ -164,14 +164,15 @@ The proof, on a host that has just booted:
     grub2-editenv /boot/grub2/grubenv list     # boot_success=1, no boot_counter
     journalctl -b -u greenboot-healthcheck.service -u smoresnet-edge-boot-gate.service
 
-To let a denied digest back in, remove that one entry under the deploy lock; the
-state library on the host is the supported editor and `denylist_remove` is its
-only removal (never the whole list):
+A denial is final: the fixed image is a new digest and needs no removal. To let a
+denied digest back in anyway, remove that one entry under the deploy lock -- the
+whole list is never cleared, and `atomic_write` is the library's own rename:
 
-    systemctl stop smoresnet-deploy-poll.timer
+    systemctl stop smoresnet-platform-update.timer
     bash -c '. /usr/libexec/deploy-state; deploy_state_init; deploy_lock_acquire &&
-      denylist_remove digest sha256:<digest>; deploy_lock_release'
-    systemctl start smoresnet-deploy-poll.timer
+      denylist_read | jq -c "del(.digests[\"sha256:<digest>\"])" |
+      atomic_write "$deploy_denylist_file"; deploy_lock_release'
+    systemctl start smoresnet-platform-update.timer
 
 ## A wedged boot transaction
 

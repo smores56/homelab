@@ -138,35 +138,20 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
      hosts/server/scripts/reconcile-apps-ingress.sh \
      hosts/server/scripts/smortress-apps-health.sh hosts/server/scripts/syncthing-hostcheck.sh \
-     scripts/deploy-state.sh scripts/deploy-drain.sh scripts/deploy-update.sh \
-     scripts/deploy-platform.sh hosts/server/scripts/smortress-boot-gate.sh \
-     scripts/deploy-apps.sh scripts/deploy-poll.sh \
+     scripts/deploy-state.sh scripts/deploy-update.sh \
+     hosts/server/scripts/smortress-boot-gate.sh \
+     scripts/deploy-apps.sh \
      hosts/server/scripts/agent-config-seed.sh \
      hosts/server/scripts/smortress-password.sh \
      hosts/server/scripts/smortress-backrest-watchdog.sh \
      /usr/libexec/smortress-src/
 COPY scripts/deploy/apps/ /usr/libexec/deploy/apps/
-# The shared deploy code (design #939, T2; #1018). The decisions are consumed by
-# both bootc images, so they are the `deploy` package under lib/python and install
-# here, at the directory the program imports them from. The drain loop goes under
-# the directory both roles resolve it from (lib/deploy). The golden fixtures are
-# test data, so they stay out of the image. There is no receiver: since #1010
-# nothing reaches in, and the poll is the only trigger.
-COPY lib/python/deploy/__init__.py lib/python/deploy/decisions.py /usr/libexec/deploy/
-COPY lib/deploy/drain.sh /usr/libexec/deploy/drain.sh
+# The pre-switch hooks the daily update runs before it switches the image; the
+# directory is what both roles resolve.
 COPY lib/deploy/pre-switch.d/ /usr/libexec/deploy/pre-switch.d/
-# The verifier and this host's policy table (SDLC #1025). One program runs on both
-# hosts and the table is the half that differs: the repository allowlist, the image
-# repository each one publishes to, the anonymous-API cache window, what an absent
-# image means here, and which gate has the last word. The table installs at the
-# path the program reads, so the image, not the program, says which host it is.
-# The program imports `deploy.decisions`, so its own directory (/usr/libexec) is
-# the level the package installs at.
-COPY lib/python/deploy/verify.py /usr/libexec/deploy-verify.py
-COPY lib/deploy/policy.d/server.json /usr/libexec/deploy/policy.json
-# The operator CLI is one command, not a second name for the drain: the loop
-# above names a helper after its file, so it is staged under the name the
-# runbook uses and the loop installs it as /usr/libexec/smortress-deploy.
+# The operator CLI is one command: the loop above names a helper after its file,
+# so it is staged under the name the runbook uses and the loop installs it as
+# /usr/libexec/smortress-deploy.
 COPY scripts/deploy-cli.sh /usr/libexec/smortress-src/smortress-deploy.sh
 # Application Quadlets. The generator scans /usr/share/containers/systemd at
 # boot, and a quadlet is a generated unit, so nothing here is enabled with
@@ -446,10 +431,7 @@ RUN set -eux; \
       *) echo "BASE_IMAGE must be a tagged reference: ${BASE_IMAGE}" >&2; exit 1 ;; \
     esac; \
     test -n "${BASE_DIGEST}" || { echo "BASE_DIGEST is empty: the image would not record the base it was built on" >&2; exit 1; }; \
-    command -v python3 >/dev/null || { echo "the image has no python3 for the plan verifier" >&2; exit 1; }; \
-    test -x /usr/libexec/deploy-verify.py || { echo "the deploy verifier is missing or not executable: nothing would verify a deploy" >&2; exit 1; }; \
-    test -f /usr/libexec/deploy/policy.json || { echo "the verifier's policy table is missing: the verifier would refuse to start" >&2; exit 1; }; \
-    test "$(jq -r .role /usr/libexec/deploy/policy.json)" = server || { echo "the verifier's policy table is not this host's: it would verify by another host's allowlist and image repository" >&2; exit 1; }; \
+    command -v python3 >/dev/null || { echo "the image has no python3 for the apps schema" >&2; exit 1; }; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/smortress.pub"' /etc/containers/policy.json >/dev/null; \
     test -e /etc/systemd/system/timers.target.wants/smortress-platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
