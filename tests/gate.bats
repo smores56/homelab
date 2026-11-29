@@ -191,7 +191,7 @@ held() {  # held: the worktree lock file this checkout's gate takes
 
 @test "the plan is exactly what tests/tags.sh selects" {
     # Ordering and naming are the runner's; the membership is the selector's.
-    for path in tests/lint.bats tests/core/app-quadlets-images.bats docs/core/apps-tenant.md scripts/deploy-state.sh; do
+    for path in tests/lint.bats tests/core/app-quadlets-images.bats docs/apps-tenant.md scripts/deploy-state.sh; do
         run sh "$gate" plan "$path"
         assert_success
         selected=$(sh "$repo_root/tests/tags.sh" "$path" | sed '/^$/d' | sort)

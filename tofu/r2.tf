@@ -7,4 +7,4 @@
 # are server-side now: the hosted Backrest reader holds the read-only credential
 # on the edge VPS and the browser only ever talks to `recovery.sammohr.dev`, so
 # no origin needs a policy and re-adding one would only reopen a path nothing
-# uses. `docs/core/backrest.md` describes the read path.
+# uses. `docs/backrest.md` describes the read path.

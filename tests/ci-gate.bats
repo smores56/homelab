@@ -218,7 +218,7 @@ gate() {
 }
 
 @test "a diff outside the gate needs no owner" {
-    run env ACTOR=machine-user OWNER=smores56 scripts/ci-areas.sh --guard docs/core/apps-tenant.md
+    run env ACTOR=machine-user OWNER=smores56 scripts/ci-areas.sh --guard docs/apps-tenant.md
     assert_success
     assert_output "lint"
 }
@@ -233,7 +233,7 @@ gate() {
 @test "a docs-only diff selects the lint area alone" {
     # check-doc-refs.py is what reads docs/, so a documentation change needs the
     # area that runs it -- and nothing else.
-    run scripts/ci-areas.sh docs/core/apps-tenant.md
+    run scripts/ci-areas.sh docs/apps-tenant.md
     assert_success
     assert_output "lint"
 }
