@@ -77,19 +77,31 @@ case $verb in
     [[ $state == running || $state == degraded ]] || exit 1
     ;;
   is-active)
+    # `activating` is the state the 2026-11-29 deadlock hid in: a unit ordered
+    # before the gate whose boot job never finishes. The `_ONCE` list answers
+    # `activating` for one call and `active` after, so a test can prove the gate
+    # waits for a unit that settles inside its budget.
+    if grep -qxF -- "$target" "$STUB_SYSTEMCTL_ACTIVATING_ONCE" 2>/dev/null; then
+      printf 'activating\n'
+      grep -vxF -- "$target" "$STUB_SYSTEMCTL_ACTIVATING_ONCE" >"$STUB_SYSTEMCTL_ACTIVATING_ONCE.tmp" || true
+      mv "$STUB_SYSTEMCTL_ACTIVATING_ONCE.tmp" "$STUB_SYSTEMCTL_ACTIVATING_ONCE"
+      exit 3
+    fi
+    if grep -qxF -- "$target" "$STUB_SYSTEMCTL_ACTIVATING" 2>/dev/null; then
+      printf 'activating\n'
+      exit 3
+    fi
+    # Real `systemctl is-active` prints `failed` for a failed unit; the gate
+    # depends on that, and not on a separate is-failed probe.
+    if grep -qxF -- "$target" "$STUB_SYSTEMCTL_FAILED" 2>/dev/null; then
+      printf 'failed\n'
+      exit 1
+    fi
     if grep -qxF -- "$target" "$STUB_SYSTEMCTL_INACTIVE" 2>/dev/null; then
       printf 'inactive\n'
       exit 3
     fi
     printf 'active\n'
-    ;;
-  is-failed)
-    if grep -qxF -- "$target" "$STUB_SYSTEMCTL_FAILED" 2>/dev/null; then
-      printf 'failed\n'
-      exit 1
-    fi
-    printf 'inactive\n'
-    exit 1
     ;;
   *) ;;
 esac
@@ -199,10 +211,13 @@ setup() {
     # One second of retries keeps the held cases short while still proving the
     # gate looks twice instead of deciding on the first look.
     export EDGE_BOOT_GATE_BUDGET=1 EDGE_BOOT_GATE_PAUSE=1 EDGE_RETRY_DELAY=300
+    export EDGE_BOOT_GATE_VERDICT_BUDGET=1 EDGE_BOOT_GATE_VERDICT_INTERVAL=1
     export STUB_LOG=$log
     export STUB_BOOTC_STATE=$work/bootc-state
     export STUB_SYSTEMCTL_INACTIVE=$work/inactive-units
     export STUB_SYSTEMCTL_FAILED=$work/failed-units
+    export STUB_SYSTEMCTL_ACTIVATING=$work/activating-units
+    export STUB_SYSTEMCTL_ACTIVATING_ONCE=$work/activating-once
     export STUB_DNS_FILE=$work/dns
     # shellcheck source=/dev/null
     source "$lib"
@@ -228,6 +243,8 @@ reset_case() {
     printf 'caddy.service\nfirewalld.service\nsshd.service\n' >"$EDGE_DEPLOY_UNITS_FILE"
     : >"$STUB_SYSTEMCTL_INACTIVE"
     : >"$STUB_SYSTEMCTL_FAILED"
+    : >"$STUB_SYSTEMCTL_ACTIVATING"
+    : >"$STUB_SYSTEMCTL_ACTIVATING_ONCE"
     printf '%s\n' "$ping_url" >"$DEPLOY_PING_SECRET"
     # The counter the image installs (greenboot's snippet at the hook grub.cfg
     # actually reads), so a host that has one is the default the tests start on.
@@ -439,6 +456,38 @@ healthy_boot() {
     assert denied "$digest_manifest"
     assert rolled_back
     assert paged /fail
+}
+
+@test "a unit that settles from activating to active inside the budget is green" {
+    seed_pending "$digest_index" "$digest_manifest"
+    printf 'caddy.service\n' >"$STUB_SYSTEMCTL_ACTIVATING_ONCE"
+    export EDGE_BOOT_GATE_VERDICT_BUDGET=5
+    run_gate
+    assert_equal "$rc" 0
+    assert_equal "$(journal_field boot-gate-green '.commit')" "$commit"
+    refute rolled_back
+}
+
+@test "a unit still activating at the budget is judged inactive" {
+    seed_pending "$digest_index" "$digest_manifest"
+    printf 'caddy.service\n' >"$STUB_SYSTEMCTL_ACTIVATING"
+    run_gate
+    assert_equal "$rc" 1
+    assert_equal "$(journal_field boot-gate-failed '.reason')" unit-inactive:caddy.service
+    # The gate waited instead of judging the first sample: more than one read of
+    # the unit is the difference between this fix and the old single pass.
+    assert [ "$(count_in "$log/systemctl-calls" 'is-active caddy.service')" -ge 2 ]
+    assert denied "$digest_index"
+    assert rolled_back
+}
+
+@test "a malformed verdict budget is clamped instead of rolling back with an empty reason" {
+    healthy_boot
+    export EDGE_BOOT_GATE_VERDICT_BUDGET=60s EDGE_BOOT_GATE_VERDICT_INTERVAL=abc
+    run_gate
+    assert_equal "$rc" 0
+    assert_equal "$(journal_field boot-gate-green '.commit')" "$commit"
+    refute rolled_back
 }
 
 @test "a failed deploy-critical unit denylists and rolls back" {
