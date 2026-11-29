@@ -6,7 +6,8 @@ plus a niri session with the Noctalia shell. Built, signed, and published to
 
 This host tree was its own repository, `smorespro-image`, until SDLC #1011
 merged it into `homelab-platform`; the merge commit carries that repository's
-history, so `git log --follow` on any file here reaches it.
+history, so `git log --follow` on any file here reaches it. The migration
+runbook is [`switch.md`](switch.md).
 
 The design and the task graph live in the private ledger: `sdlc show 732`.
 
@@ -21,6 +22,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | `scripts/refresh-pins.sh` | resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, and the reboot that applies a staged update |
 | `tests/check.sh` | static checks over the files above; `tests/image/laptop-image.bats` runs it in the `image` CI area |
+| `switch.md` | the pre-bootc migration runbook: keep a way back, verify the digest against the shipped policy, switch, first-boot checklist, and the pull-failure escape hatch |
 
 ## Rules
 

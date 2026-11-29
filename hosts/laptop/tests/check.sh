@@ -148,6 +148,21 @@ else
     "the build context is '${build_context}', and the Containerfile copies lib/, which is not under hosts/laptop"
 fi
 
+ignore=$repo/.containerignore
+if [[ -f $ignore ]] && grep -qx 'backrest/node_modules' "$ignore" \
+    && grep -qx 'tofu/.terraform' "$ignore"; then
+  ok "the repository-root build context ignores backrest/node_modules and tofu/.terraform"
+else
+  bad "the repository-root build context ignores backrest/node_modules and tofu/.terraform" \
+    "$ignore is missing or does not exclude the two large trees"
+fi
+
+if [[ -s $host/switch.md ]]; then
+  ok "the switch runbook lives beside the laptop image"
+else
+  bad "the switch runbook lives beside the laptop image"
+fi
+
 # --- signing ----------------------------------------------------------------
 
 # The key, the policy and the sudoers gate are the ones lib/ holds for every
