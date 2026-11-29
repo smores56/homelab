@@ -28,10 +28,15 @@
 #     tailscaled        the daemon's backend is Running -- the tailnet is what
 #                       every public name is served through;
 #     dns               each of the three public names resolves to an address;
-#     loopback          Caddy completes a TLS handshake on 127.0.0.1:443 (any
-#                       HTTP status: the handshake is the question, not the
-#                       upstream's answer, and an unissued certificate is not a
-#                       failed deployment);
+#     loopback          Caddy completes a TLS handshake on 127.0.0.1:443 for one
+#                       of the served names (any HTTP status: the handshake is
+#                       the question, not the upstream's answer, and an unissued
+#                       certificate is not a failed deployment). The name is not
+#                       decoration: Caddy holds no certificate for a bare address
+#                       and refuses a handshake without SNI (`tlsv1 alert
+#                       internal error`), so the probe asks for a served name and
+#                       resolves it to loopback -- measured on 2026-11-29, when
+#                       the bare-address probe held every boot;
 #     public IPv4       this host's public address is the address the three names
 #                       resolve to.
 #
@@ -150,7 +155,10 @@ read -ra public_names <<<"${EDGE_PUBLIC_NAMES:-photos.sammohr.dev opds.sammohr.d
 # resolve to, so a wrong or hostile answer holds the boot and pages -- it never
 # denylists a deployment.
 public_ip_url=${EDGE_PUBLIC_IPV4_URL:-https://api.ipify.org}
-loopback_url=${EDGE_LOOPBACK_URL:-https://127.0.0.1/}
+# The first served name is the one Caddy always has a site for; 127.0.0.1 is
+# where the probe connects, never where it sends the request.
+loopback_url=${EDGE_LOOPBACK_URL:-https://${public_names[0]}/}
+loopback_resolve=${EDGE_LOOPBACK_RESOLVE:-${public_names[0]}:443:127.0.0.1}
 marker=${EDGE_BOOT_MARKER:-/var/lib/smoresnet/boot-gate-landed.json}
 # The infrastructure budget, not the whole gate's: DNS and the tailnet come up
 # seconds after multi-user, and a check that gave up on the first look would hold
@@ -303,15 +311,18 @@ check_dns() {
 # The handshake, not the answer: `--insecure` because a name's certificate is
 # Caddy's to issue and a reinstall's first order can still be in flight, and no
 # `--fail` because a 502 from an upstream name is still Caddy answering on
-# loopback. Any three-digit status is a completed TLS handshake.
+# loopback. Any three-digit status is a completed TLS handshake. `--resolve`
+# keeps the connection on this host while the request carries the name Caddy has
+# a site for; without it curl sends no SNI and Caddy refuses the handshake.
 check_loopback() {
   local status rc=0
   status=$(timeout --signal=TERM --kill-after=5 "$(clamp_timeout "$probe_timeout")" \
     "$curl_bin" --insecure --silent --output /dev/null --write-out '%{http_code}' \
+    --resolve "$loopback_resolve" \
     --max-time "$(clamp_timeout "$probe_timeout")" "$loopback_url" 2>/dev/null) || rc=$?
   if ((rc == 0)) && [[ $status =~ ^[0-9]{3}$ ]]; then return 0; fi
   infra_input=loopback
-  infra_detail="no TLS answer on $loopback_url (curl exit $rc, status '${status}')"
+  infra_detail="no TLS answer on $loopback_url via $loopback_resolve (curl exit $rc, status '${status}')"
   return 1
 }
 

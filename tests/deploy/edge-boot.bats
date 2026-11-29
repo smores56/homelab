@@ -146,6 +146,10 @@ while (($#)); do
       [[ ${2-} == - ]] && stdin_config=true
       shift 2
       ;;
+    --resolve)
+      printf '%s\n' "${2-}" >>"$STUB_LOG/curl-resolve"
+      shift 2
+      ;;
     --max-time | --output | --write-out) shift 2 ;;
     -*) shift ;;
     *)
@@ -160,7 +164,7 @@ fi
 printf '%s\n' "${url:-none}" >>"$STUB_LOG/curl-urls"
 case $url in
   *hc.invalid*) exit "${STUB_PING_EXIT:-0}" ;;
-  *loopback.invalid*)
+  *photos.sammohr.dev* | *loopback.invalid*)
     printf '%s' "${STUB_LOOPBACK_CODE:-200}"
     exit "${STUB_LOOPBACK_EXIT:-0}"
     ;;
@@ -191,6 +195,7 @@ setup() {
     export EDGE_GRUB_CUSTOM_CFG=$work/custom.cfg
     export EDGE_PUBLIC_IPV4_URL=https://ip.invalid/
     export EDGE_LOOPBACK_URL=https://loopback.invalid/
+    export EDGE_LOOPBACK_RESOLVE=loopback.invalid:443:127.0.0.1
     # One second of retries keeps the held cases short while still proving the
     # gate looks twice instead of deciding on the first look.
     export EDGE_BOOT_GATE_BUDGET=1 EDGE_BOOT_GATE_PAUSE=1 EDGE_RETRY_DELAY=300
@@ -215,6 +220,7 @@ reset_case() {
     : >"$log/tailscale-calls"
     : >"$log/getent-calls"
     : >"$log/curl-urls"
+    : >"$log/curl-resolve"
     unset STUB_BOOTC_ROLLBACK_EXIT STUB_BOOTC_STATUS_FAIL STUB_SYSTEM_RUNNING \
         STUB_TAILSCALE_BACKEND STUB_TAILSCALE_FAIL STUB_TAILSCALE_SEQUENCE \
         STUB_LOOPBACK_CODE STUB_LOOPBACK_EXIT STUB_PUBLIC_IPV4 STUB_PUBLIC_IP_EXIT \
@@ -589,6 +595,22 @@ hold_tailscaled() {
     assert_equal "$(denylist_json)" '{}'
     refute rolled_back
     assert paged /fail
+}
+
+@test "the loopback probe asks for a served name resolved to loopback" {
+    # Caddy holds no certificate for a bare address and refuses a handshake
+    # without SNI; a probe that asks for https://127.0.0.1/ held every boot.
+    healthy_boot
+    assert_equal "$rc" 0
+    grep -qxF 'loopback.invalid:443:127.0.0.1' "$log/curl-resolve"
+}
+
+@test "the shipped loopback probe names the first served name, not the address" {
+    unset EDGE_LOOPBACK_URL EDGE_LOOPBACK_RESOLVE
+    export EDGE_LOOPBACK_URL=https://photos.sammohr.dev/
+    healthy_boot
+    assert_equal "$rc" 0
+    grep -qxF 'photos.sammohr.dev:443:127.0.0.1' "$log/curl-resolve"
 }
 
 @test "an upstream answer on loopback is a completed handshake" {
