@@ -5,44 +5,44 @@
 # The harness decides what runs, so a change to it changes any result: `all`.
 all	tests/tags.sh tests/helpers.bash .githooks/*
 none	.gitignore CODEOWNERS
-core/app-quadlets-images	tests/core/app-quadlets-images.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/*
-core/app-quadlets-mirror	tests/core/app-quadlets-mirror.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/*
-core/app-quadlets-readiness	tests/core/app-quadlets-readiness.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/*
-core/app-quadlets-secrets	tests/core/app-quadlets-secrets.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/*
-core/app-quadlets-listeners	tests/core/app-quadlets-listeners.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/*
-core/app-quadlets-datasets	tests/core/app-quadlets-datasets.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/*
-core/app-quadlets-host	tests/core/app-quadlets-host.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/*
-core/app-quadlets-agents	tests/core/app-quadlets-agents.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/*
-core/app-quadlets-webui	tests/core/app-quadlets-webui.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/*
-core/app-quadlets-workspace	tests/core/app-quadlets-workspace.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh scripts/agent-config-seed.sh scripts/tailscale-serve.sh scripts/verify-fleet.sh scripts/agent-runtime-drill.sh tests/core/*
-core/app-quadlets-collectors	tests/core/app-quadlets-collectors.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/* units/systemd/*.service.d/*
-core/app-quadlets-collections	tests/core/app-quadlets-collections.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/* units/systemd/*.service.d/*
-core/app-quadlets-egress	tests/core/app-quadlets-egress.bats units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh tests/core/* units/systemd/*.service.d/*
-core/storage-layout	tests/core/storage-layout.bats scripts/storage-layout.sh scripts/init-zpool.sh units/systemd/smortress-zpool.service tests/core/* hosts/server/runbook.md
-core/check	tests/core/check.bats scripts/deploy-state.sh scripts/deploy-cli.sh bootc/lib/deploy/* bootc/server/rootfs/usr/share/smortress/secrets.manifest units/systemd/smortress-deploy* units/systemd/smortress-boot-gate.service tests/core/* hosts/server/runbook.md
-core/operator-access	tests/core/operator-access.bats scripts/operator-access.sh tests/core/* hosts/server/runbook.md
-core/apps-egress	tests/core/apps-egress.bats units/systemd/smortress-apps-deny.service units/systemd/smortress-apps-egress.service bootc/server/rootfs/etc/nftables/smortress-apps*.nft bootc/server/Containerfile tests/core/*
-core/apps-user	tests/core/apps-user.bats scripts/apps-user.sh units/systemd/smortress-apps-user.service units/systemd/smortress-apps-quota.service units/systemd/smortress-apps-egress.service bootc/server/rootfs/etc/sysusers.d/smortress-apps.conf bootc/server/rootfs/etc/tmpfiles.d/smortress.conf bootc/server/rootfs/usr/share/smortress/apps-policy.json bootc/server/rootfs/etc/nftables/smortress-apps.nft tests/core/*
-core/restic-drill	tests/core/restic-drill.bats scripts/restic-plane-common.sh scripts/smortress-restic-restore-drill.sh tests/core/*
-core/agent-drill	tests/core/agent-drill.bats scripts/agent-runtime-drill.sh tests/core/*
-core/tailscale-serve-core-routes	tests/core/tailscale-serve-core-routes.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-opdshelf	tests/core/tailscale-serve-opdshelf.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-app-services	tests/core/tailscale-serve-app-services.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-gateways	tests/core/tailscale-serve-gateways.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-wallpapers	tests/core/tailscale-serve-wallpapers.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-plan-routes	tests/core/tailscale-serve-plan-routes.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-prune	tests/core/tailscale-serve-prune.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-port-off	tests/core/tailscale-serve-port-off.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-service-clear	tests/core/tailscale-serve-service-clear.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-no-plan	tests/core/tailscale-serve-no-plan.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-status	tests/core/tailscale-serve-status.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-wallpaper-refused	tests/core/tailscale-serve-wallpaper-refused.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
-core/tailscale-serve-bad-plan	tests/core/tailscale-serve-bad-plan.bats scripts/tailscale-serve.sh scripts/apps-schema.py tests/core/*
+core/app-quadlets-images	tests/core/app-quadlets-images.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh
+core/app-quadlets-mirror	tests/core/app-quadlets-mirror.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh
+core/app-quadlets-readiness	tests/core/app-quadlets-readiness.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh
+core/app-quadlets-secrets	tests/core/app-quadlets-secrets.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh
+core/app-quadlets-listeners	tests/core/app-quadlets-listeners.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh
+core/app-quadlets-datasets	tests/core/app-quadlets-datasets.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh
+core/app-quadlets-host	tests/core/app-quadlets-host.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh
+core/app-quadlets-agents	tests/core/app-quadlets-agents.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh
+core/app-quadlets-webui	tests/core/app-quadlets-webui.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh
+core/app-quadlets-workspace	tests/core/app-quadlets-workspace.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh scripts/agent-config-seed.sh scripts/tailscale-serve.sh scripts/verify-fleet.sh scripts/agent-runtime-drill.sh
+core/app-quadlets-collectors	tests/core/app-quadlets-collectors.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh units/systemd/*.service.d/*
+core/app-quadlets-collections	tests/core/app-quadlets-collections.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh units/systemd/*.service.d/*
+core/app-quadlets-egress	tests/core/app-quadlets-egress.bats tests/core/app-quadlets_lib.bash tests/helpers.bash units/quadlet/* units/systemd/* bootc/server/* scripts/app-images.sh scripts/storage-layout.sh units/systemd/*.service.d/*
+core/storage-layout	tests/core/storage-layout.bats tests/helpers.bash scripts/storage-layout.sh scripts/init-zpool.sh units/systemd/smortress-zpool.service hosts/server/runbook.md
+core/check	tests/core/check.bats tests/helpers.bash scripts/deploy-state.sh scripts/deploy-cli.sh bootc/lib/deploy/* bootc/server/rootfs/usr/share/smortress/secrets.manifest units/systemd/smortress-deploy* units/systemd/smortress-boot-gate.service hosts/server/runbook.md
+core/operator-access	tests/core/operator-access.bats tests/helpers.bash scripts/operator-access.sh hosts/server/runbook.md
+core/apps-egress	tests/core/apps-egress.bats tests/helpers.bash units/systemd/smortress-apps-deny.service units/systemd/smortress-apps-egress.service bootc/server/rootfs/etc/nftables/smortress-apps*.nft bootc/server/Containerfile
+core/apps-user	tests/core/apps-user.bats tests/helpers.bash scripts/apps-user.sh units/systemd/smortress-apps-user.service units/systemd/smortress-apps-quota.service units/systemd/smortress-apps-egress.service bootc/server/rootfs/etc/sysusers.d/smortress-apps.conf bootc/server/rootfs/etc/tmpfiles.d/smortress.conf bootc/server/rootfs/usr/share/smortress/apps-policy.json bootc/server/rootfs/etc/nftables/smortress-apps.nft
+core/restic-drill	tests/core/restic-drill.bats tests/helpers.bash scripts/restic-plane-common.sh scripts/smortress-restic-restore-drill.sh
+core/agent-drill	tests/core/agent-drill.bats tests/helpers.bash scripts/agent-runtime-drill.sh
+core/tailscale-serve-core-routes	tests/core/tailscale-serve-core-routes.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-opdshelf	tests/core/tailscale-serve-opdshelf.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-app-services	tests/core/tailscale-serve-app-services.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-gateways	tests/core/tailscale-serve-gateways.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-wallpapers	tests/core/tailscale-serve-wallpapers.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-plan-routes	tests/core/tailscale-serve-plan-routes.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-prune	tests/core/tailscale-serve-prune.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-port-off	tests/core/tailscale-serve-port-off.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-service-clear	tests/core/tailscale-serve-service-clear.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-no-plan	tests/core/tailscale-serve-no-plan.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-status	tests/core/tailscale-serve-status.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-wallpaper-refused	tests/core/tailscale-serve-wallpaper-refused.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
+core/tailscale-serve-bad-plan	tests/core/tailscale-serve-bad-plan.bats tests/core/tailscale-serve_lib.bash tests/helpers.bash scripts/tailscale-serve.sh scripts/apps-schema.py
 deploy/smortress-health	tests/deploy/smortress-health.bats lib/greenboot/required.d/* lib/greenboot/assertions.d/server/* units/systemd/smortress-boot-*.service bootc/server/Containerfile
-deploy/state	tests/deploy/state.bats scripts/deploy-state.sh scripts/deploy-drain.sh scripts/deploy-platform.sh scripts/deploy-apps.sh units/systemd/smortress-deploy.service units/systemd/smortress-boot-gate.service scripts/storage-layout.sh tests/deploy/*
-deploy/state-drain	tests/deploy/state-drain.bats tests/deploy/state_lib.bash scripts/deploy-state.sh scripts/deploy-drain.sh scripts/deploy-platform.sh scripts/deploy-apps.sh units/systemd/smortress-deploy.service units/systemd/smortress-boot-gate.service scripts/storage-layout.sh tests/deploy/*
-deploy/state-drain-defer	tests/deploy/state-drain-defer.bats tests/deploy/state_lib.bash scripts/deploy-state.sh scripts/deploy-drain.sh scripts/deploy-platform.sh scripts/deploy-apps.sh units/systemd/smortress-deploy.service units/systemd/smortress-boot-gate.service scripts/storage-layout.sh tests/deploy/*
-deploy/atomic	tests/deploy/atomic.bats scripts/deploy-state.sh lib/deploy/verify.py bootc/lib/deploy/* tests/deploy/*
+deploy/state	tests/deploy/state.bats tests/deploy/state_lib.bash tests/helpers.bash scripts/deploy-state.sh scripts/deploy-drain.sh scripts/deploy-platform.sh scripts/deploy-apps.sh units/systemd/smortress-deploy.service units/systemd/smortress-boot-gate.service scripts/storage-layout.sh
+deploy/state-drain	tests/deploy/state-drain.bats tests/helpers.bash tests/deploy/state_lib.bash scripts/deploy-state.sh scripts/deploy-drain.sh scripts/deploy-platform.sh scripts/deploy-apps.sh units/systemd/smortress-deploy.service units/systemd/smortress-boot-gate.service scripts/storage-layout.sh
+deploy/state-drain-defer	tests/deploy/state-drain-defer.bats tests/helpers.bash tests/deploy/state_lib.bash scripts/deploy-state.sh scripts/deploy-drain.sh scripts/deploy-platform.sh scripts/deploy-apps.sh units/systemd/smortress-deploy.service units/systemd/smortress-boot-gate.service scripts/storage-layout.sh
+deploy/atomic	tests/deploy/atomic.bats tests/helpers.bash scripts/deploy-state.sh lib/deploy/verify.py bootc/lib/deploy/*
 core/restic-plane-exit	tests/core/restic-plane-exit.bats scripts/smortress-restic-* scripts/restic-plane-common.sh scripts/storage-layout.sh scripts/sops-decrypt.sh scripts/smortress-secrets-seed.sh units/systemd/smortress-restic-* units/systemd/var-lib-restic-*.mount bootc/server/Containerfile bootc/server/rootfs/usr/share/smortress/secrets.manifest tests/core/restic-plane_lib.bash
 core/restic-plane-staging	tests/core/restic-plane-staging.bats scripts/smortress-restic-* scripts/restic-plane-common.sh scripts/storage-layout.sh scripts/sops-decrypt.sh scripts/smortress-secrets-seed.sh units/systemd/smortress-restic-* units/systemd/var-lib-restic-*.mount bootc/server/Containerfile bootc/server/rootfs/usr/share/smortress/secrets.manifest tests/core/restic-plane_lib.bash
 core/restic-plane-fresh1	tests/core/restic-plane-fresh1.bats scripts/smortress-restic-* scripts/restic-plane-common.sh scripts/storage-layout.sh scripts/sops-decrypt.sh scripts/smortress-secrets-seed.sh units/systemd/smortress-restic-* units/systemd/var-lib-restic-*.mount bootc/server/Containerfile bootc/server/rootfs/usr/share/smortress/secrets.manifest tests/core/restic-plane_lib.bash
@@ -80,87 +80,87 @@ deploy/apps-guard-interrupted	tests/deploy/apps-guard-interrupted.bats scripts/d
 deploy/apps-guard-forged	tests/deploy/apps-guard-forged.bats scripts/deploy-apps.sh scripts/deploy/apps/* scripts/lib/log.sh scripts/apps-schema.py scripts/deploy-state.sh scripts/deploy-drain.sh scripts/smortress-boot-gate.sh tests/deploy/apps_lib.bash
 deploy/apps-guard-sweep	tests/deploy/apps-guard-sweep.bats scripts/deploy-apps.sh scripts/deploy/apps/* scripts/lib/log.sh scripts/apps-schema.py scripts/deploy-state.sh scripts/deploy-drain.sh scripts/smortress-boot-gate.sh tests/deploy/apps_lib.bash
 deploy/apps-guard-schema	tests/deploy/apps-guard-schema.bats scripts/deploy-apps.sh scripts/deploy/apps/* scripts/lib/log.sh scripts/apps-schema.py scripts/deploy-state.sh scripts/deploy-drain.sh scripts/smortress-boot-gate.sh tests/deploy/apps_lib.bash
-deploy/apps-health-matrix	tests/deploy/apps-health-matrix.bats scripts/smortress-apps-health.sh scripts/deploy-state.sh tests/deploy/*
-deploy/apps-health-cases	tests/deploy/apps-health-cases.bats scripts/smortress-apps-health.sh scripts/deploy-state.sh tests/deploy/*
-deploy/boot-stage	tests/deploy/boot-stage.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/boot-stage-refused	tests/deploy/boot-stage-refused.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/boot-gate-healthy	tests/deploy/boot-gate-healthy.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/boot-gate-unit-inactive	tests/deploy/boot-gate-unit-inactive.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/boot-gate-unit-failed	tests/deploy/boot-gate-unit-failed.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/boot-gate-zpool	tests/deploy/boot-gate-zpool.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/boot-gate-mounts	tests/deploy/boot-gate-mounts.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/boot-gate-tenant	tests/deploy/boot-gate-tenant.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/boot-gate-rolled-back	tests/deploy/boot-gate-rolled-back.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/boot-gate-reconcile	tests/deploy/boot-gate-reconcile.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/* hosts/server/runbook.md
-deploy/boot-gate-unrecorded	tests/deploy/boot-gate-unrecorded.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/boot-grub-snippet	tests/deploy/boot-grub-snippet.bats scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf tests/deploy/*
-deploy/platform-gate	tests/deploy/platform-gate.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
-deploy/platform-backup	tests/deploy/platform-backup.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
-deploy/platform-fallback	tests/deploy/platform-fallback.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
-deploy/platform-hold	tests/deploy/platform-hold.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
-deploy/platform-budget	tests/deploy/platform-budget.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
-deploy/platform-break-glass	tests/deploy/platform-break-glass.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
-deploy/platform-released	tests/deploy/platform-released.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
-deploy/platform-denylist	tests/deploy/platform-denylist.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
-deploy/platform-recover	tests/deploy/platform-recover.bats scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh tests/deploy/*
-deploy/poll	tests/deploy/poll.bats scripts/deploy-poll.sh scripts/deploy-state.sh lib/deploy/verify.py lib/deploy/policy.d/server.json units/systemd/smortress-deploy-poll.* bootc/server/Containerfile tests/deploy/*
-deploy/poll-liveness	tests/deploy/poll-liveness.bats scripts/deploy-poll.sh scripts/deploy-state.sh lib/deploy/verify.py lib/deploy/policy.d/server.json units/systemd/smortress-deploy-poll.* bootc/server/Containerfile tests/deploy/*
-deploy/verify	tests/deploy/verify.bats lib/deploy/verify.py lib/deploy/policy.d/server.json scripts/deploy-state.sh scripts/deploy-drain.sh bootc/lib/deploy/* tests/deploy/*
-deploy/verify-policy	tests/deploy/verify-policy.bats tests/deploy/verify_lib.bash lib/deploy/verify.py lib/deploy/policy.d/server.json scripts/deploy-state.sh bootc/lib/deploy/* tests/deploy/*
-deploy/verify-drain	tests/deploy/verify-drain.bats tests/deploy/verify_lib.bash lib/deploy/verify.py lib/deploy/policy.d/server.json scripts/deploy-state.sh scripts/deploy-drain.sh bootc/lib/deploy/* tests/deploy/*
-deploy/verify-drain-outcomes	tests/deploy/verify-drain-outcomes.bats tests/deploy/verify_lib.bash lib/deploy/verify.py lib/deploy/policy.d/server.json scripts/deploy-state.sh scripts/deploy-drain.sh bootc/lib/deploy/* tests/deploy/*
-deploy/fixtures	tests/deploy/fixtures.bats bootc/lib/deploy/* lib/deploy/verify.py lib/deploy/policy.d/server.json tests/deploy/*
-deploy/edge-verify	tests/deploy/edge-verify.bats lib/deploy/verify.py lib/deploy/policy.d/edge.json bootc/edge/Containerfile bootc/lib/deploy/* tests/deploy/fixture-server.py tests/deploy/fixtures.bats tests/deploy/*
-deploy/edge-boot	tests/deploy/edge-boot.bats bootc/edge/rootfs/usr/libexec/edge-boot-gate bootc/edge/rootfs/usr/lib/systemd/system/edge-boot-gate.service bootc/edge/rootfs/usr/share/smoresnet/deploy-units.txt bootc/edge/Containerfile .github/workflows/publish-edge-image.yml scripts/deploy-state.sh tests/deploy/*
+deploy/apps-health-matrix	tests/deploy/apps-health-matrix.bats tests/deploy/apps_health_lib.bash tests/helpers.bash scripts/smortress-apps-health.sh scripts/deploy-state.sh
+deploy/apps-health-cases	tests/deploy/apps-health-cases.bats tests/deploy/apps_health_lib.bash tests/helpers.bash scripts/smortress-apps-health.sh scripts/deploy-state.sh
+deploy/boot-stage	tests/deploy/boot-stage.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/boot-stage-refused	tests/deploy/boot-stage-refused.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/boot-gate-healthy	tests/deploy/boot-gate-healthy.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/boot-gate-unit-inactive	tests/deploy/boot-gate-unit-inactive.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/boot-gate-unit-failed	tests/deploy/boot-gate-unit-failed.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/boot-gate-zpool	tests/deploy/boot-gate-zpool.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/boot-gate-mounts	tests/deploy/boot-gate-mounts.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/boot-gate-tenant	tests/deploy/boot-gate-tenant.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/boot-gate-rolled-back	tests/deploy/boot-gate-rolled-back.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/boot-gate-reconcile	tests/deploy/boot-gate-reconcile.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf hosts/server/runbook.md
+deploy/boot-gate-unrecorded	tests/deploy/boot-gate-unrecorded.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/boot-grub-snippet	tests/deploy/boot-grub-snippet.bats tests/deploy/boot_lib.bash tests/gate.sh tests/helpers.bash scripts/deploy-platform.sh scripts/smortress-boot-gate.sh scripts/deploy-state.sh bootc/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/platform-gate	tests/deploy/platform-gate.bats tests/deploy/platform_lib.bash tests/helpers.bash scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh
+deploy/platform-backup	tests/deploy/platform-backup.bats tests/deploy/platform_lib.bash tests/helpers.bash scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh
+deploy/platform-fallback	tests/deploy/platform-fallback.bats tests/deploy/platform_lib.bash tests/helpers.bash scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh
+deploy/platform-hold	tests/deploy/platform-hold.bats tests/deploy/platform_lib.bash tests/helpers.bash scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh
+deploy/platform-budget	tests/deploy/platform-budget.bats tests/deploy/platform_lib.bash tests/helpers.bash scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh
+deploy/platform-break-glass	tests/deploy/platform-break-glass.bats tests/deploy/platform_lib.bash tests/helpers.bash scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh
+deploy/platform-released	tests/deploy/platform-released.bats tests/deploy/platform_lib.bash tests/helpers.bash scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh
+deploy/platform-denylist	tests/deploy/platform-denylist.bats tests/deploy/platform_lib.bash tests/helpers.bash scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh
+deploy/platform-recover	tests/deploy/platform-recover.bats tests/deploy/platform_lib.bash tests/helpers.bash scripts/deploy-platform.sh scripts/deploy-cli.sh scripts/deploy-state.sh tests/deploy/fake-curl.sh
+deploy/poll	tests/deploy/poll.bats tests/deploy/poll_lib.bash tests/helpers.bash scripts/deploy-poll.sh scripts/deploy-state.sh lib/deploy/verify.py lib/deploy/policy.d/server.json units/systemd/smortress-deploy-poll.* bootc/server/Containerfile
+deploy/poll-liveness	tests/deploy/poll-liveness.bats tests/deploy/poll_lib.bash tests/helpers.bash scripts/deploy-poll.sh scripts/deploy-state.sh lib/deploy/verify.py lib/deploy/policy.d/server.json units/systemd/smortress-deploy-poll.* bootc/server/Containerfile
+deploy/verify	tests/deploy/verify.bats tests/deploy/fake-curl.sh tests/deploy/platform_lib.bash tests/deploy/verify_lib.bash tests/helpers.bash lib/deploy/verify.py lib/deploy/policy.d/server.json scripts/deploy-state.sh scripts/deploy-drain.sh bootc/lib/deploy/*
+deploy/verify-policy	tests/deploy/verify-policy.bats tests/deploy/fake-curl.sh tests/deploy/platform_lib.bash tests/helpers.bash tests/deploy/verify_lib.bash lib/deploy/verify.py lib/deploy/policy.d/server.json scripts/deploy-state.sh bootc/lib/deploy/*
+deploy/verify-drain	tests/deploy/verify-drain.bats tests/deploy/fake-curl.sh tests/deploy/platform_lib.bash tests/helpers.bash tests/deploy/verify_lib.bash lib/deploy/verify.py lib/deploy/policy.d/server.json scripts/deploy-state.sh scripts/deploy-drain.sh bootc/lib/deploy/*
+deploy/verify-drain-outcomes	tests/deploy/verify-drain-outcomes.bats tests/deploy/fake-curl.sh tests/deploy/platform_lib.bash tests/helpers.bash tests/deploy/verify_lib.bash lib/deploy/verify.py lib/deploy/policy.d/server.json scripts/deploy-state.sh scripts/deploy-drain.sh bootc/lib/deploy/*
+deploy/fixtures	tests/deploy/fixtures.bats tests/deploy/fixture-server.py tests/helpers.bash bootc/lib/deploy/* lib/deploy/verify.py lib/deploy/policy.d/server.json
+deploy/edge-verify	tests/deploy/edge-verify.bats tests/helpers.bash lib/deploy/verify.py lib/deploy/policy.d/edge.json bootc/edge/Containerfile bootc/lib/deploy/* tests/deploy/fixture-server.py tests/deploy/fixtures.bats
+deploy/edge-boot	tests/deploy/edge-boot.bats tests/helpers.bash bootc/edge/rootfs/usr/libexec/edge-boot-gate bootc/edge/rootfs/usr/lib/systemd/system/edge-boot-gate.service bootc/edge/rootfs/usr/share/smoresnet/deploy-units.txt bootc/edge/Containerfile .github/workflows/publish-edge-image.yml scripts/deploy-state.sh
 deploy/edge-boot-counter	tests/deploy/edge-boot-counter.bats scripts/boot-counter-install.sh bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-*.service bootc/edge/Containerfile
 deploy/edge-health	tests/deploy/edge-health.bats lib/greenboot/required.d/* lib/greenboot/assertions.d/edge/* bootc/edge/Containerfile
-deploy/edge-drain	tests/deploy/edge-drain.bats bootc/edge/rootfs/usr/libexec/deploy-drain-edge bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy* bootc/edge/rootfs/usr/lib/tmpfiles.d/smoresnet-deploy.conf bootc/edge/Containerfile bootc/lib/deploy/* lib/deploy/verify.py scripts/deploy-state.sh tests/deploy/edge-drain.bats .github/workflows/publish-edge-image.yml tests/deploy/*
-deploy/edge-bootstrap	tests/deploy/edge-bootstrap.bats scripts/edge-bootstrap.sh scripts/deploy-state.sh tests/deploy/*
+deploy/edge-drain	tests/deploy/edge-drain.bats tests/helpers.bash bootc/edge/rootfs/usr/libexec/deploy-drain-edge bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy* bootc/edge/rootfs/usr/lib/tmpfiles.d/smoresnet-deploy.conf bootc/edge/Containerfile bootc/lib/deploy/* lib/deploy/verify.py scripts/deploy-state.sh tests/deploy/edge-drain.bats .github/workflows/publish-edge-image.yml
+deploy/edge-bootstrap	tests/deploy/edge-bootstrap.bats tests/helpers.bash scripts/edge-bootstrap.sh scripts/deploy-state.sh
 deploy/edge-triggers	tests/deploy/edge-triggers.bats bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.* bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy.path bootc/edge/Containerfile .github/workflows/publish-edge-image.yml .github/workflows/ci.yml scripts/deploy-poll.sh
-apps/check	tests/apps/check.bats scripts/apps-schema.py tests/apps/*
-apps/ingress	tests/apps/ingress.bats scripts/apps-ingress.sh bootc/server/Containerfile units/systemd/smortress-app-ingress@.service tests/apps/*
-apps/ingress-reconcile	tests/apps/ingress-reconcile.bats scripts/apps-ingress-reconcile.sh units/systemd/smortress-app-ingress-reconcile.service tests/apps/*
-apps/quota	tests/apps/quota.bats scripts/apps-quota.sh scripts/apps-schema.py tests/apps/*
-apps/render	tests/apps/render.bats scripts/apps-schema.py tests/apps/*
-image/ignition-boundary	tests/image/ignition-boundary.bats ignition/smortress.bu ignition/edge.bu ignition/edge.json scripts/render-ignition.sh scripts/init-data-luks.sh units/systemd/smortress-data-init.service units/systemd/smortress-zpool.service tests/image/* hosts/server/runbook.md
-image/edge-image	tests/image/edge-image.bats bootc/edge/tests/check.sh bootc/edge/* scripts/check-edge-unit-paths.sh bootc/lib/* .github/workflows/publish-edge-image.yml .github/workflows/ci.yml tests/image/* bootc/edge/runbook.md
-image/server-image	tests/image/server-image.bats scripts/check-server-image.sh scripts/render-ignition.sh scripts/check/server/* scripts/lib/* bootc/server/* bootc/edge/* bootc/lib/* lib/* ignition/* units/* images/* .github/workflows/publish-edge-image.yml tests/fixtures/* tests/image/*
-image/laptop-image	tests/image/laptop-image.bats hosts/laptop/* lib/* .github/workflows/publish-laptop-image.yml .github/workflows/pins-watch-laptop.yml tests/image/* hosts/laptop/runbook.md
-secrets/bundles	tests/secrets/bundles.bats scripts/secrets-bundle.py scripts/secrets-index.py scripts/sops-decrypt.sh tests/secrets/*
-secrets/cloudflare-derive	tests/secrets/cloudflare-derive.bats scripts/cloudflare-derive.sh tests/secrets/*
-secrets/decrypt	tests/secrets/decrypt.bats scripts/sops-decrypt.sh tests/secrets/*
-secrets/migration	tests/secrets/migration.bats scripts/smortress-secrets-seed.sh scripts/secrets-index.py tests/secrets/*
-secrets/policy	tests/secrets/policy.bats scripts/sops-policy.py tests/secrets/* secrets/*.json secrets/*.yaml
-secrets/rotate	tests/secrets/rotate.bats scripts/secret.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py tests/secrets/*
+apps/check	tests/apps/check.bats tests/helpers.bash scripts/apps-schema.py
+apps/ingress	tests/apps/ingress.bats tests/helpers.bash scripts/apps-ingress.sh bootc/server/Containerfile units/systemd/smortress-app-ingress@.service
+apps/ingress-reconcile	tests/apps/ingress-reconcile.bats tests/helpers.bash scripts/apps-ingress-reconcile.sh units/systemd/smortress-app-ingress-reconcile.service
+apps/quota	tests/apps/quota.bats tests/helpers.bash scripts/apps-quota.sh scripts/apps-schema.py
+apps/render	tests/apps/render.bats tests/helpers.bash scripts/apps-schema.py
+image/ignition-boundary	tests/image/ignition-boundary.bats tests/helpers.bash ignition/smortress.bu ignition/edge.bu ignition/edge.json scripts/render-ignition.sh scripts/init-data-luks.sh units/systemd/smortress-data-init.service units/systemd/smortress-zpool.service hosts/server/runbook.md
+image/edge-image	tests/image/edge-image.bats tests/helpers.bash bootc/edge/tests/check.sh bootc/edge/* scripts/check-edge-unit-paths.sh bootc/lib/* .github/workflows/publish-edge-image.yml .github/workflows/ci.yml bootc/edge/runbook.md
+image/server-image	tests/image/server-image.bats tests/helpers.bash scripts/check-server-image.sh scripts/render-ignition.sh scripts/check/server/* scripts/lib/* bootc/server/* bootc/edge/* bootc/lib/* lib/* ignition/* units/* images/* .github/workflows/publish-edge-image.yml
+image/laptop-image	tests/image/laptop-image.bats tests/helpers.bash hosts/laptop/* lib/* .github/workflows/publish-laptop-image.yml .github/workflows/pins-watch-laptop.yml hosts/laptop/runbook.md
+secrets/bundles	tests/secrets/bundles.bats tests/helpers.bash scripts/secrets-bundle.py scripts/secrets-index.py scripts/sops-decrypt.sh
+secrets/cloudflare-derive	tests/secrets/cloudflare-derive.bats tests/helpers.bash scripts/cloudflare-derive.sh
+secrets/decrypt	tests/secrets/decrypt.bats tests/helpers.bash scripts/sops-decrypt.sh
+secrets/migration	tests/secrets/migration.bats tests/helpers.bash scripts/smortress-secrets-seed.sh scripts/secrets-index.py
+secrets/policy	tests/secrets/policy.bats tests/helpers.bash scripts/sops-policy.py secrets/*.json secrets/*.yaml
+secrets/rotate	tests/secrets/rotate.bats tests/helpers.bash scripts/secret.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py
 lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml scripts/* tests/* backrest/* .githooks/* bootc/lib/* hosts/* secrets/*.yaml
 ci-gate	tests/ci-gate.bats scripts/ci-gate.py scripts/ci-areas.sh .github/workflows/ci.yml .github/workflows/tofu-plan-pr.yml tests/ci-gate.bats
 docs	tests/docs.bats scripts/check-doc-refs.py scripts/doc-refs-baseline.txt hosts/*/runbook.md bootc/*/runbook.md *.md docs/*
 tofu-fmt	tests/tofu-fmt.bats tofu/*
 actionlint	tests/actionlint.bats .github/*
-python/agent-proxy	tests/python/agent-proxy.bats apps/agent_proxy/* tests/python/*
-tofu/check	tests/tofu/check.bats tests/tofu/* tofu/* scripts/check-tofu-providers.py .github/workflows/tofu-*.yml .github/workflows/ci.yml hosts/server/runbook.md bootc/edge/runbook.md
+python/agent-proxy	tests/python/agent-proxy.bats tests/helpers.bash apps/agent_proxy/*
+tofu/check	tests/tofu/check.bats tests/helpers.bash tofu/* scripts/check-tofu-providers.py .github/workflows/tofu-*.yml .github/workflows/ci.yml hosts/server/runbook.md bootc/edge/runbook.md
 tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv
 gate	tests/gate.bats tests/gate.sh
-core/agent-recovery	tests/core/agent-recovery.bats scripts/restic-plane-common.sh scripts/smortress-restic-backup.sh scripts/smortress-restic-verify.sh scripts/smortress-restic-restore-drill.sh units/systemd/smortress-restic-* units/systemd/smortress-agent-*.service units/systemd/smortress-agent-*.service.d/* units/quadlet/agent-*.container scripts/storage-layout.sh tests/core/*
-core/smortress-restic-progress	tests/core/smortress-restic-progress.bats scripts/smortress-restic-progress.sh scripts/restic-plane-common.sh scripts/storage-layout.sh tests/core/*
-fleet/check	tests/fleet/check.bats scripts/verify-fleet.sh scripts/verify-caa.sh tests/fleet/*
-agent-egress/check	tests/agent-egress/check.bats apps/agent_egress/* tests/agent-egress/*
-brave/check	tests/brave/check.bats apps/brave_ingest/* libs/data_plane/collectors/* tests/brave/*
-tuta-calendar/check	tests/tuta-calendar/check.bats apps/tuta_calendar/* libs/data_plane/collectors/* images/tuta-calendar/* tests/tuta-calendar/*
-backrest/check	tests/backrest/check.bats tests/backrest/guard.sh backrest/* bootc/edge/* scripts/edge-bootstrap.sh tests/backrest/*
-source-watch/source-watch	tests/source-watch/source-watch.bats tests/source-watch/* scripts/source-watch.py units/systemd/smortress-source-watch.service bootc/server/rootfs/etc/smortress/agent/watch-roots.json bootc/server/Containerfile .github/workflows/ci.yml
-finance/publish	tests/finance/publish.bats tests/finance/* libs/data_plane/collectors/raw/publish_finance.py units/systemd/smortress-agent-collect@finance.service.d/*
-mail/publish	tests/mail/publish.bats tests/mail/* libs/data_plane/collectors/raw/publish_mail.py units/systemd/smortress-agent-mail-stream.service
-stream/imap	tests/stream/imap.bats tests/stream/* libs/data_plane/collectors/stream/* units/systemd/smortress-agent-mail-stream.service
+core/agent-recovery	tests/core/agent-recovery.bats tests/helpers.bash scripts/restic-plane-common.sh scripts/smortress-restic-backup.sh scripts/smortress-restic-verify.sh scripts/smortress-restic-restore-drill.sh units/systemd/smortress-restic-* units/systemd/smortress-agent-*.service units/systemd/smortress-agent-*.service.d/* units/quadlet/agent-*.container scripts/storage-layout.sh
+core/smortress-restic-progress	tests/core/smortress-restic-progress.bats tests/helpers.bash scripts/smortress-restic-progress.sh scripts/restic-plane-common.sh scripts/storage-layout.sh
+fleet/check	tests/fleet/check.bats tests/helpers.bash scripts/verify-fleet.sh scripts/verify-caa.sh
+agent-egress/check	tests/agent-egress/check.bats tests/helpers.bash apps/agent_egress/*
+brave/check	tests/brave/check.bats tests/helpers.bash apps/brave_ingest/* libs/data_plane/collectors/*
+tuta-calendar/check	tests/tuta-calendar/check.bats tests/helpers.bash apps/tuta_calendar/* libs/data_plane/collectors/* images/tuta-calendar/*
+backrest/check	tests/backrest/check.bats tests/gate.sh tests/helpers.bash tests/backrest/guard.sh backrest/* bootc/edge/* scripts/edge-bootstrap.sh
+source-watch/source-watch	tests/source-watch/source-watch.bats tests/helpers.bash scripts/source-watch.py units/systemd/smortress-source-watch.service bootc/server/rootfs/etc/smortress/agent/watch-roots.json bootc/server/Containerfile .github/workflows/ci.yml
+finance/publish	tests/finance/publish.bats tests/helpers.bash libs/data_plane/collectors/raw/publish_finance.py units/systemd/smortress-agent-collect@finance.service.d/*
+mail/publish	tests/mail/publish.bats tests/helpers.bash libs/data_plane/collectors/raw/publish_mail.py units/systemd/smortress-agent-mail-stream.service
+stream/imap	tests/stream/imap.bats tests/helpers.bash libs/data_plane/collectors/stream/* units/systemd/smortress-agent-mail-stream.service
 brave/publish	tests/brave/publish.bats libs/data_plane/collectors/raw/publish_brave.py units/systemd/smortress-agent-collect@brave.service.d/*
-calendar/publish	tests/calendar/publish.bats tests/calendar/* libs/data_plane/collectors/raw/publish_calendar.py units/systemd/smortress-agent-collect@calendar.service.d/*
-core/syncthing-hostcheck	tests/core/syncthing-hostcheck.bats scripts/syncthing-hostcheck.sh units/systemd/smortress-syncthing-hostcheck.service units/systemd/smortress-syncthing-gui-proxy.service units/systemd/smortress-selinux-caddy-proxy.service bootc/server/Containerfile scripts/tailscale-serve.sh tofu/tailscale.tf tests/core/*
-python/raw-collectors	tests/python/raw-collectors.bats libs/data_plane/collectors/raw/tasks.py libs/data_plane/collectors/raw/notes.py libs/data_plane/collectors/* tests/python/*
-data-plane/broker	tests/data-plane/broker.bats tests/data-plane/* libs/data_plane/*
-data-plane/identity	tests/data-plane/identity.bats tests/data-plane/* libs/data_plane/identity.py libs/data_plane/model.py libs/data_plane/errors.py
-data-plane/journal	tests/data-plane/journal.bats tests/data-plane/* libs/data_plane/intents.py libs/data_plane/event_log.py libs/data_plane/broker_journal.py libs/data_plane/confirmation.py libs/data_plane/errors.py
-data-plane/hledger	tests/data-plane/hledger.bats tests/data-plane/* libs/data_plane/derived/hledger.py libs/data_plane/collectors/state.py libs/data_plane/collectors/raw/replica.py
-data-plane/cli	tests/data-plane/cli.bats libs/data_plane/cli.py libs/data_plane/__main__.py tests/data-plane/*
-image/lib-drift	tests/image/lib-drift.bats lib/deploy/* lib/containers/* lib/containers/policy.d/* lib/containers/registries.d/* lib/sudoers/* lib/greenboot/required.d/* lib/greenboot/assertions.d/server/* lib/greenboot/assertions.d/edge/* scripts/check-lib-drift.sh bootc/server/Containerfile bootc/server/rootfs/etc/* bootc/edge/Containerfile bootc/edge/rootfs/etc/* hosts/laptop/Containerfile hosts/laptop/rootfs/etc/* hosts/laptop/scripts/build-image.sh hosts/laptop/tests/check.sh scripts/build-image.sh scripts/render-ignition.sh scripts/check/server/* .github/workflows/*image*.yml README.md tests/image/*
-image/publish-workflows	tests/image/publish-workflows.bats scripts/check-publish-inputs.sh .github/workflows/_publish-image.yml .github/workflows/publish-images.yml images/* tests/image/*
-image/sops-drift	tests/image/sops-drift.bats scripts/check-sops-drift.sh scripts/sops-policy.py .sops.yaml .github/workflows/ci.yml tests/image/*
+calendar/publish	tests/calendar/publish.bats tests/helpers.bash libs/data_plane/collectors/raw/publish_calendar.py units/systemd/smortress-agent-collect@calendar.service.d/*
+core/syncthing-hostcheck	tests/core/syncthing-hostcheck.bats tests/helpers.bash scripts/syncthing-hostcheck.sh units/systemd/smortress-syncthing-hostcheck.service units/systemd/smortress-syncthing-gui-proxy.service units/systemd/smortress-selinux-caddy-proxy.service bootc/server/Containerfile scripts/tailscale-serve.sh tofu/tailscale.tf
+python/raw-collectors	tests/python/raw-collectors.bats tests/helpers.bash libs/data_plane/collectors/raw/tasks.py libs/data_plane/collectors/raw/notes.py libs/data_plane/collectors/*
+data-plane/broker	tests/data-plane/broker.bats tests/data-plane/test_approval.py tests/data-plane/test_broker.py tests/data-plane/test_broker_effects.py tests/data-plane/test_confirmation.py tests/helpers.bash libs/data_plane/*
+data-plane/identity	tests/data-plane/identity.bats tests/data-plane/test_identity.py tests/data-plane/test_model.py tests/helpers.bash libs/data_plane/identity.py libs/data_plane/model.py libs/data_plane/errors.py
+data-plane/journal	tests/data-plane/journal.bats tests/data-plane/test_broker_journal.py tests/data-plane/test_event_log.py tests/data-plane/test_intents.py tests/helpers.bash libs/data_plane/intents.py libs/data_plane/event_log.py libs/data_plane/broker_journal.py libs/data_plane/confirmation.py libs/data_plane/errors.py
+data-plane/hledger	tests/data-plane/hledger.bats tests/data-plane/test_derived_hledger.py tests/helpers.bash libs/data_plane/derived/hledger.py libs/data_plane/collectors/state.py libs/data_plane/collectors/raw/replica.py
+data-plane/cli	tests/data-plane/cli.bats tests/helpers.bash libs/data_plane/cli.py libs/data_plane/__main__.py
+image/lib-drift	tests/image/lib-drift.bats tests/helpers.bash tests/tags.sh lib/deploy/* lib/containers/* lib/containers/policy.d/* lib/containers/registries.d/* lib/sudoers/* lib/greenboot/required.d/* lib/greenboot/assertions.d/server/* lib/greenboot/assertions.d/edge/* scripts/check-lib-drift.sh bootc/server/Containerfile bootc/server/rootfs/etc/* bootc/edge/Containerfile bootc/edge/rootfs/etc/* hosts/laptop/Containerfile hosts/laptop/rootfs/etc/* hosts/laptop/scripts/build-image.sh hosts/laptop/tests/check.sh scripts/build-image.sh scripts/render-ignition.sh scripts/check/server/* .github/workflows/*image*.yml README.md
+image/publish-workflows	tests/image/publish-workflows.bats tests/helpers.bash scripts/check-publish-inputs.sh .github/workflows/_publish-image.yml .github/workflows/publish-images.yml images/*
+image/sops-drift	tests/image/sops-drift.bats tests/helpers.bash tests/tags.sh scripts/check-sops-drift.sh scripts/sops-policy.py .sops.yaml .github/workflows/ci.yml
