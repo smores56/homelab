@@ -60,16 +60,17 @@
 # are the fact that matters: caddy, firewalld and sshd serving is what a finished
 # boot means on this host.
 #
-# The counter's snippet is installed: the image ships greenboot and
+# The counter is greenboot's and this gate arms it: the image ships greenboot and
 # `smoresnet-boot-counter.service` puts its snippet at /boot/grub2/custom.cfg, the
-# one hook grub.cfg reads (scripts/boot-counter-install.sh). The counter itself is
-# only armed when something writes `boot_success`/`boot_counter` to grubenv, and
-# nothing on this host does: greenboot 0.16 leaves that to the host, the server's
-# `smortress-boot-gate` is the only writer in the estate, and the live grubenv
-# carries `boot_success=1` with no `boot_counter` at all. So a deployment whose
-# PID1 never reaches userspace is still the vendor console. The gate names the
-# snippet's absence once per boot, because a missing hook is a gap an operator has
-# to know about, and claims nothing more.
+# one hook grub.cfg reads (scripts/boot-counter-install.sh), and the snippet moves
+# only when `boot_success`/`boot_counter` say so. greenboot 0.16 leaves the arming
+# to the host, so every boot this gate reaches writes `boot_success=1
+# boot_counter=3` before it decides anything, and a deployment it rejects writes
+# `boot_success=0 boot_counter=-1 default=0` before `bootc rollback --apply`. That
+# pair is what makes a deployment whose PID1 never reaches userspace fall back
+# without the vendor console: GRUB spends one attempt per boot and picks the
+# rollback entry when they run out. A missing tool or hook is journaled and never
+# a deployment verdict.
 #
 # Exit codes: 0 nothing to do, a deployment was recorded, or the bootloader had
 # already rolled back; 1 held (an infrastructure input is down, or this is the
@@ -132,7 +133,13 @@ resolve_bin=${EDGE_RESOLVE_BIN:-getent}
 # the reason the server's list is one -- what "serving" means is data an operator
 # can read, and the gate keeps none of it.
 deploy_units_file=${EDGE_DEPLOY_UNITS_FILE:-/usr/share/smoresnet/deploy-units.txt}
+grub_editev=${EDGE_GRUB_EDITEV:-grub2-editenv}
+grub_env=${EDGE_GRUB_ENV:-/boot/grub2/grubenv}
 grub_custom_cfg=${EDGE_GRUB_CUSTOM_CFG:-/boot/grub2/custom.cfg}
+# The number the counter is reset to on every boot this gate reaches; the
+# snippet spends one attempt per boot that does not.
+boot_budget=${EDGE_BOOT_BUDGET:-3}
+grub_timeout=${EDGE_BOOT_GATE_GRUB_TIMEOUT:-30}
 # The names the edge is the public surface for: the Caddyfile's three vhosts.
 # The apex is not among them -- the zone publishes no apex A record. Space
 # separated, one word per name: the list is a word list, not a document.
@@ -194,6 +201,63 @@ digest_matches() { # <booted> <index> <manifest>
 # read.
 boot_counting_present() {
   [[ -r $grub_custom_cfg ]] && grep -q 'boot_counter' "$grub_custom_cfg" 2>/dev/null
+}
+
+# An absent grub2-editenv is a gap the journal has to name: a host that quietly
+# fails to arm the counter rolls back a healthy deployment after three good
+# boots, and one that fails to spend it boots a failed deployment again.
+grub_available() {
+  if ! command -v "$grub_editev" >/dev/null 2>&1; then
+    journal_append grub-tool-missing "$(jq -nc --arg tool "$grub_editev" '{tool:$tool}')" || true
+    warn "$grub_editev is missing: the boot counter cannot be armed"
+    return 1
+  fi
+  return 0
+}
+
+grub_flags_unavailable() {
+  journal_append boot-counting-absent '{"reason":"custom.cfg does not read boot_counter"}' || true
+  return 0
+}
+
+# greenboot's snippet spends an attempt on every boot, so a gate that only armed
+# it on the pending path would let three ordinary reboots fall back to the
+# previous deployment. This boot reached userspace, which is what a good boot
+# means here: arm it here, on every boot, before anything is decided.
+# `default` is cleared with it -- a fallback entry left selected by an earlier
+# boot would otherwise pull the next reboot back to the older deployment while
+# this one is healthy. A read-only /boot or a missing tool is never a deployment
+# verdict, so every failure is journaled and the boot continues.
+grub_mark_good() {
+  grub_available || return 0
+  boot_counting_present || { grub_flags_unavailable; return 0; }
+  timeout --signal=TERM --kill-after=5 "$(clamp_timeout "$grub_timeout")" "$grub_editev" \
+    "$grub_env" set "boot_success=1" "boot_counter=$boot_budget" || {
+    journal_append grub-flags-failed '{"action":"mark-good"}' || true
+    return 0
+  }
+  timeout --signal=TERM --kill-after=5 "$(clamp_timeout "$grub_timeout")" "$grub_editev" \
+    "$grub_env" unset default || {
+    journal_append grub-flags-failed '{"action":"clear-default"}' || true
+    return 0
+  }
+  return 0
+}
+
+# The one override: a deployment this gate rejects leaves the flags spent.
+# boot_success=0 stops the bootloader from treating the boot as good,
+# boot_counter=-1 spends the attempts, and default=0 selects the entry
+# `bootc rollback --apply` is about to make current. Writing the success values
+# instead would re-arm the counter that must never pick this deployment again.
+grub_abandon() {
+  grub_available || return 0
+  boot_counting_present || { grub_flags_unavailable; return 0; }
+  timeout --signal=TERM --kill-after=5 "$(clamp_timeout "$grub_timeout")" "$grub_editev" \
+    "$grub_env" set "boot_success=0" "boot_counter=-1" "default=0" || {
+    journal_append grub-flags-failed '{"action":"abandon"}' || true
+    return 0
+  }
+  return 0
 }
 
 # verdict_units: the first deploy-critical unit that is not serving, on stdout.
@@ -431,6 +495,9 @@ fail_verdict() { # <reason> <commit> <index> <manifest>
     '{role:"edge",reason:$reason,commit:$commit,digests:{index:$index,manifest:$manifest}}')" ||
     warn "cannot journal the gate failure"
   denylist_forms "$index" "$manifest" "boot-gate:$reason"
+  # Before the rollback, not after: `bootc rollback --apply` reboots, and a
+  # counter left armed would select the failed deployment again.
+  grub_abandon || warn "the GRUB flags were not abandoned"
   # Before the rollback, not after: `bootc rollback --apply` reboots, and a page
   # that arrived after the reboot would name a boot nobody can read.
   deploy_notify fail "boot-gate-$reason" || warn "could not report the failed boot"
@@ -455,6 +522,9 @@ rolled_back() { # <booted> <commit> <index> <manifest>
     '{role:"edge",commit:$commit,digests:{index:$index,manifest:$manifest},booted:$booted}')" ||
     warn "cannot journal the rollback"
   denylist_forms "$index" "$manifest" rolled-back-by-bootloader
+  # The boot itself is healthy -- it is just not the staged deployment -- so the
+  # flags are the good ones, re-asserted because an earlier write may have failed.
+  grub_mark_good || warn "the GRUB flags were not reset"
   deploy_notify fail rolled-back-by-bootloader || warn "could not report the rollback"
   pending_clear || {
     warn "cannot clear the pending record"
@@ -512,11 +582,9 @@ main() {
   trap deploy_lock_release EXIT
 
   journal_append boot-gate-start '{"role":"edge"}' || warn "cannot journal the gate start"
-  # Named only when it is true: the image arms the counter, so an absence is a
-  # host whose custom.cfg was lost, and silence would hide it.
-  boot_counting_present ||
-    journal_append boot-counting-absent '{"reason":"custom.cfg does not read boot_counter"}' ||
-    true
+  # First, before any decision: greenboot's snippet spent this boot's attempt,
+  # and this gate reaching userspace is what a good boot means on this host.
+  grub_mark_good || warn "the GRUB flags were not reset; the counter will fall back"
 
   if ! booted=$(booted_digest); then
     # Nothing is decided and nothing is denylisted: a host that cannot say what it

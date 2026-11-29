@@ -62,6 +62,15 @@ case ${1-} in
 esac
 STUB
 
+    # The GRUB counter: the gate is what arms it (greenboot 0.16 no longer
+    # does), so argv is the whole contract and the log is the assertion. An
+    # exit the test names stands in for a read-only /boot or a missing tool.
+    cat >"$bin/grub2-editenv" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STUB_LOG/grub-calls"
+exit "${STUB_GRUB_EXIT:-0}"
+STUB
+
     # `is-system-running` answers with the state the test names, and the unit
     # queries answer `active`/`inactive` and `failed`/`inactive` off two lists, so
     # a healthy boot is two empty files.
@@ -189,6 +198,8 @@ setup() {
     export EDGE_DEPLOY_UNITS_FILE=$work/deploy-units.txt
     export EDGE_BOOT_MARKER=$work/marker.json
     export EDGE_GRUB_CUSTOM_CFG=$work/custom.cfg
+    export EDGE_GRUB_ENV=$work/grubenv
+    export EDGE_GRUB_EDITEV=$BATS_FILE_TMPDIR/bin/grub2-editenv
     export EDGE_PUBLIC_IPV4_URL=https://ip.invalid/
     export EDGE_LOOPBACK_URL=https://loopback.invalid/
     # One second of retries keeps the held cases short while still proving the
@@ -215,7 +226,9 @@ reset_case() {
     : >"$log/tailscale-calls"
     : >"$log/getent-calls"
     : >"$log/curl-urls"
+    : >"$log/grub-calls"
     unset STUB_BOOTC_ROLLBACK_EXIT STUB_BOOTC_STATUS_FAIL STUB_SYSTEM_RUNNING \
+        STUB_GRUB_EXIT \
         STUB_TAILSCALE_BACKEND STUB_TAILSCALE_FAIL STUB_TAILSCALE_SEQUENCE \
         STUB_LOOPBACK_CODE STUB_LOOPBACK_EXIT STUB_PUBLIC_IPV4 STUB_PUBLIC_IP_EXIT \
         STUB_PING_EXIT
@@ -390,6 +403,60 @@ healthy_boot() {
     refute rolled_back
     assert paged /fail
     assert_equal "$(state_json)" '{}'
+}
+
+# --- the boot counter -------------------------------------------------------
+# greenboot's snippet spends one attempt on every boot and selects the rollback
+# entry when the attempts run out, but it only moves when something arms it, and
+# greenboot 0.16 leaves that to the host. This gate reached userspace, which is
+# what a good boot means here, so it is the armer -- on every boot, not only on
+# the pending path: three ordinary reboots would otherwise fall back.
+@test "a boot the gate reaches arms the counter" {
+    healthy_boot
+    assert_equal "$rc" 0
+    grep -qxF "$EDGE_GRUB_ENV set boot_success=1 boot_counter=3" "$log/grub-calls"
+}
+
+@test "a boot the gate reaches clears a fallback entry" {
+    healthy_boot
+    grep -qxF "$EDGE_GRUB_ENV unset default" "$log/grub-calls"
+}
+
+@test "a boot with no staged deployment still arms the counter" {
+    run_gate
+    assert_equal "$rc" 0
+    grep -qxF "$EDGE_GRUB_ENV set boot_success=1 boot_counter=3" "$log/grub-calls"
+}
+
+@test "a rejected deployment spends the counter before the rollback" {
+    seed_pending "$digest_index" "$digest_manifest"
+    printf 'caddy.service\n' >"$STUB_SYSTEMCTL_INACTIVE"
+    run_gate
+    assert_equal "$rc" 1
+    grep -qxF "$EDGE_GRUB_ENV set boot_success=0 boot_counter=-1 default=0" "$log/grub-calls"
+}
+
+@test "a boot that ran the wrong deployment re-arms the counter" {
+    seed_pending "$digest_index" "$digest_manifest"
+    printf 'booted=%s\n' "$digest_other" >"$STUB_BOOTC_STATE"
+    run_gate
+    grep -qxF "$EDGE_GRUB_ENV set boot_success=1 boot_counter=3" "$log/grub-calls"
+}
+
+@test "a missing grub2-editenv is named and never fails the boot" {
+    export EDGE_GRUB_EDITEV=$work/no-editenv
+    healthy_boot
+    assert_equal "$rc" 0
+    assert_equal "$(journal_field grub-tool-missing '.tool')" "$work/no-editenv"
+    assert_equal "$(journal_count boot-counting-absent)" 0
+    assert_equal "$(journal_count grub-flags-failed)" 0
+}
+
+@test "a flag write that fails is named and never fails the boot" {
+    export STUB_GRUB_EXIT=1
+    healthy_boot
+    assert_equal "$rc" 0
+    assert_equal "$(journal_field grub-flags-failed '.action')" mark-good
 }
 
 # --- the boot's own transaction state ---------------------------------------

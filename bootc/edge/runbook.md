@@ -148,14 +148,14 @@ still in flight — and is then resolved not deployable instead of deferred agai
 `edge-bootstrap` has seeded `/var/lib/homelab/deploy/state.json` every request is
 `bootstrap-required`.
 
-**The counter's snippet is installed but the counter is not armed**: the image ships
-greenboot and `smoresnet-boot-counter.service` puts its snippet at
-`/boot/grub2/custom.cfg` — the hook `grub.cfg` actually reads — but the snippet only
-acts when grubenv carries `boot_counter`, and nothing on this host writes
-`boot_success`/`boot_counter` (greenboot 0.16 leaves it to the host; the server's
-gate is the only writer in the estate). A deployment whose PID1 never reaches
-userspace is the vendor console, so the gate's rollback in userspace is what the
-host actually has.
+**The gate arms the boot counter**: greenboot ships the snippet and
+`smoresnet-boot-counter.service` puts it at `/boot/grub2/custom.cfg` — the hook
+`grub.cfg` actually reads — but greenboot 0.16 no longer writes
+`boot_success`/`boot_counter`. The boot gate does: `boot_success=1 boot_counter=3`
+on every boot it reaches, `boot_success=0 boot_counter=-1 default=0` on a
+deployment it rejects. GRUB spends one attempt per boot and selects the rollback
+entry when they run out, so a deployment whose PID1 never reaches userspace falls
+back without the console; the userspace rollback is the immediate one.
 
 To let a denied digest back in, remove that one entry under the deploy lock; the
 state library on the host is the supported editor and `denylist_remove` is its
