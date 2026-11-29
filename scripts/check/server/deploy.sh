@@ -278,15 +278,13 @@ for module in apps/brave_ingest/*.py; do
     has "$module" images/agent-runtime/Containerfile
 done
 check "the runtime image installs the facade libraries" \
-  has 'lib/python/data_plane/ /usr/lib/data-plane/python/data_plane/' images/agent-runtime/Containerfile
+  has 'lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/' \
+  images/agent-runtime/Containerfile
 check "the runtime image installs the proxy" \
   has 'apps/agent_proxy/proxy.py /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
-# Two ways a suite reaches the runtime: a COPY that names a test tree, or the
-# wholesale library copy with no delete. `lib/python/data_plane/tests/` is the
-# second kind (#1081).
-if grep -qE '^COPY.*(apps/(agent_brave_ingest|agent_proxy)|data_plane)/tests' \
-    images/agent-runtime/Containerfile ||
-  ! grep -qE '^RUN rm -rf .*/data_plane/tests$' images/agent-runtime/Containerfile; then
+# The suite sits beside the code it tests (#1081), so one COPY of a tree that
+# contains it is enough to ship it. The image must copy no test tree at all.
+if grep -qE '^COPY.*/tests' images/agent-runtime/Containerfile; then
   bad "the runtime image ships no test suite"
 else
   ok "the runtime image ships no test suite"

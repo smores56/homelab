@@ -38,6 +38,7 @@ on:
       - "images/brave/**"
       - "images/tuta-calendar/**"
       - "lib/python/data_plane/**"
+      - "!lib/python/data_plane/**/tests/**"
       - ".github/workflows/publish-images.yml"
       - ".github/workflows/_publish-image.yml"
   workflow_dispatch:

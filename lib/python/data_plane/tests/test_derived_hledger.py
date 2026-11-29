@@ -33,7 +33,7 @@ from data_plane.derived.hledger import (
 from data_plane.errors import PublishError, ValidationError
 
 CAPTURED = "2026-11-19T00:00:00+00:00"
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[4]
 #: 2025-11-19T00:00:00Z, a date that needs no arithmetic in an assertion.
 DAY = 1763510400
 
