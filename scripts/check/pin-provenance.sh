@@ -226,9 +226,49 @@ check_name() {
   return 0
 }
 
+# write_name <name>: move a stale pin to the build of $commit.
+write_name() {
+  local name=$1 status new_digest new_rev sig_tag old f
+  if check_name "$name"; then
+    printf 'current %s\n' "$name"
+    return 0
+  else
+    status=$?
+    ((status == 2)) && return 2
+  fi
+
+  new_digest=$(timeout 120 skopeo inspect --format '{{.Digest}}' \
+    "docker://${app_repo}/${name}:sha-${commit:0:12}") ||
+    die "$name: the registry has no build of ${commit:0:12}"
+  [[ $new_digest =~ ^sha256:[0-9a-f]{64}$ ]] ||
+    die "$name: the registry returned no digest: $new_digest"
+  new_rev=$(timeout 120 skopeo inspect --config "docker://${app_repo}/${name}@${new_digest}" |
+    jq -r '.config.Labels["org.opencontainers.image.revision"] // empty') ||
+    die "$name: cannot read the config for $new_digest"
+  [[ $new_rev == "$commit" ]] ||
+    die "$name: the build of ${commit:0:12} says revision $new_rev, not $commit"
+  sig_tag=${new_digest/:/-}.sig
+  timeout 60 skopeo inspect "docker://${app_repo}/${name}:${sig_tag}" >/dev/null 2>&1 ||
+    die "$name: $new_digest has no ${sig_tag} signature"
+
+  old=$(app_image_digest "$name") || return 2
+  local -a files=()
+  mapfile -t files < <(grep -rlF -- "$old" "$table" "$units")
+  ((${#files[@]})) || die "$name: $old appears in no file"
+  for f in "${files[@]}"; do
+    sed -i "s|$old|$new_digest|g" "$f"
+  done
+  printf 'pinned %s %s -> %s\n' "$name" "$old" "$new_digest"
+  return 0
+}
+
 if [[ $mode == write ]]; then
-  printf 'pin-provenance: --write is implemented in the next task\n' >&2
-  exit 2
+  while IFS= read -r name; do
+    [[ -n $name ]] || continue
+    app_image_built "$name" >/dev/null 2>&1 || continue
+    write_name "$name" || exit $?
+  done < <(app_image_names)
+  exit 0
 fi
 
 rc=0

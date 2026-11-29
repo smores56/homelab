@@ -54,9 +54,18 @@ set -u
 case ${2:-} in
     --config)
         [[ -z ${FAKE_CONFIG_RC:-} ]] || exit "$FAKE_CONFIG_RC"
-        printf '{"config":{"Labels":{"org.opencontainers.image.revision":"%s"}}}\n' "${FAKE_REV:?}"
+        label=${FAKE_REV:?}
+        if [[ -n ${FAKE_NEW_DIGEST:-} && ${3:-} == *"$FAKE_NEW_DIGEST"* ]]; then
+            label=${FAKE_NEW_REV:-$FAKE_REV}
+        fi
+        printf '{"config":{"Labels":{"org.opencontainers.image.revision":"%s"}}}\n' "$label"
         ;;
-    *) exit 0 ;;
+    --format)
+        printf '%s\n' "${FAKE_NEW_DIGEST:?}"
+        ;;
+    *)
+        [[ ${FAKE_SIG:-present} == present ]]
+        ;;
 esac
 EOF
     cat >"$BATS_TEST_TMPDIR/bin/podman" <<'EOF'
@@ -74,6 +83,8 @@ EOF
     export PIN_CONTAINER=podman
     export FAKE_REV="$head"
     export FAKE_DIGEST="$other_digest"
+    export FAKE_NEW_DIGEST="$other_digest"
+    export FAKE_NEW_REV="$head"
     : >"$calls"
 }
 
@@ -175,4 +186,39 @@ EOF
     check --offline
     assert_failure 1
     assert_output --partial "unit reference"
+}
+
+@test "--write moves a stale pin in the table and every unit" {
+    export FAKE_REV="$base"
+    run "$repo_root/scripts/check/pin-provenance.sh" --write --commit "$head"
+    assert_success
+    assert_output --partial "pinned agent-runtime"
+    assert_equal "$(grep -c -- "$other_digest" "$BATS_TEST_TMPDIR/table.sh")" 1
+    assert_equal "$(grep -roF -- "$other_digest" "$repo/hosts/server/units" | wc -l)" 2
+    assert_equal "$(grep -rlF -- "$old_digest" "$BATS_TEST_TMPDIR/table.sh" "$repo/hosts/server/units" | wc -l)" 0
+}
+
+@test "--write refuses an unsigned digest" {
+    export FAKE_REV="$base"
+    export FAKE_SIG=missing
+    run "$repo_root/scripts/check/pin-provenance.sh" --write --commit "$head"
+    assert_failure 2
+    assert_output --partial "signature"
+    assert_contains "$(cat "$BATS_TEST_TMPDIR/table.sh")" "$old_digest"
+}
+
+@test "--write refuses a build whose revision is not HEAD" {
+    export FAKE_REV="$base"
+    export FAKE_NEW_REV="$base"
+    run "$repo_root/scripts/check/pin-provenance.sh" --write --commit "$head"
+    assert_failure 2
+    assert_output --partial "revision"
+    assert_contains "$(cat "$BATS_TEST_TMPDIR/table.sh")" "$old_digest"
+}
+
+@test "--write is a no-op when the pin is current" {
+    run "$repo_root/scripts/check/pin-provenance.sh" --write --commit "$head"
+    assert_success
+    assert_output --partial "current agent-runtime"
+    assert_contains "$(cat "$BATS_TEST_TMPDIR/table.sh")" "$old_digest"
 }
