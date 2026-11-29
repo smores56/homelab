@@ -315,6 +315,20 @@ do_run() {
     set -- --report-formatter junit -o "$rundir" --jobs "$jobs"
     # bats refuses --no-parallelize-within-files below two jobs.
     [ "$jobs" -ge 2 ] && set -- "$@" --no-parallelize-within-files
+    # Apt's and npm's installs both put a `bats` on PATH whose own directory
+    # holds the runner's helpers (`bats-exec-file`, `bats-exec-test`), but the
+    # script finds that directory through `bats_readlinkf`, which the wrapper
+    # *exports as a shell function*. A nested run reaches the inner script
+    # directly -- gate.bats drives this program from inside bats -- and whether
+    # an exported function survives that many shells is a property of the
+    # environment, not of the gate: the CI runner lost it and every nested run
+    # died at line 120 with "bats_readlinkf: command not found" (3348 of 3362
+    # tests, exit 123). An executable answers the same lookup for every caller.
+    bats_readlinkf=$scratch/bats_readlinkf
+    printf '#!/bin/sh\nexec readlink -f "$1"\n' >"$bats_readlinkf"
+    chmod 0755 "$bats_readlinkf"
+    PATH=$scratch:$PATH
+    export PATH
     start=$(date +%s)
     # The lock descriptors are ours, not the suites': a test that leaves a
     # daemon behind must not hold the worktree or a machine slot for it.
