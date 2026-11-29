@@ -21,9 +21,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from collections.abc import Iterable, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterable, Mapping
 
 from ...errors import DataPlaneError, ValidationError
 from ..state import ReplicaState
@@ -69,7 +69,7 @@ _SOURCE_IDS = {
 
 
 def _captured_at() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _uidvalidity(values: Iterable[str]) -> dict[str, int]:
@@ -205,7 +205,7 @@ def _window(now: int, window_days: int) -> tuple[int, int]:
 def _fetched_accountset(access: AccessUrl, args: argparse.Namespace) -> Mapping:
     """Read one AccountSet over the network, with an explicit bounded window."""
 
-    now = args.now if args.now is not None else int(datetime.now(timezone.utc).timestamp())
+    now = args.now if args.now is not None else int(datetime.now(UTC).timestamp())
     start, end = _window(now, args.window_days)
     return fetch_accountset(
         access,
@@ -230,9 +230,7 @@ def run(args: argparse.Namespace) -> int:
     return 0
 
 
-def _collect(
-    args: argparse.Namespace, state: ReplicaState, captured_at: str
-) -> CollectReport:
+def _collect(args: argparse.Namespace, state: ReplicaState, captured_at: str) -> CollectReport:
     if args.source == "mail":
         report = collect_maildir(
             args.maildir,
@@ -244,18 +242,14 @@ def _collect(
         report = collect_calendar(args.entities, state, captured_at=captured_at)
     elif args.source == "finance":
         if bool(args.accountset) == bool(args.access_url_file):
-            raise ValidationError(
-                "finance wants exactly one of --accountset and --access-url-file"
-            )
+            raise ValidationError("finance wants exactly one of --accountset and --access-url-file")
         if args.access_url_file:
             access = _access_url(args)
             accountset = _fetched_accountset(access, args)
             args.accountset_url = args.accountset_url or access.url
         else:
             try:
-                accountset = json.loads(
-                    Path(args.accountset).read_text(encoding="utf-8")
-                )
+                accountset = json.loads(Path(args.accountset).read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError) as exc:
                 raise ValidationError(f"{args.accountset} is not readable JSON") from exc
             if not isinstance(accountset, Mapping):

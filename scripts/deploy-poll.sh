@@ -94,7 +94,6 @@ poll_queue_cap=${DEPLOY_QUEUE_CAP:-32}
 # stops being explained by the schedule.
 liveness_max_age=${DEPLOY_LIVENESS_MAX_AGE:-900}
 
-
 # -- the 120 s cache --------------------------------------------------------
 
 cache_tip() { # <url> -> the cached document's sha, if the entry is fresh

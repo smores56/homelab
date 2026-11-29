@@ -17,6 +17,7 @@ usage:
   scripts/sops-policy.py check --repo .
   scripts/sops-policy.py rekey --repo . [--rotate]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -79,7 +80,7 @@ def render(profile: str) -> str:
         "# identity is the unattended host reader and is intentional.",
         "keys:",
     ]
-    for anchor, recipient in zip(ANCHORS, RECIPIENTS):
+    for anchor, recipient in zip(ANCHORS, RECIPIENTS, strict=True):
         lines.append(f"  - &{anchor} {recipient}")
     lines += ["creation_rules:", f"  - path_regex: {rule}", "    key_groups:", "      - age:"]
     for anchor in ANCHORS:

@@ -16,6 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tuta_calendar_fixtures import GROUP_KEY, PASSPHRASE_KEY
+
 from apps.tuta_calendar import crypto, dump
 from apps.tuta_calendar.crypto import Padding
 from apps.tuta_calendar.errors import SealError
@@ -27,8 +29,6 @@ from apps.tuta_calendar.session import (
     session_path,
     unseal,
 )
-
-from tuta_calendar_fixtures import GROUP_KEY, PASSPHRASE_KEY
 
 TOKEN = "access-token-that-must-never-be-readable-on-disk"
 
@@ -85,7 +85,9 @@ class SealTest(unittest.TestCase):
             kdf_type=crypto.KDF_BCRYPT,
             salt=bytes(range(16)),
             passphrase_key=PASSPHRASE_KEY[:16],
-            encrypted_passphrase_key=crypto.encrypt(PASSPHRASE_KEY, GROUP_KEY, padding=Padding.NONE),
+            encrypted_passphrase_key=crypto.encrypt(
+                PASSPHRASE_KEY, GROUP_KEY, padding=Padding.NONE
+            ),
         )
         seal(self.store, replacement)
         self.assertEqual(replacement, unseal(self.store))

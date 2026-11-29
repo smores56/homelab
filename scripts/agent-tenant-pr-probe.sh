@@ -33,8 +33,14 @@ die() {
 case ${1:-} in
   '') ;;
   --merge) merge=true ;;
-  -h|--help) usage; exit 0 ;;
-  *) usage >&2; exit 2 ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
 esac
 
 [[ -r $token_file ]] || die "token not readable: $token_file (hosts/server/runbook.md, "The machine user and its scoped token")"

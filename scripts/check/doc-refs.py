@@ -12,6 +12,7 @@ still fails, so fixing a reference forces its removal from the baseline.
 usage:
   scripts/check/doc-refs.py [--write-baseline]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -176,11 +177,11 @@ def failures() -> list[tuple[str, str]]:
             continue
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
-        except (IsADirectoryError, UnicodeDecodeError):
+        except IsADirectoryError, UnicodeDecodeError:
             continue
         if path.suffix == ".md":
             fenced = False
-            for number, line in enumerate(text.splitlines(), 1):
+            for line in text.splitlines():
                 if FENCE.match(line):
                     fenced = not fenced
                     continue

@@ -74,7 +74,6 @@ source "$state_lib"
 
 bootc_bin=${BOOTC_BIN:-bootc}
 
-
 usage() {
   cat >&2 <<'EOF'
 usage: smortress-deploy status
@@ -97,9 +96,18 @@ cmd_release() {
   local force=0 operator uid digest commit missing held_doc
   while (($#)); do
     case $1 in
-      --force) force=1; shift ;;
-      -h | --help) usage; exit 0 ;;
-      *) usage; exit 2 ;;
+      --force)
+        force=1
+        shift
+        ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      *)
+        usage
+        exit 2
+        ;;
     esac
   done
   # Not a confirmation flag: a release is a deliberate waiver of a safety gate,
@@ -193,7 +201,10 @@ cmd_reconcile() {
         commit=${2-}
         shift 2
         ;;
-      *) usage; exit 2 ;;
+      *)
+        usage
+        exit 2
+        ;;
     esac
   done
   if [[ ! $commit =~ ^[0-9a-f]{40}$ ]]; then

@@ -28,10 +28,11 @@ import re
 import sqlite3
 import time
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 from urllib.parse import quote
 
 from ..errors import (
@@ -139,7 +140,7 @@ def _check_object_id(object_id: str) -> None:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _prefix_bounds(prefix: str) -> tuple[str, str] | None:
@@ -259,9 +260,7 @@ class ReplicaState:
     def state_id(self) -> str:
         if self._dry_run:
             return ""
-        row = self._database().execute(
-            "SELECT value FROM meta WHERE key = 'state_id'"
-        ).fetchone()
+        row = self._database().execute("SELECT value FROM meta WHERE key = 'state_id'").fetchone()
         return str(row[0]) if row is not None else ""
 
     @property
@@ -279,9 +278,11 @@ class ReplicaState:
     def cursor(self) -> int | None:
         if self._dry_run:
             return None
-        row = self._database().execute(
-            "SELECT cursor FROM cursor WHERE source_id = ?", (self._source_id,)
-        ).fetchone()
+        row = (
+            self._database()
+            .execute("SELECT cursor FROM cursor WHERE source_id = ?", (self._source_id,))
+            .fetchone()
+        )
         if row is None or int(row[0]) < 1:
             return None
         return int(row[0])
@@ -401,38 +402,26 @@ class ReplicaState:
         try:
             stored_epoch = self._stored_epoch()
             if stored_epoch != self._epoch:
-                raise EpochError(
-                    "replica epoch changed; reconcile the source before publishing"
-                )
+                raise EpochError("replica epoch changed; reconcile the source before publishing")
             target = self._next_cursor(cursor)
-            live = {
-                row[0]
-                for row in connection.execute(
-                    "SELECT id FROM object WHERE present = 1"
-                )
-            }
+            live = {row[0] for row in connection.execute("SELECT id FROM object WHERE present = 1")}
             seen = set(self._puts) | set(self._tombstones) | self._seen
             unseen = live - seen
             if complete and unseen and absence_reason is None:
                 raise PublishError(
-                    "missing tombstones or an absence reason for: "
-                    + ", ".join(sorted(unseen))
+                    "missing tombstones or an absence reason for: " + ", ".join(sorted(unseen))
                 )
 
             written = 0
             for object_id, (digest, size, meta) in self._puts.items():
                 if not self._is_new(connection, object_id, digest, size, meta):
                     continue
-                connection.execute(
-                    _UPSERT_PUT, (object_id, digest, size, meta, stamped)
-                )
+                connection.execute(_UPSERT_PUT, (object_id, digest, size, meta, stamped))
                 written += 1
 
             tombstoned = 0
             for object_id, reason in self._tombstones.items():
-                connection.execute(
-                    _UPSERT_TOMBSTONE, (object_id, reason, stamped)
-                )
+                connection.execute(_UPSERT_TOMBSTONE, (object_id, reason, stamped))
                 tombstoned += 1
 
             if complete:
@@ -448,8 +437,7 @@ class ReplicaState:
                 newly_absent = 0
             absent = int(
                 connection.execute(
-                    "SELECT COUNT(*) FROM object "
-                    "WHERE present = 1 AND absent_since IS NOT NULL"
+                    "SELECT COUNT(*) FROM object WHERE present = 1 AND absent_since IS NOT NULL"
                 ).fetchone()[0]
             )
 
@@ -457,9 +445,7 @@ class ReplicaState:
             # the derived index file and is part of the facade's cache identity,
             # so advancing it would rebuild both for nothing.
             changed = bool(written or tombstoned or newly_absent)
-            current = int(
-                connection.execute("SELECT v FROM version").fetchone()[0]
-            )
+            current = int(connection.execute("SELECT v FROM version").fetchone()[0])
             version = current + 1 if changed else current
             if changed:
                 connection.execute("UPDATE version SET v = ?", (version,))
@@ -584,11 +570,15 @@ class ReplicaState:
     def get(self, object_id: str) -> Mapping[str, Any] | None:
         if not isinstance(object_id, str):
             raise ValidationError("object id must be a string")
-        row = self._database().execute(
-            "SELECT id, sha256, size, meta, present, absent_since, "
-            "absence_reason, updated_at FROM object WHERE id = ?",
-            (object_id,),
-        ).fetchone()
+        row = (
+            self._database()
+            .execute(
+                "SELECT id, sha256, size, meta, present, absent_since, "
+                "absence_reason, updated_at FROM object WHERE id = ?",
+                (object_id,),
+            )
+            .fetchone()
+        )
         return None if row is None else self._row(row)
 
     def read(self, object_id: str) -> bytes:
@@ -645,7 +635,7 @@ class ReplicaState:
         self._tombstones.clear()
         self._closed = True
 
-    def __enter__(self) -> "ReplicaState":
+    def __enter__(self) -> ReplicaState:
         return self
 
     def __exit__(self, *_exc_info: object) -> None:
@@ -692,9 +682,7 @@ class ReplicaState:
             if connection.execute("SELECT v FROM version").fetchone() is None:
                 connection.execute("INSERT INTO version (v) VALUES (0)")
             if (
-                connection.execute(
-                    "SELECT value FROM meta WHERE key = 'state_id'"
-                ).fetchone()
+                connection.execute("SELECT value FROM meta WHERE key = 'state_id'").fetchone()
                 is None
             ):
                 # A replica that is deleted and rebuilt starts its versions over,
@@ -706,9 +694,7 @@ class ReplicaState:
                 )
             stored = self._source_of(connection)
             if stored and self._source_id and stored != self._source_id:
-                raise PublishError(
-                    f"{self.path} holds source {stored!r}, not {self._source_id!r}"
-                )
+                raise PublishError(f"{self.path} holds source {stored!r}, not {self._source_id!r}")
             self._source_id = self._source_id or stored
         except sqlite3.DatabaseError as exc:
             raise PublishError(f"replica state {self.path} is unusable") from exc
@@ -844,8 +830,7 @@ class ReplicaState:
         meta: str,
     ) -> bool:
         row = connection.execute(
-            "SELECT sha256, size, meta, present, absent_since FROM object "
-            "WHERE id = ?",
+            "SELECT sha256, size, meta, present, absent_since FROM object WHERE id = ?",
             (object_id,),
         ).fetchone()
         if row is None:
@@ -896,8 +881,7 @@ class ReplicaState:
         referenced = {
             row[0]
             for row in self._database().execute(
-                "SELECT DISTINCT sha256 FROM object "
-                "WHERE present = 1 AND sha256 IS NOT NULL"
+                "SELECT DISTINCT sha256 FROM object WHERE present = 1 AND sha256 IS NOT NULL"
             )
         }
         collected = 0

@@ -38,9 +38,9 @@ fi
 # The CI-only binaries' pins are the repository's, one copy in lib/pins.env: a
 # second COSIGN_ pin here could name a hash the server's and edge's publishes do
 # not install, and nothing else compares the two.
-if ! grep -q '^COSIGN_' pins.env \
-    && grep -q '^COSIGN_SHA256=' "$repo/lib/pins.env" \
-    && grep -qF '. lib/pins.env' "$publish_workflow"; then
+if ! grep -q '^COSIGN_' pins.env &&
+  grep -q '^COSIGN_SHA256=' "$repo/lib/pins.env" &&
+  grep -qF '. lib/pins.env' "$publish_workflow"; then
   ok "the CI-only pins come from lib/pins.env"
 else
   bad "the CI-only pins come from lib/pins.env" \

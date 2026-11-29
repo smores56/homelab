@@ -16,13 +16,13 @@ from __future__ import annotations
 
 import base64
 import json
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable
 from urllib.parse import quote
 
 from ...errors import PublishError
-from .media import media_files, originals_root
 from ..state import ReplicaState
+from .media import media_files, originals_root
 from .replica import (
     ABSENCE_NO_TOMBSTONE,
     CollectReport,
@@ -78,9 +78,7 @@ def _title(path: Path) -> str:
     if not stem.startswith("eyJ"):
         return stem
     try:
-        payload = json.loads(
-            base64.urlsafe_b64decode(stem + "=" * (-len(stem) % 4))
-        )
+        payload = json.loads(base64.urlsafe_b64decode(stem + "=" * (-len(stem) % 4)))
     except ValueError:
         return stem
     key = payload.get("key") if isinstance(payload, dict) else None
@@ -105,9 +103,7 @@ def collect_photos(
     if not files:
         # An empty walk would carry every previous object forward as absent and
         # look like a library someone emptied on purpose.
-        raise PublishError(
-            f"{root} holds no photo or video; refusing to publish an empty library"
-        )
+        raise PublishError(f"{root} holds no photo or video; refusing to publish an empty library")
     for media in files:
         try:
             object_id = f"photos::{quote(media.relative, safe='')}"
@@ -126,10 +122,7 @@ def collect_photos(
                 {
                     "source_id": SOURCE_ID,
                     "captured_at": captured_at,
-                    **{
-                        key: fields[key]
-                        for key in ("path", "revision", "format", "size")
-                    },
+                    **{key: fields[key] for key in ("path", "revision", "format", "size")},
                 },
             )
         except (OSError, UnicodeError) as exc:

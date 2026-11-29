@@ -27,7 +27,10 @@ case ${1:-} in
     exit 0
     ;;
   '') ;;
-  *) printf 'build-image: unknown host %s (want server, edge or laptop)\n' "$1" >&2; exit 2 ;;
+  *)
+    printf 'build-image: unknown host %s (want server, edge or laptop)\n' "$1" >&2
+    exit 2
+    ;;
 esac
 
 # Which pins file holds the base and the build arguments. The server and the
@@ -50,8 +53,8 @@ case $host in
     base_var=UCORE_IMAGE
     target_repo=$IMAGE_REPO
     containerfile=hosts/server/Containerfile
-    pins=(SOPS_VERSION SOPS_SHA256 AGE_VERSION AGE_SHA256 RESTIC_VERSION RESTIC_SHA256 \
-      BACKREST_VERSION BACKREST_SHA256 ZELLIJ_VERSION ZELLIJ_SHA256 \
+    pins=(SOPS_VERSION SOPS_SHA256 AGE_VERSION AGE_SHA256 RESTIC_VERSION RESTIC_SHA256
+      BACKREST_VERSION BACKREST_SHA256 ZELLIJ_VERSION ZELLIJ_SHA256
       PAM_RSSH_VERSION PAM_RSSH_COMMIT)
     extra_tags=()
     next="pin it in hosts/server/ignition/operator/derived-image"
@@ -94,10 +97,19 @@ if ! command -v "$engine" >/dev/null 2>&1; then
 fi
 
 case $base_image in
-  *:latest) echo "build-image: $base_var must be a stream tag, not :latest: $base_image" >&2; exit 1 ;;
-  *@sha256:*) echo "build-image: $base_var must be a stream tag, not a digest: $base_image" >&2; exit 1 ;;
+  *:latest)
+    echo "build-image: $base_var must be a stream tag, not :latest: $base_image" >&2
+    exit 1
+    ;;
+  *@sha256:*)
+    echo "build-image: $base_var must be a stream tag, not a digest: $base_image" >&2
+    exit 1
+    ;;
   *:*) ;;
-  *) echo "build-image: $base_var is not a tagged reference: $base_image" >&2; exit 1 ;;
+  *)
+    echo "build-image: $base_var is not a tagged reference: $base_image" >&2
+    exit 1
+    ;;
 esac
 # The laptop's base is the Fedora release FEDORA_VERSION selects; any other
 # tagged reference would build the session on a base nobody chose.
@@ -108,8 +120,11 @@ fi
 # A caller that already resolved the digest (the publish workflows do, so the run
 # summary names it before the build starts) passes it in BASE_DIGEST.
 if [[ -z ${BASE_DIGEST:-} ]]; then
-  command -v skopeo >/dev/null 2>&1 \
-    || { echo "build-image: skopeo is not installed; it resolves the base digest" >&2; exit 1; }
+  command -v skopeo >/dev/null 2>&1 ||
+    {
+      echo "build-image: skopeo is not installed; it resolves the base digest" >&2
+      exit 1
+    }
   BASE_DIGEST=$(skopeo inspect --format '{{.Digest}}' "docker://$base_image")
 fi
 if [[ ! $BASE_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -127,7 +142,10 @@ if ! grep -q 'BEGIN PUBLIC KEY' "$repo/lib/containers/cosign.pub"; then
   exit 1
 fi
 for var in "${pins[@]}"; do
-  [[ -n ${!var:-} ]] || { echo "build-image: $var is unset in $pins_name" >&2; exit 1; }
+  [[ -n ${!var:-} ]] || {
+    echo "build-image: $var is unset in $pins_name" >&2
+    exit 1
+  }
 done
 
 tag="sha-$(git -C "$repo" rev-parse --short=12 HEAD)"

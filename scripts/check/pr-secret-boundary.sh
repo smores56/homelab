@@ -83,7 +83,7 @@ for file in "${pr_reachable[@]}"; do
   fi
   while IFS= read -r secret; do
     case "$secret" in
-      GITHUB_TOKEN|github_token) continue ;;
+      GITHUB_TOKEN | github_token) continue ;;
     esac
     if [[ $file == "$exempt" ]] && allowed_secret "$secret"; then
       continue

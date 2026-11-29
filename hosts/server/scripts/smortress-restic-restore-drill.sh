@@ -45,11 +45,18 @@ recorded.
 EOF
 }
 
-[[ $# -ge 2 ]] || { usage; exit 2; }
+[[ $# -ge 2 ]] || {
+  usage
+  exit 2
+}
 backend=$1
 unit=$2
 shift 2
-case $backend in ssd | hdd | r2) ;; *) usage; exit 2 ;; esac
+case $backend in ssd | hdd | r2) ;; *)
+  usage
+  exit 2
+  ;;
+esac
 printf '%s\n' "${units[@]}" | grep -qx -- "$unit" || {
   warn "unknown unit: $unit"
   exit 2
@@ -60,11 +67,26 @@ target=""
 list=0
 while (($#)); do
   case $1 in
-    --snapshot) snapshot=${2-}; shift 2 || true ;;
-    --target) target=${2-}; shift 2 || true ;;
-    --list) list=1; shift ;;
-    -h | --help) usage; exit 0 ;;
-    *) usage; exit 2 ;;
+    --snapshot)
+      snapshot=${2-}
+      shift 2 || true
+      ;;
+    --target)
+      target=${2-}
+      shift 2 || true
+      ;;
+    --list)
+      list=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage
+      exit 2
+      ;;
   esac
 done
 

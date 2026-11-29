@@ -25,7 +25,10 @@ check_name=10-health
 budget=60
 failures=0
 
-report() { printf '%s: %s: %s\n' "$check_name" "$1" "$2" >&2; failures=1; }
+report() {
+  printf '%s: %s: %s\n' "$check_name" "$1" "$2" >&2
+  failures=1
+}
 expired() { ((SECONDS >= deadline)); }
 wait_step() { sleep "${GREENBOOT_POLL:-3}"; }
 

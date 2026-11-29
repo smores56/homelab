@@ -27,7 +27,7 @@ trap 'rm -f "$tmp"' EXIT
 
 # Per-attempt deadline; the unit's TimeoutStartSec is the outer bound.
 if ! timeout 1740 "$podman_bin" exec "$container" \
-    pg_dump -Fc --no-owner -U immich immich >"$tmp"; then
+  pg_dump -Fc --no-owner -U immich immich >"$tmp"; then
   echo "immich-dump: pg_dump failed; $final is unchanged" >&2
   exit 1
 fi

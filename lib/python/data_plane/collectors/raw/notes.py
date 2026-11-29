@@ -25,9 +25,9 @@ Three limits are deliberate:
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterable
 from urllib.parse import quote
 
 from ...errors import PublishError
@@ -55,9 +55,7 @@ def heading(text: str, stem: str) -> str:
 
 
 def _updated_at(path: Path) -> str:
-    return datetime.fromtimestamp(
-        path.stat().st_mtime, tz=timezone.utc
-    ).isoformat(timespec="seconds")
+    return datetime.fromtimestamp(path.stat().st_mtime, tz=UTC).isoformat(timespec="seconds")
 
 
 def _markdown_files(root: Path) -> list[tuple[str, Path]]:

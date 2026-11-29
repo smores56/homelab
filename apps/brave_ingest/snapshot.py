@@ -38,9 +38,9 @@ import sqlite3
 import sys
 import tempfile
 import threading
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Callable
 from urllib.parse import quote
 
 #: A refusal is exit 3, the same code the raw collectors use: nothing is written
@@ -78,7 +78,7 @@ class BackupStalled(SnapshotError):
 
 def log(event: str, **fields: object) -> None:
     record = {
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "ts": datetime.now(UTC).isoformat(timespec="seconds"),
         "unit": UNIT,
         "event": event,
     }
@@ -110,9 +110,7 @@ def _backup_api(source: Path, target: Path) -> None:
         connection.close()
 
 
-def _bounded_backup(
-    backup: Backup, source: Path, target: Path, deadline: float
-) -> None:
+def _bounded_backup(backup: Backup, source: Path, target: Path, deadline: float) -> None:
     """Run ``backup`` but give up after ``deadline``; a stalled call is abandoned."""
 
     failure: list[BaseException] = []
@@ -149,9 +147,7 @@ def _fold_wal(database: Path) -> None:
         # (busy, log, checkpointed): a non-zero busy means another connection held
         # the log, and a staged copy nobody else may open cannot have one.
         if checkpoint is not None and int(checkpoint[0]):
-            raise SnapshotError(
-                "the staged copy's write-ahead log could not be checkpointed"
-            )
+            raise SnapshotError("the staged copy's write-ahead log could not be checkpointed")
         connection.execute("PRAGMA journal_mode=DELETE").fetchone()
     finally:
         connection.close()
@@ -182,9 +178,7 @@ def _copy_with_sidecars(source: Path, target: Path) -> None:
         copied = staging / target.name
         shutil.copy2(source, copied)
         for sidecar in _sidecars(source):
-            shutil.copy2(
-                sidecar, staging / (target.name + sidecar.name[len(source.name) :])
-            )
+            shutil.copy2(sidecar, staging / (target.name + sidecar.name[len(source.name) :]))
         _normalize(copied)
         os.chmod(copied, COPY_MODE)
         os.replace(copied, target)
@@ -213,7 +207,7 @@ def snapshot_database(
         _normalize(staging)
         os.chmod(staging, COPY_MODE)
         os.replace(staging, destination)
-    except (sqlite3.Error, BackupStalled):
+    except sqlite3.Error, BackupStalled:
         # The fallback is the live-artifact case: the browser holds the database
         # and the read-only connection could not start or finish a backup.
         if staging.exists():

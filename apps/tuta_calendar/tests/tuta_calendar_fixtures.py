@@ -10,7 +10,7 @@ about what Tuta happens to hold.
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from apps.tuta_calendar import crypto
@@ -25,21 +25,23 @@ PASSPHRASE_KEY = bytes(range(96, 128))
 def ms(text: str) -> int:
     """``2026-03-01T09:00:00Z`` as the millisecond integer Tuta stores."""
 
-    return int(datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp() * 1000)
+    return int(datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC).timestamp() * 1000)
 
 
 def value(session_key: bytes, text: str) -> str:
     """One encrypted field value, base64 the way the API carries it."""
 
-    return base64.b64encode(crypto.encrypt(session_key, text.encode("utf-8"), padding=Padding.PKCS5)).decode(
-        "ascii"
-    )
+    return base64.b64encode(
+        crypto.encrypt(session_key, text.encode("utf-8"), padding=Padding.PKCS5)
+    ).decode("ascii")
 
 
 def key(group_key: bytes, session_key: bytes) -> str:
     """One wrapped session key: a symmetric key, so no padding."""
 
-    return base64.b64encode(crypto.encrypt(group_key, session_key, padding=Padding.NONE)).decode("ascii")
+    return base64.b64encode(crypto.encrypt(group_key, session_key, padding=Padding.NONE)).decode(
+        "ascii"
+    )
 
 
 def event(

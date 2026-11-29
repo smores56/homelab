@@ -15,6 +15,7 @@ import tempfile
 import unittest
 
 import agent_egress_fixtures as fixtures
+
 from apps.agent_egress import proxy as proxy_module
 
 
@@ -45,7 +46,9 @@ class ConnectTest(unittest.TestCase):
         self.assertEqual(self.upstream.dials, [("sync-v2.brave.com", 443)])
 
         self.upstream.local.sendall(b"origin-response")
-        self.assertEqual(fixtures.recv_exact(self.client, len(b"origin-response")), b"origin-response")
+        self.assertEqual(
+            fixtures.recv_exact(self.client, len(b"origin-response")), b"origin-response"
+        )
 
     def test_unlisted_name_is_refused_before_any_dial(self) -> None:
         self.assertTrue(self.connect("evil.example.com:443").startswith(b"HTTP/1.1 403"))
@@ -96,7 +99,9 @@ class ConnectTest(unittest.TestCase):
 class AbsoluteFormTest(unittest.TestCase):
     def setUp(self) -> None:
         self.upstream = fixtures.Upstream()
-        self.harness = fixtures.Harness(fixtures.plain_http_policy(), "brave", dial=self.upstream.dial)
+        self.harness = fixtures.Harness(
+            fixtures.plain_http_policy(), "brave", dial=self.upstream.dial
+        )
         self.addCleanup(self.upstream.close)
         self.addCleanup(self.harness.close)
         self.client = self.harness.client()
@@ -108,7 +113,9 @@ class AbsoluteFormTest(unittest.TestCase):
             b"Host: sync-v2.brave.com\r\nAccept: */*\r\n\r\n"
         )
         self.client.sendall(request)
-        forwarded = self.upstream.read_at_least(len(b"GET http://sync-v2.brave.com/secret/path?token=abc"))
+        forwarded = self.upstream.read_at_least(
+            len(b"GET http://sync-v2.brave.com/secret/path?token=abc")
+        )
         self.assertTrue(forwarded.startswith(b"GET /secret/path?token=abc HTTP/1.1\r\n"), forwarded)
         self.assertIn(b"Host: sync-v2.brave.com\r\n", forwarded)
         self.assertNotIn(b"proxy-connection", forwarded.lower())
@@ -124,17 +131,23 @@ class AbsoluteFormTest(unittest.TestCase):
         self.assertIn("host_mismatch", self.harness.log.text())
 
     def test_an_allowed_host_on_an_unlisted_port_is_refused_before_any_dial(self) -> None:
-        self.client.sendall(b"GET http://sync-v2.brave.com:8080/ HTTP/1.1\r\nHost: sync-v2.brave.com\r\n\r\n")
+        self.client.sendall(
+            b"GET http://sync-v2.brave.com:8080/ HTTP/1.1\r\nHost: sync-v2.brave.com\r\n\r\n"
+        )
         self.assertTrue(fixtures.read_headers(self.client).startswith(b"HTTP/1.1 403"))
         self.assertEqual(self.upstream.dials, [])
 
     def test_an_unlisted_absolute_form_target_is_refused_before_any_dial(self) -> None:
-        self.client.sendall(b"GET http://evil.example.com/ HTTP/1.1\r\nHost: evil.example.com\r\n\r\n")
+        self.client.sendall(
+            b"GET http://evil.example.com/ HTTP/1.1\r\nHost: evil.example.com\r\n\r\n"
+        )
         self.assertTrue(fixtures.read_headers(self.client).startswith(b"HTTP/1.1 403"))
         self.assertEqual(self.upstream.dials, [])
 
     def test_an_https_absolute_form_target_is_refused(self) -> None:
-        self.client.sendall(b"GET https://sync-v2.brave.com/ HTTP/1.1\r\nHost: sync-v2.brave.com\r\n\r\n")
+        self.client.sendall(
+            b"GET https://sync-v2.brave.com/ HTTP/1.1\r\nHost: sync-v2.brave.com\r\n\r\n"
+        )
         self.assertTrue(fixtures.read_headers(self.client).startswith(b"HTTP/1.1 403"))
         self.assertEqual(self.upstream.dials, [])
 

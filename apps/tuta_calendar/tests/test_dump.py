@@ -15,18 +15,19 @@ import shutil
 import stat
 import tempfile
 import unittest
+from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Any, Iterator, Mapping
+from typing import Any
+
+import tuta_calendar_fixtures as fixtures
+from data_plane.collectors.raw import collect_calendar
+from data_plane.collectors.state import ReplicaState
 
 from apps.tuta_calendar import crypto
 from apps.tuta_calendar.crypto import Padding
 from apps.tuta_calendar.dump import documents, run_dump, write_documents
 from apps.tuta_calendar.errors import CalendarError
 from apps.tuta_calendar.session import Session, seal
-from data_plane.collectors.raw import collect_calendar
-from data_plane.collectors.state import ReplicaState
-
-import tuta_calendar_fixtures as fixtures
 
 
 class FakeApi:
@@ -164,9 +165,7 @@ class CollectorIntegrationTest(unittest.TestCase):
 
     def collect(self, name: str = ""):
         with ReplicaState(self.root / "replica", source_id="tuta.calendar") as state:
-            report = collect_calendar(
-                self.out, state, captured_at="2026-11-20T00:00:00+00:00"
-            )
+            report = collect_calendar(self.out, state, captured_at="2026-11-20T00:00:00+00:00")
         return report, ReplicaState(self.root / "replica", read_only=True)
 
     def test_a_dump_commits_both_objects_per_event(self) -> None:

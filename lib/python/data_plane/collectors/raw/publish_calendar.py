@@ -37,8 +37,9 @@ import os
 import sys
 import tempfile
 import time
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from ...errors import DataPlaneError, PublishError
 from ..state import ReplicaState
@@ -76,19 +77,12 @@ def _event_name(object_id: str, metadata: Mapping[str, Any]) -> str:
     if not isinstance(raw_id, str) or not raw_id.startswith(RAW_PREFIX):
         raise PublishError(f"{object_id!r} names no calendar entity to publish")
     name = raw_id[len(RAW_PREFIX) :]
-    if (
-        not name.strip()
-        or name in _UNSAFE_NAMES
-        or "/" in name
-        or "\x00" in name
-    ):
+    if not name.strip() or name in _UNSAFE_NAMES or "/" in name or "\x00" in name:
         raise PublishError(f"{object_id!r} has an unusable name {name!r}")
     return name
 
 
-def build_view(
-    replica: ReplicaState, *, now: int
-) -> tuple[dict[str, bytes], dict[str, Any]]:
+def build_view(replica: ReplicaState, *, now: int) -> tuple[dict[str, bytes], dict[str, Any]]:
     """Every live derived ICS, by name, and the record of what this run read."""
 
     events: dict[str, bytes] = {}

@@ -39,7 +39,6 @@ secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/smortress/secrets}
 template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/etc/smortress/agent}
 agent_root=${SMORTRESS_AGENT_ROOT:-/var/lib/agent}
 
-
 die() {
   echo "agent-config-seed: $*" >&2
   exit 1

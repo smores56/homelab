@@ -42,26 +42,48 @@ EOF
 }
 
 backend=${1-}
-[[ -n $backend ]] || { usage; exit 2; }
+[[ -n $backend ]] || {
+  usage
+  exit 2
+}
 shift
-case $backend in ssd | hdd | r2) ;; *) usage; exit 2 ;; esac
+case $backend in ssd | hdd | r2) ;; *)
+  usage
+  exit 2
+  ;;
+esac
 
 unit_filter=()
 maintenance=1
 while (($#)); do
   case $1 in
     --unit)
-      [[ -n ${2-} ]] || { usage; exit 2; }
+      [[ -n ${2-} ]] || {
+        usage
+        exit 2
+      }
       unit_filter+=("$2")
       shift 2
       ;;
-    --no-maintenance) maintenance=0; shift ;;
-    -h | --help) usage; exit 0 ;;
-    *) usage; exit 2 ;;
+    --no-maintenance)
+      maintenance=0
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage
+      exit 2
+      ;;
   esac
 done
 for u in "${unit_filter[@]}"; do
-  printf '%s\n' "${units[@]}" | grep -qx -- "$u" || { warn "unknown unit: $u"; exit 2; }
+  printf '%s\n' "${units[@]}" | grep -qx -- "$u" || {
+    warn "unknown unit: $u"
+    exit 2
+  }
 done
 
 state=""

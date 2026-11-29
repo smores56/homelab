@@ -10,19 +10,19 @@ else
   bad "the fallback niri config starts Noctalia"
 fi
 
-if grep -q 'spawn "kitty"' rootfs/etc/niri/config.kdl 2>/dev/null \
-    && grep -q 'spawn "brave-origin"' rootfs/etc/niri/config.kdl \
-    && grep -q 'spawn "dolphin"' rootfs/etc/niri/config.kdl \
-    && ! grep -q 'wezterm' rootfs/etc/niri/config.kdl; then
+if grep -q 'spawn "kitty"' rootfs/etc/niri/config.kdl 2>/dev/null &&
+  grep -q 'spawn "brave-origin"' rootfs/etc/niri/config.kdl &&
+  grep -q 'spawn "dolphin"' rootfs/etc/niri/config.kdl &&
+  ! grep -q 'wezterm' rootfs/etc/niri/config.kdl; then
   ok "the fallback session opens the image's apps"
 else
   bad "the fallback session opens the image's apps"
 fi
 
-if grep -q 'install brave-origin' Containerfile \
-    && grep -q 'gpgcheck=1' Containerfile \
-    && grep -q "sed -i 's/^enabled=1\$/enabled=0/'" Containerfile \
-    && grep -qE ' dolphin ImageMagick jq' Containerfile; then
+if grep -q 'install brave-origin' Containerfile &&
+  grep -q 'gpgcheck=1' Containerfile &&
+  grep -q "sed -i 's/^enabled=1\$/enabled=0/'" Containerfile &&
+  grep -qE ' dolphin ImageMagick jq' Containerfile; then
   ok "Brave Origin comes from the vendor repo, disabled after install"
 else
   bad "Brave Origin must come from the vendor repo, disabled after install"
@@ -38,8 +38,8 @@ fi
 # restore, pactl and the PA interface; the fallback is a log line, not a
 # failure, so anchor the check to the install line and the preset-enabled
 # socket rather than to a comment.
-if grep -qE '^ +pipewire .*pipewire-pulseaudio' Containerfile \
-    && grep -q 'test -L /etc/systemd/user/sockets.target.wants/pipewire-pulse.socket' Containerfile; then
+if grep -qE '^ +pipewire .*pipewire-pulseaudio' Containerfile &&
+  grep -q 'test -L /etc/systemd/user/sockets.target.wants/pipewire-pulse.socket' Containerfile; then
   ok "the image ships the PulseAudio server the session's clients expect"
 else
   bad "the image ships the PulseAudio server the session's clients expect"
@@ -48,9 +48,9 @@ fi
 # Intel Xe has no VA-API driver in mesa: iHD is a separate package. Without it
 # vaInitialize fails and Chromium cannot hardware-decode HEVC at all, which
 # shows up as a black video element rather than an error.
-if grep -qE '^ +libva-intel-media-driver' Containerfile \
-    && grep -q 'test -f /usr/lib64/dri/iHD_drv_video.so' Containerfile \
-    && grep -q 'test -f /usr/lib64/libva.so.2' Containerfile; then
+if grep -qE '^ +libva-intel-media-driver' Containerfile &&
+  grep -q 'test -f /usr/lib64/dri/iHD_drv_video.so' Containerfile &&
+  grep -q 'test -f /usr/lib64/libva.so.2' Containerfile; then
   ok "the image ships the iHD VA-API driver Xe needs"
 else
   bad "the image ships the iHD VA-API driver Xe needs"
@@ -62,8 +62,8 @@ else
   bad "the image creates the greeter user greetd validates"
 fi
 
-if grep -q '^\[initial_session\]' rootfs/etc/greetd/config.toml 2>/dev/null \
-    && grep -q '^user = "smores"' rootfs/etc/greetd/config.toml; then
+if grep -q '^\[initial_session\]' rootfs/etc/greetd/config.toml 2>/dev/null &&
+  grep -q '^user = "smores"' rootfs/etc/greetd/config.toml; then
   ok "greetd autologins through initial_session"
 else
   bad "greetd autologins through initial_session"

@@ -20,9 +20,9 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from apps.brave_ingest import snapshot as snapper
-
 from history_fixture import VISIT_TIME, create_history, live_history, url_count
+
+from apps.brave_ingest import snapshot as snapper
 
 
 class SnapshotTests(unittest.TestCase):

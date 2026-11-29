@@ -158,7 +158,6 @@ if [[ -z $apps_bin ]]; then
 fi
 apps_revert_timeout=${DEPLOY_APPS_REVERT_TIMEOUT:-1200}
 
-
 # --- the GRUB flags ---------------------------------------------------------
 # The counter is the only rollback that exists before userspace, so an absent
 # grub2-editenv is a gap the journal has to name: a host that quietly fails to
@@ -199,8 +198,14 @@ grub_flags_unavailable() {
 }
 
 grub_mark_good() {
-  grub_available || { grub_flags_unavailable; return 0; }
-  boot_counting_present || { grub_flags_unavailable; return 0; }
+  grub_available || {
+    grub_flags_unavailable
+    return 0
+  }
+  boot_counting_present || {
+    grub_flags_unavailable
+    return 0
+  }
   timeout --signal=TERM --kill-after=5 "$(clamp_timeout "$grub_timeout")" "$grub_editev" \
     "$grub_env" set "boot_success=1" "boot_counter=$boot_budget" || {
     journal_append grub-flags-failed '{"action":"mark-good"}' || true
@@ -221,8 +226,14 @@ grub_mark_good() {
 # success values instead would re-arm the counter that must never pick the failed
 # deployment again.
 grub_abandon() {
-  grub_available || { grub_flags_unavailable; return 0; }
-  boot_counting_present || { grub_flags_unavailable; return 0; }
+  grub_available || {
+    grub_flags_unavailable
+    return 0
+  }
+  boot_counting_present || {
+    grub_flags_unavailable
+    return 0
+  }
   timeout --signal=TERM --kill-after=5 "$(clamp_timeout "$grub_timeout")" "$grub_editev" \
     "$grub_env" set "boot_success=0" "boot_counter=-1" "default=0" || {
     journal_append grub-flags-failed '{"action":"abandon"}' || true

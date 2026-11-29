@@ -94,10 +94,10 @@ LOG = logging.getLogger("agent-proxy")
 
 def load_key(path):
     """Read the provider key. An empty file is a failure, not an empty token."""
-    with open(path, "r", encoding="utf-8") as handle:
+    with open(path, encoding="utf-8") as handle:
         key = handle.read().strip()
     if not key:
-        raise ValueError("%s is empty" % path)
+        raise ValueError(f"{path} is empty")
     return key
 
 
@@ -107,7 +107,9 @@ def open_upstream():
     No argument is request-derived, which is what makes "the upstream is fixed"
     checkable instead of merely intended.
     """
-    factory = http.client.HTTPSConnection if UPSTREAM_SCHEME == "https" else http.client.HTTPConnection
+    factory = (
+        http.client.HTTPSConnection if UPSTREAM_SCHEME == "https" else http.client.HTTPConnection
+    )
     return factory(UPSTREAM_HOST, UPSTREAM_PORT, timeout=UPSTREAM_TIMEOUT_SECONDS)
 
 
@@ -157,7 +159,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
             if method == "GET" and parts.path == HEALTH_PATH:
                 self._health()
                 return
-            self._error(404, "no route for %s %s" % (method, parts.path))
+            self._error(404, f"no route for {method} {parts.path}")
             return
 
         body = self._read_body()
@@ -184,7 +186,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
         # Refused before the body is read: the cap bounds memory, so a caller
         # must not be able to make it allocate first.
         if length > self.max_body_bytes:
-            self._error(413, "request body exceeds %d bytes" % self.max_body_bytes)
+            self._error(413, f"request body exceeds {self.max_body_bytes} bytes")
             return None
         body = self.rfile.read(length) if length else b""
         if len(body) != length:
@@ -203,14 +205,14 @@ class ProxyHandler(BaseHTTPRequestHandler):
         try:
             connection = open_upstream()
         except OSError as exc:
-            self._error(502, "upstream unavailable: %s" % exc.__class__.__name__)
+            self._error(502, f"upstream unavailable: {exc.__class__.__name__}")
             return
         try:
             connection.request(method, target, body=body, headers=headers)
             response = connection.getresponse()
             self._relay(response)
         except (OSError, http.client.HTTPException) as exc:
-            self._error(502, "upstream failed: %s" % exc.__class__.__name__)
+            self._error(502, f"upstream failed: {exc.__class__.__name__}")
         finally:
             connection.close()
 
@@ -280,7 +282,9 @@ class ProxyHandler(BaseHTTPRequestHandler):
         LOG.info("%s %s -> %s", self.command, self.path, code)
 
 
-def make_server(host=DEFAULT_HOST, port=DEFAULT_PORT, api_key="", max_body_bytes=DEFAULT_MAX_BODY_BYTES):
+def make_server(
+    host=DEFAULT_HOST, port=DEFAULT_PORT, api_key="", max_body_bytes=DEFAULT_MAX_BODY_BYTES
+):
     handler = type(
         "ConfiguredProxyHandler",
         (ProxyHandler,),
@@ -306,7 +310,9 @@ def main(argv=None):
         return 1
 
     server = make_server(host, port, api_key, max_body_bytes)
-    LOG.info("listening on %s:%d, forwarding to %s://%s", host, port, UPSTREAM_SCHEME, UPSTREAM_HOST)
+    LOG.info(
+        "listening on %s:%d, forwarding to %s://%s", host, port, UPSTREAM_SCHEME, UPSTREAM_HOST
+    )
 
     def stop(signum, _frame):
         LOG.info("signal %d: draining", signum)

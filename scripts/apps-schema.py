@@ -59,8 +59,8 @@ import re
 import sys
 import tempfile
 import tomllib
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 #: The whole vocabulary of a definition. Anything else is a containment bug,
@@ -281,9 +281,7 @@ def load_tenant_secrets(path: Path | None) -> tuple[dict[str, Any] | None, list[
             continue
         for key in table:
             if not isinstance(key, str) or not SECRET_KEY.fullmatch(key):
-                problems.append(
-                    f"{path}: apps.{app_name}.{key} is not a snake_case secret key"
-                )
+                problems.append(f"{path}: apps.{app_name}.{key} is not a snake_case secret key")
     return apps, problems
 
 
@@ -367,7 +365,9 @@ def project_ids(names: list[str]) -> dict[str, int]:
     used: set[int] = set()
     ids: dict[str, int] = {}
     for name in sorted(names):
-        start = int.from_bytes(hashlib.sha256(b"project:" + name.encode("utf-8")).digest()[:4], "big")
+        start = int.from_bytes(
+            hashlib.sha256(b"project:" + name.encode("utf-8")).digest()[:4], "big"
+        )
         for step in range(PROJECT_MAX):
             candidate = PROJECT_MIN + (start + step) % (PROJECT_MAX - PROJECT_MIN + 1)
             if candidate not in used:
@@ -475,7 +475,7 @@ def render_unit(name: str, data: dict[str, Any], loopback: int, level: tuple[int
 
 def render_network() -> str:
     return (
-        f"{MARKER} The tenant internal network for egress = \"none\". Do not edit.\n"
+        f'{MARKER} The tenant internal network for egress = "none". Do not edit.\n'
         "[Unit]\n"
         "Description=apps tenant internal network\n"
         "\n"
@@ -568,7 +568,9 @@ def verify_plan(plan: Path) -> list[str]:
         if isinstance(port, bool) or not isinstance(port, int):
             add(f"{where}.loopbackPort is not an integer: {port!r}")
         elif not LOOPBACK_BASE <= port < LOOPBACK_BASE + LOOPBACK_SPAN:
-            add(f"{where}.loopbackPort {port} is outside {LOOPBACK_BASE}-{LOOPBACK_BASE + LOOPBACK_SPAN - 1}")
+            add(
+                f"{where}.loopbackPort {port} is outside {LOOPBACK_BASE}-{LOOPBACK_BASE + LOOPBACK_SPAN - 1}"
+            )
         project = entry.get("projectId")
         if isinstance(project, bool) or not isinstance(project, int):
             add(f"{where}.projectId is not an integer: {project!r}")
@@ -612,7 +614,7 @@ def is_rendered(path: Path) -> bool:
     try:
         with path.open(encoding="utf-8") as handle:
             return handle.readline().startswith(MARKER)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return False
 
 
@@ -682,7 +684,9 @@ def render(
             if entry.suffix not in {".container", ".network"} or entry.name in files:
                 continue
             if not owned(entry):
-                print(f"{entry}: not rendered by this tool; refusing to manage {out}", file=sys.stderr)
+                print(
+                    f"{entry}: not rendered by this tool; refusing to manage {out}", file=sys.stderr
+                )
                 return 1
             stale.append(entry)
 
@@ -735,7 +739,11 @@ def main(argv: list[str] | None = None) -> int:
     verify_cmd.add_argument("--plan", type=Path, required=True)
 
     args = parser.parse_args(argv)
-    if args.command in {"validate", "render"} and args.secrets is not None and not args.secrets.is_file():
+    if (
+        args.command in {"validate", "render"}
+        and args.secrets is not None
+        and not args.secrets.is_file()
+    ):
         print(f"{args.secrets}: tenant SOPS file is not a file", file=sys.stderr)
         return 1
     if args.command == "validate":

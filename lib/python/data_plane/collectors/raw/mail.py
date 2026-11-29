@@ -32,8 +32,8 @@ import email.parser
 import email.policy
 import json
 import os
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Iterable, Mapping
 
 from ...errors import EpochError, PublishError, ValidationError
 from ...model import FidelityLimit
@@ -86,8 +86,7 @@ def maildir_folders(root: Path) -> list[tuple[str, Path]]:
         directories[:] = sorted(
             directory
             for directory in directories
-            if directory not in _SPOOL_DIRS
-            and not (path / directory).is_symlink()
+            if directory not in _SPOOL_DIRS and not (path / directory).is_symlink()
         )
     found.sort(key=lambda item: (item[0] != "INBOX", item[0]))
     return found
@@ -143,14 +142,11 @@ def collect_maildir(
     known = {name for name, _ in folders}
     missing = sorted(known - set(uidvalidity))
     if missing:
-        raise ValidationError(
-            "no uidvalidity for folders: " + ", ".join(missing)
-        )
+        raise ValidationError("no uidvalidity for folders: " + ", ".join(missing))
     extra = sorted(set(uidvalidity) - known)
     if extra:
         raise ValidationError(
-            "uidvalidity given for folders the maildir does not have: "
-            + ", ".join(extra)
+            "uidvalidity given for folders the maildir does not have: " + ", ".join(extra)
         )
 
     earlier = epoch_map(state)
@@ -179,9 +175,7 @@ def collect_maildir(
     for name, path in folders:
         spool_tmp = path / "tmp"
         if spool_tmp.is_dir() and any(spool_tmp.iterdir()):
-            raise PublishError(
-                f"folder {name} has messages in tmp/; the maildir is being written"
-            )
+            raise PublishError(f"folder {name} has messages in tmp/; the maildir is being written")
         seen: set[str] = set()
         count = 0
         for directory in _SPOOL_DIRS:
@@ -196,9 +190,7 @@ def collect_maildir(
                 key = _key(item.name)
                 object_id = f"mail::{name}::{key}"
                 if object_id in seen:
-                    raise PublishError(
-                        f"folder {name} holds two messages with the key {key!r}"
-                    )
+                    raise PublishError(f"folder {name} holds two messages with the key {key!r}")
                 seen.add(object_id)
                 raw = item.read_bytes()
                 message_id, date = _headers(raw)

@@ -43,11 +43,18 @@ root=''
 lint=auto
 while (($#)); do
   case $1 in
-    --root) [[ -n ${2:-} ]] || die '--root needs a directory'; root=$2; shift ;;
+    --root)
+      [[ -n ${2:-} ]] || die '--root needs a directory'
+      root=$2
+      shift
+      ;;
     --root=*) root=${1#*=} ;;
     --lint) lint=yes ;;
     --no-lint) lint=no ;;
-    -h | --help) usage; exit 0 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
     *) die "unknown argument $1 (try --help)" ;;
   esac
   shift
@@ -88,7 +95,10 @@ publish_workflow=$repo/.github/workflows/publish-edge-image.yml
 ran=0
 failed=0
 ok() { printf 'ok   %s\n' "$1"; }
-bad() { printf 'FAIL %s\n' "$1"; failed=$((failed + 1)); }
+bad() {
+  printf 'FAIL %s\n' "$1"
+  failed=$((failed + 1))
+}
 note() { printf 'skip %s\n' "$1"; }
 check() { # check <name> <command...>
   local name=$1
@@ -327,7 +337,11 @@ no_secret_in_the_image() {
 base_is_a_stream_tag() {
   local base
   # shellcheck source=/dev/null
-  base=$(set +u; . "$pins" >/dev/null 2>&1; printf '%s' "${EDGE_IMAGE:-}")
+  base=$(
+    set +u
+    . "$pins" >/dev/null 2>&1
+    printf '%s' "${EDGE_IMAGE:-}"
+  )
   [[ $base =~ ^ghcr\.io/ublue-os/ucore-minimal:[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || return 1
   [[ $base != *:latest ]] || return 1
   grep -qF -- '*:latest) echo "BASE_IMAGE must be a stream tag, not :latest' "$containerfile" || return 1

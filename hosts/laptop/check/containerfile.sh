@@ -44,8 +44,8 @@ fi
 # The tag moves, so the labels are the only place a built image still says which
 # base it came from; an arg nobody passes would ship an empty digest.
 # shellcheck disable=SC2016 # the literal ${BASE_IMAGE} and ${BASE_DIGEST} must appear
-if grep -qF 'org.opencontainers.image.base.name="${BASE_IMAGE}"' Containerfile \
-    && grep -qF 'org.opencontainers.image.base.digest="${BASE_DIGEST}"' Containerfile; then
+if grep -qF 'org.opencontainers.image.base.name="${BASE_IMAGE}"' Containerfile &&
+  grep -qF 'org.opencontainers.image.base.digest="${BASE_DIGEST}"' Containerfile; then
   ok "the Containerfile labels its base name and digest"
 else
   bad "the Containerfile labels its base name and digest"
@@ -53,8 +53,8 @@ fi
 
 # A digest would pin a manifest quay collects within hours; latest would track a
 # release nobody chose.
-if grep -qF '*@sha256:*)' Containerfile \
-    && grep -qF 'quay.io/fedora/fedora-bootc:latest)' Containerfile; then
+if grep -qF '*@sha256:*)' Containerfile &&
+  grep -qF 'quay.io/fedora/fedora-bootc:latest)' Containerfile; then
   ok "the build refuses a base digest and a latest tag"
 else
   bad "the build refuses a base digest and a latest tag"
@@ -65,16 +65,16 @@ fi
 # tag and passes the digest along, and a caller that already resolved it hands it
 # over in BASE_DIGEST.
 build_script=$repo/scripts/build-image.sh
-if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base_image\"" "$build_script" \
-    && grep -qF -- '--build-arg "BASE_DIGEST=' "$build_script"; then
+if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base_image\"" "$build_script" &&
+  grep -qF -- '--build-arg "BASE_DIGEST=' "$build_script"; then
   ok "the build program resolves the base digest and passes it"
 else
   bad "the build program resolves the base digest and passes it"
 fi
 
-if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base\"" "$publish_workflow" \
-    && grep -qF 'echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"' "$publish_workflow" \
-    && grep -qF 'run: scripts/build-image.sh laptop' "$publish_workflow"; then
+if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base\"" "$publish_workflow" &&
+  grep -qF 'echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"' "$publish_workflow" &&
+  grep -qF 'run: scripts/build-image.sh laptop' "$publish_workflow"; then
   ok "publish-laptop-image.yml resolves the base digest and builds through it"
 else
   bad "publish-laptop-image.yml resolves the base digest and builds through it"
@@ -85,9 +85,9 @@ fi
 # a host-tree context builds nothing. podman reports the missing src as a file it
 # cannot find long before any image is wrong, and the one build program is the
 # only place the context is chosen.
-if grep -qF 'context=$repo' "$build_script" \
-    && grep -qF -- '-f "$context/$containerfile"' "$build_script" \
-    && grep -qxF -- '  "$context"' "$build_script"; then
+if grep -qF 'context=$repo' "$build_script" &&
+  grep -qF -- '-f "$context/$containerfile"' "$build_script" &&
+  grep -qxF -- '  "$context"' "$build_script"; then
   ok "the build program builds from the repository root"
 else
   bad "the build program builds from the repository root" \
@@ -95,8 +95,8 @@ else
 fi
 
 ignore=$repo/.containerignore
-if [[ -f $ignore ]] && grep -qx 'backrest/node_modules' "$ignore" \
-    && grep -qx 'tofu/.terraform' "$ignore"; then
+if [[ -f $ignore ]] && grep -qx 'backrest/node_modules' "$ignore" &&
+  grep -qx 'tofu/.terraform' "$ignore"; then
   ok "the repository-root build context ignores backrest/node_modules and tofu/.terraform"
 else
   bad "the repository-root build context ignores backrest/node_modules and tofu/.terraform" \

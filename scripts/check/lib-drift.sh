@@ -313,8 +313,9 @@ fi
 # stage an image nobody signed for this host.
 policy_agrees() {
   local host=$1 out
-  if ! out=$(PYTHONPATH="$lib/python${PYTHONPATH:+:$PYTHONPATH}" \
-    python3 - "$lib/deploy/policy.d/$host.json" <<'PY'
+  if ! out=$(
+    PYTHONPATH="$lib/python${PYTHONPATH:+:$PYTHONPATH}" \
+      python3 - "$lib/deploy/policy.d/$host.json" <<'PY'
 import json, sys
 
 from deploy import decisions

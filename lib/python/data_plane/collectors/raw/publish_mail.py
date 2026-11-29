@@ -35,10 +35,11 @@ import json
 import os
 import sys
 import tempfile
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from ...errors import DataPlaneError, ValidationError
 from ..state import ReplicaState
@@ -74,13 +75,13 @@ class Message:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime(_STAMP)
+    return datetime.now(UTC).strftime(_STAMP)
 
 
 def _iso(stamp: datetime | None) -> str:
     if stamp is None:
         return ""
-    return stamp.astimezone(timezone.utc).strftime(_STAMP)
+    return stamp.astimezone(UTC).strftime(_STAMP)
 
 
 def _parse_date(value: str) -> datetime | None:
@@ -88,13 +89,13 @@ def _parse_date(value: str) -> datetime | None:
 
     try:
         stamp = email.utils.parsedate_to_datetime(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if stamp is None:
         return None
     if stamp.tzinfo is None:
-        return stamp.replace(tzinfo=timezone.utc)
-    return stamp.astimezone(timezone.utc)
+        return stamp.replace(tzinfo=UTC)
+    return stamp.astimezone(UTC)
 
 
 def _stamp(metadata: Mapping[str, Any]) -> datetime | None:
@@ -145,7 +146,7 @@ def _header_text(header: Any, field: str) -> str:
     try:
         value = header.get(field, "")
         return " ".join(str(value).split())
-    except (LookupError, TypeError, UnicodeError, ValueError):
+    except LookupError, TypeError, UnicodeError, ValueError:
         return ""
 
 
@@ -171,11 +172,7 @@ def _messages(state: ReplicaState, out: Path) -> list[Message]:
             # A bookkeeping object in the message id space: it names no message.
             continue
         path = (
-            out
-            / MAILDIR
-            / _component(mailbox, "folder")
-            / "cur"
-            / f"{_component(key, 'key')}.eml"
+            out / MAILDIR / _component(mailbox, "folder") / "cur" / f"{_component(key, 'key')}.eml"
         )
         if path in published:
             raise ValidationError(f"two messages publish to {path}")
@@ -308,9 +305,7 @@ def _jsonl(records: Iterable[Mapping[str, Any]]) -> bytes:
     the word somebody typed, so the encoding is the message's own text.
     """
 
-    lines = (
-        json.dumps(record, sort_keys=True, ensure_ascii=False) for record in records
-    )
+    lines = (json.dumps(record, sort_keys=True, ensure_ascii=False) for record in records)
     return "".join(f"{line}\n" for line in lines).encode("utf-8")
 
 
@@ -387,9 +382,7 @@ def _parser() -> argparse.ArgumentParser:
         metavar="DIR",
         help="the replica root the collector writes",
     )
-    parser.add_argument(
-        "--out", required=True, metavar="DIR", help="the tree the agent reads"
-    )
+    parser.add_argument("--out", required=True, metavar="DIR", help="the tree the agent reads")
     return parser
 
 

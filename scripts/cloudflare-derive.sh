@@ -37,10 +37,10 @@ jq_bin=${JQ_BIN:-jq}
 
 key_id=$("$sops_bin" -d --extract '["restic-backup-rw-access-key-id"]' "$src")
 key_secret=$("$sops_bin" -d --extract '["restic-backup-rw-secret-access-key"]' "$src")
-[[ $key_id =~ ^[0-9a-f]{32}$ ]] \
-  || die "restic-backup-rw-access-key-id is not 32 hex characters"
-[[ $key_secret =~ ^[0-9a-f]{64}$ ]] \
-  || die "restic-backup-rw-secret-access-key is not 64 hex characters"
+[[ $key_id =~ ^[0-9a-f]{32}$ ]] ||
+  die "restic-backup-rw-access-key-id is not 32 hex characters"
+[[ $key_secret =~ ^[0-9a-f]{64}$ ]] ||
+  die "restic-backup-rw-secret-access-key is not 64 hex characters"
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

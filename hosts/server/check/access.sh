@@ -59,9 +59,9 @@ check "the image wires no policy loader" lacks 'smortress-selinux-sudo-rssh' hos
 # the server's own is: the laptop's sudo stack asserts the module is absent.
 check "the enrollment script is gone" test ! -e scripts/enroll-yubikey-totp.sh
 if git grep -qF -e 'pam_oath' -e 'users.oath' -e 'HOTP/T30' -- . \
-    ':(exclude)hosts/server/check.sh' ':(exclude)hosts/server/check/*' \
-    ':(exclude)hosts/server/Containerfile' ':(exclude)hosts/laptop/check.sh' \
-    ':(exclude)hosts/laptop/check/*'; then
+  ':(exclude)hosts/server/check.sh' ':(exclude)hosts/server/check/*' \
+  ':(exclude)hosts/server/Containerfile' ':(exclude)hosts/laptop/check.sh' \
+  ':(exclude)hosts/laptop/check/*'; then
   bad "no TOTP artifact is left anywhere"
 else
   ok "no TOTP artifact is left anywhere"
@@ -103,9 +103,9 @@ else
   printf 'warn %s\n' "lib/containers/cosign.pub is not provisioned yet (hosts/server/runbook.md, "Sign and publish the image")"
 fi
 if grep -rIl --exclude-dir=.git --exclude-dir=check \
-    -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e 'AGE-SECRET-KEY-1[A-Z0-9]{10,}' \
-    -e 'tskey-[A-Za-z0-9]{20,}' \
-    image ignition hosts/server secrets .github scripts docs 2>/dev/null | grep -q .; then
+  -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e 'AGE-SECRET-KEY-1[A-Z0-9]{10,}' \
+  -e 'tskey-[A-Za-z0-9]{20,}' \
+  image ignition hosts/server secrets .github scripts docs 2>/dev/null | grep -q .; then
   bad "no private key, age identity or tailscale key in the tree"
 else
   ok "no private key, age identity or tailscale key in the tree"
@@ -138,8 +138,8 @@ for q in "${quadlets[@]}"; do
       ok "$q publishes on loopback: $port"
     elif [[ $port == *0.0.0.0* || $port == *'[::]'* || $port == ::* || $port =~ ^[0-9]+:[0-9]+ ]]; then
       bad "$q publishes a wildcard or unspecified address: $port"
-    elif [[ $port =~ ^100\.(6[4-9]|[7-9][0-9]|1[0-2][0-7])\.[0-9]{1,3}\.[0-9]{1,3}:[0-9]+:[0-9]+ ]] \
-      || [[ $port =~ ^\[fd7a:115c:a1e0:[0-9a-f:]*\]:[0-9]+:[0-9]+ ]]; then
+    elif [[ $port =~ ^100\.(6[4-9]|[7-9][0-9]|1[0-2][0-7])\.[0-9]{1,3}\.[0-9]{1,3}:[0-9]+:[0-9]+ ]] ||
+      [[ $port =~ ^\[fd7a:115c:a1e0:[0-9a-f:]*\]:[0-9]+:[0-9]+ ]]; then
       ok "$q publishes on a Tailscale address: $port"
     else
       bad "$q publishes outside loopback and the Tailscale ranges: $port"

@@ -7,8 +7,6 @@ one. This shim is that file, and it keeps the single copy of the CLI that the
 package has already imported.
 """
 
-import sys
-
 from .cli import main
 
 if __name__ == "__main__":

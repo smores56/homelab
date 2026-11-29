@@ -31,10 +31,10 @@ import json
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import quote, urlsplit
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote, urlsplit
 
 from .crypto import b64url_decode, b64url_encode, unwrap_key
 from .errors import (
@@ -188,7 +188,9 @@ class TutaApi:
         try:
             return json.loads(raw.decode("utf-8")) if raw else {}
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise ApiError(f"{method} {_path(url)} answered 200 with a body that is not JSON") from exc
+            raise ApiError(
+                f"{method} {_path(url)} answered 200 with a body that is not JSON"
+            ) from exc
 
     def _refuse(self, method: str, url: str, status: int) -> None:
         """Map a status onto a refusal that names the endpoint and nothing else."""
@@ -215,7 +217,9 @@ class TutaApi:
             )
         raise ApiError(f"{endpoint} answered HTTP {status}")
 
-    def _get(self, url: str, *, app: str, token: str = "", body: Mapping[str, Any] | None = None) -> Any:
+    def _get(
+        self, url: str, *, app: str, token: str = "", body: Mapping[str, Any] | None = None
+    ) -> Any:
         # Tuta's GET endpoints take their request document in `_body`; the query
         # string is how a GET carries one, and json.dumps is what keeps a quoted
         # address from breaking the request.
@@ -315,7 +319,9 @@ class TutaApi:
     def user(self, user_id: str, access_token: str) -> Mapping[str, Any]:
         return self._get(self._url("sys", "user", user_id), app="sys", token=access_token)
 
-    def calendar_group(self, user_id: str, access_token: str, user_group_key: bytes) -> tuple[str, bytes]:
+    def calendar_group(
+        self, user_id: str, access_token: str, user_group_key: bytes
+    ) -> tuple[str, bytes]:
         """The calendar group's id and its unwrapped key, from the user's memberships."""
 
         record = self.user(user_id, access_token)

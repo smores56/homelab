@@ -11,13 +11,11 @@ from __future__ import annotations
 
 import unittest
 
-from apps.tuta_calendar import crypto
-from apps.tuta_calendar.crypto import Padding
-from apps.tuta_calendar.dump import _EventReader, element_ids
-from apps.tuta_calendar.errors import CalendarError
+import tuta_calendar_fixtures as fixtures
 from data_plane.collectors.raw.calendar import to_ics
 
-import tuta_calendar_fixtures as fixtures
+from apps.tuta_calendar.dump import _EventReader, element_ids
+from apps.tuta_calendar.errors import CalendarError
 
 GROUP_KEY = fixtures.GROUP_KEY
 DOCUMENT_KEYS = {
@@ -76,14 +74,18 @@ class PlainEventTest(unittest.TestCase):
 
     def test_an_all_day_event_is_date_only_on_both_ends(self) -> None:
         document = self.document(
-            fixtures.event(start=fixtures.ms("2026-03-01T00:00:00Z"), end=fixtures.ms("2026-03-02T00:00:00Z"))
+            fixtures.event(
+                start=fixtures.ms("2026-03-01T00:00:00Z"), end=fixtures.ms("2026-03-02T00:00:00Z")
+            )
         )
         self.assertEqual("2026-03-01", document["start"])
         self.assertEqual("2026-03-02", document["end"])
 
     def test_a_midnight_meeting_that_lasts_hours_is_not_all_day(self) -> None:
         document = self.document(
-            fixtures.event(start=fixtures.ms("2026-03-01T00:00:00Z"), end=fixtures.ms("2026-03-01T01:00:00Z"))
+            fixtures.event(
+                start=fixtures.ms("2026-03-01T00:00:00Z"), end=fixtures.ms("2026-03-01T01:00:00Z")
+            )
         )
         self.assertEqual("2026-03-01T00:00:00Z", document["start"])
         self.assertEqual("2026-03-01T01:00:00Z", document["end"])
@@ -91,7 +93,9 @@ class PlainEventTest(unittest.TestCase):
 
 class RepeatingEventTest(unittest.TestCase):
     def document(self, **recurrence):
-        raw = fixtures.event(recurrence=recurrence, recurrence_id=fixtures.ms("2026-03-08T09:00:00Z"))
+        raw = fixtures.event(
+            recurrence=recurrence, recurrence_id=fixtures.ms("2026-03-08T09:00:00Z")
+        )
         return _EventReader(GROUP_KEY).document(raw)
 
     def test_a_weekly_series_counted_by_count(self) -> None:
@@ -195,7 +199,10 @@ class CollectorContractTest(unittest.TestCase):
         self.assertIn("DTEND;VALUE=DATE:20260302\r\n", ics)
 
     def test_a_series_keeps_its_rrule_and_its_exception(self) -> None:
-        ics = self.ics(recurrence={"frequency": 1, "end_type": 1, "end_value": 3}, recurrence_id=fixtures.ms("2026-03-08T09:00:00Z"))
+        ics = self.ics(
+            recurrence={"frequency": 1, "end_type": 1, "end_value": 3},
+            recurrence_id=fixtures.ms("2026-03-08T09:00:00Z"),
+        )
         self.assertIn("RRULE:FREQ=WEEKLY;COUNT=3\r\n", ics)
         self.assertIn("RECURRENCE-ID:20260308T090000Z\r\n", ics)
 

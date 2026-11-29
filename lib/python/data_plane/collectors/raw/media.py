@@ -31,7 +31,7 @@ from __future__ import annotations
 import hashlib
 import os
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ...errors import PublishError
@@ -79,13 +79,9 @@ def _describe(relative: str, path: Path) -> MediaFile:
     try:
         info = path.stat()
     except OSError as exc:
-        raise PublishError(
-            f"{path} could not be read: {exc.strerror or exc}"
-        ) from exc
+        raise PublishError(f"{path} could not be read: {exc.strerror or exc}") from exc
     try:
-        updated_at = datetime.fromtimestamp(info.st_mtime, tz=timezone.utc).isoformat(
-            timespec="seconds"
-        )
+        updated_at = datetime.fromtimestamp(info.st_mtime, tz=UTC).isoformat(timespec="seconds")
     except (OverflowError, ValueError) as exc:
         # A restored or corrupt archive can carry an mtime outside what a datetime
         # can name; refusing names the file instead of aborting with a traceback.
@@ -95,9 +91,7 @@ def _describe(relative: str, path: Path) -> MediaFile:
         path=path,
         size=info.st_size,
         updated_at=updated_at,
-        revision=hashlib.sha256(
-            f"{info.st_size}:{info.st_mtime_ns}".encode("ascii")
-        ).hexdigest(),
+        revision=hashlib.sha256(f"{info.st_size}:{info.st_mtime_ns}".encode("ascii")).hexdigest(),
     )
 
 

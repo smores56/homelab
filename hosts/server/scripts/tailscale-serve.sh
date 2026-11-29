@@ -74,9 +74,11 @@ declare -A core_routes=(
 # (`/static/…`, `/login`), which a path prefix on 443 cannot serve -- the browser
 # would ask the tailnet root, which is Immich. They get their own HTTPS ports in
 # core_routes instead.
+# The keys are associative and hold a path, so they are quoted: unquoted, bash
+# and shfmt both read `[` as an arithmetic subscript and the `-` as subtraction.
 declare -A core_path_routes=(
-  [/apps/agent-local]=18001
-  [/apps/agent-general]=18002
+  ["/apps/agent-local"]=18001
+  ["/apps/agent-general"]=18002
 )
 
 # Validate the whole plan through the shipped verifier before touching Serve:

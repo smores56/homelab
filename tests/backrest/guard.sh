@@ -40,7 +40,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-read -r stub_port guard_port < <(python3 - <<'PY'
+read -r stub_port guard_port < <(
+  python3 - <<'PY'
 import socket
 def free():
     sock = socket.socket()

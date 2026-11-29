@@ -143,9 +143,15 @@ EOF
 while (($#)); do
   case $1 in
     --force) force=true ;;
-    --commit) commit_override=${2-}; shift ;;
+    --commit)
+      commit_override=${2-}
+      shift
+      ;;
     --commit=*) commit_override=${1#*=} ;;
-    --host-key) host_key=${2-}; shift ;;
+    --host-key)
+      host_key=${2-}
+      shift
+      ;;
     --host-key=*) host_key=${1#*=} ;;
     -h | --help) usage 0 ;;
     *) usage ;;

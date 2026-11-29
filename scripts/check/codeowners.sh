@@ -13,7 +13,10 @@ for candidate in CODEOWNERS .github/CODEOWNERS docs/CODEOWNERS; do
     break
   fi
 done
-[[ -n $codeowners ]] || { echo "no CODEOWNERS file found" >&2; exit 1; }
+[[ -n $codeowners ]] || {
+  echo "no CODEOWNERS file found" >&2
+  exit 1
+}
 
 mapfile -t patterns < <(awk '!/^[[:space:]]*(#|$)/ {print $1}' "$codeowners")
 mapfile -t critical < <(awk -F'`' '/^\| `/ {print $2}' docs/kanbei-critical.md)

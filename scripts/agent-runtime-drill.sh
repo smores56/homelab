@@ -136,7 +136,11 @@ usage_error() {
 # themselves instead of running when the flag is set.
 run() {
   if ((dry_run)); then
-    { printf 'would run:'; printf ' %q' "$@"; printf '\n'; }
+    {
+      printf 'would run:'
+      printf ' %q' "$@"
+      printf '\n'
+    }
     return 0
   fi
   "$@"
@@ -147,7 +151,11 @@ capture() { # capture <variable> <command>...
   # own, or a caller asking for `out` would get an empty variable.
   local __out __rc=0
   if ((dry_run)); then
-    { printf 'would run:'; printf ' %q' "${@:2}"; printf '\n'; }
+    {
+      printf 'would run:'
+      printf ' %q' "${@:2}"
+      printf '\n'
+    }
     printf -v "$1" '%s' ''
     return 0
   fi

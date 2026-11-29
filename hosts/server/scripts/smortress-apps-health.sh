@@ -91,7 +91,6 @@ healthchecks_url_override=${APPS_HEALTH_PING_URL:-}
 curl_bin=${CURL_BIN:-curl}
 ping_timeout=${APPS_HEALTH_PING_TIMEOUT:-10}
 
-
 reason=
 app=
 unit=

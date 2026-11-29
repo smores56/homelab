@@ -54,25 +54,49 @@ EOF
 
 while (($#)); do
   case $1 in
-    --once) once=1; shift ;;
-    --all) all=1; shift ;;
+    --once)
+      once=1
+      shift
+      ;;
+    --all)
+      all=1
+      shift
+      ;;
     --backend)
-      [[ -n ${2-} ]] || { usage; exit 2; }
-      printf '%s\n' "${backends[@]}" | grep -qx -- "$2" || { usage; exit 2; }
+      [[ -n ${2-} ]] || {
+        usage
+        exit 2
+      }
+      printf '%s\n' "${backends[@]}" | grep -qx -- "$2" || {
+        usage
+        exit 2
+      }
       only+="$2 "
       shift 2
       ;;
     --interval)
-      [[ ${2-} =~ ^[0-9]+([.][0-9]+)?$ ]] || { usage; exit 2; }
+      [[ ${2-} =~ ^[0-9]+([.][0-9]+)?$ ]] || {
+        usage
+        exit 2
+      }
       interval=$2
       shift 2
       ;;
-    -h | --help) usage; exit 0 ;;
-    *) usage; exit 2 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage
+      exit 2
+      ;;
   esac
 done
 
-command -v jq >/dev/null || { printf 'smortress-restic-progress: jq is required\n' >&2; exit 2; }
+command -v jq >/dev/null || {
+  printf 'smortress-restic-progress: jq is required\n' >&2
+  exit 2
+}
 
 want() { [[ -z $only || " $only" == *" $1 "* ]]; }
 

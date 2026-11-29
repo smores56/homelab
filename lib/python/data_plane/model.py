@@ -8,9 +8,9 @@ Nix, or a provider SDK.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from enum import Enum
-from typing import Iterable, Iterator
 
 from .errors import ContractError
 
@@ -194,15 +194,11 @@ class SourceContract:
         for item in self.authority:
             if item.field == field:
                 return item
-        raise ContractError(
-            f"source {self.source_id!r} declares no authority for field {field!r}"
-        )
+        raise ContractError(f"source {self.source_id!r} declares no authority for field {field!r}")
 
     @property
     def writable(self) -> bool:
-        return any(
-            capability.effect not in _READ_EFFECTS for capability in self.capabilities
-        )
+        return any(capability.effect not in _READ_EFFECTS for capability in self.capabilities)
 
 
 def validate_many(contracts: Iterable[SourceContract]) -> tuple[SourceContract, ...]:

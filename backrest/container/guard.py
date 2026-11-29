@@ -66,7 +66,11 @@ def login_allowed(client):
     now = time.monotonic()
     with _login_lock:
         if len(_login_hits) > 4096:
-            for key in [key for key, hits in _login_hits.items() if not hits or now - hits[-1] > LOGIN_WINDOW_SECONDS]:
+            for key in [
+                key
+                for key, hits in _login_hits.items()
+                if not hits or now - hits[-1] > LOGIN_WINDOW_SECONDS
+            ]:
                 _login_hits.pop(key, None)
         hits = [at for at in _login_hits.get(client, []) if now - at < LOGIN_WINDOW_SECONDS]
         if len(hits) >= LOGIN_LIMIT:
@@ -75,6 +79,8 @@ def login_allowed(client):
         hits.append(now)
         _login_hits[client] = hits
         return True
+
+
 HOP_BY_HOP = {
     "connection",
     "keep-alive",
@@ -135,7 +141,7 @@ def read_fields(buf):
         elif wire == 5:
             at += 4
         else:
-            raise ValueError("unsupported wire type %d" % wire)
+            raise ValueError(f"unsupported wire type {wire}")
         if at > len(buf):
             raise ValueError("truncated field")
         fields.append((number, wire, buf[start:at], payload))
@@ -250,7 +256,9 @@ def indexed_ids(headers):
 def reindex(headers):
     live = [
         snapshot.get("id")
-        for snapshot in (api_call("ListSnapshots", {"repoId": REPO_ID}, headers).get("snapshots") or [])
+        for snapshot in (
+            api_call("ListSnapshots", {"repoId": REPO_ID}, headers).get("snapshots") or []
+        )
         if snapshot.get("id")
     ]
     if not live:
@@ -281,7 +289,7 @@ def schedule_reindex(headers):
         try:
             reindex(headers)
         except Exception as error:  # noqa: BLE001 - a refresh must never kill a request
-            sys.stderr.write("backrest-guard: reindex failed: %s\n" % error)
+            sys.stderr.write(f"backrest-guard: reindex failed: {error}\n")
         finally:
             with _reindex_lock:
                 _reindex_running = False
@@ -301,7 +309,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "backrest-guard"
 
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+        sys.stderr.write(f"{self.address_string()} {fmt % args}\n")
 
     def do_GET(self):
         self.dispatch("GET")
@@ -516,7 +524,7 @@ def main():
     deadline = time.monotonic() + 180
     while child is not None and time.monotonic() < deadline:
         if child.poll() is not None:
-            sys.stderr.write("backrest-guard: backrest exited with %s\n" % child.returncode)
+            sys.stderr.write(f"backrest-guard: backrest exited with {child.returncode}\n")
             return 1
         try:
             conn = http.client.HTTPConnection(UPSTREAM_HOST, UPSTREAM_PORT, timeout=2)
@@ -537,7 +545,7 @@ def main():
 
     server = ThreadingHTTPServer((BIND_HOST, BIND_PORT), Handler)
     server.daemon_threads = True
-    sys.stderr.write("backrest-guard: serving %s, backrest on %s\n" % (GUARD_ADDR, UPSTREAM_ADDR))
+    sys.stderr.write(f"backrest-guard: serving {GUARD_ADDR}, backrest on {UPSTREAM_ADDR}\n")
     server.serve_forever()
 
 

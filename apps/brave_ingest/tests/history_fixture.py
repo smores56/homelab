@@ -50,9 +50,7 @@ def create_history(path: Path, *, visits: int = 2) -> Path:
                 "INSERT INTO visits (id, url, visit_time, transition) VALUES (?, ?, ?, 805306368)",
                 (index + 1, index + 1, VISIT_TIME + index),
             )
-            connection.execute(
-                "INSERT INTO visit_source (id, source) VALUES (?, 0)", (index + 1,)
-            )
+            connection.execute("INSERT INTO visit_source (id, source) VALUES (?, 0)", (index + 1,))
             connection.execute(
                 "INSERT INTO segments (name, url_id) VALUES (?, ?)",
                 (f"segment {index}", index + 1),

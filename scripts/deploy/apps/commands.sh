@@ -80,7 +80,10 @@ cmd_apply() {
         commit_arg=${2-}
         shift 2
         ;;
-      *) usage; return 2 ;;
+      *)
+        usage
+        return 2
+        ;;
     esac
   done
   if [[ ! $commit_arg =~ ^[0-9a-f]{40}$ ]]; then

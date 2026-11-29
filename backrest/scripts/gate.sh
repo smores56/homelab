@@ -112,7 +112,7 @@ verified_snapshot() {
 
 index_op() { # snapshot id -> index operation id, waiting for a fresh index
   local deadline op
-  deadline=$(( $(date +%s) + ${BACKREST_INDEX_WAIT:-120} ))
+  deadline=$(($(date +%s) + ${BACKREST_INDEX_WAIT:-120}))
   while :; do
     op=$(api GetOperations "{\"selector\":{\"snapshotId\":\"$1\"},\"lastN\":100}" |
       jq -er '[.operations[] | select(has("operationIndexSnapshot"))] | last | .id' 2>/dev/null || true)
@@ -360,7 +360,7 @@ cmd_cancel() { # path
     -H 'Content-Type: application/json' --data '{}' \
     "$BACKREST_URL/v1.Backrest/GetConfig")
   [[ $code == 200 ]] || die "service answered $code after cancellation"
-  ok "service answers again $(( $(date +%s) - start ))s after cancellation"
+  ok "service answers again $(($(date +%s) - start))s after cancellation"
 
   note "confirm the subprocess died: Backrest logs 'error copying snapshot:"
   note "context canceled' when the dump is torn down (wrangler tail)."
@@ -369,8 +369,14 @@ cmd_cancel() { # path
 case ${1:-matrix} in
   verify) cmd_verify ;;
   denial) cmd_denial ;;
-  stream) shift; cmd_stream "$@" ;;
-  cancel) shift; cmd_cancel "$@" ;;
+  stream)
+    shift
+    cmd_stream "$@"
+    ;;
+  cancel)
+    shift
+    cmd_cancel "$@"
+    ;;
   matrix) cmd_verify && cmd_denial ;;
   *)
     sed -n '2,32p' "$0"

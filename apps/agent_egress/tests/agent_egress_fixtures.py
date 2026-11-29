@@ -32,7 +32,12 @@ def brave_policy() -> Policy:
 
 def plain_http_policy() -> Policy:
     """The same label with a plain-HTTP grant, which absolute-form needs (port 80)."""
-    return policy_of({"version": 1, "sources": {"brave": {"allow": ["sync-v2.brave.com:80", "sync-v2.brave.com:443"]}}})
+    return policy_of(
+        {
+            "version": 1,
+            "sources": {"brave": {"allow": ["sync-v2.brave.com:80", "sync-v2.brave.com:443"]}},
+        }
+    )
 
 
 def write_policy(directory: str | Path, document: object) -> str:
@@ -60,7 +65,10 @@ def client_hello(sni: str | None, *, host_name_entries: bool = True) -> bytes:
 
 def dns_query(qname: str, qtype: int = 1, ident: int = 0x1234) -> bytes:
     header = struct.pack(">HHHHHH", ident, 0x0100, 1, 0, 0, 0)
-    question = b"".join(bytes([len(label)]) + label.encode("ascii") for label in qname.split(".")) + b"\x00"
+    question = (
+        b"".join(bytes([len(label)]) + label.encode("ascii") for label in qname.split("."))
+        + b"\x00"
+    )
     return header + question + struct.pack(">HH", qtype, 1)
 
 
@@ -169,7 +177,9 @@ def read_headers(sock: socket.socket) -> bytes:
     return buf
 
 
-def resolver_of(policy_data: Policy, source: str, addresses: list[str]) -> tuple[Resolver, Recorder, list[str], FakeSock]:
+def resolver_of(
+    policy_data: Policy, source: str, addresses: list[str]
+) -> tuple[Resolver, Recorder, list[str], FakeSock]:
     log = Recorder()
     asked: list[str] = []
 

@@ -11,17 +11,19 @@ usage:
   scripts/secrets-index.py bundle <output-or-bundle> [--index PATH]
   scripts/secrets-index.py list [--index PATH]
 """
+
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from pathlib import Path
 
 
 def output_shape(output: dict) -> str:
     shape = output.get("output") or output.get("format", "document")
     return "document" if shape == "yaml" else shape
-from pathlib import Path
+
 
 DEFAULT_INDEX = Path(__file__).resolve().parent.parent / "secrets" / "index.json"
 

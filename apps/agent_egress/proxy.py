@@ -35,7 +35,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import policy
 
@@ -47,7 +47,11 @@ Sink = Callable[..., None]
 
 
 def log(event: str, **fields: object) -> None:
-    record = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "unit": "agent-egress-proxy", "event": event}
+    record = {
+        "ts": datetime.now(UTC).isoformat(timespec="seconds"),
+        "unit": "agent-egress-proxy",
+        "event": event,
+    }
     record.update(fields)
     print(json.dumps(record, sort_keys=True), flush=True)
 
@@ -59,7 +63,13 @@ def response(code: int, reason: str) -> bytes:
 class Proxy:
     """One listener, one source label, one allowlist."""
 
-    def __init__(self, policy_data: policy.Policy, source: str, dial: Callable[[str, int], socket.socket] | None = None, emit: Sink = log):
+    def __init__(
+        self,
+        policy_data: policy.Policy,
+        source: str,
+        dial: Callable[[str, int], socket.socket] | None = None,
+        emit: Sink = log,
+    ):
         # Resolved once, at startup: a label the document does not name is a
         # deployment mistake, and refusing here is what keeps it out of service.
         self.allowlist = policy_data.allowlist(source)
@@ -77,7 +87,7 @@ class Proxy:
                 self._connect(conn, target, rest, started)
             else:
                 self._absolute(conn, method, target, version, headers, rest, started)
-        except (policy.PolicyError, socket.timeout, OSError) as exc:
+        except (TimeoutError, policy.PolicyError, OSError) as exc:
             self._emit("deny", source=self.source, reason=str(exc), peer=peer[0])
             try:
                 conn.sendall(response(403, "Forbidden"))
@@ -116,7 +126,14 @@ class Proxy:
     def _connect(self, conn: socket.socket, target: str, rest: bytes, started: float) -> None:
         host, port = policy.parse_authority(target, default_port=443)
         if (host, port) not in self.allowlist:
-            self._emit("deny", source=self.source, action="connect", host=host, port=port, reason="not_allowlisted")
+            self._emit(
+                "deny",
+                source=self.source,
+                action="connect",
+                host=host,
+                port=port,
+                reason="not_allowlisted",
+            )
             raise policy.PolicyError(f"{host}:{port} is not allowlisted for {self.source}")
         # A client starts TLS only after this reply, so it must come before the
         # ClientHello is read. Waiting for the hello first deadlocks until the read
@@ -126,15 +143,24 @@ class Proxy:
             hello = self._read_client_hello(conn, rest)
             sni = policy.parse_client_hello_sni(hello)
             if sni != host:
-                self._emit("deny", source=self.source, action="connect", host=host, sni=sni, reason="sni_mismatch")
+                self._emit(
+                    "deny",
+                    source=self.source,
+                    action="connect",
+                    host=host,
+                    sni=sni,
+                    reason="sni_mismatch",
+                )
                 conn.close()
                 return
             # Still before any upstream connection exists, so a mismatched hello never
             # reaches the internet.
             upstream = self._dial_upstream(host, port)
-        except (policy.PolicyError, socket.timeout, OSError) as exc:
+        except (TimeoutError, policy.PolicyError, OSError) as exc:
             # The 200 is already on the wire, so close rather than send a second response.
-            self._emit("deny", source=self.source, action="connect", host=host, port=port, reason=str(exc))
+            self._emit(
+                "deny", source=self.source, action="connect", host=host, port=port, reason=str(exc)
+            )
             conn.close()
             return
         self._emit("allow", source=self.source, action="connect", host=host, port=port, sni=sni)
@@ -153,13 +179,27 @@ class Proxy:
     ) -> None:
         host, port, path = policy.parse_absolute_form(target)
         if (host, port) not in self.allowlist:
-            self._emit("deny", source=self.source, action="http", host=host, port=port, reason="not_allowlisted")
+            self._emit(
+                "deny",
+                source=self.source,
+                action="http",
+                host=host,
+                port=port,
+                reason="not_allowlisted",
+            )
             raise policy.PolicyError(f"{host}:{port} is not allowlisted for {self.source}")
         header_host = headers.get("host")
         if header_host is not None:
             header_hostname, _ = policy.parse_host_header(header_host)
             if header_hostname != host:
-                self._emit("deny", source=self.source, action="http", host=host, header_host=header_hostname, reason="host_mismatch")
+                self._emit(
+                    "deny",
+                    source=self.source,
+                    action="http",
+                    host=host,
+                    header_host=header_hostname,
+                    reason="host_mismatch",
+                )
                 raise policy.PolicyError("Host header does not match the absolute-form target")
         upstream = self._dial_upstream(host, port)
         forwarded = [
@@ -206,7 +246,9 @@ class Proxy:
             if len(buf) > MAX_HELLO_BYTES:
                 raise policy.PolicyError("ClientHello too large")
 
-    def _splice(self, client: socket.socket, upstream: socket.socket, host: str, port: int, started: float) -> None:
+    def _splice(
+        self, client: socket.socket, upstream: socket.socket, host: str, port: int, started: float
+    ) -> None:
         client.setblocking(False)
         upstream.setblocking(False)
         sent = received = 0
@@ -308,7 +350,9 @@ class Proxy:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-egress proxy")
     parser.add_argument("--policy", required=True, help="policy document (JSON)")
-    parser.add_argument("--source", required=True, help="the label whose allowlist this listener enforces")
+    parser.add_argument(
+        "--source", required=True, help="the label whose allowlist this listener enforces"
+    )
     parser.add_argument("--listen", required=True, metavar="HOST:PORT")
     args = parser.parse_args(argv)
 

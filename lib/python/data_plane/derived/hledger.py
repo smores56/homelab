@@ -49,11 +49,12 @@ import os
 import re
 import sys
 import tempfile
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from ..collectors.state import ReplicaState
 from ..errors import DataPlaneError, PublishError, ValidationError
@@ -173,16 +174,13 @@ def load_accounts(path: str | Path) -> dict[str, str]:
     for account_id, name in parsed.items():
         if not isinstance(name, str):
             raise ValidationError(
-                f"{source} maps account {account_id!r} to {name!r}, "
-                "which is not a string"
+                f"{source} maps account {account_id!r} to {name!r}, which is not a string"
             )
         mapping[account_id] = validate_account(name)
     return mapping
 
 
-def render_journal(
-    replica: ReplicaState, accounts: Mapping[str, str]
-) -> tuple[str, JournalReport]:
+def render_journal(replica: ReplicaState, accounts: Mapping[str, str]) -> tuple[str, JournalReport]:
     """Render one replica state as a journal; no I/O beyond reading the replica."""
 
     account_objects: dict[str, Mapping[str, Any]] = {}
@@ -193,9 +191,7 @@ def render_journal(
         if kind == "account":
             account_id = metadata.get("account_id")
             if isinstance(account_id, str):
-                account_objects[account_id] = _json_object(
-                    replica, entry["object_id"]
-                )
+                account_objects[account_id] = _json_object(replica, entry["object_id"])
         elif kind == "transaction":
             transactions.append(dict(entry))
 
@@ -236,8 +232,7 @@ def render_journal(
 
     entries.sort(key=lambda item: item.order)
     names = sorted(
-        {entry.asset.account for entry in entries}
-        | ({COUNTER_ACCOUNT} if entries else set())
+        {entry.asset.account for entry in entries} | ({COUNTER_ACCOUNT} if entries else set())
     )
     text = _render(replica, entries, names)
     return text, JournalReport(
@@ -349,8 +344,8 @@ def _date(metadata: Mapping[str, Any], record: Mapping[str, Any]) -> str | None:
     if epoch is None:
         return None
     try:
-        return datetime.fromtimestamp(epoch, timezone.utc).date().isoformat()
-    except (OverflowError, OSError, ValueError):
+        return datetime.fromtimestamp(epoch, UTC).date().isoformat()
+    except OverflowError, OSError, ValueError:
         return None
 
 
@@ -362,9 +357,7 @@ def _amount(record: Mapping[str, Any], object_id: str) -> Decimal:
     try:
         value = Decimal(str(raw).strip())
     except InvalidOperation as exc:
-        raise ValidationError(
-            f"{object_id} has an amount that is not a number: {raw!r}"
-        ) from exc
+        raise ValidationError(f"{object_id} has an amount that is not a number: {raw!r}") from exc
     if not value.is_finite():
         raise ValidationError(f"{object_id} has a non-finite amount: {raw!r}")
     return value
@@ -412,13 +405,10 @@ def _format_amount(value: Decimal) -> str:
     return f"{whole}.{fraction.ljust(2, '0')}"
 
 
-def _render(
-    replica: ReplicaState, entries: Iterable[_Entry], names: Iterable[str]
-) -> str:
+def _render(replica: ReplicaState, entries: Iterable[_Entry], names: Iterable[str]) -> str:
     lines = [
         "; hledger journal projected from a raw finance replica; never authoritative.",
-        f"; source: {replica.source_id or 'finance'}, "
-        f"replica {replica.snapshot}",
+        f"; source: {replica.source_id or 'finance'}, replica {replica.snapshot}",
         "; sign: the provider's amount goes through unchanged onto the mapped account",
         f";       and {COUNTER_ACCOUNT} carries its exact negation, so a debit keeps",
         ";       whatever sign SimpleFIN sent. The mapping decides which side is out.",

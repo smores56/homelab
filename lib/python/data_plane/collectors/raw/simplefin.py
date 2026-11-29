@@ -22,8 +22,9 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping
+from typing import Any
 
 from ...errors import AuthenticationError, ValidationError
 
@@ -62,8 +63,7 @@ class AccessUrl:
             raise ValidationError("the SimpleFIN access URL has no host")
         if not parts.username or not parts.password:
             raise ValidationError(
-                "the SimpleFIN access URL carries no credentials; claim the setup "
-                "token first"
+                "the SimpleFIN access URL carries no credentials; claim the setup token first"
             )
         host = parts.hostname
         if ":" in host:
@@ -100,9 +100,7 @@ class AccessUrl:
 
 
 def _authorization(access: AccessUrl) -> str:
-    token = base64.b64encode(
-        f"{access.username}:{access.password}".encode("utf-8")
-    ).decode("ascii")
+    token = base64.b64encode(f"{access.username}:{access.password}".encode()).decode("ascii")
     return f"Basic {token}"
 
 
@@ -125,9 +123,7 @@ def claim_setup_token(
     try:
         claim_url = base64.b64decode(token, validate=True).decode("utf-8")
     except (binascii.Error, UnicodeDecodeError) as exc:
-        raise ValidationError(
-            "the SimpleFIN setup token is not base64 of a claim URL"
-        ) from exc
+        raise ValidationError("the SimpleFIN setup token is not base64 of a claim URL") from exc
     parts = urllib.parse.urlsplit(claim_url.strip())
     if parts.scheme != "https" or not parts.hostname:
         raise ValidationError("the SimpleFIN claim URL is not https")
@@ -159,9 +155,7 @@ def fetch_accountset(
 ) -> Mapping[str, Any]:
     """Read one AccountSet. The caller decides whether it is publishable."""
 
-    url = access.accounts_url(
-        start_date=start_date, end_date=end_date, pending=pending
-    )
+    url = access.accounts_url(start_date=start_date, end_date=end_date, pending=pending)
     request = urllib.request.Request(
         url,
         method="GET",
@@ -202,11 +196,11 @@ def _provider_reason(error: urllib.error.HTTPError) -> str:
 
     try:
         body = error.read(4096)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return ""
     try:
         payload = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except UnicodeDecodeError, json.JSONDecodeError:
         return ""
     if not isinstance(payload, Mapping):
         return ""

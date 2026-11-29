@@ -460,12 +460,12 @@ mutate() { # file perl-expression
 
 @test "general-gains-a-personal-dataset is caught as agent-general-personal" {
     expect_finding general-gains-a-personal-dataset 1 agent-general-personal \
-        mutate hosts/server/scripts/storage-layout.sh 's/\[agent-general\]="state\/agent-general"/[agent-general]="state\/agent-general raw\/files"/'
+        mutate hosts/server/scripts/storage-layout.sh 's/\["agent-general"\]="state\/agent-general"/["agent-general"]="state\/agent-general raw\/files"/'
 }
 
 @test "personal-takes-the-general-dataset is caught as agent-dataset-shared" {
     expect_finding personal-takes-the-general-dataset 1 agent-dataset-shared \
-        mutate hosts/server/scripts/storage-layout.sh 's/\[agent-local\]="state\/agent-local"/[agent-local]="state\/agent-local state\/agent-general"/'
+        mutate hosts/server/scripts/storage-layout.sh 's/\["agent-local"\]="state\/agent-local"/["agent-local"]="state\/agent-local state\/agent-general"/'
 }
 
 @test "general-mounts-personal-state is caught as agent-mount-cross" {

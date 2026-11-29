@@ -10,7 +10,8 @@
 # and the failure is silent. Comments are deliberately outside the comparison:
 # they carry the reasoning, and a rationale that needs no test edit gets written.
 sudo_pam=rootfs/etc/pam.d/sudo
-expected=$(cat <<'EOT'
+expected=$(
+  cat <<'EOT'
 auth required                   pam_faillock.so preauth deny=5 unlock_time=300
 auth [success=2 default=ignore] pam_u2f.so authfile=/etc/u2f_mappings cue userpresence=1 pinverification=0
 auth [success=1 default=ignore] pam_unix.so try_first_pass
@@ -23,8 +24,8 @@ session    required  pam_limits.so
 session    include system-auth
 EOT
 )
-if [[ $(directives "$sudo_pam" 2>/dev/null) == "$expected" ]] \
-    && [[ $(directives "$sudo_pam" 2>/dev/null | wc -l) -eq 10 ]]; then
+if [[ $(directives "$sudo_pam" 2>/dev/null) == "$expected" ]] &&
+  [[ $(directives "$sudo_pam" 2>/dev/null | wc -l) -eq 10 ]]; then
   ok "the shipped sudo PAM stack is the design's directives"
 else
   bad "the shipped sudo PAM stack is the design's directives" \
@@ -40,8 +41,8 @@ u2f_line=$(grep -n 'pam_u2f\.so' "$sudo_pam" 2>/dev/null | cut -d: -f1)
 unix_line=$(grep -n 'pam_unix\.so' "$sudo_pam" 2>/dev/null | cut -d: -f1)
 authfail=$(grep -n 'pam_faillock\.so authfail' "$sudo_pam" 2>/dev/null | cut -d: -f1)
 authsucc=$(grep -n 'pam_faillock\.so authsucc' "$sudo_pam" 2>/dev/null | cut -d: -f1)
-if [[ -n $preauth && -n $unix_line && -n $u2f_line && -n $authfail && -n $authsucc ]] \
-    && ((preauth < u2f_line && u2f_line < unix_line && unix_line < authfail && authfail < authsucc)); then
+if [[ -n $preauth && -n $unix_line && -n $u2f_line && -n $authfail && -n $authsucc ]] &&
+  ((preauth < u2f_line && u2f_line < unix_line && unix_line < authfail && authfail < authsucc)); then
   ok "preauth, touch, password, authfail and authsucc run in that order"
 else
   bad "preauth, touch, password, authfail and authsucc run in that order" \
@@ -57,8 +58,8 @@ fi
 # tally goes uncleared.
 u2f_skip=$(sed -n "${u2f_line:-0}p" "$sudo_pam" 2>/dev/null | grep -oE 'success=[0-9]+' | cut -d= -f2)
 unix_skip=$(sed -n "${unix_line:-0}p" "$sudo_pam" 2>/dev/null | grep -oE 'success=[0-9]+' | cut -d= -f2)
-if [[ -n $u2f_skip && -n $unix_skip && -n $authsucc ]] \
-    && ((u2f_line + u2f_skip + 1 == authsucc && unix_line + unix_skip + 1 == authsucc)); then
+if [[ -n $u2f_skip && -n $unix_skip && -n $authsucc ]] &&
+  ((u2f_line + u2f_skip + 1 == authsucc && unix_line + unix_skip + 1 == authsucc)); then
   ok "the touch and password rows jump to authsucc, not past it or short of it"
 else
   bad "the touch and password rows jump to authsucc, not past it or short of it" \
@@ -81,7 +82,7 @@ fi
 # no credential for this user, PAM_AUTHINFO_UNAVAIL for an authfile pam_u2f
 # cannot use.
 if grep -qx 'auth \[success=2 default=ignore\] pam_u2f\.so authfile=/etc/u2f_mappings cue userpresence=1 pinverification=0' \
-    "$sudo_pam" 2>/dev/null; then
+  "$sudo_pam" 2>/dev/null; then
   ok "a tap alone reaches authsucc, and a failed tap falls through to the password"
 else
   bad "a tap alone reaches authsucc, and a failed tap falls through to the password" \
@@ -105,9 +106,9 @@ fi
 # credential on the token. Any process running as smores can make sudo prompt,
 # so that budget is not one sudo may spend. userpresence=1 is what makes the
 # factor a tap rather than possession of a docked key.
-if grep -q 'pinverification=0' "$sudo_pam" 2>/dev/null \
-    && grep -q 'userpresence=1' "$sudo_pam" \
-    && ! grep -q 'pinverification=1' "$sudo_pam"; then
+if grep -q 'pinverification=0' "$sudo_pam" 2>/dev/null &&
+  grep -q 'userpresence=1' "$sudo_pam" &&
+  ! grep -q 'pinverification=1' "$sudo_pam"; then
   ok "sudo asks for a touch and never for the FIDO2 PIN"
 else
   bad "sudo asks for a touch and never for the FIDO2 PIN" \
@@ -128,18 +129,18 @@ fi
 # A bare authsucc stops clearing the tally at three rows, and interspersed typos
 # then lock out an account whose every invocation succeeded.
 if grep -qx 'auth sufficient                 pam_faillock\.so authsucc deny=5 unlock_time=300' \
-    "$sudo_pam" 2>/dev/null; then
+  "$sudo_pam" 2>/dev/null; then
   ok "authsucc carries the same deny and unlock_time as preauth and authfail"
 else
   bad "authsucc carries the same deny and unlock_time as preauth and authfail" \
     "a bare authsucc stops clearing the tally at three rows"
 fi
 
-if grep -qx 'account    include system-auth' "$sudo_pam" 2>/dev/null \
-    && grep -qx 'password   include system-auth' "$sudo_pam" \
-    && grep -qx 'session    optional pam_keyinit.so revoke' "$sudo_pam" \
-    && grep -qx 'session    required  pam_limits.so' "$sudo_pam" \
-    && grep -qx 'session    include system-auth' "$sudo_pam"; then
+if grep -qx 'account    include system-auth' "$sudo_pam" 2>/dev/null &&
+  grep -qx 'password   include system-auth' "$sudo_pam" &&
+  grep -qx 'session    optional pam_keyinit.so revoke' "$sudo_pam" &&
+  grep -qx 'session    required  pam_limits.so' "$sudo_pam" &&
+  grep -qx 'session    include system-auth' "$sudo_pam"; then
   ok "the sudo stack keeps the stock account, password and session phases"
 else
   bad "the sudo stack keeps the stock account, password and session phases"
@@ -154,7 +155,8 @@ else
   bad "the sudo stack asks for a touch or a password, nothing else"
 fi
 
-expected=$(cat <<'EOT'
+expected=$(
+  cat <<'EOT'
 Defaults timestamp_timeout=30
 Defaults timestamp_type=tty
 Defaults log_subcmds
@@ -204,8 +206,8 @@ else
     "$mappings is missing or malformed: plug in one 5C Nano at a time and run pamu2fcfg -u smores for the first and pamu2fcfg -n -u smores for each further key, then join them with ':' (hosts/laptop/runbook.md, "The key for sudo")"
 fi
 
-if grep -q 'chmod 0440 /etc/sudoers.d/10-human-gate' Containerfile \
-    && grep -q 'visudo -c' Containerfile; then
+if grep -q 'chmod 0440 /etc/sudoers.d/10-human-gate' Containerfile &&
+  grep -q 'visudo -c' Containerfile; then
   ok "the build sets the drop-in's mode and proves it parses"
 else
   bad "the build sets the drop-in's mode and proves it parses"
@@ -220,8 +222,8 @@ else
   bad "the build refuses a sudoers rule that grants NOPASSWD"
 fi
 
-if grep -q 'chmod 0440 /etc/sudoers.d/10-human-gate /etc/sudoers.d/20-sops-env' Containerfile \
-    && grep -q '^Defaults env_delete += ' "$repo/lib/sudoers/20-sops-env"; then
+if grep -q 'chmod 0440 /etc/sudoers.d/10-human-gate /etc/sudoers.d/20-sops-env' Containerfile &&
+  grep -q '^Defaults env_delete += ' "$repo/lib/sudoers/20-sops-env"; then
   ok "the sops env drop-in is installed and drops every identity source"
 else
   bad "the sops env drop-in is installed and drops every identity source"
@@ -230,8 +232,8 @@ fi
 # The build's own assert names the word as the pattern it refuses, so that one
 # line is the only occurrence allowed: a rule or a doc that grants NOPASSWD
 # anywhere else is escalation that never reaches the touch stack.
-if ! grep -rnF 'NOPASSWD' Containerfile pins.env rootfs "$repo/docs/laptop" README.md scripts 2>/dev/null \
-    | grep -vF "NOPASSWD' /etc/sudoers" | grep -q .; then
+if ! grep -rnF 'NOPASSWD' Containerfile pins.env rootfs "$repo/docs/laptop" README.md scripts 2>/dev/null |
+  grep -vF "NOPASSWD' /etc/sudoers" | grep -q .; then
   ok "nothing in the tree grants NOPASSWD"
 else
   bad "nothing in the tree grants NOPASSWD"
@@ -242,27 +244,27 @@ fi
 # that still had one. The scan stays, scoped to the tree that ships, so a
 # re-introduction is caught where the removal is tested rather than nowhere.
 # shellcheck disable=SC2016 # the literal $6$ is what must not appear
-if ! grep -rqF '$6$' Containerfile rootfs "$repo/docs/laptop" README.md \
-    && [[ -z $(find Containerfile rootfs "$repo/docs/laptop" scripts tests README.md \
-        \( -name 'sudopin*' -o -name '*.gdbm' \) -type f -print 2>/dev/null) ]] \
-    && ! grep -rqE 'pam_userdb|gdbmtool' Containerfile rootfs "$repo/docs/laptop" README.md; then
+if ! grep -rqF '$6$' Containerfile rootfs "$repo/docs/laptop" README.md &&
+  [[ -z $(find Containerfile rootfs "$repo/docs/laptop" scripts tests README.md \
+    \( -name 'sudopin*' -o -name '*.gdbm' \) -type f -print 2>/dev/null) ]] &&
+  ! grep -rqE 'pam_userdb|gdbmtool' Containerfile rootfs "$repo/docs/laptop" README.md; then
   ok "no PIN database, no crypt hash and no pam_userdb anywhere in the tree"
 else
   bad "no PIN database, no crypt hash and no pam_userdb anywhere in the tree"
 fi
 
-if grep -q 'rootfs/etc/u2f_mappings' "$repo/hosts/laptop/runbook.md" \
-    && grep -q 'pamu2fcfg -n -u smores' "$repo/hosts/laptop/runbook.md" \
-    && grep -q 'bootc upgrade' "$repo/hosts/laptop/runbook.md" \
-    && ! grep -qE 'gdbmtool|sudopin' "$repo/hosts/laptop/runbook.md"; then
+if grep -q 'rootfs/etc/u2f_mappings' "$repo/hosts/laptop/runbook.md" &&
+  grep -q 'pamu2fcfg -n -u smores' "$repo/hosts/laptop/runbook.md" &&
+  grep -q 'bootc upgrade' "$repo/hosts/laptop/runbook.md" &&
+  ! grep -qE 'gdbmtool|sudopin' "$repo/hosts/laptop/runbook.md"; then
   ok "the laptop runbook rotates the shipped mapping instead of building a PIN database"
 else
   bad "the laptop runbook rotates the shipped mapping instead of building a PIN database"
 fi
 
-if grep -q 'sudo -k; sudo true' "$repo/hosts/laptop/runbook.md" \
-    && grep -q 'faillock --user smores --reset' "$repo/hosts/laptop/runbook.md" \
-    && grep -q 'unplugged' "$repo/hosts/laptop/runbook.md"; then
+if grep -q 'sudo -k; sudo true' "$repo/hosts/laptop/runbook.md" &&
+  grep -q 'faillock --user smores --reset' "$repo/hosts/laptop/runbook.md" &&
+  grep -q 'unplugged' "$repo/hosts/laptop/runbook.md"; then
   ok "the laptop runbook proves the tap-or-password gate and its recovery"
 else
   bad "the laptop runbook proves the tap-or-password gate and its recovery"

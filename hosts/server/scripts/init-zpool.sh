@@ -24,7 +24,10 @@ if [[ ${1:-} == --print-plan ]]; then
   done
   exit 0
 fi
-[[ -z ${1:-} ]] || { echo "usage: init-zpool [--print-plan]" >&2; exit 2; }
+[[ -z ${1:-} ]] || {
+  echo "usage: init-zpool [--print-plan]" >&2
+  exit 2
+}
 
 if [[ ! -e $device ]]; then
   echo "init-zpool: $device is missing; data LUKS was not opened" >&2
