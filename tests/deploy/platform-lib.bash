@@ -258,17 +258,6 @@ seed_held() { # <digest> <released>
 }
 
 # --- the assertions ----------------------------------------------------------
-# check_json's: the filter over the document a test already holds.
-json_is() { # <doc> <jq-filter> <expected>
-    assert_equal "$(jq -r "$2" <<<"$1" 2>/dev/null)" "$3"
-}
-
-# A file the subject never wrote is zero calls, not a reader error.
-count_in() { # <file> <pattern>
-    local n
-    n=$(grep -c -- "$2" "$1" 2>/dev/null) || n=${n:-0}
-    printf '%s\n' "${n:-0}"
-}
 
 assert_absent() { # <path>
     if [[ -e $1 ]]; then fail "$1 exists: $(cat "$1" 2>/dev/null)"; fi

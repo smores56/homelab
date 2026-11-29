@@ -42,7 +42,7 @@ passwd:
       # reachable on the public interface only until the tailnet join unit closes
       # it.
       ssh_authorized_keys_local:
-        - hosts/server/rootfs/etc/ssh/authorized_keys.d/smores
+        - lib/ssh/authorized-keys.d/smores
 
 storage:
   # The autorebase units touch a marker in this directory, so Ignition creates it

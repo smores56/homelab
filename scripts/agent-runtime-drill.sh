@@ -432,14 +432,14 @@ definition_drill() {
     say "would audit $repo/hosts/server/units/quadlet/agent-*.container and $repo/hosts/server/units/systemd/smortress-agent-*.service for a plane secret"
     return 0
   fi
-  for unit_path in "$repo"/units/quadlet/agent-*.container \
+  for unit_path in "$repo"/hosts/server/units/quadlet/agent-*.container \
     "$repo"/hosts/server/units/systemd/smortress-agent-*.service; do
     if [[ -r $unit_path ]]; then
       files+=("$unit_path")
     fi
   done
   if ((${#files[@]} == 0)); then
-    record SKIP 'no agent unit names a plane secret' "no unit tree under $repo/units"
+    record SKIP 'no agent unit names a plane secret' "no unit tree under $repo/hosts/server/units"
     return 0
   fi
   for unit_path in "${files[@]}"; do

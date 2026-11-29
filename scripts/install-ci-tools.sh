@@ -72,6 +72,10 @@ fetch "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-
 tar -xzf "$tmp/age.tar.gz" -C "$tmp"
 install -m 0755 "$tmp/age/age" "$tmp/age/age-keygen" "$dest/"
 
+fetch "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64" \
+  cosign "$COSIGN_SHA256"
+install -m 0755 "$tmp/cosign" "$dest/cosign"
+
 fetch "https://github.com/astral-sh/ruff/releases/download/${RUFF_VERSION}/ruff-x86_64-unknown-linux-gnu.tar.gz" \
   ruff.tar.gz "$RUFF_SHA256"
 tar -xzf "$tmp/ruff.tar.gz" -C "$tmp"
@@ -118,6 +122,7 @@ install_lib bats-assert "$BATS_ASSERT_VERSION" "$BATS_ASSERT_SHA256"
 "$dest/tofu" version
 "$dest/sops" --version
 "$dest/age" --version
+"$dest/cosign" version
 "$dest/bats" --version
 "$dest/parallel" --version | head -n 1
 "$dest/ruff" --version

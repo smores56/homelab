@@ -25,12 +25,6 @@ last_entry() { # <jq-filter>
     jq -r "$1" "$file" 2>/dev/null
 }
 
-expect_failure() {
-    ((rc != 0)) && return 0
-    cat "$BATS_TEST_TMPDIR/stderr" >&2 || true
-    return 1
-}
-
 # A denylisted tip: the receiver refused this commit, so the poll must leave the
 # queue alone and page.
 denylist_tip() {
@@ -164,7 +158,7 @@ denylist_tip() {
 @test "a rate-limited poll fails the unit" {
     printf '403\n' >"$FAKE_API_STATUS"
     poll_once
-    expect_failure
+    expect_failure "$BATS_TEST_TMPDIR/stderr"
 }
 
 @test "a rate-limited poll enqueues nothing" {
@@ -188,7 +182,7 @@ denylist_tip() {
 @test "an unreachable API fails the unit" {
     printf 'network\n' >"$FAKE_API_STATUS"
     poll_once
-    expect_failure
+    expect_failure "$BATS_TEST_TMPDIR/stderr"
 }
 
 @test "an unreachable API enqueues nothing" {
@@ -212,7 +206,7 @@ denylist_tip() {
 @test "a 500 from the API fails the unit" {
     printf '500\n' >"$FAKE_API_STATUS"
     poll_once
-    expect_failure
+    expect_failure "$BATS_TEST_TMPDIR/stderr"
 }
 
 @test "a 500 from the API enqueues nothing" {

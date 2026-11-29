@@ -34,6 +34,35 @@ assert_contains() {
     fi
 }
 
+# count_in <file> <pattern>: how many lines carry the pattern. A file the subject
+# never wrote is zero calls, not a reader error.
+count_in() {
+    local n
+    n=$(grep -c -- "$2" "$1" 2>/dev/null) || n=${n:-0}
+    printf '%s\n' "${n:-0}"
+}
+
+# json_is <doc> <jq-filter> <expected>: check_json's, over a document the test
+# already holds.
+json_is() {
+    assert_equal "$(jq -r "$2" <<<"$1" 2>/dev/null)" "$3"
+}
+
+# expect_failure [<detail file>]: the last run failed. The run's own output is
+# carried into the failure, or the file it wrote its streams to, so a run that
+# failed for a reason the assertion did not expect shows that reason rather than
+# only its exit code. `rc` and `out` are what a suite's driver set.
+# shellcheck disable=SC2154
+expect_failure() {
+    ((rc != 0)) && return 0
+    if [[ -n ${1:-} ]]; then
+        cat "$1" >&2 || true
+    else
+        printf '%s\n' "$out" >&2
+    fi
+    return 1
+}
+
 # register <description> <command...>: a @test a suite generates in a loop —
 # bats only understands a literal `@test`. The tag is read from the file's own
 # `# bats file_tags=` line, which does not cover a test registered this way, so
@@ -76,6 +105,13 @@ register_skip() { register "$1" bats_skip "$1" "$2"; }
 # the server gate, the edge gate, the apps plane and the deploy CLI.
 journal_field() {
     jq -r "select(.event==\"$1\") | $2" "${DEPLOY_STATE_DIR:?}/journal.jsonl" 2>/dev/null
+}
+
+# journal_events <event>: how many journal records carry that event. Every deploy
+# suite exports DEPLOY_STATE_DIR, so one definition covers the drain, the poll and
+# the gates; a journal the subject never wrote is zero, not a reader error.
+journal_events() {
+    grep -c "\"event\":\"$1\"" "${DEPLOY_STATE_DIR:?}/journal.jsonl" 2>/dev/null || true
 }
 
 # deploy_state_json: the recorded deploy state, or an empty object.

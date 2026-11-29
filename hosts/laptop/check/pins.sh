@@ -37,12 +37,17 @@ fi
 
 # The CI-only binaries' pins are the repository's, one copy in lib/pins.env: a
 # second COSIGN_ pin here could name a hash the server's and edge's publishes do
-# not install, and nothing else compares the two.
+# not install, and nothing else compares the two. The publish workflow takes
+# cosign from the shared action and nowhere else, so the script it runs is the
+# whole chain from the pin to the installed binary.
+installer=scripts/install-ci-tools.sh
 if ! grep -q '^COSIGN_' pins.env &&
   grep -q '^COSIGN_SHA256=' "$repo/lib/pins.env" &&
-  grep -qF '. lib/pins.env' "$publish_workflow"; then
+  grep -qF 'uses: ./.github/actions/install-ci-tools' "$publish_workflow" &&
+  grep -qF '. "$root/lib/pins.env"' "$repo/$installer" &&
+  grep -qF 'cosign "$COSIGN_SHA256"' "$repo/$installer"; then
   ok "the CI-only pins come from lib/pins.env"
 else
   bad "the CI-only pins come from lib/pins.env" \
-    "pins.env repeats a COSIGN_ pin, or the publish workflow stopped sourcing lib/pins.env"
+    "pins.env repeats a COSIGN_ pin, or the publish path stopped taking cosign from $installer"
 fi
