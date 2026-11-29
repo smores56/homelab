@@ -60,13 +60,16 @@
 # are the fact that matters: caddy, firewalld and sshd serving is what a finished
 # boot means on this host.
 #
-# The boot counter is greenboot's, and it is installed: the image ships
-# greenboot and `smoresnet-boot-counter.service` puts its snippet at
-# /boot/grub2/custom.cfg, the one hook grub.cfg reads (scripts/boot-counter-install.sh),
-# so the counter arms on every boot and greenboot rolls a sick deployment back.
-# The gate still names the counter's absence once per boot when custom.cfg does
-# not read `boot_counter`, because a missing counter is a gap an operator has to
-# know about and silence would be a lie. The verdict above is not a substitute.
+# The counter's snippet is installed: the image ships greenboot and
+# `smoresnet-boot-counter.service` puts its snippet at /boot/grub2/custom.cfg, the
+# one hook grub.cfg reads (scripts/boot-counter-install.sh). The counter itself is
+# only armed when something writes `boot_success`/`boot_counter` to grubenv, and
+# nothing on this host does: greenboot 0.16 leaves that to the host, the server's
+# `smortress-boot-gate` is the only writer in the estate, and the live grubenv
+# carries `boot_success=1` with no `boot_counter` at all. So a deployment whose
+# PID1 never reaches userspace is still the vendor console. The gate names the
+# snippet's absence once per boot, because a missing hook is a gap an operator has
+# to know about, and claims nothing more.
 #
 # Exit codes: 0 nothing to do, a deployment was recorded, or the bootloader had
 # already rolled back; 1 held (an infrastructure input is down, or this is the

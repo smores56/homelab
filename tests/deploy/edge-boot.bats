@@ -414,14 +414,20 @@ healthy_boot() {
     refute grep -q 'is-system-running' "$log/systemctl-calls"
 }
 
-@test "a degraded boot is a finished boot" {
-    # `degraded` is a completed startup with a failed unit, and which failed unit
-    # matters is the deploy-critical list's question, not this one's.
-    seed_pending "$digest_index" "$digest_manifest"
-    export STUB_SYSTEM_RUNNING=degraded
-    run_gate
-    assert_equal "$rc" 0
-    assert_equal "$(journal_field boot-gate-green '.commit')" "$commit"
+@test "the gate is ordered after every unit it asks about" {
+    # `After=` is what makes a unit's start job a finished fact when verdict_units
+    # reads it. A unit in the list without one is read while still `activating`,
+    # which is the same healthy-image rollback this suite's boot-state test is
+    # about; sshd had no ordering until 2026-11-29.
+    after=$(grep -h '^After=' "$unit" | sed 's/^After=//' | tr '\n' ' ')
+    run grep -h -v '^#' "$units_file"
+    assert_success
+    for u in $output; do
+        [[ " $after " == *" $u "* ]] || {
+            echo "the gate is not ordered after $u" >&2
+            return 1
+        }
+    done
 }
 
 # --- verdict input: the deploy-critical units -------------------------------

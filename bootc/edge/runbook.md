@@ -148,12 +148,23 @@ still in flight — and is then resolved not deployable instead of deferred agai
 `edge-bootstrap` has seeded `/var/lib/homelab/deploy/state.json` every request is
 `bootstrap-required`.
 
-**The boot counter is greenboot's**: the image ships greenboot, and
-`smoresnet-boot-counter.service` installs its snippet at `/boot/grub2/custom.cfg`
-— the hook `grub.cfg` actually reads — so a deployment that never reaches userspace
-falls back to the previous one after its attempts are spent, with nobody at the
-console. The gate's rollback in userspace is the separate, immediate one: it judges
-a deployment that did boot and rolls back before greenboot's counter is spent.
+**The counter's snippet is installed but the counter is not armed**: the image ships
+greenboot and `smoresnet-boot-counter.service` puts its snippet at
+`/boot/grub2/custom.cfg` — the hook `grub.cfg` actually reads — but the snippet only
+acts when grubenv carries `boot_counter`, and nothing on this host writes
+`boot_success`/`boot_counter` (greenboot 0.16 leaves it to the host; the server's
+gate is the only writer in the estate). A deployment whose PID1 never reaches
+userspace is the vendor console, so the gate's rollback in userspace is what the
+host actually has.
+
+To let a denied digest back in, remove that one entry under the deploy lock; the
+state library on the host is the supported editor and `denylist_remove` is its
+only removal (never the whole list):
+
+    systemctl stop smoresnet-deploy-poll.timer
+    bash -c '. /usr/libexec/deploy-state; deploy_state_init; deploy_lock_acquire &&
+      denylist_remove digest sha256:<digest>; deploy_lock_release'
+    systemctl start smoresnet-deploy-poll.timer
 
 ## The zone, when it changes
 

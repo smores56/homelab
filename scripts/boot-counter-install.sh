@@ -5,8 +5,8 @@
 # not of a host's role, and two copies of it would be two chances to drift.
 #
 # grub.cfg is generated once by bootupd, which reports every component current
-# and will not regenerate (bootc/edge/runbook.md, "There is no boot counting
-# on this box"), so the snippet greenboot ships in
+# and will not regenerate (bootc/edge/runbook.md, "The counter's snippet is
+# installed but the counter is not armed"), so the snippet greenboot ships in
 # /usr/lib/bootupd/grub2-static/configs.d/ never reaches it and the counter it
 # implements never runs. grub.cfg ends with `41_custom.cfg`, which sources
 # /boot/grub2/custom.cfg when that file exists; that hook is the whole reason
