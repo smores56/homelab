@@ -8,7 +8,7 @@ fetch_commit() { # <commit> <dest>
 
 # 0: wrote <out>; 10: the commit carries no tenant secrets; 1: cannot decrypt.
 decrypt_tenant_secrets() { # <tree> <out>
-  local src=$1/secrets.sops.json out=$2 rc=0
+  local src=$1/secrets/apps.json out=$2 rc=0
   if [[ ! -e $src ]]; then
     return 10
   fi

@@ -282,8 +282,9 @@ new_tree() { # <commit> -> the extracted-tree path
     printf 'name: deploy\n' >"$dir/.github/workflows/deploy.yml"
     # Only the key names matter here: the real decryption is the fake sops, which
     # answers with the values this suite sets per commit.
-    printf '{"apps":{"alpha":{"api-key":"ENC[x]"},"beta":{"beta-key":"ENC[x]"}},"sops":{}}\n' \
-        >"$dir/secrets.sops.json"
+    mkdir -p "$dir/secrets"
+    printf '{"apps":{"alpha":{"api_key":"ENC[x]"},"beta":{"beta_key":"ENC[x]"}},"sops":{}}\n' \
+        >"$dir/secrets/apps.json"
     printf '%s\n' "$dir"
 }
 publish() { # <commit> <tree>
@@ -316,8 +317,8 @@ secrets = ["beta-key"]
 EOF
 }
 
-secrets_v1='{"apps":{"alpha":{"api-key":"one"},"beta":{"beta-key":"beta-one"}},"sops":{}}'
-secrets_v1b='{"apps":{"alpha":{"api-key":"two"},"beta":{"beta-key":"beta-one"}},"sops":{}}'
+secrets_v1='{"apps":{"alpha":{"api_key":"one"},"beta":{"beta_key":"beta-one"}},"sops":{}}'
+secrets_v1b='{"apps":{"alpha":{"api_key":"two"},"beta":{"beta_key":"beta-one"}},"sops":{}}'
 
 # --- the published commits ---------------------------------------------------
 # The tarballs codeload would serve, published once: they are immutable, so every
@@ -533,7 +534,7 @@ stage_interrupted() { # <intended-commit> <tree>
         prev=$(jq -c --arg n "$pname" --arg p "prev-secrets/$pname" '. + {($n): $p}' <<<"$prev")
     done < <(jq -r '.apps[] | (.secretNames // {}) | .[]' "$APPS_PLAN")
     "$schema" render --root "$tree" --out "$dir/render.next" \
-        --secrets "$tree/secrets.sops.json" >/dev/null 2>&1 || return 1
+        --secrets "$tree/secrets/apps.json" >/dev/null 2>&1 || return 1
     mapfile -t intended < <(cd "$dir/render.next" && printf '%s\n' *.container *.network 2>/dev/null)
     mapfile -t intended_secrets < <(
         jq -r '.apps[] | (.secretNames // {}) | .[]' "$dir/render.next/plan.json" | sort -u

@@ -35,9 +35,9 @@ setup() {
 # write_tree <dir>: the tenant every check renders -- one app with every field,
 # one internet app with no secrets.
 write_tree() {
-    mkdir -p "$1/apps/alpha" "$1/apps/beta"
-    cat >"$1/secrets.sops.json" <<'JSON'
-{"apps": {"alpha": {"api-key": "ENC[x]"}}, "sops": {}}
+    mkdir -p "$1/apps/alpha" "$1/apps/beta" "$1/secrets"
+    cat >"$1/secrets/apps.json" <<'JSON'
+{"apps": {"alpha": {"api_key": "ENC[x]"}}, "sops": {}}
 JSON
     cat >"$1/apps/alpha/app.toml" <<EOF
 image = "ghcr.io/example/alpha@sha256:$digest"
@@ -83,8 +83,8 @@ EOF
 render() {
     local root=$1 target=$2
     shift 2
-    if [[ -f $root/secrets.sops.json ]]; then
-        "$validator" render --root "$root" --secrets "$root/secrets.sops.json" --out "$target" "$@"
+    if [[ -f $root/secrets/apps.json ]]; then
+        "$validator" render --root "$root" --secrets "$root/secrets/apps.json" --out "$target" "$@"
     else
         "$validator" render --root "$root" --out "$target" "$@"
     fi

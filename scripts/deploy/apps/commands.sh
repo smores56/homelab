@@ -15,10 +15,12 @@ resolve_secret_values() { # <plan> <secrets json|"">
     # The tenant file's shape is `apps.<app>.<key>`, and the renderer refuses a
     # definition that names a key its own section does not declare; a missing
     # value here is a ciphertext that decrypted to nothing, which must not become
-    # an empty secret.
+    # an empty secret. A definition's name is hyphenated and the SOPS key is
+    # snake_case, so the lookup maps one to the other.
     # `-j` writes the string's own bytes and adds nothing: a value that ends in a
     # newline keeps it, so a snapshot taken from the store restores it exactly.
-    jq -j --arg a "$app" --arg k "$key" '.apps[$a][$k] // empty' "$secrets" \
+    tenant_key=${key//-/_}
+    jq -j --arg a "$app" --arg k "$tenant_key" '.apps[$a][$k] // empty' "$secrets" \
       >"$(secret_file "$pname").tmp" 2>/dev/null || true
     if [[ ! -s $(secret_file "$pname").tmp ]]; then
       warn "the tenant SOPS file has no value for $app/$key"

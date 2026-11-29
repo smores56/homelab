@@ -28,12 +28,13 @@ setup() {
     # instead of passing on an absent binary.
     [ -x "$validator" ]
     work=$BATS_TEST_TMPDIR
-    secrets=$work/secrets.sops.json
+    mkdir -p "$work/secrets"
+    secrets=$work/secrets/apps.json
     cat >"$secrets" <<'JSON'
 {
   "apps": {
-    "example": {"database-url": "ENC[AES256_GCM,data:x]"},
-    "other": {"api-key": "ENC[AES256_GCM,data:y]"}
+    "example": {"database_url": "ENC[AES256_GCM,data:x]"},
+    "other": {"api_key": "ENC[AES256_GCM,data:y]"}
   },
   "sops": {"version": "3.13.3"}
 }
@@ -47,15 +48,15 @@ app() {
     tree=$(mktemp -d "$work/tree.XXXXXX")
     mkdir -p "$tree/apps/$name"
     printf '%s\n' "$body" >"$tree/apps/$name/app.toml"
-    if [[ -n $secret_file ]]; then cp "$secret_file" "$tree/secrets.sops.json"; fi
+    if [[ -n $secret_file ]]; then mkdir -p "$tree/secrets"; cp "$secret_file" "$tree/secrets/apps.json"; fi
     printf '%s' "$tree"
 }
 
 validate() { # tree
     local tree=$1
     shift
-    if [[ -f $tree/secrets.sops.json ]]; then
-        "$validator" validate --root "$tree" --secrets "$tree/secrets.sops.json" "$@" 2>&1
+    if [[ -f $tree/secrets/apps.json ]]; then
+        "$validator" validate --root "$tree" --secrets "$tree/secrets/apps.json" "$@" 2>&1
     else
         "$validator" validate --root "$tree" "$@" 2>&1
     fi
@@ -342,16 +343,24 @@ egress = \"none\"")" 'image'
     expect_fail "$work/notadir" 'no apps/'
 }
 
+@test "a hyphenated tenant secret key is refused" {
+    mkdir -p "$work/hyphen/secrets"
+    printf '{"apps":{"example":{"api-key":"ENC[x]"}},"sops":{}}\n' \
+        >"$work/hyphen/secrets/apps.json"
+    expect_reject "$validator" validate --root "$work/hyphen" \
+        --secrets "$work/hyphen/secrets/apps.json"
+}
+
 @test "invalid tenant JSON is refused" {
-    mkdir -p "$work/badjson"
-    printf 'not json' >"$work/badjson/secrets.sops.json"
-    expect_reject "$validator" validate --root "$work/badjson" --secrets "$work/badjson/secrets.sops.json"
+    mkdir -p "$work/badjson/secrets"
+    printf 'not json' >"$work/badjson/secrets/apps.json"
+    expect_reject "$validator" validate --root "$work/badjson" --secrets "$work/badjson/secrets/apps.json"
 }
 
 @test "a non-object tenant JSON is refused" {
-    mkdir -p "$work/listjson"
-    printf '[]' >"$work/listjson/secrets.sops.json"
-    expect_reject "$validator" validate --root "$work/listjson" --secrets "$work/listjson/secrets.sops.json"
+    mkdir -p "$work/listjson/secrets"
+    printf '[]' >"$work/listjson/secrets/apps.json"
+    expect_reject "$validator" validate --root "$work/listjson" --secrets "$work/listjson/secrets/apps.json"
 }
 
 @test "a secrets directory is refused" {

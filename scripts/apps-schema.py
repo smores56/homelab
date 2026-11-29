@@ -106,6 +106,9 @@ IMAGE_REF = re.compile(
 )
 ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*\Z", re.ASCII)
 SECRET_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z", re.ASCII)
+# SOPS keys are identifiers, so they use underscores; a definition's secret name
+# keeps the hyphenated form and maps to its key by replacing - with _.
+SECRET_KEY = re.compile(r"[a-z][a-z0-9_]*\Z", re.ASCII)
 QUOTA = re.compile(r"([0-9]+)([KMGT])\Z", re.ASCII)
 
 UNIT_BYTES = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}
@@ -247,8 +250,12 @@ def check_secrets(
         add(f"'{name}' is not a table in the tenant SOPS file")
         return
     for secret in sorted(secrets):
-        if secret not in declared:
-            add(f"secret '{secret}' is not declared for '{name}' in the tenant SOPS file")
+        key = secret.replace("-", "_")
+        if key not in declared:
+            add(
+                f"secret '{secret}' is not declared for '{name}' in the tenant SOPS file "
+                f"(expected key '{key}')"
+            )
 
 
 def load_tenant_secrets(path: Path | None) -> tuple[dict[str, Any] | None, list[str]]:
@@ -266,6 +273,17 @@ def load_tenant_secrets(path: Path | None) -> tuple[dict[str, Any] | None, list[
     apps = document.get("apps", {})
     if not isinstance(apps, dict):
         return None, [f"{path}: tenant SOPS file has no 'apps' table"]
+    for app_name, table in apps.items():
+        if not isinstance(app_name, str) or not APP_NAME.fullmatch(app_name):
+            problems.append(f"{path}: '{app_name}' is not a lower-case app name")
+        if not isinstance(table, dict):
+            problems.append(f"{path}: apps.{app_name} is not a table")
+            continue
+        for key in table:
+            if not isinstance(key, str) or not SECRET_KEY.fullmatch(key):
+                problems.append(
+                    f"{path}: apps.{app_name}.{key} is not a snake_case secret key"
+                )
     return apps, problems
 
 
