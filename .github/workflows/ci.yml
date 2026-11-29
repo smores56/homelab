@@ -39,7 +39,7 @@ concurrency:
 # The plan is a job here too, through tofu-plan-pr.yml's `workflow_call`: it was
 # a separately required check, which meant a docs-only pull request waited on a
 # plan that had nothing to plan. It holds only the read-only credentials, from
-# its own `cloudflare-plan` environment. The nine areas run their work directly,
+# its own `cloudflare-plan` environment. The area jobs run their work directly,
 # not through a `_check-<area>.yml` each: the gate needs them as sibling jobs
 # either way, and a `workflow_call` file that only one caller ever uses moves the
 # content out of the file a reader looks in without buying a second caller.
@@ -145,6 +145,33 @@ jobs:
               --filter-tags source-watch \
               --jobs "$(nproc)" --no-parallelize-within-files
 
+  pytest:
+    name: pytest (colocated unit suites)
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.areas), 'pytest')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      # pyproject.toml requires 3.14; the runner's system python is older.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: install pytest and the exporter's pinned requirements
+        # The suites beside lib/python and the other apps are stdlib-only; the
+        # exporter's import the versions apps/tuta_calendar/image/requirements.lock
+        # pins, so the interpreter that runs them needs exactly those.
+        run: |
+          python -m pip install --disable-pip-version-check pytest
+          python -m pip install --disable-pip-version-check \
+            -r apps/tuta_calendar/image/requirements.lock
+      # One command, from the root: pyproject.toml's testpaths decide what runs,
+      # so a suite beside a package is collected without a path list here.
+      - name: pytest
+        run: pytest -q
+
   edge:
     name: edge, tailnet and egress contracts
     needs: changes
@@ -222,50 +249,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-ci-tools
       - name: lint
-        env:
-          # The four data-plane suites deleted with the unwired broker stack
-          # (#1073) are a deliberate table shrink: every old pattern is named
-          # here instead of silently losing coverage.
-          GATE_TABLE_SHRINK: |-
-            data-plane/broker:tests/helpers.bash
-            data-plane/broker:libs/data_plane/*
-            data-plane/identity:tests/data-plane/test_model.py
-            data-plane/identity:tests/helpers.bash
-            data-plane/identity:libs/data_plane/model.py
-            data-plane/identity:libs/data_plane/errors.py
-            data-plane/journal:tests/helpers.bash
-            data-plane/journal:libs/data_plane/errors.py
-            data-plane/cli:tests/helpers.bash
-            # The six suites that were bats wrappers around `unittest discover`
-            # are pytest modules beside the package now (#1081), so their rows
-            # are gone and every path each one claimed is named here. The tests
-            # run from the root `pyproject.toml` config; the pytest job that
-            # runs them in CI is #1091.
-            python/agent-proxy:tests/helpers.bash
-            python/agent-proxy:apps/agent_proxy/*
-            python/agent-proxy:pyproject.toml
-            agent-egress/check:tests/helpers.bash
-            agent-egress/check:apps/agent_egress/*
-            agent-egress/check:pyproject.toml
-            brave/check:tests/helpers.bash
-            brave/check:apps/brave_ingest/*
-            brave/check:lib/python/data_plane/collectors/*
-            brave/check:pyproject.toml
-            tuta-calendar/check:tests/helpers.bash
-            tuta-calendar/check:apps/tuta_calendar/*
-            tuta-calendar/check:lib/python/data_plane/collectors/*
-            tuta-calendar/check:images/tuta-calendar/*
-            tuta-calendar/check:pyproject.toml
-            data-plane/model:tests/helpers.bash
-            data-plane/model:lib/python/data_plane/model.py
-            data-plane/model:lib/python/data_plane/errors.py
-            data-plane/model:lib/python/data_plane/*
-            data-plane/model:pyproject.toml
-            data-plane/hledger:tests/helpers.bash
-            data-plane/hledger:lib/python/data_plane/derived/hledger.py
-            data-plane/hledger:lib/python/data_plane/collectors/state.py
-            data-plane/hledger:lib/python/data_plane/collectors/raw/replica.py
-            data-plane/hledger:pyproject.toml
         run: |
           git ls-files -z 'tests/*.bats' 'tests/*/*.bats' |
             xargs -0 bats \
@@ -368,6 +351,7 @@ jobs:
       - core
       - deploy
       - apps
+      - pytest
       - edge
       - image
       - lint

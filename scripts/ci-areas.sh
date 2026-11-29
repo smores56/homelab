@@ -17,11 +17,11 @@
 # job to run. That mapping is read out of ci.yml rather than repeated here, and
 # tests/tags.bats already holds every suite's tag to those same lines.
 #
-# `drift`, `fork-pr-secret-boundary` and `plan` run a script instead of a suite,
-# so no tags.tsv row can name them: script_areas() below is the whole of their
-# selection. A path that no tags.tsv row claims selects every suite, and then
-# every area, including those three -- a table that stops covering the tree runs
-# more than needed, never less.
+# `drift`, `fork-pr-secret-boundary`, `plan` and `pytest` run something other
+# than a bats suite, so no tags.tsv row can name them: script_areas() below is
+# the whole of their selection. A path that no tags.tsv row claims selects every
+# suite, and then every area, including those four -- a table that stops
+# covering the tree runs more than needed, never less.
 set -uf
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -128,6 +128,11 @@ script_areas() {
         *.md | docs/*) printf 'lint\n' ;;
         tofu/*) printf 'plan\n' ;;
         .github/* | scripts/check/pr-secret-boundary.sh) printf 'fork-pr-secret-boundary\n' ;;
+        # The shared library and the apps carry the unit suites beside their
+        # packages; pyproject.toml is the only file that decides which of them
+        # pytest collects. lib/python is a drift path too, so it names both.
+        lib/python/*) printf 'drift\npytest\n' ;;
+        apps/* | pyproject.toml) printf 'pytest\n' ;;
         .sops.yaml | lib/* | hosts/* | scripts/check/sops-drift.sh | scripts/check/lib-drift.sh | scripts/sops-policy.py) printf 'drift\n' ;;
     esac
     return 0

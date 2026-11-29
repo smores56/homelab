@@ -44,14 +44,21 @@ assert_contains() {
 # costs one fork per registered test (97 per app-quadlets test, which hung the
 # gate). tests/tags.bats holds this table to the `# bats file_tags=` lines.
 register() {
-    case $BATS_TEST_FILENAME in
-        */tests/*/*.bats) tag=${BATS_TEST_FILENAME##*tests/}; tag=${tag%%/*} ;;
-        */tests/lint.bats | */tests/tags.bats | */tests/ci-gate.bats | */tests/gate.bats) tag=lint ;;
-        */tests/docs.bats) tag=docs ;;
-        */tests/actionlint.bats) tag=actionlint ;;
-        */tests/tofu-fmt.bats) tag=tofu ;;
-        *) tag=lint ;;
-    esac
+    # A nested suite's area is its first directory at any depth: matching
+    # `*/tests/*/*.bats` in a `case` would stop at two levels and drop a deeper
+    # suite into the `lint` default, where its tests run in the wrong job.
+    local rel=${BATS_TEST_FILENAME##*tests/}
+    if [[ $rel == */* ]]; then
+        tag=${rel%%/*}
+    else
+        case $rel in
+            lint.bats | tags.bats | ci-gate.bats | gate.bats) tag=lint ;;
+            docs.bats) tag=docs ;;
+            actionlint.bats) tag=actionlint ;;
+            tofu-fmt.bats) tag=tofu ;;
+            *) tag=lint ;;
+        esac
+    fi
     bats_test_function --tags "$tag" --description "$1" -- "${@:2}"
 }
 

@@ -36,6 +36,21 @@ suites() {  # every suite path under tests/, one per line
     assert_equal "$dups" ""
 }
 
+@test "no row names a pattern twice" {
+    # A repeated token reads as two claims but is one, and it hides the edit
+    # that meant to add a path or thought it had. The duplicate is always a
+    # merge that kept both sides of the row.
+    dups=$(awk -F'\t' '$0 !~ /^#/ {
+        n = split($2, a, " ")
+        delete seen
+        for (i = 1; i <= n; i++) {
+            if (a[i] in seen) printf " %s:%s", $1, a[i]
+            seen[a[i]] = 1
+        }
+    }' "$tags_file")
+    assert_equal "$dups" ""
+}
+
 @test "every suite's own row claims it" {
     # Read the row, not the selection: an unclaimed path selects every suite, so
     # a row that forgets its own file would still look right through tags.sh.
@@ -415,6 +430,38 @@ tests/core/storage-layout.bats"
 # only way past it is a bypass. The area job decides inside itself what to run
 # instead, and the suites below still say which of them a change selects.
 
+ci_suite_specs() {  # the pathspecs every area job hands `git ls-files`, deduped
+    grep -hE "git ls-files -z 'tests/" "$repo_root/.github/workflows/ci.yml" |
+        grep -oE "'tests/[^']*'" | tr -d "'" | sort -u
+}
+
+@test "the CI suite globs find every suite in the tree" {
+    # Every area job builds its list from these pathspecs. A suite they miss
+    # runs in no job, and a green required check proves nothing about it.
+    mapfile -t specs < <(ci_suite_specs)
+    [ "${#specs[@]}" -gt 0 ] || {
+        printf 'ci.yml declares no suite glob\n' >&2
+        return 1
+    }
+    found=$(git -C "$repo_root" ls-files -- "${specs[@]}" | sort)
+    assert_equal "$found" "$(suites)"
+}
+
+@test "the CI suite globs find a suite three directories deep" {
+    # `find tests` has no depth limit, so neither may the globs: a suite at
+    # tests/<area>/<group>/<suite>.bats is still a suite the gate must run.
+    repo=$BATS_TEST_TMPDIR/deep
+    mkdir -p "$repo/tests/core/group"
+    : >"$repo/tests/core/group/deep.bats"
+    git -C "$repo" init -q
+    git -C "$repo" add tests
+    # An array, never a string: an unquoted glob the shell expands here would
+    # be the outer checkout's suites, not the pathspecs ci.yml names.
+    mapfile -t specs < <(ci_suite_specs)
+    run git -C "$repo" ls-files -- "${specs[@]}"
+    assert_output "tests/core/group/deep.bats"
+}
+
 local_only='actionlint'
 
 area_tags() {  # the tags the workflow's filter expressions name
@@ -422,8 +469,8 @@ area_tags() {  # the tags the workflow's filter expressions name
         sed -E "s/--filter-tags '?([a-z-]+)'?/\1/" | sort -u
 }
 
-suite_tags() {  # the area each suite declares
-    grep -hE '^# bats file_tags=' tests/*.bats tests/*/*.bats | sed -E 's/.*file_tags=//'
+suite_tags() {  # the area each suite declares, at any depth under tests/
+    grep -rhE '^# bats file_tags=' --include='*.bats' tests | sed -E 's/.*file_tags=//'
 }
 
 @test "no workflow a pull request triggers filters the paths it runs on" {
@@ -463,23 +510,53 @@ suite_tags() {  # the area each suite declares
     assert_equal "$missing" ""
 }
 
+area_of_path() {  # area_of_path <suite>: the file_tags area its path derives
+    local rel=${1#tests/}
+    if [[ $rel == */* ]]; then
+        # A nested suite's area is its first directory at any depth, so a suite
+        # three directories down still lands in the area of its top directory.
+        printf '%s\n' "${rel%%/*}"
+        return
+    fi
+    case $rel in
+        lint.bats | tags.bats | ci-gate.bats | gate.bats) printf 'lint\n' ;;
+        docs.bats) printf 'docs\n' ;;
+        actionlint.bats) printf 'actionlint\n' ;;
+        tofu-fmt.bats) printf 'tofu\n' ;;
+        *) printf 'unmapped\n' ;;
+    esac
+}
+
 @test "register derives the area each suite declares" {
     # register() maps a path to a tag without a subprocess; this holds that
     # table to the `# bats file_tags=` line it replaced.
     bad=''
     while IFS= read -r suite; do
         declared=$(grep -hE '^# bats file_tags=' "$suite" | head -n1 | sed -E 's/.*file_tags=//')
-        case $suite in
-            tests/*/*.bats) expected=${suite#tests/}; expected=${expected%%/*} ;;
-            tests/lint.bats | tests/tags.bats | tests/ci-gate.bats | tests/gate.bats) expected=lint ;;
-            tests/docs.bats) expected=docs ;;
-            tests/actionlint.bats) expected=actionlint ;;
-            tests/tofu-fmt.bats) expected=tofu ;;
-            *) expected=unmapped ;;
-        esac
+        expected=$(area_of_path "$suite")
         [[ $declared == "$expected" ]] || bad="$bad $suite($declared, not $expected)"
     done < <(suites)
     assert_equal "$bad" ""
+}
+
+@test "a suite at any depth maps to its first directory's area" {
+    # The area jobs select by tag from the tree, so a suite three directories
+    # deep must still be derived to the tag its `# bats file_tags=` declares and
+    # to a job that claims it. Without this the depth the scan reads is the only
+    # thing keeping a deeper suite out of every job.
+    assert_equal "$(area_of_path tests/core/sub/deeper/deep.bats)" "core"
+    assert_equal "$(area_of_path tests/lint.bats)" "lint"
+}
+
+@test "the area scan reads every suite the tree has" {
+    # suites() finds and suite_tags() greps: a grep that stopped short of a
+    # suite's depth would let its tag escape the two area checks above, and the
+    # suite would run in no job. Both read the same tree, so any divergence
+    # fails here.
+    expected=$(while IFS= read -r suite; do
+        sed -nE 's/^# bats file_tags=//p' "$suite" | head -n1
+    done < <(suites) | sort)
+    assert_equal "$(suite_tags | sort)" "$expected"
 }
 
 @test "every test in a suite carries the suite's tag" {
