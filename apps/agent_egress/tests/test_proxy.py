@@ -14,7 +14,7 @@ import socket
 import tempfile
 import unittest
 
-import fixtures
+import agent_egress_fixtures as fixtures
 from apps.agent_egress import proxy as proxy_module
 
 

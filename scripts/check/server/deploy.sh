@@ -281,8 +281,12 @@ check "the runtime image installs the facade libraries" \
   has 'lib/python/data_plane/ /usr/lib/data-plane/python/data_plane/' images/agent-runtime/Containerfile
 check "the runtime image installs the proxy" \
   has 'apps/agent_proxy/proxy.py /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
-if grep -qE '^COPY.*apps/(agent_brave_ingest|agent_proxy)/tests' \
-  images/agent-runtime/Containerfile; then
+# Two ways a suite reaches the runtime: a COPY that names a test tree, or the
+# wholesale library copy with no delete. `lib/python/data_plane/tests/` is the
+# second kind (#1081).
+if grep -qE '^COPY.*(apps/(agent_brave_ingest|agent_proxy)|data_plane)/tests' \
+    images/agent-runtime/Containerfile ||
+  ! grep -qE '^RUN rm -rf .*/data_plane/tests$' images/agent-runtime/Containerfile; then
   bad "the runtime image ships no test suite"
 else
   ok "the runtime image ships no test suite"

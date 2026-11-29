@@ -20,6 +20,9 @@
 FROM docker.io/nousresearch/hermes-agent@sha256:276d44685c65c0cb2a25f190b63c65c8906f9dc76486fb1c05ae71b5826bda08
 
 COPY lib/python/data_plane/ /usr/lib/data-plane/python/data_plane/
+# The package's tests sit beside it (#1081) and a wholesale copy cannot leave
+# them out: the image is the runtime, so the suite comes back off.
+RUN rm -rf /usr/lib/data-plane/python/data_plane/tests
 COPY apps/brave_ingest/__init__.py apps/brave_ingest/seed.py \
      apps/brave_ingest/snapshot.py /usr/lib/data-plane/apps/brave_ingest/
 COPY apps/agent_proxy/proxy.py /usr/libexec/agent-proxy

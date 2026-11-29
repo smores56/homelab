@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import unittest
 
-import fixtures
+import agent_egress_fixtures as fixtures
 
 
 class ResolveTest(unittest.TestCase):

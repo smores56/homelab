@@ -62,6 +62,11 @@ every suite the plan prints executes. `plan` also says where the selection came
 from — `affected`, `full`, or `fallback` when a changed path no row claims and
 the table's safety net ran everything.
 
+`pytest -q` from the root runs the unit suites that live beside their packages
+(`lib/python/data_plane/tests/`, `apps/<package>/tests/`), selected by
+`pyproject.toml`; the gate runs bats only, so nothing else runs them yet. The
+exporter's tests need the versions `images/tuta-calendar/requirements.lock` pins.
+
 `git config core.hooksPath .githooks` installs the pre-push hook, which runs
 `tests/gate.sh run --base origin/main`. A push that updates `main` runs the
 full plan, because that is the tree the next reader starts from; a feature

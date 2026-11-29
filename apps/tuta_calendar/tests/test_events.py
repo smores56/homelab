@@ -17,7 +17,7 @@ from apps.tuta_calendar.dump import _EventReader, element_ids
 from apps.tuta_calendar.errors import CalendarError
 from data_plane.collectors.raw.calendar import to_ics
 
-import fixtures
+import tuta_calendar_fixtures as fixtures
 
 GROUP_KEY = fixtures.GROUP_KEY
 DOCUMENT_KEYS = {

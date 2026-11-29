@@ -28,7 +28,7 @@ from apps.tuta_calendar.session import (
     unseal,
 )
 
-from fixtures import GROUP_KEY, PASSPHRASE_KEY
+from tuta_calendar_fixtures import GROUP_KEY, PASSPHRASE_KEY
 
 TOKEN = "access-token-that-must-never-be-readable-on-disk"
 
