@@ -267,8 +267,8 @@ repository, token, `--no-lock` or "verified only" moves with the host:
 
 What the reader deploys from is still `backrest/container`: the guard and the
 renderer are that directory's files, shipped in the host image. The Worker
-sources, the `wrangler` path and the Cloudflare secrets below are retired. Exact
-commands are in `docs/manual-steps.md#hosted-backrest`.
+sources, the `wrangler` path and the Cloudflare secrets below are retired. The
+exact commands are in `hosts/server/runbook.md`, "6.3 Hosted Backrest".
 
 ## Operator order
 
@@ -296,8 +296,8 @@ read-only R2 token (Object Read only, scoped to `homelab-restic`) — Backrest's
 credential. The block below is the retired Cloudflare deployment: the `put_secret`
 calls write Worker secrets and `deploy.sh` deploys the Worker, and neither exists
 any more (#725 T2). The reader's environment is `/etc/backrest/env` on smortress,
-written by hand as `docs/manual-steps.md#hosted-backrest` gives, and the password
-hash is what goes into it (`backrest/scripts/hash-password.sh`):
+written by hand per `hosts/server/runbook.md`, "6.3 Hosted Backrest", and
+the password hash is what goes into it (`backrest/scripts/hash-password.sh`):
 
 ```sh
 put_secret() { (cd backrest && mise x node@22 -- npx wrangler secret put "$1"); }

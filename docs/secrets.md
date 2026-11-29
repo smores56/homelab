@@ -28,7 +28,7 @@ YubiKeys. All five decrypt every row below; a decrypted value lands
 | `r2-credentials.yaml` | `secrets/boot.json` key `r2`, `yaml` | root; `scripts/restic-plane-common.sh` | never hand-edited: `scripts/cloudflare-derive.sh` writes it from `restic-backup-rw-*`, then stage |
 | `healthchecks.yaml` | `secrets/boot.json` key `healthchecks`, `yaml` | root; `scripts/restic-plane-common.sh` | edit + stage |
 | `tailscale.yaml` | `secrets/boot.json` key `tailscale`, `yaml` under `authkey:` because the unit greps the field | root; `units/systemd/smortress-tailscale-up.service` | mint a single-use pre-authorized key in the Tailscale console, then edit + stage |
-| `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, `value`: sha512crypt, since `chpasswd -e` takes the bare hash | root; `units/systemd/smortress-password.service` at every boot and `scripts/render-ignition.sh` at install | `docs/manual-steps.md` section 37; the password itself is a kit item and is not in git |
+| `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, `value`: sha512crypt, since `chpasswd -e` takes the bare hash | root; `units/systemd/smortress-password.service` at every boot and `scripts/render-ignition.sh` at install | `hosts/server/runbook.md`, "3.3 Rotate the smores account password"; the password itself is a kit item and is not in git |
 | `deploy-ping-url.yaml` | `secrets/boot.json` key `deploy.ping_url`, `value` | root; `scripts/deploy-state.sh` | edit + stage |
 | `immich-db-password.yaml` | `secrets/apps.json` key `immich.db_password` | root; `units/systemd/smortress-app-secrets.service` turns it into a Podman secret via `scripts/app-secrets.sh` | edit + stage, then set the same password on the database's own user |
 | `opdshelf-admin-password.yaml` | `secrets/apps.json` key `opdshelf.admin_password` | root; `scripts/app-secrets.sh` into a Podman secret | edit + stage, then the app's own admin password |
@@ -66,7 +66,7 @@ sinks, never sources: this file is where a value is authored.
 | Admin age identity | a passphrase-wrapped copy per machine, and a kit item; first recipient in `.sops.yaml` | the operator, for every `secrets/*` file | `scripts/secret.sh rekey --rotate` after the recipient list changes |
 | Machine age identity | `/var/lib/homelab/age/keys.txt`, root-only, staged from the kit | root on the host; the unattended reader of `sops-decrypt.service` | same |
 | Three YubiKey age recipients | the physical keys | their holder | `scripts/secret.sh rekey --rotate` with the new recipients |
-| `smores` account password | the kit only, Bitwarden plus the paper copy; git holds the sha512crypt hash | the operator | `docs/manual-steps.md` section 37 |
+| `smores` account password | the kit only, Bitwarden plus the paper copy; git holds the sha512crypt hash | the operator | `hosts/server/runbook.md`, "3.3 Rotate the smores account password" |
 | `luks-root` passphrase | a key slot on the OS disk, and the kit | the operator; Clevis (Tang + TPM2, threshold 2) is the unattended path | `cryptsetup luksAddKey` the new one, then remove the old slot |
 
 What a checkout without a key proves: `bats tests/secrets/policy.bats` reads the

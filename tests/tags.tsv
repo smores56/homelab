@@ -134,7 +134,7 @@ secrets/policy	tests/secrets/policy.bats tests/helpers.bash scripts/sops-policy.
 secrets/rotate	tests/secrets/rotate.bats tests/helpers.bash scripts/secret.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py
 lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml scripts/* tests/* backrest/* .githooks/* bootc/lib/* hosts/*
 ci-gate	tests/ci-gate.bats scripts/ci-gate.py scripts/ci-areas.sh .github/workflows/ci.yml .github/workflows/tofu-plan-pr.yml tests/ci-gate.bats
-docs	tests/docs.bats scripts/check-doc-refs.py scripts/doc-refs-baseline.txt hosts/*/runbook.md bootc/*/runbook.md *.md docs/*
+docs	tests/docs.bats scripts/check-doc-refs.py hosts/*/runbook.md bootc/*/runbook.md *.md docs/*
 tofu-fmt	tests/tofu-fmt.bats tofu/*
 actionlint	tests/actionlint.bats .github/*
 python/agent-proxy	tests/python/agent-proxy.bats tests/helpers.bash apps/agent_proxy/*

@@ -18,7 +18,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 
 | Path | Contents |
 | --- | --- |
-| `bootc/server/` | The server image: Containerfile, rootfs and pins (`hosts/server/runbook.md`) |
+| `bootc/server/` | The server image: Containerfile and rootfs, built from the shared pins in `bootc/lib/pins.env` (`hosts/server/runbook.md`) |
 | `lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate and the greenboot required check with per-host assertions (`scripts/check-lib-drift.sh`) |
 | `units/systemd/` | systemd units baked into the image: gates, backup timers, mounts (Quadlets are below) |
 | `units/quadlet/` | Podman Quadlet workloads: the agents, Immich, OPDShelf, Syncthing and their networks |
@@ -32,12 +32,14 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `bootc/edge/` | The edge image: Caddyfile, firewalld zones, sshd drop-in and deploy units (`bootc/edge/runbook.md`) |
 | `hosts/laptop/` | The laptop image: Containerfile, rootfs, pins, its checker and runbook; merged in with `smorespro-image`'s history (`hosts/laptop/README.md`) |
 | `secrets/` | SOPS+age ciphertext, decrypted at boot or by the operator; CI references none |
-| `tests/core/` | Offline checks for the core gate, the Restic plane, the apps tenant and the Serve routes |
-| `tests/deploy/` | Offline checks for the deploy receiver: listener, verification, gates, apps apply, CI notify |
-| `tests/tofu/` | Static assertions on the Cloudflare config (`tests/tofu/check.bats`) |
-| `tests/fleet/` | Offline checks for the fleet probe (`tests/fleet/check.bats`) |
+| `tests/core/` | Offline checks for the core gate: Quadlets, storage layout, the Restic plane, operator access and the Serve routes |
+| `tests/deploy/` | Offline checks for the deploy receiver and the boot gate: listener, verification, gates, apps apply, the edge |
+| `tests/apps/`, `tests/secrets/`, `tests/image/` | The apps-tenant schema and ingress, the ciphertext corpus, the images' checkers and `lib/` drift |
+| `tests/data-plane/`, `tests/python/` | The replica library, the collectors and the agent proxy |
+| `tests/tofu/`, `tests/fleet/`, `tests/backrest/`, `tests/agent-egress/`, `tests/brave/`, `tests/calendar/`, `tests/finance/`, `tests/mail/`, `tests/source-watch/`, `tests/stream/`, `tests/tuta-calendar/` | One suite per subject outside the core gate: the zone's config, the fleet probe, the reader, and the collectors |
+| `tests/*.bats` | The repo-wide contracts: the gate, its selector, doc refs, lint, actionlint, `tofu fmt` and the CI gate |
 | `scripts/` | CI helpers, shellchecked |
-| `docs/` | Shared conventions, core image, apps tenant, Restic plane, backrest, public edge, recovery kit, runbook, manual steps |
+| `docs/` | Six pages: the shared conventions, the recovery kit, the apps tenant, the hosted reader, the secrets table and the Kanbei-critical list (`docs/README.md`) |
 
 ## Local checks
 
@@ -67,7 +69,7 @@ is `workflow_dispatch` only and applies a reviewed plan (SDLC #622).
 
 ## Ownership
 
-Every path is owned by `@smores56`. `*.tf`, `.github/`, `hosts/` and the CI
+Every path is owned by `@smores56`. `*.tf`, `.github/`, `lib/`, `hosts/` and the CI
 gate's own selector and decision scripts (`scripts/ci-areas.sh`,
 `scripts/ci-gate.py`) are Kanbei-critical: a change there can publish a name in
 the zone, expose the Cloudflare token, ship in the OS on a host, or narrow the
