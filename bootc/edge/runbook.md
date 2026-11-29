@@ -148,10 +148,23 @@ still in flight — and is then resolved not deployable instead of deferred agai
 `edge-bootstrap` has seeded `/var/lib/homelab/deploy/state.json` every request is
 `bootstrap-required`.
 
-**There is no boot counting on this box**: a deployment whose PID1 never reaches
-userspace is the RackNerd HTML5 console and the previous boot entry, and no
-automatic rollback is coming. The gate's only rollback is the one it runs in
-userspace.
+**The counter's snippet is installed but the counter is not armed**: the image ships
+greenboot and `smoresnet-boot-counter.service` puts its snippet at
+`/boot/grub2/custom.cfg` — the hook `grub.cfg` actually reads — but the snippet only
+acts when grubenv carries `boot_counter`, and nothing on this host writes
+`boot_success`/`boot_counter` (greenboot 0.16 leaves it to the host; the server's
+gate is the only writer in the estate). A deployment whose PID1 never reaches
+userspace is the vendor console, so the gate's rollback in userspace is what the
+host actually has.
+
+To let a denied digest back in, remove that one entry under the deploy lock; the
+state library on the host is the supported editor and `denylist_remove` is its
+only removal (never the whole list):
+
+    systemctl stop smoresnet-deploy-poll.timer
+    bash -c '. /usr/libexec/deploy-state; deploy_state_init; deploy_lock_acquire &&
+      denylist_remove digest sha256:<digest>; deploy_lock_release'
+    systemctl start smoresnet-deploy-poll.timer
 
 ## The zone, when it changes
 

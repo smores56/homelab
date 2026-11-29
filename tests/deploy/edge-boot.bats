@@ -188,6 +188,7 @@ setup() {
     export DEPLOY_PING_SECRET=$work/ping-url
     export EDGE_DEPLOY_UNITS_FILE=$work/deploy-units.txt
     export EDGE_BOOT_MARKER=$work/marker.json
+    export EDGE_GRUB_CUSTOM_CFG=$work/custom.cfg
     export EDGE_PUBLIC_IPV4_URL=https://ip.invalid/
     export EDGE_LOOPBACK_URL=https://loopback.invalid/
     # One second of retries keeps the held cases short while still proving the
@@ -222,6 +223,9 @@ reset_case() {
     : >"$STUB_SYSTEMCTL_INACTIVE"
     : >"$STUB_SYSTEMCTL_FAILED"
     printf '%s\n' "$ping_url" >"$DEPLOY_PING_SECRET"
+    # The counter the image installs (greenboot's snippet at the hook grub.cfg
+    # actually reads), so a host that has one is the default the tests start on.
+    printf 'if [ -n "${boot_counter}" ]; then\n    boot_counter=3\nfi\n' >"$EDGE_GRUB_CUSTOM_CFG"
     for name in $names; do printf '%s %s\n' "$name" "$host_ip"; done >"$STUB_DNS_FILE"
     export STUB_PUBLIC_IPV4=$host_ip
     printf 'booted=%s\n' "$digest_manifest" >"$STUB_BOOTC_STATE"
@@ -324,9 +328,17 @@ healthy_boot() {
     refute rolled_back
 }
 
-@test "a healthy boot says the edge has no boot counter" {
+@test "a healthy boot journals no absent counter on a host that has one" {
+    healthy_boot
+    assert_equal "$(journal_count boot-counting-absent)" 0
+}
+
+@test "a host whose custom.cfg reads no boot_counter journals it once" {
+    printf '# not the counter\n' >"$EDGE_GRUB_CUSTOM_CFG"
     healthy_boot
     assert_equal "$(journal_count boot-counting-absent)" 1
+    assert_equal "$(journal_field boot-counting-absent '.reason')" \
+        'custom.cfg does not read boot_counter'
 }
 
 @test "a boot with no staged deployment decides nothing" {
@@ -380,27 +392,42 @@ healthy_boot() {
     assert_equal "$(state_json)" '{}'
 }
 
-# --- verdict input: the boot finished ---------------------------------------
-# `starting` is a transaction that never completed, so nothing about this boot is
-# a fact: roll it back.
-@test "a boot that never finished its startup is a verdict failure" {
+# --- the boot's own transaction state ---------------------------------------
+# This unit runs inside the boot transaction (WantedBy=multi-user.target,
+# Before=boot-complete.target), so `is-system-running` answers `starting` for as
+# long as the gate itself is running, on every boot. Judged on that, every
+# deployment would look like a boot that never finished: two healthy edge images
+# were rolled back that way on 2026-11-29. The deploy-critical units are the fact
+# that matters, so the gate never asks the question at all.
+@test "a boot still assembling itself is judged on its units, not its transaction" {
     seed_pending "$digest_index" "$digest_manifest"
     export STUB_SYSTEM_RUNNING=starting
     run_gate
-    assert_equal "$rc" 1
-    assert_equal "$(journal_field boot-gate-failed '.reason')" boot-not-complete:starting
-    assert denied "$digest_index"
-    assert rolled_back
-}
-
-@test "a degraded boot is a finished boot" {
-    # `degraded` is a completed startup with a failed unit, and which failed unit
-    # matters is the deploy-critical list's question, not this one's.
-    seed_pending "$digest_index" "$digest_manifest"
-    export STUB_SYSTEM_RUNNING=degraded
-    run_gate
     assert_equal "$rc" 0
     assert_equal "$(journal_field boot-gate-green '.commit')" "$commit"
+    assert_equal "$(denylist_json)" '{}'
+    refute rolled_back
+}
+
+@test "the gate never asks whether the boot transaction finished" {
+    healthy_boot
+    refute grep -q 'is-system-running' "$log/systemctl-calls"
+}
+
+@test "the gate is ordered after every unit it asks about" {
+    # `After=` is what makes a unit's start job a finished fact when verdict_units
+    # reads it. A unit in the list without one is read while still `activating`,
+    # which is the same healthy-image rollback this suite's boot-state test is
+    # about; sshd had no ordering until 2026-11-29.
+    after=$(grep -h '^After=' "$unit" | sed 's/^After=//' | tr '\n' ' ')
+    run grep -h -v '^#' "$units_file"
+    assert_success
+    for u in $output; do
+        [[ " $after " == *" $u "* ]] || {
+            echo "the gate is not ordered after $u" >&2
+            return 1
+        }
+    done
 }
 
 # --- verdict input: the deploy-critical units -------------------------------

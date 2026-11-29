@@ -3,8 +3,8 @@ Description=Judge the deployment the public edge just booted
 # The server's ordering, and the same reason for it: the gate runs late in boot,
 # after every service it asks about has been started, and the boot is not
 # declared complete until it has recorded, held or rolled back the deployment.
-# Unlike the server there is no tenant to reconcile and no GRUB counter to reset,
-# so this unit has one job.
+# Unlike the server there is no tenant to reconcile and this gate does not write
+# the boot counter, so this unit has one job.
 Before=boot-complete.target
 After=multi-user.target
 After=network-online.target
@@ -12,7 +12,13 @@ After=network-online.target
 # to judge, and a service skipped for a failed dependency would leave a broken
 # deployment recorded as landed. `After=` alone orders without requiring success.
 Wants=network-online.target
-After=tailscaled.service caddy.service firewalld.service
+# Every unit in deploy-units.txt, so each one's start job has finished when
+# verdict_units reads it: sshd is in that list and WantedBy=multi-user.target
+# orders nothing, so without this line an `activating` sshd read as a failed
+# deployment and rolled a healthy image back. The counter installer is ordered
+# too, so the counter read below sees the custom.cfg this boot installs.
+After=tailscaled.service caddy.service firewalld.service sshd.service
+After=smoresnet-boot-counter.service smoresnet-boot-rw.service
 Conflicts=shutdown.target
 Before=shutdown.target
 
