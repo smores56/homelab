@@ -5,10 +5,10 @@
 #   scripts/check/pin-provenance.sh --write [--commit SHA]
 #
 # A pin is current when the commit the image was built from is an ancestor of
-# the tree and no commit since has touched the image's inputs (its Containerfile
-# and every COPY source). The import probe is the same assertion for
-# agent-runtime: it runs the pinned digest with the consuming unit's own
-# PYTHONPATH, which is the combination that a stale pin cannot satisfy.
+# the tree and no commit since has touched the image's inputs (its Containerfile,
+# every COPY/ADD source, and .dockerignore). The import probe is the same
+# assertion for agent-runtime: it runs the pinned digest with the consuming
+# unit's own PYTHONPATH and imports every module the units invoke.
 #
 # Exit 0 current, 1 stale, 2 infrastructure. `--offline` checks only that every
 # unit reference equals the table pin; it never reads the registry and cannot
@@ -22,6 +22,11 @@ units=${PIN_UNITS:-$repo/hosts/server/units}
 mode='check'
 offline='false'
 commit_arg=HEAD
+
+die() {
+  printf 'pin-provenance: %s\n' "$*" >&2
+  exit 2
+}
 
 usage() {
   cat <<'EOF'
@@ -40,25 +45,33 @@ EOF
 
 while (($#)); do
   case $1 in
-    --check) mode=check ;;
+    --check) mode='check' ;;
     --write) mode='write' ;;
     --offline) offline='true' ;;
     --commit)
+      [[ $# -ge 2 ]] || die "--commit needs a revision"
       shift
-      commit_arg=${1:?--commit needs a revision}
+      [[ -n $1 ]] || die "--commit needs a revision"
+      commit_arg=$1
       ;;
     --commit=*) commit_arg=${1#--commit=} ;;
     --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a directory"
       shift
-      repo=${1:?--repo needs a directory}
+      [[ -n $1 ]] || die "--repo needs a directory"
+      repo=$1
       ;;
     --table)
+      [[ $# -ge 2 ]] || die "--table needs a file"
       shift
-      table=${1:?--table needs a file}
+      [[ -n $1 ]] || die "--table needs a file"
+      table=$1
       ;;
     --units)
+      [[ $# -ge 2 ]] || die "--units needs a path"
       shift
-      units=${1:?--units needs a path}
+      [[ -n $1 ]] || die "--units needs a path"
+      units=$1
       ;;
     -h | --help)
       usage
@@ -73,12 +86,8 @@ while (($#)); do
   shift
 done
 
-die() {
-  printf 'pin-provenance: %s\n' "$*" >&2
-  exit 2
-}
-
 [[ -r $table ]] || die "no pin table at $table"
+[[ -d $units ]] || die "no unit tree at $units"
 # shellcheck source=/dev/null
 source "$table"
 
@@ -105,22 +114,34 @@ fi
 # shellcheck disable=SC2154 # app_repo is set by the sourced table
 escaped=${app_repo//./\\.}
 
-# inputs_of <containerfile> -> the Containerfile and every COPY source, which is
-# what a rebuild of this image is built from.
+# inputs_of <containerfile> -> the Containerfile, .dockerignore and every
+# COPY/ADD source, which is what a rebuild of this image is built from.
 inputs_of() {
   local cf=$1
   printf '%s\n' "$cf"
+  if [[ -f $repo/.dockerignore ]]; then
+    printf '%s\n' .dockerignore
+  fi
   awk '
-    /^COPY / {
+    /^(COPY|ADD) / {
       line = $0
-      while (line ~ /\\$/) { getline nxt; line = line " " nxt }
+      while (line ~ /\\$/) { sub(/\\$/, "", line); getline nxt; line = line " " nxt }
       n = split(line, f, /[[:space:]]+/)
+      from_stage = 0
+      for (i = 2; i < n; i++) if (f[i] ~ /^--from=/) from_stage = 1
+      if (from_stage) next
       for (i = 2; i < n; i++) {
         if (f[i] ~ /^--/ || f[i] == "." || f[i] ~ /^\//) continue
         print f[i]
       }
     }
   ' "$repo/$cf"
+}
+
+# modules_in_units -> every `-m <module>` the units run, one per line.
+modules_in_units() {
+  grep -rhoE -- '-m (data_plane|apps)\.[A-Za-z0-9_.]+' "$units" |
+    sed 's/^-m //' | sort -u
 }
 
 # check_name <name>: 0 current, 1 stale, 2 infrastructure.
@@ -144,10 +165,13 @@ check_name() {
   fi
 
   cf=$(app_image_built "$name") || return 2
-  config=$(skopeo inspect --config "docker://$ref") || die "cannot read $ref"
+  [[ -f $repo/$cf ]] || die "no Containerfile at $cf"
+  config=$(timeout 120 skopeo inspect --config "docker://$ref") || die "cannot read $ref"
   rev=$(jq -r '.config.Labels["org.opencontainers.image.revision"] // empty' <<<"$config") ||
     die "cannot parse the config for $ref"
   [[ -n $rev ]] || die "$ref has no org.opencontainers.image.revision label"
+  git -C "$repo" cat-file -e "$rev^{commit}" 2>/dev/null ||
+    die "pinned revision $rev is not in $repo (shallow clone?)"
 
   if ! git -C "$repo" merge-base --is-ancestor "$rev" "$commit"; then
     printf 'stale %s: pinned revision %s is not an ancestor of %s\n' "$name" "$rev" "$commit" >&2
@@ -166,20 +190,36 @@ check_name() {
   fi
 
   if [[ $name == agent-runtime ]]; then
-    local -a paths=()
+    local -a modules=() paths=()
+    mapfile -t modules < <(modules_in_units)
+    ((${#modules[@]})) || die "no -m modules in $units"
     mapfile -t paths < <(grep -rhoE -- '--env PYTHONPATH=[^ "]+' "$units" |
       sed 's/^--env PYTHONPATH=//' | sort -u)
     ((${#paths[@]})) || die "no --env PYTHONPATH in $units"
+    local imports import_list
+    import_list=$(
+      IFS=,
+      printf '%s' "${modules[*]}"
+    )
     for p in "${paths[@]}"; do
-      if ! "$container" run --rm --network none --read-only --cap-drop=all \
-        --security-opt no-new-privileges --user 1000:1000 --entrypoint python3 \
-        -e "PYTHONPATH=$p" "$ref" \
-        -c 'import data_plane.collectors.raw, data_plane.collectors.stream, apps.brave_ingest.seed' \
-        >/dev/null 2>&1; then
+      if ! imports=$(timeout 150 "$container" run --rm --network none --read-only \
+        --cap-drop=all --tmpfs /tmp:rw,size=16m --security-opt no-new-privileges \
+        --user 1000:1000 --env PYTHONDONTWRITEBYTECODE=1 --entrypoint python3 \
+        -e "PYTHONPATH=$p" "$ref" -c "import $import_list" 2>&1 >/dev/null); then
         printf 'stale %s: import failed with PYTHONPATH=%s\n' "$name" "$p" >&2
+        printf '%s\n' "$imports" >&2
         return 1
       fi
     done
+    if ! imports=$(timeout 60 "$container" run --rm --network none --read-only \
+      --cap-drop=all --tmpfs /tmp:rw,size=16m --security-opt no-new-privileges \
+      --user 1000:1000 --env PYTHONDONTWRITEBYTECODE=1 --entrypoint python3 \
+      "$ref" -c 'compile(open("/usr/libexec/agent-proxy").read(), "agent-proxy", "exec")' \
+      2>&1 >/dev/null); then
+      printf 'stale %s: /usr/libexec/agent-proxy does not compile\n' "$name" >&2
+      printf '%s\n' "$imports" >&2
+      return 1
+    fi
   fi
 
   printf 'ok %s %s\n' "$name" "$rev"
