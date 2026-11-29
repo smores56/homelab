@@ -24,24 +24,24 @@ YubiKeys. All five decrypt every row below; a decrypted value lands
 | Secret | Where it lives | Who can read it | How it rotates |
 | --- | --- | --- | --- |
 | `canary.yaml` | `secrets/boot.json` key `canary`, `yaml` | root; `hosts/server/units/quadlet/pattern.container` probes it | edit + stage |
-| `restic-password.yaml` | `secrets/boot.json` key `restic.password`, `value` | root; `scripts/restic-plane-common.sh` | edit + stage, and the kit's restic-password item changes with it |
-| `r2-credentials.yaml` | `secrets/boot.json` key `r2`, `yaml` | root; `scripts/restic-plane-common.sh` | never hand-edited: `scripts/cloudflare-derive.sh` writes it from `restic-backup-rw-*`, then stage |
-| `healthchecks.yaml` | `secrets/boot.json` key `healthchecks`, `yaml` | root; `scripts/restic-plane-common.sh` | edit + stage |
+| `restic-password.yaml` | `secrets/boot.json` key `restic.password`, `value` | root; `hosts/server/scripts/restic-plane-common.sh` | edit + stage, and the kit's restic-password item changes with it |
+| `r2-credentials.yaml` | `secrets/boot.json` key `r2`, `yaml` | root; `hosts/server/scripts/restic-plane-common.sh` | never hand-edited: `scripts/cloudflare-derive.sh` writes it from `restic-backup-rw-*`, then stage |
+| `healthchecks.yaml` | `secrets/boot.json` key `healthchecks`, `yaml` | root; `hosts/server/scripts/restic-plane-common.sh` | edit + stage |
 | `tailscale.yaml` | `secrets/boot.json` key `tailscale`, `yaml` under `authkey:` because the unit greps the field | root; `hosts/server/units/systemd/smortress-tailscale-up.service` | mint a single-use pre-authorized key in the Tailscale console, then edit + stage |
 | `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, `value`: sha512crypt, since `chpasswd -e` takes the bare hash | root; `hosts/server/units/systemd/smortress-password.service` at every boot and `scripts/render-ignition.sh` at install | `hosts/server/runbook.md`, "3.3 Rotate the smores account password"; the password itself is a kit item and is not in git |
 | `deploy-ping-url.yaml` | `secrets/boot.json` key `deploy.ping_url`, `value` | root; `scripts/deploy-state.sh` | edit + stage |
-| `immich-db-password.yaml` | `secrets/apps.json` key `immich.db_password` | root; `hosts/server/units/systemd/smortress-app-secrets.service` turns it into a Podman secret via `scripts/app-secrets.sh` | edit + stage, then set the same password on the database's own user |
-| `opdshelf-admin-password.yaml` | `secrets/apps.json` key `opdshelf.admin_password` | root; `scripts/app-secrets.sh` into a Podman secret | edit + stage, then the app's own admin password |
-| `agent-local-api-key.yaml` | `secrets/agents.json` key `agent.local_api_key` | root; `scripts/app-secrets.sh` into a Podman secret, and `scripts/agent-config-seed.sh` into `/var/lib/agent/local/.env`, `webui.env` and `/run/smortress/workspace.env` | edit + stage, then restart the writers and every container that reads them (`hosts/server/runbook.md`, "Rotate the agent's credentials") |
-| `agent-general-api-key.yaml` | `secrets/agents.json` key `agent.general_api_key` | root; `scripts/app-secrets.sh`, and `scripts/agent-config-seed.sh` into `/var/lib/agent/general/.env` and `webui.env` | same |
-| `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key` | root; `scripts/app-secrets.sh`, and `hosts/server/units/quadlet/agent-proxy.container` through `AGENT_PROXY_KEY_FILE`; never the gateway container | edit + stage, then restart `agent-proxy.service` |
+| `immich-db-password.yaml` | `secrets/apps.json` key `immich.db_password` | root; `hosts/server/units/systemd/smortress-app-secrets.service` turns it into a Podman secret via `hosts/server/scripts/app-secrets.sh` | edit + stage, then set the same password on the database's own user |
+| `opdshelf-admin-password.yaml` | `secrets/apps.json` key `opdshelf.admin_password` | root; `hosts/server/scripts/app-secrets.sh` into a Podman secret | edit + stage, then the app's own admin password |
+| `agent-local-api-key.yaml` | `secrets/agents.json` key `agent.local_api_key` | root; `hosts/server/scripts/app-secrets.sh` into a Podman secret, and `hosts/server/scripts/agent-config-seed.sh` into `/var/lib/agent/local/.env`, `webui.env` and `/run/smortress/workspace.env` | edit + stage, then restart the writers and every container that reads them (`hosts/server/runbook.md`, "Rotate the agent's credentials") |
+| `agent-general-api-key.yaml` | `secrets/agents.json` key `agent.general_api_key` | root; `hosts/server/scripts/app-secrets.sh`, and `hosts/server/scripts/agent-config-seed.sh` into `/var/lib/agent/general/.env` and `webui.env` | same |
+| `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key` | root; `hosts/server/scripts/app-secrets.sh`, and `hosts/server/units/quadlet/agent-proxy.container` through `AGENT_PROXY_KEY_FILE`; never the gateway container | edit + stage, then restart `agent-proxy.service` |
 | `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, `value`, root `0400`; the trusted dispatcher mounts it as the systemd credential `/run/secrets/github-token` | root on the host, and the one general job the dispatcher mounts it into — never a home directory, never an interactive shell, never the Hermes gateway container | revoke the PAT at GitHub, then edit + stage; both tokens are in `agents.json`, so one stage covers the pair |
 | `sdlc-github-token.yaml` | `secrets/agents.json` key `agent.sdlc_github_token`, delivered as `/run/secrets/sdlc-token` and named by `SDLC_GH_TOKEN_FILE` | same as the row above | revoke and issue a replacement: a fine-grained PAT belongs to the account that owns the repository, so this one is `smores56`'s, cannot be handed to the machine user, and cannot be re-scoped |
-| `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password` | root; `scripts/agent-config-seed.sh` into `webui.env` and `/run/smortress/workspace.env` | edit + stage, then restart the writer and the two front ends (`hosts/server/runbook.md`, "Rotate the agent's credentials") |
-| `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password` | root; `scripts/agent-config-seed.sh` | edit + stage |
-| `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url` | root; `scripts/app-secrets.sh` | re-issue the access URL at SimpleFIN, then edit + stage |
-| `tmail-bridge-password.yaml` | `secrets/agents.json` key `tmail.bridge_password` | root; `scripts/app-secrets.sh` | edit + stage |
-| `brave-sync-seed.yaml` | `secrets/agents.json` key `brave.sync_seed` | root; `scripts/app-secrets.sh` | start a new sync chain in Brave, then edit + stage |
+| `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password` | root; `hosts/server/scripts/agent-config-seed.sh` into `webui.env` and `/run/smortress/workspace.env` | edit + stage, then restart the writer and the two front ends (`hosts/server/runbook.md`, "Rotate the agent's credentials") |
+| `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password` | root; `hosts/server/scripts/agent-config-seed.sh` | edit + stage |
+| `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url` | root; `hosts/server/scripts/app-secrets.sh` | re-issue the access URL at SimpleFIN, then edit + stage |
+| `tmail-bridge-password.yaml` | `secrets/agents.json` key `tmail.bridge_password` | root; `hosts/server/scripts/app-secrets.sh` | edit + stage |
+| `brave-sync-seed.yaml` | `secrets/agents.json` key `brave.sync_seed` | root; `hosts/server/scripts/app-secrets.sh` | start a new sync chain in Brave, then edit + stage |
 
 ## The operator store
 
@@ -81,7 +81,7 @@ the machine identity fails locally with no key.
 That is metadata only: none of it proves a holder can decrypt. The test that
 decrypts needs `SOPS_AGE_KEY_FILE` set to an identity that is a recipient — the
 admin identity, staged by the operator — and reports a skip when it is unset or
-unreadable, never a pass. With one, it runs `scripts/sops-decrypt.sh` over the
+unreadable, never a pass. With one, it runs `hosts/server/scripts/sops-decrypt.sh` over the
 bundles the committed manifest names.
 
 ## GitHub settings no token here can set

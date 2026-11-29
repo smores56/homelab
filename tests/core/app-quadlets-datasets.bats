@@ -18,7 +18,7 @@ setup() { aq_setup; }
 # 6. The logical Immich dump lands in the photos unit's dump dataset and
 #    completes before the daily offsite snapshot.
 @test "immich dump writes inside the photos unit" {
-  grep -q '/var/lib/immich/dumps' scripts/immich-dump.sh
+  grep -q '/var/lib/immich/dumps' hosts/server/scripts/immich-dump.sh
 }
 
 calendar_hour() { # timer
@@ -78,15 +78,15 @@ unset _dump_at _r2_at
 # The matched text is the source line, so $layout is deliberately literal.
 # shellcheck disable=SC2016
 @test "the pool and readiness scripts read the storage table" {
-  ! grep -q '^groups=(' scripts/init-zpool.sh &&
-    grep -q 'source "$layout"' scripts/init-zpool.sh &&
-    grep -q 'source "$layout"' scripts/zfs-ready.sh
+  ! grep -q '^groups=(' hosts/server/scripts/init-zpool.sh &&
+    grep -q 'source "$layout"' hosts/server/scripts/init-zpool.sh &&
+    grep -q 'source "$layout"' hosts/server/scripts/zfs-ready.sh
 }
 
 # The matched text is the source line, so $mountpoint is deliberately literal.
 # shellcheck disable=SC2016
 @test "the pool unit takes each dataset root owner from the table" {
-  grep -q 'chown "$(dataset_owner_for "$key")" "$mountpoint"' scripts/init-zpool.sh
+  grep -q 'chown "$(dataset_owner_for "$key")" "$mountpoint"' hosts/server/scripts/init-zpool.sh
 }
 
 # Quadlet drops an empty Exec argument, so valkey's `--save ""` must stay inside
@@ -103,7 +103,7 @@ unset _dump_at _r2_at
 # The readiness instances the image has to enable and the backup driver has to
 # wait for. The shell suite read this list off init-zpool's plan; the plan is
 # printed from the storage table, so the table answers the same.
-instances=$( (source scripts/storage-layout.sh; printf '%s\n' "${dataset_order[@]}") | tr / -)
+instances=$( (source hosts/server/scripts/storage-layout.sh; printf '%s\n' "${dataset_order[@]}") | tr / -)
 
 image_enables_readiness_instance() { # instance
   grep -q "zfs-ready@$1.service" hosts/server/Containerfile

@@ -342,7 +342,7 @@ contains() {
     contains '      smortress-syncthing-gui-proxy.service \' "$server_containerfile"
     contains '      smortress-syncthing-hostcheck.service \' "$server_containerfile"
     contains '      smortress-selinux-caddy-proxy.service \' "$server_containerfile"
-    contains 'scripts/syncthing-hostcheck.sh' "$server_containerfile"
+    contains 'hosts/server/scripts/syncthing-hostcheck.sh' "$server_containerfile"
 
     # One listener, on loopback, rewriting the one header the GUI checks. The site
     # address must be hostless: Caddy matches it against the request Host, and
@@ -412,7 +412,7 @@ contains() {
 
     # The bypass the GUI used to run with is gone from every shipped route: no host
     # port 10000, and the Serve table names the Service only.
-    if grep -qF '[10000]=' scripts/tailscale-serve.sh; then
+    if grep -qF '[10000]=' hosts/server/scripts/tailscale-serve.sh; then
         fail "the Serve script still declares a host route on 10000"
     fi
 }

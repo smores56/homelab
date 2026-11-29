@@ -6,7 +6,7 @@
 #
 # Runs on every boot from edge-boot-gate.service, late in boot
 # (After=multi-user.target) and before boot-complete.target. The server's
-# scripts/smortress-boot-gate.sh is the same idea with a snapshot plane, a tenant
+# hosts/server/scripts/smortress-boot-gate.sh is the same idea with a snapshot plane, a tenant
 # and a GRUB counter behind it; the edge has none of the three, so this gate is
 # what is left once those are gone. Its inputs fall into two classes, and the
 # class is the whole contract:

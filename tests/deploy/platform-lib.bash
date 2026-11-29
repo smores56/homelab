@@ -20,7 +20,7 @@
 platform=scripts/deploy-platform.sh
 cli=scripts/deploy-cli.sh
 lib=scripts/deploy-state.sh
-layout=scripts/storage-layout.sh
+layout=hosts/server/scripts/storage-layout.sh
 
 ping_url=https://hc.invalid/ping/abc
 commit=9f2c0d3b1a4e5f60718293a4b5c6d7e8f9012345

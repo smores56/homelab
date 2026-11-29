@@ -19,13 +19,13 @@ setup() { rp_setup; }
     jq '.last_attempt.n = 2 | .last_attempt.result = "running" | .last_attempt.start = "2000-01-01T00:00:00Z"' \
         "$work/state/state/hdd-books.json" >"$work/state/state/hdd-books.json.tmp" &&
         mv "$work/state/state/hdd-books.json.tmp" "$work/state/state/hdd-books.json"
-    drive scripts/smortress-restic-verify.sh --no-ping
+    drive hosts/server/scripts/smortress-restic-verify.sh --no-ping
     assert_not_equal "$rc" 0
 }
 @test "a first upload inside its own window is not called dead" {
     seed_all_healthy
     first_running ssd photos 6000
-    drive scripts/smortress-restic-verify.sh --no-ping
+    drive hosts/server/scripts/smortress-restic-verify.sh --no-ping
     if grep -q 'never completed' <<<"$out"; then
         fail "a legal first upload was called dead" "$out"
     fi
@@ -33,6 +33,6 @@ setup() { rp_setup; }
 @test "a first upload past its own window still expires" {
     seed_all_healthy
     first_running ssd photos 20000
-    drive scripts/smortress-restic-verify.sh --no-ping
+    drive hosts/server/scripts/smortress-restic-verify.sh --no-ping
     assert_contains "$out" 'never completed'
 }

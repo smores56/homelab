@@ -27,7 +27,7 @@ setup() { rp_setup; }
 @test "the local query needs no Healthchecks URL" {
     seed_all_healthy
     unset RESTIC_HEALTHCHECK_URL
-    drive scripts/smortress-restic-verify.sh --local --json
+    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
     assert_equal "$rc" 0
 }
 @test "a stale snapshot is a verdict, not a failure of the query" {

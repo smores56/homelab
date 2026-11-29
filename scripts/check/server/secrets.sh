@@ -32,7 +32,7 @@ check "the password unit is skipped without its ciphertext" \
 # local user, and an argument would be readable from /proc by any of them.
 check "the password unit runs the installed guard" \
   has 'ExecStart=/usr/libexec/smortress-password' hosts/server/units/systemd/smortress-password.service
-check "the image installs the password guard" has 'scripts/smortress-password.sh' hosts/server/Containerfile
+check "the image installs the password guard" has 'hosts/server/scripts/smortress-password.sh' hosts/server/Containerfile
 if grep -vE '^[[:space:]]*#' hosts/server/units/systemd/smortress-password.service | grep -qE 'usermod|chpasswd'; then
   bad "the password unit carries no usermod of its own"
 else
@@ -40,11 +40,11 @@ else
 fi
 # shellcheck disable=SC2016  # the matched text is the guard's own line
 check "the guard applies the hash through chpasswd" \
-  has '| chpasswd -e' scripts/smortress-password.sh
-check "the hash never reaches argv" lacks 'usermod -p' scripts/smortress-password.sh
-check "the guard changes only smores" has 'account=smores' scripts/smortress-password.sh
+  has '| chpasswd -e' hosts/server/scripts/smortress-password.sh
+check "the hash never reaches argv" lacks 'usermod -p' hosts/server/scripts/smortress-password.sh
+check "the guard changes only smores" has 'account=smores' hosts/server/scripts/smortress-password.sh
 check "the guard refuses a non-sha512crypt value" \
-  has 'does not hold a sha512crypt hash' scripts/smortress-password.sh
+  has 'does not hold a sha512crypt hash' hosts/server/scripts/smortress-password.sh
 
 check "firewall binds tailscale0" has '<interface name="tailscale0"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 check "firewall permits ssh only on that zone" has '<service name="ssh"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
@@ -118,7 +118,7 @@ check "the boot gate wants its inputs without requiring them" \
   grep -qE '^Wants=.*sops-decrypt\.service' "$gate_unit"
 check "the boot gate is installed where the loop puts it" \
   has 'ExecStart=/usr/libexec/smortress-boot-gate' "$gate_unit"
-check "the image installs the boot gate" has 'scripts/smortress-boot-gate.sh' hosts/server/Containerfile
+check "the image installs the boot gate" has 'hosts/server/scripts/smortress-boot-gate.sh' hosts/server/Containerfile
 check "the boot gate is sandboxed" grep -qE '^ProtectSystem=strict' "$gate_unit"
 # The gate mutates the grubenv and the ostree deployment it rolls back to, and
 # nothing else: a wider writable tree would let a compromised gate rewrite a unit.
@@ -194,7 +194,7 @@ else
 fi
 rm -rf "$program_fixture"
 # shellcheck disable=SC2013  # the derived names are paths and contain no blanks
-for program in $(libexec_programs hosts/server/units hosts/server/rootfs scripts/*.sh); do
+for program in $(libexec_programs hosts/server/units hosts/server/rootfs scripts/*.sh hosts/server/scripts/*.sh); do
   if [[ -f hosts/server/rootfs/usr/libexec/$program ]]; then
     check "the image ships /usr/libexec/$program" test -x "hosts/server/rootfs/usr/libexec/$program"
   elif [[ $program == smortress-deploy ]]; then
@@ -205,6 +205,8 @@ for program in $(libexec_programs hosts/server/units hosts/server/rootfs scripts
   elif grep -qF "/usr/libexec/$program" images/agent-runtime/Containerfile; then
     # The agent programs ship in their own image (publish-images).
     ok "the runtime image installs /usr/libexec/$program"
+  elif grep -qF "hosts/server/scripts/$program.sh" hosts/server/Containerfile; then
+    ok "the image installs /usr/libexec/$program from the host tree"
   else
     check "the image installs /usr/libexec/$program" has "scripts/$program.sh" hosts/server/Containerfile
   fi
@@ -214,7 +216,7 @@ done
 # same holds for every shell helper: the install loop strips the `.sh` and the
 # unit runs the result, which is how smortress-boot-gate.sh shipped 100644 and
 # would have failed the boot gate with 203/EXEC on the first boot after a deploy.
-for program in lib/python/deploy/verify.py scripts/*.sh; do
+for program in lib/python/deploy/verify.py scripts/*.sh hosts/server/scripts/*.sh; do
   check "$program is committed executable" \
     test "$(git ls-files -s "$program" | cut -d' ' -f1)" = 100755
 done

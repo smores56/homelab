@@ -58,7 +58,7 @@ locals {
       },
       {
         # Serve publishes the applications as HTTPS on the host itself, one
-        # root path per port (scripts/tailscale-serve.sh): 443 Immich, 8443
+        # root path per port (hosts/server/scripts/tailscale-serve.sh): 443 Immich, 8443
         # OPDShelf and 8448 Navidrome. 8444 and 8445 are the personal and general
         # agent UIs, separate authority domains behind separate passwords, so the
         # edge and CI stay off them (the deny tests below). The Syncthing GUI is
@@ -356,7 +356,7 @@ resource "tailscale_acl" "this" {
 # and Tailscale terminates TLS there and issues the certificate for that name, so
 # `https://opds.<tailnet>.ts.net/` is a URL the catalogue owns. This is also the
 # experiment that proves Tailscale issues a certificate for a Service FQDN; the
-# host's 8443 route (scripts/tailscale-serve.sh) stays as the rollback until it
+# host's 8443 route (hosts/server/scripts/tailscale-serve.sh) stays as the rollback until it
 # has. Owner-only: the ACL grants nothing but `group:owner` to it.
 resource "tailscale_service" "opds" {
   count = var.tailnet == "" ? 0 : 1
@@ -370,7 +370,7 @@ resource "tailscale_service" "opds" {
 # of a second port on the host's, and Tailscale terminates TLS there and issues
 # the certificate for that name, so `https://immich.<tailnet>.ts.net/` and its
 # three siblings are URLs the applications own. The host routes in
-# scripts/tailscale-serve.sh (443, 8448, 8444, 8445) stay as the rollback, so this
+# hosts/server/scripts/tailscale-serve.sh (443, 8448, 8444, 8445) stay as the rollback, so this
 # is additive. Owner-only, like the catalogue's.
 resource "tailscale_service" "immich" {
   count = var.tailnet == "" ? 0 : 1

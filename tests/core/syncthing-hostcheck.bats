@@ -12,7 +12,7 @@
 #   bats tests/core/syncthing-hostcheck.bats
 load ../helpers
 
-script=scripts/syncthing-hostcheck.sh
+script=hosts/server/scripts/syncthing-hostcheck.sh
 unit=hosts/server/units/systemd/smortress-syncthing-hostcheck.service
 
 setup() {

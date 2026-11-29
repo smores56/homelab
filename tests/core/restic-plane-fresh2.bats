@@ -16,18 +16,18 @@ setup() { rp_setup; }
 
 @test "a newer failed run fails freshness even with a recent success" {
     failing_destination
-    drive scripts/smortress-restic-verify.sh
+    drive hosts/server/scripts/smortress-restic-verify.sh
     assert_not_equal "$rc" 0
 }
 @test "no success ping while a destination is failing" {
     failing_destination
-    drive scripts/smortress-restic-verify.sh
+    drive hosts/server/scripts/smortress-restic-verify.sh
     if grep -qx "$RESTIC_HEALTHCHECK_URL" "$log/curl-urls"; then
         fail "the success check was pinged while a destination is failing"
     fi
 }
 @test "the failure is reported to the same check" {
     failing_destination
-    drive scripts/smortress-restic-verify.sh
+    drive hosts/server/scripts/smortress-restic-verify.sh
     assert_logged '/fail$' "$log/curl-urls"
 }

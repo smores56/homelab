@@ -332,7 +332,7 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
 @test "a path a row claims selects that row's suite" {
     # The table is shared: six suites read it, so the row for one of them must
     # not have to enumerate the others. Membership, not an exact list.
-    run sh "$tags_sh" scripts/storage-layout.sh
+    run sh "$tags_sh" hosts/server/scripts/storage-layout.sh
     assert_output --partial "tests/core/storage-layout.bats"
     assert_output --regexp "tests/core/restic-plane-[a-z0-9]+\.bats"
 }
@@ -396,8 +396,8 @@ tests/core/storage-layout.bats"
     git -C "$repo" init -q
     git -C "$repo" add tests
     git -C "$repo" -c user.name=t -c user.email=t@t commit -qm base
-    mkdir -p "$repo/scripts"
-    cp "$repo_root/scripts/storage-layout.sh" "$repo/scripts/"
+    mkdir -p "$repo/hosts/server/scripts"
+    cp "$repo_root/hosts/server/scripts/storage-layout.sh" "$repo/hosts/server/scripts/"
     run sh -c "cd '$repo' && sh tests/tags.sh --changed --base HEAD"
     assert_output --partial "tests/core/storage-layout.bats"
 }

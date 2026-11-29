@@ -17,7 +17,7 @@
 # shares a log or a definition with another.
 load ../helpers
 
-script=scripts/apps-ingress-reconcile.sh
+script=hosts/server/scripts/apps-ingress-reconcile.sh
 
 setup() {
     [ -r "$script" ]
@@ -132,7 +132,7 @@ reconcile_run() {
 # A script that is tested but never shipped is dead code, and a unit that is
 # shipped but never enabled never runs.
 @test "the image installs the reconcile helper" {
-    grep -q 'scripts/apps-ingress-reconcile.sh' hosts/server/Containerfile
+    grep -q 'hosts/server/scripts/apps-ingress-reconcile.sh' hosts/server/Containerfile
 }
 
 @test "the unit runs the installed helper" {

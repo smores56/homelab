@@ -93,7 +93,7 @@ secret_has_a_strict_manifest_entry() { # secret
 }
 
 secret_becomes_a_podman_secret() { # secret
-  grep -qF "$1" scripts/app-secrets.sh
+  grep -qF "$1" hosts/server/scripts/app-secrets.sh
 }
 
 for _secret in simplefin-access-url tmail-bridge-password; do
@@ -355,7 +355,7 @@ unset _module
 }
 
 @test "brave-sync-seed becomes a Podman secret" {
-  grep -qF 'brave-sync-seed' scripts/app-secrets.sh
+  grep -qF 'brave-sync-seed' hosts/server/scripts/app-secrets.sh
 }
 
 # `systemctl enable` on a unit with no [Install] section is a silent no-op: the

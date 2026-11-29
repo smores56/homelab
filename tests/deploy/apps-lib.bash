@@ -13,7 +13,7 @@ apps=scripts/deploy-apps.sh
 schema=scripts/apps-schema.py
 lib=scripts/deploy-state.sh
 drain=scripts/deploy-drain.sh
-gate=scripts/smortress-boot-gate.sh
+gate=hosts/server/scripts/smortress-boot-gate.sh
 ping_url=https://hc.invalid/ping/abc
 
 # The fakes, the published commits and the published tarballs are the same for

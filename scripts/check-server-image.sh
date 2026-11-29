@@ -8,7 +8,7 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 # The storage table is the only list of datasets: a volume is a dataset iff its
 # mountpoint is in the table, and the readiness instance is derived from it.
 # shellcheck source=/dev/null
-source "$repo/scripts/storage-layout.sh"
+source "$repo/hosts/server/scripts/storage-layout.sh"
 declare -A mount_to_instance=()
 for _key in "${dataset_order[@]}"; do
   for _alias in $(mountpoint_aliases "$_key"); do

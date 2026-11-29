@@ -105,7 +105,7 @@ rm -rf "$path_fixture"
 publish=.github/workflows/publish-server-image.yml
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
-  printf '%s\n' scripts/deploy-*.sh scripts/smortress-boot-gate.sh lib/python/deploy/*.py \
+  printf '%s\n' scripts/deploy-*.sh hosts/server/scripts/smortress-boot-gate.sh lib/python/deploy/*.py \
     lib/deploy/*.sh lib/deploy/fixtures/*.json \
     hosts/server/rootfs/usr/share/smortress/deploy-units.txt \
     hosts/server/units/systemd/smortress-deploy* hosts/server/units/systemd/smortress-boot-gate.service \
@@ -138,7 +138,7 @@ done
 # that carries no credential fetches it as `<tailnet>/wallpapers/`. The route
 # therefore has to be declared here rather than in a runbook, and the stale-route
 # pruning has to stay scoped to the tenant paths.
-serve_script=scripts/tailscale-serve.sh
+serve_script=hosts/server/scripts/tailscale-serve.sh
 check "Serve declares the wallpaper library as static files" \
   has "serve --bg --https=443 --set-path=/wallpapers \"\$wallpapers\"" "$serve_script"
 check "the wallpaper library is the dataset mount point" has 'WALLPAPERS_DIR:-/srv/wallpapers' "$serve_script"
@@ -255,17 +255,17 @@ for unit in smortress-nvidia-cdi.service smortress-agent-config.service \
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
-probe "agent config seeding is idempotent" grep -qF 'cp -n "$template" "$config"' scripts/agent-config-seed.sh
+probe "agent config seeding is idempotent" grep -qF 'cp -n "$template" "$config"' hosts/server/scripts/agent-config-seed.sh
 # The hledger projection's account mapping is seeded from the image the same way,
 # so the template is what an operator's copy starts from and must ship with it.
 check "image rootfs carries the hledger account mapping" \
   test -s hosts/server/rootfs/etc/smortress/agent/hledger-accounts.json
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
 probe "the hledger mapping is seeded once and never overwritten" \
-  grep -qF 'cp -n "$template_dir/hledger-accounts.json"' scripts/agent-config-seed.sh
+  grep -qF 'cp -n "$template_dir/hledger-accounts.json"' hosts/server/scripts/agent-config-seed.sh
 # The seed work moved from an ExecStart one-liner into the script, because splicing
 # a token into a YAML file from a unit line would put it in the process table.
-check "the image installs the seed script" has 'scripts/agent-config-seed.sh' hosts/server/Containerfile
+check "the image installs the seed script" has 'hosts/server/scripts/agent-config-seed.sh' hosts/server/Containerfile
 check "the seed unit runs the installed script" \
   has 'ExecStart=/usr/libexec/agent-config-seed' hosts/server/units/systemd/smortress-agent-config.service
 

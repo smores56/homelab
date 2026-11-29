@@ -17,7 +17,7 @@ setup() { aq_setup; }
 
 # 3. A Podman secret only exists because a decrypted file produced it.
 secret_is_created_from_a_decrypted_file() { # secret
-  grep -qE "^readonly names=\(.*\b$1\b" scripts/app-secrets.sh
+  grep -qE "^readonly names=\(.*\b$1\b" hosts/server/scripts/app-secrets.sh
 }
 
 secret_has_a_decrypt_manifest_entry() { # secret

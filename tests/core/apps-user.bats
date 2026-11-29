@@ -13,7 +13,7 @@
 #   bats tests/core/apps-user.bats
 load ../helpers
 
-script=scripts/apps-user.sh
+script=hosts/server/scripts/apps-user.sh
 sysusers=hosts/server/rootfs/etc/sysusers.d/smortress-apps.conf
 unit=hosts/server/units/systemd/smortress-apps-user.service
 nft=hosts/server/rootfs/etc/nftables/smortress-apps.nft

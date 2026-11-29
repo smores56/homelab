@@ -31,16 +31,16 @@ setup() { rp_setup; }
 # Nothing to join against is the one thing the query cannot answer.
 @test "missing plane state fails the local query" {
     rm -rf "${work:?}/state"
-    drive scripts/smortress-restic-verify.sh --local --json
+    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
     assert_not_equal "$rc" 0
 }
 @test "the aggregate mode takes no --json" {
     seed_all_healthy
-    drive scripts/smortress-restic-verify.sh --json
+    drive hosts/server/scripts/smortress-restic-verify.sh --json
     assert_equal "$rc" 2
 }
 @test "the local mode requires --json" {
     seed_all_healthy
-    drive scripts/smortress-restic-verify.sh --local
+    drive hosts/server/scripts/smortress-restic-verify.sh --local
     assert_equal "$rc" 2
 }

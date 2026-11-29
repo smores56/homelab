@@ -89,8 +89,8 @@ readonly agent_local=hosts/server/units/quadlet/agent-local.container
 }
 
 @test "the assistant Service is the workspace, not the legacy web UI" {
-  grep -qF -- '--service=svc:assistant --https=443 http://127.0.0.1:18008' scripts/tailscale-serve.sh &&
-    ! grep -qE '\[[0-9]+\]=18006|svc:assistant .*:18006' scripts/tailscale-serve.sh
+  grep -qF -- '--service=svc:assistant --https=443 http://127.0.0.1:18008' hosts/server/scripts/tailscale-serve.sh &&
+    ! grep -qE '\[[0-9]+\]=18006|svc:assistant .*:18006' hosts/server/scripts/tailscale-serve.sh
 }
 
 @test "the fleet probe expects the workspace's served shell" {

@@ -28,7 +28,7 @@ desktop session.
   ssh-agent, fonts, wallpapers, tokens and keys produced for the user, and the
   rootless desktop Quadlets that belong to an interactive session. None of it
   is a prerequisite for a host.
-- `/srv/git` on the server is the `raw/git` dataset: `scripts/init-zpool.sh`
+- `/srv/git` on the server is the `raw/git` dataset: `hosts/server/scripts/init-zpool.sh`
   creates it, owns it, and re-applies its ACL at every boot. `dotfiles` may
   create the root on a host whose machine layer does not, and never takes
   ownership of one that already exists.

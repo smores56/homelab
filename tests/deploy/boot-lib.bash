@@ -10,7 +10,7 @@
 # shellcheck disable=SC2154,SC2034
 
 platform=scripts/deploy-platform.sh
-gate=scripts/smortress-boot-gate.sh
+gate=hosts/server/scripts/smortress-boot-gate.sh
 lib=scripts/deploy-state.sh
 containerfile=hosts/server/Containerfile
 

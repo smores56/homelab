@@ -47,7 +47,7 @@ seed_run() {
     SMORTRESS_SECRETS_MANIFEST=$manifest \
     SMORTRESS_SECRETS_RETIRED=$retired \
     SMORTRESS_INDEX_BIN=$repo_root/scripts/secrets-index.py \
-        scripts/smortress-secrets-seed.sh "$@"
+        hosts/server/scripts/smortress-secrets-seed.sh "$@"
 }
 
 # seed_once: the fixture, seeded as a boot would seed it.

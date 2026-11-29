@@ -17,13 +17,13 @@ setup() { rp_setup; }
 @test "a missing Healthchecks URL refuses to claim freshness" {
     seed_all_healthy
     unset RESTIC_HEALTHCHECK_URL
-    drive scripts/smortress-restic-verify.sh
+    drive hosts/server/scripts/smortress-restic-verify.sh
     assert_not_equal "$rc" 0
 }
 @test "no ping without a configured URL" {
     seed_all_healthy
     unset RESTIC_HEALTHCHECK_URL
-    drive scripts/smortress-restic-verify.sh
+    drive hosts/server/scripts/smortress-restic-verify.sh
     if [[ -s $log/curl-urls ]]; then
         fail "a ping was sent without a configured URL" "$(cat "$log/curl-urls")"
     fi

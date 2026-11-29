@@ -46,19 +46,22 @@
 #
 # shellcheck disable=SC2154  # deploy-state.sh assigns these at source time
 set -euo pipefail
+self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# A checkout keeps the shared helpers in scripts/, three levels above this host's
+# scripts/; the image installs them beside this program in /usr/libexec.
+repo=$(cd -- "$self_dir/../../.." && pwd)
 # shellcheck source=/dev/null
-_smolib=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/log.sh
+_smolib=$repo/scripts/lib/log.sh
+[[ -r $_smolib ]] || _smolib=$self_dir/lib/log.sh
 [[ -r $_smolib ]] || _smolib=/usr/libexec/lib/log.sh
 # shellcheck source=/dev/null
 source "$_smolib"
 
-self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 state_lib=${DEPLOY_STATE_LIB:-}
 if [[ -z $state_lib ]]; then
-  # Sibling first: in the image both files land in /usr/libexec, and in a
-  # checkout both are in scripts/.
-  if [[ -r $self_dir/deploy-state.sh ]]; then
-    state_lib=$self_dir/deploy-state.sh
+  # Checkout first: in the image both files land in /usr/libexec.
+  if [[ -r $repo/scripts/deploy-state.sh ]]; then
+    state_lib=$repo/scripts/deploy-state.sh
   elif [[ -r $self_dir/deploy-state ]]; then
     state_lib=$self_dir/deploy-state
   else
