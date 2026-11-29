@@ -1,10 +1,11 @@
 # The units whose failure is a verdict on the deployment (design #939, T7).
 #
-# One line per unit, `#` starts a comment: the boot gate asks each one `is-active`
-# and `is-failed`, and a deployment that left any of them not serving is rolled
-# back and denylisted. The server's list is its own file with the same job
-# (/usr/share/smortress/deploy-units.txt); the two differ because the two hosts
-# serve different things.
+# One line per unit, `#` starts a comment: the boot gate asks each one
+# `is-active`; a failed unit is an immediate verdict, and a unit that has not
+# started gets a bounded settle window before it is judged. A deployment that
+# left any of them not serving is rolled back and denylisted. The server's list
+# is its own file with the same job (/usr/share/smortress/deploy-units.txt); the
+# two differ because the two hosts serve different things.
 #
 # What is absent and why. tailscaled and the firewall's helpers are infrastructure
 # inputs, not verdict inputs: a box whose tailnet is down is a box that cannot be

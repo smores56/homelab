@@ -226,6 +226,15 @@ unit_state() { # <unit> -> ActiveState, empty when systemctl cannot answer
     "$systemctl_bin" is-active "$1" 2>/dev/null || true
 }
 
+# A unit with a queued start job has not had its chance yet: an `inactive` state
+# plus a job means the job is waiting on an ordering edge (network-online, a slow
+# tailscaled), not that the unit is dead. That is an infrastructure hold, never a
+# denylist. A skipped condition has no job, so it is still the verdict.
+unit_job() { # <unit> -> the queued job id, empty when none
+  timeout --signal=TERM "$(clamp_timeout "$ctl_timeout")" \
+    "$systemctl_bin" show -p Job --value "$1" 2>/dev/null || true
+}
+
 verdict_units() {
   local unit deadline now state pending=
   local -a units=()
@@ -258,7 +267,20 @@ verdict_units() {
     ((now < deadline)) || break
     sleep "$verdict_interval"
   done
-  printf 'unit-inactive:%s\n' "$pending"
+  # Re-read at the deadline: the first unit that is still not active is the
+  # verdict, unless its start job is merely queued behind an ordering edge.
+  pending=
+  for unit in "${units[@]}"; do
+    [[ $(unit_state "$unit") == active ]] && continue
+    pending=$unit
+    break
+  done
+  [[ -n $pending ]] || return 0
+  if [[ $(unit_state "$pending") == inactive && -n $(unit_job "$pending") ]]; then
+    printf 'unit-starting:%s\n' "$pending"
+  else
+    printf 'unit-inactive:%s\n' "$pending"
+  fi
   return 1
 }
 
@@ -593,7 +615,19 @@ main() {
   fi
 
   if ! reason=$(verdict_units); then
-    fail_verdict "$reason" "$commit" "$index" "$manifest" || exit 1
+    case $reason in
+      unit-starting:*)
+        # A unit whose start job is still queued is not a deployment verdict.
+        # Hold it like any other infrastructure input: the record stays, the
+        # digest is not denylisted, and the next boot decides again.
+        infra_input=${reason%%:*}
+        infra_detail=${reason#*:}
+        hold "$commit" "$index" "$manifest" || exit 1
+        ;;
+      *)
+        fail_verdict "$reason" "$commit" "$index" "$manifest" || exit 1
+        ;;
+    esac
     exit 1
   fi
 

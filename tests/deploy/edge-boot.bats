@@ -62,9 +62,9 @@ case ${1-} in
 esac
 STUB
 
-    # `is-system-running` answers with the state the test names, and the unit
-    # queries answer `active`/`inactive` and `failed`/`inactive` off two lists, so
-    # a healthy boot is two empty files.
+    # `is-system-running` answers with the state the test names. The unit queries
+    # answer `active`/`activating`/`inactive`/`failed` from their own lists, so a
+    # healthy boot is a set of empty files.
     cat >"$bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG/systemctl-calls"
@@ -102,6 +102,16 @@ case $verb in
       exit 3
     fi
     printf 'active\n'
+    ;;
+  show)
+    # Only `show -p Job --value <unit>` is asked: a job id while the unit waits
+    # on an ordering edge, an empty value otherwise.
+    target=${!#}
+    if grep -qxF -- "$target" "$STUB_SYSTEMCTL_JOB" 2>/dev/null; then
+      printf 'job-1\n'
+    else
+      printf '\n'
+    fi
     ;;
   *) ;;
 esac
@@ -218,6 +228,7 @@ setup() {
     export STUB_SYSTEMCTL_FAILED=$work/failed-units
     export STUB_SYSTEMCTL_ACTIVATING=$work/activating-units
     export STUB_SYSTEMCTL_ACTIVATING_ONCE=$work/activating-once
+    export STUB_SYSTEMCTL_JOB=$work/job-units
     export STUB_DNS_FILE=$work/dns
     # shellcheck source=/dev/null
     source "$lib"
@@ -245,6 +256,7 @@ reset_case() {
     : >"$STUB_SYSTEMCTL_FAILED"
     : >"$STUB_SYSTEMCTL_ACTIVATING"
     : >"$STUB_SYSTEMCTL_ACTIVATING_ONCE"
+    : >"$STUB_SYSTEMCTL_JOB"
     printf '%s\n' "$ping_url" >"$DEPLOY_PING_SECRET"
     # The counter the image installs (greenboot's snippet at the hook grub.cfg
     # actually reads), so a host that has one is the default the tests start on.
@@ -441,8 +453,8 @@ healthy_boot() {
             return 1
         }
     done
-    # The oneshots and the network target are still ordered: they cannot restart
-    # and the gate reads the counter and /boot they install.
+    # The oneshots are still ordered: they cannot restart and the gate reads the
+    # counter and /boot they install.
     for u in smoresnet-boot-counter.service smoresnet-boot-rw.service; do
         [[ " $after " == *" $u "* ]] || {
             echo "the gate is not ordered after $u" >&2
@@ -501,6 +513,38 @@ healthy_boot() {
     assert [ "$(count_in "$log/systemctl-calls" 'is-active caddy.service')" -ge 2 ]
     assert denied "$digest_index"
     assert rolled_back
+}
+
+@test "a unit still queued behind its start job holds instead of denylisting" {
+    seed_pending "$digest_index" "$digest_manifest"
+    printf 'caddy.service\n' >"$STUB_SYSTEMCTL_INACTIVE"
+    printf 'caddy.service\n' >"$STUB_SYSTEMCTL_JOB"
+    run_gate
+    assert_equal "$rc" 1
+    assert_equal "$(journal_field deploy-held '.reason')" infra-unit-starting
+    assert_equal "$(journal_field deploy-held '.detail')" caddy.service
+    refute rolled_back
+    assert paged /fail
+}
+
+@test "a failed unit is judged without waiting out the settle budget" {
+    seed_pending "$digest_index" "$digest_manifest"
+    printf 'sshd.service\n' >"$STUB_SYSTEMCTL_FAILED"
+    export EDGE_BOOT_GATE_VERDICT_BUDGET=60
+    run_gate
+    assert_equal "$(journal_field boot-gate-failed '.reason')" unit-failed:sshd.service
+    assert [ "$(count_in "$log/systemctl-calls" 'is-active sshd.service')" -eq 1 ]
+}
+
+@test "the crash-loop limit trips inside the settle budget" {
+    conf=hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf
+    burst=$(sed -n 's/^StartLimitBurst=//p' "$conf")
+    secs=$(sed -n 's/^RestartSec=\([0-9]*\)s$/\1/p' "$conf")
+    budget=$(grep -o 'EDGE_BOOT_GATE_VERDICT_BUDGET:-[0-9]*' "$source_file" | cut -d: -f2 | tr -d '-')
+    [[ $burst =~ ^[0-9]+$ && $secs =~ ^[0-9]+$ && $budget =~ ^[0-9]+$ ]] ||
+        fail "cannot read the crash-loop bounds"
+    ((burst * secs <= budget)) ||
+        fail "StartLimitBurst x RestartSec ($burst x $secs) exceeds the settle budget ($budget)"
 }
 
 @test "a malformed verdict budget is clamped instead of rolling back with an empty reason" {
