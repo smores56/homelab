@@ -4,8 +4,10 @@
 #
 #   edge-boot-gate
 #
-# Runs on every boot from smoresnet-edge-boot-gate.service, late in boot
-# (After=multi-user.target) and before boot-complete.target. The server's
+# Runs on every boot from smoresnet-edge-boot-gate.service, pulled in by
+# multi-user.target and before boot-complete.target, but deliberately not
+# ordered after it: a target waits for its wanted units, so ordering after it
+# hands the gate's start job to any unit that never finishes. The server's
 # hosts/server/scripts/smortress-boot-gate.sh is the same idea with a snapshot plane, a tenant
 # and a GRUB counter behind it; the edge has none of the three, so this gate is
 # what is left once those are gone. Its inputs fall into two classes, and the
@@ -166,9 +168,11 @@ marker=${EDGE_BOOT_MARKER:-/var/lib/smoresnet/boot-gate-landed.json}
 # every boot. The verdict inputs are mostly not retried -- a booted digest is a
 # fact, not a race -- but the units are the exception: a unit still activating is
 # a boot that has not settled, and is given a short window before it is judged.
+# The default is longer than systemd's own 90 s start allowance, so a unit the
+# platform still considers to be starting is never judged dead.
 gate_budget=${EDGE_BOOT_GATE_BUDGET:-300}
 gate_pause=${EDGE_BOOT_GATE_PAUSE:-4}
-verdict_budget=$(clamp_timeout "${EDGE_BOOT_GATE_VERDICT_BUDGET:-60}")
+verdict_budget=$(clamp_timeout "${EDGE_BOOT_GATE_VERDICT_BUDGET:-120}")
 verdict_interval=$(clamp_timeout "${EDGE_BOOT_GATE_VERDICT_INTERVAL:-1}")
 # Five minutes is the deploy plane's retry period (drain `retry_delay`), so a held
 # record carries the stamp every other deferred record carries.

@@ -429,20 +429,36 @@ healthy_boot() {
     refute grep -q 'is-system-running' "$log/systemctl-calls"
 }
 
-@test "the gate is ordered after every unit it asks about" {
-    # `After=` is what makes a unit's start job a finished fact when verdict_units
-    # reads it. A unit in the list without one is read while still `activating`,
-    # which is the same healthy-image rollback this suite's boot-state test is
-    # about; sshd had no ordering until 2026-11-29.
+@test "the gate is not ordered after a unit that can auto-restart" {
+    # `After=` on a unit whose start job can never finish holds the gate's own
+    # job forever. caddy, sshd and tailscaled are all Restart=on-failure on the
+    # host (measured 2026-11-29), and `After=multi-user.target` is the same
+    # deadlock one level up: the target's job waits for the units it wants.
     after=$(grep -h '^After=' "$unit" | sed 's/^After=//' | tr '\n' ' ')
-    run grep -h -v '^#' "$units_file"
-    assert_success
-    for u in $output; do
+    for u in multi-user.target caddy.service sshd.service tailscaled.service; do
+        [[ " $after " != *" $u "* ]] || {
+            echo "the gate is ordered after $u, which can hold the boot transaction" >&2
+            return 1
+        }
+    done
+    # The oneshots and the network target are still ordered: they cannot restart
+    # and the gate reads the counter and /boot they install.
+    for u in smoresnet-boot-counter.service smoresnet-boot-rw.service; do
         [[ " $after " == *" $u "* ]] || {
             echo "the gate is not ordered after $u" >&2
             return 1
         }
     done
+}
+
+@test "caddy fails fast instead of auto-restarting forever" {
+    conf=hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf
+    grep -q '^StartLimitIntervalSec=' "$conf" || fail "$conf has no StartLimitIntervalSec"
+    grep -q '^StartLimitBurst=' "$conf" || fail "$conf has no StartLimitBurst"
+}
+
+@test "the gate timeout covers the sum of its budgets" {
+    grep -q '^TimeoutStartSec=2100$' "$unit" || fail "$unit does not bound the worst-case boot"
 }
 
 # --- verdict input: the deploy-critical units -------------------------------
@@ -749,7 +765,7 @@ first_boot() {
 # --- the unit ---------------------------------------------------------------
 @test "the shipped unit runs the shipped program and waits for the boot" {
     for line in 'ExecStart=/usr/libexec/edge-boot-gate' 'Before=boot-complete.target' \
-        'After=multi-user.target' 'ReadWritePaths=/var/lib/smoresnet'; do
+        'After=smoresnet-boot-counter.service smoresnet-boot-rw.service' 'ReadWritePaths=/var/lib/smoresnet'; do
         grep -qF -- "$line" "$unit" || fail "$unit is missing: $line"
     done
 }
