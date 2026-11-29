@@ -32,8 +32,10 @@
 # the request queued), or `bootc switch` / the reboot failed;
 # 5 the deploy is held until an operator releases it (prepare), or the staged
 # digest is not the verified one (stage -- nothing is staged, nothing reboots);
-# 6 the host carries a systemd drop-in the image does not ship (prepare -- nothing
-# is staged), or the host already runs the verified image (stage).
+# 6 the host carries drift the image does not ship: a systemd drop-in on the
+# tenant manager, or an /etc/containers/systemd Quadlet whose basename the image
+# also ships at /usr/share (prepare -- nothing is staged), or the host already
+# runs the verified image (stage).
 #
 # Every knob is environment-overridable so tests/deploy/platform.sh can drive
 # this exact code. Production sets none of them: the defaults are the host
@@ -176,6 +178,12 @@ stage_poll_budget=${DEPLOY_STAGE_POLL_BUDGET:-60}
 # mid-apply and the apply reverts (#152). Overridable so the tests never read the
 # real /etc.
 manager_dropins=${DEPLOY_MANAGER_DROPINS:-/etc/systemd/system/user@*.service.d}
+# Quadlet reads /etc before /usr/share and bootc keeps /etc across updates, so a
+# unit the image moved out of /etc leaves a stale copy that shadows the image's
+# (2026-11-29: agent-model never started). Overridable so tests never read the
+# real trees.
+quadlet_etc_dir=${DEPLOY_QUADLET_ETC:-/etc/containers/systemd}
+quadlet_image_dir=${DEPLOY_QUADLET_IMAGE:-/usr/share/containers/systemd}
 bootc_bin=${BOOTC_BIN:-bootc}
 stage_systemctl=${SYSTEMCTL_BIN:-systemctl}
 image_repo=${DEPLOY_IMAGE_REPO:-ghcr.io/smores56/homelab-platform/server}
@@ -323,6 +331,7 @@ cmd_prepare() {
   # file that did that survived a week and cost six applies, so this refuses to
   # stage while one is there, before any budget is spent and with the paths named.
   local -a dropins=()
+  local path
   while IFS= read -r path; do
     [[ -n $path ]] && dropins+=("$path")
   done < <(compgen -G "$manager_dropins" || true)
@@ -332,6 +341,29 @@ cmd_prepare() {
       warn "cannot journal the host drift"
     warn "the host carries a manager drop-in the image does not ship: ${dropins[*]}"
     warn "remove it, run systemctl daemon-reload, and let the drain retry"
+    return 6
+  fi
+
+  # Quadlet's search order is /run > /etc > /usr/share, and the first file for a
+  # name wins. An /etc `.container` whose basename the image also ships is a unit
+  # the image moved, not a host override: it shadows the image's copy and can
+  # name a unit that no longer exists. Refuse it rather than boot it; a real
+  # per-host change is a `<name>.container.d/` drop-in, which this glob never
+  # matches. The image side is the booted rootfs: the staged tree is not mounted
+  # before `bootc switch`, so a basename the target image adds is caught here on
+  # the next drain.
+  local -a shadows=()
+  while IFS= read -r path; do
+    [[ -n $path ]] || continue
+    [[ -e "$quadlet_image_dir/${path##*/}" ]] || continue
+    shadows+=("$path")
+  done < <(compgen -G "$quadlet_etc_dir/*.container" || true)
+  if ((${#shadows[@]})); then
+    journal_append deploy-drift "$(jq -nc --arg commit "$commit" --arg digest "$digest" \
+      --arg paths "${shadows[*]}" '{commit:$commit,digest:$digest,reason:"quadlet-shadow",paths:($paths|split(" "))}')" ||
+      warn "cannot journal the host drift"
+    warn "the host carries /etc Quadlets that shadow the image's /usr/share units: ${shadows[*]}"
+    warn "remove each stale .container, run systemctl daemon-reload, and let the drain retry"
     return 6
   fi
 

@@ -741,6 +741,31 @@ Fix the repository, or take the break-glass flag, which records the operator, th
 digest and the missing units and changes nothing else. A release covers one
 digest only.
 
+A deploy deferred as `host-drift` never reached the snapshot gate: `prepare` found
+something on the host the image does not ship. The journal names it and the path:
+
+```sh
+sudo jq -c 'select(.event == "deploy-drift")' /var/lib/homelab/deploy/journal.jsonl | tail -3
+```
+
+- `reason: "manager-drop-in"` — a `user@<uid>.service.d` carrying `Requires=`.
+- `reason: "quadlet-shadow"` — an `/etc/containers/systemd/<name>.container`
+  whose basename the image also ships at `/usr/share/containers/systemd/`.
+  Quadlet reads `/etc` first, so the stale copy wins; on 2026-11-29 that left
+  `agent-model` dead on a green boot.
+
+Remove the named files, reload, and let the retry timer drain (it runs every five
+minutes):
+
+```sh
+sudo rm /etc/containers/systemd/<name>.container
+sudo systemctl daemon-reload
+```
+
+Do not delete a whole `/etc` `.container` that is a deliberate per-host change;
+convert it to a drop-in, which the refusal accepts. A host-only Quadlet with no
+image copy is left alone.
+
 ### 4.6 A denylisted commit or digest
 
 A failed gate, a rollback and a rejected apps definition all denylist what they
@@ -889,8 +914,14 @@ Read the generator's own errors first: a container whose network file is missing
 is dropped with `requested Quadlet unit <name>.network was not found`.
 `immich-server`, `immich-postgres`, `immich-valkey`,
 `immich-machine-learning`, `opdshelf`, `syncthing` and `navidrome` should all be
-`Up`. The new `syncthing` recovery group has no Restic status until its first
-backup:
+`Up`.
+
+`/etc/containers/systemd` is mutable and survives a `bootc` update, and Quadlet
+reads it before `/usr/share/containers/systemd`; the image ships every Quadlet in
+`/usr/share`. Never leave a whole `.container` in `/etc` for a name the image
+ships — `prepare` refuses it as `quadlet-shadow` (4.5). A per-host change is a
+`<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
+Restic status until its first backup:
 
 ```sh
 sudo systemctl start smortress-restic-backup@r2.service smortress-restic-verify.service

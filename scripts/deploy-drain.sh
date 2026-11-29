@@ -191,10 +191,10 @@ drain_role_apply() {
         drain_action=held
         ;;
       6)
-        # The host carries a drop-in the image does not ship, and staging would
-        # reboot into a host whose apps apply cannot land (#152). The gate
-        # journaled the paths; the entry keeps its place until an operator removes
-        # them.
+        # The host carries drift the image does not ship -- a manager drop-in or
+        # an /etc Quadlet shadowing the image's -- and staging would reboot into
+        # a host that cannot serve or apply (#152, #1106). The gate journaled the
+        # paths; the entry keeps its place until an operator removes them.
         drain_defer_reason=host-drift
         return 1
         ;;

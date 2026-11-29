@@ -183,6 +183,10 @@ pt_setup() {
     # The drift check reads a glob; a test that wants drift creates the directory
     # under $work, so no check ever looks at the runner's own /etc.
     export DEPLOY_MANAGER_DROPINS="$work/etc/user@*.service.d"
+    # The two Quadlet roots the shadow check compares; same rule, the runner's
+    # /etc and /usr/share are never read.
+    export DEPLOY_QUADLET_ETC="$work/etc/containers/systemd"
+    export DEPLOY_QUADLET_IMAGE="$work/usr/share/containers/systemd"
     export STUB_LOG=$log
     export STUB_VERIFY_DOC=$work/verdict.json
     export FAKE_PING_LOG=$log/curl-urls
