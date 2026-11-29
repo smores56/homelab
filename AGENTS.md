@@ -28,8 +28,8 @@
   `$HOME` path. `dotfiles` is the human-interactive environment layered on top,
   never a build or boot prerequisite. The boundary, the naming rule, the layout,
   and the secrets rule are written once in that page.
-- One immutable uCore bootc host, configured by this repository alone: `bootc/server/`
-  builds it, `units/` and `bootc/server/rootfs/` are what boots (`hosts/server/runbook.md`).
+- One immutable uCore bootc host, configured by this repository alone: `hosts/server/`
+  builds it, `hosts/server/units/` and `hosts/server/rootfs/` are what boots (`hosts/server/runbook.md`).
   There is no configuration-management layer beside the image.
 - Podman Quadlets are the only container control plane. A deployment change is
   an image change plus a maintenance-window reboot; stateful Quadlets never

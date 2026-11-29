@@ -13,23 +13,23 @@ date and who ran it.
 says it must stops the install.
 
 ```sh
-tang_url=$(cat ignition/operator/tang-url 2>/dev/null \
+tang_url=$(cat hosts/server/ignition/operator/tang-url 2>/dev/null \
   || printf '%s\n' http://10.0.0.193:7654)          # P1: Tang serves the bound key
 curl -sS -m5 -o /tmp/tang-adv.json "$tang_url/adv"
 served=$(jose fmt -j /tmp/tang-adv.json -g payload -y -o - \
   | jose jwk thp -i - -a S256 | head -n1)
-printf 'served: %s\npinned: %s\n' "$served" "$(cat ignition/operator/tang-thumbprint)"
+printf 'served: %s\npinned: %s\n' "$served" "$(cat hosts/server/ignition/operator/tang-thumbprint)"
 rm -f /tmp/tang-adv.json                            # both thumbprints must be identical
 ls -l /dev/tpmrm0                                   # P2: TPM2 present and healthy
 cat /sys/class/tpm/tpm0/tpm_version_major
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt    # P3: the kit decrypts (expect $6$)
 sops --decrypt --extract '["smores"]["password_hash"]' secrets/boot.json | cut -c1-3
-disk=$(cat ignition/operator/disk)                  # P4: the disk is the 980
+disk=$(cat hosts/server/ignition/operator/disk)                  # P4: the disk is the 980
 lsblk -dno MODEL,SIZE,TRAN "$disk"
 lsblk -bno SIZE "$disk"
 lsblk -rno MOUNTPOINTS "$disk" | grep -c .
-grep -qE '@sha256:[0-9a-f]{64}$' ignition/operator/derived-image && echo digest-pinned
-cosign verify --key lib/containers/cosign.pub "$(cat ignition/operator/derived-image)" >/dev/null \
+grep -qE '@sha256:[0-9a-f]{64}$' hosts/server/ignition/operator/derived-image && echo digest-pinned
+cosign verify --key lib/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
   && echo signature-verified                        # P5: the image is signed
 ip -o link show | awk '$2 != "lo:" {print $2, $9}'  # P6: from the live media
 ip -4 route get 10.0.0.193                          # wired UP, route, 200
@@ -67,7 +67,7 @@ gh workflow run publish-server-image.yml
 gh run watch "$(gh run list --workflow publish-server-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 read -r digest   # the sha256:... value from the run summary
 printf '%s\n' "ghcr.io/smores56/homelab-platform/server@${digest}" \
-  >ignition/operator/derived-image
+  >hosts/server/ignition/operator/derived-image
 ```
 
 **Replacing `lib/containers/cosign.pub` without re-signing the running digest
@@ -75,24 +75,24 @@ first makes `bootc` reject the next switch.**
 
 ### 1.3 Stage the operator values
 
-`ignition/operator/` is gitignored. No secret enters Ignition or the installer
+`hosts/server/ignition/operator/` is gitignored. No secret enters Ignition or the installer
 media: the recovery passphrases are not staged for the renderer at all.
 
 ```sh
-install -d -m 0700 ignition/operator /tmp/smortress-kit
-install -m 0644 "$HOME/.ssh/id_ed25519.pub" ignition/operator/ssh_authorized_keys
+install -d -m 0700 hosts/server/ignition/operator /tmp/smortress-kit
+install -m 0644 "$HOME/.ssh/id_ed25519.pub" hosts/server/ignition/operator/ssh_authorized_keys
 ( umask 077
   openssl rand -base64 48 >/tmp/smortress-kit/root-recovery-passphrase
   openssl rand -base64 48 >/tmp/smortress-kit/data-recovery-passphrase
 )
-curl -sf "$(cat ignition/operator/tang-url 2>/dev/null \
+curl -sf "$(cat hosts/server/ignition/operator/tang-url 2>/dev/null \
   || printf '%s\n' http://10.0.0.193:7654)/adv" >/tmp/tang-adv.json
 jose fmt -j /tmp/tang-adv.json -g payload -y -o - \
-  | jose jwk thp -i - -a S256 | head -n1 >ignition/operator/tang-thumbprint
-chmod 0600 ignition/operator/tang-thumbprint
+  | jose jwk thp -i - -a S256 | head -n1 >hosts/server/ignition/operator/tang-thumbprint
+chmod 0600 hosts/server/ignition/operator/tang-thumbprint
 rm -f /tmp/tang-adv.json
 read -r disk     # the /dev/disk/by-id path of the 931.5G 980
-printf '%s\n' "$disk" >ignition/operator/disk
+printf '%s\n' "$disk" >hosts/server/ignition/operator/disk
 ```
 
 ```sh
@@ -110,10 +110,10 @@ operator file: it ships as ciphertext, minted by 3.3.
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
 scripts/render-ignition.sh --check    # prints: render-ignition: butane accepted
 scripts/render-ignition.sh            # prints the install command to run
-stat -c '%a %n' ignition/smortress.ign
-jq -r '.storage.luks | map(.name) | join(",")' ignition/smortress.ign
-jq -r '.storage.luks | map(has("keyFile")) | join(",")' ignition/smortress.ign
-jq -r '.storage.luks | map(.clevis.threshold) | join(",")' ignition/smortress.ign
+stat -c '%a %n' hosts/server/ignition/smortress.ign
+jq -r '.storage.luks | map(.name) | join(",")' hosts/server/ignition/smortress.ign
+jq -r '.storage.luks | map(has("keyFile")) | join(",")' hosts/server/ignition/smortress.ign
+jq -r '.storage.luks | map(.clevis.threshold) | join(",")' hosts/server/ignition/smortress.ign
 ```
 
 Expect `root`, `false`, `2`: **a `true`, a second device name or another threshold
@@ -131,14 +131,14 @@ read -r media    # the /dev/disk/by-id/usb- path of the stick, never the 980
 case "$media" in /dev/disk/by-id/usb-*) ;; *) echo "not a usb by-id path" >&2; exit 1 ;; esac
 sudo dd if="$iso" of="$media" bs=4M status=progress oflag=direct
 sudo head -c "$(stat -c %s "$iso")" "$media" | sha256sum
-sudo coreos-installer install "$(cat ignition/operator/disk)" \
-  --ignition-file ignition/smortress.ign \
+sudo coreos-installer install "$(cat hosts/server/ignition/operator/disk)" \
+  --ignition-file hosts/server/ignition/smortress.ign \
   --append-karg ip=dhcp --append-karg rd.neednet=1
 sudo systemctl reboot
 ```
 
 ```sh
-lsblk -o NAME,SIZE,PARTLABEL "$(cat ignition/operator/disk)"
+lsblk -o NAME,SIZE,PARTLABEL "$(cat hosts/server/ignition/operator/disk)"
 sudo blkid /dev/disk/by-partlabel/luks-root 2>/dev/null; echo "blkid exit $?"
 ```
 
@@ -152,10 +152,10 @@ sudo rpm-ostree status                     # derived digest, signed reference
 sudo journalctl -u ucore-unsigned-autorebase.service \
   -u ucore-signed-autorebase.service --no-pager
 sudo bootc status
-sudo bootc switch --enforce-container-sigpolicy "$(cat ignition/operator/derived-image)"
+sudo bootc switch --enforce-container-sigpolicy "$(cat hosts/server/ignition/operator/derived-image)"
 ls /etc/ucore-autorebase                   # signed, unverified
 systemctl is-enabled ucore-unsigned-autorebase.service ucore-signed-autorebase.service || true
-scripts/verify-image.sh "$(cat ignition/operator/derived-image)"   # from another machine
+scripts/verify-image.sh "$(cat hosts/server/ignition/operator/derived-image)"   # from another machine
 ```
 
 Expect both markers and `disabled` twice. `scripts/verify-image.sh` must print
@@ -261,7 +261,7 @@ Stop and read the state; do not continue and do not improvise a workaround.
 - **P4 or P5 fails.** Rewrite `disk` and re-render, or restore the signing key from
   the kit and re-publish before pinning a digest.
 - **The render shows `keyFile` or a second LUKS device.** Fix
-  `ignition/smortress.bu`, re-run `bats tests/image/ignition-boundary.bats`.
+  `hosts/server/ignition/smortress.bu`, re-run `bats tests/image/ignition-boundary.bats`.
 - **No `p4`, or `blkid` exits 0 on `luks-root`.** Re-run the install; `wipefs -a`
   the target from the live media first if it fails again.
 - **No `/etc/ucore-autorebase/unverified` marker** (or, one stage later, no
@@ -298,7 +298,7 @@ Stop and read the state; do not continue and do not improvise a workaround.
 
 ### 1.11 Roll back what an install did
 
-Nothing written yet is nothing to roll back (`rm ignition/smortress.ign`). An
+Nothing written yet is nothing to roll back (`rm hosts/server/ignition/smortress.ign`). An
 install written but not booted is a second media write with the previous signed
 digest in `derived-image`; the disk is wiped either way. After the autorebase the
 OS deployment is revertible and the disk is not:
@@ -980,8 +980,8 @@ still be invisible to the reader.
 ### 5.5 Validate the units and check the listeners
 
 ```sh
-systemd-analyze verify units/systemd/smortress-nvidia-cdi.service \
-  units/systemd/smortress-agent-config.service
+systemd-analyze verify hosts/server/units/systemd/smortress-nvidia-cdi.service \
+  hosts/server/units/systemd/smortress-agent-config.service
 sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 \
   | grep -E 'agent-(model|local|general|proxy)\.(service|network)'
 systemctl cat agent-proxy.service | head -40
@@ -1164,7 +1164,7 @@ sudo chown 1000:1000 /var/lib/agent/model/Inkling-2-Mini-AD-Q4_K.gguf
 ```
 
 The size and the checksum are the pin (`16525559776` bytes). **The name must be
-exactly this**: `units/quadlet/agent-model.container` starts the server with
+exactly this**: `hosts/server/units/quadlet/agent-model.container` starts the server with
 `-m /models/Inkling-2-Mini-AD-Q4_K.gguf`, so a different file name is an image
 change.
 

@@ -22,7 +22,7 @@
 # container name, as before.
 #
 # Reachability from the tailnet is unaffected: the gateway publishes on
-# 127.0.0.1 (units/quadlet/agent-local.container) and Tailscale Serve forwards to
+# 127.0.0.1 (hosts/server/units/quadlet/agent-local.container) and Tailscale Serve forwards to
 # that host port. A published port is host-side DNAT toward the container, not a
 # route inside its namespace, so it adds nothing to what the container can dial.
 [Unit]

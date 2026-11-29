@@ -13,7 +13,7 @@
 load ../helpers
 
 script=scripts/syncthing-hostcheck.sh
-unit=units/systemd/smortress-syncthing-hostcheck.service
+unit=hosts/server/units/systemd/smortress-syncthing-hostcheck.service
 
 setup() {
     [ -r "$script" ]
@@ -162,10 +162,10 @@ run_check() {
 
 @test "the proxy requires the enforcement rather than trusting the bypass" {
     run grep -x 'Requires=smortress-syncthing-hostcheck.service' \
-        units/systemd/smortress-syncthing-gui-proxy.service
+        hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
     assert_success
     run grep -E '^After=.*\bsmortress-syncthing-hostcheck\.service\b' \
-        units/systemd/smortress-syncthing-gui-proxy.service
+        hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
     assert_success
 }
 
@@ -174,9 +174,9 @@ run_check() {
     # host's policy store rather than in a unit file, so the write is its own boot
     # step: a proxy that starts first is denied at the bind and stays down.
     run grep -x 'Requires=smortress-selinux-caddy-proxy.service' \
-        units/systemd/smortress-syncthing-gui-proxy.service
+        hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
     assert_success
     run grep -E '^After=.*\bsmortress-selinux-caddy-proxy\.service\b' \
-        units/systemd/smortress-syncthing-gui-proxy.service
+        hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
     assert_success
 }

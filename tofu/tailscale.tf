@@ -414,7 +414,7 @@ resource "tailscale_service" "sync" {
 }
 
 # The zellij web terminal, the same shape and the same reason: zellij binds
-# 127.0.0.1:8082 (units/systemd/smortress-zellij-web.service) and Serve terminates
+# 127.0.0.1:8082 (hosts/server/units/systemd/smortress-zellij-web.service) and Serve terminates
 # TLS for the Service name, so `https://terminal.<tailnet>.ts.net/` is the URL the
 # terminal owns. Owner-only, and never probed: `tag:probe` gets no grant.
 resource "tailscale_service" "terminal" {
@@ -426,7 +426,7 @@ resource "tailscale_service" "terminal" {
 
 # The recovery reader's own Service (SDLC #953). The reader answers on
 # 127.0.0.1:9898 behind its read-only guard
-# (units/systemd/smortress-backrest.service), Serve terminates TLS for the
+# (hosts/server/units/systemd/smortress-backrest.service), Serve terminates TLS for the
 # Service name, and the public edge proxies `recovery.sammohr.dev` to it over the
 # tailnet instead of to a process on the VPS. That is what keeps the corpus-read
 # credential off the public box. Granted to `tag:vps` alone: the owner reads the

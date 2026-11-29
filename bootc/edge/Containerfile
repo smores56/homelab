@@ -2,7 +2,7 @@
 # scripts/build-image.sh edge and published by
 # .github/workflows/publish-edge-image.yml.
 #
-# The base doctrine is bootc/server/Containerfile's, unchanged: the base is the
+# The base doctrine is hosts/server/Containerfile's, unchanged: the base is the
 # uCore `stable` stream tag from lib/pins.env, not a digest-pinned build.
 # Upstream publishes new streams constantly and ghcr garbage-collects superseded
 # digests within hours, so a pinned digest rots into "manifest unknown" build

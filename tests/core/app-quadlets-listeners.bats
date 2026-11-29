@@ -98,15 +98,15 @@ unset _port route_port
 # 5. The one non-HTTP container publishes nothing and is bounded by the
 #    firewall instead; nothing may auto-update a pinned application image.
 @test "syncthing uses host networking" {
-  grep -q '^Network=host' units/quadlet/syncthing.container
+  grep -q '^Network=host' hosts/server/units/quadlet/syncthing.container
 }
 
 @test "syncthing publishes no port" {
-  ! grep -q '^PublishPort=' units/quadlet/syncthing.container
+  ! grep -q '^PublishPort=' hosts/server/units/quadlet/syncthing.container
 }
 
 @test "firewall permits 22000 on the tailscale zone only" {
-  local zone=bootc/server/rootfs/etc/firewalld/zones/tailscale.xml
+  local zone=hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
   grep -q '<port port="22000" protocol="tcp"/>' "$zone" &&
     grep -q '<port port="22000" protocol="udp"/>' "$zone" &&
     grep -q '<interface name="tailscale0"/>' "$zone"
@@ -128,7 +128,7 @@ done
 unset _q
 
 @test "no application unit is enabled at build time" {
-  ! grep -qE 'systemctl enable (immich|opdshelf|syncthing)' bootc/server/Containerfile
+  ! grep -qE 'systemctl enable (immich|opdshelf|syncthing)' hosts/server/Containerfile
 }
 
 # 2. Every published port is loopback only, and the Serve route matches the host
@@ -147,13 +147,13 @@ unset _q
     printf '%s\n' "$offending" >&2
     return 1
   fi
-  for q in units/quadlet/*.container; do
+  for q in hosts/server/units/quadlet/*.container; do
     if ! grep -q '^PublishPort=' "$q"; then
       continue
     fi
     while IFS= read -r spec; do
       net=${spec%%:*}
-      if grep -qxF 'Internal=true' "units/quadlet/$net"; then
+      if grep -qxF 'Internal=true' "hosts/server/units/quadlet/$net"; then
         dead="$dead $q($net)"
       fi
     done < <(sed -n 's/^Network=//p' "$q")

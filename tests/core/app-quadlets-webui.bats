@@ -30,7 +30,7 @@ webui_field() { # spec field number, 1-6
 }
 
 webui_unit() { # spec
-  printf 'units/quadlet/agent-webui-%s.container\n' "$(webui_field "$1" 1)"
+  printf 'hosts/server/units/quadlet/agent-webui-%s.container\n' "$(webui_field "$1" 1)"
 }
 webui_state() { # spec
   webui_field "$1" 2
@@ -96,7 +96,7 @@ for _spec in \
   personal:local:18006:agent-local.network:smortress-agent-local:18001 \
   general:general:18007:agent-general.network:smortress-agent-general:18002; do
   IFS=: read -r _deployment _state _port _network _gateway _gport <<<"$_spec"
-  _q=units/quadlet/agent-webui-$_deployment.container
+  _q=hosts/server/units/quadlet/agent-webui-$_deployment.container
   registered "$_q declares exactly one network" declares_exactly_one_network "$_q"
   registered "$_q joins only $_network" webui_joins_only_its_network "$_spec"
   registered "$_q publishes loopback $_port, the UI's own port" \
@@ -121,7 +121,7 @@ unset _spec _deployment _state _port _network _gateway _gport _q
 #     container on it.
 every_container_pins_its_address() { # net
   local net=$1 q spec ip seen='' unpinned=''
-  for q in units/quadlet/*.container; do
+  for q in hosts/server/units/quadlet/*.container; do
     while IFS= read -r spec; do
       if [[ ${spec%%:*} != "$net" ]]; then
         continue
@@ -145,7 +145,7 @@ every_container_pins_its_address() { # net
 }
 
 _pinned_nets=''
-for _q in units/quadlet/*.container; do
+for _q in hosts/server/units/quadlet/*.container; do
   while IFS= read -r _line; do
     case $_line in
       Network=*':ip='*) ;;

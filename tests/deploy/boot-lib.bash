@@ -12,7 +12,7 @@
 platform=scripts/deploy-platform.sh
 gate=scripts/smortress-boot-gate.sh
 lib=scripts/deploy-state.sh
-containerfile=bootc/server/Containerfile
+containerfile=hosts/server/Containerfile
 
 commit=9f2c0d3b1a4e5f60718293a4b5c6d7e8f9012345
 digest_index=sha256:1111111111111111111111111111111111111111111111111111111111111111

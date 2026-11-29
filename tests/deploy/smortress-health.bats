@@ -17,9 +17,9 @@ load ../helpers
 
 check=lib/greenboot/required.d/10-health.sh
 assertions=lib/greenboot/assertions.d/server/10-health.sh
-drop_in=units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
-counter_unit=units/systemd/smortress-boot-counter.service
-containerfile=bootc/server/Containerfile
+drop_in=hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
+counter_unit=hosts/server/units/systemd/smortress-boot-counter.service
+containerfile=hosts/server/Containerfile
 
 setup() {
     bin=$BATS_TEST_TMPDIR/bin

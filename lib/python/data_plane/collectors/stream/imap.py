@@ -1,6 +1,6 @@
 """Push-based mail collection: IMAP IDLE in, one committed replica state out.
 
-The far side is TutaBridge (``units/quadlet/agent-tmail.container``), a local IMAP
+The far side is TutaBridge (``hosts/server/units/quadlet/agent-tmail.container``), a local IMAP
 server on the collectors' network. It reports the whole mailbox's metadata over
 IMAP and pushes ``EXISTS``/``EXPUNGE`` to an IDLE-ing session, but only for the
 folder that session selected, which is why the service holds one connection per

@@ -2,7 +2,7 @@
 # Render a Butane source into an Ignition config.
 #
 #   scripts/render-ignition.sh --check            # validate real operator values
-#   scripts/render-ignition.sh                   # write ignition/smortress.ign
+#   scripts/render-ignition.sh                   # write hosts/server/ignition/smortress.ign
 #   scripts/render-ignition.sh --synthetic --check  # CI: fixtures, no operator data
 #   scripts/render-ignition.sh --no-account      # write ignition/edge.json (public)
 #
@@ -14,10 +14,10 @@
 # --ignition-hash.
 #
 # Every value the smortress template needs comes from a file under
-# ignition/operator/ (gitignored) except the public cosign key, the Tang URL
+# hosts/server/ignition/operator/ (gitignored) except the public cosign key, the Tang URL
 # default and the smores account password hash. The hash is image ciphertext
 # (secrets/boot.json, key smores.password_hash): the same value is re-applied at boot
-# by units/systemd/smortress-password.service, so a reinstall must not need an
+# by hosts/server/units/systemd/smortress-password.service, so a reinstall must not need an
 # operator file. Nothing here reads a private key and nothing here reads a
 # recovery passphrase: no secret enters Ignition or the installer media (design
 # #701), and the operator adds both LUKS passphrases after the install
@@ -45,13 +45,13 @@ usage() {
   cat <<'EOF' >&2
 usage: render-ignition.sh [--check] [--synthetic] [--stock] [--no-account] [--output FILE]
   --check      validate with butane instead of writing output
-  --synthetic  use committed fixtures; no ignition/operator values required
+  --synthetic  use committed fixtures; no hosts/server/ignition/operator values required
   --stock      uCore installer media only: install onto the base and drop the
                autorebase units. Plain FCOS media MUST keep them.
   --no-account render ignition/edge.bu: the public, committed edge document.
                No console account, no sops, no fixture fallback, and the image
                reference must come from EDGE_REF as a resolved digest.
-  --output     output path (default: ignition/smortress.ign, or
+  --output     output path (default: hosts/server/ignition/smortress.ign, or
                ignition/edge.json with --no-account)
 EOF
   exit 2
@@ -74,7 +74,7 @@ if [[ -z $output ]]; then
   if $no_account; then
     output=$repo/ignition/edge.json
   else
-    output=$repo/ignition/smortress.ign
+    output=$repo/hosts/server/ignition/smortress.ign
   fi
 fi
 
@@ -124,7 +124,7 @@ read_password_hash() {
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-template=$repo/ignition/smortress.bu
+template=$repo/hosts/server/ignition/smortress.bu
 
 if $no_account; then
   # The edge's document: no secret to read, no account to splice, and the
@@ -142,9 +142,9 @@ if $no_account; then
     die "$template carries an account hash placeholder; the edge document has no account, and the only values that could fill it are a sops decrypt or a fixture"
   fi
 elif $synthetic; then
-  template=$tmp/ignition/smortress.bu
-  mkdir -p "$tmp/ignition"
-  cp "$repo/ignition/smortress.bu" "$template"
+  template=$tmp/hosts/server/ignition/smortress.bu
+  mkdir -p "$tmp/hosts/server/ignition"
+  cp "$repo/hosts/server/ignition/smortress.bu" "$template"
   derived_image="${IMAGE_REPO}@sha256:0000000000000000000000000000000000000000000000000000000000000000"
   disk='/dev/disk/by-id/nvme-SyntheticDisk'
   password_hash=$fixture_hash
@@ -153,7 +153,7 @@ elif $synthetic; then
 else
   require_file "$repo/lib/containers/cosign.pub"
   for f in derived-image disk tang-thumbprint ssh_authorized_keys; do
-    require_file "$repo/ignition/operator/$f"
+    require_file "$repo/hosts/server/ignition/operator/$f"
   done
   command -v "$sops_bin" >/dev/null 2>&1 \
     || die "sops is not installed; install sops or set SOPS_BIN"
@@ -167,9 +167,9 @@ else
       || die "cannot resolve ${UCORE_IMAGE} to a digest; the installer must boot a digest"
     derived_image="${UCORE_IMAGE%%:*}@${base_digest}"
   else
-    derived_image=$(read_line "$repo/ignition/operator/derived-image")
+    derived_image=$(read_line "$repo/hosts/server/ignition/operator/derived-image")
   fi
-  disk=$(read_line "$repo/ignition/operator/disk")
+  disk=$(read_line "$repo/hosts/server/ignition/operator/disk")
   if ! password_hash=$(read_password_hash); then
     # --check only proves the template and the plan render; the real render is the
     # one that must not substitute anything for the owner's hash.
@@ -183,11 +183,11 @@ else
     fi
   fi
   tang_url='http://10.0.0.193:7654'
-  if [[ -s $repo/ignition/operator/tang-url ]]; then
-    tang_url=$(read_line "$repo/ignition/operator/tang-url")
+  if [[ -s $repo/hosts/server/ignition/operator/tang-url ]]; then
+    tang_url=$(read_line "$repo/hosts/server/ignition/operator/tang-url")
   fi
-  tang_thumbprint=$(read_line "$repo/ignition/operator/tang-thumbprint")
-  require_file "$repo/ignition/operator/ssh_authorized_keys"
+  tang_thumbprint=$(read_line "$repo/hosts/server/ignition/operator/tang-thumbprint")
+  require_file "$repo/hosts/server/ignition/operator/ssh_authorized_keys"
 fi
 
 [[ $derived_image =~ ^[a-z0-9][a-z0-9./-]*@sha256:[0-9a-f]{64}$ ]] \
@@ -218,23 +218,23 @@ fi
 # templates name, so all three read one shape and the document the installer
 # writes is the one the image renders.
 files_dir=$tmp/files
-mkdir -p "$files_dir/lib/containers/registries.d" "$files_dir/ignition/operator" \
-  "$files_dir/bootc/server/rootfs/etc/ssh/authorized_keys.d"
+mkdir -p "$files_dir/lib/containers/registries.d" "$files_dir/hosts/server/ignition/operator" \
+  "$files_dir/hosts/server/rootfs/etc/ssh/authorized_keys.d"
 "$repo/lib/containers/render-policy.sh" smortress >"$files_dir/lib/containers/policy.json"
 cp "$repo/lib/containers/registries.d/ghcr.io-smortress.yaml" \
   "$files_dir/lib/containers/registries.d/ghcr.io-smortress.yaml"
-cp "$repo/bootc/server/rootfs/etc/ssh/authorized_keys.d/smores" \
-  "$files_dir/bootc/server/rootfs/etc/ssh/authorized_keys.d/smores"
+cp "$repo/hosts/server/rootfs/etc/ssh/authorized_keys.d/smores" \
+  "$files_dir/hosts/server/rootfs/etc/ssh/authorized_keys.d/smores"
 # A synthetic render must not be mistakable for a real one, so it carries the
 # fixture key rather than the operator's public one.
 if $synthetic; then
   cp "$repo/tests/fixtures/cosign.pub" "$files_dir/lib/containers/cosign.pub"
   printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOnlyForButaneValidation smortress-fixture' \
-    >"$files_dir/ignition/operator/ssh_authorized_keys"
+    >"$files_dir/hosts/server/ignition/operator/ssh_authorized_keys"
 else
   cp "$repo/lib/containers/cosign.pub" "$files_dir/lib/containers/cosign.pub"
   if ! $no_account; then
-    cp "$repo/ignition/operator/ssh_authorized_keys" "$files_dir/ignition/operator/ssh_authorized_keys"
+    cp "$repo/hosts/server/ignition/operator/ssh_authorized_keys" "$files_dir/hosts/server/ignition/operator/ssh_authorized_keys"
   fi
 fi
 

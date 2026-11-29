@@ -491,7 +491,7 @@ check_bootc_runtime_dir() { # <unit> <dir>
     assert_success
 }
 
-for unit in units/systemd/smortress-deploy.service units/systemd/smortress-boot-gate.service; do
+for unit in hosts/server/units/systemd/smortress-deploy.service hosts/server/units/systemd/smortress-boot-gate.service; do
     for dir in bootc ostree; do
         register "$(basename "$unit") gives bootc /run/$dir" check_bootc_runtime_dir "$unit" "$dir"
     done
@@ -576,7 +576,7 @@ check_no_smortress_wide_path() { # <unit>
     refute_output --partial '/run/smortress'
 }
 
-for unit in units/systemd/smortress-deploy.service units/systemd/smortress-boot-gate.service; do
+for unit in hosts/server/units/systemd/smortress-deploy.service hosts/server/units/systemd/smortress-boot-gate.service; do
     register "$(basename -- "$unit") creates the lock's runtime directory" \
         check_lock_runtime_directory "$unit"
     register "$(basename -- "$unit") keeps the runtime directory across its exits" \

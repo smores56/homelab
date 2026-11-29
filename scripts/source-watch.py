@@ -25,7 +25,7 @@ this process keeps its watches across agent restarts and outlives whichever
 runtime consumes the feed.
 
 ``inotifywait`` is not used and cannot be: the server image installs no
-distribution package (``bootc/server/Containerfile``, "No package layer"), so the
+distribution package (``hosts/server/Containerfile``, "No package layer"), so the
 watch is inotify(7) through ctypes, which needs nothing but CPython.
 
 Verified on smortress' ZFS datasets (OpenZFS 2.4.4): create, modify, close-write,

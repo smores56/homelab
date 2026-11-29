@@ -20,31 +20,31 @@ setup() { aq_setup; }
 #     general side has egress and is the only side that can spend a hosted key --
 #     which it does not hold. These are the properties a misread of the units
 #     would silently undo.
-readonly agent_local=units/quadlet/agent-local.container
-readonly agent_general=units/quadlet/agent-general.container
-readonly agent_model=units/quadlet/agent-model.container
-readonly agent_proxy=units/quadlet/agent-proxy.container
+readonly agent_local=hosts/server/units/quadlet/agent-local.container
+readonly agent_general=hosts/server/units/quadlet/agent-general.container
+readonly agent_model=hosts/server/units/quadlet/agent-model.container
+readonly agent_proxy=hosts/server/units/quadlet/agent-proxy.container
 
 # `Internal=true` cannot be the personal side's answer: netavark skips port
 # forwarding entirely for internal networks, so the gateway and the web UI would
 # listen while their published ports stayed dead. Egress is denied by the route.
 @test "the personal network has no default route" {
-  grep -qxF 'Options=no_default_route=true' units/quadlet/agent-local.network
+  grep -qxF 'Options=no_default_route=true' hosts/server/units/quadlet/agent-local.network
 }
 
 @test "the personal network is not an internal network" {
-  ! grep -q '^Internal=' units/quadlet/agent-local.network
+  ! grep -q '^Internal=' hosts/server/units/quadlet/agent-local.network
 }
 
 # `podman network create --ignore` leaves an existing network's config alone, so
 # an option change without this is silently ignored until someone deletes the
 # network by hand.
 @test "the personal network is recreated from this file at every boot" {
-  grep -qxF 'NetworkDeleteOnStop=true' units/quadlet/agent-local.network
+  grep -qxF 'NetworkDeleteOnStop=true' hosts/server/units/quadlet/agent-local.network
 }
 
 @test "the general network has egress" {
-  ! grep -q '^Internal=' units/quadlet/agent-general.network
+  ! grep -q '^Internal=' hosts/server/units/quadlet/agent-general.network
 }
 
 for _q in "$agent_local" "$agent_general" "$agent_model" "$agent_proxy"; do
@@ -147,26 +147,26 @@ unset _q
 # before the model server starts.
 @test "the rule that lets the model server map the GPU ships" {
   grep -qF '(allow nvidia_container_t container_file_t (chr_file (map)))' \
-    bootc/server/rootfs/usr/share/selinux/smortress/agent-nvidia-map.cil
+    hosts/server/rootfs/usr/share/selinux/smortress/agent-nvidia-map.cil
 }
 
 @test "the rule is loaded before the model server starts" {
-  local map_unit=units/systemd/smortress-selinux-nvidia-map.service
+  local map_unit=hosts/server/units/systemd/smortress-selinux-nvidia-map.service
   grep -qxF 'Before=agent-model.service' "$map_unit" &&
     grep -qF 'semodule -i /usr/share/selinux/smortress/agent-nvidia-map.cil' "$map_unit"
 }
 
 @test "the CDI spec is generated before the model container starts" {
   grep -q 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' \
-    units/systemd/smortress-nvidia-cdi.service &&
-    grep -q '^Before=agent-model.service$' units/systemd/smortress-nvidia-cdi.service &&
+    hosts/server/units/systemd/smortress-nvidia-cdi.service &&
+    grep -q '^Before=agent-model.service$' hosts/server/units/systemd/smortress-nvidia-cdi.service &&
     grep -qE '^(Requires|After)=.*smortress-nvidia-cdi.service' "$agent_model"
 }
 
 # The provider key is one file, read by one program. Nothing else may name it.
 @test "only the proxy names the hosted key" {
   local key_mentioning
-  key_mentioning=$(grep -l 'agent-hosted-key' units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
+  key_mentioning=$(grep -l 'agent-hosted-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
     sort | paste -sd' ')
   assert_equal "$key_mentioning" "$agent_proxy"
 }
@@ -195,7 +195,7 @@ each_model_slot_is_pinned() {
   local model_context slot_parallel config_context
   model_context=$(sed -n 's/^Exec=.*-c \([0-9]*\).*/\1/p' "$agent_model")
   slot_parallel=$(sed -n 's/^Exec=.*--parallel \([0-9]*\).*/\1/p' "$agent_model")
-  config_context=$(sed -n 's/^  context_length: //p' bootc/server/rootfs/etc/smortress/agent/local-config.yaml)
+  config_context=$(sed -n 's/^  context_length: //p' hosts/server/rootfs/etc/smortress/agent/local-config.yaml)
   if [[ -z $model_context || -z $slot_parallel || $slot_parallel -le 0 ]] ||
     ((model_context % slot_parallel != 0)) ||
     ((model_context / slot_parallel != config_context)) || ((config_context < 64000)); then
@@ -204,7 +204,7 @@ each_model_slot_is_pinned() {
   fi
 }
 
-_model_context=$(sed -n 's/^  context_length: //p' bootc/server/rootfs/etc/smortress/agent/local-config.yaml)
+_model_context=$(sed -n 's/^  context_length: //p' hosts/server/rootfs/etc/smortress/agent/local-config.yaml)
 registered "each model slot is pinned to $_model_context tokens like the config" each_model_slot_is_pinned
 unset _model_context
 
@@ -214,7 +214,7 @@ unset _model_context
 
 personal_config_disables_toolset() { # toolset
   local disabled
-  disabled=$(sed -n '/^  disabled_toolsets:/,/^[^ -]/p' bootc/server/rootfs/etc/smortress/agent/local-config.yaml)
+  disabled=$(sed -n '/^  disabled_toolsets:/,/^[^ -]/p' hosts/server/rootfs/etc/smortress/agent/local-config.yaml)
   grep -qE "^[[:space:]]+- $1$" <<<"$disabled"
 }
 
@@ -231,7 +231,7 @@ unset _toolset
 # anything about them.
 @test "the personal config leaves the shell and file toolsets available" {
   local disabled
-  disabled=$(sed -n '/^  disabled_toolsets:/,/^[^ ]/p' bootc/server/rootfs/etc/smortress/agent/local-config.yaml)
+  disabled=$(sed -n '/^  disabled_toolsets:/,/^[^ ]/p' hosts/server/rootfs/etc/smortress/agent/local-config.yaml)
   ! grep -qE '^    - (terminal|file)$' <<<"$disabled"
 }
 
@@ -241,8 +241,8 @@ unset _toolset
 # ask the operator to re-allow what the mount already allows.
 @test "both templates turn approvals off" {
   local template
-  for template in bootc/server/rootfs/etc/smortress/agent/local-config.yaml \
-    bootc/server/rootfs/etc/smortress/agent/general-config.yaml; do
+  for template in hosts/server/rootfs/etc/smortress/agent/local-config.yaml \
+    hosts/server/rootfs/etc/smortress/agent/general-config.yaml; do
     if ! sed -n '/^approvals:/,/^[^ ]/p' "$template" | grep -qE '^  mode: off$'; then
       printf '%s does not set approvals.mode: off\n' "$template" >&2
       return 1
@@ -255,19 +255,19 @@ unset _toolset
 # it adds concurrency, not authority. The cap is what keeps it inside four llama.cpp
 # slots, and the flat depth is what stops a spawn tree.
 @test "the personal config enables subagents" {
-  grep -qE '^delegation:$' bootc/server/rootfs/etc/smortress/agent/local-config.yaml
+  grep -qE '^delegation:$' hosts/server/rootfs/etc/smortress/agent/local-config.yaml
 }
 
 @test "the personal subagents are capped at two concurrent and one level" {
   local delegation
-  delegation=$(sed -n '/^delegation:/,/^[^ ]/p' bootc/server/rootfs/etc/smortress/agent/local-config.yaml)
+  delegation=$(sed -n '/^delegation:/,/^[^ ]/p' hosts/server/rootfs/etc/smortress/agent/local-config.yaml)
   grep -qE '^  max_concurrent_children: [1-2]$' <<<"$delegation" &&
     grep -qE '^  max_spawn_depth: 1$' <<<"$delegation"
 }
 
 @test "the general subagents are capped at three concurrent and one level" {
   local delegation
-  delegation=$(sed -n '/^delegation:/,/^[^ ]/p' bootc/server/rootfs/etc/smortress/agent/general-config.yaml)
+  delegation=$(sed -n '/^delegation:/,/^[^ ]/p' hosts/server/rootfs/etc/smortress/agent/general-config.yaml)
   grep -qE '^  max_concurrent_children: [1-3]$' <<<"$delegation" &&
     grep -qE '^  max_spawn_depth: 1$' <<<"$delegation"
 }
@@ -281,7 +281,7 @@ unset _toolset
 @test "the seed unit derives both gateway keys from their ciphertext" {
   grep -qF 'for spec in personal:local general:general; do' "$seed_script" &&
     grep -qF 'api_key=$secrets_dir/agent-$state-api-key.yaml' "$seed_script" &&
-    grep -q 'ExecStart=/usr/libexec/agent-config-seed' units/systemd/smortress-agent-config.service
+    grep -q 'ExecStart=/usr/libexec/agent-config-seed' hosts/server/units/systemd/smortress-agent-config.service
 }
 
 # shellcheck disable=SC2016  # the matched text is the seed script's own source line
@@ -296,7 +296,7 @@ unset _toolset
   # whose directory the seed forgets fails before it projects a byte -- which is
   # how the calendar stage failed on its first run.
   local name
-  for name in $(grep -rhoE '/var/lib/agent/local/sources/[a-z]+:/out:z' units/ |
+  for name in $(grep -rhoE '/var/lib/agent/local/sources/[a-z]+:/out:z' hosts/server/units/ |
       sed -E 's#^.*/sources/([a-z]+):/out:z#\1#' | sort -u); do
     grep -qF -- "\"\$home/sources/$name\"" "$seed_script" || {
       printf 'the seed never creates $home/sources/%s\n' "$name" >&2
@@ -405,8 +405,8 @@ unset _q _line _path _seen
 # this is one definition in their template, which every stage then names.
 @test "the collector units name the package root in PYTHONPATH" {
   local u
-  for u in units/systemd/smortress-agent-collect@.service \
-    units/systemd/smortress-agent-mail-stream.service; do
+  for u in hosts/server/units/systemd/smortress-agent-collect@.service \
+    hosts/server/units/systemd/smortress-agent-mail-stream.service; do
     if ! grep -qF -- '--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane' "$u"; then
       printf '%s\n' "$(grep -F -- '--env PYTHONPATH=' "$u" || true)" >&2
       return 1

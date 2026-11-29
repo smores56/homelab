@@ -6,7 +6,7 @@
 # `insecureSkipHostcheck`, which turns the check off for every caller; T2 makes the
 # check the steady state and this file is what keeps the route working with it on:
 # Caddy listens on loopback only, rewrites Host to the address the GUI's own config
-# expects (the container's STGUIADDRESS, units/quadlet/syncthing.container), and
+# expects (the container's STGUIADDRESS, hosts/server/units/quadlet/syncthing.container), and
 # forwards. Nothing here is reachable from outside this host: the site address is
 # 127.0.0.1, and the port is above 1024, so the unit runs it as `caddy` with no
 # capability at all. The 10000 host route is gone, so a proxy that dies is a GUI

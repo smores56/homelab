@@ -16,19 +16,19 @@ setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 
 image_enables() { # unit basename
-  grep -qF "$1" bootc/server/Containerfile
+  grep -qF "$1" hosts/server/Containerfile
 }
 
 # 8d. The egress gate: an internal network with exactly two peers, and a policy
 #     that lives in the image. A collector's reach is a reviewed fact, not
 #     something a container can edit, and nothing is published.
 @test "the browsing network is internal and addressed" {
-  local brave_net=units/quadlet/agent-brave.network
+  local brave_net=hosts/server/units/quadlet/agent-brave.network
   [[ -f $brave_net ]] && grep -qxF 'Internal=true' "$brave_net" && grep -qE '^Subnet=' "$brave_net"
 }
 
 @test "the egress policy is a document that grants exactly the sync host" {
-  python3 - bootc/server/rootfs/etc/smortress/agent/egress-policy.json <<'PYJSON'
+  python3 - hosts/server/rootfs/etc/smortress/agent/egress-policy.json <<'PYJSON'
 import json, sys
 document = json.load(open(sys.argv[1], encoding="utf-8"))
 allow = document["sources"]["brave"]["allow"]
@@ -37,7 +37,7 @@ PYJSON
 }
 
 egress_gate() { # gate (proxy or dns)
-  printf 'units/quadlet/agent-egress-%s.container\n' "$1"
+  printf 'hosts/server/units/quadlet/agent-egress-%s.container\n' "$1"
 }
 
 egress_gate_joins_only_the_internal_network() { # gate
@@ -65,7 +65,7 @@ quadlet_runs_a_pinned_image() { # quadlet
 }
 
 for _gate in proxy dns; do
-  _unit=units/quadlet/agent-egress-$_gate.container
+  _unit=hosts/server/units/quadlet/agent-egress-$_gate.container
   _base=${_unit##*/}
   registered "$_unit exists" file_exists "$_unit"
   registered "$_unit joins the internal network" egress_gate_joins_only_the_internal_network "$_gate"
@@ -80,16 +80,16 @@ done
 unset _gate _unit _base
 
 @test "the DNS responder holds only the capability it needs" {
-  grep -qxF 'AddCapability=NET_BIND_SERVICE' units/quadlet/agent-egress-dns.container &&
-    grep -qxF 'DropCapability=ALL' units/quadlet/agent-egress-dns.container
+  grep -qxF 'AddCapability=NET_BIND_SERVICE' hosts/server/units/quadlet/agent-egress-dns.container &&
+    grep -qxF 'DropCapability=ALL' hosts/server/units/quadlet/agent-egress-dns.container
 }
 
 @test "the collector network ships in the image" {
-  grep -qF 'units/quadlet/agent-collect.network' bootc/server/Containerfile
+  grep -qF 'hosts/server/units/quadlet/agent-collect.network' hosts/server/Containerfile
 }
 
 secret_has_a_strict_manifest_entry() { # secret
-  grep -qE "^${1//./\\.}\.yaml[[:space:]]" bootc/server/rootfs/usr/share/smortress/secrets.manifest
+  grep -qE "^${1//./\\.}\.yaml[[:space:]]" hosts/server/rootfs/usr/share/smortress/secrets.manifest
 }
 
 secret_becomes_a_podman_secret() { # secret
@@ -107,20 +107,20 @@ unset _secret
 #     accept, and a watcher on the profile's own database. The peer addresses are
 #     derived from the two gate Quadlets rather than repeated here: moving the
 #     proxy or the resolver has to fail this section too.
-readonly brave=units/quadlet/agent-brave.container
-readonly brave_seed=units/systemd/smortress-agent-brave-seed.service
-readonly brave_frag=units/systemd/smortress-agent-collect@brave.service.d/10-collect.conf
-readonly brave_path=units/systemd/smortress-agent-collect-brave.path
-readonly brave_timer=units/systemd/smortress-agent-collect-brave.timer
+readonly brave=hosts/server/units/quadlet/agent-brave.container
+readonly brave_seed=hosts/server/units/systemd/smortress-agent-brave-seed.service
+readonly brave_frag=hosts/server/units/systemd/smortress-agent-collect@brave.service.d/10-collect.conf
+readonly brave_path=hosts/server/units/systemd/smortress-agent-collect-brave.path
+readonly brave_timer=hosts/server/units/systemd/smortress-agent-collect-brave.timer
 
 egress_proxy_ip() {
-  sed -n 's/^Network=agent-brave\.network:ip=\([0-9.]*\)$/\1/p' units/quadlet/agent-egress-proxy.container
+  sed -n 's/^Network=agent-brave\.network:ip=\([0-9.]*\)$/\1/p' hosts/server/units/quadlet/agent-egress-proxy.container
 }
 egress_proxy_port() {
-  sed -n 's/^Exec=proxy .*--listen [0-9.]*:\([0-9]*\)$/\1/p' units/quadlet/agent-egress-proxy.container
+  sed -n 's/^Exec=proxy .*--listen [0-9.]*:\([0-9]*\)$/\1/p' hosts/server/units/quadlet/agent-egress-proxy.container
 }
 egress_dns_ip() {
-  sed -n 's/^Network=agent-brave\.network:ip=\([0-9.]*\)$/\1/p' units/quadlet/agent-egress-dns.container
+  sed -n 's/^Network=agent-brave\.network:ip=\([0-9.]*\)$/\1/p' hosts/server/units/quadlet/agent-egress-dns.container
 }
 
 @test "the egress gate names two distinct peers" {
@@ -134,11 +134,11 @@ egress_dns_ip() {
   fi
 }
 
-@test "units/quadlet/agent-brave.container exists" {
+@test "hosts/server/units/quadlet/agent-brave.container exists" {
   [[ -f $brave ]]
 }
 
-@test "units/quadlet/agent-brave.container joins exactly one network" {
+@test "hosts/server/units/quadlet/agent-brave.container joins exactly one network" {
   assert_equal "$(grep -cE '^Network=' "$brave")" 1
 }
 
@@ -207,7 +207,7 @@ unset _flag
   grep -qE '^After=.*smortress-agent-brave-seed\.service' "$brave"
 }
 
-@test "units/systemd/smortress-agent-brave-seed.service exists" {
+@test "hosts/server/units/systemd/smortress-agent-brave-seed.service exists" {
   [[ -f $brave_seed ]]
 }
 
@@ -234,7 +234,7 @@ unset _flag
 }
 
 @test "the image enables the seed unit" {
-  grep -qF 'smortress-agent-brave-seed.service' bootc/server/Containerfile
+  grep -qF 'smortress-agent-brave-seed.service' hosts/server/Containerfile
 }
 
 # Since SDLC #1021 the browsing pass is `smortress-agent-collect@brave.service`:
@@ -242,14 +242,14 @@ unset _flag
 # one stage, and the view is the fragment's `ExecStart=` -- which systemd runs
 # after the template's line, so the order is a property of the unit kinds rather
 # than of a line number inside one file.
-@test "units/systemd/smortress-agent-collect@brave.service.d/10-collect.conf exists" {
+@test "hosts/server/units/systemd/smortress-agent-collect@brave.service.d/10-collect.conf exists" {
   [[ -f $brave_frag ]]
 }
 
 @test "the browsing instance is snapshot then collect then view" {
   assert_equal "$(grep -cE '^ExecStartPre=' "$brave_frag")" 1
   assert_equal "$(grep -cE '^ExecStart=' "$brave_frag")" 1
-  assert_equal "$(grep -cE '^ExecStart(Pre)?=' units/systemd/smortress-agent-collect@.service)" 1
+  assert_equal "$(grep -cE '^ExecStart(Pre)?=' hosts/server/units/systemd/smortress-agent-collect@.service)" 1
 }
 
 @test "the snapshot is the stage that runs first" {
@@ -282,7 +282,7 @@ unset _flag
 @test "no stage has a network" {
   # The fragment inherits the template's `--network $AGENT_COLLECT_NETWORK`, whose
   # default is `none`, and overrides nothing: both stages it writes name `none`.
-  grep -qxF 'Environment=AGENT_COLLECT_NETWORK=none' units/systemd/smortress-agent-collect@.service
+  grep -qxF 'Environment=AGENT_COLLECT_NETWORK=none' hosts/server/units/systemd/smortress-agent-collect@.service
   assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$brave_frag")" 2
   assert_equal "$(grep -cE -- '^[[:space:]]*--network none' "$brave_frag")" 2
 }
@@ -295,7 +295,7 @@ unset _flag
 }
 
 @test "the collection pass holds no Podman secret" {
-  ! grep -qE -- '--secret' units/systemd/smortress-agent-collect@.service "$brave_frag"
+  ! grep -qE -- '--secret' hosts/server/units/systemd/smortress-agent-collect@.service "$brave_frag"
 }
 
 for _image in $(grep -oE 'ghcr\.io/smores56/homelab-platform/[a-z-]+@sha256:[0-9a-f]{64}' "$brave_frag"); do
@@ -308,7 +308,7 @@ for _unit in smortress-agent-collect-brave.path smortress-agent-collect-brave.ti
 done
 unset _unit
 
-@test "units/systemd/smortress-agent-collect-brave.path exists" {
+@test "hosts/server/units/systemd/smortress-agent-collect-brave.path exists" {
   [[ -f $brave_path ]]
 }
 
@@ -351,7 +351,7 @@ unset _module
 
 @test "brave-sync-seed has a decrypt manifest entry" {
   grep -qE '^brave-sync-seed\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value' \
-    bootc/server/rootfs/usr/share/smortress/secrets.manifest
+    hosts/server/rootfs/usr/share/smortress/secrets.manifest
 }
 
 @test "brave-sync-seed becomes a Podman secret" {
@@ -366,15 +366,15 @@ unset _module
 # and are skipped.
 @test "every smortress unit the image enables declares [Install]" {
   local enable_block never_starts=() unit
-  enable_block=$(sed -n '/systemctl enable \\$/,/;[[:space:]]*\\$/p' bootc/server/Containerfile)
+  enable_block=$(sed -n '/systemctl enable \\$/,/;[[:space:]]*\\$/p' hosts/server/Containerfile)
   while read -r unit; do
     if [[ $unit == *@* ]]; then
       continue
     fi
-    if [[ ! -f units/systemd/$unit ]]; then
+    if [[ ! -f hosts/server/units/systemd/$unit ]]; then
       continue
     fi
-    if ! grep -qx '\[Install\]' "units/systemd/$unit"; then
+    if ! grep -qx '\[Install\]' "hosts/server/units/systemd/$unit"; then
       never_starts+=("$unit")
     fi
   done < <(grep -oE 'smortress-[a-z0-9.-]+\.(service|timer|path)' <<<"$enable_block" | sort -u)
@@ -395,7 +395,7 @@ puts_the_data_plane_on_pythonpath() { # unit
   fi
 }
 
-for _unit in units/systemd/*.service; do
+for _unit in hosts/server/units/systemd/*.service; do
   _runs_data_plane=0
   while IFS= read -r _line; do
     case $_line in

@@ -112,11 +112,11 @@ RUN set -eux; \
 # and no sudoers drop-in any more: the policy, the key, registries.d and the gate
 # are the repository's, in lib/, and are installed below with the image path this
 # host gives them (SDLC #1024).
-COPY bootc/server/rootfs/ /
+COPY hosts/server/rootfs/ /
 # The build-stage artifact: the PAM module the sudo stack loads.
 COPY --from=sudo-build /src/pam_rssh/target/release/libpam_rssh.so /usr/lib64/security/libpam_rssh.so
-COPY units/systemd/ /usr/lib/systemd/system/
-COPY units/quadlet/pattern.container /usr/share/smortress/quadlet/pattern.container
+COPY hosts/server/units/systemd/ /usr/lib/systemd/system/
+COPY hosts/server/units/quadlet/pattern.container /usr/share/smortress/quadlet/pattern.container
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
 COPY scripts/lib/ /usr/libexec/lib/
@@ -166,22 +166,22 @@ COPY scripts/deploy-cli.sh /usr/libexec/smortress-src/smortress-deploy.sh
 # Application Quadlets. The generator scans /usr/share/containers/systemd at
 # boot, and a quadlet is a generated unit, so nothing here is enabled with
 # systemctl: the [Install] section is what starts it.
-COPY units/quadlet/immich.network units/quadlet/immich-postgres.container \
-     units/quadlet/immich-valkey.container \
-     units/quadlet/immich-machine-learning.container \
-     units/quadlet/immich-server.container units/quadlet/opdshelf.container \
-     units/quadlet/opdshelf.network units/quadlet/syncthing.container \
-     units/quadlet/navidrome.container units/quadlet/navidrome.network \
-     units/quadlet/agent-local.network units/quadlet/agent-general.network \
-     units/quadlet/agent-model.container units/quadlet/agent-local.container \
-     units/quadlet/agent-general.container units/quadlet/agent-proxy.container \
-     units/quadlet/agent-webui-personal.container \
-     units/quadlet/agent-webui-general.container \
-     units/quadlet/agent-workspace-personal.container \
-     units/quadlet/agent-collect.network units/quadlet/agent-tmail.container \
-     units/quadlet/agent-brave.network units/quadlet/agent-brave.container \
-     units/quadlet/agent-egress-proxy.container \
-     units/quadlet/agent-egress-dns.container \
+COPY hosts/server/units/quadlet/immich.network hosts/server/units/quadlet/immich-postgres.container \
+     hosts/server/units/quadlet/immich-valkey.container \
+     hosts/server/units/quadlet/immich-machine-learning.container \
+     hosts/server/units/quadlet/immich-server.container hosts/server/units/quadlet/opdshelf.container \
+     hosts/server/units/quadlet/opdshelf.network hosts/server/units/quadlet/syncthing.container \
+     hosts/server/units/quadlet/navidrome.container hosts/server/units/quadlet/navidrome.network \
+     hosts/server/units/quadlet/agent-local.network hosts/server/units/quadlet/agent-general.network \
+     hosts/server/units/quadlet/agent-model.container hosts/server/units/quadlet/agent-local.container \
+     hosts/server/units/quadlet/agent-general.container hosts/server/units/quadlet/agent-proxy.container \
+     hosts/server/units/quadlet/agent-webui-personal.container \
+     hosts/server/units/quadlet/agent-webui-general.container \
+     hosts/server/units/quadlet/agent-workspace-personal.container \
+     hosts/server/units/quadlet/agent-collect.network hosts/server/units/quadlet/agent-tmail.container \
+     hosts/server/units/quadlet/agent-brave.network hosts/server/units/quadlet/agent-brave.container \
+     hosts/server/units/quadlet/agent-egress-proxy.container \
+     hosts/server/units/quadlet/agent-egress-dns.container \
      /usr/share/containers/systemd/
 COPY secrets/boot.json secrets/apps.json secrets/agents.json /etc/smortress/secrets/
 COPY secrets/index.json /usr/share/smortress/secrets.index.json

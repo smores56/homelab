@@ -23,23 +23,23 @@ load ./app-quadlets-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 
-readonly template=units/systemd/smortress-agent-collect@.service
+readonly template=hosts/server/units/systemd/smortress-agent-collect@.service
 
 drop_in() { # instance -> the fragment that says what this collector is
-  printf 'units/systemd/smortress-agent-collect@%s.service.d/10-collect.conf\n' "$1"
+  printf 'hosts/server/units/systemd/smortress-agent-collect@%s.service.d/10-collect.conf\n' "$1"
 }
 
 # The seven collectors: what starts one, when, and how long its stages may take.
 # The schedule and the budget are parity facts moved out of the old units, not
 # preferences chosen again, so each is asserted verbatim.
 collector_schedules=(
-  "brave|units/systemd/smortress-agent-collect-brave.timer|*-*-* 00/6:20:00|600"
-  "calendar|units/systemd/smortress-agent-collect-calendar.timer|*-*-* 00/2:40:00|900"
-  "finance|units/systemd/smortress-agent-collect-finance.timer|*-*-* 06:30:00|300"
-  "music|units/systemd/smortress-agent-collect-music.timer|*-*-* *:50:00|900"
-  "notes|units/systemd/smortress-agent-collect-notes.timer|*-*-* *:20:00|300"
-  "photos|units/systemd/smortress-agent-collect-photos.timer|*-*-* *:35:00|900"
-  "tasks|units/systemd/smortress-agent-collect-tasks.timer|*-*-* *:25:00|120"
+  "brave|hosts/server/units/systemd/smortress-agent-collect-brave.timer|*-*-* 00/6:20:00|600"
+  "calendar|hosts/server/units/systemd/smortress-agent-collect-calendar.timer|*-*-* 00/2:40:00|900"
+  "finance|hosts/server/units/systemd/smortress-agent-collect-finance.timer|*-*-* 06:30:00|300"
+  "music|hosts/server/units/systemd/smortress-agent-collect-music.timer|*-*-* *:50:00|900"
+  "notes|hosts/server/units/systemd/smortress-agent-collect-notes.timer|*-*-* *:20:00|300"
+  "photos|hosts/server/units/systemd/smortress-agent-collect-photos.timer|*-*-* *:35:00|900"
+  "tasks|hosts/server/units/systemd/smortress-agent-collect-tasks.timer|*-*-* *:25:00|120"
 )
 
 # The same seven again: the address a collection stage gets, the credential only
@@ -180,15 +180,15 @@ collector_stages() { # instance -> number of stages the merged unit runs
 # 8. The template: the pinned runtime, the container's Python environment, the
 #    flag set every stage runs under, and the one stage every collector has.
 #    Everything here is written once, which is the whole point of the collapse.
-@test "units/systemd/smortress-agent-collect@.service exists" {
+@test "hosts/server/units/systemd/smortress-agent-collect@.service exists" {
   [[ -f $template ]]
 }
 
 @test "the collector template is the only collector unit that names the runtime digest" {
-  # `units/systemd/smortress-agent-collect*` covers the template, the seven
+  # `hosts/server/units/systemd/smortress-agent-collect*` covers the template, the seven
   # fragments and the seven timers: the digest belongs to the template alone, and
   # every stage in every fragment spells `$AGENT_COLLECT_IMAGE` instead.
-  assert_equal "$(grep -rlF 'agent-runtime@sha256' units/systemd/smortress-agent-collect*)" \
+  assert_equal "$(grep -rlF 'agent-runtime@sha256' hosts/server/units/systemd/smortress-agent-collect*)" \
     "$template"
 }
 
@@ -212,11 +212,11 @@ collector_stages() { # instance -> number of stages the merged unit runs
   # `unknown flag: --read-only --cap-drop` (systemd 262, 2026-11-28). The empty
   # defaults follow the same rule: an unbraced empty variable expands to no
   # argument, a braced one to an empty argument.
-  assert_equal "$(grep -rnE '^[^#]*\$\{AGENT_COLLECT_' units/systemd/ || true)" ""
+  assert_equal "$(grep -rnE '^[^#]*\$\{AGENT_COLLECT_' hosts/server/units/systemd/ || true)" ""
   # A brace left behind is not a reference either: systemd reads the trailing
   # `}` as part of the name and refuses the unit with "Invalid environment
   # variable name ... AGENT_COLLECT_ENV}" (shipped once, 2026-11-28).
-  assert_equal "$(grep -rnE '^[^#]*\$AGENT_COLLECT_[A-Z_]*\}' units/systemd/ || true)" ""
+  assert_equal "$(grep -rnE '^[^#]*\$AGENT_COLLECT_[A-Z_]*\}' hosts/server/units/systemd/ || true)" ""
 }
 
 @test "the template's collection stage replaces a stale container" {
@@ -258,9 +258,9 @@ collector_stages() { # instance -> number of stages the merged unit runs
   # fragment for the things only that collector knows.
   local expected
   expected=$(printf '%s\n' "${collector_schedules[@]}" | cut -d'|' -f1 | sort)
-  assert_equal "$(ls -d units/systemd/smortress-agent-collect@*.service.d |
+  assert_equal "$(ls -d hosts/server/units/systemd/smortress-agent-collect@*.service.d |
     sed -e 's|.*collect@||' -e 's|\.service\.d||' | sort)" "$expected"
-  assert_equal "$(ls units/systemd/smortress-agent-collect-*.service 2>/dev/null | wc -l)" 0
+  assert_equal "$(ls hosts/server/units/systemd/smortress-agent-collect-*.service 2>/dev/null | wc -l)" 0
 }
 
 # The ExecStart blocks of a unit file, continuation lines and all: an image, an
@@ -274,7 +274,7 @@ stage_blocks() { # file
   # One image per stage is what makes the digest reviewable: a stage naming two
   # images, or none at all, would run code no table lists.
   local file stages images
-  for file in "$template" units/systemd/smortress-agent-collect@*.service.d/*.conf; do
+  for file in "$template" hosts/server/units/systemd/smortress-agent-collect@*.service.d/*.conf; do
     stages=$(grep -cE '^ExecStart(Pre)?=' "$file" || true)
     images=$(stage_blocks "$file" |
       grep -oE '\$AGENT_COLLECT_IMAGE([[:space:]]|$)|ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}' | wc -l)
@@ -290,7 +290,7 @@ stage_blocks() { # file
   # ships, so a stage that runs that image is handed both and a stage that runs
   # another image (the calendar's exporter) is not given a path it cannot use.
   local file
-  for file in "$template" units/systemd/smortress-agent-collect@*.service.d/*.conf; do
+  for file in "$template" hosts/server/units/systemd/smortress-agent-collect@*.service.d/*.conf; do
     assert_equal "$(stage_blocks "$file" | grep -cF '$AGENT_COLLECT_IMAGE')" \
       "$(stage_blocks "$file" | grep -cF '$AGENT_COLLECT_ENV')"
   done

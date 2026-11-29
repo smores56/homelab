@@ -7,7 +7,7 @@
 # on agent-local.network is this gateway.
 #
 # context_length is ONE slot's window, not the server's total: the runtime
-# refuses a model under 64,000 tokens, and units/quadlet/agent-model.container
+# refuses a model under 64,000 tokens, and hosts/server/units/quadlet/agent-model.container
 # passes `-c 196608 --parallel 3`, which llama.cpp divides into three 65,536-token
 # slots. Changing one side without the other either starves a conversation or
 # silently shrinks every slot.

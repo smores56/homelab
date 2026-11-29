@@ -975,7 +975,7 @@ done
 # exits 2 and asserts nothing, which reads as a pass.
 @test "no shipped tree carries a Cloudflare token" {
     ! grep -rniE --exclude='*.md' 'cloudflare[_-]?(api[_-])?token' \
-        apps units image ignition provision deploy images | grep -q .
+        apps hosts/server/units image ignition provision deploy images | grep -q .
 }
 
 # --- tailnet policy ----------------------------------------------------------

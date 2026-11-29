@@ -246,7 +246,7 @@ Smortress, since SDLC #953; the edge VPS before that (#725 T2), and Cloudflare
 before that. The environment contract is unchanged, so nothing about the
 repository, token, `--no-lock` or "verified only" moves with the host:
 
-- `units/systemd/smortress-backrest.service` runs the renderer
+- `hosts/server/units/systemd/smortress-backrest.service` runs the renderer
   (`backrest/container/entrypoint.sh`), which writes the config from
   `/etc/backrest/env` at every start and then execs the guard, which starts the
   pinned Backrest binary on `127.0.0.1:9899` and owns `127.0.0.1:9898`. The binary

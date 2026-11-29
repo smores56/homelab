@@ -13,7 +13,7 @@
 # a site's host against the request's, and Serve forwards `sync.<tailnet>`.
 #
 # `syncthing.service` is the Quadlet-generated unit of
-# units/quadlet/syncthing.container -- `ContainerName=smortress-syncthing` names
+# hosts/server/units/quadlet/syncthing.container -- `ContainerName=smortress-syncthing` names
 # the container, not the unit, so the unit is `syncthing.service`. Ordering only:
 # a GUI that is not up yet costs a 502 through the proxy, and Restart= below is
 # what covers this unit failing, so Wants/Requires would only make the proxy's
@@ -45,7 +45,7 @@ Type=simple
 User=caddy
 Group=caddy
 # Validate before listening: a Caddyfile that does not parse is a build failure
-# (bootc/server/Containerfile validates it too), and at boot this turns a unit
+# (hosts/server/Containerfile validates it too), and at boot this turns a unit
 # that would crash-loop into one that fails with Caddy's own message.
 ExecStartPre=/usr/bin/caddy validate --config /usr/share/smortress/syncthing-gui.Caddyfile --adapter caddyfile
 ExecStart=/usr/bin/caddy run --config /usr/share/smortress/syncthing-gui.Caddyfile --adapter caddyfile

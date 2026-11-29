@@ -183,7 +183,7 @@ done
 @test "every secret the deploy path reads has a manifest line and a runbook step" {
     seeded=0
     while IFS= read -r secret; do
-        grep -qE "^${secret//./\\.}[[:space:]]" bootc/server/rootfs/usr/share/smortress/secrets.manifest || {
+        grep -qE "^${secret//./\\.}[[:space:]]" hosts/server/rootfs/usr/share/smortress/secrets.manifest || {
             printf '%s is read by the deploy path but is not in the decrypt manifest\n' "$secret" >&2
             seeded=1
         }
@@ -192,7 +192,7 @@ done
             seeded=1
         }
     done < <(grep -rhoE '(deploy-ping-url)\.yaml' \
-        scripts bootc/server/rootfs/usr/libexec | sort -u)
+        scripts hosts/server/rootfs/usr/libexec | sort -u)
     # The webhook pair's operator step went with the receiver it authenticated;
     # what is left to seed is the dead-man URL the poll reads.
     grep -qF -- deploy-ping-url.yaml "$runbook" || {
@@ -216,8 +216,8 @@ done
 # service was not, and every drain died at "Transport endpoint is not connected"
 # until an operator started it by hand; the queue held every image behind it.
 deploy_unit_starts_machined() {
-    grep -qx 'Wants=systemd-machined.service' units/systemd/smortress-deploy.service &&
-        grep -qx 'After=systemd-machined.service' units/systemd/smortress-deploy.service
+    grep -qx 'Wants=systemd-machined.service' hosts/server/units/systemd/smortress-deploy.service &&
+        grep -qx 'After=systemd-machined.service' hosts/server/units/systemd/smortress-deploy.service
 }
 register "the drain starts systemd-machined, which the apps apply needs" deploy_unit_starts_machined
 
@@ -229,7 +229,7 @@ register "the drain starts systemd-machined, which the apps apply needs" deploy_
 deploy_triggers_enabled_at_build() {
     local timer
     for timer in smortress-deploy-poll.timer smortress-deploy-retry.timer; do
-        grep -qE "^[[:space:]]+${timer//./\\.} \\\\$" bootc/server/Containerfile || return 1
+        grep -qE "^[[:space:]]+${timer//./\\.} \\\\$" hosts/server/Containerfile || return 1
     done
 }
 register "the image enables the deploy poll and its retry backstop" deploy_triggers_enabled_at_build
@@ -238,6 +238,6 @@ register "the image enables the deploy poll and its retry backstop" deploy_trigg
 # reads the symlink systemctl wrote, which is what a boot follows.
 deploy_triggers_verified_at_build() {
     grep -qF 'test -e /etc/systemd/system/timers.target.wants/smortress-deploy-poll.timer' \
-        bootc/server/Containerfile
+        hosts/server/Containerfile
 }
 register "the build fails when the poll timer is not enabled" deploy_triggers_verified_at_build

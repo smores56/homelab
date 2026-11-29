@@ -16,7 +16,7 @@
 # uid 1000 and the gateway writes as uid 1000 -- reached the way the image
 # supports. DropCapability is therefore not set either: the container starts as
 # root and the image's supervisor drops privileges itself, exactly as
-# units/quadlet/syncthing.container does. A compromise here is root *inside this
+# hosts/server/units/quadlet/syncthing.container does. A compromise here is root *inside this
 # namespace*; there is no host path, no Podman socket and no SSH identity in it.
 #
 # There is no `API_SERVER_KEY_FILE`: the runtime reads the API server key from

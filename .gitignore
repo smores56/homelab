@@ -21,13 +21,13 @@ __pycache__/
 /image/
 
 # Operator values for the Ignition renderer (public keys, disk id, passphrases)
-ignition/operator/
+hosts/server/ignition/operator/
 
 # Local build output
 /build/
 
 # Rendered Ignition (contains first-boot passphrases)
-ignition/*.ign
+hosts/server/ignition/*.ign
 
 # Task worktrees live inside the repo (worktrees new).
 .worktrees/

@@ -14,10 +14,10 @@
 load ../helpers
 
 script=scripts/apps-user.sh
-sysusers=bootc/server/rootfs/etc/sysusers.d/smortress-apps.conf
-unit=units/systemd/smortress-apps-user.service
-nft=bootc/server/rootfs/etc/nftables/smortress-apps.nft
-tmpfiles=bootc/server/rootfs/etc/tmpfiles.d/smortress.conf
+sysusers=hosts/server/rootfs/etc/sysusers.d/smortress-apps.conf
+unit=hosts/server/units/systemd/smortress-apps-user.service
+nft=hosts/server/rootfs/etc/nftables/smortress-apps.nft
+tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 
 # Everything the provisioner touches is per test: each @test runs in its own
 # process, so the fake account, the subid files and the policy dir live under
@@ -74,7 +74,7 @@ file_exists() {
 # before_logind <unit>: the unit is done before a lingering user manager (which
 # systemd-logind starts) can run.
 before_logind() {
-    grep -q '^Before=.*systemd-logind.service' "units/systemd/$1"
+    grep -q '^Before=.*systemd-logind.service' "hosts/server/units/systemd/$1"
 }
 
 for f in "$script" "$sysusers" "$unit" "$nft" "$tmpfiles"; do
@@ -116,27 +116,27 @@ done
 # for user@<uid> silently stops applying the moment sysusers allocates another
 # id, which is how the gate and the slice limits used to disappear unnoticed.
 @test "no unit or image line names the tenant user manager by number" {
-    numeric_user_units=$(grep -rlE 'user@[0-9]+|user-[0-9]+\.slice' units bootc/server/Containerfile 2>/dev/null |
+    numeric_user_units=$(grep -rlE 'user@[0-9]+|user-[0-9]+\.slice' hosts/server/units hosts/server/Containerfile 2>/dev/null |
         sort | paste -sd' ' || true)
     assert_equal "$numeric_user_units" ""
 }
 
 @test "the tenant has no per-uid manager drop-in" {
     dropin=false
-    if compgen -G 'units/systemd/user@*.service.d/*' >/dev/null ||
-        compgen -G 'units/systemd/user-*.slice.d/*' >/dev/null; then
+    if compgen -G 'hosts/server/units/systemd/user@*.service.d/*' >/dev/null ||
+        compgen -G 'hosts/server/units/systemd/user-*.slice.d/*' >/dev/null; then
         dropin=true
     fi
-    [[ $dropin == false ]] || find units/systemd -maxdepth 1 -name 'user*' >&2
+    [[ $dropin == false ]] || find hosts/server/units/systemd -maxdepth 1 -name 'user*' >&2
     assert_equal "$dropin" false
 }
 
 @test "the image ships the plan verifier" {
-    grep -q '/usr/libexec/apps-schema' bootc/server/Containerfile
+    grep -q '/usr/libexec/apps-schema' hosts/server/Containerfile
 }
 
 @test "the image enables the provisioning unit" {
-    grep -q 'smortress-apps-user.service' bootc/server/Containerfile
+    grep -q 'smortress-apps-user.service' hosts/server/Containerfile
 }
 
 # The gate is what orders the prerequisites ahead of the tenant's manager: a
@@ -192,9 +192,9 @@ done
 
 # The tenant's looser image policy is root-owned and named by the renderer.
 @test "the tenant image policy is shipped and root-owned" {
-    [[ -f bootc/server/rootfs/usr/share/smortress/apps-policy.json ]]
+    [[ -f hosts/server/rootfs/usr/share/smortress/apps-policy.json ]]
     jq -e '.default[0].type == "insecureAcceptAnything"' \
-        bootc/server/rootfs/usr/share/smortress/apps-policy.json >/dev/null 2>&1
+        hosts/server/rootfs/usr/share/smortress/apps-policy.json >/dev/null 2>&1
 }
 
 # A range that already belongs to another account is refused.

@@ -680,10 +680,10 @@ refresh_fixture() {
     mg=$(id -gn)
     refresh=$work/refresh
     install -d -m 0700 "$refresh/host"
-    install -d -m 0755 "$refresh/image" "$refresh/bootc/server/secrets"
-    printf 'canary: baked\n' >"$refresh/bootc/server/secrets/canary.yaml"
-    printf 'token: baked\n' >"$refresh/bootc/server/secrets/new-token.yaml"
-    cat >"$refresh/bootc/server/secrets.manifest" <<EOF
+    install -d -m 0755 "$refresh/image" "$refresh/hosts/server/secrets"
+    printf 'canary: baked\n' >"$refresh/hosts/server/secrets/canary.yaml"
+    printf 'token: baked\n' >"$refresh/hosts/server/secrets/new-token.yaml"
+    cat >"$refresh/hosts/server/secrets.manifest" <<EOF
 canary.yaml      $me $mg 0600
 new-token.yaml   $me $mg 0600 value
 EOF
@@ -691,9 +691,9 @@ EOF
     # the two ciphertexts already rotated in place under it.
     printf 'canary.yaml  %s %s 0600\n' "$me" "$mg" >"$refresh/host/secrets.manifest"
     printf 'canary: rotated\n' >"$refresh/host/canary.yaml"
-    export SMORTRESS_SECRETS_BAKED=$refresh/bootc/server/secrets \
+    export SMORTRESS_SECRETS_BAKED=$refresh/hosts/server/secrets \
         SMORTRESS_SECRETS_SRC=$refresh/host \
-        SMORTRESS_SECRETS_IMAGE_MANIFEST=$refresh/bootc/server/secrets.manifest \
+        SMORTRESS_SECRETS_IMAGE_MANIFEST=$refresh/hosts/server/secrets.manifest \
         SMORTRESS_SECRETS_MANIFEST=$refresh/host/secrets.manifest
 }
 refresh_seeded() {
@@ -717,7 +717,7 @@ refresh_reseeded() {
 # seed is not allowed to delete the only manifest a booting host has.
 refresh_without_image_manifest() {
     refresh_fixture
-    mv "$refresh/bootc/server/secrets.manifest" "$refresh/bootc/server/secrets.manifest.off"
+    mv "$refresh/hosts/server/secrets.manifest" "$refresh/hosts/server/secrets.manifest.off"
     printf 'canary.yaml  %s %s 0600\n' "$me" "$mg" >"$refresh/host/secrets.manifest"
     drive "$seeder"
 }
@@ -726,7 +726,7 @@ ordered_after_zfs_ready() { # instance
         fail "$backup_service does not order after zfs-ready@$1.service"
 }
 image_enables_unit() { # unit
-    grep -q "$1" bootc/server/Containerfile || fail "bootc/server/Containerfile does not enable $1"
+    grep -q "$1" hosts/server/Containerfile || fail "hosts/server/Containerfile does not enable $1"
 }
 # --- 9. first-upload sizing ---------------------------------------------
 # A unit's first upload has nothing deduplicated yet, so it is read, chunked and

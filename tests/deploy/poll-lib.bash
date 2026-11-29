@@ -19,8 +19,8 @@ poll=scripts/deploy-poll.sh
 lib=scripts/deploy-state.sh
 verify=lib/python/deploy/verify.py
 policy=lib/deploy/policy.d/server.json
-timer=units/systemd/smortress-deploy-poll.timer
-service=units/systemd/smortress-deploy-poll.service
+timer=hosts/server/units/systemd/smortress-deploy-poll.timer
+service=hosts/server/units/systemd/smortress-deploy-poll.service
 ping_url=http://ping.test/deploy
 
 sha_current=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

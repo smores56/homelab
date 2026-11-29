@@ -79,17 +79,17 @@ gate_failed_rollback() {
 }
 
 @test "no hand-rolled copy of the counter ships in the tree" {
-    assert [ ! -e bootc/server/rootfs/usr/lib/bootupd/grub2-static/configs.d ]
+    assert [ ! -e hosts/server/rootfs/usr/lib/bootupd/grub2-static/configs.d ]
 }
 
 @test "a hung PID 1 becomes a reboot the counter can act on" {
-    assert grep -qF -- 'RuntimeWatchdogSec=1min' bootc/server/rootfs/etc/systemd/system.conf.d/10-watchdog.conf
+    assert grep -qF -- 'RuntimeWatchdogSec=1min' hosts/server/rootfs/etc/systemd/system.conf.d/10-watchdog.conf
 }
 
 # A panic reboot without a bootloader counter loops the same image forever, so
 # the image must not ship one until counting is installed on the host.
 @test "no panic reboot ships without a counter" {
-    assert [ ! -e bootc/server/rootfs/etc/sysctl.d/10-panic.conf ]
+    assert [ ! -e hosts/server/rootfs/etc/sysctl.d/10-panic.conf ]
 }
 
 # --- 11. the counter is the file GRUB sources, /boot/grub2/custom.cfg -------

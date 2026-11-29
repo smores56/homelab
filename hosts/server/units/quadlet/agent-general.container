@@ -3,7 +3,7 @@
 #
 # The gateway never holds the hosted provider key. Its model block names
 # `http://smortress-agent-proxy:18003/v1` with no `api_key`, and the only copy of
-# the provider credential is in agent-proxy (units/quadlet/agent-proxy.container):
+# the provider credential is in agent-proxy (hosts/server/units/quadlet/agent-proxy.container):
 # a gateway compromise therefore costs this host's gateway key, not the hosted
 # account. That is the whole reason for the extra hop.
 #
@@ -16,7 +16,7 @@
 # here for the same reason as on the personal side: the image refuses an
 # arbitrary uid and asks for HERMES_UID/HERMES_GID, so the container starts as
 # root and the image's own supervisor drops to the remapped uid 1000. See
-# units/quadlet/agent-local.container for the full note.
+# hosts/server/units/quadlet/agent-local.container for the full note.
 #
 # The general plane is the two live trees, mounted read-write because the agent
 # writes them (SDLC #995): `/srv/git` is the clean-bare clone root and `/srv/books`

@@ -29,8 +29,8 @@ calendar_hour() { # timer
 # the day boundary: 21:00 -> 00:00 is three hours, 01:00 -> 00:00 is twenty-three.
 dump_precedes_the_r2_job() {
   local dump_hour r2_hour gap
-  dump_hour=$(calendar_hour units/systemd/smortress-immich-dump.timer)
-  r2_hour=$(calendar_hour units/systemd/smortress-restic-backup-r2.timer)
+  dump_hour=$(calendar_hour hosts/server/units/systemd/smortress-immich-dump.timer)
+  r2_hour=$(calendar_hour hosts/server/units/systemd/smortress-restic-backup-r2.timer)
   if [[ -z $dump_hour || -z $r2_hour ]]; then
     printf 'dump=%s r2=%s\n' "$dump_hour" "$r2_hour" >&2
     return 1
@@ -42,8 +42,8 @@ dump_precedes_the_r2_job() {
   fi
 }
 
-_dump_at=$(calendar_hour units/systemd/smortress-immich-dump.timer)
-_r2_at=$(calendar_hour units/systemd/smortress-restic-backup-r2.timer)
+_dump_at=$(calendar_hour hosts/server/units/systemd/smortress-immich-dump.timer)
+_r2_at=$(calendar_hour hosts/server/units/systemd/smortress-restic-backup-r2.timer)
 if [[ -n $_dump_at && -n $_r2_at ]]; then
   registered "immich dump (${_dump_at}:00) precedes the R2 job (${_r2_at}:00) by $(((10#$_r2_at - 10#$_dump_at + 24) % 24))h" \
     dump_precedes_the_r2_job
@@ -53,22 +53,22 @@ fi
 unset _dump_at _r2_at
 
 @test "immich dump requires its dataset" {
-  grep -q 'Requires=.*zfs-ready@raw-photos.service' units/systemd/smortress-immich-dump.service
+  grep -q 'Requires=.*zfs-ready@raw-photos.service' hosts/server/units/systemd/smortress-immich-dump.service
 }
 
 # 6b. The dump is the whole database, and OPDShelf must not share Immich's
 #    bridge; Syncthing must let its entrypoint do the privilege drop.
 @test "immich dump is root-only" {
-  grep -q '^UMask=0077' units/systemd/smortress-immich-dump.service
+  grep -q '^UMask=0077' hosts/server/units/systemd/smortress-immich-dump.service
 }
 
 @test "opdshelf has its own network" {
-  grep -q '^Network=opdshelf.network' units/quadlet/opdshelf.container &&
-    grep -q '^Description=Smortress OPDShelf network' units/quadlet/opdshelf.network
+  grep -q '^Network=opdshelf.network' hosts/server/units/quadlet/opdshelf.container &&
+    grep -q '^Description=Smortress OPDShelf network' hosts/server/units/quadlet/opdshelf.network
 }
 
 @test "syncthing lets its entrypoint drop privileges" {
-  ! grep -q '^User=' units/quadlet/syncthing.container
+  ! grep -q '^User=' hosts/server/units/quadlet/syncthing.container
 }
 
 # 7. The storage table is the only list: the pool and the readiness check read
@@ -92,12 +92,12 @@ unset _dump_at _r2_at
 # Quadlet drops an empty Exec argument, so valkey's `--save ""` must stay inside
 # a shell command or the container refuses to start on the host only.
 @test "valkey disables snapshots through a shell wrapper" {
-  grep -q "Exec=/bin/sh -c 'exec valkey-server" units/quadlet/immich-valkey.container &&
-    grep -qF -- '--save ""' units/quadlet/immich-valkey.container
+  grep -q "Exec=/bin/sh -c 'exec valkey-server" hosts/server/units/quadlet/immich-valkey.container &&
+    grep -qF -- '--save ""' hosts/server/units/quadlet/immich-valkey.container
 }
 
 @test "valkey keeps its AOF in the dataset root" {
-  grep -q -- '--dir /data --appendonly yes' units/quadlet/immich-valkey.container
+  grep -q -- '--dir /data --appendonly yes' hosts/server/units/quadlet/immich-valkey.container
 }
 
 # The readiness instances the image has to enable and the backup driver has to
@@ -106,11 +106,11 @@ unset _dump_at _r2_at
 instances=$( (source scripts/storage-layout.sh; printf '%s\n' "${dataset_order[@]}") | tr / -)
 
 image_enables_readiness_instance() { # instance
-  grep -q "zfs-ready@$1.service" bootc/server/Containerfile
+  grep -q "zfs-ready@$1.service" hosts/server/Containerfile
 }
 
 backup_driver_waits_for_readiness_instance() { # instance
-  grep -q "zfs-ready@$1.service" units/systemd/smortress-restic-backup@.service
+  grep -q "zfs-ready@$1.service" hosts/server/units/systemd/smortress-restic-backup@.service
 }
 
 for _instance in $instances; do

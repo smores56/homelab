@@ -365,10 +365,10 @@ verdict() {
 # mention: the host's /etc carries a disabled override that only a window deploy
 # clears (#1014), so a name anywhere else in the file would prove nothing.
 @test "the image enables the poll timer" {
-    assert grep -qE '^[[:space:]]+smortress-deploy-poll\.timer \\$' bootc/server/Containerfile
+    assert grep -qE '^[[:space:]]+smortress-deploy-poll\.timer \\$' hosts/server/Containerfile
 }
 
 @test "the build fails if the poll timer is not enabled" {
     assert grep -qF 'test -e /etc/systemd/system/timers.target.wants/smortress-deploy-poll.timer' \
-        bootc/server/Containerfile
+        hosts/server/Containerfile
 }

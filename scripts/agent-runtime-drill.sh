@@ -284,8 +284,8 @@ file_probe='if [ ! -e "$1" ]; then printf "absent: no such path in this namespac
 # by the container it actually creates, not by any mention of its name.
 container_is_transient() { # container_is_transient <container>
   local name=$1 file
-  for file in "$repo"/units/quadlet/*.container \
-    "$repo"/units/systemd/smortress-agent-*.service; do
+  for file in "$repo"/hosts/server/units/quadlet/*.container \
+    "$repo"/hosts/server/units/systemd/smortress-agent-*.service; do
     grep -qE "^ContainerName=${name}$|--name[= ]${name}( |\$)" "$file" 2>/dev/null || continue
     grep -qE '^Type=oneshot$' "$file" && return 0
   done
@@ -421,11 +421,11 @@ secret_staged() { # secret_staged <path> -> prints the observed owner and mode
 definition_drill() {
   local unit_path files=() hits=() count=0
   if ((dry_run)); then
-    say "would audit $repo/units/quadlet/agent-*.container and $repo/units/systemd/smortress-agent-*.service for a plane secret"
+    say "would audit $repo/hosts/server/units/quadlet/agent-*.container and $repo/hosts/server/units/systemd/smortress-agent-*.service for a plane secret"
     return 0
   fi
   for unit_path in "$repo"/units/quadlet/agent-*.container \
-    "$repo"/units/systemd/smortress-agent-*.service; do
+    "$repo"/hosts/server/units/systemd/smortress-agent-*.service; do
     if [[ -r $unit_path ]]; then
       files+=("$unit_path")
     fi

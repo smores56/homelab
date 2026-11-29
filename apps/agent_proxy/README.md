@@ -5,7 +5,7 @@ hosted model provider, and the only thing that holds that provider's key.
 
 ## Why the key lives here and not in the gateway
 
-The general gateway (`units/quadlet/agent-general.container`) is internet-connected
+The general gateway (`hosts/server/units/quadlet/agent-general.container`) is internet-connected
 by design and runs a broad tool surface: browser automation, code execution, a
 terminal inside its own filesystem. The hosted credential is a paid account. If the
 key sat in the gateway's config or `.env`, every tool the agent can reach would sit
@@ -44,7 +44,7 @@ AGENT_PROXY_HOST=127.0.0.1 AGENT_PROXY_PORT=18003 \
   ./proxy.py
 ```
 
-On the host this is `units/quadlet/agent-proxy.container`, which sets
+On the host this is `hosts/server/units/quadlet/agent-proxy.container`, which sets
 `AGENT_PROXY_HOST=0.0.0.0`: the published port is loopback-only, and a process
 bound to `127.0.0.1` inside its own network namespace would never see the DNATed
 traffic that arrives on `eth0`. A missing or empty key file stops the unit rather

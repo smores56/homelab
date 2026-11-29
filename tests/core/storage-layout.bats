@@ -140,9 +140,9 @@ load ../helpers
 @test "the pool unit is ordered after the account owner exists" {
     # shellcheck source=/dev/null
     source scripts/storage-layout.sh
-    run grep -E '^After=.*systemd-sysusers.service' units/systemd/smortress-zpool.service
+    run grep -E '^After=.*systemd-sysusers.service' hosts/server/units/systemd/smortress-zpool.service
     assert_success
-    run grep -E '^Wants=.*systemd-sysusers.service' units/systemd/smortress-zpool.service
+    run grep -E '^Wants=.*systemd-sysusers.service' hosts/server/units/systemd/smortress-zpool.service
     assert_success
 }
 
@@ -287,7 +287,7 @@ load ../helpers
     # shellcheck source=/dev/null
     source scripts/storage-layout.sh
     leftover=$(grep -rl -- '/var/tank\|tank/' \
-        scripts units image docs 2>/dev/null || true)
+        scripts hosts/server/units image docs 2>/dev/null || true)
     leftover+=$(grep -rl --exclude=storage-layout.bats -- '/var/tank\|tank/' \
         tests/core tests/apps tests/backrest 2>/dev/null || true)
     assert_equal "$leftover" ""
