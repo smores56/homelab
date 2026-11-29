@@ -5,6 +5,11 @@ Podman Quadlets and systemd units baked into it, ZFS recovery groups backed by t
 host Restic plane, Tailscale Serve for reachability, Cloudflare OpenTofu for the
 zone's DNS, and the offline checks that guard all of it.
 
+The machine is self-contained: no unit, script, image build, or check reads a
+`dotfiles` checkout. The human-interactive environment lives in `dotfiles`, and
+[`docs/conventions.md`](docs/conventions.md) is the boundary and the naming rule
+the four repositories share.
+
 Agents never push here. They work in
 [`homelab-apps`](https://github.com/smores56/homelab-apps) and propose platform
 changes by pull request from a fork, so no PR workflow can read a secret.
@@ -32,7 +37,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `tests/tofu/` | Static assertions on the Cloudflare config (`tests/tofu/check.bats`) |
 | `tests/fleet/` | Offline checks for the fleet probe (`tests/fleet/check.bats`) |
 | `scripts/` | CI helpers, shellchecked |
-| `docs/` | Core image, apps tenant, Restic plane, backrest, public edge, recovery kit, runbook, manual steps |
+| `docs/` | Shared conventions, core image, apps tenant, Restic plane, backrest, public edge, recovery kit, runbook, manual steps |
 
 ## Local checks
 

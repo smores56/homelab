@@ -8,9 +8,9 @@ back. It is the only document that recommends touching `bootc` on the laptop.
 
 - The user `smores` exists, with a password. greetd autologins as that user;
   if it is missing, greetd exits and VT1 stays black.
-- `dotfiles` is optional. Without it the image ships a fallback niri config
-  (its kitty terminal and no full keybind set); no machine unit requires
-  dotfiles.
+- `dotfiles` is not required. The image ships the niri session it
+  advertises: Noctalia, kitty, Brave Origin and Dolphin come from the
+  Containerfile, and no machine unit reads a dotfiles checkout.
 - Network works: WiFi or a USB tether. The switch pulls the image.
 - `/etc/fstab` has no `/` entry and does not mount `/boot` read-only. The root
   becomes a composefs overlay, so a `/` remount entry makes

@@ -26,6 +26,11 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 ## Rules
 
+- The image is self-contained. The fallback niri config
+  (`rootfs/etc/niri/config.kdl`) starts only what this Containerfile installs,
+  so a host that has never seen `dotfiles` still gets a usable session;
+  `dotfiles` layers an interactive environment on top, and nothing here reads
+  it.
 - The base tracks the `fedora-bootc` release tag (`FEDORA_VERSION=45` in
   `pins.env`), not a digest. Quay garbage-collects the manifests behind
   that tag within hours, so a pinned digest rots into `manifest unknown`: three

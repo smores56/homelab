@@ -1,11 +1,11 @@
-// Fallback configuration, used only when the machine has not deployed its own
-// ~/.config/niri/config.kdl. It starts the shell and provides the apps, session
-// and quit chords; the dotfiles config replaces it entirely.
+// The laptop's fallback configuration, for a host that has no user-specific
+// niri config. It is self-contained: every command below ships in this image,
+// so the session works without a dotfiles checkout.
 spawn-at-startup "noctalia"
 
 binds {
-    // The apps ship in the image, so these work whether or not the dotfiles
-    // are deployed. Chords match the dotfiles config where they overlap.
+    // Each of these is installed by the Containerfile: kitty, brave-origin,
+    // dolphin, and the noctalia shipped alongside niri.
     Mod+T { spawn "kitty"; }
     Mod+Return { spawn "kitty"; }
     Mod+B { spawn "brave-origin"; }
