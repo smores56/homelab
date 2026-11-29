@@ -20,7 +20,7 @@
 # tunnel, `photos` fronting `immich-server`, so their traffic did reach this
 # phase. Dropping it removed a real edge control; the three names have since left
 # the zone with that tunnel (SDLC #833), and the VPS that now answers `photos`
-# and `opds` sits outside every phase of this ruleset. `docs/core/backrest.md`
+# and `opds` sits outside every phase of this ruleset. `docs/backrest.md`
 # records the residual, its cost and the trigger for revisiting the choice.
 #
 # `agent-hooks` is deliberately absent: its deliveries are individually

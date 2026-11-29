@@ -152,7 +152,7 @@ locals {
         # not a credential boundary the owner can use. The boundary that matters
         # is unchanged -- the reader still answers only its own login form, it is
         # still not granted to the probe or any tagged host, and the write denial
-        # at the Backrest and R2 layers is still the control (docs/core/backrest.md,
+        # at the Backrest and R2 layers is still the control (docs/backrest.md,
         # "The read-only boundary").
         src = ["group:owner"]
         dst = ["svc:recovery"]

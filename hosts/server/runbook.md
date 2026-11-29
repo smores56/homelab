@@ -42,7 +42,7 @@ route and an answer of `200`. **A smaller disk cannot be grown into this layout
 in place**: a ZFS vdev cannot shrink, so `p5` is recreated, not resized.
 
 Have the kit at hand: both 980 LUKS passphrases, the cosign key and password, the
-admin age identity and the smortress SSH host key (`docs/core/recovery-kit.md`).
+admin age identity and the smortress SSH host key (`docs/recovery-kit.md`).
 The console is the only way to enter a LUKS passphrase.
 
 ### 1.2 Sign and publish the image
