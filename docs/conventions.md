@@ -57,14 +57,14 @@ lib/
   containers/   policy, registries.d, cosign.pub
   deploy/       drain.sh, policy.d/
   greenboot/    required checks
+  ssh/          authorized-keys.d/: the one key every host reads
   sudoers/      the sudoers gate
   pins.env      shared tool pins
   python/       <package>/  installable, with tests beside it
 hosts/
   <host>/
-    Containerfile  pins.env  ignition/
-    rootfs/  units/systemd/  units/quadlet/
-    scripts/  check.sh  check/  runbook.md
+    Containerfile  ignition/  rootfs/
+    check.sh  check/  runbook.md
 apps/
   <name>/       source, tests, and image/ when it builds a container
 images/         only images with no application source
@@ -76,9 +76,18 @@ docs/           flat topic pages
 
 - `libs/`, `bootc/`, a top-level `units/`, and a top-level `ignition/` do not
   exist: each has folded into `lib/` or into its host root.
+- The hosts are not one template. `server/` is the only host with a unit tree:
+  `units/systemd/` and `units/quadlet/` ship beside its `Containerfile`,
+  `scripts/` and `check/`, and it pins from `lib/pins.env`. `edge/` bakes its
+  units into `rootfs/usr/lib/systemd/system/` and pins from `lib/pins.env` too.
+  `laptop/` has the same shape and adds a `pins.env` of its own for the
+  versions it moves alone, plus `README.md` and `switch.md`.
 - Every unit carries its host prefix (`smortress-`, `smoresnet-`,
   `smorespro-`), except the names systemd derives from a path, which carry a
-  `Description=` instead.
+  `Description=` instead. Quadlets are the second exception: their filenames
+  stay unprefixed kebab (`agent-brave.container`) because the generator derives
+  the unit name from the path, and `ContainerName=` inside the file carries the
+  host prefix (`ContainerName=smortress-agent-brave`).
 - Checkers have two homes by scope: repo-wide assertions under
   `scripts/check/<subject>`, and image assertions under
   `hosts/<host>/check.sh` plus its `check/` sections.
