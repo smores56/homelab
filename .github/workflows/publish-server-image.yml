@@ -16,8 +16,7 @@ on:
     # which this image does not carry, so that subtree is excluded from the `lib/`
     # entry below; the `deploy` package beside it does ship here.
     paths:
-      - "bootc/**"
-      - "units/**"
+      - "hosts/server/**"
       - "secrets/**"
       - "scripts/**"
       # The signature policy, its per-host registry table, the public key and the
@@ -172,6 +171,6 @@ jobs:
               echo "- \`${IMAGE_REPO}:latest\` (manual updates only)"
             fi
             echo
-            echo "Pin the digest in \`ignition/operator/derived-image\`."
+            echo "Pin the digest in \`hosts/server/ignition/operator/derived-image\`."
           } >>"$GITHUB_STEP_SUMMARY"
           echo "pin: ${IMAGE_REPO}@${digest}"

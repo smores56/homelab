@@ -1,6 +1,6 @@
 # Public install config for the edge VPS (design #939, task T9).
 #
-# Unlike ignition/smortress.bu this document is committed to the repository
+# Unlike hosts/server/ignition/smortress.bu this document is committed to the repository
 # (ignition/edge.json, rendered by `scripts/render-ignition.sh --no-account`):
 # the box takes no console password and no LUKS key, so everything here is public
 # by construction. The operator reads it over raw.githubusercontent.com and pins
@@ -42,7 +42,7 @@ passwd:
       # reachable on the public interface only until the tailnet join unit closes
       # it.
       ssh_authorized_keys_local:
-        - bootc/server/rootfs/etc/ssh/authorized_keys.d/smores
+        - hosts/server/rootfs/etc/ssh/authorized_keys.d/smores
 
 storage:
   # The autorebase units touch a marker in this directory, so Ignition creates it

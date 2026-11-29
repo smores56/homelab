@@ -23,9 +23,9 @@ wire=$dir/src/wire.ts
 entry=$dir/container/entrypoint.sh
 gate=$dir/scripts/gate.sh
 deploy=$dir/scripts/deploy.sh
-reader=units/systemd/smortress-backrest.service
-watchdog_unit=units/systemd/smortress-backrest-watchdog.service
-watchdog_timer=units/systemd/smortress-backrest-watchdog.timer
+reader=hosts/server/units/systemd/smortress-backrest.service
+watchdog_unit=hosts/server/units/systemd/smortress-backrest-watchdog.service
+watchdog_timer=hosts/server/units/systemd/smortress-backrest-watchdog.timer
 watchdog=scripts/smortress-backrest-watchdog.sh
 serve=scripts/tailscale-serve.sh
 edge_caddyfile=bootc/edge/rootfs/usr/share/smoresnet/Caddyfile
@@ -461,16 +461,16 @@ done
 
 # A reader that cannot start must not roll back an image that deployed cleanly.
 @test "the reader is not in the deploy gate's serving list" {
-    ! grep -qxF 'smortress-backrest.service' bootc/server/rootfs/usr/share/smortress/deploy-units.txt
+    ! grep -qxF 'smortress-backrest.service' hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 }
 
 @test "the image installs the reader, its guard, its renderer and its units" {
-    has 'backrest/container/guard.py /usr/libexec/backrest-guard' bootc/server/Containerfile
+    has 'backrest/container/guard.py /usr/libexec/backrest-guard' hosts/server/Containerfile
     has 'backrest/container/entrypoint.sh /usr/libexec/smortress-backrest-entrypoint' \
-        bootc/server/Containerfile
-    has 'backrest_Linux_x86_64.tar.gz' bootc/server/Containerfile
-    has 'smortress-backrest.service' bootc/server/Containerfile
-    has 'smortress-backrest-watchdog.timer' bootc/server/Containerfile
+        hosts/server/Containerfile
+    has 'backrest_Linux_x86_64.tar.gz' hosts/server/Containerfile
+    has 'smortress-backrest.service' hosts/server/Containerfile
+    has 'smortress-backrest-watchdog.timer' hosts/server/Containerfile
 }
 
 @test "the backrest binary is hash-pinned in the pins table" {
@@ -479,8 +479,8 @@ done
     assert_success
     assert_regex "${lines[0]}" '^[0-9]+\.[0-9]+\.[0-9]+$'
     assert_regex "${lines[1]}" '^[0-9a-f]{64}$'
-    has 'download/v${BACKREST_VERSION}/backrest_Linux_x86_64.tar.gz' bootc/server/Containerfile
-    has '${BACKREST_SHA256}' bootc/server/Containerfile
+    has 'download/v${BACKREST_VERSION}/backrest_Linux_x86_64.tar.gz' hosts/server/Containerfile
+    has '${BACKREST_SHA256}' hosts/server/Containerfile
 }
 
 @test "the watchdog moved with the reader and restarts that unit" {

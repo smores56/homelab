@@ -55,8 +55,8 @@ unit_class() { # path -> general|personal|aux|ambiguous
 # mount that used to sit in a service file now sits in a fragment. An audit that
 # read only `*.service` would stop seeing it and say nothing.
 agent_units() {
-    printf '%s\n' units/quadlet/agent-*.container units/systemd/smortress-agent-*.service \
-        units/systemd/smortress-agent-*.service.d/*.conf
+    printf '%s\n' hosts/server/units/quadlet/agent-*.container hosts/server/units/systemd/smortress-agent-*.service \
+        hosts/server/units/systemd/smortress-agent-*.service.d/*.conf
 }
 
 # Datasets on each side of the authority split. Anything else is either app
@@ -131,13 +131,13 @@ plan_findings() { # tree
         [[ $got == 'ssd hdd r2' ]] || emit plane-backend-missing "backends: $got"
     )
     for backend in ssd hdd r2; do
-        timer=$tree/units/systemd/smortress-restic-backup-$backend.timer
+        timer=$tree/hosts/server/units/systemd/smortress-restic-backup-$backend.timer
         if [[ ! -r $timer ]] || ! grep -qE "^Unit=smortress-restic-backup@$backend\.service$" "$timer"; then
             emit plane-backend-missing "$backend has no timer for its driver"
         fi
     done
     grep -qE '^ExecStart=/usr/libexec/smortress-restic-backup %i$' \
-        "$tree/units/systemd/smortress-restic-backup@.service" ||
+        "$tree/hosts/server/units/systemd/smortress-restic-backup@.service" ||
         emit plane-backend-missing 'the driver template does not take the backend as %i'
 
     # A job that starts before its dataset is mounted records readiness, but the
@@ -150,7 +150,7 @@ plan_findings() { # tree
     }
     for key in state-agent-local state-agent-general; do
         for prefix in After Wants; do
-            [[ $(unit_value "$tree/units/systemd/smortress-restic-backup@.service" "$prefix") == *"zfs-ready@$key.service"* ]] ||
+            [[ $(unit_value "$tree/hosts/server/units/systemd/smortress-restic-backup@.service" "$prefix") == *"zfs-ready@$key.service"* ]] ||
                 emit plane-readiness-missing "$prefix lacks zfs-ready@$key"
         done
     done
@@ -425,8 +425,8 @@ fixture_tree() { # name
             scripts/storage-layout.sh scripts/restic-plane-common.sh \
             scripts/smortress-restic-backup.sh scripts/smortress-restic-verify.sh \
             scripts/smortress-restic-restore-drill.sh \
-            units/systemd/smortress-restic-* units/systemd/smortress-agent-*.service \
-            units/quadlet/agent-*.container "$target/"
+            hosts/server/units/systemd/smortress-restic-* hosts/server/units/systemd/smortress-agent-*.service \
+            hosts/server/units/quadlet/agent-*.container "$target/"
     )
     printf '%s\n' "$target"
 }
@@ -470,33 +470,33 @@ mutate() { # file perl-expression
 
 @test "general-mounts-personal-state is caught as agent-mount-cross" {
     expect_finding general-mounts-personal-state 0 agent-mount-cross \
-        sh -c 'printf "Volume=/var/lib/agent/local:/personal:ro\n" >> units/quadlet/agent-general.container'
+        sh -c 'printf "Volume=/var/lib/agent/local:/personal:ro\n" >> hosts/server/units/quadlet/agent-general.container'
 }
 
 @test "collector-writes-to-the-general-group is caught as agent-mount-cross" {
     expect_finding collector-writes-to-the-general-group 0 agent-mount-cross \
-        mutate units/systemd/smortress-agent-collect@.service \
+        mutate hosts/server/units/systemd/smortress-agent-collect@.service \
         's|/var/lib/agent/local/replica:/replica:z|/var/lib/agent/general/replica:/replica:z|'
 }
 
 @test "nameless-unit-mounts-agent-state is caught as agent-mount-unclassified" {
     expect_finding nameless-unit-mounts-agent-state 0 agent-mount-unclassified \
-        sh -c 'mv units/systemd/smortress-agent-collect@.service units/systemd/smortress-agent-sync@.service'
+        sh -c 'mv hosts/server/units/systemd/smortress-agent-collect@.service hosts/server/units/systemd/smortress-agent-sync@.service'
 }
 
 @test "model-mounted-writable is caught as agent-model-writable" {
     expect_finding model-mounted-writable 0 agent-model-writable \
-        mutate units/quadlet/agent-model.container 's|/var/lib/agent/model:/models:ro,z|/var/lib/agent/model:/models:z|'
+        mutate hosts/server/units/quadlet/agent-model.container 's|/var/lib/agent/model:/models:ro,z|/var/lib/agent/model:/models:z|'
 }
 
 @test "r2-timer-dropped is caught as plane-backend-missing" {
     expect_finding r2-timer-dropped 0 plane-backend-missing \
-        rm units/systemd/smortress-restic-backup-r2.timer
+        rm hosts/server/units/systemd/smortress-restic-backup-r2.timer
 }
 
 @test "readiness-order-dropped is caught as plane-readiness-missing" {
     expect_finding readiness-order-dropped 0 plane-readiness-missing \
-        mutate units/systemd/smortress-restic-backup@.service 's/ zfs-ready\@state-agent-general\.service//g'
+        mutate hosts/server/units/systemd/smortress-restic-backup@.service 's/ zfs-ready\@state-agent-general\.service//g'
 }
 
 @test "retention-skips-an-agent-group is caught as plane-retention-skipped" {

@@ -113,7 +113,7 @@ done
 # The host trees are named one by one rather than globbed, so the list is the
 # statement of which trees were checked; a fourth host that grows its own copy
 # fails here on the day it appears.
-for host_root in bootc/server/rootfs bootc/edge/rootfs hosts/laptop/rootfs; do
+for host_root in hosts/server/rootfs bootc/edge/rootfs hosts/laptop/rootfs; do
   for contract in \
     etc/containers/policy.json \
     etc/containers/registries.d \
@@ -151,7 +151,7 @@ installs() {
   fi
 }
 
-installs bootc/server/Containerfile \
+installs hosts/server/Containerfile \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
   lib/containers/render-policy.sh \
@@ -360,9 +360,9 @@ stale=(
   'bootc/lib/'
   # The verifier before the deploy package: the file is lib/python/deploy now.
   'lib/deploy/verify.py'
-  'bootc/server/cosign.pub'
+  'hosts/server/cosign.pub'
   'hosts/laptop/cosign.pub'
-  'bootc/server/rootfs/etc/containers/policy.json'
+  'hosts/server/rootfs/etc/containers/policy.json'
   'hosts/laptop/rootfs/etc/containers/policy.json'
   'rootfs/etc/containers/registries.d'
   'rootfs/etc/sudoers.d/10-human-gate'

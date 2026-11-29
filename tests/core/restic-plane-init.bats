@@ -154,7 +154,7 @@ setup() { rp_setup; }
 
 @test "the host manifest becomes the image's, not the one bootc preserved" {
     refresh_seeded
-    if ! cmp -s "$refresh/bootc/server/secrets.manifest" "$refresh/host/secrets.manifest"; then
+    if ! cmp -s "$refresh/hosts/server/secrets.manifest" "$refresh/host/secrets.manifest"; then
         fail "the host manifest is not the image's: $(cat "$refresh/host/secrets.manifest")"
     fi
 }
@@ -220,7 +220,7 @@ setup() { rp_setup; }
 # shellcheck source=/dev/null
 source scripts/storage-layout.sh
 
-backup_service=units/systemd/smortress-restic-backup@.service
+backup_service=hosts/server/units/systemd/smortress-restic-backup@.service
 
 
 for _key in "${dataset_order[@]}"; do

@@ -34,11 +34,11 @@ case $artifact in
     base_var=UCORE_IMAGE
     base_image=$UCORE_IMAGE
     target_repo=$IMAGE_REPO
-    containerfile=bootc/server/Containerfile
+    containerfile=hosts/server/Containerfile
     pins=(SOPS_VERSION SOPS_SHA256 AGE_VERSION AGE_SHA256 RESTIC_VERSION RESTIC_SHA256 \
       BACKREST_VERSION BACKREST_SHA256 ZELLIJ_VERSION ZELLIJ_SHA256 \
       PAM_RSSH_VERSION PAM_RSSH_COMMIT)
-    next="pin it in ignition/operator/derived-image"
+    next="pin it in hosts/server/ignition/operator/derived-image"
     ;;
   edge)
     base_var=EDGE_IMAGE

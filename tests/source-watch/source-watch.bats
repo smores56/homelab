@@ -11,8 +11,8 @@
 load ../helpers
 
 watcher=scripts/source-watch.py
-unit=units/systemd/smortress-source-watch.service
-roots_config=bootc/server/rootfs/etc/smortress/agent/watch-roots.json
+unit=hosts/server/units/systemd/smortress-source-watch.service
+roots_config=hosts/server/rootfs/etc/smortress/agent/watch-roots.json
 
 # A watcher started by a test must not outlive it: bats waits on a background
 # job's stdout, so the process is detached from the harness's fds and killed
@@ -124,11 +124,11 @@ PY
 }
 
 @test "the image installs the watcher, marks it executable, and enables the unit" {
-  run grep -E '^COPY scripts/source-watch\.py /usr/libexec/source-watch$' bootc/server/Containerfile
+  run grep -E '^COPY scripts/source-watch\.py /usr/libexec/source-watch$' hosts/server/Containerfile
   assert_success
-  run grep -E '^      /usr/libexec/source-watch \\$' bootc/server/Containerfile
+  run grep -E '^      /usr/libexec/source-watch \\$' hosts/server/Containerfile
   assert_success
-  run grep -E '^      smortress-source-watch\.service \\$' bootc/server/Containerfile
+  run grep -E '^      smortress-source-watch\.service \\$' hosts/server/Containerfile
   assert_success
   [[ -x $watcher ]]
 }

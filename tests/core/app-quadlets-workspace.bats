@@ -11,8 +11,8 @@ load ./app-quadlets-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 
-readonly workspace=units/quadlet/agent-workspace-personal.container
-readonly agent_local=units/quadlet/agent-local.container
+readonly workspace=hosts/server/units/quadlet/agent-workspace-personal.container
+readonly agent_local=hosts/server/units/quadlet/agent-local.container
 
 @test "the workspace shares the gateway's network namespace" {
   assert_equal "$(sed -n 's/^Network=//p' "$workspace")" agent-local.container

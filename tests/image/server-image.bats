@@ -29,7 +29,7 @@ load ../helpers
 
 static_checks=scripts/check-server-image.sh
 renderer=scripts/render-ignition.sh
-server_containerfile=bootc/server/Containerfile
+server_containerfile=hosts/server/Containerfile
 edge_containerfile=bootc/edge/Containerfile
 edge_workflow=.github/workflows/publish-edge-image.yml
 edge_rootfs=bootc/edge/rootfs
@@ -94,7 +94,7 @@ contains() {
     assert_failure 2
     assert_output --partial 'unknown artifact nosuch'
     contains 'bootc/edge/Containerfile' scripts/build-image.sh
-    contains 'bootc/server/Containerfile' scripts/build-image.sh
+    contains 'hosts/server/Containerfile' scripts/build-image.sh
 }
 
 # The publish side of the same doctrine: the workflow runs on the edge's own tree
@@ -350,7 +350,7 @@ contains() {
     # 200 to every Serve request before the reverse_proxy runs. `bind` is what
     # keeps the listener loopback-only; a bind on 0.0.0.0 would publish the GUI
     # past the firewall.
-    cfg=bootc/server/rootfs/usr/share/smortress/syncthing-gui.Caddyfile
+    cfg=hosts/server/rootfs/usr/share/smortress/syncthing-gui.Caddyfile
     run test -s "$cfg"
     assert_success
     contains 'admin off' "$cfg"
@@ -365,11 +365,11 @@ contains() {
     # The unit runs the package's account, restarts a dead proxy, passes the
     # shipped config, and grants no capability: 8385 is above 1024 and
     # loopback-only, so there is nothing for a capability to buy.
-    unit=units/systemd/smortress-syncthing-gui-proxy.service
+    unit=hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
     contains 'User=caddy' "$unit"
     contains 'Restart=on-failure' "$unit"
     contains '--config /usr/share/smortress/syncthing-gui.Caddyfile' "$unit"
-    # `syncthing.service` is the Quadlet unit of units/quadlet/syncthing.container;
+    # `syncthing.service` is the Quadlet unit of hosts/server/units/quadlet/syncthing.container;
     # ContainerName=smortress-syncthing names the container, not the unit.
     grep -qE '^After=(\S+ )*syncthing\.service( |$)' "$unit" ||
         fail "the proxy is not ordered after the GUI's unit"
@@ -382,10 +382,10 @@ contains() {
     # The port label ships as its own unit and is installed by the directory COPY,
     # enabled with its siblings: the bind needs a host label no unit file can carry,
     # so the write is a boot step that runs before the proxy rather than build state.
-    label=units/systemd/smortress-selinux-caddy-proxy.service
+    label=hosts/server/units/systemd/smortress-selinux-caddy-proxy.service
     run test -s "$label"
     assert_success
-    contains 'COPY units/systemd/ /usr/lib/systemd/system/' "$server_containerfile"
+    contains 'COPY hosts/server/units/systemd/ /usr/lib/systemd/system/' "$server_containerfile"
     contains 'semanage port -a -t http_port_t -p tcp "$port"' "$label"
     # Both halves of the path: Caddy binds 8385 (name_bind) and forwards to the
     # GUI's 8384 (name_connect), and each is denied without the http_port_t label.
@@ -394,7 +394,7 @@ contains() {
     # build time rather than finding out at a boot that cannot bind.
     contains 'test -x /usr/bin/semanage' "$server_containerfile"
     if grep -qxF 'smortress-selinux-caddy-proxy.service' \
-        bootc/server/rootfs/usr/share/smortress/deploy-units.txt; then
+        hosts/server/rootfs/usr/share/smortress/deploy-units.txt; then
         fail "the port label is a deploy unit: a label it could not write must not roll an image back"
     fi
 
@@ -402,11 +402,11 @@ contains() {
     # rolled back onto an image that deployed cleanly. There is no host route left
     # to fall back to, which is why the enforcement unit is required by the proxy.
     if grep -qxF 'smortress-syncthing-gui-proxy.service' \
-        bootc/server/rootfs/usr/share/smortress/deploy-units.txt; then
+        hosts/server/rootfs/usr/share/smortress/deploy-units.txt; then
         fail "the GUI proxy is a deploy unit: it would roll back a healthy host"
     fi
     if grep -qxF 'smortress-syncthing-hostcheck.service' \
-        bootc/server/rootfs/usr/share/smortress/deploy-units.txt; then
+        hosts/server/rootfs/usr/share/smortress/deploy-units.txt; then
         fail "the host-check unit is a deploy unit: a config it cannot read must not roll an image back"
     fi
 

@@ -42,8 +42,8 @@ setup() { aq_setup; }
 #     left out of the Containerfile makes the generator drop the container that
 #     requests it, and opdshelf.network did exactly that on the first T5 boot.
 
-for _u in units/quadlet/*.container units/quadlet/*.network; do
-  _unit=${_u#units/quadlet/}
+for _u in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.network; do
+  _unit=${_u#hosts/server/units/quadlet/}
   if [[ $_unit == pattern.container ]]; then
     continue
   fi

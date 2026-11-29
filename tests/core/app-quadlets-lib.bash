@@ -31,22 +31,22 @@ registered() { # description command...
 }
 
 readonly app_quadlets=(
-  units/quadlet/immich-server.container
-  units/quadlet/immich-postgres.container
-  units/quadlet/immich-valkey.container
-  units/quadlet/immich-machine-learning.container
-  units/quadlet/opdshelf.container
-  units/quadlet/syncthing.container
-  units/quadlet/navidrome.container
-  units/quadlet/agent-model.container
-  units/quadlet/agent-local.container
-  units/quadlet/agent-general.container
-  units/quadlet/agent-proxy.container
-  units/quadlet/agent-webui-personal.container
-  units/quadlet/agent-webui-general.container
-  units/quadlet/agent-workspace-personal.container
-  units/quadlet/agent-tmail.container
-  units/quadlet/agent-brave.container
+  hosts/server/units/quadlet/immich-server.container
+  hosts/server/units/quadlet/immich-postgres.container
+  hosts/server/units/quadlet/immich-valkey.container
+  hosts/server/units/quadlet/immich-machine-learning.container
+  hosts/server/units/quadlet/opdshelf.container
+  hosts/server/units/quadlet/syncthing.container
+  hosts/server/units/quadlet/navidrome.container
+  hosts/server/units/quadlet/agent-model.container
+  hosts/server/units/quadlet/agent-local.container
+  hosts/server/units/quadlet/agent-general.container
+  hosts/server/units/quadlet/agent-proxy.container
+  hosts/server/units/quadlet/agent-webui-personal.container
+  hosts/server/units/quadlet/agent-webui-general.container
+  hosts/server/units/quadlet/agent-workspace-personal.container
+  hosts/server/units/quadlet/agent-tmail.container
+  hosts/server/units/quadlet/agent-brave.container
 )
 
 readonly image_interpreters=(/bin/sh /bin/bash /usr/bin/python3 /usr/bin/env /usr/bin/sh)
@@ -88,13 +88,13 @@ image_is_pinned_in_the_table() { # image reference
 }
 
 image_installs() { # unit basename
-  grep -qF "units/quadlet/$1" bootc/server/Containerfile
+  grep -qF "hosts/server/units/quadlet/$1" hosts/server/Containerfile
 }
 
-readonly tmpfiles=bootc/server/rootfs/etc/tmpfiles.d/smortress.conf
+readonly tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 
-readonly agent_templates=(bootc/server/rootfs/etc/smortress/agent/local-config.yaml
-  bootc/server/rootfs/etc/smortress/agent/general-config.yaml)
+readonly agent_templates=(hosts/server/rootfs/etc/smortress/agent/local-config.yaml
+  hosts/server/rootfs/etc/smortress/agent/general-config.yaml)
 
 declares_exactly_one_network() { # quadlet
   assert_equal "$(grep -c '^Network=' "$1")" 1

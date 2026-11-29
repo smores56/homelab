@@ -17,8 +17,8 @@
 # build arguments, a resolved base digest, a mutable update handle and a legacy
 # `.sig` lookaside assertion, and none of them has an apps pin row to print.
 # They keep their own workflows, and each is required to by GitHub rather than by
-# taste: `on.push.paths` cannot be per matrix row, so the server's `bootc/**` and
-# the edge's `bootc/edge/**` cannot share a caller without every app commit
+# taste: `on.push.paths` cannot be per matrix row, so the server's `hosts/server/**`
+# and the edge's `bootc/edge/**` cannot share a caller without every app commit
 # rebuilding the OS. The laptop builds from `hosts/laptop` with its own `pins.env`
 # and its own checker, and ships the `smorespro-image` repository's artifact.
 name: publish-images

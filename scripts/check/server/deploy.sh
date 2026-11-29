@@ -39,9 +39,9 @@ runtime_installs_only_caddy() { # <containerfile>
   ((!bad))
 }
 check "the runtime stage installs only the GUI proxy's caddy and greenboot" \
-  runtime_installs_only_caddy bootc/server/Containerfile
+  runtime_installs_only_caddy hosts/server/Containerfile
 stage_fixture=$(mktemp -d)
-printf 'FROM ${BASE_IMAGE} AS sudo-build\nRUN dnf install -y git\nFROM ${BASE_IMAGE} AS runtime\nCOPY bootc/server/rootfs/ /\n' \
+printf 'FROM ${BASE_IMAGE} AS sudo-build\nRUN dnf install -y git\nFROM ${BASE_IMAGE} AS runtime\nCOPY hosts/server/rootfs/ /\n' \
   >"$stage_fixture/Containerfile"
 if runtime_installs_only_caddy "$stage_fixture/Containerfile"; then
   ok "a named final stage is still the runtime stage"
@@ -72,6 +72,20 @@ rm -rf "$stage_fixture"
 publish_covers() { # <workflow> <top-level dir>
   grep -qE "^[[:space:]]*-[[:space:]]*[\"']?$2/\\*\\*[\"']?[[:space:]]*$" "$1"
 }
+# The tree a filter has to name is the copy source's own root: one component for
+# a repository-wide tree, two for a host tree, because `hosts/**` would rebuild
+# the server image for a laptop change it does not carry.
+tree_root() { # <path>: the tree a publish filter has to name for it
+  local rest
+  case $1 in
+    hosts/*)
+      rest=${1#hosts/}
+      printf 'hosts/%s\n' "${rest%%/*}"
+      ;;
+    *) printf '%s\n' "${1%%/*}" ;;
+  esac
+}
+
 path_fixture=$(mktemp -d)
 for entry in '"scripts/**"' "'scripts/**'" 'scripts/**'; do
   printf '    paths:\n      - %s\n' "$entry" >"$path_fixture/workflow.yml"
@@ -93,8 +107,8 @@ deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh scripts/smortress-boot-gate.sh lib/python/deploy/*.py \
     lib/deploy/*.sh lib/deploy/fixtures/*.json \
-    bootc/server/rootfs/usr/share/smortress/deploy-units.txt \
-    units/systemd/smortress-deploy* units/systemd/smortress-boot-gate.service \
+    hosts/server/rootfs/usr/share/smortress/deploy-units.txt \
+    hosts/server/units/systemd/smortress-deploy* hosts/server/units/systemd/smortress-boot-gate.service \
     secrets/boot.json
 )
 unpublished=
@@ -103,7 +117,7 @@ for file in "${deploy_files[@]}"; do
     unpublished+="$file(missing) "
     continue
   fi
-  publish_covers "$publish" "${file%%/*}" || unpublished+="$file "
+  publish_covers "$publish" "$(tree_root "$file")" || unpublished+="$file "
 done
 if [[ -n $unpublished ]]; then
   bad "every file the deploy plane ships rebuilds the image: $unpublished"
@@ -112,10 +126,10 @@ else
 fi
 
 # Every timer this image ships must be enabled here, or it silently never fires.
-for timer in units/systemd/*.timer; do
-  unit=${timer#units/systemd/}
+for timer in hosts/server/units/systemd/*.timer; do
+  unit=${timer#hosts/server/units/systemd/}
   pattern="^[[:space:]]*${unit//./\\.}([[:space:]]|;)"
-  check "image enables $unit" grep -qE "$pattern" bootc/server/Containerfile
+  check "image enables $unit" grep -qE "$pattern" hosts/server/Containerfile
 done
 
 # Serve topology (review finding G1 of design #748). The wallpaper library is the
@@ -150,23 +164,23 @@ else
   ok "pruning never removes the wallpaper route"
 fi
 check "the Serve unit is ordered after the wallpapers dataset is ready" \
-  grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' units/systemd/smortress-tailscale-serve.service
+  grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' hosts/server/units/systemd/smortress-tailscale-serve.service
 
 # The web terminal (#954, #1058) is machine-owned but still a user unit: SELinux
 # refuses a system service an exec into a home file, and every pane is the
 # owner's shell. The image ships the binary and the unit, enables the unit
 # globally, and lingers the owner so the manager starts at boot with no login.
-zellij_unit=bootc/server/rootfs/usr/lib/systemd/user/smortress-zellij-web.service
+zellij_unit=hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-web.service
 check "the image ships the terminal as a user unit" test -s "$zellij_unit"
 check "the terminal unit execs the image binary" \
   grep -qx 'ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082' "$zellij_unit"
 check "the terminal unit execs no home path" \
   bash -c '! grep -E "^Exec(Start|StartPost)=" "$1" | grep -qE "%h/|/home/|\$HOME"' _ "$zellij_unit"
 check "the image enables the terminal for every user" \
-  grep -q 'systemctl --global enable smortress-zellij-web.service' bootc/server/Containerfile
+  grep -q 'systemctl --global enable smortress-zellij-web.service' hosts/server/Containerfile
 check "the image lingers the owner so the terminal starts at boot" \
-  has 'f /var/lib/systemd/linger/smores 0644 root root -' bootc/server/rootfs/etc/tmpfiles.d/smortress.conf
-if [[ -e units/systemd/smortress-zellij-web.service ]]; then
+  has 'f /var/lib/systemd/linger/smores 0644 root root -' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+if [[ -e hosts/server/units/systemd/smortress-zellij-web.service ]]; then
   bad "the terminal has no system unit"
 else
   ok "the terminal has no system unit"
@@ -188,9 +202,9 @@ for name in $(app_image_names); do
   ref=$(app_image_ref "$name")
   pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\\./\\\\./g')[[:space:]]+\\\\$"
   defined="^Environment=AGENT_([A-Z_]+_)?IMAGE=$(printf '%s' "$ref" | sed 's/\\./\\\\./g')\$"
-  if grep -qF -- "Image=$ref" units/quadlet/*.container ||
-     grep -qE "$pattern" units/systemd/*.service units/systemd/*.service.d/*.conf ||
-     grep -qE "$defined" units/systemd/*.service; then
+  if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container ||
+     grep -qE "$pattern" hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf ||
+     grep -qE "$defined" hosts/server/units/systemd/*.service; then
     ok "$name runs the signed mirror at its pinned digest"
   else
     bad "$name runs the signed mirror at its pinned digest"
@@ -204,18 +218,18 @@ check "the runtime image installs the agent proxy" \
   has 'apps/agent_proxy/proxy.py /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
 check "the runtime image makes the agent proxy executable" \
   has 'chmod 0755 /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
-# `COPY bootc/server/rootfs/ /` is what puts these in the image, so a template that is
+# `COPY hosts/server/rootfs/ /` is what puts these in the image, so a template that is
 # missing from the tree is missing from the image.
 check "image rootfs carries the agent config templates" \
-  test -s bootc/server/rootfs/etc/smortress/agent/local-config.yaml -a -s bootc/server/rootfs/etc/smortress/agent/general-config.yaml
+  test -s hosts/server/rootfs/etc/smortress/agent/local-config.yaml -a -s hosts/server/rootfs/etc/smortress/agent/general-config.yaml
 for template in local-config.yaml general-config.yaml; do
-  # The image ships them through `COPY bootc/server/rootfs/ /`, so a template that is not
+  # The image ships them through `COPY hosts/server/rootfs/ /`, so a template that is not
   # tracked here is not in the image either.
-  check "the agent template $template exists" test -s "bootc/server/rootfs/etc/smortress/agent/$template"
+  check "the agent template $template exists" test -s "hosts/server/rootfs/etc/smortress/agent/$template"
   # Any `api_key:` with a value would put a credential in a template that both
   # gateways receive.
   if grep -qE '^[[:space:]]*api_key:[[:space:]]*[^[:space:]]' \
-      "bootc/server/rootfs/etc/smortress/agent/$template"; then
+      "hosts/server/rootfs/etc/smortress/agent/$template"; then
     bad "the agent template $template carries no api key"
   else
     ok "the agent template $template carries no api key"
@@ -231,29 +245,29 @@ else
 fi
 check "the proxy reads its key from a file" has 'DEFAULT_KEY_FILE = "/run/secrets/agent-hosted-key"' apps/agent_proxy/proxy.py
 check "the model container requires the CDI spec unit" \
-  grep -qE '^Requires=.*smortress-nvidia-cdi\.service' units/quadlet/agent-model.container
+  grep -qE '^Requires=.*smortress-nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
 check "the model container is ordered after the CDI spec unit" \
-  grep -qE '^After=.*smortress-nvidia-cdi\.service' units/quadlet/agent-model.container
+  grep -qE '^After=.*smortress-nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
 check "the CDI unit runs the documented command" \
-  has 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' units/systemd/smortress-nvidia-cdi.service
+  has 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' hosts/server/units/systemd/smortress-nvidia-cdi.service
 for unit in smortress-nvidia-cdi.service smortress-agent-config.service \
   smortress-selinux-nvidia-map.service; do
-  check "image enables $unit" has "$unit" bootc/server/Containerfile
+  check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
 probe "agent config seeding is idempotent" grep -qF 'cp -n "$template" "$config"' scripts/agent-config-seed.sh
 # The hledger projection's account mapping is seeded from the image the same way,
 # so the template is what an operator's copy starts from and must ship with it.
 check "image rootfs carries the hledger account mapping" \
-  test -s bootc/server/rootfs/etc/smortress/agent/hledger-accounts.json
+  test -s hosts/server/rootfs/etc/smortress/agent/hledger-accounts.json
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
 probe "the hledger mapping is seeded once and never overwritten" \
   grep -qF 'cp -n "$template_dir/hledger-accounts.json"' scripts/agent-config-seed.sh
 # The seed work moved from an ExecStart one-liner into the script, because splicing
 # a token into a YAML file from a unit line would put it in the process table.
-check "the image installs the seed script" has 'scripts/agent-config-seed.sh' bootc/server/Containerfile
+check "the image installs the seed script" has 'scripts/agent-config-seed.sh' hosts/server/Containerfile
 check "the seed unit runs the installed script" \
-  has 'ExecStart=/usr/libexec/agent-config-seed' units/systemd/smortress-agent-config.service
+  has 'ExecStart=/usr/libexec/agent-config-seed' hosts/server/units/systemd/smortress-agent-config.service
 
 # The collectors and the hosted proxy live in the agent-runtime image
 # (images/agent-runtime/Containerfile, publish-images.yml),
@@ -262,13 +276,13 @@ check "the seed unit runs the installed script" \
 # nothing from the host, so there is no second copy to drift.
 for path in 'apps/brave_ingest' 'apps/agent_proxy' \
   'lib/python/data_plane' '/usr/lib/data-plane' '/usr/libexec/agent-proxy'; do
-  check "the host image ships no $path" lacks "$path" bootc/server/Containerfile
+  check "the host image ships no $path" lacks "$path" hosts/server/Containerfile
 done
 check "the proxy unit mounts no host copy of its program" \
-  lacks 'Volume=/usr/libexec/agent-proxy' units/quadlet/agent-proxy.container
-for unit in units/systemd/smortress-agent-brave-seed.service \
-  units/systemd/smortress-agent-collect@.service \
-  units/systemd/smortress-agent-collect@brave.service.d/10-collect.conf; do
+  lacks 'Volume=/usr/libexec/agent-proxy' hosts/server/units/quadlet/agent-proxy.container
+for unit in hosts/server/units/systemd/smortress-agent-brave-seed.service \
+  hosts/server/units/systemd/smortress-agent-collect@.service \
+  hosts/server/units/systemd/smortress-agent-collect@brave.service.d/10-collect.conf; do
   check "$unit mounts no host copy of the tree" lacks '--volume /usr/lib/data-plane' "$unit"
 done
 # The programs' own list has to be complete in the image that does carry them: a
@@ -290,18 +304,18 @@ else
   ok "the runtime image ships no test suite"
 fi
 check "the browser unit ships with the egress gate it depends on" \
-  has 'units/quadlet/agent-brave.container' bootc/server/Containerfile
+  has 'hosts/server/units/quadlet/agent-brave.container' hosts/server/Containerfile
 check "Syncthing's sync port is permitted on the tailscale zone" \
-  has '<port port="22000" protocol="tcp"/>' bootc/server/rootfs/etc/firewalld/zones/tailscale.xml
+  has '<port port="22000" protocol="tcp"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 check "Syncthing's QUIC port is permitted on the tailscale zone" \
-  has '<port port="22000" protocol="udp"/>' bootc/server/rootfs/etc/firewalld/zones/tailscale.xml
+  has '<port port="22000" protocol="udp"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 # The public edge (design #725) proxies the `svc:immich` and `svc:opds` Services,
 # so it needs no port of its own and the zone is Syncthing's two. A `<port>` no
 # route stands behind is an opening on the tailnet zone that nothing would
 # notice, so the set is pinned whole rather than one retired entry at a time.
 # Nothing answers an inbound deploy, so no port for one may come back (#1018).
 zone_ports=$(grep -oE '<port port="[0-9]+" protocol="[a-z]+"/>' \
-  bootc/server/rootfs/etc/firewalld/zones/tailscale.xml | tr '\n' ' ')
+  hosts/server/rootfs/etc/firewalld/zones/tailscale.xml | tr '\n' ' ')
 if [[ $zone_ports == '<port port="22000" protocol="tcp"/> <port port="22000" protocol="udp"/> ' ]]; then
   ok "the tailscale zone opens only Syncthing's two ports"
 else
@@ -313,20 +327,21 @@ fi
 # manager drop-ins — went stale the moment the id moved, silently.
 check "the tenant id is allocated, not demanded" \
   grep -qx 'u apps - "apps tenant" /var/home/apps /usr/sbin/nologin' \
-  bootc/server/rootfs/etc/sysusers.d/smortress-apps.conf
+  hosts/server/rootfs/etc/sysusers.d/smortress-apps.conf
 check "the tenant dataset owner is the account name" test "$(dataset_owner_for raw/apps)" = apps:apps
-check "the image ships no per-uid manager drop-in" lacks 'user@1001.service.d' bootc/server/Containerfile
-check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' bootc/server/Containerfile
+check "the image ships no per-uid manager drop-in" lacks 'user@1001.service.d' hosts/server/Containerfile
+check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' hosts/server/Containerfile
 for gate in smortress-apps-deny smortress-apps-user smortress-apps-egress smortress-apps-quota; do
   check "$gate finishes before a user manager can start" \
-    grep -q '^Before=.*systemd-logind.service' "units/systemd/$gate.service"
+    grep -q '^Before=.*systemd-logind.service' "hosts/server/units/systemd/$gate.service"
 done
 
 # Every directory the Containerfile copies is baked into the image, so a change
 # under it has to rebuild that image. The data plane was absent from the publish
 # workflow's path filter and a collector fix merged without ever being built.
-copied=$(awk '/^COPY / { for (i = 2; i <= NF; i++) print $i }' bootc/server/Containerfile |
-  grep -v '^--' | grep / | cut -d/ -f1 | sort -u)
+copied=$(awk '/^COPY / { for (i = 2; i <= NF; i++) print $i }' hosts/server/Containerfile |
+  grep -v '^--' | grep / | while IFS= read -r source; do tree_root "$source"; done |
+  sort -u)
 for directory in $copied; do
   check "the publish workflow rebuilds on ${directory}/ changes" \
     publish_covers .github/workflows/publish-server-image.yml "$directory"
@@ -357,4 +372,4 @@ fi
 echo "server image static checks passed"
 
 check "the image installs the deploy-apps modules" \
-  has 'COPY scripts/deploy/apps/ /usr/libexec/deploy/apps/' bootc/server/Containerfile
+  has 'COPY scripts/deploy/apps/ /usr/libexec/deploy/apps/' hosts/server/Containerfile

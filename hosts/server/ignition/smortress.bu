@@ -29,7 +29,7 @@ passwd:
       # a console-free rollback can log in with. It is not, and must not become,
       # a second AuthorizedKeysFile path.
       ssh_authorized_keys_local:
-        - ignition/operator/ssh_authorized_keys
+        - hosts/server/ignition/operator/ssh_authorized_keys
       password_hash: '@SMORES_PASSWORD_HASH@'
 
 storage:
@@ -39,7 +39,7 @@ storage:
   # The authorised-key directory that used to sit under /var/lib/homelab is gone
   # with the Ignition-delivered key set (design #767): the key ships in the image
   # at /etc/ssh/authorized_keys.d/smores. /var/lib/homelab itself stays, at 0711
-  # from bootc/server/rootfs/etc/tmpfiles.d/smortress.conf, because the age identity and
+  # from hosts/server/rootfs/etc/tmpfiles.d/smortress.conf, because the age identity and
   # the applications' state live under it.
   # FCOS owns p1 BIOS-BOOT, p2 EFI-SYSTEM, p3 boot and p4 root. The approved
   # "two encrypted storage roots" intent is kept: p4 is the LUKS root and a new

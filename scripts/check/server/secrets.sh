@@ -9,31 +9,31 @@
 # a reinstall fail where the design says it must not.
 check "the account hash is a manifest value" \
   grep -qE '^smores-password-hash\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$' \
-  bootc/server/rootfs/usr/share/smortress/secrets.manifest
+  hosts/server/rootfs/usr/share/smortress/secrets.manifest
 check "the renderer reads the hash from ciphertext" \
   has 'secrets/boot.json' scripts/render-ignition.sh
-if grep -rIl --exclude=check-server-image.sh --exclude-dir=check 'ignition/operator/smores-password-hash' \
-    scripts units image docs ignition >/dev/null 2>&1; then
+if grep -rIl --exclude=check-server-image.sh --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
+    scripts hosts/server image docs ignition >/dev/null 2>&1; then
   bad "the operator hash file is required nowhere"
 else
   ok "the operator hash file is required nowhere"
 fi
-check "the password unit exists" test -s units/systemd/smortress-password.service
-check "image enables smortress-password.service" has 'smortress-password.service' bootc/server/Containerfile
+check "the password unit exists" test -s hosts/server/units/systemd/smortress-password.service
+check "image enables smortress-password.service" has 'smortress-password.service' hosts/server/Containerfile
 check "the password unit requires the decrypt unit" \
-  grep -qE '^Requires=.*sops-decrypt\.service' units/systemd/smortress-password.service
+  grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
 check "the password unit is ordered after the decrypt unit" \
-  grep -qE '^After=.*sops-decrypt\.service' units/systemd/smortress-password.service
+  grep -qE '^After=.*sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
 check "the password unit is skipped without its ciphertext" \
   has 'ConditionPathExists=/run/smortress/secrets/smores-password-hash.yaml' \
-  units/systemd/smortress-password.service
+  hosts/server/units/systemd/smortress-password.service
 # The hash belongs in exactly one place outside /etc/shadow, and never in argv:
 # chpasswd reads it on stdin. A value in the unit file would be readable by every
 # local user, and an argument would be readable from /proc by any of them.
 check "the password unit runs the installed guard" \
-  has 'ExecStart=/usr/libexec/smortress-password' units/systemd/smortress-password.service
-check "the image installs the password guard" has 'scripts/smortress-password.sh' bootc/server/Containerfile
-if grep -vE '^[[:space:]]*#' units/systemd/smortress-password.service | grep -qE 'usermod|chpasswd'; then
+  has 'ExecStart=/usr/libexec/smortress-password' hosts/server/units/systemd/smortress-password.service
+check "the image installs the password guard" has 'scripts/smortress-password.sh' hosts/server/Containerfile
+if grep -vE '^[[:space:]]*#' hosts/server/units/systemd/smortress-password.service | grep -qE 'usermod|chpasswd'; then
   bad "the password unit carries no usermod of its own"
 else
   ok "the password unit carries no usermod of its own"
@@ -46,8 +46,8 @@ check "the guard changes only smores" has 'account=smores' scripts/smortress-pas
 check "the guard refuses a non-sha512crypt value" \
   has 'does not hold a sha512crypt hash' scripts/smortress-password.sh
 
-check "firewall binds tailscale0" has '<interface name="tailscale0"/>' bootc/server/rootfs/etc/firewalld/zones/tailscale.xml
-check "firewall permits ssh only on that zone" has '<service name="ssh"/>' bootc/server/rootfs/etc/firewalld/zones/tailscale.xml
+check "firewall binds tailscale0" has '<interface name="tailscale0"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
+check "firewall permits ssh only on that zone" has '<service name="ssh"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 # A wildcard *listener* binds every address; `0.0.0.0` inside a CIDR
 # (10.0.0.0/8) is a destination and must not trip this.
 #
@@ -66,7 +66,7 @@ while IFS= read -r line; do
     continue
   fi
   wildcard_hits+=$line$'\n'
-done < <(grep -rInE '\b0\.0\.0\.0\b|\[::\]' units bootc/server/rootfs 2>/dev/null)
+done < <(grep -rInE '\b0\.0\.0\.0\b|\[::\]' hosts/server/units hosts/server/rootfs 2>/dev/null)
 if [[ -n $wildcard_hits ]]; then
   bad "no wildcard listener address in units or rootfs"
 else
@@ -80,17 +80,17 @@ fi
 # makes the generator drop the container that requests it, which is how
 # opdshelf.network reached the first T5 boot missing.
 shopt -s nullglob
-for q in units/quadlet/*.container units/quadlet/*.network; do
-  unit=${q#units/quadlet/}
+for q in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.network; do
+  unit=${q#hosts/server/units/quadlet/}
   [[ $unit == pattern.container ]] && continue
-  check "image installs units/quadlet/$unit" has "units/quadlet/$unit" bootc/server/Containerfile
+  check "image installs hosts/server/units/quadlet/$unit" has "hosts/server/units/quadlet/$unit" hosts/server/Containerfile
 done
-check "quadlets live where the generator scans" has '/usr/share/containers/systemd/' bootc/server/Containerfile
+check "quadlets live where the generator scans" has '/usr/share/containers/systemd/' hosts/server/Containerfile
 check "the placeholder is not installed as a runnable quadlet" \
-  lacks 'units/quadlet/pattern.container /usr/share/containers/systemd' bootc/server/Containerfile
+  lacks 'hosts/server/units/quadlet/pattern.container /usr/share/containers/systemd' hosts/server/Containerfile
 for unit in smortress-app-secrets.service smortress-tailscale-serve.service \
   smortress-boot-gate.service; do
-  check "image enables $unit" has "$unit" bootc/server/Containerfile
+  check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 
 # Deploy plane (#798, #1010). A platform deploy ends in a reboot, so the pieces that
@@ -99,7 +99,7 @@ done
 # before userspace, and the list of units the gate requires. A missing unit in
 # that list is a gate that checks nothing; a listed unit that is not active on a
 # healthy host is a gate that rolls every deployment back.
-gate_unit=units/systemd/smortress-boot-gate.service
+gate_unit=hosts/server/units/systemd/smortress-boot-gate.service
 check "the boot gate unit exists" test -s "$gate_unit"
 check "the boot gate runs before boot-complete" \
   grep -qE '^Before=boot-complete\.target' "$gate_unit"
@@ -118,21 +118,21 @@ check "the boot gate wants its inputs without requiring them" \
   grep -qE '^Wants=.*sops-decrypt\.service' "$gate_unit"
 check "the boot gate is installed where the loop puts it" \
   has 'ExecStart=/usr/libexec/smortress-boot-gate' "$gate_unit"
-check "the image installs the boot gate" has 'scripts/smortress-boot-gate.sh' bootc/server/Containerfile
+check "the image installs the boot gate" has 'scripts/smortress-boot-gate.sh' hosts/server/Containerfile
 check "the boot gate is sandboxed" grep -qE '^ProtectSystem=strict' "$gate_unit"
 # The gate mutates the grubenv and the ostree deployment it rolls back to, and
 # nothing else: a wider writable tree would let a compromised gate rewrite a unit.
 check "the boot gate widens /boot and the sysroot tree only" \
   grep -qE '^ReadWritePaths=(-)?/sysroot' "$gate_unit"
 check "the drain waits for the boot gate" \
-  grep -qE '^After=.*smortress-boot-gate\.service' units/systemd/smortress-deploy.service
+  grep -qE '^After=.*smortress-boot-gate\.service' hosts/server/units/systemd/smortress-deploy.service
 check "the drain can write the boot it stages" \
-  grep -qE '^ReadWritePaths=(-)?/boot$' units/systemd/smortress-deploy.service
+  grep -qE '^ReadWritePaths=(-)?/boot$' hosts/server/units/systemd/smortress-deploy.service
 # RestrictSUIDSGID made tar's mode-restoring chmod on directories fail with
 # ENOSYS ("Cannot mkdir/open: Function not implemented"), which broke every
 # tenant extraction (#824). Both units run as root and execute arbitrary tooling,
 # so the filter bought little beyond a false sense of containment.
-for unit in units/systemd/smortress-deploy.service units/systemd/smortress-boot-gate.service; do
+for unit in hosts/server/units/systemd/smortress-deploy.service hosts/server/units/systemd/smortress-boot-gate.service; do
   check "$unit does not set RestrictSUIDSGID" lacks 'RestrictSUIDSGID=yes' "$unit"
 done
 suidgid_fixture=$(mktemp)
@@ -145,7 +145,7 @@ fi
 rm -f "$suidgid_fixture"
 # The host needed both of these under #824: the apply's floor must measure the
 # writable data root, and the tenant helper must be able to drop to uid 972.
-for unit in units/systemd/smortress-deploy.service units/systemd/smortress-boot-gate.service; do
+for unit in hosts/server/units/systemd/smortress-deploy.service hosts/server/units/systemd/smortress-boot-gate.service; do
   check "$unit measures the writable data root" \
     grep -qxF 'Environment=APPS_FREE_ROOT_PATH=/var' "$unit"
   check "$unit lets the tenant helper drop privileges" \
@@ -194,19 +194,19 @@ else
 fi
 rm -rf "$program_fixture"
 # shellcheck disable=SC2013  # the derived names are paths and contain no blanks
-for program in $(libexec_programs units bootc/server/rootfs scripts/*.sh); do
-  if [[ -f bootc/server/rootfs/usr/libexec/$program ]]; then
-    check "the image ships /usr/libexec/$program" test -x "bootc/server/rootfs/usr/libexec/$program"
+for program in $(libexec_programs hosts/server/units hosts/server/rootfs scripts/*.sh); do
+  if [[ -f hosts/server/rootfs/usr/libexec/$program ]]; then
+    check "the image ships /usr/libexec/$program" test -x "hosts/server/rootfs/usr/libexec/$program"
   elif [[ $program == smortress-deploy ]]; then
     check "the image installs /usr/libexec/$program" \
-      has 'scripts/deploy-cli.sh /usr/libexec/smortress-src/smortress-deploy.sh' bootc/server/Containerfile
-  elif grep -qF "/usr/libexec/$program" bootc/server/Containerfile; then
+      has 'scripts/deploy-cli.sh /usr/libexec/smortress-src/smortress-deploy.sh' hosts/server/Containerfile
+  elif grep -qF "/usr/libexec/$program" hosts/server/Containerfile; then
     ok "the image installs /usr/libexec/$program"
   elif grep -qF "/usr/libexec/$program" images/agent-runtime/Containerfile; then
     # The agent programs ship in their own image (publish-images).
     ok "the runtime image installs /usr/libexec/$program"
   else
-    check "the image installs /usr/libexec/$program" has "scripts/$program.sh" bootc/server/Containerfile
+    check "the image installs /usr/libexec/$program" has "scripts/$program.sh" hosts/server/Containerfile
   fi
 done
 # `COPY` preserves the mode, so a program committed non-executable is a unit that
@@ -219,15 +219,15 @@ for program in lib/python/deploy/verify.py scripts/*.sh; do
     test "$(git ls-files -s "$program" | cut -d' ' -f1)" = 100755
 done
 check "the loop installs every staged helper 0755" \
-  has 'install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"' bootc/server/Containerfile
+  has 'install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"' hosts/server/Containerfile
 # The deploy's own programs: the python helpers are copied from where they live
 # (the loop would drop them), and the shell helpers go through it.
 for program in deploy-state deploy-drain deploy-platform deploy-apps deploy-poll; do
-  check "the image installs scripts/$program.sh" has "scripts/$program.sh" bootc/server/Containerfile
+  check "the image installs scripts/$program.sh" has "scripts/$program.sh" hosts/server/Containerfile
 done
 # The poll is the deploy plane's only program with a unit of its own: the drain is
 # queue-triggered, and the poll is the dead-man since #1019 retired the heartbeat.
-check "a unit runs the installed deploy-poll" has '/usr/libexec/deploy-poll' units/systemd
+check "a unit runs the installed deploy-poll" has '/usr/libexec/deploy-poll' hosts/server/units/systemd
 # deploy-apps has no unit of its own: the drain runs it for a queued apps request.
 # It reaches it through the library's one resolver now, so the assertion follows
 # the call, not a literal path that only the old inline probe carried.
@@ -240,66 +240,66 @@ check "the resolver searches /usr/libexec" has '/usr/libexec' scripts/deploy-sta
 for unit in smortress-deploy.path \
   smortress-boot-gate.service smortress-deploy-poll.timer \
   smortress-deploy-retry.timer; do
-  check "image enables $unit" has "$unit" bootc/server/Containerfile
+  check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 check "the queue path triggers the drain" \
-  grep -qxF 'Unit=smortress-deploy.service' units/systemd/smortress-deploy.path
+  grep -qxF 'Unit=smortress-deploy.service' hosts/server/units/systemd/smortress-deploy.path
 check "the queue path watches the deploy queue" \
-  grep -qxF 'DirectoryNotEmpty=/var/lib/homelab/deploy/queue' units/systemd/smortress-deploy.path
+  grep -qxF 'DirectoryNotEmpty=/var/lib/homelab/deploy/queue' hosts/server/units/systemd/smortress-deploy.path
 check "the drain is triggered by the queue, not enabled at boot" \
-  lacks 'WantedBy=' units/systemd/smortress-deploy.service
+  lacks 'WantedBy=' hosts/server/units/systemd/smortress-deploy.service
 # A oneshot that its own trigger starts must not also be enabled: an enabled
 # drain runs its snapshot gate on an empty queue, and an enabled poll service
 # fires once at boot with no timer behind it.
 for unit in smortress-deploy.service smortress-deploy-poll.service; do
-  check "the image leaves $unit to its trigger" lacks "$unit" bootc/server/Containerfile
+  check "the image leaves $unit to its trigger" lacks "$unit" hosts/server/Containerfile
 done
 check "the poll timer starts the poll service" \
-  grep -qxF 'Unit=smortress-deploy-poll.service' units/systemd/smortress-deploy-poll.timer
+  grep -qxF 'Unit=smortress-deploy-poll.service' hosts/server/units/systemd/smortress-deploy-poll.timer
 # The tenant prober is a timer and a timer-triggered oneshot: enabling the timer
 # is the whole delivery, because a timer the image does not enable never fires.
 # Enabling the service instead would run it once at boot and never again, which is
 # the coupling this split removes.
 check "the image enables the tenant prober's timer" \
-  grep -qE '^[[:space:]]*smortress-apps-health\.timer([[:space:]]|;)' bootc/server/Containerfile
+  grep -qE '^[[:space:]]*smortress-apps-health\.timer([[:space:]]|;)' hosts/server/Containerfile
 check "the image leaves the tenant prober to its timer" \
-  lacks 'smortress-apps-health.service' bootc/server/Containerfile
+  lacks 'smortress-apps-health.service' hosts/server/Containerfile
 check "the prober timer starts the prober" \
-  grep -qxF 'Unit=smortress-apps-health.service' units/systemd/smortress-apps-health.timer
+  grep -qxF 'Unit=smortress-apps-health.service' hosts/server/units/systemd/smortress-apps-health.timer
 # Fail-safe: no prober unit may become a host-gate requirement (asserted where
 # the gate's list is read). The service is a oneshot that reads `inactive`
 # between runs, so listing it would fail the gate on every boot, and a listed
 # timer would let a tenant-side probe fault roll the host image back -- the
 # coupling this split removes. Both must cost a journal line.
 check "the prober is not ordered into the boot" \
-  lacks 'boot-complete.target' units/systemd/smortress-apps-health.service
+  lacks 'boot-complete.target' hosts/server/units/systemd/smortress-apps-health.service
 # The probe reads Serve's routes, and Serve is re-declared at boot after the plan
 # is read: probing first would report every base path missing on a healthy host.
 check "the prober waits for the Serve routes" \
-  grep -qE '^After=.*smortress-tailscale-serve\.service' units/systemd/smortress-apps-health.service
+  grep -qE '^After=.*smortress-tailscale-serve\.service' hosts/server/units/systemd/smortress-apps-health.service
 # A deferred entry is retried by this timer, not by the path unit re-firing the
 # drain: without it a rate-limited deploy would wait for the next event.
 check "the retry timer starts the drain service" \
-  grep -qxF 'Unit=smortress-deploy.service' units/systemd/smortress-deploy-retry.timer
+  grep -qxF 'Unit=smortress-deploy.service' hosts/server/units/systemd/smortress-deploy-retry.timer
 check "the retry timer fires every five minutes" \
-  grep -qxF 'OnCalendar=*-*-* *:0/5:00' units/systemd/smortress-deploy-retry.timer
+  grep -qxF 'OnCalendar=*-*-* *:0/5:00' hosts/server/units/systemd/smortress-deploy-retry.timer
 check "the tmpfiles entry creates the queue" \
-  has 'd /var/lib/homelab/deploy/queue 0700 root root -' bootc/server/rootfs/etc/tmpfiles.d/smortress.conf
+  has 'd /var/lib/homelab/deploy/queue 0700 root root -' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 
 # The one secret the deploy path reads is a `value` scalar: the poll hands the
 # bare URL to curl and sops-decrypt writes the scalar alone, so a `yaml` entry
 # would hand it a document.
 check "deploy-ping-url is a manifest value" \
   grep -qE '^deploy-ping-url\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$' \
-  bootc/server/rootfs/usr/share/smortress/secrets.manifest
+  hosts/server/rootfs/usr/share/smortress/secrets.manifest
 
 # The gate's list is only meaningful if every line is active on a healthy host:
 # a unit the image does not enable is inactive at every boot, and so is one that
 # skips itself through a negated condition (the enrollment unit, after its
 # marker). Both are a gate that rolls back every deployment.
-units_file=bootc/server/rootfs/usr/share/smortress/deploy-units.txt
+units_file=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 check "the gate's unit list ships in the image" test -s "$units_file"
-check "the unit list is shipped by the rootfs copy" has 'COPY bootc/server/rootfs/ /' bootc/server/Containerfile
+check "the unit list is shipped by the rootfs copy" has 'COPY hosts/server/rootfs/ /' hosts/server/Containerfile
 check "the gate requires the decrypt step" grep -qxF 'sops-decrypt.service' "$units_file"
 check "the gate requires the pool" grep -qxF 'smortress-zpool.service' "$units_file"
 if grep -vE '^[[:space:]]*#' "$units_file" | grep -qiE 'deploy'; then
@@ -323,9 +323,9 @@ done
 while IFS= read -r unit; do
   [[ -n $unit ]] || continue
   pattern="(^|[[:space:]])${unit//./\\.}([[:space:]]|;)"
-  check "the gate lists only units the image enables: $unit" grep -qE "$pattern" bootc/server/Containerfile
-  if [[ -f units/systemd/$unit ]] &&
-    grep -qE '^[[:space:]]*ConditionPathExists[[:space:]]*=[[:space:]]*!' "units/systemd/$unit"; then
+  check "the gate lists only units the image enables: $unit" grep -qE "$pattern" hosts/server/Containerfile
+  if [[ -f hosts/server/units/systemd/$unit ]] &&
+    grep -qE '^[[:space:]]*ConditionPathExists[[:space:]]*=[[:space:]]*!' "hosts/server/units/systemd/$unit"; then
     bad "the gate lists no unit that skips itself: $unit"
   else
     ok "the gate lists no unit that skips itself: $unit"
@@ -335,7 +335,7 @@ done < <(awk '!/^[[:space:]]*#/ { print $1 }' "$units_file")
 # skip itself. Nothing noticed the reverse, so a new long-running daemon could be
 # enabled by the image and assert nothing at all. Derive the candidates from the
 # image's own enable block and make each one a written decision. A name with no
-# file under units/ and no local template is a distro unit: this tree does not
+# file under hosts/server/units/ and no local template is a distro unit: this tree does not
 # declare it, so neither its Type nor its activity is ours to read. A
 # `ConditionPathExists=!` unit (or a bare oneshot) reads `inactive` on a healthy
 # host -- the same reason the list excludes it -- but that exemption is the name
@@ -397,7 +397,7 @@ declare -A enabled=()
 while IFS= read -r unit; do
   [[ -n $unit ]] || continue
   enabled[$unit]=1
-done < <(image_enabled_units bootc/server/Containerfile)
+done < <(image_enabled_units hosts/server/Containerfile)
 # A parser that finds nothing must not pass the loop below vacuously, and one unit
 # the enable block certainly names anchors the rest: a regression in the parser is
 # a broken check, never a new exemption to write.
@@ -439,12 +439,12 @@ done
 # distro unit and skip it.
 local_unit_file() { # <unit>
   local unit=$1 template
-  if [[ -f units/systemd/$unit ]]; then
-    printf 'units/systemd/%s\n' "$unit"
+  if [[ -f hosts/server/units/systemd/$unit ]]; then
+    printf 'hosts/server/units/systemd/%s\n' "$unit"
     return 0
   fi
   if [[ $unit =~ ^([^@]+)@(.+)\.service$ ]]; then
-    template=units/systemd/${BASH_REMATCH[1]}@.service
+    template=hosts/server/units/systemd/${BASH_REMATCH[1]}@.service
     if [[ -f $template ]]; then
       printf '%s\n' "$template"
       return 0
@@ -567,10 +567,10 @@ for unit in "${!unlisted_why[@]}"; do
 done
 # The counter itself is greenboot's snippet installed as /boot/grub2/custom.cfg
 # (smortress-boot-counter.service): its content is the package's, so the image
-# asserts what it must contain at build time (bootc/server/Containerfile) instead
+# asserts what it must contain at build time (hosts/server/Containerfile) instead
 # of keeping a copy in this tree to assert against.
 check "a hung PID 1 reboots" \
-  has 'RuntimeWatchdogSec=1min' bootc/server/rootfs/etc/systemd/system.conf.d/10-watchdog.conf
+  has 'RuntimeWatchdogSec=1min' hosts/server/rootfs/etc/systemd/system.conf.d/10-watchdog.conf
 # A panic must not reboot until a bootloader counter can fall back: otherwise a
 # kernel panic loops the same image forever with no userspace to roll back.
-check "no panic reboot without a counter" no_file_exists bootc/server/rootfs/etc/sysctl.d/10-panic.conf
+check "no panic reboot without a counter" no_file_exists hosts/server/rootfs/etc/sysctl.d/10-panic.conf

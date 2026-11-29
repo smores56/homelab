@@ -23,13 +23,13 @@ checker=scripts/check-lib-drift.sh
 # against, and the Containerfiles that state which lib files each host installs.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/lib" "$dir/scripts" "$dir/bootc/server" "$dir/bootc/edge" "$dir/hosts/laptop"
+    mkdir -p "$dir/lib" "$dir/scripts" "$dir/hosts/server" "$dir/bootc/edge" "$dir/hosts/laptop"
     cp -a lib/. "$dir/lib/"
     cp scripts/check-lib-drift.sh "$dir/scripts/"
-    cp bootc/server/Containerfile "$dir/bootc/server/"
+    cp hosts/server/Containerfile "$dir/hosts/server/"
     cp bootc/edge/Containerfile "$dir/bootc/edge/"
     cp hosts/laptop/Containerfile "$dir/hosts/laptop/"
-    mkdir -p "$dir/bootc/server/rootfs/etc" "$dir/bootc/edge/rootfs/etc" \
+    mkdir -p "$dir/hosts/server/rootfs/etc" "$dir/bootc/edge/rootfs/etc" \
         "$dir/hosts/laptop/rootfs/etc"
 }
 
@@ -54,7 +54,7 @@ fixture() {
     run git grep -l 'BEGIN PUBLIC KEY' -- '*cosign.pub'
     assert_success
     assert_output --partial 'lib/containers/cosign.pub'
-    refute_output --partial 'bootc/server/cosign.pub'
+    refute_output --partial 'hosts/server/cosign.pub'
     refute_output --partial 'hosts/laptop/cosign.pub'
 
     run git ls-files '*20-sops-env' '*10-human-gate' '*11-agent-socket' '*policy.d/*' \
@@ -92,12 +92,12 @@ mutation_fails() {
 # which is the shape drift actually takes.
 @test "a second copy of the key in a host tree fails the comparison" {
     mutation_fails 'one copy of the cosign public key' \
-        bash -c 'printf "not the key\n" >bootc/server/cosign.pub'
+        bash -c 'printf "not the key\n" >hosts/server/cosign.pub'
 }
 
 @test "a second copy of the sudoers drop-in fails the comparison" {
     mutation_fails 'one copy of the sops env drop-in' \
-        bash -c 'mkdir -p bootc/server/rootfs/etc/sudoers.d && cp lib/sudoers/20-sops-env bootc/server/rootfs/etc/sudoers.d/'
+        bash -c 'mkdir -p hosts/server/rootfs/etc/sudoers.d && cp lib/sudoers/20-sops-env hosts/server/rootfs/etc/sudoers.d/'
 }
 
 @test "a policy in a host rootfs fails the comparison" {
@@ -107,7 +107,7 @@ mutation_fails() {
 
 @test "a registries.d entry in a host rootfs fails the comparison" {
     mutation_fails 'holds no copy of etc/containers/registries.d' \
-        bash -c 'mkdir -p bootc/server/rootfs/etc/containers/registries.d && cp lib/containers/registries.d/ghcr.io-smortress.yaml bootc/server/rootfs/etc/containers/registries.d/'
+        bash -c 'mkdir -p hosts/server/rootfs/etc/containers/registries.d && cp lib/containers/registries.d/ghcr.io-smortress.yaml hosts/server/rootfs/etc/containers/registries.d/'
 }
 
 # The wiring is the half a host can quietly stop doing: drop the COPY and the
@@ -213,8 +213,8 @@ mutation_fails() {
 # The retired paths: a reader of a file that no longer exists fails on a booted
 # host, not in review.
 @test "a file that still names a retired path fails the comparison" {
-    mutation_fails 'nothing names the retired path bootc/server/cosign.pub' \
-        bash -c 'mkdir -p scripts && printf "install -m 0644 x bootc/server/cosign.pub\n" >scripts/stale.sh'
+    mutation_fails 'nothing names the retired path hosts/server/cosign.pub' \
+        bash -c 'mkdir -p scripts && printf "install -m 0644 x hosts/server/cosign.pub\n" >scripts/stale.sh'
 }
 
 @test "a file that still names the retired greenboot check fails the comparison" {

@@ -11,7 +11,7 @@
 load ../helpers
 
 module=data_plane.collectors.raw.publish_mail
-unit=units/systemd/smortress-agent-mail-stream.service
+unit=hosts/server/units/systemd/smortress-agent-mail-stream.service
 
 # The suites import from lib/python/ the way the collector containers do.
 export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"

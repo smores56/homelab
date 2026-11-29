@@ -16,7 +16,7 @@ host, and the poll is what fills the queue.
 
 | Path | Consumed by |
 | --- | --- |
-| `pins.env` | `bootc/server/Containerfile`, `images/*` publishers, `scripts/refresh-pins.sh` |
+| `pins.env` | `hosts/server/Containerfile`, `images/*` publishers, `scripts/refresh-pins.sh` |
 | `python/deploy/` | the deploy package: `decisions.py` (the repo allowlist per role, the tag name, the digest and label shapes, descendancy, the journal vocabulary, the coalesce key, the state and denylist records) and `verify.py` (the program both hosts install, run under each host's `deploy/policy.d/<host>.json`) |
 | `deploy/drain.sh` | both drains: the FIFO/pop/retry loop, with the role's gate and action as hooks |
 | `deploy/fixtures/` | both hosts' policy tables: one JSON document per accept/hold/refuse outcome, replayed by `tests/deploy/fixtures.bats` (the server's programs under the server's table) and `tests/deploy/edge-verify.bats` (the same documents through the same program under the edge's, which is what makes the set a contract between the hosts rather than a description of one) |

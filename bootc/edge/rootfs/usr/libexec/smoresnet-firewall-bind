@@ -28,7 +28,7 @@ case $mode in
     # connection profile on every activation, which silently undoes a
     # firewalld-only binding -- that is how smortress's first bring-up lost SSH
     # (scripts/access-bootstrap.sh, and the comment in
-    # units/systemd/smortress-access-bootstrap.service). So the zone goes on the
+    # hosts/server/units/systemd/smortress-access-bootstrap.service). So the zone goes on the
     # profile, the device is reapplied, and the reload makes firewalld apply it.
     while IFS= read -r uuid; do
       nmcli connection modify "$uuid" connection.zone public

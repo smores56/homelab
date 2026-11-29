@@ -60,7 +60,7 @@ unset _dir
 known_tmpfiles_owners() {
   printf '%s\n' root 0 1000
   local conf
-  for conf in bootc/server/rootfs/etc/sysusers.d/*.conf; do
+  for conf in hosts/server/rootfs/etc/sysusers.d/*.conf; do
     if [[ ! -f $conf ]]; then
       continue
     fi

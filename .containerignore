@@ -1,5 +1,5 @@
 # Build context exclusions for the repo-root builds (hosts/server, hosts/edge,
-# hosts/laptop). Every Containerfile reads only its host tree, lib/, units/,
+# hosts/laptop). Every Containerfile reads only its host tree, lib/, hosts/server/units/,
 # scripts/ and the few artifacts it names; the dotfiles, docs, tests, git
 # history, and package caches never need to enter the context.
 .git
