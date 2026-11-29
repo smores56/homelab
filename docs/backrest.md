@@ -274,7 +274,7 @@ exact commands are in `hosts/server/runbook.md`, "6.3 Hosted Backrest".
 
 The gate repository is a separate path under the bucket, so a failed matrix run
 cannot touch production snapshots. The read-only boundary, the readiness rules and
-the failure modes are `docs/core/backrest.md`.
+the failure modes are `docs/backrest.md`.
 
 ```sh
 export GATE=/var/tmp/backrest-gate

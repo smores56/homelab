@@ -25,7 +25,7 @@
 #   cancel <path>              abort a stream, then prove the service still answers
 #   matrix                     verify + denial
 #
-# No Access application fronts the reader (docs/core/backrest.md), so the
+# No Access application fronts the reader (docs/backrest.md), so the
 # service-token pair is optional: it is sent only when set, for a deployment that
 # has Access re-added as the fallback.
 #

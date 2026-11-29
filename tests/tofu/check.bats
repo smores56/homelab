@@ -195,7 +195,7 @@ fi
 # to reach the reader with nothing set up in advance, and since #833 T1 no Access
 # object is left to carry one, so the reader's own password is the only login.
 # What makes that acceptable is the write denial at the Backrest and R2 layers,
-# which the exposed surface is: `docs/core/backrest.md`.
+# which the exposed surface is: `docs/backrest.md`.
 @test "no Access application gates recovery.<zone>" {
     absent cloudflare_zero_trust_access_application.backrest
 }
@@ -525,7 +525,7 @@ done
 
 # The zone plan allows exactly one http_ratelimit rule and the reader's login
 # takes it, so the media rule is gone rather than relocated or kept beside it.
-# The cost of losing it is recorded as a residual in docs/core/backrest.md, and
+# The cost of losing it is recorded as a residual in docs/backrest.md, and
 # the assertions below pin both halves: absence here, the record there.
 @test "no rate-limit rule covers the media hosts" {
     hasnt 'http\.host eq \\"music\.\$\{var\.domain\}\\".*photos.*opds'
@@ -573,7 +573,7 @@ done
 
 # residual: the "### The single rate-limit slot" section of backrest.md.
 residual() {
-    awk '/^### The single rate-limit slot/ { f = 1 } f && /^## / { f = 0 } f' docs/core/backrest.md
+    awk '/^### The single rate-limit slot/ { f = 1 } f && /^## / { f = 0 } f' docs/backrest.md
 }
 
 @test "backrest.md records the dropped media rule" {
@@ -607,11 +607,11 @@ residual() {
 }
 
 @test "backrest.md states the reader has no Access gate" {
-    grep -qiE 'no (Cloudflare )?Access gate|has no Access gate' docs/core/backrest.md
+    grep -qiE 'no (Cloudflare )?Access gate|has no Access gate' docs/backrest.md
 }
 
 @test "backrest.md carries the write-denial safety argument" {
-    grep -qiE 'write RPCs? (are |is )?denied' docs/core/backrest.md
+    grep -qiE 'write RPCs? (are |is )?denied' docs/backrest.md
 }
 
 @test "the edge runbook states recovery is served password-only" {

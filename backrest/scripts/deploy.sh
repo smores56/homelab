@@ -14,7 +14,7 @@
 #
 # Two things make this less direct than `wrangler deploy`:
 #   * wrangler builds with Docker and passes Docker-only flags; the shim below
-#     translates them for podman (see docs/core/backrest.md).
+#     translates them for podman (see docs/backrest.md).
 #   * wrangler reads a local image digest after a podman push, and the registry
 #     stores a different one, so the image is referenced by the digest the
 #     registry reports rather than by a Dockerfile.
