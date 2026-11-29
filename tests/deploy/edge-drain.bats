@@ -259,6 +259,104 @@ no_artifact() { # <exit> <reason>
     assert_equal "$(journal_count verify-not-deployable)" 0
 }
 
+# A queued_at the drain cannot read used to leave an age of zero, which is the
+# forever-defer the grace exists to end. queue_defer stamps `attempts` on the
+# entry itself, so every deferral that survived is a retry delay already spent.
+@test "an entry with no readable queued_at ages out on its deferrals" {
+    id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+    queue_seed "$id" "$commit"
+    jq -c 'del(.queued_at) | .attempts = 3' "$state/queue/$id.json" >"$state/queue/$id.new" &&
+        mv "$state/queue/$id.new" "$state/queue/$id.json"
+    no_artifact 4 no-artifact
+    run_drain
+    assert_equal "$rc" 0
+    assert_equal "$(queued)" 0
+    assert_equal "$(journal_field drain-finish .notDeployable)" 1
+    assert_equal "$(journal_count deferred)" 0
+    run rebooted
+    assert_failure
+}
+
+# A zero-padded stamp is a decimal time, not an octal number: bash reads a bare
+# leading zero as base 8, which is the wrong age or an arithmetic error.
+@test "a zero-padded queued_at is read as decimal" {
+    id=bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb
+    queue_seed "$id" "$commit" homelab-platform 901
+    jq -c --arg at "0$(($(date +%s) - 901))" '.queued_at = $at' "$state/queue/$id.json" \
+        >"$state/queue/$id.new" && mv "$state/queue/$id.new" "$state/queue/$id.json"
+    no_artifact 4 no-artifact
+    run_drain
+    assert_equal "$rc" 0
+    assert_equal "$(queued)" 0
+    assert_equal "$(journal_field drain-finish .notDeployable)" 1
+}
+
+# A deferral may not outlive the window it is judged on: an entry 700 s into a
+# 900 s grace has 200 s left, and a full 300 s retry would land the next attempt
+# past the check that decides it.
+@test "a deferral never outlives the artifact window" {
+    id=cccccccc-1111-4111-8111-cccccccccccc
+    queue_seed "$id" "$commit" homelab-platform 700
+    no_artifact 4 no-artifact
+    timeout 5 bash "$image/usr/libexec/deploy-drain-edge" >/dev/null 2>&1 || true
+    assert_equal "$(journal_count deferred)" 1
+    assert_equal "$(journal_field deferred .reason)" no-artifact
+    # retry_at is queued_at + the grace whatever second the drain read the clock
+    # in; the full retry period would put it at queued_at + 1,000.
+    assert_equal "$(jq -r '.retry_at - .queued_at' "$state/queue/$id.json")" 900
+    retry=$(journal_field deferred .retryIn)
+    ((retry >= 198 && retry <= 200)) ||
+        fail "retryIn=$retry, want 200 less the second the drain may have read the clock into"
+}
+
+# The verdict is a pop, not a hold: nothing was staged, so the entry leaves the
+# queue and nothing reboots. A regression here is silent -- the queue empties and
+# the journal reads like a deployment.
+@test "a not-deployable entry is popped and nothing is deployed" {
+    queue_seed 44444444-4444-4444-8444-444444444445 "$commit" homelab-platform 901
+    no_artifact 4 no-artifact
+    run_drain
+    assert_equal "$(queued)" 0
+    assert_equal "$(journal_field drain-finish .drained)" 0
+    assert_equal "$(journal_field drain-finish .notDeployable)" 1
+    run rebooted
+    assert_failure
+    refute [ -e "$state/pending.json" ]
+}
+
+# --- parking is not a deploy in flight --------------------------------------
+
+# The poll's dead-man exempts whatever holds the deploy lock, so a drain that
+# sleeps with it (2026-11-28: five-minute runs back to back, the lock held
+# throughout) reports the queue it is holding hostage as an apply that is
+# running, and the entry ages out in silence.
+@test "a parked drain releases the deploy lock" {
+    queue_seed 55555555-1111-4111-8111-555555555555 "$commit" homelab-platform 60
+    no_artifact 4 no-artifact
+    # Long enough to observe: the first pass stamps the retry and exits, so the run
+    # that parks is the one the path unit re-fires.
+    export DEPLOY_DRAIN_DEFER_CAP=30
+    run_drain
+    assert_equal "$(journal_count deferred)" 1
+    bash "$image/usr/libexec/deploy-drain-edge" >"$work/parked.out" 2>&1 &
+    drain_pid=$!
+    for _ in $(seq 1 100); do
+        (($(journal_count drain-parked) >= 1)) && break
+        sleep 0.1
+    done
+    assert_equal "$(journal_count drain-parked)" 1
+    for _ in $(seq 1 30); do
+        deploy_lock_held || break
+        sleep 0.1
+    done
+    run deploy_lock_held
+    assert_failure
+    # Still parked: the reading above is the sleep's, not a finished run's.
+    assert_equal "$(journal_count drain-finish)" 0
+    kill "$drain_pid" 2>/dev/null || true
+    wait "$drain_pid" 2>/dev/null || true
+}
+
 # --- the deadline pair clears the verifier's switch --------------------------
 
 @test "the drain's verification deadline sits above the verifier's switch timeout" {
