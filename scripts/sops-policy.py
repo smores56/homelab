@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """One SOPS policy for every repository.
 
-The recipients below are the canonical set. `render` writes a repository's
-committed config from them; `check` is keyless and fails when a ciphertext, a
-rule, or the config disagrees; `rekey` is the only mode that needs an identity.
+The recipients below are the canonical set, and this file is canonical in
+homelab-platform. `render` writes a repository's committed config from them;
+`check` is keyless and fails when a ciphertext, a rule, or the config disagrees;
+`rekey` is the only mode that needs an identity. Dotfiles vendors this file
+byte-for-byte and compares toward this repository; no machine repository reads a
+human checkout.
 
 The machine identity is deliberately in every rule: one unattended reader
 boots the host and applies the tenant. Narrowing it is a future design, not a

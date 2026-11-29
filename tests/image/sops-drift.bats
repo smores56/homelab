@@ -1,46 +1,48 @@
 #!/usr/bin/env bats
 # bats file_tags=image
-# The SOPS policy drift comparison, and the mutations it must refuse (SDLC #1032).
+# The SOPS drift comparison, and the mutations it must refuse (SDLC #1032,
+# #1058).
 #
-# `scripts/sops-policy.py` is canonical in smores56/dotfiles and vendored here,
-# and `.sops.yaml` is its render; nothing compared either copy to its source.
-# scripts/check-sops-drift.sh is that comparison, pinned to a dotfiles commit so
-# an unrelated dotfiles change cannot fail this repository.
+# `scripts/sops-policy.py` is canonical in this repository. `.sops.yaml` is its
+# platform render, and the keyless `check --repo` covers every tracked
+# ciphertext's recipient block. scripts/check-sops-drift.sh owns both rules; no
+# fetch, no dotfiles checkout, no identity.
 #
 # A comparison nobody has seen fail is a comparison that proves nothing, so each
-# rule has a mutation here: the fixture is the policy, the config and a canonical
-# checkout, one thing is changed the way drift changes it, and the run must fail
-# naming the rule that owned it. The canonical half is a directory, never a
-# fetch: the suite runs offline and so does every host that runs it.
+# rule has a mutation here: the fixture is the policy, its render and one
+# ciphertext, one thing is changed the way drift changes it, and the run must
+# fail naming the rule that owned it.
 #
 #   bats tests/image/sops-drift.bats
 load ../helpers
 
 checker=scripts/check-sops-drift.sh
 
-# fixture <dir>: the tree the checker derives from its own location (the vendored
-# policy and the config it must render to), plus the canonical checkout
-# --canonical-dir reads instead of fetching the pinned commit.
+# fixture <dir>: a small git checkout the checker derives from its own location.
+# It is a real repository because `sops-policy.py check` reads `git ls-files`.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/scripts" "$dir/canonical/scripts"
+    mkdir -p "$dir/scripts" "$dir/secrets"
     cp scripts/sops-policy.py scripts/check-sops-drift.sh "$dir/scripts/"
-    cp scripts/sops-policy.py "$dir/canonical/scripts/"
     cp .sops.yaml "$dir/"
+    cp secrets/boot.json "$dir/secrets/"
+    git init -q "$dir"
+    git -C "$dir" add scripts/sops-policy.py scripts/check-sops-drift.sh \
+        .sops.yaml secrets/boot.json
+    git -C "$dir" -c user.name=fixture -c user.email=fixture@example.invalid \
+        commit -qm fixture
 }
 
 @test "the drift comparison passes on the tree as committed" {
-    local dir=$BATS_TEST_TMPDIR/repo
-    rm -rf "$dir"
-    fixture "$dir"
-    run bash "$dir/scripts/check-sops-drift.sh" --canonical-dir "$dir/canonical"
+    run bash "$checker"
     assert_success
     refute_output --partial 'FAIL'
     assert_output --partial 'checks, 0 problems'
+    assert_output --partial 'the policy check accepts the ciphertext and config'
 }
 
 # The config in this checkout, not a fixture of it: whoever edits a recipient by
-# hand fails here even before CI reaches the pinned ref.
+# hand fails here even before CI runs.
 @test "the committed config is the render of the committed policy" {
     run bash -c 'python3 scripts/sops-policy.py render --profile platform | diff -u .sops.yaml -'
     assert_success
@@ -52,10 +54,17 @@ fixture() {
     assert_output --partial '100755'
 }
 
-# A branch would make an unrelated dotfiles commit fail this repository, which is
-# how a check like this gets ignored. The ref is a commit and the test says so.
-@test "the comparison pins a dotfiles commit rather than a branch" {
-    run grep -E '^dotfiles_ref=[0-9a-f]{40}$' "$checker"
+# The dependency runs one way: a human checkout may audit the machine, never
+# the reverse. No dotfiles ref, URL or fetch may return here.
+@test "the comparison fetches and pins nothing from dotfiles" {
+    run grep -nE 'dotfiles_ref|smores56/dotfiles|git fetch' "$checker"
+    assert_failure
+}
+
+# The recipient half is the policy's keyless check; a checker that only compared
+# the config would miss a ciphertext no machine identity was added to.
+@test "the comparison runs the keyless policy check" {
+    run grep -q 'check --repo' "$checker"
     assert_success
 }
 
@@ -77,22 +86,6 @@ fixture() {
     assert_output --partial 'tests/image/sops-drift.bats'
 }
 
-# A canonical checkout is read directly, so the suite needs neither git nor the
-# network: git is replaced by a stub that fails, and a run that passes never
-# called it.
-@test "the comparison reads a canonical checkout without fetching" {
-    local dir=$BATS_TEST_TMPDIR/repo stub=$BATS_TEST_TMPDIR/bin
-    rm -rf "$dir" "$stub"
-    fixture "$dir"
-    mkdir -p "$stub"
-    printf '#!/bin/sh\nexit 97\n' >"$stub/git"
-    chmod 0755 "$stub/git"
-    run env PATH="$stub:$PATH" bash "$dir/scripts/check-sops-drift.sh" \
-        --canonical-dir "$dir/canonical"
-    assert_success
-    assert_output --partial 'checks, 0 problems'
-}
-
 # mutation_fails <fragment> <command...>: copy the fixture, run <command>, and
 # require the run to fail naming <fragment>. The command is the mutation: a write
 # into the fixture, a removal.
@@ -103,7 +96,7 @@ mutation_fails() {
     rm -rf "$dir"
     fixture "$dir"
     (cd "$dir" && "$@")
-    out=$(bash "$dir/scripts/check-sops-drift.sh" --canonical-dir "$dir/canonical" 2>&1) && {
+    out=$(bash "$dir/scripts/check-sops-drift.sh" 2>&1) && {
         printf 'the comparison passed a mutated tree; it was looking for %s\n%s\n' "$fragment" "$out" >&2
         return 1
     }
@@ -127,23 +120,9 @@ mutation_fails() {
         rm -f .sops.yaml
 }
 
-# The vendored copy is copied, never edited: a local fix here is a policy the
-# canonical repository does not have.
-@test "a vendored policy that is not the canonical one fails the comparison" {
-    mutation_fails 'the vendored policy is the canonical one' \
-        bash -c 'printf "\n# local fix\n" >>scripts/sops-policy.py'
-}
-
-# The other direction: dotfiles changed the policy and this repository did not
-# follow. The canonical side is the fixture's copy, so mutating it is that move.
-@test "a canonical policy the vendored copy has not followed fails the comparison" {
-    mutation_fails 'the vendored policy is the canonical one' \
-        bash -c 'printf "\n# upstream\n" >>canonical/scripts/sops-policy.py'
-}
-
-# A pin that outlives the file it names: the policy moved in dotfiles and this
-# repository would otherwise compare against nothing and pass.
-@test "a pinned ref without the policy fails the comparison" {
-    mutation_fails 'the canonical policy exists at the pinned ref' \
-        rm -f canonical/scripts/sops-policy.py
+# The config can be perfect while a ciphertext is keyed to the wrong identities:
+# that file is unreadable after a boot, which is what the keyless check is for.
+@test "a ciphertext with a rewritten recipient fails the comparison" {
+    mutation_fails 'recipients are' \
+        sed -i '0,/age1[0-9a-z]\{20,\}/s//age1replaced/' secrets/boot.json
 }
