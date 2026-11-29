@@ -1,0 +1,14 @@
+[Unit]
+Description=Daily platform update at 03:00
+
+[Timer]
+# One window, not a poll: the timer is the only trigger, and the reference is the
+# published tag. Persistent=false so a host that was off is not owed a reboot on
+# the way up; the next window is the retry.
+OnCalendar=*-*-* 03:00:00 America/New_York
+AccuracySec=1min
+Persistent=false
+Unit=smortress-platform-update.service
+
+[Install]
+WantedBy=timers.target

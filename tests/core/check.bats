@@ -234,20 +234,17 @@ register "the drain needs no machined and leaves /run/user writable" deploy_unit
 # The poll is the only deploy trigger design #1010 leaves, and a host's /etc can
 # outlive the image with a disabled override on it (the drift #1014 exists to
 # clear): the build is where enablement has to be stated, so a fresh image boots
-# with a trigger whatever the last window left in /etc. The retry timer is the
-# backstop that a deferred queue entry waits on, so it ships enabled beside it.
+# with a trigger whatever the last window left in /etc. The daily platform timer
+# is the only trigger; the vendor bootc timer is masked beside it.
 deploy_triggers_enabled_at_build() {
-    local timer
-    for timer in smortress-deploy-poll.timer smortress-deploy-retry.timer; do
-        grep -qE "^[[:space:]]+${timer//./\\.} \\\\$" hosts/server/Containerfile || return 1
-    done
+    grep -qE "^[[:space:]]+smortress-platform-update\\.timer \\\\$" hosts/server/Containerfile
 }
-register "the image enables the deploy poll and its retry backstop" deploy_triggers_enabled_at_build
+register "the image enables the daily platform update timer" deploy_triggers_enabled_at_build
 
 # Enablement in the enable list is not the same as enablement on the box: the build
 # reads the symlink systemctl wrote, which is what a boot follows.
 deploy_triggers_verified_at_build() {
-    grep -qF 'test -e /etc/systemd/system/timers.target.wants/smortress-deploy-poll.timer' \
+    grep -qF 'test -e /etc/systemd/system/timers.target.wants/smortress-platform-update.timer' \
         hosts/server/Containerfile
 }
-register "the build fails when the poll timer is not enabled" deploy_triggers_verified_at_build
+register "the build fails when the platform update timer is not enabled" deploy_triggers_verified_at_build

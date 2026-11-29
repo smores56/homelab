@@ -1,0 +1,55 @@
+[Unit]
+Description=Daily platform update
+# The switch pulls the published reference, so the unit needs the network; it
+# needs no decrypted secret, because the registry reference and the signature
+# policy are public.
+After=network-online.target systemd-tmpfiles-setup.service
+Wants=network-online.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/deploy-update platform
+# One switch and its pre-switch hooks. The switch is the only pull; the bound is
+# the net under a wedged registry, not a normal budget.
+TimeoutStartSec=4200
+UMask=0077
+User=root
+# The deploy lock's own directory, outside /run/smortress (which holds the
+# decrypted secrets and stays read-only). Preserve=yes so a hand-run command's
+# lock inode survives this oneshot's cleanup.
+RuntimeDirectory=smortress-deploy
+# bootc creates a temporary containers-storage at /run/bootc/storage while it
+# stages a pull; ProtectSystem=strict leaves /run read-only, so PID 1 creates
+# that one directory writable instead of opening all of /run.
+RuntimeDirectory=bootc
+# ostree opens its runtime auth file at /run/ostree/auth.json on every pull;
+# without it the switch fails with "Function not implemented".
+RuntimeDirectory=ostree
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+
+# The switch is the first mutation, and it needs /sysroot itself: bootc remounts
+# /sysroot writable before it writes anything, which ProtectSystem=strict would
+# otherwise refuse. /boot and the two scratch trees are the same requirement the
+# old stage carried.
+ProtectSystem=strict
+ReadWritePaths=/boot
+ReadWritePaths=/sysroot
+ReadWritePaths=/tmp
+ReadWritePaths=/var/tmp
+ReadWritePaths=/var/lib/homelab/deploy
+# The pre-switch hook retires stale /etc Quadlets before the reboot (#1106).
+ReadWritePaths=/etc/containers/systemd
+PrivateTmp=yes
+# No NoNewPrivileges: the hook may drop to a tenant helper, and the unit already
+# runs as root and executes repository tooling.
+NoNewPrivileges=no
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=timers.target

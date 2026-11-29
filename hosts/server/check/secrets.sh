@@ -224,7 +224,7 @@ check "the loop installs every staged helper 0755" \
   has 'install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"' hosts/server/Containerfile
 # The deploy's own programs: the python helpers are copied from where they live
 # (the loop would drop them), and the shell helpers go through it.
-for program in deploy-state deploy-drain deploy-platform deploy-apps deploy-poll; do
+for program in deploy-state deploy-drain deploy-platform deploy-apps deploy-poll deploy-update; do
   check "the image installs scripts/$program.sh" has "scripts/$program.sh" hosts/server/Containerfile
 done
 # The verifier is the one python helper the drain resolves by name
@@ -247,9 +247,7 @@ check "the resolver searches /usr/libexec" has '/usr/libexec' scripts/deploy-sta
 # The units the image starts at boot. The drain is the exception and is asserted
 # as such: it is a queue-triggered oneshot with no [Install] section, so enabling
 # it would fail the build and starting it at boot would drain an empty queue.
-for unit in smortress-deploy.path \
-  smortress-boot-gate.service smortress-deploy-poll.timer \
-  smortress-deploy-retry.timer; do
+for unit in smortress-boot-gate.service smortress-platform-update.timer; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 check "the queue path triggers the drain" \
@@ -264,8 +262,6 @@ check "the drain is triggered by the queue, not enabled at boot" \
 for unit in smortress-deploy.service smortress-deploy-poll.service; do
   check "the image leaves $unit to its trigger" lacks "$unit" hosts/server/Containerfile
 done
-check "the poll timer starts the poll service" \
-  grep -qxF 'Unit=smortress-deploy-poll.service' hosts/server/units/systemd/smortress-deploy-poll.timer
 # The tenant prober is a timer and a timer-triggered oneshot: enabling the timer
 # is the whole delivery, because a timer the image does not enable never fires.
 # Enabling the service instead would run it once at boot and never again, which is
@@ -287,12 +283,6 @@ check "the prober is not ordered into the boot" \
 # is read: probing first would report every base path missing on a healthy host.
 check "the prober waits for the Serve routes" \
   grep -qE '^After=.*smortress-tailscale-serve\.service' hosts/server/units/systemd/smortress-apps-health.service
-# A deferred entry is retried by this timer, not by the path unit re-firing the
-# drain: without it a rate-limited deploy would wait for the next event.
-check "the retry timer starts the drain service" \
-  grep -qxF 'Unit=smortress-deploy.service' hosts/server/units/systemd/smortress-deploy-retry.timer
-check "the retry timer fires every five minutes" \
-  grep -qxF 'OnCalendar=*-*-* *:0/5:00' hosts/server/units/systemd/smortress-deploy-retry.timer
 check "the tmpfiles entry creates the queue" \
   has 'd /var/lib/homelab/deploy/queue 0700 root root -' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 

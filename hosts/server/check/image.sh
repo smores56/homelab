@@ -79,13 +79,13 @@ check "nothing rewrites a base pin" test -z \
   "$(grep -F 'sed -i' scripts/refresh-pins.sh | grep -vF 'NYM_VERSION')"
 check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/smortress.pub' hosts/server/Containerfile
 check "Containerfile masks Podman auto-update" has 'podman-auto-update.timer' hosts/server/Containerfile
-check "Containerfile enables the bootc update timer" has 'systemctl enable bootc-fetch-apply-updates.timer' hosts/server/Containerfile
+check "Containerfile enables the platform update timer" has 'smortress-platform-update.timer' hosts/server/Containerfile
 check "the terminal pin is the reviewed zellij release" has 'ZELLIJ_VERSION=0.46.1' lib/pins.env
 check "Containerfile installs zellij at /usr/bin" \
   has 'install -m 0755 /tmp/zellij /usr/bin/zellij' hosts/server/Containerfile
 check "Containerfile enables the terminal globally" \
   has 'systemctl --global enable smortress-zellij-web.service' hosts/server/Containerfile
-check "Containerfile no longer masks bootc auto-update" lacks "      bootc-fetch-apply-updates.timer \\" hosts/server/Containerfile
+check "Containerfile masks the vendor bootc update timer" has 'bootc-fetch-apply-updates.timer' hosts/server/Containerfile
 check "Containerfile sets the default firewall zone to drop" has '--set-default-zone=drop' hosts/server/Containerfile
 
 # No Cloudflare SSH route (design #767 T6). SSH is tailnet-only, so the connector

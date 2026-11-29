@@ -245,6 +245,15 @@ jobs:
     if: contains(fromJSON(needs.changes.outputs.areas), 'lint')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      GATE_TABLE_SHRINK: "deploy/poll-liveness:tests/deploy/poll-liveness.bats,\
+        deploy/poll-liveness:tests/deploy/poll-lib.bash,\
+        deploy/poll-liveness:scripts/deploy-poll.sh,\
+        deploy/poll-liveness:scripts/deploy-state.sh,\
+        deploy/poll-liveness:lib/python/deploy/verify.py,\
+        deploy/poll-liveness:lib/deploy/policy.d/server.json,\
+        deploy/poll-liveness:hosts/server/units/systemd/smortress-deploy-poll.*,\
+        deploy/poll-liveness:hosts/server/Containerfile"
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
