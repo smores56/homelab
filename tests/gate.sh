@@ -325,6 +325,7 @@ do_run() {
     # died at line 120 with "bats_readlinkf: command not found" (3348 of 3362
     # tests, exit 123). An executable answers the same lookup for every caller.
     bats_readlinkf=$scratch/bats_readlinkf
+    # shellcheck disable=SC2016  # the $1 is the child script's, not this one's
     printf '#!/bin/sh\nexec readlink -f "$1"\n' >"$bats_readlinkf"
     chmod 0755 "$bats_readlinkf"
     PATH=$scratch:$PATH
