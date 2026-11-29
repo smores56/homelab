@@ -324,12 +324,6 @@ run_gate() {
     out=$(bash "$gate" 2>&1) || rc=$?
 }
 
-expect_failure() {
-    ((rc != 0)) && return 0
-    printf '%s\n' "$out" >&2
-    return 1
-}
-
 denylist_json() {
     cat "$state_dir/denylist.json" 2>/dev/null || printf '{}'
 }

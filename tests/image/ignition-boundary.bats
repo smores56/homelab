@@ -28,7 +28,7 @@ butane=${BUTANE:-butane}
 # The edge installs from a published digest; any well-formed one renders the
 # template, and the renderer refuses anything else.
 edge_image="ghcr.io/smores56/homelab-platform/edge@sha256:$(printf '%064d' 0)"
-edge_key=hosts/server/rootfs/etc/ssh/authorized_keys.d/smores
+edge_key=lib/ssh/authorized-keys.d/smores
 
 # render_synthetic: write the rendered config under this test's own directory and
 # print its path. Every render test renders its own copy; a config shared by
@@ -311,7 +311,7 @@ sources = {
 # the renderer produces rather than with a second copy of the finished file.
 policy = "/etc/containers/policy.json"
 renderer = "lib/containers/render-policy.sh"
-key_file = "hosts/server/rootfs/etc/ssh/authorized_keys.d/smores"
+key_file = "lib/ssh/authorized-keys.d/smores"
 hostname = "smoresnet"
 autorebase_dir = "/etc/ucore-autorebase"
 

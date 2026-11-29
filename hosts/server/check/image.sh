@@ -191,7 +191,10 @@ check "the loopback block comes last and re-denies passwords" test \
 # token in the operator's pocket.
 ak_path=$(sed -nE 's/^AuthorizedKeysFile[[:space:]]+([^[:space:]]+)$/\1/p' "$sshd_dropin")
 check "the drop-in names one authorised-keys file" test "$(printf '%s\n' "$ak_path" | grep -c .)" -eq 1
-keys_file=hosts/server/rootfs$ak_path
+# The key ships from the shared root, because the edge's first-boot Ignition
+# reads the same file before either image exists. lib/ssh mirrors the install
+# directory in kebab, so the drop-in's file name is the only part carried over.
+keys_file=lib/ssh/authorized-keys.d/${ak_path##*/}
 check "the image ships the file the drop-in points at" test -s "$keys_file"
 if grep -qvE '^ssh-ed25519 [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' "$keys_file"; then
   bad "the shipped key file carries only ed25519 key lines"
@@ -206,6 +209,8 @@ fi
 check "the shipped set is one key" test "$(grep -c '^ssh-ed25519 ' "$keys_file")" -eq 1
 # The build refuses the same two mistakes, so a bad edit never reaches a host
 # whose only other way in is the console.
+check "the image installs the key from the shared root" \
+  has 'COPY lib/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores' hosts/server/Containerfile
 check "the build refuses an empty key file" has 'test -s /etc/ssh/authorized_keys.d/smores' hosts/server/Containerfile
 check "the build refuses a FIDO handle in the key file" \
   has "! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/smores" hosts/server/Containerfile

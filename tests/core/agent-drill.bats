@@ -317,3 +317,12 @@ done
 @test "the transient rule keys on oneshot units, not on --rm" {
     bash -c 'grep -q "Type=oneshot" "$1" && ! grep -qE "\|\| grep -qE -- .--rm" "$1"' _ "$script"
 }
+
+# definition_drill reports SKIP when its glob matches nothing, so a relocated
+# unit tree would turn the audit green with no unit read. Resolve the glob the
+# script itself carries, and fail when the tree it names is gone.
+@test "the definition audit globs agent Quadlets that exist" {
+    glob=$(sed -n 's|.*"\$repo"/\([^ "]*agent-\*\.container\).*|\1|p' "$script")
+    [[ -n $glob ]]
+    compgen -G "$glob" >/dev/null
+}

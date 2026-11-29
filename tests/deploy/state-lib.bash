@@ -178,10 +178,6 @@ queue_seed() {
         atomic_write "$DEPLOY_STATE_DIR/queue/$1.json"
 }
 
-journal_events() { # <event> -> count
-    grep -c "\"event\":\"$1\"" "$DEPLOY_STATE_DIR/journal.jsonl" 2>/dev/null || true
-}
-
 journal_has() { # <event>: what the drain's own start record is waited for
     grep -qF "\"event\":\"$1\"" "$DEPLOY_STATE_DIR/journal.jsonl" 2>/dev/null
 }

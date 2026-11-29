@@ -4,13 +4,10 @@
 Paths are checked from Markdown inline code, Markdown links, and `docs/...`
 references in code and units. An absolute host path (`/etc/...`), an example
 with a placeholder (`<name>`), and an external URL are not repository paths and
-are skipped.
-
-The baseline is a ratchet, not an allowlist: an entry is only accepted while it
-still fails, so fixing a reference forces its removal from the baseline.
+are skipped. Every other reference must resolve.
 
 usage:
-  scripts/check/doc-refs.py [--write-baseline]
+  scripts/check/doc-refs.py
 """
 
 from __future__ import annotations
@@ -23,7 +20,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-BASELINE = ROOT / "scripts" / "doc-refs-baseline.txt"
 EXTENSIONS = {
     ".bu",
     ".cil",
@@ -51,19 +47,13 @@ FENCE = re.compile(r"^\s*```")
 
 
 def tracked() -> list[str]:
-    """Every tracked file but the baseline itself.
-
-    The baseline records stale targets verbatim, so scanning it would report
-    each accepted reference as a new one.
-    """
-    files = subprocess.run(
+    """Every tracked file: a reference in any of them must point at one."""
+    return subprocess.run(
         ["git", "-C", str(ROOT), "ls-files"],
         capture_output=True,
         text=True,
         check=True,
     ).stdout.splitlines()
-    baseline = str(BASELINE.relative_to(ROOT))
-    return [name for name in files if name != baseline]
 
 
 def slug(heading: str) -> str:
@@ -226,49 +216,16 @@ def failures() -> list[tuple[str, str]]:
     return sorted(bad)
 
 
-def read_baseline() -> set[tuple[str, str]]:
-    if not BASELINE.exists():
-        return set()
-    entries = set()
-    for line in BASELINE.read_text(encoding="utf-8").splitlines():
-        if not line or line.startswith("#"):
-            continue
-        source, _, target = line.partition("\t")
-        if source and target:
-            entries.add((source, target))
-    return entries
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write-baseline", action="store_true")
-    args = parser.parse_args()
+    argparse.ArgumentParser(description=__doc__).parse_args()
 
     bad = failures()
-    if args.write_baseline:
-        BASELINE.write_text(
-            "# Accepted stale references. Shrink-only: remove a line when fixed.\n"
-            + "".join(f"{source}\t{target}\n" for source, target in bad),
-            encoding="utf-8",
-        )
-        print(f"ok   wrote {len(bad)} accepted reference(s) to {BASELINE.name}")
-        return 0
-
-    baseline = read_baseline()
-    current = set(bad)
-    unexpected = current - baseline
-    stale = baseline - current
-    for source, target in sorted(unexpected):
+    for source, target in bad:
         print(f"{source}: {target}", file=sys.stderr)
-    for source, target in sorted(stale):
-        print(f"baseline no longer fails (remove it): {source}: {target}", file=sys.stderr)
-    if unexpected or stale:
-        print(
-            f"doc refs: {len(unexpected)} new, {len(stale)} stale baseline entry(s)",
-            file=sys.stderr,
-        )
+    if bad:
+        print(f"doc refs: {len(bad)} stale reference(s)", file=sys.stderr)
         return 1
-    print(f"ok   {len(current)} accepted reference(s), no new drift")
+    print("ok   every reference resolves")
     return 0
 
 
