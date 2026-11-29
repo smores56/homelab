@@ -60,7 +60,7 @@ check "the image wires no policy loader" lacks 'smortress-selinux-sudo-rssh' hos
 check "the enrollment script is gone" test ! -e scripts/enroll-yubikey-totp.sh
 if git grep -qF -e 'pam_oath' -e 'users.oath' -e 'HOTP/T30' -- . \
     ':(exclude)scripts/check-server-image.sh' ':(exclude)scripts/check/server/*' \
-    ':(exclude)hosts/server/Containerfile' ':(exclude)hosts/laptop/tests/*'; then
+    ':(exclude)hosts/server/Containerfile' ':(exclude)hosts/laptop/check.sh' ':(exclude)hosts/laptop/check/*'; then
   bad "no TOTP artifact is left anywhere"
 else
   ok "no TOTP artifact is left anywhere"
