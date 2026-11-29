@@ -33,6 +33,7 @@ on:
       - "apps/tuta_calendar/**"
       - "images/agent-mail/**"
       - "images/agent-runtime/**"
+      - ".dockerignore"
       - "images/agent-webui/**"
       - "lib/python/data_plane/**"
       - "!lib/python/data_plane/**/tests/**"

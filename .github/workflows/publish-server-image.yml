@@ -39,8 +39,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: validate the image pins
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # No environment and no secret: this job reads the checkout and pulls public
+    # images, so the cosign key is never on a runner that runs repository code.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          # The pinned revision and the commits that touched its inputs must be
+          # in history; the check proves the pin predates no change to them.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: install skopeo and jq
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo jq
+      - name: prove every built pin contains the tree
+        # A failure here publishes no server artifact for this tip, so the deploy
+        # poll holds instead of rebooting onto units the pinned image cannot
+        # satisfy. The script's exit 2 is infrastructure and also stops the build.
+        run: scripts/check/pin-provenance.sh --check --commit "$GITHUB_SHA"
+
   publish:
     name: build, push, sign, verify
+    needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: server-image

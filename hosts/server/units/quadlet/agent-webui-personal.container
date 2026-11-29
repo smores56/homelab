@@ -28,7 +28,7 @@ After=network-online.target smortress-zfs-ready@state-agent-local.service smortr
 Wants=network-online.target agent-local.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-webui@sha256:fb50509ef43bcdbe4dc5bda35d725a839ba851a3455a74bb5135d706cf622220
+Image=ghcr.io/smores56/homelab-platform/agent-webui@sha256:78783648359df0cb5e8c963cfd4c2818a3d08b973564fb75c1748aee80998166
 ContainerName=smortress-agent-webui-personal
 Network=agent-local.network
 Environment=HERMES_WEBUI_CHAT_BACKEND=gateway
