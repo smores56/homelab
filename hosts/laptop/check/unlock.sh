@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154  # repo, host and publish_workflow come from hosts/laptop/check.sh
-# --- unlock (pam_u2f) -------------------------------------------------------
+# shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
+#
+# unlock: the login PAM stack the disk key and the lock screen read.
 
 login=rootfs/etc/pam.d/login
 if [[ $(grep -c 'pam_u2f\.so' "$login" 2>/dev/null) -eq 1 ]] \

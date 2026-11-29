@@ -1,6 +1,8 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154  # repo, host and publish_workflow come from hosts/laptop/check.sh
-# --- Containerfile ----------------------------------------------------------
+# shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
+#
+# containerfile: the derived image build, its digest wiring, its build context
+# and the switch runbook beside it.
 
 # shellcheck disable=SC2016 # the literal ${BASE_IMAGE} is what must appear
 if grep -qx 'FROM ${BASE_IMAGE}' Containerfile; then

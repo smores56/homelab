@@ -21,7 +21,7 @@
 load ../helpers
 
 template=hosts/server/ignition/smortress.bu
-edge_template=ignition/edge.bu
+edge_template=hosts/edge/ignition/edge.bu
 renderer=scripts/render-ignition.sh
 butane=${BUTANE:-butane}
 
@@ -416,8 +416,8 @@ PY
 @test "the committed edge document matches a fresh render" {
     command -v "$butane" >/dev/null 2>&1 || skip 'butane is not installed on this host'
     local committed ref out
-    committed=$BATS_TEST_DIRNAME/../../ignition/edge.json
-    [[ -f $committed ]] || fail 'ignition/edge.json is not committed'
+    committed=$BATS_TEST_DIRNAME/../../hosts/edge/ignition/edge.json
+    [[ -f $committed ]] || fail 'hosts/edge/ignition/edge.json is not committed'
     ref=$(grep -o 'ghcr.io/smores56/homelab-platform/edge@sha256:[0-9a-f]\{64\}' "$committed" | head -1)
     [[ -n $ref ]] || fail 'the committed document names no edge digest'
     out=$(mktemp)

@@ -14,13 +14,13 @@
 #   bats tests/deploy/edge-drain.bats
 load ../helpers
 
-drain=bootc/edge/rootfs/usr/libexec/deploy-drain-edge
+drain=hosts/edge/rootfs/usr/libexec/deploy-drain-edge
 state_lib=scripts/deploy-state.sh
 drain_lib=lib/deploy/drain.sh
 fixtures=lib/deploy/fixtures
-unit_dir=bootc/edge/rootfs/usr/lib/systemd/system
+unit_dir=hosts/edge/rootfs/usr/lib/systemd/system
 drain_unit=$unit_dir/smoresnet-deploy.service
-containerfile=bootc/edge/Containerfile
+containerfile=hosts/edge/Containerfile
 
 commit=0123456789abcdef0123456789abcdef01234567
 denied=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
@@ -410,7 +410,7 @@ no_artifact() { # <exit> <reason>
         [[ -n $program ]] || fail "$unit has no ExecStart"
         # Either the rootfs ships it (executable in git) or the Containerfile
         # copies it in under that name.
-        rootfs=bootc/edge/rootfs$program
+        rootfs=hosts/edge/rootfs$program
         if [[ -e $rootfs ]]; then
             [[ -x $rootfs ]] || fail "$rootfs is committed non-executable"
         else

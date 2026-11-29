@@ -2,7 +2,8 @@
 # bats file_tags=image
 # The edge image's checker, and the mutations it must refuse (SDLC #939, T5).
 #
-# bootc/edge/tests/check.sh carries the edge's static invariants onto the image:
+# hosts/edge/check.sh carries the edge's static invariants onto the image, its
+# check/<subject>.sh sections sourced by that one driver:
 # the Caddyfile's shape, the firewalld zones, the sshd policy, the units, plus the
 # Caddyfile's path, the absent secret, the base-tag doctrine and
 # `bootc container lint`. It runs in the `image` area, which is what the image
@@ -17,17 +18,17 @@
 #   bats tests/image/edge-image.bats
 load ../helpers
 
-checker=bootc/edge/tests/check.sh
+checker=hosts/edge/check.sh
 
 # fixture <dir>: the tree the checker derives from its own location (repo,
 # Containerfile, pins, build script, both workflows) and nothing else. The
-# unit-path section ships inside bootc/edge/tests/check/, so it arrives with the
-# `cp -a bootc/edge/.` below; it reads the table, the bootstrap script and the
+# unit-path section ships inside hosts/edge/check/, so it arrives with the
+# `cp -a hosts/edge/.` below; it reads the table, the bootstrap script and the
 # runbook the table's reasons name, and the last two are not part of the fixture.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/bootc/edge" "$dir/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
-    cp -a bootc/edge/. "$dir/bootc/edge/"
+    mkdir -p "$dir/hosts/edge" "$dir/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
+    cp -a hosts/edge/. "$dir/hosts/edge/"
     cp lib/pins.env "$dir/lib/"
     cp scripts/build-image.sh "$dir/scripts/"
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"
@@ -59,7 +60,7 @@ fixture() {
 @test "the edge checker runs against a shipped rootfs with no repository" {
     local img=$BATS_TEST_TMPDIR/image bin=$BATS_TEST_TMPDIR/bin
     mkdir -p "$img" "$bin"
-    cp -a bootc/edge/rootfs/. "$img/"
+    cp -a hosts/edge/rootfs/. "$img/"
     cp "$checker" "$bin/check.sh"
     run bash "$bin/check.sh" --root "$img" --no-lint
     assert_success
@@ -85,7 +86,7 @@ mutation_fails() {
         touch) mkdir -p "$(dirname "$file")" && : >"$file" || fail "mutation touch failed: $path" ;;
         *) fail "unknown mutation op $op" ;;
     esac
-    run bash "$dir/bootc/edge/tests/check.sh" --no-lint
+    run bash "$dir/hosts/edge/check.sh" --no-lint
     assert_failure
     assert_output --partial "FAIL $fragment"
 }
@@ -96,48 +97,48 @@ mutations() {
         case $description in '#'*) continue ;; esac
         register "a mutation is refused: $description" mutation_fails "$fragment" "$path" "$op" "$arg"
     done <<'EOF'
-the unit stops validating the Caddyfile|the Caddyfile validates at build and before every start|bootc/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ExecStartPre=/usr/bin/caddy validate#d
-the photos name is renamed|Caddy serves photos.sammohr.dev|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^photos\.sammohr\.dev#photos.example.dev#
-the opds name is renamed|Caddy serves opds.sammohr.dev|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^opds\.sammohr\.dev#opds.example.dev#
-the recovery name is renamed|Caddy serves recovery.sammohr.dev|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
-Immich proxies the host instead of its Service|Caddy proxies Immich to the Service upstream|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$IMMICH_UPSTREAM\}#reverse_proxy https://smortress.example#
-OPDShelf proxies the host instead of its Service|Caddy proxies OPDShelf to the Service upstream|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$OPDS_UPSTREAM\}#reverse_proxy https://smortress.example#
-recovery proxies to a reader on the box|Caddy proxies the recovery name to the Service upstream|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$RECOVERY_UPSTREAM\}#reverse_proxy http://127.0.0.1:9898#
-the HTTP-01 challenge comes back|Caddy never answers the HTTP-01 challenge|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#disable_http_challenge#d
-the admin API comes back|Caddy has no admin API|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#admin off#d
-a fourth public name is added|Caddy serves exactly the three public names|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|append|fourth.sammohr.dev {
-a site proxies 443|no site proxies 443|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|append|:443 {
-a site answers plain HTTP|no site answers plain HTTP|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|append|http://photos.sammohr.dev {
-Caddy redirects from 80 again|Caddy never binds port 80|bootc/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#auto_https disable_redirects#d
-the operator env file ships in the image|the Caddy environment file is the operator's, at /etc/caddy/edge.env|bootc/edge/rootfs/etc/caddy/edge.env|touch|
-the unit stops reading the env file|the Caddy environment file is the operator's, at /etc/caddy/edge.env|bootc/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^EnvironmentFile=/etc/caddy/edge.env#d
-a Caddyfile is shipped under /etc|the Caddyfile ships outside /etc|bootc/edge/rootfs/etc/caddy/Caddyfile|touch|
-the default zone becomes public|the default firewalld zone is drop|bootc/edge/rootfs/usr/libexec/smoresnet-firewall-zones|sed|s#DefaultZone=drop#DefaultZone=public#g
-the public zone gains the stock ssh service|the public zone carries no service|bootc/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|append|<service name="ssh"/>
-the public zone opens 80|443 is the only public service|bootc/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|append|<port port="80" protocol="tcp"/>
-41641 is opened over tcp|41641/udp is open for a direct WireGuard path|bootc/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|sed|s#port="41641" protocol="udp"#port="41641" protocol="tcp"#
-the public zone opens 22|22 is never accepted from a public interface|bootc/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|append|<port port="22" protocol="tcp"/>
-tailscale0 is no longer bound|the tailnet interface is the only interface accepted|bootc/edge/rootfs/usr/share/smoresnet/firewalld/zones/tailscale.xml|sed|\#<interface name="tailscale0"/>#d
-ICMP echo is blocked again|the public zone accepts ICMP echo, by block inversion|bootc/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|sed|\#<icmp-block name="echo-request"/>#d
-the build stops parsing the zones|the shipped zones are parsed by firewalld at build|bootc/edge/Containerfile|sed|\#firewall-offline-cmd --check-config#d
-sshd accepts a password|sshd refuses passwords|bootc/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|sed|s#^PasswordAuthentication no#PasswordAuthentication yes#
-root logs in with a password|sshd refuses a root password login|bootc/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|sed|s#^PermitRootLogin prohibit-password#PermitRootLogin yes#
-a firewall unit is no longer enabled|every unit the edge needs is enabled|bootc/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-firewall-public\.service#d
-an auth key enters the image|no secret, key or operator file is in the image|bootc/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|append|tskey-auth-k123CNTRL-0123456789abcdef
+the unit stops validating the Caddyfile|the Caddyfile validates at build and before every start|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ExecStartPre=/usr/bin/caddy validate#d
+the photos name is renamed|Caddy serves photos.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^photos\.sammohr\.dev#photos.example.dev#
+the opds name is renamed|Caddy serves opds.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^opds\.sammohr\.dev#opds.example.dev#
+the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
+Immich proxies the host instead of its Service|Caddy proxies Immich to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$IMMICH_UPSTREAM\}#reverse_proxy https://smortress.example#
+OPDShelf proxies the host instead of its Service|Caddy proxies OPDShelf to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$OPDS_UPSTREAM\}#reverse_proxy https://smortress.example#
+recovery proxies to a reader on the box|Caddy proxies the recovery name to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$RECOVERY_UPSTREAM\}#reverse_proxy http://127.0.0.1:9898#
+the HTTP-01 challenge comes back|Caddy never answers the HTTP-01 challenge|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#disable_http_challenge#d
+the admin API comes back|Caddy has no admin API|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#admin off#d
+a fourth public name is added|Caddy serves exactly the three public names|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|fourth.sammohr.dev {
+a site proxies 443|no site proxies 443|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|:443 {
+a site answers plain HTTP|no site answers plain HTTP|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|http://photos.sammohr.dev {
+Caddy redirects from 80 again|Caddy never binds port 80|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#auto_https disable_redirects#d
+the operator env file ships in the image|the Caddy environment file is the operator's, at /etc/caddy/edge.env|hosts/edge/rootfs/etc/caddy/edge.env|touch|
+the unit stops reading the env file|the Caddy environment file is the operator's, at /etc/caddy/edge.env|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^EnvironmentFile=/etc/caddy/edge.env#d
+a Caddyfile is shipped under /etc|the Caddyfile ships outside /etc|hosts/edge/rootfs/etc/caddy/Caddyfile|touch|
+the default zone becomes public|the default firewalld zone is drop|hosts/edge/rootfs/usr/libexec/smoresnet-firewall-zones|sed|s#DefaultZone=drop#DefaultZone=public#g
+the public zone gains the stock ssh service|the public zone carries no service|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|append|<service name="ssh"/>
+the public zone opens 80|443 is the only public service|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|append|<port port="80" protocol="tcp"/>
+41641 is opened over tcp|41641/udp is open for a direct WireGuard path|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|sed|s#port="41641" protocol="udp"#port="41641" protocol="tcp"#
+the public zone opens 22|22 is never accepted from a public interface|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|append|<port port="22" protocol="tcp"/>
+tailscale0 is no longer bound|the tailnet interface is the only interface accepted|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/tailscale.xml|sed|\#<interface name="tailscale0"/>#d
+ICMP echo is blocked again|the public zone accepts ICMP echo, by block inversion|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|sed|\#<icmp-block name="echo-request"/>#d
+the build stops parsing the zones|the shipped zones are parsed by firewalld at build|hosts/edge/Containerfile|sed|\#firewall-offline-cmd --check-config#d
+sshd accepts a password|sshd refuses passwords|hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|sed|s#^PasswordAuthentication no#PasswordAuthentication yes#
+root logs in with a password|sshd refuses a root password login|hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|sed|s#^PermitRootLogin prohibit-password#PermitRootLogin yes#
+a firewall unit is no longer enabled|every unit the edge needs is enabled|hosts/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-firewall-public\.service#d
+an auth key enters the image|no secret, key or operator file is in the image|hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|append|tskey-auth-k123CNTRL-0123456789abcdef
 the base becomes :latest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
 the base becomes a pinned digest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
 no pull_request workflow runs the image area|a pull_request workflow runs this checker on the edge tree|.github/workflows/ci.yml|sed|\#^  pull_request:$#d
-the poll timer is no longer enabled|the quarter-hour poll backstop ships and its timer is enabled|bootc/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-deploy-poll\.timer#d
-the poll asks for a repository the edge does not run|the quarter-hour poll backstop ships and its timer is enabled|bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.service|sed|s#^Environment=DEPLOY_POLL_REPOS=homelab-platform$#Environment=DEPLOY_POLL_REPOS=homelab-platform homelab-apps#
-the poll waits for a sops unit the image does not ship|the quarter-hour poll backstop ships and its timer is enabled|bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.service|sed|s#^After#Requires=sops-decrypt.service\nAfter#
-the poll goes back to a daily window|the quarter-hour poll backstop ships and its timer is enabled|bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.timer|sed|s#^OnCalendar=\*-\*-\* \*:0/15:00$#OnCalendar=*-*-* 03:00:00 America/New_York#
-the queue no longer starts the drain|the queue starts the drain when a request lands|bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy.path|sed|\#^DirectoryNotEmpty=#d
-the drain installs itself at boot|the queue starts the drain when a request lands|bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy.service|sed|s#^Before=shutdown.target$#Before=shutdown.target\n\n[Install]\nWantedBy=multi-user.target#
-the boot gate's state directory is not created|every path the units name is created before boot|bootc/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^d /var/lib/smoresnet #d
-the Caddy storage directory is not created|every path the units name is created before boot|bootc/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^d /var/lib/caddy #d
-a unit's state directory loses its row|every path the units name is created before boot|bootc/edge/unit-paths.tsv|sed|\#^/var/lib/smoresnet[[:space:]]#d
-a unit names a path nothing creates|every path the units name is created before boot|bootc/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.service|append|ReadWritePaths=/var/lib/nothere
-the caddy unit stops naming its storage directory|every path the units name is created before boot|bootc/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
+the poll timer is no longer enabled|the quarter-hour poll backstop ships and its timer is enabled|hosts/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-deploy-poll\.timer#d
+the poll asks for a repository the edge does not run|the quarter-hour poll backstop ships and its timer is enabled|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.service|sed|s#^Environment=DEPLOY_POLL_REPOS=homelab-platform$#Environment=DEPLOY_POLL_REPOS=homelab-platform homelab-apps#
+the poll waits for a sops unit the image does not ship|the quarter-hour poll backstop ships and its timer is enabled|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.service|sed|s#^After#Requires=sops-decrypt.service\nAfter#
+the poll goes back to a daily window|the quarter-hour poll backstop ships and its timer is enabled|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.timer|sed|s#^OnCalendar=\*-\*-\* \*:0/15:00$#OnCalendar=*-*-* 03:00:00 America/New_York#
+the queue no longer starts the drain|the queue starts the drain when a request lands|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy.path|sed|\#^DirectoryNotEmpty=#d
+the drain installs itself at boot|the queue starts the drain when a request lands|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy.service|sed|s#^Before=shutdown.target$#Before=shutdown.target\n\n[Install]\nWantedBy=multi-user.target#
+the boot gate's state directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^d /var/lib/smoresnet #d
+the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^d /var/lib/caddy #d
+a unit's state directory loses its row|every path the units name is created before boot|hosts/edge/unit-paths.tsv|sed|\#^/var/lib/smoresnet[[:space:]]#d
+a unit names a path nothing creates|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.service|append|ReadWritePaths=/var/lib/nothere
+the caddy unit stops naming its storage directory|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
 EOF
 }
 

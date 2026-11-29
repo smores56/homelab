@@ -4,17 +4,17 @@
 #
 #   hosts/laptop/check.sh
 #
-# This file is the driver and the only entry point: it fixes the tree the
-# sections read -- hosts/laptop/ itself, plus the workflow that publishes it and
-# the shared lib/ it installs -- defines the `ok`/`FAIL` helpers, and sources
-# each `check/` section in the order below. An assertion lives in the section that
-# owns it; this file holds the setup and the verdict, not the checks.
+# The tree this reads is hosts/laptop/; the one file outside it is the workflow
+# that publishes the image, which lives at the repository root with every other
+# workflow. Each check/<subject>.sh holds one subject's assertions and runs in
+# this file's context: `host`, `repo`, `publish_workflow`, the `ok`/`bad`
+# counters below, and `directives` where a stack is compared row for row.
 set -uo pipefail
 
 host=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$host" || exit 1
 repo=$(cd -- "$host/../.." && pwd)
-# shellcheck disable=SC2034  # read by check/containerfile.sh
+# shellcheck disable=SC2034 # every check/*.sh section reads it
 publish_workflow=$repo/.github/workflows/publish-laptop-image.yml
 
 pass=0
@@ -30,27 +30,31 @@ bad() {
   return 0
 }
 
-# section <name>: source one check/ section. This file cannot use `set -e` (a
+# directives: a config file's lines without comments and blanks. The sudo stack
+# and the bootc drop-ins are compared directive for directive, so the same
+# reader serves both.
+directives() { grep -vE '^[[:space:]]*(#|$)' "$1"; }
+
+# section <file>: source one check/ section. This file cannot use `set -e` (a
 # section runs commands whose failure is the row's answer), so the load is what
 # fails loudly: a driver that cannot read a section would otherwise report a
 # green run with the assertions it never ran.
 section() {
   # shellcheck source=/dev/null
-  source "$host/check/$1.sh" || {
-    printf 'FAIL hosts/laptop/check/%s.sh does not load\n' "$1" >&2
+  source "$1" || {
+    printf 'FAIL %s does not load\n' "${1#"$host"/}" >&2
     exit 1
   }
 }
-section pins
-section containerfile
-section signing
-section session
-section display
-section nymvpn
-section unlock
-section escalation
-section updates
-section shell
+
+sections=("$host"/check/*.sh)
+if [[ ! -e ${sections[0]} ]]; then
+  printf 'FAIL hosts/laptop/check/ holds no section\n' >&2
+  exit 1
+fi
+for file in "${sections[@]}"; do
+  section "$file"
+done
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ $fail -eq 0 ]]

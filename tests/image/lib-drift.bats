@@ -23,13 +23,13 @@ checker=scripts/check/lib-drift.sh
 # against, and the Containerfiles that state which lib files each host installs.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server" "$dir/bootc/edge" "$dir/hosts/laptop"
+    mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server" "$dir/hosts/edge" "$dir/hosts/laptop"
     cp -a lib/. "$dir/lib/"
     cp scripts/check/lib-drift.sh "$dir/scripts/check/"
     cp hosts/server/Containerfile "$dir/hosts/server/"
-    cp bootc/edge/Containerfile "$dir/bootc/edge/"
+    cp hosts/edge/Containerfile "$dir/hosts/edge/"
     cp hosts/laptop/Containerfile "$dir/hosts/laptop/"
-    mkdir -p "$dir/hosts/server/rootfs/etc" "$dir/bootc/edge/rootfs/etc" \
+    mkdir -p "$dir/hosts/server/rootfs/etc" "$dir/hosts/edge/rootfs/etc" \
         "$dir/hosts/laptop/rootfs/etc"
 }
 
@@ -62,7 +62,7 @@ fixture() {
     assert_success
     # Every path is under lib/: one copy of each artifact, and the per-host
     # differences are the tables beside them.
-    refute_output --regexp '^(bootc|hosts)/'
+    refute_output --regexp '^hosts/'
 }
 
 @test "the drift comparison selects its own suite" {
@@ -180,7 +180,7 @@ mutation_fails() {
 
 @test "a second copy of the verifier in a host rootfs fails the comparison" {
     mutation_fails 'one copy of the deploy verifier' \
-        bash -c 'mkdir -p bootc/edge/rootfs/usr/libexec && cp lib/python/deploy/verify.py bootc/edge/rootfs/usr/libexec/deploy-verify.py'
+        bash -c 'mkdir -p hosts/edge/rootfs/usr/libexec && cp lib/python/deploy/verify.py hosts/edge/rootfs/usr/libexec/deploy-verify.py'
 }
 
 @test "a verifier committed non-executable fails the comparison" {
@@ -189,7 +189,7 @@ mutation_fails() {
 
 @test "a Containerfile that stops installing the verifier fails the comparison" {
     mutation_fails 'installs its lib/ files' \
-        sed -i 's|^COPY lib/python/deploy/verify.py |COPY nothing-here |' bootc/edge/Containerfile
+        sed -i 's|^COPY lib/python/deploy/verify.py |COPY nothing-here |' hosts/edge/Containerfile
 }
 
 # The allowlist and the image repository are stated twice -- in the policy table

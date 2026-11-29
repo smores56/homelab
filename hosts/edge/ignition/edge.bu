@@ -1,7 +1,7 @@
 # Public install config for the edge VPS (design #939, task T9).
 #
 # Unlike hosts/server/ignition/smortress.bu this document is committed to the repository
-# (ignition/edge.json, rendered by `scripts/render-ignition.sh --no-account`):
+# (hosts/edge/ignition/edge.json, rendered by `scripts/render-ignition.sh --no-account`):
 # the box takes no console password and no LUKS key, so everything here is public
 # by construction. The operator reads it over raw.githubusercontent.com and pins
 # its sha512 with --ignition-hash, so a hand edit is a hash coreos-installer
@@ -17,7 +17,7 @@
 #     and this host is BIOS/GRUB, not the smortress FCOS partition scheme.
 #   - networking: the provider hands out a static address that dracut needs
 #     before root exists, so ip=/nameserver=/net.ifnames=0 arrive as kernel
-#     arguments on the install line (bootc/edge/runbook.md, "Install the edge from the live ISO").
+#     arguments on the install line (hosts/edge/runbook.md, "Install the edge from the live ISO").
 #
 # Derived from ucore/examples/ucore-autorebase.butane at
 # 75ec7d8d10bc8af6fe23a284ea108bacd50f3173, exactly as the smortress template is:

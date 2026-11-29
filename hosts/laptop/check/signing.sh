@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154  # repo, host and publish_workflow come from hosts/laptop/check.sh
-# --- signing ----------------------------------------------------------------
+# shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
+#
+# signing: the shared key, the policy it renders and the registry that carries it.
 
 # The key, the policy and the sudoers gate are the ones lib/ holds for every
 # host: this tree carries no copy, so what is asserted is the file the image

@@ -1,5 +1,7 @@
 # shellcheck shell=bash
-# --- display (DP EDID re-probe) ---------------------------------------------
+# shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
+#
+# display: the DP EDID re-probe that keeps niri off 640x480.
 
 # The dock's DP link can be up before its EDID reads, which leaves niri on
 # 640x480 until the hub is re-plugged. The unit has to finish before greetd

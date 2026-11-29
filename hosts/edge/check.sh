@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Static checks for the public edge image (design #939, T5).
 #
-#   bootc/edge/tests/check.sh [--root DIR] [--lint|--no-lint]
+#   hosts/edge/check.sh [--root DIR] [--lint|--no-lint]
 #
 # The image is the edge's whole configuration, so the shape an on-box verify
 # proved at runtime is asserted here against the tree the
-# image ships: bootc/edge/rootfs, the Containerfile that copies it, the pins it
+# image ships: hosts/edge/rootfs, the Containerfile that copies it, the pins it
 # builds from, and the workflow that publishes it. tests/image/edge-image.bats
 # drives this file and reverts each invariant one at a time, so a check that
 # cannot fail for the reason it exists is a failing test rather than a silent one.
@@ -53,22 +53,22 @@ while (($#)); do
   shift
 done
 
-# The repository is three levels above the checker (bootc/edge/tests/check.sh), so
+# The repository is two levels above the checker (hosts/edge/check.sh), so
 # a copy of the tree -- which is what the mutation test builds -- reads its own
 # copy. Inside the image the script is mounted somewhere with no checkout above
 # it, which is the one case the build-side rows skip.
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-repo=$(CDPATH='' cd -- "$here/../../.." && pwd -P)
+repo=$(CDPATH='' cd -- "$here/../.." && pwd -P)
 if [[ -z $root ]]; then
-  if [[ -d $repo/bootc/edge/rootfs ]]; then
-    root=$repo/bootc/edge/rootfs
+  if [[ -d $repo/hosts/edge/rootfs ]]; then
+    root=$repo/hosts/edge/rootfs
   else
     root=/
   fi
 fi
 [[ -d $root ]] || die "no such root: $root"
 doctrine=false
-if [[ -f $repo/bootc/edge/Containerfile ]]; then doctrine=true; fi
+if [[ -f $repo/hosts/edge/Containerfile ]]; then doctrine=true; fi
 
 # The paths every assertion below names, so a moved file fails here once instead
 # of at boot on a box whose console is a provider's VNC page.
@@ -80,7 +80,7 @@ tailscale_zone=$zones/tailscale.xml
 zones_helper=$root/usr/libexec/smoresnet-firewall-zones
 sshd_dropin=$root/etc/ssh/sshd_config.d/05-edge-hardening.conf
 tailscale_up=$root/usr/lib/systemd/system/smoresnet-tailscale-up.service
-containerfile=$repo/bootc/edge/Containerfile
+containerfile=$repo/hosts/edge/Containerfile
 pins=$repo/lib/pins.env
 build_script=$repo/scripts/build-image.sh
 publish_workflow=$repo/.github/workflows/publish-edge-image.yml
@@ -115,9 +115,11 @@ count() { grep -cE -- "$1" "$2" 2>/dev/null || true; }
 # owns the facts it holds. The section ships beside the driver: a checkout has it
 # and the copy that runs inside the built image has neither, which the row that
 # calls it reports rather than this file.
-if [[ -f $here/check/unit-paths.sh ]]; then
-  # shellcheck source=/dev/null
-  source "$here/check/unit-paths.sh"
+if [[ -d $here/check ]]; then
+  for section in "$here"/check/*.sh; do
+    # shellcheck source=/dev/null
+    source "$section"
+  done
 fi
 
 # --- Caddy: the whole of what the edge serves ---------------------------------
@@ -341,7 +343,7 @@ workflow_filters() { sed -n '/^ *paths:/,/^ *[a-z-]*:$/p' "$1" | sed -n 's/^ *- 
 # The checker is only as good as the CI that runs it. The area that carries this
 # file is `image` (tests/image/, `# bats file_tags=image`), and the workflow that
 # runs that area on a pull_request has to run it on the tree this file reads -- a
-# filter that misses bootc/edge keeps publishing an image nobody checked. A
+# filter that misses hosts/edge keeps publishing an image nobody checked. A
 # workflow with no `paths:` filter runs on every pull request, so it covers the
 # tree by construction; that is ci.yml, which tests/tags.bats holds to "no path
 # filters on a pull request", because a filter that skips the job leaves the
@@ -355,7 +357,7 @@ pull_request_runs_this_checker() {
     filters=$(workflow_filters "$workflow")
     [[ -n $filters ]] || return 0
     covered=1
-    for path in bootc/edge/Containerfile bootc/edge/rootfs/usr/share/smoresnet/Caddyfile lib/pins.env; do
+    for path in hosts/edge/Containerfile hosts/edge/rootfs/usr/share/smoresnet/Caddyfile lib/pins.env; do
       hit=0
       while IFS= read -r filter; do
         # shellcheck disable=SC2254 # the filter is a glob by design
@@ -371,7 +373,7 @@ pull_request_runs_this_checker() {
 # --- the paths the units name (T15) ------------------------------------------
 
 # Every path a unit writes, reads or watches is one row of
-# bootc/edge/unit-paths.tsv, with what creates it. The table is the single answer
+# hosts/edge/unit-paths.tsv, with what creates it. The table is the single answer
 # to "who makes this directory", and check/unit-paths.sh holds both halves to the
 # tree: a missing row, a stale row and a creator that is not there all return
 # non-zero. It reads the repository (the rootfs, the bootstrap script and the

@@ -6,8 +6,8 @@
 # image may not carry: the operator's Caddy values, the two plaintext secrets,
 # the kit's SSH host key, the tailnet node identity and the first deploy record.
 # The rest of what a hand bootstrap used to do -- packages, firewall, sshd policy,
-# the Caddyfile, the units -- is image content (bootc/edge/), and
-# bootc/edge/tests/check.sh is what asserts it.
+# the Caddyfile, the units -- is image content (hosts/edge/), and
+# hosts/edge/check.sh is what asserts it.
 #
 # The secrets arrive on stdin, never in argv: an argument is in
 # /proc/<pid>/cmdline for every user on the box and in the shell's history, and a

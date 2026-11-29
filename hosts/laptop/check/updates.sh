@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154  # repo, host and publish_workflow come from hosts/laptop/check.sh
-# --- updates (stage-only, reminder) -----------------------------------------
+# shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
+#
+# updates: stage-only bootc updates and the session reminder that announces one.
 
 # The vendor service stages *and* reboots: `bootc upgrade --apply` an hour after
 # boot and every 8h with jitter, mid-session, into the disk's FIDO2 prompt. This

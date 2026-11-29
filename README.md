@@ -30,8 +30,8 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `backrest/` | The Backrest reader Worker: source, TypeScript typecheck and static tests (`docs/core/backrest.md`) |
 | `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |
 | `images/` | Container image sources with no application source: agent mail, agent runtime, agent WebUI |
-| `tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`bootc/edge/runbook.md`), tailnet policy |
-| `bootc/edge/` | The edge image: Caddyfile, firewalld zones, sshd drop-in and deploy units (`bootc/edge/runbook.md`) |
+| `tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`hosts/edge/runbook.md`), tailnet policy |
+| `hosts/edge/` | The edge image: Caddyfile, firewalld zones, sshd drop-in and deploy units (`hosts/edge/runbook.md`) |
 | `hosts/laptop/` | The laptop image: Containerfile, rootfs, pins, its checker and runbook; merged in with `smorespro-image`'s history (`hosts/laptop/README.md`) |
 | `secrets/` | SOPS+age ciphertext, decrypted at boot or by the operator; CI references none |
 | `tests/core/` | Offline checks for the core gate: Quadlets, storage layout, the Restic plane, operator access and the Serve routes |

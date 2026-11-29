@@ -112,7 +112,7 @@ done
 # The host trees are named one by one rather than globbed, so the list is the
 # statement of which trees were checked; a fourth host that grows its own copy
 # fails here on the day it appears.
-for host_root in hosts/server/rootfs bootc/edge/rootfs hosts/laptop/rootfs; do
+for host_root in hosts/server/rootfs hosts/edge/rootfs hosts/laptop/rootfs; do
   for contract in \
     etc/containers/policy.json \
     etc/containers/registries.d \
@@ -165,7 +165,7 @@ installs hosts/server/Containerfile \
   lib/python/deploy/decisions.py \
   lib/deploy/drain.sh \
   lib/deploy/policy.d/server.json
-installs bootc/edge/Containerfile \
+installs hosts/edge/Containerfile \
   lib/greenboot/required.d/10-health.sh \
   lib/greenboot/assertions.d/edge/10-health.sh \
   lib/python/deploy/verify.py \
@@ -184,7 +184,7 @@ installs hosts/laptop/Containerfile \
 # The agent-socket keep is the server's factor: its sudo stack is pam_rssh. The
 # laptop's is pam_u2f over HID, so the keep there would hand a root command an
 # agent it has no use for.
-for containerfile in bootc/edge/Containerfile hosts/laptop/Containerfile; do
+for containerfile in hosts/edge/Containerfile hosts/laptop/Containerfile; do
   if grep -qF 'lib/sudoers/11-agent-socket' "$repo/$containerfile"; then
     fail "$containerfile installs no agent-socket keep" \
       'the keep belongs to the image whose sudo stack is pam_rssh'

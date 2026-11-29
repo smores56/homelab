@@ -1,13 +1,14 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154  # repo, host and publish_workflow come from hosts/laptop/check.sh
-# --- escalation (sudo: touch, password as fallback) --------------------------
+# shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
+#
+# escalation: the sudo PAM stack, the sudoers drop-ins and the FIDO2 mapping
+# behind them.
 
 # Another repository gates sudo on its own stack (design #767), so this laptop's
 # file is compared directive for directive with the design: a
 # dropped module or a jump index one line off is escalation an agent can reach,
 # and the failure is silent. Comments are deliberately outside the comparison:
 # they carry the reasoning, and a rationale that needs no test edit gets written.
-directives() { grep -vE '^[[:space:]]*(#|$)' "$1"; }
 sudo_pam=rootfs/etc/pam.d/sudo
 expected=$(cat <<'EOT'
 auth required                   pam_faillock.so preauth deny=5 unlock_time=300

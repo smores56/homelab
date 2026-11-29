@@ -1,5 +1,8 @@
 # shellcheck shell=bash
-# --- NymVPN -----------------------------------------------------------------
+# shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
+#
+# nymvpn: the vendored daemon, its unit, its polkit action and the pin that
+# moves it.
 
 if nympins=$(bash -c 'set -euo pipefail; source "$1"; printf "%s %s %s\n" "$NYM_VERSION" "$NYM_SHA256_AMD64" "$NYM_SHA256_ARM64"' _ pins.env 2>/dev/null); then
   read -r nymver nymamd nymarm <<<"$nympins"

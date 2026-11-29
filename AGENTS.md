@@ -19,7 +19,7 @@
   `CODEOWNERS`, that document, and `scripts/check/codeowners.sh` in sync.
 - Anything an operator must do by hand goes in the runbook beside the code it
   operates (`hosts/server/runbook.md`, `hosts/laptop/runbook.md`,
-  `bootc/edge/runbook.md`) with the exact commands; no TODO/TBD placeholders.
+  `hosts/edge/runbook.md`) with the exact commands; no TODO/TBD placeholders.
 
 ## Platform conventions
 
@@ -40,7 +40,7 @@
   (`hosts/server/runbook.md`).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
   Cloudflare OpenTofu (`tofu/`) owns the zone, and the VPS runs this
-  repository's own signed image, `bootc/edge/` (`bootc/edge/runbook.md`).
+  repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).
 - `apps/` holds the source and unit tests of what ships. Two deploy paths exist
   and never overlap: `scripts/deploy-platform.sh` for the platform plane, and
   `scripts/deploy-apps.sh` for the unprivileged `homelab-apps` tenant

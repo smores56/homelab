@@ -76,7 +76,7 @@ RUN set -eux; \
 # names, so the tree is the whole delivery -- the same shape as the server image's
 # rootfs, and the reason the publish workflow's path filter has to cover
 # everything this Containerfile reads.
-COPY bootc/edge/rootfs/ /
+COPY hosts/edge/rootfs/ /
 
 # greenboot's required check is one program shared with the server
 # (lib/greenboot/required.d) with this host's assertions beside it
@@ -284,4 +284,4 @@ RUN set -eux; \
     grep -qxF 'RandomizedDelaySec=0' /usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf || { echo "the update timer keeps the vendor jitter: two hosts' windows can drift into each other" >&2; exit 1; }; \
     grep -qxF 'Persistent=false' /usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf || { echo "the update timer is persistent: a power cut would fire every missed window at once" >&2; exit 1; }; \
     grep -qxF 'OnUnitInactiveSec=' /usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf || { echo "the vendor 8h cycle is still in place: the host would upgrade besides its window" >&2; exit 1; }; \
-    grep -qxF 'ReadWritePaths=/var/lib/caddy' /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy unit no longer names its storage directory: the path would leave bootc/edge/unit-paths.tsv, and with it the check that something creates it" >&2; exit 1; }; \
+    grep -qxF 'ReadWritePaths=/var/lib/caddy' /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy unit no longer names its storage directory: the path would leave hosts/edge/unit-paths.tsv, and with it the check that something creates it" >&2; exit 1; }; \

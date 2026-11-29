@@ -21,10 +21,10 @@
 #   bats tests/deploy/edge-boot.bats
 load ../helpers
 
-source_file=bootc/edge/rootfs/usr/libexec/edge-boot-gate
+source_file=hosts/edge/rootfs/usr/libexec/edge-boot-gate
 lib=scripts/deploy-state.sh
-unit=bootc/edge/rootfs/usr/lib/systemd/system/edge-boot-gate.service
-units_file=bootc/edge/rootfs/usr/share/smoresnet/deploy-units.txt
+unit=hosts/edge/rootfs/usr/lib/systemd/system/edge-boot-gate.service
+units_file=hosts/edge/rootfs/usr/share/smoresnet/deploy-units.txt
 
 commit=9f2c0d3b1a4e5f60718293a4b5c6d7e8f9012345
 digest_index=sha256:1111111111111111111111111111111111111111111111111111111111111111
