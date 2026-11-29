@@ -50,9 +50,9 @@ PROFILES = {
     # The canonical config is read from outside the repository too, so its rule
     # is a catch-all; `must` is the only path that has to be encrypted here.
     "dotfiles": {
-        "rule": r".*",
+        "rule": r"^secrets/.*\.json$",
         "config": "home/.config/sops/sops.yaml",
-        "must": r"^sops\.yaml$",
+        "must": r"^secrets/.*\.json$",
     },
 }
 
