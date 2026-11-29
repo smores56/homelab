@@ -720,6 +720,10 @@ sudo journalctl -u smortress-deploy.service \
 
 Run those scripts only from the operator checkout (`/var/home/smores/homelab-platform`):
 `/srv/git/…` is the agent workspace, and the two can be at different commits.
+`/srv/git` is also the `raw/git` dataset: `scripts/init-zpool.sh` creates it,
+owns it as `smores:smores`, and re-applies its ACL at every boot, so no
+repository or script takes ownership of it. `dotfiles` creates the root only on
+a host whose machine layer does not.
 
 ### 4.5 A held deploy
 
@@ -1363,8 +1367,8 @@ scripts/verify-fleet.sh                                            # all three n
 `smortress-zellij-web.service` is a machine-owned user unit: the image ships
 `/usr/bin/zellij`, enables the unit globally, and lingers the owner so the user
 manager starts at boot with no login. Serve terminates TLS for `svc:terminal`,
-and the unit creates `main` at every start. There is no `mise dot apply` and no
-dotfiles step.
+and the unit creates `main` at every start. This needs no bootstrap step and no
+`dotfiles` checkout.
 
 ```sh
 systemctl --user status smortress-zellij-web.service

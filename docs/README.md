@@ -1,10 +1,11 @@
 # Documentation
 
-Five pages. Anything else belongs in the code it describes, in `git log`, or in
+Six pages. Anything else belongs in the code it describes, in `git log`, or in
 the runbook for the host it operates on.
 
 | Document | What it is |
 | --- | --- |
+| `conventions.md` | The rules the four homelab repositories share: the machine/human boundary, naming, layout, and secrets. Read it before adding a path or a file. |
 | `core/recovery-kit.md` | What has to survive every machine, and the drill that proves it. Start here. |
 | `core/apps-tenant.md` | The `homelab-apps` tenant contract: what a merge may change and what it may not. |
 | `core/backrest.md` | The hosted Backrest reader: its read-only boundary and readiness. |
