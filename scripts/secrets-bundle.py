@@ -33,9 +33,18 @@ def json_path(key: str) -> str:
     return "".join(f'["{part}"]' for part in key.split("."))
 
 
-def decrypt(path: Path, key: str, sops: str, env: dict) -> object:
+def decrypt(path: Path, key: str, sops: str, env: dict, config: Path) -> object:
     input_type = "json" if path.suffix == ".json" else "yaml"
-    args = [sops, "--decrypt", "--input-type", input_type, "--output-type", "json"]
+    args = [
+        sops,
+        "--config",
+        str(config),
+        "--decrypt",
+        "--input-type",
+        input_type,
+        "--output-type",
+        "json",
+    ]
     if key != "*":
         args += ["--extract", json_path(key)]
     args.append(str(path))
@@ -109,18 +118,6 @@ def main() -> int:
     config = repo / ".sops.yaml"
     sops = "sops"
     env = os.environ.copy()
-    keycmd = Path.home() / ".local" / "bin" / "sops-age-key"
-    if (
-        not env.get("SOPS_AGE_KEY_CMD")
-        and not env.get("SOPS_AGE_KEY_FILE")
-        and not env.get("SOPS_AGE_KEY")
-        and keycmd.is_file()
-    ):
-        env["SOPS_AGE_KEY_CMD"] = str(keycmd)
-        print(f"using {keycmd} as SOPS_AGE_KEY_CMD", file=sys.stderr)
-    canonical = Path.home() / ".config" / "sops" / "sops.yaml"
-    if not env.get("SOPS_CONFIG") and canonical.is_file():
-        env["SOPS_CONFIG"] = str(canonical)
 
     index = load(index_path)
     spec = load(spec_path)
@@ -178,11 +175,20 @@ def main() -> int:
         err(f"{config} is missing")
         return 1
 
+    if not any(
+        env.get(name) for name in ("SOPS_AGE_KEY_CMD", "SOPS_AGE_KEY_FILE", "SOPS_AGE_KEY")
+    ):
+        err(
+            "no SOPS identity: set SOPS_AGE_KEY_FILE or SOPS_AGE_KEY_CMD; "
+            "this tool reads no identity from $HOME"
+        )
+        return 1
+
     data: dict[str, dict] = {}
     values: dict[str, object] = {}
     for name, key in ((n, k) for entries in spec.values() for n, k in entries.items()):
         old = repo / "secrets" / "server" / name
-        value = decrypt(old, outputs[name].get("key", "*"), sops, env)
+        value = decrypt(old, outputs[name].get("key", "*"), sops, env, config)
         values[name] = value
         bundle = target["bundles"][name]
         assign(data.setdefault(bundle, {}), key, value)
@@ -200,7 +206,7 @@ def main() -> int:
 
         for output in target["outputs"]:
             path = repo / "secrets" / output["bundle"]
-            got = decrypt(path, output["key"], sops, env)
+            got = decrypt(path, output["key"], sops, env, config)
             if got != values[output["name"]]:
                 err(f"{output['name']} does not round-trip through {output['bundle']}")
                 return 1
