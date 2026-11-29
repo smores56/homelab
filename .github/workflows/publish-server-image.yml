@@ -8,11 +8,12 @@ name: publish-server-image
 on:
   push:
     branches: [main]
-    # Everything the Containerfile COPYs, plus the pins it reads. `apps/` and
-    # `libs/` are deliberately absent: nothing from them is in this image any
-    # more (the agent programs build into agent-runtime, and every other app has
-    # its own publish workflow), and a path that no COPY reads only made every
-    # app commit rebuild the OS and reboot the host.
+    # Everything the Containerfile COPYs, plus the pins it reads. `apps/` is
+    # deliberately absent: nothing from it is in this image any more (the agent
+    # programs build into agent-runtime, and every other app has its own publish
+    # workflow), and a path that no COPY reads only made every app commit rebuild
+    # the OS and reboot the host. The data plane ships from `lib/python/`, which
+    # this image does not carry, so it is excluded from the `lib/` entry below.
     paths:
       - "bootc/**"
       - "units/**"
@@ -22,6 +23,7 @@ on:
       # shared sudoers and greenboot files ship in this image, and the build
       # renders the policy from them (SDLC #1024).
       - "lib/**"
+      - "!lib/python/**"
       # The recovery reader's guard and config renderer ship in this image
       # (SDLC #953), so a change to either has to rebuild it.
       - "backrest/**"

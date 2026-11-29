@@ -13,8 +13,8 @@ load ../helpers
 module=data_plane.collectors.raw.publish_mail
 unit=units/systemd/smortress-agent-mail-stream.service
 
-# The suites import from libs/ the way the collector containers do.
-export PYTHONPATH="$repo_root/libs${PYTHONPATH:+:$PYTHONPATH}"
+# The suites import from lib/python/ the way the collector containers do.
+export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONDONTWRITEBYTECODE=1
 
 setup_file() {
@@ -347,7 +347,7 @@ PY
         grep -qF -- '-m data_plane.collectors.stream --root /sources' "$unit" &&
         assert_equal "$(grep -cE '^ExecStart=' "$unit")" 1 &&
         grep -qF -- 'publish_mail.publish(state.root, state.root)' \
-            libs/data_plane/collectors/stream/imap.py
+            lib/python/data_plane/collectors/stream/imap.py
 }
 
 @test "a successful republish reports one line, so success is not silent" {
@@ -376,7 +376,7 @@ PY
 
 @test "both stages of the unit run the image's own package" {
     assert_equal "$(grep -cE '^ExecStart=' "$unit")" 1
-    grep -qF -- '--env PYTHONPATH=/usr/lib/data-plane/libs:/usr/lib/data-plane' "$unit" &&
+    grep -qF -- '--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane' "$unit" &&
         grep -qF -- '--user 1000:1000' "$unit" &&
         grep -qF -- '--cap-drop=all' "$unit"
 }

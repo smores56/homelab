@@ -25,7 +25,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `ignition/` | First-boot Ignition for the bootc deployment |
 | `scripts/deploy-platform.sh` | The platform deploy path: image change plus a maintenance-window reboot |
 | `scripts/deploy-apps.sh` | The `homelab-apps` tenant deploy path: schemas in, rootless Quadlets out (`docs/core/apps-tenant.md`) |
-| `libs/data_plane/` | The portable replica library the collectors run: provider bytes into one transactional state per source (`libs/data_plane/README.md`) |
+| `lib/python/data_plane/` | The portable replica library the collectors run: provider bytes into one transactional state per source (`lib/python/data_plane/README.md`) |
 | `backrest/` | The Backrest reader Worker: source, TypeScript typecheck and static tests (`docs/core/backrest.md`) |
 | `images/` | Container image sources: agent egress, agent mail, agent runtime, agent WebUI, brave, tuta-calendar |
 | `tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`bootc/edge/runbook.md`), tailnet policy |

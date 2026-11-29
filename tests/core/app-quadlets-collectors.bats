@@ -226,10 +226,10 @@ collector_stages() { # instance -> number of stages the merged unit runs
 }
 
 @test "the template puts the data plane's package root on PYTHONPATH once" {
-  # `/usr/lib/data-plane/libs` *and* `/usr/lib/data-plane`: the package lives under
-  # the first, and a unit naming only the second imports nothing -- which is how
-  # both collectors shipped once.
-  grep -qF -- 'AGENT_COLLECT_ENV=--env PYTHONPATH=/usr/lib/data-plane/libs:/usr/lib/data-plane' "$template" &&
+  # `/usr/lib/data-plane/python` *and* `/usr/lib/data-plane`: the package lives
+  # under the first, and a unit naming only the second imports nothing -- which is
+  # how both collectors shipped once.
+  grep -qF -- 'AGENT_COLLECT_ENV=--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane' "$template" &&
     grep -qF -- '--env PYTHONDONTWRITEBYTECODE=1' "$template"
 }
 

@@ -45,11 +45,11 @@ setup() {
         IFS= read -r reason <"$BATS_FILE_TMPDIR/venv-unavailable"
         skip "$reason"
     fi
-    # libs/ is on the path for the collector cross-check: the dumper's output is
+    # lib/python/ is on the path for the collector cross-check: the dumper's output is
     # asserted against the same to_ics() the replica derives, not against a copy.
     PATH=$venv/bin:$PATH
     export PATH
-    export PYTHONPATH="$repo_root:$repo_root/libs${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$repo_root:$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
 }
 

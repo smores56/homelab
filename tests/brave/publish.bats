@@ -7,7 +7,7 @@
 # Static and behavioral, and no browser: the History database is one these tests
 # write in the schema the pinned artifact writes, the snapshot's consistent copy is
 # the fixture itself, and the publisher runs as the unit runs it -- as a module
-# from `libs/`, over real files.
+# from `lib/python/`, over real files.
 #
 #   bats tests/brave/publish.bats
 load ../helpers
@@ -19,7 +19,7 @@ module=data_plane.collectors.raw.publish_brave
 NOW=1795000000
 
 setup() {
-    export PYTHONPATH="$repo_root/libs${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
     quarantine=$BATS_TEST_TMPDIR/quarantine
     out=$BATS_TEST_TMPDIR/out

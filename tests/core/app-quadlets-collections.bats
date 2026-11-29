@@ -194,7 +194,7 @@ readonly stream=units/systemd/smortress-agent-mail-stream.service
   # by the stream itself after each committed pass; a second ExecStart here would
   # run once at boot and race the first pass.
   assert_equal "$(grep -cE '^ExecStart=' "$stream")" 1
-  grep -qF -- 'publish_mail.publish(state.root, state.root)' libs/data_plane/collectors/stream/imap.py
+  grep -qF -- 'publish_mail.publish(state.root, state.root)' lib/python/data_plane/collectors/stream/imap.py
 }
 
 @test "the mail stream requires the Quadlet-generated bridge unit" {

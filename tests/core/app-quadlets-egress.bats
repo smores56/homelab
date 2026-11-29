@@ -389,7 +389,7 @@ unset _module
 # `No module named data_plane` on every tick. The calendar collector shipped
 # that way and failed its first real run after a clean dump.
 puts_the_data_plane_on_pythonpath() { # unit
-  if ! grep -q -- '--env PYTHONPATH=/usr/lib/data-plane/libs:/usr/lib/data-plane' "$1"; then
+  if ! grep -q -- '--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane' "$1"; then
     printf '%s\n' "$(grep -n 'PYTHONPATH' "$1" || echo 'no PYTHONPATH at all')" >&2
     return 1
   fi
