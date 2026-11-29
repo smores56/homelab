@@ -137,11 +137,8 @@ jobs:
 
           echo "run=true" >>"$GITHUB_OUTPUT"
 
-      - name: install pinned tools
+      - uses: ./.github/actions/install-ci-tools
         if: steps.guard.outputs.run == 'true'
-        run: |
-          scripts/install-ci-tools.sh "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
 
       # The fetch set, closed before `init` can act on it: only the providers in
       # the committed lock file and no remote module. `init` downloads and runs
