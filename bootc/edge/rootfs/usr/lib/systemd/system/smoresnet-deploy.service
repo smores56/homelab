@@ -54,7 +54,12 @@ ReadWritePaths=/tmp
 ReadWritePaths=/var/tmp
 ProtectHome=yes
 PrivateTmp=yes
-PrivateDevices=yes
+# No PrivateDevices: under this unit `bootc switch` created the deployment and
+# exited 0 but never queued it, so the reboot came back on the previous image --
+# `rpm-ostree status` listed the new deployment second and `bootc status` called
+# it the rollback -- while the same command from a root shell queued it first
+# (2026-11-28). Queuing is the one step in the path that writes a boot entry,
+# and the server's unit, which queues correctly, has no such isolation.
 NoNewPrivileges=yes
 # No RestrictSUIDSGID: it makes `bootc switch` fail before the pull --
 # "Loading global authfile: Opening runtime auth file: Function not implemented
