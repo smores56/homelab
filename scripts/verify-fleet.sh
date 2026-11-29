@@ -51,7 +51,7 @@
 # repository check can see the VPS or a tailnet VIP: this script and
 # `.github/workflows/verify-fleet.yml` on its daily schedule are the outside-in
 # gate. The image's own static halves are `hosts/edge/tests/check.sh` and the
-# host's `hosts/*/tests/check.sh`.
+# host's `hosts/*/check.sh`.
 #
 #   scripts/verify-fleet.sh
 #   scripts/verify-fleet.sh --dry-run   # the plan, offline: no name is contacted

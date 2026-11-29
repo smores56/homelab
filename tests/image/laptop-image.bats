@@ -2,11 +2,12 @@
 # bats file_tags=image
 # The laptop image's checker, and the wiring that publishes it (SDLC #1023).
 #
-# hosts/laptop/tests/check.sh carries the laptop's static invariants onto the
-# image: the base-tag doctrine, the package set the session calls, the NymVPN
-# vendoring, the display re-probe, the `login` and `sudo` PAM stacks with the
-# FIDO2 mapping behind them, and `bootc container lint`. It runs in the `image`
-# area beside the server's and the edge's checkers.
+# hosts/laptop/check.sh carries the laptop's static invariants onto the image:
+# the base-tag doctrine, the package set the session calls, the NymVPN vendoring,
+# the display re-probe, the `login` and `sudo` PAM stacks with the FIDO2 mapping
+# behind them, and `bootc container lint`. It runs in the `image` area beside the
+# server's and the edge's checkers, and its check/<subject>.sh sections are
+# sourced by that one driver.
 #
 # The checker is a plain shell script that prints its own `ok`/`FAIL` rows and
 # exits 0, so what this file adds is the verdict, the mode CI invokes it by, and
@@ -18,7 +19,7 @@
 #   bats tests/image/laptop-image.bats
 load ../helpers
 
-checker=hosts/laptop/tests/check.sh
+checker=hosts/laptop/check.sh
 workflow=.github/workflows/publish-laptop-image.yml
 
 # contains <text> <file>: a failure names the line that went missing instead of a
@@ -47,7 +48,7 @@ contains() {
 # runs at all, because the same tree also carries the build-argument rows.
 @test "the laptop publish workflow covers the tree it builds" {
     contains '- "hosts/laptop/**"' "$workflow"
-    contains './hosts/laptop/tests/check.sh' "$workflow"
+    contains './hosts/laptop/check.sh' "$workflow"
     contains '-f hosts/laptop/Containerfile' "$workflow"
     contains '. hosts/laptop/pins.env' "$workflow"
     # The build context is the repository root: the key, the policy and the
