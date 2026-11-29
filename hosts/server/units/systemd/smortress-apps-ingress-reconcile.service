@@ -1,7 +1,7 @@
 [Unit]
 Description=Start the root ingress for every app in the tenant plan
 # The tenant's containers come back at boot under its lingering manager; the
-# `smortress-app-ingress@<name>` instances that answer their loopback ports do
+# `smortress-apps-ingress@<name>` instances that answer their loopback ports do
 # not, because that template is static and only an apps apply starts one. Without
 # this unit a reboot restores the containers and leaves every `/apps/<name>` route
 # answering nothing (issue #150: six boots on 2026-11-25, the route dead each
@@ -17,7 +17,7 @@ Wants=smortress-apps-quota.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/apps-ingress-reconcile
+ExecStart=/usr/libexec/reconcile-apps-ingress
 TimeoutStartSec=120
 
 [Install]

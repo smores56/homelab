@@ -3,7 +3,7 @@
 # vendor `bootc upgrade --apply`, so an update is staged and then waits for a
 # person. This is what tells them, at the start of every session.
 #
-# Run from bootc-update-reminder.service, a user unit enabled globally at build
+# Run from smorespro-bootc-update-reminder.service, a user unit enabled globally at build
 # time. Not /etc/profile.d: greetd's autologin gives a session that is not a login
 # shell, so no profile script runs for the one user this laptop has.
 #

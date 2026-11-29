@@ -8,8 +8,8 @@
 # though the rest of the root filesystem is read-only.
 [Unit]
 Description=Immich PostgreSQL 17 cluster (photos recovery group)
-Requires=zfs-ready@state-immich-postgres.service sops-decrypt.service smortress-app-secrets.service
-After=network-online.target zfs-ready@state-immich-postgres.service sops-decrypt.service smortress-app-secrets.service
+Requires=smortress-zfs-ready@state-immich-postgres.service smortress-sops-decrypt.service smortress-quadlet-secrets.service
+After=network-online.target smortress-zfs-ready@state-immich-postgres.service smortress-sops-decrypt.service smortress-quadlet-secrets.service
 Wants=network-online.target
 
 [Container]

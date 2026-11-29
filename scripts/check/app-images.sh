@@ -9,7 +9,7 @@
 #
 # The table below is the declaration the tree is held to: `name|owner|Containerfile`.
 # The name is the GHCR package, the publish matrix row, and the left half of the
-# pin row in scripts/app-images.sh; the owner is the application package, or
+# pin row in scripts/quadlet-images.sh; the owner is the application package, or
 # `standalone` for an image nobody's source owns. Adding an image means adding a
 # row, a matrix row and (when it is pinned) a pin row; a context on disk that no
 # row declares fails here instead of publishing under a name nobody reviewed.
@@ -19,7 +19,7 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd -- "$repo"
 
 workflow=.github/workflows/publish-images.yml
-pins=scripts/app-images.sh
+pins=scripts/quadlet-images.sh
 
 checks=0
 problems=0

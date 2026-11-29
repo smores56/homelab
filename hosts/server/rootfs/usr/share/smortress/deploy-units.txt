@@ -32,14 +32,14 @@
 # above, and no prober reads svc:terminal -- the terminal is the one route
 # without one.
 firewalld.service
-sops-decrypt.service
+smortress-sops-decrypt.service
 tailscaled.service
 smortress-crypttab-fix.service
 smortress-data-init.service
 smortress-zpool.service
-zfs-ready@raw-apps.service
+smortress-zfs-ready@raw-apps.service
 smortress-apps-user.service
 smortress-apps-deny.service
 smortress-apps-egress.service
-smortress-app-secrets.service
+smortress-quadlet-secrets.service
 smortress-password.service

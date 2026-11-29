@@ -14,7 +14,7 @@
 # it holding a namespace that no longer exists.
 #
 # The image is upstream's prebuilt workspace, mirrored into this repository's
-# namespace and pinned by digest in scripts/app-images.sh. It is not built here:
+# namespace and pinned by digest in scripts/quadlet-images.sh. It is not built here:
 # the image ships its Node build, and a sealed deployment never fetches at start.
 #
 # HERMES_UID/HERMES_GID remap the image's `workspace` account to the platform uid
@@ -51,10 +51,10 @@
 # read-only.
 [Unit]
 Description=Hermes Workspace, personal deployment (no egress)
-Requires=zfs-ready@state-agent-local.service zfs-ready@raw-files.service sops-decrypt.service smortress-agent-config.service agent-local.service
+Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-sops-decrypt.service smortress-agent-config.service agent-local.service
 BindsTo=agent-local.service
 PartOf=agent-local.service
-After=network-online.target zfs-ready@state-agent-local.service zfs-ready@raw-files.service sops-decrypt.service smortress-agent-config.service agent-local.service
+After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-sops-decrypt.service smortress-agent-config.service agent-local.service
 Wants=network-online.target agent-local.service
 
 [Container]

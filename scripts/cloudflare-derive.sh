@@ -62,4 +62,4 @@ got=$("$sops_bin" -d --input-type json --output-type json \
 [[ $got == "$key_id" ]] || die "the derived bundle did not round-trip"
 mv -- "$tmp/next.enc" "$boot"
 say "derived $boot .r2 from $src"
-say "next: scripts/secret.sh stage boot.json"
+say "next: scripts/secrets-operator.sh stage boot.json"

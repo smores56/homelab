@@ -3,10 +3,10 @@ Description=Initialise missing Restic repositories
 # Creates only what is absent. A local repository is never created unless its
 # disk is mounted at the exact path; r2 is skipped until SOPS carries its
 # credentials, and the backup driver then fails closed for that backend.
-After=sops-decrypt.service var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
+After=smortress-sops-decrypt.service var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
       network-online.target
 Wants=var-lib-restic-ssd.mount var-lib-restic-hdd.mount network-online.target
-Requires=sops-decrypt.service
+Requires=smortress-sops-decrypt.service
 
 [Service]
 # No HOME under systemd; restic needs an explicit cache directory.

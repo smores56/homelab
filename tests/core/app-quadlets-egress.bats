@@ -58,7 +58,7 @@ egress_gate_reads_the_policy_read_only() { # gate
 
 quadlet_runs_a_pinned_image() { # quadlet
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   local image
   image=$(grep -oE '^Image=.*' "$1" | cut -d= -f2-)
   image_is_pinned_in_the_table "$image"
@@ -93,7 +93,7 @@ secret_has_a_strict_manifest_entry() { # secret
 }
 
 secret_becomes_a_podman_secret() { # secret
-  grep -qF "$1" hosts/server/scripts/app-secrets.sh
+  grep -qF "$1" hosts/server/scripts/quadlet-secrets.sh
 }
 
 for _secret in simplefin-access-url tmail-bridge-password; do
@@ -355,7 +355,7 @@ unset _module
 }
 
 @test "brave-sync-seed becomes a Podman secret" {
-  grep -qF 'brave-sync-seed' hosts/server/scripts/app-secrets.sh
+  grep -qF 'brave-sync-seed' hosts/server/scripts/quadlet-secrets.sh
 }
 
 # `systemctl enable` on a unit with no [Install] section is a silent no-op: the

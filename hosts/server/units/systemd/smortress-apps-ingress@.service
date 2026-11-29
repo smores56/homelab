@@ -8,6 +8,6 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-ExecStart=/usr/libexec/apps-ingress %i
+ExecStart=/usr/libexec/serve-apps-ingress %i
 Restart=always
 RestartSec=2

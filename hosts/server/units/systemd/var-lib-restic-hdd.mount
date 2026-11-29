@@ -1,4 +1,5 @@
 [Unit]
+Description=/var/lib/restic/hdd, the Restic HDD repository (ext4, LABEL=restic-hdd)
 # The 5 TB HDD: ext4, LABEL=restic-hdd, one Restic repository.
 #
 # nofail is the contract: nothing Requires this mount, so an

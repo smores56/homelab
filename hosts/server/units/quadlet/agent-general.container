@@ -27,8 +27,8 @@
 # of a tree a Syncthing or a git service also owns.
 [Unit]
 Description=Hermes Agent gateway, general deployment (hosted models via the proxy)
-Requires=zfs-ready@state-agent-general.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service smortress-app-secrets.service smortress-agent-config.service
-After=network-online.target zfs-ready@state-agent-general.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service smortress-app-secrets.service smortress-agent-config.service agent-proxy.service
+Requires=smortress-zfs-ready@state-agent-general.service smortress-zfs-ready@raw-git.service smortress-zfs-ready@raw-books.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
+After=network-online.target smortress-zfs-ready@state-agent-general.service smortress-zfs-ready@raw-git.service smortress-zfs-ready@raw-books.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service agent-proxy.service
 Wants=network-online.target agent-proxy.service
 
 [Container]

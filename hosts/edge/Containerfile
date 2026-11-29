@@ -139,7 +139,7 @@ RUN set -eux; \
     systemctl enable \
       bootc-fetch-apply-updates.timer \
       caddy.service \
-      edge-boot-gate.service \
+      smoresnet-edge-boot-gate.service \
       firewalld.service \
       greenboot-healthcheck.service \
       smoresnet-boot-counter.service \
@@ -227,7 +227,7 @@ RUN set -eux; \
     grep -qF -- '--config /usr/share/smoresnet/Caddyfile' /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy unit does not pass --config for the image's Caddyfile" >&2; exit 1; }; \
     test ! -e /etc/caddy/Caddyfile || { echo "/etc/caddy/Caddyfile exists: bootc keeps a host's /etc, so it would shadow the image's config on a running box" >&2; exit 1; }; \
     test -x /usr/libexec/smoresnet-firewall-zones || { echo "the zones helper is not executable: smoresnet-firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
-    test -x /usr/libexec/edge-boot-gate || { echo "the boot gate is missing or not executable: edge-boot-gate.service would fail 203/EXEC and nothing would judge a deployment" >&2; exit 1; }; \
+    test -x /usr/libexec/edge-boot-gate || { echo "the boot gate is missing or not executable: smoresnet-edge-boot-gate.service would fail 203/EXEC and nothing would judge a deployment" >&2; exit 1; }; \
     test -r /usr/libexec/deploy-state || { echo "the deploy state library is missing: the boot gate sources it for every record" >&2; exit 1; }; \
     test -r /usr/libexec/lib/log.sh || { echo "the output helpers are missing: the boot gate prints through them" >&2; exit 1; }; \
     grep -qx caddy.service /usr/share/smoresnet/deploy-units.txt || { echo "caddy is not a deploy-critical unit: a box that boots without it is judged healthy and never rolled back" >&2; exit 1; }; \
@@ -249,7 +249,7 @@ RUN set -eux; \
     test -x /usr/libexec/deploy-poll || { echo "the deploy poll is missing or not executable: smoresnet-deploy-poll.service would fail 203/EXEC and a release nobody dispatched would never land" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/smoresnet-deploy-poll.timer || { echo "the poll timer is missing: nothing would run the backstop" >&2; exit 1; }; \
     grep -qxF 'ExecStart=/usr/libexec/deploy-poll' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the poll unit does not run the installed program" >&2; exit 1; }; \
-    grep -qxF 'After=edge-boot-gate.service' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the poll is not ordered after the boot gate: a missed window would enqueue the deployment the host is already running" >&2; exit 1; }; \
+    grep -qxF 'After=smoresnet-edge-boot-gate.service' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the poll is not ordered after the boot gate: a missed window would enqueue the deployment the host is already running" >&2; exit 1; }; \
     ! grep -qE '^(Requires|Wants)=.*sops-decrypt' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the edge poll depends on a sops unit this image does not ship: the backstop would never run" >&2; exit 1; }; \
     grep -qxF 'ReadWritePaths=/var/lib/homelab/deploy' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the poll cannot write the queue it is meant to fill" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_POLL_REPOS=homelab-platform' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the poll polls a repository this box does not deploy: an apps request would take one of the 32 queue slots" >&2; exit 1; }; \
@@ -267,7 +267,7 @@ RUN set -eux; \
     test ! -L /etc/tmpfiles.d/smoresnet-deploy.conf || { echo "/etc/tmpfiles.d/smoresnet-deploy.conf is a mask: the deploy tree would never be created and every deploy unit would fail on its ReadWritePaths" >&2; exit 1; }; \
     test -f /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create Caddy's storage directory as Caddy's own account: every ACME order would fail" >&2; exit 1; }; \
-     grep -qxF 'd /var/lib/smoresnet 0700 root root -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create /var/lib/smoresnet: edge-boot-gate.service fails with 226/NAMESPACE in namespace setup on the boot after an install" >&2; exit 1; }; \
+     grep -qxF 'd /var/lib/smoresnet 0700 root root -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create /var/lib/smoresnet: smoresnet-edge-boot-gate.service fails with 226/NAMESPACE in namespace setup on the boot after an install" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \
     test -x /usr/libexec/boot-counter || { echo "the boot counter installer is missing or not executable: the counter would never reach the grub.cfg that reads it" >&2; exit 1; }; \
     test ! -e /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg || { echo "greenboot's snippet is still in bootupd's directory: a regeneration would install the counter twice and spend two attempts in one boot" >&2; exit 1; }; \

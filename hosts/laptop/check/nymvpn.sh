@@ -36,14 +36,14 @@ else
   bad "the Containerfile installs exactly the daemon, CLI and SOCKS5 proxy"
 fi
 
-unit=rootfs/usr/lib/systemd/system/nym-vpnd.service
+unit=rootfs/usr/lib/systemd/system/smorespro-nym-vpnd.service
 if grep -qx 'ExecStart=/usr/bin/nym-vpnd run-as-service' "$unit" 2>/dev/null \
     && grep -qx 'NoNewPrivileges=true' "$unit" \
     && grep -qx 'ProtectSystem=strict' "$unit" \
     && grep -qx 'StateDirectory=nym-vpnd' "$unit" \
     && grep -qx 'LimitCORE=0' "$unit" \
     && grep -q '^WantedBy=multi-user.target$' "$unit" \
-    && grep -q 'nym-vpnd.service' Containerfile; then
+    && grep -q 'smorespro-nym-vpnd.service' Containerfile; then
   ok "the shipped daemon unit is hardened and enabled by the build"
 else
   bad "the shipped daemon unit is hardened and enabled by the build"

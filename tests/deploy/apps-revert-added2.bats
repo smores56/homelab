@@ -26,7 +26,7 @@ apply_an_added_app_that_fails() {
 
 @test "the revert stops the added app's ingress" {
     apply_an_added_app_that_fails
-    assert grep -qF 'system stop smortress-app-ingress@beta' "$log/actions"
+    assert grep -qF 'system stop smortress-apps-ingress@beta' "$log/actions"
 }
 
 @test "the revert keeps the previous commit recorded" {

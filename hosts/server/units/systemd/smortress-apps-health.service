@@ -5,8 +5,8 @@
 # This prober reports and repairs nothing -- the apply already refuses to commit a
 # revision whose own apps do not stay up.
 Description=Probe the tenant's apps and journal the ones that are not serving
-Requires=sops-decrypt.service
-After=sops-decrypt.service local-fs.target
+Requires=smortress-sops-decrypt.service
+After=smortress-sops-decrypt.service local-fs.target
 # The Serve routes are what the base path is checked against, and Serve is
 # re-declared at boot after the plan is read: probing before it ran would report
 # every app's path missing on a healthy host.

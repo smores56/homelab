@@ -21,9 +21,9 @@ fi
 check "the password unit exists" test -s hosts/server/units/systemd/smortress-password.service
 check "image enables smortress-password.service" has 'smortress-password.service' hosts/server/Containerfile
 check "the password unit requires the decrypt unit" \
-  grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
+  grep -qE '^Requires=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
 check "the password unit is ordered after the decrypt unit" \
-  grep -qE '^After=.*sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
+  grep -qE '^After=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
 check "the password unit is skipped without its ciphertext" \
   has 'ConditionPathExists=/run/smortress/secrets/smores-password-hash.yaml' \
   hosts/server/units/systemd/smortress-password.service
@@ -88,7 +88,7 @@ done
 check "quadlets live where the generator scans" has '/usr/share/containers/systemd/' hosts/server/Containerfile
 check "the placeholder is not installed as a runnable quadlet" \
   lacks 'hosts/server/units/quadlet/pattern.container /usr/share/containers/systemd' hosts/server/Containerfile
-for unit in smortress-app-secrets.service smortress-tailscale-serve.service \
+for unit in smortress-quadlet-secrets.service smortress-tailscale-serve.service \
   smortress-boot-gate.service; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
@@ -105,17 +105,17 @@ check "the boot gate runs before boot-complete" \
   grep -qE '^Before=boot-complete\.target' "$gate_unit"
 check "the boot gate runs late in boot" grep -qE '^After=.*multi-user\.target' "$gate_unit"
 check "the boot gate waits for the decrypt step" \
-  grep -qE '^After=.*sops-decrypt\.service' "$gate_unit"
+  grep -qE '^After=.*smortress-sops-decrypt\.service' "$gate_unit"
 # A template glob is not a valid ordering dependency in systemd, so the apps
 # instance is named and multi-user.target carries the rest.
 check "the boot gate waits for the apps dataset" \
-  grep -qE '^After=.*zfs-ready@raw-apps\.service' "$gate_unit"
+  grep -qE '^After=.*smortress-zfs-ready@raw-apps\.service' "$gate_unit"
 check "the boot gate waits for the network" \
   grep -qE '^After=.*network-online\.target' "$gate_unit"
 check "the boot gate waits for the Serve routes" \
   grep -qE '^After=.*smortress-tailscale-serve\.service' "$gate_unit"
 check "the boot gate wants its inputs without requiring them" \
-  grep -qE '^Wants=.*sops-decrypt\.service' "$gate_unit"
+  grep -qE '^Wants=.*smortress-sops-decrypt\.service' "$gate_unit"
 check "the boot gate is installed where the loop puts it" \
   has 'ExecStart=/usr/libexec/smortress-boot-gate' "$gate_unit"
 check "the image installs the boot gate" has 'hosts/server/scripts/smortress-boot-gate.sh' hosts/server/Containerfile
@@ -310,7 +310,7 @@ check "deploy-ping-url is a manifest value" \
 units_file=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 check "the gate's unit list ships in the image" test -s "$units_file"
 check "the unit list is shipped by the rootfs copy" has 'COPY hosts/server/rootfs/ /' hosts/server/Containerfile
-check "the gate requires the decrypt step" grep -qxF 'sops-decrypt.service' "$units_file"
+check "the gate requires the decrypt step" grep -qxF 'smortress-sops-decrypt.service' "$units_file"
 check "the gate requires the pool" grep -qxF 'smortress-zpool.service' "$units_file"
 if grep -vE '^[[:space:]]*#' "$units_file" | grep -qiE 'deploy'; then
   bad "the gate requires no deploy unit (its secret is seeded after the first deploy)"
@@ -321,7 +321,7 @@ fi
 # on an app definition, and `is-failed` on one would denylist the platform digest
 # and roll a healthy host back for an app's fault.
 for unit in smortress-tailscale-serve.service smortress-apps-quota.service \
-  smortress-app-ingress-reconcile.service; do
+  smortress-apps-ingress-reconcile.service; do
   check "the gate judges no unit that reads the tenant's plan: $unit" lacks "$unit" "$units_file"
 done
 # The prober is the other half of the same split, and it must fail safe: the
@@ -411,7 +411,7 @@ done < <(image_enabled_units hosts/server/Containerfile)
 # A parser that finds nothing must not pass the loop below vacuously, and one unit
 # the enable block certainly names anchors the rest: a regression in the parser is
 # a broken check, never a new exemption to write.
-if [[ -n ${enabled[sops-decrypt.service]:-} ]]; then
+if [[ -n ${enabled[smortress-sops-decrypt.service]:-} ]]; then
   ok "the enable parser finds the units the image enables"
 else
   bad "the enable parser finds the units the image enables"
@@ -441,11 +441,11 @@ for unit in "${!self_skipping[@]}"; do
     bad "the gate's self-skipping names are enabled units: $unit (stale exemption: the enable block does not name it, so drop the entry)"
   fi
 done
-# An instance has no file of its own -- `zfs-ready@raw-files.service` is enabled by
-# `zfs-ready@.service` -- so classify it from its template rather than skipping the
+# An instance has no file of its own -- `smortress-zfs-ready@raw-files.service` is enabled by
+# `smortress-zfs-ready@.service` -- so classify it from its template rather than skipping the
 # instance, which would exempt every per-dataset instance from the check. The
 # instance is any `%i`, dots included: a dataset or a variant name can carry one
-# (`zfs-ready@raw-git.v2.service`), and refusing it would file the instance as a
+# (`smortress-zfs-ready@raw-git.v2.service`), and refusing it would file the instance as a
 # distro unit and skip it.
 local_unit_file() { # <unit>
   local unit=$1 template
@@ -501,21 +501,21 @@ declare -A unlisted_why=(
   # in the list above, because the tenant apply chain is ordered after it. The rest
   # fail on their own path, and a dataset that is not mounted is a storage-plane
   # fault no image rollback can fix.
-  [zfs-ready@raw-files.service]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@raw-photos.service]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@raw-books.service]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@raw-music.service]='mount probe for raw/music: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@raw-wallpapers.service]='mount probe for raw/wallpapers: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@raw-git.service]='mount probe for raw/git: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@raw-repo-archive.service]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@state-immich-postgres.service]='mount probe for state/immich-postgres: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@state-immich-dumps.service]='mount probe for state/immich-dumps: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@state-syncthing-config.service]='mount probe for state/syncthing-config: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@state-opdshelf.service]='mount probe for state/opdshelf: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@state-navidrome.service]='mount probe for state/navidrome: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@state-agent-local.service]='mount probe for state/agent-local: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@state-agent-general.service]='mount probe for state/agent-general: a storage-plane fault must not roll the platform digest back'
-  [zfs-ready@state-agent-model.service]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@raw-files.service]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@raw-photos.service]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@raw-books.service]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@raw-music.service]='mount probe for raw/music: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@raw-wallpapers.service]='mount probe for raw/wallpapers: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@raw-git.service]='mount probe for raw/git: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@raw-repo-archive.service]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@state-immich-postgres.service]='mount probe for state/immich-postgres: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@state-immich-dumps.service]='mount probe for state/immich-dumps: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@state-syncthing-config.service]='mount probe for state/syncthing-config: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@state-opdshelf.service]='mount probe for state/opdshelf: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@state-navidrome.service]='mount probe for state/navidrome: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@state-agent-local.service]='mount probe for state/agent-local: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@state-agent-general.service]='mount probe for state/agent-general: a storage-plane fault must not roll the platform digest back'
+  [smortress-zfs-ready@state-agent-model.service]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
 )
 # Judge a candidate whatever kind of unit it is. A `.service` carries a `Type`; a
 # `.mount` or a `.socket` carries none and is long-running by definition, which is
@@ -548,7 +548,7 @@ while IFS= read -r unit; do
   # candidate here; this case states that for the service the filter now reaches.
   case $unit in
     smortress-tailscale-serve.service | smortress-apps-quota.service | \
-      smortress-app-ingress-reconcile.service | \
+      smortress-apps-ingress-reconcile.service | \
       smortress-apps-health.service) continue ;;
   esac
   consulted[$unit]=1

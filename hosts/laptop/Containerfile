@@ -189,7 +189,7 @@ RUN set -eux; \
 RUN set -eux; \
     systemctl enable \
       greetd.service \
-      dp-edid-reprobe.service \
+      smorespro-dp-edid-reprobe.service \
       firewalld.service \
       power-profiles-daemon.service \
       thermald.service \
@@ -197,9 +197,9 @@ RUN set -eux; \
       plymouth-quit.service \
       plymouth-quit-wait.service \
       tailscaled.service \
-      tailscale-operator.service \
+      smorespro-tailscale-operator.service \
       systemd-resolved.service \
-      nym-vpnd.service \
+      smorespro-nym-vpnd.service \
       bootc-fetch-apply-updates.timer; \
     systemctl mask rpm-ostreed-automatic.timer; \
     systemctl set-default graphical.target
@@ -224,10 +224,10 @@ RUN set -eux; \
 # check suite merges against, that this image can notify at all, and that the
 # reminder's symlink is in the image rather than made at some login.
 RUN set -eux; \
-    systemctl --global enable bootc-update-reminder.service; \
+    systemctl --global enable smorespro-bootc-update-reminder.service; \
     test -x /usr/bin/notify-send; \
     test -x /usr/libexec/smorespro/bootc-update-reminder; \
-    test -e /etc/systemd/user/default.target.wants/bootc-update-reminder.service; \
+    test -e /etc/systemd/user/default.target.wants/smorespro-bootc-update-reminder.service; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --quiet' \
       /usr/lib/systemd/system/bootc-fetch-apply-updates.service; \
     grep -qxF 'ExecStart=' \

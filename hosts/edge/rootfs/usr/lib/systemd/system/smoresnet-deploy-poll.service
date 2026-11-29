@@ -12,7 +12,7 @@ After=systemd-tmpfiles-setup.service
 # state.json the gate had not written yet, and enqueue a request for the
 # deployment the host is already running. After= only: a gate that held must not
 # stop the poll, which is how the day after a hold still deploys a fix.
-After=edge-boot-gate.service
+After=smoresnet-edge-boot-gate.service
 # A wedged poll must not hold the shutdown path.
 Conflicts=shutdown.target
 Before=shutdown.target

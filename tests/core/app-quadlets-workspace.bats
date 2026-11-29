@@ -26,7 +26,7 @@ readonly agent_local=hosts/server/units/quadlet/agent-local.container
 
 @test "the workspace runs the pinned signed mirror" {
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   assert_equal "$(sed -n 's/^Image=//p' "$workspace")" "$(app_image_ref agent-workspace)"
 }
 

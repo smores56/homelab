@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Boot reconcile of the root ingress instances (#150).
 #
-#   apps-ingress-reconcile
+#   reconcile-apps-ingress
 #
-# `smortress-app-ingress@<name>` is a static template: `systemctl enable` has
+# `smortress-apps-ingress@<name>` is a static template: `systemctl enable` has
 # nothing to hook, and the only code that starts an instance is the apps apply.
 # A reboot brings the tenant's containers back -- they are user units under a
 # lingering manager -- and leaves every `/apps/<name>` route answering nothing
@@ -25,14 +25,14 @@ set -euo pipefail
 
 plan=${APPS_PLAN:-/var/lib/homelab/apps/plan.json}
 systemctl_bin=${SYSTEMCTL:-systemctl}
-template=${APPS_INGRESS_TEMPLATE:-smortress-app-ingress@}
+template=${APPS_INGRESS_TEMPLATE:-smortress-apps-ingress@}
 schema=${APPS_SCHEMA:-/usr/libexec/apps-schema}
 jq_bin=${JQ:-jq}
 
 [[ -e $plan ]] || exit 0
 
 if ! problems=$("$schema" verify-plan --plan "$plan" 2>&1); then
-  printf 'apps-ingress-reconcile: %s is not accepted:\n%s\n' "$plan" "$problems" >&2
+  printf 'reconcile-apps-ingress: %s is not accepted:\n%s\n' "$plan" "$problems" >&2
   exit 1
 fi
 

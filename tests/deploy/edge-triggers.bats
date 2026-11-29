@@ -92,8 +92,8 @@ env_value() { sed -n "s/^Environment=$2=//p" "$1" | head -n1; }
 # deployment the host is already running; a gate that held must not stop the poll,
 # because the day after a hold is when a fix has to arrive.
 @test "the poll is ordered after the boot gate with After= alone" {
-    assert grep -qxF 'After=edge-boot-gate.service' "$service"
-    refute grep -qE '^Requires=edge-boot-gate\.service$' "$service"
+    assert grep -qxF 'After=smoresnet-edge-boot-gate.service' "$service"
+    refute grep -qE '^Requires=smoresnet-edge-boot-gate\.service$' "$service"
 }
 
 @test "the poll is bounded" {
@@ -185,7 +185,7 @@ PY
 @test "the drain has no install of its own" {
     refute grep -qxF '[Install]' "$drain_unit"
     assert_equal "$(value "$drain_unit" ExecStart)" /usr/libexec/deploy-drain-edge
-    assert grep -qxF 'After=edge-boot-gate.service' "$drain_unit"
+    assert grep -qxF 'After=smoresnet-edge-boot-gate.service' "$drain_unit"
 }
 
 @test "the image enables the path unit" {

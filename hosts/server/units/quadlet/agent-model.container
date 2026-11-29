@@ -27,12 +27,12 @@
 # in hosts/server/runbook.md.
 [Unit]
 Description=llama.cpp model server for the agent-local deployment
-Requires=zfs-ready@state-agent-model.service smortress-nvidia-cdi.service
-After=network-online.target zfs-ready@state-agent-model.service smortress-nvidia-cdi.service
+Requires=smortress-zfs-ready@state-agent-model.service smortress-nvidia-cdi.service
+After=network-online.target smortress-zfs-ready@state-agent-model.service smortress-nvidia-cdi.service
 Wants=network-online.target
 
 [Container]
-# b12602 of scripts/app-images.sh: the first llama.cpp build with the merged
+# b12602 of scripts/quadlet-images.sh: the first llama.cpp build with the merged
 # Inkling 2 loop architecture (PR #32694). b12464, the previous pin, predates it.
 Image=ghcr.io/smores56/homelab-platform/agent-model@sha256:26f89ebd3bf17a5ecf6caee62bdabfa55abea3058150879f6f07b1fc786baa2d
 ContainerName=smortress-agent-model

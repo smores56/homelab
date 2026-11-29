@@ -130,9 +130,9 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/smortress-restic-verify.sh hosts/server/scripts/smortress-restic-init.sh \
      hosts/server/scripts/smortress-restic-restore-drill.sh \
      hosts/server/scripts/smortress-restic-progress.sh \
-     hosts/server/scripts/app-secrets.sh hosts/server/scripts/immich-dump.sh hosts/server/scripts/tailscale-serve.sh \
-     hosts/server/scripts/apps-quota.sh hosts/server/scripts/apps-user.sh hosts/server/scripts/apps-ingress.sh \
-     hosts/server/scripts/apps-ingress-reconcile.sh \
+     hosts/server/scripts/quadlet-secrets.sh hosts/server/scripts/immich-dump.sh hosts/server/scripts/tailscale-serve.sh \
+     hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
+     hosts/server/scripts/reconcile-apps-ingress.sh \
      hosts/server/scripts/smortress-apps-health.sh hosts/server/scripts/syncthing-hostcheck.sh \
      scripts/deploy-state.sh scripts/deploy-drain.sh \
      scripts/deploy-platform.sh hosts/server/scripts/smortress-boot-gate.sh \
@@ -223,7 +223,7 @@ COPY lib/greenboot/assertions.d/server/10-health.sh \
 #
 # The agent runtime's own programs -- the hosted-model proxy, the source facades,
 # the collectors -- are not here. They are built into `agent-runtime` by
-# images/agent-runtime/Containerfile and pinned by scripts/app-images.sh, so a
+# images/agent-runtime/Containerfile and pinned by scripts/quadlet-images.sh, so a
 # change to them rebuilds that container image instead of this one.
 COPY scripts/apps-schema.py /usr/libexec/apps-schema
 COPY scripts/secrets-index.py /usr/libexec/secrets-index
@@ -348,26 +348,26 @@ RUN set -eux; \
       firewalld.service \
       smortress-tailscale-up.service \
       smortress-tailscale-ssh-off.service \
-      sops-decrypt.service \
+      smortress-sops-decrypt.service \
       smortress-password.service \
       tailscaled.service \
-      zfs-ready@raw-files.service \
-      zfs-ready@raw-photos.service \
-      zfs-ready@raw-books.service \
-      zfs-ready@raw-music.service \
-      zfs-ready@raw-wallpapers.service \
-      zfs-ready@raw-git.service \
-      zfs-ready@raw-apps.service \
-      zfs-ready@raw-repo-archive.service \
-      zfs-ready@state-immich-postgres.service \
-      zfs-ready@state-immich-dumps.service \
-      zfs-ready@state-syncthing-config.service \
-      zfs-ready@state-opdshelf.service \
-      zfs-ready@state-navidrome.service \
-      zfs-ready@state-agent-local.service \
-      zfs-ready@state-agent-general.service \
-      zfs-ready@state-agent-model.service \
-      smortress-app-secrets.service \
+      smortress-zfs-ready@raw-files.service \
+      smortress-zfs-ready@raw-photos.service \
+      smortress-zfs-ready@raw-books.service \
+      smortress-zfs-ready@raw-music.service \
+      smortress-zfs-ready@raw-wallpapers.service \
+      smortress-zfs-ready@raw-git.service \
+      smortress-zfs-ready@raw-apps.service \
+      smortress-zfs-ready@raw-repo-archive.service \
+      smortress-zfs-ready@state-immich-postgres.service \
+      smortress-zfs-ready@state-immich-dumps.service \
+      smortress-zfs-ready@state-syncthing-config.service \
+      smortress-zfs-ready@state-opdshelf.service \
+      smortress-zfs-ready@state-navidrome.service \
+      smortress-zfs-ready@state-agent-local.service \
+      smortress-zfs-ready@state-agent-general.service \
+      smortress-zfs-ready@state-agent-model.service \
+      smortress-quadlet-secrets.service \
       smortress-agent-config.service \
       smortress-nvidia-cdi.service \
       smortress-selinux-nvidia-map.service \
@@ -376,7 +376,7 @@ RUN set -eux; \
       smortress-apps-quota.service \
       smortress-apps-deny.service \
       smortress-apps-egress.service \
-      smortress-app-ingress-reconcile.service \
+      smortress-apps-ingress-reconcile.service \
       smortress-tailscale-serve.service \
       smortress-syncthing-hostcheck.service \
       smortress-syncthing-gui-proxy.service \

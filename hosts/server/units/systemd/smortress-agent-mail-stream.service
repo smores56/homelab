@@ -12,8 +12,8 @@
 # `agent-tmail.container` generates that unit and it is what creates the bridge
 # this service dials.
 Description=Stream Tuta mail from the bridge into the personal replica
-Requires=zfs-ready@state-agent-local.service sops-decrypt.service smortress-app-secrets.service smortress-agent-config.service agent-collect-network.service agent-tmail.service
-After=zfs-ready@state-agent-local.service sops-decrypt.service smortress-app-secrets.service smortress-agent-config.service agent-collect-network.service agent-tmail.service network-online.target
+Requires=smortress-zfs-ready@state-agent-local.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service agent-collect-network.service agent-tmail.service
+After=smortress-zfs-ready@state-agent-local.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service agent-collect-network.service agent-tmail.service network-online.target
 Wants=network-online.target
 # The bridge generates its certificate when an operator signs in, and podman
 # refuses a bind mount whose source does not exist. Until then the service is

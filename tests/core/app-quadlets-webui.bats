@@ -61,7 +61,7 @@ webui_publishes_its_own_port() { # spec
 
 webui_runs_the_built_ui() { # spec
   # shellcheck source=/dev/null
-  source scripts/app-images.sh
+  source scripts/quadlet-images.sh
   assert_equal "$(sed -n 's/^Image=//p' "$(webui_unit "$1")")" "$(app_image_ref agent-webui)"
 }
 

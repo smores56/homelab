@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Pinned application images for the smortress Quadlets (SDLC #708, T5).
 #
-# Sourced by scripts/mirror-app-images.sh and the application Quadlet suite under
+# Sourced by scripts/mirror-quadlet-images.sh and the application Quadlet suite under
 # tests/core/app-quadlets-*.bats, whose register loops enumerate this table; never
 # run on its own. The table is the only place an application version is decided.
 #
 # Nothing here may name an upstream registry: the runtime default-reject policy
 # accepts an application image only when it is signed by the smortress cosign key
-# and pushed under ghcr.io/smores56/homelab-platform. `mirror-app-images.sh`
+# and pushed under ghcr.io/smores56/homelab-platform. `mirror-quadlet-images.sh`
 # copies each upstream image into that namespace by digest, so the bytes and the
 # digest are identical to upstream and the signature is ours.
 #
 # name|upstream reference|digest
 #
 # An `upstream reference` is either an upstream image reference, which
-# `mirror-app-images.sh` copies by digest, or `built:<Containerfile>`, which
+# `mirror-quadlet-images.sh` copies by digest, or `built:<Containerfile>`, which
 # names an image this repository builds and signs itself
 # (.github/workflows/publish-images.yml). A built row has no upstream
 # digest to preserve because the bytes are ours; the digest is the last build's,
@@ -98,7 +98,7 @@ app_image_ref() {
       return 0
     fi
   done < <(printf '%s\n' "${app_images[@]}")
-  echo "app-images: unknown application image: $name" >&2
+  echo "quadlet-images: unknown application image: $name" >&2
   return 1
 }
 
@@ -112,7 +112,7 @@ app_image_upstream() {
       return 0
     fi
   done < <(printf '%s\n' "${app_images[@]}")
-  echo "app-images: unknown application image: $name" >&2
+  echo "quadlet-images: unknown application image: $name" >&2
   return 1
 }
 
@@ -126,7 +126,7 @@ app_image_digest() {
       return 0
     fi
   done < <(printf '%s\n' "${app_images[@]}")
-  echo "app-images: unknown application image: $name" >&2
+  echo "quadlet-images: unknown application image: $name" >&2
   return 1
 }
 
@@ -140,7 +140,7 @@ app_image_source() {
   local name=$1 upstream body
   upstream=$(app_image_upstream "$name") || return 1
   if [[ $upstream == built:* ]]; then
-    echo "app-images: $name is built from ${upstream#built:}, not copied from an upstream image" >&2
+    echo "quadlet-images: $name is built from ${upstream#built:}, not copied from an upstream image" >&2
     return 1
   fi
   body=${upstream%@*}
@@ -153,7 +153,7 @@ app_image_source() {
 
 # app_image_built NAME -> the Containerfile a built row names. Succeeds only for
 # a built image, whose bytes are ours: there is no upstream digest for the mirror
-# to preserve, and mirror-app-images.sh must not try to copy it.
+# to preserve, and mirror-quadlet-images.sh must not try to copy it.
 app_image_built() {
   local name=$1 upstream
   upstream=$(app_image_upstream "$name") || return 1

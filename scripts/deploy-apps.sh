@@ -108,7 +108,7 @@ podman_bin=${APPS_PODMAN_BIN:-podman}
 systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 quota_unit=${APPS_QUOTA_UNIT:-smortress-apps-quota.service}
 serve_unit=${APPS_SERVE_UNIT:-smortress-tailscale-serve.service}
-ingress_template=${APPS_INGRESS_TEMPLATE:-smortress-app-ingress@}
+ingress_template=${APPS_INGRESS_TEMPLATE:-smortress-apps-ingress@}
 
 # The renderer's own first line: it is how the snapshot tells a unit this platform
 # wrote from a file the tenant put in its own home.

@@ -10,7 +10,7 @@ After=network-online.target
 # A drain that ran while the boot gate was still deciding would verify against a
 # state.json the gate had not written yet. After= only: a gate that held must not
 # stop the queue from draining, it is the retry that carries it.
-After=edge-boot-gate.service
+After=smoresnet-edge-boot-gate.service
 # A wedged drain must not hold the shutdown path.
 Conflicts=shutdown.target
 Before=shutdown.target

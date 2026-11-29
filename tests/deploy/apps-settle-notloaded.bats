@@ -38,7 +38,7 @@ apply_an_added_app_a_stop_cannot_load() {
 
 @test "the revert stops the added app's ingress (§9j)" {
     apply_an_added_app_a_stop_cannot_load
-    assert grep -qF 'system stop smortress-app-ingress@beta' "$log/actions"
+    assert grep -qF 'system stop smortress-apps-ingress@beta' "$log/actions"
 }
 
 @test "a not-loaded stop completes the revert" {

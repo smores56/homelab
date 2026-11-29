@@ -284,11 +284,11 @@ contains() {
 # name the server's smortress-src loop gives it, and the list of units whose
 # failure is a verdict (design #939, T7).
 @test "the edge image enables the boot gate and ships what it reads" {
-    contains '      edge-boot-gate.service \' "$edge_containerfile"
+    contains '      smoresnet-edge-boot-gate.service \' "$edge_containerfile"
     contains 'COPY scripts/deploy-state.sh /usr/libexec/deploy-state' "$edge_containerfile"
     contains 'COPY scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
     contains 'ExecStart=/usr/libexec/edge-boot-gate' \
-        "$edge_rootfs/usr/lib/systemd/system/edge-boot-gate.service"
+        "$edge_rootfs/usr/lib/systemd/system/smoresnet-edge-boot-gate.service"
     contains 'caddy.service' "$edge_rootfs/usr/share/smoresnet/deploy-units.txt"
 }
 

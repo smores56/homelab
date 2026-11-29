@@ -36,12 +36,12 @@
 # crash and start a fresh browser during the shutdown window.
 [Unit]
 Description=Headless Brave for the browsing collector (Sync chain member)
-Requires=zfs-ready@state-agent-local.service smortress-agent-config.service agent-brave-network.service
-After=zfs-ready@state-agent-local.service smortress-agent-config.service agent-brave-network.service smortress-agent-brave-seed.service
+Requires=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-brave-network.service
+After=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-brave-network.service smortress-agent-brave-seed.service
 
 [Container]
 # The digest of the `publish-images` run for apps/brave_ingest/image/Containerfile; a rebuild
-# prints a new row in scripts/app-images.sh and this line moves with it.
+# prints a new row in scripts/quadlet-images.sh and this line moves with it.
 Image=ghcr.io/smores56/homelab-platform/brave@sha256:9b505ba383925597812ffb1d52876b3b5f8f00b2bf999418936521cbb13d707e
 ContainerName=smortress-agent-brave
 # The address is pinned, not merely joined: Podman's IPAM hands out the lowest

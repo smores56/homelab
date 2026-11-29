@@ -7,8 +7,8 @@
 # accounted too. The plan is written by the deploy, but this script does not
 # trust it: it runs the shipped plan verifier first, then checks the pool.
 #
-#   apps-quota            apply what differs, verify the rest
-#   apps-quota --check    report drift without writing anything
+#   apply-apps-quota            apply what differs, verify the rest
+#   apply-apps-quota --check    report drift without writing anything
 #
 # An app that left the plan keeps its directory and its quota: removing data is
 # a human decision, and the dataset quota still bounds the total. Its project
@@ -36,13 +36,13 @@ case ${1:-} in
   --check) check=true ;;
   '') ;;
   *)
-    echo "usage: apps-quota [--check]" >&2
+    echo "usage: apply-apps-quota [--check]" >&2
     exit 2
     ;;
 esac
 
 fail() {
-  echo "apps-quota: $*" >&2
+  echo "apply-apps-quota: $*" >&2
   exit 1
 }
 
@@ -104,7 +104,7 @@ fi
 problems=0
 report() {
   problems=$((problems + 1))
-  echo "apps-quota: $*" >&2
+  echo "apply-apps-quota: $*" >&2
 }
 
 exact_prop() { # property dataset -> exact bytes (0 when unset)
@@ -224,14 +224,14 @@ while IFS=$'\t' read -r property _; do
   id=${property#projectquota@}
   [[ $id =~ ^[0-9]+$ ]] || continue
   if ! printf '%s\n' "${projects[@]}" | grep -qx "$id"; then
-    echo "apps-quota: note: retained project quota for id $id ($property)"
+    echo "apply-apps-quota: note: retained project quota for id $id ($property)"
   fi
 done < <("$zfs_bin" get -H -p -o property,value all "$dataset" | grep '^projectquota@' || true)
 
 if $check; then
   ((problems == 0)) || exit 1
-  echo "apps-quota: all ${#names[@]} apps match the plan"
+  echo "apply-apps-quota: all ${#names[@]} apps match the plan"
 else
   ((problems == 0)) || exit 1
-  echo "apps-quota: applied ${#names[@]} apps under $dataset"
+  echo "apply-apps-quota: applied ${#names[@]} apps under $dataset"
 fi

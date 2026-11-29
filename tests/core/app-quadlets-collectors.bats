@@ -51,8 +51,8 @@ collector_schedules=(
 # source is the quarantine copy its first stage writes.
 collector_shapes=(
   "brave|none|||brave --database /quarantine/History --device smortress --profile default|/var/lib/agent/local/quarantine/brave-profile/Default/History|/var/lib/agent/local/quarantine/brave:/quarantine:ro"
-  "calendar|systemd-agent-collect||sops-decrypt.service smortress-app-secrets.service agent-collect-network.service|calendar --entities /entities|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro"
-  "finance|systemd-agent-collect|simplefin-access-url|sops-decrypt.service smortress-app-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending||"
+  "calendar|systemd-agent-collect||smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|calendar --entities /entities|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro"
+  "finance|systemd-agent-collect|simplefin-access-url|smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending||"
   "music|none|||music --entities /entities|/srv/music|/srv/music:/entities:ro"
   "notes|none|||notes --entities /entities|/srv/files/vault|/srv/files/vault:/entities:ro"
   "photos|none|||photos --entities /entities|/srv/photos|/srv/photos:/entities:ro"
@@ -247,8 +247,8 @@ collector_stages() { # instance -> number of stages the merged unit runs
 }
 
 @test "the template waits for the replica dataset and the agent config" {
-  grep -qE '^Requires=.*zfs-ready@state-agent-local\.service' "$template" &&
-    grep -qE '^After=.*zfs-ready@state-agent-local\.service' "$template" &&
+  grep -qE '^Requires=.*smortress-zfs-ready@state-agent-local\.service' "$template" &&
+    grep -qE '^After=.*smortress-zfs-ready@state-agent-local\.service' "$template" &&
     grep -qE '^Requires=.*smortress-agent-config\.service' "$template" &&
     grep -qE '^After=.*smortress-agent-config\.service' "$template"
 }

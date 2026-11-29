@@ -15,7 +15,7 @@ Before=systemd-logind.service smortress-apps-quota.service shutdown.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/apps-user
+ExecStart=/usr/libexec/provision-apps-user
 
 [Install]
 WantedBy=sysinit.target

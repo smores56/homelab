@@ -722,8 +722,8 @@ refresh_without_image_manifest() {
     drive "$seeder"
 }
 ordered_after_zfs_ready() { # instance
-    grep -q "zfs-ready@$1.service" "$backup_service" ||
-        fail "$backup_service does not order after zfs-ready@$1.service"
+    grep -q "smortress-zfs-ready@$1.service" "$backup_service" ||
+        fail "$backup_service does not order after smortress-zfs-ready@$1.service"
 }
 image_enables_unit() { # unit
     grep -q "$1" hosts/server/Containerfile || fail "hosts/server/Containerfile does not enable $1"

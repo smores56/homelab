@@ -35,8 +35,8 @@ Description=Collect %i into the personal replica
 # agent-runtime image ships, so the dataset readiness and the agent config come
 # before all of them. Any further ordering -- the source dataset, the
 # collectors' network, the sealed session -- is per instance, in the drop-in.
-Requires=zfs-ready@state-agent-local.service smortress-agent-config.service
-After=zfs-ready@state-agent-local.service smortress-agent-config.service
+Requires=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service
+After=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service
 
 [Service]
 Type=oneshot
@@ -46,7 +46,7 @@ UMask=0077
 # better than a state that looks like the user deleted everything. Nothing
 # retries here; the next tick does.
 Restart=no
-# The runtime image, at the digest `scripts/app-images.sh` pins it to and the
+# The runtime image, at the digest `scripts/quadlet-images.sh` pins it to and the
 # runtime image's own publish workflow printed. It is written once, here: every
 # stage in every drop-in names `$AGENT_COLLECT_IMAGE` and never the digest, so
 # a rebuild moves one line and no collector can run a different runtime than its

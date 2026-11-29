@@ -138,7 +138,7 @@ Read the result on the box:
 
 ```sh
 journalctl -u smoresnet-deploy.service -n 50 --no-pager
-journalctl -u edge-boot-gate.service -b -n 50 --no-pager
+journalctl -u smoresnet-edge-boot-gate.service -b -n 50 --no-pager
 ```
 
 A request resolves against the **tip of `main`**, and the edge image is published
@@ -162,7 +162,7 @@ writer would fight greenboot's success path.
 The proof, on a host that has just booted:
 
     grub2-editenv /boot/grub2/grubenv list     # boot_success=1, no boot_counter
-    journalctl -b -u greenboot-healthcheck.service -u edge-boot-gate.service
+    journalctl -b -u greenboot-healthcheck.service -u smoresnet-edge-boot-gate.service
 
 To let a denied digest back in, remove that one entry under the deploy lock; the
 state library on the host is the supported editor and `denylist_remove` is its

@@ -27,7 +27,7 @@ apply_a_departed_app() {
 
 @test "the departed app's ingress is stopped" {
     apply_a_departed_app
-    assert grep -qF 'system stop smortress-app-ingress@beta' "$log/actions"
+    assert grep -qF 'system stop smortress-apps-ingress@beta' "$log/actions"
 }
 
 @test "Serve is regenerated so the departed route is pruned" {

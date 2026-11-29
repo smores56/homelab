@@ -23,7 +23,7 @@ fi
 # tailscaled runs before the first login, and the root-run first `tailscale up`
 # clears it. The state-file condition is the post-login boundary; the runbook
 # passes the same grant on a fresh join.
-unit=rootfs/usr/lib/systemd/system/tailscale-operator.service
+unit=rootfs/usr/lib/systemd/system/smorespro-tailscale-operator.service
 if grep -qx 'Type=oneshot' "$unit" 2>/dev/null \
     && grep -qx 'ExecStart=/usr/bin/tailscale set --operator=smores' "$unit" \
     && grep -qx 'ConditionPathExists=/var/lib/tailscale/tailscaled.state' "$unit" \
@@ -33,7 +33,7 @@ if grep -qx 'Type=oneshot' "$unit" 2>/dev/null \
     && ! grep -qE '^(Restart|PartOf)=' "$unit" \
     && ! grep -rq 'ExecStartPost=.*tailscale set --operator' \
         rootfs/usr/lib/systemd/system/tailscaled.service.d 2>/dev/null \
-    && grep -qE '^ +tailscale-operator\.service \\$' Containerfile; then
+    && grep -qE '^ +smorespro-tailscale-operator\.service \\$' Containerfile; then
   ok "the Tailscale operator grant is a state-gated oneshot, not a tailscaled hook"
 else
   bad "the Tailscale operator grant is a state-gated oneshot, not a tailscaled hook"
