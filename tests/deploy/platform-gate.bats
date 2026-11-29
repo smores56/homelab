@@ -51,6 +51,59 @@ drifted_host() {
     assert_absent "$state_dir/pending.json"
 }
 
+# --- 1b. an /etc Quadlet that shadows the image's /usr/share unit ------------
+# Quadlet reads /etc before /usr/share, and bootc keeps /etc across updates: a
+# unit the image moved out of /etc stays there and shadows the image's copy. On
+# 2026-11-29 that left agent-model dead on a green boot; nothing else compares
+# the two trees, so prepare does.
+shadowed_quadlet() {
+    install -d -m 0755 "$DEPLOY_QUADLET_ETC" "$DEPLOY_QUADLET_IMAGE"
+    printf '[Container]\nImage=example.invalid/one\n' \
+        >"$DEPLOY_QUADLET_ETC/agent-model.container"
+    printf '[Container]\nImage=example.invalid/one\n' \
+        >"$DEPLOY_QUADLET_IMAGE/agent-model.container"
+    run_platform prepare --commit "$commit" --digests "$digests"
+}
+
+@test "an /etc Quadlet that shadows the image's unit refuses the deploy" {
+    shadowed_quadlet
+    assert_equal "$rc" 6
+}
+
+@test "the shadow refusal names the file" {
+    shadowed_quadlet
+    assert_contains "$out" "agent-model.container"
+}
+
+@test "the shadow is journaled with its reason and path" {
+    shadowed_quadlet
+    assert_matches "$(jq -c 'select(.event == "deploy-drift" and .reason == "quadlet-shadow")' \
+        "$state_dir/journal.jsonl")" 'agent-model\.container'
+}
+
+@test "a shadowed host is never queried for snapshots" {
+    shadowed_quadlet
+    assert_empty "$log/verify-calls"
+}
+
+@test "a drop-in directory for an image Quadlet is not a shadow" {
+    install -d -m 0755 "$DEPLOY_QUADLET_ETC/agent-model.container.d" "$DEPLOY_QUADLET_IMAGE"
+    printf '[Container]\nImage=example.invalid/one\n' \
+        >"$DEPLOY_QUADLET_IMAGE/agent-model.container"
+    printf '[Service]\n# host override\n' \
+        >"$DEPLOY_QUADLET_ETC/agent-model.container.d/20-host.conf"
+    fresh_plane
+    assert_equal "$rc" 0
+}
+
+@test "an /etc Quadlet with no image copy is left alone" {
+    install -d -m 0755 "$DEPLOY_QUADLET_ETC" "$DEPLOY_QUADLET_IMAGE"
+    printf '[Container]\nImage=example.invalid/one\n' \
+        >"$DEPLOY_QUADLET_ETC/only-host.container"
+    fresh_plane
+    assert_equal "$rc" 0
+}
+
 # --- 1. a fresh plane is green and writes nothing ----------------------------
 fresh_plane() {
     run_platform prepare --commit "$commit" --digests "$digests"
