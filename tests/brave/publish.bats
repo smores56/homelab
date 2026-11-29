@@ -19,7 +19,7 @@ module=data_plane.collectors.raw.publish_brave
 NOW=1795000000
 
 setup() {
-    export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$repo_root:$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
     quarantine=$BATS_TEST_TMPDIR/quarantine
     out=$BATS_TEST_TMPDIR/out
@@ -33,15 +33,15 @@ publish() {
 }
 
 # make_history <count> <newest-epoch>: <count> visits one second apart, the newest
-# at <newest-epoch>, in the schema `history_fixture.py` records for the pinned
-# browser. Visit 0 is the newest, so page/<n> is one second older than page/<n-1>.
+# at <newest-epoch>, in the schema `apps/brave_ingest/tests/history_fixture.py`
+# records for the pinned browser. Visit 0 is the newest, so page/<n> is one
+# second older than page/<n-1>.
 make_history() {
     python3 - "$history" "$1" "$2" <<'PY'
 import sqlite3, sys
 from pathlib import Path
 
-sys.path.insert(0, "tests/brave")
-from history_fixture import SCHEMA
+from apps.brave_ingest.tests.history_fixture import SCHEMA
 
 path, count, newest = Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
 urls, visits = [], []
@@ -78,8 +78,7 @@ make_history_rows() {
 import json, sqlite3, sys
 from pathlib import Path
 
-sys.path.insert(0, "tests/brave")
-from history_fixture import SCHEMA
+from apps.brave_ingest.tests.history_fixture import SCHEMA
 
 path, rows = Path(sys.argv[1]), json.loads(sys.argv[2])
 path.parent.mkdir(parents=True, exist_ok=True)

@@ -53,8 +53,11 @@ than serving requests that can only fail upstream.
 ## Test
 
 ```sh
-python3 -m unittest discover -s apps/agent_proxy/tests -t apps/agent_proxy
+pytest -q apps/agent_proxy/tests
 ```
+
+Run from the repository root: `pyproject.toml` names the paths the packages are
+imported from, so the suite needs no `PYTHONPATH` of its own.
 
 The suite runs the real handler on a random loopback port and replaces the
 upstream connection with a fake, so there is no network and no TLS: allowed

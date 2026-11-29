@@ -16,7 +16,7 @@ from apps.agent_egress.policy import Policy, PolicyError
 from apps.agent_egress.proxy import main as proxy_main
 from apps.agent_egress.resolver import main as resolver_main
 
-import fixtures
+import agent_egress_fixtures as fixtures
 
 
 def a_policy(**sources: list[str]) -> dict:

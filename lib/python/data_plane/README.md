@@ -43,6 +43,10 @@ PYTHONPATH=lib/python python3 -m data_plane.derived.hledger --replica REPLICA/fi
 It reads a replica and writes the journal it is given; nothing here shells out,
 reaches a network, or needs a host.
 
+The package's tests live beside it (`lib/python/data_plane/tests/`) and run from
+the root `pyproject.toml` config: `pytest -q` from the repository root, with
+`lib/python` already on the path, so no suite inserts one.
+
 ## Integration
 
 - The host units run the raw and stream collectors and the ledger derivation;

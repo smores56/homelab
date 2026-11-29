@@ -141,7 +141,6 @@ jobs:
           git ls-files -z 'tests/*.bats' 'tests/*/*.bats' |
             xargs -0 bats \
               --filter-tags apps \
-              --filter-tags data-plane \
               --filter-tags python \
               --filter-tags source-watch \
               --jobs "$(nproc)" --no-parallelize-within-files
@@ -164,7 +163,6 @@ jobs:
           git ls-files -z 'tests/*.bats' 'tests/*/*.bats' |
             xargs -0 bats \
               --filter-tags fleet \
-              --filter-tags agent-egress \
               --filter-tags brave \
               --filter-tags finance \
               --filter-tags mail \
@@ -238,6 +236,36 @@ jobs:
             data-plane/journal:tests/helpers.bash
             data-plane/journal:libs/data_plane/errors.py
             data-plane/cli:tests/helpers.bash
+            # The six suites that were bats wrappers around `unittest discover`
+            # are pytest modules beside the package now (#1081), so their rows
+            # are gone and every path each one claimed is named here. The tests
+            # run from the root `pyproject.toml` config; the pytest job that
+            # runs them in CI is #1091.
+            python/agent-proxy:tests/helpers.bash
+            python/agent-proxy:apps/agent_proxy/*
+            python/agent-proxy:pyproject.toml
+            agent-egress/check:tests/helpers.bash
+            agent-egress/check:apps/agent_egress/*
+            agent-egress/check:pyproject.toml
+            brave/check:tests/helpers.bash
+            brave/check:apps/brave_ingest/*
+            brave/check:lib/python/data_plane/collectors/*
+            brave/check:pyproject.toml
+            tuta-calendar/check:tests/helpers.bash
+            tuta-calendar/check:apps/tuta_calendar/*
+            tuta-calendar/check:lib/python/data_plane/collectors/*
+            tuta-calendar/check:images/tuta-calendar/*
+            tuta-calendar/check:pyproject.toml
+            data-plane/model:tests/helpers.bash
+            data-plane/model:lib/python/data_plane/model.py
+            data-plane/model:lib/python/data_plane/errors.py
+            data-plane/model:lib/python/data_plane/*
+            data-plane/model:pyproject.toml
+            data-plane/hledger:tests/helpers.bash
+            data-plane/hledger:lib/python/data_plane/derived/hledger.py
+            data-plane/hledger:lib/python/data_plane/collectors/state.py
+            data-plane/hledger:lib/python/data_plane/collectors/raw/replica.py
+            data-plane/hledger:pyproject.toml
         run: |
           git ls-files -z 'tests/*.bats' 'tests/*/*.bats' |
             xargs -0 bats \
@@ -247,7 +275,7 @@ jobs:
               --jobs "$(nproc)" --no-parallelize-within-files
 
   tenants:
-    name: tenants (backrest, tuta-calendar)
+    name: tenants (backrest)
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.areas), 'tenants')
     runs-on: ubuntu-latest
@@ -266,16 +294,11 @@ jobs:
       # job's to install, and a half-installed node_modules makes it skip.
       - name: install the backrest toolchain
         run: npm ci --prefix backrest
-      - name: install gpg for the tuta-calendar suite
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gpg
       - name: tenants
         run: |
           git ls-files -z 'tests/*.bats' 'tests/*/*.bats' |
             xargs -0 bats \
               --filter-tags backrest \
-              --filter-tags tuta-calendar \
               --jobs "$(nproc)" --no-parallelize-within-files
 
   fork-pr-secret-boundary:

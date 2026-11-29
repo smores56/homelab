@@ -26,7 +26,7 @@ from apps.tuta_calendar.session import Session, seal
 from data_plane.collectors.raw import collect_calendar
 from data_plane.collectors.state import ReplicaState
 
-import fixtures
+import tuta_calendar_fixtures as fixtures
 
 
 class FakeApi:
