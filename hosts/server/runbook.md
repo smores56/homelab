@@ -588,20 +588,18 @@ no dataset at all.
 
 ### 3.6 Change the SOPS policy
 
-The recipient list is canonical in `dotfiles` as `scripts/sops-policy.py`, and
-`scripts/check-sops-drift.sh` pins the commit this repository is compared against
-(`dotfiles_ref`), so CI fails when the vendored copy or `.sops.yaml` is not that
-revision's render. Change the policy in `dotfiles`, copy it here unchanged, then
-render and rekey:
+`scripts/sops-policy.py` is canonical in this repository. `scripts/check-sops-drift.sh`
+renders `.sops.yaml` from it and runs the keyless policy check, so CI fails when
+the committed config or any ciphertext's recipient block drifts. Dotfiles keeps a
+byte-identical vendored copy and compares toward this repository in its own test,
+so the dependency runs one way: a human checkout may audit the machine, never the
+reverse. Change the policy here, copy it to dotfiles, then render and rekey:
 
 ```sh
 python3 scripts/sops-policy.py render --profile platform >.sops.yaml
 scripts/secret.sh rekey --rotate
 scripts/secret.sh verify
 ```
-
-Then set `dotfiles_ref` in `scripts/check-sops-drift.sh` to that dotfiles commit
-(`git log -1 --format=%H -- scripts/sops-policy.py`).
 
 ## 4. Deploy
 
