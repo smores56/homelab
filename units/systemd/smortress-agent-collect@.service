@@ -63,9 +63,9 @@ Environment=AGENT_COLLECT_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@
 # Every stage runs the package out of the image (images/agent-runtime puts it
 # under /usr/lib/data-plane) and nothing from the host, so no stage may mount a
 # copy of the tree: the running bytes and the reviewed bytes are one image. The
-# package root is `/usr/lib/data-plane/libs` *and* `/usr/lib/data-plane`; naming
+# package root is `/usr/lib/data-plane/python` *and* `/usr/lib/data-plane`; naming
 # only the second imports nothing, which is how both collectors shipped once.
-Environment="AGENT_COLLECT_ENV=--env PYTHONPATH=/usr/lib/data-plane/libs:/usr/lib/data-plane --env PYTHONDONTWRITEBYTECODE=1"
+Environment="AGENT_COLLECT_ENV=--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane --env PYTHONDONTWRITEBYTECODE=1"
 # What any stage may do: a read-only root, no capability, no new privilege, no
 # ambient user, and a tmpfs for the one scratch path Python wants. `--replace`
 # clears a container a killed run left behind, so a stale name cannot wedge the

@@ -40,7 +40,7 @@ ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-mail-stream 
   --secret tmail-bridge-password,type=mount,uid=1000,gid=1000,mode=0400 \
   --volume /var/lib/agent/local/quarantine/tmail/config/tutabridge/cert.pem:/bridge/cert.pem:ro \
   --volume /var/lib/agent/local/sources/mail:/sources:z \
-  --env PYTHONPATH=/usr/lib/data-plane/libs:/usr/lib/data-plane \
+  --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
   --env PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint python3 \
   ghcr.io/smores56/homelab-platform/agent-runtime@sha256:dd5dc3547ed57bd7b797ddb2afa4b7536f336257a358be3c801bb5da5d37c5c7 \
@@ -51,7 +51,7 @@ ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-mail-stream 
 # once, so a publisher there would run once at boot, race the stream's first pass,
 # and never run again after an IDLE-triggered one -- its failures would also take
 # the stream down with them. The stream publishes the view itself after each
-# committed pass (`libs/data_plane/collectors/stream/imap.py`), which is the only
+# committed pass (`lib/python/data_plane/collectors/stream/imap.py`), which is the only
 # place that knows a pass happened; a refusal is logged and the next pass retries.
 #
 # The tree is mounted twice on purpose: `/sources` is the state and its objects,

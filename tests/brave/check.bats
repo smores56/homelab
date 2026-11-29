@@ -19,9 +19,9 @@ load ../helpers
 
 group=brave
 
-# apps/ for the seeder and snapshot, libs/ for the collector the units run.
+# apps/ for the seeder and snapshot, lib/python/ for the collector the units run.
 setup() {
-    export PYTHONPATH="$repo_root:$repo_root/libs${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$repo_root:$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
 }
 

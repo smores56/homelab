@@ -3,7 +3,7 @@
 The entities are synthetic and encrypted with the module's own primitives
 (``fixtures.py``); nothing here is a recording of a real account. Each case
 asserts the whole document, so an extra or missing key fails, and the last test
-runs the collected ``to_ics()`` from ``libs/data_plane`` over the document: the
+runs the collected ``to_ics()`` from ``lib/python/data_plane`` over the document: the
 shape is only right if the consumer accepts it.
 """
 

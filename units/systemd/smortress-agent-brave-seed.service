@@ -43,7 +43,7 @@ ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-brave-seed \
   --tmpfs /tmp:rw,size=16m --user 1000:1000 \
   --secret brave-sync-seed,type=mount,uid=1000,gid=1000,mode=0400 \
   --volume /var/lib/agent/local/quarantine/brave-profile:/data:z \
-  --env PYTHONPATH=/usr/lib/data-plane/libs:/usr/lib/data-plane \
+  --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
   --env PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint python3 \
   ghcr.io/smores56/homelab-platform/agent-runtime@sha256:dd5dc3547ed57bd7b797ddb2afa4b7536f336257a358be3c801bb5da5d37c5c7 \

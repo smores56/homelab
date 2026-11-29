@@ -261,7 +261,7 @@ check "the seed unit runs the installed script" \
 # change off the OS rebuild path. The units import them from the image and mount
 # nothing from the host, so there is no second copy to drift.
 for path in 'apps/brave_ingest' 'apps/agent_proxy' \
-  'libs/data_plane' '/usr/lib/data-plane' '/usr/libexec/agent-proxy'; do
+  'lib/python/data_plane' '/usr/lib/data-plane' '/usr/libexec/agent-proxy'; do
   check "the host image ships no $path" lacks "$path" bootc/server/Containerfile
 done
 check "the proxy unit mounts no host copy of its program" \
@@ -278,7 +278,7 @@ for module in apps/brave_ingest/*.py; do
     has "$module" images/agent-runtime/Containerfile
 done
 check "the runtime image installs the facade libraries" \
-  has 'libs/data_plane/ /usr/lib/data-plane/libs/data_plane/' images/agent-runtime/Containerfile
+  has 'lib/python/data_plane/ /usr/lib/data-plane/python/data_plane/' images/agent-runtime/Containerfile
 check "the runtime image installs the proxy" \
   has 'apps/agent_proxy/proxy.py /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
 if grep -qE '^COPY.*apps/(agent_brave_ingest|agent_proxy)/tests' \
@@ -321,7 +321,7 @@ for gate in smortress-apps-deny smortress-apps-user smortress-apps-egress smortr
 done
 
 # Every directory the Containerfile copies is baked into the image, so a change
-# under it has to rebuild that image. `libs/` was absent from the publish
+# under it has to rebuild that image. The data plane was absent from the publish
 # workflow's path filter and a collector fix merged without ever being built.
 copied=$(awk '/^COPY / { for (i = 2; i <= NF; i++) print $i }' bootc/server/Containerfile |
   grep -v '^--' | grep / | cut -d/ -f1 | sort -u)
@@ -330,11 +330,13 @@ for directory in $copied; do
     publish_covers .github/workflows/publish-server-image.yml "$directory"
 done
 # And the reverse, because this is how the reboot loop started: `apps/**` and
-# `libs/**` were on that path filter, so every app commit rebuilt and redeployed
-# the OS image. Nothing in this Containerfile copies from them any more (the agent
-# programs build into agent-runtime, every other app has its own publish workflow),
-# so listing them again would republish the host for code it does not carry.
-for directory in apps libs; do
+# the data plane were on that path filter, so every app commit rebuilt and
+# redeployed the OS image. Nothing in this Containerfile copies from them any more
+# (the agent programs build into agent-runtime, every other app has its own publish
+# workflow), so listing them again would republish the host for code it does not
+# carry. The data plane sits under `lib/`, which this image does copy, so it is
+# excluded by name there rather than by a directory this loop can name.
+for directory in apps lib/python; do
   if grep -qF "\"$directory/**\"" .github/workflows/publish-server-image.yml; then
     bad "the publish workflow does not rebuild on ${directory}/ changes"
   else

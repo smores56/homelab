@@ -6,7 +6,7 @@
 load ../helpers
 
 setup() {
-    export PYTHONPATH="$repo_root/libs${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
     replica=$BATS_TEST_TMPDIR/replica
     entities=$BATS_TEST_TMPDIR/entities

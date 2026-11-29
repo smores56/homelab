@@ -604,7 +604,7 @@ class CliTests(_Base):
 
     def test_the_module_entry_point_prints_one_json_line(self) -> None:
         environment = dict(os.environ)
-        environment["PYTHONPATH"] = str(REPO / "libs")
+        environment["PYTHONPATH"] = str(REPO / "lib/python")
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
         completed = subprocess.run(
             [

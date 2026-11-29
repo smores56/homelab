@@ -14,7 +14,7 @@ module=data_plane.collectors.raw.publish_finance
 NOW=1763510400
 
 setup() {
-    export PYTHONPATH="$repo_root/libs${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
     replica=$BATS_TEST_TMPDIR/replica/finance
     out=$BATS_TEST_TMPDIR/out

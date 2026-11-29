@@ -16,10 +16,10 @@ load ../helpers
 
 group=data-plane
 
-# libs/ is where the tests import from, and the suite before the split put only
-# that on the path: a module has to resolve the same way here.
+# lib/python/ is where the tests import from, and the suite before the split
+# put only that on the path: a module has to resolve the same way here.
 setup() {
-    export PYTHONPATH="$repo_root/libs${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
 }
 

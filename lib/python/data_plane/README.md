@@ -17,17 +17,17 @@ carry their own `fidelity_fields`, and nothing outside that cluster imported it.
 | Module | Responsibility |
 | --- | --- |
 | `model` | Source contracts, per-field authority, capabilities, fidelity limits |
-| `collectors.state` | The replica store: content-addressed objects and one `state.sqlite` per source; commit, tombstones, cursors, GC (`libs/data_plane/collectors/state.py`) |
-| `collectors.raw` | Raw mail, calendar, finance, Brave, notes, tasks, photos and music replicas; the absence ledger (`libs/data_plane/collectors/raw/replica.py`) |
-| `collectors.stream` | Push-based collectors: an IMAP event updates the mail state in place (`libs/data_plane/collectors/stream/`) |
-| `derived.hledger` | The finance replica as one hledger journal: the operator's mapping, the provider's own sign, an atomic no-churn write (`libs/data_plane/derived/hledger.py`) |
+| `collectors.state` | The replica store: content-addressed objects and one `state.sqlite` per source; commit, tombstones, cursors, GC (`lib/python/data_plane/collectors/state.py`) |
+| `collectors.raw` | Raw mail, calendar, finance, Brave, notes, tasks, photos and music replicas; the absence ledger (`lib/python/data_plane/collectors/raw/replica.py`) |
+| `collectors.stream` | Push-based collectors: an IMAP event updates the mail state in place (`lib/python/data_plane/collectors/stream/`) |
+| `derived.hledger` | The finance replica as one hledger journal: the operator's mapping, the provider's own sign, an atomic no-churn write (`lib/python/data_plane/derived/hledger.py`) |
 
 ## Invariants
 
 - **Authority is per field.** No database is called disposable because its media survives.
 - **Raw first.** A replica stores the provider's bytes; an index, a ledger view or an
   ICS projection is derived and rebuildable, never the evidence. Absence is carried
-  forward with a reason, not read as deletion (`libs/data_plane/collectors/raw/replica.py`).
+  forward with a reason, not read as deletion (`lib/python/data_plane/collectors/raw/replica.py`).
 - **Nothing here publishes group metadata.** The recovery-group manifest, the inventory it
   was rendered from and its renderer all went with the k3s tree; a group's repository URL
   is what the host's own restic units carry and nothing exposes it offsite.
@@ -36,7 +36,7 @@ carry their own `fidelity_fields`, and nothing outside that cluster imported it.
 
 ```sh
 # host Python is fine in CI; locally use mise or nix-shell for python3
-PYTHONPATH=libs python3 -m data_plane.derived.hledger --replica REPLICA/finance \
+PYTHONPATH=lib/python python3 -m data_plane.derived.hledger --replica REPLICA/finance \
   --accounts INDEX/hledger/accounts.json --out INDEX/hledger/finance.journal
 ```
 
