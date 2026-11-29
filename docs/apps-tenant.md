@@ -115,7 +115,7 @@ path is the machine user's PAT through the shell, measured above.
   so `tailscale-serve` puts each app on `/apps/<name>` at 443 and
   removes a path the plan no longer names. Serve proxies to the app's
   `loopbackPort` on the host, and that listener belongs to
-  `smortress-app-ingress@<name>`, a root unit: `scripts/apps-ingress.sh` binds
+  `smortress-app-ingress@<name>`, a root unit: `hosts/server/scripts/apps-ingress.sh` binds
   `127.0.0.1:<loopbackPort>` and forwards over a unix socket into the
   container's network namespace, where it connects to `127.0.0.1:<port>`.
 
@@ -128,7 +128,7 @@ path is the machine user's PAT through the shell, measured above.
   it joined, the unit exits, and systemd restarts it against the new pid.
 
   The instance **set** is reconciled from the plan at boot by
-  `smortress-app-ingress-reconcile.service` (`scripts/apps-ingress-reconcile.sh`):
+  `smortress-app-ingress-reconcile.service` (`hosts/server/scripts/apps-ingress-reconcile.sh`):
   it starts one instance per app the plan names and stops the instances of a
   name the plan dropped. The template is static, so an apps apply is the only
   other thing that starts an instance, and without this reconcile a reboot

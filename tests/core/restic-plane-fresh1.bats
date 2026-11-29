@@ -16,16 +16,16 @@ setup() { rp_setup; }
 
 @test "a healthy plane verifies" {
     healthy_plane
-    drive scripts/smortress-restic-verify.sh
+    drive hosts/server/scripts/smortress-restic-verify.sh
     assert_equal "$rc" 0
 }
 @test "exactly one Healthchecks ping on success" {
     healthy_plane
-    drive scripts/smortress-restic-verify.sh
+    drive hosts/server/scripts/smortress-restic-verify.sh
     assert_equal "$(wc -l <"$log/curl-urls" | tr -d ' ')" 1
 }
 @test "the ping goes to the configured check" {
     healthy_plane
-    drive scripts/smortress-restic-verify.sh
+    drive hosts/server/scripts/smortress-restic-verify.sh
     assert_equal "$(cat "$log/curl-urls")" "$RESTIC_HEALTHCHECK_URL"
 }

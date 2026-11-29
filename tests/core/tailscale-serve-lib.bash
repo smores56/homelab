@@ -17,7 +17,7 @@
 # check of this file alone cannot see where it comes from.
 # shellcheck disable=SC2154,SC2034
 
-script=scripts/tailscale-serve.sh
+script=hosts/server/scripts/tailscale-serve.sh
 digest=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 
 # The fake, the Serve state and the plan are per test, not per file: each @test

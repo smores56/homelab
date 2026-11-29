@@ -103,7 +103,7 @@ setup() { rp_setup; }
     # Two --tag flags are OR in restic; only one comma-separated flag is AND, and
     # a wrong form makes one unit's forget touch another unit's verified
     # snapshots.
-    if grep -nE -- '--tag "unit:\$[a-z]+" --tag verified' scripts/smortress-restic-*.sh; then
+    if grep -nE -- '--tag "unit:\$[a-z]+" --tag verified' hosts/server/scripts/smortress-restic-*.sh; then
         fail "a retention command matches unit and verified with two OR tags"
     fi
 }
@@ -119,7 +119,7 @@ setup() { rp_setup; }
 }
 
 @test "retention uses no wildcard bucket and no routine unlock" {
-    if grep -qE -- '--keep-last|--keep-within|--keep-tag|unlock' scripts/smortress-restic-*.sh; then
+    if grep -qE -- '--keep-last|--keep-within|--keep-tag|unlock' hosts/server/scripts/smortress-restic-*.sh; then
         fail "a retention command keeps a wildcard bucket or unlocks routinely"
     fi
 }
@@ -129,14 +129,14 @@ setup() { rp_setup; }
     # straight through "$restic_bin" would fail on a lock instead of waiting it
     # out, which is the window that blocked forget and prune on 2026-11-25 (#138).
     if grep -nE -- '"\$(\{restic_bin\}|restic_bin)" (backup|forget|prune|tag|check)\b' \
-        scripts/smortress-restic-*.sh; then
+        hosts/server/scripts/smortress-restic-*.sh; then
         fail "a restic write runs without the lock wait"
     fi
 }
 
 @test "no bulk deletion of snapshot sets or repository roots" {
     if grep -qE -- 'forget .*\*|rm -rf[^#]*(/var/lib/restic|/var/lib/homelab/restic)' \
-        scripts/smortress-restic-*.sh; then
+        hosts/server/scripts/smortress-restic-*.sh; then
         fail "something deletes snapshot sets or repository roots in bulk"
     fi
 }

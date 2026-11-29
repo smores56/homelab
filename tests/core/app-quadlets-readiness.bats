@@ -43,7 +43,7 @@ unset _key _mountpoint
 
 requires_readiness() { # quadlet instance
   # shellcheck source=/dev/null
-  source scripts/storage-layout.sh
+  source hosts/server/scripts/storage-layout.sh
   local q=$1 instance=$2 key alias volume mounts=0
   local -A readiness_of_alias=()
   for key in "${dataset_order[@]}"; do

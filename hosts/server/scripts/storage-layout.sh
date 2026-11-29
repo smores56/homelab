@@ -65,7 +65,7 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
 
 #: Dataset quotas. Until the core datasets carry a refreservation, the tenant is
 #: the only writer that can fill the pool, so the apps dataset is bounded here
-#: and each app gets its own project quota inside it (scripts/apps-quota.sh).
+#: and each app gets its own project quota inside it (hosts/server/scripts/apps-quota.sh).
 declare -A dataset_quota=(
   [raw/apps]=200G
 )

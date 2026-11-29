@@ -26,8 +26,8 @@ deploy=$dir/scripts/deploy.sh
 reader=hosts/server/units/systemd/smortress-backrest.service
 watchdog_unit=hosts/server/units/systemd/smortress-backrest-watchdog.service
 watchdog_timer=hosts/server/units/systemd/smortress-backrest-watchdog.timer
-watchdog=scripts/smortress-backrest-watchdog.sh
-serve=scripts/tailscale-serve.sh
+watchdog=hosts/server/scripts/smortress-backrest-watchdog.sh
+serve=hosts/server/scripts/tailscale-serve.sh
 edge_caddyfile=hosts/edge/rootfs/usr/share/smoresnet/Caddyfile
 
 # has <needle> <file>: the file must carry the literal text.

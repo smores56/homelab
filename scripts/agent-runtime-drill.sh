@@ -42,7 +42,7 @@ set -euo pipefail
 readonly SELF=${0##*/}
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd -- "$here/.." && pwd)
-layout=$here/storage-layout
+layout=$repo/hosts/server/scripts/storage-layout
 [[ -r $layout ]] || layout=$layout.sh
 
 readonly backends=(ssd hdd r2)
@@ -254,7 +254,7 @@ fi
 restic_drill=${SMORTRESS_RESTIC_RESTORE_DRILL:-}
 if [[ -z $restic_drill ]]; then
   for candidate in /usr/libexec/smortress-restic-restore-drill \
-    "$here/smortress-restic-restore-drill.sh"; do
+    "$repo/hosts/server/scripts/smortress-restic-restore-drill.sh"; do
     if [[ -x $candidate ]]; then
       restic_drill=$candidate
       break

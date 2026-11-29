@@ -218,7 +218,7 @@ setup() { rp_setup; }
 # The ordering is one check per dataset in the storage table, so the table is
 # read here, where bats sources this file, and not inside a test body.
 # shellcheck source=/dev/null
-source scripts/storage-layout.sh
+source hosts/server/scripts/storage-layout.sh
 
 backup_service=hosts/server/units/systemd/smortress-restic-backup@.service
 
@@ -319,7 +319,7 @@ unset _unit
     # actually gets, so the long attempt is not called stale while it is legal.
     budgets=$(RESTIC_ATTEMPTS=2 RESTIC_RETRY_SLEEP_LOCAL=60 \
         RESTIC_DEADLINE_LOCAL=1800 RESTIC_DEADLINE_LOCAL_LONG=14400 bash -c '
-        source scripts/restic-plane-common.sh
+        source hosts/server/scripts/restic-plane-common.sh
         printf "%s %s %s\n" "$(max_age_for ssd agent-local)" \
           "$(run_expiry_for ssd agent-local)" "$(max_age_for ssd photos)"')
     assert_equal "$budgets" "33600 29520 8400"

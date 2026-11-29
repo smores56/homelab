@@ -10,7 +10,7 @@
 #   bats tests/core/smortress-restic-progress.bats
 load ../helpers
 
-script=scripts/smortress-restic-progress.sh
+script=hosts/server/scripts/smortress-restic-progress.sh
 
 # progress_fixture: the tree the driver publishes and the stub that answers the
 # timer half. Every @test builds its own: the markers change between cases, each
@@ -229,11 +229,11 @@ JSON
 @test "the installed symlink resolves its library" {
     progress_fixture
     install -d -m 0755 "$work/sbin" "$work/libexec"
-    ln -s "$repo_root/scripts/smortress-restic-progress.sh" "$work/sbin/restic-progress"
+    ln -s "$repo_root/hosts/server/scripts/smortress-restic-progress.sh" "$work/sbin/restic-progress"
     # The installed names drop the .sh; the layout keeps its suffix because the
     # common library falls back to it.
-    ln -s "$repo_root/scripts/restic-plane-common.sh" "$work/libexec/restic-plane-common"
-    ln -s "$repo_root/scripts/storage-layout.sh" "$work/libexec/storage-layout.sh"
+    ln -s "$repo_root/hosts/server/scripts/restic-plane-common.sh" "$work/libexec/restic-plane-common"
+    ln -s "$repo_root/hosts/server/scripts/storage-layout.sh" "$work/libexec/storage-layout.sh"
     rc=0
     out=$("$work/sbin/restic-progress" --once 2>&1) || rc=$?
     assert_contains "$out" 'no runs recorded'

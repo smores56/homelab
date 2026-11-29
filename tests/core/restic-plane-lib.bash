@@ -8,10 +8,10 @@
 # where they come from or who uses them.
 # shellcheck disable=SC2154,SC2034
 
-driver=scripts/smortress-restic-backup.sh
-init=scripts/smortress-restic-init.sh
-decrypt=scripts/sops-decrypt.sh
-seeder=scripts/smortress-secrets-seed.sh
+driver=hosts/server/scripts/smortress-restic-backup.sh
+init=hosts/server/scripts/smortress-restic-init.sh
+decrypt=hosts/server/scripts/sops-decrypt.sh
+seeder=hosts/server/scripts/smortress-secrets-seed.sh
 
 # bats sources this file, and runs setup_file, inside a function, so the storage
 # table's `declare -A` arrays are local to it and gone by the test body. The
@@ -205,7 +205,7 @@ STUB
     # a scratch tree, so a test's work dir can be prefixed to them.
     unset STORAGE_MOUNT_ROOT
     # shellcheck source=/dev/null
-    source scripts/storage-layout.sh
+    source hosts/server/scripts/storage-layout.sh
     mounts=''
     for key in "${dataset_order[@]}"; do mounts+=" $key=${dataset_mount[$key]}"; done
     unit_keys=''
@@ -240,7 +240,7 @@ rp_setup() {
     export RESTIC_BIN=$fx/bin/restic ZFS_BIN=$fx/bin/zfs ZFS_READY_BIN=$fx/bin/zfs-ready \
         CURL_BIN=$fx/bin/curl SOPS_BIN=$fx/bin/sops
     export RESTIC_BASE=$repos RESTIC_STATE_ROOT=$work/state \
-        STORAGE_LAYOUT=$PWD/scripts/storage-layout.sh
+        STORAGE_LAYOUT=$PWD/hosts/server/scripts/storage-layout.sh
     export RESTIC_PROGRESS_ROOT=$work/progress
     # The driver refuses to run without a cache it can create; the unit supplies
     # one via CacheDirectory, so the harness supplies its own instead of relying
@@ -489,7 +489,7 @@ failing_destination() {
 # configured to prove the query never uses it.
 local_query() {
     healthy_plane
-    drive scripts/smortress-restic-verify.sh --local --json
+    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
     # A verdict that is not JSON makes every assertion below fail with the same
     # message, so print what was actually returned instead of hiding it.
     if ! jq -e . >/dev/null 2>&1 <<<"$out"; then
@@ -506,7 +506,7 @@ stale_snapshot() {
         [{id: "old1", time: $t, hostname: "smortress", paths: $p,
           tags: ["unit:photos", "host:smortress", "verified"]}]')
     export STUB_SNAPSHOTS_JSON
-    drive scripts/smortress-restic-verify.sh --local --json
+    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
 }
 # unverified_snapshot: photos' only snapshot is current but never tagged
 # verified, so it is not a recovery point.
@@ -517,7 +517,7 @@ unverified_snapshot() {
         [{id: "nv1", time: $t, hostname: "smortress", paths: $p,
           tags: ["unit:photos", "host:smortress"]}]')
     export STUB_SNAPSHOTS_JSON
-    drive scripts/smortress-restic-verify.sh --local --json
+    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
 }
 # The 970 is the preferred repository and the HDD is the fallback when it is
 # absent, so "no SSD" must be a usable=false payload and not a broken query. This
@@ -525,7 +525,7 @@ unverified_snapshot() {
 absent_ssd() {
     seed_all_healthy
     sed -i "\|$repos/ssd|d" "$work/mountinfo"
-    drive scripts/smortress-restic-verify.sh --local --json
+    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
 }
 # A caller-named cache that cannot be created is a destination verdict, not a
 # crash and not a warning on the stream a JSON consumer parses. This is what a
@@ -535,7 +535,7 @@ uncreatable_cache() {
     seed_all_healthy
     rc=0
     out=$(env RESTIC_CACHE_DIR=/proc/smortress-restic-cache \
-        scripts/smortress-restic-verify.sh --local --json 2>"$log/cache-stderr") || rc=$?
+        hosts/server/scripts/smortress-restic-verify.sh --local --json 2>"$log/cache-stderr") || rc=$?
 }
 # stale_recorded_path_set: music's state records only raw/music, the set it
 # archived before state/navidrome joined the unit.

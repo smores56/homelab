@@ -23,7 +23,7 @@ browser -- Backrest password -- Caddy on the edge (LE cert)
         -- tailnet -- svc:recovery -- guard -- Backrest (loopback) -- R2 (read-only token)
 ```
 
-`scripts/smortress-backrest-watchdog.sh` (unit
+`hosts/server/scripts/smortress-backrest-watchdog.sh` (unit
 `smortress-backrest-watchdog.timer`) restarts the reader when it stops answering
 and pings Healthchecks if a ping URL is written to `/etc/backrest/healthcheck-url`.
 
@@ -256,7 +256,7 @@ repository, token, `--no-lock` or "verified only" moves with the host:
 - `/var/lib/backrest` holds the rendered config and the snapshot index. The index
   is a cache — it is rebuilt by listing the repository — so it is in no recovery
   group.
-- `svc:recovery` is the tailnet name `scripts/tailscale-serve.sh` advertises on
+- `svc:recovery` is the tailnet name `hosts/server/scripts/tailscale-serve.sh` advertises on
   `127.0.0.1:9898`, `tofu/tailscale.tf` creates it and grants it to `tag:vps` and
   `group:owner` — two sources, no probe and no tagged host — and the edge's
   Caddyfile proxies `recovery.sammohr.dev` to

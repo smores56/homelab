@@ -51,6 +51,6 @@ setup() { rp_setup; }
         [{id: "oldfam", time: $t, hostname: "smortress", paths: [$p],
           tags: ["unit:music", "host:smortress", "verified"]}]')
     export STUB_SNAPSHOTS_JSON
-    drive scripts/smortress-restic-verify.sh --local --json
+    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
     assert_equal "$(jq -r '.ssd.units.music.fresh' <<<"$out")" false
 }

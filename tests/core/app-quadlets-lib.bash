@@ -4,7 +4,7 @@
 # of tests/core/app-quadlets.bats so the sections run as parallel files; sourced
 # with `load ./app-quadlets-lib`.
 # `repo_root` comes from tests/helpers.bash; the tables come from
-# scripts/app-images.sh and scripts/storage-layout.sh, which are sourced here at
+# scripts/app-images.sh and hosts/server/scripts/storage-layout.sh, which are sourced here at
 # file scope because a register loop enumerates them before any setup runs, and
 # the checkers below source the tables they exercise themselves, so a check of
 # this file alone cannot see where they come from or who uses them.
@@ -59,8 +59,8 @@ readonly runtime_containerfile=images/agent-runtime/Containerfile
 # hundred rows, and the loops are the only thing that runs that often.
 # shellcheck source=../scripts/app-images.sh disable=SC1091
 source scripts/app-images.sh
-# shellcheck source=../scripts/storage-layout.sh disable=SC1091
-source scripts/storage-layout.sh
+# shellcheck source=../../hosts/server/scripts/storage-layout.sh disable=SC1091
+source hosts/server/scripts/storage-layout.sh
 
 # bats' `load` sources this file inside a function, so storage-layout.sh's
 # `declare -A` tables are local to it and gone by the register loop of the
@@ -100,7 +100,7 @@ declares_exactly_one_network() { # quadlet
   assert_equal "$(grep -c '^Network=' "$1")" 1
 }
 
-readonly seed_script=scripts/agent-config-seed.sh
+readonly seed_script=hosts/server/scripts/agent-config-seed.sh
 
 runtime_image_paths() { # the destinations the runtime image COPYs into place
   awk '/^COPY / { line = $0

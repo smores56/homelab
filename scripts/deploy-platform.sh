@@ -48,6 +48,9 @@ _smolib=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/log.sh
 source "$_smolib"
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# The server's own programs live in its host tree; the image installs them flat
+# in /usr/libexec, which is what deploy_resolve finds first on the host.
+server_scripts=$self_dir/../hosts/server/scripts
 # The image installs the library as /usr/libexec/deploy-state (the smortress-src
 # loop strips the `.sh`); a checkout has it beside this script.
 state_lib=${DEPLOY_STATE_LIB:-}
@@ -74,14 +77,14 @@ source "$state_lib"
 # The gate's two helpers are the plane's, installed by the same loop and resolved
 # by the state library's one `deploy_resolve`.
 verify_bin=$(deploy_resolve "${DEPLOY_GATE_VERIFY_BIN:-}" smortress-restic-verify \
-  "$self_dir/smortress-restic-verify.sh")
+  "$server_scripts/smortress-restic-verify.sh")
 backup_bin=$(deploy_resolve "${DEPLOY_BACKUP_BIN:-}" smortress-restic-backup \
-  "$self_dir/smortress-restic-backup.sh")
+  "$server_scripts/smortress-restic-backup.sh")
 
 # The restore units are the storage table's, not the verifier payload's: a
 # payload that reported no units would otherwise gate nothing and pass. Sourced
 # from the same resolver as the two helpers above.
-layout=$(deploy_resolve "${STORAGE_LAYOUT:-}" storage-layout "$self_dir/storage-layout.sh")
+layout=$(deploy_resolve "${STORAGE_LAYOUT:-}" storage-layout "$server_scripts/storage-layout.sh")
 [[ -r $layout ]] || {
   printf 'deploy-platform: no storage layout at %s\n' "$layout" >&2
   exit 1
@@ -94,7 +97,7 @@ source "$layout"
 # redefine the deploy state library's `journal_append` and `state_write`, and
 # those are the gate's durable record.
 plane_lib=$(deploy_resolve "${RESTIC_PLANE_COMMON:-}" restic-plane-common \
-  "$self_dir/restic-plane-common.sh")
+  "$server_scripts/restic-plane-common.sh")
 [[ -r $plane_lib ]] || {
   printf 'deploy-platform: no restic plane library at %s\n' "$plane_lib" >&2
   exit 1

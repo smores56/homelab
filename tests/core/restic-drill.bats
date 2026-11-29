@@ -8,13 +8,13 @@
 # before writing anything; these prove both, with a fake restic and a fake df.
 load ../helpers
 
-script=scripts/smortress-restic-restore-drill.sh
+script=hosts/server/scripts/smortress-restic-restore-drill.sh
 
 # The unit's own paths come from the layout the drill reads, not a copy here: a
 # restore that omits one has to be caught against the same table the backup used.
 setup_file() {
     # shellcheck source=/dev/null
-    source scripts/restic-plane-common.sh
+    source hosts/server/scripts/restic-plane-common.sh
     book_paths=$(unit_staging_paths books ssd)
     export book_paths
 }

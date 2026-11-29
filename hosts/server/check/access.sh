@@ -185,12 +185,12 @@ check "zpool unit requires the data formatting oneshot" has 'Requires=smortress-
 check "the data formatting oneshot runs before the pool" has 'Before=smortress-zpool.service' hosts/server/units/systemd/smortress-data-init.service
 check "the data formatting oneshot is installed" has 'ExecStart=/usr/libexec/init-data-luks' hosts/server/units/systemd/smortress-data-init.service
 check "the image enables the data formatting oneshot" has 'smortress-data-init.service' hosts/server/Containerfile
-check "the image installs the data formatting helper" has 'scripts/init-data-luks.sh' hosts/server/Containerfile
-check "the data key is generated on the host" has 'head -c 64 /dev/urandom' scripts/init-data-luks.sh
-check "the data key is root-only" has 'chmod 0400 "$keyfile.new"' scripts/init-data-luks.sh
-check "the data partition is formatted by the oneshot" has 'cryptsetup luksFormat' scripts/init-data-luks.sh
-check "the data crypttab entry stays out of the initramfs" lacks 'x-initrd.attach' scripts/init-data-luks.sh
-check "the data crypttab entry cannot block boot" has 'luks,discard,nofail' scripts/init-data-luks.sh
+check "the image installs the data formatting helper" has 'hosts/server/scripts/init-data-luks.sh' hosts/server/Containerfile
+check "the data key is generated on the host" has 'head -c 64 /dev/urandom' hosts/server/scripts/init-data-luks.sh
+check "the data key is root-only" has 'chmod 0400 "$keyfile.new"' hosts/server/scripts/init-data-luks.sh
+check "the data partition is formatted by the oneshot" has 'cryptsetup luksFormat' hosts/server/scripts/init-data-luks.sh
+check "the data crypttab entry stays out of the initramfs" lacks 'x-initrd.attach' hosts/server/scripts/init-data-luks.sh
+check "the data crypttab entry cannot block boot" has 'luks,discard,nofail' hosts/server/scripts/init-data-luks.sh
 check "HDD unlock cannot block boot" has 'ExecStart=-/usr/libexec/open-hdd' hosts/server/units/systemd/smortress-cryptsetup-hdd.service
 
 # Restic plane (T3). A mount unit that is not installed, a retention filter
@@ -226,30 +226,30 @@ while IFS= read -r retention_line; do
   if [[ $retention_line != *'--tag "unit:'* || $retention_line != *',verified'* ]]; then
     retention_ok=0
   fi
-done < <(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' scripts/smortress-restic-backup.sh)
+done < <(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' hosts/server/scripts/smortress-restic-backup.sh)
 check "retention requires both unit and verified tags" test "$retention_ok" -eq 1
-check "no wildcard retention bucket" lacks '--keep-last' scripts/smortress-restic-backup.sh
-check "no time-window retention bucket" lacks '--keep-within' scripts/smortress-restic-backup.sh
-if grep -qE '(^|[[:space:]])unlock([[:space:]]|$)' scripts/smortress-restic-*.sh; then
+check "no wildcard retention bucket" lacks '--keep-last' hosts/server/scripts/smortress-restic-backup.sh
+check "no time-window retention bucket" lacks '--keep-within' hosts/server/scripts/smortress-restic-backup.sh
+if grep -qE '(^|[[:space:]])unlock([[:space:]]|$)' hosts/server/scripts/smortress-restic-*.sh; then
   bad "no routine restic unlock"
 else
   ok "no routine restic unlock"
 fi
-if grep -qE -- 'forget .*\*|rm -rf[^#]*(/var/lib/restic|/var/lib/homelab/restic)' scripts/smortress-restic-*.sh; then
+if grep -qE -- 'forget .*\*|rm -rf[^#]*(/var/lib/restic|/var/lib/homelab/restic)' hosts/server/scripts/smortress-restic-*.sh; then
   bad "no bulk deletion of snapshots or repository roots"
 else
   ok "no bulk deletion of snapshots or repository roots"
 fi
-check "failed snapshots are reaped by recorded ID" grep -q 'pending_reap' scripts/smortress-restic-backup.sh
-if grep -qE -- '--password[= ]' scripts/smortress-restic-*.sh; then
+check "failed snapshots are reaped by recorded ID" grep -q 'pending_reap' hosts/server/scripts/smortress-restic-backup.sh
+if grep -qE -- '--password[= ]' hosts/server/scripts/smortress-restic-*.sh; then
   bad "no restic password on a command line"
 else
   ok "no restic password on a command line"
 fi
-check "all plane state lives under /var/lib/homelab" has '/var/lib/homelab/restic' scripts/restic-plane-common.sh
-check "state directories are created 0700" has 'install -d -m 0700' scripts/restic-plane-common.sh
-check "R2 uses the new repository path" has 'homelab-restic/smortress' scripts/restic-plane-common.sh
-check "the plane never names the legacy R2 bucket" lacks 'restic-backup' scripts/restic-plane-common.sh
+check "all plane state lives under /var/lib/homelab" has '/var/lib/homelab/restic' hosts/server/scripts/restic-plane-common.sh
+check "state directories are created 0700" has 'install -d -m 0700' hosts/server/scripts/restic-plane-common.sh
+check "R2 uses the new repository path" has 'homelab-restic/smortress' hosts/server/scripts/restic-plane-common.sh
+check "the plane never names the legacy R2 bucket" lacks 'restic-backup' hosts/server/scripts/restic-plane-common.sh
 for unit in smortress-restic-backup-ssd.timer smortress-restic-backup-hdd.timer \
   smortress-restic-backup-r2.timer smortress-restic-verify.timer \
   smortress-restic-init.service; do
@@ -311,7 +311,7 @@ done < <(awk '!/^[[:space:]]*(#|$)/ && NF >= 7 { print $1, $2 }' hosts/server/ro
 # a restart of the decrypt unit, not an OS image and a reboot. The baked set is
 # only the seed for a host that has none yet.
 check "the boot decrypt reads the host ciphertext" \
-  has 'SMORTRESS_SECRETS_SRC:-/var/lib/smortress/secrets' scripts/sops-decrypt.sh
+  has 'SMORTRESS_SECRETS_SRC:-/var/lib/smortress/secrets' hosts/server/scripts/sops-decrypt.sh
 check "the boot decrypt seeds the host copy first" \
   has 'ExecStartPre=/usr/libexec/smortress-secrets-seed' hosts/server/units/systemd/sops-decrypt.service
 
@@ -329,12 +329,12 @@ check "the build makes the manifest world-readable" \
   hosts/server/Containerfile
 check "the seed reads the bootc-owned manifest" \
   has 'SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/smortress/secrets.manifest' \
-  scripts/smortress-secrets-seed.sh
+  hosts/server/scripts/smortress-secrets-seed.sh
 check "the seed refreshes the manifest the decrypt reads" \
   has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' \
-  scripts/smortress-secrets-seed.sh
+  hosts/server/scripts/smortress-secrets-seed.sh
 check "the boot decrypt still reads the /etc copy" \
-  has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' scripts/sops-decrypt.sh
+  has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' hosts/server/scripts/sops-decrypt.sh
 
 # The two machine credentials are agent-only (docs/secrets.md): a bare
 # value, root-only, because the dispatcher hands the file's bytes to one general

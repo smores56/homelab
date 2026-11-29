@@ -20,7 +20,7 @@
 # nothing about it. No root, no reboot, no image, no network.
 #
 #   bats tests/deploy/apps-health-matrix.bats tests/deploy/apps-health-cases.bats
-prober=scripts/smortress-apps-health.sh
+prober=hosts/server/scripts/smortress-apps-health.sh
 lib=scripts/deploy-state.sh
 ping_url=https://hc.invalid/ping/abc
 tenant_ping_url=https://hc.invalid/ping/tenant

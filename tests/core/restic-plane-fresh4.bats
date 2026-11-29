@@ -17,19 +17,19 @@ setup() { rp_setup; }
 @test "missing status state fails closed" {
     seed_all_healthy
     rm -f "$work/state/state/r2-files.json"
-    drive scripts/smortress-restic-verify.sh --no-ping
+    drive hosts/server/scripts/smortress-restic-verify.sh --no-ping
     assert_not_equal "$rc" 0
 }
 @test "a recorded snapshot missing from the repository fails" {
     seed_all_healthy
     export STUB_SNAPSHOTS_JSON='[]'
-    drive scripts/smortress-restic-verify.sh --no-ping
+    drive hosts/server/scripts/smortress-restic-verify.sh --no-ping
     assert_not_equal "$rc" 0
 }
 @test "an unverified tag or wrong source path fails" {
     seed_all_healthy
     STUB_SNAPSHOTS_JSON=$(jq -cn '[{id: "strepo", time: "2026-01-01T00:00:00Z", hostname: "smortress", paths: ["x"], tags: ["group:photos", "host:smortress"]}]')
     export STUB_SNAPSHOTS_JSON
-    drive scripts/smortress-restic-verify.sh --no-ping
+    drive hosts/server/scripts/smortress-restic-verify.sh --no-ping
     assert_not_equal "$rc" 0
 }

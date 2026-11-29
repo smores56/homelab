@@ -156,21 +156,21 @@ done
 }
 
 @test "the first-boot oneshot formats the data partition" {
-    grep -qE '^[[:space:]]*cryptsetup luksFormat' scripts/init-data-luks.sh
+    grep -qE '^[[:space:]]*cryptsetup luksFormat' hosts/server/scripts/init-data-luks.sh
 }
 
 # cryptsetup refuses --allow-discards on luksFormat (it is an open-time option),
 # so a first boot that formats p5 must not pass it there; the flag is persisted
 # by the open instead, which is what keeps TRIM working through the mapper.
 @test "the data format passes no --allow-discards to luksFormat" {
-    if grep -A3 -E '^[[:space:]]*cryptsetup luksFormat' scripts/init-data-luks.sh |
+    if grep -A3 -E '^[[:space:]]*cryptsetup luksFormat' hosts/server/scripts/init-data-luks.sh |
         grep -q -- '--allow-discards'; then
         return 1
     fi
 }
 
 @test "the first open persists the discard flag" {
-    grep -qE 'cryptsetup open .*--allow-discards --persistent' scripts/init-data-luks.sh
+    grep -qE 'cryptsetup open .*--allow-discards --persistent' hosts/server/scripts/init-data-luks.sh
 }
 
 @test "the image enables the data formatting oneshot" {

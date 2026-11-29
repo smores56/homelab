@@ -10,7 +10,7 @@
 # asserted here.
 load ../helpers
 
-watcher=scripts/source-watch.py
+watcher=hosts/server/scripts/source-watch.py
 unit=hosts/server/units/systemd/smortress-source-watch.service
 roots_config=hosts/server/rootfs/etc/smortress/agent/watch-roots.json
 
@@ -119,12 +119,12 @@ PY
   assert_success
   # The directory the unit writes into is created by the seeder, with the
   # dataset's uid, because ProtectSystem=strict will not let the watcher create it.
-  run grep -F '"$home/watch"' scripts/agent-config-seed.sh
+  run grep -F '"$home/watch"' hosts/server/scripts/agent-config-seed.sh
   assert_success
 }
 
 @test "the image installs the watcher, marks it executable, and enables the unit" {
-  run grep -E '^COPY scripts/source-watch\.py /usr/libexec/source-watch$' hosts/server/Containerfile
+  run grep -E '^COPY hosts/server/scripts/source-watch\.py /usr/libexec/source-watch$' hosts/server/Containerfile
   assert_success
   run grep -E '^      /usr/libexec/source-watch \\$' hosts/server/Containerfile
   assert_success

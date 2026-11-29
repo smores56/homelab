@@ -720,7 +720,7 @@ sudo journalctl -u smortress-deploy.service \
 
 Run those scripts only from the operator checkout (`/var/home/smores/homelab-platform`):
 `/srv/git/…` is the agent workspace, and the two can be at different commits.
-`/srv/git` is also the `raw/git` dataset: `scripts/init-zpool.sh` creates it,
+`/srv/git` is also the `raw/git` dataset: `hosts/server/scripts/init-zpool.sh` creates it,
 owns it as `smores:smores`, and re-applies its ACL at every boot, so no
 repository or script takes ownership of it. `dotfiles` creates the root only on
 a host whose machine layer does not.

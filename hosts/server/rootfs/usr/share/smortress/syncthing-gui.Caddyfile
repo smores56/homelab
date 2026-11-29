@@ -10,7 +10,7 @@
 # forwards. Nothing here is reachable from outside this host: the site address is
 # 127.0.0.1, and the port is above 1024, so the unit runs it as `caddy` with no
 # capability at all. The 10000 host route is gone, so a proxy that dies is a GUI
-# nobody can open -- the unit restarts, and `scripts/tailscale-serve.sh` is the
+# nobody can open -- the unit restarts, and `hosts/server/scripts/tailscale-serve.sh` is the
 # producer if the route itself is missing.
 #
 # Under /usr/share and not under /etc/caddy: bootc merges a host's /etc once and

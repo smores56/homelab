@@ -2,7 +2,7 @@
 # The R2 recovery reader (design #939, T12). It used to run on the public edge,
 # which meant the corpus-read credential lived on a box anybody can reach; the
 # credential is now only on this host and the edge proxies to the Service this
-# unit answers behind (`svc:recovery`, scripts/tailscale-serve.sh).
+# unit answers behind (`svc:recovery`, hosts/server/scripts/tailscale-serve.sh).
 #
 # The reader is a host binary rather than a Quadlet for the same reason restic,
 # sops and age are: Backrest is one static binary with the web UI embedded, and
