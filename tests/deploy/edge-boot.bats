@@ -461,6 +461,12 @@ healthy_boot() {
     grep -q '^TimeoutStartSec=2100$' "$unit" || fail "$unit does not bound the worst-case boot"
 }
 
+@test "greenboot waits for the gate's verdict before it can roll back" {
+    conf=hosts/edge/rootfs/usr/lib/systemd/system/greenboot-healthcheck.service.d/20-after-edge-boot-gate.conf
+    grep -qxF 'After=smoresnet-edge-boot-gate.service' "$conf" ||
+        fail "$conf does not order greenboot after the gate"
+}
+
 # --- verdict input: the deploy-critical units -------------------------------
 @test "an inactive deploy-critical unit denylists and rolls back" {
     seed_pending "$digest_index" "$digest_manifest"
