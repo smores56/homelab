@@ -74,7 +74,11 @@ branch runs the suites its diff selects; a push that only deletes refs runs
 nothing. `GATE_FULL=1` forces the full plan, `BATS_JOBS` sizes the bats pool,
 `GATE_SLOTS` (default 2) bounds concurrent gates on this machine, and
 `GATE_LOCK_TIMEOUT`/`GATE_ADMIT_TIMEOUT` bound the waits for the worktree and
-a slot.
+a slot. A table edit that drops a row token is a deliberate coverage loss:
+`tests/tags.bats` rejects it unless `GATE_TABLE_SHRINK` names every vanished
+`tag:pattern`, and the acknowledgement sits in the command (CI exports the
+block from `ci.yml`'s lint job) rather than in a file a commit can quietly
+carry.
 
 `tests/tags.tsv` maps changed paths to suites and is the only selector: a path
 no row claims selects every suite, so a new file cannot fall through to a green
