@@ -30,8 +30,6 @@ FILES = {
     "event_append_token": "event-service/append-token",
     "event_read_token": "event-service/read-token",
     "consumers_json": "event-service/consumers.json",
-    "broker_identity": "write-broker/identity",
-    "broker_operator_key": "write-broker/operator-key",
 }
 REQUIRED = tuple(FILES)
 

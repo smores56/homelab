@@ -242,6 +242,20 @@ jobs:
           scripts/install-ci-tools.sh "$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
       - name: lint
+        env:
+          # The four data-plane suites deleted with the unwired broker stack
+          # (#1073) are a deliberate table shrink: every old pattern is named
+          # here instead of silently losing coverage.
+          GATE_TABLE_SHRINK: |-
+            data-plane/broker:tests/helpers.bash
+            data-plane/broker:libs/data_plane/*
+            data-plane/identity:tests/data-plane/test_model.py
+            data-plane/identity:tests/helpers.bash
+            data-plane/identity:libs/data_plane/model.py
+            data-plane/identity:libs/data_plane/errors.py
+            data-plane/journal:tests/helpers.bash
+            data-plane/journal:libs/data_plane/errors.py
+            data-plane/cli:tests/helpers.bash
         run: |
           git ls-files -z 'tests/*.bats' 'tests/*/*.bats' |
             xargs -0 bats \
