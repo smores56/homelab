@@ -115,7 +115,7 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 # Tenant JSON is covered by the apps profile.
 @test "the tenant JSON passes" {
     scratch_repo apps
-    json_cipher "$scratch/secrets.sops.json" "${repo_age[@]}"
+    json_cipher "$scratch/secrets/apps.json" "${repo_age[@]}"
     git -C "$scratch" add -A
     run check_repo "$scratch"
     assert_success
@@ -123,7 +123,7 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 
 @test "the tenant JSON missing a recipient fails" {
     scratch_repo apps
-    json_cipher "$scratch/secrets.sops.json" "${repo_age[@]:0:4}"
+    json_cipher "$scratch/secrets/apps.json" "${repo_age[@]:0:4}"
     git -C "$scratch" add -A
     run check_repo "$scratch"
     assert_failure

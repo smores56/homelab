@@ -43,9 +43,9 @@ PROFILES = {
         "exclude": r"^secrets/index(\.bundles)?\.json$",
     },
     "apps": {
-        "rule": r"secrets\.sops\.json$",
+        "rule": r"^secrets/.*\.json$",
         "config": ".sops.yaml",
-        "must": r"secrets\.sops\.json$",
+        "must": r"^secrets/.*\.json$",
     },
     # The canonical config is read from outside the repository too, so its rule
     # is a catch-all; `must` is the only path that has to be encrypted here.

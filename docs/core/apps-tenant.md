@@ -48,13 +48,14 @@ a bad image reference, a non-object entry or invalid JSON changes nothing.
 ## Repository and check
 
 `homelab-apps` holds definitions only: `apps/<name>/app.toml` and, when an app
-needs secrets, `secrets.sops.json` — a SOPS file over the platform recipients
+needs secrets, `secrets/apps.json` — a SOPS file over the platform recipients
 (operator key, machine identity, three YubiKeys), committed still encrypted.
 The design originally named a tenant-only age recipient whose identity decrypts
 nothing else; it is not used, because the apply step runs as root and already
 holds the machine identity, so a second key would add a secret to protect
 without narrowing that path. A definition may reference only keys under its own
-`apps.<name>` section.
+`apps.<name>` section. Keys there are snake_case: a definition's
+`secrets = ["api-key"]` maps to `api_key` by replacing `-` with `_`.
 
 The required check named `apps-schema` runs this repository's validator from
 `homelab-platform` at a SHA pinned in the tenant workflow — never a vendored
@@ -239,7 +240,7 @@ same way, without waiting for a rejection: `smortress-deploy block commit <sha>`
 
 1. **Fetch and render.** The commit tarball from `codeload.github.com` is
    extracted into `/var/lib/homelab/deploy/work/apps-<commit>/tree`. The
-   tenant's `secrets.sops.json` is decrypted once (machine identity) and handed
+   tenant's `secrets/apps.json` is decrypted once (machine identity) and handed
    to `apps-schema validate --root <tree> --secrets <file>`, then to
    `apps-schema render --root <tree> --out render.next --secrets <file>`.
    `render` runs with `--allow-empty`, which the deploy alone uses: without it a
