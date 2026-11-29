@@ -250,12 +250,6 @@ probe() {
     out=$(bash "$prober" 2>&1) || rc=$?
 }
 
-expect_failure() {
-    ((rc != 0)) && return 0
-    printf '%s\n' "$out" >&2
-    return 1
-}
-
 # ping_is <suffix> <body>: the tenant check's whole page. A /fail without the
 # reason is what the deploy check's dead-man sends.
 ping_is() {

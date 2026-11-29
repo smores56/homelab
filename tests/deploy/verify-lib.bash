@@ -317,18 +317,6 @@ queue_seed() { # <id> <repo> <commit>
         atomic_write "$state_dir/queue/$1.json"
 }
 
-# The event record the appender wrote, read the way the shell suite read it.
-# A file the subject never wrote is zero calls, not a reader error.
-count_in() { # <file> <pattern>
-    local n
-    n=$(grep -c -- "$2" "$1" 2>/dev/null) || n=${n:-0}
-    printf '%s\n' "${n:-0}"
-}
-
-json_is() { # <doc> <jq-filter> <expected>
-    assert_equal "$(jq -r "$2" <<<"$1" 2>/dev/null)" "$3"
-}
-
 # One verifier run: its verdict in $out, its exit code in $rc, its stderr in a
 # file a usage error can be read from.
 run_verify() { # <repo> <commit> [<timeout-seconds>]

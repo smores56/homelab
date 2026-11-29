@@ -118,10 +118,6 @@ seed_apps_state() {
         >"$state/state.json"
 }
 
-journal_events() { # <event> -> count
-    grep -c "\"event\":\"$1\"" "$state/journal.jsonl" 2>/dev/null || true
-}
-
 # poll_once: one run of the poll, its status in `rc` and its streams beside the
 # fixture. bats owns `run`, so the shell suite's name is not reused.
 poll_once() {
