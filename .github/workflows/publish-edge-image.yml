@@ -14,8 +14,8 @@
 # policy-checked pull.
 #
 # Push and workflow_dispatch only, so a pull_request run never sees this file.
-# This workflow builds and publishes; it tells nobody. The edge's quarter-hour
-# poll is its only trigger (design #1010, #1018), so a merge lands without a
+# This workflow builds and publishes; it tells nobody. The daily platform update
+# timer on the host is what pulls the published image, so a merge lands without a
 # workflow reaching the host.
 name: publish-edge-image
 
@@ -45,9 +45,6 @@ on:
       - "scripts/lib/**"
       # The boot counter installer both images run (SDLC #939).
       - "scripts/boot-counter-install.sh"
-      # The poll backstop ships as /usr/libexec/deploy-poll (design #939, T11), so
-      # a change to it has to reach the image the timer runs it from.
-      - "scripts/deploy-poll.sh"
       # The repository has one signing key and the edge is verified against its
       # public half, and its greenboot check is the shared one with the edge's
       # assertions beside it (SDLC #1024), so a change under lib/ re-publishes the

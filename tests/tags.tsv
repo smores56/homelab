@@ -110,7 +110,6 @@ secrets/migration	tests/secrets/migration.bats tests/helpers.bash hosts/server/s
 secrets/policy	tests/secrets/policy.bats tests/helpers.bash scripts/sops-policy.py secrets/*.json
 secrets/rotate	tests/secrets/rotate.bats tests/helpers.bash scripts/secrets-operator.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py
 lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml .editorconfig scripts/* tests/* backrest/* .githooks/* lib/* hosts/* pyproject.toml
-ci-gate	tests/ci-gate.bats scripts/ci-gate.py scripts/ci-areas.sh .github/workflows/ci.yml .github/workflows/tofu-plan-pr.yml
 docs	tests/docs.bats scripts/check/doc-refs.py hosts/*/runbook.md *.md docs/*
 tofu-fmt	tests/tofu-fmt.bats tofu/*
 actionlint	tests/actionlint.bats .github/*

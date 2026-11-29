@@ -21,7 +21,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | `scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
 | `scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, and the reboot that applies a staged update |
-| `check.sh` + `check/` | the one driver and its per-subject sections: static checks over the files above; `tests/image/laptop-image.bats` runs the driver in the `image` CI area |
+| `check.sh` + `check/` | the one driver and its per-subject sections: static checks over the files above; `tests/image/laptop-image.bats` runs the driver in CI whenever the laptop tree changes |
 | `switch.md` | the pre-bootc migration runbook: keep a way back, verify the digest against the shipped policy, switch, first-boot checklist, and the pull-failure escape hatch |
 
 ## Rules

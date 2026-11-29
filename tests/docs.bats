@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=docs
-# The documentation reference check, run the way its CI area runs it.
+# The documentation reference check, run the way CI's check job runs a selected suite.
 #
 #   bats tests/docs.bats
 #

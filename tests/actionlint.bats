@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=actionlint
-# The workflow linter, run the way its CI area runs it.
+# The workflow linter, run the way CI's check job runs every selected suite.
 #
 #   bats tests/actionlint.bats
 #
@@ -10,7 +10,7 @@ load helpers
 
 @test "the workflows pass actionlint" {
     command -v actionlint >/dev/null 2>&1 ||
-        skip "actionlint is not on PATH (mise installs it; CI does not, so this area is local-only)"
+        skip "actionlint is not on PATH (mise installs it; CI runs this suite without it and the run skips)"
     run actionlint
     assert_success
 }

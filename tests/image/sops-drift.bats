@@ -69,14 +69,14 @@ fixture() {
     assert_success
 }
 
-# The comparison is the CI job's, so a job that does not run it is the drift this
-# half of the task exists to prevent: green CI, nobody comparing.
-@test "the CI drift job runs both comparisons" {
-    drift_job() {
-        awk '/^  drift:/{found=1} found && /^  [a-z-]+:/ && !/^  drift:/{exit} found' \
+# The comparison has to run in CI, so a job that does not run it is the drift
+# this half of the task exists to prevent: green CI, nobody comparing.
+@test "the CI check job runs both comparisons" {
+    check_job() {
+        awk '/^  check:/{found=1} found && /^  [a-z-]+:/ && !/^  check:/{exit} found' \
             .github/workflows/ci.yml
     }
-    run drift_job
+    run check_job
     assert_success
     assert_output --partial 'scripts/check/sops-drift.sh'
     assert_output --partial 'scripts/check/lib-drift.sh'

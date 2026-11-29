@@ -48,9 +48,10 @@ name: tofu-plan-pr
 # tests/tofu/check.bats asserts the credential split.
 #
 # The plan is `ci.yml`'s `plan` job, and `ci.yml` holds the pull request trigger:
-# `PR gate` is the one required check, so the plan's verdict has to reach it
-# through `needs` rather than sit beside it as a second required check (a
-# docs-only pull request used to wait on a plan with nothing to plan).
+# `check` is the one required check and needs this job, so the plan's verdict
+# reaches it through `needs` rather than sitting beside it as a second required
+# check. The job's own guard is what makes a docs-only pull request cheap: no
+# tofu/ change means no plan and no credential.
 # scripts/check/pr-secret-boundary.sh follows a caller into this file, so the
 # secret rule still polices it even though nothing here says `pull_request`.
 on:

@@ -65,8 +65,10 @@ the table's safety net ran everything.
 
 `pytest -q` from the root runs the unit suites that live beside their packages
 (`lib/python/data_plane/tests/`, `apps/<package>/tests/`), selected by
-`pyproject.toml`; CI runs them in its `pytest` job, and the local gate runs bats
-only. The exporter's tests need the versions
+`pyproject.toml`; CI's one `check` job runs them when the diff touches a path
+pytest reads — `pyproject.toml`, anything under a `testpaths` root (`lib/python/`,
+`apps/`), or a pytest config file — and the local gate runs bats only. The
+exporter's tests need the versions
 `apps/tuta_calendar/image/requirements.lock` pins, which that job installs.
 
 `git config core.hooksPath .githooks` installs the pre-push hook, which runs
@@ -83,9 +85,10 @@ a commit can quietly carry.
 
 `tests/tags.tsv` maps changed paths to suites and is the only selector: a path
 no row claims selects every suite, so a new file cannot fall through to a green
-run that tested nothing. `tests/tags.bats` holds the table to the tree, and its
-area tests hold every suite's `# bats file_tags=` to a job in `ci.yml`, so a
-suite that no area job claims fails instead of running nowhere.
+run that tested nothing. `tests/tags.bats` holds the table to the tree, so a
+suite without a row fails instead of running nowhere. CI reads the same table
+through `tests/tags.sh`: one `check` job selects the suites a diff needs and
+runs exactly those files, so there is no per-area job list to keep in sync.
 
 The suites need the tools CI installs: on a fresh host run
 `scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH; it also fills
@@ -93,8 +96,8 @@ The suites need the tools CI installs: on a fresh host run
 
 The formatters are the tree's own: `ruff format` and `ruff check` for Python
 (`pyproject.toml`), `shfmt` for shell with the style `.editorconfig` gives it,
-and `tofu fmt -check -recursive tofu`. The lint job runs them, and
-`tests/lint.bats` holds the same command lines for the local gate.
+and `tofu fmt -check -recursive tofu`. `tests/lint.bats` runs them, and CI's
+`check` job runs that suite whenever a path it covers changes.
 
 Behavioural suites are `.bats` files run by bats; a new one needs a row in
 `tests/tags.tsv` (the tag is its path under `tests/`), which `tests/tags.bats`

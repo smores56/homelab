@@ -6,9 +6,10 @@
 # check/<subject>.sh sections sourced by that one driver:
 # the Caddyfile's shape, the firewalld zones, the sshd policy, the units, plus the
 # Caddyfile's path, the absent secret, the base-tag doctrine and
-# `bootc container lint`. It runs in the `image` area, which is what the image
-# job of .github/workflows/ci.yml runs on every pull request; the checker asserts
-# that wiring itself, and the mutation below reverts it.
+# `bootc container lint`. The suite is selected through tests/tags.tsv, so the
+# one `check` job of .github/workflows/ci.yml runs it on every pull request that
+# touches the edge tree; the checker asserts that wiring itself, and the mutation
+# below reverts it.
 #
 # A check that cannot fail for the reason it exists is worse than no check, so
 # every assertion has at least one mutation here: the fixture is a copy of the

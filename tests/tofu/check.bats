@@ -726,9 +726,9 @@ done
 # --- the pre-merge plan ------------------------------------------------------
 # The pre-merge plan: the check that makes the merge meaningful, with read-only
 # credentials because on a pull_request the head workflow runs. It is `ci.yml`'s
-# `plan` job through a `workflow_call`: `PR gate` is the one required check, so
-# the plan's verdict has to reach it through `needs` instead of sitting beside
-# it as a second required check.
+# `plan` job through a `workflow_call`: `check` is the one required check and
+# needs it, so the plan's verdict reaches the required check through `needs`
+# instead of sitting beside it as a second required check.
 
 @test "the pre-merge plan runs on pull requests" {
     grep -qE '^[[:space:]]*pull_request:' "$ci"
@@ -1463,5 +1463,10 @@ EOF
 }
 
 @test "ci.yml runs this check" {
-    grep -qF -- '--filter-tags tofu' .github/workflows/ci.yml
+    # The selector, not a tag filter: ci.yml runs tests/tags.sh over the diff,
+    # and a tofu/ path selects this suite through tests/tags.tsv (which
+    # tests/tags.bats holds to the tree).
+    grep -qF -- 'tests/tags.sh --changed' .github/workflows/ci.yml
+    run sh tests/tags.sh tofu/dns.tf
+    assert_output --partial 'tests/tofu/check.bats'
 }

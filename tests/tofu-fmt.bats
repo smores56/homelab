@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=tofu
-# The tofu formatting gate, run the way its CI area runs it.
+# The tofu formatting gate, run the way CI's check job runs a selected suite.
 #
 #   bats tests/tofu-fmt.bats
 #

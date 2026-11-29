@@ -417,57 +417,17 @@ tests/core/storage-layout.bats"
     assert_output --partial "tests/core/storage-layout.bats"
 }
 
-# --- CI areas ----------------------------------------------------------------
-# ci.yml runs one job per area. bats selects by tag with a repeated
-# `--filter-tags` per alternative: a single `a||b` string is not an expression
-# and selects nothing, which is how three suites silently left CI once.
-# A suite whose tag no job claims would run nowhere; a claimed tag with no suite
-# means a job that can only ever fail on "Found no tests".
+# --- CI wiring ---------------------------------------------------------------
+# ci.yml runs one `check` job: it asks tests/tags.sh which suites a diff selects
+# and executes exactly those files. The row checks above already hold every
+# suite to a row, so this section holds what the job cannot assert about
+# itself: a job a pull request triggers has to run on every pull request, and
+# every suite keeps exactly one `# bats file_tags=` line.
 #
-# The other half is the gate itself: a job a pull request triggers has to run on
-# every pull request. A `paths:` filter does not skip a required check, it leaves
-# it Pending -- so the pull request waits on a report that never comes, and the
-# only way past it is a bypass. The area job decides inside itself what to run
-# instead, and the suites below still say which of them a change selects.
-
-ci_suite_specs() {  # the pathspecs every area job hands `git ls-files`, deduped
-    grep -hE "git ls-files -z 'tests/" "$repo_root/.github/workflows/ci.yml" |
-        grep -oE "'tests/[^']*'" | tr -d "'" | sort -u
-}
-
-@test "the CI suite globs find every suite in the tree" {
-    # Every area job builds its list from these pathspecs. A suite they miss
-    # runs in no job, and a green required check proves nothing about it.
-    mapfile -t specs < <(ci_suite_specs)
-    [ "${#specs[@]}" -gt 0 ] || {
-        printf 'ci.yml declares no suite glob\n' >&2
-        return 1
-    }
-    found=$(git -C "$repo_root" ls-files -- "${specs[@]}" | sort)
-    assert_equal "$found" "$(suites)"
-}
-
-@test "the CI suite globs find a suite three directories deep" {
-    # `find tests` has no depth limit, so neither may the globs: a suite at
-    # tests/<area>/<group>/<suite>.bats is still a suite the gate must run.
-    repo=$BATS_TEST_TMPDIR/deep
-    mkdir -p "$repo/tests/core/group"
-    : >"$repo/tests/core/group/deep.bats"
-    git -C "$repo" init -q
-    git -C "$repo" add tests
-    # An array, never a string: an unquoted glob the shell expands here would
-    # be the outer checkout's suites, not the pathspecs ci.yml names.
-    mapfile -t specs < <(ci_suite_specs)
-    run git -C "$repo" ls-files -- "${specs[@]}"
-    assert_output "tests/core/group/deep.bats"
-}
-
-local_only='actionlint'
-
-area_tags() {  # the tags the workflow's filter expressions name
-    grep -oE -- "--filter-tags '?[a-z-]+'?" "$repo_root/.github/workflows/ci.yml" |
-        sed -E "s/--filter-tags '?([a-z-]+)'?/\1/" | sort -u
-}
+# A `paths:` filter does not skip a required check, it leaves it Pending -- so
+# the pull request waits on a report that never comes, and the only way past it
+# is a bypass. The job decides inside itself what to run instead, and the suites
+# below still say which of them a change selects.
 
 suite_tags() {  # the area each suite declares, at any depth under tests/
     grep -rhE '^# bats file_tags=' --include='*.bats' tests | sed -E 's/.*file_tags=//'
@@ -493,21 +453,11 @@ suite_tags() {  # the area each suite declares, at any depth under tests/
     bad=''
     while IFS= read -r suite; do
         count=$(grep -cE '^# bats file_tags=' "$suite")
-        # Zero would drop every test from every area job; two would let a stray
-        # line disagree with the one register() reads.
+        # Zero would leave the tag-derived helpers with nothing to read; two
+        # would let a stray line disagree with the one register() reads.
         [[ $count == 1 ]] || bad="$bad $suite($count)"
     done < <(suites)
     assert_equal "$bad" ""
-}
-
-@test "every suite's tag is claimed by a CI area job or declared local-only" {
-    areas=$(area_tags)
-    missing=''
-    for tag in $(suite_tags | sort -u); do
-        [[ $tag == "$local_only" ]] && continue
-        grep -qx "$tag" <<<"$areas" || missing="$missing $tag"
-    done
-    assert_equal "$missing" ""
 }
 
 area_of_path() {  # area_of_path <suite>: the file_tags area its path derives
@@ -519,7 +469,7 @@ area_of_path() {  # area_of_path <suite>: the file_tags area its path derives
         return
     fi
     case $rel in
-        lint.bats | tags.bats | ci-gate.bats | gate.bats) printf 'lint\n' ;;
+        lint.bats | tags.bats | gate.bats) printf 'lint\n' ;;
         docs.bats) printf 'docs\n' ;;
         actionlint.bats) printf 'actionlint\n' ;;
         tofu-fmt.bats) printf 'tofu\n' ;;
@@ -540,19 +490,18 @@ area_of_path() {  # area_of_path <suite>: the file_tags area its path derives
 }
 
 @test "a suite at any depth maps to its first directory's area" {
-    # The area jobs select by tag from the tree, so a suite three directories
-    # deep must still be derived to the tag its `# bats file_tags=` declares and
-    # to a job that claims it. Without this the depth the scan reads is the only
-    # thing keeping a deeper suite out of every job.
+    # area_of_path derives a suite's area from its path, so a suite three
+    # directories deep must still derive to the tag its `# bats file_tags=`
+    # declares. Without this the depth the scan reads is the only thing keeping
+    # a deeper suite's tag out of the checks below.
     assert_equal "$(area_of_path tests/core/sub/deeper/deep.bats)" "core"
     assert_equal "$(area_of_path tests/lint.bats)" "lint"
 }
 
 @test "the area scan reads every suite the tree has" {
     # suites() finds and suite_tags() greps: a grep that stopped short of a
-    # suite's depth would let its tag escape the two area checks above, and the
-    # suite would run in no job. Both read the same tree, so any divergence
-    # fails here.
+    # suite's depth would let its tag escape the checks above. Both read the
+    # same tree, so any divergence fails here.
     expected=$(while IFS= read -r suite; do
         sed -nE 's/^# bats file_tags=//p' "$suite" | head -n1
     done < <(suites) | sort)
@@ -560,9 +509,10 @@ area_of_path() {  # area_of_path <suite>: the file_tags area its path derives
 }
 
 @test "every test in a suite carries the suite's tag" {
-    # The area jobs select by tag, so an untagged test runs in no job. A file's
-    # `# bats file_tags=` covers its literal @tests but not the ones register()
-    # creates, which is why register reads the same line; this counts both.
+    # register() selects tests by tag, so an untagged test is invisible to every
+    # tag-derived helper. A file's `# bats file_tags=` covers its literal @tests
+    # but not the ones register() creates, which is why register reads the same
+    # line; this counts both.
     #
     # Two `bats --count` spawns per suite ran serially here and were most of
     # this suite's wall time. They do not depend on each other, and a count is
@@ -586,20 +536,4 @@ area_of_path() {  # area_of_path <suite>: the file_tags area its path derives
         bad=$(paste -sd' ' <"$out")
     fi
     assert_equal "$bad" ""
-}
-
-@test "every CI area names a tag a suite carries" {
-    tags=$(suite_tags | sort -u)
-    stale=''
-    for area in $(area_tags); do
-        grep -qx "$area" <<<"$tags" || stale="$stale $area"
-    done
-    assert_equal "$stale" ""
-}
-
-@test "the local-only list names a suite that exists" {
-    grep -qx "$local_only" <<<"$(suite_tags)" || {
-        printf '%s names no suite\n' "$local_only" >&2
-        return 1
-    }
 }

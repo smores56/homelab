@@ -14,7 +14,8 @@
 # of tracked, public files and that no credential is in it at all.
 #
 # The render half needs butane; without it the template half still runs and the
-# render half skips (the image job of ci.yml always has the pinned butane).
+# render half skips (CI's check job installs the pinned butane whenever this
+# suite is selected).
 #
 #   bats tests/image/ignition-boundary.bats
 # shellcheck disable=SC2016  # the renderer's source text is matched literally

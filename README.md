@@ -62,8 +62,8 @@ bats tests/deploy/                       # deploy receiver, verification, gates,
 
 `tests/tags.tsv` is the selector: one row per suite maps changed paths to the
 suite that covers them, and a path no row claims selects every suite.
-`tests/tags.bats` holds the table to the tree and holds every suite's
-`# bats file_tags=` to an area job in `.github/workflows/ci.yml`. The pre-push
+`tests/tags.bats` holds the table to the tree, and CI's single `check` job asks
+`tests/tags.sh` which suites a diff selects and runs exactly those. The pre-push
 hook (`git config core.hooksPath .githooks`) runs the selected suites.
 `.github/workflows/tofu-plan-pr.yml` and `tofu-apply.yml` own the `cloudflare`
 environment: `tofu-plan` is a read-only drift check on `main`, and `tofu-apply`
@@ -71,9 +71,8 @@ is `workflow_dispatch` only and applies a reviewed plan (SDLC #622).
 
 ## Ownership
 
-Every path is owned by `@smores56`. `*.tf`, `.github/`, `lib/`, `hosts/` and the CI
-gate's own selector and decision scripts (`scripts/ci-areas.sh`,
-`scripts/ci-gate.py`) are Kanbei-critical: a change there can publish a name in
-the zone, expose the Cloudflare token, ship in the OS on a host, or narrow the
-required check that lets all of it through.
+Every path is owned by `@smores56`. `*.tf`, `.github/`, `lib/` and `hosts/` are
+Kanbei-critical: a change there can publish a name in the zone, expose the
+Cloudflare token, ship in the OS on a host, or narrow the one required check
+(`check`, the job in `.github/workflows/ci.yml`) that lets all of it through.
 See `CODEOWNERS` and `docs/kanbei-critical.md`.
