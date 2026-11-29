@@ -45,6 +45,11 @@ load helpers
     assert_success
 }
 
+@test "every image has a declared owner beside its source" {
+    run scripts/check/app-images.sh
+    assert_success
+}
+
 @test "the branch adds no whitespace errors" {
     run diff_check
     assert_success

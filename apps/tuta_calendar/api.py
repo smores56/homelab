@@ -199,7 +199,7 @@ class TutaApi:
                 f"{endpoint} answered HTTP 474 InvalidSoftwareVersionError: this build sends "
                 f"client version {CLIENT_VERSION}, below the minimum the server now accepts. "
                 "Raise CLIENT_VERSION in apps/tuta_calendar/api.py, rebuild "
-                "images/tuta-calendar/Containerfile and repin the digest."
+                "apps/tuta_calendar/image/Containerfile and repin the digest."
             )
         if status == 412:
             raise ModelMismatchError(
