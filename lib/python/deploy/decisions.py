@@ -12,7 +12,7 @@ Two rules keep this file shareable:
 
 - nothing here does I/O, reads the clock, or raises. Every step answers with a
   `Decision`, and the caller turns that into its own exit code, exception or
-  journal line. That is what lets a golden fixture (bootc/lib/deploy/fixtures/)
+  journal line. That is what lets a golden fixture (lib/deploy/fixtures/)
   assert the outcome without a host, a network or a token;
 - every reason string is the one the journal already carries, so moving a check
   here changes no record an operator reads.
@@ -36,7 +36,7 @@ PLATFORM = "homelab-platform"
 APPS = "homelab-apps"
 OWNER = "smores56"
 
-# Must match IMAGE_REPO in bootc/lib/pins.env: the tag, both digests and the
+# Must match IMAGE_REPO in lib/pins.env: the tag, both digests and the
 # revision label are all resolved out of this one repository.
 IMAGE_REPO = "smores56/homelab-platform/server"
 EDGE_IMAGE_REPO = "smores56/homelab-platform/edge"

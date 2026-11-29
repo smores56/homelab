@@ -36,7 +36,7 @@ on:
     # image is silently stale instead of absent.
     paths:
       - "bootc/edge/**"
-      - "bootc/lib/**"
+      - "lib/pins.env"
       # The boot gate sources the deploy state library and the output helpers the
       # Containerfile copies in (design #939, T7), so a change to either is a
       # change to what this image runs.
@@ -81,7 +81,7 @@ jobs:
       - name: install pinned cosign
         run: |
           set -euo pipefail
-          . bootc/lib/pins.env
+          . lib/pins.env
           mkdir -p "$RUNNER_TEMP/bin"
           curl -fsSLo "$RUNNER_TEMP/bin/cosign" \
             "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64"
@@ -113,7 +113,7 @@ jobs:
         # on. The tag moves, so this digest is a record, not a pin.
         run: |
           set -euo pipefail
-          . bootc/lib/pins.env
+          . lib/pins.env
           base=$EDGE_IMAGE
           digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
           if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -138,7 +138,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          . bootc/lib/pins.env
+          . lib/pins.env
           tag="sha-${GITHUB_SHA::12}"
           image="${EDGE_IMAGE_REPO}:${tag}"
           authfile="$RUNNER_TEMP/auth.json"

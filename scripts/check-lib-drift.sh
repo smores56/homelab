@@ -99,7 +99,8 @@ one_copy 'the greenboot required check' lib/greenboot/required.d/10-health.sh \
 # Both spellings of the verifier's name, because a copy beside a program is the
 # shape the second one took: `<dir>/deploy-verify.py` in a host rootfs, and
 # `deploy/verify.py` in the tree.
-one_copy 'the deploy verifier' lib/deploy/verify.py 'deploy[-/]verify\.py'
+one_copy 'the deploy verifier' lib/python/deploy/verify.py 'deploy[-/]verify\.py'
+one_copy 'the deploy decision' lib/python/deploy/decisions.py 'decisions\.py'
 for host in server edge; do
   one_copy "the $host deploy policy" "lib/deploy/policy.d/$host.json" \
     "deploy/policy\.d/$host\.json"
@@ -161,12 +162,16 @@ installs bootc/server/Containerfile \
   lib/sudoers/20-sops-env \
   lib/greenboot/required.d/10-health.sh \
   lib/greenboot/assertions.d/server/10-health.sh \
-  lib/deploy/verify.py \
+  lib/python/deploy/verify.py \
+  lib/python/deploy/decisions.py \
+  lib/deploy/drain.sh \
   lib/deploy/policy.d/server.json
 installs bootc/edge/Containerfile \
   lib/greenboot/required.d/10-health.sh \
   lib/greenboot/assertions.d/edge/10-health.sh \
-  lib/deploy/verify.py \
+  lib/python/deploy/verify.py \
+  lib/python/deploy/decisions.py \
+  lib/deploy/drain.sh \
   lib/deploy/policy.d/edge.json
 installs hosts/laptop/Containerfile \
   lib/containers/cosign.pub \
@@ -271,7 +276,7 @@ done
 # one line is how the server's and the edge's verifiers came to answer differently
 # about the same commit. The names checked are the hosts, the owner and the two
 # repositories -- everything a line of this program would have had to hardcode.
-verifier=$lib/deploy/verify.py
+verifier=$lib/python/deploy/verify.py
 if [[ -x $verifier ]]; then
   ok 'the deploy verifier ships executable'
 else
@@ -293,7 +298,7 @@ fi
 # A host that runs no deploy installs no verifier and no table: the laptop's
 # updates are its own, and a verifier there would be a program with no queue to
 # read and a policy nobody could fill in.
-if grep -qE 'lib/deploy(/verify\.py|/policy\.d/)' "$repo/hosts/laptop/Containerfile"; then
+if grep -qE 'lib/(python/)?deploy/' "$repo/hosts/laptop/Containerfile"; then
   fail 'hosts/laptop/Containerfile installs no deploy verifier' \
     'the laptop has no deploy queue; the verifier belongs to the hosts that drain one'
 else
@@ -302,21 +307,20 @@ fi
 
 # The table has to say what the rest of the deploy plane already says. The drain
 # refuses a queued entry the role does not allow (`decisions.allows`, and the
-# shell spelling in bootc/lib/deploy/drain.sh), so a verifier with a wider
+# shell spelling in lib/deploy/drain.sh), so a verifier with a wider
 # allowlist would answer for a commit the queue never hands it, and a narrower one
 # would refuse a request the queue accepted. The image repository is the other
 # half: a verdict that resolved a tag out of the other host's repository would
 # stage an image nobody signed for this host.
 policy_agrees() {
   local host=$1 out
-  if ! out=$(python3 - "$lib/deploy/policy.d/$host.json" "$repo/bootc/lib/deploy" <<'PY'
+  if ! out=$(PYTHONPATH="$lib/python${PYTHONPATH:+:$PYTHONPATH}" \
+    python3 - "$lib/deploy/policy.d/$host.json" <<'PY'
 import json, sys
 
-path, shared = sys.argv[1], sys.argv[2]
-sys.path.insert(0, shared)
-import decisions
+from deploy import decisions
 
-with open(path, encoding="utf-8") as handle:
+with open(sys.argv[1], encoding="utf-8") as handle:
     table = json.load(handle)
 role = decisions.role(table["role"])
 problems = []
@@ -352,6 +356,10 @@ done
 # names one is a reader of a file that no longer exists, and the failure it would
 # cause -- a missing key, a policy nothing reads -- only shows up on a booted host.
 stale=(
+  # The old shared-library root: every artifact under it moved into lib/.
+  'bootc/lib/'
+  # The verifier before the deploy package: the file is lib/python/deploy now.
+  'lib/deploy/verify.py'
   'bootc/server/cosign.pub'
   'hosts/laptop/cosign.pub'
   'bootc/server/rootfs/etc/containers/policy.json'

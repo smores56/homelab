@@ -8,6 +8,12 @@ case $helpers_dir in /*) ;; *) helpers_dir=$BATS_TEST_DIRNAME ;; esac
 # shellcheck disable=SC2034 # the suites read it
 repo_root=$(CDPATH='' cd -- "$helpers_dir/.." && pwd -P)
 
+# The shared packages are imported by name, the way every consumer names them:
+# the deploy verifier a suite runs from the checkout imports `deploy.decisions`
+# from lib/python, exactly as the image's copy resolves the installed package.
+PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH
+
 # bats searches only $BATS_LIB_PATH, which defaults to /usr/lib/bats: no root
 # here, and the same path on every host. Assigned, never appended: an inherited
 # entry could shadow the pinned library. scripts/install-ci-tools.sh fills it.

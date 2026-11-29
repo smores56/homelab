@@ -24,7 +24,7 @@ units=$rootfs/usr/lib/systemd/system
 containerfile=bootc/edge/Containerfile
 workflow=.github/workflows/publish-edge-image.yml
 tmpfiles=$rootfs/usr/lib/tmpfiles.d/smoresnet-deploy.conf
-decisions=bootc/lib/deploy/decisions.py
+decisions=lib/python/deploy/decisions.py
 
 service=$units/smoresnet-deploy-poll.service
 timer=$units/smoresnet-deploy-poll.timer
@@ -231,7 +231,7 @@ PY
 
 @test "the image ships no receiver" {
     refute test -e "$rootfs/usr/libexec/deploy-receiver.py"
-    refute grep -qF 'bootc/lib/deploy/deploy-receiver.py' "$containerfile"
+    refute grep -qF 'lib/deploy/deploy-receiver.py' "$containerfile"
 }
 
 @test "no ACL grant gives a tagged node a port on either host" {

@@ -12,8 +12,9 @@ on:
     # deliberately absent: nothing from it is in this image any more (the agent
     # programs build into agent-runtime, and every other app has its own publish
     # workflow), and a path that no COPY reads only made every app commit rebuild
-    # the OS and reboot the host. The data plane ships from `lib/python/`, which
-    # this image does not carry, so it is excluded from the `lib/` entry below.
+    # the OS and reboot the host. The data plane ships from `lib/python/data_plane/`,
+    # which this image does not carry, so that subtree is excluded from the `lib/`
+    # entry below; the `deploy` package beside it does ship here.
     paths:
       - "bootc/**"
       - "units/**"
@@ -23,7 +24,7 @@ on:
       # shared sudoers and greenboot files ship in this image, and the build
       # renders the policy from them (SDLC #1024).
       - "lib/**"
-      - "!lib/python/**"
+      - "!lib/python/data_plane/**"
       # The recovery reader's guard and config renderer ship in this image
       # (SDLC #953), so a change to either has to rebuild it.
       - "backrest/**"
@@ -55,7 +56,7 @@ jobs:
       - name: install pinned cosign
         run: |
           set -euo pipefail
-          . bootc/lib/pins.env
+          . lib/pins.env
           mkdir -p "$RUNNER_TEMP/bin"
           curl -fsSLo "$RUNNER_TEMP/bin/cosign" \
             "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64"
@@ -87,7 +88,7 @@ jobs:
         # on. The tag moves, so this digest is a record, not a pin.
         run: |
           set -euo pipefail
-          . bootc/lib/pins.env
+          . lib/pins.env
           base=$UCORE_IMAGE
           digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
           if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -112,7 +113,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          . bootc/lib/pins.env
+          . lib/pins.env
           tag="sha-${GITHUB_SHA::12}"
           image="${IMAGE_REPO}:${tag}"
           authfile="$RUNNER_TEMP/auth.json"

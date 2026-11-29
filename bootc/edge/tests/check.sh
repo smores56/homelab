@@ -81,7 +81,7 @@ zones_helper=$root/usr/libexec/smoresnet-firewall-zones
 sshd_dropin=$root/etc/ssh/sshd_config.d/05-edge-hardening.conf
 tailscale_up=$root/usr/lib/systemd/system/smoresnet-tailscale-up.service
 containerfile=$repo/bootc/edge/Containerfile
-pins=$repo/bootc/lib/pins.env
+pins=$repo/lib/pins.env
 build_script=$repo/scripts/build-image.sh
 publish_workflow=$repo/.github/workflows/publish-edge-image.yml
 
@@ -345,7 +345,7 @@ pull_request_runs_this_checker() {
     filters=$(workflow_filters "$workflow")
     [[ -n $filters ]] || return 0
     covered=1
-    for path in bootc/edge/Containerfile bootc/edge/rootfs/usr/share/smoresnet/Caddyfile bootc/lib/pins.env; do
+    for path in bootc/edge/Containerfile bootc/edge/rootfs/usr/share/smoresnet/Caddyfile lib/pins.env; do
       hit=0
       while IFS= read -r filter; do
         # shellcheck disable=SC2254 # the filter is a glob by design

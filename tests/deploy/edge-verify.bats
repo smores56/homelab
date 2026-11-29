@@ -3,8 +3,8 @@
 # The edge policy of the verifier (design #939, T6, #1025): one program, two
 # tables, and bootc's own signature verdict.
 #
-# The subject is lib/deploy/verify.py, the program both hosts install, run here
-# under lib/deploy/policy.d/edge.json. It asks bootc/lib/deploy/decisions.py the
+# The subject is lib/python/deploy/verify.py, the program both hosts install, run here
+# under lib/deploy/policy.d/edge.json. It asks lib/python/deploy/decisions.py the
 # questions the server's run asks -- the tag name, the digest and label shapes,
 # descendancy, the state and denylist records -- and the table adds the answers
 # that are the edge's own: one repository, its own image, no API cache, an absent
@@ -29,11 +29,11 @@
 #   bats tests/deploy/edge-verify.bats
 load ../helpers
 
-fixtures=bootc/lib/deploy/fixtures
-verify=lib/deploy/verify.py
+fixtures=lib/deploy/fixtures
+verify=lib/python/deploy/verify.py
 server_policy=lib/deploy/policy.d/server.json
 edge_policy=lib/deploy/policy.d/edge.json
-decisions=bootc/lib/deploy/decisions.py
+decisions=lib/python/deploy/decisions.py
 # The GitHub API and the ghcr registry, shared with tests/deploy/fixtures.bats:
 # both roles replay one document against one implementation of the world, or a
 # parity check would be comparing two renderings of it.

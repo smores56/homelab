@@ -17,7 +17,7 @@
 
 poll=scripts/deploy-poll.sh
 lib=scripts/deploy-state.sh
-verify=lib/deploy/verify.py
+verify=lib/python/deploy/verify.py
 policy=lib/deploy/policy.d/server.json
 timer=units/systemd/smortress-deploy-poll.timer
 service=units/systemd/smortress-deploy-poll.service

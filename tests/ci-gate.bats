@@ -259,7 +259,7 @@ gate() {
 }
 
 @test "an unclaimed script selects every area too" {
-    run scripts/ci-areas.sh lib/deploy/verify.py
+    run scripts/ci-areas.sh lib/python/deploy/verify.py
     assert_output --partial 'drift'
     assert_output --partial 'deploy'
 }

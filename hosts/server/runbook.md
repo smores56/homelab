@@ -121,7 +121,7 @@ means a secret or a weaker binding entered the config — stop, do not install.*
 file carries the account password hash: keep it `0600` and remove it afterwards.
 
 Write the live media (Fedora CoreOS `live` at the `VERSION_ID` of
-`bootc/lib/pins.env`'s tag), verify the read-back hash, then install:
+`lib/pins.env`'s tag), verify the read-back hash, then install:
 
 ```sh
 iso=$(ls "$HOME"/Downloads/fedora-coreos-*-live.x86_64.iso | tail -n1)

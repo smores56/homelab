@@ -250,7 +250,7 @@ repository, token, `--no-lock` or "verified only" moves with the host:
   (`backrest/container/entrypoint.sh`), which writes the config from
   `/etc/backrest/env` at every start and then execs the guard, which starts the
   pinned Backrest binary on `127.0.0.1:9899` and owns `127.0.0.1:9898`. The binary
-  is a hash-pinned release artifact in the image (`bootc/lib/pins.env`), like
+  is a hash-pinned release artifact in the image (`lib/pins.env`), like
   restic, sops and age: the guard is python3 and the renderer needs jq, and the
   host already carries both, so the reader needs no container image of its own.
 - `/var/lib/backrest` holds the rendered config and the snapshot index. The index

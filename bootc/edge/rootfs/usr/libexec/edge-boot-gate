@@ -177,7 +177,7 @@ rollback_timeout=${EDGE_ROLLBACK_TIMEOUT:-900}
 
 # The repository this gate records: the edge deploys the platform plane only, so
 # the state entry is the same one the server writes and the allowlist in
-# bootc/lib/deploy/decisions.py already says so.
+# lib/python/deploy/decisions.py already says so.
 role_repo=homelab-platform
 
 # --- the bootc answer -------------------------------------------------------

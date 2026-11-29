@@ -27,8 +27,8 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../bootc/lib/pins.env disable=SC1091
-source "$repo/bootc/lib/pins.env"
+# shellcheck source=../lib/pins.env disable=SC1091
+source "$repo/lib/pins.env"
 
 synthetic=false
 no_account=false

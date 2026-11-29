@@ -12,7 +12,7 @@
 #
 #   bats tests/deploy/verify.bats
 #
-# The program is the one both hosts install (lib/deploy/verify.py); what these
+# The program is the one both hosts install (lib/python/deploy/verify.py); what these
 # sections prove is the decision it reaches on one world at a time. Each check is
 # its own test with its own state directory and its own server under
 # $BATS_TEST_TMPDIR, and the fixture a check needs is rebuilt by a helper named

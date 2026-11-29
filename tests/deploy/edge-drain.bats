@@ -16,8 +16,8 @@ load ../helpers
 
 drain=bootc/edge/rootfs/usr/libexec/deploy-drain-edge
 state_lib=scripts/deploy-state.sh
-drain_lib=bootc/lib/deploy/drain.sh
-fixtures=bootc/lib/deploy/fixtures
+drain_lib=lib/deploy/drain.sh
+fixtures=lib/deploy/fixtures
 unit_dir=bootc/edge/rootfs/usr/lib/systemd/system
 drain_unit=$unit_dir/smoresnet-deploy.service
 containerfile=bootc/edge/Containerfile
@@ -401,7 +401,7 @@ no_artifact() { # <exit> <reason>
 
 @test "the edge image installs and enables the deploy plane's units" {
     contains 'smoresnet-deploy-poll.timer' "$containerfile"
-    contains 'COPY bootc/lib/deploy/drain.sh /usr/libexec/deploy/drain.sh' "$containerfile"
+    contains 'COPY lib/deploy/drain.sh /usr/libexec/deploy/drain.sh' "$containerfile"
 }
 
 @test "every program the edge deploy units run is in the image tree" {

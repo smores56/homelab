@@ -143,19 +143,21 @@ COPY scripts/storage-layout.sh scripts/zfs-ready.sh scripts/sops-decrypt.sh \
      /usr/libexec/smortress-src/
 COPY scripts/deploy/apps/ /usr/libexec/deploy/apps/
 # The shared deploy code (design #939, T2; #1018). The decisions are consumed by
-# both bootc images, so they live in bootc/lib and install here, beside the gate's
-# own programs. The decisions and the drain loop go under the directory both roles
-# resolve them from (bootc/lib/deploy). The golden fixtures are test data, so they
-# stay out of the image. There is no receiver: since #1010 nothing reaches in, and
-# the poll is the only trigger.
-COPY bootc/lib/deploy/decisions.py /usr/libexec/deploy/decisions.py
-COPY bootc/lib/deploy/drain.sh /usr/libexec/deploy/drain.sh
+# both bootc images, so they are the `deploy` package under lib/python and install
+# here, at the directory the program imports them from. The drain loop goes under
+# the directory both roles resolve it from (lib/deploy). The golden fixtures are
+# test data, so they stay out of the image. There is no receiver: since #1010
+# nothing reaches in, and the poll is the only trigger.
+COPY lib/python/deploy/__init__.py lib/python/deploy/decisions.py /usr/libexec/deploy/
+COPY lib/deploy/drain.sh /usr/libexec/deploy/drain.sh
 # The verifier and this host's policy table (SDLC #1025). One program runs on both
 # hosts and the table is the half that differs: the repository allowlist, the image
 # repository each one publishes to, the anonymous-API cache window, what an absent
 # image means here, and which gate has the last word. The table installs at the
 # path the program reads, so the image, not the program, says which host it is.
-COPY lib/deploy/verify.py /usr/libexec/deploy-verify.py
+# The program imports `deploy.decisions`, so its own directory (/usr/libexec) is
+# the level the package installs at.
+COPY lib/python/deploy/verify.py /usr/libexec/deploy-verify.py
 COPY lib/deploy/policy.d/server.json /usr/libexec/deploy/policy.json
 # The operator CLI is one command, not a second name for the drain: the loop
 # above names a helper after its file, so it is staged under the name the

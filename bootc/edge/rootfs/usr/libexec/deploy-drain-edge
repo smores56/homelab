@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Drain the deploy queue on the public edge (design #939, T8). This script is the
-# edge role of the shared loop: bootc/lib/deploy/drain.sh owns the FIFO order, the
+# edge role of the shared loop: lib/deploy/drain.sh owns the FIFO order, the
 # coalescing, the pop-and-retry rules, the verification and the counters, and both
 # bootc images run it. What is the edge's own is below:
 #
@@ -61,11 +61,12 @@ fi
 # shellcheck source=/dev/null
 source "$state_lib"
 
-# The verifier is the repository's one program (lib/deploy/verify.py, SDLC #1025).
-# The image installs it as /usr/libexec/deploy-verify.py, beside this drain; a
-# checkout runs it out of lib/ rather than a second copy beside this program.
+# The verifier is the repository's one program (lib/python/deploy/verify.py, SDLC
+# #1025). The image installs it as /usr/libexec/deploy-verify.py, beside this
+# drain; a checkout runs it out of lib/ rather than a second copy beside this
+# program.
 verify_bin=$(deploy_resolve "${DEPLOY_VERIFY_BIN:-}" deploy-verify.py \
-  "$self_dir/../../../../../lib/deploy/verify.py")
+  "$self_dir/../../../../../lib/python/deploy/verify.py")
 
 systemctl_bin=${DEPLOY_SYSTEMCTL:-systemctl}
 reboot_timeout=${DEPLOY_REBOOT_TIMEOUT:-60}
@@ -118,7 +119,7 @@ if ! [[ $verify_deadline =~ ^[0-9]+$ ]] ||
 fi
 
 # The repositories this host deploys: the shell spelling of the edge role's
-# allowlist in bootc/lib/deploy/decisions.py. The receiver already refuses an apps
+# allowlist in lib/python/deploy/decisions.py. The receiver already refuses an apps
 # request at the door; an entry for anything else is unreadable here and dropped
 # with a record.
 drain_repos="homelab-platform"

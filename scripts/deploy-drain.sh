@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Drain the deploy queue on the server (SDLC #798, T1; shared loop: design #939,
 # T2). This script is the server role. The FIFO/pop/retry loop itself, the
-# verification step and the counters live in bootc/lib/deploy/drain.sh, which
+# verification step and the counters live in lib/deploy/drain.sh, which
 # both bootc images run; what stays here is what only this host can do:
 #
 #   drain_role_recover  repair the crash state of a tenant apply (revert an
@@ -50,11 +50,12 @@ fi
 # shellcheck source=/dev/null
 source "$state_lib"
 
-# The verifier is the repository's one program (lib/deploy/verify.py, SDLC #1025),
-# installed at /usr/libexec/deploy-verify.py beside this drain; it is Python, so
-# the `smortress-src` loop, which installs `.sh` files only, is not how it lands.
+# The verifier is the repository's one program (lib/python/deploy/verify.py, SDLC
+# #1025), installed at /usr/libexec/deploy-verify.py beside this drain; it is
+# Python, so the `smortress-src` loop, which installs `.sh` files only, is not how
+# it lands.
 verify_bin=$(deploy_resolve "${DEPLOY_VERIFY_BIN:-}" deploy-verify.py \
-  "$self_dir/../lib/deploy/verify.py")
+  "$self_dir/../lib/python/deploy/verify.py")
 
 # The platform gate ships the same way and owns its own 3600 s budget and every
 # child's deadline; this is only the net under a wedged gate.
@@ -69,12 +70,12 @@ apps_bin=$(deploy_resolve "${DEPLOY_APPS_BIN:-}" deploy-apps "$self_dir/deploy-a
 apps_timeout=${DEPLOY_APPS_DEADLINE:-6000}
 
 # The loop: the image installs it at /usr/libexec/deploy/drain.sh, beside the
-# shared decisions; a checkout has it under bootc/lib. The checkout path is
+# shared decisions; a checkout has it under lib/. The checkout path is
 # tried before the installed one for the reason the state library above gives.
 drain_lib=${DEPLOY_DRAIN_LIB:-}
 if [[ -z $drain_lib ]]; then
-  if [[ -r $self_dir/../bootc/lib/deploy/drain.sh ]]; then
-    drain_lib=$self_dir/../bootc/lib/deploy/drain.sh
+  if [[ -r $self_dir/../lib/deploy/drain.sh ]]; then
+    drain_lib=$self_dir/../lib/deploy/drain.sh
   else
     drain_lib=/usr/libexec/deploy/drain.sh
   fi
@@ -87,7 +88,7 @@ fi
 source "$drain_lib"
 
 # The repositories this host deploys: the shell spelling of the server role's
-# allowlist in bootc/lib/deploy/decisions.py. A queued entry for anything else is
+# allowlist in lib/python/deploy/decisions.py. A queued entry for anything else is
 # unreadable to this drain and is dropped with a record.
 drain_repos="homelab-platform homelab-apps"
 

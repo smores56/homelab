@@ -188,7 +188,7 @@ jobs:
         # render without butane is a failure, not a skip.
         run: |
           set -euo pipefail
-          . bootc/lib/pins.env
+          . lib/pins.env
           mkdir -p "$RUNNER_TEMP/bin"
           curl -fsSLo "$RUNNER_TEMP/bin/butane" \
             "https://github.com/coreos/butane/releases/download/v${BUTANE_VERSION}/butane-x86_64-unknown-linux-gnu"
