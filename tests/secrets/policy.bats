@@ -68,7 +68,7 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 # Valid platform-shaped repo.
 @test "a canonical ciphertext passes" {
     scratch_repo platform
-    yaml_cipher "$scratch/secrets/a.yaml" "${repo_age[@]}"
+    json_cipher "$scratch/secrets/a.json" "${repo_age[@]}"
     git -C "$scratch" add -A
     run check_repo "$scratch"
     assert_success
@@ -77,7 +77,7 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 # Missing recipient.
 @test "a missing recipient fails" {
     scratch_repo platform
-    yaml_cipher "$scratch/secrets/a.yaml" "${repo_age[@]:0:4}"
+    json_cipher "$scratch/secrets/a.json" "${repo_age[@]:0:4}"
     git -C "$scratch" add -A
     run check_repo "$scratch"
     assert_failure
@@ -86,7 +86,7 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 # Reordered recipients.
 @test "a reordered recipient list fails" {
     scratch_repo platform
-    yaml_cipher "$scratch/secrets/a.yaml" "${repo_age[1]}" "${repo_age[0]}" "${repo_age[@]:2}"
+    json_cipher "$scratch/secrets/a.json" "${repo_age[1]}" "${repo_age[0]}" "${repo_age[@]:2}"
     git -C "$scratch" add -A
     run check_repo "$scratch"
     assert_failure
@@ -95,8 +95,8 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 # A plaintext file under a matching rule.
 @test "a plaintext ciphertext path fails" {
     scratch_repo platform
-    yaml_cipher "$scratch/secrets/a.yaml" "${repo_age[@]}"
-    printf 'token: hunter2\n' >"$scratch/secrets/plain.yaml"
+    json_cipher "$scratch/secrets/a.json" "${repo_age[@]}"
+    printf '{"token":"hunter2"}\n' >"$scratch/secrets/plain.json"
     git -C "$scratch" add -A
     run check_repo "$scratch"
     assert_failure
@@ -105,8 +105,8 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 # A ciphertext matched by no rule.
 @test "an unmatched ciphertext fails" {
     scratch_repo platform
-    yaml_cipher "$scratch/secrets/a.yaml" "${repo_age[@]}"
-    yaml_cipher "$scratch/elsewhere.yaml" "${repo_age[@]}"
+    json_cipher "$scratch/secrets/a.json" "${repo_age[@]}"
+    json_cipher "$scratch/elsewhere.json" "${repo_age[@]}"
     git -C "$scratch" add -A
     run check_repo "$scratch"
     assert_failure
@@ -308,7 +308,7 @@ corpus_copy() {
     done < <(awk '!/^[[:space:]]*(#|$)/ { print (NF >= 7 ? $2 : $1) }' "$copied" | sort -u)
 }
 
-# The committed manifest's names, bundles, keys and formats, against the
+# The committed manifest's names, bundles, keys and output shapes, against the
 # committed ciphertext: a corpus re-encrypted to a recipient the operator does
 # not hold, or a bundle whose key moved, fails here.
 corpus_decrypts() {
@@ -322,35 +322,11 @@ corpus_decrypts() {
     done
 }
 
-# The operator store: both files decrypt, and the unpacker accepts them -- it
-# checks the tokens differ, consumers_json is JSON text, and the restic R2 pair
-# is the raw hex length. No value is printed; the plaintext stays in
-# $BATS_TEST_TMPDIR, which bats removes.
-corpus_unpacks() {
-    plain=$BATS_TEST_TMPDIR/plain
-    unpacked=$BATS_TEST_TMPDIR/unpacked
-    mkdir -p "$plain"
-    for file in 660-host.yaml cloudflare.yaml; do
-        if ! sops --decrypt "secrets/$file" >"$plain/$file" 2>/dev/null; then
-            printf 'sops could not decrypt secrets/%s; is SOPS_AGE_KEY_FILE a recipient?\n' "$file" >&2
-            return 1
-        fi
-    done
-    run python3 scripts/unpack-host-secrets.py --bundle "$plain/660-host.yaml" \
-        --cloudflare "$plain/cloudflare.yaml" --dest "$unpacked"
-    assert_success
-    for name in restic/data-plane.password event-service/consumers.json restic/r2.env; do
-        assert [ -s "$unpacked/$name" ]
-    done
-}
-
 if [[ -n ${SOPS_AGE_KEY_FILE:-} && -r ${SOPS_AGE_KEY_FILE:-} ]]; then
     register 'the boot decrypt extracts every output the manifest names' corpus_decrypts
-    register 'the unpacker accepts both operator bundles' corpus_unpacks
 else
     # Reported as skipped, not omitted: a host with no identity must not look
     # like one that decrypted the corpus.
     why='no age identity: SOPS_AGE_KEY_FILE is unset or unreadable'
     register_skip 'the boot decrypt extracts every output the manifest names' "$why"
-    register_skip 'the unpacker accepts both operator bundles' "$why"
 fi

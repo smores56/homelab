@@ -36,8 +36,8 @@ YAML
     sops --config "$work/.sops.yaml" --encrypt --input-type yaml --output-type yaml --filename-override "$work/secrets/server/b.yaml" "$work/b.yml" >"$work/secrets/server/b.yaml"
     cat >"$work/secrets/index.json" <<JSON
 {"bundles":{"a.yaml":"a.yaml","b.yaml":"b.yaml"},"operator":[],"outputs":[
- {"name":"a.yaml","bundle":"a.yaml","key":"password","uid":"$(id -un)","gid":"$(id -gn)","mode":"0400","format":"value","consumer":""},
- {"name":"b.yaml","bundle":"b.yaml","key":"*","uid":"$(id -un)","gid":"$(id -gn)","mode":"0400","format":"yaml","consumer":""}
+ {"name":"a.yaml","bundle":"a.yaml","key":"password","uid":"$(id -un)","gid":"$(id -gn)","mode":"0400","output":"value","consumer":""},
+ {"name":"b.yaml","bundle":"b.yaml","key":"*","uid":"$(id -un)","gid":"$(id -gn)","mode":"0400","output":"document","consumer":""}
 ]}
 JSON
     cat >"$work/scripts/secrets-bundles.json" <<'JSON'

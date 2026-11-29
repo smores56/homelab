@@ -31,9 +31,9 @@ seed_fixture() {
     python3 - "$index" <<'PY'
 import json, sys
 outputs = [
-    {"name": "a.yaml", "bundle": "a.yaml", "key": "*", "uid": "root", "gid": "root", "mode": "0400", "format": "yaml"},
-    {"name": "b.yaml", "bundle": "b.yaml", "key": "*", "uid": "root", "gid": "root", "mode": "0400", "format": "yaml"},
-    {"name": "c.yaml", "bundle": "c.json", "key": "*", "uid": "root", "gid": "root", "mode": "0400", "format": "yaml"},
+    {"name": "a.yaml", "bundle": "a.yaml", "key": "*", "uid": "root", "gid": "root", "mode": "0400", "output": "document"},
+    {"name": "b.yaml", "bundle": "b.yaml", "key": "*", "uid": "root", "gid": "root", "mode": "0400", "output": "document"},
+    {"name": "c.yaml", "bundle": "c.json", "key": "*", "uid": "root", "gid": "root", "mode": "0400", "output": "document"},
 ]
 json.dump({"bundles": {o["name"]: o["bundle"] for o in outputs}, "operator": [], "outputs": outputs}, open(sys.argv[1], "w"))
 PY
@@ -86,11 +86,11 @@ seed_once() {
 @test "the manifest is rendered from the index" {
     seed_once
     assert_equal "$(wc -l <"$manifest")" 3
-    run grep -qxF 'a.yaml a.yaml * root root 0400 yaml' "$manifest"
+    run grep -qxF 'a.yaml a.yaml * root root 0400 document' "$manifest"
     assert_success
-    run grep -qxF 'b.yaml b.yaml * root root 0400 yaml' "$manifest"
+    run grep -qxF 'b.yaml b.yaml * root root 0400 document' "$manifest"
     assert_success
-    run grep -qxF 'c.yaml c.json * root root 0400 yaml' "$manifest"
+    run grep -qxF 'c.yaml c.json * root root 0400 document' "$manifest"
     assert_success
 }
 

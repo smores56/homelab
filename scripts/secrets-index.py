@@ -16,6 +16,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+
+
+def output_shape(output: dict) -> str:
+    shape = output.get("output") or output.get("format", "document")
+    return "document" if shape == "yaml" else shape
 from pathlib import Path
 
 DEFAULT_INDEX = Path(__file__).resolve().parent.parent / "secrets" / "index.json"
@@ -64,7 +69,7 @@ def main() -> int:
                     output["uid"],
                     output["gid"],
                     output["mode"],
-                    output.get("format", "yaml"),
+                    output_shape(output),
                 ]
             )
         )

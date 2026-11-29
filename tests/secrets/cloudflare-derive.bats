@@ -33,13 +33,13 @@ restic-backup-rw-access-key-id: $(printf 'a%.0s' {1..32})
 restic-backup-rw-secret-access-key: $(printf 'b%.0s' {1..64})
 platform-zone-rw-api-token: cf-token
 YAML
-    sops --config "$work/.sops.yaml" --encrypt --input-type yaml --output-type yaml --filename-override "$work/secrets/cloudflare.yaml" "$work/cloudflare.yml" >"$work/secrets/cloudflare.yaml"
+    sops --config "$work/.sops.yaml" --encrypt --input-type yaml --output-type json --filename-override "$work/secrets/cloudflare.json" "$work/cloudflare.yml" >"$work/secrets/cloudflare.json"
     printf '{"restic":{"password":"keep"},"r2":{"r2_access_key_id":"old","r2_secret_access_key":"old"},"acme":{"token":"retired"}}' >"$work/boot.json"
     sops --config "$work/.sops.yaml" --encrypt --input-type json --output-type json --filename-override "$work/secrets/boot.json" "$work/boot.json" >"$work/secrets/boot.json"
 }
 
 derive_run() {
-    CLOUDFLARE_SECRETS_FILE=$work/secrets/cloudflare.yaml \
+    CLOUDFLARE_SECRETS_FILE=$work/secrets/cloudflare.json \
     SMORTRESS_BOOT_BUNDLE=$work/secrets/boot.json \
     SMORTRESS_SOPS_CONFIG=$work/.sops.yaml \
         scripts/cloudflare-derive.sh
@@ -87,8 +87,8 @@ bad_cloudflare() {
 restic-backup-rw-access-key-id: $(printf 'a%.0s' {1..32})
 restic-backup-rw-secret-access-key: truncated
 YAML
-    sops --config "$work/.sops.yaml" --encrypt --input-type yaml --output-type yaml \
-        --filename-override "$work/secrets/cloudflare.yaml" "$work/cloudflare-bad.yml" >"$work/secrets/cloudflare.yaml"
+    sops --config "$work/.sops.yaml" --encrypt --input-type yaml --output-type json \
+        --filename-override "$work/secrets/cloudflare.json" "$work/cloudflare-bad.yml" >"$work/secrets/cloudflare.json"
 }
 
 # derived_once_with_a_bad_secret: a good derivation, its bundle kept aside as

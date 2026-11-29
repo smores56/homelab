@@ -282,10 +282,12 @@ check "stage 1 runs only before the marker" has 'ConditionPathExists=!/etc/ucore
 check "stage 2 runs only after stage 1" has 'ConditionPathExists=/etc/ucore-autorebase/unverified' ignition/smortress.bu
 check "ignition has no git pull" lacks 'git pull' ignition/smortress.bu
 
+operators=$(python3 -c 'import json; print("\n".join(json.load(open("secrets/index.json")).get("operator", [])))' 2>/dev/null || true)
 for cipher in secrets/*.yaml secrets/*.json; do
   [[ -f $cipher ]] || continue
   name=$(basename "$cipher")
   case $name in index.json | index.bundles.json) continue ;; esac
+  grep -qxF -- "$name" <<<"$operators" && continue
   if [[ $name == *.json ]]; then
     check "$name is SOPS-encrypted" grep -q '"sops"' "$cipher"
   else

@@ -45,14 +45,12 @@ bundle_of() {
 }
 
 path_of() {
-  local bundle dir
+  local bundle
   bundle=$(bundle_of "$1")
-  for dir in "$root/secrets/server" "$root/secrets"; do
-    if [[ -f $dir/$bundle ]]; then
-      printf '%s\n' "$dir/$bundle"
-      return 0
-    fi
-  done
+  if [[ -f $root/secrets/$bundle ]]; then
+    printf '%s\n' "$root/secrets/$bundle"
+    return 0
+  fi
   die "ciphertext for $bundle is missing"
 }
 

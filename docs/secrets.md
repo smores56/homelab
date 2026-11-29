@@ -4,7 +4,7 @@ Every credential this repository or one of its hosts holds, one row each. Two
 files are the authoritative sets for the host rows: `secrets/index.json` maps an
 output to its bundle, key and consumer, and
 `bootc/server/rootfs/usr/share/smortress/secrets.manifest` pins the owner, group,
-mode and format it lands with.
+mode and output shape it lands with.
 
 `scripts/secret.sh edit <output>` runs as the operator, never as root — root
 holds the machine key. `scripts/secret.sh stage <output>` re-installs the bundle
@@ -45,25 +45,19 @@ YubiKeys. All five decrypt every row below; a decrypted value lands
 
 ## The operator store
 
-`secrets/*.yaml` is the same five-recipient rule, so the operator can edit a
+`secrets/*.json` is the same five-recipient rule, so the operator can edit a
 value without touching a host. GitHub environments, the host and the edge are
 sinks, never sources: this file is where a value is authored.
 
 | Secret | Where it lives | Who can read it | How it rotates |
 | --- | --- | --- | --- |
-| `platform-zone-rw-api-token` | `secrets/cloudflare.yaml`, and the `cloudflare` Actions environment secret `CLOUDFLARE_API_TOKEN` | the operator; `scripts/tofu-cloudflare.sh`; workflows in the `cloudflare` environment, which allows `main` only | re-issue in the Cloudflare dashboard, `sops secrets/cloudflare.yaml`, `gh secret set --env cloudflare` |
-| `platform-zone-ro-api-token` | `secrets/cloudflare.yaml`, and `cloudflare-plan` as `CLOUDFLARE_PLAN_API_TOKEN` | read-only; workflows in `cloudflare-plan`, which allows any branch | same, into `cloudflare-plan` |
-| `homelab-tofu-state-rw-*` (access-key id + secret) | `secrets/cloudflare.yaml`, and `cloudflare` as `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | the operator; the `cloudflare` environment | re-issue the R2 token, sops edit, `gh secret set` |
-| `homelab-tofu-state-ro-*` | `secrets/cloudflare.yaml`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
-| `restic-backup-rw-*` | `secrets/cloudflare.yaml`; the source `boot.json["r2"]` is derived from; reaches the data-plane host through `scripts/unpack-host-secrets.py --cloudflare` | the operator; `scripts/cloudflare-derive.sh`; the unpacker | re-issue, sops edit, re-derive `r2`, re-run the unpacker |
-| `restic-backup-ro-*` | `secrets/cloudflare.yaml`; installed root-only in `/etc/backrest/env` on smortress, the host the recovery reader runs on | Backrest at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, rewrite that env file, update the kit |
-| `tailnet-dns-api-token` | still in `secrets/cloudflare.yaml` | nothing reads it | revoke it in the Cloudflare dashboard |
-| `restic_password` | `secrets/660-host.yaml`, unpacked to `restic/data-plane.password` | root on the data-plane host | sops edit, then re-run `scripts/unpack-host-secrets.py`, which writes only the paths it names and never prints a value |
-| `event_append_token` | `secrets/660-host.yaml`, unpacked to `event-service/append-token` | root on the data-plane host | same |
-| `event_read_token` | `secrets/660-host.yaml`, unpacked to `event-service/read-token` | root on the data-plane host | same |
-| `broker_identity` | `secrets/660-host.yaml`, unpacked to `write-broker/identity` | root on the data-plane host | same |
-| `broker_operator_key` | `secrets/660-host.yaml`, unpacked to `write-broker/operator-key` | root on the data-plane host | same |
-| `consumers_json` | `secrets/660-host.yaml`, unpacked to `event-service/consumers.json` | the consumer list, not a credential | sops edit, re-run the unpacker |
+| `platform-zone-rw-api-token` | `secrets/cloudflare.json`, and the `cloudflare` Actions environment secret `CLOUDFLARE_API_TOKEN` | the operator; `scripts/tofu-cloudflare.sh`; workflows in the `cloudflare` environment, which allows `main` only | re-issue in the Cloudflare dashboard, `sops secrets/cloudflare.json`, `gh secret set --env cloudflare` |
+| `platform-zone-ro-api-token` | `secrets/cloudflare.json`, and `cloudflare-plan` as `CLOUDFLARE_PLAN_API_TOKEN` | read-only; workflows in `cloudflare-plan`, which allows any branch | same, into `cloudflare-plan` |
+| `homelab-tofu-state-rw-*` (access-key id + secret) | `secrets/cloudflare.json`, and `cloudflare` as `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | the operator; the `cloudflare` environment | re-issue the R2 token, sops edit, `gh secret set` |
+| `homelab-tofu-state-ro-*` | `secrets/cloudflare.json`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
+| `restic-backup-rw-*` | `secrets/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `scripts/cloudflare-derive.sh` | re-issue, sops edit, re-derive `r2` |
+| `restic-backup-ro-*` | `secrets/cloudflare.json`; installed root-only in `/etc/backrest/env` on smortress, the host the recovery reader runs on | Backrest at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, rewrite that env file, update the kit |
+| `tailnet-dns-api-token` | still in `secrets/cloudflare.json` | nothing reads it | revoke it in the Cloudflare dashboard |
 
 ## Identities and keys
 
@@ -84,12 +78,11 @@ complete `sops:` block — an armored age payload per recipient, `mac`, `version
 `.sops.yaml` does not name, a dropped block, or a per-host rotation that drops
 the machine identity fails locally with no key.
 
-That is metadata only: none of it proves a holder can decrypt. The two tests
-that do decrypt need `SOPS_AGE_KEY_FILE` set to an identity that is a recipient
-— the admin identity, staged by the operator — and report a skip when it is
-unset or unreadable, never a pass. With one, they run `scripts/sops-decrypt.sh`
-over the bundles the committed manifest names and
-`scripts/unpack-host-secrets.py` over both operator files.
+That is metadata only: none of it proves a holder can decrypt. The test that
+decrypts needs `SOPS_AGE_KEY_FILE` set to an identity that is a recipient — the
+admin identity, staged by the operator — and reports a skip when it is unset or
+unreadable, never a pass. With one, it runs `scripts/sops-decrypt.sh` over the
+bundles the committed manifest names.
 
 ## GitHub settings no token here can set
 
@@ -106,7 +99,6 @@ over the bundles the committed manifest names and
 - `/etc/smortress/secrets.manifest` is a copy — do not hand-edit it. Adding a secret is one commit: an index entry, its key in a bundle, and the consumer that reads it.
 - The ciphertext the image carries under `/etc/smortress/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
 - `boot.json["r2"]` is generated. A hand edit survives until the next `scripts/cloudflare-derive.sh` run.
-- `scripts/unpack-host-secrets.py --cloudflare` warns and ignores the legacy `r2_access_key_id` / `r2_secret_access_key` keys; `660-host.yaml` does not author the R2 pair.
 - Nothing about the agent's GitHub write path is a GitHub App, and no `github-*` logical host may come back: the dispatcher's systemd credentials are the only path.
 - An interactive session acts as `smores56`, the ruleset bypass actor. Only a general job gets the machine user, and the dispatcher, not the model, chooses the mount.
 - The machine user's PAT is classic and non-expiring: what bounds a leak is the rulesets and the absent `workflow` scope, not a lifetime.
