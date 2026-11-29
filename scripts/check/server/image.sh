@@ -50,7 +50,7 @@ else
   ok "a drifted image repository is refused"
 fi
 rm -rf "$repo_fixture"
-for pin in SOPS_SHA256 AGE_SHA256 RESTIC_SHA256 BUTANE_SHA256 COSIGN_SHA256; do
+for pin in SOPS_SHA256 AGE_SHA256 RESTIC_SHA256 BUTANE_SHA256 COSIGN_SHA256 ZELLIJ_SHA256; do
   if [[ ${!pin} =~ ^[0-9a-f]{64}$ ]]; then ok "$pin format"; else bad "$pin format"; fi
 done
 
@@ -73,6 +73,11 @@ check "nothing rewrites a base pin" lacks 'sed -i' scripts/refresh-pins.sh
 check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/smortress.pub' bootc/server/Containerfile
 check "Containerfile masks Podman auto-update" has 'podman-auto-update.timer' bootc/server/Containerfile
 check "Containerfile enables the bootc update timer" has 'systemctl enable bootc-fetch-apply-updates.timer' bootc/server/Containerfile
+check "the terminal pin is the reviewed zellij release" has 'ZELLIJ_VERSION=0.46.1' bootc/lib/pins.env
+check "Containerfile installs zellij at /usr/bin" \
+  has 'install -m 0755 /tmp/zellij /usr/bin/zellij' bootc/server/Containerfile
+check "Containerfile enables the terminal globally" \
+  has 'systemctl --global enable smortress-zellij-web.service' bootc/server/Containerfile
 check "Containerfile no longer masks bootc auto-update" lacks "      bootc-fetch-apply-updates.timer \\" bootc/server/Containerfile
 check "Containerfile sets the default firewall zone to drop" has '--set-default-zone=drop' bootc/server/Containerfile
 
