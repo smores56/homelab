@@ -1,0 +1,103 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154  # repo, host and publish_workflow come from hosts/laptop/check.sh
+# --- Containerfile ----------------------------------------------------------
+
+# shellcheck disable=SC2016 # the literal ${BASE_IMAGE} is what must appear
+if grep -qx 'FROM ${BASE_IMAGE}' Containerfile; then
+  ok "Containerfile builds from the base argument"
+else
+  bad "Containerfile builds from the base argument"
+fi
+
+if [[ $(grep -c '^FROM ' Containerfile) -eq 1 ]]; then
+  ok "Containerfile has exactly one FROM"
+else
+  bad "Containerfile has exactly one FROM"
+fi
+
+if ! grep -qE '(^|[^/-])dnf[[:space:]]' Containerfile; then
+  ok "Containerfile uses dnf5, not dnf"
+else
+  bad "Containerfile uses dnf5, not dnf"
+fi
+
+if grep -q 'bootc container lint' Containerfile; then
+  ok "Containerfile runs bootc container lint"
+else
+  bad "Containerfile runs bootc container lint"
+fi
+
+if ! grep -qE 'curl .*\| *(ba)?sh' Containerfile; then
+  ok "Containerfile never pipes curl into a shell"
+else
+  bad "Containerfile never pipes curl into a shell"
+fi
+
+if grep -qx 'ARG BASE_DIGEST' Containerfile; then
+  ok "the Containerfile takes the resolved base digest as a build arg"
+else
+  bad "the Containerfile takes the resolved base digest as a build arg" "without it the build has no digest to record"
+fi
+
+# The tag moves, so the labels are the only place a built image still says which
+# base it came from; an arg nobody passes would ship an empty digest.
+# shellcheck disable=SC2016 # the literal ${BASE_IMAGE} and ${BASE_DIGEST} must appear
+if grep -qF 'org.opencontainers.image.base.name="${BASE_IMAGE}"' Containerfile \
+    && grep -qF 'org.opencontainers.image.base.digest="${BASE_DIGEST}"' Containerfile; then
+  ok "the Containerfile labels its base name and digest"
+else
+  bad "the Containerfile labels its base name and digest"
+fi
+
+# A digest would pin a manifest quay collects within hours; latest would track a
+# release nobody chose.
+if grep -qF '*@sha256:*)' Containerfile \
+    && grep -qF 'quay.io/fedora/fedora-bootc:latest)' Containerfile; then
+  ok "the build refuses a base digest and a latest tag"
+else
+  bad "the build refuses a base digest and a latest tag"
+fi
+
+# Both the local build and the publish workflow resolve the tag themselves, so
+# both have to pass the result along.
+if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$BASE_IMAGE\"" scripts/build-image.sh \
+    && grep -qF -- '--build-arg "BASE_DIGEST=' scripts/build-image.sh; then
+  ok "build-image.sh resolves the base digest and passes it"
+else
+  bad "build-image.sh resolves the base digest and passes it"
+fi
+
+if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$BASE_IMAGE\"" "$publish_workflow" \
+    && grep -qF -- '--build-arg "BASE_DIGEST=' "$publish_workflow"; then
+  ok "publish-laptop-image.yml resolves the base digest and passes it"
+else
+  bad "publish-laptop-image.yml resolves the base digest and passes it"
+fi
+
+# The build context is the repository root (SDLC #1024): the Containerfile's
+# COPY sources are lib/containers and lib/sudoers, which are outside this tree, so
+# a host-tree context builds nothing. podman reports the missing src as a file it
+# cannot find long before any image is wrong, and the publish workflow is the only
+# place the context is chosen.
+build_context=$(sed -n '/podman build/,/^$/ {/^$/!p;}' "$publish_workflow" | tail -n 1 | tr -d '[:space:]')
+if [[ $build_context == '.' ]]; then
+  ok "publish-laptop-image.yml builds from the repository root"
+else
+  bad "publish-laptop-image.yml builds from the repository root" \
+    "the build context is '${build_context}', and the Containerfile copies lib/, which is not under hosts/laptop"
+fi
+
+ignore=$repo/.containerignore
+if [[ -f $ignore ]] && grep -qx 'backrest/node_modules' "$ignore" \
+    && grep -qx 'tofu/.terraform' "$ignore"; then
+  ok "the repository-root build context ignores backrest/node_modules and tofu/.terraform"
+else
+  bad "the repository-root build context ignores backrest/node_modules and tofu/.terraform" \
+    "$ignore is missing or does not exclude the two large trees"
+fi
+
+if [[ -s $host/switch.md ]]; then
+  ok "the switch runbook lives beside the laptop image"
+else
+  bad "the switch runbook lives beside the laptop image"
+fi

@@ -1,22 +1,23 @@
-#!/usr/bin/env bash
+# shellcheck shell=bash
+# shellcheck disable=SC2016,SC2034,SC2154  # helpers and globals come from the driver
 # Hold bootc/edge/unit-paths.tsv and the edge's units to each other.
 #
 # Four units on the from-scratch install of the edge assumed state the retired
-# hand bootstrap had made on the old VPS, and each
-# was patched on the console after it happened. The worst was /var/lib/caddy:
-# without it Caddy starts, fails every ACME order with `mkdir /var/lib/caddy:
-# permission denied`, and answers 500 on all three names. The quietest was
-# /var/lib/smoresnet: edge-boot-gate.service names it in ReadWritePaths, so its
-# namespace setup failed with 226/NAMESPACE before the gate's own program ran,
-# and the unit that creates the directory starts later. Neither is visible until
-# a boot does it, and nobody is watching the boot after an install -- a
-# ReadWritePaths target is not a thing a reviewer can see is missing.
+# hand bootstrap had made on the old VPS, and each was patched on the console
+# after it happened. The worst was /var/lib/caddy: without it Caddy starts, fails
+# every ACME order with `mkdir /var/lib/caddy: permission denied`, and answers
+# 500 on all three names. The quietest was /var/lib/smoresnet:
+# edge-boot-gate.service names it in ReadWritePaths, so its namespace setup
+# failed with 226/NAMESPACE before the gate's own program ran, and the unit that
+# creates the directory starts later. Neither is visible until a boot does it,
+# and nobody is watching the boot after an install -- a ReadWritePaths target is
+# not a thing a reviewer can see is missing.
 #
 # Nothing in the image said which paths the units needed or who made them, so
 # nothing could fail before a boot did.
 #
 # bootc/edge/unit-paths.tsv is that statement -- one row per path, with what
-# creates it -- and this checker fails when a path the units name has no row,
+# creates it -- and this section fails when a path the units name has no row,
 # when a row no unit names is left behind, or when a row's claim is not true of
 # the tree it can see:
 #
@@ -27,36 +28,23 @@
 #              names the step in bootc/edge/runbook.md
 #   system     the OS owns it, so nothing has to create it
 #
-#   scripts/check-edge-unit-paths.sh
+#   bootc/edge/tests/check/unit-paths.sh
 #
-# Exit 0 when every claim holds; otherwise one `FAIL <path>: <why>` line per
-# problem and `N paths, N problems`, in the style of scripts/verify-fleet.sh.
+# The driver runs unit_paths_check from a `check_build` row, so it reports a skip
+# when there is no repository checkout above it (inside the built image) and one
+# `FAIL <path>: <why>` line per problem otherwise.
 #
 # DirectoryNotEmpty is read along with the path keys systemd derives directories
 # from (ReadWritePaths, StateDirectory, CacheDirectory, LogsDirectory,
 # LoadCredential, EnvironmentFile, WorkingDirectory): the queue that unit watches
 # is state like any other, and a queue with the wrong mode is the same bug.
-set -uo pipefail
 
-repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-rootfs=$repo/bootc/edge/rootfs
-units=$rootfs/usr/lib/systemd/system
-tsv=$repo/bootc/edge/unit-paths.tsv
-bootstrap=$repo/scripts/edge-bootstrap.sh
-steps=$repo/bootc/edge/runbook.md
 # A unit may name a path with systemd's `-` prefix, meaning "ignore it if it is
 # missing". The prefix is not part of the path, so it is stripped here and the
 # row's reason says the path is optional instead.
 path_keys='ReadWritePaths|StateDirectory|CacheDirectory|LogsDirectory|LoadCredential|EnvironmentFile|WorkingDirectory|DirectoryNotEmpty'
 
-for required in "$units" "$tsv" "$bootstrap" "$steps"; do
-  if [[ ! -e $required ]]; then
-    printf 'check-edge-unit-paths: no such path: %s\n' "$required" >&2
-    exit 2
-  fi
-done
-
-problems=0
+# fail <path> <why>: one problem, counted against the row that owns it.
 fail() {
   printf 'FAIL %s: %s\n' "$1" "$2"
   problems=$((problems + 1))
@@ -160,24 +148,6 @@ doc_anchor_exists() {
   return 1
 }
 
-declare -A claim_of=() reason_of=()
-lineno=0
-while IFS=$'\t' read -r path claim reason extra || [[ -n ${path:-} ]]; do
-  lineno=$((lineno + 1))
-  case $path in '' | '#'*) continue ;; esac
-  if [[ -n ${claim_of[$path]:-} ]]; then
-    fail "$path" "two rows, the second at line $lineno"
-    continue
-  fi
-  claim_of[$path]=$claim
-  reason_of[$path]=$reason
-  if [[ -n ${extra:-} ]]; then
-    fail "$path" "line $lineno has a fourth field: a reason holds no tabs"
-  fi
-done <"$tsv"
-
-mapfile -t named < <(unit_paths | sort -u)
-
 # claim_denied <path> <created_by>: prints why the claim is not true of the tree,
 # or nothing when it holds. `operator` and `system` are the two a tree cannot
 # prove, so they are held to what can be read: the manual step exists, and the
@@ -215,30 +185,64 @@ claim_denied() {
   return 0
 }
 
-created_dirs=$(bootstrap_dirs)
-for path in "${named[@]}"; do
-  if [[ -z ${claim_of[$path]:-} ]]; then
-    fail "$path" 'no row in bootc/edge/unit-paths.tsv'
-    continue
-  fi
-  reason=${reason_of[$path]:-}
-  if [[ -z $reason ]]; then
-    fail "$path" 'the row has no reason'
-    continue
-  fi
-  denied=$(claim_denied "$path" "${claim_of[$path]}" "$reason")
-  if [[ -n $denied ]]; then
-    fail "$path" "$denied"
-  else
-    printf 'ok   %s (%s)\n' "$path" "${claim_of[$path]}"
-  fi
-done
+unit_paths_check() {
+  local rootfs=$repo/bootc/edge/rootfs
+  local units=$rootfs/usr/lib/systemd/system
+  local tsv=$repo/bootc/edge/unit-paths.tsv
+  local bootstrap=$repo/scripts/edge-bootstrap.sh
+  local steps=$repo/bootc/edge/runbook.md
+  local required
+  for required in "$units" "$tsv" "$bootstrap" "$steps"; do
+    if [[ ! -e $required ]]; then
+      printf 'FAIL %s: no such path\n' "${required#"$repo"/}" >&2
+      return 1
+    fi
+  done
 
-for path in "${!claim_of[@]}"; do
-  if [[ " ${named[*]} " != *" $path "* ]]; then
-    fail "$path" 'the row is unused: no unit names the path'
-  fi
-done
+  local problems=0
+  local -A claim_of=() reason_of=()
+  local lineno=0 path claim reason extra denied
+  local -a named=()
+  local created_dirs
+  while IFS=$'\t' read -r path claim reason extra || [[ -n ${path:-} ]]; do
+    lineno=$((lineno + 1))
+    case $path in '' | '#'*) continue ;; esac
+    if [[ -n ${claim_of[$path]:-} ]]; then
+      fail "$path" "two rows, the second at line $lineno"
+      continue
+    fi
+    claim_of[$path]=$claim
+    reason_of[$path]=$reason
+    if [[ -n ${extra:-} ]]; then
+      fail "$path" "line $lineno has a fourth field: a reason holds no tabs"
+    fi
+  done <"$tsv"
 
-printf '\n%d paths, %d problems\n' "${#named[@]}" "$problems"
-((problems == 0))
+  mapfile -t named < <(unit_paths | sort -u)
+  created_dirs=$(bootstrap_dirs)
+  for path in "${named[@]}"; do
+    if [[ -z ${claim_of[$path]:-} ]]; then
+      fail "$path" 'no row in bootc/edge/unit-paths.tsv'
+      continue
+    fi
+    reason=${reason_of[$path]:-}
+    if [[ -z $reason ]]; then
+      fail "$path" 'the row has no reason'
+      continue
+    fi
+    denied=$(claim_denied "$path" "${claim_of[$path]}" "$reason")
+    if [[ -n $denied ]]; then
+      fail "$path" "$denied"
+    else
+      printf 'ok   %s (%s)\n' "$path" "${claim_of[$path]}"
+    fi
+  done
+
+  for path in "${!claim_of[@]}"; do
+    if [[ " ${named[*]} " != *" $path "* ]]; then
+      fail "$path" 'the row is unused: no unit names the path'
+    fi
+  done
+
+  ((problems == 0))
+}

@@ -219,7 +219,7 @@ check "the enrollment unit creates the state directory at the same mode" \
 # first means clean: reading both as ok would pass a tree the grep never read.
 sk_status=0
 git grep -qF -- 'sk-ssh-ed25519@openssh.com' -- . \
-  ':(exclude)scripts/check-server-image.sh' ':(exclude)scripts/check/server/*' \
+  ':(exclude)hosts/server/check.sh' ':(exclude)hosts/server/check/*' \
   ':(exclude)hosts/server/rootfs/etc/ssh/sudo_authorized_keys' || sk_status=$?
 case $sk_status in
   1) ok "no sk- handle is committed anywhere but the sudo key file" ;;

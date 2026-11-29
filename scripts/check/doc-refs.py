@@ -10,7 +10,7 @@ The baseline is a ratchet, not an allowlist: an entry is only accepted while it
 still fails, so fixing a reference forces its removal from the baseline.
 
 usage:
-  scripts/check-doc-refs.py [--write-baseline]
+  scripts/check/doc-refs.py [--write-baseline]
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 BASELINE = ROOT / "scripts" / "doc-refs-baseline.txt"
 EXTENSIONS = {
     ".bu",

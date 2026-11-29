@@ -2,7 +2,7 @@
 * @smores56
 
 # Kanbei-critical paths. CODEOWNERS cannot express severity, so these entries
-# are duplicated in docs/kanbei-critical.md and scripts/check-codeowners.sh
+# are duplicated in docs/kanbei-critical.md and scripts/check/codeowners.sh
 # fails CI if either list drifts. A diff here can publish a name in sammohr.dev,
 # or run code with the deploy token.
 

@@ -12,7 +12,7 @@ check "the account hash is a manifest value" \
   hosts/server/rootfs/usr/share/smortress/secrets.manifest
 check "the renderer reads the hash from ciphertext" \
   has 'secrets/boot.json' scripts/render-ignition.sh
-if grep -rIl --exclude=check-server-image.sh --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
+if grep -rIl --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
     scripts hosts/server image docs ignition >/dev/null 2>&1; then
   bad "the operator hash file is required nowhere"
 else
@@ -171,7 +171,7 @@ rm -f "$nnp_fixture"
 # a command that names one is. The derivation is a function so the fixture check
 # below can hold both halves: the comment passes, the reference still fails.
 libexec_programs() { # <paths...>
-  grep -rnE --exclude=check-server-image.sh --exclude-dir=check \
+  grep -rnE --exclude-dir=check \
     '/usr/libexec/[A-Za-z0-9._-]*[A-Za-z0-9_-]' "$@" |
     awk '{ line = $0; sub(/^([^:]*:)?[0-9]+:/, "", line); if (line !~ /^[[:space:]]*#/) print line }' |
     grep -oE '/usr/libexec/[A-Za-z0-9._-]*[A-Za-z0-9_-]' | sed 's|.*/||' | sort -u

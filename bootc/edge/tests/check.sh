@@ -110,6 +110,16 @@ check_build() {
 }
 count() { grep -cE -- "$1" "$2" 2>/dev/null || true; }
 
+# Every image assertion of this host that is not a row of its own lives in a
+# section under check/, so the driver stays one list of rows and each section
+# owns the facts it holds. The section ships beside the driver: a checkout has it
+# and the copy that runs inside the built image has neither, which the row that
+# calls it reports rather than this file.
+if [[ -f $here/check/unit-paths.sh ]]; then
+  # shellcheck source=/dev/null
+  source "$here/check/unit-paths.sh"
+fi
+
 # --- Caddy: the whole of what the edge serves ---------------------------------
 
 # The retired on-box verify's first check, moved to where the failure is cheap:
@@ -362,20 +372,13 @@ pull_request_runs_this_checker() {
 
 # Every path a unit writes, reads or watches is one row of
 # bootc/edge/unit-paths.tsv, with what creates it. The table is the single answer
-# to "who makes this directory", and scripts/check-edge-unit-paths.sh holds both
-# halves to the tree: a missing row, a stale row and a creator that is not there
-# all exit non-zero. It reads the repository (the rootfs, the bootstrap script and
-# the manual steps), none of which is in the image, so it is a build-side row.
+# to "who makes this directory", and check/unit-paths.sh holds both halves to the
+# tree: a missing row, a stale row and a creator that is not there all return
+# non-zero. It reads the repository (the rootfs, the bootstrap script and the
+# manual steps), none of which is in the image, so it is a build-side row.
 #
 # The failures are printed verbatim: "FAIL <path>: <why>" is what names the
 # directory an operator would have found on the console.
-unit_paths_are_created() {
-  local out
-  out=$("$repo/scripts/check-edge-unit-paths.sh" 2>&1) || {
-    printf '%s\n' "$out" | grep -E '^FAIL' >&2
-    return 1
-  }
-}
 
 # --- the deploy triggers (T11) ------------------------------------------------
 
@@ -456,7 +459,7 @@ check_build 'the base is a stream tag and the build records its digest' base_is_
 check_build 'a pull_request workflow runs this checker on the edge tree' pull_request_runs_this_checker
 check 'the quarter-hour poll backstop ships and its timer is enabled' poll_backstop_ships
 check 'the queue starts the drain when a request lands' queue_starts_the_drain
-check_build 'every path the units name is created before boot' unit_paths_are_created
+check_build 'every path the units name is created before boot' unit_paths_check
 
 # The invariant the image cannot state, kept visible so the port is not mistaken
 # for the whole of the provisioned box's proof.

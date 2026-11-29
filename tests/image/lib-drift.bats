@@ -3,7 +3,7 @@
 # The lib/ drift comparison, and the mutations it must refuse (SDLC #1024).
 #
 # Design #1011 asks for one copy per contract and a CI comparison that fails on
-# drift. scripts/check-lib-drift.sh is that comparison: one copy of each shared
+# drift. scripts/check/lib-drift.sh is that comparison: one copy of each shared
 # artifact, no host tree keeping its own, every host wiring lib/, the per-host
 # halves composing, and nothing naming a retired path.
 #
@@ -15,7 +15,7 @@
 #   bats tests/image/lib-drift.bats
 load ../helpers
 
-checker=scripts/check-lib-drift.sh
+checker=scripts/check/lib-drift.sh
 
 # fixture <dir>: the tree the checker derives from its own location, which is
 # lib/ (the artifacts and their halves, including the deploy package the role
@@ -23,9 +23,9 @@ checker=scripts/check-lib-drift.sh
 # against, and the Containerfiles that state which lib files each host installs.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/lib" "$dir/scripts" "$dir/hosts/server" "$dir/bootc/edge" "$dir/hosts/laptop"
+    mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server" "$dir/bootc/edge" "$dir/hosts/laptop"
     cp -a lib/. "$dir/lib/"
-    cp scripts/check-lib-drift.sh "$dir/scripts/"
+    cp scripts/check/lib-drift.sh "$dir/scripts/check/"
     cp hosts/server/Containerfile "$dir/hosts/server/"
     cp bootc/edge/Containerfile "$dir/bootc/edge/"
     cp hosts/laptop/Containerfile "$dir/hosts/laptop/"
@@ -80,7 +80,7 @@ mutation_fails() {
     rm -rf "$dir"
     fixture "$dir"
     (cd "$dir" && "$@")
-    out=$(bash "$dir/scripts/check-lib-drift.sh" 2>&1) && {
+    out=$(bash "$dir/scripts/check/lib-drift.sh" 2>&1) && {
         printf 'the comparison passed a mutated tree; it was looking for %s\n%s\n' "$fragment" "$out" >&2
         return 1
     }
@@ -132,14 +132,14 @@ mutation_fails() {
 
 @test "a table whose key path nothing installs still composes, and the image check owns it" {
     # The comparison proves the halves compose; what a key path must be is the
-    # image's own assertion (scripts/check/server/access.sh), so this mutation is
+    # image's own assertion (hosts/server/check/access.sh), so this mutation is
     # accepted here rather than silently duplicated as a second rule.
     local dir=$BATS_TEST_TMPDIR/repo
     rm -rf "$dir"
     fixture "$dir"
     (cd "$dir" && jq '.["ghcr.io/smores56/homelab-platform"][0].keyPath = "/etc/pki/containers/elsewhere.pub"' \
         lib/containers/policy.d/smortress.json >t && mv t lib/containers/policy.d/smortress.json)
-    run bash "$dir/scripts/check-lib-drift.sh"
+    run bash "$dir/scripts/check/lib-drift.sh"
     assert_success
 }
 

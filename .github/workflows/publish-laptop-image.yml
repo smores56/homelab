@@ -50,7 +50,7 @@ jobs:
       - name: static checks
         run: |
           set -euo pipefail
-          ./hosts/laptop/tests/check.sh
+          ./hosts/laptop/check.sh
 
       - name: install pinned cosign
         run: |

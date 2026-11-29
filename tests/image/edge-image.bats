@@ -21,15 +21,15 @@ checker=bootc/edge/tests/check.sh
 
 # fixture <dir>: the tree the checker derives from its own location (repo,
 # Containerfile, pins, build script, both workflows) and nothing else. The
-# unit-path row shells out to scripts/check-edge-unit-paths.sh, which reads the
-# table, the bootstrap script and the runbook the table's reasons name; the runbook
-# arrives with the `cp -a bootc/edge/.` above.
+# unit-path section ships inside bootc/edge/tests/check/, so it arrives with the
+# `cp -a bootc/edge/.` below; it reads the table, the bootstrap script and the
+# runbook the table's reasons name, and the last two are not part of the fixture.
 fixture() {
     local dir=$1
     mkdir -p "$dir/bootc/edge" "$dir/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
     cp -a bootc/edge/. "$dir/bootc/edge/"
     cp lib/pins.env "$dir/lib/"
-    cp scripts/build-image.sh scripts/check-edge-unit-paths.sh "$dir/scripts/"
+    cp scripts/build-image.sh "$dir/scripts/"
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"
     cp .github/workflows/ci.yml "$dir/.github/workflows/"
 }

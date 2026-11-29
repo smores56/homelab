@@ -3,8 +3,8 @@
 #
 # Each of the four defects the console found on the from-scratch install was one
 # shape: a unit named a path the retired hand bootstrap had made on the old VPS,
-# and nothing in the image made it. `scripts/check-edge-unit-paths.sh` holds this
-# table to the units and each claim to the tree, so a row that is missing, unused
+# and nothing in the image made it. `bootc/edge/tests/check/unit-paths.sh` holds
+# this table to the units and each claim to the tree, so a row that is missing, unused
 # or wrong fails a pull request instead of a boot.
 #
 # created_by is one of:

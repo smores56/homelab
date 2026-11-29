@@ -9,6 +9,6 @@
 load helpers
 
 @test "every documentation reference resolves" {
-    run python3 scripts/check-doc-refs.py
+    run python3 scripts/check/doc-refs.py
     assert_success
 }

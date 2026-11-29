@@ -11,7 +11,7 @@
 # command, so none of them may be absolute, escape upwards, or carry a character
 # a repository path is not written with.
 #
-# usage: check-publish-inputs.sh   (reads NAME, DOCKERFILE, CONTEXT, PIN_PREFIX)
+# usage: scripts/check/publish-inputs.sh   (reads NAME, DOCKERFILE, CONTEXT, PIN_PREFIX)
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"

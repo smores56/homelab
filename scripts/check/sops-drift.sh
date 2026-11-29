@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fail when this repository's SOPS configuration drifts from its own policy.
 #
-#   scripts/check-sops-drift.sh
+#   scripts/check/sops-drift.sh
 #
 # `scripts/sops-policy.py` is canonical here (SDLC #1058). It is not vendored
 # from another repository and this check never fetches one. Dotfiles keeps a
@@ -19,10 +19,10 @@
 #      creation rule, and every path the policy says must be encrypted is.
 #
 # Exit 0 when both hold; otherwise one `FAIL <what>: <why>` line per problem and
-# `N checks, N problems`, in the style of scripts/check-lib-drift.sh.
+# `N checks, N problems`, in the style of scripts/check/lib-drift.sh.
 set -uo pipefail
 
-repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 policy=$repo/scripts/sops-policy.py
 config=$repo/.sops.yaml
 profile=platform

@@ -59,8 +59,9 @@ check "the image wires no policy loader" lacks 'smortress-selinux-sudo-rssh' hos
 # the server's own is: the laptop's sudo stack asserts the module is absent.
 check "the enrollment script is gone" test ! -e scripts/enroll-yubikey-totp.sh
 if git grep -qF -e 'pam_oath' -e 'users.oath' -e 'HOTP/T30' -- . \
-    ':(exclude)scripts/check-server-image.sh' ':(exclude)scripts/check/server/*' \
-    ':(exclude)hosts/server/Containerfile' ':(exclude)hosts/laptop/tests/*'; then
+    ':(exclude)hosts/server/check.sh' ':(exclude)hosts/server/check/*' \
+    ':(exclude)hosts/server/Containerfile' ':(exclude)hosts/laptop/check.sh' \
+    ':(exclude)hosts/laptop/check/*'; then
   bad "no TOTP artifact is left anywhere"
 else
   ok "no TOTP artifact is left anywhere"
@@ -81,7 +82,7 @@ fi
 # The policy is two halves in lib/containers and the image renders them, so the
 # probes read what a host would: the document the renderer produces from the
 # contract and this host's registry table. A stale copy in the host tree has
-# nowhere to be, which is what scripts/check-lib-drift.sh holds.
+# nowhere to be, which is what scripts/check/lib-drift.sh holds.
 policy=$(mktemp)
 trap 'rm -f "$policy"' EXIT
 ./lib/containers/render-policy.sh smortress >"$policy"
@@ -101,7 +102,7 @@ if [[ -f lib/containers/cosign.pub ]]; then
 else
   printf 'warn %s\n' "lib/containers/cosign.pub is not provisioned yet (hosts/server/runbook.md, "Sign and publish the image")"
 fi
-if grep -rIl --exclude-dir=.git --exclude=check-server-image.sh --exclude-dir=check \
+if grep -rIl --exclude-dir=.git --exclude-dir=check \
     -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e 'AGE-SECRET-KEY-1[A-Z0-9]{10,}' \
     -e 'tskey-[A-Za-z0-9]{20,}' \
     image ignition hosts/server secrets .github scripts docs 2>/dev/null | grep -q .; then

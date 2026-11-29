@@ -21,7 +21,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | `scripts/build-image.sh` | local build; never pushes or signs. The build context is the repository root: the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
 | `scripts/refresh-pins.sh` | resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, and the reboot that applies a staged update |
-| `tests/check.sh` | static checks over the files above; `tests/image/laptop-image.bats` runs it in the `image` CI area |
+| `check.sh`, `check/` | static checks over the files above, one section per subject; `tests/image/laptop-image.bats` runs it in the `image` CI area |
 | `switch.md` | the pre-bootc migration runbook: keep a way back, verify the digest against the shipped policy, switch, first-boot checklist, and the pull-failure escape hatch |
 
 ## Rules
@@ -39,7 +39,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
   `org.opencontainers.image.base.digest` label, so every published image still
   says exactly which base it was built on. The trade is deliberate: two builds
   of the same commit can differ in base packages, so the base is not
-  reproducible. What stands in for that is `tests/check.sh`, the cosign
+  reproducible. What stands in for that is `check.sh`, the cosign
   signature on the image this repository builds, and `bootc rollback` on the
   laptop.
 - No secrets, private keys, or per-machine state enter the image. The one

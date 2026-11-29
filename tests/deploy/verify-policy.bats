@@ -13,7 +13,7 @@
 #
 #   bats tests/deploy/verify-policy.bats
 #
-# The program carries no host, repository or image name -- scripts/check-lib-drift.sh
+# The program carries no host, repository or image name -- scripts/check/lib-drift.sh
 # fails the tree if one appears -- so every row the verifier reads is proved here
 # by changing it: a table the repository does not ship still decides the run,
 # which is what makes the rows data rather than a branch the next host would have
@@ -116,7 +116,7 @@ unwritable_cache() {
 }
 
 # --- the policy table is the only statement of this host's inputs --------------
-# The program carries no host, repository or image name -- scripts/check-lib-drift.sh
+# The program carries no host, repository or image name -- scripts/check/lib-drift.sh
 # fails the tree if one appears -- so every row it reads is proved here by changing
 # it: a table the repository does not ship still decides the run, which is what
 # makes the rows data rather than a branch the next host would have to edit. These

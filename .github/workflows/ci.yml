@@ -319,7 +319,7 @@ jobs:
           echo "second GitHub identity and is a manual step."
           test -z "${CLOUDFLARE_API_TOKEN:-}"
       - name: no pull_request workflow references a secret
-        run: scripts/check-pr-secret-boundary.sh
+        run: scripts/check/pr-secret-boundary.sh
 
   drift:
     name: drift (sops policy, shared lib)
@@ -338,8 +338,8 @@ jobs:
       # that grows a second copy fails as a rule, not as a test.
       - name: drift
         run: |
-          scripts/check-sops-drift.sh
-          scripts/check-lib-drift.sh
+          scripts/check/sops-drift.sh
+          scripts/check/lib-drift.sh
 
   plan:
     name: tofu plan
