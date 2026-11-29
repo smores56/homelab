@@ -21,14 +21,14 @@ gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 --json d
 read -r EDGE_REF                     # paste the `pin: ` line: .../edge@sha256:...
 export EDGE_REF
 scripts/render-ignition.sh --no-account --check          # prints: butane accepted
-scripts/render-ignition.sh --no-account                  # writes ignition/edge.json, 0644
-jq -r '.passwd.users[] | has("passwordHash")' ignition/edge.json   # expect: false
-jq -r '.storage.files[].path' ignition/edge.json         # exactly four public paths
-sha512sum ignition/edge.json
-git add ignition/edge.json && git commit -m 'chore(edge): pin the published edge digest in Ignition'
+scripts/render-ignition.sh --no-account                  # writes hosts/edge/ignition/edge.json, 0644
+jq -r '.passwd.users[] | has("passwordHash")' hosts/edge/ignition/edge.json   # expect: false
+jq -r '.storage.files[].path' hosts/edge/ignition/edge.json         # exactly four public paths
+sha512sum hosts/edge/ignition/edge.json
+git add hosts/edge/ignition/edge.json && git commit -m 'chore(edge): pin the published edge digest in Ignition'
 ```
 
-**Never edit the committed JSON by hand**: a change belongs in `ignition/edge.bu`,
+**Never edit the committed JSON by hand**: a change belongs in `hosts/edge/ignition/edge.bu`,
 then a re-render, so the file and its hash cannot disagree with the template.
 
 ## Install the edge from the live ISO
@@ -38,8 +38,8 @@ address as kernel arguments. The install reads the committed file from `main` an
 the hash of that same file.
 
 ```sh
-hash="sha512-$(sha512sum ignition/edge.json | cut -d' ' -f1)"
-url="https://raw.githubusercontent.com/smores56/homelab-platform/$(git rev-parse main)/ignition/edge.json"
+hash="sha512-$(sha512sum hosts/edge/ignition/edge.json | cut -d' ' -f1)"
+url="https://raw.githubusercontent.com/smores56/homelab-platform/$(git rev-parse main)/hosts/edge/ignition/edge.json"
 sudo coreos-installer install /dev/vda \
   --ignition-url "$url" --ignition-hash "$hash" \
   --append-karg ip=192.236.188.99::192.236.188.65:255.255.255.192:smoresnet:eth0:none \

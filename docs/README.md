@@ -18,4 +18,4 @@ Operator steps live beside the code they operate:
 | --- | --- |
 | `hosts/server/runbook.md` | smortress: install, secrets, deploy, applications, recovery. |
 | `hosts/laptop/runbook.md` | smorespro: disk unlock, sudo, the tailnet widget, Syncthing, a staged update. |
-| `bootc/edge/runbook.md` | smoresnet: Ignition, install, bootstrap, release. |
+| `hosts/edge/runbook.md` | smoresnet: Ignition, install, bootstrap, release. |

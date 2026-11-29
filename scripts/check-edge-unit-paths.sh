@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hold bootc/edge/unit-paths.tsv and the edge's units to each other.
+# Hold hosts/edge/unit-paths.tsv and the edge's units to each other.
 #
 # Four units on the from-scratch install of the edge assumed state the retired
 # hand bootstrap had made on the old VPS, and each
@@ -15,16 +15,16 @@
 # Nothing in the image said which paths the units needed or who made them, so
 # nothing could fail before a boot did.
 #
-# bootc/edge/unit-paths.tsv is that statement -- one row per path, with what
+# hosts/edge/unit-paths.tsv is that statement -- one row per path, with what
 # creates it -- and this checker fails when a path the units name has no row,
 # when a row no unit names is left behind, or when a row's claim is not true of
 # the tree it can see:
 #
-#   image-dir  the directory is in bootc/edge/rootfs/ itself
+#   image-dir  the directory is in hosts/edge/rootfs/ itself
 #   tmpfiles   a fragment under etc/tmpfiles.d or usr/lib/tmpfiles.d creates it
 #   bootstrap  scripts/edge-bootstrap.sh creates it with install -d / mkdir -p
 #   operator   a person makes it before the box is useful, and the row's reason
-#              names the step in bootc/edge/runbook.md
+#              names the step in hosts/edge/runbook.md
 #   system     the OS owns it, so nothing has to create it
 #
 #   scripts/check-edge-unit-paths.sh
@@ -39,11 +39,11 @@
 set -uo pipefail
 
 repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-rootfs=$repo/bootc/edge/rootfs
+rootfs=$repo/hosts/edge/rootfs
 units=$rootfs/usr/lib/systemd/system
-tsv=$repo/bootc/edge/unit-paths.tsv
+tsv=$repo/hosts/edge/unit-paths.tsv
 bootstrap=$repo/scripts/edge-bootstrap.sh
-steps=$repo/bootc/edge/runbook.md
+steps=$repo/hosts/edge/runbook.md
 # A unit may name a path with systemd's `-` prefix, meaning "ignore it if it is
 # missing". The prefix is not part of the path, so it is stripped here and the
 # row's reason says the path is optional instead.
@@ -187,7 +187,7 @@ claim_denied() {
   case $claim in
     image-dir)
       [[ -d $rootfs$path ]] && return 0
-      printf 'bootc/edge/rootfs%s is not a directory' "$path"
+      printf 'hosts/edge/rootfs%s is not a directory' "$path"
       ;;
     tmpfiles)
       tmpfiles_creates "$path" && return 0
@@ -202,9 +202,9 @@ claim_denied() {
     operator)
       if [[ $reason =~ runbook\.md#([a-z0-9-]+) ]]; then
         doc_anchor_exists "${BASH_REMATCH[1]}" && return 0
-        printf 'bootc/edge/runbook.md has no heading for #%s' "${BASH_REMATCH[1]}"
+        printf 'hosts/edge/runbook.md has no heading for #%s' "${BASH_REMATCH[1]}"
       else
-        printf 'an operator row names its step as bootc/edge/runbook.md#<anchor>'
+        printf 'an operator row names its step as hosts/edge/runbook.md#<anchor>'
       fi
       ;;
     system) return 0 ;;
@@ -218,7 +218,7 @@ claim_denied() {
 created_dirs=$(bootstrap_dirs)
 for path in "${named[@]}"; do
   if [[ -z ${claim_of[$path]:-} ]]; then
-    fail "$path" 'no row in bootc/edge/unit-paths.tsv'
+    fail "$path" 'no row in hosts/edge/unit-paths.tsv'
     continue
   fi
   reason=${reason_of[$path]:-}

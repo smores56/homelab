@@ -19,9 +19,9 @@
 #   bats tests/deploy/edge-triggers.bats
 load ../helpers
 
-rootfs=bootc/edge/rootfs
+rootfs=hosts/edge/rootfs
 units=$rootfs/usr/lib/systemd/system
-containerfile=bootc/edge/Containerfile
+containerfile=hosts/edge/Containerfile
 workflow=.github/workflows/publish-edge-image.yml
 tmpfiles=$rootfs/usr/lib/tmpfiles.d/smoresnet-deploy.conf
 decisions=lib/python/deploy/decisions.py
