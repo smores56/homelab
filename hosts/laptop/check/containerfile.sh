@@ -60,33 +60,38 @@ else
   bad "the build refuses a base digest and a latest tag"
 fi
 
-# Both the local build and the publish workflow resolve the tag themselves, so
-# both have to pass the result along.
-if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$BASE_IMAGE\"" scripts/build-image.sh \
-    && grep -qF -- '--build-arg "BASE_DIGEST=' scripts/build-image.sh; then
-  ok "build-image.sh resolves the base digest and passes it"
+# One program builds every host (scripts/build-image.sh with the host named), so
+# the local build and the publish workflow both read this one: it resolves the
+# tag and passes the digest along, and a caller that already resolved it hands it
+# over in BASE_DIGEST.
+build_script=$repo/scripts/build-image.sh
+if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base_image\"" "$build_script" \
+    && grep -qF -- '--build-arg "BASE_DIGEST=' "$build_script"; then
+  ok "the build program resolves the base digest and passes it"
 else
-  bad "build-image.sh resolves the base digest and passes it"
+  bad "the build program resolves the base digest and passes it"
 fi
 
-if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$BASE_IMAGE\"" "$publish_workflow" \
-    && grep -qF -- '--build-arg "BASE_DIGEST=' "$publish_workflow"; then
-  ok "publish-laptop-image.yml resolves the base digest and passes it"
+if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base\"" "$publish_workflow" \
+    && grep -qF 'echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"' "$publish_workflow" \
+    && grep -qF 'run: scripts/build-image.sh laptop' "$publish_workflow"; then
+  ok "publish-laptop-image.yml resolves the base digest and builds through it"
 else
-  bad "publish-laptop-image.yml resolves the base digest and passes it"
+  bad "publish-laptop-image.yml resolves the base digest and builds through it"
 fi
 
 # The build context is the repository root (SDLC #1024): the Containerfile's
 # COPY sources are lib/containers and lib/sudoers, which are outside this tree, so
 # a host-tree context builds nothing. podman reports the missing src as a file it
-# cannot find long before any image is wrong, and the publish workflow is the only
-# place the context is chosen.
-build_context=$(sed -n '/podman build/,/^$/ {/^$/!p;}' "$publish_workflow" | tail -n 1 | tr -d '[:space:]')
-if [[ $build_context == '.' ]]; then
-  ok "publish-laptop-image.yml builds from the repository root"
+# cannot find long before any image is wrong, and the one build program is the
+# only place the context is chosen.
+if grep -qF 'context=$repo' "$build_script" \
+    && grep -qF -- '-f "$context/$containerfile"' "$build_script" \
+    && grep -qxF -- '  "$context"' "$build_script"; then
+  ok "the build program builds from the repository root"
 else
-  bad "publish-laptop-image.yml builds from the repository root" \
-    "the build context is '${build_context}', and the Containerfile copies lib/, which is not under hosts/laptop"
+  bad "the build program builds from the repository root" \
+    "the build context is not \$repo, and the Containerfile copies lib/, which is not under hosts/laptop"
 fi
 
 ignore=$repo/.containerignore

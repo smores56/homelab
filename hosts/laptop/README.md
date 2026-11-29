@@ -18,8 +18,8 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | `pins.env` | every external reference: the `FEDORA_VERSION` knob the base tag follows, and the NymVPN pin a refresh edits |
 | `Containerfile` | the derived image: one explicit package set, config copy, unit enables, `bootc container lint` |
 | `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login` and `sudo` PAM stacks, the FIDO2 mapping the `sudo` stack reads, the two bootc update drop-ins, and the session-start reminder |
-| `scripts/build-image.sh` | local build; never pushes or signs. The build context is the repository root: the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
-| `scripts/refresh-pins.sh` | resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
+| `scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
+| `scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, and the reboot that applies a staged update |
 | `check.sh` + `check/` | the one driver and its per-subject sections: static checks over the files above; `tests/image/laptop-image.bats` runs the driver in the `image` CI area |
 | `switch.md` | the pre-bootc migration runbook: keep a way back, verify the digest against the shipped policy, switch, first-boot checklist, and the pull-failure escape hatch |
@@ -68,9 +68,9 @@ image.
 A NymVPN release is the one thing worth moving by hand:
 
 ```sh
-scripts/refresh-pins.sh          # the base tag's current digest, informationally
-scripts/refresh-pins.sh --check  # is there a newer NymVPN release?
-scripts/refresh-pins.sh --write  # move that pin
+scripts/refresh-pins.sh laptop          # the base tag's current digest, informationally
+scripts/refresh-pins.sh laptop --check  # is there a newer NymVPN release?
+scripts/refresh-pins.sh laptop --write  # move that pin
 ```
 
 then commit the `pins.env` change. The scheduled watcher opens an issue

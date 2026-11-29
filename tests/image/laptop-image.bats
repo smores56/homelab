@@ -43,13 +43,17 @@ contains() {
     assert_output --partial '100755'
 }
 
-# The workflow is the only thing that publishes this image, and the checker
-# itself asserts the build arguments it passes; what it cannot assert is that it
-# runs at all, because the same tree also carries the build-argument rows.
+# The workflow is the only thing that publishes this image, and it builds through
+# the one program every host builds through, so what it can no longer carry is the
+# Containerfile path: that is scripts/build-image.sh's. The checker asserts the
+# build arguments; this asserts the workflow still runs at all, and that a change
+# to the program republishes what it built.
 @test "the laptop publish workflow covers the tree it builds" {
     contains '- "hosts/laptop/**"' "$workflow"
     contains './hosts/laptop/check.sh' "$workflow"
-    contains '-f hosts/laptop/Containerfile' "$workflow"
+    contains 'run: scripts/build-image.sh laptop' "$workflow"
+    contains '- "scripts/build-image.sh"' "$workflow"
+    contains 'hosts/laptop/Containerfile' scripts/build-image.sh
     contains '. hosts/laptop/pins.env' "$workflow"
     # The build context is the repository root: the key, the policy and the
     # sudoers gate live in lib/ (SDLC #1024).

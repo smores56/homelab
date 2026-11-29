@@ -69,7 +69,11 @@ check "the image records the resolved base digest" \
 check "the build resolves a base digest" has 'BASE_DIGEST' scripts/build-image.sh
 check "the publish workflow resolves a base digest" \
   has 'BASE_DIGEST' .github/workflows/publish-server-image.yml
-check "nothing rewrites a base pin" lacks 'sed -i' scripts/refresh-pins.sh
+# The base is a tag on every host, so the refresh has nothing to write there: the
+# one pin `scripts/refresh-pins.sh --write` may move is the laptop's NymVPN
+# release, and a write that touched a base pin is the rot the doctrine forbids.
+check "nothing rewrites a base pin" test -z \
+  "$(grep -F 'sed -i' scripts/refresh-pins.sh | grep -vF 'NYM_VERSION')"
 check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/smortress.pub' hosts/server/Containerfile
 check "Containerfile masks Podman auto-update" has 'podman-auto-update.timer' hosts/server/Containerfile
 check "Containerfile enables the bootc update timer" has 'systemctl enable bootc-fetch-apply-updates.timer' hosts/server/Containerfile
