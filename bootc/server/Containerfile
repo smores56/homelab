@@ -71,6 +71,8 @@ ARG RESTIC_VERSION
 ARG RESTIC_SHA256
 ARG BACKREST_VERSION
 ARG BACKREST_SHA256
+ARG ZELLIJ_VERSION
+ARG ZELLIJ_SHA256
 
 # base.name is the tag the build asked for and base.digest is what that tag
 # resolved to, both recorded here because nothing in the repository pins them:
@@ -305,6 +307,16 @@ RUN set -eux; \
     install -m 0755 /tmp/backrest /usr/libexec/smortress-backrest; \
     rm -rf /tmp/sops /tmp/age /tmp/age.tar.gz /tmp/restic.bz2 /tmp/backrest /tmp/backrest.tar.gz
 
+# The web terminal's server (#954, #1058) is a machine binary: the image
+# advertises svc:terminal every boot, so it ships the server that answers it.
+RUN set -eux; \
+    curl -fsSLo /tmp/zellij.tar.gz \
+      "https://github.com/zellij-org/zellij/releases/download/v${ZELLIJ_VERSION}/zellij-x86_64-unknown-linux-musl.tar.gz"; \
+    echo "${ZELLIJ_SHA256}  /tmp/zellij.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/zellij.tar.gz -C /tmp zellij; \
+    install -m 0755 /tmp/zellij /usr/bin/zellij; \
+    rm -f /tmp/zellij /tmp/zellij.tar.gz
+
 # bootc images enable units with systemctl at build time. rpm-ostree and zincati
 # automatic updates are masked: a deployment change lands in a maintenance
 # window through bootc, and stateful Podman images are never auto-updated.
@@ -398,6 +410,16 @@ RUN set -eux; \
       rpm-ostreed-automatic.timer \
       zincati.service; \
     systemctl enable bootc-fetch-apply-updates.timer
+
+# The terminal is a user unit the machine owns: it stays in the owner's manager
+# because SELinux refuses a system service an exec into a home file and every
+# pane is the owner's shell. Enabling it globally writes the symlink for every
+# user at build time, so a reboot without any dotfiles still starts it; linger
+# (tmpfiles) is what starts that manager with no login.
+RUN set -eux; \
+    systemctl --global enable smortress-zellij-web.service; \
+    test -x /usr/bin/zellij; \
+    test -e /etc/systemd/user/default.target.wants/smortress-zellij-web.service
 
 # Only tailscale0 carries SSH and application traffic; everything else lands
 # in the drop zone. The zone file binds tailscale0 and lists the permitted

@@ -152,17 +152,24 @@ fi
 check "the Serve unit is ordered after the wallpapers dataset is ready" \
   grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' units/systemd/smortress-tailscale-serve.service
 
-# The web terminal (#954) is not a system unit: SELinux refuses a system service
-# an exec into a home binary, and the server has to run the mise binary and the
-# owner's shells. It is a user unit shipped with the dotfiles, so what the image
-# owes it is linger -- without the file the owner's manager never starts at boot
-# and `main` is only created once someone logs in -- and no second system unit.
+# The web terminal (#954, #1058) is machine-owned but still a user unit: SELinux
+# refuses a system service an exec into a home file, and every pane is the
+# owner's shell. The image ships the binary and the unit, enables the unit
+# globally, and lingers the owner so the manager starts at boot with no login.
+zellij_unit=bootc/server/rootfs/usr/lib/systemd/user/smortress-zellij-web.service
+check "the image ships the terminal as a user unit" test -s "$zellij_unit"
+check "the terminal unit execs the image binary" \
+  grep -qx 'ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082' "$zellij_unit"
+check "the terminal unit execs no home path" \
+  bash -c '! grep -E "^Exec(Start|StartPost)=" "$1" | grep -qE "%h/|/home/|\$HOME"' _ "$zellij_unit"
+check "the image enables the terminal for every user" \
+  grep -q 'systemctl --global enable smortress-zellij-web.service' bootc/server/Containerfile
 check "the image lingers the owner so the terminal starts at boot" \
   has 'f /var/lib/systemd/linger/smores 0644 root root -' bootc/server/rootfs/etc/tmpfiles.d/smortress.conf
 if [[ -e units/systemd/smortress-zellij-web.service ]]; then
-  bad "the image ships no system unit for the terminal"
+  bad "the terminal has no system unit"
 else
-  ok "the image ships no system unit for the terminal"
+  ok "the terminal has no system unit"
 fi
 
 # shellcheck source=app-images.sh disable=SC1091

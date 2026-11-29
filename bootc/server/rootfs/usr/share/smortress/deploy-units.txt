@@ -25,11 +25,12 @@
 # (hosts/server/runbook.md), and a missing one must page rather than roll the host
 # back onto an image that cannot deploy.
 #
-# The web terminal is absent because it is not an image unit at all: it runs in
-# the owner's user manager, whose unit ships with the dotfiles (SELinux refuses a
-# system service an exec into a home binary). Its route is re-advertised at every
-# boot by smortress-tailscale-serve, which is absent here for the reason above,
-# and no prober reads svc:terminal -- the terminal is the one route without one.
+# The web terminal is a machine-owned user unit (smortress-zellij-web.service),
+# not a system unit: it runs in the owner's manager, the image ships and globally
+# enables it, and linger starts that manager at boot. Its route is re-advertised
+# at every boot by smortress-tailscale-serve, which is absent here for the reason
+# above, and no prober reads svc:terminal -- the terminal is the one route
+# without one.
 firewalld.service
 sops-decrypt.service
 tailscaled.service

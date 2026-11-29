@@ -1,0 +1,41 @@
+[Unit]
+# The machine-owned web terminal (#954, #1058): the server advertises
+# svc:terminal on every boot, so the service that answers it ships in the image
+# rather than in a human checkout.
+#
+# It stays a user unit because of what it starts: every pane is the owner's
+# shell and tools, and SELinux refuses a system service an exec into a home file
+# (init_t -> user_tmp_t, and even unconfined_service_t is denied execute on
+# user_home_t). This manager runs in the login domain, so the server and its
+# panes get the environment an SSH session has. The image enables this unit
+# globally at build time and lingers the owner (tmpfiles), which starts that
+# manager at boot with no login.
+Description=zellij web terminal
+# Bounded rather than endless: the default window cannot trip at one start per
+# 5s, so a port already held would restart in silence and never read as failed.
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+# The image binary, never a home path: /usr/bin is bin_t and executable from the
+# user domain. Panes still find the owner's tools through their own shell init.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+Environment=TERM=xterm-256color
+# The cache holds session resurrection data, so it must be the persistent home
+# cache rather than a tmpfs; the token DB lives under XDG_DATA_HOME.
+Environment=XDG_CACHE_HOME=%h/.cache
+Environment=XDG_DATA_HOME=%h/.local/share
+ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082
+# The `-` prefix is load-bearing: `attach --create-background` exits 1 when the
+# session already exists, which is the healthy case on every start after the first.
+ExecStartPost=-/usr/bin/zellij attach main --create-background
+Restart=always
+RestartSec=5
+# A restart of the server must not end the work it was attached to: the session
+# daemons outlive it exactly as they outlive a terminal client disconnecting.
+KillMode=process
+
+[Install]
+WantedBy=default.target

@@ -1360,15 +1360,14 @@ scripts/verify-fleet.sh                                            # all three n
 ### 7.1 The web terminal
 
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
-`zellij-web.service` runs the server on `127.0.0.1:8082` in the owner's user
-manager, Serve terminates TLS for `svc:terminal`, and the unit creates `main` at
-every start.
+`smortress-zellij-web.service` is a machine-owned user unit: the image ships
+`/usr/bin/zellij`, enables the unit globally, and lingers the owner so the user
+manager starts at boot with no login. Serve terminates TLS for `svc:terminal`,
+and the unit creates `main` at every start. There is no `mise dot apply` and no
+dotfiles step.
 
 ```sh
-mise dot apply                                      # the unit and the config (alias: d)
-systemctl --user daemon-reload
-systemctl --user enable --now zellij-web.service    # one time, then at every boot
-systemctl --user status zellij-web.service
+systemctl --user status smortress-zellij-web.service
 ```
 
 **One read-write login token, printed once, is the whole credential: store it in
@@ -1377,15 +1376,14 @@ so the command must run as the owner with the owner's home — `-H` is what make
 work from a root shell.
 
 ```sh
-sudo -u smores -H /var/home/smores/.local/share/mise/shims/zellij web --create-token
-sudo -u smores -H /var/home/smores/.local/share/mise/shims/zellij web --list-tokens
+sudo -u smores -H /usr/bin/zellij web --create-token --token-name operator
+sudo -u smores -H /usr/bin/zellij web --list-tokens
 ```
 
-Zellij 0.46 names every token `token_N`, and a token does not expire, so rotation
-is a revoke and a mint:
+A token does not expire, so rotation is a revoke and a mint:
 
 ```sh
-sudo -u smores -H /var/home/smores/.local/share/mise/shims/zellij web --revoke-token token_1
+sudo -u smores -H /usr/bin/zellij web --revoke-token operator
 ```
 
 The host-local proof is the server, the session list and the Service, in that
@@ -1393,9 +1391,10 @@ order. `zellij web --status` is not the probe: it exits 0 whether the server is
 running or not.
 
 ```sh
-systemctl --user is-active zellij-web.service
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  systemctl --user is-active smortress-zellij-web.service
 curl -fsS http://127.0.0.1:8082/info/version
-zellij list-sessions                               # main
+sudo -u smores -H /usr/bin/zellij list-sessions    # main
 tailscale serve status --json | jq '.Services["svc:terminal:443"]'
 ```
 
