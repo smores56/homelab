@@ -8,7 +8,9 @@ runs wherever those collectors run.
 The write broker, confirmation surface, event log, intent journal, identity
 issuer and their CLI were deleted with the retired access layer (#995, #988).
 Git history and those issues keep the design; nothing in this package imports
-them.
+them. The relay, the JSON Schema layer it validated against, and the adapter
+and fidelity declarations that fed it went the same way: the raw collectors
+carry their own `fidelity_fields`, and nothing outside that cluster imported it.
 
 ## Modules
 
