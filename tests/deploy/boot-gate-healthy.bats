@@ -4,11 +4,11 @@
 #
 # One file of the suite that was tests/deploy/boot.bats, split so bats can run
 # the sections in parallel; the fakes, the fixture, the drivers and the
-# assertions are in boot_lib.bash.
+# assertions are in boot-lib.bash.
 #
 #   bats tests/deploy/boot-gate-healthy.bats
 load ../helpers
-load ./boot_lib
+load ./boot-lib
 
 setup_file() { bt_setup_file; }
 setup() { bt_setup; }
@@ -31,17 +31,17 @@ gate_on_staged_deployment() {
 
 @test "the gate records the deployed commit" {
     gate_on_staged_deployment
-    assert_equal "$(jq -r '.repos["homelab-platform"].commit' <<<"$(state_json)")" "$commit"
+    assert_equal "$(jq -r '.repos["homelab-platform"].commit' <<<"$(deploy_state_json)")" "$commit"
 }
 
 @test "the gate records the index digest" {
     gate_on_staged_deployment
-    assert_equal "$(jq -r '.repos["homelab-platform"].indexDigest' <<<"$(state_json)")" "$digest_index"
+    assert_equal "$(jq -r '.repos["homelab-platform"].indexDigest' <<<"$(deploy_state_json)")" "$digest_index"
 }
 
 @test "the gate records the manifest digest" {
     gate_on_staged_deployment
-    assert_equal "$(jq -r '.repos["homelab-platform"].manifestDigest' <<<"$(state_json)")" "$digest_manifest"
+    assert_equal "$(jq -r '.repos["homelab-platform"].manifestDigest' <<<"$(deploy_state_json)")" "$digest_manifest"
 }
 
 @test "success sets boot_success" {

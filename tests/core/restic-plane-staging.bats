@@ -5,11 +5,11 @@
 # One file of the suite that was tests/core/restic-plane.bats, split so bats
 # can run the sections as parallel files (a file is one job). The stubs, the
 # storage table, the scratch tree, the drivers and the case helpers are in
-# tests/core/restic-plane_lib.bash.
+# tests/core/restic-plane-lib.bash.
 #
 #   bats tests/core/restic-plane-staging.bats
 load ../helpers
-load ./restic-plane_lib
+load ./restic-plane-lib
 
 setup_file() { rp_setup_file; }
 setup() { rp_setup; }
@@ -41,7 +41,7 @@ setup() { rp_setup; }
 
 @test "the failure reason stays symbolic" {
     run_with_busy_stale_snapshot
-    assert_equal "$(state_json ssd-photos '.last_attempt.reason')" snapshot-reconcile
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" snapshot-reconcile
 }
 
 @test "a failed reconciliation records zfs's own message" {
@@ -73,7 +73,7 @@ setup() { rp_setup; }
 
 @test "readiness failure is recorded" {
     run_with_failing_readiness
-    assert_equal "$(state_json ssd-photos '.last_attempt.reason')" readiness
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" readiness
 }
 
 @test "no snapshot or backup happens before readiness" {
@@ -89,7 +89,7 @@ setup() { rp_setup; }
 
 @test "unmounted repository is recorded" {
     run_with_unmounted_repository
-    assert_equal "$(state_json ssd-photos '.last_attempt.reason')" repo-not-mounted
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" repo-not-mounted
 }
 
 @test "nothing is written to an unmounted repository" {

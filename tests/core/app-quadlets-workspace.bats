@@ -6,7 +6,7 @@
 #
 #   bats tests/core/app-quadlets-workspace.bats
 load ../helpers
-load ./app-quadlets_lib
+load ./app-quadlets-lib
 
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }

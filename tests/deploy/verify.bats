@@ -6,7 +6,7 @@
 #
 # One file of the suite that was tests/deploy/verify.bats, split so bats can run
 # the sections in parallel (a single file is one job); the fake GitHub API and
-# registry, the fixture and the shared drivers are in verify_lib.bash. The
+# registry, the fixture and the shared drivers are in verify-lib.bash. The
 # host's table, its non-verdict outcomes, the usage errors and the apps path are
 # tests/deploy/verify-policy.bats; the drain is tests/deploy/verify-drain*.bats.
 #
@@ -18,7 +18,7 @@
 # $BATS_TEST_TMPDIR, and the fixture a check needs is rebuilt by a helper named
 # for it.
 load ../helpers
-load ./verify_lib
+load ./verify-lib
 
 setup_file() { verify_setup_file; }
 setup() { verify_setup; }
@@ -126,7 +126,7 @@ record_platform() {
 
 accepted() {
     scenario .
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     : >"$requests"
     run_verify homelab-platform "$commit"
 }
@@ -264,7 +264,7 @@ accepted() {
 # loop here would spend the same budget as an unbounded one.
 expired_token() {
     scenario '.registry_401 = true'
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     : >"$requests"
     run_verify homelab-platform "$commit"
 }
@@ -287,7 +287,7 @@ expired_token() {
 # --- the denylist ------------------------------------------------------------
 denied() { # <kind> <value> <message>
     scenario .
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     denylist_add "$1" "$2" "$3"
     : >"$requests"
     run_verify homelab-platform "$commit"

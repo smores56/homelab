@@ -251,17 +251,9 @@ run_gate() {
     out=$(bash "$BATS_FILE_TMPDIR/image/usr/libexec/edge-boot-gate" 2>&1) || rc=$?
 }
 
-journal_field() { # <event> <jq-path>
-    jq -r "select(.event==\"$1\") | $2" "$state_dir/journal.jsonl" 2>/dev/null
-}
-
 journal_count() { # <event>
     jq -r "select(.event==\"$1\") | .event" "$state_dir/journal.jsonl" 2>/dev/null |
         wc -l | tr -d ' '
-}
-
-state_json() {
-    cat "$state_dir/state.json" 2>/dev/null || printf '{}'
 }
 
 pending_json() {
@@ -295,14 +287,14 @@ healthy_boot() {
 @test "a healthy boot records the deployment" {
     healthy_boot
     assert_equal "$rc" 0
-    assert_equal "$(jq -r '.repos["homelab-platform"].commit' <<<"$(state_json)")" "$commit"
+    assert_equal "$(jq -r '.repos["homelab-platform"].commit' <<<"$(deploy_state_json)")" "$commit"
 }
 
 @test "a healthy boot records both digest forms" {
     healthy_boot
-    assert_equal "$(jq -r '.repos["homelab-platform"].indexDigest' <<<"$(state_json)")" \
+    assert_equal "$(jq -r '.repos["homelab-platform"].indexDigest' <<<"$(deploy_state_json)")" \
         "$digest_index"
-    assert_equal "$(jq -r '.repos["homelab-platform"].manifestDigest' <<<"$(state_json)")" \
+    assert_equal "$(jq -r '.repos["homelab-platform"].manifestDigest' <<<"$(deploy_state_json)")" \
         "$digest_manifest"
 }
 
@@ -395,7 +387,7 @@ healthy_boot() {
     assert [ ! -e "$state_dir/pending.json" ]
     refute rolled_back
     assert paged /fail
-    assert_equal "$(state_json)" '{}'
+    assert_equal "$(deploy_state_json)" '{}'
 }
 
 # --- the boot's own transaction state ---------------------------------------
@@ -674,7 +666,7 @@ first_boot() {
     assert paged /fail
     assert_equal "$(denylist_json)" '{}'
     refute rolled_back
-    assert_equal "$(state_json)" '{}'
+    assert_equal "$(deploy_state_json)" '{}'
 }
 
 @test "a first boot keeps the pending record for the next boot" {
@@ -693,7 +685,7 @@ first_boot() {
     run_gate
     assert_equal "$rc" 0
     assert_equal "$(journal_field boot-gate-green '.commit')" "$commit"
-    assert_equal "$(jq -r '.repos["homelab-platform"].commit' <<<"$(state_json)")" "$commit"
+    assert_equal "$(jq -r '.repos["homelab-platform"].commit' <<<"$(deploy_state_json)")" "$commit"
 }
 
 @test "a first boot with no staged deployment still alerts" {

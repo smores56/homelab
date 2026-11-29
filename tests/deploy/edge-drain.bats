@@ -135,10 +135,6 @@ journal_count() { # <event>
         wc -l | tr -d ' '
 }
 
-journal_field() { # <event> <jq-path>
-    jq -r "select(.event==\"$1\") | $2" "$state/journal.jsonl" 2>/dev/null
-}
-
 pending_json() {
     cat "$state/pending.json" 2>/dev/null || printf '{}'
 }

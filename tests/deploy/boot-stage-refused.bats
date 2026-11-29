@@ -4,11 +4,11 @@
 #
 # One file of the suite that was tests/deploy/boot.bats, split so bats can run
 # the sections in parallel; the fakes, the fixture, the drivers and the
-# assertions are in boot_lib.bash.
+# assertions are in boot-lib.bash.
 #
 #   bats tests/deploy/boot-stage-refused.bats
 load ../helpers
-load ./boot_lib
+load ./boot-lib
 
 setup_file() { bt_setup_file; }
 setup() { bt_setup; }
@@ -74,7 +74,7 @@ stage_already_booted() {
 
 @test "the already-booted image is recorded in state" {
     stage_already_booted
-    assert_equal "$(jq -r '.repos["homelab-platform"].commit' <<<"$(state_json)")" "$commit"
+    assert_equal "$(jq -r '.repos["homelab-platform"].commit' <<<"$(deploy_state_json)")" "$commit"
 }
 
 # A stage always names the verified digest, so the tag cannot move underneath it.

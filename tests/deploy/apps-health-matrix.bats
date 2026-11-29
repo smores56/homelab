@@ -2,9 +2,9 @@
 # bats file_tags=deploy
 # The prober fakes and the healthy/failure matrix (§1).
 #
-# The prober's fakes, fixture and helpers are in apps_health_lib.bash.
+# The prober's fakes, fixture and helpers are in apps-health-lib.bash.
 load ../helpers
-load ./apps_health_lib
+load ./apps-health-lib
 
 setup_file() { health_setup_file; }
 setup() { health_setup; }

@@ -3,7 +3,7 @@
 # suite that was tests/deploy/boot.bats, split by section for parallel files),
 # including the §4 unhealthy and tenant drivers that two section files share.
 #
-# Sourced by tests/deploy/boot-*.bats through `load ./boot_lib`; bats sources it
+# Sourced by tests/deploy/boot-*.bats through `load ./boot-lib`; bats sources it
 # afresh for every test, so it only defines functions and the paths they read.
 # The drivers hand on fixtures the section files read, so a check of this file
 # alone sees them unassigned or unused.
@@ -259,10 +259,6 @@ bt_setup() {
     reset_case
 }
 
-journal_field() { # <event> <jq-path>
-    jq -r "select(.event==\"$1\") | $2" "$state_dir/journal.jsonl" 2>/dev/null
-}
-
 # The GRUB environment block is a flat key=value file; this reads it the same way
 # in every assertion so a missing key is a null rather than an empty string.
 grub_flags() { # <jq path>
@@ -332,10 +328,6 @@ expect_failure() {
     ((rc != 0)) && return 0
     printf '%s\n' "$out" >&2
     return 1
-}
-
-state_json() { # the recorded state, or an empty object
-    cat "$state_dir/state.json" 2>/dev/null || printf '{}'
 }
 
 denylist_json() {

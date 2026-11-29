@@ -6,11 +6,11 @@
 # One file of the suite that was tests/core/tailscale-serve.bats, split so bats
 # can run the sections as parallel files (a file is one job). The fake, the Serve
 # state, the drivers and the case helpers are in
-# tests/core/tailscale-serve_lib.bash.
+# tests/core/tailscale-serve-lib.bash.
 #
 #   bats tests/core/tailscale-serve-gateways.bats
 load ../helpers
-load ./tailscale-serve_lib
+load ./tailscale-serve-lib
 
 setup_file() { ts_setup_file; }
 setup() { ts_setup; }

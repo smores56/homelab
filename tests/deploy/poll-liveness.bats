@@ -6,11 +6,11 @@
 #
 # One file of the suite that was tests/deploy/poll.bats, split along its fixtures
 # so bats can run the halves in parallel (a single file is one job); the fake
-# `curl`, the per-test fixture and the drivers are in poll_lib.bash.
+# `curl`, the per-test fixture and the drivers are in poll-lib.bash.
 #
 #   bats tests/deploy/poll-liveness.bats
 load ../helpers
-load ./poll_lib
+load ./poll-lib
 
 api_calls() { # calls the poll made to the anonymous API
     grep -c 'api.test' "$log" || true

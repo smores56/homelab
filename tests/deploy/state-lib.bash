@@ -6,7 +6,7 @@
 # The drain is the only writer of state.json, so the pieces it stands on are
 # driven against a throwaway state directory. No root, no bootc, no network.
 #
-# Sourced by tests/deploy/state*.bats through `load ./state_lib`; bats sources it
+# Sourced by tests/deploy/state*.bats through `load ./state-lib`; bats sources it
 # afresh for every test, so it only defines functions and the paths they read.
 # `repo_root` comes from tests/helpers.bash, and the fixture helpers here are
 # read by the section files that source this one, so a check of this file alone
@@ -176,10 +176,6 @@ queue_seed() {
         --arg commit "${4:-1111111111111111111111111111111111111111}" \
         '{schema:1,id:$id,repo:$repo,commit:$commit,queued_at:$at,source:"event"}' |
         atomic_write "$DEPLOY_STATE_DIR/queue/$1.json"
-}
-
-journal_field() { # <event> <jq-path>
-    jq -r "select(.event==\"$1\") | $2" "$DEPLOY_STATE_DIR/journal.jsonl"
 }
 
 journal_events() { # <event> -> count

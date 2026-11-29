@@ -10,7 +10,7 @@
 # operator CLI reports. The local verifier, the backup driver and curl are fakes
 # on PATH; the command lines, the bounds and the durable records are real.
 #
-# Sourced by tests/deploy/platform-*.bats through `load ./platform_lib`; bats
+# Sourced by tests/deploy/platform-*.bats through `load ./platform-lib`; bats
 # sources it afresh for every test, so it only defines functions and the paths
 # they read. `repo_root` comes from tests/helpers.bash, and the fixture and
 # driver outputs here are read by the section files that source this one, so a
@@ -231,10 +231,6 @@ seed_doc() {
 
 # The gate's own record of a decision, read the way the shell suite's
 # journal_field read it.
-journal_field() { # <event> <jq-path>
-    jq -r "select(.event==\"$1\") | $2" "$state_dir/journal.jsonl" 2>/dev/null
-}
-
 run_platform() {
     rc=0
     out=$(bash "$platform" "$@" 2>&1) || rc=$?

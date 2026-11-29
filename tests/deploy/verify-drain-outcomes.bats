@@ -8,7 +8,7 @@
 # One file of the suite that was tests/deploy/verify.bats, split so bats can run
 # the sections in parallel (a single file is one job); the fake GitHub API and
 # registry, the fakes the drain calls, the fixture and the shared drivers are in
-# verify_lib.bash. The verification action itself is
+# verify-lib.bash. The verification action itself is
 # tests/deploy/verify-drain.bats; the verdicts are tests/deploy/verify.bats.
 #
 #   bats tests/deploy/verify-drain-outcomes.bats
@@ -17,7 +17,7 @@
 # the drain hands a verified apps entry to it and acts on its exit code, and that
 # a platform entry's gate outcome is read as a decision, a deferral or a drift.
 load ../helpers
-load ./verify_lib
+load ./verify-lib
 
 setup_file() { verify_setup_file; }
 setup() { verify_setup; }
@@ -28,7 +28,7 @@ teardown() { verify_teardown; }
 # so the next trigger retries it.
 held_deploy_entry() {
     scenario .
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     queue_seed "$id_e" homelab-platform "$commit"
     drain_once FAKE_PLATFORM_EXIT=5
 }
@@ -50,7 +50,7 @@ held_deploy_entry() {
 
 unclearable_gate_entry() {
     scenario .
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     queue_seed "$id_e" homelab-platform "$commit"
     drain_once FAKE_PLATFORM_EXIT=4
 }
@@ -72,7 +72,7 @@ unclearable_gate_entry() {
 
 drifted_host_entry() {
     scenario .
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     queue_seed "$id_e" homelab-platform "$commit"
     drain_once FAKE_PLATFORM_EXIT=6
 }
@@ -92,7 +92,7 @@ drifted_host_entry() {
 # program's exit code is the whole verdict.
 applied_apps_entry() {
     scenario .
-    seed_state "$deployed" "$deployed" >/dev/null
+    seed_verified_state "$deployed" "$deployed" >/dev/null
     queue_seed "$id_g" homelab-apps "$commit"
     drain_once
 }
@@ -126,7 +126,7 @@ applied_apps_entry() {
 # popped and counted, and the same commit is not retried forever.
 rejected_apps_entry() {
     scenario .
-    seed_state "$deployed" "$deployed" >/dev/null
+    seed_verified_state "$deployed" "$deployed" >/dev/null
     queue_seed "$id_g" homelab-apps "$commit"
     drain_once FAKE_APPS_EXIT=3
 }
@@ -150,7 +150,7 @@ rejected_apps_entry() {
 # timer tries again; the apply changed nothing or put the previous revision back.
 reverted_apps_entry() {
     scenario .
-    seed_state "$deployed" "$deployed" >/dev/null
+    seed_verified_state "$deployed" "$deployed" >/dev/null
     queue_seed "$id_g" homelab-apps "$commit"
     drain_once FAKE_APPS_EXIT=5
 }

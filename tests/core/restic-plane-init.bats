@@ -5,11 +5,11 @@
 # One file of the suite that was tests/core/restic-plane.bats, split so bats
 # can run the sections as parallel files (a file is one job). The stubs, the
 # storage table, the scratch tree, the drivers and the case helpers are in
-# tests/core/restic-plane_lib.bash.
+# tests/core/restic-plane-lib.bash.
 #
 #   bats tests/core/restic-plane-init.bats
 load ../helpers
-load ./restic-plane_lib
+load ./restic-plane-lib
 
 setup_file() { rp_setup_file; }
 setup() { rp_setup; }
@@ -251,14 +251,14 @@ unset _unit
 
 @test "the single first attempt still records its failure" {
     first_upload_failing
-    assert_equal "$(state_json ssd-photos '.last_attempt.result')" failure
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" failure
 }
 
 
 @test "the first upload can succeed" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="first1" STUB_VERIFIED_ID="first1v"
     drive "$driver" ssd --unit photos --no-maintenance
-    assert_equal "$(state_json ssd-photos '.last_attempt.result')" success
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" success
 }
 
 @test "a unit with a recorded success keeps the routine retries" {
@@ -289,14 +289,14 @@ unset _unit
 
 @test "a slow first upload is not recorded as timeout" {
     slow_first_upload
-    assert_equal "$(state_json ssd-photos '.last_attempt.result')" success
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" success
 }
 
 @test "a slow routine run keeps the tighter deadline" {
     slow_first_upload
     : >"$log/restic"
     drive RESTIC_DEADLINE_LOCAL=2 "$driver" ssd --unit photos --no-maintenance
-    assert_equal "$(state_json ssd-photos '.last_attempt.reason')" timeout
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" timeout
 }
 
 
@@ -304,14 +304,14 @@ unset _unit
     long_local_unit_seeded
     drive RESTIC_DEADLINE_LOCAL=2 RESTIC_DEADLINE_LOCAL_LONG=15 \
         "$driver" ssd --unit agent-local --no-maintenance
-    assert_equal "$(state_json ssd-agent-local '.last_attempt.result')" success
+    assert_equal "$(restic_state_json ssd-agent-local '.last_attempt.result')" success
 }
 
 @test "the other units keep the hourly deadline" {
     long_local_unit_seeded
     drive RESTIC_DEADLINE_LOCAL=2 RESTIC_DEADLINE_LOCAL_LONG=15 \
         "$driver" ssd --unit photos --no-maintenance
-    assert_equal "$(state_json ssd-photos '.last_attempt.reason')" timeout
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" timeout
 }
 
 @test "agent-local's budgets follow its deadline" {

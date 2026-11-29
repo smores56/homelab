@@ -2,7 +2,7 @@
 # lists, the two file-scope sources the register loops enumerate, the primitives
 # a loop names directly, and every checker more than one section calls. Split out
 # of tests/core/app-quadlets.bats so the sections run as parallel files; sourced
-# with `load ./app-quadlets_lib`.
+# with `load ./app-quadlets-lib`.
 # `repo_root` comes from tests/helpers.bash; the tables come from
 # scripts/app-images.sh and scripts/storage-layout.sh, which are sourced here at
 # file scope because a register loop enumerates them before any setup runs, and

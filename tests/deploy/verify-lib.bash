@@ -4,10 +4,10 @@
 # fixture, and the drivers more than one section file reads -- one verifier run,
 # one bounded drain run, and the world a verdict is read from.
 #
-# Sourced by tests/deploy/verify*.bats through `load ./verify_lib`; bats sources
+# Sourced by tests/deploy/verify*.bats through `load ./verify-lib`; bats sources
 # it afresh for every test, so it only defines functions and the paths they read.
 # A driver a single section file reads (record_platform, accepted, denied, the
-# per-entry drain fixtures) stays in that file, as in platform_lib.bash.
+# per-entry drain fixtures) stays in that file, as in platform-lib.bash.
 # shellcheck disable=SC2154,SC2034
 
 # The verifier both hosts install (lib/deploy/verify.py). What this suite answers
@@ -303,7 +303,7 @@ scenario() { # <jq-filter>; the base world with one thing changed, cache cold
     cache_clear
 }
 
-seed_state() { # <platform-commit> [<apps-commit>]
+seed_verified_state() { # <platform-commit> [<apps-commit>]
     state_record_verified homelab-platform "$1" "$index_digest" "$manifest_digest" || return 1
     [[ -n ${2:-} ]] && state_record_verified homelab-apps "$2"
     return 0
@@ -318,10 +318,6 @@ queue_seed() { # <id> <repo> <commit>
 }
 
 # The event record the appender wrote, read the way the shell suite read it.
-journal_field() { # <event> <jq-path>
-    jq -r "select(.event==\"$1\") | $2" "$state_dir/journal.jsonl" 2>/dev/null
-}
-
 # A file the subject never wrote is zero calls, not a reader error.
 count_in() { # <file> <pattern>
     local n
@@ -364,6 +360,6 @@ assert_drain_ok() {
 # commit, then one run against the proposed commit.
 gated() { # <jq-filter>
     scenario "$1"
-    seed_state "$deployed" >/dev/null
+    seed_verified_state "$deployed" >/dev/null
     run_verify homelab-platform "$commit"
 }

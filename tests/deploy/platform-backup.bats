@@ -4,11 +4,11 @@
 #
 # One file of the suite that was tests/deploy/platform.bats, split so bats can
 # run the sections in parallel (a single file is one job); the fakes, the
-# fixture, the drivers and the assertions are in platform_lib.bash.
+# fixture, the drivers and the assertions are in platform-lib.bash.
 #
 #   bats tests/deploy/platform-backup.bats
 load ../helpers
-load ./platform_lib
+load ./platform-lib
 
 setup_file() { pt_setup_file; }
 setup() { pt_setup; }
