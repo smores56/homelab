@@ -83,18 +83,41 @@ contains() {
     assert_equal "${lines[1]}" ghcr.io/smores56/homelab-platform/edge
 }
 
-# build-image.sh takes the artifact as its argument, so one script builds and one
-# set of guarantees covers both. `--help` and an unknown artifact are its dry
-# path: neither reaches a container engine, which is why they run here.
-@test "build-image.sh takes an artifact and names the edge Containerfile" {
+# build-image.sh takes the host as its argument, so one script builds every
+# artifact and one set of guarantees covers all three. `--help` and an unknown
+# host are its dry path: neither reaches a container engine, which is why they
+# run here.
+@test "build-image.sh takes a host and names every Containerfile" {
     run scripts/build-image.sh --help
     assert_success
-    assert_output --partial 'scripts/build-image.sh [server|edge]'
+    assert_output --partial 'scripts/build-image.sh [server|edge|laptop]'
     run scripts/build-image.sh nosuch
     assert_failure 2
-    assert_output --partial 'unknown artifact nosuch'
+    assert_output --partial 'unknown host nosuch'
     contains 'hosts/edge/Containerfile' scripts/build-image.sh
     contains 'hosts/server/Containerfile' scripts/build-image.sh
+    contains 'hosts/laptop/Containerfile' scripts/build-image.sh
+}
+
+# The same dry path for the refresh: the host argument is the only thing that
+# selects a pins file, and the flags mean one thing whichever host is named.
+@test "refresh-pins.sh takes a host and one mode at a time" {
+    run scripts/refresh-pins.sh --help
+    assert_success
+    assert_output --partial 'scripts/refresh-pins.sh [server|edge|laptop]'
+    assert_output --partial '--check'
+    assert_output --partial '--write'
+    run scripts/refresh-pins.sh nosuch
+    assert_failure 2
+    assert_output --partial 'usage: refresh-pins.sh'
+    run scripts/refresh-pins.sh server laptop
+    assert_failure 2
+    assert_output --partial 'one host at a time'
+    run scripts/refresh-pins.sh --check --write
+    assert_failure 2
+    assert_output --partial '--check and --write are one at a time'
+    contains 'hosts/laptop/pins.env' scripts/refresh-pins.sh
+    contains 'lib/pins.env' scripts/refresh-pins.sh
 }
 
 # The publish side of the same doctrine: the workflow runs on the edge's own tree

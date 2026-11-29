@@ -1,5 +1,5 @@
-# Derived uCore bootc image for smortress. Built by scripts/build-image.sh and
-# published by .github/workflows/publish-server-image.yml.
+# Derived uCore bootc image for smortress. Built by scripts/build-image.sh server
+# and published by .github/workflows/publish-server-image.yml.
 #
 # The base is the uCore stable-nvidia stream tag, not a digest-pinned build:
 # upstream publishes new streams constantly and ghcr garbage-collects superseded

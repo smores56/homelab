@@ -1,48 +1,63 @@
 #!/usr/bin/env bash
 # Build a derived bootc image locally. Never pushes and never signs.
 #
-#   scripts/build-image.sh [server|edge]     # server is the default
+#   scripts/build-image.sh [server|edge|laptop]     # server is the default
 #
-# Each artifact's base tracks a uCore stream tag in lib/pins.env; this
-# script resolves that tag's digest and passes it as BASE_DIGEST, so a local build
-# records the same org.opencontainers.image.base.digest label a CI build does. The
-# build fails closed on a digest-pinned or `:latest` base, on a base the registry
-# will not resolve, when the public cosign key has not been provisioned, or when a
-# tool pin is missing.
+# One program builds every artifact and the host argument selects which: the
+# build context is always the repository root, because the signature policy, its
+# registry table, the public key and the sudoers gate live in lib/ and no host
+# tree contains them (SDLC #1024).
+#
+# Each artifact's base tracks a stream tag -- a uCore stream in lib/pins.env, the
+# Fedora release in hosts/laptop/pins.env -- and this script resolves that tag's
+# digest and passes it as BASE_DIGEST, so a local build records the same
+# org.opencontainers.image.base.digest label a CI build does. The build fails
+# closed on a digest-pinned or `:latest` base, on a base the registry will not
+# resolve, when the public cosign key has not been provisioned, or when a tool
+# pin is missing.
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../lib/pins.env disable=SC1091
-source "$repo/lib/pins.env"
 
-artifact=server
+host=server
 case ${1:-} in
-  server | edge) artifact=$1 ;;
+  server | edge | laptop) host=$1 ;;
   -h | --help)
-    sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,5p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
   '') ;;
-  *) printf 'build-image: unknown artifact %s (want server or edge)\n' "$1" >&2; exit 2 ;;
+  *) printf 'build-image: unknown host %s (want server, edge or laptop)\n' "$1" >&2; exit 2 ;;
 esac
 
-# Everything that differs between the two artifacts is named here: the pin that
+# Which pins file holds the base and the build arguments. The server and the
+# edge share lib/pins.env; the laptop keeps its own, because its base is the
+# Fedora release it runs and its NymVPN pin is nobody else's.
+case $host in
+  server | edge) pins_file=$repo/lib/pins.env ;;
+  laptop) pins_file=$repo/hosts/laptop/pins.env ;;
+esac
+pins_name=${pins_file#"$repo"/}
+# shellcheck source=/dev/null
+source "$pins_file"
+
+# Everything that differs between the artifacts is named here: the pin that
 # holds the base, the repository the image is tagged for, the Containerfile, the
-# tool pins it takes as build arguments, and what the operator does next.
-case $artifact in
+# tool pins it takes as build arguments, the extra local tags, and what the
+# operator does next.
+case $host in
   server)
     base_var=UCORE_IMAGE
-    base_image=$UCORE_IMAGE
     target_repo=$IMAGE_REPO
     containerfile=hosts/server/Containerfile
     pins=(SOPS_VERSION SOPS_SHA256 AGE_VERSION AGE_SHA256 RESTIC_VERSION RESTIC_SHA256 \
       BACKREST_VERSION BACKREST_SHA256 ZELLIJ_VERSION ZELLIJ_SHA256 \
       PAM_RSSH_VERSION PAM_RSSH_COMMIT)
+    extra_tags=()
     next="pin it in hosts/server/ignition/operator/derived-image"
     ;;
   edge)
     base_var=EDGE_IMAGE
-    base_image=$EDGE_IMAGE
     target_repo=$EDGE_IMAGE_REPO
     containerfile=hosts/edge/Containerfile
     # No tool build arguments: the edge's one added package is Caddy from
@@ -50,9 +65,27 @@ case $artifact in
     # operator's. There is nothing here to hash-pin, and an empty list is what
     # says so rather than a pin that no COPY consumes.
     pins=()
+    extra_tags=()
     next="the edge install path takes it by digest"
     ;;
+  laptop)
+    base_var=BASE_IMAGE
+    target_repo=$IMAGE_REPO
+    containerfile=hosts/laptop/Containerfile
+    # NymVPN ships no Fedora RPM, so the release tarball is vendored and the
+    # build verifies it against the two per-architecture hashes
+    # scripts/refresh-pins.sh --write derives from the release's checksums.txt.
+    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64)
+    # The laptop follows a moving update handle: `bootc switch` on the host
+    # takes whatever `:latest` names, and the publish workflow moves that tag
+    # only after the digest it points at verified.
+    extra_tags=("$target_repo:latest")
+    next="the laptop's bootc switch takes :latest, which the publish workflow moves"
+    ;;
 esac
+base_image=${!base_var}
+# The build context is the repository root, never a host tree.
+context=$repo
 
 engine=${ENGINE:-podman}
 if ! command -v "$engine" >/dev/null 2>&1; then
@@ -66,7 +99,13 @@ case $base_image in
   *:*) ;;
   *) echo "build-image: $base_var is not a tagged reference: $base_image" >&2; exit 1 ;;
 esac
-# A caller that already resolved the digest (the publish workflow does, so the run
+# The laptop's base is the Fedora release FEDORA_VERSION selects; any other
+# tagged reference would build the session on a base nobody chose.
+if [[ $host == laptop && ! $base_image =~ ^quay\.io/fedora/fedora-bootc:[0-9]+$ ]]; then
+  echo "build-image: BASE_IMAGE is not a fedora-bootc release tag: $base_image" >&2
+  exit 1
+fi
+# A caller that already resolved the digest (the publish workflows do, so the run
 # summary names it before the build starts) passes it in BASE_DIGEST.
 if [[ -z ${BASE_DIGEST:-} ]]; then
   command -v skopeo >/dev/null 2>&1 \
@@ -88,7 +127,7 @@ if ! grep -q 'BEGIN PUBLIC KEY' "$repo/lib/containers/cosign.pub"; then
   exit 1
 fi
 for var in "${pins[@]}"; do
-  [[ -n ${!var:-} ]] || { echo "build-image: $var is unset in lib/pins.env" >&2; exit 1; }
+  [[ -n ${!var:-} ]] || { echo "build-image: $var is unset in $pins_name" >&2; exit 1; }
 done
 
 tag="sha-$(git -C "$repo" rev-parse --short=12 HEAD)"
@@ -98,15 +137,19 @@ build_args=()
 for var in "${pins[@]}"; do
   build_args+=(--build-arg "$var=${!var}")
 done
+tag_args=(-t "$image")
+for extra in "${extra_tags[@]}"; do
+  tag_args+=(-t "$extra")
+done
 
 "$engine" build \
   --build-arg "BASE_IMAGE=$base_image" \
   --build-arg "BASE_DIGEST=$BASE_DIGEST" \
   "${build_args[@]}" \
   --label "org.opencontainers.image.revision=$(git -C "$repo" rev-parse HEAD)" \
-  -f "$repo/$containerfile" \
-  -t "$image" \
-  "$repo"
+  -f "$context/$containerfile" \
+  "${tag_args[@]}" \
+  "$context"
 
 echo "built $image on $base_image@$BASE_DIGEST"
 echo "next: $engine push $image; sign the pushed digest; $next"

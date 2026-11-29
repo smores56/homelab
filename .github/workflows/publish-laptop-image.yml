@@ -15,10 +15,12 @@ on:
     # Everything the Containerfile COPYs, plus the pins it reads. The build
     # context is the repository root because the signature policy, its registry
     # table, the public key and the sudoers gate live in lib/ (SDLC #1024). The
-    # workflow itself is here because a build-argument change is a build change.
+    # build program and the workflow itself are here because a build-argument or
+    # build-step change is a build change.
     paths:
       - "hosts/laptop/**"
       - "lib/**"
+      - "scripts/build-image.sh"
       - ".github/workflows/publish-laptop-image.yml"
   workflow_dispatch:
 
@@ -75,46 +77,32 @@ jobs:
           cosign public-key --key env://COSIGN_PRIVATE_KEY >"$RUNNER_TEMP/cosign.pub"
           diff -u lib/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
 
-      - name: build
+      - name: resolve the base digest
+        # The base is a moving release tag: this run resolves it so the summary
+        # names it before the build starts, and scripts/build-image.sh takes the
+        # result as BASE_DIGEST. The tag's shape and the NymVPN pin are that
+        # program's to refuse, so a bad pins.env fails the build, not this step.
         run: |
           set -euo pipefail
           . hosts/laptop/pins.env
-          # The base is a moving release tag; the build resolves it and records
-          # the digest in the image's org.opencontainers.image.base.digest label.
-          case "$BASE_IMAGE" in
-            *@sha256:*)
-              echo "BASE_IMAGE is digest-pinned; the release tag is what the build resolves" >&2; exit 1 ;;
-            quay.io/fedora/fedora-bootc:latest)
-              echo "BASE_IMAGE is :latest; the release tag is what the build resolves" >&2; exit 1 ;;
-            quay.io/fedora/fedora-bootc:*) ;;
-            *) echo "BASE_IMAGE is not a quay.io/fedora/fedora-bootc release tag" >&2; exit 1 ;;
-          esac
-          if ! base_digest=$(skopeo inspect --format '{{.Digest}}' "docker://$BASE_IMAGE"); then
-            echo "cannot resolve $BASE_IMAGE to a digest" >&2; exit 1
+          base=$BASE_IMAGE
+          digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
+          if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::cannot resolve the base digest of $base: $digest"
+            exit 1
           fi
-          if [[ ! $base_digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "registry returned no usable digest for $BASE_IMAGE: $base_digest" >&2; exit 1
-          fi
-          echo "BASE_DIGEST=$base_digest" >>"$GITHUB_ENV"
-          for pin in NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64; do
-            [[ -n ${!pin:-} ]] || { echo "$pin is missing from hosts/laptop/pins.env" >&2; exit 1; }
-          done
-          tag="sha-$(git rev-parse --short=12 HEAD)"
-          echo "TAG=$tag" >>"$GITHUB_ENV"
-          # The context is the repository root (SDLC #1024): the Containerfile
-          # copies the containers policy, its registry table, the public key and
-          # the sudoers gate from lib/, which no host tree contains.
-          podman build \
-            --build-arg "BASE_IMAGE=$BASE_IMAGE" \
-            --build-arg "BASE_DIGEST=$base_digest" \
-            --build-arg "NYM_VERSION=$NYM_VERSION" \
-            --build-arg "NYM_SHA256_AMD64=$NYM_SHA256_AMD64" \
-            --build-arg "NYM_SHA256_ARM64=$NYM_SHA256_ARM64" \
-            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
-            -f hosts/laptop/Containerfile \
-            -t "${IMAGE_REPO}:${tag}" \
-            -t "${IMAGE_REPO}:latest" \
-            .
+          echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"
+          {
+            echo "### Base image"
+            echo
+            echo "- \`$base\` (stream tag)"
+            echo "- \`${base}@${digest}\` (resolved by this run)"
+            echo
+          } >>"$GITHUB_STEP_SUMMARY"
+          echo "base: ${base}@${digest}"
+
+      - name: build the laptop artifact
+        run: scripts/build-image.sh laptop
 
       - name: push the digest tag
         env:
@@ -122,13 +110,16 @@ jobs:
         run: |
           set -euo pipefail
           . hosts/laptop/pins.env
+          # The same tag scripts/build-image.sh built: the commit's short sha.
+          tag="sha-$(git rev-parse --short=12 HEAD)"
+          echo "TAG=$tag" >>"$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/docker"
           authfile="$RUNNER_TEMP/docker/config.json"
           echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >>"$GITHUB_ENV"
           echo "REGISTRY_AUTH_FILE=$authfile" >>"$GITHUB_ENV"
           echo "$GITHUB_TOKEN" \
             | podman login ghcr.io -u "${{ github.actor }}" --password-stdin --authfile "$authfile"
-          podman push "${IMAGE_REPO}:${TAG}" --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest"
+          podman push "${IMAGE_REPO}:${tag}" --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest"
           echo "IMAGE_DIGEST=$(cat "$RUNNER_TEMP/digest")" >>"$GITHUB_ENV"
 
       # --new-bundle-format=false keeps the signature in the .sig lookaside tag

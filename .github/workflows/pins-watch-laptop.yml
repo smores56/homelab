@@ -1,6 +1,6 @@
 # Opens an issue when the moving NymVPN pin in hosts/laptop/pins.env is stale.
 # It never commits and never rebuilds: a refresh stays a reviewed change made
-# with hosts/laptop/scripts/refresh-pins.sh --write.
+# with scripts/refresh-pins.sh laptop --write.
 #
 # The base is not watched and has nothing to refresh: hosts/laptop/pins.env
 # carries the fedora-bootc release tag and every build resolves it, so drift
@@ -36,7 +36,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          ./hosts/laptop/scripts/refresh-pins.sh --check >"$RUNNER_TEMP/check" 2>&1
+          ./scripts/refresh-pins.sh laptop --check >"$RUNNER_TEMP/check" 2>&1
           status=$?
           cat "$RUNNER_TEMP/check"
           case $status in
@@ -74,7 +74,7 @@ jobs:
           body=$(cat <<'BODY'
           $title
 
-          Refresh with `hosts/laptop/scripts/refresh-pins.sh --write`, commit
+          Refresh with `scripts/refresh-pins.sh laptop --write`, commit
           `hosts/laptop/pins.env`, and let publish-laptop-image.yml rebuild. A
           NymVPN bump is a new release tarball: check its notes before pinning.
 

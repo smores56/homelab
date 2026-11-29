@@ -1,5 +1,5 @@
 # Derived bootc image for smorespro: Fedora's minimal bootc base plus a niri
-# session. Built by scripts/build-image.sh and published by
+# session. Built by scripts/build-image.sh laptop and published by
 # .github/workflows/publish-laptop-image.yml, with the repository root as the
 # build context: the signature policy, the public key and the sudoers gate this
 # image shares with the other hosts live in lib/, which no host tree contains.
