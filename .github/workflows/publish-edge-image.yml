@@ -41,6 +41,7 @@ on:
       # Containerfile copies in (design #939, T7), so a change to either is a
       # change to what this image runs.
       - "scripts/deploy-state.sh"
+      - "scripts/deploy-update.sh"
       - "scripts/lib/**"
       # The boot counter installer both images run (SDLC #939).
       - "scripts/boot-counter-install.sh"

@@ -1,20 +1,12 @@
 #!/usr/bin/env bats
 # bats file_tags=deploy
-# The edge's two deploy triggers and the queue they feed (design #939, T11).
+# The edge's one deploy trigger, its absent inbound units, and the pre-join
+# window that makes a fresh box reachable.
 #
-# The server has two moving parts between a merge and a reboot: the poll on a
-# timer (tests/deploy/poll.bats drives the program) and `smortress-deploy.path`,
-# which turns a queue entry into a drain. Since #1018 there is no notify job and no
-# listener on either host. The edge gets the same two with edge names, and what
-# this suite asserts is the difference: no sops unit to wait for, the dead-man URL
-# from `/etc/smoresnet`, the same quarter-hour cadence with no catch-up at boot,
-# no inbound unit at all, and the edge's own state directory writable and nothing
-# else.
-#
-# Nothing runs a real systemd here: the units are read, and the two cross-file
-# invariants -- the writable path is the state directory the image creates, and the
-# polled repository is the drain's allowlist -- are compared against the files
-# that own them.
+# #1018 deleted the receiver, listener and Serve forward; #1010 kept the absence.
+# Since #1115 the edge has one trigger: smoresnet-platform-update.timer at 03:30,
+# which runs the shared deploy-update platform role. The poll, queue, drain and
+# edge boot gate are gone.
 #
 #   bats tests/deploy/edge-triggers.bats
 load ../helpers
@@ -22,199 +14,28 @@ load ../helpers
 rootfs=hosts/edge/rootfs
 units=$rootfs/usr/lib/systemd/system
 containerfile=hosts/edge/Containerfile
-workflow=.github/workflows/publish-edge-image.yml
-tmpfiles=$rootfs/usr/lib/tmpfiles.d/smoresnet-deploy.conf
-decisions=lib/python/deploy/decisions.py
 
-service=$units/smoresnet-deploy-poll.service
-timer=$units/smoresnet-deploy-poll.timer
-path_unit=$units/smoresnet-deploy.path
-drain_unit=$units/smoresnet-deploy.service
-
-# entries <file>: the unit's keys, comments and blank lines dropped.
-entries() { grep -vE '^[[:space:]]*(#|$)' "$1"; }
-
-# value <file> <key>: the one value of a key, or the empty string.
-value() { sed -n "s/^$2=//p" "$1" | head -n1; }
-
-# env_value <file> <name>: the value of one Environment= assignment.
-env_value() { sed -n "s/^Environment=$2=//p" "$1" | head -n1; }
-
-# --- the poll backstop ships and runs ----------------------------------------
-
-@test "the poll service and its timer ship" {
-    assert [ -s "$service" ]
-    assert [ -s "$timer" ]
+@test "the daily platform update ships and is enabled" {
+    local service=$units/smoresnet-platform-update.service
+    local timer=$units/smoresnet-platform-update.timer
+    [[ -f $service ]] || fail "$service is missing"
+    [[ -f $timer ]] || fail "$timer is missing"
+    assert grep -qxF 'ExecStart=/usr/libexec/deploy-update platform' "$service"
+    assert grep -qxF 'Environment=DEPLOY_IMAGE_REPO=ghcr.io/smores56/homelab-platform/edge' "$service"
+    assert grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$timer"
+    assert grep -qxF 'Unit=smoresnet-platform-update.service' "$timer"
+    assert grep -qE '^[[:space:]]+smoresnet-platform-update\.timer \\$' "$containerfile"
 }
 
-@test "the service runs the installed program" {
-    assert_equal "$(value "$service" ExecStart)" /usr/libexec/deploy-poll
-}
-
-@test "the Containerfile installs the program at that path, executable" {
-    assert grep -qxF 'COPY scripts/deploy-poll.sh /usr/libexec/deploy-poll' "$containerfile"
-    assert grep -qF 'chmod 0755 /usr/libexec/deploy-poll' "$containerfile"
-}
-
-# The poll is the edge's dead-man since #1019: the five-minute heartbeat and its
-# program are gone, so the check has one reporter and a wedge is paged by the tick
-# that sees it rather than by a second program on a second cadence.
-@test "the poll is the edge's only deploy dead-man" {
-    refute ls "$units"/smoresnet-deploy-heartbeat.* 2>/dev/null
-    assert grep -qE '^[[:space:]]+smoresnet-deploy-poll\.timer \\$' "$containerfile"
-}
-
-@test "the image enables the timer" {
-    assert grep -qE '^[[:space:]]+smoresnet-deploy-poll\.timer \\$' "$containerfile"
-}
-
-@test "the service is a oneshot that owns no install" {
-    assert_equal "$(value "$service" Type)" oneshot
-    refute grep -qxF '[Install]' "$service"
-}
-
-# --- the edge has no sops plane ---------------------------------------------
-
-# The poll pages on a denylisted tip and on an exhausted budget, and the server's
-# unit reaches that ping URL through sops-decrypt. The edge ships no such unit, so
-# a `Requires=`/`Wants=` on it would retire the backstop silently -- the one
-# failure a backstop cannot have.
-@test "the poll depends on no sops unit" {
-    refute grep -qE '^(Requires|Wants)=.*sops-decrypt' "$service"
-}
-
-@test "the poll reads the edge's own ping URL" {
-    assert_equal "$(env_value "$service" DEPLOY_PING_SECRET)" /etc/smoresnet/deploy-ping-url
-}
-
-# --- the boot gate orders the poll, and does not gate it --------------------
-# A run against a state.json the gate has not written yet would enqueue the
-# deployment the host is already running; a gate that held must not stop the poll,
-# because the day after a hold is when a fix has to arrive.
-@test "the poll is ordered after the boot gate with After= alone" {
-    assert grep -qxF 'After=smoresnet-edge-boot-gate.service' "$service"
-    refute grep -qE '^Requires=smoresnet-edge-boot-gate\.service$' "$service"
-}
-
-@test "the poll is bounded" {
-    assert grep -qE '^TimeoutStartSec=[0-9]+$' "$service"
-}
-
-# --- the cadence is the server's, and never a boot -------------------------
-
-# The edge publishes only on a dispatch, so the poll is the whole of the trigger
-# for a release nobody dispatched: the cadence is the delay, and it is the server's
-# quarter hour (#1014), not a window of the edge's own.
-@test "the poll runs every fifteen minutes" {
-    assert_equal "$(value "$timer" OnCalendar)" '*-*-* *:0/15:00'
-    assert grep -qxF 'AccuracySec=1min' "$timer"
-}
-
-@test "a missed tick is not owed at boot" {
-    assert grep -qxF 'Persistent=false' "$timer"
-}
-
-@test "the timer starts the service and is enabled at boot" {
-    assert grep -qxF 'Unit=smoresnet-deploy-poll.service' "$timer"
-    assert grep -qxF 'WantedBy=timers.target' "$timer"
-}
-
-# --- the state tree is the edge's own ---------------------------------------
-
-# The server's units write /var/lib/homelab/deploy; the edge's tmpfiles line
-# creates the same tree (one state library, one layout), so this is a comparison
-# and not a hardcoded path: a unit pointing at a directory the image does not
-# create would fail with a read-only filesystem, not with a clear message.
-@test "the poll writes the state directory the image creates" {
-    state=$(sed -n 's|^d \([^ ]*\) 0*700 root root -$|\1|p' "$tmpfiles" | grep 'deploy$' | head -n1)
-    assert [ -n "$state" ]
-    assert_equal "$(value "$service" ReadWritePaths)" "$state"
-}
-
-@test "the poll is confined to it" {
-    assert grep -qxF 'ProtectSystem=strict' "$service"
-    assert grep -qxF 'ProtectHome=yes' "$service"
-    assert grep -qxF 'PrivateTmp=yes' "$service"
-    assert grep -qxF 'NoNewPrivileges=yes' "$service"
-    assert grep -qxF 'UMask=0077' "$service"
-    assert grep -qE '^RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX$' "$service"
-}
-
-# --- the poll asks for what the drain admits -------------------------------
-
-# The poll writes straight into the queue, so it is the edge's only admission
-# point; polling homelab-apps would spend one of the 32 slots on a request the
-# drain then refuses. The allowlist is read from the shared decision rather than
-# trusted to match by hand.
-@test "the poll asks for exactly the repositories the edge drain admits" {
-    run python3 - "$decisions" <<'PY'
-import importlib.util
-import sys
-
-spec = importlib.util.spec_from_file_location("decisions", sys.argv[1])
-module = importlib.util.module_from_spec(spec)
-sys.modules["decisions"] = module
-spec.loader.exec_module(module)
-print(" ".join(sorted(module.ROLES[module.EDGE].repos)))
-PY
-    assert_success
-    admitted=$output
-    assert_equal "$(env_value "$service" DEPLOY_POLL_REPOS)" "$admitted"
-}
-
-# --- a request in the queue is what starts the drain ------------------------
-
-@test "the queue path unit ships" {
-    assert [ -s "$path_unit" ]
-}
-
-@test "the path unit watches the state queue" {
-    state=$(sed -n 's|^d \([^ ]*\) 0*700 root root -$|\1|p' "$tmpfiles" | grep '/queue$' | head -n1)
-    assert [ -n "$state" ]
-    assert_equal "$(value "$path_unit" DirectoryNotEmpty)" "$state"
-}
-
-@test "the path unit starts the edge's drain" {
-    assert_equal "$(value "$path_unit" Unit)" smoresnet-deploy.service
-    assert grep -qxF 'WantedBy=paths.target' "$path_unit"
-}
-
-# The drain itself installs nothing: a unit that also started at boot would drain a
-# queue nobody had filled, which on this host is a reboot with no trigger and the
-# least rollback in the fleet.
-@test "the drain has no install of its own" {
-    refute grep -qxF '[Install]' "$drain_unit"
-    assert_equal "$(value "$drain_unit" ExecStart)" /usr/libexec/deploy-drain-edge
-    assert grep -qxF 'After=smoresnet-edge-boot-gate.service' "$drain_unit"
-}
-
-@test "the image enables the path unit" {
-    assert grep -qE '^[[:space:]]+smoresnet-deploy\.path \\$' "$containerfile"
-}
-
-# --- the release trigger is a dispatch, and the poll is its backstop --------
-
-@test "the publish workflow tells nobody and keeps no deploy credential" {
-    # Publishing is not deploying: the poll is the only trigger, so the workflow
-    # may hold no tailnet join, no webhook secret and no notify job (#1018).
-    refute grep -qE 'tags: tag:|environment: deploy-notify|WEBHOOK' "$workflow"
-    refute grep -qE '^  notify:$' "$workflow"
-}
-
-@test "the poll is the only thing that deploys" {
-    assert grep -qxF 'Persistent=false' "$timer"
-    refute grep -qE 'ConditionACPower|ConditionPathExists' "$service"
-}
-
-# --- the suite runs where the other deploy suites do -----------------------
-
-@test "the deploy group runs this suite" {
-    # The file carries the deploy tag, which is what the area job selects on.
-    assert grep -qxF '# bats file_tags=deploy' "$BATS_TEST_DIRNAME/edge-triggers.bats"
-}
-
-@test "CI runs the deploy group" {
-    assert grep -qE -- "--filter-tags 'deploy'" .github/workflows/ci.yml
+@test "the edge has no poll, queue, drain, or boot-gate unit" {
+    refute test -e "$units/smoresnet-deploy-poll.service"
+    refute test -e "$units/smoresnet-deploy-poll.timer"
+    refute test -e "$units/smoresnet-deploy.path"
+    refute test -e "$units/smoresnet-deploy.service"
+    refute test -e "$units/smoresnet-edge-boot-gate.service"
+    refute test -e "$rootfs/usr/libexec/deploy-poll"
+    refute test -e "$rootfs/usr/libexec/deploy-drain-edge"
+    refute test -e "$rootfs/usr/libexec/edge-boot-gate"
 }
 
 # --- nothing reaches in -----------------------------------------------------

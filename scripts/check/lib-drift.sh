@@ -167,11 +167,7 @@ installs hosts/server/Containerfile \
   lib/deploy/policy.d/server.json
 installs hosts/edge/Containerfile \
   lib/greenboot/required.d/10-health.sh \
-  lib/greenboot/assertions.d/edge/10-health.sh \
-  lib/python/deploy/verify.py \
-  lib/python/deploy/decisions.py \
-  lib/deploy/drain.sh \
-  lib/deploy/policy.d/edge.json
+  lib/greenboot/assertions.d/edge/10-health.sh
 installs hosts/laptop/Containerfile \
   lib/containers/cosign.pub \
   lib/containers/policy.json \

@@ -189,7 +189,7 @@ mutation_fails() {
 
 @test "a Containerfile that stops installing the verifier fails the comparison" {
     mutation_fails 'installs its lib/ files' \
-        sed -i 's|^COPY lib/python/deploy/verify.py |COPY nothing-here |' hosts/edge/Containerfile
+        sed -i 's|^COPY lib/python/deploy/verify.py |COPY nothing-here |' hosts/server/Containerfile
 }
 
 # The allowlist and the image repository are stated twice -- in the policy table

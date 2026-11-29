@@ -247,13 +247,33 @@ jobs:
     timeout-minutes: 15
     env:
       GATE_TABLE_SHRINK: "deploy/poll-liveness:tests/deploy/poll-liveness.bats,\
-        deploy/poll-liveness:tests/deploy/poll-lib.bash,\
-        deploy/poll-liveness:scripts/deploy-poll.sh,\
-        deploy/poll-liveness:scripts/deploy-state.sh,\
+        deploy/poll-liveness:tests/deploy/poll-lib.bash,deploy/poll-liveness:tests/helpers.bash,\
+        deploy/poll-liveness:scripts/deploy-poll.sh,deploy/poll-liveness:scripts/deploy-state.sh,\
         deploy/poll-liveness:lib/python/deploy/verify.py,\
         deploy/poll-liveness:lib/deploy/policy.d/server.json,\
         deploy/poll-liveness:hosts/server/units/systemd/smortress-deploy-poll.*,\
-        deploy/poll-liveness:hosts/server/Containerfile"
+        deploy/poll-liveness:hosts/server/Containerfile,deploy/edge-verify:tests/deploy/edge-verify.bats,\
+        deploy/edge-verify:tests/helpers.bash,deploy/edge-verify:lib/deploy/policy.d/edge.json,\
+        deploy/edge-verify:hosts/edge/Containerfile,deploy/edge-verify:lib/deploy/*,\
+        deploy/edge-verify:lib/python/deploy/*,deploy/edge-verify:tests/deploy/fixture-server.py,\
+        deploy/edge-verify:tests/deploy/fixtures.bats,deploy/edge-boot:tests/deploy/edge-boot.bats,\
+        deploy/edge-boot:tests/helpers.bash,deploy/edge-boot:hosts/edge/rootfs/usr/libexec/edge-boot-gate,\
+        deploy/edge-boot:hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-edge-boot-gate.service,\
+        deploy/edge-boot:hosts/edge/rootfs/usr/share/smoresnet/deploy-units.txt,\
+        deploy/edge-boot:hosts/edge/Containerfile,deploy/edge-boot:.github/workflows/publish-edge-image.yml,\
+        deploy/edge-boot:scripts/deploy-state.sh,deploy/edge-drain:tests/deploy/edge-drain.bats,\
+        deploy/edge-drain:tests/helpers.bash,\
+        deploy/edge-drain:hosts/edge/rootfs/usr/libexec/deploy-drain-edge,\
+        deploy/edge-drain:hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy*,\
+        deploy/edge-drain:hosts/edge/rootfs/usr/lib/tmpfiles.d/smoresnet-deploy.conf,\
+        deploy/edge-drain:hosts/edge/Containerfile,deploy/edge-drain:lib/deploy/*,\
+        deploy/edge-drain:lib/python/deploy/*,deploy/edge-drain:scripts/deploy-state.sh,\
+        deploy/edge-drain:.github/workflows/publish-edge-image.yml,\
+        deploy/edge-bootstrap:tests/deploy/edge-bootstrap.bats,deploy/edge-bootstrap:tests/helpers.bash,\
+        deploy/edge-bootstrap:scripts/edge-bootstrap.sh,deploy/edge-bootstrap:scripts/deploy-state.sh,\
+        deploy/edge-triggers:hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.*,\
+        deploy/edge-triggers:hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy.path,\
+        deploy/edge-triggers:scripts/deploy-poll.sh"
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:

@@ -291,25 +291,25 @@ contains() {
 @test "the edge rootfs programs are committed executable" {
     for program in "$edge_rootfs/usr/libexec/smoresnet-firewall-zones" \
         "$edge_rootfs/usr/libexec/smoresnet-firewall-bind" \
-        "$edge_rootfs/usr/libexec/edge-boot-gate"; do
+        "$edge_rootfs/usr/libexec/smoresnet-firewall-prejoin"; do
         mode=$(git ls-files -s "$program" | cut -d' ' -f1)
         [[ $mode == 100755 ]] || fail "$program is committed as ${mode:-untracked}, not 100755"
     done
     contains 'chmod 0755 /usr/libexec/smoresnet-firewall-zones /usr/libexec/smoresnet-firewall-bind' \
         "$edge_containerfile"
-    contains 'chmod 0755 /usr/libexec/edge-boot-gate' "$edge_containerfile"
+    contains 'chmod 0755 /usr/libexec/smoresnet-firewall-prejoin' "$edge_containerfile"
+    contains 'chmod 0755 /usr/libexec/deploy-update' "$edge_containerfile"
 }
 
-# The boot gate is enabled like every other unit in the image, and it reads two
-# files that have to arrive with it: the shared deploy state library under the
-# name the server's smortress-src loop gives it, and the list of units whose
-# failure is a verdict (design #939, T7).
-@test "the edge image enables the boot gate and ships what it reads" {
-    contains '      smoresnet-edge-boot-gate.service \' "$edge_containerfile"
+# The daily update is enabled like every other unit in the image, and it reads the
+# shared state library and the output helpers the Containerfile copies in.
+@test "the edge image enables the daily platform update and ships what it reads" {
+    contains '      smoresnet-platform-update.timer \' "$edge_containerfile"
     contains 'COPY scripts/deploy-state.sh /usr/libexec/deploy-state' "$edge_containerfile"
     contains 'COPY scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
-    contains 'ExecStart=/usr/libexec/edge-boot-gate' \
-        "$edge_rootfs/usr/lib/systemd/system/smoresnet-edge-boot-gate.service"
+    contains 'COPY scripts/deploy-update.sh /usr/libexec/deploy-update' "$edge_containerfile"
+    contains 'ExecStart=/usr/libexec/deploy-update platform' \
+        "$edge_rootfs/usr/lib/systemd/system/smoresnet-platform-update.service"
     contains 'caddy.service' "$edge_rootfs/usr/share/smoresnet/deploy-units.txt"
 }
 

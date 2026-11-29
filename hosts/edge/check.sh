@@ -398,48 +398,26 @@ pull_request_runs_this_checker() {
 
 # --- the deploy triggers (T11) ------------------------------------------------
 
-poll_service=$root/usr/lib/systemd/system/smoresnet-deploy-poll.service
-poll_timer=$root/usr/lib/systemd/system/smoresnet-deploy-poll.timer
-queue_path=$root/usr/lib/systemd/system/smoresnet-deploy.path
+update_service=$root/usr/lib/systemd/system/smoresnet-platform-update.service
+update_timer=$root/usr/lib/systemd/system/smoresnet-platform-update.timer
 
-# The backstop is the server's program under the edge's own limits: no SOPS unit to
-# wait for, the ping URL from /etc/smoresnet, the one repository this box deploys,
-# and the server's quarter-hour cadence. One row, because half of these is a poll
-# that never runs -- or one that asks for a deploy the receiver will refuse.
-poll_backstop_ships() {
-  # The program arrives from scripts/ through the Containerfile, like the server's,
-  # so a tree that has it must have it executable and a checkout states the COPY
-  # and the mode that make it so. Inside the image the file itself is the proof.
-  if [[ -e $root/usr/libexec/deploy-poll && ! -x $root/usr/libexec/deploy-poll ]]; then
+platform_update_ships() {
+  if [[ -e $root/usr/libexec/deploy-update && ! -x $root/usr/libexec/deploy-update ]]; then
     return 1
   fi
   if $doctrine; then
-    grep -qF 'COPY scripts/deploy-poll.sh /usr/libexec/deploy-poll' "$containerfile" || return 1
-    grep -qF 'chmod 0755 /usr/libexec/deploy-poll' "$containerfile" || return 1
+    grep -qF 'COPY scripts/deploy-update.sh /usr/libexec/deploy-update' "$containerfile" || return 1
+    grep -qF 'COPY lib/deploy/pre-switch.d/ /usr/libexec/deploy/pre-switch.d/' "$containerfile" || return 1
+    grep -qF 'chmod 0755 /usr/libexec/deploy-update' "$containerfile" || return 1
   fi
-  grep -qxF 'ExecStart=/usr/libexec/deploy-poll' "$poll_service" || return 1
-  grep -qxF 'After=smoresnet-edge-boot-gate.service' "$poll_service" || return 1
-  if grep -qE '^(Requires|Wants)=.*sops-decrypt' "$poll_service"; then return 1; fi
-  grep -qxF 'ReadWritePaths=/var/lib/homelab/deploy' "$poll_service" || return 1
-  grep -qxF 'Environment=DEPLOY_POLL_REPOS=homelab-platform' "$poll_service" || return 1
-  grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/deploy-ping-url' "$poll_service" || return 1
-  grep -qxF 'OnCalendar=*-*-* *:0/15:00' "$poll_timer" || return 1
-  grep -qxF 'Persistent=false' "$poll_timer" || return 1
-  grep -qxF 'WantedBy=timers.target' "$poll_timer" || return 1
+  grep -qxF 'ExecStart=/usr/libexec/deploy-update platform' "$update_service" || return 1
+  grep -qxF 'Environment=DEPLOY_IMAGE_REPO=ghcr.io/smores56/homelab-platform/edge' "$update_service" || return 1
+  grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$update_timer" || return 1
+  grep -qxF 'Persistent=false' "$update_timer" || return 1
+  grep -qxF 'WantedBy=timers.target' "$update_timer" || return 1
   $doctrine || return 0
-  grep -qE '^[[:space:]]+smoresnet-deploy-poll\.timer \\$' "$containerfile"
-}
-
-# A trigger that enqueues into a queue nobody drains is not a trigger: this is the
-# rule that turns a request into a run, and the drain itself installs nothing --
-# a unit that also started at boot would drain a queue nobody had filled.
-queue_starts_the_drain() {
-  grep -qxF 'DirectoryNotEmpty=/var/lib/homelab/deploy/queue' "$queue_path" || return 1
-  grep -qxF 'Unit=smoresnet-deploy.service' "$queue_path" || return 1
-  grep -qxF 'WantedBy=paths.target' "$queue_path" || return 1
-  if grep -qxF '[Install]' "$root/usr/lib/systemd/system/smoresnet-deploy.service"; then return 1; fi
-  $doctrine || return 0
-  grep -qE '^[[:space:]]+smoresnet-deploy\.path \\$' "$containerfile"
+  grep -qE '^[[:space:]]+smoresnet-platform-update\.timer \\$' "$containerfile" &&
+    grep -qE 'systemctl mask .*bootc-fetch-apply-updates\.timer' "$containerfile"
 }
 
 # --- run ----------------------------------------------------------------------
@@ -488,8 +466,7 @@ check 'every unit the edge needs is enabled' units_enabled
 check_build 'no secret, key or operator file is in the image' no_secret_in_the_image
 check_build 'the base is a stream tag and the build records its digest' base_is_a_stream_tag
 check_build 'a pull_request workflow runs this checker on the edge tree' pull_request_runs_this_checker
-check 'the quarter-hour poll backstop ships and its timer is enabled' poll_backstop_ships
-check 'the queue starts the drain when a request lands' queue_starts_the_drain
+check 'the daily platform update ships' platform_update_ships
 check_build 'every path the units name is created before boot' unit_paths_check
 
 # The invariant the image cannot state, kept visible so the port is not mistaken

@@ -128,16 +128,12 @@ an auth key enters the image|no secret, key or operator file is in the image|hos
 the base becomes :latest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
 the base becomes a pinned digest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
 no pull_request workflow runs the image area|a pull_request workflow runs this checker on the edge tree|.github/workflows/ci.yml|sed|\#^  pull_request:$#d
-the poll timer is no longer enabled|the quarter-hour poll backstop ships and its timer is enabled|hosts/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-deploy-poll\.timer#d
-the poll asks for a repository the edge does not run|the quarter-hour poll backstop ships and its timer is enabled|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.service|sed|s#^Environment=DEPLOY_POLL_REPOS=homelab-platform$#Environment=DEPLOY_POLL_REPOS=homelab-platform homelab-apps#
-the poll waits for a sops unit the image does not ship|the quarter-hour poll backstop ships and its timer is enabled|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.service|sed|s#^After#Requires=smortress-sops-decrypt.service\nAfter#
-the poll goes back to a daily window|the quarter-hour poll backstop ships and its timer is enabled|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.timer|sed|s#^OnCalendar=\*-\*-\* \*:0/15:00$#OnCalendar=*-*-* 03:00:00 America/New_York#
-the queue no longer starts the drain|the queue starts the drain when a request lands|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy.path|sed|\#^DirectoryNotEmpty=#d
-the drain installs itself at boot|the queue starts the drain when a request lands|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy.service|sed|s#^Before=shutdown.target$#Before=shutdown.target\n\n[Install]\nWantedBy=multi-user.target#
-the boot gate's state directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^d /var/lib/smoresnet #d
+the platform timer is no longer enabled|the daily platform update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-platform-update\.timer#d
+the platform timer goes back to a quarter-hour poll|the daily platform update ships|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.timer|sed|s#^OnCalendar=.*#OnCalendar=*-*-* *:0/15:00#
+the edge switches the server image|the daily platform update ships|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.service|sed|s#^Environment=DEPLOY_IMAGE_REPO=.*#Environment=DEPLOY_IMAGE_REPO=ghcr.io/smores56/homelab-platform/server#
+the vendor update timer is not masked|the daily platform update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
 the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^d /var/lib/caddy #d
-a unit's state directory loses its row|every path the units name is created before boot|hosts/edge/unit-paths.tsv|sed|\#^/var/lib/smoresnet[[:space:]]#d
-a unit names a path nothing creates|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.service|append|ReadWritePaths=/var/lib/nothere
+a unit names a path nothing creates|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.service|append|ReadWritePaths=/var/lib/nothere
 the caddy unit stops naming its storage directory|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
 EOF
 }

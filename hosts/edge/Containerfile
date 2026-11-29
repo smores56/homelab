@@ -91,39 +91,18 @@ COPY lib/greenboot/required.d/10-health.sh \
 COPY lib/greenboot/assertions.d/edge/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 
-# The shared deploy decision (design #939, T2) that the edge verifier and the
-# listener call, installed as the `deploy` package's module at the directory the
-# program imports it from. A COPY of the two package files, like the server's
-# image, keeps the golden fixtures out of the artifact -- they name hosts and
-# digests and are test data.
-COPY lib/python/deploy/__init__.py lib/python/deploy/decisions.py /usr/libexec/deploy/
-# The deploy state library the boot gate shares with the server's deploy plane:
-# one implementation of the journal, the denylist, the records and the lock, so a
-# gate cannot write a record the drain reads differently. The server's build
-# installs it from scripts/ through the smortress-src loop, which strips the
-# suffix; here it arrives as a file under the name that loop would give it, beside
-# the shared output helpers. Both are sourced, never executed.
+# The deploy state library is the lock and the tenant record; the daily update
+# program sources it and nothing else. The server's build installs it from
+# scripts/ through the smortress-src loop; here it arrives under the name that
+# loop would give it.
 COPY scripts/lib/ /usr/libexec/lib/
 COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
 COPY scripts/deploy-state.sh /usr/libexec/deploy-state
-# The deploy plane's programs, under the names the units run them by (design #939,
-# T8). The drain loop is the one both roles source. deploy-drain-edge and
-# edge-boot-gate are the edge rootfs's own and arrive with the COPY above. There is
-# no receiver: since #1010 nothing reaches in, and the quarter-hour poll is the
-# only trigger and the only dead-man.
-COPY lib/deploy/drain.sh /usr/libexec/deploy/drain.sh
-# The verifier and this host's policy table (SDLC #1025). The program is the one
-# the server runs, byte for byte; the table is the edge's -- one repository, the
-# edge image, no API cache, an absent tag held rather than refused, and bootc's
-# switch as the gate. It installs at the path the program reads, so the image, not
-# the program, says which host it is.
-COPY lib/python/deploy/verify.py /usr/libexec/deploy-verify.py
-COPY lib/deploy/policy.d/edge.json /usr/libexec/deploy/policy.json
-# The poll backstop, under the name its timer runs it by (design #939, T11). It is
-# the server's program unmodified: the two hosts differ in what the unit around it
-# is allowed to do, not in what a poll is -- including the dead-man ping, which is
-# the same question (is the queue moving) on both.
-COPY scripts/deploy-poll.sh /usr/libexec/deploy-poll
+# The daily update program and its pre-switch hooks. The platform role is the only
+# edge deploy path: it switches the published edge reference and greenboot judges
+# the boot. There is no receiver, no poll, no queue, and no edge boot gate.
+COPY scripts/deploy-update.sh /usr/libexec/deploy-update
+COPY lib/deploy/pre-switch.d/ /usr/libexec/deploy/pre-switch.d/
 
 # The reader is the edge's only restic consumer. It is the server's binary pin,
 # installed the same way, plus the FUSE mount helper restic's go-fuse calls by
@@ -142,26 +121,22 @@ COPY lib/python/recovery /usr/lib/recovery/python/recovery
 RUN set -eux; \
     chmod 0755 /usr/libexec/smoresnet-firewall-zones /usr/libexec/smoresnet-firewall-bind; \
     chmod 0755 /usr/libexec/smoresnet-firewall-prejoin; \
-    chmod 0755 /usr/libexec/edge-boot-gate /usr/libexec/deploy-drain-edge; \
-    chmod 0755 /usr/libexec/deploy-poll; \
+    chmod 0755 /usr/libexec/deploy-update; \
     chmod 0755 /usr/libexec/boot-counter /usr/libexec/smoresnet-recovery; \
     chmod 0755 /etc/greenboot/check/required.d/10-health.sh; \
     chmod 0644 /etc/greenboot/assertions.d/10-health.sh; \
     chmod 0644 /usr/share/smoresnet/Caddyfile /usr/share/smoresnet/firewalld/zones/public.xml /usr/share/smoresnet/firewalld/zones/tailscale.xml; \
-    chmod 0644 /usr/share/smoresnet/deploy-units.txt; \
     chmod 0644 /etc/ssh/sshd_config.d/05-edge-hardening.conf; \
     chmod 0644 /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf; \
     rm -f /etc/caddy/Caddyfile; \
     systemctl enable \
-      bootc-fetch-apply-updates.timer \
       caddy.service \
-      smoresnet-edge-boot-gate.service \
       firewalld.service \
       greenboot-healthcheck.service \
       smoresnet-boot-counter.service \
       smoresnet-boot-rw.service \
-      smoresnet-deploy.path \
-      smoresnet-deploy-poll.timer \
+      smoresnet-boot-counter-arm.service \
+      smoresnet-platform-update.timer \
       smoresnet-firewall-zones.service \
       smoresnet-recovery.service \
       smoresnet-firewall-public.service \
@@ -169,12 +144,9 @@ RUN set -eux; \
       smoresnet-firewall-tailscale.service \
       smoresnet-tailscale-up.service \
       tailscaled.service; \
-    # The base ships rpm-ostree's own updater with AutomaticUpdatePolicy=stage,
-    # and on this host it staged an update at 16:34 on 2026-11-27 -- outside the
-    # 04:00 window, deciding for itself which image the host should be on. One
-    # updater: bootc-fetch-apply-updates.timer below, at a time the operator
-    # chose. The server image masks the same unit.
-    systemctl mask rpm-ostreed-automatic.timer
+    # The base has two updaters: rpm-ostree's own and the vendor bootc timer.
+    # One updater only: smoresnet-platform-update.timer, in its 03:30 window.
+    systemctl mask rpm-ostreed-automatic.timer bootc-fetch-apply-updates.timer
 
 # firewalld has to parse the shipped zones before this image can boot, and the one
 # thing that proves it is firewalld's own validator: the zones are staged into
@@ -227,10 +199,6 @@ RUN set -eux; \
 # predicate on, and every one of them is cheap here and expensive on a box whose
 # console is a provider's VNC page.
 RUN set -eux; \
-    test -x /usr/libexec/deploy-verify.py || { echo "the edge verifier is missing or not executable: nothing would verify a deploy"; exit 1; }; \
-    test -f /usr/libexec/deploy/decisions.py || { echo "the shared deploy decision is missing: the verifier would refuse to start"; exit 1; }; \
-    test -f /usr/libexec/deploy/policy.json || { echo "the verifier's policy table is missing: it would refuse to start"; exit 1; }; \
-    test "$(jq -r .role /usr/libexec/deploy/policy.json)" = edge || { echo "the verifier's policy table is not this host's: it would verify by another host's allowlist and image repository"; exit 1; }; \
     case "${BASE_IMAGE}" in \
       *:latest) echo "BASE_IMAGE must be a stream tag, not :latest: ${BASE_IMAGE}" >&2; exit 1 ;; \
       *@sha256:*) echo "BASE_IMAGE must be a stream tag, not a digest: ${BASE_IMAGE}" >&2; exit 1 ;; \
@@ -243,16 +211,10 @@ RUN set -eux; \
     test -f /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy drop-in is missing: Caddy would read a Caddyfile this image does not ship" >&2; exit 1; }; \
     grep -qF -- '--config /usr/share/smoresnet/Caddyfile' /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy unit does not pass --config for the image's Caddyfile" >&2; exit 1; }; \
     test ! -e /etc/caddy/Caddyfile || { echo "/etc/caddy/Caddyfile exists: bootc keeps a host's /etc, so it would shadow the image's config on a running box" >&2; exit 1; }; \
-    test -x /usr/bin/restic || { echo "restic is missing: the reader cannot mount the repository" >&2; exit 1; }; \
-    test -L /usr/bin/fusermount || { echo "the fusermount shim is missing: restic mount would fail exec" >&2; exit 1; }; \
-    test -x /usr/libexec/smoresnet-recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
-    test -f /usr/lib/recovery/python/recovery/server.py || { echo "the reader package is missing" >&2; exit 1; }; \
-    PYTHONPATH=/usr/lib/recovery/python python3 -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/smoresnet/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
     test -x /usr/libexec/smoresnet-firewall-zones || { echo "the zones helper is not executable: smoresnet-firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
-    test -x /usr/libexec/edge-boot-gate || { echo "the boot gate is missing or not executable: smoresnet-edge-boot-gate.service would fail 203/EXEC and nothing would judge a deployment" >&2; exit 1; }; \
-    test -r /usr/libexec/deploy-state || { echo "the deploy state library is missing: the boot gate sources it for every record" >&2; exit 1; }; \
-    test -r /usr/libexec/lib/log.sh || { echo "the output helpers are missing: the boot gate prints through them" >&2; exit 1; }; \
-    grep -qx caddy.service /usr/share/smoresnet/deploy-units.txt || { echo "caddy is not a deploy-critical unit: a box that boots without it is judged healthy and never rolled back" >&2; exit 1; }; \
+    test -x /usr/libexec/deploy-update || { echo "the daily update program is missing or not executable" >&2; exit 1; }; \
+    test -r /usr/libexec/deploy-state || { echo "the deploy state library is missing: the daily update sources it for every record" >&2; exit 1; }; \
+    test -r /usr/libexec/lib/log.sh || { echo "the output helpers are missing: the daily update prints through them" >&2; exit 1; }; \
     test -x /usr/libexec/smoresnet-firewall-bind || { echo "the bind helper is not executable: the firewall units would fail 203/EXEC" >&2; exit 1; }; \
     test -f /usr/share/smoresnet/firewalld/zones/public.xml || { echo "the public zone is missing" >&2; exit 1; }; \
     ! grep -q '<service' /usr/share/smoresnet/firewalld/zones/public.xml || { echo "the public zone carries a service list; stock public ships ssh, which would publish sshd on the internet" >&2; exit 1; }; \
@@ -264,32 +226,28 @@ RUN set -eux; \
     grep -qF -- '--ssh=false' /usr/lib/systemd/system/smoresnet-tailscale-up.service || { echo "the join unit does not turn Tailscale SSH off" >&2; exit 1; }; \
     grep -qF -- 'LoadCredential=tailscale-authkey' /usr/lib/systemd/system/smoresnet-tailscale-up.service || { echo "the join unit does not read its key from a credential" >&2; exit 1; }; \
     test ! -e /etc/smoresnet/tailscale-authkey || { echo "an auth key is in the image: it is the operator's, and never image content" >&2; exit 1; }; \
-    test -x /usr/libexec/deploy-drain-edge || { echo "the edge drain is missing or not executable: smoresnet-deploy.service would fail 203/EXEC and the queue would never be consumed" >&2; exit 1; }; \
-    test -r /usr/libexec/deploy/drain.sh || { echo "the shared drain loop is missing: the edge drain has nothing to run" >&2; exit 1; }; \
     test ! -e /etc/smoresnet/webhook-secret.yaml || { echo "a webhook secret is in the image: no listener authenticates against one any more" >&2; exit 1; }; \
     test ! -e /etc/caddy/edge.env || { echo "the Caddy environment file is in the image: its upstreams are the operator's" >&2; exit 1; }; \
-    test -x /usr/libexec/deploy-poll || { echo "the deploy poll is missing or not executable: smoresnet-deploy-poll.service would fail 203/EXEC and a release nobody dispatched would never land" >&2; exit 1; }; \
-    test -f /usr/lib/systemd/system/smoresnet-deploy-poll.timer || { echo "the poll timer is missing: nothing would run the backstop" >&2; exit 1; }; \
-    grep -qxF 'ExecStart=/usr/libexec/deploy-poll' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the poll unit does not run the installed program" >&2; exit 1; }; \
-    grep -qxF 'After=smoresnet-edge-boot-gate.service' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the poll is not ordered after the boot gate: a missed window would enqueue the deployment the host is already running" >&2; exit 1; }; \
-    ! grep -qE '^(Requires|Wants)=.*sops-decrypt' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the edge poll depends on a sops unit this image does not ship: the backstop would never run" >&2; exit 1; }; \
-    grep -qxF 'ReadWritePaths=/var/lib/homelab/deploy' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the poll cannot write the queue it is meant to fill" >&2; exit 1; }; \
-    grep -qxF 'Environment=DEPLOY_POLL_REPOS=homelab-platform' /usr/lib/systemd/system/smoresnet-deploy-poll.service || { echo "the poll polls a repository this box does not deploy: an apps request would take one of the 32 queue slots" >&2; exit 1; }; \
-    grep -qxF 'OnCalendar=*-*-* *:0/15:00' /usr/lib/systemd/system/smoresnet-deploy-poll.timer || { echo "the poll cadence is not the server's quarter hour" >&2; exit 1; }; \
-    test -e /etc/systemd/system/timers.target.wants/smoresnet-deploy-poll.timer || { echo "the poll timer is not enabled: the backstop would never fire" >&2; exit 1; }; \
-    grep -qxF 'DirectoryNotEmpty=/var/lib/homelab/deploy/queue' /usr/lib/systemd/system/smoresnet-deploy.path || { echo "the queue does not start the drain: a trigger would enqueue a request nothing consumes" >&2; exit 1; }; \
-    grep -qxF 'Unit=smoresnet-deploy.service' /usr/lib/systemd/system/smoresnet-deploy.path || { echo "the path unit does not start the edge drain" >&2; exit 1; }; \
-    test -e /etc/systemd/system/paths.target.wants/smoresnet-deploy.path || { echo "the queue path unit is not enabled: both triggers would enqueue into a queue nobody drains" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/smoresnet-platform-update.timer || { echo "the daily platform update timer is missing" >&2; exit 1; }; \
+    grep -qxF 'ExecStart=/usr/libexec/deploy-update platform' /usr/lib/systemd/system/smoresnet-platform-update.service || { echo "the daily update unit does not run the installed program" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_IMAGE_REPO=ghcr.io/smores56/homelab-platform/edge' /usr/lib/systemd/system/smoresnet-platform-update.service || { echo "the edge update would switch the server image" >&2; exit 1; }; \
+    grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' /usr/lib/systemd/system/smoresnet-platform-update.timer || { echo "the edge window is not its own 03:30 local" >&2; exit 1; }; \
+    test -e /etc/systemd/system/timers.target.wants/smoresnet-platform-update.timer || { echo "the daily platform timer is not enabled" >&2; exit 1; }; \
+    test ! -e /usr/lib/systemd/system/smoresnet-deploy-poll.timer || { echo "the poll timer is back: the edge would have two deploy triggers" >&2; exit 1; }; \
     test -x /usr/libexec/smoresnet-firewall-prejoin || { echo "the pre-join firewall helper is missing: a host that cannot join the tailnet would have no way in at all" >&2; exit 1; }; \
     grep -qxF 'ExecStart=/usr/libexec/smoresnet-firewall-prejoin' /usr/lib/systemd/system/smoresnet-firewall-prejoin.service || { echo "the pre-join unit does not run the installed helper" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/smoresnet-firewall-prejoin.service || { echo "the pre-join unit is not enabled: the public ssh window would never be decided" >&2; exit 1; }; \
     test -f /usr/lib/tmpfiles.d/smoresnet-deploy.conf || { echo "the deploy state fragment is missing: /var/lib/homelab/deploy would not exist and every deploy unit's ReadWritePaths would fail" >&2; exit 1; }; \
-    grep -qxF 'd /var/lib/homelab/deploy/queue 0700 root root -' /usr/lib/tmpfiles.d/smoresnet-deploy.conf || { echo "the deploy state fragment does not create the queue: smoresnet-deploy.path would never fire and a request would sit undrained" >&2; exit 1; }; \
     test ! -e /etc/tmpfiles.d/smoresnet-deploy.conf || { echo "/etc/tmpfiles.d/smoresnet-deploy.conf shadows the deploy state fragment: bootc never replaces a host's /etc, so the deploy tree would stop being created" >&2; exit 1; }; \
     test ! -L /etc/tmpfiles.d/smoresnet-deploy.conf || { echo "/etc/tmpfiles.d/smoresnet-deploy.conf is a mask: the deploy tree would never be created and every deploy unit would fail on its ReadWritePaths" >&2; exit 1; }; \
+    test -x /usr/bin/restic || { echo "restic is missing: the reader cannot mount the repository" >&2; exit 1; }; \
+    test -L /usr/bin/fusermount || { echo "the fusermount shim is missing: restic mount would fail exec" >&2; exit 1; }; \
+    test -x /usr/libexec/smoresnet-recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
+    test -f /usr/lib/recovery/python/recovery/server.py || { echo "the reader package is missing" >&2; exit 1; }; \
+    PYTHONPATH=/usr/lib/recovery/python python3 -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/smoresnet/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
     test -f /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create Caddy's storage directory as Caddy's own account: every ACME order would fail" >&2; exit 1; }; \
-     grep -qxF 'd /var/lib/smoresnet 0700 root root -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create /var/lib/smoresnet: smoresnet-edge-boot-gate.service fails with 226/NAMESPACE in namespace setup on the boot after an install" >&2; exit 1; }; \
+    grep -qxF 'd /var/lib/smoresnet 0700 root root -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create /var/lib/smoresnet: the tailnet identity and its marker have no directory" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \
     test -x /usr/libexec/boot-counter || { echo "the boot counter installer is missing or not executable: the counter would never reach the grub.cfg that reads it" >&2; exit 1; }; \
     test ! -e /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg || { echo "greenboot's snippet is still in bootupd's directory: a regeneration would install the counter twice and spend two attempts in one boot" >&2; exit 1; }; \
@@ -297,13 +255,11 @@ RUN set -eux; \
     grep -q 'boot_counter' /usr/share/smoresnet/boot-counter.cfg || { echo "the shipped boot counter snippet does not read boot_counter: the counter would never move" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/smoresnet-boot-counter.service || { echo "the boot counter installer is not enabled: nothing would put the counter where grub.cfg reads it" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/smoresnet-boot-rw.service || { echo "/boot is left read-only: greenboot cannot write grubenv and the counter never arms" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/smoresnet-boot-counter-arm.service || { echo "the counter arm unit is not enabled: a boot that never reaches userspace would have no counter to spend" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/greenboot-healthcheck.service || { echo "greenboot's healthcheck is not enabled: a deployment that boots but is broken would never be rolled back" >&2; exit 1; }; \
     test -x /etc/greenboot/check/required.d/10-health.sh || { echo "the edge's greenboot check is missing or not executable: greenboot would mark every boot good and never roll back a sick deployment" >&2; exit 1; }; \
     test -r /etc/greenboot/assertions.d/10-health.sh || { echo "the edge's greenboot assertions are missing: the shared check would refuse to run and every boot would read as a failed deployment" >&2; exit 1; }; \
-    test -e /etc/systemd/system/timers.target.wants/bootc-fetch-apply-updates.timer || { echo "the bootc update timer is not enabled: this host would never upgrade itself" >&2; exit 1; }; \
-    test -L /etc/systemd/system/rpm-ostreed-automatic.timer || { echo "rpm-ostree's own updater is not masked: it stages images outside the 04:00 window and would be a second answer to which image runs" >&2; exit 1; }; \
-    grep -qxF 'OnCalendar=*-*-* 04:00:00 America/New_York' /usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf || { echo "the edge's update window is not its own 04:00 local" >&2; exit 1; }; \
-    grep -qxF 'RandomizedDelaySec=0' /usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf || { echo "the update timer keeps the vendor jitter: two hosts' windows can drift into each other" >&2; exit 1; }; \
-    grep -qxF 'Persistent=false' /usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf || { echo "the update timer is persistent: a power cut would fire every missed window at once" >&2; exit 1; }; \
-    grep -qxF 'OnUnitInactiveSec=' /usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf || { echo "the vendor 8h cycle is still in place: the host would upgrade besides its window" >&2; exit 1; }; \
+    test -e /etc/systemd/system/timers.target.wants/smoresnet-platform-update.timer || { echo "the daily platform timer is not enabled: this host would never update itself" >&2; exit 1; }; \
+    test -L /etc/systemd/system/bootc-fetch-apply-updates.timer || { echo "the vendor bootc update timer is not masked: it would upgrade outside the 03:30 window" >&2; exit 1; }; \
+    test -L /etc/systemd/system/rpm-ostreed-automatic.timer || { echo "rpm-ostree's own updater is not masked: it stages images outside the 03:30 window and would be a second answer to which image runs" >&2; exit 1; }; \
     grep -qxF 'ReadWritePaths=/var/lib/caddy' /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy unit no longer names its storage directory: the path would leave hosts/edge/unit-paths.tsv, and with it the check that something creates it" >&2; exit 1; }; \
