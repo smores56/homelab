@@ -68,9 +68,20 @@ health_setup_file() {
     bin=$BATS_FILE_TMPDIR/bin
     mkdir -p "$bin"
 
-    # The prober reaches the tenant through `--user --machine=<user>@.host`, and
-    # that is what this stub records: a run that asked the host's manager about a
-    # user unit would see nothing and report every app inactive.
+    # The prober reaches the tenant's manager as the tenant, through `runuser`.
+    # The stub strips the identity and runs the command, so the systemctl stub
+    # below sees `--user` -- the shape the script must use (#1097).
+    cat >"$bin/runuser" <<'STUB'
+#!/usr/bin/env bash
+printf 'runuser %s\n' "$*" >>"$STUB_LOG/runuser-calls"
+if [[ ${1:-} == -u ]]; then shift 2; fi
+if [[ ${1:-} == -- ]]; then shift; fi
+exec "$@"
+STUB
+
+    # The systemctl stub records the scope it was asked in. A run that asked the
+    # host's manager about a user unit would see nothing and report every app
+    # inactive.
     cat >"$bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG/systemctl-calls"

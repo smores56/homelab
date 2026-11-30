@@ -79,6 +79,12 @@ systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 tailscale_bin=${TAILSCALE_BIN:-tailscale}
 apps_plan=${APPS_PLAN:-/var/lib/homelab/apps/plan.json}
 apps_user=${APPS_USER:-apps}
+runuser_bin=${RUNUSER:-runuser}
+apps_uid=${APPS_UID:-}
+if [[ -z $apps_uid ]]; then
+  apps_uid=$(getent passwd "$apps_user" 2>/dev/null | cut -d: -f3) || apps_uid=
+fi
+apps_runtime_dir=${APPS_RUNTIME_DIR:-/run/user/$apps_uid}
 # Each probe is bounded on its own, so one wedged `systemctl` or a Serve query
 # that never answers costs the whole run rather than one app's verdict.
 ctl_timeout=${APPS_HEALTH_CTL_TIMEOUT:-10}
@@ -154,7 +160,7 @@ serve_status_paths() {
 # the unit it was reached through: the journal line carries all three, and that
 # line is the whole report.
 probe_plan() {
-  local rows serve_paths loopback path name app_unit
+  local rows serve_paths loopback path name app_unit answer
   # No plan is a host with no tenant: nothing to probe, and failing here would
   # name every host before its first apps apply an unhealthy tenant.
   [[ -e $apps_plan ]] || return 0
@@ -184,10 +190,16 @@ probe_plan() {
     # Quadlet generates `<name>.service` from `<name>.container`; the plan names
     # the file, not the unit systemd runs.
     [[ $app_unit == *.container ]] && app_unit=${app_unit%.container}.service
-    # A user unit is reached through the tenant's own manager: this runs as root
-    # and cannot `--user` against a session it does not have.
-    if [[ $(timeout --signal=TERM "$(clamp_timeout "$ctl_timeout")" "$systemctl_bin" --user \
-      --machine="$apps_user@.host" is-active "$app_unit" 2>/dev/null) != active ]]; then
+    # A user unit is reached as the tenant itself. The machine transport
+    # (`--machine=`) makes PID1 start a transient unit, and that start fails after
+    # a rootless podman pull (#1097); the tenant path does not. The answer is
+    # journaled rather than discarded, so a transport fault is not reported as an
+    # inactive app with no cause.
+    answer=$(timeout --signal=TERM "$(clamp_timeout "$ctl_timeout")" \
+      "$runuser_bin" -u "$apps_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
+      "XDG_RUNTIME_DIR=$apps_runtime_dir" "$systemctl_bin" --user is-active "$app_unit" 2>&1) || true
+    if [[ $answer != active ]]; then
+      warn "$app_unit: is-active answered '${answer:-<no answer>}'"
       reason="tenant-unit-inactive:$name"
       app=$name
       unit=$app_unit

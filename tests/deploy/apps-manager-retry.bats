@@ -33,6 +33,16 @@ apply_through_a_restart_blip() {
     assert_equal "$(grep -c 'user restart alpha.service' "$log/actions")" 2
 }
 
+@test "the tenant manager is reached as the tenant, not by the machine transport" {
+    fixture
+    export FAKE_SYSTEMCTL_MACHINE_FAIL=1 APPS_CTL_RETRIES=2 APPS_CTL_RETRY_WINDOW=1
+    run_apply "$c_v1"
+    assert_equal "$rc" 0
+    refute grep -q -- '--machine' "$log/systemctl-calls"
+    assert grep -q 'systemctl --user' "$log/systemctl-calls"
+    assert grep -q '^runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS' "$log/runuser-calls"
+}
+
 # --- 9m. a connection reset on a control call is asked again ----------------
 apply_through_a_reset() {
     fixture

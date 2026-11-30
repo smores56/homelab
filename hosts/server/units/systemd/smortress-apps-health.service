@@ -29,15 +29,17 @@ User=root
 # touch the tenant it is judging, nor the state the drain writes.
 ProtectSystem=strict
 ReadWritePaths=/var/lib/homelab/deploy
-# `systemctl --user --machine=apps@.host` reaches the tenant's manager through its
-# runtime state.
+# The prober reaches the tenant's manager as the tenant, through its runtime
+# state. ProtectHome=read-only makes /run/user read-only recursively; a connect
+# needs no write, and unlike the drain this unit never runs a rootless pull.
 ReadWritePaths=/run/user
 ProtectHome=read-only
-# The transport behind `--machine=` wants a scratch directory of its own; a private
-# /tmp and /var/tmp are that, so listing them as writable paths on top would be a
-# no-op on a private mount.
+# A private scratch tree: the prober reads the plan and the journal and writes
+# nothing outside the state directory.
 PrivateTmp=yes
-NoNewPrivileges=yes
+# No NoNewPrivileges: the prober reaches the manager through runuser/PAM, and the
+# directive makes that setuid fail with "Operation not permitted".
+NoNewPrivileges=no
 LockPersonality=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

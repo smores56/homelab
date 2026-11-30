@@ -64,14 +64,17 @@ require_tenant() {
 # Everything that touches the tenant's home or its user manager runs as the
 # tenant. The subshell gives the child `/` as its working directory -- what the
 # design's `cd /` is for -- without changing the argv a test asserts on, and the
-# cap keeps a wedged pull from outliving the apply.
+# cap keeps a wedged pull from outliving the apply. `-u DBUS_SESSION_BUS_ADDRESS`
+# keeps a caller's bus address out of the child; the tenant's manager is found
+# through XDG_RUNTIME_DIR alone.
 tenant_bounded() { # <cap> <command...>
   local cap=$1
   shift
   (
     cd / || exit 1
     exec timeout --signal=TERM --kill-after=60 "$cap" \
-      "$runuser_bin" -u "$apps_user" -- env "XDG_RUNTIME_DIR=$apps_runtime_dir" "$@"
+      "$runuser_bin" -u "$apps_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
+      "XDG_RUNTIME_DIR=$apps_runtime_dir" "$@"
   )
 }
 
@@ -87,14 +90,15 @@ tenant_remove() { # <path>
   tenant rm -f -- "$1"
 }
 
-# The machine transport is the system bus's route to the tenant manager, so this
-# works from the drain and from a root shell alike. `runuser -- systemctl --user`
-# races the manager's private socket and inherits the caller's bus address.
+# The tenant manager is reached as the tenant, through the runtime directory it
+# already owns. `systemctl --user --machine=apps@.host` makes sd-bus start a
+# transient unit through PID1, and on this host that start fails after a rootless
+# podman pull ("Failed to set unit properties: Bad message", then "Transport
+# endpoint is not connected"); the same call as the tenant does not (#1097).
 user_ctl() { # <args...>; retry transport failures until the window closes
   local i rc out started=-1
   for ((i = 0; i < ctl_retries; i++)); do
-    out=$(bounded "$(cap_of "$ctl_timeout")" "$systemctl_bin" --user \
-      --machine="$apps_user@.host" "$@" 2>&1) && {
+    out=$(tenant_bounded "$(cap_of "$ctl_timeout")" "$systemctl_bin" --user "$@" 2>&1) && {
       [[ -n $out ]] && printf '%s\n' "$out" >&2
       return 0
     }
@@ -108,6 +112,10 @@ user_ctl() { # <args...>; retry transport failures until the window closes
         if ((SECONDS - started >= ctl_retry_window)); then
           [[ -n $out ]] && printf '%s\n' "$out" >&2
           warn "the apps tenant manager user@$apps_uid has not answered in ${ctl_retry_window}s; check systemctl status user@$apps_uid.service and /run/user/$apps_uid"
+          # Silence plus a 300 s drain retry hides a broken apps plane. The page is
+          # best effort: the apply still fails with the real error.
+          deploy_notify fail apps-tenant-unreachable ||
+            warn "could not report the unreachable tenant manager"
           return "$rc"
         fi
         sleep 1
@@ -135,8 +143,8 @@ system_ctl() { # <verb> <unit>
 user_state() { # <unit> -> "<ActiveState> <NRestarts>", or "unknown 0"
   local i out state restarts
   for ((i = 0; i < 10; i++)); do
-    out=$(bounded "$(cap_of "$ctl_timeout")" "$systemctl_bin" --user \
-      --machine="$apps_user@.host" show -p ActiveState -p NRestarts "$1" 2>&1)
+    out=$(tenant_bounded "$(cap_of "$ctl_timeout")" "$systemctl_bin" --user \
+      show -p ActiveState -p NRestarts "$1" 2>&1)
     state=$(sed -n 's/^ActiveState=//p' <<<"$out")
     restarts=$(sed -n 's/^NRestarts=//p' <<<"$out")
     if [[ -n $state && $restarts =~ ^[0-9]+$ ]]; then

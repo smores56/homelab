@@ -45,3 +45,8 @@ user_ctl_through_a_dead_manager() {
     user_ctl_through_a_dead_manager
     assert [ "$rc" -ne 0 ]
 }
+
+@test "the give-up pages the deploy check with the reason" {
+    user_ctl_through_a_dead_manager
+    assert grep -q 'apps-tenant-unreachable' "$state_dir/journal.jsonl"
+}

@@ -123,6 +123,13 @@ EOF
 #!/usr/bin/env bash
 printf 'systemctl %s\n' "$*" >>"$FAKE_LOG/systemctl-calls"
 printf 'systemctl %s\n' "$*" >>"$FAKE_LOG/sequence"
+# The machine transport fails exactly the way the host does after a podman pull:
+# PID1 refuses StartTransientUnit with "Bad message". A script that still reaches
+# the tenant manager through `--machine` fails here.
+if [[ -n ${FAKE_SYSTEMCTL_MACHINE_FAIL:-} && " $* " == *" --machine="* ]]; then
+  printf 'Failed to set unit properties: Bad message\n' >&2
+  exit 1
+fi
 scope=system
 rest=()
 for a in "$@"; do

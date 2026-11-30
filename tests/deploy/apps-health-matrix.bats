@@ -30,7 +30,9 @@ setup() { health_setup; }
 
 @test "the unit is asked of the tenant's own manager" {
     case_probe healthy
-    assert grep -qF -- '--machine=apps@.host is-active demo.service' "$log/systemctl-calls"
+    assert grep -qF -- '--user is-active demo.service' "$log/systemctl-calls"
+    refute grep -q -- '--machine' "$log/systemctl-calls"
+    assert grep -qF -- 'runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS' "$log/runuser-calls"
 }
 
 @test "the plan's Quadlet name is asked about the .service unit it generates" {
