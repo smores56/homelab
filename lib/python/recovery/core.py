@@ -358,6 +358,10 @@ class Reader:
 
     # -- the server's read side --------------------------------------------
 
+    def snapshot(self, unit_name: str) -> Any | None:
+        with self._state_lock:
+            return self._snapshots.get(unit_name)
+
     def snapshot_path(self, unit_name: str, relative: str) -> str:
         with self._state_lock:
             snapshot = self._snapshots.get(unit_name)
@@ -397,5 +401,5 @@ class Reader:
             ],
             env=self._restic_env(plaintext),
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
         )
