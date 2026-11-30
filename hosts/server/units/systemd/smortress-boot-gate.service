@@ -74,7 +74,9 @@ ReadWritePaths=/var/lib/homelab/apps
 # its submounts, and rootless podman needs /run/user/<uid> writable (#1097).
 ReadWritePaths=/var/home/apps
 # Rootless podman writes its runtime state, and the tenant manager keeps its
-# private socket, here.
+# private socket, here. The uid is allocated by sysusers and cannot be named, so
+# the whole /run/user tree is writable; the unit runs as root and executes
+# arbitrary tooling, so that widens no real boundary.
 ReadWritePaths=/run/user
 PrivateTmp=yes
 # No NoNewPrivileges: the tenant helper drops to uid 972 with runuser/PAM, and

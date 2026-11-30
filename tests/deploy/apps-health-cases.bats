@@ -26,6 +26,12 @@ setup() { health_setup; }
     assert_contains "$out" 'not serving: tenant-unit-inactive:demo'
 }
 
+@test "a transport error is reported with its stderr, not read as active" {
+    case_probe transport-error
+    assert_equal "$(journal_field apps-health-failed '.reason')" tenant-unit-inactive:demo
+    assert_contains "$out" 'Failed to connect to user scope bus'
+}
+
 @test "a failure reports the reason to the tenant check in the same tick" {
     case_probe tenant-unit-inactive
     ping_is /fail 'not serving: tenant-unit-inactive:demo'

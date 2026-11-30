@@ -29,10 +29,8 @@ User=root
 # touch the tenant it is judging, nor the state the drain writes.
 ProtectSystem=strict
 ReadWritePaths=/var/lib/homelab/deploy
-# The prober reaches the tenant's manager as the tenant, through its runtime
-# state. ProtectHome=read-only makes /run/user read-only recursively; a connect
-# needs no write, and unlike the drain this unit never runs a rootless pull.
-ReadWritePaths=/run/user
+# The prober reaches the tenant's manager as the tenant, through a connect to
+# /run/user/<uid>; it runs no rootless podman, so it needs no write there.
 ProtectHome=read-only
 # A private scratch tree: the prober reads the plan and the journal and writes
 # nothing outside the state directory.

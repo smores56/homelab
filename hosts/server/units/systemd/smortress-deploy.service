@@ -96,7 +96,10 @@ ReadWritePaths=/var/home/apps
 # read-only recursively over its submounts, and ReadWritePaths=/run/user re-opens
 # only the parent, so the uid's tmpfs stayed read-only (measured 2026-11-29,
 # #1097). Dropping ProtectHome leaves /root and /var/home read-only under
-# ProtectSystem=strict while /run/user/<uid> is writable.
+# ProtectSystem=strict while /run/user is writable for every user in the
+# namespace: the uid is allocated by sysusers and cannot be named, and this unit
+# already runs as root and executes arbitrary tooling, so that widens no real
+# boundary.
 ReadWritePaths=/run/user
 PrivateTmp=yes
 # No NoNewPrivileges: the tenant helper drops to uid 972 with runuser/PAM, and

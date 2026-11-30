@@ -160,7 +160,7 @@ serve_status_paths() {
 # the unit it was reached through: the journal line carries all three, and that
 # line is the whole report.
 probe_plan() {
-  local rows serve_paths loopback path name app_unit answer
+  local rows serve_paths loopback path name app_unit answer err errfile
   # No plan is a host with no tenant: nothing to probe, and failing here would
   # name every host before its first apps apply an unhealthy tenant.
   [[ -e $apps_plan ]] || return 0
@@ -190,16 +190,21 @@ probe_plan() {
     # Quadlet generates `<name>.service` from `<name>.container`; the plan names
     # the file, not the unit systemd runs.
     [[ $app_unit == *.container ]] && app_unit=${app_unit%.container}.service
-    # A user unit is reached as the tenant itself. The machine transport
-    # (`--machine=`) makes PID1 start a transient unit, and that start fails after
-    # a rootless podman pull (#1097); the tenant path does not. The answer is
-    # journaled rather than discarded, so a transport fault is not reported as an
-    # inactive app with no cause.
+    # Stdout is the verdict; stderr is only ever reported. A PAM or bus warning
+    # printed alongside `active` must not turn a serving app into a failure (the
+    # same discipline user_state uses in deploy-apps).
+    errfile=$(mktemp 2>/dev/null) || true
     answer=$(timeout --signal=TERM "$(clamp_timeout "$ctl_timeout")" \
       "$runuser_bin" -u "$apps_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
-      "XDG_RUNTIME_DIR=$apps_runtime_dir" "$systemctl_bin" --user is-active "$app_unit" 2>&1) || true
+      "XDG_RUNTIME_DIR=$apps_runtime_dir" "$systemctl_bin" --user is-active "$app_unit" \
+      2>"${errfile:-/dev/null}") || true
+    err=
+    if [[ -n $errfile ]]; then
+      err=$(<"$errfile")
+      rm -f "$errfile"
+    fi
     if [[ $answer != active ]]; then
-      warn "$app_unit: is-active answered '${answer:-<no answer>}'"
+      warn "$app_unit: is-active answered '${answer:-<no answer>}'${err:+; stderr: $err}"
       reason="tenant-unit-inactive:$name"
       app=$name
       unit=$app_unit

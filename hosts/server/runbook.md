@@ -822,17 +822,32 @@ The drain reaches the tenant manager **as the tenant**, through `runuser` and
 `XDG_RUNTIME_DIR=/run/user/<uid>`. It no longer uses `systemctl --user
 --machine=apps@.host`: that path asks PID1 to start a transient unit, and after a
 rootless podman pull this host refuses it with `Failed to set unit properties: Bad
-message`, then `Transport endpoint is not connected` (#1097). A manager that does
-not answer inside the 180 s window fails the apply, leaves the previous revision
-serving, and pages `apps-tenant-unreachable`. Diagnose:
+message`, then `Transport endpoint is not connected` (#1097). A control call that
+exhausts the 180 s window fails the apply, leaves the previous revision serving,
+and pages `apps-tenant-unreachable`; a health probe that cannot answer fails the
+apply without a second page. Diagnose:
 
 ```sh
 uid=$(id -u apps)
 systemctl status "user@$uid.service"
 ls -ld "/run/user/$uid" "/run/user/$uid/systemd/private"
 journalctl -u smortress-deploy.service -n 50 --no-pager | grep -iE 'tenant manager|reset|transport'
-sudo runuser -u apps -- env "XDG_RUNTIME_DIR=/run/user/$uid" systemctl --user is-system-running
+sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$uid" systemctl --user is-system-running
 ```
+
+That call runs from the operator's shell. Prove the same call is allowed from a
+system service with the drain's sandbox before relying on a deploy:
+
+```sh
+sudo systemd-run --quiet --wait --collect --unit=apps-tenant-probe \
+  -p User=root -p UMask=0077 -p ProtectSystem=strict -p ProtectHome=read-only \
+  -p PrivateTmp=yes -p NoNewPrivileges=no \
+  -p ReadWritePaths=/var/home/apps -p ReadWritePaths=/run/user \
+  -- /bin/bash -c 'runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS \
+    "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user is-system-running'
+```
+
+`running` is the proof; anything else is the fault to fix before a deploy.
 
 If that last call answers `running`, the manager is reachable and the drain's
 next retry uses the same path. If it does not, fix the manager or its runtime
