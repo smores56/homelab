@@ -20,8 +20,11 @@ import getpass
 import hashlib
 import json
 import os
+import re
+import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -35,12 +38,16 @@ KEY_BYTES = 32
 SALT_BYTES = 32
 NONCE_BYTES = 12
 
-# 2^17 with r=8 is 128 MiB and about a second on the edge. The upper bound is
-# the most a tampered header may ask for before it is refused; 2^18 r=8 is
-# 256 MiB, still safe on the 4 GiB VPS.
+# 2^17 with r=8 is 128 MiB and about a second on the edge. The bounds are the
+# intended format, not a range to experiment in: a tampered header may not ask
+# the reader for more memory or CPU than the production blob uses.
 DEFAULT_KDF: dict[str, Any] = {"name": KDF_NAME, "n": 131072, "r": 8, "p": 1}
-KDF_BOUNDS = {"n": (2**14, 2**18), "r": (1, 8), "p": (1, 4)}
-SCRYPT_MAXMEM = 512 * 1024 * 1024
+KDF_BOUNDS = {"n": (2**14, 2**17), "r": (1, 8), "p": (1, 2)}
+KDF_FIELDS = frozenset({"name", "n", "r", "p", "salt"})
+SCRYPT_MAXMEM = 256 * 1024 * 1024
+MAX_BLOB_BYTES = 1 << 20
+MAX_CIPHERTEXT_BYTES = 1 << 20
+NUMBER_WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 
 REPOSITORY = (
     "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
@@ -59,13 +66,45 @@ class BlobError(Exception):
     """A blob, password, or source value the reader must refuse."""
 
 
+def _looks_like_sequence(words: list[str]) -> bool:
+    """Reject the obvious ordered phrases zxcvbn's length estimate overrates."""
+    lowered = [word.lower() for word in words]
+    for start in range(len(NUMBER_WORDS) - len(lowered) + 1):
+        if tuple(lowered) == NUMBER_WORDS[start : start + len(lowered)]:
+            return True
+    repeated = sum(1 for word in lowered if len(word) >= 3 and len(set(word)) == 1)
+    if repeated >= 3:
+        return True
+    stems: dict[str, int] = {}
+    for word in lowered:
+        match = re.fullmatch(r"([a-z]{4,})(\d+)", word)
+        if match:
+            stems[match.group(1)] = stems.get(match.group(1), 0) + 1
+    return any(count >= 4 for count in stems.values())
+
+
+def _zxcvbn_score(password: str) -> int:
+    try:
+        from zxcvbn import zxcvbn
+    except ImportError as exc:
+        raise BlobError("the recovery blob generator requires the zxcvbn package") from exc
+    result = zxcvbn(password)
+    if result["score"] < 4 or result["guesses_log10"] < 12:
+        return 0
+    return int(result["score"])
+
+
 def password_strength_error(password: str) -> str | None:
     """Why this password is too weak to protect a public blob, or None.
 
-    Six distinct words of at least three characters each, or 24 characters with
-    at least twelve distinct characters. The rule is deliberately about
-    entropy, not composition classes: a long repeated string is still weak.
+    zxcvbn supplies the entropy estimate; ordered phrases it overrates are
+    rejected explicitly. A password still needs six distinct words of at least
+    three characters, or 24 characters with twelve distinct characters.
     """
+    if _looks_like_sequence(password.split()):
+        return "password is a predictable sequence; use a generated passphrase"
+    if _zxcvbn_score(password) < 4:
+        return "password is too guessable for a public blob"
     words = password.split()
     if (
         len(words) >= 6
@@ -102,6 +141,8 @@ def _check_kdf(kdf: Any) -> dict[str, Any]:
         raise BlobError("kdf must be an object")
     if kdf.get("name") != KDF_NAME:
         raise BlobError("unsupported kdf")
+    if set(kdf) - KDF_FIELDS:
+        raise BlobError("kdf has unknown fields")
     for field, (low, high) in KDF_BOUNDS.items():
         value = kdf.get(field)
         if not _is_int(value) or not low <= value <= high:
@@ -115,7 +156,7 @@ def _check_kdf(kdf: Any) -> dict[str, Any]:
 def _check_blob(blob: Any) -> dict[str, Any]:
     if not isinstance(blob, dict):
         raise BlobError("blob must be an object")
-    if blob.get("version") != VERSION:
+    if not _is_int(blob.get("version")) or blob["version"] != VERSION:
         raise BlobError("unsupported blob version")
     _check_kdf(blob.get("kdf"))
     cipher = blob.get("cipher")
@@ -125,8 +166,8 @@ def _check_blob(blob: Any) -> dict[str, Any]:
     if len(nonce) != NONCE_BYTES:
         raise BlobError("cipher nonce is the wrong length")
     ciphertext = _b64decode(blob.get("ciphertext"), "ciphertext")
-    if not ciphertext:
-        raise BlobError("ciphertext is empty")
+    if not ciphertext or len(ciphertext) > MAX_CIPHERTEXT_BYTES:
+        raise BlobError("ciphertext is empty or too large")
     return blob
 
 
@@ -206,12 +247,10 @@ def encrypt_blob(
     if problem is not None:
         raise BlobError(problem)
     _check_plaintext(plaintext)
-    if kdf is None:
-        kdf = {**DEFAULT_KDF, "salt": _b64encode(os.urandom(SALT_BYTES))}
-    elif "salt" not in kdf:
-        kdf = {**kdf, "salt": _b64encode(os.urandom(SALT_BYTES))}
-    else:
-        _check_kdf(kdf)
+    kdf = {**DEFAULT_KDF} if kdf is None else {**kdf}
+    if "salt" not in kdf:
+        kdf["salt"] = _b64encode(os.urandom(SALT_BYTES))
+    _check_kdf(kdf)
     key = _derive_key(password, kdf)
     nonce = os.urandom(NONCE_BYTES)
     body = json.dumps(plaintext, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -245,18 +284,38 @@ def decrypt_blob(blob: dict[str, Any], password: str) -> dict[str, Any]:
 def read_blob(path: Path) -> dict[str, Any]:
     """Read and structurally validate a blob file."""
     try:
+        if path.stat().st_size > MAX_BLOB_BYTES:
+            raise BlobError(f"{path} is too large")
         blob = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise BlobError(f"cannot read {path}: {exc}") from exc
     return _check_blob(blob)
 
 
 def write_blob(path: Path, blob: dict[str, Any]) -> None:
-    """Write the public ciphertext; the mode is the image's, not a secret's."""
+    """Write the public ciphertext atomically; the mode is the image's, not a secret's."""
     _check_blob(blob)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(blob, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    path.chmod(0o644)
+    body = json.dumps(blob, indent=2, sort_keys=True) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(body)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, 0o644)
+        os.replace(tmp_name, path)
+        dir_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def read_sops(path: Path, extract: str) -> str:
@@ -267,10 +326,11 @@ def read_sops(path: Path, extract: str) -> str:
             check=True,
             capture_output=True,
             text=True,
+            timeout=60,
         )
-    except (OSError, subprocess.CalledProcessError) as exc:
+    except (OSError, subprocess.SubprocessError) as exc:
         raise BlobError(f"cannot read {path} with sops: {exc}") from exc
-    value = result.stdout.strip()
+    value = result.stdout.rstrip("\n")
     if not value:
         raise BlobError(f"{path} has no value at {extract}")
     return value
@@ -278,8 +338,14 @@ def read_sops(path: Path, extract: str) -> str:
 
 def _password_from_args(args: argparse.Namespace) -> str:
     if args.password_file is not None:
+        password_file = Path(args.password_file)
         try:
-            return Path(args.password_file).read_text(encoding="utf-8").splitlines()[0]
+            info = password_file.stat()
+            if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) & 0o077:
+                raise BlobError("the password file must be a regular file with mode 0600")
+            if info.st_uid != os.getuid():
+                raise BlobError("the password file must be owned by the caller")
+            return password_file.read_text(encoding="utf-8").splitlines()[0]
         except (OSError, IndexError) as exc:
             raise BlobError(f"cannot read the password file: {exc}") from exc
     first = getpass.getpass("family password: ")
