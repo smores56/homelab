@@ -140,3 +140,40 @@ setup() { rp_setup; }
         fail "something deletes snapshot sets or repository roots in bulk"
     fi
 }
+
+# --- 6. the snapshot-internal path shape --------------------------------
+
+@test "raw datasets are recorded at the snapshot root and state under /lib" {
+    backup_exit_0
+    assert_logged '--one-file-system --json /photos /lib/immich-postgres /lib/immich-dumps' "$log/restic"
+}
+
+@test "the recorded path set names no host or ZFS path" {
+    backup_exit_0
+    assert_equal "$(restic_state_json ssd-photos '.paths | sort | join(",")')" \
+        "/lib/immich-dumps,/lib/immich-postgres,/photos"
+}
+
+@test "each dataset snapshot is bind-mounted at its stage path" {
+    backup_exit_0
+    assert_logged "--ro-bind $(mount_for raw/photos)/.zfs/snapshot/ssd /photos" "$log/bwrap"
+    assert_logged "--ro-bind $(mount_for state/immich-postgres)/.zfs/snapshot/ssd /lib/immich-postgres" "$log/bwrap"
+}
+
+@test "the backup runs inside the rebuilt root" {
+    backup_exit_0
+    assert_logged '--tmpfs / ' "$log/bwrap"
+    assert_logged '--die-with-parent' "$log/bwrap"
+    assert_logged '--ro-bind /lib64 /lib64' "$log/bwrap"
+    assert_logged '--tmpfs /tmp' "$log/bwrap"
+    assert_logged '--dir /lib' "$log/bwrap"
+}
+
+@test "the R2 backup binds the cache and secrets but no local repository" {
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=r2one
+    drive "$driver" r2 --unit photos --no-maintenance
+    assert_equal "$rc" 0
+    assert_logged "--bind $work/cache $work/cache" "$log/bwrap"
+    assert_logged "--ro-bind $fx/secrets $fx/secrets" "$log/bwrap"
+    refute_logged "--bind $repos" "$log/bwrap"
+}

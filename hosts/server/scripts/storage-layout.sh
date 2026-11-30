@@ -154,6 +154,50 @@ state_parents=(/var/lib/immich /var/lib/syncthing /var/lib/agent)
 dataset_name() { printf '%s/%s\n' "$pool" "$1"; }
 mountpoint_for() { printf '%s\n' "${dataset_mount[$1]:?unknown dataset key: $1}"; }
 
+#: A dataset's snapshot folder name: `raw/books` -> `books`,
+#: `state/immich-postgres` -> `immich-postgres`.
+dataset_label() { printf '%s\n' "${1#*/}"; }
+
+#: Where a dataset appears inside a Restic snapshot: raw data at the snapshot
+#: root, service state under /lib so the two kinds never share a namespace.
+dataset_stage_path() { # key
+  local label
+  label=$(dataset_label "$1") || return 1
+  case $1 in
+    raw/*) printf '/%s\n' "$label" ;;
+    state/*) printf '/lib/%s\n' "$label" ;;
+    *) return 1 ;;
+  esac
+}
+
+#: The inverse, for a restore that has to name the dataset a snapshot path
+#: belongs to.
+dataset_for_stage_path() { # path
+  case $1 in
+    /lib/*) printf 'state/%s\n' "${1#/lib/}" ;;
+    /?*) printf 'raw/%s\n' "${1#/}" ;;
+    *) return 1 ;;
+  esac
+}
+
+#: Paths the backup sandbox provides itself. A raw dataset must not shadow one,
+#: and `lib` is reserved for the state namespace.
+stage_reserved_paths=(usr etc bin sbin lib lib64 run proc sys dev tmp var home root)
+stage_path_reserved() { # label
+  local label=$1 reserved
+  for reserved in "${stage_reserved_paths[@]}"; do
+    [[ $label == "$reserved" ]] && return 0
+  done
+  return 1
+}
+stage_path_valid() { # key
+  case $1 in
+    raw/*) ! stage_path_reserved "${1#*/}" ;;
+    state/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 #: systemd instance name for a dataset key. `/` cannot appear in an instance,
 #: and the leading segment is always raw or state, so the mapping is reversible.
 readiness_instance() { printf '%s\n' "${1//\//-}"; }
@@ -173,12 +217,14 @@ unit_keys() {
   done
 }
 
-#: The unit's snapshot paths as a JSON array, for a state file or a journal.
+#: The unit's recorded path set as a JSON array. Raw datasets are the snapshot
+#: root; state datasets are under /lib. The backend argument is unused: the
+#: recorded path no longer carries the repository it landed in.
 unit_paths_json() { # unit backend
   local -a paths
   local key
   for key in $(unit_keys "$1"); do
-    paths+=("$(mountpoint_for "$key")/.zfs/snapshot/$2")
+    paths+=("$(dataset_stage_path "$key")")
   done
   if ((${#paths[@]} == 0)); then
     printf '[]\n'

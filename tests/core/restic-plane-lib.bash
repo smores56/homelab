@@ -45,9 +45,9 @@ while ((i < ${#args[@]})); do
   esac
 done
 # The storage table as the harness read it once: RP_UNIT_KEYS maps a unit to its
-# dataset keys, RP_MOUNTS a key to its mountpoint, and STORAGE_MOUNT_ROOT is the
-# scratch tree both are relative to. Sourcing storage-layout and
-# restic-plane-common to derive the same list cost ~10ms per call.
+# dataset keys and RP_STAGES a key to the stage path the snapshot records.
+# Sourcing storage-layout and restic-plane-common to derive the same list cost
+# ~10ms per call.
 unit_keys_of() {
   local e
   for e in $RP_UNIT_KEYS; do
@@ -55,9 +55,9 @@ unit_keys_of() {
   done
   return 1
 }
-mount_of() {
+stage_of() {
   local e
-  for e in $RP_MOUNTS; do
+  for e in $RP_STAGES; do
     [[ ${e%%=*} == "$1" ]] && { printf '%s' "${e#*=}"; return 0; }
   done
   return 1
@@ -110,8 +110,8 @@ case $cmd in
     paths=()
     keys=$(unit_keys_of "$unit") || { printf 'restic stub: unknown unit %s\n' "$unit" >&2; exit 1; }
     for key in ${keys//,/ }; do
-      mp=$(mount_of "$key") || { printf 'restic stub: unknown dataset %s\n' "$key" >&2; exit 1; }
-      paths+=("$STORAGE_MOUNT_ROOT$mp/.zfs/snapshot/$backend")
+      stage=$(stage_of "$key") || { printf 'restic stub: unknown dataset %s\n' "$key" >&2; exit 1; }
+      paths+=("$stage")
     done
     # restic stores a multi-path snapshot with its paths sorted
     printf '[{"id":"%s","tree":"%s","time":"%s","hostname":"smortress","paths":%s,"tags":["unit:%s","host:smortress","verified"]}]\n' \
@@ -166,6 +166,17 @@ esac
 exit 0
 STUB
 
+    cat >"$fx/bin/bwrap" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STUB_LOG/bwrap"
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  if [[ ${args[i]} == -- ]]; then exec "${args[@]:i+1}"; fi
+done
+printf 'bwrap stub: no -- separator\n' >&2
+exit 1
+STUB
+
     cat >"$fx/bin/zfs-ready" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG/ready"
@@ -210,7 +221,9 @@ STUB
     for key in "${dataset_order[@]}"; do mounts+=" $key=${dataset_mount[$key]}"; done
     unit_keys=''
     for unit in "${units[@]}"; do unit_keys+=" $unit=${unit_datasets[$unit]// /,}"; done
-    export fx mounts unit_keys
+    stages=''
+    for key in "${dataset_order[@]}"; do stages+=" $key=$(dataset_stage_path "$key")"; done
+    export fx mounts unit_keys stages
 }
 
 # Every scratch tree is per test: each @test runs in its own process and the file
@@ -223,7 +236,7 @@ rp_setup() {
     log=$work/log
     mkdir -p "$log" "$work/cache"
     install -d -m 0700 "$work/state"
-    for f in restic zfs curl-urls ready snapshots; do : >"$log/$f"; done
+    for f in restic zfs bwrap curl-urls ready snapshots; do : >"$log/$f"; done
 
     # The driver touches every dataset's snapshot automount, and a stale staging
     # snapshot is one of them.
@@ -238,7 +251,7 @@ rp_setup() {
     export STUB_LOG=$log REPO_ROOT=$PWD
     export PATH="$fx/bin:$PATH"
     export RESTIC_BIN=$fx/bin/restic ZFS_BIN=$fx/bin/zfs ZFS_READY_BIN=$fx/bin/zfs-ready \
-        CURL_BIN=$fx/bin/curl SOPS_BIN=$fx/bin/sops
+        BWRAP_BIN=$fx/bin/bwrap CURL_BIN=$fx/bin/curl SOPS_BIN=$fx/bin/sops
     export RESTIC_BASE=$repos RESTIC_STATE_ROOT=$work/state \
         STORAGE_LAYOUT=$PWD/hosts/server/scripts/storage-layout.sh
     export RESTIC_PROGRESS_ROOT=$work/progress
@@ -248,7 +261,7 @@ rp_setup() {
     export RESTIC_CACHE_DIR=$work/cache
     export SMORTRESS_SECRETS_DIR=$fx/secrets RESTIC_MOUNTINFO=$work/mountinfo
     export STORAGE_MOUNT_ROOT=$work
-    export RP_MOUNTS="$mounts" RP_UNIT_KEYS="$unit_keys"
+    export RP_MOUNTS="$mounts" RP_UNIT_KEYS="$unit_keys" RP_STAGES="$stages"
     export RESTIC_ATTEMPTS=1 RESTIC_RETRY_SLEEP_LOCAL=0 RESTIC_RETRY_SLEEP_R2=0
     export RESTIC_LOCK_WAIT=5 RESTIC_DEADLINE_LOCAL=20 RESTIC_DEADLINE_R2=20
     export RESTIC_DEADLINE_MAINTENANCE=20
@@ -377,9 +390,19 @@ run_with_unmounted_repository() {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="should-not-happen"
     drive "$driver" ssd --unit photos --no-maintenance
 }
-# unit_paths <unit> <backend>: the storage table's path set for a unit on a
-# backend, as a JSON array. The same list unit_paths_json builds, from the two
-# strings setup_file handed on: the arrays it needs are gone by the test body.
+# stage_for <dataset key>: the stage path the snapshot records for it.
+stage_for() {
+    local entry
+    for entry in $stages; do
+        [[ ${entry%%=*} == "$1" ]] && { printf '%s\n' "${entry#*=}"; return 0; }
+    done
+    printf 'unknown dataset: %s\n' "$1" >&2
+    return 1
+}
+
+# unit_paths <unit> <backend>: the storage table's recorded path set for a unit,
+# as a JSON array. The same list unit_paths_json builds, from the strings
+# setup_file handed on: the arrays it needs are gone by the test body.
 unit_paths() {
     local entry keys='' key
     local -a paths=()
@@ -391,7 +414,7 @@ unit_paths() {
         return 1
     }
     for key in ${keys//,/ }; do
-        paths+=("$(mount_for "$key")/.zfs/snapshot/$2")
+        paths+=("$(stage_for "$key")")
     done
     jq -cn --args '$ARGS.positional' -- "${paths[@]}"
 }
@@ -434,6 +457,7 @@ seed_all_healthy() {
     # paths without calling unit_paths per unit. The mountpoints are the real
     # ones, so this test's scratch tree is prefixed here.
     for entry in $mounts; do table+=("${entry%%=*}=$work${entry#*=}"); done
+    for entry in $stages; do table+=("stage:${entry%%=*}=${entry#*=}"); done
     for entry in $unit_keys; do table+=("unit:${entry%%=*}=${entry#*=}"); done
     while IFS=$'\t' read -r file doc; do
         printf '%s\n' "$doc" >"$work/state/$file"
@@ -447,8 +471,7 @@ seed_all_healthy() {
            doc: {schema: 2, backend: $b, unit: ($u.key[5:]), host: "smortress",
                  repository: "stub",
                  paths: [($u.value | split(",")[]) as $k
-                         | ($rows[] | select(.key == $k) | .value)
-                           + "/.zfs/snapshot/" + $b],
+                         | ($rows[] | select(.key == ("stage:" + $k)) | .value)],
                  last_attempt: {n: 1, start: $now, end: $now, exit: 0,
                                 result: "success", reason: "", snapshot: "strepo"},
                  last_success: {end: $now, snapshot: "strepo"},

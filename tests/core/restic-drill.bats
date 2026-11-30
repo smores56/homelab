@@ -15,7 +15,7 @@ script=hosts/server/scripts/smortress-restic-restore-drill.sh
 setup_file() {
     # shellcheck source=/dev/null
     source hosts/server/scripts/restic-plane-common.sh
-    book_paths=$(unit_staging_paths books ssd)
+    book_paths=$(unit_recorded_paths books ssd)
     export book_paths
 }
 

@@ -99,7 +99,7 @@ if ! load_backend_env "$backend"; then
   exit 1
 fi
 
-mapfile -t staging_paths < <(unit_staging_paths "$unit" "$backend")
+mapfile -t recorded_paths < <(unit_recorded_paths "$unit" "$backend")
 deadline=${RESTIC_DEADLINE_DRILL:-14400}
 
 if ! json=$(with_deadline "$(job_deadline "$backend")" "$restic_bin" -r "$repo" \
@@ -200,7 +200,7 @@ case $method in
     # snapshot that predates one of the unit's paths. dump failed on a missing
     # path, and a drill that prints "Restored into" for a tree it never wrote is
     # evidence that does not exist.
-    for path in "${staging_paths[@]}"; do
+    for path in "${recorded_paths[@]}"; do
       if [[ ! -d $target$path ]]; then
         warn "$snapshot has no $path; the drill restored an incomplete unit"
         exit 1
@@ -208,7 +208,7 @@ case $method in
     done
     ;;
   dump)
-    for path in "${staging_paths[@]}"; do
+    for path in "${recorded_paths[@]}"; do
       if ! with_deadline "$deadline" bash -o pipefail -c \
         '"$1" -r "$2" dump "$3" "$4" | tar -xf - --no-xattrs -C "$5"' _ \
         "$restic_bin" "$repo" "$snapshot" "$path" "$target"; then
@@ -225,7 +225,7 @@ esac
 
 {
   printf '\nRestored into:\n'
-  for path in "${staging_paths[@]}"; do
+  for path in "${recorded_paths[@]}"; do
     printf '  %s%s\n' "$target" "$path"
   done
 } >&2

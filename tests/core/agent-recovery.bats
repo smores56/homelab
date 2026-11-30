@@ -341,6 +341,15 @@ STUB
 #!/usr/bin/env bash
 exit 0
 STUB
+    cat >"$bin/bwrap" <<'STUB'
+#!/usr/bin/env bash
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  if [[ ${args[i]} == -- ]]; then exec "${args[@]:i+1}"; fi
+done
+printf 'bwrap stub: no -- separator\n' >&2
+exit 1
+STUB
     chmod 0755 "$bin"/*
 }
 
@@ -396,7 +405,7 @@ plane_findings() { # tree work
             fi
             got=$(jq -r '.last_attempt.result' "$state")
             [[ $got == success ]] || emit plane-unit-failed "$backend/$unit: $got"
-            expected=$mnt/var/lib/agent/${unit#agent-}/.zfs/snapshot/$backend
+            expected=/lib/$unit
             got=$(jq -r '.paths | join(",")' "$state")
             [[ $got == "$expected" ]] || emit plane-paths-not-exact "$backend/$unit: $got"
         done
@@ -513,7 +522,7 @@ mutate() { # file perl-expression
 
 # ------------------------------------------------------------ the good tree
 @test "the tree has no agent recovery findings" {
-    deep=0
+    deep=1
     findings=$(audit "$root" "$BATS_TEST_TMPDIR/good")
     assert_equal "$findings" ""
 }
