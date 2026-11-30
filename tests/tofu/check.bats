@@ -2,8 +2,9 @@
 # bats file_tags=tofu
 # The Cloudflare OpenTofu invariants that no `tofu` run can state for itself:
 # the fetch set the config may name (the provider boundary), the CAA pins, that
-# no credential is authored anywhere in it, and that the tailnet ACL admits no
-# host port (#1111 T5).
+# no credential is authored anywhere in it, that the tailnet ACL admits no host
+# port (#1111 T5), and the two ways the apply job can bypass its own safety
+# (the #1123 review).
 #
 # Everything else the config proves is not restated here. `.github/workflows/
 # tofu-plan-pr.yml` runs `tofu init` and `tofu plan` on every change under tofu/,
@@ -372,4 +373,36 @@ done
 
 @test "a test proves a tagged device reaches none of them" {
     has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:recovery:443"\]'
+}
+
+# --- the write path ----------------------------------------------------------
+#
+# The `cloudflare` environment has no approver, so what guards the write token is
+# the shape of the apply job: it applies the plan it saved in the same run, and a
+# plan that replaces or destroys stops unless the owner dispatches it. These are
+# the two slips a review can miss; the rest of the workflow's shape is the
+# review's, not a test's.
+apply_workflow=.github/workflows/tofu-apply.yml
+
+# Comments explain the guards; only the code enforces them. A header that says
+# "an auto-approve flag is never used" must not satisfy the test that looks for one.
+apply_code() { grep -Ev '^[[:space:]]*#' "$apply_workflow"; }
+
+@test "the apply runs the plan it saved and never auto-approves" {
+    code=$(apply_code)
+    grep -q -- '-detailed-exitcode' <<<"$code" ||
+        fail "the apply does not plan with -detailed-exitcode"
+    grep -qE 'apply .*-no-color tfplan' <<<"$code" ||
+        fail "the apply does not apply the saved tfplan"
+    if grep -q -- '-auto-approve' <<<"$code"; then
+        fail "the apply auto-approves instead of applying the saved plan"
+    fi
+}
+
+@test "a destructive plan stops unless the owner dispatches the apply" {
+    code=$(apply_code)
+    grep -qE 'must be replaced|will be destroyed' <<<"$code" ||
+        fail "nothing stops a plan that replaces or destroys resources"
+    grep -q "github.event_name != 'workflow_dispatch'" <<<"$code" ||
+        fail "the destructive-plan stop is not limited to an owner dispatch"
 }
