@@ -234,6 +234,27 @@ seed_records() {
     assert_equal "$(clamp_timeout nonsense)" 1
 }
 
+# The notify call is a child `curl ... --max-time`, so the same clamp has to be
+# on that argv: a zeroed knob would otherwise hand the page unlimited time.
+@test "the notify timeout is clamped away from unlimited" {
+    deploy_state_init
+    mkdir -p "$BATS_TEST_TMPDIR/bin"
+    cat >"$BATS_TEST_TMPDIR/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$CURL_LOG"
+cat >/dev/null
+EOF
+    chmod 0755 "$BATS_TEST_TMPDIR/bin/curl"
+    export CURL_LOG=$BATS_TEST_TMPDIR/curl-argv
+    printf 'https://hc.invalid/ping/x\n' >"$BATS_TEST_TMPDIR/ping.yaml"
+    deploy_ping_secret=$BATS_TEST_TMPDIR/ping.yaml
+    deploy_curl_bin=$BATS_TEST_TMPDIR/bin/curl
+    deploy_notify_timeout=0
+    run deploy_notify success
+    assert_success
+    assert grep -qF -- '--max-time 1' "$CURL_LOG"
+}
+
 # --- bootc runs with the scratch it needs, and nothing wider -----------------
 # bootc creates /run/bootc/storage while it stages a pull; ProtectSystem=strict
 # leaves /run read-only, and the failure is a staging exit on every deploy.

@@ -327,8 +327,9 @@ sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab-platfor
 sudo systemctl reboot
 ```
 
-**A hand switch by tag bypasses the deploy's descendancy check** and can stage a
-build nobody verified: take the digest from the deploy journal. **`bootc rollback`
+**A hand switch by tag stages whatever the tag points at**, verified only by the
+signature policy — the daily role compares the apps tenant's commit, not the
+platform's — so take the digest from the deploy journal. **`bootc rollback`
 reverts the deployment only** — `/var`, the ZFS datasets and a database migration
 are not restored.
 
@@ -767,10 +768,13 @@ journalctl -u smortress-platform-update.service -u smortress-apps-update.service
 ```
 
 Both roles take the one deploy lock (`/run/smortress-deploy/deploy.lock`), so a
-hand-run `deploy-update` waits for the window rather than racing it. Neither role
-reboots: `bootc switch --apply` stages the deployment and the reboot lands it, so
-the platform update arrives with the next reboot after 03:00 — the timer's own
-`-b` journal line is empty until something restarts the host.
+hand-run `deploy-update` waits for the window rather than racing it. The apps role
+reboots nothing; the platform role does: `bootc switch --apply` restarts or
+reboots into the new deployment -- that is what bootc's `--apply` is -- so the
+03:00 window boots the new image, greenboot judges that boot, and the 04:00 apps
+window then runs on the revision it approved. The platform unit's `-b` journal
+line therefore belongs to the boot after the switch: read it without `-b` for
+the run that switched.
 
 The update does not judge its own boot. The next boot is judged by greenboot,
 and what a green and a red verdict look like is 4.6 and 4.10.
@@ -951,9 +955,10 @@ counter or the update units.
 ```sh
 systemctl list-timers smortress-platform-update.timer smortress-apps-update.timer
 # NEXT 03:00 for the platform, NEXT 04:00 for the apps, LAST the last real run
-sudo journalctl -b -u smortress-platform-update.service -u smortress-apps-update.service --no-pager
+sudo journalctl -u smortress-platform-update.service -u smortress-apps-update.service --no-pager
 # one `bootc switch` per platform run, one tip resolution per apps run, and no
-# `Failed with result 'exit-code'`
+# `Failed with result 'exit-code'`; no `-b`, because a platform run that
+# switched is journaled in the boot it left
 sudo bootc status
 # booted: the deployment the host runs; staged: empty until a window pulls again
 sudo /usr/libexec/smortress-deploy status | jq .
@@ -962,8 +967,10 @@ sudo grub2-editenv /boot/grub2/grubenv list
 # boot_success=1 boot_counter=3 and no `default` line — the counter at rest
 ```
 
-`smortress-apps-update.service` is the one unit whose `-b` output may be empty on
-a host booted before 04:00; read its journal without `-b` for the last window.
+Both units' `-b` output is empty after a 03:00 run that switched and rebooted:
+the platform run's lines belong to the boot it left, and an apps run before 04:00
+has not happened in the boot the switch started. Read both without `-b` for the
+last window.
 
 **The green verdict** is `systemctl show -p Result -p ExecMainStatus
 greenboot-healthcheck.service` reading `Result=success` and `ExecMainStatus=0`

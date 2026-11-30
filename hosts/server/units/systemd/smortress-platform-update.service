@@ -12,8 +12,11 @@ Before=shutdown.target
 Type=oneshot
 ExecStart=/usr/libexec/deploy-update platform
 # One switch and its pre-switch hooks. The switch is the only pull; the bound is
-# the net under a wedged registry, not a normal budget.
-TimeoutStartSec=4200
+# the net under a wedged registry, not a normal budget -- but it still has to
+# outlast the run's own limits, or systemd kills a run that is inside them: the
+# deploy-lock wait (3600 s, DEPLOY_LOCK_WAIT) plus the switch's bound (3600 s,
+# DEPLOY_SWITCH_TIMEOUT) is 7200 s.
+TimeoutStartSec=8000
 UMask=0077
 User=root
 # The deploy lock's own directory, outside /run/smortress (which holds the
@@ -40,8 +43,10 @@ ReadWritePaths=/sysroot
 ReadWritePaths=/tmp
 ReadWritePaths=/var/tmp
 ReadWritePaths=/var/lib/homelab/deploy
-# The pre-switch hook retires stale /etc Quadlets before the reboot (#1106).
-ReadWritePaths=/etc/containers/systemd
+# Where a future pre-switch hook retires stale /etc Quadlets (#1106; the hook
+# directory holds no hook in the tree yet). The path is prefixed `-` so a host
+# without the directory does not fail the unit with 226/NAMESPACE.
+ReadWritePaths=-/etc/containers/systemd
 PrivateTmp=yes
 # No NoNewPrivileges: the hook may drop to a tenant helper, and the unit already
 # runs as root and executes repository tooling.

@@ -84,7 +84,7 @@ fi
 source "$state_lib"
 
 # The renderer is the image's `apps-schema`, resolved by the state library's
-# `deploy_resolve` (the same rule the platform gate uses).
+# `deploy_resolve` (the one tool-resolution rule every deploy script uses).
 schema_bin=$(deploy_resolve "${APPS_SCHEMA:-}" apps-schema "$self_dir/apps-schema.py")
 
 apps_user=${APPS_USER:-apps}
@@ -116,7 +116,7 @@ render_marker='# Rendered from apps/'
 
 # The design's bounds. The pull is the long one (a cold layer cache), the fetch
 # and the render are short, and the whole apply is bounded so a wedged child
-# cannot hold the deploy lock until the drain unit's own TimeoutStartSec.
+# cannot hold the deploy lock past the apps update unit's TimeoutStartSec.
 apps_budget=${APPS_BUDGET:-5400}
 fetch_timeout=${APPS_FETCH_TIMEOUT:-300}
 tar_timeout=${APPS_TAR_TIMEOUT:-300}

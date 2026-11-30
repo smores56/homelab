@@ -172,9 +172,9 @@ apply_write() { record_write apply; }
 # Append-only, and durable before the action it describes: a run that dies
 # after this call leaves the host a record of what it was about to do. Past the
 # limit the live file rotates to journal.1.jsonl, so the record of the last few
-# thousand deploys survives without the file growing without bound. The listener
-# appends single lines too; it reopens the file per write, so a rotation here
-# cannot leave it writing into the rotated inode.
+# thousand deploys survives without the file growing without bound. The apps
+# apply appends single lines through this function too, so a rotation here and a
+# writer there cannot interleave inside one inode.
 journal_append() {
   local event=$1 details=${2:-'{}'} line size
   if ! line=$(jq -c --arg ts "$(deploy_now)" --arg event "$event" \
@@ -239,7 +239,7 @@ deploy_notify() {
   # The URL is the capability to keep the check green, and argv is world-readable
   # (/proc/<pid>/cmdline, `ps`): it goes to curl as a config on stdin instead.
   if ! curl_config_url "$url" | "$deploy_curl_bin" --fail --silent --show-error \
-    --max-time "$deploy_notify_timeout" --config - >/dev/null 2>&1; then
+    --max-time "$(clamp_timeout "$deploy_notify_timeout")" --config - >/dev/null 2>&1; then
     journal_append notify-failed "$(jq -nc --arg kind "$kind" --arg reason "${reason:-}" \
       '{kind:$kind,reason:$reason}')" || true
     return 1
@@ -258,9 +258,8 @@ deploy_notify() {
 # so on the host the installed name wins over the checkout sibling. Every tool a
 # deploy script runs -- apps-schema, deploy-apps, smortress-restic-verify,
 # smortress-restic-backup and storage-layout -- goes through here. The state
-# library itself cannot: a script
-# needs this function to exist before it can be sourced, so that one bootstrap
-# stays beside each script.
+# library itself cannot: a script needs this function to exist before it can be
+# sourced, so that one bootstrap stays beside each script.
 deploy_resolve() {
   local override=${1:-} name=$2 sibling=$3 found
   if [[ -n $override ]]; then
@@ -282,8 +281,8 @@ deploy_resolve() {
 #
 # `timeout 0` is not a one-second bound: it is no bound at all, so a computed
 # budget that reached zero or a knob a caller zeroed would hand the child
-# unlimited time instead of none. Every deadline in this tree passes through
-# here.
+# unlimited time instead of none. Every `timeout` argument and curl `--max-time`
+# this tree builds from a knob or a budget goes through here.
 clamp_timeout() {
   local seconds=${1:-}
   [[ $seconds =~ ^[0-9]+$ ]] || {

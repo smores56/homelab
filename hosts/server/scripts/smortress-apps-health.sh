@@ -96,6 +96,11 @@ healthchecks_secret=${APPS_HEALTH_SECRET:-/run/smortress/secrets/healthchecks.ya
 healthchecks_url_override=${APPS_HEALTH_PING_URL:-}
 curl_bin=${CURL_BIN:-curl}
 ping_timeout=${APPS_HEALTH_PING_TIMEOUT:-10}
+# How long apply.json may still describe a live apply. The apply writes it before
+# the first mutation and clears it at the commit, always inside its own budget, so
+# a record that outlives this grace is a crashed apply whose process is gone --
+# not an apply in flight, which the tick stands down for.
+apply_grace=${APPS_HEALTH_APPLY_GRACE:-9000}
 
 reason=
 app=
@@ -129,10 +134,24 @@ ping_check() {
   if [[ -n $body ]]; then
     args+=(--data-binary "$body")
   fi
-  timeout --signal=TERM --kill-after=2 "$((ping_timeout + 5))" \
-    "$curl_bin" "${args[@]}" "$url$suffix" >/dev/null 2>&1 ||
+  # The URL is the capability to keep the check green, and argv is world-readable
+  # (/proc/<pid>/cmdline, `ps`): it goes to curl as a config on stdin instead, the
+  # way deploy_notify sends the deploy check's.
+  if ! curl_config_url "$url$suffix" |
+    timeout --signal=TERM --kill-after=2 "$((ping_timeout + 5))" \
+      "$curl_bin" "${args[@]}" --config - >/dev/null 2>&1; then
     warn "the tenant Healthchecks check could not be pinged"
+  fi
   return 0
+}
+
+# apply_marker_fresh: the crash marker is younger than the grace. find's -mmin
+# compares whole minutes, so the grace is rounded up rather than down.
+apply_marker_fresh() {
+  local marker=$deploy_state_dir/apply.json minutes
+  [[ -e $marker ]] || return 1
+  minutes=$(((apply_grace + 59) / 60))
+  [[ -n $(find "$marker" -maxdepth 0 -mmin "-$minutes" 2>/dev/null) ]]
 }
 
 # The single quotes are the point: the port is expanded by the child bash that
@@ -238,9 +257,21 @@ report_failure() {
 }
 
 if [[ -e $deploy_state_dir/apply.json ]]; then
-  say "an apps apply is in flight; nothing was probed"
-  ping_check "" "apps apply in flight; nothing was probed"
-  exit 0
+  if apply_marker_fresh; then
+    say "an apps apply is in flight; nothing was probed"
+    ping_check "" "apps apply in flight; nothing was probed"
+    exit 0
+  fi
+  # A record the grace outlived is a crashed apply: the plan on disk is the one
+  # it half-installed, nothing but another apply clears the record, and the
+  # tenant check must say so in this tick instead of staying green on it.
+  reason=apply-crashed
+  journal_append apps-health-failed "$(jq -nc --arg reason "$reason" --arg grace "$apply_grace" \
+    '{reason:$reason,app:"",unit:"",grace:$grace}')" ||
+    warn "cannot journal the failure"
+  warn "not serving: $reason: $deploy_state_dir/apply.json predates the ${apply_grace}s grace"
+  ping_check /fail "an apps apply crashed; apply.json is older than ${apply_grace}s"
+  exit 1
 fi
 
 if probe_plan; then
@@ -257,7 +288,7 @@ if probe_plan; then
   exit 0
 fi
 # The record above was read before the probe began; an apply that started while
-# it ran is the same window, and a tick that reported a revision the drain is
+# it ran is the same window, and a tick that reported a revision the apply is
 # halfway through would put a false line on the tenant's only signal.
 if [[ -e $deploy_state_dir/apply.json ]]; then
   say "an apps apply started during the probe; nothing was reported"

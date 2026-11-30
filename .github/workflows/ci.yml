@@ -71,135 +71,123 @@ jobs:
     # every suite, which used to be nine jobs on nine runners.
     timeout-minutes: 60
     env:
-      GATE_TABLE_SHRINK: "deploy/poll-liveness:tests/deploy/poll-liveness.bats,\
-        deploy/poll-liveness:tests/deploy/poll-lib.bash,deploy/poll-liveness:tests/helpers.bash,\
-        deploy/poll-liveness:scripts/deploy-poll.sh,deploy/poll-liveness:scripts/deploy-state.sh,\
-        deploy/poll-liveness:lib/python/deploy/verify.py,\
-        deploy/poll-liveness:lib/deploy/policy.d/server.json,\
-        deploy/poll-liveness:hosts/server/units/systemd/smortress-deploy-poll.*,\
-        deploy/poll-liveness:hosts/server/Containerfile,deploy/edge-verify:tests/deploy/edge-verify.bats,\
-        deploy/edge-verify:tests/helpers.bash,deploy/edge-verify:lib/deploy/policy.d/edge.json,\
-        deploy/edge-verify:hosts/edge/Containerfile,deploy/edge-verify:lib/deploy/*,\
-        deploy/edge-verify:lib/python/deploy/*,deploy/edge-verify:tests/deploy/fixture-server.py,\
-        deploy/edge-verify:tests/deploy/fixtures.bats,deploy/edge-boot:tests/deploy/edge-boot.bats,\
-        deploy/edge-boot:tests/helpers.bash,deploy/edge-boot:hosts/edge/rootfs/usr/libexec/edge-boot-gate,\
-        deploy/edge-boot:hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-edge-boot-gate.service,\
-        deploy/edge-boot:hosts/edge/rootfs/usr/share/smoresnet/deploy-units.txt,\
-        deploy/edge-boot:hosts/edge/Containerfile,deploy/edge-boot:.github/workflows/publish-edge-image.yml,\
-        deploy/edge-boot:scripts/deploy-state.sh,deploy/edge-drain:tests/deploy/edge-drain.bats,\
-        deploy/edge-drain:tests/helpers.bash,\
-        deploy/edge-drain:hosts/edge/rootfs/usr/libexec/deploy-drain-edge,\
-        deploy/edge-drain:hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy*,\
-        deploy/edge-drain:hosts/edge/rootfs/usr/lib/tmpfiles.d/smoresnet-deploy.conf,\
-        deploy/edge-drain:hosts/edge/Containerfile,deploy/edge-drain:lib/deploy/*,\
-        deploy/edge-drain:lib/python/deploy/*,deploy/edge-drain:scripts/deploy-state.sh,\
-        deploy/edge-drain:.github/workflows/publish-edge-image.yml,\
-        deploy/edge-bootstrap:tests/deploy/edge-bootstrap.bats,deploy/edge-bootstrap:tests/helpers.bash,\
-        deploy/edge-bootstrap:scripts/edge-bootstrap.sh,deploy/edge-bootstrap:scripts/deploy-state.sh,\
-        deploy/edge-triggers:hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy-poll.*,\
-        deploy/edge-triggers:hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-deploy.path,\
-        deploy/edge-triggers:scripts/deploy-poll.sh,\
-        deploy/state-drain:scripts/deploy-state.sh,deploy/state-drain:scripts/deploy-apps.sh,\
-        deploy/state-drain:hosts/server/units/systemd/smortress-boot-gate.service,deploy/state-drain:hosts/server/scripts/storage-layout.sh,\
-        deploy/state-drain-defer:scripts/deploy-state.sh,deploy/state-drain-defer:scripts/deploy-apps.sh,\
-        deploy/state-drain-defer:hosts/server/units/systemd/smortress-boot-gate.service,\
-        deploy/state-drain-defer:hosts/server/scripts/storage-layout.sh,\
-        deploy/atomic:scripts/deploy-state.sh,deploy/atomic:lib/deploy/*,\
-        deploy/atomic:lib/python/deploy/*,deploy/boot-stage:tests/deploy/boot-lib.bash,\
-        deploy/boot-stage:tests/gate.sh,deploy/boot-stage:hosts/server/scripts/smortress-boot-gate.sh,\
-        deploy/boot-stage:scripts/deploy-state.sh,deploy/boot-stage:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,\
-        deploy/boot-stage-refused:tests/deploy/boot-lib.bash,deploy/boot-stage-refused:tests/gate.sh,\
-        deploy/boot-stage-refused:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-stage-refused:scripts/deploy-state.sh,\
-        deploy/boot-stage-refused:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/platform-gate:scripts/deploy-cli.sh,\
-        deploy/platform-gate:scripts/deploy-state.sh,deploy/platform-gate:tests/deploy/fake-curl.sh,\
-        deploy/platform-backup:scripts/deploy-cli.sh,deploy/platform-backup:scripts/deploy-state.sh,\
-        deploy/platform-backup:tests/deploy/fake-curl.sh,deploy/platform-fallback:scripts/deploy-cli.sh,\
-        deploy/platform-fallback:scripts/deploy-state.sh,deploy/platform-fallback:tests/deploy/fake-curl.sh,\
-        deploy/platform-hold:scripts/deploy-cli.sh,deploy/platform-hold:scripts/deploy-state.sh,\
-        deploy/platform-hold:tests/deploy/fake-curl.sh,deploy/platform-budget:scripts/deploy-cli.sh,\
-        deploy/platform-budget:scripts/deploy-state.sh,deploy/platform-budget:tests/deploy/fake-curl.sh,\
-        deploy/platform-break-glass:scripts/deploy-cli.sh,deploy/platform-break-glass:scripts/deploy-state.sh,\
-        deploy/platform-break-glass:tests/deploy/fake-curl.sh,deploy/platform-released:scripts/deploy-cli.sh,\
-        deploy/platform-released:scripts/deploy-state.sh,deploy/platform-released:tests/deploy/fake-curl.sh,\
-        deploy/platform-denylist:scripts/deploy-cli.sh,deploy/platform-denylist:scripts/deploy-state.sh,\
-        deploy/platform-denylist:tests/deploy/fake-curl.sh,deploy/platform-recover:scripts/deploy-cli.sh,\
-        deploy/platform-recover:scripts/deploy-state.sh,deploy/platform-recover:tests/deploy/fake-curl.sh,\
-        deploy/poll:scripts/deploy-state.sh,deploy/poll:hosts/server/Containerfile,\
-        deploy/verify:tests/deploy/fake-curl.sh,deploy/verify:scripts/deploy-state.sh,\
-        deploy/verify:lib/deploy/*,deploy/verify:lib/python/deploy/*,\
-        deploy/verify-policy:tests/deploy/fake-curl.sh,deploy/verify-policy:scripts/deploy-state.sh,\
-        deploy/verify-policy:lib/deploy/*,deploy/verify-policy:lib/python/deploy/*,\
-        deploy/verify-drain:tests/deploy/fake-curl.sh,deploy/verify-drain:scripts/deploy-state.sh,\
-        deploy/verify-drain:lib/deploy/*,deploy/verify-drain:lib/python/deploy/*,\
-        deploy/verify-drain-outcomes:tests/deploy/fake-curl.sh,deploy/verify-drain-outcomes:scripts/deploy-state.sh,\
-        deploy/verify-drain-outcomes:lib/deploy/*,deploy/verify-drain-outcomes:lib/python/deploy/*,\
-        deploy/fixtures:tests/deploy/fixture-server.py,deploy/fixtures:lib/deploy/*,\
-        deploy/fixtures:lib/python/deploy/*,\
-        ci-gate:tests/ci-gate.bats,ci-gate:scripts/ci-gate.py,ci-gate:scripts/ci-areas.sh,\
-        ci-gate:.github/workflows/ci.yml,ci-gate:.github/workflows/tofu-plan-pr.yml,\
-        core/tailscale-serve-app-services:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-app-services:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-app-services:scripts/apps-schema.py,core/tailscale-serve-bad-plan:tests/core/tailscale-serve-lib.bash,\
-        core/tailscale-serve-bad-plan:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-bad-plan:scripts/apps-schema.py,core/tailscale-serve-gateways:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-gateways:hosts/server/scripts/tailscale-serve.sh,\
-        core/tailscale-serve-gateways:scripts/apps-schema.py,core/tailscale-serve-opdshelf:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-opdshelf:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-opdshelf:scripts/apps-schema.py,\
-        core/tailscale-serve-plan-routes:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-plan-routes:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-plan-routes:scripts/apps-schema.py,core/tailscale-serve-port-off:tests/core/tailscale-serve-lib.bash,\
-        core/tailscale-serve-port-off:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-port-off:scripts/apps-schema.py,core/tailscale-serve-prune:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-prune:hosts/server/scripts/tailscale-serve.sh,\
-        core/tailscale-serve-prune:scripts/apps-schema.py,core/tailscale-serve-service-clear:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-service-clear:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-service-clear:scripts/apps-schema.py,\
-        core/tailscale-serve-wallpaper-refused:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-wallpaper-refused:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-wallpaper-refused:scripts/apps-schema.py,core/tailscale-serve-wallpapers:tests/core/tailscale-serve-lib.bash,\
-        core/tailscale-serve-wallpapers:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-wallpapers:scripts/apps-schema.py,tofu/check:.github/workflows/tofu-*.yml,tofu/check:.github/workflows/ci.yml,\
-        tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md,backrest/check:tests/gate.sh,backrest/check:hosts/edge/*,\
-        backrest/check:scripts/edge-bootstrap.sh,\
-        core/restic-plane-fresh1:tests/core/restic-plane-fresh1.bats,core/restic-plane-fresh1:hosts/server/scripts/smortress-restic-*,\
+      GATE_TABLE_SHRINK: "core/tailscale-serve-opdshelf:tests/core/tailscale-serve-lib.bash,\
+        core/tailscale-serve-opdshelf:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-opdshelf:scripts/apps-schema.py,\
+        core/tailscale-serve-app-services:tests/core/tailscale-serve-lib.bash,\
+        core/tailscale-serve-app-services:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-app-services:scripts/apps-schema.py,\
+        core/tailscale-serve-gateways:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-gateways:hosts/server/scripts/tailscale-serve.sh,\
+        core/tailscale-serve-gateways:scripts/apps-schema.py,core/tailscale-serve-wallpapers:tests/core/tailscale-serve-lib.bash,\
+        core/tailscale-serve-wallpapers:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-wallpapers:scripts/apps-schema.py,\
+        core/tailscale-serve-plan-routes:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-plan-routes:hosts/server/scripts/tailscale-serve.sh,\
+        core/tailscale-serve-plan-routes:scripts/apps-schema.py,core/tailscale-serve-prune:tests/core/tailscale-serve-lib.bash,\
+        core/tailscale-serve-prune:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-prune:scripts/apps-schema.py,\
+        core/tailscale-serve-port-off:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-port-off:hosts/server/scripts/tailscale-serve.sh,\
+        core/tailscale-serve-port-off:scripts/apps-schema.py,core/tailscale-serve-service-clear:tests/core/tailscale-serve-lib.bash,\
+        core/tailscale-serve-service-clear:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-service-clear:scripts/apps-schema.py,\
+        core/tailscale-serve-wallpaper-refused:tests/core/tailscale-serve-lib.bash,\
+        core/tailscale-serve-wallpaper-refused:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-wallpaper-refused:scripts/apps-schema.py,\
+        core/tailscale-serve-bad-plan:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-bad-plan:hosts/server/scripts/tailscale-serve.sh,\
+        core/tailscale-serve-bad-plan:scripts/apps-schema.py,deploy/state-drain:scripts/deploy-state.sh,deploy/state-drain:scripts/deploy-apps.sh,\
+        deploy/state-drain:hosts/server/scripts/storage-layout.sh,deploy/state-drain-defer:scripts/deploy-state.sh,\
+        deploy/state-drain-defer:scripts/deploy-apps.sh,deploy/state-drain-defer:hosts/server/scripts/storage-layout.sh,\
+        deploy/atomic:scripts/deploy-state.sh,deploy/atomic:lib/deploy/*,core/restic-plane-fresh1:hosts/server/scripts/smortress-restic-*,\
         core/restic-plane-fresh1:hosts/server/scripts/restic-plane-common.sh,core/restic-plane-fresh1:hosts/server/scripts/storage-layout.sh,\
         core/restic-plane-fresh1:hosts/server/scripts/sops-decrypt.sh,core/restic-plane-fresh1:hosts/server/scripts/smortress-secrets-seed.sh,\
-        core/restic-plane-fresh1:hosts/server/units/systemd/smortress-restic-*,core/restic-plane-fresh1:hosts/server/units/systemd/var-lib-restic-*.mount,\
-        core/restic-plane-fresh1:hosts/server/Containerfile,core/restic-plane-fresh1:hosts/server/rootfs/usr/share/smortress/secrets.manifest,\
-        core/restic-plane-fresh1:tests/core/restic-plane-lib.bash,core/restic-plane-fresh2:tests/core/restic-plane-fresh2.bats,\
+        core/restic-plane-fresh1:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-fresh1:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-fresh1:hosts/server/Containerfile,\
+        core/restic-plane-fresh1:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-fresh1:tests/core/restic-plane-lib.bash,\
         core/restic-plane-fresh2:hosts/server/scripts/smortress-restic-*,core/restic-plane-fresh2:hosts/server/scripts/restic-plane-common.sh,\
         core/restic-plane-fresh2:hosts/server/scripts/storage-layout.sh,core/restic-plane-fresh2:hosts/server/scripts/sops-decrypt.sh,\
-        core/restic-plane-fresh2:hosts/server/scripts/smortress-secrets-seed.sh,core/restic-plane-fresh2:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-fresh2:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-fresh2:hosts/server/units/systemd/smortress-restic-*,\
         core/restic-plane-fresh2:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-fresh2:hosts/server/Containerfile,\
         core/restic-plane-fresh2:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-fresh2:tests/core/restic-plane-lib.bash,\
-        core/restic-plane-fresh3:tests/core/restic-plane-fresh3.bats,core/restic-plane-fresh3:hosts/server/scripts/smortress-restic-*,\
-        core/restic-plane-fresh3:hosts/server/scripts/restic-plane-common.sh,core/restic-plane-fresh3:hosts/server/scripts/storage-layout.sh,\
-        core/restic-plane-fresh3:hosts/server/scripts/sops-decrypt.sh,core/restic-plane-fresh3:hosts/server/scripts/smortress-secrets-seed.sh,\
-        core/restic-plane-fresh3:hosts/server/units/systemd/smortress-restic-*,core/restic-plane-fresh3:hosts/server/units/systemd/var-lib-restic-*.mount,\
-        core/restic-plane-fresh3:hosts/server/Containerfile,core/restic-plane-fresh3:hosts/server/rootfs/usr/share/smortress/secrets.manifest,\
-        core/restic-plane-fresh3:tests/core/restic-plane-lib.bash,core/restic-plane-fresh4:tests/core/restic-plane-fresh4.bats,\
+        core/restic-plane-fresh3:hosts/server/scripts/smortress-restic-*,core/restic-plane-fresh3:hosts/server/scripts/restic-plane-common.sh,\
+        core/restic-plane-fresh3:hosts/server/scripts/storage-layout.sh,core/restic-plane-fresh3:hosts/server/scripts/sops-decrypt.sh,\
+        core/restic-plane-fresh3:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-fresh3:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-fresh3:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-fresh3:hosts/server/Containerfile,\
+        core/restic-plane-fresh3:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-fresh3:tests/core/restic-plane-lib.bash,\
         core/restic-plane-fresh4:hosts/server/scripts/smortress-restic-*,core/restic-plane-fresh4:hosts/server/scripts/restic-plane-common.sh,\
         core/restic-plane-fresh4:hosts/server/scripts/storage-layout.sh,core/restic-plane-fresh4:hosts/server/scripts/sops-decrypt.sh,\
-        core/restic-plane-fresh4:hosts/server/scripts/smortress-secrets-seed.sh,core/restic-plane-fresh4:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-fresh4:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-fresh4:hosts/server/units/systemd/smortress-restic-*,\
         core/restic-plane-fresh4:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-fresh4:hosts/server/Containerfile,\
         core/restic-plane-fresh4:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-fresh4:tests/core/restic-plane-lib.bash,\
-        core/restic-plane-fresh5:tests/core/restic-plane-fresh5.bats,core/restic-plane-fresh5:hosts/server/scripts/smortress-restic-*,\
-        core/restic-plane-fresh5:hosts/server/scripts/restic-plane-common.sh,core/restic-plane-fresh5:hosts/server/scripts/storage-layout.sh,\
-        core/restic-plane-fresh5:hosts/server/scripts/sops-decrypt.sh,core/restic-plane-fresh5:hosts/server/scripts/smortress-secrets-seed.sh,\
-        core/restic-plane-fresh5:hosts/server/units/systemd/smortress-restic-*,core/restic-plane-fresh5:hosts/server/units/systemd/var-lib-restic-*.mount,\
-        core/restic-plane-fresh5:hosts/server/Containerfile,core/restic-plane-fresh5:hosts/server/rootfs/usr/share/smortress/secrets.manifest,\
-        core/restic-plane-fresh5:tests/core/restic-plane-lib.bash,core/restic-plane-query1:tests/core/restic-plane-query1.bats,\
+        core/restic-plane-fresh5:hosts/server/scripts/smortress-restic-*,core/restic-plane-fresh5:hosts/server/scripts/restic-plane-common.sh,\
+        core/restic-plane-fresh5:hosts/server/scripts/storage-layout.sh,core/restic-plane-fresh5:hosts/server/scripts/sops-decrypt.sh,\
+        core/restic-plane-fresh5:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-fresh5:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-fresh5:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-fresh5:hosts/server/Containerfile,\
+        core/restic-plane-fresh5:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-fresh5:tests/core/restic-plane-lib.bash,\
         core/restic-plane-query1:hosts/server/scripts/smortress-restic-*,core/restic-plane-query1:hosts/server/scripts/restic-plane-common.sh,\
         core/restic-plane-query1:hosts/server/scripts/storage-layout.sh,core/restic-plane-query1:hosts/server/scripts/sops-decrypt.sh,\
-        core/restic-plane-query1:hosts/server/scripts/smortress-secrets-seed.sh,core/restic-plane-query1:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-query1:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-query1:hosts/server/units/systemd/smortress-restic-*,\
         core/restic-plane-query1:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-query1:hosts/server/Containerfile,\
         core/restic-plane-query1:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-query1:tests/core/restic-plane-lib.bash,\
-        core/restic-plane-query2:tests/core/restic-plane-query2.bats,core/restic-plane-query2:hosts/server/scripts/smortress-restic-*,\
-        core/restic-plane-query2:hosts/server/scripts/restic-plane-common.sh,core/restic-plane-query2:hosts/server/scripts/storage-layout.sh,\
-        core/restic-plane-query2:hosts/server/scripts/sops-decrypt.sh,core/restic-plane-query2:hosts/server/scripts/smortress-secrets-seed.sh,\
-        core/restic-plane-query2:hosts/server/units/systemd/smortress-restic-*,core/restic-plane-query2:hosts/server/units/systemd/var-lib-restic-*.mount,\
-        core/restic-plane-query2:hosts/server/Containerfile,core/restic-plane-query2:hosts/server/rootfs/usr/share/smortress/secrets.manifest,\
-        core/restic-plane-query2:tests/core/restic-plane-lib.bash,core/restic-plane-query3:tests/core/restic-plane-query3.bats,\
+        core/restic-plane-query2:hosts/server/scripts/smortress-restic-*,core/restic-plane-query2:hosts/server/scripts/restic-plane-common.sh,\
+        core/restic-plane-query2:hosts/server/scripts/storage-layout.sh,core/restic-plane-query2:hosts/server/scripts/sops-decrypt.sh,\
+        core/restic-plane-query2:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-query2:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-query2:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-query2:hosts/server/Containerfile,\
+        core/restic-plane-query2:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-query2:tests/core/restic-plane-lib.bash,\
         core/restic-plane-query3:hosts/server/scripts/smortress-restic-*,core/restic-plane-query3:hosts/server/scripts/restic-plane-common.sh,\
         core/restic-plane-query3:hosts/server/scripts/storage-layout.sh,core/restic-plane-query3:hosts/server/scripts/sops-decrypt.sh,\
-        core/restic-plane-query3:hosts/server/scripts/smortress-secrets-seed.sh,core/restic-plane-query3:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-query3:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-query3:hosts/server/units/systemd/smortress-restic-*,\
         core/restic-plane-query3:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-query3:hosts/server/Containerfile,\
         core/restic-plane-query3:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-query3:tests/core/restic-plane-lib.bash,\
-        core/restic-plane-query4:tests/core/restic-plane-query4.bats,core/restic-plane-query4:hosts/server/scripts/smortress-restic-*,\
-        core/restic-plane-query4:hosts/server/scripts/restic-plane-common.sh,core/restic-plane-query4:hosts/server/scripts/storage-layout.sh,\
-        core/restic-plane-query4:hosts/server/scripts/sops-decrypt.sh,core/restic-plane-query4:hosts/server/scripts/smortress-secrets-seed.sh,\
-        core/restic-plane-query4:hosts/server/units/systemd/smortress-restic-*,core/restic-plane-query4:hosts/server/units/systemd/var-lib-restic-*.mount,\
-        core/restic-plane-query4:hosts/server/Containerfile,core/restic-plane-query4:hosts/server/rootfs/usr/share/smortress/secrets.manifest,\
-        core/restic-plane-query4:tests/core/restic-plane-lib.bash,core/smortress-restic-progress:tests/core/smortress-restic-progress.bats,\
-        core/smortress-restic-progress:tests/helpers.bash,core/smortress-restic-progress:hosts/server/scripts/smortress-restic-progress.sh,\
-        core/smortress-restic-progress:hosts/server/scripts/restic-plane-common.sh,core/smortress-restic-progress:hosts/server/scripts/storage-layout.sh,\
-        core/check:hosts/server/units/systemd/smortress-boot-gate.service,deploy/apps-guard-forged:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-guard-interrupted:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-guard-schema:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-guard-sweep:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-install-change:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-install-first:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-install-pull:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-install-secret:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-manager-dead:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-manager-gone:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-manager-retry:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-manager-serve:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-revert-added1:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-revert-added2:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-revert-depart1:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-revert-depart2:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-revert-failure1:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-revert-failure2:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-settle-crash:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-settle-health:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-settle-notloaded:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-verdict-down1:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-verdict-down2:hosts/server/scripts/smortress-boot-gate.sh,deploy/apps-verdict-untouched:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-gate-healthy:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-healthy:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-gate-healthy:scripts/deploy-state.sh,deploy/boot-gate-healthy:tests/deploy/boot-gate-healthy.bats,deploy/boot-gate-healthy:tests/deploy/boot-lib.bash,deploy/boot-gate-healthy:tests/gate.sh,deploy/boot-gate-mounts:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-mounts:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-gate-mounts:scripts/deploy-state.sh,deploy/boot-gate-mounts:tests/deploy/boot-gate-mounts.bats,deploy/boot-gate-mounts:tests/deploy/boot-lib.bash,deploy/boot-gate-mounts:tests/gate.sh,deploy/boot-gate-reconcile:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-reconcile:hosts/server/runbook.md,deploy/boot-gate-reconcile:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-gate-reconcile:scripts/deploy-state.sh,deploy/boot-gate-reconcile:tests/deploy/boot-gate-reconcile.bats,deploy/boot-gate-reconcile:tests/deploy/boot-lib.bash,deploy/boot-gate-reconcile:tests/gate.sh,deploy/boot-gate-rolled-back:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-rolled-back:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-gate-rolled-back:scripts/deploy-state.sh,deploy/boot-gate-rolled-back:tests/deploy/boot-gate-rolled-back.bats,deploy/boot-gate-rolled-back:tests/deploy/boot-lib.bash,deploy/boot-gate-rolled-back:tests/gate.sh,deploy/boot-gate-tenant:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-tenant:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-gate-tenant:scripts/deploy-state.sh,deploy/boot-gate-tenant:tests/deploy/boot-gate-tenant.bats,deploy/boot-gate-tenant:tests/deploy/boot-lib.bash,deploy/boot-gate-tenant:tests/gate.sh,deploy/boot-gate-unit-failed:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-unit-failed:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-gate-unit-failed:scripts/deploy-state.sh,deploy/boot-gate-unit-failed:tests/deploy/boot-gate-unit-failed.bats,deploy/boot-gate-unit-failed:tests/deploy/boot-lib.bash,deploy/boot-gate-unit-failed:tests/gate.sh,deploy/boot-gate-unit-inactive:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-unit-inactive:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-gate-unit-inactive:scripts/deploy-state.sh,deploy/boot-gate-unit-inactive:tests/deploy/boot-gate-unit-inactive.bats,deploy/boot-gate-unit-inactive:tests/deploy/boot-lib.bash,deploy/boot-gate-unit-inactive:tests/gate.sh,deploy/boot-gate-unrecorded:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-unrecorded:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-gate-unrecorded:scripts/deploy-state.sh,deploy/boot-gate-unrecorded:tests/deploy/boot-gate-unrecorded.bats,deploy/boot-gate-unrecorded:tests/deploy/boot-lib.bash,deploy/boot-gate-unrecorded:tests/gate.sh,deploy/boot-gate-zpool:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-zpool:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-gate-zpool:scripts/deploy-state.sh,deploy/boot-gate-zpool:tests/deploy/boot-gate-zpool.bats,deploy/boot-gate-zpool:tests/deploy/boot-lib.bash,deploy/boot-gate-zpool:tests/gate.sh,deploy/boot-grub-snippet:hosts/server/scripts/smortress-boot-gate.sh,deploy/boot-grub-snippet:scripts/deploy-state.sh,deploy/boot-grub-snippet:tests/deploy/boot-lib.bash,deploy/boot-grub-snippet:tests/gate.sh,deploy/state:hosts/server/units/systemd/smortress-boot-gate.service"
+        core/restic-plane-query4:hosts/server/scripts/smortress-restic-*,core/restic-plane-query4:hosts/server/scripts/restic-plane-common.sh,\
+        core/restic-plane-query4:hosts/server/scripts/storage-layout.sh,core/restic-plane-query4:hosts/server/scripts/sops-decrypt.sh,\
+        core/restic-plane-query4:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-query4:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-query4:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-query4:hosts/server/Containerfile,\
+        core/restic-plane-query4:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-query4:tests/core/restic-plane-lib.bash,\
+        deploy/boot-stage:tests/gate.sh,deploy/boot-stage:scripts/deploy-state.sh,\
+        deploy/boot-stage:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-stage-refused:tests/gate.sh,\
+        deploy/boot-stage-refused:scripts/deploy-state.sh,deploy/boot-stage-refused:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,\
+        deploy/boot-gate-healthy:tests/gate.sh,deploy/boot-gate-healthy:scripts/deploy-state.sh,\
+        deploy/boot-gate-healthy:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-unit-inactive:tests/gate.sh,\
+        deploy/boot-gate-unit-inactive:scripts/deploy-state.sh,deploy/boot-gate-unit-inactive:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,\
+        deploy/boot-gate-unit-failed:tests/gate.sh,deploy/boot-gate-unit-failed:scripts/deploy-state.sh,\
+        deploy/boot-gate-unit-failed:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-zpool:tests/gate.sh,\
+        deploy/boot-gate-zpool:scripts/deploy-state.sh,deploy/boot-gate-zpool:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,\
+        deploy/boot-gate-mounts:tests/gate.sh,deploy/boot-gate-mounts:scripts/deploy-state.sh,\
+        deploy/boot-gate-mounts:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-tenant:tests/gate.sh,\
+        deploy/boot-gate-tenant:scripts/deploy-state.sh,deploy/boot-gate-tenant:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,\
+        deploy/boot-gate-rolled-back:tests/gate.sh,deploy/boot-gate-rolled-back:scripts/deploy-state.sh,\
+        deploy/boot-gate-rolled-back:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,deploy/boot-gate-reconcile:tests/gate.sh,\
+        deploy/boot-gate-reconcile:scripts/deploy-state.sh,deploy/boot-gate-reconcile:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,\
+        deploy/boot-gate-reconcile:hosts/server/runbook.md,deploy/boot-gate-unrecorded:tests/gate.sh,\
+        deploy/boot-gate-unrecorded:scripts/deploy-state.sh,deploy/boot-gate-unrecorded:hosts/server/rootfs/etc/systemd/system.conf.d/*.conf,\
+        deploy/boot-grub-snippet:tests/gate.sh,deploy/boot-grub-snippet:scripts/deploy-state.sh,deploy/platform-gate:scripts/deploy-cli.sh,\
+        deploy/platform-gate:scripts/deploy-state.sh,deploy/platform-gate:tests/deploy/fake-curl.sh,deploy/platform-backup:scripts/deploy-cli.sh,\
+        deploy/platform-backup:scripts/deploy-state.sh,deploy/platform-backup:tests/deploy/fake-curl.sh,\
+        deploy/platform-fallback:scripts/deploy-cli.sh,deploy/platform-fallback:scripts/deploy-state.sh,\
+        deploy/platform-fallback:tests/deploy/fake-curl.sh,deploy/platform-hold:scripts/deploy-cli.sh,deploy/platform-hold:scripts/deploy-state.sh,\
+        deploy/platform-hold:tests/deploy/fake-curl.sh,deploy/platform-budget:scripts/deploy-cli.sh,deploy/platform-budget:scripts/deploy-state.sh,\
+        deploy/platform-budget:tests/deploy/fake-curl.sh,deploy/platform-break-glass:scripts/deploy-cli.sh,\
+        deploy/platform-break-glass:scripts/deploy-state.sh,deploy/platform-break-glass:tests/deploy/fake-curl.sh,\
+        deploy/platform-released:scripts/deploy-cli.sh,deploy/platform-released:scripts/deploy-state.sh,\
+        deploy/platform-released:tests/deploy/fake-curl.sh,deploy/platform-denylist:scripts/deploy-cli.sh,\
+        deploy/platform-denylist:scripts/deploy-state.sh,deploy/platform-denylist:tests/deploy/fake-curl.sh,\
+        deploy/platform-recover:scripts/deploy-cli.sh,deploy/platform-recover:scripts/deploy-state.sh,\
+        deploy/platform-recover:tests/deploy/fake-curl.sh,deploy/poll:scripts/deploy-state.sh,deploy/poll:hosts/server/Containerfile,\
+        deploy/poll-liveness:scripts/deploy-state.sh,deploy/poll-liveness:hosts/server/Containerfile,deploy/verify:tests/deploy/fake-curl.sh,\
+        deploy/verify:scripts/deploy-state.sh,deploy/verify:lib/deploy/*,deploy/verify-policy:tests/deploy/fake-curl.sh,\
+        deploy/verify-policy:scripts/deploy-state.sh,deploy/verify-policy:lib/deploy/*,deploy/verify-drain:tests/deploy/fake-curl.sh,\
+        deploy/verify-drain:scripts/deploy-state.sh,deploy/verify-drain:lib/deploy/*,deploy/verify-drain-outcomes:tests/deploy/fake-curl.sh,\
+        deploy/verify-drain-outcomes:scripts/deploy-state.sh,deploy/verify-drain-outcomes:lib/deploy/*,deploy/fixtures:lib/deploy/*,\
+        deploy/edge-verify:hosts/edge/Containerfile,deploy/edge-verify:lib/deploy/*,deploy/edge-boot:hosts/edge/Containerfile,\
+        deploy/edge-boot:.github/workflows/publish-edge-image.yml,deploy/edge-boot:scripts/deploy-state.sh,\
+        deploy/edge-drain:hosts/edge/rootfs/usr/lib/tmpfiles.d/smoresnet-deploy.conf,deploy/edge-drain:hosts/edge/Containerfile,\
+        deploy/edge-drain:lib/deploy/*,deploy/edge-drain:scripts/deploy-state.sh,deploy/edge-drain:.github/workflows/publish-edge-image.yml,\
+        ci-gate:.github/workflows/ci.yml,ci-gate:.github/workflows/tofu-plan-pr.yml,tofu/check:.github/workflows/tofu-*.yml,\
+        tofu/check:.github/workflows/ci.yml,tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md,\
+        core/smortress-restic-progress:hosts/server/scripts/restic-plane-common.sh,\
+        core/smortress-restic-progress:hosts/server/scripts/storage-layout.sh,backrest/check:tests/gate.sh,backrest/check:hosts/edge/*,\
+        backrest/check:scripts/edge-bootstrap.sh"
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -215,6 +203,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEFORE: ${{ github.event.before }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           changed=$RUNNER_TEMP/changed
@@ -249,6 +239,24 @@ jobs:
           if [[ $(sort "$suites") == "$all" ]]; then
             fallback=true
           fi
+          # An empty selection runs nothing and still succeeds, so it is only a
+          # green when every changed path is one the table maps to `none`: a
+          # selector that answered nothing for a path that does select a suite
+          # would otherwise pass the required check having tested nothing.
+          if [[ -s $changed && ! -s $suites ]]; then
+            unselected=''
+            while IFS= read -r path; do
+              [[ -n $path ]] || continue
+              if [[ -n $(tests/tags.sh "$path") ]]; then
+                unselected="$unselected $path"
+              fi
+            done <"$changed"
+            if [[ -n $unselected ]]; then
+              printf '::error::the selector chose no suite, but these paths still select one:%s\n' \
+                "$unselected"
+              exit 1
+            fi
+          fi
           printf 'suites (%s):\n' "$(wc -l <"$suites")"
           sed 's/^/  /' "$suites"
           # flag <name> <extended regex>: a folded check runs when the diff
@@ -269,15 +277,19 @@ jobs:
           flag pytest '^(pyproject\.toml|pytest\.ini|tox\.ini|setup\.cfg|conftest\.py|lib/python/|apps/)|\.py$'
           # Both comparisons the deleted drift job ran.
           flag drift '^(\.sops\.yaml|lib/|hosts/|scripts/check/(sops-drift|lib-drift)\.sh|scripts/sops-policy\.py)'
-          # The workflow that decides this check: only the owner may edit it.
-          # Read from the diff, not the selection, so a dispatch (no diff) does
-          # not demand an owner.
-          if grep -qE '^\.github/workflows/' "$changed"; then
-            workflow=true
-          else
-            workflow=false
+          # The code that decides this check: only the owner may edit it. Read
+          # from the diff, not the selection, so a dispatch (no diff) does not
+          # demand an owner. A same-repo pull request runs the head's workflow
+          # file, so a diff that edits it is judged by the code it ships; a fork
+          # PR gets the base file instead, but the file that merges is still the
+          # head's, so the refusal does not depend on where the branch came from.
+          if ! scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"; then
+            printf '::error::the diff edits the code that decides this check, and %s is not %s\n' \
+              "$ACTOR" "$OWNER"
+            printf '::error::the workflow that runs on the pull request is the head file, so only %s may change it.\n' \
+              "$OWNER"
+            exit 1
           fi
-          printf 'workflow=%s\n' "$workflow" >>"$GITHUB_OUTPUT"
           # The two suites whose toolchain is not the runner's.
           if grep -qxF -- tests/image/ignition-boundary.bats "$suites"; then
             ignition=true
@@ -295,27 +307,6 @@ jobs:
             printf 'changed paths:\n'
             sed 's/^/  /' "$changed"
           fi
-
-      # The guard the deleted selector carried: on a pull_request a same-repo
-      # branch runs the head's workflow file, so a diff that edits it is judged
-      # by the code it ships. A fork PR gets the base file instead, but the file
-      # that merges is still the head's, so the refusal does not depend on where
-      # the branch came from.
-      - name: only the owner may edit the workflow that decides this check
-        if: steps.select.outputs.workflow == 'true'
-        env:
-          ACTOR: ${{ github.actor }}
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          set -euo pipefail
-          if [[ $ACTOR != "$OWNER" ]]; then
-            printf '::error::this diff edits the workflow that decides this check, and %s is not %s\n' \
-              "$ACTOR" "$OWNER"
-            printf '::error::the workflow that runs on the pull request is the head file, so only %s may change it.\n' \
-              "$OWNER"
-            exit 1
-          fi
-          printf 'the workflow is edited by the owner\n'
 
       - uses: ./.github/actions/install-ci-tools
 

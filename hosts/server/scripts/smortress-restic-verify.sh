@@ -20,6 +20,11 @@
 # the plane: freshness and unusability are payload, because the caller owns the
 # fallback from the SSD to the HDD. Only a query that cannot run at all (no
 # durable state to join against) is an error exit.
+#
+# Operator-only: no unit, timer or check calls `--local`. The pre-update freshness
+# gate that used it went with the old deploy plane (#798 T3), so the mode is kept
+# for the rollback drill and for a hand question, and nothing automated depends on
+# its answer.
 # shellcheck disable=SC2154  # variables and helpers come from restic-plane-common
 set -euo pipefail
 

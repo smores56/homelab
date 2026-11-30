@@ -131,18 +131,20 @@ fi
 exit 0
 STUB
 
-    # The tenant ping passes its URL as an argument, and the body beside it is
-    # recorded so a case can assert the reason the check received.
+    # The tenant ping passes its URL as a curl config on stdin and never in argv;
+    # the body beside it is recorded so a case can assert the reason the check
+    # received, and argv is logged so a case can prove the URL stayed out of it.
     cat >"$bin/curl" <<'STUB'
 #!/usr/bin/env bash
 set -uo pipefail
-url=${*: -1}
+printf '%s\n' "$*" >>"$STUB_LOG/curl-argv"
 prev=
 body=
 for arg in "$@"; do
   [[ $prev == --data-binary ]] && body=$arg
   prev=$arg
 done
+url=$(sed -n 's/^url = "\(.*\)"$/\1/p' | head -n 1)
 if [[ ${FAKE_PING_BODY:-0} == 1 ]]; then
   printf '%s\t%s\n' "$url" "$body" >>"$FAKE_PING_LOG"
 else
@@ -248,7 +250,7 @@ serve_healthy() {
 
 reset_case() {
     rm -f "$state"/state.json "$state"/pending.json "$state"/apply.json \
-        "$state"/denylist.json "$state"/journal.jsonl "$DEPLOY_PING_SECRET" \
+        "$state"/journal.jsonl "$DEPLOY_PING_SECRET" \
         "$APPS_HEALTH_SECRET"
     : >"$log/systemctl-calls"
     : >"$log/runuser-calls"
@@ -285,7 +287,7 @@ ping_is() {
 
 # The cases that must fail, and what each of their assertions is called: the
 # label is the scenario, the reason is what the prober has to journal.
-fail_cases='tenant-unit-inactive ingress-unreachable serve-path-missing serve-status-unreadable plan-unreadable plan-row-unreadable'
+fail_cases='tenant-unit-inactive ingress-unreachable serve-path-missing serve-status-unreadable plan-unreadable plan-row-unreadable apply-crashed'
 pass_cases='healthy apply-in-flight apply-mid-probe no-plan empty-plan'
 
 label_for() {
@@ -297,6 +299,7 @@ label_for() {
         serve-status-unreadable) printf 'an unreadable Serve state' ;;
         plan-unreadable) printf 'an unreadable plan' ;;
         plan-row-unreadable) printf 'a plan row that cannot be probed' ;;
+        apply-crashed) printf 'an apply record the grace outlived' ;;
         apply-in-flight) printf 'an apply in flight' ;;
         apply-mid-probe) printf 'an apply that starts mid-probe' ;;
         no-plan) printf 'no plan' ;;
@@ -312,6 +315,7 @@ reason_for() {
         serve-status-unreadable) printf 'serve-status-unreadable' ;;
         plan-unreadable) printf 'plan-unreadable' ;;
         plan-row-unreadable) printf 'plan-unreadable:demo' ;;
+        apply-crashed) printf 'apply-crashed' ;;
     esac
 }
 
@@ -337,6 +341,14 @@ case_fixture() {
             : >"$STUB_SYSTEMCTL_USER_ACTIVE"
             jq -nc '{schema:1,phase:"installing",previousUnits:[],intendedUnits:[]}' \
                 >"$state/apply.json"
+            ;;
+        # The process that wrote this record is gone: nothing but another
+        # apply clears it, and the installed plan is the half-installed one.
+        apply-crashed)
+            : >"$STUB_SYSTEMCTL_USER_ACTIVE"
+            jq -nc '{schema:1,phase:"installing",previousUnits:[],intendedUnits:[]}' \
+                >"$state/apply.json"
+            touch -d '3 hours ago' "$state/apply.json"
             ;;
         apply-mid-probe)
             : >"$STUB_SYSTEMCTL_USER_ACTIVE"

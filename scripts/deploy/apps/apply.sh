@@ -336,8 +336,8 @@ revert_apply() {
   journal_append apps-reverted "$(jq -nc --arg commit "$current" --arg phase "$phase" \
     --argjson units "$(json_list "${previous[@]}")" \
     '{commit:$commit,phase:$phase,mutated:true,units:$units}')" || warn "cannot journal the revert"
-  # The record goes last: a crash before this leaves it, and the next gate or
-  # drain repeats an idempotent revert instead of forgetting it.
+  # The record goes last: a crash before this leaves it, and the next run
+  # repeats an idempotent revert instead of forgetting it.
   cleanup_work "$dir" || warn "cannot remove $dir"
   record_clear apply || {
     warn "cannot clear the apply record"

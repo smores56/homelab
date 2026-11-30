@@ -63,6 +63,30 @@ setup() { health_setup; }
     ping_is '' 'apps apply in flight; nothing was probed'
 }
 
+# A record the grace outlived is a crashed apply, not one in flight: the plan on
+# disk is the one it half-installed, so the tick must page rather than stay green.
+@test "a crashed apply pages the tenant check with its reason" {
+    case_probe apply-crashed
+    ping_is /fail 'an apps apply crashed; apply.json is older than 9000s'
+}
+
+@test "a crashed apply probes nothing" {
+    case_probe apply-crashed
+    assert [ ! -s "$log/systemctl-calls" ]
+}
+
+@test "a crashed apply journals the reason and the grace" {
+    case_probe apply-crashed
+    assert_equal "$(journal_field apps-health-failed '.reason')" apply-crashed
+    assert_equal "$(journal_field apps-health-failed '.grace')" 9000
+}
+
+@test "a fresh apply record inside the grace stands the tick down" {
+    case_probe apply-in-flight
+    assert_equal "$rc" 0
+    ping_is '' 'apps apply in flight; nothing was probed'
+}
+
 # An apply that begins after the run's first look is the same window: the record
 # the prober read for was not there yet, and the revision it is now halfway
 # through is the one this tick would call broken. Reporting it would put a false

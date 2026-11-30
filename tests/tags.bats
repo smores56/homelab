@@ -433,6 +433,13 @@ suite_tags() {  # the area each suite declares, at any depth under tests/
     grep -rhE '^# bats file_tags=' --include='*.bats' tests | sed -E 's/.*file_tags=//'
 }
 
+@test "the owner guard runs on the code that decides what CI runs" {
+    # The guard lives in a script so tests/ci-guard.bats can hold its answer;
+    # this holds the job to invoking it at all, and to passing the diff it read.
+    grep -qF -- 'scripts/check/ci-owner-guard.sh' .github/workflows/ci.yml
+    grep -qF -- 'scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"' .github/workflows/ci.yml
+}
+
 @test "the one check job runs the selector, not a list of its own" {
     # The membership above is only real if CI asks the same question: a job that
     # enumerated suites itself would leave a row's claim unread.
@@ -477,7 +484,7 @@ area_of_path() {  # area_of_path <suite>: the file_tags area its path derives
         return
     fi
     case $rel in
-        lint.bats | tags.bats | gate.bats) printf 'lint\n' ;;
+        ci-guard.bats | lint.bats | tags.bats | gate.bats) printf 'lint\n' ;;
         docs.bats) printf 'docs\n' ;;
         actionlint.bats) printf 'actionlint\n' ;;
         tofu-fmt.bats) printf 'tofu\n' ;;

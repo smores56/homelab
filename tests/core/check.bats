@@ -96,7 +96,54 @@ done
     fi
 }
 
-# ----------------------------------------------------------- the runbook steps
+# ------------------------------------------------------------ the status verb
+# `status` is what an operator reads on a wedged host: it takes no lock (a reader
+# must not queue behind the wedge it is inspecting) and a host mid-bootstrap with
+# no bootc answers nulls rather than failing.
+status_fixture() { # <dir>: a throwaway state tree, lock path and bootc stub
+    fixture=$1
+    mkdir -p "$fixture/bin" "$fixture/state"
+    cat >"$fixture/bin/bootc" <<'EOF'
+#!/usr/bin/env bash
+[[ $* == 'status --json' ]] || exit 2
+printf '%s\n' '{"status":{"booted":{"version":"v1","image":{"image":{"image":"ghcr.io/example/server@sha256:1111"}}},"staged":{"version":"v2","image":{"image":{"image":"ghcr.io/example/server@sha256:2222"}}}}}'
+EOF
+    chmod 0755 "$fixture/bin/bootc"
+}
+
+@test "status reports the booted and staged deployments and the apply record" {
+    status_fixture "$BATS_TEST_TMPDIR/status"
+    jq -nc '{schema:1,phase:"installing",commit:"0123456789abcdef0123456789abcdef01234567"}' \
+        >"$BATS_TEST_TMPDIR/status/state/apply.json"
+    run env DEPLOY_STATE_DIR="$BATS_TEST_TMPDIR/status/state" \
+        DEPLOY_LOCK_FILE="$BATS_TEST_TMPDIR/status/deploy.lock" \
+        BOOTC_BIN="$BATS_TEST_TMPDIR/status/bin/bootc" bash "$cli" status
+    assert_success
+    assert_equal "$(jq -r '.booted.version' <<<"$output")" v1
+    assert_equal "$(jq -r '.staged.version' <<<"$output")" v2
+    assert_equal "$(jq -r '.apps.phase' <<<"$output")" installing
+}
+
+@test "status takes no deploy lock" {
+    status_fixture "$BATS_TEST_TMPDIR/status"
+    run env DEPLOY_STATE_DIR="$BATS_TEST_TMPDIR/status/state" \
+        DEPLOY_LOCK_FILE="$BATS_TEST_TMPDIR/status/deploy.lock" \
+        BOOTC_BIN="$BATS_TEST_TMPDIR/status/bin/bootc" bash "$cli" status
+    assert_success
+    assert [ ! -e "$BATS_TEST_TMPDIR/status/deploy.lock" ]
+}
+
+@test "status on a host with no bootc reports nulls" {
+    status_fixture "$BATS_TEST_TMPDIR/status"
+    run env DEPLOY_STATE_DIR="$BATS_TEST_TMPDIR/status/state" \
+        DEPLOY_LOCK_FILE="$BATS_TEST_TMPDIR/status/deploy.lock" \
+        BOOTC_BIN="$BATS_TEST_TMPDIR/status/no-such-bootc" bash "$cli" status
+    assert_success
+    assert_equal "$(jq -r '.booted' <<<"$output")" null
+    assert_equal "$(jq -r '.staged' <<<"$output")" null
+    assert_equal "$(jq -r '.apps' <<<"$output")" null
+}
+
 # ----------------------------------------------------------- the runbook steps
 
 runbook_names() { # <step>

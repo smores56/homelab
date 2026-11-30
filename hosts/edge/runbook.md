@@ -62,9 +62,8 @@ recovery codes the box never rejoins.
 
 `scripts/edge-bootstrap.sh` runs on the box as root, refuses a bad value before it
 writes anything, and is idempotent. Have the values at hand before it: the
-preauthorized `tag:vps` auth key, the deploy ping URL, the
-`SMORTRESS_FQDN` and the ACME address, plus Caddy's data directory from the
-recovery kit. The edge keeps the host key sshd made on the box, so a reinstall
+preauthorized `tag:vps` auth key, the `SMORTRESS_FQDN` and the ACME address, plus
+Caddy's data directory from the recovery kit. The edge keeps the host key sshd made on the box, so a reinstall
 presents a new one.
 
 The first session is the only one on the public side: sshd accepts the key from the
@@ -81,12 +80,10 @@ ssh root@192.236.188.99
 SMORTRESS_FQDN=smortress.stonecat-jazz.ts.net EDGE_ACME_EMAIL=you@example.com \
   /root/edge-bootstrap.sh <<'EOF'
 TS_AUTHKEY=tskey-auth-…
-WEBHOOK_SECRET=…
-DEPLOY_PING_URL=https://hc-ping.com/…
 EOF
 ```
 
-**Both secrets are on stdin and never in argv**: an argument is in
+**The key is on stdin and never in argv**: an argument is in
 `/proc/<pid>/cmdline` for every user on the box and in the shell's history, and a
 here-document is in neither. `TS_AUTHKEY` is the preauthorized `tag:vps` key, typed
 once; the box keeps it root-only at `/etc/smoresnet/tailscale-authkey`, and the join
@@ -140,7 +137,8 @@ fires at 03:30 and starts `smoresnet-platform-update.service`, which runs
 repository: the pre-switch hooks, then `bootc switch --enforce-container-sigpolicy
 --apply` to the published tag. Nothing on the box polls GitHub or a release feed;
 the timer is the only trigger, and the published tag is the reference. The switch
-stages the deployment, so the reboot into it is the next one after 03:30.
+reboots into the deployment -- that is what bootc's `--apply` is -- so 03:30 is
+when the box moves, and greenboot judges that boot.
 
 ```sh
 systemctl list-timers smoresnet-platform-update.timer

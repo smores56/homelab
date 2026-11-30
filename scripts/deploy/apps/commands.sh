@@ -37,7 +37,7 @@ resolve_secret_values() { # <plan> <secrets json|"">
 # The trees an interrupted apply leaves behind hold the decrypted tenant secrets,
 # and the process that would have removed them is gone. Only the tree apply.json
 # still names is a crash state a revert restores from; every other one older than
-# the grace period is removed here, under the drain's lock.
+# the grace period is removed here, under the deploy lock.
 cmd_sweep() {
   local keep='' dir removed=0
   deploy_state_init || {
@@ -59,7 +59,7 @@ cmd_sweep() {
       removed=$((removed + 1))
     else
       # A path this sweep refuses is one a human has to look at, but it is not a
-      # reason to fail the sweep the drain runs before every deploy -- that would
+      # reason to fail the sweep the daily role runs before every update -- that would
       # leave a plaintext tree holding the whole queue hostage, not a cleanup.
       journal_append apps-work-kept "$(jq -nc --arg dir "$dir" '{dir:$dir}')" ||
         warn "cannot journal the kept work tree"
@@ -104,13 +104,17 @@ cmd_apply() {
   if record_exists apply; then
     say "an apps apply was interrupted; reverting it first"
     revert_apply || {
+      # The revert is the crash recovery, and its failure leaves the host on the
+      # half-installed revision with the record still standing: nothing else will
+      # page for it until the next run, so this one does.
       warn "cannot revert the interrupted apply; not starting another"
+      deploy_notify fail apps-revert-failed || warn "could not report the failed revert"
       return 4
     }
   fi
 
-  # The listener and the drain already refuse a commit the state records, but a
-  # hand-run apply must not restart a healthy tenant for a commit it has.
+  # The daily role already refuses a commit the state records, but a hand-run
+  # apply must not restart a healthy tenant for a commit it has.
   if [[ $(deployed_commit homelab-apps 2>/dev/null || true) == "$commit" ]]; then
     journal_append already-deployed "$(jq -nc --arg repo homelab-apps --arg commit "$commit" \
       '{repo:$repo,commit:$commit}')" || warn "cannot journal the already-deployed commit"

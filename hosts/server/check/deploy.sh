@@ -365,12 +365,11 @@ done
 # Repository-wide CI rules that new files must not evade.
 probe "workflow actions are SHA-pinned" scripts/check/action-pins.sh
 probe "PR workflows hold no secrets" scripts/check/pr-secret-boundary.sh
+check "the image installs the deploy-apps modules" \
+  has 'COPY scripts/deploy/apps/ /usr/libexec/deploy/apps/' hosts/server/Containerfile
 
 if ((fail)); then
   echo "server image static checks failed" >&2
   exit 1
 fi
 echo "server image static checks passed"
-
-check "the image installs the deploy-apps modules" \
-  has 'COPY scripts/deploy/apps/ /usr/libexec/deploy/apps/' hosts/server/Containerfile

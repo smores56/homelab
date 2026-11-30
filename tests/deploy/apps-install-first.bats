@@ -84,7 +84,7 @@ done
     quota_at=$(line_of "$state_dir/journal.jsonl" '"event":"apps-quota-applied"')
     assert_before "$plan_at" "$quota_at" "the plan is installed before the quota restart"
 
-    # --- 2. a rejected definition changes nothing and is denylisted -----------
+    # --- 2. a rejected definition changes nothing -----------------------------
     plan_before=$(sha "$APPS_PLAN")
     unit_before=$(sha "$APPS_UNIT_DIR/alpha.container")
     secret_before=$(cat "$secret_store/app-alpha-api-key")
@@ -99,7 +99,6 @@ done
     same "$(cat "$secret_store/app-alpha-api-key")" "$secret_before" \
         "a rejected definition leaves the secrets untouched"
     absent "$state_dir/apply.json" "a rejected definition writes no crash record"
-    absent "$state_dir/denylist.json" "a rejected definition writes no denylist"
     same "$(journal_field apps-rejected '.commit')" "$c_bad" "the rejection is journaled"
     nothing_in "$log/pulls" "a rejected definition pulls nothing"
     nothing_in "$log/actions" "a rejected definition mutates nothing"

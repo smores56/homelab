@@ -11,8 +11,10 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/deploy-update apps
-# The apps apply budgets itself 5400 s; this is the net under it, not the budget.
-TimeoutStartSec=7200
+# The apps apply budgets itself 5400 s (APPS_BUDGET) and the run may first wait
+# up to 3600 s for the deploy lock (DEPLOY_LOCK_WAIT): 9000 s of the run's own
+# limits, so this net sits above it rather than cutting a run still inside them.
+TimeoutStartSec=9600
 UMask=0077
 User=root
 # `/` is a composefs root with zero free by design; the apps space floor must

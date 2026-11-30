@@ -42,6 +42,25 @@ setup() { apps_setup; }
         "the revert regenerates Serve after the revert"
 }
 
+# The crash recovery is the one revert no page covers: it runs before the apply
+# has failed at anything, so a revert that cannot restore the record leaves the
+# host half-installed and silent. It pages once, and the apply exits 4.
+@test "a crash recovery revert that fails pages once and exits 4" {
+    fixture
+    run_apply "$c_v1"
+    stage_interrupted "$c_v2" "$trees/$c_v2/homelab-apps-$c_v2"
+    # The saved tree is what a revert restores from; without it the revert
+    # refuses, journals no-saved-tree and keeps the record.
+    rm -rf "$state_dir/work/apps-$c_v2/render.prev"
+    : >"$log/notify-urls"
+    run_apply "$c_pull"
+    same "$rc" 4 "a revert that cannot restore the crash state exits 4"
+    same "$(journal_field apps-revert-failed '.reason' | tail -n 1)" no-saved-tree \
+        "the refused revert is journaled"
+    same "$(wc -l <"$log/notify-urls")" 1 "the refused revert pages exactly once"
+    same "$(cat "$log/notify-urls")" "$ping_url/fail" "the page is the deploy check's fail"
+}
+
 # --- 11b. work trees do not outlive their apply ----------------------------
 # A work tree holds the decrypted tenant secrets, so an exit that is not the
 # revert path has to take it with it -- including the exits nobody wrote a branch

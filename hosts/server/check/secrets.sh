@@ -223,10 +223,14 @@ check "the health list's unit file ships in the image" test -s "$units_file"
 check "the unit list is shipped by the rootfs copy" has 'COPY hosts/server/rootfs/ /' hosts/server/Containerfile
 check "the health list requires the decrypt step" grep -qxF 'smortress-sops-decrypt.service' "$units_file"
 check "the health list requires the pool" grep -qxF 'smortress-zpool.service' "$units_file"
-if grep -vE '^[[:space:]]*#' "$units_file" | grep -qiE 'deploy'; then
-  bad "the health list requires no deploy unit (its secret is seeded after the first deploy)"
+# The units that hold the deploy secret are the update pair: their ping URL is
+# seeded by hand after the first landing, so a failed run there must page rather
+# than roll the host back onto an image that cannot deploy.
+if grep -vE '^[[:space:]]*#' "$units_file" |
+  grep -qE '^smortress-(platform|apps)-update\.(service|timer)[[:space:]]*$'; then
+  bad "the health list requires no update unit (their secret is seeded after the first deploy)"
 else
-  ok "the health list requires no deploy unit (its secret is seeded after the first deploy)"
+  ok "the health list requires no update unit (their secret is seeded after the first deploy)"
 fi
 # A unit that reads the tenant's plan must not be judged here: both of them exit 1
 # on an app definition, and `is-failed` on one would roll a healthy host back for
@@ -445,11 +449,7 @@ while IFS= read -r unit; do
   [[ -n ${self_skipping[$unit]:-} ]] && continue
   # The deploy units are the third exclusion the list header names: their secrets
   # are seeded by hand after the first landing, so none of them is a serving signal
-  # and none is judgeable here. The timers are already outside the suffix filter
-  # above; they stay in the case so the decision survives a wider filter.
-  case $unit in
-    smortress-deploy-retry.timer) continue ;;
-  esac
+  # and none is judgeable here. Their timers are outside the suffix filter above.
   # And the plan readers plus the prober: their failures belong to the tenant, so
   # none may decide the platform digest. The prober's timer is outside the suffix
   # filter above and its oneshot reads `inactive` between runs, so neither is a

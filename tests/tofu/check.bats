@@ -6,10 +6,12 @@
 # port (#1111 T5), and the two ways the apply job can bypass its own safety
 # (the #1123 review).
 #
-# Everything else the config proves is not restated here. `.github/workflows/
-# tofu-plan-pr.yml` runs `tofu init` and `tofu plan` on every change under tofu/,
-# so its resources, arguments and validity are that job's; the retired objects
-# and the workflow shapes those assertions used to pin were prose about history.
+# Everything else the config proves is not restated here. The `plan` job calls
+# `.github/workflows/tofu-plan-pr.yml`, which runs `tofu init` and `tofu plan` on
+# a pull request that touches tofu/ whenever its own guard lets it run (a fork PR
+# without the environment's credentials is a skip, not a pass), so the
+# configuration's own validity is that job's; the retired objects and the workflow
+# shapes those assertions used to pin were prose about history.
 # tests/lint.bats runs the PR secret boundary, tests/tags.bats holds the
 # selector, and tests/fleet/check.bats resolves the names live.
 #

@@ -26,7 +26,11 @@ EOF
     chmod 0755 "$bin/bootc"
     cat >"$bin/deploy-apps" <<'EOF'
 #!/usr/bin/env bash
+# The role's order is the contract -- the sweep has to precede the tip fetch --
+# so both programs append to the one sequence log the test reads.
+printf 'deploy-apps %s\n' "$*" >>"${FAKE_CURL_LOG:?}"
 printf '%s\n' "$*" >>"${APPS_LOG:?}"
+if [[ ${1:-} == sweep ]]; then exit "${FAKE_SWEEP_EXIT:-0}"; fi
 exit "${FAKE_APPS_EXIT:-0}"
 EOF
     chmod 0755 "$bin/deploy-apps"
@@ -48,6 +52,10 @@ setup() {
     export DEPLOY_STATE_DIR=$BATS_TEST_TMPDIR/state
     mkdir -p "$DEPLOY_STATE_DIR"
     export DEPLOY_CURL_BIN=$BATS_FILE_TMPDIR/bin/curl
+    # The same file the fake curl appends its argv to, so a test can see the
+    # sweep before the tip fetch.
+    export FAKE_CURL_LOG=$BATS_TEST_TMPDIR/sequence
+    : >"$FAKE_CURL_LOG"
     export DEPLOY_APPS_BIN=$BATS_FILE_TMPDIR/bin/deploy-apps
     export APPS_LOG=$BATS_TEST_TMPDIR/apps.log
     : >"$APPS_LOG"
@@ -63,6 +71,20 @@ resolves_tip() { # <sha>
 records_applied() { # <sha>: the record a landed revision leaves in state.json
     jq -nc --arg commit "$1" \
         '{schema:1,repos:{"homelab-apps":{commit:$commit}}}' >"$DEPLOY_STATE_DIR/state.json"
+}
+
+# answers <tip> <status>: the two API answers the role reads, as the one fake
+# curl routes them. Both URLs are file-backed, so the tip and the compare answer
+# differ in one run.
+answers() {
+    export FAKE_ENDPOINT_MATCH='https://api.github.com/*'
+    export FAKE_ENDPOINT_BASE='https://api.github.com/'
+    export FAKE_ENDPOINT_BODY_DIR=$BATS_TEST_TMPDIR/answers
+    mkdir -p "$FAKE_ENDPOINT_BODY_DIR"
+    printf '{"sha":"%s"}\n' "$1" \
+        >"$FAKE_ENDPOINT_BODY_DIR/repos_smores56_homelab-apps_commits_main.json"
+    printf '{"status":"%s"}\n' "$2" \
+        >"$FAKE_ENDPOINT_BODY_DIR/repos_smores56_homelab-apps_compare_${previous}...${1}.json"
 }
 
 journal_event() { # <event>: the details of the last line carrying it
@@ -183,19 +205,46 @@ EOF
 # apply is a stand-in that records the argv it was handed.
 
 @test "the apps role applies a tip that differs from the applied record" {
-    resolves_tip "$tip"
+    answers "$tip" ahead
     records_applied "$previous"
     run "$update" apps
     assert_success
-    assert_equal "$(cat "$APPS_LOG")" "apply --commit $tip"
+    assert_equal "$(cat "$APPS_LOG")" $'sweep\napply --commit '"$tip"
     assert_equal "$(journal_event apps-update-applied | jq -r '.commit')" "$tip"
+}
+
+@test "the compare is asked whether the tip descends from the applied commit" {
+    answers "$tip" ahead
+    records_applied "$previous"
+    run "$update" apps
+    assert_success
+    assert grep -qF -- "repos/smores56/homelab-apps/compare/$previous...$tip" "$FAKE_CURL_LOG"
+}
+
+@test "a tip behind the applied commit is refused" {
+    answers "$tip" behind
+    records_applied "$previous"
+    run "$update" apps
+    assert_failure 1
+    assert_equal "$(cat "$APPS_LOG")" "sweep"
+    assert_equal "$(journal_event apps-update-refused | jq -r '.status')" behind
+    assert_equal "$(journal_event apps-update-applied | jq -r '.commit // ""')" ''
+}
+
+@test "an opaque compare answer is refused" {
+    resolves_tip "$tip"
+    records_applied "$previous"
+    run "$update" apps
+    assert_failure 1
+    assert_equal "$(cat "$APPS_LOG")" "sweep"
+    assert_equal "$(journal_event apps-update-refused | jq -r '.status')" ''
 }
 
 @test "a host with no applied record applies the tip" {
     resolves_tip "$tip"
     run "$update" apps
     assert_success
-    assert_equal "$(cat "$APPS_LOG")" "apply --commit $tip"
+    assert_equal "$(cat "$APPS_LOG")" $'sweep\napply --commit '"$tip"
 }
 
 @test "the tip comes from the tenant main endpoint" {
@@ -204,7 +253,7 @@ EOF
     : >"$FAKE_CURL_LOG"
     run "$update" apps
     assert_success
-    assert_equal "$(awk '{print $NF}' "$FAKE_CURL_LOG" | head -n 1)" \
+    assert_equal "$(grep 'commits/main' "$FAKE_CURL_LOG" | awk '{print $NF}' | head -n 1)" \
         "https://api.github.com/repos/smores56/homelab-apps/commits/main"
 }
 
@@ -214,8 +263,44 @@ EOF
     run "$update" apps
     assert_success
     assert_output --partial "already applied"
-    assert_equal "$(cat "$APPS_LOG")" ""
+    assert_equal "$(cat "$APPS_LOG")" "sweep"
     assert_equal "$(journal_event apps-update-skipped | jq -r '.commit')" "$tip"
+}
+
+@test "the sweep runs before the tip is fetched, even when the tip is applied" {
+    resolves_tip "$tip"
+    records_applied "$tip"
+    run "$update" apps
+    assert_success
+    assert_equal "$(head -n 1 "$FAKE_CURL_LOG")" "deploy-apps sweep"
+    assert grep -q 'commits/main' "$FAKE_CURL_LOG"
+}
+
+@test "a failed sweep is journaled and does not fail the update" {
+    export FAKE_SWEEP_EXIT=1
+    resolves_tip "$tip"
+    records_applied "$tip"
+    run "$update" apps
+    assert_success
+    assert_equal "$(journal_event apps-swept | jq -r '.exit')" 1
+}
+
+@test "an unresolved tip reverts the crashed apply it finds" {
+    export FAKE_CURL_EXIT=7
+    jq -nc --arg commit "$tip" '{schema:1,phase:"installing",commit:$commit}' >"$DEPLOY_STATE_DIR/apply.json"
+    run "$update" apps
+    assert_failure 1
+    assert_equal "$(cat "$APPS_LOG")" $'sweep\nrevert'
+    assert_equal "$(journal_event apps-revert | jq -r '.reason')" tip-unresolved
+    assert_equal "$(journal_event apps-revert | jq -r '.exit')" 0
+}
+
+@test "the tip fetch timeout is clamped away from unlimited" {
+    export DEPLOY_APPS_TIP_TIMEOUT=0
+    resolves_tip "$tip"
+    run "$update" apps
+    assert_success
+    assert grep -qF -- '--max-time 1' "$FAKE_CURL_LOG"
 }
 
 @test "an interrupted apply runs again even when the tip matches the record" {
@@ -224,14 +309,14 @@ EOF
     jq -nc --arg commit "$tip" '{schema:1,phase:"installing",commit:$commit}' >"$DEPLOY_STATE_DIR/apply.json"
     run "$update" apps
     assert_success
-    assert_equal "$(cat "$APPS_LOG")" "apply --commit $tip"
+    assert_equal "$(cat "$APPS_LOG")" $'sweep\napply --commit '"$tip"
 }
 
 @test "a failed tip fetch fails the role and applies nothing" {
     export FAKE_CURL_EXIT=7
     run "$update" apps
     assert_failure 1
-    assert_equal "$(cat "$APPS_LOG")" ""
+    assert_equal "$(cat "$APPS_LOG")" "sweep"
     assert_equal "$(journal_event apps-tip-unresolved | jq -r '.url')" \
         "https://api.github.com/repos/smores56/homelab-apps/commits/main"
 }
@@ -241,7 +326,7 @@ EOF
     run "$update" apps
     assert_failure 1
     assert_output --partial "cannot resolve homelab-apps main"
-    assert_equal "$(cat "$APPS_LOG")" ""
+    assert_equal "$(cat "$APPS_LOG")" "sweep"
 }
 
 @test "the apps apply's exit code is the role's" {
@@ -270,6 +355,33 @@ EOF
     exec {fd}>&-
 }
 
+# --- the platform update units -----------------------------------------------
+# The pair the image ships for the other plane: one window a day, and a run that
+# outlives its own limits rather than one systemd cuts short.
+
+platform_service=hosts/server/units/systemd/smortress-platform-update.service
+platform_timer=hosts/server/units/systemd/smortress-platform-update.timer
+
+@test "the platform service runs the daily program" {
+    grep -qx 'ExecStart=/usr/libexec/deploy-update platform' "$platform_service"
+}
+
+@test "the platform service outlasts the lock wait and the switch" {
+    grep -qx 'TimeoutStartSec=8000' "$platform_service"
+}
+
+@test "the platform timer fires at 03:00 and catches up nothing" {
+    grep -qx 'OnCalendar=\*-\*-\* 03:00:00 America/New_York' "$platform_timer"
+    grep -qx 'Persistent=false' "$platform_timer"
+    grep -qx 'Unit=smortress-platform-update.service' "$platform_timer"
+    grep -qx 'WantedBy=timers.target' "$platform_timer"
+}
+
+@test "the image enables the platform update timer" {
+    grep -qF 'smortress-platform-update.timer' hosts/server/Containerfile
+    grep -qF 'timers.target.wants/smortress-platform-update.timer' hosts/server/Containerfile
+}
+
 # --- the apps update units ---------------------------------------------------
 # The pair the image ships. The writability assertions are the ones the tenant
 # transport depends on: /run/user writable and no ProtectHome over it.
@@ -284,7 +396,8 @@ apps_timer=hosts/server/units/systemd/smortress-apps-update.timer
 @test "the apps service is one root oneshot with the net above the apps budget" {
     grep -qx 'Type=oneshot' "$apps_service"
     grep -qx 'User=root' "$apps_service"
-    grep -qx 'TimeoutStartSec=7200' "$apps_service"
+    # 3600 s of lock wait plus the 5400 s apply budget, with the net above both.
+    grep -qx 'TimeoutStartSec=9600' "$apps_service"
 }
 
 @test "the apps service holds the deploy lock in its own runtime directory" {

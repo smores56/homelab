@@ -225,26 +225,42 @@ back. Nobody runs it by hand in the normal path.
 **The window is 04:00.** `smortress-apps-update.timer` fires at 04:00 and starts
 `smortress-apps-update.service`, which runs `/usr/libexec/deploy-update apps`:
 
-1. **Resolve the tip once.** The role asks the GitHub API
+1. **Sweep first.** `deploy-apps sweep` runs before the tip is fetched, so a
+   night the comparison skips still reaps the work trees an abandoned apply left
+   behind -- those trees hold the decrypted tenant secrets. The sweep is cleanup,
+   not a precondition: its failure is journaled as `apps-swept` with its exit and
+   never fails the window.
+2. **Resolve the tip once.** The role asks the GitHub API
    (`api.github.com/repos/smores56/homelab-apps/commits/main` by default) for
    `main`'s commit, with `curl` and `jq` — the image has no git and a nightly
    clone would be a mutable working copy the host has no use for. The answer is
    validated as 40 hex, so a rate-limit body or a captive portal fails closed and
    journals `apps-tip-unresolved` instead of resolving to an empty commit. A
    failure is a red run, and the next window is the retry: the timer is
-   `Persistent=true` because a missed apps window reboots nothing.
-2. **Compare, and stop if it is the applied commit.** The tip is compared with
+   `Persistent=true` because a missed apps window reboots nothing. A failure with
+   an `apply.json` on the host is a crashed apply, and the role runs
+   `deploy-apps revert` before it returns.
+3. **Refuse a rewind.** When the applied record exists and differs from the tip,
+   the role asks the compare API (`/compare/<applied>...<tip>`) and requires
+   `ahead` or `identical`: a tip that is `behind` or `diverged` would move the
+   tenant off its revision, and one whose answer is missing or opaque fails
+   closed. The refusal journals `apps-update-refused` and ends the run red.
+4. **Stop if it is the applied commit.** The tip is compared with
    `state.json`'s `repos.homelab-apps.commit`; equal, with no `apply.json` on the
    host, journals `apps-update-skipped` and ends. This is the idle night.
-3. **Apply, or revert a crash first.** Anything else journals
+5. **Apply, or revert a crash first.** Anything else journals
    `apps-update-started` and runs `deploy-apps apply --commit <sha>`, which
    journals `apps-update-applied` on success and `apps-update-failed` with the
    apply's exit code on failure.
 
-The role and the apply take the one deploy lock (`/run/smortress-deploy/deploy.lock`),
-so a hand-run apply waits for a window rather than racing one. An apps deploy
-reboots nothing: greenboot and its counter are the platform's, and
-`hosts/server/runbook.md` owns them.
+The daily role takes the one deploy lock (`/run/smortress-deploy/deploy.lock`), so
+a hand-run `deploy-update apps` waits for a window rather than racing one.
+`deploy-apps` takes no lock of its own: it runs as that lock holder's child, and a
+child asking for the same lock would block on its own parent. A hand-run
+`deploy-apps` is therefore outside the lock, and must take it itself with
+`flock /run/smortress-deploy/deploy.lock`. An apps deploy reboots nothing:
+greenboot and its counter are the platform's, and `hosts/server/runbook.md` owns
+them.
 
 **The applied record is the check.** The apply refuses a commit `state.json`
 already records for `homelab-apps` — the same applied-record comparison the
@@ -308,7 +324,6 @@ paged, never reaches the installed plan, and a fixed definition is a new commit.
    and the tenant manager's private socket is what `XDG_RUNTIME_DIR` names.
    `--machine=apps@.host` is a second route through machined with its own failure
    mode, and neither the apply nor the prober uses it.
-   Every app this step started or restarted must then answer health: one
    Every app this step started or restarted must then answer health: one
    `systemctl show -p ActiveState -p NRestarts` must read `active`, first
    within `APPS_HEALTH_WAIT_TIMEOUT` (180 s) and then through an

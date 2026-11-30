@@ -3,8 +3,8 @@
 #
 # It runs on the box as root, over the tailnet, after the edge image has booted.
 # The image is the whole host, so what is left for a person is exactly what an
-# image may not carry: the operator's Caddy values, the two plaintext secrets,
-# the kit's SSH host key, the tailnet node identity and the first deploy record.
+# image may not carry: the operator's Caddy values, the tenant join key, the kit's
+# SSH host key, the tailnet node identity and the first deploy record.
 # The rest of what a hand bootstrap used to do -- packages, firewall, sshd policy,
 # the Caddyfile, the units -- is image content (hosts/edge/), and
 # hosts/edge/check.sh is what asserts it.
@@ -14,18 +14,17 @@
 # here-document is in neither. The document is KEY=value lines, each optional:
 #
 #   TS_AUTHKEY=tskey-auth-...     the preauthorized tag:vps join key
-#   DEPLOY_PING_URL=https://...   the dead-man capability URL
 #
-# There is no webhook secret: since #1018 the box answers no inbound deploy, so
-# the only credential it holds is the one the poll pages through.
+# There is no webhook secret (since #1018 the box answers no inbound deploy) and
+# no deploy ping URL either: the box runs no deploy plane, so nothing here pages a
+# check.
 #
 # A key the document omits leaves the file it belongs to alone, so a re-run with
 # an empty stdin converges everything else and touches no secret. A value for a
 # file that already holds a different one is a rotation, and rotation is --force.
 # Nothing else is forced, because nothing else is the operator's to choose: the
-# record is the descendancy anchor every later deploy is checked against, so a
-# second bootstrap may not move it (`smortress-deploy reconcile` is the verb for
-# a record that disagrees with the box); the node ID is what the tailnet says,
+# record is what the box booted, so a second bootstrap may not move it; the node
+# ID is what the tailnet says,
 # never a name; and the four validations -- a tskey-shaped key, a one-line
 # secret, a host key whose public half derives from its private half, and
 # `caddy validate` -- are the gates that keep a bad value off the wire, not
@@ -34,7 +33,6 @@
 #   sudo SMORTRESS_FQDN=smortress.<tailnet>.ts.net EDGE_ACME_EMAIL=you@example.com \
 #     scripts/edge-bootstrap.sh <<'EOF'
 #   TS_AUTHKEY=tskey-auth-...
-#   DEPLOY_PING_URL=https://hc-ping.com/...
 #   EOF
 #
 # Idempotent: every step writes the same file, starts the same unit, or records
@@ -93,7 +91,6 @@ caddy_user=${EDGE_CADDY_USER:-caddy}
 ssh_dir=${EDGE_SSH_DIR:-/etc/ssh}
 edge_env=$caddy_dir/edge.env
 authkey_file=$secrets_dir/tailscale-authkey
-ping_file=$secrets_dir/deploy-ping-url
 node_id_file=$state_dir/tailnet-node-id
 # `tailscale up` lands seconds after the join unit starts, not with it, so the
 # node-ID read retries inside a bounded budget and then refuses. A refusal is the
@@ -101,16 +98,14 @@ node_id_file=$state_dir/tailnet-node-id
 # host nobody notices until the node has to be found in the admin console.
 tailnet_wait=${EDGE_TAILNET_WAIT:-30}
 
-document_keys='TS_AUTHKEY DEPLOY_PING_URL'
-# The two files a document key owns. The ping URL is written bare because
-# deploy_notify takes the first non-empty line as the URL itself.
+document_keys='TS_AUTHKEY'
+# The file a document key owns. The key is written bare because the join unit
+# reads it as a systemd credential, one line and nothing else.
 declare -A target_path=(
   [TS_AUTHKEY]=$authkey_file
-  [DEPLOY_PING_URL]=$ping_file
 )
 declare -A target_prefix=(
   [TS_AUTHKEY]=''
-  [DEPLOY_PING_URL]=''
 )
 declare -A offered=()
 declare -A seen=()
@@ -134,8 +129,8 @@ usage: edge-bootstrap [--force] [--commit <40-hex>] [--host-key <path>]
   --host-key       install this ed25519 host key instead of keeping the one
                    sshd generated at first boot (not needed for a normal edge)
 
-The secret document arrives on stdin: TS_AUTHKEY and DEPLOY_PING_URL, one
-KEY=value per line, both optional.
+The secret document arrives on stdin: TS_AUTHKEY, one KEY=value per line,
+optional.
 EOF
   exit "${1:-2}"
 }
@@ -204,7 +199,7 @@ read_document() {
     key=${line%%=*}
     value=${line#*=}
     case $key in
-      TS_AUTHKEY | DEPLOY_PING_URL) ;;
+      TS_AUTHKEY) ;;
       *) die "stdin key '$key' is not one of: $document_keys" ;;
     esac
     [[ -z ${seen[$key]:-} ]] || die "$key appears twice on stdin"
@@ -234,15 +229,9 @@ validate_document() {
     value=${offered[$key]:-}
     [[ -n $value ]] || continue
     # One value is one line: a secret with a newline in it would be a second line
-    # in a file that holds one value, or a ping URL with a suffix.
+    # in a file that holds one value.
     [[ $value != *[[:space:]]* ]] || die "$key carries whitespace; its file holds one value on one line"
   done
-  value=${offered[DEPLOY_PING_URL]:-}
-  if [[ -n $value && $value != https://* ]]; then
-    # deploy_notify appends /fail to it, so a plaintext or schemeless value pages
-    # nothing while looking configured.
-    die "DEPLOY_PING_URL is not an https:// URL"
-  fi
 }
 
 # check_secrets: what the document asks for, against what is already there. Runs
@@ -254,7 +243,7 @@ check_secrets() {
     path=${target_path[$key]}
     want=${target_prefix[$key]}${offered[$key]:-}
     if [[ -z ${offered[$key]:-} ]]; then
-      # Both are the box's minimum to work at all.
+      # The key is the box's minimum to reach the tailnet at all.
       if [[ ! -s $path ]]; then
         missing="$missing $key"
       fi
@@ -325,10 +314,10 @@ write_edge_env() {
   mv -f -- "$tmp" "$edge_env" || die "cannot install $edge_env"
 }
 
-# The daily update and the verifier read state.json for the commit and the
-# digests, and neither can derive them from a box whose record is empty: the
-# commit is the descendancy anchor, so every deploy is refused with
-# `bootstrap-required` until something records it. This is that something, once.
+# state.json is what `smortress-deploy status` and the runbook read for the
+# commit and the digests, and neither can derive them from a box whose record is
+# empty. This is what records them, once; the apps commit the daily role compares
+# is its own record, written by the first apply.
 #
 # The commit is not in the bootc JSON: bootc reports the digest, the ostree
 # checksum and the image's version, and the commit lives in the revision label of
@@ -365,10 +354,9 @@ seed_state() {
 
   recorded=$(deployed_commit homelab-platform 2>/dev/null) || recorded=''
   if [[ -n $recorded ]]; then
-    # Never rewritten, not even with --force: the recorded commit is what every
-    # later deploy must descend from, and moving it by hand is the history rewrite
-    # the descendancy check exists to prevent. A record that disagrees with the
-    # box is `smortress-deploy reconcile --commit $commit`'s job.
+    # Never rewritten, not even with --force: the record names what the box
+    # booted, and a record that disagrees with the box is a human's decision, not
+    # this step's and not a flag's.
     say "state.json already records homelab-platform at $recorded; left alone"
     [[ $recorded == "$commit" ]] ||
       warn "this host booted $commit, not $recorded; the record is not moved here"
@@ -376,7 +364,7 @@ seed_state() {
   fi
 
   deploy_state_init || die "cannot create $deploy_state_dir"
-  deploy_lock_acquire 60 || die "another drain holds $deploy_lock_file; nothing was recorded"
+  deploy_lock_acquire 60 || die "another deploy holds $deploy_lock_file; nothing was recorded"
   # bootc reports the digest it fetched, which is the platform manifest; the index
   # digest only exists in a registry tag resolution, and the next real deploy is
   # what records both forms. The record shape itself is the library's.
@@ -511,7 +499,7 @@ seed_state
 
 say "bootstrap complete; this box now holds"
 note "  $edge_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the three Service upstreams"
-note "  $secrets_dir  the auth key and the ping URL"
+note "  $secrets_dir  the tailscale auth key"
 if [[ -n $host_key ]]; then
   note "  $ssh_dir/ssh_host_ed25519_key  the host key you named, installed for sshd"
 else

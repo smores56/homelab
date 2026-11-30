@@ -122,7 +122,9 @@ transport_exhausted() { # <window|retries|samples>
 # The window opens at the first failure, not at the call: a slow but healthy call
 # must not eat the time a starting manager is allowed.
 user_ctl() { # <args...>; retry transport failures until the window closes
-  local i rc out started=-1
+  # `rc` starts non-zero: with a zero retry count the loop never runs, and an
+  # unset `rc` under `set -u` would abort the apply instead of failing the call.
+  local i rc=1 out='' started=-1
   for ((i = 0; i < ctl_retries; i++)); do
     out=$(bounded "$(cap_of "$ctl_timeout")" \
       "$runuser_bin" -u "$apps_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
@@ -169,7 +171,7 @@ system_ctl() { # <verb> <unit>
 # out of the answer, so a warning the bus prints alongside them cannot turn into
 # a verdict.
 user_state() { # <unit> -> "<ActiveState> <NRestarts>", or "unknown 0"
-  local i out state restarts retried=0
+  local i out state restarts retried=0 started=-1
   for ((i = 0; i < 10; i++)); do
     out=$(bounded "$(cap_of "$ctl_timeout")" \
       "$runuser_bin" -u "$apps_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
@@ -187,6 +189,11 @@ user_state() { # <unit> -> "<ActiveState> <NRestarts>", or "unknown 0"
       *"Transport endpoint is not connected"* | *"Failed to connect to user scope bus"* | \
         *"Connection refused"* | *"Connection reset"* | *"Broken pipe"*)
         retried=1
+        # The same window `user_ctl` closes on: ten samples of a manager that is
+        # dead answer instantly, and a manager that hangs to its cap would make
+        # ten of them cost ten caps.
+        if ((started < 0)); then started=$SECONDS; fi
+        ((SECONDS - started < ctl_retry_window)) || break
         sleep 1
         ;;
       *)

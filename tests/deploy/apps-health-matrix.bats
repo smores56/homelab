@@ -58,6 +58,12 @@ setup() { health_setup; }
     ping_is '' '1 app(s) are serving'
 }
 
+@test "the ping's capability URL never enters argv" {
+    case_probe healthy
+    assert grep -qF -- '--config -' "$log/curl-argv"
+    refute grep -qF -- "$tenant_ping_url" "$log/curl-argv"
+}
+
 # The prober judges and journals; it never acts on the platform or on the tenant,
 # and it never touches the deploy check: one Healthchecks check answered by the
 # host dead-man cannot carry a tenant verdict, and a `deploy_notify fail` from
@@ -70,11 +76,6 @@ no_landed_record() { # <case>
 no_pending_record() { # <case>
     case_probe "$1"
     assert [ ! -e "$state/pending.json" ]
-}
-
-no_denylist() { # <case>
-    case_probe "$1"
-    assert [ ! -e "$state/denylist.json" ]
 }
 
 no_reboot() { # <case>
@@ -108,7 +109,6 @@ for case in $fail_cases; do
     register "the failure is journaled as $(reason_for "$case")" journals_the_reason "$case"
     register "$label records no landed deployment" no_landed_record "$case"
     register "$label leaves no pending record" no_pending_record "$case"
-    register "$label denylists nothing" no_denylist "$case"
     register "$label requests no reboot" no_reboot "$case"
     register "$label pings only the tenant check" pings_only_the_tenant_check "$case"
 done
@@ -118,7 +118,6 @@ for case in $pass_cases; do
     register "$label passes" passes "$case"
     register "$label records no landed deployment" no_landed_record "$case"
     register "$label leaves no pending record" no_pending_record "$case"
-    register "$label denylists nothing" no_denylist "$case"
     register "$label requests no reboot" no_reboot "$case"
     register "$label pings only the tenant check" pings_only_the_tenant_check "$case"
 done

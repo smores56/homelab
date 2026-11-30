@@ -14,10 +14,10 @@
 # reports what bootc says the host booted and staged, plus the apps apply record
 # when one is in flight.
 #
-# `bootstrap` records the commit a restored or rebuilt host is running, once: an
-# apps apply compares against a recorded ancestor, and nothing on the host may
-# guess one. It refuses to overwrite a record, so a mistaken bootstrap cannot
-# silently move the ancestor forward.
+# `bootstrap` records the commit a restored or rebuilt host is running, once:
+# nothing on the host may guess it, and the apps role refuses a tenant tip that is
+# not a descendant of the recorded `homelab-apps` commit. It refuses to overwrite
+# a record, so a mistaken bootstrap cannot silently move it forward.
 #
 # Exit codes: 0 done, 1 refused (not root, a record already present), 2 usage,
 # 4 the state could not be read or written.
@@ -132,7 +132,7 @@ cmd_bootstrap() {
     warn "cannot record $repo at $commit"
     exit 4
   }
-  say "recorded $repo at $commit for $operator; the next apply must be a descendant of it"
+  say "recorded $repo at $commit for $operator; bootstrap never overwrites a record"
   return 0
 }
 
