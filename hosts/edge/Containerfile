@@ -247,6 +247,7 @@ RUN set -eux; \
     test -L /usr/bin/fusermount || { echo "the fusermount shim is missing: restic mount would fail exec" >&2; exit 1; }; \
     test -x /usr/libexec/smoresnet-recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
     test -f /usr/lib/recovery/python/recovery/server.py || { echo "the reader package is missing" >&2; exit 1; }; \
+    PYTHONPATH=/usr/lib/recovery/python python3 -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/smoresnet/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
     test -x /usr/libexec/smoresnet-firewall-zones || { echo "the zones helper is not executable: smoresnet-firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
     test -x /usr/libexec/edge-boot-gate || { echo "the boot gate is missing or not executable: smoresnet-edge-boot-gate.service would fail 203/EXEC and nothing would judge a deployment" >&2; exit 1; }; \
     test -r /usr/libexec/deploy-state || { echo "the deploy state library is missing: the boot gate sources it for every record" >&2; exit 1; }; \

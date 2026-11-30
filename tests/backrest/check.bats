@@ -84,16 +84,15 @@ done
     has "recovery.sammohr.dev {" "$edge_caddyfile"
 }
 
-# The reader is on smortress (SDLC #953), so the third name is a tailnet proxy
-# like the other two and the edge keeps no process and no credential for it.
-@test "the edge proxies the reader to the tailnet, not to loopback" {
-    has 'reverse_proxy {$RECOVERY_UPSTREAM}' "$edge_caddyfile"
-    hasnt '127.0.0.1:9898' "$edge_caddyfile"
+# The reader is local to the edge (SDLC #1134): the route is loopback and the
+# hand bootstrap no longer derives a tailnet recovery upstream.
+@test "the edge serves the reader locally" {
+    has 'forward_auth 127.0.0.1:9898' "$edge_caddyfile"
+    hasnt 'RECOVERY_UPSTREAM' "$edge_caddyfile"
 }
 
-@test "the bootstrap derives the reader's Service upstream" {
-    has 'RECOVERY_UPSTREAM=https://recovery.$tailnet_domain' scripts/edge-bootstrap.sh
-    has 'RECOVERY_UPSTREAM=%s' scripts/edge-bootstrap.sh
+@test "the bootstrap no longer derives a reader Service upstream" {
+    hasnt 'RECOVERY_UPSTREAM' scripts/edge-bootstrap.sh
 }
 
 # The on-box verify that refused an environment file with no reader upstream went

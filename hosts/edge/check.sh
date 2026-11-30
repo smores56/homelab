@@ -444,13 +444,28 @@ queue_starts_the_drain() {
 
 # --- run ----------------------------------------------------------------------
 
+local_recovery() {
+  local file=$root/usr/share/smoresnet/Caddyfile
+  grep -qF 'forward_auth 127.0.0.1:9898' "$file" || return 1
+  grep -qF 'root * /run/recovery/view' "$file" || return 1
+  grep -qF 'reverse_proxy 127.0.0.1:9898' "$file" || return 1
+  ! grep -qF 'RECOVERY_UPSTREAM' "$file"
+}
+
+recovery_blob() {
+  local blob=$root/usr/share/smoresnet/recovery.secret
+  test -f "$blob" || return 1
+  python3 -c 'import json,sys; b=json.load(open(sys.argv[1])); assert set(b)=={"version","kdf","cipher","ciphertext"}; assert b["version"]==1; assert b["kdf"]["name"]=="scrypt"; assert b["cipher"]["name"]=="aes-256-gcm"' "$blob"
+}
+
 check 'the Caddyfile validates at build and before every start' caddyfile_validated
 check 'Caddy serves photos.sammohr.dev' serves photos.sammohr.dev
 check 'Caddy serves opds.sammohr.dev' serves opds.sammohr.dev
 check 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
+check 'the recovery blob is present and is ciphertext only' recovery_blob
 check 'Caddy proxies Immich to the Service upstream' proxies '{$IMMICH_UPSTREAM}'
 check 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}'
-check 'Caddy proxies the recovery name to the Service upstream' proxies '{$RECOVERY_UPSTREAM}'
+check 'Caddy serves the recovery name from the local reader' local_recovery
 check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check 'Caddy has no admin API' admin_off
 check 'Caddy serves exactly the three public names' exactly_three_names

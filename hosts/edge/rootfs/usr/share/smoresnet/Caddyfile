@@ -56,17 +56,35 @@ opds.sammohr.dev {
 	reverse_proxy {$OPDS_UPSTREAM}
 }
 
-# The recovery reader (SDLC #953). Backrest runs on smortress behind its
-# read-only guard and answers on the `svc:recovery` Service, so this box proxies
-# to the tailnet like the two names above and holds no repository credential and
-# no reader at all. A Service again rather than the host's own 443, for the same
-# reason: that port also carries the agent gateway APIs and the wallpaper tree.
+# The recovery reader (SDLC #1134). The reader is loopback-only on this box:
+# Caddy terminates TLS, asks it about every request (including the raw-path
+# symlink and traversal check), serves /raw bytes from the FUSE view itself, and
+# proxies the pages and archives. No repository credential or restic password is
+# in this file or on this box in plaintext; the reader decrypts its public blob
+# after the one Basic login.
 recovery.sammohr.dev {
 	tls {
 		issuer acme {
 			disable_http_challenge
 		}
 	}
-	encode zstd gzip
-	reverse_proxy {$RECOVERY_UPSTREAM}
+	forward_auth 127.0.0.1:9898 {
+		uri /auth
+		header_up X-Original-URI {http.request.uri}
+		header_up X-Real-IP {remote_host}
+	}
+	handle /raw/* {
+		uri strip_prefix /raw
+		root * /run/recovery/view
+		file_server
+	}
+	handle /tar/* {
+		reverse_proxy 127.0.0.1:9898 {
+			flush_interval -1
+		}
+	}
+	handle {
+		encode zstd gzip
+		reverse_proxy 127.0.0.1:9898
+	}
 }

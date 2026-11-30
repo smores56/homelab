@@ -36,6 +36,7 @@ status=${STUB_CURL_STATUS:-}
 if [[ -z $status ]]; then
     case $url in
         *opds*) status=401 ;;
+        *recovery*) status=401 ;;
         *) status=200 ;;
     esac
 fi
@@ -62,7 +63,7 @@ STUB
 @test "a serving edge passes" {
     run "$check"
     assert_success
-    assert_equal "$(wc -l <"$STUB_LOG")" 2
+    assert_equal "$(wc -l <"$STUB_LOG")" 3
 }
 
 @test "a name that answers the wrong status fails the deployment" {

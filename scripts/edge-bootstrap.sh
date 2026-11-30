@@ -172,8 +172,8 @@ if [[ -n $commit_override && ! $commit_override =~ ^[0-9a-f]{40}$ ]]; then
   die "--commit takes the 40-character commit the image was built from, not '$commit_override'"
 fi
 
-# Each application answers on a Tailscale Service of its own (`svc:immich`,
-# `svc:opds`, `svc:recovery`), so the upstream is `<service>.<tailnet>.ts.net` and
+# Each proxied application answers on a Tailscale Service of its own
+# (`svc:immich`, `svc:opds`), so the upstream is `<service>.<tailnet>.ts.net` and
 # never the host's own name: the host's 443 also carries the agent gateway APIs
 # and /wallpapers, and a Service publishes one application with no path prefix.
 # The tailnet domain is derived, not hardcoded: the first label of SMORTRESS_FQDN
@@ -185,7 +185,6 @@ tailnet_domain=${SMORTRESS_FQDN#*.}
   die "SMORTRESS_FQDN '$SMORTRESS_FQDN' has no tailnet domain (want smortress.<tailnet>.ts.net)"
 IMMICH_UPSTREAM=https://immich.$tailnet_domain
 OPDS_UPSTREAM=https://opds.$tailnet_domain
-RECOVERY_UPSTREAM=https://recovery.$tailnet_domain
 
 # read_document: the secret document off stdin, into $offered.
 #
@@ -297,7 +296,7 @@ write_secrets() {
 # are the same input.
 caddy_validate() {
   (
-    export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM RECOVERY_UPSTREAM
+    export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM
     "$caddy_bin" validate --config "$caddy_config" --adapter caddyfile >/dev/null
   ) || die "$caddy_bin refused $caddy_config with these values; $edge_env is unchanged"
 }
@@ -314,7 +313,6 @@ write_edge_env() {
     printf 'EDGE_ACME_EMAIL=%s\n' "$EDGE_ACME_EMAIL"
     printf 'IMMICH_UPSTREAM=%s\n' "$IMMICH_UPSTREAM"
     printf 'OPDS_UPSTREAM=%s\n' "$OPDS_UPSTREAM"
-    printf 'RECOVERY_UPSTREAM=%s\n' "$RECOVERY_UPSTREAM"
   } >"$tmp" || {
     rm -f -- "$tmp"
     die "cannot write $tmp"

@@ -42,6 +42,7 @@ assertions() {
   # failing.
   probe_name photos.sammohr.dev 200
   probe_name opds.sammohr.dev 401
+  probe_name recovery.sammohr.dev 401
 
   if ! systemctl is-active --quiet caddy; then
     report caddy "not active"
