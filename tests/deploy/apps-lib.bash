@@ -258,6 +258,33 @@ EOF
     chmod 0755 "$bin"/*
 }
 
+# --- the tenant transport ----------------------------------------------------
+# Every call into the tenant's manager is
+#   runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=<runtime>
+#   systemctl --user ...
+# The call has to run as the tenant to reach its own bus socket, and the system
+# bus's machine route refuses the stdout pipe that a caller's `out=$(...)` turns
+# into the transport. The fake runuser above logs the argv it was handed, so these
+# assertions see the boundary the script actually crossed.
+tenant_argv_prefix() {
+    printf 'runuser -u %s -- env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=%s systemctl --user ' \
+        "$APPS_USER" "$APPS_RUNTIME_DIR"
+}
+
+# assert_tenant_transport <text>: every manager call this run made took the tenant
+# route, no user-scope call bypassed runuser, and nothing went through machined.
+assert_tenant_transport() { # <text>
+    local line prefix
+    prefix=$(tenant_argv_prefix)
+    while IFS= read -r line; do
+        [[ $line == "$prefix"* ]] || fail "$1: not the tenant form: $line"
+    done < <(grep -E '^runuser .*systemctl ' "$log/runuser-calls" 2>/dev/null || true)
+    same "$(grep -c -- '--user' "$log/systemctl-calls" 2>/dev/null)" \
+        "$(grep -cE '^runuser .*systemctl --user ' "$log/runuser-calls" 2>/dev/null)" \
+        "$1: a tenant call bypassed runuser"
+    not_in_file "$log/systemctl-calls" '--machine=' "$1: a tenant call used the system bus machine route"
+    not_in_file "$log/runuser-calls" '--machine=' "$1: a tenant call used the system bus machine route"
+}
 
 # --- fixtures ----------------------------------------------------------------
 c_v1=1111111111111111111111111111111111111111

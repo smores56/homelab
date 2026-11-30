@@ -29,11 +29,15 @@ User=root
 # touch the tenant it is judging, nor the state the drain writes.
 ProtectSystem=strict
 ReadWritePaths=/var/lib/homelab/deploy
-# The prober reaches the tenant's manager as the tenant, through a connect to
-# /run/user/<uid>; it runs no rootless podman, so it needs no write there.
+# The tenant's manager is asked as the tenant, from its own bus socket under
+# /run/user: the call runs as `apps` with that runtime directory, and no machined
+# route is involved (a system-service domain refuses the caller's stdout pipe
+# through one).
+ReadWritePaths=/run/user
 ProtectHome=read-only
-# A private scratch tree: the prober reads the plan and the journal and writes
-# nothing outside the state directory.
+# A root oneshot that only reads and journals does not need the host's scratch
+# space, and the tenant child needs nothing from it either: a private /tmp and
+# /var/tmp keep both off the host's.
 PrivateTmp=yes
 # No NoNewPrivileges: the prober reaches the manager through runuser/PAM, and the
 # directive makes that setuid fail with "Operation not permitted".

@@ -23,6 +23,7 @@ apply_an_app_that_restarts() {
     export FAKE_UNIT_RESTART=alpha.service APPS_HEALTH_SETTLE=2
     run_apply "$c_v2"
     unset FAKE_UNIT_RESTART
+    assert_tenant_transport "the settle window samples the tenant route"
 }
 
 @test "an app restarted inside the settle window exits 5" {
@@ -48,6 +49,7 @@ apply_a_slow_start() {
     export FAKE_UNIT_SLOW=alpha.service
     run_apply "$c_v2"
     unset FAKE_UNIT_SLOW
+    assert_tenant_transport "a slow start is sampled over the tenant route"
 }
 
 @test "an app that comes up late still applies" {
@@ -63,6 +65,7 @@ apply_through_a_probe_blip() {
     export FAKE_SHOW_TRANSPORT_ONCE=1
     run_apply "$c_v2"
     unset FAKE_SHOW_TRANSPORT_ONCE
+    assert_tenant_transport "a probe blip is retried over the tenant route"
 }
 
 @test "one unreachable probe does not fail the apply" {

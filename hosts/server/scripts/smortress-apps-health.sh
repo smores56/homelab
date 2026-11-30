@@ -76,14 +76,14 @@ fi
 source "$state_lib"
 
 systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
+runuser_bin=${RUNUSER_BIN:-runuser}
 tailscale_bin=${TAILSCALE_BIN:-tailscale}
 apps_plan=${APPS_PLAN:-/var/lib/homelab/apps/plan.json}
 apps_user=${APPS_USER:-apps}
-runuser_bin=${RUNUSER:-runuser}
+# The tenant's manager is asked as the tenant, from its own runtime directory:
+# the bus socket, the uid and the account are the whole identity of the call.
 apps_uid=${APPS_UID:-}
-if [[ -z $apps_uid ]]; then
-  apps_uid=$(getent passwd "$apps_user" 2>/dev/null | cut -d: -f3) || apps_uid=
-fi
+[[ -n $apps_uid ]] || apps_uid=$(getent passwd "$apps_user" 2>/dev/null | cut -d: -f3) || apps_uid=""
 apps_runtime_dir=${APPS_RUNTIME_DIR:-/run/user/$apps_uid}
 # Each probe is bounded on its own, so one wedged `systemctl` or a Serve query
 # that never answers costs the whole run rather than one app's verdict.

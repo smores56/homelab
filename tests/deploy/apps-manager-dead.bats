@@ -26,6 +26,7 @@ user_ctl_through_a_dead_manager() {
     export FAKE_SYSTEMCTL_TRANSPORT='restart alpha.service'
     run_apply "$c_v2"
     unset FAKE_SYSTEMCTL_TRANSPORT APPS_CTL_RETRY_WINDOW
+    assert_tenant_transport "a dead manager is given up on over the tenant route"
 }
 
 @test "a dead manager is given up on inside the window" {
@@ -46,7 +47,20 @@ user_ctl_through_a_dead_manager() {
     assert [ "$rc" -ne 0 ]
 }
 
-@test "the give-up pages the deploy check with the reason" {
+# The journal is how an operator reading the host afterwards sees a manager that
+# stopped answering, and it is written once per run: the apply and the revert it
+# sets off both give up, and a line per call site would be a second report of one
+# dead manager.
+@test "the exhausted window is journaled once, naming the manager" {
     user_ctl_through_a_dead_manager
-    assert grep -q 'apps-tenant-unreachable' "$state_dir/journal.jsonl"
+    assert_equal "$(journal_events apps-transport-exhausted)" 1
+    assert_equal "$(journal_field apps-transport-exhausted '.unit')" 'user@1001.service'
+    assert_equal "$(journal_field apps-transport-exhausted '.window')" 2
+}
+
+# One page for one dead manager: the transport journals, and the apply path's own
+# `deploy_notify fail` is the only thing that pages.
+@test "the exhausted window pages the deploy check exactly once" {
+    user_ctl_through_a_dead_manager
+    assert_equal "$(grep -cxF -- "$ping_url/fail" "$log/notify-urls")" 1
 }

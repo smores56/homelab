@@ -28,11 +28,19 @@ setup() { health_setup; }
     assert_equal "$(journal_field apps-health-failed '.reason')" ''
 }
 
-@test "the unit is asked of the tenant's own manager" {
+# The prober runs as root and asks the tenant's manager as the tenant, from its
+# own runtime directory: the system bus's machine route refuses the stdout pipe a
+# probe's `$(...)` makes of the transport.
+@test "the unit is asked of the tenant's own manager as the tenant" {
     case_probe healthy
-    assert grep -qF -- '--user is-active demo.service' "$log/systemctl-calls"
-    refute grep -q -- '--machine' "$log/systemctl-calls"
-    assert grep -qF -- 'runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS' "$log/runuser-calls"
+    assert grep -qF -- "runuser -u $APPS_USER -- env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=$APPS_RUNTIME_DIR systemctl --user is-active demo.service" \
+        "$log/runuser-calls"
+}
+
+@test "no tenant probe goes through the system bus machine route" {
+    case_probe healthy
+    refute grep -qF -- '--machine' "$log/runuser-calls"
+    refute grep -qF -- '--machine' "$log/systemctl-calls"
 }
 
 @test "the plan's Quadlet name is asked about the .service unit it generates" {

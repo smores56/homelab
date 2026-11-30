@@ -21,6 +21,7 @@ apply_through_a_restart_blip() {
     export FAKE_SYSTEMCTL_TRANSPORT_ONCE='restart alpha.service'
     run_apply "$c_v2"
     unset FAKE_SYSTEMCTL_TRANSPORT_ONCE
+    assert_tenant_transport "a transport blip is retried over the tenant route"
 }
 
 @test "a transport blip on restart does not fail the apply" {
@@ -52,6 +53,7 @@ apply_through_a_reset() {
     export FAKE_SYSTEMCTL_RESET_ONCE='restart alpha.service'
     run_apply "$c_v2"
     unset FAKE_SYSTEMCTL_RESET_ONCE
+    assert_tenant_transport "a connection reset is retried over the tenant route"
 }
 
 @test "a connection reset on restart does not fail the apply" {

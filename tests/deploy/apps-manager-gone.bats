@@ -23,6 +23,7 @@ revert_through_a_dead_manager() {
     export FAKE_SYSTEMCTL_TRANSPORT='stop beta.service'
     run_apply "$c_v1"
     unset FAKE_SYSTEMCTL_FAIL_ONCE FAKE_SYSTEMCTL_TRANSPORT
+    assert_tenant_transport "an unreachable manager is probed over the tenant route"
 }
 
 @test "an unreachable manager still exits 5" {

@@ -90,15 +90,43 @@ tenant_remove() { # <path>
   tenant rm -f -- "$1"
 }
 
-# The tenant manager is reached as the tenant, through the runtime directory it
-# already owns. `systemctl --user --machine=apps@.host` makes sd-bus start a
-# transient unit through PID1, and on this host that start fails after a rootless
-# podman pull ("Failed to set unit properties: Bad message", then "Transport
-# endpoint is not connected"); the same call as the tenant does not (#1097).
+# A window that closed without an answer is journaled once per run, with the
+# manager unit and the window that elapsed: the apply path already pages the
+# deploy check when the failure it caused comes back, so this records the reason
+# and never notifies -- two pages for one dead manager is one page too many.
+transport_exhausted() { # <window|retries|samples>
+  local unit="user@$apps_uid.service"
+  [[ -z ${transport_exhausted_written:-} ]] || return 0
+  declare -F journal_append >/dev/null || return 0
+  transport_exhausted_written=1
+  journal_append apps-transport-exhausted "$(jq -nc --arg unit "$unit" --arg how "$1" \
+    --argjson window "${ctl_retry_window:-0}" '{unit:$unit,window:$window,how:$how}')" ||
+    warn "cannot journal the exhausted manager window"
+}
+
+# The call into the tenant manager runs as the tenant, with its runtime directory
+# as the bus address: `runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS
+# XDG_RUNTIME_DIR=/run/user/<uid> systemctl --user ...`. Two routes are wrong and
+# this one is why:
+#   - the system bus's machine route (`apps@.host`) hands the call to
+#     systemd-machined's restricted domain, which refuses the stdout pipe that
+#     `out=$(...)` makes of the transport: sd-bus turns that redirection into
+#     `systemd-run --pipe`, and the domain answers "Failed to set unit properties:
+#     Bad message" and then "Transport endpoint is not connected". The service
+#     sandbox is not the problem -- the caller's own stdout is.
+#   - `runuser -- systemctl --user` without the tenant's runtime directory inherits
+#     the caller's bus address, so root's own session bus is asked instead.
+# runuser is fine under `NoNewPrivileges=yes`, so the health unit needs no flag
+# change for the same shape.
+#
+# The window opens at the first failure, not at the call: a slow but healthy call
+# must not eat the time a starting manager is allowed.
 user_ctl() { # <args...>; retry transport failures until the window closes
   local i rc out started=-1
   for ((i = 0; i < ctl_retries; i++)); do
-    out=$(tenant_bounded "$(cap_of "$ctl_timeout")" "$systemctl_bin" --user "$@" 2>&1) && {
+    out=$(bounded "$(cap_of "$ctl_timeout")" \
+      "$runuser_bin" -u "$apps_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
+      "XDG_RUNTIME_DIR=$apps_runtime_dir" "$systemctl_bin" --user "$@" 2>&1) && {
       [[ -n $out ]] && printf '%s\n' "$out" >&2
       return 0
     }
@@ -106,11 +134,10 @@ user_ctl() { # <args...>; retry transport failures until the window closes
     case $out in
       *"Transport endpoint is not connected"* | *"Failed to connect to user scope bus"* | \
         *"Connection refused"* | *"Connection reset"* | *"Broken pipe"*)
-        # The window opens at the first failure, not at the call: a slow but
-        # healthy call must not eat the time a starting manager is allowed.
         if ((started < 0)); then started=$SECONDS; fi
         if ((SECONDS - started >= ctl_retry_window)); then
           [[ -n $out ]] && printf '%s\n' "$out" >&2
+          transport_exhausted window
           warn "the apps tenant manager user@$apps_uid has not answered in ${ctl_retry_window}s; check systemctl status user@$apps_uid.service and /run/user/$apps_uid"
           # Silence plus a 300 s drain retry hides a broken apps plane. The page is
           # best effort: the apply still fails with the real error.
@@ -127,6 +154,7 @@ user_ctl() { # <args...>; retry transport failures until the window closes
     esac
   done
   [[ -n $out ]] && printf '%s\n' "$out" >&2
+  transport_exhausted retries
   return "$rc"
 }
 
@@ -141,9 +169,11 @@ system_ctl() { # <verb> <unit>
 # out of the answer, so a warning the bus prints alongside them cannot turn into
 # a verdict.
 user_state() { # <unit> -> "<ActiveState> <NRestarts>", or "unknown 0"
-  local i out state restarts
+  local i out state restarts retried=0
   for ((i = 0; i < 10; i++)); do
-    out=$(tenant_bounded "$(cap_of "$ctl_timeout")" "$systemctl_bin" --user \
+    out=$(bounded "$(cap_of "$ctl_timeout")" \
+      "$runuser_bin" -u "$apps_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
+      "XDG_RUNTIME_DIR=$apps_runtime_dir" "$systemctl_bin" --user \
       show -p ActiveState -p NRestarts "$1" 2>&1)
     state=$(sed -n 's/^ActiveState=//p' <<<"$out")
     restarts=$(sed -n 's/^NRestarts=//p' <<<"$out")
@@ -156,11 +186,20 @@ user_state() { # <unit> -> "<ActiveState> <NRestarts>", or "unknown 0"
     case $out in
       *"Transport endpoint is not connected"* | *"Failed to connect to user scope bus"* | \
         *"Connection refused"* | *"Connection reset"* | *"Broken pipe"*)
+        retried=1
         sleep 1
         ;;
-      *) break ;;
+      *)
+        retried=0
+        break
+        ;;
     esac
   done
+  # Ten unanswered samples are the same dead manager `user_ctl` gives up on, so
+  # the journal says so before the caller turns the silence into a verdict.
+  if ((retried)); then
+    transport_exhausted samples
+  fi
   printf 'unknown 0\n'
   return 0
 }

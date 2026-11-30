@@ -68,9 +68,10 @@ health_setup_file() {
     bin=$BATS_FILE_TMPDIR/bin
     mkdir -p "$bin"
 
-    # The prober reaches the tenant's manager as the tenant, through `runuser`.
-    # The stub strips the identity and runs the command, so the systemctl stub
-    # below sees `--user` -- the shape the script must use (#1097).
+    # The prober reaches the tenant as the tenant: `runuser -u apps -- env -u
+    # DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=<runtime> systemctl --user`, whose
+    # argv this stub records. The systemctl stub below sees what env left it, so
+    # `--user` is still what makes the scope of a call the tenant's.
     cat >"$bin/runuser" <<'STUB'
 #!/usr/bin/env bash
 printf 'runuser %s\n' "$*" >>"$STUB_LOG/runuser-calls"
@@ -79,9 +80,8 @@ if [[ ${1:-} == -- ]]; then shift; fi
 exec "$@"
 STUB
 
-    # The systemctl stub records the scope it was asked in. A run that asked the
-    # host's manager about a user unit would see nothing and report every app
-    # inactive.
+    # A run that asked the host's manager about a user unit would see nothing and
+    # report every app inactive, so the scope decides which answer file is read.
     cat >"$bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG/systemctl-calls"
@@ -222,6 +222,11 @@ health_setup() {
     export STUB_SYSTEMCTL_ACTIVE=$work/active-units
     export STUB_SYSTEMCTL_USER_ACTIVE=$work/active-user-units
     export STUB_SYSTEMCTL_ERROR_UNITS=$work/error-units
+    # The tenant identity is the account's, and the suite may not assume one
+    # exists on the machine that runs it.
+    export APPS_USER=apps
+    export APPS_UID=1001
+    export APPS_RUNTIME_DIR=$work/run/user/1001
     export STUB_SERVE_JSON=$work/serve.json
     # shellcheck source=/dev/null
     source "$lib"
@@ -246,6 +251,7 @@ reset_case() {
         "$state"/denylist.json "$state"/journal.jsonl "$DEPLOY_PING_SECRET" \
         "$APPS_HEALTH_SECRET"
     : >"$log/systemctl-calls"
+    : >"$log/runuser-calls"
     : >"$log/probe-order"
     : >"$STUB_SYSTEMCTL_ERROR_UNITS"
     : >"$log/tailscale-calls"
