@@ -134,19 +134,27 @@ gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
   --json databaseId --jq '.[0].databaseId')"
 ```
 
-Read the result on the box:
+**The box pulls it at 03:30, not at the dispatch.** `smoresnet-platform-update.timer`
+fires at 03:30 and starts `smoresnet-platform-update.service`, which runs
+`/usr/libexec/deploy-update platform` with `DEPLOY_IMAGE_REPO` naming the edge
+repository: the pre-switch hooks, then `bootc switch --enforce-container-sigpolicy
+--apply` to the published tag. Nothing on the box polls GitHub or a release feed;
+the timer is the only trigger, and the published tag is the reference. The switch
+stages the deployment, so the reboot into it is the next one after 03:30.
 
 ```sh
-journalctl -u smoresnet-platform-update.service -n 50 --no-pager
-journalctl -b -u greenboot-healthcheck.service -n 50 --no-pager
+systemctl list-timers smoresnet-platform-update.timer
+journalctl -u smoresnet-platform-update.service --no-pager -n 50
+sudo bootc status
+sudo grub2-editenv /boot/grub2/grubenv list
+# boot_success=1, boot_counter=3, no default — the counter at rest
 ```
 
-A request resolves against the **tip of `main`**, and the edge image is published
-only for the commits that touch its tree, so a request that lands on a tip which did
-not rebuild is `no-artifact`: it keeps its place for one poll interval — a publish
-still in flight — and is then resolved not deployable instead of deferred again. Until
-`edge-bootstrap` has seeded `/var/lib/homelab/deploy/state.json` every request is
-`bootstrap-required`.
+A dispatch that published nothing new leaves the same tag in place, so the window
+is a no-op: a tag is a pointer, and the timer re-resolves it every night. There is
+no queue, no deferral and no per-request verdict — `scripts/edge-bootstrap.sh`
+seeds `/var/lib/homelab/deploy/state.json` once at bootstrap so a rebuilt box
+records what it runs, and after that the boot is what is judged.
 
 **greenboot owns the boot counter and re-arms it at rest**: the image ships
 greenboot and `smoresnet-boot-counter.service` puts its snippet at
@@ -154,16 +162,73 @@ greenboot and `smoresnet-boot-counter.service` puts its snippet at
 passes its healthcheck greenboot unsets `boot_counter` and sets `boot_success=1`;
 `smoresnet-boot-counter-arm.service` then puts `boot_success=1 boot_counter=3`
 back, so a boot whose PID1 never reaches userspace still has an attempt to spend.
-On a boot that fails its check greenboot arms the counter itself and reboots, and
-GRUB spends an attempt per boot and selects the rollback entry when they run out.
+On a boot that fails its check, greenboot records the verdict and reboots, and
+GRUB's snippet in `custom.cfg` spends one attempt per boot and selects the
+rollback entry when they run out.
 
-The proof, on a host that has just booted:
+**A green verdict** is `greenboot-healthcheck.service` exiting 0, with the arm
+unit active in the same boot; the edge's check is
+`/etc/greenboot/check/required.d/10-health.sh` over this box's assertions
+(`/etc/greenboot/assertions.d/10-health.sh`): `photos.sammohr.dev` answering
+`200`, `opds.sammohr.dev` answering `401`, `caddy` active, and the tailnet
+joined — inside a 60 s budget. **A red verdict** is that unit exiting non-zero
+with the check's own report lines (`10-health: photos.sammohr.dev: answered
+<code>, expected 200`, `10-health: caddy: not active`, `10-health: tailscale: not
+joined within 60s`, then `10-health: this deployment is not serving; greenboot
+will roll it back`), no arm in that boot, and the counter left to be spent.
 
-    grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3
-    journalctl -b -u greenboot-healthcheck.service -u smoresnet-boot-counter-arm.service
+Prove it on a host that has just booted:
 
-There is no userspace gate and no denylist any more: greenboot's verdict is the
-only one, and a refused image is fixed by publishing a new one.
+```sh
+systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service   # success / 0
+journalctl -b -u greenboot-healthcheck.service -u smoresnet-boot-counter-arm.service
+sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3
+```
+
+Greenboot's verdict is the only one, and a refused image is fixed by publishing a
+new one: there is nothing to unblock on the box.
+
+### Daily deploy and greenboot rollback drill (edge)
+
+The server's drill (`hosts/server/runbook.md`, "4.10 Daily deploy and greenboot
+rollback drill") is the long form; this is the part that differs, and it needs a
+maintenance window rather than a spare box — there is one edge.
+
+**Observation, safe, every deploy** — what the last window did and whether the
+last boot was judged green:
+
+```sh
+systemctl list-timers smoresnet-platform-update.timer      # NEXT 03:30, LAST the last run
+journalctl -b -u smoresnet-platform-update.service --no-pager
+# one `bootc switch` per window, no `Failed with result 'exit-code'`
+sudo bootc status                                          # booted: what runs now
+sudo grub2-editenv /boot/grub2/grubenv list                # boot_success=1, boot_counter=3
+systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service   # success / 0
+```
+
+**Rollback rehearsal — maintenance window only.** The mechanism is the same as
+the server's: the healthcheck fails → `boot_success` is not 1 and
+`smoresnet-boot-counter-arm.service` never runs → greenboot records the verdict
+and reboots → GRUB spends one `boot_counter` per boot → when they are gone the
+rollback entry boots. Force it with a second assertion file, which the shared
+check refuses (`/etc/greenboot/assertions.d/` must hold exactly one):
+
+```sh
+sudo install -m 0644 /dev/null /etc/greenboot/assertions.d/99-drill.sh
+sudo /etc/greenboot/check/required.d/10-health.sh; echo "exit $?"   # 1: 2 assertion files
+sudo rm /etc/greenboot/assertions.d/99-drill.sh             # BEFORE the reboot
+```
+
+The script is the check and nothing else; do not restart the healthcheck unit to
+try it, because the unit's failure path is greenboot's own.
+
+A rollback reverts `/usr` and leaves `/etc`, so a drill file left behind fails
+every later boot. Removing it before the reboot rehearses the userspace half
+only; on the box that can afford a reboot, leave it, reboot, and read the three
+commands above — the counter spent, `bootc status` showing the previous
+deployment, and then a green boot after the removal that puts
+`boot_success=1 boot_counter=3` back. A slower equivalent without a drill file is
+`systemctl mask caddy` followed by a reboot, unmasked afterwards.
 
 ## A wedged boot transaction
 

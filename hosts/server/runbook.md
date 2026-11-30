@@ -698,7 +698,7 @@ tenant's one app, wait for the next tick, read the page, and put the app back.
 quadlet=$(sudo jq -r '.apps | to_entries[0] | .value.unitName // (.key + ".container")' \
   /var/lib/homelab/apps/plan.json)
 # The manager is reached as the tenant; `--machine=` is the path that fails (#1097).
-tenant_ctl() { sudo runuser -u apps -- env "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user "$@"; }
+tenant_ctl() { sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user "$@"; }
 tenant_ctl stop "${quadlet%.container}.service"
 journalctl -u smortress-apps-health.service -n 3 --no-pager   # within 5 minutes
 sudo tail -n 5 /var/lib/homelab/deploy/journal.jsonl | jq -c 'select(.event=="apps-health-failed")'
@@ -708,18 +708,36 @@ tenant_ctl start "${quadlet%.container}.service"
 The page and the journal line carry the same body,
 `not serving: tenant-unit-inactive:<app>`.
 
+**Use that `runuser` form, not `systemctl --user --machine=apps@.host`.** The
+machine route also reaches the manager, and it is a second bus route (machined)
+with its own failure mode; the apply and the prober both reach the tenant as the
+tenant, with its own runtime directory as the bus address, so the command you run
+by hand is the one the deploy runs.
+
 ### 4.4 The operator's view of the deploy state
 
 `/usr/libexec/smortress-deploy` has two verbs. `status` is read-only and takes no
-lock, so it answers while an update is mid-switch: it prints what `bootc status`
-says the host booted and staged, and the apps apply record when one is in flight.
+lock, so it answers while an update is mid-switch: it prints `booted` and
+`staged` as `bootc status --json` reports them, and `apps` — the apply record
+(`apply.json`) while one is in flight, `null` at rest. There is no record of a
+*successful* platform deploy beyond `booted`, and on a host that never needed
+`bootstrap` there is no platform entry in `state.json` at all: bootc is the truth
+for the image, and the tenant's applied commit is the truth for the apps.
 
 ```sh
 sudo /usr/libexec/smortress-deploy status | jq .
-sudo tail -n 20 /var/lib/homelab/deploy/journal.jsonl | jq -c .
+sudo bootc status
+tail -n 20 /var/lib/homelab/deploy/journal.jsonl | jq -c .
 sudo journalctl -u smortress-platform-update.service \
-  -u smortress-apps-health.service --no-pager -n 50
+  -u smortress-apps-update.service -u smortress-apps-health.service --no-pager -n 50
 ```
+
+The journal's own events, by role: `apps-tip-unresolved`, `apps-update-started`,
+`apps-update-applied`, `apps-update-skipped` and `apps-update-failed` come from
+the 04:00 role; `apps-apply-recorded`, `apps-rejected`, `apps-pulled`,
+`apps-unhealthy`, `apps-reverted` and `apps-serve-failed` come from the apply it
+calls; `state-verified` and `bootstrap-recorded` are written once. The platform
+role journals nothing itself — `bootc switch` writes to its unit's journal.
 
 Run those scripts only from the operator checkout (`/var/home/smores/homelab-platform`):
 `/srv/git/…` is the agent workspace, and the two can be at different commits.
@@ -748,27 +766,52 @@ systemctl status smortress-platform-update.service smortress-apps-update.service
 journalctl -u smortress-platform-update.service -u smortress-apps-update.service -b --no-pager
 ```
 
+Both roles take the one deploy lock (`/run/smortress-deploy/deploy.lock`), so a
+hand-run `deploy-update` waits for the window rather than racing it. Neither role
+reboots: `bootc switch --apply` stages the deployment and the reboot lands it, so
+the platform update arrives with the next reboot after 03:00 — the timer's own
+`-b` journal line is empty until something restarts the host.
+
 The update does not judge its own boot. The next boot is judged by greenboot,
-and that verdict is 4.6.
+and what a green and a red verdict look like is 4.6 and 4.10.
 
 ### 4.6 The boot verdict and the rollback
 
-Greenboot's counter is the pre-userspace net: a boot whose PID 1 never reaches
-userspace spends an attempt, and GRUB selects the previous entry when they run
-out. greenboot's required check (`/etc/greenboot/check/required.d/10-health.sh`)
-decides in userspace on every boot: a healthy boot is marked good, and a failed
-one is journaled by greenboot, reports the deploy check and runs
-`bootc rollback --apply`. `smortress-boot-counter-arm.service` re-arms the
-counter after each green boot, so the next boot that never reaches userspace
-still has an attempt to spend.
+Two nets, and greenboot owns both. The check in userspace is
+`/etc/greenboot/check/required.d/10-health.sh`, which sources this host's
+assertions from `/etc/greenboot/assertions.d/10-health.sh`: it waits up to 300 s
+for the pool to read `ONLINE` and for every unit in
+`/usr/share/smortress/deploy-units.txt` to be active, and the healthcheck's
+drop-in raises the unit's timeout to 600 s so a slow boot is not a failed one.
+The counter is the net under a boot that never reaches userspace at all.
+
+- **Green**: the healthcheck exits 0, greenboot marks the deployment good and
+  clears the counter, and `smortress-boot-counter-arm.service` puts
+  `boot_success=1 boot_counter=3` back — `Requires=` on the healthcheck is what
+  keeps the arm out of a red boot. `greenboot-set-rollback-trigger.service`
+  records the staged deployment when ostree finalizes it, so a deployment the
+  bootloader dropped is not made permanent.
+- **Red**: the healthcheck exits non-zero, and its journal carries the report
+  lines the check writes — `10-health: <unit>: not active`,
+  `10-health: zpool: <health>`, and the closing
+  `10-health: this deployment is not serving; greenboot will roll it back`.
+  greenboot then records its verdict and reboots; `boot_success` is not 1, so on
+  the boot that follows GRUB's counter spends an attempt, and when the attempts
+  are gone GRUB selects the rollback entry and greenboot runs
+  `bootc rollback --apply`, putting the previous deployment back. Nothing here
+  pings the deploy check: the deploy plane reports its own runs, and the boot
+  verdict is the unit's exit status.
 
 ```sh
 journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager
-sudo tail -n 5 /var/lib/homelab/deploy/journal.jsonl | jq -c .
+systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service  # success / 0
+sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3, no default
 sudo /usr/libexec/smortress-deploy status | jq '.booted'
 ```
 
-A refused image is fixed by publishing a new one — there is no unblock verb.
+A refusal is not a state you clear on the host: a red boot is a deployment to fix
+by publishing a new image, and the rollback only puts the previous one back.
+4.10 is the rehearsal that proves both nets on a host you can reboot.
 
 ### 4.7 A restored or rebuilt host
 
@@ -791,14 +834,20 @@ path, not a state edit.
 
 `deploy-apps apply --commit <sha>` fetches, renders, validates, pulls, installs
 and commits; `deploy-apps revert` puts the recorded revision back. A merge to
-`homelab-apps` `main` is the normal path, and `deploy-update apps` is the role
-that runs the apply; until that role lands, run it directly.
+`homelab-apps` `main` is the normal path, and nobody runs the apply by hand: the
+04:00 window resolves that repository's tip and calls the apply only when the
+tip is not the commit `state.json` records. The contract is in
+`docs/apps-tenant.md`.
 
 ```sh
 sudo /usr/libexec/smortress-deploy status | jq '.apps'
 sudo systemctl status smortress-apps-user.service smortress-quadlet-secrets.service
 sudo systemctl list-timers 'smortress-apps-*'
 ```
+
+`smortress-apps-update.timer` is `Persistent=true` where the platform timer is
+not: a missed apps window reboots nothing, so the run that catches up lands a
+tenant revision the host can serve without a boot.
 
 The prober `smortress-apps-health.timer` pings the `apps` check when an app is not
 serving and journals `apps-health-failed` with the reason, the app and the unit.
@@ -889,6 +938,127 @@ sudo tailscale serve --bg --https=10000 http://127.0.0.1:8384
 
 The GUI has no password of its own: the tailnet-only route is its whole access
 control.
+
+### 4.10 Daily deploy and greenboot rollback drill
+
+Two halves: what an operator reads after any deploy (read-only, no reboot), and a
+rollback rehearsal that needs a spare host or a maintenance window. The first half
+runs every day; the second runs after anything that touches greenboot, the
+counter or the update units.
+
+#### Observation — safe, after every deploy
+
+```sh
+systemctl list-timers smortress-platform-update.timer smortress-apps-update.timer
+# NEXT 03:00 for the platform, NEXT 04:00 for the apps, LAST the last real run
+sudo journalctl -b -u smortress-platform-update.service -u smortress-apps-update.service --no-pager
+# one `bootc switch` per platform run, one tip resolution per apps run, and no
+# `Failed with result 'exit-code'`
+sudo bootc status
+# booted: the deployment the host runs; staged: empty until a window pulls again
+sudo /usr/libexec/smortress-deploy status | jq .
+# booted and staged as bootc reports them; apps: null at rest
+sudo grub2-editenv /boot/grub2/grubenv list
+# boot_success=1 boot_counter=3 and no `default` line — the counter at rest
+```
+
+`smortress-apps-update.service` is the one unit whose `-b` output may be empty on
+a host booted before 04:00; read its journal without `-b` for the last window.
+
+**The green verdict** is `systemctl show -p Result -p ExecMainStatus
+greenboot-healthcheck.service` reading `Result=success` and `ExecMainStatus=0`
+for this boot, with `smortress-boot-counter-arm.service` active in the same boot
+(that unit `Requires=` the healthcheck, so it cannot have run on a red one):
+
+```sh
+systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service
+journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager
+```
+
+**The red verdict** is `Result=exit-code` with the check's own report lines in
+the journal (`10-health: <unit>: not active`, `10-health: zpool: <health>`, then
+`10-health: this deployment is not serving; greenboot will roll it back`), no arm
+in that boot, and `boot_counter` left to be spent; greenboot records the verdict
+and reboots, and after the attempts the rollback entry is what boots.
+
+#### The first 04:00 apps run
+
+The first window after this plane lands applies the tenant's tip, so read more
+than the exit status:
+
+```sh
+sudo tail -n 40 /var/lib/homelab/deploy/journal.jsonl | jq -c .
+# apps-update-started then apps-update-applied; apps-update-skipped when the tip
+# is already the applied commit and no crash marker is present
+sudo test ! -e /var/lib/homelab/deploy/apply.json && echo 'no apply in flight'
+uid=$(id -u apps)
+sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=/run/user/$uid \
+  systemctl --user list-units --no-pager      # the tenant's apps, all `active`
+curl -fsS https://smortress.<tailnet>.ts.net/apps/<name>/ | head
+```
+
+`apps-update-failed` carries the apply's exit code (`4` = nothing changed and the
+window can be retried; `5` = the previous revision was restored), and
+`apps-update-skipped` with `apply.json` present is the crash case: the next run
+reverts the interrupted apply before it does anything. A serving tenant with an
+`apps` record in `smortress-deploy status` is an apply that never committed.
+
+#### Rollback rehearsal — spare host or maintenance window
+
+**This reboots the host at least once and, if it works, twice**: run it on a spare
+host, or inside a maintenance window on smortress. There is no `--dry-run` for a
+boot: the mechanism is the bootloader's, and the only honest rehearsal is a boot
+the check is meant to fail.
+
+The mechanism, in order: greenboot's healthcheck exits non-zero → `boot_success`
+is not 1, so the counter is not cleared and `smortress-boot-counter-arm.service`
+never runs → greenboot records the verdict and reboots → GRUB's snippet in
+`/boot/grub2/custom.cfg` spends one `boot_counter` per boot → when the attempts
+are gone, GRUB selects the rollback entry and greenboot runs
+`bootc rollback --apply`, returning the previous deployment.
+
+**Force the condition** by giving greenboot's check a second assertion file: the
+shared check refuses to run when `/etc/greenboot/assertions.d/` does not hold
+exactly one file, so it fails deterministically without waiting out the 300 s
+budget.
+
+```sh
+sudo install -m 0644 /dev/null /etc/greenboot/assertions.d/99-drill.sh   # the failure
+sudo /etc/greenboot/check/required.d/10-health.sh; echo "exit $?"       # 1: 2 assertion files
+sudo rm /etc/greenboot/assertions.d/99-drill.sh                         # BEFORE the reboot
+```
+
+Run the check script, not `systemctl restart greenboot-healthcheck.service`: the
+script is the check and nothing else, while the unit's failure path is greenboot's
+own, and a rehearsal must not hand it a red boot by accident.
+
+That is the userspace half: the check fails on demand and the arm unit is
+`Requires=`-ed out. Removing the file **before** the reboot matters, and so does
+knowing that a rollback reverts `/usr`, not `/etc`: an extra assertion file left
+behind fails greenboot on every later boot too, and no rollback clears it. On a
+spare host, leave the file in place and reboot: it fails the boot, so nothing
+else has to.
+
+```sh
+sudo install -m 0644 /dev/null /etc/greenboot/assertions.d/99-drill.sh
+sudo grub2-editenv /boot/grub2/grubenv set boot_success=0      # what a red boot leaves
+sudo reboot
+```
+
+After that reboot, before removing the drill file:
+
+```sh
+journalctl -b -u greenboot-healthcheck.service --no-pager      # the red verdict
+sudo grub2-editenv /boot/grub2/grubenv list                    # boot_counter spent, no boot_success
+sudo bootc status                                              # booted: the previous deployment
+```
+
+A slower variant that proves the same net without a drill file is masking one
+unit from `/usr/share/smortress/deploy-units.txt` (`sudo systemctl mask
+smortress-password.service`) and rebooting; unmask it before the host is left
+alone. Either way, the rehearsal is done only when a green boot has put
+`boot_success=1 boot_counter=3` back (the observation step above) — that is the
+arm unit proving it ran, which is the half a red boot cannot show.
 
 ## 5. Applications and agents
 
@@ -1305,7 +1475,8 @@ the pinned digest with each consuming unit's own `PYTHONPATH` and imports every
 `-m` module the units run. Exit 0 current, 1 stale, 2 infrastructure.
 
 The `validate` job of `publish-server-image.yml` runs it before the build, so a
-stale pin publishes no server artifact and the deploy poll holds. The
+stale pin publishes no server artifact, and the 03:00 switch keeps pulling the
+tag the last successful publish left behind. The
 `pins-watch-server` workflow runs it after `publish-images` and weekly, and opens
 or updates one issue, **Image pins are behind main**, with the output and the
 command.
@@ -1423,7 +1594,8 @@ The counter comes from the hook `grub.cfg` does read:
 sudo bootupctl status                              # No components are adoptable.
 sudo grep -c 'boot_counter' /boot/grub2/custom.cfg # 1
 systemctl is-enabled greenboot-set-rollback-trigger  # enabled
-journalctl -b | grep -c boot-counting-absent       # 0
+sudo journalctl -b -u smortress-boot-counter.service --no-pager -n 5
+# "the boot counter is already installed at /boot/grub2/custom.cfg"
 sudo grub2-editenv /boot/grub2/grubenv list        # boot_success=1, boot_counter=3, no default
 ```
 
@@ -1437,6 +1609,9 @@ a console recovery from the pre-reboot snapshot.
 journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager -n 20
 # greenboot's verdict for this boot, and the arm that leaves boot_counter=3 at rest
 ```
+
+4.10 is the rehearsal: what forces a red boot, and what the counter reads
+before and after a green one.
 
 ### 6.3 Hosted Backrest
 

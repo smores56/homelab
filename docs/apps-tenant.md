@@ -93,7 +93,7 @@ path is the machine user's PAT through the shell, measured above.
 - **Quota.** Nothing on the host can grow past the table: `raw/apps`
   carries a 200G dataset quota, and `apply-apps-quota` gives each app a ZFS project id
   with the inherit flag and a project quota no larger than 50G. `--check`
-  reports drift for a deploy gate.
+  reports drift for a deploy check.
 - **Egress.** `egress = "internet"` renders pasta, and a tenant-wide nftables
   rule (`smortress-apps-egress.service`) drops the `apps` account's traffic to
   IPv4 LAN, link-local, loopback, CGNAT/Tailscale and the metadata address.
@@ -220,11 +220,33 @@ designed for it.
 
 `scripts/deploy-apps.sh` is the only writer of the tenant: `deploy-apps apply
 --commit <sha>` changes it and `deploy-apps revert` puts the recorded revision
-back. Nothing on the host pulls `homelab-apps` on its own, and no request queue
-exists any more: `deploy-update apps` is the role that runs the apply, and until
-that role lands an operator runs it directly.
+back. Nobody runs it by hand in the normal path.
 
-**The applied record is the gate.** The apply refuses a commit `state.json`
+**The window is 04:00.** `smortress-apps-update.timer` fires at 04:00 and starts
+`smortress-apps-update.service`, which runs `/usr/libexec/deploy-update apps`:
+
+1. **Resolve the tip once.** The role asks the GitHub API
+   (`api.github.com/repos/smores56/homelab-apps/commits/main` by default) for
+   `main`'s commit, with `curl` and `jq` — the image has no git and a nightly
+   clone would be a mutable working copy the host has no use for. The answer is
+   validated as 40 hex, so a rate-limit body or a captive portal fails closed and
+   journals `apps-tip-unresolved` instead of resolving to an empty commit. A
+   failure is a red run, and the next window is the retry: the timer is
+   `Persistent=true` because a missed apps window reboots nothing.
+2. **Compare, and stop if it is the applied commit.** The tip is compared with
+   `state.json`'s `repos.homelab-apps.commit`; equal, with no `apply.json` on the
+   host, journals `apps-update-skipped` and ends. This is the idle night.
+3. **Apply, or revert a crash first.** Anything else journals
+   `apps-update-started` and runs `deploy-apps apply --commit <sha>`, which
+   journals `apps-update-applied` on success and `apps-update-failed` with the
+   apply's exit code on failure.
+
+The role and the apply take the one deploy lock (`/run/smortress-deploy/deploy.lock`),
+so a hand-run apply waits for a window rather than racing one. An apps deploy
+reboots nothing: greenboot and its counter are the platform's, and
+`hosts/server/runbook.md` owns them.
+
+**The applied record is the check.** The apply refuses a commit `state.json`
 already records for `homelab-apps` — the same applied-record comparison the
 revert reads — so a hand-run apply cannot restart a healthy
 tenant for a revision it already has. What else bounds a commit is the schema
@@ -274,14 +296,19 @@ paged, never reaches the installed plan, and a fixed definition is a new commit.
    (rotation included; `rm` then `create` fails on an in-use secret),
    `systemctl --user daemon-reload`, start the new apps, restart the changed
    ones, stop the removed ones, and start/stop
-   `smortress-apps-ingress@<name>` to match. The control calls run **as the
-   tenant** (`runuser -u apps … systemctl --user`); the old
-   `--machine=apps@.host` form made PID1 start a transient unit, and after a
-   rootless podman pull this host refuses that start with `Failed to set unit
-   properties: Bad message` (#1097), so it is not used. An exhausted control-call
-   window fails the apply and pages `apps-tenant-unreachable`. Root never writes
-   inside the tenant's home: every write there runs as the tenant through
-   `runuser`.
+   `smortress-apps-ingress@<name>` to match. Root never writes inside the
+   tenant's home: every write there runs as the tenant through `runuser`.
+   The transport is the tenant's own bus, never machined:
+
+       runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS \
+         XDG_RUNTIME_DIR=/run/user/<uid> systemctl --user <verb> <unit>
+
+   `runuser` passes the caller's `DBUS_SESSION_BUS_ADDRESS` through, so it is
+   unset rather than inherited (an operator's session bus is not the tenant's),
+   and the tenant manager's private socket is what `XDG_RUNTIME_DIR` names.
+   `--machine=apps@.host` is a second route through machined with its own failure
+   mode, and neither the apply nor the prober uses it.
+   Every app this step started or restarted must then answer health: one
    Every app this step started or restarted must then answer health: one
    `systemctl show -p ActiveState -p NRestarts` must read `active`, first
    within `APPS_HEALTH_WAIT_TIMEOUT` (180 s) and then through an
@@ -321,6 +348,23 @@ paged, never reaches the installed plan, and a fixed definition is a new commit.
    a removed app keeps one. A Serve failure here is journaled and paged but
    does not revert the revision: Serve also fails on unrelated dataset
    absenteeism, and a healthy apps revision must not be rolled back for a route.
+
+**What a failed apply does.** The exit code is the contract, and the daily role
+journals it as `apps-update-failed` with that number:
+
+| Exit | Meaning | Host state |
+| --- | --- | --- |
+| 3 | the schema refused the commit (`apps-rejected`) | nothing changed; the installed plan is untouched and the revision is fixed forward |
+| 4 | fetch, decrypt, render, space, pull or the record failed | nothing changed; the window can be retried as-is |
+| 5 | the apply failed after it started changing the host | the previous revision was restored (`apps-reverted`), or the record is kept for the next apply if the revert itself failed (`apps-revert-failed`) |
+
+Every one of those pages the tenant's own Healthchecks check through
+`deploy_notify fail <reason>` (the URL is the decrypted secret, handed to `curl`
+as a config on stdin so it never reaches argv) and appends the reason to
+`journal.jsonl`; a success pings the same URL without a suffix once Serve is
+regenerated. `apply.json` is the crash marker: it exists from before the first
+mutation until the commit clears it, the prober stands down while it exists, and
+the next apply reverts from it before it snapshots anything.
 
 **Revert.** A failure after the first mutation restores every changed unit from
 `render.prev`, the previous plan and secret values, restarts the changed apps,

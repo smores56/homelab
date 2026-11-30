@@ -20,7 +20,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | --- | --- |
 | `hosts/server/` | The server image: Containerfile and rootfs, built from the shared pins in `lib/pins.env` (`hosts/server/runbook.md`) |
 | `lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the shared tool pins and the pre-switch hooks the daily update runs (`scripts/check/lib-drift.sh`, `lib/deploy/pre-switch.d/`) |
-| `hosts/server/units/systemd/` | systemd units baked into the image: gates, backup timers, mounts (Quadlets are below) |
+| `hosts/server/units/systemd/` | systemd units baked into the image: the update timers, the boot counter, backup timers, mounts (Quadlets are below) |
 | `hosts/server/units/quadlet/` | Podman Quadlet workloads: the agents, Immich, OPDShelf, Syncthing and their networks |
 | `hosts/server/ignition/` | First-boot Ignition for the server's bootc deployment |
 | `hosts/edge/ignition/` | The edge's Ignition source and its committed config |
@@ -57,7 +57,7 @@ tests/tags.sh --changed
 
 bats tests/tofu/check.bats               # Cloudflare config shape, no credentials
 bats tests/core/                         # core gate, apps tenant, Restic plane, Quadlets
-bats tests/deploy/                       # deploy receiver, verification, gates, apps apply
+bats tests/deploy/                       # the daily update, greenboot's check, the apps apply, the edge
 ```
 
 `tests/tags.tsv` is the selector: one row per suite maps changed paths to the

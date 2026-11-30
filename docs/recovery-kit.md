@@ -34,8 +34,9 @@ needs `pg_restore`.
 | New 980 root LUKS passphrase | offline unlock of the new OS disk (Tang + TPM2 is the unattended path) | T2 | — |
 | New 980 data LUKS passphrase | offline unlock of the data pool | T2 | — |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 | — |
-| Restic password — new repositories | one password for `ssd`, `hdd`, `r2` | T3 | — |
-| Repository URIs — new | `ssd`, `hdd`, `r2` locations, including the R2 bucket. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 | — |
+| Restic password — new repositories | one password, one file: `/run/smortress/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 | — |
+| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 | — |
+
 | R2 read-only recovery token | Backrest's only credential; cannot delete offsite data | T4 | — |
 | Backrest login | recovery UI at `recovery.sammohr.dev` (replaces the static letter). No Cloudflare account or login: the URL opens in any browser, the username is `operator`, and a local password is the only credential | T4 | — |
 | RackNerd ctrl login + 2FA recovery codes | the only way to reinstall the edge VPS or open its console; without them a dead edge is a support ticket | T1 | — |
@@ -68,19 +69,56 @@ reaches the new disk when the operator adds it with `cryptsetup luksAddKey`
 after the install (section 37 step 8.1). The data passphrase is added the same
 way, with the data key file as the existing key.
 
+## The Restic plane as it is now
+
+Three destinations and nothing else: `ssd` and `hdd` are local repositories on
+their own disks (`/var/lib/restic/ssd`, `/var/lib/restic/hdd`) and `r2` is the
+bucket above. One password opens all three. The units are the layout's, not a
+second list: `smortress-restic-backup-{ssd,hdd}.timer` hourly at `*:05`,
+`smortress-restic-backup-r2.timer` daily at `00:00`, and
+`smortress-restic-verify.timer` hourly at `*:40` for freshness. The units and the
+scripts that own them are in `hosts/server/scripts/` and
+`hosts/server/units/systemd/`; `hosts/server/runbook.md` "6.1 Restore an
+application by hand" is the procedure.
+
+Two couplings this plane does not have, and did not regain:
+
+- **No progress publisher.** No unit, script or timer publishes restic progress
+  anywhere, and no state file decides whether a backup is healthy. Each job
+  writes its own per-unit result and attempt journal;
+  `smortress-restic-verify.timer` reads those, decides freshness from what the
+  repositories actually contain, and pings its own Healthchecks check
+  (`restic-ping-url`) with that one verdict. Backrest's UI is the reader's view.
+- **No boot involvement.** Both mount units carry `nofail`, so a missing or
+  unreadable disk is a red destination and a `smortress-restic-*` unit that
+  fails, never an unbootable host. Greenboot's check reads none of it and the
+  deploy plane never waits for a backup, so a restic failure is a red check in
+  its own right and never a reason to roll a deployment back.
+
+The legacy repositories (`/var/backup/restic`, the `restic-backup` R2 bucket and
+its `trees/*` sub-repositories) are read-only migration sources: nothing writes
+them any more, and their kit rows stay until they are retired.
+
 ## Drill
 
-Run after the kit changes and before T6 retires the legacy stack:
+Run after the kit changes, and once before the legacy repositories are retired.
+The standing drill uses only the new items and no smortress involvement:
 
 1. On a machine that is not smortress, with only kit material, install restic
-   from the kit's tool line and open the legacy HDD repository; list snapshots.
-2. Restore one file from `/var/lib/data/books` and one from
-   `/var/lib/data/vault` from each of the HDD and R2 repositories.
+   from the kit's tool line and open each of the three new repositories; list
+   snapshots from each.
+2. Restore one file from each destination and one application dataset, e.g.
+   `/var/lib/data/books`, on the restored side of the SSD.
 3. Confirm the restored file contents, not just the exit status.
-4. Record the date in the table above and on the paper copy.
+4. Download one file through the hosted Backrest reader with the read-only R2
+   token, so that credential is proven rather than described.
+5. Record the date in the table above and on the paper copy.
 
-The new repositories get the same drill in T6, using only the new kit items:
-one restore per destination, one Backrest download, no smortress involvement.
+The legacy pass: the same steps against the legacy HDD repository and the R2
+`restic-backup` bucket, using the legacy password and URIs, restoring one file
+from `/var/lib/data/books` and one from `/var/lib/data/vault`. It exists to prove
+the old copies are still readable before they are deleted, and it retires with
+them.
 
 ## Rotation
 
