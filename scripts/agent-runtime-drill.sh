@@ -691,7 +691,9 @@ restore_one() { # restore_one <backend>
     record FAIL "$b/$unit: restore target $tgt" 'resolves to the root filesystem'
     return 0
   fi
-  root=$tgt$(dataset_mountpoint "state/$unit")/.zfs/snapshot/$b
+  # Service state stages at /lib/<unit> in the current snapshots; an explicit
+  # snapshot that predates the layout restored the old .zfs path instead.
+  root=$tgt/lib/$unit
 
   say "$b/$unit: restoring into $tgt"
   if ((dry_run)); then
@@ -716,6 +718,9 @@ restore_one() { # restore_one <backend>
     return 0
   fi
   record PASS "$b/$unit restores" "$tgt"
+  if [[ ! -d $root ]]; then
+    root=$tgt$(dataset_mountpoint "state/$unit")/.zfs/snapshot/$b
+  fi
 
   kind=$(kind_of "$root")
   if [[ $kind != dir ]]; then

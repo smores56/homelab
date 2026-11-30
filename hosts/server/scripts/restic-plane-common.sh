@@ -186,6 +186,19 @@ unit_recorded_paths() { # unit backend
   done
 }
 
+# Where a recorded snapshot path lives on the host: a current stage path maps
+# through the table, a legacy .zfs/snapshot path carries its mountpoint.
+live_mount_for_snapshot_path() { # <snapshot path>
+  local key
+  case $1 in
+    */.zfs/snapshot/*) printf '%s\n' "${1%%/.zfs/snapshot/*}" ;;
+    *)
+      key=$(dataset_for_stage_path "$1") || return 1
+      mountpoint_for "$key"
+      ;;
+  esac
+}
+
 state_file_for() { printf '%s/state/%s-%s.json\n' "$state_root" "$1" "$2"; }
 journal_for() { printf '%s/journal/%s-%s.jsonl\n' "$state_root" "$1" "$2"; }
 lock_for() { printf '%s/locks/%s-%s.lock\n' "$state_root" "$1" "$2"; }
