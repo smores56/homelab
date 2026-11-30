@@ -1,17 +1,17 @@
 # The shared half of the Serve route suite (SDLC #726, T7 of #701): the fake
 # tailscaled, the Serve state helpers, the drivers and every case helper more
-# than one section file calls. Split out of tests/core/tailscale-serve.bats so
-# the sections run as parallel files; sourced with `load ./tailscale-serve-lib`.
+# than one suite calls. Split out of tests/core/tailscale-serve.bats so the
+# suites run as parallel files; sourced with `load ./tailscale-serve-lib`.
 #
 # Serve is the tenant's only ingress. The core applications own their root
 # paths, the two agent gateways own `/apps/agent-local` and `/apps/agent-general`
 # on 443, and each `homelab-apps` app gets one `/apps/<name>` path on 443 pointing
-# at the loopback port the renderer assigned. The section files prove the
-# declaration half without a tailnet: the fixed core routes, the two core paths,
-# the wallpaper library as static files under `/wallpapers`, one route per app,
-# pruning of an app that left the plan, the retirement of a host port the script
-# no longer declares, the clearing of a Service no declaration makes, and the
-# refusals that keep a foreign path or port off the tailnet.
+# at the loopback port the renderer assigned. Three suites prove the declaration
+# half without a tailnet: the core routes, the prune a missing plan makes, and
+# that an unreadable status costs no route. `tailscale-serve-reconcile` proves
+# the rest over the whole route set at once -- every table entry declared once,
+# in the Serve state, pruned or not, and every route no table names retired --
+# so a new Service is a row in its table, not a new file.
 #
 # `repo_root` comes from tests/helpers.bash, which every section file loads, so a
 # check of this file alone cannot see where it comes from.

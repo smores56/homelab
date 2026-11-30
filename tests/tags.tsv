@@ -26,19 +26,10 @@ core/apps-egress	tests/core/apps-egress.bats tests/helpers.bash hosts/server/uni
 core/apps-user	tests/core/apps-user.bats tests/helpers.bash hosts/server/scripts/provision-apps-user.sh hosts/server/units/systemd/smortress-apps-user.service hosts/server/units/systemd/smortress-apps-quota.service hosts/server/units/systemd/smortress-apps-egress.service hosts/server/rootfs/etc/sysusers.d/smortress-apps.conf hosts/server/rootfs/etc/tmpfiles.d/smortress.conf hosts/server/rootfs/usr/share/smortress/apps-policy.json hosts/server/rootfs/etc/nftables/smortress-apps.nft
 core/restic-drill	tests/core/restic-drill.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/smortress-restic-restore-drill.sh
 core/agent-drill	tests/core/agent-drill.bats tests/helpers.bash scripts/agent-runtime-drill.sh
+core/tailscale-serve-reconcile	tests/core/tailscale-serve-reconcile.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py tofu/tailscale.tf
 core/tailscale-serve-core-routes	tests/core/tailscale-serve-core-routes.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
-core/tailscale-serve-opdshelf	tests/core/tailscale-serve-opdshelf.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
-core/tailscale-serve-app-services	tests/core/tailscale-serve-app-services.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
-core/tailscale-serve-gateways	tests/core/tailscale-serve-gateways.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
-core/tailscale-serve-wallpapers	tests/core/tailscale-serve-wallpapers.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
-core/tailscale-serve-plan-routes	tests/core/tailscale-serve-plan-routes.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
-core/tailscale-serve-prune	tests/core/tailscale-serve-prune.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
-core/tailscale-serve-port-off	tests/core/tailscale-serve-port-off.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
-core/tailscale-serve-service-clear	tests/core/tailscale-serve-service-clear.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
 core/tailscale-serve-no-plan	tests/core/tailscale-serve-no-plan.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
 core/tailscale-serve-status	tests/core/tailscale-serve-status.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
-core/tailscale-serve-wallpaper-refused	tests/core/tailscale-serve-wallpaper-refused.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
-core/tailscale-serve-bad-plan	tests/core/tailscale-serve-bad-plan.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
 deploy/smortress-health	tests/deploy/smortress-health.bats lib/greenboot/required.d/* lib/greenboot/assertions.d/server/* hosts/server/units/systemd/smortress-boot-*.service hosts/server/Containerfile
 deploy/update	tests/deploy/update.bats tests/helpers.bash scripts/deploy-update.sh scripts/deploy-state.sh scripts/lib/log.sh lib/deploy/pre-switch.d/*
 deploy/state	tests/deploy/state.bats tests/helpers.bash scripts/deploy-state.sh scripts/deploy-apps.sh hosts/server/units/systemd/smortress-boot-gate.service hosts/server/scripts/storage-layout.sh
@@ -113,13 +104,13 @@ lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml .editorconfig scripts/*
 docs	tests/docs.bats scripts/check/doc-refs.py hosts/*/runbook.md *.md docs/*
 tofu-fmt	tests/tofu-fmt.bats tofu/*
 actionlint	tests/actionlint.bats .github/*
-tofu/check	tests/tofu/check.bats tests/helpers.bash tofu/* scripts/check/tofu-providers.py .github/workflows/tofu-*.yml .github/workflows/ci.yml hosts/server/runbook.md hosts/edge/runbook.md
+tofu/check	tests/tofu/check.bats tests/helpers.bash tofu/* scripts/check/tofu-providers.py
 tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv
 gate	tests/gate.bats tests/gate.sh
 core/agent-recovery	tests/core/agent-recovery.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/smortress-restic-backup.sh hosts/server/scripts/smortress-restic-verify.sh hosts/server/scripts/smortress-restic-restore-drill.sh hosts/server/units/systemd/smortress-restic-* hosts/server/units/systemd/smortress-agent-*.service hosts/server/units/systemd/smortress-agent-*.service.d/* hosts/server/units/quadlet/agent-*.container hosts/server/scripts/storage-layout.sh
 core/smortress-restic-progress	tests/core/smortress-restic-progress.bats tests/helpers.bash hosts/server/scripts/smortress-restic-progress.sh hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/storage-layout.sh
 fleet/check	tests/fleet/check.bats tests/helpers.bash scripts/verify-fleet.sh scripts/verify-caa.sh
-backrest/check	tests/backrest/check.bats tests/gate.sh tests/helpers.bash tests/backrest/guard.sh backrest/* hosts/edge/* scripts/edge-bootstrap.sh
+backrest/check	tests/backrest/check.bats tests/helpers.bash tests/backrest/guard.sh backrest/*
 source-watch/source-watch	tests/source-watch/source-watch.bats tests/helpers.bash hosts/server/scripts/source-watch.py hosts/server/units/systemd/smortress-source-watch.service hosts/server/rootfs/etc/smortress/agent/watch-roots.json hosts/server/Containerfile .github/workflows/ci.yml
 finance/publish	tests/finance/publish.bats tests/helpers.bash lib/python/data_plane/collectors/raw/publish_finance.py hosts/server/units/systemd/smortress-agent-collect@finance.service.d/* pyproject.toml
 mail/publish	tests/mail/publish.bats tests/helpers.bash lib/python/data_plane/collectors/raw/publish_mail.py hosts/server/units/systemd/smortress-agent-mail-stream.service pyproject.toml

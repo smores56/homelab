@@ -433,6 +433,14 @@ suite_tags() {  # the area each suite declares, at any depth under tests/
     grep -rhE '^# bats file_tags=' --include='*.bats' tests | sed -E 's/.*file_tags=//'
 }
 
+@test "the one check job runs the selector, not a list of its own" {
+    # The membership above is only real if CI asks the same question: a job that
+    # enumerated suites itself would leave a row's claim unread.
+    grep -qF -- 'tests/tags.sh --changed' .github/workflows/ci.yml
+    run sh "$tags_sh" tofu/dns.tf
+    assert_output --partial 'tests/tofu/check.bats'
+}
+
 @test "no workflow a pull request triggers filters the paths it runs on" {
     # Read per trigger, not per file, so a `push:` filter staying where it
     # belongs (publish-*, tofu-apply) is not mistaken for the gate: only the

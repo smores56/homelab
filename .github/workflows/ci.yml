@@ -136,7 +136,17 @@ jobs:
         deploy/fixtures:tests/deploy/fixture-server.py,deploy/fixtures:lib/deploy/*,\
         deploy/fixtures:lib/python/deploy/*,\
         ci-gate:tests/ci-gate.bats,ci-gate:scripts/ci-gate.py,ci-gate:scripts/ci-areas.sh,\
-        ci-gate:.github/workflows/ci.yml,ci-gate:.github/workflows/tofu-plan-pr.yml"
+        ci-gate:.github/workflows/ci.yml,ci-gate:.github/workflows/tofu-plan-pr.yml,\
+        core/tailscale-serve-app-services:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-app-services:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-app-services:scripts/apps-schema.py,core/tailscale-serve-bad-plan:tests/core/tailscale-serve-lib.bash,\
+        core/tailscale-serve-bad-plan:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-bad-plan:scripts/apps-schema.py,core/tailscale-serve-gateways:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-gateways:hosts/server/scripts/tailscale-serve.sh,\
+        core/tailscale-serve-gateways:scripts/apps-schema.py,core/tailscale-serve-opdshelf:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-opdshelf:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-opdshelf:scripts/apps-schema.py,\
+        core/tailscale-serve-plan-routes:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-plan-routes:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-plan-routes:scripts/apps-schema.py,core/tailscale-serve-port-off:tests/core/tailscale-serve-lib.bash,\
+        core/tailscale-serve-port-off:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-port-off:scripts/apps-schema.py,core/tailscale-serve-prune:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-prune:hosts/server/scripts/tailscale-serve.sh,\
+        core/tailscale-serve-prune:scripts/apps-schema.py,core/tailscale-serve-service-clear:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-service-clear:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-service-clear:scripts/apps-schema.py,\
+        core/tailscale-serve-wallpaper-refused:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-wallpaper-refused:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-wallpaper-refused:scripts/apps-schema.py,core/tailscale-serve-wallpapers:tests/core/tailscale-serve-lib.bash,\
+        core/tailscale-serve-wallpapers:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-wallpapers:scripts/apps-schema.py,tofu/check:.github/workflows/tofu-*.yml,tofu/check:.github/workflows/ci.yml,\
+        tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md,backrest/check:tests/gate.sh,backrest/check:hosts/edge/*,\
+        backrest/check:scripts/edge-bootstrap.sh"
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:

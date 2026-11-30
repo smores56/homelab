@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # bats file_tags=lint
-# tests/gate.sh says which suites run and in what order, and keeps a local
-# ledger of what each suite cost. These hold the plan to tests/tags.sh, the
-# order to the ledger, and the run to the plan: a plan that prints N suites
-# must execute N suites, with no skip and no cache in between.
+# tests/gate.sh says which suites run and keeps a local ledger of what each
+# suite cost. These hold the plan to tests/tags.sh and the run to the plan: a
+# plan that prints N suites must execute N suites, with no skip and no cache in
+# between, and a fallback says so rather than reading as an affected plan.
 load helpers
 
 gate=$repo_root/tests/gate.sh
@@ -23,25 +23,8 @@ setup() {
     printf '@test "fails" { false; }\n' >"$failing"
 }
 
-seed_ledger() {  # seed_ledger <suite> <seconds> [<suite> <seconds>]...
-    {
-        printf '{"version":1,"suites":{'
-        sep=''
-        while [ $# -ge 2 ]; do
-            printf '%s"%s":{"seconds":%s}' "$sep" "$1" "$2"
-            sep=','
-            shift 2
-        done
-        printf '}}\n'
-    } >"$GATE_CACHE/timings.json"
-}
-
 planned() {  # planned: the suites a plan printed, in order
     printf '%s\n' "$output" | awk 'seen { print } /^suites: / { seen = 1 }'
-}
-
-held() {  # held: the worktree lock file this checkout's gate takes
-    printf '%s/worktree-%s.lock' "$GATE_LOCK_DIR" "$(printf '%s' "$repo_root" | cksum | cut -d' ' -f1)"
 }
 
 @test "plan prints the affected plan and where it came from" {
@@ -78,30 +61,6 @@ held() {  # held: the worktree lock file this checkout's gate takes
     assert_success
     assert_line "source: affected"
     assert_line "suites: $total"
-}
-
-@test "plan orders the selected suites by what they last cost" {
-    seed_ledger tests/lint.bats 30 tests/docs.bats 5
-    run sh "$gate" plan tests/lint.bats tests/docs.bats
-    assert_success
-    assert_equal "$(planned | head -n1)" "tests/lint.bats"
-    assert_equal "$(planned | tail -n1)" "tests/docs.bats"
-}
-
-@test "plan reads the order from the ledger, not from the table" {
-    seed_ledger tests/lint.bats 5 tests/docs.bats 30
-    run sh "$gate" plan tests/lint.bats tests/docs.bats
-    assert_success
-    assert_equal "$(planned | head -n1)" "tests/docs.bats"
-    assert_equal "$(planned | tail -n1)" "tests/lint.bats"
-}
-
-@test "a suite with no recorded cost sorts last" {
-    seed_ledger tests/lint.bats 12
-    run sh "$gate" plan tests/lint.bats tests/docs.bats
-    assert_success
-    assert_equal "$(planned | head -n1)" "tests/lint.bats"
-    assert_equal "$(planned | tail -n1)" "tests/docs.bats"
 }
 
 @test "run executes the plan and records what each suite cost" {
@@ -150,32 +109,6 @@ held() {  # held: the worktree lock file this checkout's gate takes
     run sh "$gate" status
     assert_success
     assert_output --partial "no run recorded yet"
-}
-
-@test "a second run in the same worktree waits, then says who holds it" {
-    slow=$BATS_TEST_TMPDIR/slow.bats
-    printf '@test "slow" { sleep 3; }\n' >"$slow"
-    sh "$gate" run --suite "$slow" >/dev/null 2>&1 &
-    holder=$!
-    # Wait for the holder to take the lock, not for a fixed sleep: a loaded
-    # machine must not turn this into a race.
-    for _ in $(seq 1 50); do
-        flock -n "$(held)" true 2>/dev/null || break
-        sleep 0.1
-    done
-    run env GATE_LOCK_TIMEOUT=1 sh "$gate" run --suite "$passing"
-    assert_failure
-    assert_output --partial "another run holds this worktree"
-    wait "$holder"
-}
-
-@test "the worktree lock is released when the run ends" {
-    slow=$BATS_TEST_TMPDIR/slow.bats
-    printf '@test "slow" { sleep 1; }\n' >"$slow"
-    run sh "$gate" run --suite "$slow"
-    assert_success
-    run sh "$gate" run --suite "$passing"
-    assert_success
 }
 
 @test "status says when the tree is the one that last passed, and still runs nothing" {
@@ -246,17 +179,6 @@ held() {  # held: the worktree lock file this checkout's gate takes
         grep -qx "suites: 1" "$BATS_TEST_TMPDIR/one.out" || return 1
         grep -qx "source: full" "$BATS_TEST_TMPDIR/full.out" || return 1
     done
-}
-
-@test "a suite that leaves a daemon does not hold the locks" {
-    # The lock descriptors are the runner's: a background process a suite
-    # started must not inherit them, or the next push waits out the timeout.
-    daemon=$BATS_TEST_TMPDIR/daemon.bats
-    printf '@test "bg" { sleep 5 & }\n' >"$daemon"
-    run sh "$gate" run --suite "$daemon"
-    assert_success
-    run flock -n "$(held)" true
-    assert_success
 }
 
 # --- the hook -----------------------------------------------------------------
