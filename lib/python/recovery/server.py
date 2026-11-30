@@ -366,6 +366,9 @@ class Handler(BaseHTTPRequestHandler):
             _send(self, HTTPStatus.OK, "ok", content_type="text/plain; charset=utf-8")
             return
         path = unquote(urlsplit(original).path)
+        if not path.startswith("/raw/"):
+            _send(self, HTTPStatus.OK, "ok", content_type="text/plain; charset=utf-8")
+            return
         parts = _safe_parts(path)
         if parts is None or len(parts) < 3 or parts[0] != "raw":
             _send(self, HTTPStatus.FORBIDDEN, "forbidden")
