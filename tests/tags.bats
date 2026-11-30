@@ -417,6 +417,61 @@ tests/core/storage-layout.bats"
     assert_output --partial "tests/core/storage-layout.bats"
 }
 
+# --- the nightly tier --------------------------------------------------------
+# `tests/nightly.txt` names the rows a push does not pay for; the scheduled full
+# run selects every suite without asking the table, so the file narrows a push
+# and nothing else. These hold the two ways that can go wrong: a tag that names
+# no row (it silently tiers nothing) and a nightly-only path that falls open to
+# every suite instead of selecting none.
+
+nightly_file=$repo_root/tests/nightly.txt
+
+@test "every nightly tag names a row that exists" {
+    bad=''
+    while IFS= read -r tag; do
+        case $tag in '' | '#'*) continue ;; esac
+        [ -f "tests/$tag.bats" ] || bad="$bad $tag"
+        awk -F'\t' -v tag="$tag" '$1 == tag { found = 1 } END { exit(found ? 0 : 1) }' \
+            "$tags_file" || bad="$bad $tag"
+    done <"$nightly_file"
+    assert_equal "$bad" ""
+}
+
+@test "a nightly tag is dropped from a push's selection" {
+    repo=$BATS_TEST_TMPDIR/nightly
+    mkdir -p "$repo/tests"
+    cp "$tags_sh" "$repo/tests/tags.sh"
+    printf 'aaa\tREADME.md\nnightly/bbb\tREADME.md\n' >"$repo/tests/tags.tsv"
+    printf 'nightly/bbb\n' >"$repo/tests/nightly.txt"
+    run sh "$repo/tests/tags.sh" README.md
+    assert_success
+    assert_output "tests/aaa.bats"
+}
+
+@test "a path only a nightly row claims selects nothing, not every suite" {
+    repo=$BATS_TEST_TMPDIR/nightly-only
+    mkdir -p "$repo/tests"
+    cp "$tags_sh" "$repo/tests/tags.sh"
+    printf 'aaa\tREADME.md\nnightly/bbb\tlib/only-nightly.sh\n' >"$repo/tests/tags.tsv"
+    printf 'nightly/bbb\n' >"$repo/tests/nightly.txt"
+    run sh "$repo/tests/tags.sh" lib/only-nightly.sh
+    assert_success
+    assert_output ""
+}
+
+@test "the all row ignores the nightly tier" {
+    repo=$BATS_TEST_TMPDIR/nightly-all
+    mkdir -p "$repo/tests"
+    cp "$tags_sh" "$repo/tests/tags.sh"
+    printf 'all\tREADME.md\nnightly/bbb\tnothing\n' >"$repo/tests/tags.tsv"
+    : >"$repo/tests/nightly.txt"
+    mkdir -p "$repo/tests/nightly"
+    : >"$repo/tests/nightly/bbb.bats"
+    run sh "$repo/tests/tags.sh" README.md
+    assert_success
+    assert_output --partial "tests/nightly/bbb.bats"
+}
+
 # --- CI wiring ---------------------------------------------------------------
 # ci.yml runs one `check` job: it asks tests/tags.sh which suites a diff selects
 # and executes exactly those files. The row checks above already hold every
@@ -438,6 +493,8 @@ suite_tags() {  # the area each suite declares, at any depth under tests/
     # this holds the job to invoking it at all, and to passing the diff it read.
     grep -qF -- 'scripts/check/ci-owner-guard.sh' .github/workflows/ci.yml
     grep -qF -- 'scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"' .github/workflows/ci.yml
+    # The tier file decides what a push runs exactly as the table does.
+    grep -qF -- 'tests/nightly.txt' scripts/check/ci-owner-guard.sh
 }
 
 @test "the one check job runs the selector, not a list of its own" {

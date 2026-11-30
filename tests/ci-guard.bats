@@ -42,6 +42,12 @@ guard_on() {  # guard_on <actor> <path...>: the guard's status and output
     assert_output --partial "tests/tags.tsv decides this check"
 }
 
+@test "another actor may not tier a suite out of the push" {
+    guard_on someone tests/nightly.txt
+    assert_failure 1
+    assert_output --partial "tests/nightly.txt decides this check"
+}
+
 @test "another actor may not edit a workflow" {
     guard_on someone .github/workflows/ci.yml
     assert_failure 1

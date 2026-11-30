@@ -1,0 +1,33 @@
+# Tags the scheduled full run owns: `tests/tags.sh` skips these when it selects
+# for a push, and `tests/gate.sh run --full` (the nightly run) is the only place
+# they execute. Not a second table -- the row still lives in `tests/tags.tsv`,
+# so every consistency check still reads it -- just the list of rows a push
+# should not pay for.
+#
+# What belongs here: a matrix that re-runs the same driver once per assertion
+# (`tests/deploy/apps-*` above all), where a regression lands during the day
+# and the runtime schema, quota and prober are the guard instead. What does not:
+# a containment guard, or a suite cheap enough that a push should still pay.
+#
+# A path these rows claim alone still counts as claimed, so the selection never
+# falls open to every suite because of them.
+deploy/apps-install-first
+deploy/apps-install-pull
+deploy/apps-install-change
+deploy/apps-install-secret
+deploy/apps-revert-depart1
+deploy/apps-revert-depart2
+deploy/apps-revert-failure1
+deploy/apps-revert-failure2
+deploy/apps-revert-added1
+deploy/apps-revert-added2
+deploy/apps-verdict-down1
+deploy/apps-verdict-down2
+deploy/apps-verdict-untouched
+deploy/apps-settle-crash
+deploy/apps-settle-health
+deploy/apps-settle-notloaded
+deploy/apps-manager-gone
+deploy/apps-manager-retry
+deploy/apps-manager-dead
+deploy/apps-manager-serve
