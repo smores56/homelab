@@ -68,14 +68,16 @@ ReadWritePaths=/var/tmp
 # deploy-apps, which restores the tenant plan here and, as the tenant via
 # runuser, its units and secret values under /var/home/apps.
 ReadWritePaths=/var/lib/homelab/apps
-# ProtectHome=read-only would make the tenant home read-only for the runuser
-# child and fail the revert, so exactly that home is re-opened; /root stays
-# protected.
+# ProtectSystem=strict already leaves /var/home read-only, so re-opening only the
+# tenant's own home is the whole of the home widening. ProtectHome=read-only was
+# removed for the same reason as the drain's: it makes /run/user read-only over
+# its submounts, and rootless podman needs /run/user/<uid> writable (#1097).
 ReadWritePaths=/var/home/apps
-# Rootless podman and `systemctl --user` write their runtime state and private
-# socket here; no session bus is needed.
+# Rootless podman writes its runtime state, and the tenant manager keeps its
+# private socket, here. The uid is allocated by sysusers and cannot be named, so
+# the whole /run/user tree is writable; the unit runs as root and executes
+# arbitrary tooling, so that widens no real boundary.
 ReadWritePaths=/run/user
-ProtectHome=read-only
 PrivateTmp=yes
 # No NoNewPrivileges: the tenant helper drops to uid 972 with runuser/PAM, and
 # the directive makes that setuid fail with "Operation not permitted". The unit

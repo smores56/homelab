@@ -211,15 +211,25 @@ done
     grep -qF 'journal.jsonl' "$runbook"
 }
 
-# The drain applies the apps tenant through `systemctl --user --machine=apps@.host`,
-# and that path needs systemd-machined. On 2026-11-25 the socket was active, the
-# service was not, and every drain died at "Transport endpoint is not connected"
-# until an operator started it by hand; the queue held every image behind it.
-deploy_unit_starts_machined() {
-    grep -qx 'Wants=systemd-machined.service' hosts/server/units/systemd/smortress-deploy.service &&
-        grep -qx 'After=systemd-machined.service' hosts/server/units/systemd/smortress-deploy.service
+# The drain reaches the tenant's manager as the tenant (#1097), so it needs no
+# systemd-machined: the machine transport was a transient unit PID1 refuses after
+# a rootless pull, and machined was never the cause. ProtectHome=read-only made
+# /run/user read-only over its submounts, which left rootless podman unable to
+# write /run/user/<uid>; both the drain and the boot gate's revert dropped it.
+deploy_unit_tenant_ready() {
+    local unit
+    ! grep -q 'systemd-machined' hosts/server/units/systemd/smortress-deploy.service &&
+        ! grep -qx 'ProtectHome=read-only' hosts/server/units/systemd/smortress-deploy.service &&
+        ! grep -qx 'ProtectHome=read-only' hosts/server/units/systemd/smortress-boot-gate.service &&
+        grep -qx 'ReadWritePaths=/run/user' hosts/server/units/systemd/smortress-deploy.service &&
+        grep -qx 'ReadWritePaths=/run/user' hosts/server/units/systemd/smortress-boot-gate.service ||
+        return 1
+    # runuser/PAM cannot drop to the tenant under NoNewPrivileges.
+    for unit in smortress-deploy smortress-boot-gate smortress-apps-health; do
+        grep -qx 'NoNewPrivileges=no' "hosts/server/units/systemd/$unit.service" || return 1
+    done
 }
-register "the drain starts systemd-machined, which the apps apply needs" deploy_unit_starts_machined
+register "the drain needs no machined and leaves /run/user writable" deploy_unit_tenant_ready
 
 # The poll is the only deploy trigger design #1010 leaves, and a host's /etc can
 # outlive the image with a disabled override on it (the drift #1014 exists to

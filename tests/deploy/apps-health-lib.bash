@@ -68,9 +68,20 @@ health_setup_file() {
     bin=$BATS_FILE_TMPDIR/bin
     mkdir -p "$bin"
 
-    # The prober reaches the tenant through `--user --machine=<user>@.host`, and
-    # that is what this stub records: a run that asked the host's manager about a
-    # user unit would see nothing and report every app inactive.
+    # The prober reaches the tenant's manager as the tenant, through `runuser`.
+    # The stub strips the identity and runs the command, so the systemctl stub
+    # below sees `--user` -- the shape the script must use (#1097).
+    cat >"$bin/runuser" <<'STUB'
+#!/usr/bin/env bash
+printf 'runuser %s\n' "$*" >>"$STUB_LOG/runuser-calls"
+if [[ ${1:-} == -u ]]; then shift 2; fi
+if [[ ${1:-} == -- ]]; then shift; fi
+exec "$@"
+STUB
+
+    # The systemctl stub records the scope it was asked in. A run that asked the
+    # host's manager about a user unit would see nothing and report every app
+    # inactive.
     cat >"$bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG/systemctl-calls"
@@ -87,6 +98,11 @@ unit=${rest[1]-}
 case $verb in
   is-active)
     printf 'is-active %s\n' "$unit" >>"$STUB_LOG/probe-order"
+    if [[ -n ${STUB_SYSTEMCTL_ERROR_UNITS:-} ]] &&
+      grep -qxF -- "$unit" "$STUB_SYSTEMCTL_ERROR_UNITS" 2>/dev/null; then
+      printf 'Failed to connect to user scope bus via local transport: Transport endpoint is not connected\n' >&2
+      exit 1
+    fi
     if [[ $scope == user ]]; then file=$STUB_SYSTEMCTL_USER_ACTIVE; else file=$STUB_SYSTEMCTL_ACTIVE; fi
     if grep -qxF -- "$unit" "$file" 2>/dev/null; then
       printf 'active\n'
@@ -205,6 +221,7 @@ health_setup() {
     export FAKE_PING_BODY=1
     export STUB_SYSTEMCTL_ACTIVE=$work/active-units
     export STUB_SYSTEMCTL_USER_ACTIVE=$work/active-user-units
+    export STUB_SYSTEMCTL_ERROR_UNITS=$work/error-units
     export STUB_SERVE_JSON=$work/serve.json
     # shellcheck source=/dev/null
     source "$lib"
@@ -230,6 +247,7 @@ reset_case() {
         "$APPS_HEALTH_SECRET"
     : >"$log/systemctl-calls"
     : >"$log/probe-order"
+    : >"$STUB_SYSTEMCTL_ERROR_UNITS"
     : >"$log/tailscale-calls"
     : >"$log/curl-urls"
     unset STUB_TAILSCALE_EXIT STUB_TAILSCALE_APPLY
@@ -296,6 +314,9 @@ case_fixture() {
     case $1 in
         healthy) ;;
         tenant-unit-inactive) : >"$STUB_SYSTEMCTL_USER_ACTIVE" ;;
+        # The manager answers the transport probe with an error: stdout is empty,
+        # stderr names the cause. The app must still be reported, with the text.
+        transport-error) printf 'demo.service\n' >"$STUB_SYSTEMCTL_ERROR_UNITS" ;;
         ingress-unreachable) plan_with_port "$closed_port" ;;
         serve-path-missing) jq -nc '{"Web":{":443":{"Handlers":{"/apps/other":{}}}}}' >"$STUB_SERVE_JSON" ;;
         serve-status-unreadable) export STUB_TAILSCALE_EXIT=1 ;;

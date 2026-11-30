@@ -13,15 +13,6 @@ After=network-online.target
 # booted, so it waits for the gate. After= only: a gate that failed must not stop
 # the queue from draining.
 After=smortress-boot-gate.service
-# The apps tenant is applied through `systemctl --user --machine=apps@.host`,
-# which needs systemd-machined. On 2026-11-25 the socket was active and the
-# service was not, and every drain died at "Reload daemon failed: Transport
-# endpoint is not connected" until an operator started it by hand, holding every
-# image behind the queue. Wants= and not Requires=: a machined fault must not stop
-# a platform image from draining, but the service has to start with the drain
-# rather than after the first apps apply. After= keeps that order.
-Wants=systemd-machined.service
-After=systemd-machined.service
 # A wedged drain must not hold the shutdown path.
 Conflicts=shutdown.target
 Before=shutdown.target
@@ -96,16 +87,20 @@ ReadWritePaths=/var/tmp
 # quota applier and Serve so both read it.
 ReadWritePaths=/var/lib/homelab/apps
 # The pull, the unit install and the secret replacement are tenant-side work via
-# runuser, so root never writes here. ProtectHome=read-only makes /home (the
-# symlink to /var/home) read-only for every process in this namespace, including
-# the runuser child, which would leave the pull and the unit install failing on
-# EROFS; re-opening only the tenant's own home keeps root's home protected.
+# runuser, so root never writes here. ProtectSystem=strict already leaves
+# /var/home read-only; re-opening only the tenant's own home keeps root's home
+# protected.
 ReadWritePaths=/var/home/apps
-# Rootless podman keeps its runtime state, and `systemctl --user` its private
-# socket, under the tenant's runtime directory. The socket needs no session bus,
-# so this path is the whole of the widening.
+# Rootless podman writes its runtime state under /run/user/<uid>, and the tenant
+# manager keeps its private socket beside it. ProtectHome=read-only made /run/user
+# read-only recursively over its submounts, and ReadWritePaths=/run/user re-opens
+# only the parent, so the uid's tmpfs stayed read-only (measured 2026-11-29,
+# #1097). Dropping ProtectHome leaves /root and /var/home read-only under
+# ProtectSystem=strict while /run/user is writable for every user in the
+# namespace: the uid is allocated by sysusers and cannot be named, and this unit
+# already runs as root and executes arbitrary tooling, so that widens no real
+# boundary.
 ReadWritePaths=/run/user
-ProtectHome=read-only
 PrivateTmp=yes
 # No NoNewPrivileges: the tenant helper drops to uid 972 with runuser/PAM, and
 # the directive makes that setuid fail with "Operation not permitted". The unit
