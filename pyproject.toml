@@ -18,14 +18,15 @@ package-dir = { "" = "lib/python" }
 [tool.setuptools.packages.find]
 where = ["lib/python"]
 # The suite sits beside the package; installing the library must not carry it.
-exclude = ["data_plane.tests", "data_plane.tests.*"]
+exclude = ["data_plane.tests", "data_plane.tests.*", "recovery.tests", "recovery.tests.*"]
 
 # Run from the repository root. The two roots on the path are the ones the
 # packages are imported from, so a test module never inserts its own: tests sit
 # beside the code and are discovered by directory, not by a shell wrapper.
 # The exporter's tests import the versions apps/tuta_calendar/image/requirements.lock
-# pins, so the interpreter that runs them needs those installed; every other
-# suite is stdlib-only.
+# pins, so the interpreter that runs them needs those installed; the recovery
+# suite imports cryptography and zxcvbn from lib/python/recovery/requirements.lock.
+# Every other suite is stdlib-only.
 [tool.pytest.ini_options]
 testpaths = ["lib/python", "apps"]
 pythonpath = [".", "lib/python"]

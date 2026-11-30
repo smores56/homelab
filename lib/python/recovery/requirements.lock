@@ -1,0 +1,4 @@
+# The recovery suite and the operator blob generator. The edge image uses the
+# distro python3-cryptography package; zxcvbn is operator/test-only.
+cryptography==50.0.2
+zxcvbn==4.5.0

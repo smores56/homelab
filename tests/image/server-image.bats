@@ -154,15 +154,13 @@ contains() {
     assert_failure
 }
 
-# The reader moved to smortress (SDLC #953), so the edge's third name is a
-# tailnet proxy like the other two and the box holds no process, no config
-# directory and no credential for the repository. Both halves are asserted here
-# because they are the same claim: a route cannot read a corpus, and a reader on
-# this box is the credential's old home.
-@test "the edge proxies the reader to the tailnet and runs none of its own" {
-    contains 'reverse_proxy {$RECOVERY_UPSTREAM}' "$edge_rootfs/usr/share/smoresnet/Caddyfile"
-    if grep -qF '127.0.0.1:9898' "$edge_rootfs/usr/share/smoresnet/Caddyfile"; then
-        fail "the edge Caddyfile still proxies to the reader on loopback"
+# The reader is local to the edge (SDLC #1134); the box still holds no
+# plaintext repository credential. The route must be the loopback reader, not
+# another tailnet proxy.
+@test "the edge serves the reader locally and holds no repository credential" {
+    contains 'forward_auth 127.0.0.1:9898' "$edge_rootfs/usr/share/smoresnet/Caddyfile"
+    if grep -qF 'RECOVERY_UPSTREAM' "$edge_rootfs/usr/share/smoresnet/Caddyfile"; then
+        fail "the edge Caddyfile still proxies to a tailnet recovery reader"
     fi
     hits=$(grep -rInE 'RESTIC_PASSWORD|R2_(ACCESS|SECRET)_ACCESS_KEY|AWS_(ACCESS|SECRET)_ACCESS_KEY|restic-password|r2-credentials|backrest\.(service|container)|/etc/backrest' \
         "$edge_rootfs" "$edge_containerfile" || true)
