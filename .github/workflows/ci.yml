@@ -9,6 +9,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # The nightly workflow calls this definition rather than copying its steps: a
+  # `workflow_call` sees no diff, so the selection falls open to every suite,
+  # which is what the nightly run is for.
+  workflow_call:
 
 permissions: read-all
 
