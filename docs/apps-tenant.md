@@ -323,7 +323,11 @@ paged, never reaches the installed plan, and a fixed definition is a new commit.
    unset rather than inherited (an operator's session bus is not the tenant's),
    and the tenant manager's private socket is what `XDG_RUNTIME_DIR` names.
    `--machine=apps@.host` is a second route through machined with its own failure
-   mode, and neither the apply nor the prober uses it.
+   mode, and neither the apply nor the prober uses it. Nor may a caller capture
+   that call's stdout: a pipe makes sd-bus run the verb through
+   `systemd-run --pipe`, which a system service is refused
+   (`Failed to set unit properties: Bad message`), so the output goes to the
+   journal and never to a command substitution.
    Every app this step started or restarted must then answer health: one
    `systemctl show -p ActiveState -p NRestarts` must read `active`, first
    within `APPS_HEALTH_WAIT_TIMEOUT` (180 s) and then through an

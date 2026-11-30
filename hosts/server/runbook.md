@@ -715,6 +715,13 @@ with its own failure mode; the apply and the prober both reach the tenant as the
 tenant, with its own runtime directory as the bus address, so the command you run
 by hand is the one the deploy runs.
 
+**Do not capture that call's stdout.** A command substitution gives the child a
+pipe, sd-bus reads a pipe as its cue to run the verb through
+`systemd-run --pipe`, and a system service may not: the call fails with
+`Failed to set unit properties: Bad message` or `Transport endpoint is not
+connected` while the tenant manager is healthy. The scripts journal or redirect
+what they need; a hand run wants a terminal and `--no-pager`, not a variable.
+
 ### 4.4 The operator's view of the deploy state
 
 `/usr/libexec/smortress-deploy` has two verbs. `status` is read-only and takes no
