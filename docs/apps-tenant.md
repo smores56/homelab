@@ -277,8 +277,13 @@ same way, without waiting for a rejection: `smortress-deploy block commit <sha>`
    (rotation included; `rm` then `create` fails on an in-use secret),
    `systemctl --user daemon-reload`, start the new apps, restart the changed
    ones, stop the removed ones, and start/stop
-   `smortress-apps-ingress@<name>` to match. Root never writes inside the
-   tenant's home: every write there runs as the tenant through `runuser`.
+   `smortress-apps-ingress@<name>` to match. The control calls run **as the
+   tenant**: `systemctl --user --machine=apps@.host` makes PID1 start a transient
+   unit, and after a rootless podman pull this host refuses that start with
+   `Failed to set unit properties: Bad message` (#1097), so the tenant identity is
+   the only path used. An exhausted retry window fails the apply and pages
+   `apps-tenant-unreachable`. Root never writes inside the tenant's home: every
+   write there runs as the tenant through `runuser`.
    Every app this step started or restarted must then answer health: one
    `systemctl show -p ActiveState -p NRestarts` must read `active`, first
    within `APPS_HEALTH_WAIT_TIMEOUT` (180 s) and then through an

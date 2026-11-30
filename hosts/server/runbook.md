@@ -697,10 +697,12 @@ tenant's one app, wait for the next tick, read the page, and put the app back.
 ```sh
 quadlet=$(sudo jq -r '.apps | to_entries[0] | .value.unitName // (.key + ".container")' \
   /var/lib/homelab/apps/plan.json)
-sudo systemctl --user --machine=apps@.host stop "${quadlet%.container}.service"
+# The manager is reached as the tenant; `--machine=` is the path that fails (#1097).
+tenant_ctl() { sudo runuser -u apps -- env "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user "$@"; }
+tenant_ctl stop "${quadlet%.container}.service"
 journalctl -u smortress-apps-health.service -n 3 --no-pager   # within 5 minutes
 sudo tail -n 5 /var/lib/homelab/deploy/journal.jsonl | jq -c 'select(.event=="apps-health-failed")'
-sudo systemctl --user --machine=apps@.host start "${quadlet%.container}.service"
+tenant_ctl start "${quadlet%.container}.service"
 ```
 
 The page and the journal line carry the same body,
@@ -815,6 +817,27 @@ sudo systemctl list-timers 'smortress-apps-*'
 
 The prober `smortress-apps-health.timer` pings the `apps` check when an app is not
 serving and journals `apps-health-failed` with the reason, the app and the unit.
+
+The drain reaches the tenant manager **as the tenant**, through `runuser` and
+`XDG_RUNTIME_DIR=/run/user/<uid>`. It no longer uses `systemctl --user
+--machine=apps@.host`: that path asks PID1 to start a transient unit, and after a
+rootless podman pull this host refuses it with `Failed to set unit properties: Bad
+message`, then `Transport endpoint is not connected` (#1097). A manager that does
+not answer inside the 180 s window fails the apply, leaves the previous revision
+serving, and pages `apps-tenant-unreachable`. Diagnose:
+
+```sh
+uid=$(id -u apps)
+systemctl status "user@$uid.service"
+ls -ld "/run/user/$uid" "/run/user/$uid/systemd/private"
+journalctl -u smortress-deploy.service -n 50 --no-pager | grep -iE 'tenant manager|reset|transport'
+sudo runuser -u apps -- env "XDG_RUNTIME_DIR=/run/user/$uid" systemctl --user is-system-running
+```
+
+If that last call answers `running`, the manager is reachable and the drain's
+next retry uses the same path. If it does not, fix the manager or its runtime
+directory first. A root-shell `deploy-apps apply` is now the **same** tenant
+call, not a transport workaround; it is only for an operator-initiated revision.
 
 ### 4.9 Serve routes
 
