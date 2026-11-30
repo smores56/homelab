@@ -1392,8 +1392,10 @@ which is a folder inside the drill rather than the host's library tree.
 
 ### 6.1a Retire the old snapshot path family
 
-A snapshot records raw datasets at `/<dataset>` and service state at
-`/lib/<dataset>`; before 2026-11-30 it recorded
+A snapshot records raw datasets at `/<group>` and service state at
+`/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
+(`/var/srv/photos` -> `/photos`, `/var/lib/immich/postgres` ->
+`/lib/immich/postgres`); before 2026-11-30 it recorded
 `<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
 coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old

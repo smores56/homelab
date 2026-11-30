@@ -500,7 +500,7 @@ run_maintenance() {
       if ! restic_with_lock "$deadline_maintenance" "$repo" forget \
         --host "$restic_host" \
         --tag "unit:$g,verified" \
-        --keep-daily 14 --keep-weekly 8 --keep-monthly 12 >>"$log" 2>&1; then
+        "${retention_args[@]}" >>"$log" 2>&1; then
         rc=1
       fi
     done

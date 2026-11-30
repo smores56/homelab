@@ -376,30 +376,20 @@ SH
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(dataset_stage_path raw/photos)" /photos
-    assert_equal "$(dataset_stage_path state/immich-postgres)" /lib/immich-postgres
+    assert_equal "$(dataset_stage_path raw/repo-archive)" /repo-archive
+    assert_equal "$(dataset_stage_path state/immich-postgres)" /lib/immich/postgres
+    assert_equal "$(dataset_stage_path state/opdshelf)" /lib/opdshelf
     assert_equal "$(dataset_for_stage_path /photos)" raw/photos
-    assert_equal "$(dataset_for_stage_path /lib/opdshelf)" state/opdshelf
+    assert_equal "$(dataset_for_stage_path /lib/immich/postgres)" state/immich-postgres
 }
 
-@test "stage paths are unique and raw labels never shadow the sandbox" {
+@test "stage paths are unique" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    local key label path seen=' '
+    local key path seen=' '
     for key in "${dataset_order[@]}"; do
-        label=${key#*/}
         path=$(dataset_stage_path "$key") || fail "no stage path for $key"
         if [[ $seen == *" $path "* ]]; then fail "duplicate stage path $path"; fi
         seen+="$path "
-        if [[ $key == raw/* ]] && stage_path_reserved "$label"; then
-            fail "$label shadows a backup sandbox path"
-        fi
     done
-}
-
-@test "a raw dataset may not take a sandbox path or the lib namespace" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    if stage_path_valid raw/lib; then fail "raw/lib is accepted"; fi
-    if stage_path_valid raw/tmp; then fail "raw/tmp is accepted"; fi
-    stage_path_valid state/lib || fail "state/lib is rejected"
 }

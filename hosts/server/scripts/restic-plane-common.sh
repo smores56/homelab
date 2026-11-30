@@ -49,6 +49,15 @@ deadline_local=${RESTIC_DEADLINE_LOCAL:-1800}
 deadline_r2=${RESTIC_DEADLINE_R2:-14400}
 deadline_maintenance=${RESTIC_DEADLINE_MAINTENANCE:-14400}
 
+# The timers are the schedule; naming the two intervals here keeps max_age_for's
+# freshness budget and those timer units edited with the same number in view.
+schedule_local=3600
+schedule_r2=86400
+
+# The retention policy for verified snapshots, one set per unit. Kept with the
+# rest of the backup policy rather than inline in the driver.
+retention_args=(--keep-daily 14 --keep-weekly 8 --keep-monthly 12)
+
 # One local dataset outgrew the hourly window: the agent's state is tens of GiB
 # and a routine increment of it has been timing out at 1800 s since 2026-11-24.
 # That unit alone gets the R2-sized bound, so the other eight keep the tight
@@ -287,9 +296,9 @@ job_retry_sleep() { if [[ $1 == r2 ]]; then printf '%s\n' "$retry_sleep_r2"; els
 # A snapshot older than the schedule interval plus every bounded retry cannot be
 # a current recovery point.
 max_age_for() { # <backend> [unit]
-  local schedule=3600 grace=1080
+  local schedule=$schedule_local grace=1080
   if [[ $1 == r2 ]]; then
-    schedule=86400
+    schedule=$schedule_r2
     grace=2400
   fi
   printf '%s\n' "$((schedule + attempts * ($(job_deadline "$1" "${2-}") + $(job_retry_sleep "$1")) + grace))"
@@ -374,6 +383,23 @@ state_init() {
   }
   sync "$file" 2>/dev/null || true
   return 0
+}
+
+# Paths the sandbox provides itself. A dataset must not claim one as its snapshot
+# root, and `lib` is reserved for the /var/lib namespace. Keep in step with
+# stage_bwrap_args.
+stage_reserved_paths=(usr etc bin sbin lib lib64 run proc sys dev tmp var home root)
+stage_path_reserved() { # stage path
+  local path=$1 reserved
+  for reserved in "${stage_reserved_paths[@]}"; do
+    [[ $path == "/$reserved" ]] && return 0
+  done
+  return 1
+}
+stage_path_valid() { # key
+  local path
+  path=$(dataset_stage_path "$1") || return 1
+  ! stage_path_reserved "$path"
 }
 
 # The backup runs inside a rebuilt root so restic records /<label> and

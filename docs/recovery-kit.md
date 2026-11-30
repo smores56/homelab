@@ -35,7 +35,7 @@ needs `pg_restore`.
 | New 980 data LUKS passphrase | offline unlock of the data pool | T2 | — |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 | — |
 | Restic password — new repositories | one password for `ssd`, `hdd`, `r2` | T3 | — |
-| Repository URIs — new | `ssd`, `hdd`, `r2` locations, including the R2 bucket. A snapshot names raw datasets at `/<dataset>` and service state at `/lib/<dataset>`; snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 | — |
+| Repository URIs — new | `ssd`, `hdd`, `r2` locations, including the R2 bucket. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 | — |
 | R2 read-only recovery token | Backrest's only credential; cannot delete offsite data | T4 | — |
 | Backrest login | recovery UI at `recovery.sammohr.dev` (replaces the static letter). No Cloudflare account or login: the URL opens in any browser, the username is `operator`, and a local password is the only credential | T4 | — |
 | RackNerd ctrl login + 2FA recovery codes | the only way to reinstall the edge VPS or open its console; without them a dead edge is a support ticket | T1 | — |

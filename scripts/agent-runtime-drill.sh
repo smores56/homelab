@@ -509,6 +509,15 @@ dataset_mountpoint() { # dataset_mountpoint <key>
   )
 }
 
+dataset_stage() { # dataset_stage <key>
+  (
+    unset STORAGE_MOUNT_ROOT
+    # shellcheck source=/dev/null
+    source "$layout"
+    dataset_stage_path "$1"
+  )
+}
+
 non_empty() { # non_empty <dir> -> 0 when it holds at least one entry
   local out rc=0
   capture out find "$1" -mindepth 1 -maxdepth 1 -print -quit || rc=$?
@@ -693,7 +702,7 @@ restore_one() { # restore_one <backend>
   fi
   # Service state stages at /lib/<unit> in the current snapshots; an explicit
   # snapshot that predates the layout restored the old .zfs path instead.
-  root=$tgt/lib/$unit
+  root=$tgt$(dataset_stage "state/$unit")
 
   say "$b/$unit: restoring into $tgt"
   if ((dry_run)); then

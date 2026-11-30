@@ -405,7 +405,7 @@ plane_findings() { # tree work
             fi
             got=$(jq -r '.last_attempt.result' "$state")
             [[ $got == success ]] || emit plane-unit-failed "$backend/$unit: $got"
-            expected=/lib/$unit
+            expected=/lib/agent/${unit#agent-}
             got=$(jq -r '.paths | join(",")' "$state")
             [[ $got == "$expected" ]] || emit plane-paths-not-exact "$backend/$unit: $got"
         done

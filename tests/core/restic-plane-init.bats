@@ -240,7 +240,8 @@ done
 unset _unit
 
 @test "retention keeps 14 daily, 8 weekly, 12 monthly" {
-    assert_logged '--keep-daily 14 --keep-weekly 8 --keep-monthly 12' "$driver"
+    maintenance_twice
+    assert_logged 'forget .*--keep-daily 14 --keep-weekly 8 --keep-monthly 12' "$log/restic"
 }
 
 
