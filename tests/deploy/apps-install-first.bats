@@ -99,9 +99,7 @@ done
     same "$(cat "$secret_store/app-alpha-api-key")" "$secret_before" \
         "a rejected definition leaves the secrets untouched"
     absent "$state_dir/apply.json" "a rejected definition writes no crash record"
-    same "$(jq -r ".commits[\"$c_bad\"].reason" \
-        <<<"$(cat "$state_dir/denylist.json" 2>/dev/null || printf '{}')")" \
-        apps:definition-rejected "a rejected commit is denylisted"
+    absent "$state_dir/denylist.json" "a rejected definition writes no denylist"
     same "$(journal_field apps-rejected '.commit')" "$c_bad" "the rejection is journaled"
     nothing_in "$log/pulls" "a rejected definition pulls nothing"
     nothing_in "$log/actions" "a rejected definition mutates nothing"

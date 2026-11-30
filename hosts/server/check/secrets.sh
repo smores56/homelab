@@ -89,68 +89,26 @@ check "quadlets live where the generator scans" has '/usr/share/containers/syste
 check "the placeholder is not installed as a runnable quadlet" \
   lacks 'hosts/server/units/quadlet/pattern.container /usr/share/containers/systemd' hosts/server/Containerfile
 for unit in smortress-quadlet-secrets.service smortress-tailscale-serve.service \
-  smortress-boot-gate.service; do
+  smortress-boot-counter-arm.service; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 
-# Deploy plane (#798, #1010). A platform deploy ends in a reboot, so the pieces that
-# decide whether the new deployment stays are asserted here: the units the image
-# starts, the gate unit and its ordering, the counter that is the only rollback
-# before userspace, and the list of units the gate requires. A missing unit in
-# that list is a gate that checks nothing; a listed unit that is not active on a
-# healthy host is a gate that rolls every deployment back.
-gate_unit=hosts/server/units/systemd/smortress-boot-gate.service
-check "the boot gate unit exists" test -s "$gate_unit"
-check "the boot gate runs before boot-complete" \
-  grep -qE '^Before=boot-complete\.target' "$gate_unit"
-check "the boot gate runs late in boot" grep -qE '^After=.*multi-user\.target' "$gate_unit"
-check "the boot gate waits for the decrypt step" \
-  grep -qE '^After=.*smortress-sops-decrypt\.service' "$gate_unit"
-# A template glob is not a valid ordering dependency in systemd, so the apps
-# instance is named and multi-user.target carries the rest.
-check "the boot gate waits for the apps dataset" \
-  grep -qE '^After=.*smortress-zfs-ready@raw-apps\.service' "$gate_unit"
-check "the boot gate waits for the network" \
-  grep -qE '^After=.*network-online\.target' "$gate_unit"
-check "the boot gate waits for the Serve routes" \
-  grep -qE '^After=.*smortress-tailscale-serve\.service' "$gate_unit"
-check "the boot gate wants its inputs without requiring them" \
-  grep -qE '^Wants=.*smortress-sops-decrypt\.service' "$gate_unit"
-check "the boot gate is installed where the loop puts it" \
-  has 'ExecStart=/usr/libexec/smortress-boot-gate' "$gate_unit"
-check "the image installs the boot gate" has 'hosts/server/scripts/smortress-boot-gate.sh' hosts/server/Containerfile
-check "the boot gate is sandboxed" grep -qE '^ProtectSystem=strict' "$gate_unit"
-# The gate mutates the grubenv and the ostree deployment it rolls back to, and
-# nothing else: a wider writable tree would let a compromised gate rewrite a unit.
-check "the boot gate widens /boot and the sysroot tree only" \
-  grep -qE '^ReadWritePaths=(-)?/sysroot' "$gate_unit"
-# RestrictSUIDSGID made tar's mode-restoring chmod on directories fail with
-# ENOSYS ("Cannot mkdir/open: Function not implemented"), which broke every
-# tenant extraction (#824). The gate runs as root and executes arbitrary tooling,
-# so the filter would buy little beyond a false sense of containment.
-check "the boot gate does not set RestrictSUIDSGID" lacks 'RestrictSUIDSGID=yes' "$gate_unit"
-suidgid_fixture=$(mktemp)
-printf 'RestrictSUIDSGID=yes\n' >"$suidgid_fixture"
-if lacks 'RestrictSUIDSGID=yes' "$suidgid_fixture"; then
-  bad "a unit that sets RestrictSUIDSGID is refused"
-else
-  ok "a unit that sets RestrictSUIDSGID is refused"
-fi
-rm -f "$suidgid_fixture"
-# The host needed both of these under #824: the apply's floor must measure the
-# writable data root, and the tenant helper must be able to drop to uid 972.
-check "the boot gate measures the writable data root" \
-  grep -qxF 'Environment=APPS_FREE_ROOT_PATH=/var' "$gate_unit"
-check "the boot gate lets the tenant helper drop privileges" \
-  lacks 'NoNewPrivileges=yes' "$gate_unit"
-nnp_fixture=$(mktemp)
-printf 'NoNewPrivileges=yes\n' >"$nnp_fixture"
-if lacks 'NoNewPrivileges=yes' "$nnp_fixture"; then
-  bad "a unit that sets NoNewPrivileges is refused"
-else
-  ok "a unit that sets NoNewPrivileges is refused"
-fi
-rm -f "$nnp_fixture"
+# Deploy plane (#798, #1010). A platform deploy ends in a reboot, so the pieces
+# that decide whether the new deployment stays are asserted here: the daily
+# update and the arm unit that leaves greenboot's counter at rest, plus the list
+# of units greenboot's required check reads.
+arm_unit=hosts/server/units/systemd/smortress-boot-counter-arm.service
+check "the counter arm unit exists" test -s "$arm_unit"
+check "the counter arm runs after greenboot's healthcheck" \
+  grep -qE '^After=.*greenboot-healthcheck\.service' "$arm_unit"
+check "the counter arm needs a green healthcheck" \
+  grep -qE '^Requires=.*greenboot-healthcheck\.service' "$arm_unit"
+check "the counter arm runs after a writable /boot" \
+  grep -qE '^After=.*smortress-boot-rw\.service' "$arm_unit"
+check "the counter arm sets the success flag and the counter" \
+  grep -qxF 'ExecStart=/usr/bin/grub2-editenv /boot/grub2/grubenv set boot_success=1 boot_counter=3' "$arm_unit"
+check "the counter arm clears the GRUB default" \
+  grep -qxF 'ExecStartPost=/usr/bin/grub2-editenv /boot/grub2/grubenv unset default' "$arm_unit"
 
 # Every program a unit or a script names under /usr/libexec has to be installed by
 # the image, and the set is derived rather than listed: the `smortress-src` loop
@@ -206,8 +164,8 @@ done
 # `COPY` preserves the mode, so a program committed non-executable is a unit that
 # fails with 203/EXEC at the first boot rather than at review time. The
 # same holds for every shell helper: the install loop strips the `.sh` and the
-# unit runs the result, which is how smortress-boot-gate.sh shipped 100644 and
-# would have failed the boot gate with 203/EXEC on the first boot after a deploy.
+# unit runs the result, which is how a helper once shipped 100644 and failed its
+# unit with 203/EXEC on the first boot after a deploy.
 for program in scripts/*.sh scripts/check/*.sh hosts/server/scripts/*.sh; do
   check "$program is committed executable" \
     test "$(git ls-files -s "$program" | cut -d' ' -f1)" = 100755
@@ -218,12 +176,13 @@ check "the loop installs every staged helper 0755" \
 for program in deploy-state deploy-apps deploy-update; do
   check "the image installs scripts/$program.sh" has "scripts/$program.sh" hosts/server/Containerfile
 done
-# deploy-apps has no unit of its own: the apps role and the boot gate run it, and
-# it reaches its tools through the library's one resolver.
+# deploy-apps has no unit of its own: the apps role runs it, and it reaches its
+# tools through the library's one resolver.
 check "the resolver searches /usr/libexec" has '/usr/libexec' scripts/deploy-state.sh
 
-# The units the image starts at boot: the boot gate and the daily update timer.
-for unit in smortress-boot-gate.service smortress-platform-update.timer; do
+# The units the image starts at boot: the counter arm unit and the daily update
+# timer.
+for unit in smortress-boot-counter-arm.service smortress-platform-update.timer; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # The tenant prober is a timer and a timer-triggered oneshot: enabling the timer
@@ -236,10 +195,10 @@ check "the image leaves the tenant prober to its timer" \
   lacks 'smortress-apps-health.service' hosts/server/Containerfile
 check "the prober timer starts the prober" \
   grep -qxF 'Unit=smortress-apps-health.service' hosts/server/units/systemd/smortress-apps-health.timer
-# Fail-safe: no prober unit may become a host-gate requirement (asserted where
-# the gate's list is read). The service is a oneshot that reads `inactive`
-# between runs, so listing it would fail the gate on every boot, and a listed
-# timer would let a tenant-side probe fault roll the host image back -- the
+# Fail-safe: no prober unit may become a greenboot requirement (asserted where
+# the health list is read). The service is a oneshot that reads `inactive`
+# between runs, so listing it would fail the health check on every boot, and a
+# listed timer would let a tenant-side probe fault roll the host image back -- the
 # coupling this split removes. Both must cost a journal line.
 check "the prober is not ordered into the boot" \
   lacks 'boot-complete.target' hosts/server/units/systemd/smortress-apps-health.service
@@ -255,42 +214,42 @@ check "deploy-ping-url is a manifest value" \
   grep -qE '^deploy-ping-url\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$' \
   hosts/server/rootfs/usr/share/smortress/secrets.manifest
 
-# The gate's list is only meaningful if every line is active on a healthy host:
+# The health list is only meaningful if every line is active on a healthy host:
 # a unit the image does not enable is inactive at every boot, and so is one that
 # skips itself through a negated condition (the enrollment unit, after its
-# marker). Both are a gate that rolls back every deployment.
+# marker). Both are a health check that rolls back every deployment.
 units_file=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
-check "the gate's unit list ships in the image" test -s "$units_file"
+check "the health list's unit file ships in the image" test -s "$units_file"
 check "the unit list is shipped by the rootfs copy" has 'COPY hosts/server/rootfs/ /' hosts/server/Containerfile
-check "the gate requires the decrypt step" grep -qxF 'smortress-sops-decrypt.service' "$units_file"
-check "the gate requires the pool" grep -qxF 'smortress-zpool.service' "$units_file"
+check "the health list requires the decrypt step" grep -qxF 'smortress-sops-decrypt.service' "$units_file"
+check "the health list requires the pool" grep -qxF 'smortress-zpool.service' "$units_file"
 if grep -vE '^[[:space:]]*#' "$units_file" | grep -qiE 'deploy'; then
-  bad "the gate requires no deploy unit (its secret is seeded after the first deploy)"
+  bad "the health list requires no deploy unit (its secret is seeded after the first deploy)"
 else
-  ok "the gate requires no deploy unit (its secret is seeded after the first deploy)"
+  ok "the health list requires no deploy unit (its secret is seeded after the first deploy)"
 fi
 # A unit that reads the tenant's plan must not be judged here: both of them exit 1
-# on an app definition, and `is-failed` on one would denylist the platform digest
-# and roll a healthy host back for an app's fault.
+# on an app definition, and `is-failed` on one would roll a healthy host back for
+# an app's fault.
 for unit in smortress-tailscale-serve.service smortress-apps-quota.service \
   smortress-apps-ingress-reconcile.service; do
-  check "the gate judges no unit that reads the tenant's plan: $unit" lacks "$unit" "$units_file"
+  check "the health list judges no unit that reads the tenant's plan: $unit" lacks "$unit" "$units_file"
 done
 # The prober is the other half of the same split, and it must fail safe: the
 # oneshot reads `inactive` between runs and the timer may be failed for a
 # tenant's fault, so either one in this list would roll back a healthy host.
 for unit in smortress-apps-health.service smortress-apps-health.timer; do
-  check "the gate requires no prober unit: $unit" lacks "$unit" "$units_file"
+  check "the health list requires no prober unit: $unit" lacks "$unit" "$units_file"
 done
 while IFS= read -r unit; do
   [[ -n $unit ]] || continue
   pattern="(^|[[:space:]])${unit//./\\.}([[:space:]]|;)"
-  check "the gate lists only units the image enables: $unit" grep -qE "$pattern" hosts/server/Containerfile
+  check "the health list lists only units the image enables: $unit" grep -qE "$pattern" hosts/server/Containerfile
   if [[ -f hosts/server/units/systemd/$unit ]] &&
     grep -qE '^[[:space:]]*ConditionPathExists[[:space:]]*=[[:space:]]*!' "hosts/server/units/systemd/$unit"; then
-    bad "the gate lists no unit that skips itself: $unit"
+    bad "the health list lists no unit that skips itself: $unit"
   else
-    ok "the gate lists no unit that skips itself: $unit"
+    ok "the health list lists no unit that skips itself: $unit"
   fi
 done < <(awk '!/^[[:space:]]*#/ { print $1 }' "$units_file")
 # That loop only judges the list one way: every line must be enabled and must not
@@ -383,14 +342,13 @@ fi
 declare -A self_skipping=(
   ["smortress-tailscale-up.service"]='enrolls the tailnet once: its negated enrollment marker makes it inactive after the first boot, when the work is done'
   ["smortress-access-bootstrap.service"]='holds SSH open on the wired LAN until enrollment: the same marker makes it inactive on every later boot'
-  ["smortress-boot-gate.service"]='the gate cannot require itself: a bare one-shot reads `inactive` between runs, so listing it would roll back every deployment it judged'
   ["smortress-agent-brave-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
 )
 # The same staleness rule as unlisted_why: a name here that the image no longer
 # enables is an exemption that outlived its unit and reads like a decision.
 for unit in "${!self_skipping[@]}"; do
   if [[ -z ${enabled[$unit]:-} ]]; then
-    bad "the gate's self-skipping names are enabled units: $unit (stale exemption: the enable block does not name it, so drop the entry)"
+    bad "the self-skipping names are enabled units: $unit (stale exemption: the enable block does not name it, so drop the entry)"
   fi
 done
 # An instance has no file of its own -- `smortress-zfs-ready@raw-files.service` is enabled by
@@ -415,9 +373,9 @@ local_unit_file() { # <unit>
   return 1
 }
 # Long-running units the image enables that stay out of the list, each with the
-# reason it is not a serving signal for the gate. Listing one would change what
+# reason it is not a serving signal for the check. Listing one would change what
 # "serving" means for this host, so the decision is recorded here instead of being
-# an omission. None of these reasons promises a page: the gate's only `is-failed`
+# an omission. None of these reasons promises a page: the check's only `is-failed`
 # consumer asks about the units in the list above, so an unlisted fault is a
 # journal line and nothing else. Every key names an enabled unit, because a reason
 # nobody reads is how an exemption turns permanent (the loop below fails a stale
@@ -442,6 +400,7 @@ declare -A unlisted_why=(
   # fail to protect, and that is a reason to fix /boot, not to boot an old image.
   ["smortress-boot-rw.service"]='remounts /boot writable before greenboot writes grubenv: a failed remount is reported by the counter unit, and rolling back would not create the mount'
   ["smortress-boot-counter.service"]='installs greenboot GRUB snippet as /boot/grub2/custom.cfg: boot plumbing, and a rolled-back image would not have a different /boot'
+  ["smortress-boot-counter-arm.service"]='re-arms greenboot GRUB counter after a green boot: boot plumbing, and a rolled-back image would not have a different /boot'
   # The two Restic repository mounts are enabled and long-running, and `nofail` is
   # what makes them the opposite of a serving signal: an absent or unpowered backup
   # disk is a red destination, not a failed host. The hourly verifier pings the
@@ -502,9 +461,9 @@ while IFS= read -r unit; do
   esac
   consulted[$unit]=1
   if grep -qxF -- "$unit" "$units_file" || [[ -n ${unlisted_why[$unit]:-} ]]; then
-    ok "the gate's list accounts for the enabled unit: $unit"
+    ok "the health list accounts for the enabled unit: $unit"
   else
-    bad "the gate's list omits a long-running unit the image enables: $unit (list it if it is a serving signal, else add it to unlisted_why with a reason)"
+    bad "the health list omits a long-running unit the image enables: $unit (list it if it is a serving signal, else add it to unlisted_why with a reason)"
   fi
 done < <(printf '%s\n' "${!enabled[@]}" | sort)
 # The predicate above matches on a non-empty value, so a bare key cannot excuse a
@@ -512,7 +471,7 @@ done < <(printf '%s\n' "${!enabled[@]}" | sort)
 # which is an exemption that outlived its reason and reads like a decision.
 for unit in "${!unlisted_why[@]}"; do
   if [[ -z ${enabled[$unit]:-} ]]; then
-    bad "the gate's unlisted reasons name a unit the image enables: $unit (stale exemption: the enable block does not name it, so drop the entry)"
+    bad "the unlisted reasons name a unit the image enables: $unit (stale exemption: the enable block does not name it, so drop the entry)"
   fi
 done
 # And a key is only a decision if the loop read it: a reason for an enabled unit
@@ -521,7 +480,7 @@ done
 # consults it, which is how an exemption turns permanent.
 for unit in "${!unlisted_why[@]}"; do
   if [[ -z ${consulted[$unit]:-} ]]; then
-    bad "the gate's unlisted reasons are consulted: $unit (never consulted: the loop drops this unit before the list/allow decision, so the reason is read by nothing)"
+    bad "the unlisted reasons are consulted: $unit (never consulted: the loop drops this unit before the list/allow decision, so the reason is read by nothing)"
   fi
 done
 # The counter itself is greenboot's snippet installed as /boot/grub2/custom.cfg

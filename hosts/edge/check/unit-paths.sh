@@ -6,10 +6,10 @@
 # hand bootstrap had made on the old VPS, and each was patched on the console
 # after it happened. The worst was /var/lib/caddy: without it Caddy starts, fails
 # every ACME order with `mkdir /var/lib/caddy: permission denied`, and answers
-# 500 on all three names. The quietest was /var/lib/smoresnet:
-# smoresnet-edge-boot-gate.service names it in ReadWritePaths, so its namespace setup
-# failed with 226/NAMESPACE before the gate's own program ran, and the unit that
-# creates the directory starts later. Neither is visible until a boot does it,
+# 500 on all three names. The quietest was /var/lib/smoresnet: a unit named it in
+# ReadWritePaths, so its namespace setup failed with 226/NAMESPACE before the
+# unit's own program ran, and the unit that creates the directory starts later.
+# Neither is visible until a boot does it,
 # and nobody is watching the boot after an install -- a ReadWritePaths target is
 # not a thing a reviewer can see is missing.
 #

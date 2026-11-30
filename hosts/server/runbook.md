@@ -718,7 +718,7 @@ says the host booted and staged, and the apps apply record when one is in flight
 sudo /usr/libexec/smortress-deploy status | jq .
 sudo tail -n 20 /var/lib/homelab/deploy/journal.jsonl | jq -c .
 sudo journalctl -u smortress-platform-update.service \
-  -u smortress-boot-gate.service -u smortress-apps-health.service --no-pager -n 50
+  -u smortress-apps-health.service --no-pager -n 50
 ```
 
 Run those scripts only from the operator checkout (`/var/home/smores/homelab-platform`):
@@ -748,27 +748,27 @@ systemctl status smortress-platform-update.service smortress-apps-update.service
 journalctl -u smortress-platform-update.service -u smortress-apps-update.service -b --no-pager
 ```
 
-The update does not judge its own boot. The next boot is judged by greenboot and
-the boot gate, and that verdict is 4.6.
+The update does not judge its own boot. The next boot is judged by greenboot,
+and that verdict is 4.6.
 
 ### 4.6 The boot verdict and the rollback
 
 Greenboot's counter is the pre-userspace net: a boot whose PID 1 never reaches
 userspace spends an attempt, and GRUB selects the previous entry when they run
-out. `smortress-boot-gate.service` decides in userspace on every boot: a healthy
-boot records the deployment, and a failed one journals `boot-gate-failed`,
-reports the deploy check and runs `bootc rollback --apply`.
+out. greenboot's required check (`/etc/greenboot/check/required.d/10-health.sh`)
+decides in userspace on every boot: a healthy boot is marked good, and a failed
+one is journaled by greenboot, reports the deploy check and runs
+`bootc rollback --apply`. `smortress-boot-counter-arm.service` re-arms the
+counter after each green boot, so the next boot that never reaches userspace
+still has an attempt to spend.
 
 ```sh
-journalctl -b -u smortress-boot-gate.service --no-pager
+journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager
 sudo tail -n 5 /var/lib/homelab/deploy/journal.jsonl | jq -c .
 sudo /usr/libexec/smortress-deploy status | jq '.booted'
 ```
 
-The gate also records the digest it refused in `denylist.json`; with the queue
-gone nothing consults that list, so the journal's `boot-gate-failed` and
-`rolled-back-by-bootloader` records are what an operator reads. A refused image
-is fixed by publishing a new one — there is no unblock verb.
+A refused image is fixed by publishing a new one — there is no unblock verb.
 
 ### 4.7 A restored or rebuilt host
 
@@ -783,7 +783,7 @@ sudo /usr/libexec/smortress-deploy bootstrap homelab-platform <40-hex>
 sudo /usr/libexec/smortress-deploy bootstrap homelab-apps <40-hex>
 ```
 
-**Do not hand-edit `state.json`**: the boot gate and the apps apply overwrite it.
+**Do not hand-edit `state.json`**: the daily update and the apps apply write it.
 A recorded commit that is not an ancestor of `main` needs the console and restore
 path, not a state edit.
 
@@ -1413,7 +1413,7 @@ successful run. Run `smortress-restic-backup@{ssd,hdd,r2}` once after deploying
 (or let the timers take it) before reading that red as a fault; `agent-local` is
 the slowest and uses its long first-upload bound.
 
-### 6.2 The boot gate and its counter
+### 6.2 The boot counter
 
 The counter comes from the hook `grub.cfg` does read:
 `smortress-boot-counter.service` installs greenboot's snippet as
@@ -1434,8 +1434,8 @@ attempts; **a host whose counter was never installed has neither rollback** and 
 a console recovery from the pre-reboot snapshot.
 
 ```sh
-journalctl -u smortress-boot-gate.service --no-pager -n 20
-# "healthy after N attempt(s)" when a deployment was owed; "boot-gate-green" otherwise
+journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager -n 20
+# greenboot's verdict for this boot, and the arm that leaves boot_counter=3 at rest
 ```
 
 ### 6.3 Hosted Backrest

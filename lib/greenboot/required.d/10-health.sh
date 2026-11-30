@@ -5,7 +5,7 @@
 # deployment back when one exits non-zero, which is the automatic rollback for a
 # host that boots into a sick image. The boot counter covers the deployment that
 # never reaches userspace; neither covers the other's failure, and together they
-# replace the post-boot gate this repository used to hand-roll.
+# replace the post-boot health check this repository used to hand-roll.
 #
 # What a host asserts is its own job and is data: each image installs exactly one
 # file under /etc/greenboot/assertions.d/, which sets the check's name and budget

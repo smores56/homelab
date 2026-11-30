@@ -4,11 +4,11 @@
 #   smortress-apps-health
 #
 # Runs every five minutes from smortress-apps-health.timer. The three questions
-# are the platform's definition of a serving app, asked the way the boot gate
-# asked them: the Quadlet's unit is active in the tenant's own manager, the
-# plan's loopback port accepts a connect, and Serve declares the app's base path.
-# It reads the plan, the tenant's manager and Serve; it compares nothing against a
-# commit and repairs nothing.
+# are the platform's definition of a serving app, asked the way greenboot's check
+# asks them about the host: the Quadlet's unit is active in the tenant's own
+# manager, the plan's loopback port accepts a connect, and Serve declares the
+# app's base path. It reads the plan, the tenant's manager and Serve; it compares
+# nothing against a commit and repairs nothing.
 #
 # It reports, and only reports. A crash-looping app is an apps-revision problem
 # -- the apply already refuses to commit one (deploy-apps' `check_started_apps`)
@@ -27,15 +27,15 @@
 # An apps apply in flight is not a fault. deploy-apps installs the new plan
 # before it writes the units and restarts Serve, with a bounded health wait in
 # between, so a tick that lands inside that window sees a revision that looks
-# exactly like one that broke. The drain and the gate's revert both hold
-# `apply.json` for the whole of it, which is why the record -- and not the
-# timer's schedule -- is what keeps this quiet.
+# exactly like one that broke. The apply holds `apply.json` for the whole of it,
+# which is why the record -- and not the timer's schedule -- is what keeps this
+# quiet.
 #
-# The plan semantics are the boot gate's, because the two may never disagree
-# about what "serving" means: no plan is a host with no tenant yet and therefore
-# success, and a plan that cannot be read is a failure -- a prober that shrugged
-# at an unreadable plan would stay green on a host whose tenant nobody can
-# describe.
+# The plan semantics follow the platform's health check, because the two may
+# never disagree about what "serving" means: no plan is a host with no tenant yet
+# and therefore success, and a plan that cannot be read is a failure -- a prober
+# that shrugged at an unreadable plan would stay green on a host whose tenant
+# nobody can describe.
 #
 # Exit codes: 0 every app in the plan is serving, or an apply is in flight;
 # 1 a check failed or the run could not start.

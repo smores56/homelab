@@ -14,7 +14,7 @@ setup_file() { apps_setup_file; }
 setup() { apps_setup; }
 # --- 9d. an app the commit did not touch cannot block it ---------------------
 # An apply cannot repair a revision it did not write: a stale inactive app is the
-# boot gate's business, not a reason to refuse every later commit.
+# tenant prober's business, not a reason to refuse every later commit.
 apply_past_an_inactive_app() {
     fixture
     run_apply "$c_v1"

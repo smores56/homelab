@@ -226,13 +226,12 @@ that role lands an operator runs it directly.
 
 **The applied record is the gate.** The apply refuses a commit `state.json`
 already records for `homelab-apps` — the same applied-record comparison the
-revert and the boot gate read — so a hand-run apply cannot restart a healthy
+revert reads — so a hand-run apply cannot restart a healthy
 tenant for a revision it already has. What else bounds a commit is the schema
 validator, run before anything is changed, and the digest pins it requires. No
 commit-signature check: signed commits are not required in this repository
-(operator decision above). A definition the validator rejects is denylisted as
-`apps:definition-rejected`, and that denial is final — a fixed definition is a
-new commit.
+(operator decision above). A definition the validator rejects is journaled and
+paged, never reaches the installed plan, and a fixed definition is a new commit.
 
 **Then the apply, in this order**, with a revert path behind every step:
 
@@ -244,7 +243,7 @@ new commit.
    `render` runs with `--allow-empty`, which the deploy alone uses: without it a
    tenant could be filled but never emptied, and Serve's existing
    empty-plan pruning would never run. A rejected definition stops here, the
-   installed plan untouched, and the commit is denylisted and paged.
+   installed plan untouched, and the rejection is journaled and paged.
 2. **Free space.** The floors are 10 GiB on `/var/home/apps` (the pulled
    layers) and 8 GiB on `/` and `/var` (container store, ostree staging), and
    they are checked *before* the apply record is written: a host that cannot
@@ -304,12 +303,13 @@ new commit.
    `active` but never binds its loopback port is still a failure, and the
    five-minute `smortress-apps-health.timer` is what finds it. That prober is the
    whole tenant half — the unit, the loopback port and the Serve path — because
-   the boot gate judges the host and no longer the tenant. An app down an hour
+   greenboot's check judges the host and no longer the tenant. An app down an hour
    after the boot is an apps revision, and rolling the platform image back for one
-   was the wrong coupling: the gate's rollback has to mean the platform failed.
+   was the wrong coupling: the rollback has to mean the platform failed.
    That is why neither `smortress-tailscale-serve` nor `smortress-apps-quota`
-   is on the gate's unit list — both read this plan and both exit 1 on a plan they
-   cannot act on — and why the apply, not the gate, is what refuses a revision.
+   is on the greenboot unit list — both read this plan and both exit 1 on a plan
+   they cannot act on — and why the apply, not the boot check, is what refuses a
+   revision.
    The prober reboots nothing, stages nothing and rolls back nothing, and it
    stands down while `apply.json` says an apply is in flight. It journals
    `apps-health-failed` with the app and the reason and pings the tenant's own
@@ -326,7 +326,7 @@ new commit.
 `render.prev`, the previous plan and secret values, restarts the changed apps,
 starts the removed ones again, regenerates Serve and clears the record.
 `apply.json` is also the crash state: an apply interrupted by a reboot is
-reverted by the boot gate at the next boot — before it decides anything, because
+reverted by the next `deploy-apps apply` before it snapshots anything, because
 the tenant may be half of two revisions, and the tenant prober stands down while
-the record exists. An apps deploy reboots nothing; the boot gate and its
+the record exists. An apps deploy reboots nothing; greenboot and its
 pre-userspace counter are in `hosts/server/runbook.md`.

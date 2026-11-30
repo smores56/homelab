@@ -1,7 +1,8 @@
 [Unit]
-# The tenant is judged from here, not from the boot gate: an app that crash-loops
-# an hour after the host booted is an apps-revision problem, and a host image
-# rolled back for it would be a rollback that says nothing about the platform.
+# The tenant is judged from here, not from greenboot's check: an app that
+# crash-loops an hour after the host booted is an apps-revision problem, and a
+# host image rolled back for it would be a rollback that says nothing about the
+# platform.
 # This prober reports and repairs nothing -- the apply already refuses to commit a
 # revision whose own apps do not stay up.
 Description=Probe the tenant's apps and journal the ones that are not serving

@@ -34,8 +34,8 @@ check "the image repository agrees across the pins and the update" \
 # ProtectSystem=strict that remount is the failure unless the unit re-opens
 # /sysroot itself. `/sysroot/ostree` alone produced "Initializing storage:
 # Read-only file system" on every deploy.
-check "the boot gate lets bootc remount /sysroot" \
-  grep -qxF 'ReadWritePaths=/sysroot' hosts/server/units/systemd/smortress-boot-gate.service
+check "the daily update lets bootc remount /sysroot" \
+  grep -qxF 'ReadWritePaths=/sysroot' hosts/server/units/systemd/smortress-platform-update.service
 # The same assertion on a drifted copy: a check that only ever sees the tree it
 # was written for cannot fail for the reason it exists.
 repo_fixture=$(mktemp -d)

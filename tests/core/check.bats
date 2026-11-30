@@ -96,65 +96,7 @@ done
     fi
 }
 
-# The derivation, held against edits of the files it reads. A reformatted usage
-# block still yields the four verbs, a usage block that dropped a dispatched verb
-# fails instead of shrinking the set, and a sentence about the program is not an
-# invocation.
-make_verb_fixture() { # -> the fixture directory
-    local fixture=$BATS_TEST_TMPDIR/verbs
-    mkdir -p "$fixture"
-    cat >"$fixture/cli.sh" <<'FIXTURE'
-#!/usr/bin/env bash
-usage() {
-  cat >&2 <<'EOF'
-usage: smortress-deploy status
-       smortress-deploy release --force
-       smortress-deploy unblock <commit|digest> <value>
-       smortress-deploy bootstrap <repo> <commit>
-
-  the smortress-deploy path from the runbook)
-EOF
-}
-cmd=${1-}
-case $cmd in
-  status)
-    shift
-    ;;
-  release)
-    shift
-    ;;
-  unblock)
-    shift
-    ;;
-  bootstrap)
-    shift
-    ;;
-  *)
-    exit 2
-    ;;
-esac
-FIXTURE
-    sed '/smortress-deploy bootstrap <repo>/d' "$fixture/cli.sh" >"$fixture/cli-dropped.sh"
-    printf 'See the smortress-deploy path from the runbook.\n' >"$fixture/runbook.md"
-    printf '%s\n' "$fixture"
-}
-
-@test "the verb derivation survives a reformatted usage block and prose" {
-    fixture=$(make_verb_fixture)
-    cli_usage_complete "$fixture/cli.sh"
-    assert_equal "$(cli_dispatch_verbs "$fixture/cli.sh" | tr '\n' ' ')" 'bootstrap release status unblock '
-}
-
-@test "a usage block missing a dispatched verb fails loudly" {
-    fixture=$(make_verb_fixture)
-    ! cli_usage_complete "$fixture/cli-dropped.sh"
-}
-
-@test "prose about the program is not a documented verb" {
-    fixture=$(make_verb_fixture)
-    assert_equal "$(cli_documented_verbs "$fixture/runbook.md")" ""
-}
-
+# ----------------------------------------------------------- the runbook steps
 # ----------------------------------------------------------- the runbook steps
 
 runbook_names() { # <step>
@@ -163,8 +105,8 @@ runbook_names() { # <step>
 
 # Every human step this feature needs, by the name the code or the console uses.
 # The notify Environment and its `tag:deploy` client went with the receiver, and
-# the boot counter's arming moved to the gate in greenboot 0.16, so this is what
-# the runbook still has to name.
+# the boot counter is re-armed at rest by smortress-boot-counter-arm.service in
+# greenboot 0.16, so this is what the runbook still has to name.
 for step in deploy-notify bootupctl /boot/grub2/custom.cfg journal.jsonl \
     greenboot-set-rollback-trigger deploy-ping-url.yaml; do
     register "the runbook names $step" runbook_names "$step"

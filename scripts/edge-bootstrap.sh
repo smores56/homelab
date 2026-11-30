@@ -63,7 +63,7 @@ _smolib=$self_dir/lib/log.sh
 source "$_smolib"
 
 # The deploy state library is the only writer of state.json: the record shape,
-# the journal line and the lock belong to the drain and the boot gate, and a
+# the journal line and the lock belong to the daily update, and a
 # second implementation here would be a record nothing else reads. The image
 # installs it at /usr/libexec/deploy-state; a checkout has it beside this script.
 _state_lib=$self_dir/deploy-state.sh
@@ -325,10 +325,10 @@ write_edge_env() {
   mv -f -- "$tmp" "$edge_env" || die "cannot install $edge_env"
 }
 
-# The boot gate and the verifier read state.json for the commit and the digests,
-# and neither can derive them from a box whose record is empty: the commit is the
-# descendancy anchor, so every deploy is refused with `bootstrap-required` until
-# something records it. This is that something, once.
+# The daily update and the verifier read state.json for the commit and the
+# digests, and neither can derive them from a box whose record is empty: the
+# commit is the descendancy anchor, so every deploy is refused with
+# `bootstrap-required` until something records it. This is that something, once.
 #
 # The commit is not in the bootc JSON: bootc reports the digest, the ostree
 # checksum and the image's version, and the commit lives in the revision label of

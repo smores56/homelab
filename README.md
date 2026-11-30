@@ -35,7 +35,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `hosts/laptop/` | The laptop image: Containerfile, rootfs, pins, its checker and runbook; merged in with `smorespro-image`'s history (`hosts/laptop/README.md`) |
 | `secrets/` | SOPS+age ciphertext, decrypted at boot or by the operator; CI references none |
 | `tests/core/` | Offline checks for the core gate: Quadlets, storage layout, the Restic plane, operator access and the Serve routes |
-| `tests/deploy/` | Offline checks for the deploy receiver and the boot gate: listener, verification, gates, apps apply, the edge |
+| `tests/deploy/` | Offline checks for the deploy plane and the boot health check: the daily update, greenboot's check, the apps apply, the edge |
 | `tests/apps/`, `tests/secrets/`, `tests/image/` | The apps-tenant schema and ingress, the ciphertext corpus, the images' checkers and `lib/` drift |
 | `tests/python/` | The raw collectors' command contract; the unit suites live beside the code (`lib/python/data_plane/tests/`, `apps/<package>/tests/`) |
 | `tests/tofu/`, `tests/fleet/`, `tests/backrest/`, `tests/brave/`, `tests/calendar/`, `tests/finance/`, `tests/mail/`, `tests/source-watch/`, `tests/stream/` | One suite per subject outside the core gate: the zone's config, the fleet probe, the reader, and the collectors |

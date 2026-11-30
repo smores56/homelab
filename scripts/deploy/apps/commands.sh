@@ -175,14 +175,13 @@ cmd_apply() {
   esac
 
   # 3. Validate, then render. A rejected definition never reaches the installed
-  # plan, and the commit is denylisted so the poll stops re-enqueueing it.
+  # plan: the rejection is journaled, paged and fixed forward with a new commit.
   validate_args=(validate --root "$work/tree")
   if [[ -n $secrets ]]; then validate_args+=(--secrets "$secrets"); fi
   if ! bounded "$schema_timeout" "$schema_bin" "${validate_args[@]}" >"$work/validate.log" 2>&1; then
     sed -e 's/^/deploy-apps: /' "$work/validate.log" >&2 || true
     journal_append apps-rejected "$(jq -nc --arg commit "$commit" --arg reason definition-rejected \
       '{commit:$commit,reason:$reason}')" || warn "cannot journal the rejection"
-    denylist_add commit "$commit" apps:definition-rejected || warn "cannot denylist $commit"
     deploy_notify fail apps-definition-rejected || warn "could not report the rejection"
     warn "$commit is rejected by the schema; the installed plan is untouched"
     cleanup_work "$work" || true
@@ -191,8 +190,8 @@ cmd_apply() {
   if ! render_commit "$work/tree" "$secrets" "$work/render.next" >"$work/render.log" 2>&1; then
     sed -e 's/^/deploy-apps: /' "$work/render.log" >&2 || true
     # Rendering failed after validation passed: that is this environment (a full
-    # disk, an unwritable work tree), not the commit, so nothing is denylisted and
-    # the entry is retried.
+    # disk, an unwritable work tree), not the commit, so the rejection is not
+    # recorded and the entry is retried.
     warn "cannot render $commit"
     cleanup_work "$work" || true
     return 4

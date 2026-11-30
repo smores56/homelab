@@ -137,8 +137,8 @@ gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
 Read the result on the box:
 
 ```sh
-journalctl -u smoresnet-deploy.service -n 50 --no-pager
-journalctl -u smoresnet-edge-boot-gate.service -b -n 50 --no-pager
+journalctl -u smoresnet-platform-update.service -n 50 --no-pager
+journalctl -b -u greenboot-healthcheck.service -n 50 --no-pager
 ```
 
 A request resolves against the **tip of `main`**, and the edge image is published
@@ -148,31 +148,22 @@ still in flight — and is then resolved not deployable instead of deferred agai
 `edge-bootstrap` has seeded `/var/lib/homelab/deploy/state.json` every request is
 `bootstrap-required`.
 
-**greenboot owns the boot counter, and it cannot cover a dead PID1**: the image
-ships greenboot and `smoresnet-boot-counter.service` puts its snippet at
+**greenboot owns the boot counter and re-arms it at rest**: the image ships
+greenboot and `smoresnet-boot-counter.service` puts its snippet at
 `/boot/grub2/custom.cfg` — the hook `grub.cfg` actually reads. On a boot that
 passes its healthcheck greenboot unsets `boot_counter` and sets `boot_success=1`;
-on one that fails it arms the counter and reboots, and GRUB spends an attempt per
-boot and selects the rollback entry when they run out. A deployment whose PID1
-never reaches userspace never runs that healthcheck, so nothing arms the counter:
-it is the vendor console and the previous boot entry. The gate's rollback in
-userspace is the separate, immediate one and writes no GRUB flags — a second
-writer would fight greenboot's success path.
+`smoresnet-boot-counter-arm.service` then puts `boot_success=1 boot_counter=3`
+back, so a boot whose PID1 never reaches userspace still has an attempt to spend.
+On a boot that fails its check greenboot arms the counter itself and reboots, and
+GRUB spends an attempt per boot and selects the rollback entry when they run out.
 
 The proof, on a host that has just booted:
 
-    grub2-editenv /boot/grub2/grubenv list     # boot_success=1, no boot_counter
-    journalctl -b -u greenboot-healthcheck.service -u smoresnet-edge-boot-gate.service
+    grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3
+    journalctl -b -u greenboot-healthcheck.service -u smoresnet-boot-counter-arm.service
 
-A denial is final: the fixed image is a new digest and needs no removal. To let a
-denied digest back in anyway, remove that one entry under the deploy lock -- the
-whole list is never cleared, and `atomic_write` is the library's own rename:
-
-    systemctl stop smoresnet-platform-update.timer
-    bash -c '. /usr/libexec/deploy-state; deploy_state_init; deploy_lock_acquire &&
-      denylist_read | jq -c "del(.digests[\"sha256:<digest>\"])" |
-      atomic_write "$deploy_denylist_file"; deploy_lock_release'
-    systemctl start smoresnet-platform-update.timer
+There is no userspace gate and no denylist any more: greenboot's verdict is the
+only one, and a refused image is fixed by publishing a new one.
 
 ## A wedged boot transaction
 

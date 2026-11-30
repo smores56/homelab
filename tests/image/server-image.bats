@@ -310,7 +310,8 @@ contains() {
     contains 'COPY scripts/deploy-update.sh /usr/libexec/deploy-update' "$edge_containerfile"
     contains 'ExecStart=/usr/libexec/deploy-update platform' \
         "$edge_rootfs/usr/lib/systemd/system/smoresnet-platform-update.service"
-    contains 'caddy.service' "$edge_rootfs/usr/share/smoresnet/deploy-units.txt"
+    # The counter is re-armed at rest by a unit the image enables.
+    contains '      smoresnet-boot-counter-arm.service \' "$edge_containerfile"
 }
 
 @test "the edge Containerfile copies the whole rootfs and gates the build on it" {

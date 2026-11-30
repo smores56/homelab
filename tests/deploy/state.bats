@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # bats file_tags=deploy
 # Offline checks for the deploy state library: the atomic write, the fsynced
-# journal that rotates, the denylist, the held/apply/pending records, the lock
+# journal that rotates, the apps crash marker, the lock
 # that keeps two writers from losing each other's write, and the one resolver
 # every deploy script runs a tool through.
 #
@@ -10,7 +10,6 @@ load ../helpers
 
 state_lib=scripts/deploy-state.sh
 platform_commit=0123456789abcdef0123456789abcdef01234567
-denylisted_commit=deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
 
 # Every test runs against a throwaway state directory. The library reads its
 # paths at source time, so it is sourced after the environment below; no test
@@ -195,93 +194,22 @@ rotate_journal() {
     assert_equal "$(tail -n 1 "$DEPLOY_STATE_DIR/journal.jsonl" | jq -r .i)" "$appended"
 }
 
-# --- denylist ----------------------------------------------------------------
-@test "denylist_has is false before any entry" {
-    deploy_state_init
-    run denylist_has commit "$denylisted_commit"
-    assert_failure
-}
-
-@test "denylist_add records a commit" {
-    deploy_state_init
-    run denylist_add commit "$denylisted_commit" 'failed the boot gate'
-    assert_success
-}
-
-@test "denylist_add records a digest" {
-    deploy_state_init
-    run denylist_add digest 'sha256:1111111111111111111111111111111111111111111111111111111111111111' 'unsigned'
-    assert_success
-}
-
-seed_denylist() {
-    deploy_state_init
-    denylist_add commit "$denylisted_commit" 'failed the boot gate'
-    denylist_add digest 'sha256:1111111111111111111111111111111111111111111111111111111111111111' 'unsigned'
-}
-
-@test "denylist_has finds a denied commit" {
-    seed_denylist
-    run denylist_has commit "$denylisted_commit"
-    assert_success
-}
-
-@test "denylist_has ignores a value that was never added" {
-    seed_denylist
-    run denylist_has digest 'sha256:2222222222222222222222222222222222222222222222222222222222222222'
-    assert_failure
-}
-
-@test "the denylist keeps the reason" {
-    seed_denylist
-    assert_equal "$(jq -r ".commits[\"$denylisted_commit\"].reason" "$DEPLOY_STATE_DIR/denylist.json")" \
-        'failed the boot gate'
-}
-
-@test "denylist_add refuses an unknown kind" {
-    deploy_state_init
-    run denylist_add nonsense value
-    assert_failure
-}
-
-# --- held, apply and pending are distinct records ----------------------------
-# seed_records writes the documents this library owns; the round-trip tests below
-# each assert one of them lands.
+# --- apply is the apps crash marker ------------------------------------------
+# The one record besides state.json: an apply that dies leaves it behind, and
+# the next apply reverts before it snapshots anything.
 seed_records() {
     deploy_state_init
     jq -nc '{schema:1,repos:{},apps:{}}' | atomic_write "$DEPLOY_STATE_DIR/state.json"
-    jq -nc '{phase:"staged",commit:"cccc",digest:"sha256:aa",budget:300}' | pending_write
     jq -nc '{phase:"pulling",previous:{apps:[]},intended:{apps:["opdshelf"]}}' | apply_write
-    jq -nc '{digest:"sha256:bb",missing:["photos"]}' | held_write
-    denylist_add commit "$denylisted_commit" 'failed the boot gate'
-}
-
-@test "pending_write round-trips" {
-    seed_records
-    assert_equal "$(pending_read | jq -r .phase)" staged
 }
 
 @test "apply_write round-trips" {
     seed_records
     assert_equal "$(apply_read | jq -r .phase)" pulling
+    assert [ -s "$DEPLOY_STATE_DIR/apply.json" ]
 }
 
-@test "held_write round-trips" {
-    seed_records
-    assert_equal "$(held_read | jq -r '.missing[0]')" photos
-    for name in state held apply pending denylist; do
-        assert [ -s "$DEPLOY_STATE_DIR/$name.json" ]
-    done
-}
-
-@test "pending_clear removes the record" {
-    seed_records
-    pending_clear
-    run pending_read
-    assert_failure
-}
-
-@test "the generic writer refuses the listener's own files" {
+@test "the generic writer refuses a record it does not own" {
     deploy_state_init
     run record_write nonces
     assert_failure
@@ -315,12 +243,12 @@ check_bootc_runtime_dir() { # <unit> <dir>
 }
 
 for dir in bootc ostree; do
-    register "the boot gate gives bootc /run/$dir" check_bootc_runtime_dir \
-        hosts/server/units/systemd/smortress-boot-gate.service "$dir"
+    register "the daily update gives bootc /run/$dir" check_bootc_runtime_dir \
+        hosts/server/units/systemd/smortress-platform-update.service "$dir"
 done
 
 # --- the deploy lock ---------------------------------------------------------
-# The daily update, the boot gate and the CLI all write these records; the lock
+# The daily update, the apps apply and the CLI all write these records; the lock
 # is what keeps one of them from losing another's write.
 #
 # The shell suite this replaced held the lock in a child for three seconds and
@@ -398,12 +326,12 @@ check_no_smortress_wide_path() { # <unit>
     refute_output --partial '/run/smortress'
 }
 
-gate_unit=hosts/server/units/systemd/smortress-boot-gate.service
-register "the boot gate creates the lock's runtime directory" \
-    check_lock_runtime_directory "$gate_unit"
-register "the boot gate keeps the runtime directory across its exits" \
-    check_runtime_directory_preserved "$gate_unit"
-register "the boot gate never widens /run/smortress" check_no_smortress_wide_path "$gate_unit"
+update_unit=hosts/server/units/systemd/smortress-platform-update.service
+register "the daily update creates the lock's runtime directory" \
+    check_lock_runtime_directory "$update_unit"
+register "the daily update keeps the runtime directory across its exits" \
+    check_runtime_directory_preserved "$update_unit"
+register "the daily update never widens /run/smortress" check_no_smortress_wide_path "$update_unit"
 
 # A hand-run command has no unit, so the library creates the directory itself;
 # without that, every CLI command on a host whose unit has not run yet reports

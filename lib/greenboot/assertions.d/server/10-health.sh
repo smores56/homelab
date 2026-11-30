@@ -5,12 +5,12 @@
 # differs between hosts is here — the name the verdict carries, the budget, and
 # what is probed — so the shared check has no host in it.
 #
-# "Serving" is the list the post-boot gate read: /usr/share/smortress/deploy-units.txt
+# "Serving" is the list greenboot's check reads: /usr/share/smortress/deploy-units.txt
 # names the units a healthy host keeps active. Reusing it is deliberate -- it is
 # the one definition of this host's job, and a second list would drift from it.
 check_name=10-smortress-health
-# The 300 s budget is the one the post-boot gate used for the same wait, and the
-# greenboot-healthcheck drop-in raises the unit's timeout to cover it
+# The 300 s budget is the one the old post-boot check used for the same wait, and
+# the greenboot-healthcheck drop-in raises the unit's timeout to cover it
 # (hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf).
 budget=${GREENBOOT_SMORTRESS_BUDGET:-300}
 units_file=${GREENBOOT_DEPLOY_UNITS:-/usr/share/smortress/deploy-units.txt}

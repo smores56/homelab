@@ -1,6 +1,6 @@
-# Units a healthy host must have active, read by the post-boot gate
-# (/usr/libexec/smortress-boot-gate) before it records a deployment as landed.
-# The gate /fails the deploy if any line here is not active or is `failed`, so a
+# Units a healthy host must have active, read by greenboot's required check
+# (lib/greenboot/required.d/10-health.sh) before it marks the boot good.
+# The check fails the boot if any line here is not active or is `failed`, so a
 # unit listed wrongly rolls back every deployment -- the list is what "serving"
 # means for this host, not every unit the image enables.
 #
@@ -15,13 +15,13 @@
 # No unit that reads the tenant's plan is listed either: `smortress-tailscale-serve`
 # exits 1 on a plan it cannot parse and `smortress-apps-quota` on an invalid plan
 # or a quota it cannot apply, so either one in this list would let an app
-# definition denylist the platform digest and roll back a healthy host -- the
-# coupling the tenant prober exists to remove. Serve routes are checked by
-# `smortress-apps-health` (base path per app), and a quota failure is journaled by
-# the apply, which then refuses the revision.
+# definition roll back a healthy host -- the coupling the tenant prober exists to
+# remove. Serve routes are checked by `smortress-apps-health` (base path per
+# app), and a quota failure is journaled by the apply, which then refuses the
+# revision.
 #
-# The deploy's own units are deliberately absent (the path, the drain and the
-# poll and retry timers): their secret is seeded by hand after the first landing
+# The deploy's own units are deliberately absent (the update timers): their
+# secret is seeded by hand after the first landing
 # (hosts/server/runbook.md), and a missing one must page rather than roll the host
 # back onto an image that cannot deploy.
 #

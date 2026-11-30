@@ -12,8 +12,8 @@
 #
 # One check has no image-side equivalent and is reported as a `skip` row instead of
 # being dropped: unattended upgrades on the old hand-installed box became bootc's
-# update path (T7/T10), whose proof is a deploy and the boot gate that judges it,
-# never a static tree. Caddy's storage directory was the second until T15 moved its
+# update path (T7/T10), whose proof is a deploy and greenboot's check that judges
+# it, never a static tree. Caddy's storage directory was the second until T15 moved its
 # creation into the image (the tmpfiles fragment, and the unit-path row below that
 # proves something creates it).
 #

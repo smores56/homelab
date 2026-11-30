@@ -127,7 +127,7 @@ cmd_bootstrap() {
     exit 4
   }
   # Commit only: the digest forms belong to the image the registry serves today,
-  # and the boot gate records those on the boot that lands.
+  # and the boot that lands a deploy is when they are recorded.
   state_record_verified "$repo" "$commit" || {
     warn "cannot record $repo at $commit"
     exit 4

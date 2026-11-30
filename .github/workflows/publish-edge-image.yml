@@ -37,8 +37,8 @@ on:
     paths:
       - "hosts/edge/**"
       - "lib/pins.env"
-      # The boot gate sources the deploy state library and the output helpers the
-      # Containerfile copies in (design #939, T7), so a change to either is a
+      # The daily update sources the deploy state library and the output helpers
+      # the Containerfile copies in (design #939, T7), so a change to either is a
       # change to what this image runs.
       - "scripts/deploy-state.sh"
       - "scripts/deploy-update.sh"

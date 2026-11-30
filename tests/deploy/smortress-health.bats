@@ -2,9 +2,9 @@
 # bats file_tags=deploy
 # smortress's greenboot check (SDLC #939): what "this host works" means.
 #
-# It reads the same list the post-boot gate read, so the properties to hold are
-# that the list is honoured, that the pool is part of "serving", and that a slow
-# boot is waited out rather than rolled back.
+# It reads the same deploy-units list greenboot's check reads, so the properties
+# to hold are that the list is honoured, that the pool is part of "serving", and
+# that a slow boot is waited out rather than rolled back.
 #
 # The check is the shared program (lib/greenboot/required.d) and what it asserts
 # is this host's file (lib/greenboot/assertions.d/server), which is the file the
@@ -105,9 +105,10 @@ STUB
 # greenboot 0.16 (Rust) renamed its staged-deployment unit to
 # greenboot-set-rollback-trigger.service, and the unit still hangs off
 # ostree-finalize-staged.service as a RequiredBy= link. Since 0.16 it records the
-# staged deployment id rather than arming boot_counter, so the counter is armed by
-# the gate at rest; what the link still buys is greenboot making a bootloader
-# fallback permanent. The enablement is that link, and the image asserts it.
+# staged deployment id rather than arming boot_counter, so the counter is re-armed
+# at rest by smortress-boot-counter-arm.service; what the link still buys is
+# greenboot making a bootloader fallback permanent. The enablement is that link,
+# and the image asserts it.
 @test "the image enables greenboot's rollback trigger, which records the staged deployment" {
     grep -qE '^[[:space:]]+greenboot-set-rollback-trigger\.service[[:space:]]*\\$' "$containerfile" ||
         fail "the Containerfile does not enable greenboot-set-rollback-trigger.service: a deployment the bootloader dropped would boot again instead of being made permanent"

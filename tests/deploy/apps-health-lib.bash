@@ -10,9 +10,9 @@
 # connect, and the app's base path declared by Serve. It reports to the journal
 # and to the tenant's own Healthchecks check, and nothing else: every case here
 # also proves the run wrote no deploy record, requested no reboot and never
-# touched the deploy dead-man -- a prober that could roll the host back would be
-# the boot gate's coupling again, with a different clock, and one that pinged the
-# deploy check would fight the poll that keeps it green.
+# touched the deploy dead-man -- a prober that could roll the host back would
+# revive the coupling this split removes, with a different clock, and one that
+# pinged the deploy check would fight the check the daily update keeps green.
 #
 # `systemctl`, `tailscale` and `curl` are fakes on PATH and the state is a
 # throwaway directory; the journal and the command lines are real. The ingress

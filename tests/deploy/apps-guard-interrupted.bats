@@ -15,9 +15,9 @@ setup() { apps_setup; }
 # --- 11. an interrupted apply is reverted ------------------------------------
 # The state a killed process leaves: apply.json, the new plan and units already
 # installed, one secret already replaced, and the previous revision saved under
-# work/render.prev. `deploy-apps revert` must put all of it back. The boot gate
-# reverts the same crash state on the next boot, and that half is
-# tests/deploy/boot-gate-reconcile.bats.
+# work/render.prev. `deploy-apps revert` must put all of it back. The next
+# `deploy-apps apply` reverts the same crash state before it snapshots anything,
+# and that half is covered by the apply driver's own suite.
 @test "a revert restores the interrupted apply (§11)" {
     fixture
     run_apply "$c_v1"

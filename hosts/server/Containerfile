@@ -138,7 +138,6 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/reconcile-apps-ingress.sh \
      hosts/server/scripts/smortress-apps-health.sh hosts/server/scripts/syncthing-hostcheck.sh \
      scripts/deploy-state.sh scripts/deploy-update.sh \
-     hosts/server/scripts/smortress-boot-gate.sh \
      scripts/deploy-apps.sh \
      hosts/server/scripts/agent-config-seed.sh \
      hosts/server/scripts/smortress-password.sh \
@@ -314,16 +313,18 @@ RUN set -eux; \
 # greenboot 0.16 (the Rust rewrite, first shipped in Fedora 45's uCore stream)
 # renamed greenboot-grub2-set-counter.service to
 # greenboot-set-rollback-trigger.service, and the new unit records the staged
-# deployment id instead of arming boot_counter. Nothing in greenboot arms the
-# counter any more, so smortress-boot-gate is the only thing that does: it runs
-# After=multi-user.target -- after the healthcheck has cleared the counter on a
-# green boot -- and leaves boot_success=1 boot_counter=3 at rest.
+# deployment id instead of arming boot_counter. Nothing in greenboot leaves a
+# counter at rest any more, so smortress-boot-counter-arm.service does: it runs
+# after a green healthcheck has cleared the counter and re-arms
+# boot_success=1 boot_counter=3, keeping a boot that never reaches userspace from
+# having nothing to spend.
 RUN set -eux; \
     systemctl enable \
       greenboot-healthcheck.service \
       greenboot-set-rollback-trigger.service \
       smortress-boot-counter.service \
       smortress-boot-rw.service \
+      smortress-boot-counter-arm.service \
       zfs.target \
       zfs-import-scan.service \
       zfs-mount.service \
@@ -370,7 +371,6 @@ RUN set -eux; \
       smortress-syncthing-gui-proxy.service \
       smortress-backrest.service \
       smortress-backrest-watchdog.timer \
-      smortress-boot-gate.service \
       smortress-platform-update.timer \
       smortress-apps-update.timer \
       smortress-apps-health.timer \
@@ -443,6 +443,7 @@ RUN set -eux; \
     test ! -e /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg || { echo "greenboot's snippet is still in bootupd's directory: a regeneration would install the counter twice" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/smortress-boot-counter.service || { echo "the boot counter installer is not enabled: nothing would put the counter where grub.cfg reads it" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/smortress-boot-rw.service || { echo "/boot is left read-only: greenboot cannot write grubenv and the counter never arms" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/smortress-boot-counter-arm.service || { echo "the counter arm unit is not enabled: a boot that never reaches userspace would have no counter to spend" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/greenboot-healthcheck.service || { echo "greenboot's healthcheck is not enabled: a deployment that boots but is broken would never be rolled back" >&2; exit 1; }; \
 
     test -e /etc/systemd/system/ostree-finalize-staged.service.requires/greenboot-set-rollback-trigger.service || { echo "greenboot's rollback trigger is not enabled: nothing records the staged deployment when it is finalized, so a deployment the bootloader dropped would not be made permanent" >&2; exit 1; }; \

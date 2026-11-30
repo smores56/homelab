@@ -7,9 +7,9 @@
 #   deploy-apps apply --commit <40-hex>
 #   deploy-apps revert
 #
-# An apps deploy has no reboot, so there is no boot gate to fall back on: its
-# shape is "verify and pull everything, then change anything", with a crash state
-# the next boot gate or drain reverts. The steps, in order:
+# An apps deploy has no reboot, so there is nothing to fall back on: its shape is
+# "verify and pull everything, then change anything", with a crash state the next
+# apply reverts before it snapshots anything. The steps, in order:
 #
 #   1. fetch the commit tarball from codeload into work/apps-<sha>/, decrypt the
 #      tenant SOPS file, run the shipped validator, then render beside it. A
@@ -41,13 +41,13 @@
 # rendered tree stays root-only and is fed to that process down a pipe.
 #
 # Exit codes: 0 the commit is running (or already was), or the revert succeeded,
-# or nothing needed reverting; 2 usage; 3 the commit is rejected and denylisted (a
-# definition the validator refused); 4 nothing was changed and the entry can be
-# retried (fetch, decrypt, render, space, pull, the record); 5 the apply failed
-# after it started changing the host and the previous revision was restored.
+# or nothing needed reverting; 2 usage; 3 the commit is rejected (a definition the
+# validator refused); 4 nothing was changed and the entry can be retried (fetch,
+# decrypt, render, space, pull, the record); 5 the apply failed after it started
+# changing the host and the previous revision was restored.
 #
-# This takes no deploy lock: the drain and the boot gate that call it already hold
-# one. Every knob is environment-overridable so tests/deploy/apps.bats can drive this
+# This takes no deploy lock: the daily update that calls it already holds one.
+# Every knob is environment-overridable so tests/deploy/apps.bats can drive this
 # exact code. Production sets none of them: the defaults are the host contract,
 # not a way to skip a check.
 #

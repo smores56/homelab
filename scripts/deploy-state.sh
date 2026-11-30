@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Deploy state: the atomic record, journal, denylist, held/apply/pending
-# documents and the single-writer lock.
+# Deploy state: the atomic state record, the journal, the apps apply crash
+# marker and the single-writer lock.
 #
-# Sourced by the apps apply, the boot gate, the daily update and the operator
-# CLI; never run on its own. Every writer journals first and then replaces its
-# document by rename, so two writers never interleave inside one file.
+# Sourced by the apps apply, the daily update and the operator CLI; never run on
+# its own. Every writer journals first and then replaces its document by rename,
+# so two writers never interleave inside one file.
 #
 # Every knob is environment-overridable so tests/deploy/*.sh can drive this
 # exact code against a throwaway directory. Production sets none of them: the
@@ -26,7 +26,6 @@ deploy_journal_max=${DEPLOY_JOURNAL_MAX_BYTES:-5242880}
 deploy_state_file=$deploy_state_dir/state.json
 deploy_journal=$deploy_state_dir/journal.jsonl
 deploy_journal_rotated=$deploy_state_dir/journal.1.jsonl
-deploy_denylist_file=$deploy_state_dir/denylist.json
 deploy_work_dir=$deploy_state_dir/work
 
 deploy_lock_fd=
@@ -72,7 +71,7 @@ atomic_write() {
 # not reachable through this writer.
 record_path() {
   case $1 in
-    state | held | apply | pending | denylist) printf '%s/%s.json\n' "$deploy_state_dir" "$1" ;;
+    state | apply) printf '%s/%s.json\n' "$deploy_state_dir" "$1" ;;
     *) return 2 ;;
   esac
 }
@@ -137,7 +136,8 @@ deployed_commit() {
 # first: a crash between the two calls leaves the journal as the truth and this
 # file rebuildable, which is the rule for every record here. Both digest forms
 # are stored because bootc reports either the index digest or the platform
-# manifest digest, and the boot gate compares what it reports to what is here.
+# manifest digest, and the operator and the apps apply compare what they report
+# to what is here.
 state_record_verified() {
   local repo=$1 commit=$2 index=${3:-} manifest=${4:-} current
   [[ -n $repo && -n $commit ]] || return 2
@@ -164,13 +164,8 @@ state_record_verified() {
     ' <<<"$current" | atomic_write "$deploy_state_file"
 }
 
-held_read() { record_read held; }
-held_write() { record_write held; }
 apply_read() { record_read apply; }
 apply_write() { record_write apply; }
-pending_read() { record_read pending; }
-pending_write() { record_write pending; }
-pending_clear() { record_clear pending; }
 
 # journal_append <event> [<json-object-of-details>]
 #
@@ -252,46 +247,6 @@ deploy_notify() {
   journal_append notify-sent "$(jq -nc --arg kind "$kind" --arg reason "${reason:-}" \
     '{kind:$kind,reason:$reason}')" || true
   return 0
-}
-
-# denylist_add <commit|digest> <value> [<reason>]
-#
-# Platform digests and apps commits live in one file with two tables: a gate
-# failure names whichever of the two it rejected, and both are refusals at the
-# listener. Removal is by hand (T7's `unblock`) and journaled there.
-denylist_add() {
-  local kind=$1 value=$2 reason=${3:-} table current
-  case $kind in
-    commit) table=commits ;;
-    digest) table=digests ;;
-    *) return 2 ;;
-  esac
-  [[ -n $value ]] || return 2
-  current=$(denylist_read)
-  jq -c --arg table "$table" --arg value "$value" --arg reason "$reason" \
-    --arg at "$(deploy_now)" \
-    '. as $d | $d[$table] = (($d[$table] // {}) + {($value): {reason: $reason, at: $at}})' \
-    <<<"$current" | atomic_write "$deploy_denylist_file"
-}
-
-denylist_read() {
-  if [[ -s $deploy_denylist_file ]]; then
-    cat -- "$deploy_denylist_file"
-  else
-    printf '{"schema":1,"commits":{},"digests":{}}\n'
-  fi
-}
-
-denylist_has() { # <commit|digest> <value>
-  local kind=$1 value=$2 table
-  case $kind in
-    commit) table=commits ;;
-    digest) table=digests ;;
-    *) return 2 ;;
-  esac
-  [[ -s $deploy_denylist_file ]] || return 1
-  jq -e --arg table "$table" --arg value "$value" \
-    '.[$table] // {} | has($value)' "$deploy_denylist_file" >/dev/null 2>&1
 }
 
 # deploy_resolve <env override> <installed name> <checkout file>

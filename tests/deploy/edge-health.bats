@@ -2,10 +2,9 @@
 # bats file_tags=deploy
 # The edge's greenboot check (SDLC #939): what "this deployment works" means.
 #
-# This is the successor to `edge-boot-gate`'s verdict. greenboot rolls a
-# deployment back when a required check exits non-zero, so the two properties
-# that matter are that it fails when the edge is not serving, and that it does
-# not fail on a merely slow boot -- a check that gives up early is a rollback
+# greenboot rolls a deployment back when a required check exits non-zero, so the
+# two properties that matter are that it fails when the edge is not serving, and
+# that it does not fail on a merely slow boot -- a check that gives up early is a rollback
 # loop that punishes a healthy host.
 #
 # The check is the shared program (lib/greenboot/required.d) and what it asserts
