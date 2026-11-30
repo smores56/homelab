@@ -146,7 +146,59 @@ jobs:
         core/tailscale-serve-wallpaper-refused:tests/core/tailscale-serve-lib.bash,core/tailscale-serve-wallpaper-refused:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-wallpaper-refused:scripts/apps-schema.py,core/tailscale-serve-wallpapers:tests/core/tailscale-serve-lib.bash,\
         core/tailscale-serve-wallpapers:hosts/server/scripts/tailscale-serve.sh,core/tailscale-serve-wallpapers:scripts/apps-schema.py,tofu/check:.github/workflows/tofu-*.yml,tofu/check:.github/workflows/ci.yml,\
         tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md,backrest/check:tests/gate.sh,backrest/check:hosts/edge/*,\
-        backrest/check:scripts/edge-bootstrap.sh"
+        backrest/check:scripts/edge-bootstrap.sh,\
+        core/restic-plane-fresh1:tests/core/restic-plane-fresh1.bats,core/restic-plane-fresh1:hosts/server/scripts/smortress-restic-*,\
+        core/restic-plane-fresh1:hosts/server/scripts/restic-plane-common.sh,core/restic-plane-fresh1:hosts/server/scripts/storage-layout.sh,\
+        core/restic-plane-fresh1:hosts/server/scripts/sops-decrypt.sh,core/restic-plane-fresh1:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-fresh1:hosts/server/units/systemd/smortress-restic-*,core/restic-plane-fresh1:hosts/server/units/systemd/var-lib-restic-*.mount,\
+        core/restic-plane-fresh1:hosts/server/Containerfile,core/restic-plane-fresh1:hosts/server/rootfs/usr/share/smortress/secrets.manifest,\
+        core/restic-plane-fresh1:tests/core/restic-plane-lib.bash,core/restic-plane-fresh2:tests/core/restic-plane-fresh2.bats,\
+        core/restic-plane-fresh2:hosts/server/scripts/smortress-restic-*,core/restic-plane-fresh2:hosts/server/scripts/restic-plane-common.sh,\
+        core/restic-plane-fresh2:hosts/server/scripts/storage-layout.sh,core/restic-plane-fresh2:hosts/server/scripts/sops-decrypt.sh,\
+        core/restic-plane-fresh2:hosts/server/scripts/smortress-secrets-seed.sh,core/restic-plane-fresh2:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-fresh2:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-fresh2:hosts/server/Containerfile,\
+        core/restic-plane-fresh2:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-fresh2:tests/core/restic-plane-lib.bash,\
+        core/restic-plane-fresh3:tests/core/restic-plane-fresh3.bats,core/restic-plane-fresh3:hosts/server/scripts/smortress-restic-*,\
+        core/restic-plane-fresh3:hosts/server/scripts/restic-plane-common.sh,core/restic-plane-fresh3:hosts/server/scripts/storage-layout.sh,\
+        core/restic-plane-fresh3:hosts/server/scripts/sops-decrypt.sh,core/restic-plane-fresh3:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-fresh3:hosts/server/units/systemd/smortress-restic-*,core/restic-plane-fresh3:hosts/server/units/systemd/var-lib-restic-*.mount,\
+        core/restic-plane-fresh3:hosts/server/Containerfile,core/restic-plane-fresh3:hosts/server/rootfs/usr/share/smortress/secrets.manifest,\
+        core/restic-plane-fresh3:tests/core/restic-plane-lib.bash,core/restic-plane-fresh4:tests/core/restic-plane-fresh4.bats,\
+        core/restic-plane-fresh4:hosts/server/scripts/smortress-restic-*,core/restic-plane-fresh4:hosts/server/scripts/restic-plane-common.sh,\
+        core/restic-plane-fresh4:hosts/server/scripts/storage-layout.sh,core/restic-plane-fresh4:hosts/server/scripts/sops-decrypt.sh,\
+        core/restic-plane-fresh4:hosts/server/scripts/smortress-secrets-seed.sh,core/restic-plane-fresh4:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-fresh4:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-fresh4:hosts/server/Containerfile,\
+        core/restic-plane-fresh4:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-fresh4:tests/core/restic-plane-lib.bash,\
+        core/restic-plane-fresh5:tests/core/restic-plane-fresh5.bats,core/restic-plane-fresh5:hosts/server/scripts/smortress-restic-*,\
+        core/restic-plane-fresh5:hosts/server/scripts/restic-plane-common.sh,core/restic-plane-fresh5:hosts/server/scripts/storage-layout.sh,\
+        core/restic-plane-fresh5:hosts/server/scripts/sops-decrypt.sh,core/restic-plane-fresh5:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-fresh5:hosts/server/units/systemd/smortress-restic-*,core/restic-plane-fresh5:hosts/server/units/systemd/var-lib-restic-*.mount,\
+        core/restic-plane-fresh5:hosts/server/Containerfile,core/restic-plane-fresh5:hosts/server/rootfs/usr/share/smortress/secrets.manifest,\
+        core/restic-plane-fresh5:tests/core/restic-plane-lib.bash,core/restic-plane-query1:tests/core/restic-plane-query1.bats,\
+        core/restic-plane-query1:hosts/server/scripts/smortress-restic-*,core/restic-plane-query1:hosts/server/scripts/restic-plane-common.sh,\
+        core/restic-plane-query1:hosts/server/scripts/storage-layout.sh,core/restic-plane-query1:hosts/server/scripts/sops-decrypt.sh,\
+        core/restic-plane-query1:hosts/server/scripts/smortress-secrets-seed.sh,core/restic-plane-query1:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-query1:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-query1:hosts/server/Containerfile,\
+        core/restic-plane-query1:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-query1:tests/core/restic-plane-lib.bash,\
+        core/restic-plane-query2:tests/core/restic-plane-query2.bats,core/restic-plane-query2:hosts/server/scripts/smortress-restic-*,\
+        core/restic-plane-query2:hosts/server/scripts/restic-plane-common.sh,core/restic-plane-query2:hosts/server/scripts/storage-layout.sh,\
+        core/restic-plane-query2:hosts/server/scripts/sops-decrypt.sh,core/restic-plane-query2:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-query2:hosts/server/units/systemd/smortress-restic-*,core/restic-plane-query2:hosts/server/units/systemd/var-lib-restic-*.mount,\
+        core/restic-plane-query2:hosts/server/Containerfile,core/restic-plane-query2:hosts/server/rootfs/usr/share/smortress/secrets.manifest,\
+        core/restic-plane-query2:tests/core/restic-plane-lib.bash,core/restic-plane-query3:tests/core/restic-plane-query3.bats,\
+        core/restic-plane-query3:hosts/server/scripts/smortress-restic-*,core/restic-plane-query3:hosts/server/scripts/restic-plane-common.sh,\
+        core/restic-plane-query3:hosts/server/scripts/storage-layout.sh,core/restic-plane-query3:hosts/server/scripts/sops-decrypt.sh,\
+        core/restic-plane-query3:hosts/server/scripts/smortress-secrets-seed.sh,core/restic-plane-query3:hosts/server/units/systemd/smortress-restic-*,\
+        core/restic-plane-query3:hosts/server/units/systemd/var-lib-restic-*.mount,core/restic-plane-query3:hosts/server/Containerfile,\
+        core/restic-plane-query3:hosts/server/rootfs/usr/share/smortress/secrets.manifest,core/restic-plane-query3:tests/core/restic-plane-lib.bash,\
+        core/restic-plane-query4:tests/core/restic-plane-query4.bats,core/restic-plane-query4:hosts/server/scripts/smortress-restic-*,\
+        core/restic-plane-query4:hosts/server/scripts/restic-plane-common.sh,core/restic-plane-query4:hosts/server/scripts/storage-layout.sh,\
+        core/restic-plane-query4:hosts/server/scripts/sops-decrypt.sh,core/restic-plane-query4:hosts/server/scripts/smortress-secrets-seed.sh,\
+        core/restic-plane-query4:hosts/server/units/systemd/smortress-restic-*,core/restic-plane-query4:hosts/server/units/systemd/var-lib-restic-*.mount,\
+        core/restic-plane-query4:hosts/server/Containerfile,core/restic-plane-query4:hosts/server/rootfs/usr/share/smortress/secrets.manifest,\
+        core/restic-plane-query4:tests/core/restic-plane-lib.bash,core/smortress-restic-progress:tests/core/smortress-restic-progress.bats,\
+        core/smortress-restic-progress:tests/helpers.bash,core/smortress-restic-progress:hosts/server/scripts/smortress-restic-progress.sh,\
+        core/smortress-restic-progress:hosts/server/scripts/restic-plane-common.sh,core/smortress-restic-progress:hosts/server/scripts/storage-layout.sh"
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:

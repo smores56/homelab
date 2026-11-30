@@ -76,6 +76,15 @@ fetch "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/c
   cosign "$COSIGN_SHA256"
 install -m 0755 "$tmp/cosign" "$dest/cosign"
 
+# restic is the version the image bakes, from the same lib/pins.env row the
+# Containerfile verifies: the backup plane's suite runs the real binary instead
+# of a stub, so the runner and the host must not drift apart. The release ships
+# the binary alone inside a bzip2 stream, so the pin is that stream's digest.
+fetch "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2" \
+  restic.bz2 "$RESTIC_SHA256"
+bzip2 -dc "$tmp/restic.bz2" >"$tmp/restic"
+install -m 0755 "$tmp/restic" "$dest/restic"
+
 fetch "https://github.com/astral-sh/ruff/releases/download/${RUFF_VERSION}/ruff-x86_64-unknown-linux-gnu.tar.gz" \
   ruff.tar.gz "$RUFF_SHA256"
 tar -xzf "$tmp/ruff.tar.gz" -C "$tmp"
@@ -123,6 +132,7 @@ install_lib bats-assert "$BATS_ASSERT_VERSION" "$BATS_ASSERT_SHA256"
 "$dest/sops" --version
 "$dest/age" --version
 "$dest/cosign" version
+"$dest/restic" version
 "$dest/bats" --version
 "$dest/parallel" --version | head -n 1
 "$dest/ruff" --version

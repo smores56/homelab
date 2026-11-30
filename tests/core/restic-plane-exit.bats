@@ -7,6 +7,9 @@
 # storage table, the scratch tree, the drivers and the case helpers are in
 # tests/core/restic-plane-lib.bash.
 #
+# Each exit code, lock case and maintenance stamp is one driver run: a second
+# run of the same scenario can only restate what the first already recorded.
+#
 #   bats tests/core/restic-plane-exit.bats
 load ../helpers
 load ./restic-plane-lib
@@ -16,127 +19,64 @@ setup() { rp_setup; }
 
 # --- 1. exit codes -------------------------------------------------------
 
-
-@test "exit 1 is a failed run" {
+@test "exit 1 is a failed run with its own reason and no verified tag" {
     backup_exit_1
     assert_not_equal "$rc" 0
-}
-
-@test "failed run is recorded as failure" {
-    backup_exit_1
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" failure
-}
-
-@test "failure reason records the exit code" {
-    backup_exit_1
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" exit-1
-}
-
-@test "no verified tag after exit 1" {
-    backup_exit_1
     refute_logged '^tag ' "$log/restic"
 }
 
-
-@test "exit 3 is a failed run" {
+# exit 3 is restic's incomplete-snapshot code: the snapshot exists in the
+# repository, so its id is what a later reap has to remove, and it is never a
+# recovery point.
+@test "exit 3 records its reason and the incomplete snapshot for reaping" {
     backup_exit_3
     assert_not_equal "$rc" 0
-}
-
-@test "exit 3 keeps its own reason" {
-    backup_exit_3
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" exit-3
-}
-
-@test "an incomplete snapshot ID is recorded for reaping" {
-    backup_exit_3
     assert_equal "$(restic_state_json ssd-photos '.pending_reap[0]')" incomplete1
-}
-
-@test "an exit-3 snapshot is never tagged verified" {
-    backup_exit_3
     refute_logged '^tag ' "$log/restic"
 }
 
-
-@test "exit 0 succeeds" {
+@test "exit 0 succeeds, is recorded and is tagged verified" {
     backup_exit_0
     assert_equal "$rc" 0
-}
-
-@test "success is recorded" {
-    backup_exit_0
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" success
-}
-
-@test "the final snapshot ID is persisted" {
-    backup_exit_0
     assert_equal "$(restic_state_json ssd-photos '.final.snapshot')" complete1
-}
-
-@test "the successful snapshot is tagged verified" {
-    backup_exit_0
     assert_logged 'tag --add verified complete1' "$log/restic"
 }
 
-
-@test "a run succeeds when an older verified snapshot has a different tree" {
+@test "a second verified snapshot does not shadow the one this run wrote" {
     backup_with_two_verified_snapshots
     assert_equal "$rc" 0
-}
-
-@test "the tree selects the snapshot this attempt wrote" {
-    backup_with_two_verified_snapshots
     assert_equal "$(restic_state_json ssd-photos '.final.snapshot')" newer2
-}
-
-@test "the staging snapshot was destroyed" {
-    backup_with_two_verified_snapshots
     staged=$(mount_for raw/photos)/.zfs/snapshot/ssd
     [[ ! -e $staged || -z $(ls -A "$staged" 2>/dev/null) ]] ||
         fail "the staging snapshot survived the run"
 }
 
-
-@test "a tagged snapshot succeeds" {
-    backup_with_retagged_snapshot
-    assert_equal "$rc" 0
-}
-
+# restic tag rewrites the snapshot, so the id changes; recording the pre-tag id
+# would report a snapshot that no longer exists.
 @test "the post-tag snapshot ID is the one recorded" {
     backup_with_retagged_snapshot
+    assert_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos .final.snapshot)" tagged1
-}
-
-@test "the tag is applied to the pre-tag snapshot" {
-    backup_with_retagged_snapshot
     assert_logged 'tag --add verified pretag1' "$log/restic"
 }
 
-
-@test "tagging failure fails the run" {
+# A snapshot that was written but never tagged verified is not a recovery point,
+# so the run fails and reaps it by the id it knows.
+@test "a failing tag fails the run and reaps the untagged snapshot" {
     backup_with_failing_tag
     assert_not_equal "$rc" 0
-}
-
-@test "tagging failure is its own reason" {
-    backup_with_failing_tag
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" tag-failed
-}
-
-@test "an untagged snapshot is reaped by recorded ID" {
-    backup_with_failing_tag
     assert_equal "$(restic_state_json ssd-photos '.pending_reap[0]')" complete2
 }
 
-
-@test "a stale lock is retried after unlocking" {
+# restic exit 11 is a lock failure: remove only stale locks, then retry once.
+@test "a stale lock is removed and the retry succeeds" {
     backup_with_stale_lock
     assert_equal "$rc" 0
-}
-
-@test "stale locks are removed before the retry" {
-    backup_with_stale_lock
     assert_logged ' unlock' "$log/restic"
 }
 
@@ -149,24 +89,16 @@ setup() { rp_setup; }
     assert_logged '--retry-lock 2m backup' "$log/restic"
 }
 
-
-@test "the first run maintains the repository" {
+# --- 1b. maintenance is due once a day, not once a run -------------------
+# The stamps are what make forget/prune daily and the data check weekly. An
+# empty stamp read as "never ran", so every hourly run pruned and read 1/30 of
+# the repository: on 2026-11-26 the host logged "maintenance ok" at 10:05, 11:05
+# and 12:05.
+@test "maintenance runs once a day and the second run says why it skipped" {
     maintenance_twice
     assert_equal "$prunes_first" 1
     assert_equal "$checks_first" 1
-}
-
-@test "a second run inside the day prunes nothing" {
-    maintenance_twice
     assert_equal "$(grep -c ' prune' "$log/restic")" "$prunes_first"
-}
-
-@test "a second run inside the day reads no data subset" {
-    maintenance_twice
     assert_equal "$(grep -c ' check ' "$log/restic")" "$checks_first"
-}
-
-@test "the second run says why it skipped" {
-    maintenance_twice
     assert grep -qF 'ssd: maintenance not due' <<<"$out"
 }

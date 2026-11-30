@@ -18,6 +18,11 @@
 # default in public repositories on 2026-12-02 (GitHub changelog), so nothing
 # may be built on it.
 #
+# A reference is `secrets.NAME`, as a GitHub expression writes it; a token whose
+# `secrets.` follows a `/` is a path component, not a lookup. The gate table's
+# acknowledgements name repository paths, and the image's secrets manifest is
+# one of them, so the path spelling must not read as a credential reference.
+#
 # The scan follows a local `uses:` into the workflow_call file it names, because
 # that file runs on the caller's tree with the caller's credentials: moving a
 # job behind `uses:` must not move it out of this rule. The plan is such a move
@@ -90,7 +95,8 @@ for file in "${pr_reachable[@]}"; do
     fi
     echo "$file: pull_request workflow references secrets.$secret" >&2
     status=1
-  done < <(grep -oE 'secrets\.[A-Za-z0-9_]+' "$file" | sed 's/^secrets\.//' | sort -u)
+  done < <(grep -oE '(^|[^/[:alnum:]_$])secrets\.[A-Za-z0-9_]+' "$file" |
+    sed -E 's/^.*secrets\.//' | sort -u)
 done
 
 # The exemption is only as strong as its guards. Each guard carries a marker

@@ -65,18 +65,7 @@ stage_of() {
 case $cmd in
   backup)
     # A slow upload is the only way to prove which deadline a run was given.
-    # With STUB_BACKUP_STATUS the slowness is spent emitting restic's own
-    # records once a second, so the harness can sample the published stream
-    # while the process is still running instead of after it exits.
-    if [[ -n ${STUB_BACKUP_STATUS:-} ]]; then
-      for ((i = ${STUB_BACKUP_SLEEP:-1}; i > 0; i--)); do
-        printf '{"message_type":"status","percent_done":0.25,"total_bytes":4000,"bytes_done":1000,"total_files":10,"files_done":2,"seconds_remaining":120,"current_files":["/var/lib/agent/local/secret.txt"]}\n'
-        printf '{"message_type":"error","error":{"message":"open /var/lib/agent/local/secret.txt: permission denied"},"item":"/var/lib/agent/local/secret.txt"}\n'
-        sleep 1
-      done
-    else
-      [[ -n ${STUB_BACKUP_SLEEP:-} ]] && sleep "$STUB_BACKUP_SLEEP"
-    fi
+    [[ -n ${STUB_BACKUP_SLEEP:-} ]] && sleep "$STUB_BACKUP_SLEEP"
     [[ -n ${STUB_BACKUP_ID:-} ]] &&
       printf '{"message_type":"summary","snapshot_id":"%s","tree_id":"%s"}\n' \
         "$STUB_BACKUP_ID" "${STUB_BACKUP_TREE:-tree1}"
@@ -229,7 +218,7 @@ STUB
 # Every scratch tree is per test: each @test runs in its own process and the file
 # may run under --jobs, so nothing may be left where a sibling test would race.
 # The stubs, the repository roots and the secrets are the read-only fixture; the
-# state, the log, the mountpoints and the progress tree are this test's alone.
+# state, the log and the mountpoints are this test's alone.
 rp_setup() {
     work=$BATS_TEST_TMPDIR/work
     repos=$fx/repos
@@ -254,7 +243,6 @@ rp_setup() {
         BWRAP_BIN=$fx/bin/bwrap CURL_BIN=$fx/bin/curl SOPS_BIN=$fx/bin/sops
     export RESTIC_BASE=$repos RESTIC_STATE_ROOT=$work/state \
         STORAGE_LAYOUT=$PWD/hosts/server/scripts/storage-layout.sh
-    export RESTIC_PROGRESS_ROOT=$work/progress
     # The driver refuses to run without a cache it can create; the unit supplies
     # one via CacheDirectory, so the harness supplies its own instead of relying
     # on /var/cache being writable (it is not on a CI runner).
@@ -296,10 +284,6 @@ refute_logged() {
         if grep -q -- "$1" "$file"; then fail "$file matches: $1"; fi
     done
 }
-
-# pause: a 10ms pause that starts no process — `sleep` here would spend the
-# suite's time on the clock rather than on the run it is watching.
-pause() { read -r -t 0.01 </dev/zero || :; }
 
 # exit 1 is restic's generic failure: no snapshot id to reap, and nothing to tag.
 backup_exit_1() {
@@ -418,12 +402,6 @@ unit_paths() {
     done
     jq -cn --args '$ARGS.positional' -- "${paths[@]}"
 }
-# unit_count: how many restore units the table names.
-unit_count() {
-    local entry n=0
-    for entry in $unit_keys; do n=$((n + 1)); done
-    printf '%s\n' "$n"
-}
 # seed_restic_state <backend> <unit> [<result>] [<exit>] [<snapshot>]: one unit's status
 # file and journal, as a run with that result leaves them.
 seed_restic_state() {
@@ -443,122 +421,6 @@ seed_restic_state() {
     jq -cn --arg result "${3:-success}" --arg snap "${5:-strepo}" \
         '{schema:2, attempt:1, result:$result, snapshot:$snap}' \
         >"$work/state/journal/$backend-$unit.jsonl"
-}
-# Every healthy unit of every backend in one jq, then one write per file: 27
-# units x 3 backends through seed_restic_state would be 54 jq processes, and nearly
-# every freshness case seeds the plane before its assertion.
-seed_all_healthy() {
-    local now entry
-    local -a table=()
-    now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    install -d -m 0700 "$work/state/state" "$work/state/journal"
-    # The storage table as setup_file read it: one key=<mountpoint> per dataset
-    # and one unit:<unit>=<keys> per unit, so jq can build each unit's snapshot
-    # paths without calling unit_paths per unit. The mountpoints are the real
-    # ones, so this test's scratch tree is prefixed here.
-    for entry in $mounts; do table+=("${entry%%=*}=$work${entry#*=}"); done
-    for entry in $stages; do table+=("stage:${entry%%=*}=${entry#*=}"); done
-    for entry in $unit_keys; do table+=("unit:${entry%%=*}=${entry#*=}"); done
-    while IFS=$'\t' read -r file doc; do
-        printf '%s\n' "$doc" >"$work/state/$file"
-    done < <(jq -rn --arg now "$now" --args '
-    def kv: (index("=")) as $i | {(.[0:$i]): .[$i+1:]};
-    ($ARGS.positional | map(kv) | add) as $t
-    | ($t | to_entries) as $rows
-    | [ $rows[] | select(.key | startswith("unit:")) as $u
-        | ["ssd", "hdd", "r2"][] as $b
-        | {file: "state/\($b)-\($u.key[5:]).json",
-           doc: {schema: 2, backend: $b, unit: ($u.key[5:]), host: "smortress",
-                 repository: "stub",
-                 paths: [($u.value | split(",")[]) as $k
-                         | ($rows[] | select(.key == ("stage:" + $k)) | .value)],
-                 last_attempt: {n: 1, start: $now, end: $now, exit: 0,
-                                result: "success", reason: "", snapshot: "strepo"},
-                 last_success: {end: $now, snapshot: "strepo"},
-                 final: {end: $now, snapshot: "strepo"},
-                 pending_reap: []}},
-          {file: "journal/\($b)-\($u.key[5:]).jsonl",
-           doc: {schema: 2, attempt: 1, result: "success", snapshot: "strepo"}} ]
-    | .[] | "\(.file)\t\(.doc | tojson)"' -- "${table[@]}")
-}
-# first_running <backend> <unit> <seconds ago>: the unit's second attempt is in
-# flight and nothing has ever succeeded. A unit that has never succeeded is
-# uploading its first snapshot, which is bounded by the first-upload deadline;
-# judging that run by the routine window would call a legitimate first upload
-# dead and expire it.
-first_running() {
-    local start
-    start=$(date -u -d "@$(($(date -u +%s) - $3))" +%Y-%m-%dT%H:%M:%SZ)
-    jq --arg start "$start" '.last_success = null | .final = null
-        | .last_attempt = {n: 2, start: $start, end: null, exit: null,
-                           result: "running", reason: "", snapshot: null}' \
-        "$work/state/state/$1-$2.json" >"$work/state/state/$1-$2.json.tmp" &&
-        mv "$work/state/state/$1-$2.json.tmp" "$work/state/state/$1-$2.json"
-    jq -cn '{schema: 2, attempt: 1, result: "failure", snapshot: null}' \
-        >"$work/state/journal/$1-$2.jsonl"
-}
-# healthy_plane: a fully seeded plane with its Healthchecks check configured, as
-# the hourly verifier sees it.
-healthy_plane() {
-    seed_all_healthy
-    export RESTIC_HEALTHCHECK_URL=https://hc.invalid/ping/abc
-}
-# failing_destination: one unit's newest attempt failed after a recent success.
-failing_destination() {
-    healthy_plane
-    seed_restic_state ssd photos failure 1 ""
-}
-# local_query: the gate's question about a healthy plane, with a Healthchecks URL
-# configured to prove the query never uses it.
-local_query() {
-    healthy_plane
-    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
-    # A verdict that is not JSON makes every assertion below fail with the same
-    # message, so print what was actually returned instead of hiding it.
-    if ! jq -e . >/dev/null 2>&1 <<<"$out"; then
-        printf 'local verdict was not JSON: %s\n' "$out" >&2
-    fi
-}
-# stale_snapshot: photos' only snapshot is verified but 9000s old, past its max
-# age.
-stale_snapshot() {
-    seed_all_healthy
-    local stale_time
-    stale_time=$(date -u -d "@$(($(date -u +%s) - 9000))" +%Y-%m-%dT%H:%M:%SZ)
-    STUB_SNAPSHOTS_JSON=$(jq -cn --arg t "$stale_time" --argjson p "$(unit_paths photos ssd)" '
-        [{id: "old1", time: $t, hostname: "smortress", paths: $p,
-          tags: ["unit:photos", "host:smortress", "verified"]}]')
-    export STUB_SNAPSHOTS_JSON
-    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
-}
-# unverified_snapshot: photos' only snapshot is current but never tagged
-# verified, so it is not a recovery point.
-unverified_snapshot() {
-    seed_all_healthy
-    STUB_SNAPSHOTS_JSON=$(jq -cn --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-        --argjson p "$(unit_paths photos ssd)" '
-        [{id: "nv1", time: $t, hostname: "smortress", paths: $p,
-          tags: ["unit:photos", "host:smortress"]}]')
-    export STUB_SNAPSHOTS_JSON
-    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
-}
-# The 970 is the preferred repository and the HDD is the fallback when it is
-# absent, so "no SSD" must be a usable=false payload and not a broken query. This
-# test's mountinfo is its own, so the SSD line goes and nothing is put back.
-absent_ssd() {
-    seed_all_healthy
-    sed -i "\|$repos/ssd|d" "$work/mountinfo"
-    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
-}
-# A caller-named cache that cannot be created is a destination verdict, not a
-# crash and not a warning on the stream a JSON consumer parses. This is what a
-# GitHub runner exposed: /var/cache is unwritable there, and a stderr line merged
-# into the output turned every assertion into a jq parse error.
-uncreatable_cache() {
-    seed_all_healthy
-    rc=0
-    out=$(env RESTIC_CACHE_DIR=/proc/smortress-restic-cache \
-        hosts/server/scripts/smortress-restic-verify.sh --local --json 2>"$log/cache-stderr") || rc=$?
 }
 # stale_recorded_path_set: music's state records only raw/music, the set it
 # archived before state/navidrome joined the unit.
@@ -789,33 +651,4 @@ long_local_unit_seeded() {
     drive "$driver" ssd --unit photos --no-maintenance
     : >"$log/restic"
     export STUB_BACKUP_SLEEP=3
-}
-# --- 9. progress publication ---------------------------------------------
-# Watching a run is read-only and belongs to the operator, so the driver
-# publishes restic's own status records and each unit's last result to a
-# world-readable tree beside the durable state, which stays root-only.
-live_env() {
-    export STUB_BACKUP_ID="live1" STUB_VERIFIED_ID="live1v" \
-        STUB_BACKUP_STATUS=1 STUB_BACKUP_SLEEP=1
-}
-# Sample the stream while restic is still uploading, keyed on the record itself:
-# the file existing is not proof the status arrived yet. Bounded at 200 x 10ms,
-# so a record that never arrives fails the test instead of hanging it.
-start_live_run() {
-    live_env
-    "$driver" ssd --unit photos --no-maintenance >/dev/null 2>&1 &
-    live_pid=$!
-    sampled='' marker_mode='' stream_mode=''
-    local i=0
-    while ((i < 200)); do
-        sampled=$(jq -c 'select(.percent_done == 0.25)' "$work/progress/ssd-photos.jsonl" 2>/dev/null | tail -n1)
-        if [[ -n $sampled && -r $work/progress/current-ssd.json ]]; then
-            marker_mode=$(stat -c %a "$work/progress/current-ssd.json" 2>/dev/null)
-            stream_mode=$(stat -c %a "$work/progress/ssd-photos.jsonl" 2>/dev/null)
-            return 0
-        fi
-        pause
-        i=$((i + 1))
-    done
-    return 1
 }

@@ -7,6 +7,9 @@
 # storage table, the scratch tree, the drivers and the case helpers are in
 # tests/core/restic-plane-lib.bash.
 #
+# Each gate is one driver run: the mock matrix re-ran the same job once per
+# assertion, which only proved the stub was deterministic.
+#
 #   bats tests/core/restic-plane-staging.bats
 load ../helpers
 load ./restic-plane-lib
@@ -14,86 +17,46 @@ load ./restic-plane-lib
 setup_file() { rp_setup_file; }
 setup() { rp_setup; }
 
-@test "a stale staging snapshot does not block the run" {
+@test "a stale staging snapshot is destroyed before the new one and does not block the run" {
     run_with_stale_staging
     assert_equal "$rc" 0
-}
-
-@test "reconciliation destroys the stale snapshot before creating a new one" {
-    run_with_stale_staging
     destroy_line=$(grep -n '^destroy smortress/raw/photos@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
     snapshot_line=$(grep -n '^snapshot smortress/raw/photos@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
     [[ -n $destroy_line && -n $snapshot_line ]] ||
         fail "expected both a destroy and a snapshot: $(cat "$log/zfs")"
     assert_equal "$((destroy_line < snapshot_line))" 1
-}
-
-@test "a job destroys only its own staging snapshot" {
-    run_with_stale_staging
     refute_logged 'destroy smortress/raw/photos@hdd\|destroy smortress/raw/books@ssd' "$log/zfs"
 }
 
-
-@test "a stale snapshot that will not destroy fails the job" {
+# The 2026-11-22 hdd/photos failure recorded "snapshot-reconcile" and nothing
+# else, because zfs's stderr went to /dev/null at every destroy site.
+@test "a stale snapshot that will not destroy fails the job and records zfs's message" {
     run_with_busy_stale_snapshot
     assert_not_equal "$rc" 0
-}
-
-@test "the failure reason stays symbolic" {
-    run_with_busy_stale_snapshot
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" snapshot-reconcile
-}
-
-@test "a failed reconciliation records zfs's own message" {
-    run_with_busy_stale_snapshot
     assert_contains "$out" "$busy"
-}
-
-@test "a busy destroy is retried once before the attempt fails" {
-    run_with_busy_stale_snapshot
     assert_equal "$(grep -c '^destroy smortress/raw/photos@ssd' "$log/zfs" || true)" 2
 }
 
-
+# The staging snapshot this run created will not destroy either, but that is the
+# end-of-run cleanup: the backup itself succeeded.
 @test "a staging snapshot that will not destroy does not fail a good backup" {
     run_with_failing_cleanup
     assert_equal "$rc" 0
-}
-
-@test "a failed end-of-run cleanup names the zfs error" {
-    run_with_failing_cleanup
     assert_contains "$out" "$busy"
 }
 
-
-@test "a failed readiness unit fails the job" {
+@test "a failed readiness unit fails the job before any snapshot or backup" {
     run_with_failing_readiness
     assert_not_equal "$rc" 0
-}
-
-@test "readiness failure is recorded" {
-    run_with_failing_readiness
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" readiness
-}
-
-@test "no snapshot or backup happens before readiness" {
-    run_with_failing_readiness
     refute_logged 'zfs snapshot\|^backup ' "$log/zfs" "$log/restic"
 }
 
-
-@test "an unmounted repository path fails the job" {
+@test "an unmounted repository fails the job and nothing is written there" {
     run_with_unmounted_repository
     assert_not_equal "$rc" 0
-}
-
-@test "unmounted repository is recorded" {
-    run_with_unmounted_repository
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" repo-not-mounted
-}
-
-@test "nothing is written to an unmounted repository" {
-    run_with_unmounted_repository
     refute_logged '^tag ' "$log/restic"
 }
 

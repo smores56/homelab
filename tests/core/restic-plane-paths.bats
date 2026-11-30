@@ -21,19 +21,11 @@ setup() { rp_setup; }
 # the stored set is stale until the next successful run. Without the rewrite the
 # verifier keeps comparing new snapshots against the old paths and the unit can
 # never be fresh again, which holds every deploy.
-
-
-@test "a unit whose dataset set changed still backs up" {
+@test "a unit whose dataset set changed backs up and records the set it archived" {
     stale_recorded_path_set
     export STUB_BACKUP_ID=reconcile1 STUB_BACKUP_TREE=treeR
     drive "$driver" ssd --unit music --no-maintenance
     assert_equal "$rc" 0
-}
-
-@test "a successful run records the path set it archived" {
-    stale_recorded_path_set
-    export STUB_BACKUP_ID=reconcile1 STUB_BACKUP_TREE=treeR
-    drive "$driver" ssd --unit music --no-maintenance
     assert_equal "$(jq -c '.paths | sort' "$work/state/state/ssd-music.json")" \
         "$(unit_paths music ssd | jq -c 'sort')"
 }
