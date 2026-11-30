@@ -164,6 +164,10 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 404)
         status, _, _ = self.authed("/auth")
         self.assertEqual(status, 200)
+        status, _, _ = self.authed("/auth", **{"X-Original-URI": "/"})
+        self.assertEqual(status, 200)
+        status, _, _ = self.authed("/auth", **{"X-Original-URI": "/photos/"})
+        self.assertEqual(status, 200)
 
     def test_tar_streams_and_records(self) -> None:
         status, headers, body = self.authed("/tar/photos?path=2016&archive=zip")
