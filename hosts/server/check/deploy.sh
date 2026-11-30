@@ -109,6 +109,7 @@ while IFS= read -r file; do deploy_files+=("$file"); done < <(
     lib/deploy/pre-switch.d/ \
     hosts/server/rootfs/usr/share/smortress/deploy-units.txt \
     hosts/server/units/systemd/smortress-platform-update.* hosts/server/units/systemd/smortress-boot-gate.service \
+    hosts/server/units/systemd/smortress-apps-update.* \
     secrets/boot.json
 )
 unpublished=

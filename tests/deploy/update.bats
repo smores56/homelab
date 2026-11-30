@@ -24,6 +24,13 @@ printf '%s\n' "$*" >>"${BOOTC_LOG:?}"
 exit "${FAKE_BOOTC_EXIT:-0}"
 EOF
     chmod 0755 "$bin/bootc"
+    cat >"$bin/deploy-apps" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"${APPS_LOG:?}"
+exit "${FAKE_APPS_EXIT:-0}"
+EOF
+    chmod 0755 "$bin/deploy-apps"
+    install -m 0755 "$repo_root/tests/deploy/fake-curl.sh" "$bin/curl"
 }
 
 setup() {
@@ -35,6 +42,32 @@ setup() {
     export BOOTC_LOG=$BATS_TEST_TMPDIR/bootc.log
     : >"$BOOTC_LOG"
     mkdir -p "$DEPLOY_PRE_SWITCH_DIR"
+    # The apps role: a throwaway state tree, the one fake curl the deploy suites
+    # share, and a stand-in for the apply that records its argv. Nothing here
+    # touches the network or the host.
+    export DEPLOY_STATE_DIR=$BATS_TEST_TMPDIR/state
+    mkdir -p "$DEPLOY_STATE_DIR"
+    export DEPLOY_CURL_BIN=$BATS_FILE_TMPDIR/bin/curl
+    export DEPLOY_APPS_BIN=$BATS_FILE_TMPDIR/bin/deploy-apps
+    export APPS_LOG=$BATS_TEST_TMPDIR/apps.log
+    : >"$APPS_LOG"
+}
+
+tip=1111111111111111111111111111111111111111
+previous=2222222222222222222222222222222222222222
+
+resolves_tip() { # <sha>
+    export FAKE_CURL_RESPONSE="{\"sha\":\"$1\"}"
+}
+
+records_applied() { # <sha>: the record a landed revision leaves in state.json
+    jq -nc --arg commit "$1" \
+        '{schema:1,repos:{"homelab-apps":{commit:$commit}}}' >"$DEPLOY_STATE_DIR/state.json"
+}
+
+journal_event() { # <event>: the details of the last line carrying it
+    [[ -s $DEPLOY_STATE_DIR/journal.jsonl ]] || return 0
+    jq -c --arg event "$1" 'select(.event == $event)' "$DEPLOY_STATE_DIR/journal.jsonl" | tail -n 1
 }
 
 @test "a missing role prints the usage and exits 2" {
@@ -142,4 +175,144 @@ EOF
 @test "extra arguments exit 2" {
     run "$update" platform extra
     assert_failure 2
+}
+
+# --- the apps role -----------------------------------------------------------
+# The tenant's `main` is resolved through the one fake curl the deploy suites
+# share (DEPLOY_CURL_RESPONSE is its answer, FAKE_CURL_EXIT its failure) and the
+# apply is a stand-in that records the argv it was handed.
+
+@test "the apps role applies a tip that differs from the applied record" {
+    resolves_tip "$tip"
+    records_applied "$previous"
+    run "$update" apps
+    assert_success
+    assert_equal "$(cat "$APPS_LOG")" "apply --commit $tip"
+    assert_equal "$(journal_event apps-update-applied | jq -r '.commit')" "$tip"
+}
+
+@test "a host with no applied record applies the tip" {
+    resolves_tip "$tip"
+    run "$update" apps
+    assert_success
+    assert_equal "$(cat "$APPS_LOG")" "apply --commit $tip"
+}
+
+@test "the tip comes from the tenant main endpoint" {
+    resolves_tip "$tip"
+    export FAKE_CURL_LOG=$BATS_TEST_TMPDIR/curl.log
+    : >"$FAKE_CURL_LOG"
+    run "$update" apps
+    assert_success
+    assert_equal "$(awk '{print $NF}' "$FAKE_CURL_LOG" | head -n 1)" \
+        "https://api.github.com/repos/smores56/homelab-apps/commits/main"
+}
+
+@test "an applied tip applies nothing and journals the skip" {
+    resolves_tip "$tip"
+    records_applied "$tip"
+    run "$update" apps
+    assert_success
+    assert_output --partial "already applied"
+    assert_equal "$(cat "$APPS_LOG")" ""
+    assert_equal "$(journal_event apps-update-skipped | jq -r '.commit')" "$tip"
+}
+
+@test "an interrupted apply runs again even when the tip matches the record" {
+    resolves_tip "$tip"
+    records_applied "$tip"
+    jq -nc --arg commit "$tip" '{schema:1,phase:"installing",commit:$commit}' >"$DEPLOY_STATE_DIR/apply.json"
+    run "$update" apps
+    assert_success
+    assert_equal "$(cat "$APPS_LOG")" "apply --commit $tip"
+}
+
+@test "a failed tip fetch fails the role and applies nothing" {
+    export FAKE_CURL_EXIT=7
+    run "$update" apps
+    assert_failure 1
+    assert_equal "$(cat "$APPS_LOG")" ""
+    assert_equal "$(journal_event apps-tip-unresolved | jq -r '.url')" \
+        "https://api.github.com/repos/smores56/homelab-apps/commits/main"
+}
+
+@test "an answer that carries no commit fails the role" {
+    export FAKE_CURL_RESPONSE='{"message":"API rate limit exceeded"}'
+    run "$update" apps
+    assert_failure 1
+    assert_output --partial "cannot resolve homelab-apps main"
+    assert_equal "$(cat "$APPS_LOG")" ""
+}
+
+@test "the apps apply's exit code is the role's" {
+    resolves_tip "$tip"
+    export FAKE_APPS_EXIT=5
+    run "$update" apps
+    assert_failure 5
+    assert_equal "$(journal_event apps-update-failed | jq -r '.exit')" 5
+}
+
+@test "a missing apps apply fails closed" {
+    resolves_tip "$tip"
+    export DEPLOY_APPS_BIN=$BATS_TEST_TMPDIR/no-such-deploy-apps
+    run "$update" apps
+    assert_failure 1
+    assert_output --partial "no apps apply at"
+}
+
+@test "the apps role runs under the deploy lock" {
+    resolves_tip "$tip"
+    exec {fd}>"$DEPLOY_LOCK_FILE"
+    flock -n "$fd"
+    run "$update" apps
+    assert_failure 1
+    assert_equal "$(cat "$APPS_LOG")" ""
+    exec {fd}>&-
+}
+
+# --- the apps update units ---------------------------------------------------
+# The pair the image ships. The writability assertions are the ones the tenant
+# transport depends on: /run/user writable and no ProtectHome over it.
+
+apps_service=hosts/server/units/systemd/smortress-apps-update.service
+apps_timer=hosts/server/units/systemd/smortress-apps-update.timer
+
+@test "the apps service runs the daily program" {
+    grep -qx 'ExecStart=/usr/libexec/deploy-update apps' "$apps_service"
+}
+
+@test "the apps service is one root oneshot with the net above the apps budget" {
+    grep -qx 'Type=oneshot' "$apps_service"
+    grep -qx 'User=root' "$apps_service"
+    grep -qx 'TimeoutStartSec=7200' "$apps_service"
+}
+
+@test "the apps service holds the deploy lock in its own runtime directory" {
+    grep -qx 'RuntimeDirectory=smortress-deploy' "$apps_service"
+    grep -qx 'RuntimeDirectoryPreserve=yes' "$apps_service"
+}
+
+@test "the apps service leaves the tenant's runtime directory writable" {
+    grep -qx 'ReadWritePaths=/run/user' "$apps_service"
+    # ProtectHome covers /run/user, so the pair cannot both be there.
+    run grep -q '^ProtectHome=' "$apps_service"
+    assert_failure
+}
+
+@test "the apps service measures free space on the data root" {
+    grep -qx 'Environment=APPS_FREE_ROOT_PATH=/var' "$apps_service"
+}
+
+@test "the timer fires at 04:00 and catches up a missed window" {
+    grep -qx 'OnCalendar=\*-\*-\* 04:00:00 America/New_York' "$apps_timer"
+    grep -qx 'Persistent=true' "$apps_timer"
+    grep -qx 'Unit=smortress-apps-update.service' "$apps_timer"
+    grep -qx 'WantedBy=timers.target' "$apps_timer"
+}
+
+@test "the image enables the apps update timer" {
+    run grep -qE '^[[:space:]]*smortress-apps-update\.timer([[:space:]]|;)' hosts/server/Containerfile
+    assert_success
+    run grep -qF 'timers.target.wants/smortress-apps-update.timer' hosts/server/Containerfile
+    assert_success
 }

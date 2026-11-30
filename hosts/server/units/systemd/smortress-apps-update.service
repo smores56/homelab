@@ -1,0 +1,47 @@
+[Unit]
+Description=Daily apps update at 04:00
+# The apply pages the deploy check when it fails, and that URL is the decrypted
+# secret. The network is what the tip fetch and every image pull use.
+Requires=smortress-sops-decrypt.service
+After=smortress-sops-decrypt.service network-online.target
+Wants=network-online.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/deploy-update apps
+# The apps apply budgets itself 5400 s; this is the net under it, not the budget.
+TimeoutStartSec=7200
+UMask=0077
+User=root
+# `/` is a composefs root with zero free by design; the apps space floor must
+# measure the writable data root.
+Environment=APPS_FREE_ROOT_PATH=/var
+# The deploy lock is taken by `deploy-update` here; Preserve=yes so a hand-run
+# command's lock inode survives this oneshot's own cleanup.
+RuntimeDirectory=smortress-deploy
+RuntimeDirectoryPreserve=yes
+
+ProtectSystem=strict
+ReadWritePaths=/var/lib/homelab/deploy
+ReadWritePaths=/var/lib/homelab/apps
+# The apply writes the tenant's units and secret values as the tenant, so the
+# home it writes is re-opened for the runuser child.
+ReadWritePaths=/var/home/apps
+# The tenant manager is reached as the tenant, with its own runtime directory as
+# the bus address (`runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS
+# XDG_RUNTIME_DIR=/run/user/<uid> systemctl --user`): no machined route, and
+# rootless podman and that manager write their state and private socket here.
+# ProtectHome= is deliberately absent, not forgotten: it covers /run/user, and a
+# read-only /run/user fails every call into the tenant manager -- omitting it is
+# the writability this unit needs, and it was never a boundary the tenant's own
+# process could not cross.
+ReadWritePaths=/run/user
+PrivateTmp=yes
+# No NoNewPrivileges: rootless podman needs it.
+NoNewPrivileges=no
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes

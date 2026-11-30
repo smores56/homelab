@@ -1,0 +1,15 @@
+[Unit]
+Description=Daily apps update at 04:00
+
+[Timer]
+# One window, not a poll: the tenant's `main` is fetched once, and the apply runs
+# only when that commit is not the applied one. Persistent=true because a missed
+# window reboots nothing: the run that catches up lands a tenant revision the
+# host can run without a boot.
+OnCalendar=*-*-* 04:00:00 America/New_York
+AccuracySec=1min
+Persistent=true
+Unit=smortress-apps-update.service
+
+[Install]
+WantedBy=timers.target

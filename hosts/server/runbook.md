@@ -736,10 +736,16 @@ platform`: the pre-switch hooks, then `bootc switch --enforce-container-sigpolic
 --apply` to the published tag. Nothing on the host polls GitHub; the timer is the
 only trigger, and the published tag is the reference.
 
+`smortress-apps-update.timer` fires at 04:00 and runs `/usr/libexec/deploy-update
+apps`: the tenant `main` is resolved once through the GitHub API, and
+`deploy-apps apply --commit <sha>` runs only when that commit is not the one
+`state.json` records as applied -- a second run over the same commit applies
+nothing.
+
 ```sh
-systemctl list-timers smortress-platform-update.timer
-systemctl status smortress-platform-update.service
-journalctl -u smortress-platform-update.service -b --no-pager
+systemctl list-timers smortress-platform-update.timer smortress-apps-update.timer
+systemctl status smortress-platform-update.service smortress-apps-update.service
+journalctl -u smortress-platform-update.service -u smortress-apps-update.service -b --no-pager
 ```
 
 The update does not judge its own boot. The next boot is judged by greenboot and

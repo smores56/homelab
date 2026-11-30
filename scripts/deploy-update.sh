@@ -5,8 +5,10 @@
 #
 # The platform and edge roles run `bootc switch --enforce-container-sigpolicy
 # --apply` to their published reference; greenboot judges the boot afterwards.
-# The apps role lands in T3. Every role runs the pre-switch hooks first, so a
-# hook that refuses the update leaves the host on its current deployment.
+# The apps role resolves the tenant `main` once and runs `deploy-apps apply` when
+# that commit is not the applied one. The switch roles run the pre-switch hooks
+# first, so a hook that refuses the update leaves the host on its current
+# deployment.
 #
 # The lock is the deploy lock the old drain used: one update at a time, and an
 # exiting process releases it even after a kill -9.
@@ -87,9 +89,74 @@ role_platform() {
     "$bootc_bin" switch --enforce-container-sigpolicy --apply "$ref"
 }
 
+# --- the apps role -----------------------------------------------------------
+# The tenant's `main`, resolved once a day through the API. Overridable so a
+# suite resolves a URL it serves itself and no run here needs the network.
+apps_tip_url=${DEPLOY_APPS_TIP_URL:-https://api.github.com/repos/smores56/homelab-apps/commits/main}
+apps_tip_timeout=${DEPLOY_APPS_TIP_TIMEOUT:-30}
+
+# apps_tip: the 40-hex commit `homelab-apps` main points at, or non-zero.
+#
+# curl and jq are in the image and git is not: a nightly clone would be a mutable
+# working copy this host has no use for, and the apply needs only the commit. The
+# answer is validated here so a 200 that is not the API's answer -- a rate-limit
+# body, a captive portal -- fails closed instead of resolving to an empty commit.
+apps_tip() {
+  local curl_bin=${deploy_curl_bin:-curl} doc tip
+  doc=$("$curl_bin" --fail --silent --show-error --max-time "$apps_tip_timeout" \
+    -H 'Accept: application/vnd.github+json' "$apps_tip_url") || return 1
+  tip=$(jq -r '.sha // ""' <<<"$doc" 2>/dev/null) || return 1
+  [[ $tip =~ ^[0-9a-f]{40}$ ]] || return 1
+  printf '%s\n' "$tip"
+}
+
+# apps_applied: the commit the applied record holds, or nothing.
+#
+# state.json's `repos.homelab-apps.commit` is the record a landed revision leaves
+# behind (the apply writes it with the content hashes and clears apply.json at the
+# same commit), so comparing the tip to it is what makes the 04:00 run idempotent.
+# Read through the library's accessor so a hand-run `smortress-deploy bootstrap`
+# and this role agree on what "applied" means.
+apps_applied() { deployed_commit homelab-apps 2>/dev/null || true; }
+
 role_apps() {
-  warn "deploy-update: the apps role lands in T3"
-  return 3
+  local tip applied apps_bin rc
+  if ! tip=$(apps_tip); then
+    warn "deploy-update: cannot resolve homelab-apps main from $apps_tip_url"
+    journal_append apps-tip-unresolved "$(jq -nc --arg url "$apps_tip_url" '{url:$url}')" ||
+      warn "deploy-update: cannot journal the unresolved apps tip"
+    return 1
+  fi
+  applied=$(apps_applied)
+  # An apply record that is still here is a crash, not a revision: the run goes
+  # ahead so the apply's first step is the revert.
+  if [[ $tip == "$applied" ]] && ! record_exists apply; then
+    say "homelab-apps $tip is already applied"
+    journal_append apps-update-skipped "$(jq -nc --arg commit "$tip" '{commit:$commit}')" ||
+      warn "deploy-update: cannot journal the skipped apps update"
+    return 0
+  fi
+  apps_bin=$(deploy_resolve "${DEPLOY_APPS_BIN:-}" deploy-apps "$self_dir/deploy-apps.sh")
+  if [[ ! -x $apps_bin ]]; then
+    warn "deploy-update: no apps apply at $apps_bin"
+    journal_append apps-update-failed "$(jq -nc --arg commit "$tip" --arg reason "no-deploy-apps" \
+      '{commit:$commit,reason:$reason}')" || warn "deploy-update: cannot journal the missing apply"
+    return 1
+  fi
+  say "homelab-apps $tip is not applied (record: ${applied:-none}); applying"
+  journal_append apps-update-started "$(jq -nc --arg commit "$tip" --arg applied "$applied" \
+    '{commit:$commit,applied:$applied}')" || warn "deploy-update: cannot journal the apps update"
+  rc=0
+  "$apps_bin" apply --commit "$tip" || rc=$?
+  if ((rc != 0)); then
+    warn "deploy-update: the apps apply of $tip failed (exit $rc)"
+    journal_append apps-update-failed "$(jq -nc --arg commit "$tip" --argjson exit "$rc" \
+      '{commit:$commit,exit:$exit}')" || warn "deploy-update: cannot journal the failed apps update"
+    return "$rc"
+  fi
+  journal_append apps-update-applied "$(jq -nc --arg commit "$tip" '{commit:$commit}')" ||
+    warn "deploy-update: cannot journal the applied apps update"
+  return 0
 }
 
 role_edge() {
