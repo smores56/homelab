@@ -63,11 +63,9 @@ case $host in
     base_var=EDGE_IMAGE
     target_repo=$EDGE_IMAGE_REPO
     containerfile=hosts/edge/Containerfile
-    # No tool build arguments: the edge's one added package is Caddy from
-    # Fedora's repository, and the auth key and Caddy environment file are the
-    # operator's. There is nothing here to hash-pin, and an empty list is what
-    # says so rather than a pin that no COPY consumes.
-    pins=()
+    # Caddy and the Python/FUSE packages come from Fedora's repository; restic
+    # is the server's hash-pinned release tarball and is the reader's one tool.
+    pins=(RESTIC_VERSION RESTIC_SHA256)
     extra_tags=()
     next="the edge install path takes it by digest"
     ;;

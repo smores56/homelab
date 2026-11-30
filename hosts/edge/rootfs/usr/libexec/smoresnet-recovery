@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+"""Entry point for the recovery reader; the package is image content under /usr."""
+import sys
+
+sys.path.insert(0, "/usr/lib/recovery/python")
+
+from recovery.server import main  # noqa: E402
+
+raise SystemExit(main())

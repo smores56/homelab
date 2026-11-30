@@ -29,3 +29,5 @@
 /var/lib/homelab/deploy/queue	tmpfiles	the queue smoresnet-deploy.path watches with DirectoryNotEmpty= to start the drain; 226/NAMESPACE when absent
 /var/lib/smoresnet	tmpfiles	the boot gate's ReadWritePaths target and the tailnet node identity, 0700; its namespace setup fails with 226/NAMESPACE when it is absent on the boot after an install
 /var/tmp	system	the OS owns it; bootc stages under it and PrivateTmp= confines the unit's copy
+/run/recovery	system	the reader RuntimeDirectory; systemd creates it before the unit starts
+/var/cache/recovery	system	the reader CacheDirectory; systemd creates it for the restic index cache
