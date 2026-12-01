@@ -104,5 +104,5 @@ restart smortress-apps-ingress-reconcile'
 	sync_run
 	assert_success
 	# The secret sweep also calls podman; the image plane is the last call.
-	assert_equal "$(tail -1 -- "$PODMAN_LOG")" "auto-update"
+	assert_equal "$(tail -n 1 -- "$PODMAN_LOG")" "auto-update"
 }

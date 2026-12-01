@@ -41,7 +41,7 @@ EOF
 	run "$page" smortress-apps.service
 	assert_success
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/abc/fail"'
-	assert_equal "$(head -1 -- "$work/curl.body")" "smortress-apps.service failed"
+	assert_equal "$(head -n 1 -- "$work/curl.body")" "smortress-apps.service failed"
 	grep -q "unit smortress-apps.service is failed" "$work/curl.body"
 }
 
