@@ -95,12 +95,11 @@ else
 fi
 
 ignore=$repo/.containerignore
-if [[ -f $ignore ]] && grep -qx 'backrest/node_modules' "$ignore" &&
-  grep -qx 'tofu/.terraform' "$ignore"; then
-  ok "the repository-root build context ignores backrest/node_modules and tofu/.terraform"
+if [[ -f $ignore ]] && grep -qx 'tofu/.terraform' "$ignore"; then
+  ok "the repository-root build context ignores tofu/.terraform"
 else
-  bad "the repository-root build context ignores backrest/node_modules and tofu/.terraform" \
-    "$ignore is missing or does not exclude the two large trees"
+  bad "the repository-root build context ignores tofu/.terraform" \
+    "$ignore is missing or does not exclude the tofu provider cache"
 fi
 
 if [[ -s $host/switch.md ]]; then

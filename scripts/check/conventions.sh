@@ -211,7 +211,7 @@ fi
 # text, not an expansion of it, and `${XDG_CACHE_HOME:-$HOME/.cache}` is the
 # default the XDG base-directory spec itself defines for an overridable
 # variable. Everything else that expands a home path fails.
-machine_roots='hosts lib images apps backrest'
+machine_roots='hosts lib images apps'
 boundary_bad=()
 for path in "${tracked[@]}"; do
   case $path in

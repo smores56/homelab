@@ -10,7 +10,5 @@ docs
 tests
 **/__pycache__
 **/*.pyc
-backrest/node_modules
-backrest/.npm
 tofu/.terraform
 tofu/.terraform.lock.hcl

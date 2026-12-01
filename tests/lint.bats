@@ -20,7 +20,7 @@ load helpers
 
 @test "every shell script passes shellcheck" {
     # shellcheck disable=SC2046
-    run shellcheck scripts/*.sh scripts/lib/*.sh scripts/check/*.sh backrest/scripts/*.sh .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
+    run shellcheck scripts/*.sh scripts/lib/*.sh scripts/check/*.sh .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
     assert_success
 }
 

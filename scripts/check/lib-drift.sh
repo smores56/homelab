@@ -46,11 +46,10 @@ fail() {
 }
 
 # files: every file a copy of a shared artifact could hide in. Only the git
-# directory and the one vendored node_modules tree are excluded: a stale copy in
-# an untracked editor backup under a host rootfs would be the same drift as a
-# committed one.
+# directory is excluded: a stale copy in an untracked editor backup under a host
+# rootfs would be the same drift as a committed one.
 files() {
-  find "$repo" -path "$repo/.git" -prune -o -path "$repo/backrest/node_modules" -prune -o -type f -print
+  find "$repo" -path "$repo/.git" -prune -o -type f -print
 }
 
 # one_copy <what> <expected path> <path regex> [allowed path...]: the artifact is

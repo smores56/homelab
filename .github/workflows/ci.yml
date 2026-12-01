@@ -190,8 +190,7 @@ jobs:
         ci-gate:.github/workflows/ci.yml,ci-gate:.github/workflows/tofu-plan-pr.yml,tofu/check:.github/workflows/tofu-*.yml,\
         tofu/check:.github/workflows/ci.yml,tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md,\
         core/smortress-restic-progress:hosts/server/scripts/restic-plane-common.sh,\
-        core/smortress-restic-progress:hosts/server/scripts/storage-layout.sh,backrest/check:tests/gate.sh,backrest/check:hosts/edge/*,\
-        backrest/check:scripts/edge-bootstrap.sh,\
+        core/smortress-restic-progress:hosts/server/scripts/storage-layout.sh,\
         deploy/edge-boot:hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf,\
         deploy/update:tests/helpers.bash,\
         deploy/update:scripts/lib/log.sh,\
@@ -383,17 +382,14 @@ jobs:
           # the Ignition configs too (its synthetic render), so selecting it alone
           # must still install butane.
           if grep -qxE -- 'tests/image/(ignition-boundary|server-image)\.bats' "$suites"; then
+||||||| parent of e65ebd6 (chore(recovery): delete the retired Backrest Worker tree)
+          # The two suites whose toolchain is not the runner's.
+          if grep -qxF -- tests/image/ignition-boundary.bats "$suites"; then
             ignition=true
           else
             ignition=false
           fi
           printf 'ignition=%s\n' "$ignition" >>"$GITHUB_OUTPUT"
-          if grep -qxF -- tests/backrest/check.bats "$suites"; then
-            backrest=true
-          else
-            backrest=false
-          fi
-          printf 'backrest=%s\n' "$backrest" >>"$GITHUB_OUTPUT"
           if [[ -s $changed ]]; then
             printf 'changed paths:\n'
             sed 's/^/  /' "$changed"
@@ -414,19 +410,6 @@ jobs:
           echo "${BUTANE_SHA256}  $RUNNER_TEMP/bin/butane" | sha256sum -c -
           chmod 0755 "$RUNNER_TEMP/bin/butane"
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
-
-      # The backrest suite shells out to npx and npm; a half-installed
-      # node_modules makes it skip, so the toolchain is installed here whenever
-      # that suite is selected.
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.0.0
-        if: steps.select.outputs.backrest == 'true'
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: backrest/package-lock.json
-      - name: install the backrest toolchain
-        if: steps.select.outputs.backrest == 'true'
-        run: npm ci --prefix backrest
 
       # Exactly the selected files, and nothing else: tags.sh already decided
       # which suites the diff selects, so no tag filter narrows this further. An
