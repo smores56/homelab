@@ -87,3 +87,4 @@ deploy/apps-sync-sweep	tests/deploy/apps-sync-sweep.bats tests/deploy/apps-sync-
 deploy/apps-sync-probe	tests/deploy/apps-sync-probe.bats tests/deploy/apps-sync-lib.bash tests/helpers.bash scripts/deploy-apps.sh scripts/apps-schema.py scripts/lib/log.sh
 deploy/page	tests/deploy/page.bats tests/helpers.bash scripts/deploy-page.sh scripts/lib/log.sh
 image/plane-render	tests/image/plane-render.bats tests/helpers.bash lib/systemd/* lib/hosts.d/*
+image/plane-graph	tests/image/plane-graph.bats tests/helpers.bash lib/systemd/* lib/hosts.d/* scripts/check/plane-graph.sh hosts/*/Containerfile hosts/edge/unit-paths.tsv hosts/edge/runbook.md hosts/server/rootfs/usr/share/smortress/secrets.manifest

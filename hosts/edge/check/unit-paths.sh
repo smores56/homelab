@@ -42,7 +42,11 @@
 # A unit may name a path with systemd's `-` prefix, meaning "ignore it if it is
 # missing". The prefix is not part of the path, so it is stripped here and the
 # row's reason says the path is optional instead.
-path_keys='ReadWritePaths|RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|LoadCredential|EnvironmentFile|WorkingDirectory|DirectoryNotEmpty'
+# ReadOnlyPaths is ReadWritePaths' mirror: a path a unit only reads still has
+# to exist, or the hardening silently buys nothing. Environment is not here: its
+# value is as often a setting as a path, and the producer of a secret the page
+# reads is scripts/check/plane-graph.sh's claim rather than this table's.
+path_keys='ReadWritePaths|ReadOnlyPaths|RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|LoadCredential|EnvironmentFile|WorkingDirectory|DirectoryNotEmpty'
 
 # fail <path> <why>: one problem, counted against the row that owns it.
 fail() {
