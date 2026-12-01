@@ -70,7 +70,8 @@ copy when an operator has placed one.
 - One KDF slot: one derivation at a time bounds the memory and CPU an
   unauthenticated request can spend.
 - After a successful derivation the SHA-256 of the `Authorization` header is
-  cached for the process lifetime, so ordinary requests pay no KDF cost.
+  cached until `/lock`, a restart or a reboot, so ordinary requests pay no KDF
+  cost.
 - Throttle per client IP: 5 attempts a minute and 30 an hour, counted on
   failed derivations only. A throttled request is `403` (with `Retry-After: 60`)
   rather than `429`, because only `401` makes a browser show the login prompt.
@@ -114,11 +115,13 @@ second copy of its data.
 The view being symlinks that resolve outside the served volume root is
 load-bearing, and it is measured against the shipped copyparty (v1.20.26): a
 volume whose only entry is such a symlink lists, serves, answers `206` on
-`Range`, answers `207` on `PROPFIND Depth: 1`, resumes a DAV `GET`, and includes
-the linked files in a folder zip. The image build re-proves it against the
-packaged copyparty on a scratch volume whose only entry is a symlink outside it
-(`hosts/edge/check.sh`), and `tests/image/edge-image.bats` holds that check to
-mutations so a version that stopped following the symlinks fails the build
+`Range`, answers `207` on `PROPFIND Depth: 1`, answers `206` on a DAV `GET` with a
+range, and includes the linked files in a folder zip. The image build re-proves
+the listing, the `206`, the `207`, the folder zip and the zero-write property
+against the packaged copyparty in `hosts/edge/Containerfile`'s smoke step, over a
+scratch volume whose only entry is a symlink outside it; `hosts/edge/check.sh`
+holds the step's flags and `tests/image/edge-image.bats` holds the checker to
+mutations, so a version that stopped following the symlinks fails the build
 rather than serving empty folders.
 
 ## The file server
@@ -156,7 +159,9 @@ Each flag has one job:
 The unit adds `StateDirectory=copyparty`, `ReadWritePaths=/var/lib/copyparty`,
 `XDG_CONFIG_HOME=/var/lib/copyparty/.config`, `ProtectSystem=strict`,
 `PrivateTmp=yes`, `NoNewPrivileges=yes` and `LimitCORE=0`. It is ordered after
-the reader and serves an empty directory until the first unlock.
+the reader, and it has no volume root until the first unlock: the view directory
+is created while unlocking and removed again by `/lock`, so the root answers
+`404` until someone logs in.
 
 ## What resumes, and what does not
 
@@ -200,7 +205,7 @@ regains a namespace option.
 | restic's cache | `/var/cache/recovery`: encrypted pack and index copies of the repository, measured | `sudo ls -R /var/cache/recovery` |
 | the file server's state | `/var/lib/copyparty`: four random salt files under `.config` on first start and `hist/<volume>/owner.txt`; no corpus data | `sudo find /var/lib/copyparty -type f` |
 | the reader's journal | method, status, size and client IP per request; no URI and no filename (measured) | `journalctl -u smoresnet-recovery.service -n 20` |
-| the view | symlinks out of the served volume, never a writable path in it | `sudo find /run/recovery/view -maxdepth 2 -type l` |
+| the view | symlinks out of the served volume, never a writable path in it | `sudo find /run/recovery/view -maxdepth 3 -type l` |
 
 The salts are not derived from the corpus, and copyparty writes nothing into the
 mount: measured against 1.20.26, the volume gains no file and the only write is
@@ -230,7 +235,7 @@ Verify the reader, cheapest first:
 
 ```sh
 curl -sI https://recovery.sammohr.dev | head -3
-# HTTP/2 401, WWW-Authenticate: Basic realm="Smores recovery"
+# HTTP/2 401, WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"
 
 systemctl status smoresnet-recovery.service smoresnet-copyparty.service
 journalctl -b -u smoresnet-recovery.service -u smoresnet-copyparty.service -n 30 --no-pager
@@ -256,8 +261,8 @@ restic password from `secrets/boot.json` and the read-only R2 key pair from
 password and never writes the password or the plaintext anywhere.
 
 Run it from the repository root with `lib/python` on the path, the pins in
-`lib/python/recovery/requirements.lock` installed (`cryptography`; the edge image
-uses the distro package instead) and `sops` on `PATH`, because the two secret
+`lib/python/recovery/requirements.lock` installed (`cryptography` and `zxcvbn`;
+the edge image uses the distro packages instead) and `sops` on `PATH`, because the two secret
 files are read through it:
 
 ```sh
@@ -275,10 +280,13 @@ Because the blob ships in the image and bootc freezes `/etc` at install, the
 emergency path is the override plus a restart of the reader, with no rebuild:
 
 ```sh
-sudo install -d -m 0755 /etc/smoresnet
-sudo install -m 0644 hosts/edge/rootfs/usr/share/smoresnet/recovery.secret \
-  /etc/smoresnet/recovery.secret
-sudo systemctl restart smoresnet-recovery
+# from the machine that generated it: there is no checkout on the edge, and the
+# shipped blob is the image's own copy, so it rotates nothing
+scp hosts/edge/rootfs/usr/share/smoresnet/recovery.secret smoresnet:/tmp/recovery.secret
+ssh smoresnet 'sudo install -d -m 0755 /etc/smoresnet \
+  && sudo install -m 0644 /tmp/recovery.secret /etc/smoresnet/recovery.secret \
+  && rm -f /tmp/recovery.secret \
+  && sudo systemctl restart smoresnet-recovery'
 ```
 
 Rotating the family password, the restic password or the R2 read-only token all
@@ -301,7 +309,9 @@ is why a single shared password is accountable here.
   account, no audit trail.
 - **A single `restic mount` is a single point of failure.** The unit restarts and
   the next authenticated request unlocks again; the edge has 4 GB and the mount
-  measured 391 MiB after browsing the photos tree.
+  measured 391 MiB after browsing the photos tree. A reader that will not start
+  at all fails the edge's greenboot assertion on `recovery.sammohr.dev` and the
+  deployment is rolled back, which is a different failure from a dead mount.
 
 ## The drill: smortress powered off
 
@@ -345,7 +355,7 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 | `hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service` | the reader unit |
 | `hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service` | the file server unit |
 | `hosts/edge/rootfs/usr/share/smoresnet/Caddyfile` | the name's route: gate, `/lock`, file server |
-| `hosts/edge/runbook.md` | the operator's steps on the box: verify, rotate, drill |
+| `hosts/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
 | `scripts/verify-fleet.sh` | the outside-in probe: the name answers `401` with the challenge |
 
 The R2 credential is read-only and cannot delete offsite data. That denial is

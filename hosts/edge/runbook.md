@@ -158,9 +158,9 @@ Prove the reader locally before blaming the network:
 
 ```sh
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9898/health   # 200
-curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3923/   # 200: the file server lists
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3923/   # 404 until the first unlock builds the view
 curl -sI https://recovery.sammohr.dev | head -3
-# HTTP/2 401 and WWW-Authenticate: Basic realm="Smores recovery" -- the gate working
+# HTTP/2 401 and WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"
 systemctl status smoresnet-recovery.service smoresnet-copyparty.service
 journalctl -b -u smoresnet-recovery.service -u smoresnet-copyparty.service -n 30 --no-pager
 ```
@@ -170,7 +170,7 @@ a browser:
 
 ```sh
 findmnt /run/recovery/mnt          # the restic FUSE mount, mounted on the host
-sudo ls /run/recovery/view         # /photos, /books, /lib, ... one entry per unit
+sudo ls /run/recovery/view         # /photos, /books, /lib, ... one per dataset path
 sudo ls /run/recovery/view/photos | head
 ```
 
@@ -252,8 +252,9 @@ rollback entry when they run out.
 unit active in the same boot; the edge's check is
 `/etc/greenboot/check/required.d/10-health.sh` over this box's assertions
 (`/etc/greenboot/assertions.d/10-health.sh`): `photos.sammohr.dev` answering
-`200`, `opds.sammohr.dev` answering `401`, `caddy` active, and the tailnet
-joined — inside a 60 s budget. **A red verdict** is that unit exiting non-zero
+`200`, `opds.sammohr.dev` answering `401`, `recovery.sammohr.dev` answering
+`401` (a reader that will not start fails the boot), `caddy` active, and the
+tailnet joined — inside a 60 s budget. **A red verdict** is that unit exiting non-zero
 with the check's own report lines (`10-health: photos.sammohr.dev: answered
 <code>, expected 200`, `10-health: caddy: not active`, `10-health: tailscale: not
 joined within 60s`, then `10-health: this deployment is not serving; greenboot

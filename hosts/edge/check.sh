@@ -338,7 +338,7 @@ run_chains_intact() {
 # all missing, and nothing in the logs says so. Measured live on the edge, so the
 # spelling that caused it is checked out of the reader.
 reader_mounts_on_the_host() {
-  ! grep -qE '^(ProtectSystem|ProtectHome|PrivateTmp|PrivateMounts|PrivateDevices|ReadWritePaths|ProtectKernelTunables|ProtectKernelModules|ProtectControlGroups)=' \
+  ! grep -qE '^(ProtectSystem|ProtectHome|PrivateTmp|PrivateMounts|PrivateDevices|PrivateUsers|ProtectClock|MountFlags|ReadWritePaths|ProtectKernelTunables|ProtectKernelModules|ProtectControlGroups)=' \
     "$root/usr/lib/systemd/system/smoresnet-recovery.service"
 }
 

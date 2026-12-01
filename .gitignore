@@ -34,3 +34,6 @@ hosts/server/ignition/*.ign
 
 # Task worktrees live inside the repo (worktrees new).
 .worktrees/
+
+# npm installs, so a checkout that ran one never stages a tree of packages.
+node_modules/
