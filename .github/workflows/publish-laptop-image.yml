@@ -76,6 +76,7 @@ jobs:
         run: |
           set -euo pipefail
           . hosts/laptop/pins.env
+          . lib/hosts.d/laptop.env
           base=$BASE_IMAGE
           digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
           if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -101,6 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           . hosts/laptop/pins.env
+          . lib/hosts.d/laptop.env
           # The same tag scripts/build-image.sh built: the commit's short sha.
           tag="sha-$(git rev-parse --short=12 HEAD)"
           echo "TAG=$tag" >>"$GITHUB_ENV"
@@ -123,6 +125,7 @@ jobs:
         run: |
           set -euo pipefail
           . hosts/laptop/pins.env
+          . lib/hosts.d/laptop.env
           cosign sign -y --new-bundle-format=false --use-signing-config=false \
             --key env://COSIGN_PRIVATE_KEY "${IMAGE_REPO}@${IMAGE_DIGEST}"
 
@@ -132,6 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           . hosts/laptop/pins.env
+          . lib/hosts.d/laptop.env
           # `cosign verify` alone reads the referrer bundle and would pass while
           # the host rejects the image; prove the lookaside tag containers/image
           # actually reads, then verify the signature.
@@ -148,6 +152,7 @@ jobs:
         run: |
           set -euo pipefail
           . hosts/laptop/pins.env
+          . lib/hosts.d/laptop.env
           {
             echo "### published"
             echo

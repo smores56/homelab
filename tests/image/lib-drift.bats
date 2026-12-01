@@ -174,3 +174,37 @@ mutation_fails() {
     mutation_fails 'nothing names the retired path 10-smortress-health.sh' \
         bash -c 'printf "test -x /etc/greenboot/check/required.d/10-smortress-health.sh\n" >scripts/stale.sh'
 }
+
+# The plane is one authored body per role. A host tree that holds a rendered unit
+# again is the second body this work removes, and the checker names the role
+# rather than the path so the failure says what was re-authored.
+@test "a host that keeps a rendered plane unit fails the comparison" {
+    mutation_fails 'no host keeps a copy of boot-rw.service' \
+        bash -c 'mkdir -p hosts/server/units/systemd && cp lib/systemd/units/boot-rw.service.in hosts/server/units/systemd/smortress-boot-rw.service'
+}
+
+# A host name inside a template is the drift the facts file exists to prevent:
+# the difference would be unfindable from the host's own data.
+@test "a template that names a host fails the comparison" {
+    mutation_fails 'the plane templates carry no host' \
+        sed -i 's|^Description=Mount /boot writable for the boot counter and greenboot|Description=Mount /boot writable on smortress|' lib/systemd/units/boot-rw.service.in
+}
+
+# A host that stops declaring a plane silently stops rendering one, and nothing
+# downstream would notice: the image would ship without a page unit at all.
+@test "a host whose facts stop declaring the plane fails the comparison" {
+    mutation_fails 'edge runs the plane' \
+        sed -i '/^PLANE=1/d' lib/hosts.d/edge.env
+}
+
+# And a host whose facts have stopped supplying a value fails at the render,
+# naming the host rather than shipping a unit with a placeholder in it.
+@test "a facts file that stops supplying a value fails the comparison" {
+    mutation_fails 'lib/systemd renders server' \
+        sed -i '/^UNIT_PREFIX=/d' lib/hosts.d/server.env
+}
+
+@test "a Containerfile that stops rendering the plane fails the comparison" {
+    mutation_fails 'lib/systemd/render-units.py' \
+        sed -i 's|^COPY lib/systemd/render-units.py |COPY nothing-here |' hosts/edge/Containerfile
+}

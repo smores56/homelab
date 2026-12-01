@@ -1,0 +1,22 @@
+[Unit]
+Description=Page the dead-man check for a failed unit
+Documentation=https://github.com/smores56/homelab-platform
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/deploy-page %i
+# The URL is a capability, so the script reads it from a root-only file and hands
+# it to curl through a config file rather than argv. Each host names the file it
+# can produce: the server decrypts its copy into /run at boot, and the edge's
+# operator stages one under /etc, because the edge holds no age identity.
+Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
+UMask=0077
+ProtectSystem=strict
+# `-` so a host that has not staged its secret yet fails the page with the
+# script's own warning instead of the unit failing with 226/NAMESPACE.
+ReadOnlyPaths=-{{PLANE_PING_READ_ONLY}}
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes

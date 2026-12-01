@@ -95,6 +95,16 @@ for host in server edge; do
     "greenboot/assertions\.d/$host/10-health\.sh"
 done
 
+# The platform plane: one authored body per role, rendered into each image at
+# build time. The roles are the templates, so a role added to lib/systemd/units/
+# is covered here without an edit -- and a second copy of it anywhere is a second
+# answer to what a host runs.
+for template in "$lib"/systemd/units/*.in; do
+  name=$(basename "$template")
+  role=${name%.in}
+  one_copy "the $role template" "lib/systemd/units/$name" "units/${role//./\\.}\.in"
+done
+
 # --- 2. no host keeps a copy ---------------------------------------------------
 
 # The host trees are named one by one rather than globbed, so the list is the
@@ -113,6 +123,26 @@ for host_root in hosts/server/rootfs hosts/edge/rootfs hosts/laptop/rootfs; do
       fail "$host_root holds no copy of $contract" 'the copy is in lib/; a host tree states only what is that host'"'"'s'
     else
       ok "$host_root holds no copy of $contract"
+    fi
+  done
+done
+
+# A rendered unit under a host tree is a second body for a role authored in lib/,
+# which is what the two trees did before the plane was rendered. The two tree
+# paths are that host's layout; the roles and the prefix come from the templates
+# and the host's own facts, so a new role needs no edit here.
+for layout in 'server:hosts/server/units/systemd' \
+  'edge:hosts/edge/rootfs/usr/lib/systemd/system'; do
+  host=${layout%%:*}
+  dir=${layout#*:}
+  prefix=$(sed -n 's/^UNIT_PREFIX=//p' "$lib/hosts.d/$host.env" | tr -d '"')
+  for template in "$lib"/systemd/units/*.in; do
+    role=$(basename "$template" .in)
+    copy=$dir/$prefix-$role
+    if [[ -e $repo/$copy ]]; then
+      fail "no host keeps a copy of $role" "$copy is rendered; author it in lib/systemd/units/"
+    else
+      ok "no host keeps a copy of $role"
     fi
   done
 done
@@ -137,6 +167,9 @@ installs() {
 }
 
 installs hosts/server/Containerfile \
+  lib/systemd/render-units.py \
+  lib/systemd/units/ \
+  lib/hosts.d/server.env \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
   lib/containers/render-policy.sh \
@@ -148,6 +181,9 @@ installs hosts/server/Containerfile \
   lib/greenboot/required.d/10-health.sh \
   lib/greenboot/assertions.d/server/10-health.sh
 installs hosts/edge/Containerfile \
+  lib/systemd/render-units.py \
+  lib/systemd/units/ \
+  lib/hosts.d/edge.env \
   lib/greenboot/required.d/10-health.sh \
   lib/greenboot/assertions.d/edge/10-health.sh
 installs hosts/laptop/Containerfile \
@@ -204,6 +240,50 @@ for host in smortress smorespro; do
     fail "$host's policy is the shared contract plus its own table" \
       "the render is not exactly policy.json plus policy.d/$host.json"
   fi
+done
+
+# The plane: one body per role, and what a host supplies is data. A host name in
+# a template is the drift this split exists to prevent, and a host that renders
+# fewer units than there are templates has silently lost a role.
+host_tokens=''
+for template in "$lib"/systemd/units/*.in; do
+  if grep -qE 'smortress|smoresnet|smorespro' "$template"; then
+    host_tokens+=" ${template#"$repo"/}"
+  fi
+done
+if [[ -z $host_tokens ]]; then
+  ok "the plane templates carry no host"
+else
+  fail "the plane templates carry no host" \
+    "named by:${host_tokens}; a difference belongs in lib/hosts.d/<host>.env"
+fi
+templates=$(find "$lib/systemd/units" -maxdepth 1 -name '*.in' -type f | wc -l)
+for host in server edge; do
+  facts=$lib/hosts.d/$host.env
+  if ! grep -qxF 'PLANE=1' "$facts"; then
+    fail "$host runs the plane" "lib/hosts.d/$host.env has no PLANE=1"
+    continue
+  fi
+  out=$(mktemp -d)
+  if ! python3 "$lib/systemd/render-units.py" --facts "$facts" \
+    --templates "$lib/systemd/units" --out "$out" 2>/dev/null; then
+    fail "lib/systemd renders $host" "the renderer refused lib/hosts.d/$host.env"
+  else
+    rendered=$(find "$out" -maxdepth 1 -type f | wc -l)
+    if [[ $rendered == "$templates" ]]; then
+      ok "lib/systemd renders every role for $host"
+    else
+      fail "lib/systemd renders every role for $host" "$rendered of $templates templates"
+    fi
+    # The name is the prefix plus the role: a render that stopped carrying the
+    # prefix would leave the runbooks and the checkers naming nothing.
+    if compgen -G "$out/*-platform-update.service" >/dev/null; then
+      ok "$host's units keep their host prefix"
+    else
+      fail "$host's units keep their host prefix" 'no prefixed platform-update.service'
+    fi
+  fi
+  rm -rf "$out"
 done
 
 # The greenboot required check is one program and what a host asserts is data. A
@@ -288,6 +368,16 @@ stale=(
   'rootfs/etc/sudoers.d/20-sops-env'
   '10-smortress-health.sh'
   '10-edge-health.sh'
+  # The plane's per-host copies, rendered into the images now.
+  'hosts/server/units/systemd/smortress-platform-update'
+  'hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update'
+  'hosts/server/units/systemd/smortress-boot-rw.service'
+  'hosts/server/units/systemd/smortress-boot-counter.service'
+  'hosts/server/units/systemd/smortress-boot-counter-arm.service'
+  'hosts/server/units/systemd/smortress-page@.service'
+  'hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-rw.service'
+  'hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-counter.service'
+  'hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-counter-arm.service'
 )
 for pattern in "${stale[@]}"; do
   hit=$(grep -rIlF --exclude-dir=.git --exclude-dir=node_modules --exclude=lib-drift.sh --exclude=lib-drift.bats -- "$pattern" "$repo" 2>/dev/null |

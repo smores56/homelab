@@ -118,3 +118,11 @@ journal_events() {
 deploy_state_json() {
     cat "${DEPLOY_STATE_DIR:?}/state.json" 2>/dev/null || printf '{}'
 }
+
+# render_plane <host> <outdir>: the platform units are rendered into the image
+# from lib/systemd/units/ and that host's facts, so a suite that asserts on one
+# renders it the same way instead of grepping a copy the tree no longer holds.
+render_plane() {
+    python3 lib/systemd/render-units.py --facts "lib/hosts.d/$1.env" \
+        --templates lib/systemd/units --out "$2"
+}

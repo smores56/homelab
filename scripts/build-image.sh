@@ -53,6 +53,16 @@ fi
 # shellcheck source=/dev/null
 source "$pins_file"
 
+# The repository this host publishes to is the host's own fact, not a pin: it is
+# a push target, and every host names it IMAGE_REPO so the edge needs no second
+# key. A host that keeps no facts file yet still names it in its pins file.
+facts_file=$repo/lib/hosts.d/$host.env
+if [[ -r $facts_file ]]; then
+  # shellcheck source=/dev/null
+  source "$facts_file"
+fi
+: "${IMAGE_REPO:?lib/pins.env or the host facts must name IMAGE_REPO}"
+
 # Everything that differs between the artifacts is named here: the pin that
 # holds the base, the repository the image is tagged for, the Containerfile, the
 # tool pins it takes as build arguments, the extra local tags, and what the
@@ -70,7 +80,7 @@ case $host in
     ;;
   edge)
     base_var=EDGE_IMAGE
-    target_repo=$EDGE_IMAGE_REPO
+    target_repo=$IMAGE_REPO
     containerfile=hosts/edge/Containerfile
     # Caddy and the Python/FUSE packages come from Fedora's repository; restic
     # is the server's hash-pinned release tarball and is the reader's one tool.

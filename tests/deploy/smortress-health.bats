@@ -18,10 +18,11 @@ load ../helpers
 check=lib/greenboot/required.d/10-health.sh
 assertions=lib/greenboot/assertions.d/server/10-health.sh
 drop_in=hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
-counter_unit=hosts/server/units/systemd/smortress-boot-counter.service
+counter_unit=$BATS_TEST_TMPDIR/plane/smortress-boot-counter.service
 containerfile=hosts/server/Containerfile
 
 setup() {
+    render_plane server "$BATS_TEST_TMPDIR/plane"
     bin=$BATS_TEST_TMPDIR/bin
     root=$BATS_TEST_TMPDIR/root
     rm -rf "$bin" "$root"

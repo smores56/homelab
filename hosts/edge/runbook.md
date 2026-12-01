@@ -236,8 +236,10 @@ permanent.
 
 **A switch that fails pages.** The unit carries
 `OnFailure=smoresnet-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
-page names the failed unit and carries the tail of its status. Its dead-man URL is
-the operator's, staged on the box once and read from
+page names the failed unit and carries the tail of its status. The page unit is
+rendered into the image from `lib/systemd/units/page@.service.in`, the same body
+the server runs, with this host's values from `lib/hosts.d/edge.env`. Its
+dead-man URL is the operator's, staged on the box once and read from
 `/etc/smoresnet/deploy-ping-url.yaml`:
 
 ```sh

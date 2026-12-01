@@ -438,8 +438,28 @@ pull_request_runs_this_checker() {
 
 # --- the deploy triggers (T11) ------------------------------------------------
 
-update_service=$root/usr/lib/systemd/system/smoresnet-platform-update.service
-update_timer=$root/usr/lib/systemd/system/smoresnet-platform-update.timer
+# The plane is rendered into the image at build time, so a repository checkout
+# holds the templates and this host's values rather than the unit text. Render
+# the set the build would install; an image root already has what it installed,
+# and the path table below reads the rendered units along with the tree's.
+plane_units=$root/usr/lib/systemd/system
+plane_render=
+# A --root run is asserted against that root: rendering from the repository here
+# would hide the case the flag exists for, an image that lost a unit. Rendering
+# is for the repository tree, which holds the templates and not the unit text.
+if $doctrine && [[ $root == "$repo/hosts/edge/rootfs" ]] &&
+  [[ ! -f $plane_units/smoresnet-platform-update.service ]]; then
+  plane_render=$(mktemp -d)
+  if python3 "$repo/lib/systemd/render-units.py" \
+    --facts "$repo/lib/hosts.d/edge.env" \
+    --templates "$repo/lib/systemd/units" --out "$plane_render"; then
+    plane_units=$plane_render
+  else
+    bad "the platform plane renders"
+  fi
+fi
+update_service=$plane_units/smoresnet-platform-update.service
+update_timer=$plane_units/smoresnet-platform-update.timer
 
 platform_update_ships() {
   # The ExecStart carries both quote characters, so the pattern comes from a
