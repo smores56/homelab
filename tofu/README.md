@@ -8,8 +8,8 @@ says how a change travels. SSH is deliberately absent: it is tailnet-only
 service token names it.
 
 `tailscale.tf` is the other half of the edge from design #767 on: the tailnet
-policy that admits the owner's devices to `smortress:22`, to Serve's HTTPS ports
-and to Syncthing, and to nothing else. `tailscale_acl` replaces the whole policy
+policy that admits the owner's devices to `smortress:22`, to Serve's HTTPS ports,
+to Syncthing and to the Tang appliance's login, and to nothing else. `tailscale_acl` replaces the whole policy
 file, so treat a change to it as the tailnet's entire access model — and read the
 `tests` block as the assertion it is, because the Tailscale API refuses to save a
 policy whose tests fail. The resource is gated on `tailnet` in

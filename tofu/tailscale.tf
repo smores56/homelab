@@ -50,11 +50,23 @@ locals {
     # the default is deny without a rule saying so.
     acls = [
       {
-        # The owner's laptops reach sshd. This is the rule the feature exists
-        # for, and it is the only one that opens port 22 anywhere in the tailnet.
+        # The owner's laptops reach the host's sshd. This is the rule the feature
+        # exists for; the edge's and the appliance's logins have rules of their
+        # own below, and those three are every port 22 the tailnet opens.
         action = "accept"
         src    = ["group:owner"]
         dst    = ["tag:smortress:22"]
+      },
+      {
+        # The Tang appliance is the one node here that runs no image this
+        # repository builds: it sits on smortress's unlock path (Clevis, Tang +
+        # TPM2 at threshold 2), so a bad update on it is a passphrase at the
+        # console rather than a boot verdict, and it stays off the fleet's update
+        # path on purpose. Its login is therefore the whole admitted set -- an SSH
+        # shell for the owner, and nothing on it worth Serving.
+        action = "accept"
+        src    = ["group:owner"]
+        dst    = ["tag:appliance:22"]
       },
       {
         # Serve publishes the applications as HTTPS on the host itself, one
@@ -268,6 +280,12 @@ locals {
       # owner may apply, so the VPS joins with its own key and the owner group
       # owns the tag; nothing else in the tailnet may carry it.
       "tag:vps" = ["group:owner"]
+      # The Tang appliance, the one node whose OS this repository does not build.
+      # It must also stay reachable at a plain LAN address: dracut asks it for its
+      # advertisement before any tunnel exists. The tag is its whole membership,
+      # an auth key carries it at join, so the owner group owns it for the same
+      # reason as the rest.
+      "tag:appliance" = ["group:owner"]
       # The host's own tag. The ACL cannot name a device by hostname (the
       # validator wants an address), and a hosts alias pins the tailnet IP, so
       # the destination is a tag: it survives a reinstall that hands the node a
@@ -282,11 +300,11 @@ locals {
     tests = [
       {
         src    = var.tailscale_login
-        accept = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
+        accept = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:appliance:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:recovery:443"]
       },
       {
         src  = "tag:untrusted"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:recovery:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:appliance:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:recovery:443"]
       },
       {
         # The edge reaches no host port at all. Its three destinations are Service
@@ -294,7 +312,7 @@ locals {
         # `acl` or in a test, so this deny of every other host port and edge login is
         # the whole guard: a rule that gave the tag a port would fail here.
         src  = "tag:vps"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:appliance:22", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
       },
       {
         # The names probe reaches, through the grants above, one port on each of
@@ -311,7 +329,7 @@ locals {
         # edge login any rule admits -- the edge's login included, which is what
         # keeps the probe a reader of Services rather than a way into a host.
         src  = "tag:probe"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:appliance:22"]
       },
     ]
   }

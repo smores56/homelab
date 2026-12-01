@@ -104,6 +104,49 @@ rmdir /tmp/smortress-kit
 The account hash (`["smores"]["password_hash"]` in `secrets/boot.json`) is not an
 operator file: it ships as ciphertext, minted by 3.3.
 
+#### The appliance behind `tang-url`
+
+`http://10.0.0.193:7654` is a Raspberry Pi that runs no image this repository
+builds. That is deliberate: it sits on this host's unlock path (Clevis, Tang +
+TPM2 at threshold 2), so a bad update there is a passphrase at the console
+rather than a boot verdict, and it does not follow the fleet's timer. Three
+things bound what may change:
+
+- **The URL stays a plain LAN address.** dracut fetches `/adv` before any tunnel
+  exists, so a MagicDNS name or a `tailscale serve` port would leave the host
+  unable to unlock itself. The tailnet sees the box only through `tag:appliance`
+  (`tofu/tailscale.tf`), which admits the owner's login on 22 and nothing else.
+- **`/var/db/tang` is the whole of its state**, and the only part of it a
+  rebuild cannot recreate: a rebuild is `apt install tang` plus a `tangd.socket`
+  drop-in moving it off Tang's default port 80 to 7654, then that directory put
+  back. It belongs in the recovery kit (`docs/recovery-kit.md`).
+- **A changed thumbprint strands this host.** Compare what the box serves now
+  with the pin inside this host's own token — not with
+  `hosts/server/ignition/operator/tang-thumbprint`, which 1.3 writes from what
+  Tang served and so always agrees:
+
+  ```sh
+  curl -sS -m5 -o /tmp/tang-adv.json http://10.0.0.193:7654/adv
+  jose fmt -j /tmp/tang-adv.json -g payload -y -o - \
+    | jose jwk thp -i - -a S256 | head -n1          # served now
+  rm -f /tmp/tang-adv.json
+  sudo clevis luks list -d /dev/disk/by-partlabel/root   # the pinned thp, in its cfg
+  ```
+
+  A mismatch means the next boot asks for the passphrase until the slot is
+  re-bound: unlock with the 1.6 passphrase, then
+
+  ```sh
+  sudo clevis luks unbind -d /dev/disk/by-partlabel/root -s <slot>
+  sudo clevis luks bind -d /dev/disk/by-partlabel/root tang \
+    '{"url":"http://10.0.0.193:7654","thp":"<served thp>"}'
+  ```
+
+To reach it, join it with `tailscale up --auth-key <key> --hostname tang`, where
+the key was minted with `tag:appliance` already attached: a device joined with an
+auth key cannot change its own tags, so getting this wrong costs a new key and a
+re-join.
+
 ### 1.4 Render Ignition and install
 
 ```sh

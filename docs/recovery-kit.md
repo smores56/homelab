@@ -33,6 +33,7 @@ needs `pg_restore`.
 | YubiKey restore bundle (FIDO2 credential records) | FIDO2 credential handles; PIV keys cannot be exported and are unaffected | existing | — |
 | New 980 root LUKS passphrase | offline unlock of the new OS disk (Tang + TPM2 is the unattended path) | T2 | — |
 | New 980 data LUKS passphrase | offline unlock of the data pool | T2 | — |
+| Tang keys, `/var/db/tang` | the appliance behind `tang-url`; a rebuilt box restores this directory, because freshly minted keys change the thumbprint smortress pins and it boots to a passphrase | 2026-12-01 | — |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 | — |
 | Restic password — new repositories | one password, one file: `/run/smortress/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 | — |
 | Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 | — |
@@ -52,6 +53,7 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | --- | --- |
 | Reinstall smortress from the image, and the passphrases the install adds | `hosts/server/runbook.md`, "1. Install the server from the image" |
 | Unlock a disk by hand when Tang and TPM2 are both unavailable | `hosts/server/runbook.md`, "1.6 Add the offline recovery passphrases" |
+| Put the Tang box's keys back after it is rebuilt | `hosts/server/runbook.md`, "The appliance behind `tang-url`" |
 | Restore a dataset or an application from Restic | `hosts/server/runbook.md`, "6.1 Restore an application by hand" |
 | Read the backups without smortress, through the hosted reader | `hosts/server/runbook.md`, "6.3 Hosted Backrest" |
 | Rebuild the edge VPS from the image and its Caddy data directory | `hosts/edge/runbook.md`, "Install the edge from the live ISO" and "Bootstrap the fresh edge" |

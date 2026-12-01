@@ -3,7 +3,7 @@
 # The Cloudflare OpenTofu invariants that no `tofu` run can state for itself:
 # the fetch set the config may name (the provider boundary), the CAA pins, that
 # no credential is authored anywhere in it, that the tailnet ACL admits no host
-# port (#1111 T5), and the two ways the apply job can bypass its own safety
+# port but the three logins (#1111 T5), and the two ways the apply job can bypass its own safety
 # (the #1123 review).
 #
 # Everything else the config proves is not restated here. The `plan` job calls
@@ -319,13 +319,13 @@ done
         apps hosts/server/units image ignition provision deploy images | grep -q .
 }
 
-# --- the ACL admits no host port --------------------------------------------
+# --- the ACL admits no host port but a login --------------------------------
 # The tailnet policy (design #767, T1). sshd on smortress answers the tailnet
 # only, so the rules that decide who may open port 22 are code, gated on the
 # tailnet name the owner supplies at cutover, with the API's own policy tests
 # refusing a widening rule before an apply. What stays here is the widening that
-# matters: no tagged node is handed a port on either host, and the two aggregate
-# accept lists are the reviewed admitted set.
+# matters: no tagged node is handed a port on either fleet host, and the two
+# aggregate accept lists are the reviewed admitted set.
 
 @test "the tailnet policy is a tailscale_acl resource" {
     has 'resource "tailscale_acl" "this"'
@@ -342,6 +342,14 @@ done
     hasnt 'tag:smortress:844[67]'
 }
 
+# The Tang appliance is the one box in the tailnet outside the fleet: it is on
+# smortress's unlock path, so its login is the whole admitted set there and the
+# destination literal is the assertion. A rule handing it a Serve port would make
+# a boot dependency a web server.
+@test "the appliance is reachable on its login only" {
+    has 'dst[[:space:]]*=[[:space:]]*\["tag:appliance:22"\]'
+}
+
 # No rule admits a port on either host to a tagged node: the receiver's 8484
 # grants and the deny entries that pinned them left with it (#1018), so nothing
 # reaches in any more.
@@ -353,11 +361,11 @@ done
 # list is what keeps the probe a reader of Services rather than the first of
 # several ports a tagged node could open.
 @test "a test proves the probe reaches no host port" {
-    has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22"\]'
+    has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:appliance:22"\]'
 }
 
 @test "a test proves every admitted port reaches the owner" {
-    has 'accept[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"\]'
+    has 'accept[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:appliance:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:recovery:443"\]'
 }
 
 # The reader is the one Service the public edge proxies: a lost grant is a silent
@@ -374,7 +382,7 @@ done
 }
 
 @test "a test proves a tagged device reaches none of them" {
-    has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:recovery:443"\]'
+    has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:appliance:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:recovery:443"\]'
 }
 
 # --- the write path ----------------------------------------------------------
