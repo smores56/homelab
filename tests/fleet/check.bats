@@ -8,14 +8,14 @@
 # checks and the legs each one carries, and the ways each leg fails. It fails when a
 # public name is down, when Immich's paths answer as anything but the app (a
 # wallpaper listing, the agent gateway's 404), when OPDShelf's paths lose their auth
-# challenge, when the recovery page is not Backrest's behind its guard, when a
-# certificate does not verify or is close to expiry, when a tailnet name does not
-# resolve, resolves outside the tailnet or shares an address with another name, and
-# when an application answers outside the status class it owns -- a 502 from a
-# stopped Serve rule, the timeout a drained Service leaves, or a 200 where a login
-# redirect belongs. It also checks how the tailnet suffix is found when nobody
-# states it (from the node's own FQDN, never a peer's), that one run covers every
-# class and prints one verdict, and that a failing CAA check reddens the whole run.
+# challenge, when a certificate does not verify or is close to expiry, when a
+# tailnet name does not resolve, resolves outside the tailnet or shares an address
+# with another name, and when an application answers outside the status class it
+# owns -- a 502 from a stopped Serve rule, the timeout a drained Service leaves, or
+# a 200 where a login redirect belongs. It also checks how the tailnet suffix is
+# found when nobody states it (from the node's own FQDN, never a peer's), that one
+# run covers every class and prints one verdict, and that a failing CAA check
+# reddens the whole run.
 #
 #   bats tests/fleet/check.bats
 #
@@ -27,13 +27,12 @@ script=scripts/verify-fleet.sh
 caa_script=scripts/verify-caa.sh
 
 # The suffix every case below states unless it is testing the derivation, one FQDN
-# per tailnet application so a case can name the line it expects, and the three
+# per tailnet application so a case can name the line it expects, and the two
 # public names the edge class publishes.
 suffix=tail1234.ts.net
 apps='immich navidrome assistant agent sync opds'
 photos=photos.sammohr.dev
 opds=opds.sammohr.dev
-recovery=recovery.sammohr.dev
 gts_issuer='CN=WE1,O=Google Trust Services,C=US'
 
 setup_file() {
@@ -120,7 +119,7 @@ esac
 
 tailnet=false
 case $host in
-    photos.sammohr.dev | opds.sammohr.dev | recovery.sammohr.dev) ;;
+    photos.sammohr.dev | opds.sammohr.dev) ;;
     *) tailnet=true ;;
 esac
 case ${STUB_MODE:-} in
@@ -128,7 +127,7 @@ case ${STUB_MODE:-} in
     # edge's catalogue keeps its challenge, which is its own answer.
     down)
         if $tailnet; then code=502; else
-            case $host in photos.* | recovery.*) code=502 ;; esac
+            case $host in photos.*) code=502 ;; esac
         fi
         ;;
     # A drained Service: nothing answers, and curl gives up.
@@ -157,7 +156,7 @@ case ${STUB_MODE:-} in
         ;;
 esac
 
-# The public names: OPDShelf's own challenge, and Backrest's page behind its guard.
+# The public name with a signature of its own: OPDShelf's auth challenge.
 case $host in
     opds.sammohr.dev)
         if [[ ${STUB_MODE:-} == noauth ]]; then
@@ -167,18 +166,6 @@ case $host in
             code=401
             : >"$body"
             printf 'HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm="opdshelf"\r\n\r\n' >"$hdr"
-        fi
-        ;;
-    recovery.sammohr.dev)
-        if [[ ${STUB_MODE:-} == wrongbody ]]; then
-            printf '%s' '<!doctype html><pre><a href="Backrest/">x</a></pre>' >"$body"
-            printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nServer: Caddy\r\nServer: backrest-guard\r\n\r\n' >"$hdr"
-        elif [[ ${STUB_MODE:-} == noguard ]]; then
-            printf '%s' '<!doctype html><html><head><title>Backrest</title></head></html>' >"$body"
-            printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nServer: Caddy\r\n\r\n' >"$hdr"
-        else
-            printf '%s' '<!doctype html><html><head><title>Backrest</title></head></html>' >"$body"
-            printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nServer: Caddy\r\nServer: backrest-guard\r\n\r\n' >"$hdr"
         fi
         ;;
 esac
@@ -281,12 +268,12 @@ logged() {
     assert_equal "$rc" 0
 }
 
-# Sixteen edge legs (three names with a status, a chain and an expiry each, three
-# Immich paths, three OPDShelf paths and Backrest's signature), twenty-five tailnet
-# legs (four per name and the distinct-VIP property) and the CAA check.
+# Twelve edge legs (two names with a status, a chain and an expiry each, three
+# Immich paths and three OPDShelf paths), twenty-five tailnet legs (four per name
+# and the distinct-VIP property) and the CAA check.
 @test "every check of both classes and the CAA scan runs and passes" {
     probe
-    assert_equal "$(grep -c '^ok' "$work/out")" 42
+    assert_equal "$(grep -c '^ok' "$work/out")" 38
 }
 
 @test "nothing fails on a healthy fleet" {
@@ -306,11 +293,6 @@ logged() {
     assert_contains "$(out)" "ok   the zone's CAA policy admits the CA behind $photos's certificate"
 }
 
-@test "the recovery page answers as Backrest" {
-    probe
-    assert_contains "$(out)" "ok   $recovery answers as Backrest"
-}
-
 @test "the certificate is verified for the name, not just for any name" {
     probe
     assert_contains "$(ossl_log)" "-verify_hostname opds.$suffix"
@@ -318,7 +300,7 @@ logged() {
 
 @test "the edge names are verified the same way" {
     probe
-    assert_contains "$(ossl_log)" "-verify_hostname $recovery"
+    assert_contains "$(ossl_log)" "-verify_hostname $photos"
 }
 
 @test "the expiry check uses the default 14-day window" {
@@ -394,44 +376,6 @@ logged() {
     STUB_MODE=noauth
     probe
     assert_contains "$(out)" "FAIL /apps/agent-local/v1 answers as OPDShelf's auth"
-}
-
-@test "the recovery failure names the name that did not answer" {
-    STUB_MODE=down
-    probe
-    assert_contains "$(out)" "FAIL $recovery answers over TLS"
-}
-
-@test "a page that is not Backrest fails the run" {
-    STUB_MODE=wrongbody
-    probe
-    assert_equal "$rc" 1
-}
-
-# The stub answers 200 text/html, so only the signature can tell: the status probe
-# stays green while the signature probe does not.
-@test "the wrong page still looks healthy by status alone" {
-    STUB_MODE=wrongbody
-    probe
-    assert_contains "$(out)" "ok   $recovery answers over TLS (200)"
-}
-
-@test "the signature failure names the page that was not Backrest" {
-    STUB_MODE=wrongbody
-    probe
-    assert_contains "$(out)" "FAIL $recovery answers as Backrest"
-}
-
-@test "a page without the backrest-guard server fails the run" {
-    STUB_MODE=noguard
-    probe
-    assert_equal "$rc" 1
-}
-
-@test "Backrest without its guard is not accepted as the recovery page" {
-    STUB_MODE=noguard
-    probe
-    assert_contains "$(out)" "FAIL $recovery answers as Backrest"
 }
 
 @test "a certificate that fails verification fails the run" {
@@ -602,7 +546,7 @@ logged() {
 @test "the class, not the code, is what is asserted" {
     STUB_MODE=redirect303
     probe
-    assert_equal "$(grep -c '^ok' "$work/out")" 42
+    assert_equal "$(grep -c '^ok' "$work/out")" 38
 }
 
 # A stopped Serve rule: 502 for the forward the host cannot make.
@@ -676,7 +620,7 @@ logged() {
     probe
     assert_equal "$rc" 1
     assert_contains "$(out)" "FAIL /wallpapers/ answers as Immich on $photos"
-    assert_contains "$(out)" "ok   $recovery answers as Backrest"
+    assert_contains "$(out)" "ok   $opds answers over TLS (401)"
 }
 
 # --- the third check: the zone's CAA policy ----------------------------------
@@ -729,7 +673,6 @@ logged() {
         bash "$script" --dry-run >"$work/out" 2>"$work/err" || rc=$?
     assert_contains "$(out)" "$photos"
     assert_contains "$(out)" "$opds"
-    assert_contains "$(out)" "$recovery"
 }
 
 @test "a dry run lists every tailnet name and the CAA check" {

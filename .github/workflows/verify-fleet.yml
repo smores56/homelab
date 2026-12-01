@@ -3,7 +3,7 @@
 # Two probes with two checkouts, two tailnet joins and two pages became one: no
 # repository check can see the VPS's public names or a tailnet Service VIP, so one
 # job joins the tailnet -- the only genuine non-owner client there is -- runs
-# `scripts/verify-fleet.sh` once against the three public names, the six Service
+# `scripts/verify-fleet.sh` once against the two public names, the six Service
 # names and the zone's `CAA` policy, and pages once. The script says what each leg
 # means; the summary it prints is the whole verdict.
 #

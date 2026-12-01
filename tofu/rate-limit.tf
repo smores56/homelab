@@ -20,7 +20,7 @@
 # tunnel, `photos` fronting `immich-server`, so their traffic did reach this
 # phase. Dropping it removed a real edge control; the three names have since left
 # the zone with that tunnel (SDLC #833), and the VPS that now answers `photos`
-# and `opds` sits outside every phase of this ruleset. `docs/backrest.md`
+# and `opds` sits outside every phase of this ruleset. `docs/recovery.md`
 # records the residual, its cost and the trigger for revisiting the choice.
 #
 # `agent-hooks` is deliberately absent: its deliveries are individually
@@ -36,11 +36,11 @@ resource "cloudflare_ruleset" "dav_rate_limit" {
   kind    = "zone"
   phase   = "http_ratelimit"
 
-  # Empty by design: the one rule this slot held rate limited the Backrest
-  # login endpoint on `recovery`, and the reader moved off Cloudflare (T2,
-  # `recovery` is a grey A record at the edge now). The guard enforces the same
-  # 10-per-10-s budget itself, because a host with no Cloudflare in front of it
-  # gets nothing from this phase. The slot stays empty rather than going to
+  # Empty by design: the one rule this slot held rate limited the reader's login
+  # endpoint on `recovery`, and the reader moved off Cloudflare (T2, `recovery` is
+  # a grey A record at the edge now). It bounds its own login attempts
+  # (`lib/python/recovery/core.py`), because a host with no Cloudflare in front of
+  # it gets nothing from this phase. The slot stays empty rather than going to
   # `music`/`ntfy`: giving them a budget is a change to their behaviour, not the
   # retirement of a dead control, and it belongs in its own reviewed change.
   rules = []

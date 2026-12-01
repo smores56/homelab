@@ -3,8 +3,8 @@
 #
 # Three checks, each of which breaks on its own and a 200 proves none of:
 #
-#   edge    -- `photos`, `opds` and `recovery` answer from the internet, through
-#              the VPS's Caddy. Each answers over TLS with a certificate that
+#   edge    -- `photos` and `opds` answer from the internet, through the VPS's
+#              Caddy. Each answers over TLS with a certificate that
 #              chains to a public root, carries the name and has life left, and
 #              each answers as *its application*, not as anything else on 443.
 #   tailnet -- the six Service names (`immich`, `navidrome`, `assistant`, `agent`,
@@ -29,7 +29,6 @@
 #
 #   Immich   -> 200 and its own HTML shell;
 #   OPDShelf -> 401 with a WWW-Authenticate challenge;
-#   Backrest -> 200, text/html and its <title> behind backrest-guard;
 #
 # and Serve's wallpaper tree (a bare <pre> listing) and the agent gateway's
 # text/plain 404 satisfy neither, which is what makes the signature a check.
@@ -64,7 +63,6 @@ set -uo pipefail
 
 photos=photos.sammohr.dev
 opds=opds.sammohr.dev
-recovery=recovery.sammohr.dev
 
 # <app> -> the status class its `GET /` answers with, read off the live Services
 # on 2026-11-27. The Workspace serves its shell (2); the general UI redirects (3);
@@ -164,7 +162,6 @@ fi
 hosts=(
   "edge $photos immich"
   "edge $opds opds"
-  "edge $recovery backrest"
   "tailnet immich.$suffix immich"
   "tailnet navidrome.$suffix navidrome"
   "tailnet assistant.$suffix assistant"
@@ -277,19 +274,6 @@ probe_edge() { # <name> <app>
           bad "$path answers as OPDShelf's auth on $name" "got '$code'"
         fi
       done
-      ;;
-    backrest)
-      # Backrest: its own title behind the guard. A bare 200 cannot tell it apart
-      # from Caddy's own pages, which answer text/html too. The body and headers
-      # are the ones the status probe just fetched: same request, same answer.
-      if [[ $code == 200 ]] && grep -qi '^content-type: text/html' "$work/hdr" &&
-        grep -qi '^server: backrest-guard' "$work/hdr" &&
-        grep -q '<title>Backrest</title>' "$work/body"; then
-        ok "$name answers as Backrest"
-      else
-        bad "$name answers as Backrest" \
-          "got '$code' and '$(head -c 60 "$work/body" 2>/dev/null | tr -d '\n')'"
-      fi
       ;;
   esac
 }

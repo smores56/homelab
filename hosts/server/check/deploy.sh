@@ -378,7 +378,7 @@ copy_sources_exist() { # <containerfile>
   done < <(awk '/^COPY /{f=1} f{print} f && !/\\$/{f=0}' "$1" |
     grep -v -- '--from=' |
     tr " \t\\" "\n" |
-    grep -E '^(scripts|hosts|lib|secrets|backrest|images)/' |
+    grep -E '^(scripts|hosts|lib|secrets|images)/' |
     sort -u)
   return "$bad"
 }

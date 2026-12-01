@@ -146,20 +146,6 @@ locals {
         ip  = ["443"]
       },
       {
-        # The recovery reader's owner grant. #953 narrowed this Service to the
-        # edge alone, which left the reader reachable from exactly one place and
-        # debuggable from none: a tailnet-only name that does not even resolve is
-        # not a credential boundary the owner can use. The boundary that matters
-        # is unchanged -- the reader still answers only its own login form, it is
-        # still not granted to the probe or any tagged host, and the write denial
-        # at the Backrest and R2 layers is still the control (docs/backrest.md,
-        # "The read-only boundary").
-        src = ["group:owner"]
-        dst = ["svc:recovery"]
-        ip  = ["443"]
-      },
-      {
-
         # The names probe, from `.github/workflows/verify-fleet.yml`: a node
         # carrying tag:probe for the length of one run resolves the six names,
         # verifies each certificate and reads each application's status class. It
@@ -214,20 +200,6 @@ locals {
         dst = ["svc:opds"]
         ip  = ["443"]
       },
-      {
-        # The recovery reader (SDLC #953). It runs on this host now, so
-        # `recovery.sammohr.dev` is the edge proxying to a Service instead of
-        # reaching a process on the VPS, and the corpus-read credential never
-        # leaves the tailnet. A Service and not a host port, still: the host's 443
-        # carries the agent gateway APIs and the wallpaper tree, and a
-        # port-scoped rule cannot say "this path only". The owner's grant above is
-        # the other half of its reachable set: two sources, owner and edge, and no
-        # third -- in particular no probe grant, because a login form is not a
-        # status class.
-        src = ["tag:vps"]
-        dst = ["svc:recovery"]
-        ip  = ["443"]
-      },
     ]
 
     # The advertisement is the host's own, so it approves itself: without an
@@ -242,7 +214,6 @@ locals {
         "svc:agent"     = ["tag:smortress"]
         "svc:sync"      = ["tag:smortress"]
         "svc:terminal"  = ["tag:smortress"]
-        "svc:recovery"  = ["tag:smortress"]
       }
     }
 
@@ -286,10 +257,10 @@ locals {
       },
       {
         src  = "tag:untrusted"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:recovery:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
       },
       {
-        # The edge reaches no host port at all. Its three destinations are Service
+        # The edge reaches no host port at all. Its two destinations are Service
         # names from the grants above, and a Service destination cannot be named in
         # `acl` or in a test, so this deny of every other host port and edge login is
         # the whole guard: a rule that gave the tag a port would fail here.
@@ -421,19 +392,5 @@ resource "tailscale_service" "terminal" {
   count = var.tailnet == "" ? 0 : 1
 
   name  = "svc:terminal"
-  ports = ["tcp:443"]
-}
-
-# The recovery reader's own Service (SDLC #953). The reader answers on
-# 127.0.0.1:9898 behind its read-only guard
-# (hosts/server/units/systemd/smortress-backrest.service), Serve terminates TLS for the
-# Service name, and the public edge proxies `recovery.sammohr.dev` to it over the
-# tailnet instead of to a process on the VPS. That is what keeps the corpus-read
-# credential off the public box. Granted to `tag:vps` alone: the owner reads the
-# public name like everyone else, and the reader's password is the only login.
-resource "tailscale_service" "recovery" {
-  count = var.tailnet == "" ? 0 : 1
-
-  name  = "svc:recovery"
   ports = ["tcp:443"]
 }
