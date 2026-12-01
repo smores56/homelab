@@ -382,9 +382,6 @@ jobs:
           # the Ignition configs too (its synthetic render), so selecting it alone
           # must still install butane.
           if grep -qxE -- 'tests/image/(ignition-boundary|server-image)\.bats' "$suites"; then
-||||||| parent of e65ebd6 (chore(recovery): delete the retired Backrest Worker tree)
-          # The two suites whose toolchain is not the runner's.
-          if grep -qxF -- tests/image/ignition-boundary.bats "$suites"; then
             ignition=true
           else
             ignition=false
