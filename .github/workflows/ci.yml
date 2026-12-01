@@ -379,8 +379,10 @@ jobs:
               "$OWNER"
             exit 1
           fi
-          # The two suites whose toolchain is not the runner's.
-          if grep -qxF -- tests/image/ignition-boundary.bats "$suites"; then
+          # The suites whose toolchain is not the runner's. `server-image` renders
+          # the Ignition configs too (its synthetic render), so selecting it alone
+          # must still install butane.
+          if grep -qxE -- 'tests/image/(ignition-boundary|server-image)\.bats' "$suites"; then
             ignition=true
           else
             ignition=false
@@ -400,9 +402,8 @@ jobs:
       - uses: ./.github/actions/install-ci-tools
 
       - name: install pinned butane
-        # tests/image/ignition-boundary renders the Ignition configs, and a
-        # render without butane is a skip, not a failure: install it whenever
-        # that suite is selected.
+        # The image suites render the Ignition configs, and a render without
+        # butane is a failure: install it whenever either is selected.
         if: steps.select.outputs.ignition == 'true'
         run: |
           set -euo pipefail
