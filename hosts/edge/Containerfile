@@ -257,6 +257,8 @@ RUN set -eux; \
     grep -qE '^ExecStart=.* -v /run/recovery/view::r( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit does not mount the view read-only: ':r' is the whole authorisation and Caddy forwards the client's credentials" >&2; exit 1; }; \
     grep -qE '^ExecStart=.* --no-bauth( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit would read the Authorization header Caddy forwards as one of its own passwords" >&2; exit 1; }; \
     grep -qE '^ExecStart=.* --no-thumb( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit would write thumbnails into the read-only FUSE view" >&2; exit 1; }; \
+    grep -qE '^ExecStart=.* --no-html( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit would render the corpus's own HTML inline and same-origin: script in a served file could read every other file the login reaches" >&2; exit 1; }; \
+    grep -qxF 'LimitCore=0' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit would write a crash's memory, and with it the decrypted view, to a core file" >&2; exit 1; }; \
     ! grep -qE '^ExecStart=.*[[:space:]]-e2' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit enables an indexer: its database would be written into the read-only view and every listing would pay to build it" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/smoresnet-copyparty.service || { echo "the file server is not enabled: the view would have nothing serving it after a boot" >&2; exit 1; };
     test -f /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
@@ -293,10 +295,10 @@ RUN set -eux; \
     mkdir -p "$vol" "$hist" "$corpus/state"; \
     printf 'recovery\n' >"$corpus/state/file.txt"; \
     ln -s "$corpus/state" "$vol/state"; \
-    find "$vol" -mindepth 1 -printf '%P\n' | sort >"$smoke/volume.before"; \
+    find "$vol" "$corpus" -mindepth 1 -printf '%p\n' | sort >"$smoke/volume.before"; \
     trap 'kill "${pid:-}" 2>/dev/null || true; rm -rf "$smoke"' EXIT; \
     XDG_CONFIG_HOME=$smoke/config HOME=$smoke /usr/bin/copyparty -i 127.0.0.1 -p 3923 \
-      --http-only --no-bauth --no-robots --no-thumb --no-readme --no-logues \
+      --http-only --no-bauth --no-robots --no-thumb --no-html --no-readme --no-logues \
       --no-del --no-mv --unpost 0 --hist "$hist" -v "$vol::r" \
       >"$smoke/log" 2>&1 & \
     pid=$!; \
@@ -312,5 +314,5 @@ RUN set -eux; \
     test "$(curl -sS -o /dev/null -w '%{http_code}' -X PROPFIND -H 'Depth: 1' http://127.0.0.1:3923/state/)" = 207 || { echo "copyparty no longer answers PROPFIND Depth: 1 with 207: no WebDAV client could list the view" >&2; exit 1; }; \
     curl -fsS -o "$smoke/state.zip" 'http://127.0.0.1:3923/state/?zip' || { echo "copyparty does not archive the linked directory: folder download is part of the view" >&2; exit 1; }; \
     python3 -c 'import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); sys.exit(0 if any(n.endswith("file.txt") for n in names) else 1)' "$smoke/state.zip" || { echo "the folder zip does not carry the linked file: the archive is not the tree the view serves" >&2; exit 1; }; \
-    find "$vol" -mindepth 1 -printf '%P\n' | sort >"$smoke/volume.after"; \
+    find "$vol" "$corpus" -mindepth 1 -printf '%p\n' | sort >"$smoke/volume.after"; \
     cmp -s "$smoke/volume.before" "$smoke/volume.after" || { echo "copyparty wrote into the served volume: it is a read-only FUSE mount, so an index, a thumbnail cache or a history file inside it is a write path into the corpus" >&2; diff -u "$smoke/volume.before" "$smoke/volume.after" >&2 || true; exit 1; }

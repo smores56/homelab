@@ -147,10 +147,12 @@ copyparty reads the forwarded credentials|the copyparty unit serves the view rea
 copyparty indexes the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# -v /run/recovery/view::r# -e2dsa -v /run/recovery/view::r#
 copyparty writes thumbnails into the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# --no-thumb##
 copyparty keeps its history inside the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#--hist /var/lib/copyparty/hist#--hist /run/recovery/view/.hist#
+the file server renders the corpus HTML inline|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# --no-html##
+the gate forwards the family password to the file server|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#header_up -Authorization#d
 the file server leaves loopback|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#-i 127.0.0.1#-i 0.0.0.0#
 the build stops proving the file server serves the view|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|\#copyparty-smoke#d
 the smoke step mounts the view writable|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|s#::r"#::rw"#
-the smoke step stops disabling thumbnails|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|s#--no-thumb --no-readme#--no-readme#
+the smoke step stops disabling thumbnails|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|s#--no-thumb ##
 EOF
 }
 

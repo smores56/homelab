@@ -34,6 +34,12 @@ def _snapshot(raw: Any) -> Snapshot | None:
         return None
     if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
         return None
+    # A stage path is what the view symlinks verbatim, so only absolute paths
+    # with no traversal and no empty component may reach _build_view.
+    for path in paths:
+        components = path.split("/")
+        if not path.startswith("/") or ".." in components or "" in components[1:]:
+            return None
     return Snapshot(snapshot_id, short_id, time, tuple(paths))
 
 

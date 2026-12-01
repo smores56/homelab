@@ -81,6 +81,11 @@ recovery.sammohr.dev {
 		reverse_proxy 127.0.0.1:9898
 	}
 	handle {
-		reverse_proxy 127.0.0.1:3923
+		reverse_proxy 127.0.0.1:3923 {
+			# The file server has no accounts and ignores Authorization
+			# (--no-bauth); not forwarding the family password past the gate
+			# keeps that true even if an account is ever added.
+			header_up -Authorization
+		}
 	}
 }

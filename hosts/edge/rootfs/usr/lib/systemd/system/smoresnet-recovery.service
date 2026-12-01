@@ -18,6 +18,8 @@ CacheDirectory=recovery
 CacheDirectoryMode=0700
 ReadWritePaths=/run/recovery /var/cache/recovery
 UMask=0077
+# A crash must not write the decrypted blob or the R2 token to a core file.
+LimitCore=0
 ExecStart=/usr/libexec/smoresnet-recovery --host 127.0.0.1 --port 9898
 Restart=on-failure
 RestartSec=5

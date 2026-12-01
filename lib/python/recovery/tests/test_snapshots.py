@@ -122,3 +122,23 @@ class LatestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PathRefusalTests(unittest.TestCase):
+    """A stage path is symlinked verbatim, so anything that could escape is refused."""
+
+    def test_relative_empty_and_traversing_paths_drop_the_snapshot(self) -> None:
+        for paths in (["photos"], ["/photos/../etc"], ["/photos/"], ["/"], [""]):
+            with self.subTest(paths=paths):
+                latest = select_latest(
+                    [
+                        raw(
+                            "a" * 64,
+                            "aaaaaaaa",
+                            "2026-11-30T00:00:00Z",
+                            ["unit:photos", "verified"],
+                            paths,
+                        )
+                    ]
+                )
+                self.assertEqual(latest, {})

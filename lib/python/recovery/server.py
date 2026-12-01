@@ -50,11 +50,13 @@ def _send(
     handler.wfile.write(data)
 
 
-def _gate(handler: BaseHTTPRequestHandler, reader: Reader) -> bool:
+def _gate(handler: BaseHTTPRequestHandler, reader: Reader, *, unlock: bool = True) -> bool:
     """Ask the reader and answer the client itself when the answer is no."""
     # Caddy copies this answer to the client, so a throttle is a 403 rather than
     # a 429: only 401 makes a browser show the login prompt.
-    result = reader.authenticate(handler.headers.get("Authorization"), _client_ip(handler))
+    result = reader.authenticate(
+        handler.headers.get("Authorization"), _client_ip(handler), unlock=unlock
+    )
     if result is AuthResult.OK:
         return True
     if result is AuthResult.LIMITED:
@@ -110,7 +112,9 @@ class Handler(BaseHTTPRequestHandler):
         if unquote(urlsplit(self.path).path) != "/lock":
             _send(self, HTTPStatus.NOT_FOUND, "not found")
             return
-        if _gate(self, self.reader):
+        # unlock=False: an authenticated /lock is how the family drops a live
+        # mount, and a lock against an already-locked reader must not mount first.
+        if _gate(self, self.reader, unlock=False):
             self.reader.lock()
             _send(self, HTTPStatus.SEE_OTHER, "", (("Location", "/"),))
 

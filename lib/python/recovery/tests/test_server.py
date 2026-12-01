@@ -25,7 +25,9 @@ class FakeReader:
         self.unlocks = 0
         self._lock = threading.Lock()
 
-    def authenticate(self, header: str | None, client_ip: str) -> AuthResult:
+    def authenticate(
+        self, header: str | None, client_ip: str, *, unlock: bool = True
+    ) -> AuthResult:
         with self._lock:
             if self.mode == "limited":
                 return AuthResult.LIMITED
@@ -35,7 +37,9 @@ class FakeReader:
                 return AuthResult.MISSING
             if header != BASIC:
                 return AuthResult.DENIED
-            if self.locked:
+            # The lock endpoint authenticates with unlock=False, so a lock must
+            # never start the mount it is about to drop.
+            if self.locked and unlock:
                 self.locked = False
                 self.unlocks += 1
             return AuthResult.OK
@@ -143,6 +147,12 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/auth")[0], 401)
         self.assertEqual(self.authed("GET", "/auth")[0], 200)
         self.assertEqual(self.fake.unlocks, 2)
+
+    def test_lock_does_not_unlock_a_locked_reader(self) -> None:
+        status, _, _ = self.request("POST", "/lock", {"Authorization": BASIC})
+        self.assertEqual(status, 303)
+        self.assertEqual(self.fake.unlocks, 0)
+        self.assertTrue(self.fake.locked)
 
     def test_unknown_routes_are_not_found(self) -> None:
         self.assertEqual(self.authed("GET", "/photos/2016/")[0], 404)

@@ -465,7 +465,7 @@ copyparty_unit() {
   [[ $volumes -eq 1 && $volume == /run/recovery/view::r ]] || return 1
   [[ $hist == /var/lib/copyparty/hist ]] || return 1
   [[ $indexer -eq 0 ]] || return 1
-  for word in --http-only --no-bauth --no-thumb; do
+  for word in --http-only --no-bauth --no-thumb --no-html; do
     [[ " ${words[*]} " == *" $word "* ]] || return 1
   done
 }
@@ -492,7 +492,7 @@ copyparty_smoke_at_build() {
   [[ $block == *'/usr/bin/copyparty -i 127.0.0.1 -p 3923'* ]] || return 1
   # The unit's flags, not a superset: an indexer or a thumbnail cache writes into
   # the mount. The words are read from the invocation, as copyparty_unit does.
-  for word in --http-only --no-bauth --no-robots --no-thumb --no-readme \
+  for word in --http-only --no-bauth --no-robots --no-thumb --no-html --no-readme \
     --no-logues --no-del --no-mv; do
     [[ $block == *" $word "* ]] || return 1
   done
@@ -527,6 +527,8 @@ local_recovery() {
   grep -qF 'reverse_proxy 127.0.0.1:3923' "$file" || return 1
   grep -qF 'X-Robots-Tag noindex' "$file" || return 1
   grep -qF 'Cache-Control "private, no-store"' "$file" || return 1
+  # The family password stops at the gate: the file server has no accounts.
+  grep -qF 'header_up -Authorization' "$file" || return 1
   ! grep -qF 'file_server' "$file" || return 1
   ! grep -qF '/raw' "$file" || return 1
   ! grep -qF '/tar' "$file" || return 1

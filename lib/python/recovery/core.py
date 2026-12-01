@@ -96,7 +96,9 @@ class Reader:
 
     # -- authentication -----------------------------------------------------
 
-    def authenticate(self, header: str | None, client_ip: str) -> AuthResult:
+    def authenticate(
+        self, header: str | None, client_ip: str, *, unlock: bool = True
+    ) -> AuthResult:
         credentials = parse_basic(header)
         if credentials is None:
             return AuthResult.MISSING
@@ -107,7 +109,7 @@ class Reader:
         with self._state_lock:
             cached = self._auth_hash
         if cached is not None and hmac.compare_digest(digest, cached):
-            return self._after_auth()
+            return self._after_auth(unlock)
 
         try:
             blob = self._load_blob()
@@ -118,7 +120,7 @@ class Reader:
             with self._state_lock:
                 cached = self._auth_hash
             if cached is not None and hmac.compare_digest(digest, cached):
-                return self._after_auth()
+                return self._after_auth(unlock)
             try:
                 plaintext = decrypt_blob(blob, password)
             except BlobError:
@@ -133,9 +135,11 @@ class Reader:
             self._clear_failures(client_ip)
         return self._after_auth()
 
-    def _after_auth(self) -> AuthResult:
+    def _after_auth(self, unlock: bool = True) -> AuthResult:
+        # /lock authenticates with unlock=False: dropping a mount that is not up
+        # must not first pay to start one.
         try:
-            if not self.is_unlocked():
+            if unlock and not self.is_unlocked():
                 self.unlock()
         except ResticError, OSError:
             return AuthResult.UNAVAILABLE

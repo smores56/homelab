@@ -27,6 +27,8 @@ StateDirectory=copyparty
 ReadWritePaths=/var/lib/copyparty
 Environment=XDG_CONFIG_HOME=/var/lib/copyparty/.config
 UMask=0077
+# A crash must not write the decrypted corpus and the R2 token to a core file.
+LimitCore=0
 # The flag set is the whole of the safety this service has, one flag per job:
 #   -i/-p        loopback only: Caddy is the only client.
 #   --http-only  TLS ends at Caddy, and the plaintext loopback socket is what
@@ -41,10 +43,14 @@ UMask=0077
 #                the server from writing anything into the FUSE mount: measured
 #                against 1.20.26, the volume gains nothing and the only write is
 #                hist/<volume>/owner.txt under StateDirectory.
+#   --no-html    serves text/html as `text/plain` with nosniff. The corpus holds
+#                the family's own HTML (apps, git, saved pages); rendered inline
+#                and same-origin it could run script against every other file
+#                the login can reach.
 #   --no-readme/--no-logues keep files from the corpus out of the rendered page;
 #   --no-robots, --unpost 0, --no-del and --no-mv restate the read-only volume
 #                where a future editor of this line will look for them.
-ExecStart=/usr/bin/copyparty -i 127.0.0.1 -p 3923 --http-only --no-bauth --no-robots --no-thumb --no-readme --no-logues --no-del --no-mv --unpost 0 --hist /var/lib/copyparty/hist -v /run/recovery/view::r
+ExecStart=/usr/bin/copyparty -i 127.0.0.1 -p 3923 --http-only --no-bauth --no-robots --no-thumb --no-html --no-readme --no-logues --no-del --no-mv --unpost 0 --hist /var/lib/copyparty/hist -v /run/recovery/view::r
 Restart=on-failure
 RestartSec=5
 ProtectSystem=strict
