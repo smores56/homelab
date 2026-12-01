@@ -137,7 +137,7 @@ the base becomes a pinned digest|the base is a stream tag and the build records 
 no pull_request workflow runs the image area|a pull_request workflow runs this checker on the edge tree|.github/workflows/ci.yml|sed|\#^  pull_request:$#d
 the platform timer is no longer enabled|the daily platform update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-platform-update\.timer#d
 the platform timer goes back to a quarter-hour poll|the daily platform update ships|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.timer|sed|s#^OnCalendar=.*#OnCalendar=*-*-* *:0/15:00#
-the edge switches the server image|the daily platform update ships|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.service|sed|s#^Environment=DEPLOY_IMAGE_REPO=.*#Environment=DEPLOY_IMAGE_REPO=ghcr.io/smores56/homelab-platform/server#
+the edge switches the server image|the daily platform update ships|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.service|sed|s#homelab-platform/edge:latest#homelab-platform/server:latest#
 the vendor update timer is not masked|the daily platform update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
 the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^d /var/lib/caddy #d
 a unit names a path nothing creates|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.service|append|ReadWritePaths=/var/lib/nothere

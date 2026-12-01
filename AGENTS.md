@@ -42,9 +42,9 @@
   Cloudflare OpenTofu (`tofu/`) owns the zone, and the VPS runs this
   repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).
 - `apps/` holds the source and unit tests of what ships. Deploys are pull-only
-  and timer-triggered: `scripts/deploy-update.sh` runs from the daily
-  `smortress-platform-update.timer` for the platform plane, and
-  `scripts/deploy-apps.sh` lands the unprivileged `homelab-apps` tenant
+  and timer-triggered: the `smortress-platform-update.timer` unit itself runs
+  `bootc switch` for the platform plane, and `scripts/deploy-apps.sh` converges
+  the unprivileged `homelab-apps` tenant every five minutes
   (`docs/apps-tenant.md`). greenboot owns the boot verdict.
 
 ## Before you commit

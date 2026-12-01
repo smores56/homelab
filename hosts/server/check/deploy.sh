@@ -106,10 +106,10 @@ publish=.github/workflows/publish-server-image.yml
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh \
-    lib/deploy/pre-switch.d/ \
     hosts/server/rootfs/usr/share/smortress/deploy-units.txt \
     hosts/server/units/systemd/smortress-platform-update.* hosts/server/units/systemd/smortress-boot-counter-arm.service \
-    hosts/server/units/systemd/smortress-apps-update.* \
+    hosts/server/units/systemd/smortress-apps.service hosts/server/units/systemd/smortress-apps.timer \
+    hosts/server/units/systemd/smortress-page@.service \
     secrets/boot.json
 )
 unpublished=
@@ -365,8 +365,8 @@ done
 # Repository-wide CI rules that new files must not evade.
 probe "workflow actions are SHA-pinned" scripts/check/action-pins.sh
 probe "PR workflows hold no secrets" scripts/check/pr-secret-boundary.sh
-check "the image installs the deploy-apps modules" \
-  has 'COPY scripts/deploy/apps/ /usr/libexec/deploy/apps/' hosts/server/Containerfile
+check "the image installs the converge program" \
+  has 'scripts/deploy-apps.sh' hosts/server/Containerfile
 
 if ((fail)); then
   echo "server image static checks failed" >&2

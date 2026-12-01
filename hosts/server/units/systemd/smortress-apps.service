@@ -10,7 +10,7 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/apps-sync sync
+ExecStart=/usr/libexec/deploy-apps sync
 TimeoutStartSec=600
 UMask=0077
 User=root

@@ -4,13 +4,14 @@ Description=Daily platform update
 # needs no decrypted secret, because the registry reference and the signature
 # policy are public.
 After=network-online.target systemd-tmpfiles-setup.service
+OnFailure=smortress-page@%n.service
 Wants=network-online.target
 Conflicts=shutdown.target
 Before=shutdown.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/deploy-update platform
+ExecStart=/usr/bin/bootc switch --enforce-container-sigpolicy --apply ghcr.io/smores56/homelab-platform/server:latest
 # One switch and its pre-switch hooks. The switch is the only pull; the bound is
 # the net under a wedged registry, not a normal budget -- but it still has to
 # outlast the run's own limits, or systemd kills a run that is inside them: the
@@ -42,11 +43,9 @@ ReadWritePaths=/boot
 ReadWritePaths=/sysroot
 ReadWritePaths=/tmp
 ReadWritePaths=/var/tmp
-ReadWritePaths=/var/lib/homelab/deploy
 # Where a future pre-switch hook retires stale /etc Quadlets (#1106; the hook
 # directory holds no hook in the tree yet). The path is prefixed `-` so a host
 # without the directory does not fail the unit with 226/NAMESPACE.
-ReadWritePaths=-/etc/containers/systemd
 PrivateTmp=yes
 # No NoNewPrivileges: the hook may drop to a tenant helper, and the unit already
 # runs as root and executes repository tooling.

@@ -425,16 +425,12 @@ update_service=$root/usr/lib/systemd/system/smoresnet-platform-update.service
 update_timer=$root/usr/lib/systemd/system/smoresnet-platform-update.timer
 
 platform_update_ships() {
-  if [[ -e $root/usr/libexec/deploy-update && ! -x $root/usr/libexec/deploy-update ]]; then
-    return 1
-  fi
+  grep -qxF 'ExecStart=/usr/bin/bootc switch --enforce-container-sigpolicy --apply ghcr.io/smores56/homelab-platform/edge:latest' "$update_service" || return 1
+  grep -qxF 'OnFailure=smoresnet-page@%n.service' "$update_service" || return 1
   if $doctrine; then
-    grep -qF 'COPY scripts/deploy-update.sh /usr/libexec/deploy-update' "$containerfile" || return 1
-    grep -qF 'COPY lib/deploy/pre-switch.d/ /usr/libexec/deploy/pre-switch.d/' "$containerfile" || return 1
-    grep -qF 'chmod 0755 /usr/libexec/deploy-update' "$containerfile" || return 1
+    grep -qF 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
+    grep -qF 'chmod 0755 /usr/libexec/deploy-page' "$containerfile" || return 1
   fi
-  grep -qxF 'ExecStart=/usr/libexec/deploy-update platform' "$update_service" || return 1
-  grep -qxF 'Environment=DEPLOY_IMAGE_REPO=ghcr.io/smores56/homelab-platform/edge' "$update_service" || return 1
   grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$update_timer" || return 1
   grep -qxF 'Persistent=false' "$update_timer" || return 1
   grep -qxF 'WantedBy=timers.target' "$update_timer" || return 1

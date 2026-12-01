@@ -249,9 +249,10 @@ for host in server edge; do
   fi
 done
 
-# The deploy program the server installs. The daily update is the only way a
-# deployment lands now, and a host whose image lacks it has no deploy path at all.
-for program in scripts/deploy-update.sh scripts/deploy-state.sh scripts/deploy-apps.sh; do
+# The deploy programs the server installs. The converge tick is the only way a
+# tenant change lands, and the page is the only way a failure is heard; a host
+# whose image lacks either has no deploy path at all.
+for program in scripts/deploy-apps.sh scripts/deploy-page.sh; do
   if grep -qF -- "$program" "$repo/hosts/server/Containerfile"; then
     ok "hosts/server/Containerfile installs $program"
   else

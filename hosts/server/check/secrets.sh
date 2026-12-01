@@ -147,9 +147,6 @@ rm -rf "$program_fixture"
 for program in $(libexec_programs hosts/server/units hosts/server/rootfs scripts/*.sh hosts/server/scripts/*.sh); do
   if [[ -f hosts/server/rootfs/usr/libexec/$program ]]; then
     check "the image ships /usr/libexec/$program" test -x "hosts/server/rootfs/usr/libexec/$program"
-  elif [[ $program == smortress-deploy ]]; then
-    check "the image installs /usr/libexec/$program" \
-      has 'scripts/deploy-cli.sh /usr/libexec/smortress-src/smortress-deploy.sh' hosts/server/Containerfile
   elif grep -qF "/usr/libexec/$program" hosts/server/Containerfile; then
     ok "the image installs /usr/libexec/$program"
   elif grep -qF "/usr/libexec/$program" images/agent-runtime/Containerfile; then
@@ -173,39 +170,31 @@ done
 check "the loop installs every staged helper 0755" \
   has 'install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"' hosts/server/Containerfile
 # The deploy's own programs: every shell helper goes through the `.sh` loop.
-for program in deploy-state deploy-apps deploy-update; do
+for program in deploy-apps deploy-page; do
   check "the image installs scripts/$program.sh" has "scripts/$program.sh" hosts/server/Containerfile
 done
 # deploy-apps has no unit of its own: the apps role runs it, and it reaches its
 # tools through the library's one resolver.
-check "the resolver searches /usr/libexec" has '/usr/libexec' scripts/deploy-state.sh
+check "the resolver searches /usr/libexec" has '/usr/libexec' scripts/deploy-apps.sh
 
 # The units the image starts at boot: the counter arm unit and the daily update
 # timer.
 for unit in smortress-boot-counter-arm.service smortress-platform-update.timer; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
-# The tenant prober is a timer and a timer-triggered oneshot: enabling the timer
+# The converge tick is a timer and a timer-triggered oneshot: enabling the timer
 # is the whole delivery, because a timer the image does not enable never fires.
-# Enabling the service instead would run it once at boot and never again, which is
-# the coupling this split removes.
-check "the image enables the tenant prober's timer" \
-  grep -qE '^[[:space:]]*smortress-apps-health\.timer([[:space:]]|;)' hosts/server/Containerfile
-check "the image leaves the tenant prober to its timer" \
-  lacks 'smortress-apps-health.service' hosts/server/Containerfile
-check "the prober timer starts the prober" \
-  grep -qxF 'Unit=smortress-apps-health.service' hosts/server/units/systemd/smortress-apps-health.timer
-# Fail-safe: no prober unit may become a greenboot requirement (asserted where
-# the health list is read). The service is a oneshot that reads `inactive`
-# between runs, so listing it would fail the health check on every boot, and a
-# listed timer would let a tenant-side probe fault roll the host image back -- the
-# coupling this split removes. Both must cost a journal line.
-check "the prober is not ordered into the boot" \
-  lacks 'boot-complete.target' hosts/server/units/systemd/smortress-apps-health.service
-# The probe reads Serve's routes, and Serve is re-declared at boot after the plan
-# is read: probing first would report every base path missing on a healthy host.
-check "the prober waits for the Serve routes" \
-  grep -qE '^After=.*smortress-tailscale-serve\.service' hosts/server/units/systemd/smortress-apps-health.service
+check "the image enables the converge timer" \
+  grep -qE '^[[:space:]]*smortress-apps\.timer([[:space:]]|;)' hosts/server/Containerfile
+check "the converge timer starts the converge unit" \
+  grep -qxF 'Unit=smortress-apps.service' hosts/server/units/systemd/smortress-apps.timer
+# Fail-safe: the converge unit may not become a greenboot requirement (asserted
+# where the health list is read). A tenant-side fault must cost a page, never a
+# rollback of a healthy host image.
+check "the converge unit is not ordered into the boot" \
+  lacks 'boot-complete.target' hosts/server/units/systemd/smortress-apps.service
+check "the converge unit pages on failure" \
+  grep -qxF 'OnFailure=smortress-page@%n.service' hosts/server/units/systemd/smortress-apps.service
 
 # The one secret the deploy path reads is a `value` scalar: the notify helper
 # hands the bare URL to curl and sops-decrypt writes the scalar alone, so a
@@ -242,8 +231,8 @@ done
 # The prober is the other half of the same split, and it must fail safe: the
 # oneshot reads `inactive` between runs and the timer may be failed for a
 # tenant's fault, so either one in this list would roll back a healthy host.
-for unit in smortress-apps-health.service smortress-apps-health.timer; do
-  check "the health list requires no prober unit: $unit" lacks "$unit" "$units_file"
+for unit in smortress-apps.service smortress-apps.timer; do
+  check "the health list requires no converge unit: $unit" lacks "$unit" "$units_file"
 done
 while IFS= read -r unit; do
   [[ -n $unit ]] || continue
@@ -457,7 +446,7 @@ while IFS= read -r unit; do
   case $unit in
     smortress-tailscale-serve.service | smortress-apps-quota.service | \
       smortress-apps-ingress-reconcile.service | \
-      smortress-apps-health.service) continue ;;
+      smortress-apps.service) continue ;;
   esac
   consulted[$unit]=1
   if grep -qxF -- "$unit" "$units_file" || [[ -n ${unlisted_why[$unit]:-} ]]; then

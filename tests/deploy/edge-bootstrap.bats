@@ -392,51 +392,6 @@ wrote_nothing() {
 
 # --- the deploy record ----------------------------------------------------
 
-@test "state.json records the booted commit and digest once" {
-    run_ok "$(standard_document)" --host-key "$kit_key"
-    assert_equal "$(jq -r '.repos["homelab-platform"].commit' "$DEPLOY_STATE_DIR/state.json")" \
-        "$commit"
-    assert_equal "$(jq -r '.repos["homelab-platform"].manifestDigest' "$DEPLOY_STATE_DIR/state.json")" \
-        "$digest"
-    # Both forms are not known here: bootc reports the digest it fetched.
-    assert_equal "$(jq -r '.repos["homelab-platform"].indexDigest // ""' "$DEPLOY_STATE_DIR/state.json")" \
-        ''
-    assert_equal "$(jq -r 'select(.event=="bootstrap-recorded") | .commit' "$DEPLOY_STATE_DIR/journal.jsonl")" \
-        "$commit"
-}
-
-@test "a re-run never overwrites the record" {
-    run_ok "$(standard_document)" --host-key "$kit_key"
-    first=$(cat "$DEPLOY_STATE_DIR/state.json")
-    # The box now boots something else: the record is the descendancy anchor
-    # every later deploy is checked against, so it stays where it is.
-    bootc_doc "$other_commit" "$other_digest"
-    revision_doc "$other_commit"
-    run_ok "$(standard_document)" --host-key "$kit_key"
-    assert_contains "$out" "already records homelab-platform at $commit; left alone"
-    assert_contains "$out" "this host booted $other_commit, not $commit"
-    assert_equal "$(cat "$DEPLOY_STATE_DIR/state.json")" "$first"
-    assert_equal "$(grep -c '"event":"state-verified"' "$DEPLOY_STATE_DIR/journal.jsonl")" 1
-}
-
-# The commit is the one value bootc's own JSON does not carry: it is the revision
-# label inside the image config, so a host whose image has none says so instead of
-# recording a digest as a commit.
-@test "a host with no revision label refuses without --commit" {
-    revision_doc ''
-    bootstrap "$(standard_document)" --host-key "$kit_key"
-    assert_not_equal "$rc" 0
-    assert_contains "$out" "re-run with --commit <40-hex>"
-    assert [ ! -e "$DEPLOY_STATE_DIR/state.json" ]
-}
-
-@test "--commit records the commit the operator read off the published image" {
-    revision_doc ''
-    run_ok "$(standard_document)" --host-key "$kit_key" --commit "$commit"
-    assert_equal "$(jq -r '.repos["homelab-platform"].commit' "$DEPLOY_STATE_DIR/state.json")" \
-        "$commit"
-}
-
 @test "a --commit that is not a 40-hex sha is refused" {
     bootstrap "$(standard_document)" --host-key "$kit_key" --commit abc123
     assert_not_equal "$rc" 0

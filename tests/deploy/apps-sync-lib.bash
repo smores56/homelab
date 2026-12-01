@@ -10,7 +10,7 @@
 # $BATS_TEST_TMPDIR, and rendering runs the real scripts/apps-schema.py.
 # shellcheck disable=SC2154,SC2034
 
-apps=scripts/apps-sync.sh
+apps=scripts/deploy-apps.sh
 schema=scripts/apps-schema.py
 # The commit the marker already records, and the tip this run lands.
 previous=1111111111111111111111111111111111111111

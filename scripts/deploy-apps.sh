@@ -1,233 +1,448 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034  # globals are consumed by scripts/deploy/apps/*.sh
-# Apps apply: fetch a verified `homelab-apps` commit, render it, pull its images,
-# install the tenant's units and secrets, commit the plan, regenerate Serve -- and
-# put the previous revision back when any of that fails (SDLC #798, T5).
+# The tenant's converge program: make the host match `homelab-apps` main.
 #
-#   deploy-apps apply --commit <40-hex>
-#   deploy-apps revert
+#   deploy-apps <sync|status>
 #
-# An apps deploy has no reboot, so there is nothing to fall back on: its shape is
-# "verify and pull everything, then change anything", with a crash state the next
-# apply reverts before it snapshots anything. The steps, in order:
+# One run: take the lock, resolve the tenant tip, and if it differs from the
+# commit this host last converged to, fetch that tree, validate and render it,
+# write every unit and the plan, and start, restart or remove as the tenant.
+# Convergence is total -- any tree change restarts every planned app -- because a
+# differential restart needs a record of what was restarted, and a record that
+# can lag a crash is the thing this program exists without. The marker is written
+# last for the same reason: a run that dies anywhere earlier leaves the previous
+# commit recorded, so the next tick converges again instead of trusting it.
 #
-#   1. fetch the commit tarball from codeload into work/apps-<sha>/, decrypt the
-#      tenant SOPS file, run the shipped validator, then render beside it. A
-#      rejected definition stops here with the installed plan untouched;
-#   2. check free space, snapshot the installed revision (units, plan, secret
-#      values) and write apply.json -- the record a crash is reverted from --
-#      before the first mutation;
-#   3. pull every changed image by digest as the tenant, under a deadline. One
-#      failed pull aborts with nothing changed;
-#   4. install plan.json atomically, restart the quota applier so it reads the new
-#      plan before any container starts, then as the tenant install the units,
-#      remove the departed apps' units, replace changed secrets, reload the user
-#      manager, and start/restart/stop the apps, their secrets and their ingress;
-#   5. commit: state.json records the commit and the unit and secret content
-#      hashes, apply.json and the previous tree are removed, and Serve is
-#      restarted because it is a RemainAfterExit oneshot that would otherwise
-#      keep the previous revision's routes.
+# The marker records convergence, not health: a container that starts and then
+# dies is the probe's business, and recovery is the next tenant commit. Nothing
+# here reverts, and `podman auto-update --rollback` covers only an image that
+# fails to start.
 #
-# A Serve failure after the commit is journaled and paged, never reverted: Serve
-# also fails on unrelated dataset absenteeism, and an apps revision that is
-# running must not be rolled back for a route. A failure after the first mutation
-# is: the previous units, plan and secret values are restored, the apps the
-# failed apply added are stopped, the ones it removed are started, Serve is
-# regenerated, and the record is cleared.
-#
-# Root never writes inside the tenant's home. Every file, secret and unit under
-# the tenant's home is written by a process running as the tenant through
-# `runuser`, because a root write there follows a symlink the tenant planted; the
-# rendered tree stays root-only and is fed to that process down a pipe.
-#
-# Exit codes: 0 the commit is running (or already was), or the revert succeeded,
-# or nothing needed reverting; 2 usage; 3 the commit is rejected (a definition the
-# validator refused); 4 nothing was changed and the entry can be retried (fetch,
-# decrypt, render, space, pull, the record); 5 the apply failed after it started
-# changing the host and the previous revision was restored.
-#
-# This takes no deploy lock: the daily update that calls it already holds one.
-# Every knob is environment-overridable so tests/deploy/apps.bats can drive this
-# exact code. Production sets none of them: the defaults are the host contract,
-# not a way to skip a check.
-#
-# shellcheck disable=SC2154  # deploy-state.sh assigns these at source time
+# Images are not its business: the rendered units carry a tag and
+# `AutoUpdate=registry`, and `podman auto-update` moves them independently.
 set -euo pipefail
-# shellcheck source=/dev/null
-_smolib=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/log.sh
+
+self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+_smolib=$self_dir/lib/log.sh
 [[ -r $_smolib ]] || _smolib=/usr/libexec/lib/log.sh
 # shellcheck source=/dev/null
 source "$_smolib"
 
-self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-# The image installs the library as /usr/libexec/deploy-state (the smortress-src
-# loop strips the `.sh`); a checkout has it beside this script.
-state_lib=${DEPLOY_STATE_LIB:-}
-if [[ -z $state_lib ]]; then
-  # Sibling first: in the image both files land in /usr/libexec, and in a
-  # checkout both are in scripts/. Preferring the fixed path made a checkout run
-  # the installed copy from the running image -- the suites silently tested the
-  # old library on the host that had one.
-  if [[ -r $self_dir/deploy-state.sh ]]; then
-    state_lib=$self_dir/deploy-state.sh
-  elif [[ -r $self_dir/deploy-state ]]; then
-    state_lib=$self_dir/deploy-state
-  else
-    state_lib=/usr/libexec/deploy-state
-  fi
-fi
-[[ -r $state_lib ]] || {
-  printf 'deploy-apps: no state library at %s\n' "$state_lib" >&2
-  exit 1
+usage() {
+  printf 'usage: deploy-apps <sync|status>\n' >&2
+  exit 2
 }
-# shellcheck source=/dev/null
-source "$state_lib"
 
-# The renderer is the image's `apps-schema`, resolved by the state library's
-# `deploy_resolve` (the one tool-resolution rule every deploy script uses).
-schema_bin=$(deploy_resolve "${APPS_SCHEMA:-}" apps-schema "$self_dir/apps-schema.py")
-
-apps_user=${APPS_USER:-apps}
-apps_home=${APPS_HOME:-/var/home/apps}
-apps_unit_dir=${APPS_UNIT_DIR:-$apps_home/.config/containers/systemd}
-apps_plan=${APPS_PLAN:-/var/lib/homelab/apps/plan.json}
-apps_policy=${APPS_POLICY:-/usr/share/smortress/apps-policy.json}
-# The tarball URL is `<base>/<commit>`, which is what codeload answers with; the
-# base is overridable so an offline test serves its own fixture.
-apps_fetch_base=${APPS_FETCH_BASE:-https://codeload.github.com/smores56/homelab-apps/tar.gz}
-# The age identity is the machine's, staged root-only from the recovery kit; the
-# tenant SOPS file is committed encrypted over the same recipients.
-age_key=${SOPS_AGE_KEY_FILE:-${SMORTRESS_AGE_KEY:-/var/lib/homelab/age/keys.txt}}
-sops_bin=${SOPS_BIN:-sops}
+run_dir=${DEPLOY_RUN_DIR:-/run/smortress-deploy}
+lock_wait=${DEPLOY_LOCK_WAIT:-900}
+work_root=${DEPLOY_WORK_DIR:-/var/lib/homelab/deploy/work}
+plan_file=${DEPLOY_PLAN_FILE:-/var/lib/homelab/apps/plan.json}
+marker=${DEPLOY_MARKER:-/var/lib/homelab/apps/commit}
+tip_url=${DEPLOY_APPS_TIP_URL:-https://api.github.com/repos/smores56/homelab-apps/commits/main}
+fetch_timeout=${DEPLOY_FETCH_TIMEOUT:-120}
+tenant_user=${DEPLOY_APPS_USER:-apps}
+ingress_unit=${DEPLOY_INGRESS_UNIT:-smortress-apps-ingress-reconcile}
 curl_bin=${DEPLOY_CURL_BIN:-curl}
-df_bin=${APPS_DF_BIN:-df}
-findmnt_bin=${APPS_FINDMNT_BIN:-findmnt}
-tar_bin=${APPS_TAR_BIN:-tar}
-runuser_bin=${RUNUSER:-runuser}
-podman_bin=${APPS_PODMAN_BIN:-podman}
-systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
-quota_unit=${APPS_QUOTA_UNIT:-smortress-apps-quota.service}
-serve_unit=${APPS_SERVE_UNIT:-smortress-tailscale-serve.service}
-ingress_template=${APPS_INGRESS_TEMPLATE:-smortress-apps-ingress@}
+tar_bin=${DEPLOY_TAR_BIN:-tar}
+podman_bin=${DEPLOY_PODMAN_BIN:-podman}
+sops_bin=${DEPLOY_SOPS_BIN:-sops}
+age_key=${DEPLOY_AGE_KEY:-/var/lib/homelab/age/keys.txt}
+ping_secret=${DEPLOY_PING_SECRET:-/run/smortress/secrets/deploy-ping-url.yaml}
+ping_timeout=${DEPLOY_PING_TIMEOUT:-10}
 
-# The renderer's own first line: it is how the snapshot tells a unit this platform
-# wrote from a file the tenant put in its own home.
-render_marker='# Rendered from apps/'
-
-# The design's bounds. The pull is the long one (a cold layer cache), the fetch
-# and the render are short, and the whole apply is bounded so a wedged child
-# cannot hold the deploy lock past the apps update unit's TimeoutStartSec.
-apps_budget=${APPS_BUDGET:-5400}
-fetch_timeout=${APPS_FETCH_TIMEOUT:-300}
-tar_timeout=${APPS_TAR_TIMEOUT:-300}
-schema_timeout=${APPS_SCHEMA_TIMEOUT:-120}
-sops_timeout=${APPS_SOPS_TIMEOUT:-120}
-df_timeout=${APPS_DF_TIMEOUT:-30}
-pull_timeout=${APPS_PULL_TIMEOUT:-1800}
-tenant_timeout=${APPS_TENANT_TIMEOUT:-120}
-ctl_timeout=${APPS_CTL_TIMEOUT:-120}
-# Transport failures are retried while the tenant manager starts; the count is a
-# knob because a suite that has to prove the exhausted case cannot wait 30 s for
-# every call. The count alone is not a bound -- a dead manager answers instantly
-# and forever, and one that hangs to `ctl_timeout` on every attempt costs hours
-# per call site (#119) -- so the window closes the loop on wall clock instead.
-ctl_retries=${APPS_CTL_RETRIES:-180}
-ctl_retry_window=${APPS_CTL_RETRY_WINDOW:-180}
-serve_timeout=${APPS_SERVE_TIMEOUT:-180}
-# How long a started app may take to come up, and how long it must then stay up:
-# a container that exits is restarted, so one active sample is not health.
-health_wait_timeout=${APPS_HEALTH_WAIT_TIMEOUT:-180}
-health_settle=${APPS_HEALTH_SETTLE:-15}
-
-# Free space, in bytes: the tenant home takes the pulled layers, `/` and `/var`
-# take the container store and the ostree staging a platform deploy needs at the
-# same time. Paths are overridable so a test can point them at known trees.
-home_need=${APPS_MIN_FREE_HOME_BYTES:-$((10 * 1024 * 1024 * 1024))}
-root_need=${APPS_MIN_FREE_ROOT_BYTES:-$((8 * 1024 * 1024 * 1024))}
-var_need=${APPS_MIN_FREE_VAR_BYTES:-$((8 * 1024 * 1024 * 1024))}
-home_path=${APPS_FREE_HOME_PATH:-$apps_home}
-root_path=${APPS_FREE_ROOT_PATH:-/}
-var_path=${APPS_FREE_VAR_PATH:-/var}
-
-deadline=0
-work=
-commit=
-apps_uid=
-apps_runtime_dir=
-# The state document the diff compares against, read once before anything moves.
-state_doc=''
-
-# The revision sets, filled by diff_revision.
-previous_units=()
-previous_secrets_json='{}'
-previous_plan=false
-previous_state=false
-previous_commit=
-# The health check's verdict, set by app_health; the failure reason journals it.
-health_unit=
-health_state=
-failure_reason=
-# Set when a revert paged its own reason, so the caller does not page again.
-revert_paged=0
-intended_units=()
-intended_secrets=()
-intended_apps=()
-new_apps=()
-changed_apps=()
-departed_apps=()
-
-# The image installs the modules under /usr/libexec/deploy/apps; a checkout has
-# them beside this script itself.
-apps_lib=$self_dir/deploy/apps
-[[ -d $apps_lib ]] || {
-  printf 'deploy-apps: missing module directory %s\n' "$apps_lib" >&2
-  exit 1
+# The tenant's manager reads the user-scope generator, never the system one; a
+# converge that wrote the system directory would install units the user manager
+# cannot see.
+tenant_home() {
+  local home
+  home=$(getent passwd "$tenant_user" 2>/dev/null | cut -d: -f6) || home=""
+  printf '%s\n' "${home:-${DEPLOY_APPS_HOME:-/var/home/apps}}"
 }
-for _module in transport secrets render state apply commands; do
-  # shellcheck source=/dev/null
-  source "$apps_lib/$_module.sh"
-done
-unset _module
-cmd_revert() {
-  deploy_state_init || {
-    warn "cannot create $deploy_state_dir"
-    return 4
+unit_dir=${DEPLOY_UNIT_DIR:-$(tenant_home)/.config/containers/systemd}
+
+work=
+# The work directory holds the decrypted tenant secrets, so it must not outlive
+# the run even when the run is killed: a TERM exits, which runs the EXIT trap.
+trap 'exit 143' TERM INT
+trap 'rm -rf -- "${work:-}"' EXIT
+
+take_lock() {
+  install -d -m 0700 "$run_dir"
+  exec {lock_fd}>"$run_dir/deploy.lock"
+  flock -w "$lock_wait" "$lock_fd" || {
+    warn "another sync holds $run_dir/deploy.lock"
+    return 1
   }
-  require_tenant || return 1
-  deadline=$(($(date -u +%s) + apps_budget))
-  if ! record_exists apply; then
-    say "no apps apply to revert"
+}
+
+# A work directory can survive a kill and holds the rendered tree; one older
+# than an hour belongs to no live run.
+sweep_work() {
+  [[ -d $work_root ]] || return 0
+  find "$work_root" -mindepth 1 -maxdepth 1 -type d -mmin +60 -exec rm -rf {} + 2>/dev/null || true
+}
+
+apps_tip() {
+  local doc tip
+  doc=$("$curl_bin" --fail --silent --show-error --max-time 30 \
+    -H 'Accept: application/vnd.github+json' "$tip_url") || return 1
+  tip=$(jq -r '.sha // ""' <<<"$doc" 2>/dev/null) || return 1
+  [[ $tip =~ ^[0-9a-f]{40}$ ]] || return 1
+  printf '%s\n' "$tip"
+}
+
+fetch_tree() { # <commit> <dir>
+  local archive=$2/tree.tar.gz dirs
+  "$curl_bin" --fail --silent --show-error --location --max-time "$fetch_timeout" \
+    -o "$archive" "${DEPLOY_APPS_TARBALL_URL:-https://codeload.github.com/smores56/homelab-apps/tar.gz/$1}" || return 1
+  "$tar_bin" --no-same-owner -xzf "$archive" -C "$2" || return 1
+  mapfile -t dirs < <(find "$2" -mindepth 1 -maxdepth 1 -type d)
+  # codeload answers with exactly one top-level directory. A second one is not a
+  # tenant tree, and guessing which is would validate and install the wrong one.
+  ((${#dirs[@]} == 1)) || {
+    warn "expected one directory in the archive, found ${#dirs[@]}"
+    return 1
+  }
+  # A tree without `apps/` is a mistyped root or half an extraction, and the
+  # renderer would fold it into an empty plan this program would then apply as a
+  # teardown. An operator who means to empty the tenant leaves the directory.
+  [[ -d ${dirs[0]}/apps ]] || {
+    warn "${dirs[0]} has no apps/ directory"
+    return 1
+  }
+  printf '%s\n' "${dirs[0]}"
+}
+
+schema_bin() {
+  if [[ -n ${DEPLOY_SCHEMA_BIN:-} ]]; then
+    printf '%s\n' "$DEPLOY_SCHEMA_BIN"
+  elif [[ -x $self_dir/apps-schema.py ]]; then
+    printf '%s\n' "$self_dir/apps-schema.py"
+  else
+    printf '%s\n' /usr/libexec/apps-schema
+  fi
+}
+
+# `--allow-empty` is the deploy's alone: an `apps/` an operator emptied is a
+# tenant they meant to empty, and without the flag the last app could never be
+# removed. `fetch_tree` is what keeps a broken tree from arriving as empty.
+render_tree() { # <tree> <out> [<secrets>]
+  local -a args=(render --root "$1" --out "$2" --allow-empty)
+  [[ -n ${3:-} ]] && args+=(--secrets "$3")
+  "$(schema_bin)" "${args[@]}"
+}
+
+# 0: wrote <out>; 10: the tree carries no tenant secrets; 1: cannot decrypt.
+# Every step is checked here because the caller needs the 10, which means the
+# call sits in a `|| rc=$?` and errexit does not apply inside.
+decrypt_secrets() { # <tree> <out>
+  local src=$1/secrets/apps.json
+  [[ -e $src ]] || return 10
+  [[ -s $src ]] || {
+    warn "$src is empty"
+    return 1
+  }
+  [[ -s $age_key ]] || {
+    warn "$age_key is missing; stage the age identity from the recovery kit"
+    return 1
+  }
+  SOPS_AGE_KEY_FILE="$age_key" "$sops_bin" --decrypt --input-type json \
+    --output-type json "$src" >"$2.tmp" || {
+    warn "cannot decrypt $src with $age_key"
+    rm -f -- "$2.tmp"
+    return 1
+  }
+  chmod 0600 "$2.tmp" || return 1
+  mv -f -- "$2.tmp" "$2" || return 1
+}
+
+# The plan's secretNames map a definition's hyphenated name to its podman name
+# and the SOPS key is the same name with underscores; a ciphertext that decrypts
+# to nothing is a fault, never an empty secret.
+resolve_secret_files() { # <plan> <secrets json|""> <dir>
+  local app key pname tenant_key
+  install -d -m 0700 "$3" || return 1
+  [[ -n $2 ]] || return 0
+  while IFS=$'\t' read -r app key pname; do
+    [[ -n $app && -n $key && -n $pname ]] || continue
+    name_ok_secret "$pname" || {
+      warn "the render names an unusable secret: $pname"
+      return 1
+    }
+    tenant_key=${key//-/_}
+    jq -j --arg a "$app" --arg k "$tenant_key" '.apps[$a][$k] // empty' "$2" \
+      >"$3/$pname.tmp" 2>/dev/null || true
+    if [[ ! -s $3/$pname.tmp ]]; then
+      warn "the tenant SOPS file has no value for $app/$key"
+      rm -f -- "$3/$pname.tmp"
+      return 1
+    fi
+    chmod 0600 "$3/$pname.tmp" || return 1
+    mv -f -- "$3/$pname.tmp" "$3/$pname" || return 1
+  done < <(jq -r '(.apps // {}) | to_entries[] | .key as $a
+    | (.value.secretNames // {}) | to_entries[] | [$a, .key, .value] | @tsv' "$1")
+}
+
+name_ok_secret() {
+  [[ $1 =~ ^[a-z0-9][a-z0-9._-]*$ ]]
+}
+
+# A planned secret must exist before its app starts, so this runs before the
+# units do; `--replace` is what makes a rotation land.
+create_secrets() { # <plan> <secret files dir>
+  local pname
+  while IFS= read -r pname; do
+    [[ -n $pname ]] || continue
+    tenant_podman secret create --replace "$pname" - <"$2/$pname" >/dev/null || {
+      warn "cannot create the podman secret $pname"
+      return 1
+    }
+  done < <(jq -r '(.apps // {}) | .[] | (.secretNames // {}) | .[]' "$1")
+}
+
+# A secret whose app or key left the plan is removed; anything not named
+# app-<tenant>- belongs to someone else.
+remove_unplanned_secrets() { # <plan>
+  local planned name
+  planned=$(jq -r '(.apps // {}) | .[] | (.secretNames // {}) | .[]' "$1") || return 1
+  while IFS= read -r name; do
+    [[ $name == app-* ]] || continue
+    grep -qxF -- "$name" <<<"$planned" && continue
+    tenant_podman secret rm "$name" >/dev/null 2>&1 ||
+      warn "could not remove the podman secret $name"
+  done < <(tenant_podman secret ls --format '{{.Name}}' 2>/dev/null || true)
+}
+
+# The plan is what this program converges to; an unreadable one must fail before
+# a unit is touched, never read as "no apps" and applied as a teardown.
+plan_apps() { # <plan file>
+  local doc
+  doc=$(jq -e -r '(.apps | type) == "object"' "$1" >/dev/null 2>&1 &&
+    jq -r '.apps | keys[]' "$1") || return 1
+  printf '%s\n' "$doc"
+}
+
+# The tenant's manager is reached the one way a system unit may reach it: no
+# captured stdout, which would make sd-bus fall back to `systemd-run --pipe`.
+user_ctl() {
+  if [[ -n ${DEPLOY_USER_CTL:-} ]]; then
+    "$DEPLOY_USER_CTL" "$@"
+    return
+  fi
+  runuser -u "$tenant_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
+    XDG_RUNTIME_DIR="/run/user/$(id -u "$tenant_user")" systemctl --user "$@"
+}
+
+tenant_podman() {
+  if [[ -n ${DEPLOY_TENANT_CMD:-} ]]; then
+    "$DEPLOY_TENANT_CMD" "$podman_bin" "$@"
+    return
+  fi
+  runuser -u "$tenant_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
+    XDG_RUNTIME_DIR="/run/user/$(id -u "$tenant_user")" "$podman_bin" "$@"
+}
+
+system_ctl() {
+  if [[ -n ${DEPLOY_SYSTEM_CTL:-} ]]; then
+    "$DEPLOY_SYSTEM_CTL" "$@"
+    return
+  fi
+  systemctl "$@"
+}
+
+install_units() { # <render dir>
+  local file
+  install -d -m 0755 "$unit_dir"
+  for file in "$1"/*.container "$1"/*.network; do
+    [[ -e $file ]] || continue
+    install -m 0644 -- "$file" "$unit_dir/$(basename -- "$file")"
+  done
+  install -d -m 0755 "$(dirname -- "$plan_file")"
+  install -m 0644 -- "$1/plan.json" "$plan_file"
+}
+
+# A file this platform did not render is an operator's, and a converge that
+# deleted it would be a converge that edits the host.
+rendered_file() { # <file>
+  IFS= read -r first <"$1" 2>/dev/null || true
+  [[ ${first:-} == '# Rendered from apps/'* ]]
+}
+
+# Names reach `systemctl --user` as argv, so one starting with `-` would be read
+# as an option; the plan's own names are validated by the schema, and this is the
+# guard for a name taken from a directory listing.
+name_ok() {
+  [[ $1 =~ ^[a-z][a-z0-9-]{0,29}$ ]]
+}
+
+in_list() { # <needle> <haystack...>
+  local needle=$1 item
+  shift
+  for item in "$@"; do
+    [[ $item == "$needle" ]] && return 0
+  done
+  return 1
+}
+
+# A unit the plan no longer defines is stopped and removed. A failed disable is
+# not fatal: the file still goes, and the next daemon-reload drops the generated
+# unit. Aborting here would wedge every later tick on one unit systemd refuses.
+remove_departed() { # <render dir> <planned...>
+  local render=$1 file name
+  shift
+  for file in "$unit_dir"/*.container; do
+    [[ -e $file ]] || continue
+    name=$(basename -- "$file" .container)
+    rendered_file "$file" || {
+      warn "leaving $file, which this platform did not render"
+      continue
+    }
+    name_ok "$name" || {
+      warn "refusing the unit name '$name'"
+      continue
+    }
+    in_list "$name" "$@" && continue
+    user_ctl disable --now "$name.service" ||
+      warn "could not disable $name.service; removing its unit anyway"
+    rm -f -- "$file"
+  done
+  for file in "$unit_dir"/*.network; do
+    [[ -e $file ]] || continue
+    [[ -e $render/$(basename -- "$file") ]] && continue
+    rendered_file "$file" || continue
+    rm -f -- "$file"
+  done
+}
+
+converge() { # <render dir>
+  local planned_doc installed_file
+  local -a planned=()
+  planned_doc=$(plan_apps "$1/plan.json") || {
+    warn "cannot read the plan at $plan_file"
+    return 1
+  }
+  [[ -n $planned_doc ]] && mapfile -t planned <<<"$planned_doc"
+  install_units "$1"
+  user_ctl daemon-reload
+  for installed_file in "${planned[@]}"; do
+    user_ctl enable --now "$installed_file.service"
+    user_ctl restart "$installed_file.service"
+  done
+  remove_departed "$1" "${planned[@]}"
+  system_ctl restart "$ingress_unit"
+  count=${#planned[@]}
+}
+
+# A stand-in for the connect, so a suite can drive this exact code without
+# binding a port; production sets none and the real connect runs.
+probe_one() { # <port>
+  if [[ -n ${DEPLOY_PROBE_CMD:-} ]]; then
+    timeout 2 "$DEPLOY_PROBE_CMD" "$1" 2>/dev/null
+    return
+  fi
+  # shellcheck disable=SC2016  # $1 is the inner bash's, not this one's
+  timeout 2 bash -c 'exec 3<>/dev/tcp/127.0.0.1/$1' _ "$1" 2>/dev/null
+}
+
+# A planned app is serving when its own loopback port accepts a connection. The
+# connect is bash's, so nothing here needs nc or curl, and a name is printed for
+# every app that is not -- the page carries the unit, the journal carries this.
+probe_plan() { # <plan>
+  local name port failed=0
+  [[ -f $1 ]] || return 0
+  while IFS=$'\t' read -r name port; do
+    [[ -n $name && -n $port ]] || continue
+    probe_one "$port" && continue
+    warn "$name is not accepting connections on 127.0.0.1:$port"
+    failed=1
+  done < <(jq -r '.apps | to_entries[] | [.key, (.value.loopbackPort | tostring)] | @tsv' "$1")
+  return "$failed"
+}
+
+# The dead-man check: a clean run pings it, and a tick that stops running is
+# what turns it red. The URL is the capability, so it travels in a curl config
+# on stdin and never in argv.
+ping_check() {
+  local url
+  [[ -r $ping_secret ]] || return 0
+  url=$(sed -n 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d; p; q' "$ping_secret" 2>/dev/null) ||
+    url=""
+  [[ -n $url ]] || return 0
+  url=${url//\\/\\\\}
+  url=${url//\"/\\\"}
+  printf 'url = "%s"\n' "$url" |
+    "$curl_bin" --fail --silent --show-error --max-time "$ping_timeout" --config - >/dev/null ||
+    warn "could not ping the dead-man check"
+}
+
+write_marker() { # <commit>
+  local tmp
+  install -d -m 0755 "$(dirname -- "$marker")"
+  tmp=$(mktemp "$(dirname -- "$marker")/.commit.XXXXXX")
+  printf '%s\n' "$1" >"$tmp"
+  mv -f -- "$tmp" "$marker"
+}
+
+count=0
+
+sync() {
+  local tip tree
+  take_lock
+  sweep_work
+  tip=$(apps_tip) || {
+    warn "cannot resolve the tenant tip from $tip_url"
+    return 1
+  }
+  if [[ -f $marker ]] && [[ $(<"$marker") == "$tip" ]]; then
+    say "homelab-apps $tip is already applied"
+    # A no-op still probes: the tick that would otherwise go quiet is exactly
+    # the one that has to notice an app went down.
+    probe_plan "$plan_file" || return 1
+    ping_check
     return 0
   fi
-  revert_apply || return 1
-  return 0
+  install -d -m 0700 "$work_root"
+  work=$(mktemp -d "$work_root/run.XXXXXX")
+  tree=$(fetch_tree "$tip" "$work") || return 1
+  local rc=0 secrets_file=''
+  decrypt_secrets "$tree" "$work/secrets.json" || rc=$?
+  case $rc in
+    0) secrets_file=$work/secrets.json ;;
+    10) ;; # a tenant that declares no secrets
+    *) return 1 ;;
+  esac
+  render_tree "$tree" "$work/render" "$secrets_file"
+  resolve_secret_files "$work/render/plan.json" "$secrets_file" "$work/secrets"
+  create_secrets "$work/render/plan.json" "$work/secrets"
+  # Not `|| return 1`: a `||` list turns errexit off for the whole function, and
+  # a failure inside converge would be swallowed until the marker.
+  converge "$work/render"
+  remove_unplanned_secrets "$work/render/plan.json" || warn "some secrets were not removed"
+  write_marker "$tip"
+  say "converged $count apps at homelab-apps $tip"
+  # Health is observed, never recorded: the marker above says the tree landed,
+  # and a probe failure exits non-zero so OnFailure pages.
+  probe_plan "$plan_file" || return 1
+  ping_check
 }
 
-case ${1-} in
-  apply)
-    shift
-    rc=0
-    cmd_apply "$@" || rc=$?
-    exit "$rc"
-    ;;
-  revert)
-    shift
-    rc=0
-    cmd_revert "$@" || rc=$?
-    exit "$rc"
-    ;;
-  sweep)
-    shift
-    rc=0
-    cmd_sweep "$@" || rc=$?
-    exit "$rc"
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    usage
-    exit 2
-    ;;
+status() {
+  local commit name
+  commit=$(cat -- "$marker" 2>/dev/null || true)
+  say "homelab-apps ${commit:-none}"
+  [[ -f $plan_file ]] || {
+    say "no plan is installed"
+    return 0
+  }
+  while IFS= read -r name; do
+    [[ -n $name ]] && say "app $name"
+  done < <(jq -r '.apps | keys[]' "$plan_file")
+  probe_plan "$plan_file"
+}
+
+(($# == 1)) || usage
+case $1 in
+  sync) sync ;;
+  status) status ;;
+  *) usage ;;
 esac

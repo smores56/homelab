@@ -4,14 +4,14 @@ Description=Daily edge platform update
 # needs no decrypted secret, because the reference and the signature policy are
 # public.
 After=network-online.target systemd-tmpfiles-setup.service
+OnFailure=smoresnet-page@%n.service
 Wants=network-online.target
 Conflicts=shutdown.target
 Before=shutdown.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/deploy-update platform
-Environment=DEPLOY_IMAGE_REPO=ghcr.io/smores56/homelab-platform/edge
+ExecStart=/usr/bin/bootc switch --enforce-container-sigpolicy --apply ghcr.io/smores56/homelab-platform/edge:latest
 # One switch and its pre-switch hooks; the switch is the only pull. It has to
 # outlast the deploy-lock wait (3600 s, DEPLOY_LOCK_WAIT) plus the switch's own
 # bound (3600 s, DEPLOY_SWITCH_TIMEOUT) or systemd kills a run inside its limits.
@@ -29,11 +29,9 @@ ReadWritePaths=/boot
 ReadWritePaths=/sysroot
 ReadWritePaths=/tmp
 ReadWritePaths=/var/tmp
-ReadWritePaths=/var/lib/homelab/deploy
 # The same path the server twin carries for a future pre-switch hook (#1106).
 # The path is prefixed `-` so a host without it does not fail the unit with
 # 226/NAMESPACE.
-ReadWritePaths=-/etc/containers/systemd
 PrivateTmp=yes
 NoNewPrivileges=no
 LockPersonality=yes

@@ -19,13 +19,13 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | Path | Contents |
 | --- | --- |
 | `hosts/server/` | The server image: Containerfile and rootfs, built from the shared pins in `lib/pins.env` (`hosts/server/runbook.md`) |
-| `lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the shared tool pins and the pre-switch hooks the daily update runs (`scripts/check/lib-drift.sh`, `lib/deploy/pre-switch.d/`) |
+| `lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the shared tool pins (`scripts/check/lib-drift.sh`) |
 | `hosts/server/units/systemd/` | systemd units baked into the image: the update timers, the boot counter, backup timers, mounts (Quadlets are below) |
 | `hosts/server/units/quadlet/` | Podman Quadlet workloads: the agents, Immich, OPDShelf, Syncthing and their networks |
 | `hosts/server/ignition/` | First-boot Ignition for the server's bootc deployment |
 | `hosts/edge/ignition/` | The edge's Ignition source and its committed config |
-| `scripts/deploy-update.sh` | The daily pull-only deploy the update timer runs: pre-switch hooks, then `bootc switch --apply`; greenboot owns the boot verdict |
-| `scripts/deploy-apps.sh` | The `homelab-apps` tenant deploy path: schemas in, rootless Quadlets out (`docs/apps-tenant.md`) |
+| `scripts/deploy-page.sh` | The `OnFailure` target: pages the dead-man check with the unit that failed |
+| `scripts/deploy-apps.sh` | The five-minute tenant converge: validate, render, write units and secrets, start, probe (`docs/apps-tenant.md`) |
 | `lib/python/data_plane/` | The portable replica library the collectors run: provider bytes into one transactional state per source (`lib/python/data_plane/README.md`) |
 | `backrest/` | The Backrest reader Worker: source, TypeScript typecheck and static tests (`docs/backrest.md`) |
 | `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |

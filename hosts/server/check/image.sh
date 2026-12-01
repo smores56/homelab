@@ -29,7 +29,7 @@ image_repo_agrees() { # <pins.env> <update script>
   grep -qF -- "$repo" "$program"
 }
 check "the image repository agrees across the pins and the update" \
-  image_repo_agrees lib/pins.env scripts/deploy-update.sh
+  image_repo_agrees lib/pins.env hosts/server/units/systemd/smortress-platform-update.service
 # bootc's first act in a mutation is to remount /sysroot writable; with
 # ProtectSystem=strict that remount is the failure unless the unit re-opens
 # /sysroot itself. `/sysroot/ostree` alone produced "Initializing storage:
@@ -41,7 +41,7 @@ check "the daily update lets bootc remount /sysroot" \
 repo_fixture=$(mktemp -d)
 sed -E 's|^IMAGE_REPO=.*$|IMAGE_REPO=ghcr.io/example/other/server|' lib/pins.env \
   >"$repo_fixture/pins.env"
-if image_repo_agrees "$repo_fixture/pins.env" scripts/deploy-update.sh; then
+if image_repo_agrees "$repo_fixture/pins.env" hosts/server/units/systemd/smortress-platform-update.service; then
   bad "a drifted image repository is refused"
 else
   ok "a drifted image repository is refused"

@@ -11,23 +11,3 @@
 #
 # A path these rows claim alone still counts as claimed, so the selection never
 # falls open to every suite because of them.
-deploy/apps-install-first
-deploy/apps-install-pull
-deploy/apps-install-change
-deploy/apps-install-secret
-deploy/apps-revert-depart1
-deploy/apps-revert-depart2
-deploy/apps-revert-failure1
-deploy/apps-revert-failure2
-deploy/apps-revert-added1
-deploy/apps-revert-added2
-deploy/apps-verdict-down1
-deploy/apps-verdict-down2
-deploy/apps-verdict-untouched
-deploy/apps-settle-crash
-deploy/apps-settle-health
-deploy/apps-settle-notloaded
-deploy/apps-manager-gone
-deploy/apps-manager-retry
-deploy/apps-manager-dead
-deploy/apps-manager-serve

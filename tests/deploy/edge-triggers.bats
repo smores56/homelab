@@ -20,8 +20,8 @@ containerfile=hosts/edge/Containerfile
     local timer=$units/smoresnet-platform-update.timer
     [[ -f $service ]] || fail "$service is missing"
     [[ -f $timer ]] || fail "$timer is missing"
-    assert grep -qxF 'ExecStart=/usr/libexec/deploy-update platform' "$service"
-    assert grep -qxF 'Environment=DEPLOY_IMAGE_REPO=ghcr.io/smores56/homelab-platform/edge' "$service"
+    assert grep -qxF 'ExecStart=/usr/bin/bootc switch --enforce-container-sigpolicy --apply ghcr.io/smores56/homelab-platform/edge:latest' "$service"
+    assert grep -qxF 'OnFailure=smoresnet-page@%n.service' "$service"
     assert grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$timer"
     assert grep -qxF 'Unit=smoresnet-platform-update.service' "$timer"
     assert grep -qE '^[[:space:]]+smoresnet-platform-update\.timer \\$' "$containerfile"

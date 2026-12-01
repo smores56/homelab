@@ -41,7 +41,6 @@
 # Every knob is environment-overridable so tests/deploy/edge-bootstrap.bats can
 # drive this exact code against a throwaway tree. Production sets none of them.
 #
-# shellcheck disable=SC2154  # deploy-state.sh assigns its own variables at source time
 set -euo pipefail
 # Nothing this step writes is for anyone but the operator or the service that
 # reads it; every mode below is explicit, and this is the net under one that is
@@ -60,17 +59,24 @@ _smolib=$self_dir/lib/log.sh
 # shellcheck source=/dev/null
 source "$_smolib"
 
-# The deploy state library is the only writer of state.json: the record shape,
-# the journal line and the lock belong to the daily update, and a
-# second implementation here would be a record nothing else reads. The image
-# installs it at /usr/libexec/deploy-state; a checkout has it beside this script.
-_state_lib=$self_dir/deploy-state.sh
-[[ -r $_state_lib ]] || _state_lib=/usr/libexec/deploy-state
-[[ -r $_state_lib ]] || die "no deploy state library at $_state_lib"
-# shellcheck source=/dev/null
-source "$_state_lib"
+# A 0600 rename: temp file, fsync, rename, directory fsync. A reader that started
+# mid-write would otherwise see a half-written secret.
+atomic_write() {
+  local path=$1 dir tmp rc=0
+  dir=$(dirname -- "$path")
+  tmp=$(mktemp "$dir/.$(basename -- "$path").XXXXXX") || return 1
+  if ! cat >"$tmp"; then rc=1; fi
+  if ((rc == 0)) && ! chmod 0600 "$tmp"; then rc=1; fi
+  if ((rc == 0)) && ! sync -- "$tmp" 2>/dev/null; then rc=1; fi
+  if ((rc == 0)) && ! mv -f -- "$tmp" "$path"; then rc=1; fi
+  if ((rc != 0)); then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  sync -- "$dir" 2>/dev/null || return 1
+  return 0
+}
 
-bootc_bin=${BOOTC_BIN:-bootc}
 ostree_bin=${OSTREE_BIN:-ostree}
 ostree_repo=${OSTREE_REPO:-/sysroot/ostree/repo}
 tailscale_bin=${TAILSCALE_BIN:-tailscale}
@@ -270,9 +276,6 @@ write_secrets() {
       say "$path already holds this value; left alone"
       continue
     fi
-    # atomic_write is the state library's 0600 rename: temp file, fsync, rename,
-    # directory fsync. A reader that started mid-write would otherwise see a
-    # half-written value.
     printf '%s\n' "$want" | atomic_write "$path" || die "cannot write $path"
     say "wrote $path (0600)"
   done
@@ -335,53 +338,6 @@ image_revision() { # <bootc-status-document>
   # the object parses as itself.
   jq -er 'if type == "string" then fromjson else . end
     | .config.Labels["org.opencontainers.image.revision"] // empty' <<<"$config" 2>/dev/null
-}
-
-seed_state() {
-  local doc booted commit recorded
-  doc=$(timeout --signal=TERM --kill-after=10 30 "$bootc_bin" status --booted --json 2>/dev/null) ||
-    die "cannot read $bootc_bin status --booted"
-  booted=$(jq -er '.status.booted.image.imageDigest // empty' <<<"$doc" 2>/dev/null) || booted=''
-  [[ $booted =~ ^sha256:[0-9a-f]{64}$ ]] ||
-    die "no booted image digest in $bootc_bin status; a record without one is a deployment nothing can judge"
-
-  commit=$commit_override
-  if [[ -z $commit ]]; then
-    commit=$(image_revision "$doc") || commit=''
-  fi
-  [[ $commit =~ ^[0-9a-f]{40}$ ]] ||
-    die "cannot read the commit this image was built from; re-run with --commit <40-hex>"
-
-  recorded=$(deployed_commit homelab-platform 2>/dev/null) || recorded=''
-  if [[ -n $recorded ]]; then
-    # Never rewritten, not even with --force: the record names what the box
-    # booted, and a record that disagrees with the box is a human's decision, not
-    # this step's and not a flag's.
-    say "state.json already records homelab-platform at $recorded; left alone"
-    [[ $recorded == "$commit" ]] ||
-      warn "this host booted $commit, not $recorded; the record is not moved here"
-    return 0
-  fi
-
-  deploy_state_init || die "cannot create $deploy_state_dir"
-  deploy_lock_acquire 60 || die "another deploy holds $deploy_lock_file; nothing was recorded"
-  # bootc reports the digest it fetched, which is the platform manifest; the index
-  # digest only exists in a registry tag resolution, and the next real deploy is
-  # what records both forms. The record shape itself is the library's.
-  journal_append bootstrap-recorded \
-    "$(jq -nc --arg repo homelab-platform --arg commit "$commit" \
-      --arg by "${SUDO_USER:-$(id -un)}" \
-      '{repo:$repo,commit:$commit,operator:$by}')" ||
-    {
-      deploy_lock_release
-      die "cannot journal the bootstrap; the state is unchanged"
-    }
-  state_record_verified homelab-platform "$commit" '' "$booted" || {
-    deploy_lock_release
-    die "cannot record homelab-platform at $commit"
-  }
-  deploy_lock_release
-  say "recorded homelab-platform at $commit ($booted)"
 }
 
 # The kit's host key is the box's identity across rebuilds: without it sshd
@@ -495,7 +451,6 @@ write_secrets
 say "started smoresnet-tailscale-up.service"
 install_host_key
 pin_node_id
-seed_state
 
 say "bootstrap complete; this box now holds"
 note "  $edge_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the two Service upstreams"
@@ -506,7 +461,6 @@ else
   note "  $ssh_dir/ssh_host_ed25519_key  the identity sshd generated; logins are over the tailnet"
 fi
 note "  $node_id_file  the tailnet node ID, pinned by ID and not by name"
-note "  $deploy_state_file  homelab-platform at the booted commit and digest"
 say "still the operator's"
 note "  1. scripts/verify-fleet.sh from a checkout: the three public names over TLS,"
 note "     each answering as its own application, with certificates above 14 days."

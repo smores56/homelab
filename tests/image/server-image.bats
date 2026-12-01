@@ -298,17 +298,16 @@ contains() {
     contains 'chmod 0755 /usr/libexec/smoresnet-firewall-zones /usr/libexec/smoresnet-firewall-bind' \
         "$edge_containerfile"
     contains 'chmod 0755 /usr/libexec/smoresnet-firewall-prejoin' "$edge_containerfile"
-    contains 'chmod 0755 /usr/libexec/deploy-update' "$edge_containerfile"
+    contains 'chmod 0755 /usr/libexec/deploy-page' "$edge_containerfile"
 }
 
 # The daily update is enabled like every other unit in the image, and it reads the
 # shared state library and the output helpers the Containerfile copies in.
 @test "the edge image enables the daily platform update and ships what it reads" {
     contains '      smoresnet-platform-update.timer \' "$edge_containerfile"
-    contains 'COPY scripts/deploy-state.sh /usr/libexec/deploy-state' "$edge_containerfile"
     contains 'COPY scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
-    contains 'COPY scripts/deploy-update.sh /usr/libexec/deploy-update' "$edge_containerfile"
-    contains 'ExecStart=/usr/libexec/deploy-update platform' \
+    contains 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
+    contains 'ExecStart=/usr/bin/bootc switch --enforce-container-sigpolicy --apply ghcr.io/smores56/homelab-platform/edge:latest' \
         "$edge_rootfs/usr/lib/systemd/system/smoresnet-platform-update.service"
     # The counter is re-armed at rest by a unit the image enables.
     contains '      smoresnet-boot-counter-arm.service \' "$edge_containerfile"
