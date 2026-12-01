@@ -209,6 +209,17 @@ a release feed; the timer is the only trigger, and the published tag is the
 reference. The switch reboots into the deployment -- that is what bootc's `--apply`
 is -- so 03:30 is when the box moves, and greenboot judges that boot.
 
+To move the box before its window, start that unit; it is the only lever:
+
+```sh
+sudo systemctl start smoresnet-platform-update.service
+```
+
+`bootc upgrade` is not that lever: the deployment is a digest
+(`edge@sha256:…`), so `upgrade` re-resolves the same digest and answers "No
+update available" while the tag has moved, and `bootc switch` to the tag is a
+no-op for the mirror-image reason.
+
 ```sh
 systemctl list-timers smoresnet-platform-update.timer
 journalctl -u smoresnet-platform-update.service --no-pager -n 50
