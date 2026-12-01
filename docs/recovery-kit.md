@@ -36,9 +36,8 @@ needs `pg_restore`.
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 | — |
 | Restic password — new repositories | one password, one file: `/run/smortress/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 | — |
 | Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 | — |
-
-| R2 read-only recovery token | Backrest's only credential; cannot delete offsite data | T4 | — |
-| Backrest login | recovery UI at `recovery.sammohr.dev` (replaces the static letter). No Cloudflare account or login: the URL opens in any browser, the username is `operator`, and a local password is the only credential | T4 | — |
+| R2 read-only recovery token | sealed with the restic password in the edge's public blob (`docs/recovery.md`); cannot delete offsite data | T4 | — |
+| Recovery login | `recovery.sammohr.dev`: no Cloudflare account or login, and no setup beyond the URL. The username is `sam@sammohr.dev`; the family password is the only credential, and it is also what decrypts the blob that holds the restic password and the read-only R2 token | T4 | — |
 | RackNerd ctrl login + 2FA recovery codes | the only way to reinstall the edge VPS or open its console; without them a dead edge is a support ticket | T1 | — |
 | Tailscale admin login + 2FA recovery codes | a reinstall destroys the edge's node identity, and rejoining needs a new preauthorized `tag:vps` key minted in that console | T1 | — |
 | Edge Caddy data directory | `/var/lib/caddy/.local/share/caddy`: the ACME account key and the two certificates, so a rebuild re-issues nothing (`hosts/edge/runbook.md`) | T1 | — |
@@ -53,7 +52,7 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | Reinstall smortress from the image, and the passphrases the install adds | `hosts/server/runbook.md`, "1. Install the server from the image" |
 | Unlock a disk by hand when Tang and TPM2 are both unavailable | `hosts/server/runbook.md`, "1.6 Add the offline recovery passphrases" |
 | Restore a dataset or an application from Restic | `hosts/server/runbook.md`, "6.1 Restore an application by hand" |
-| Read the backups without smortress, through the hosted reader | `hosts/server/runbook.md`, "6.3 Hosted Backrest" |
+| Read the backups without smortress, through the reader on the edge | `docs/recovery.md`, and `hosts/edge/runbook.md`, "The recovery reader on this box" |
 | Rebuild the edge VPS from the image and its Caddy data directory | `hosts/edge/runbook.md`, "Install the edge from the live ISO" and "Bootstrap the fresh edge" |
 | Rejoin the edge to the tailnet with a new `tag:vps` key | `hosts/edge/runbook.md`, "Bootstrap the fresh edge" |
 | Unlock the laptop's disk and repair its sudo gate | `hosts/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo" |
@@ -88,7 +87,8 @@ Two couplings this plane does not have, and did not regain:
   writes its own per-unit result and attempt journal;
   `smortress-restic-verify.timer` reads those, decides freshness from what the
   repositories actually contain, and pings its own Healthchecks check
-  (`restic-ping-url`) with that one verdict. Backrest's UI is the reader's view.
+  (`restic-ping-url`) with that one verdict. What a person browses is the
+  reader's view on the edge (`docs/recovery.md`).
 - **No boot involvement.** Both mount units carry `nofail`, so a missing or
   unreadable disk is a red destination and a `smortress-restic-*` unit that
   fails, never an unbootable host. Greenboot's check reads none of it and the
@@ -110,8 +110,9 @@ The standing drill uses only the new items and no smortress involvement:
 2. Restore one file from each destination and one application dataset, e.g.
    `/var/lib/data/books`, on the restored side of the SSD.
 3. Confirm the restored file contents, not just the exit status.
-4. Download one file through the hosted Backrest reader with the read-only R2
-   token, so that credential is proven rather than described.
+4. Download one file through `recovery.sammohr.dev` with smortress powered off,
+   so the shared login and the read-only R2 token are proven rather than
+   described (`docs/recovery.md`, "The drill: smortress powered off").
 5. Record the date in the table above and on the paper copy.
 
 The legacy pass: the same steps against the legacy HDD repository and the R2

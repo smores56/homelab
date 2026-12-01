@@ -56,7 +56,7 @@ sinks, never sources: this file is where a value is authored.
 | `homelab-tofu-state-rw-*` (access-key id + secret) | `secrets/cloudflare.json`, and `cloudflare` as `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | the operator; the `cloudflare` environment | re-issue the R2 token, sops edit, `gh secret set` |
 | `homelab-tofu-state-ro-*` | `secrets/cloudflare.json`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
 | `restic-backup-rw-*` | `secrets/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `scripts/cloudflare-derive.sh` | re-issue, sops edit, re-derive `r2` |
-| `restic-backup-ro-*` | `secrets/cloudflare.json`; installed root-only in `/etc/backrest/env` on smortress, the host the recovery reader runs on | Backrest at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, rewrite that env file, update the kit |
+| `restic-backup-ro-*` | `secrets/cloudflare.json`; sealed into the edge's public blob at `hosts/edge/rootfs/usr/share/smoresnet/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`docs/recovery.md`), rebuild and deploy |
 
 ## Identities and keys
 

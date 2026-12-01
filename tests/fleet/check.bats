@@ -8,7 +8,8 @@
 # checks and the legs each one carries, and the ways each leg fails. It fails when a
 # public name is down, when Immich's paths answer as anything but the app (a
 # wallpaper listing, the agent gateway's 404), when OPDShelf's paths lose their auth
-# challenge, when a certificate does not verify or is close to expiry, when a
+# challenge, when the recovery name answers anything but its own Basic challenge,
+# when a certificate does not verify or is close to expiry, when a
 # tailnet name does not resolve, resolves outside the tailnet or shares an address
 # with another name, and when an application answers outside the status class it
 # owns -- a 502 from a stopped Serve rule, the timeout a drained Service leaves, or
@@ -27,12 +28,13 @@ script=scripts/verify-fleet.sh
 caa_script=scripts/verify-caa.sh
 
 # The suffix every case below states unless it is testing the derivation, one FQDN
-# per tailnet application so a case can name the line it expects, and the two
+# per tailnet application so a case can name the line it expects, and the three
 # public names the edge class publishes.
 suffix=tail1234.ts.net
 apps='immich navidrome assistant agent sync opds'
 photos=photos.sammohr.dev
 opds=opds.sammohr.dev
+recovery=recovery.sammohr.dev
 gts_issuer='CN=WE1,O=Google Trust Services,C=US'
 
 setup_file() {
@@ -119,7 +121,7 @@ esac
 
 tailnet=false
 case $host in
-    photos.sammohr.dev | opds.sammohr.dev) ;;
+    photos.sammohr.dev | opds.sammohr.dev | recovery.sammohr.dev) ;;
     *) tailnet=true ;;
 esac
 case ${STUB_MODE:-} in
@@ -127,7 +129,7 @@ case ${STUB_MODE:-} in
     # edge's catalogue keeps its challenge, which is its own answer.
     down)
         if $tailnet; then code=502; else
-            case $host in photos.*) code=502 ;; esac
+            case $host in photos.* | recovery.*) code=502 ;; esac
         fi
         ;;
     # A drained Service: nothing answers, and curl gives up.
@@ -156,7 +158,8 @@ case ${STUB_MODE:-} in
         ;;
 esac
 
-# The public name with a signature of its own: OPDShelf's auth challenge.
+# The public names with a signature of their own: OPDShelf's auth challenge, and
+# the recovery reader's Basic challenge with the realm the reader answers with.
 case $host in
     opds.sammohr.dev)
         if [[ ${STUB_MODE:-} == noauth ]]; then
@@ -167,6 +170,26 @@ case $host in
             : >"$body"
             printf 'HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm="opdshelf"\r\n\r\n' >"$hdr"
         fi
+        ;;
+    recovery.sammohr.dev)
+        case ${STUB_MODE:-} in
+            # A gate that stopped gating: the name serves content to anybody.
+            nogate)
+                printf '%s' '<!doctype html><html><body>listing</body></html>' >"$body"
+                printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n' >"$hdr"
+                ;;
+            # A 401 that is somebody else's: another app's challenge, or Caddy's
+            # own error page, is not the reader answering.
+            wrongrealm)
+                : >"$body"
+                printf 'HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm="opdshelf"\r\n\r\n' >"$hdr"
+                ;;
+            *)
+                code=401
+                : >"$body"
+                printf 'HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"\r\n\r\n' >"$hdr"
+                ;;
+        esac
         ;;
 esac
 printf '%s' "$code"
@@ -268,12 +291,12 @@ logged() {
     assert_equal "$rc" 0
 }
 
-# Twelve edge legs (two names with a status, a chain and an expiry each, three
-# Immich paths and three OPDShelf paths), twenty-five tailnet legs (four per name
-# and the distinct-VIP property) and the CAA check.
+# Sixteen edge legs (three names with a status, a chain and an expiry each, three
+# Immich paths, three OPDShelf paths and the recovery challenge), twenty-five
+# tailnet legs (four per name and the distinct-VIP property) and the CAA check.
 @test "every check of both classes and the CAA scan runs and passes" {
     probe
-    assert_equal "$(grep -c '^ok' "$work/out")" 38
+    assert_equal "$(grep -c '^ok' "$work/out")" 42
 }
 
 @test "nothing fails on a healthy fleet" {
@@ -289,6 +312,7 @@ logged() {
 @test "the verdict covers every class in the run" {
     probe
     assert_contains "$(out)" 'ok   photos.sammohr.dev answers over TLS (200)'
+    assert_contains "$(out)" "ok   $recovery answers over TLS (401)"
     assert_contains "$(out)" "ok   immich.$suffix resolves into the tailnet"
     assert_contains "$(out)" "ok   the zone's CAA policy admits the CA behind $photos's certificate"
 }
@@ -376,6 +400,33 @@ logged() {
     STUB_MODE=noauth
     probe
     assert_contains "$(out)" "FAIL /apps/agent-local/v1 answers as OPDShelf's auth"
+}
+
+# The reader's challenge is the name's whole signature, and the realm is read
+# rather than the status: a 200 is a gate that stopped gating, and a 401 with
+# somebody else's realm is not the reader answering.
+@test "the recovery name answers with the reader's Basic challenge" {
+    probe
+    assert_contains "$(out)" "ok   $recovery answers with the recovery reader's Basic challenge"
+}
+
+@test "a recovery name answering 200 fails the run" {
+    STUB_MODE=nogate
+    probe
+    assert_equal "$rc" 1
+}
+
+@test "the open gate is named in the verdict" {
+    STUB_MODE=nogate
+    probe
+    assert_contains "$(out)" "FAIL $recovery answers with the recovery reader's Basic challenge"
+    assert_contains "$(out)" "got '200'"
+}
+
+@test "another app's 401 does not pass for the reader's challenge" {
+    STUB_MODE=wrongrealm
+    probe
+    assert_equal "$rc" 1
 }
 
 @test "a certificate that fails verification fails the run" {
@@ -546,7 +597,7 @@ logged() {
 @test "the class, not the code, is what is asserted" {
     STUB_MODE=redirect303
     probe
-    assert_equal "$(grep -c '^ok' "$work/out")" 38
+    assert_equal "$(grep -c '^ok' "$work/out")" 42
 }
 
 # A stopped Serve rule: 502 for the forward the host cannot make.
@@ -673,6 +724,7 @@ logged() {
         bash "$script" --dry-run >"$work/out" 2>"$work/err" || rc=$?
     assert_contains "$(out)" "$photos"
     assert_contains "$(out)" "$opds"
+    assert_contains "$(out)" "$recovery"
 }
 
 @test "a dry run lists every tailnet name and the CAA check" {

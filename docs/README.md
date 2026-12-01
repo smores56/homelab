@@ -8,7 +8,7 @@ the runbook for the host it operates on.
 | `conventions.md` | The rules the four homelab repositories share: the machine/human boundary, naming, layout, and secrets. Read it before adding a path or a file. |
 | `recovery-kit.md` | What has to survive every machine, and the drill that proves it. Start here. |
 | `apps-tenant.md` | The `homelab-apps` tenant contract: what a merge may change and what it may not. |
-| `backrest.md` | The hosted Backrest reader: its read-only boundary and readiness. |
+| `recovery.md` | The reader on the edge: the one login, the view, what resumes, and the at-rest guarantees. |
 | `secrets.md` | One row per credential: where it lives, who reads it, how it rotates. |
 | `kanbei-critical.md` | Which paths need owner review before they land. |
 

@@ -1,0 +1,354 @@
+# Recovery reader: the family path into R2 (SDLC #1134)
+
+`recovery.sammohr.dev` serves the latest backed-up files themselves: one shared
+login, a browsable tree, per-file downloads that resume, one-click folder
+archives, and WebDAV for desktop clients. It runs on the public edge VPS beside
+Caddy, over a read-only R2 credential, so it answers with smortress powered off.
+It replaced a reader that ran on smortress and therefore disappeared in the one
+event it existed for.
+
+That reader is deleted, not disabled: no binary, no guard, no rendered config
+with the repository password, no tailnet Service, no Worker tree. What is left is
+two small services and one public ciphertext blob.
+
+**At rest the edge holds ciphertext.** The image carries the encrypted blob, the
+decrypted tree exists only in a FUSE mount under `/run` (tmpfs), and restic's
+cache holds the repository's encrypted pack and index copies. Nothing on that
+box re-encrypts, indexes or mirrors the corpus.
+
+```
+family browser / Cyberduck / Android file manager
+  -- HTTPS, HTTP Basic -- Caddy on the edge (TLS-ALPN-01, port 443 only)
+       | forward_auth 127.0.0.1:9898  uri /auth     one login, every request
+       | handle /lock                 -> reader
+       | handle                       -> copyparty 127.0.0.1:3923
+  -- loopback only --
+   reader    9898  decrypt, unlock, /lock, /health   (never reads the view)
+   copyparty 3923  listings, Range, folder zip, WebDAV over /run/recovery/view
+                      \-- restic mount, --no-lock --tag verified -- R2 (read only)
+```
+
+## Caddy
+
+`hosts/edge/rootfs/usr/share/smoresnet/Caddyfile` serves the name from loopback
+and nothing else on it:
+
+- `forward_auth 127.0.0.1:9898` with `uri /auth` on **every** request, so a
+  browser that bookmarks a deep path still meets the login.
+- `handle /lock` to the reader. It is the only endpoint on the name that is not
+  content.
+- `handle` to `127.0.0.1:3923` with `header_up -Authorization`: the family
+  password stops at the gate, and the file server has no accounts to use it.
+- `X-Robots-Tag: noindex` and `Cache-Control: private, no-store` on every
+  response. A password-gated name is still a name a crawler or a proxy can keep.
+
+TLS-ALPN-01, port 443 only, `admin off` and the image-shipped Caddyfile are
+unchanged from the rest of the edge. The route adds no environment variable;
+`RECOVERY_UPSTREAM` and the tailnet hop are gone.
+
+## The login
+
+HTTP Basic with a fixed username, `sam@sammohr.dev`, and one family password.
+Stock Caddy refuses an empty username, so the username is fixed rather than
+asked for; there is no per-person account, MFA or audit trail, which is the
+stated requirement. Identity gate aside, the login is the whole boundary: what
+sits behind it is a read-only tree.
+
+The password is never stored. The reader decrypts
+`hosts/edge/rootfs/usr/share/smoresnet/recovery.secret` (public ciphertext,
+shipped in the signed image, 0644) with it and accepts the request only if
+AES-256-GCM authenticates. `/etc/smoresnet/recovery.secret` overrides the image
+copy when an operator has placed one.
+
+- Key derivation: scrypt, `N=2^17`, `r=8`, `p=1` -- about 128 MiB and roughly a
+  second of work per attempt, which is what makes a public blob's offline
+  guessing expensive.
+- Cipher: AES-256-GCM over one JSON object (repository URI, R2 endpoint and
+  read-only key pair, restic password, username). The KDF header, salt included,
+  is authenticated as additional data, so a tampered parameter fails the tag
+  instead of buying a cheaper key.
+- One KDF slot: one derivation at a time bounds the memory and CPU an
+  unauthenticated request can spend.
+- After a successful derivation the SHA-256 of the `Authorization` header is
+  cached for the process lifetime, so ordinary requests pay no KDF cost.
+- Throttle per client IP: 5 attempts a minute and 30 an hour, counted on
+  failed derivations only. A throttled request is `403` (with `Retry-After: 60`)
+  rather than `429`, because only `401` makes a browser show the login prompt.
+
+Unlock is single-flight and starts on the first valid request: the reader writes
+the restic password to `/run/recovery/restic-password` (0600, tmpfs), runs
+`restic mount --no-lock --tag verified -o s3.connections=20 /run/recovery/mnt`,
+waits for the mount with a bound, links the view, and only then answers `200`.
+The first page a family member sees is therefore already complete, and concurrent
+first requests wait for that one mount.
+
+Unlock lasts until the service restarts, the box reboots, or an authenticated
+`POST /lock`. `/lock` drops the mount, deletes the password file, clears the
+cached credentials and redirects to `/`. It is a reset, not a revocation: a browser that
+still holds the password can unlock again. Revocation is rotating the blob. There
+is no idle re-lock -- a disaster spans days.
+
+The reader answers three routes and nothing else: `GET /health`,
+`GET /auth` (Caddy's `forward_auth` target: `401` with
+`WWW-Authenticate: Basic realm="Smores recovery"`, `403` when throttled, `503`
+when the mount cannot be used, `200` once unlocked) and `POST /lock`. Content is
+copyparty's; the reader never serves a file.
+
+## The view
+
+Every dataset has one path: a snapshot records raw datasets at `/<group>`
+(`/photos`, `/books`) and service state at `/lib/<path>`
+(`/lib/opdshelf`, `/lib/immich/postgres`), so the friendly view *is* the
+snapshot's own namespace and nothing is translated. The ten restore units
+therefore union without a collision.
+
+For each unit the reader takes the newest snapshot tagged `verified` off the one
+repository-wide mount and symlinks every path of it to
+`/run/recovery/view/... -> /run/recovery/mnt/ids/<short_id>/...`. Intermediate
+directories are real and mode 0700 because `/lib` is shared by units whose
+snapshots differ; only the leaves are symlinks. A snapshot still carrying the
+pre-2026-11-30 `<mountpoint>/.zfs/snapshot/<backend>` paths is skipped whole, so
+a unit with no new-family snapshot is absent rather than exposing host paths or a
+second copy of its data.
+
+The view being symlinks that resolve outside the served volume root is
+load-bearing, and it is measured against the shipped copyparty (v1.20.26): a
+volume whose only entry is such a symlink lists, serves, answers `206` on
+`Range`, answers `207` on `PROPFIND Depth: 1`, resumes a DAV `GET`, and includes
+the linked files in a folder zip. The image build re-proves it against the
+packaged copyparty on a scratch volume whose only entry is a symlink outside it
+(`hosts/edge/check.sh`), and `tests/image/edge-image.bats` holds that check to
+mutations so a version that stopped following the symlinks fails the build
+rather than serving empty folders.
+
+## The file server
+
+`copyparty` is the Fedora package, run by the image's own unit
+`hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service` as
+`User=caddy` -- the user that mounted the view. A non-root FUSE mount is visible
+only to its mounting user, so the same user is what avoids `allow_other` and the
+bootc-frozen `/etc/fuse.conf`. One unit, one command line, no config file:
+
+```sh
+/usr/bin/copyparty -i 127.0.0.1 -p 3923 --http-only --no-bauth --no-robots \
+  --no-thumb --no-html --no-readme --no-logues --no-del --no-mv --unpost 0 \
+  --hist /var/lib/copyparty/hist -v /run/recovery/view::r
+```
+
+Each flag has one job:
+
+- `-v /run/recovery/view::r` is the whole authorisation. No `w`, `m`, `d` or `a`
+  is granted and no account exists to grant them, so uploads, moves, deletes and
+  admin are denied by permission rather than by a check.
+- `--http-only` because TLS ends at Caddy; the plaintext loopback socket also
+  keeps large files on copyparty's zero-copy `sendfile` path.
+- `--no-bauth` stops copyparty reading the `Authorization` header Caddy forwards
+  as one of its own passwords.
+- `--no-thumb`, no `-e2*` indexer and `--hist` outside the view are what keep the
+  server from writing into the FUSE mount.
+- `--no-html` serves `text/html` as `text/plain` with `nosniff`: the corpus holds
+  the family's own HTML, and rendered inline and same-origin it could run script
+  against every other file the login reaches.
+- `--no-readme`/`--no-logues` keep files from the corpus out of the rendered
+  page; `--no-robots`, `--unpost 0`, `--no-del` and `--no-mv` restate the
+  read-only volume where the next editor of the line looks for it.
+
+The unit adds `StateDirectory=copyparty`, `ReadWritePaths=/var/lib/copyparty`,
+`XDG_CONFIG_HOME=/var/lib/copyparty/.config`, `ProtectSystem=strict`,
+`PrivateTmp=yes`, `NoNewPrivileges=yes` and `LimitCORE=0`. It is ordered after
+the reader and serves an empty directory until the first unlock.
+
+## What resumes, and what does not
+
+| Transfer | Resumes | Why |
+| --- | --- | --- |
+| one file, from the browser or a plain `GET` | yes, by `Range` | copyparty answers a byte range with `206`, so an interrupted download continues |
+| a tree, over WebDAV | yes, per file | the client re-requests the file it was on; no archive is built |
+| one folder, downloaded as a zip | **no** | the archive is one stream from the first byte, so a dropped 30 GB zip restarts from zero |
+
+That last row is the only place the design asks the family to change behaviour:
+for anything large, download the files or use WebDAV rather than the folder
+button. A resumable archive needs nginx `mod_zip` or an equivalent source build,
+which is not worth a second server on this box.
+
+## The reader must not have a mount namespace
+
+The reader's unit (`smoresnet-recovery.service`) deliberately carries no
+`ProtectSystem`, `ProtectHome`, `PrivateTmp`, `ReadWritePaths` or
+`ProtectKernel*` option. Each of those makes systemd give the unit a private
+mount namespace, and a mount created inside one is visible to nothing else: the
+FUSE view would exist only in the reader while copyparty -- namespaced too -- saw
+the view's symlinks and none of their targets, hid them as broken and served
+empty folders. Measured on the live edge: the mount was in the reader's
+`/proc/<pid>/mountinfo` and absent from PID 1's and from the file server's.
+Mounting on the host is what lets the file server read it, and the mount
+propagates into the other units' namespaces because `/run` is a shared subtree.
+
+The unit keeps what does not create a namespace: `User=caddy`,
+`RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, `LockPersonality=yes`,
+`UMask=0077` and `LimitCORE=0` (a crash must not write the decrypted plaintext or
+the R2 token to a core file). `NoNewPrivileges` is absent because `fusermount3`
+is setuid and restic needs it. `hosts/edge/check.sh` refuses a reader unit that
+regains a namespace option.
+
+## Safety at rest, and how to check it
+
+| What | Holds | Check |
+| --- | --- | --- |
+| the image | the blob's ciphertext, KDF header and nonce; no plaintext, no password | `hosts/edge/check.sh` asserts the blob has exactly the ciphertext fields |
+| the decrypted tree | only the FUSE mount under `/run` (tmpfs); gone at reboot | `findmnt /run/recovery/mnt`; `sudo ls /run/recovery/view` |
+| restic's cache | `/var/cache/recovery`: encrypted pack and index copies of the repository, measured | `sudo ls -R /var/cache/recovery` |
+| the file server's state | `/var/lib/copyparty`: four random salt files under `.config` on first start and `hist/<volume>/owner.txt`; no corpus data | `sudo find /var/lib/copyparty -type f` |
+| the reader's journal | method, status, size and client IP per request; no URI and no filename (measured) | `journalctl -u smoresnet-recovery.service -n 20` |
+| the view | symlinks out of the served volume, never a writable path in it | `sudo find /run/recovery/view -maxdepth 2 -type l` |
+
+The salts are not derived from the corpus, and copyparty writes nothing into the
+mount: measured against 1.20.26, the volume gains no file and the only write is
+`hist/<volume>/owner.txt` under `StateDirectory`.
+
+While unlocked, the reader holds the blob's plaintext (restic password, R2 key
+pair) in memory and restic holds the repository's decrypted objects there for as
+long as it serves them. That is the price of serving the corpus at all; both end
+with `/lock`, a reader restart or a reboot.
+
+## Deploy, verify, rollback
+
+The daily `smoresnet-platform-update.timer` (03:30) is the only deploy path: it
+resolves the published `edge:latest` tag to a digest with `skopeo inspect` and
+runs `bootc switch --enforce-container-sigpolicy --apply` on that digest, so the
+reader, the file server, the Caddyfile and the blob move together with the image.
+Nothing on the box polls GitHub.
+
+```sh
+sudo systemctl start smoresnet-platform-update.service   # one window, now
+journalctl -u smoresnet-platform-update.service -n 50 --no-pager
+sudo bootc status
+sudo bootc rollback --apply                              # back to the previous deployment
+```
+
+Verify the reader, cheapest first:
+
+```sh
+curl -sI https://recovery.sammohr.dev | head -3
+# HTTP/2 401, WWW-Authenticate: Basic realm="Smores recovery"
+
+systemctl status smoresnet-recovery.service smoresnet-copyparty.service
+journalctl -b -u smoresnet-recovery.service -u smoresnet-copyparty.service -n 30 --no-pager
+
+mount | grep recovery/mnt              # the restic FUSE mount, on the host
+findmnt /run/recovery/mnt              # same answer, without reading prose
+sudo ls /run/recovery/view             # /photos, /books, /lib, ...
+sudo ls /run/recovery/view/photos | head
+```
+
+`401` unauthenticated is "the gate works", not a failure: greenboot's edge
+assertion expects exactly that, and `scripts/verify-fleet.sh` asserts it with the
+Basic challenge from outside. A `502` here is the reader or the file server, not
+the network; a `200` before anyone logged in is the gate missing.
+
+## Rotation
+
+The blob is produced by one program, `python3 -m recovery.blob` from a checkout
+with `secrets/` present: it prompts for the family password (twice), reads the
+restic password from `secrets/boot.json` and the read-only R2 key pair from
+`secrets/cloudflare.json`, and writes
+`hosts/edge/rootfs/usr/share/smoresnet/recovery.secret`. It refuses a weak
+password and never writes the password or the plaintext anywhere.
+
+Run it from the repository root with `lib/python` on the path, the pins in
+`lib/python/recovery/requirements.lock` installed (`cryptography`; the edge image
+uses the distro package instead) and `sops` on `PATH`, because the two secret
+files are read through it:
+
+```sh
+PYTHONPATH=lib/python python3 -m recovery.blob   # prompts twice, writes the blob
+git add hosts/edge/rootfs/usr/share/smoresnet/recovery.secret
+git commit -m 'chore(edge): rotate the recovery blob'
+# publish the edge, then let the 03:30 window switch, or start it now
+```
+
+`--password-file` is the tests' path and never an operator's: it exists so the
+suite can seal a blob without a terminal, and a password written to a file is a
+password on a disk.
+
+Because the blob ships in the image and bootc freezes `/etc` at install, the
+emergency path is the override plus a restart of the reader, with no rebuild:
+
+```sh
+sudo install -d -m 0755 /etc/smoresnet
+sudo install -m 0644 hosts/edge/rootfs/usr/share/smoresnet/recovery.secret \
+  /etc/smoresnet/recovery.secret
+sudo systemctl restart smoresnet-recovery
+```
+
+Rotating the family password, the restic password or the R2 read-only token all
+mean regenerating the same blob: the plaintext seals all three, and one blob is
+the whole of the reader's credentials. There is no second place to change, which
+is why a single shared password is accountable here.
+
+## Accepted residuals
+
+- **A folder zip cannot resume.** It is one stream, so a dropped 30 GB archive
+  restarts from zero. Files resume individually by `Range`, and WebDAV clients
+  resume per file, which is the documented answer.
+- **A prune racing a download can remove objects the mounted snapshot still
+  references**, because the reader is read-only and uses `--no-lock`. A failed
+  download is retried, or the site is unlocked again. Pause forget/prune during a
+  long session.
+- **No WAF.** Unauthenticated requests can spend scrypt CPU; per-IP throttling and
+  one KDF slot bound it, and a distributed flood is accepted for a family site.
+- **One shared password, and revocation is rotating the blob.** No per-person
+  account, no audit trail.
+- **A single `restic mount` is a single point of failure.** The unit restarts and
+  the next authenticated request unlocks again; the edge has 4 GB and the mount
+  measured 391 MiB after browsing the photos tree.
+
+## The drill: smortress powered off
+
+Run it once after a cutover, after a rotation, and as the drill that keeps the
+kit's reader rows honest. It is the whole point of the design, so it is done with
+the server actually off:
+
+```sh
+ssh smortress 'sudo systemctl poweroff'
+curl -sI https://recovery.sammohr.dev | head -3     # 401 + the Basic challenge
+```
+
+Then, from a machine that is not smortress, in a browser:
+
+1. Open `https://recovery.sammohr.dev`, enter `sam@sammohr.dev` and the family
+   password. The first page is the complete tree: every dataset at its own path
+   under `/`, and each service's state under `/lib`.
+2. Download one file from a large dataset, cancel it halfway, start it again and
+   confirm it resumes rather than restarts.
+3. Download one folder and confirm the archive contains its files.
+4. Mount the site over WebDAV (Cyberduck or a file manager) and copy one file.
+5. Record the date in `docs/recovery-kit.md`; the drill is what makes the kit
+   rows real.
+
+Power smortress back on, then drop the mount and confirm the gate is closed
+again:
+
+```sh
+curl -sI https://recovery.sammohr.dev    # still 401: the edge never needed smortress
+curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /dev/null
+# 303 Location: /, and the next request is 401 again
+```
+
+## Where the pieces live
+
+| Path | What it is |
+| --- | --- |
+| `hosts/edge/rootfs/usr/libexec/smoresnet-recovery` | the reader's entrypoint, image content |
+| `lib/python/recovery/` | the `recovery` package: blob, core, snapshots, HTTP surface, tests |
+| `hosts/edge/rootfs/usr/share/smoresnet/recovery.secret` | the public ciphertext blob |
+| `hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service` | the reader unit |
+| `hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service` | the file server unit |
+| `hosts/edge/rootfs/usr/share/smoresnet/Caddyfile` | the name's route: gate, `/lock`, file server |
+| `hosts/edge/runbook.md` | the operator's steps on the box: verify, rotate, drill |
+| `scripts/verify-fleet.sh` | the outside-in probe: the name answers `401` with the challenge |
+
+The R2 credential is read-only and cannot delete offsite data. That denial is
+the control that makes an internet-facing reader with one shared login
+acceptable; if it ever weakens, re-add a Cloudflare Access application as a
+reviewed change, never as a dashboard edit.

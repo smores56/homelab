@@ -27,7 +27,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `scripts/deploy-page.sh` | The `OnFailure` target: pages the dead-man check with the unit that failed |
 | `scripts/deploy-apps.sh` | The five-minute tenant converge: validate, render, write units and secrets, start, probe (`docs/apps-tenant.md`) |
 | `lib/python/data_plane/` | The portable replica library the collectors run: provider bytes into one transactional state per source (`lib/python/data_plane/README.md`) |
-| `backrest/` | The Backrest reader Worker: source, TypeScript typecheck and static tests (`docs/backrest.md`) |
+| `lib/python/recovery/` | The recovery reader on the edge: the blob generator, the mount and the view, its HTTP surface (`docs/recovery.md`) |
 | `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |
 | `images/` | Container image sources with no application source: agent mail, agent runtime, agent WebUI |
 | `tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`hosts/edge/runbook.md`), tailnet policy |
@@ -38,10 +38,10 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `tests/deploy/` | Offline checks for the deploy plane and the boot health check: the daily update, greenboot's check, the apps apply, the edge |
 | `tests/apps/`, `tests/secrets/`, `tests/image/` | The apps-tenant schema and ingress, the ciphertext corpus, the images' checkers and `lib/` drift |
 | `tests/python/` | The raw collectors' command contract; the unit suites live beside the code (`lib/python/data_plane/tests/`, `apps/<package>/tests/`) |
-| `tests/tofu/`, `tests/fleet/`, `tests/backrest/`, `tests/brave/`, `tests/calendar/`, `tests/finance/`, `tests/mail/`, `tests/source-watch/`, `tests/stream/` | One suite per subject outside the core gate: the zone's config, the fleet probe, the reader, and the collectors |
+| `tests/tofu/`, `tests/fleet/`, `tests/brave/`, `tests/calendar/`, `tests/finance/`, `tests/mail/`, `tests/source-watch/`, `tests/stream/` | One suite per subject outside the core gate: the zone's config, the fleet probe and the collectors |
 | `tests/*.bats` | The repo-wide contracts: the gate, its selector, doc refs, lint, actionlint, `tofu fmt` and the CI gate |
 | `scripts/` | CI helpers, shellchecked |
-| `docs/` | Six pages: the shared conventions, the recovery kit, the apps tenant, the hosted reader, the secrets table and the Kanbei-critical list (`docs/README.md`) |
+| `docs/` | Six pages: the shared conventions, the recovery kit, the apps tenant, the recovery reader, the secrets table and the Kanbei-critical list (`docs/README.md`) |
 
 ## Local checks
 

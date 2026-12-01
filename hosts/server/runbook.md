@@ -1647,74 +1647,11 @@ journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.ser
 4.10 is the rehearsal: what forces a red boot, and what the counter reads
 before and after a green one.
 
-### 6.3 Hosted Backrest
-
-The reader runs on smortress and its credential is the one thing here the image
-does not carry: `/etc/backrest/env`, root-only, written once from the operator
-store and never committed.
-
-The two hashes come from a host whose container policy allows `docker.io` —
-`smorespro` does; smortress carries the distro policy and refuses it. Run the two
-`hash-password.sh` calls there and paste the two printed values into the block
-below on smortress.
-
-```sh
-# The two login hashes are base64(bcrypt), and the script that makes them runs a
-# throwaway container, so they are computed first and pasted into the file below.
-read -rsp 'backrest operator password: ' OPERATOR_PW
-printf '%s' "$OPERATOR_PW" | backrest/scripts/hash-password.sh   # BACKREST_OPERATOR_BCRYPT
-printf '%s' "$OPERATOR_PW" | backrest/scripts/hash-password.sh   # BACKREST_BOOTSTRAP_BCRYPT
-unset OPERATOR_PW
-
-sudo install -d -m 0700 /etc/backrest
-sudo install -m 0600 /dev/null /etc/backrest/env
-read -rsp 'restic password: ' RESTIC_PASSWORD
-{
-  printf 'RESTIC_PASSWORD=%s\n' "$RESTIC_PASSWORD"
-  printf 'R2_ACCESS_KEY_ID=%s\n' \
-    "$(mise x -- sops -d --extract '["restic-backup-ro-access-key-id"]' secrets/cloudflare.json)"
-  printf 'R2_SECRET_ACCESS_KEY=%s\n' \
-    "$(mise x -- sops -d --extract '["restic-backup-ro-secret-access-key"]' secrets/cloudflare.json)"
-  printf 'BACKREST_INSTANCE=smortress\n'
-  printf 'BACKREST_REPO_ID=r2\n'
-  printf 'BACKREST_REPO_URI=%s\n' \
-    "s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress"
-  printf 'BACKREST_REPO_GUID=%s\n' "<the 64-character restic repository id>"
-  printf 'BACKREST_OPERATOR_USER=smores56\n'
-  printf 'BACKREST_OPERATOR_BCRYPT=%s\n' "<the first hash>"
-  printf 'BACKREST_BOOTSTRAP_USER=bootstrap\n'
-  printf 'BACKREST_BOOTSTRAP_BCRYPT=%s\n' "<the second hash>"
-} | sudo tee /etc/backrest/env >/dev/null
-unset RESTIC_PASSWORD
-```
-
-```sh
-sudo systemctl enable --now smortress-backrest.service
-sudo systemctl restart smortress-tailscale-serve.service
-sudo systemctl start smortress-backrest-watchdog.timer
-sudo ss -ltnp 'sport = :9898 or sport = :9899'    # guard on 9898, Backrest on 9899, both loopback
-curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9898/   # 200: the guard answers
-tailscale serve status | grep recovery             # svc:recovery -> http://127.0.0.1:9898
-journalctl -u smortress-backrest.service -n 20 --no-pager
-```
-
-The watchdog's dead-man ping is optional: without it the timer still restarts the
-reader, it just reports to nobody.
-
-```sh
-sudo install -m 0600 /dev/null /etc/backrest/healthcheck-url
-read -rsp 'healthchecks ping url: ' HC_URL
-printf '%s\n' "$HC_URL" | sudo tee /etc/backrest/healthcheck-url >/dev/null
-unset HC_URL
-```
-
-Then prove the public path from anywhere. If the edge answers 502 the reader or its
-Service is down on smortress:
-
-```sh
-curl -sS -o /dev/null -w '%{http_code}\n' https://recovery.sammohr.dev/   # 200, Backrest's login form
-scripts/verify-fleet.sh                                            # all three names green
-```
+**The public recovery reader is not on this host any more**: it, its file server
+and its encrypted R2 credential run on the edge, so reading the snapshots needs
+nothing from smortress. `docs/recovery.md` is the design and the at-rest
+guarantees, and `hosts/edge/runbook.md` is the procedure on the box. Plain restic
+with the kit's password remains the fallback when the edge itself is gone.
 
 ## 7. Tailnet and access
 
@@ -1818,9 +1755,11 @@ gh workflow run tofu-apply.yml                  # dispatch applies the destroys 
 curl -sS -o /dev/null -D - https://recovery.sammohr.dev/ | head -3
 ```
 
-The probe must show Backrest's own login, never a redirect to
+The probe must show the reader's own Basic challenge -- `401` with
+`WWW-Authenticate: Basic realm="Smores recovery"` -- never a redirect to
 `*.cloudflareaccess.com`: an Access redirect means something recreated an
-application on the name.
+application on the name. `scripts/verify-fleet.sh` asserts the same thing from
+outside.
 
 ### 8.3 Remove the stale `~/.cloudflared` caches
 

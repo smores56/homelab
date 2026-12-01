@@ -3,8 +3,8 @@
 #
 # Three checks, each of which breaks on its own and a 200 proves none of:
 #
-#   edge    -- `photos` and `opds` answer from the internet, through the VPS's
-#              Caddy. Each answers over TLS with a certificate that
+#   edge    -- `photos`, `opds` and `recovery` answer from the internet, through
+#              the VPS's Caddy. Each answers over TLS with a certificate that
 #              chains to a public root, carries the name and has life left, and
 #              each answers as *its application*, not as anything else on 443.
 #   tailnet -- the six Service names (`immich`, `navidrome`, `assistant`, `agent`,
@@ -29,6 +29,9 @@
 #
 #   Immich   -> 200 and its own HTML shell;
 #   OPDShelf -> 401 with a WWW-Authenticate challenge;
+#   Recovery -> 401 with the reader's own Basic challenge, and never a 200: the
+#               login gate is what the name exists to be, so an open 200 is the
+#               failure this leg catches;
 #
 # and Serve's wallpaper tree (a bare <pre> listing) and the agent gateway's
 # text/plain 404 satisfy neither, which is what makes the signature a check.
@@ -63,6 +66,7 @@ set -uo pipefail
 
 photos=photos.sammohr.dev
 opds=opds.sammohr.dev
+recovery=recovery.sammohr.dev
 
 # <app> -> the status class its `GET /` answers with, read off the live Services
 # on 2026-11-27. The Workspace serves its shell (2); the general UI redirects (3);
@@ -162,6 +166,7 @@ fi
 hosts=(
   "edge $photos immich"
   "edge $opds opds"
+  "edge $recovery recovery"
   "tailnet immich.$suffix immich"
   "tailnet navidrome.$suffix navidrome"
   "tailnet assistant.$suffix assistant"
@@ -274,6 +279,18 @@ probe_edge() { # <name> <app>
           bad "$path answers as OPDShelf's auth on $name" "got '$code'"
         fi
       done
+      ;;
+    recovery)
+      # The recovery reader (#1134): a 401 carrying its own Basic challenge, and
+      # the realm is read, not just the code -- Caddy's own error page and any
+      # other app's challenge answer 401 too. The body and headers are the ones
+      # the status probe just fetched: same request, same answer.
+      if [[ $code == 401 ]] && grep -qi '^www-authenticate: *Basic realm="Smores recovery"' "$work/hdr"; then
+        ok "$name answers with the recovery reader's Basic challenge"
+      else
+        bad "$name answers with the recovery reader's Basic challenge" \
+          "got '$code' and '$(grep -i '^www-authenticate:' "$work/hdr" | tr -d '\r')'"
+      fi
       ;;
   esac
 }

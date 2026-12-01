@@ -4,14 +4,13 @@
 # no other control.
 #
 # `recovery` (#707) is public with no Access gate (design #701, re-affirmed
-# 2026-11-20), so the reader's own login endpoint is the only thing between the
-# internet and the password. Its budget is 10 requests per 10 s per IP, and a
-# client that exceeds it is blocked for the 10 s mitigation window. A human login
-# is a single POST, so a mistyped password or a family member retrying stays far
-# inside ten, while a scripted guesser is held at roughly one attempt per second
-# per IP — under the rate the container's bcrypt work can answer, so the edge
-# bounds the guessing instead of the origin's CPU absorbing it. The 10 s counting
-# period and mitigation window are the only values the zone plan offers.
+# 2026-11-20), so the reader's own login is the only thing between the internet
+# and the family password. That slot is empty and the reader bounds itself: 5
+# attempts a minute and 30 an hour per client IP, counted on failed derivations
+# only, each attempt carrying a scrypt derivation at N=2^17. The zone reaches
+# none of it — `recovery` is a grey A record at the edge VPS, outside every phase
+# of this ruleset — so the budget lives in the reader
+# (`lib/python/recovery/core.py`) rather than in a rule nothing would evaluate.
 #
 # What that slot costs: this ruleset used to hold a second rule — `music`,
 # `photos` and `opds` at 1000 requests per 10 s per IP, sized for an Immich

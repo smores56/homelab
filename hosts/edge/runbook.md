@@ -92,6 +92,10 @@ unit re-runs on every boot until the node has enrolled.
 **The first boot after an install or a reinstall holds, pages once and writes the
 marker that says it did**: the previous deployment on a fresh box is the install
 medium's, so there is no history to roll back on. **A popped edge yields no corpus
+access at all**: the reader, the file server and the encrypted R2 credential run on
+this box, and all three are image content, so a rebuild restores them with no
+operator step beyond the image's own blob
+(`docs/recovery.md`).
 access at all**: the reader and its R2 credential run on smortress, and this box is
 only a TLS proxy.
 
@@ -112,12 +116,76 @@ scripts/verify-fleet.sh
 **Issuance needs the public name**: ACME resolves a name before it can validate it,
 so while the record is proxied or points elsewhere the order fails and Caddy keeps
 retrying. A new box or an `edge_ipv4` change is followed by a wait, not a config
-edit. A 502 on `recovery` while `photos` works is the reader or its Service on
-smortress, never this box.
+edit. A 502 on `recovery` while `photos` works is the reader or the file server
+on this box, never the tailnet: both are loopback services on this host, and
+`systemctl status smoresnet-recovery.service smoresnet-copyparty.service` names
+which one stopped.
 
 **10 TB/month is a null-route, not a throttle**: over the allowance RackNerd
 suspends the service, which takes both public names down while every tailnet route
 stays up — the same allowance is why this box advertises no exit node.
+
+## The recovery reader on this box
+
+`recovery.sammohr.dev` is served entirely from this host (SDLC #1134): Caddy
+terminates TLS, asks the reader about every request, sends `/lock` to the reader,
+and proxies the rest to the file server. Nothing on this name crosses the tailnet,
+so a family member reads the R2 backups with smortress powered off. The whole
+design, including why the pieces are shaped this way, is
+`docs/recovery.md`; this section is the part an operator does at the console.
+
+| Unit | Port | Job |
+| --- | --- | --- |
+| `smoresnet-recovery.service` | `127.0.0.1:9898` | decrypt the blob, unlock, `GET /auth`, `GET /health`, `POST /lock` |
+| `smoresnet-copyparty.service` | `127.0.0.1:3923` | list, stream, archive and speak WebDAV over the view, read-only |
+
+Both run as `User=caddy`, because a non-root FUSE mount is visible only to the
+mounting user: the same user is what makes the view readable without
+`allow_other` and without the bootc-frozen `/etc/fuse.conf`. The reader carries
+**no** `ProtectSystem`, `PrivateTmp` or `ReadWritePaths` -- each of those gives
+the unit a private mount namespace, and a restic mount inside one is invisible to
+the file server -- and `hosts/edge/check.sh` refuses a unit that regains one.
+The file server keeps its full sandbox: it mounts nothing.
+
+The reader's only credential is
+`/usr/share/smoresnet/recovery.secret`, the public ciphertext blob in the image;
+`/etc/smoresnet/recovery.secret` overrides it when an operator has put one there.
+No file on this box holds the family password: it arrives with each request and
+is used to derive the blob's key, and only a hash of the request header is kept. `/var/cache/recovery`
+is restic's cache and holds the repository's encrypted pack and index copies only.
+
+Prove the reader locally before blaming the network:
+
+```sh
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9898/health   # 200
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3923/   # 200: the file server lists
+curl -sI https://recovery.sammohr.dev | head -3
+# HTTP/2 401 and WWW-Authenticate: Basic realm="Smores recovery" -- the gate working
+systemctl status smoresnet-recovery.service smoresnet-copyparty.service
+journalctl -b -u smoresnet-recovery.service -u smoresnet-copyparty.service -n 30 --no-pager
+```
+
+After a login, the view exists on this host and the operator can read it without
+a browser:
+
+```sh
+findmnt /run/recovery/mnt          # the restic FUSE mount, mounted on the host
+sudo ls /run/recovery/view         # /photos, /books, /lib, ... one entry per unit
+sudo ls /run/recovery/view/photos | head
+```
+
+`/lock` is how the mount is dropped without a reboot -- authenticated, so it is
+also a check that the login still works:
+
+```sh
+curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /dev/null
+# 303, Location: /; the next request is 401 and the mount is gone
+```
+
+An unlock lasts until reboot, a reader restart or `/lock`: there is no idle
+re-lock, because a disaster spans days. The first request after a boot pays the
+scrypt and the mount start, so a first page that takes seconds is the reader
+working, not hanging.
 
 ## Release and deploy the edge
 
