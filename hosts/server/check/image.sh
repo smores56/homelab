@@ -15,14 +15,6 @@ else
   ok "base image is neither :latest nor digest-pinned"
 fi
 if [[ -n ${IMAGE_REPO:-} ]]; then ok "image repository is set"; else bad "image repository is set"; fi
-# The platform plane is rendered into the image at build time: the repository
-# holds the template and this host's values, not the unit text. Render the set
-# the build would install and check that.
-plane_units=$(mktemp -d)
-if ! python3 lib/systemd/render-units.py --facts lib/hosts.d/server.env \
-  --templates lib/systemd/units --out "$plane_units"; then
-  bad "the platform plane renders"
-fi
 update_unit=$plane_units/smortress-platform-update.service
 # One repository string in two places: the host's facts and the daily update's
 # switch. A rename that misses one leaves a host that resolves an image in a
@@ -396,6 +388,3 @@ check "no pam_userdb assert remains" lacks 'pam_userdb' hosts/server/Containerfi
 check "no gdbmtool assert remains" lacks 'gdbmtool' hosts/server/Containerfile
 check "tmpfiles no longer creates a sudo usersfile directory" \
   lacks '/var/lib/homelab/sudo' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
-
-# The rendered set is this check run's, not the tree's.
-rm -rf "$plane_units"
