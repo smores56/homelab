@@ -1,0 +1,78 @@
+#!/usr/bin/env bats
+# bats file_tags=image
+# The renderer is the only place a host's platform unit text is produced, so a
+# value the facts do not supply, a token it does not know, or shell syntax it
+# would have to expand has to fail the build rather than ship.
+#
+#   bats tests/image/plane-render.bats
+load ../helpers
+
+# fixture: a private copy of the renderer, one host's facts and the templates,
+# so each case can break exactly one rule.
+fixture() {
+	tmp=$BATS_TEST_TMPDIR/tree
+	mkdir -p "$tmp/units"
+	cp lib/systemd/render-units.py "$tmp/"
+	cp lib/hosts.d/edge.env "$tmp/edge.env"
+	cp lib/systemd/units/*.in "$tmp/units/"
+	printf '%s\n' "$tmp"
+}
+
+@test "the renderer writes the host's prefixed names" {
+	out=$BATS_TEST_TMPDIR/out
+	run python3 lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
+		--templates lib/systemd/units --out "$out"
+	assert_success
+	assert [ -f "$out/smoresnet-page@.service" ]
+	assert grep -qxF 'ExecStart=/usr/libexec/deploy-page %i' "$out/smoresnet-page@.service"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/deploy-ping-url.yaml' "$out/smoresnet-page@.service"
+}
+
+# Rendering the same body for both hosts is the point of the change: what differs
+# between the two files is exactly the values the facts declare, and nothing else.
+@test "the plane differs only in the values a host supplies" {
+	for host in server edge; do
+		python3 lib/systemd/render-units.py --facts "lib/hosts.d/$host.env" \
+			--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/$host"
+	done
+	run diff "$BATS_TEST_TMPDIR/server/smortress-page@.service" \
+		"$BATS_TEST_TMPDIR/edge/smoresnet-page@.service"
+	assert_output --partial 'DEPLOY_PING_SECRET='
+	assert_equal "$(printf '%s\n' "$output" | grep -c '^[<>] ')" 4
+}
+
+@test "a host with no plane renders nothing" {
+	run python3 lib/systemd/render-units.py --facts lib/hosts.d/laptop.env \
+		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/none"
+	assert_success
+	assert [ -z "$(ls -A "$BATS_TEST_TMPDIR/none" 2>/dev/null)" ]
+}
+
+@test "the renderer refuses a value the facts do not supply" {
+	tmp=$(fixture)
+	sed -i '/^PLANE_PING_SECRET=/d' "$tmp/edge.env"
+	run python3 "$tmp/render-units.py" --facts "$tmp/edge.env" \
+		--templates "$tmp/units" --out "$tmp/out"
+	assert_failure 2
+	assert_output --partial 'no PLANE_PING_SECRET in the host'
+}
+
+@test "the renderer refuses a token it does not know" {
+	tmp=$(fixture)
+	printf 'Environment=BROKEN={{ Wrong }}\n' >>"$tmp/units/page@.service.in"
+	run python3 "$tmp/render-units.py" --facts "$tmp/edge.env" \
+		--templates "$tmp/units" --out "$tmp/out"
+	assert_failure 2
+	assert_output --partial 'is not a token this renderer knows'
+}
+
+# The facts file is sourced as shell by the builder and read literally here, so a
+# value needing expansion would mean the image and the rendered unit disagreed.
+@test "the renderer refuses a value that needs shell expansion" {
+	tmp=$(fixture)
+	sed -i 's|^PLANE_PING_READ_ONLY=.*|PLANE_PING_READ_ONLY=$HOME/etc|' "$tmp/edge.env"
+	run python3 "$tmp/render-units.py" --facts "$tmp/edge.env" \
+		--templates "$tmp/units" --out "$tmp/out"
+	assert_failure 2
+	assert_output --partial 'needs shell expansion'
+}

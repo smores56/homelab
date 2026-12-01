@@ -32,6 +32,21 @@ EOF
 	assert grep -qE '^[[:space:]]+smoresnet-platform-update\.timer \\$' "$containerfile"
 }
 
+# The OnFailure target used to name a unit the edge image never shipped: the page
+# role existed in the runbook and in the design, not in the tree. The plane is
+# rendered now, so the target is rendered with it, and this renders what the build
+# installs instead of grepping a copy the tree does not hold.
+@test "the edge renders the page unit its update unit fails into" {
+	out=$BATS_TEST_TMPDIR/units
+	render_plane edge "$out"
+	local page=$out/'smoresnet-page@.service'
+	[[ -f $page ]] || fail "$page is not rendered: OnFailure=smoresnet-page@%n.service names nothing"
+	assert grep -qxF 'ExecStart=/usr/libexec/deploy-page %i' "$page"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/deploy-ping-url.yaml' "$page"
+	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$page"
+	assert grep -qF '/etc/smoresnet/deploy-ping-url.yaml' hosts/edge/runbook.md
+}
+
 @test "the edge has no poll, queue, drain, or boot-gate unit" {
 	refute test -e "$units/smoresnet-deploy-poll.service"
 	refute test -e "$units/smoresnet-deploy-poll.timer"
