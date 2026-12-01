@@ -96,11 +96,13 @@ for host in server edge; do
 done
 
 # The platform plane: one authored body per role, rendered into each image at
-# build time. A template is a file the renderer reads, so a second copy anywhere
-# is a second answer to what a host runs.
-for role in platform-update.service platform-update.timer boot-rw.service \
-  boot-counter.service boot-counter-arm.service 'page@.service'; do
-  one_copy "the $role template" "lib/systemd/units/$role.in" "units/$role\.in"
+# build time. The roles are the templates, so a role added to lib/systemd/units/
+# is covered here without an edit -- and a second copy of it anywhere is a second
+# answer to what a host runs.
+for template in "$lib"/systemd/units/*.in; do
+  name=$(basename "$template")
+  role=${name%.in}
+  one_copy "the $role template" "lib/systemd/units/$name" "units/${role//./\\.}\.in"
 done
 
 # --- 2. no host keeps a copy ---------------------------------------------------
@@ -125,14 +127,18 @@ for host_root in hosts/server/rootfs hosts/edge/rootfs hosts/laptop/rootfs; do
   done
 done
 
-# The rendered units are named one by one rather than globbed: the list is the
-# statement of which roles this covers. A copy under a host tree is a second body
-# for a role authored in lib/, which is what the two trees did before the plane
-# was rendered.
-for role in platform-update.service platform-update.timer boot-rw.service \
-  boot-counter.service boot-counter-arm.service 'page@.service'; do
-  for copy in "hosts/server/units/systemd/smortress-$role" \
-    "hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-$role"; do
+# A rendered unit under a host tree is a second body for a role authored in lib/,
+# which is what the two trees did before the plane was rendered. The two tree
+# paths are that host's layout; the roles and the prefix come from the templates
+# and the host's own facts, so a new role needs no edit here.
+for layout in 'server:hosts/server/units/systemd' \
+  'edge:hosts/edge/rootfs/usr/lib/systemd/system'; do
+  host=${layout%%:*}
+  dir=${layout#*:}
+  prefix=$(sed -n 's/^UNIT_PREFIX=//p' "$lib/hosts.d/$host.env" | tr -d '"')
+  for template in "$lib"/systemd/units/*.in; do
+    role=$(basename "$template" .in)
+    copy=$dir/$prefix-$role
     if [[ -e $repo/$copy ]]; then
       fail "no host keeps a copy of $role" "$copy is rendered; author it in lib/systemd/units/"
     else

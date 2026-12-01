@@ -128,7 +128,9 @@ else
   ok "every file the deploy plane ships rebuilds the image"
 fi
 
-# Every timer this image ships must be enabled here, or it silently never fires.
+# Every timer this tree ships must be enabled here. The platform plane's timer is
+# rendered at build time and is not in this glob: scripts/check/plane-graph.sh
+# holds it against the enable list instead., or it silently never fires.
 for timer in hosts/server/units/systemd/*.timer; do
   unit=${timer#hosts/server/units/systemd/}
   pattern="^[[:space:]]*${unit//./\\.}([[:space:]]|;)"

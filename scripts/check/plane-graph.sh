@@ -82,6 +82,21 @@ secret_has_producer() {
   esac
 }
 
+# installed <containerfile> <binary>: the image builds it in.
+#
+# A host names the destination (COPY ... /usr/libexec/x) or copies the script its
+# install loop derives the binary from (the server's smortress-src strips .sh), so
+# both count. A line that only asserts the path exists does not: that is the
+# check, not the install, and it passes on a path the image no longer installs.
+installed() {
+  local cfile=$1 binary=$2 name=${2##*/}
+  if grep -nF -- "$binary" "$repo/$cfile" |
+    grep -qvE ':[[:space:]]*(test|!|\[|grep)'; then
+    return 0
+  fi
+  grep -qF -- "scripts/$name.sh" "$repo/$cfile"
+}
+
 for host in server edge; do
   facts=$repo/lib/hosts.d/$host.env
   containerfile=$(containerfile_of "$host")
@@ -99,10 +114,8 @@ for host in server edge; do
   fi
 
   # Every failure hook lands on a unit the image ships.
-  hooked=0
   for unit in "$out"/*; do
     while IFS= read -r target; do
-      hooked=$((hooked + 1))
       shipped=$(resolve_target "$target" "${unit##*/}")
       if [[ -f $out/$shipped ]]; then
         ok "${unit##*/} fails into $shipped"
@@ -112,7 +125,15 @@ for host in server edge; do
       fi
     done < <(sed -n 's/^OnFailure=//p' "$unit")
   done
-  ((hooked)) || ok "no unit on $host pages (nothing to resolve)"
+  # A switch that stops paging is the defect this check exists for, so the hook
+  # is required rather than merely resolved wherever it appears.
+  prefix=$(sed -n 's/^UNIT_PREFIX=//p' "$facts" | tr -d '"')
+  if grep -q '^OnFailure=' "$out/$prefix-platform-update.service" 2>/dev/null; then
+    ok "the daily switch on $host pages on failure"
+  else
+    fail "the daily switch on $host pages on failure" \
+      "$prefix-platform-update.service carries no OnFailure="
+  fi
 
   # Every helper a unit runs is installed by the image that runs it. A path from
   # the base image is the base's to provide and is skipped: /usr/libexec is the
@@ -121,9 +142,7 @@ for host in server edge; do
     while IFS= read -r binary; do
       case $binary in
         /usr/libexec/*)
-          # A COPY that installs it, not an assertion that merely names it: the
-          # assertion passes on a path the image no longer installs.
-          if grep -qE "^COPY .*[[:space:]]${binary}$" "$repo/$containerfile"; then
+          if installed "$containerfile" "$binary"; then
             ok "${unit##*/} runs the installed $binary"
           else
             fail "${unit##*/} runs the installed $binary" \
@@ -131,7 +150,7 @@ for host in server edge; do
           fi
           ;;
       esac
-    done < <(sed -n 's/^ExecStart=[^ ]* //p; s/^ExecStart=//p' "$unit" | grep -oE '/usr/libexec/[^ "'+"'"']+' | sort -u)
+    done < <(sed -n 's/^ExecStart=//p' "$unit" | grep -oE '/usr/libexec/[^ "'+"'"']+' | sort -u)
   done
 
   # Every timer the plane ships is enabled by the image, and the enable list is

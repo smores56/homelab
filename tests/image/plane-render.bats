@@ -72,7 +72,7 @@ fixture() {
 	run python3 "$tmp/render-units.py" --facts "$tmp/edge.env" \
 		--templates "$tmp/units" --out "$tmp/out"
 	assert_failure 2
-	assert_output --partial 'is not a token this renderer knows'
+	assert_output --partial 'a placeholder survived the render'
 }
 
 # The facts file is sourced as shell by the builder and read literally here, so a
@@ -84,4 +84,36 @@ fixture() {
 		--templates "$tmp/units" --out "$tmp/out"
 	assert_failure 2
 	assert_output --partial 'needs shell expansion'
+}
+
+# A typo the token syntax does not even match -- `{{UNIT-PREFIX}}` instead of
+# `{{UNIT_PREFIX}}` -- would otherwise ship the literal string into a unit.
+@test "the renderer refuses a malformed token" {
+	tmp=$(fixture)
+	printf 'Requires={{UNIT-PREFIX}}-boot-rw.service\n' >>"$tmp/units/boot-rw.service.in"
+	run python3 "$tmp/render-units.py" --facts "$tmp/edge.env" \
+		--templates "$tmp/units" --out "$tmp/out"
+	assert_failure 2
+	assert_output --partial 'a placeholder survived the render'
+}
+
+# A fact is one literal line. A quote or a semicolon in one is a mistake, and
+# escaping it would mean guessing what the author meant.
+@test "the renderer refuses a fact that is not a literal value" {
+	tmp=$(fixture)
+	sed -i 's|^IMAGE_REPO=.*|IMAGE_REPO=ghcr.io/x;curl y|' "$tmp/edge.env"
+	run python3 "$tmp/render-units.py" --facts "$tmp/edge.env" \
+		--templates "$tmp/units" --out "$tmp/out"
+	assert_failure 2
+	assert_output --partial 'carries a character the renderer will not emit'
+}
+
+# The prefix is part of the output filename, so it is a name and not a path.
+@test "the renderer refuses a prefix that is not a unit-name prefix" {
+	tmp=$(fixture)
+	sed -i 's|^UNIT_PREFIX=.*|UNIT_PREFIX=../edge|' "$tmp/edge.env"
+	run python3 "$tmp/render-units.py" --facts "$tmp/edge.env" \
+		--templates "$tmp/units" --out "$tmp/out"
+	assert_failure 2
+	assert_output --partial 'is not a unit-name prefix'
 }

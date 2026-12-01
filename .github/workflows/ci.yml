@@ -452,6 +452,7 @@ jobs:
         if: steps.select.outputs.drift == 'true'
         run: |
           scripts/check/sops-drift.sh
+          scripts/check/plane-graph.sh
           scripts/check/lib-drift.sh
 
       # The plan's verdict reaches the one required check here. A skip is the

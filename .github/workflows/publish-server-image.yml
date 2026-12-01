@@ -126,7 +126,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          . lib/pins.env
+          . lib/hosts.d/server.env
           tag="sha-${GITHUB_SHA::12}"
           image="${IMAGE_REPO}:${tag}"
           authfile="$RUNNER_TEMP/auth.json"

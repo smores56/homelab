@@ -24,10 +24,16 @@ import sys
 
 TOKEN = re.compile(r"\{\{([A-Za-z][A-Za-z0-9_]*)\}\}")
 KEY = re.compile(r"[A-Z][A-Z0-9_]*")
+# A value is emitted into unit text, into a single-quoted `sh -c` and (for the
+# prefix) into a filename. Anything outside this set is refused rather than
+# escaped: the facts are one line of data, and a quote or a semicolon in one is
+# a mistake in the fact, not something the renderer should try to survive.
+VALUE = re.compile(r"[A-Za-z0-9._:/@%+,=* -]+")
+PREFIX = re.compile(r"[a-z][a-z0-9]*")
 # Only identifier-shaped placeholders are the renderer's business. skopeo's
 # --format argument is a Go template that itself reads `{{.Digest}}`, which is
 # unit text and has to survive this program untouched.
-PLACEHOLDER = re.compile(r"\{\{[ ]*[A-Za-z_][A-Za-z0-9_]*[ ]*\}\}")
+GO_TEMPLATE = re.compile(r"\{\{\.[A-Za-z0-9_.]*\}\}")
 
 
 def die(message: str) -> None:
@@ -56,10 +62,12 @@ def read_facts(path: pathlib.Path) -> dict[str, str]:
         if not sep or not KEY.fullmatch(key):
             die(f"{path}:{number}: not a KEY=VALUE line: {raw!r}")
         value = value.strip()
-        if "$" in value:
-            die(f"{path}:{number}: {key} needs shell expansion; facts are literal")
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
+        if "$" in value:
+            die(f"{path}:{number}: {key} needs shell expansion; facts are literal")
+        if not VALUE.fullmatch(value):
+            die(f"{path}:{number}: {key} carries a character the renderer will not emit")
         facts[key] = value
     return facts
 
@@ -74,9 +82,11 @@ def render(template: pathlib.Path, facts: dict[str, str]) -> str:
         return facts[key]
 
     rendered = TOKEN.sub(substitute, text)
-    leftover = PLACEHOLDER.search(rendered)
-    if leftover:
-        die(f"{template.name}: {leftover.group(0)} is not a token this renderer knows")
+    # A Go template (`{{.Digest}}`) is unit text and stays. Any other brace pair
+    # is a token this renderer did not substitute -- a typo such as `{{UNIT-PREFIX}}`
+    # would otherwise ship verbatim and leave a unit naming a unit that is not there.
+    if "{{" in GO_TEMPLATE.sub("", rendered) or "}}" in GO_TEMPLATE.sub("", rendered):
+        die(f"{template.name}: a placeholder survived the render")
     return rendered
 
 
@@ -106,6 +116,8 @@ def main() -> int:
     prefix = facts.get("UNIT_PREFIX")
     if not prefix:
         die(f"{args.facts}: PLANE=1 but no UNIT_PREFIX names the units")
+    if not PREFIX.fullmatch(prefix):
+        die(f"{args.facts}: UNIT_PREFIX {prefix!r} is not a unit-name prefix")
     if not args.templates.is_dir():
         die(f"{args.templates}: not a directory")
 

@@ -444,7 +444,11 @@ pull_request_runs_this_checker() {
 # and the path table below reads the rendered units along with the tree's.
 plane_units=$root/usr/lib/systemd/system
 plane_render=
-if $doctrine && [[ ! -f $plane_units/smoresnet-platform-update.service ]]; then
+# A --root run is asserted against that root: rendering from the repository here
+# would hide the case the flag exists for, an image that lost a unit. Rendering
+# is for the repository tree, which holds the templates and not the unit text.
+if $doctrine && [[ $root == "$repo/hosts/edge/rootfs" ]] &&
+  [[ ! -f $plane_units/smoresnet-platform-update.service ]]; then
   plane_render=$(mktemp -d)
   if python3 "$repo/lib/systemd/render-units.py" \
     --facts "$repo/lib/hosts.d/edge.env" \
