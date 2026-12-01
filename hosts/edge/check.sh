@@ -470,13 +470,66 @@ copyparty_unit() {
   done
 }
 
+# --- the file server's own proof (T13) ----------------------------------------
+
+# The unit's flags are asserted above by reading them; whether the packaged
+# copyparty honours the view's shape is a runtime fact, so the build starts it and
+# asks. The block is found by the scratch directory it creates, so a step that
+# went away reads as a missing word rather than as the prose beside it.
+smoke_block() {
+  awk '/copyparty-smoke/{seen=1} seen{print} seen&&!/\\$/{exit}' "$containerfile"
+}
+
+# Every clause is one property the served view depends on: the volume's only
+# entry is a symlink out of it and the linked directory lists and serves through
+# it, `Range` and `PROPFIND` answer as the browsers and DAV clients expect, the
+# folder archive carries the linked file, and the volume gains nothing -- which is
+# the whole reason the mount can be FUSE and read-only.
+copyparty_smoke_at_build() {
+  local block word
+  block=$(smoke_block) || return 1
+  [[ -n $block ]] || return 1
+  [[ $block == *'/usr/bin/copyparty -i 127.0.0.1 -p 3923'* ]] || return 1
+  # The unit's flags, not a superset: an indexer or a thumbnail cache writes into
+  # the mount. The words are read from the invocation, as copyparty_unit does.
+  for word in --http-only --no-bauth --no-robots --no-thumb --no-readme \
+    --no-logues --no-del --no-mv; do
+    [[ $block == *" $word "* ]] || return 1
+  done
+  [[ $block == *'--unpost 0'* ]] || return 1
+  [[ $block == *'--hist "$hist"'* ]] || return 1
+  [[ $block == *'-v "$vol::r"'* ]] || return 1
+  [[ $block != *' -e2'* ]] || return 1
+  # The requests the block makes, which are its assertions: a version that stopped
+  # following the view's symlinks, resumed a download, spoke WebDAV or archived a
+  # folder would fail here rather than serve an empty page on a public box.
+  for word in 206 207 PROPFIND '?zip'; do
+    [[ $block == *"$word"* ]] || return 1
+  done
+  # And the write check: the volume listing is taken twice, around the requests.
+  [[ $block == *'volume.before'* ]] && [[ $block == *'volume.after'* ]]
+}
+
 # --- run ----------------------------------------------------------------------
 
+# The public route (T13): Caddy asks the reader about every request, sends the one
+# non-content endpoint to the reader, and sends the rest to the file server on
+# loopback. The three clauses asserted as deletions are the route that came
+# before copyparty: `file_server` is Caddy opening the FUSE view itself, and
+# `/raw` and `/tar` are that handler's prefixed path and the reader's own archive
+# stream. Any of them back is a second way to the corpus, in a site whose only
+# gate is the one `forward_auth` above it.
 local_recovery() {
   local file=$root/usr/share/smoresnet/Caddyfile
   grep -qF 'forward_auth 127.0.0.1:9898' "$file" || return 1
-  grep -qF 'root * /run/recovery/view' "$file" || return 1
+  grep -qF 'uri /auth' "$file" || return 1
   grep -qF 'reverse_proxy 127.0.0.1:9898' "$file" || return 1
+  grep -qF 'reverse_proxy 127.0.0.1:3923' "$file" || return 1
+  grep -qF 'X-Robots-Tag noindex' "$file" || return 1
+  grep -qF 'Cache-Control "private, no-store"' "$file" || return 1
+  ! grep -qF 'file_server' "$file" || return 1
+  ! grep -qF '/raw' "$file" || return 1
+  ! grep -qF '/tar' "$file" || return 1
   ! grep -qF 'RECOVERY_UPSTREAM' "$file"
 }
 
@@ -493,8 +546,9 @@ check 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
 check 'the recovery blob is present and is ciphertext only' recovery_blob
 check 'Caddy proxies Immich to the Service upstream' proxies '{$IMMICH_UPSTREAM}'
 check 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}'
-check 'Caddy serves the recovery name from the local reader' local_recovery
+check 'Caddy serves the recovery view from the local file server' local_recovery
 check 'the copyparty unit serves the view read-only from loopback' copyparty_unit
+check_build 'the build proves the shipped copyparty serves the view' copyparty_smoke_at_build
 check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check 'Caddy has no admin API' admin_off
 check 'Caddy serves exactly the three public names' exactly_three_names

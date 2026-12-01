@@ -56,12 +56,12 @@ opds.sammohr.dev {
 	reverse_proxy {$OPDS_UPSTREAM}
 }
 
-# The recovery reader (SDLC #1134). The reader is loopback-only on this box:
-# Caddy terminates TLS, asks it about every request (including the raw-path
-# symlink and traversal check), serves /raw bytes from the FUSE view itself, and
-# proxies the pages and archives. No repository credential or restic password is
-# in this file or on this box in plaintext; the reader decrypts its public blob
-# after the one Basic login.
+# The recovery reader (SDLC #1134, T13). Every hop on this name is loopback:
+# Caddy terminates TLS and asks the reader about each request -- the one Basic
+# login, and `/lock`, the only endpoint that is not content -- then proxies the
+# rest to copyparty, which lists, streams, archives and speaks WebDAV over the view
+# the reader mounted. No repository credential or restic password is in this file
+# or on this box in plaintext; the reader decrypts its public blob after the login.
 recovery.sammohr.dev {
 	tls {
 		issuer acme {
@@ -73,18 +73,14 @@ recovery.sammohr.dev {
 		header_up X-Original-URI {http.request.uri}
 		header_up X-Real-IP {remote_host}
 	}
-	handle /raw/* {
-		uri strip_prefix /raw
-		root * /run/recovery/view
-		file_server
-	}
-	handle /tar/* {
-		reverse_proxy 127.0.0.1:9898 {
-			flush_interval -1
-		}
+	# A hostname that answers only behind a password is still a hostname a crawler
+	# can index and a proxy can keep; neither is a thing this name should allow.
+	header X-Robots-Tag noindex
+	header Cache-Control "private, no-store"
+	handle /lock {
+		reverse_proxy 127.0.0.1:9898
 	}
 	handle {
-		encode zstd gzip
-		reverse_proxy 127.0.0.1:9898
+		reverse_proxy 127.0.0.1:3923
 	}
 }

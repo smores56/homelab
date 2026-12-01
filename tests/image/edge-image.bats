@@ -104,7 +104,13 @@ the opds name is renamed|Caddy serves opds.sammohr.dev|hosts/edge/rootfs/usr/sha
 the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
 Immich proxies the host instead of its Service|Caddy proxies Immich to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$IMMICH_UPSTREAM\}#reverse_proxy https://smortress.example#
 OPDShelf proxies the host instead of its Service|Caddy proxies OPDShelf to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$OPDS_UPSTREAM\}#reverse_proxy https://smortress.example#
-the recovery reader leaves loopback|Caddy serves the recovery name from the local reader|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#forward_auth 127.0.0.1:9898#forward_auth 127.0.0.1:9999#
+the recovery reader leaves loopback|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#forward_auth 127.0.0.1:9898#forward_auth 127.0.0.1:9999#
+the recovery view is proxied to the reader instead of the file server|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy 127\.0\.0\.1:3923#reverse_proxy 127.0.0.1:9898#
+the lock endpoint stops reaching the reader|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy 127\.0\.0\.1:9898#reverse_proxy 127.0.0.1:9999#
+Caddy reads the view with file_server again|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|file_server
+the /raw handler comes back|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|handle /raw/* {
+the /tar handler comes back|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|handle /tar/* {
+the recovery name is indexable again|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#X-Robots-Tag noindex#d
 the HTTP-01 challenge comes back|Caddy never answers the HTTP-01 challenge|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#disable_http_challenge#d
 the admin API comes back|Caddy has no admin API|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#admin off#d
 a fourth public name is added|Caddy serves exactly the three public names|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|fourth.sammohr.dev {
@@ -142,6 +148,9 @@ copyparty indexes the view|the copyparty unit serves the view read-only from loo
 copyparty writes thumbnails into the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# --no-thumb##
 copyparty keeps its history inside the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#--hist /var/lib/copyparty/hist#--hist /run/recovery/view/.hist#
 the file server leaves loopback|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#-i 127.0.0.1#-i 0.0.0.0#
+the build stops proving the file server serves the view|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|\#copyparty-smoke#d
+the smoke step mounts the view writable|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|s#::r"#::rw"#
+the smoke step stops disabling thumbnails|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|s#--no-thumb --no-readme#--no-readme#
 EOF
 }
 
