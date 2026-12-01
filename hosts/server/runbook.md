@@ -768,6 +768,18 @@ window is the retry. Nothing on the host polls GitHub; the published tag is the
 reference. The edge runs the same shape at 03:30 against its own reference
 (`hosts/edge/runbook.md`).
 
+To move the box before its window, start that unit; it is the only lever:
+
+```sh
+sudo systemctl start smortress-platform-update.service
+```
+
+`bootc upgrade` is not that lever. The deployment this host runs is a *digest*
+(`server@sha256:…`), so `upgrade` re-resolves the same digest and answers "No
+update available" however fresh the published tag is; `bootc switch` to the tag
+is a no-op for the mirror-image reason. The unit resolves the tag first and
+switches to the digest, which is why it is written that way.
+
 `smortress-apps.timer` fires every five minutes (`OnBootSec=5min`,
 `OnUnitActiveSec=5min`) and starts `smortress-apps.service`, which runs
 `/usr/libexec/deploy-apps sync`. The converge compares the tenant's `main` with
