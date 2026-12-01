@@ -12,17 +12,15 @@ setup_file() { apps_sync_setup_file; }
 
 setup() { apps_sync_setup; }
 
-@test "a marker at the tip converges nothing" {
+@test "a marker without its units converges again" {
+	# A restored or wiped tenant home leaves the marker with nothing behind it,
+	# and the no-op path must not report health over nothing.
 	set_marker "$tip"
 
 	sync_run
 	assert_success
-	assert_output --partial "homelab-apps $tip is already applied"
-	assert_equal "$(tenant_calls)" ""
-	assert_equal "$(system_calls)" ""
-	# Only the tip was resolved: a no-op run fetches no tarball.
-	assert_equal "$(wc -l <"$FAKE_CURL_LOG")" 1
-	[[ ! -e $DEPLOY_PLAN_FILE ]]
+	[[ -e $DEPLOY_PLAN_FILE ]]
+	assert_contains "$(tenant_calls)" "restart alpha.service"
 	assert_equal "$(marker_value)" "$tip"
 }
 

@@ -12,13 +12,12 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/bootc switch --enforce-container-sigpolicy --apply ghcr.io/smores56/homelab-platform/edge:latest
-# One switch and its pre-switch hooks; the switch is the only pull. It has to
+# One switch; it is the only pull. It has to
 # outlast the deploy-lock wait (3600 s, DEPLOY_LOCK_WAIT) plus the switch's own
 # bound (3600 s, DEPLOY_SWITCH_TIMEOUT) or systemd kills a run inside its limits.
 TimeoutStartSec=8000
 UMask=0077
 User=root
-RuntimeDirectory=smortress-deploy
 RuntimeDirectory=bootc
 RuntimeDirectory=ostree
 RuntimeDirectoryMode=0700
@@ -29,7 +28,6 @@ ReadWritePaths=/boot
 ReadWritePaths=/sysroot
 ReadWritePaths=/tmp
 ReadWritePaths=/var/tmp
-# The same path the server twin carries for a future pre-switch hook (#1106).
 # The path is prefixed `-` so a host without it does not fail the unit with
 # 226/NAMESPACE.
 PrivateTmp=yes

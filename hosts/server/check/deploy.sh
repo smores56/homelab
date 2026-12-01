@@ -362,6 +362,29 @@ for directory in apps lib/python; do
   fi
 done
 
+# A COPY source that no longer exists fails the image build, and nothing else in
+# this gate reads the line: a deleted file left in the block is invisible here
+# and fatal in the publish job. Only relative tokens are sources; the
+# destination is absolute, and a `--from=` stage's paths belong to another
+# image layer.
+copy_sources_exist() { # <containerfile>
+  local src bad=0
+  while IFS= read -r src; do
+    [[ -n $src ]] || continue
+    if [[ ! -e $src ]]; then
+      printf 'COPY source does not exist: %s\n' "$src" >&2
+      bad=1
+    fi
+  done < <(awk '/^COPY /{f=1} f{print} f && !/\\$/{f=0}' "$1" |
+    grep -v -- '--from=' |
+    tr " \t\\" "\n" |
+    grep -E '^(scripts|hosts|lib|secrets|backrest|images)/' |
+    sort -u)
+  return "$bad"
+}
+check "every COPY source in the server Containerfile exists" copy_sources_exist hosts/server/Containerfile
+check "every COPY source in the edge Containerfile exists" copy_sources_exist hosts/edge/Containerfile
+
 # Repository-wide CI rules that new files must not evade.
 probe "workflow actions are SHA-pinned" scripts/check/action-pins.sh
 probe "PR workflows hold no secrets" scripts/check/pr-secret-boundary.sh

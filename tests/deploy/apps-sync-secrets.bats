@@ -59,6 +59,10 @@ setup() {
 
 @test "a secret whose app left the plan is removed" {
 	printf 'leftover\n' >"$FAKE_SECRET_STORE/app-gone-api-key"
+	# Only a name an earlier plan declared is the deploy's to remove.
+	mkdir -p "$(dirname -- "$DEPLOY_PLAN_FILE")"
+	printf '{"version":1,"apps":{"gone":{"secretNames":{"api-key":"app-gone-api-key"}}}}\n' \
+		>"$DEPLOY_PLAN_FILE"
 
 	sync_run
 	assert_success

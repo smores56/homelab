@@ -34,7 +34,7 @@ usage() {
 }
 
 run_dir=${DEPLOY_RUN_DIR:-/run/smortress-deploy}
-lock_wait=${DEPLOY_LOCK_WAIT:-900}
+lock_wait=${DEPLOY_LOCK_WAIT:-240}
 work_root=${DEPLOY_WORK_DIR:-/var/lib/homelab/deploy/work}
 plan_file=${DEPLOY_PLAN_FILE:-/var/lib/homelab/apps/plan.json}
 marker=${DEPLOY_MARKER:-/var/lib/homelab/apps/commit}
@@ -42,6 +42,7 @@ tip_url=${DEPLOY_APPS_TIP_URL:-https://api.github.com/repos/smores56/homelab-app
 fetch_timeout=${DEPLOY_FETCH_TIMEOUT:-120}
 tenant_user=${DEPLOY_APPS_USER:-apps}
 ingress_unit=${DEPLOY_INGRESS_UNIT:-smortress-apps-ingress-reconcile}
+quota_unit=${DEPLOY_QUOTA_UNIT:-smortress-apps-quota}
 curl_bin=${DEPLOY_CURL_BIN:-curl}
 tar_bin=${DEPLOY_TAR_BIN:-tar}
 podman_bin=${DEPLOY_PODMAN_BIN:-podman}
@@ -108,6 +109,13 @@ fetch_tree() { # <commit> <dir>
   # teardown. An operator who means to empty the tenant leaves the directory.
   [[ -d ${dirs[0]}/apps ]] || {
     warn "${dirs[0]} has no apps/ directory"
+    return 1
+  }
+  # codeload names the directory after the commit. Anything else is a cache, a
+  # proxy or a redirect answering for a different tree, and recording $1 for it
+  # would make the no-op path trust the wrong revision forever.
+  [[ $(basename -- "${dirs[0]}") == "homelab-apps-$1" ]] || {
+    warn "the archive holds ${dirs[0]##*/}, not homelab-apps-$1"
     return 1
   }
   printf '%s\n' "${dirs[0]}"
@@ -202,15 +210,18 @@ create_secrets() { # <plan> <secret files dir>
 
 # A secret whose app or key left the plan is removed; anything not named
 # app-<tenant>- belongs to someone else.
-remove_unplanned_secrets() { # <plan>
+# Only a name an earlier plan declared is this program's to remove: a secret an
+# operator made for the tenant is not.
+remove_unplanned_secrets() { # <new plan> <previous plan|"">
   local planned name
   planned=$(jq -r '(.apps // {}) | .[] | (.secretNames // {}) | .[]' "$1") || return 1
+  [[ -n $2 ]] || return 0
   while IFS= read -r name; do
-    [[ $name == app-* ]] || continue
+    [[ -n $name ]] || continue
     grep -qxF -- "$name" <<<"$planned" && continue
     tenant_podman secret rm "$name" >/dev/null 2>&1 ||
       warn "could not remove the podman secret $name"
-  done < <(tenant_podman secret ls --format '{{.Name}}' 2>/dev/null || true)
+  done < <(jq -r '(.apps // {}) | .[] | (.secretNames // {}) | .[]' "$2" 2>/dev/null || true)
 }
 
 # The plan is what this program converges to; an unreadable one must fail before
@@ -250,12 +261,31 @@ system_ctl() {
   systemctl "$@"
 }
 
+tenant_mkdir() { # <dir>
+  if [[ -n ${DEPLOY_TENANT_CMD:-} ]]; then
+    "$DEPLOY_TENANT_CMD" mkdir "$1"
+    return
+  fi
+  runuser -u "$tenant_user" -- mkdir -p -- "$1"
+}
+
+tenant_write() { # <src> <dst>
+  if [[ -n ${DEPLOY_TENANT_CMD:-} ]]; then
+    "$DEPLOY_TENANT_CMD" write "$2" <"$1"
+    return
+  fi
+  runuser -u "$tenant_user" -- tee -- "$2" <"$1" >/dev/null
+}
+
 install_units() { # <render dir>
   local file
-  install -d -m 0755 "$unit_dir"
+  # Root never opens a path under the tenant's home: the tenant writes its own
+  # units, so a symlink the tenant plants cannot redirect a root write into the
+  # rootful generator.
+  tenant_mkdir "$unit_dir"
   for file in "$1"/*.container "$1"/*.network; do
     [[ -e $file ]] || continue
-    install -m 0644 -- "$file" "$unit_dir/$(basename -- "$file")"
+    tenant_write "$file" "$unit_dir/$(basename -- "$file")"
   done
   install -d -m 0755 "$(dirname -- "$plan_file")"
   install -m 0644 -- "$1/plan.json" "$plan_file"
@@ -315,17 +345,28 @@ remove_departed() { # <render dir> <planned...>
 }
 
 converge() { # <render dir>
-  local planned_doc installed_file
+  local planned_doc installed_file previous_plan
+  local previous_plan_file=$1/../previous-plan.json
   local -a planned=()
   planned_doc=$(plan_apps "$1/plan.json") || {
     warn "cannot read the plan at $plan_file"
     return 1
   }
   [[ -n $planned_doc ]] && mapfile -t planned <<<"$planned_doc"
+  previous_plan=''
+  if [[ -f $plan_file ]]; then
+    previous_plan=$(cat -- "$plan_file")
+    printf '%s\n' "$previous_plan" >"$previous_plan_file"
+  fi
   install_units "$1"
+  # The applier creates the data directory and its project quota. `Wants=` does
+  # not re-run an active RemainAfterExit unit, so a new app needs this restart.
+  system_ctl restart "$quota_unit"
   user_ctl daemon-reload
+  # A rendered Quadlet is a generated unit: its [Install] section is what
+  # starts it, and `enable` on one answers "does not exist". Restart is the
+  # whole converge for an app.
   for installed_file in "${planned[@]}"; do
-    user_ctl enable --now "$installed_file.service"
     user_ctl restart "$installed_file.service"
   done
   remove_departed "$1" "${planned[@]}"
@@ -352,6 +393,9 @@ probe_plan() { # <plan>
   [[ -f $1 ]] || return 0
   while IFS=$'\t' read -r name port; do
     [[ -n $name && -n $port ]] || continue
+    probe_one "$port" && continue
+    # `podman auto-update` may have restarted this container seconds ago.
+    sleep 2
     probe_one "$port" && continue
     warn "$name is not accepting connections on 127.0.0.1:$port"
     failed=1
@@ -393,7 +437,7 @@ sync() {
     warn "cannot resolve the tenant tip from $tip_url"
     return 1
   }
-  if [[ -f $marker ]] && [[ $(<"$marker") == "$tip" ]]; then
+  if [[ -f $marker ]] && [[ $(<"$marker") == "$tip" ]] && installed_has_plan; then
     say "homelab-apps $tip is already applied"
     # A no-op still moves images and probes: the tick that would otherwise go
     # quiet is exactly the one that has to notice an app went down.
@@ -418,7 +462,10 @@ sync() {
   # Not `|| return 1`: a `||` list turns errexit off for the whole function, and
   # a failure inside converge would be swallowed until the marker.
   converge "$work/render"
-  remove_unplanned_secrets "$work/render/plan.json" || warn "some secrets were not removed"
+  if [[ -f $work/previous-plan.json ]]; then
+    remove_unplanned_secrets "$work/render/plan.json" "$work/previous-plan.json" ||
+      warn "some secrets were not removed"
+  fi
   # The image plane: podman pulls a tag whose digest moved, restarts only that
   # container, and rolls the previous image back when the new one does not start.
   # A registry that is unreachable costs the tick, not the converge.
@@ -429,6 +476,17 @@ sync() {
   # and a probe failure exits non-zero so OnFailure pages.
   probe_plan "$plan_file" || return 1
   ping_check
+}
+
+# A marker without the units it describes is a restored or wiped tenant home,
+# and the no-op path would report health over nothing.
+installed_has_plan() {
+  local name
+  [[ -f $plan_file ]] || return 1
+  while IFS= read -r name; do
+    [[ -n $name ]] || continue
+    [[ -f $unit_dir/$name.container ]] || return 1
+  done < <(jq -r '.apps | keys[]' "$plan_file" 2>/dev/null)
 }
 
 status() {

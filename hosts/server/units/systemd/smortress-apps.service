@@ -11,7 +11,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/deploy-apps sync
-TimeoutStartSec=600
+TimeoutStartSec=1800
 UMask=0077
 User=root
 RuntimeDirectory=smortress-deploy

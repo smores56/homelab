@@ -25,20 +25,23 @@ setup() { apps_sync_setup; }
 	assert_equal "$(stat -c %a "$DEPLOY_RUN_DIR")" 700
 }
 
-@test "every planned app is enabled then restarted as the tenant" {
+@test "every planned app is restarted as the tenant" {
 	sync_run
 	assert_success
+	# A rendered Quadlet is generated: its [Install] section starts it, and
+	# `enable` on one fails, so restart is the whole converge.
 	assert_equal "$(tenant_calls)" 'daemon-reload
-enable --now alpha.service
 restart alpha.service
-enable --now beta.service
 restart beta.service'
 }
 
 @test "the ingress reconciler is restarted and the marker records the commit" {
 	sync_run
 	assert_success
-	assert_equal "$(system_calls)" "restart smortress-apps-ingress-reconcile"
+	# The quota applier runs before the apps: it creates the data directory and
+	# stamps the project id a new app's volume needs.
+	assert_equal "$(system_calls)" 'restart smortress-apps-quota
+restart smortress-apps-ingress-reconcile'
 	assert_equal "$(marker_value)" "$tip"
 	assert_output --partial "converged 2 apps at homelab-apps $tip"
 }

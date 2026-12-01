@@ -15,4 +15,3 @@ either host, and the daily update timer is what starts a deploy.
 | Path | Consumed by |
 | --- | --- |
 | `pins.env` | `hosts/server/Containerfile`, `images/*` publishers, `scripts/refresh-pins.sh` with `server` or `edge` |
-| `deploy/pre-switch.d/` | the hooks the daily update runs before it switches, on every host that runs one |

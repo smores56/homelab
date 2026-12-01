@@ -234,7 +234,6 @@ RUN set -eux; \
     test ! -e /etc/caddy/edge.env || { echo "the Caddy environment file is in the image: its upstreams are the operator's" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/smoresnet-platform-update.timer || { echo "the daily platform update timer is missing" >&2; exit 1; }; \
     grep -qxF 'ExecStart=/usr/bin/bootc switch --enforce-container-sigpolicy --apply ghcr.io/smores56/homelab-platform/edge:latest' /usr/lib/systemd/system/smoresnet-platform-update.service || { echo "the daily update unit does not run the switch" >&2; exit 1; }; \
-    grep -qxF 'Environment=DEPLOY_IMAGE_REPO=ghcr.io/smores56/homelab-platform/edge' /usr/lib/systemd/system/smoresnet-platform-update.service || { echo "the edge update would switch the server image" >&2; exit 1; }; \
     grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' /usr/lib/systemd/system/smoresnet-platform-update.timer || { echo "the edge window is not its own 03:30 local" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/smoresnet-platform-update.timer || { echo "the daily platform timer is not enabled" >&2; exit 1; }; \
     test ! -e /usr/lib/systemd/system/smoresnet-deploy-poll.timer || { echo "the poll timer is back: the edge would have two deploy triggers" >&2; exit 1; }; \

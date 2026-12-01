@@ -136,6 +136,14 @@ EOF
 install_fake_tenant_ctl() {
 	cat >"$apps_sync_bin/tenant-ctl" <<'EOF'
 #!/usr/bin/env bash
+if [[ ${1:-} == mkdir ]]; then
+    mkdir -p -- "${2:?}"
+    exit 0
+fi
+if [[ ${1:-} == write ]]; then
+    cat >"${2:?}"
+    exit 0
+fi
 if [[ ${1:-} == podman ]]; then
     shift
     printf '%s\n' "$*" >>"${PODMAN_LOG:?}"
