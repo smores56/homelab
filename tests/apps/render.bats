@@ -40,7 +40,7 @@ write_tree() {
 {"apps": {"alpha": {"api_key": "ENC[x]"}}, "sops": {}}
 JSON
     cat >"$1/apps/alpha/app.toml" <<EOF
-image = "ghcr.io/example/alpha@sha256:$digest"
+image = "ghcr.io/example/alpha:latest"
 port = 8080
 egress = "none"
 quota = "5G"
@@ -50,7 +50,7 @@ secrets = ["api-key"]
 TZ = "UTC"
 EOF
     cat >"$1/apps/beta/app.toml" <<EOF
-image = "ghcr.io/example/beta@sha256:$digest"
+image = "ghcr.io/example/beta:latest"
 port = 9090
 egress = "internet"
 EOF
@@ -60,7 +60,7 @@ EOF
 write_gamma() {
     mkdir -p "$1/apps/gamma"
     cat >"$1/apps/gamma/app.toml" <<EOF
-image = "ghcr.io/example/gamma@sha256:$digest"
+image = "ghcr.io/example/gamma:latest"
 port = 7070
 egress = "internet"
 EOF
@@ -71,7 +71,7 @@ EOF
 write_badtree() {
     mkdir -p "$1/apps/gamma"
     cat >"$1/apps/gamma/app.toml" <<EOF
-image = "ghcr.io/example/gamma@sha256:$digest"
+image = "ghcr.io/example/gamma:latest"
 port = 7070
 egress = "none"
 volumes = ["/:/host"]
@@ -135,7 +135,8 @@ registered() { # description command...
 
 @test "the image is the digest-pinned one" {
     rendered
-    contains "$out/alpha.container" "Image=ghcr.io/example/alpha@sha256:$digest"
+    contains "$out/alpha.container" "Image=ghcr.io/example/alpha:latest"
+    contains "$out/alpha.container" "AutoUpdate=registry"
 }
 
 @test "nothing is published: ingress is root-owned" {

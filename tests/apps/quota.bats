@@ -116,7 +116,7 @@ quota_run() {
 app_entry() { # name port project quota
     jq -cn --arg n "$1" --argjson port "$2" --argjson project "$3" \
         --arg quota "$4" --arg digest "$digest" '{
-            image: "ghcr.io/example/\($n)@sha256:\($digest)",
+            image: "ghcr.io/example/\($n):latest",
             basePath: "/apps/\($n)",
             dataPath: "/srv/apps/\($n)",
             loopbackPort: $port,

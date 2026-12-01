@@ -6,7 +6,7 @@
 # runs and how it is configured, but it has no field for a host path, a mount,
 # a capability, a socket or a published port. This proves the half that does
 # not need the host: every key the schema does not name is refused, and the
-# keys it does name are checked for a digest, a loopback port, own-name
+# keys it does name are checked for a tag, a loopback port, own-name
 # secrets and a quota inside the platform ceiling.
 #
 #   bats tests/apps/check.bats
@@ -17,7 +17,7 @@ load ../helpers
 
 validator=scripts/apps-schema.py
 
-minimal='image = "ghcr.io/example/app@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+minimal='image = "ghcr.io/example/app:latest"
 port = 18080
 egress = "none"'
 
@@ -125,20 +125,20 @@ done
 
 # --- image ----------------------------------------------------------------
 
-@test "a tag-only image is refused" {
-    expect_fail "$(app example 'image = "ghcr.io/example/app:latest"
+@test "a tag-only image is accepted" {
+    expect_ok "$(app example 'image = "ghcr.io/example/app:latest"
 port = 18080
-egress = "none"')" 'digest'
+egress = "none"')"
 }
 
-@test "a short digest is refused" {
-    expect_fail "$(app example 'image = "ghcr.io/example/app@sha256:abc"
+@test "a digest is refused" {
+    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
 port = 18080
-egress = "none"')" 'digest'
+egress = \"none\"")" 'image'
 }
 
 @test "an image with arguments is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest --privileged\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest --privileged\"
 port = 18080
 egress = \"none\"")" 'image'
 }
@@ -146,47 +146,47 @@ egress = \"none\"")" 'image'
 # --- port, egress, quota --------------------------------------------------
 
 @test "a missing port is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest\"
 egress = \"none\"")" 'port'
 }
 
 @test "port zero is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest\"
 port = 0
 egress = \"none\"")" 'port'
 }
 
 @test "a boolean port is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest\"
 port = true
 egress = \"none\"")" 'port'
 }
 
 @test "a container port below 1024 is accepted" {
-    expect_ok "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
+    expect_ok "$(app example "image = \"ghcr.io/example/app:latest\"
 port = 80
 egress = \"none\"")"
 }
 
 @test "a port above 65535 is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest\"
 port = 70000
 egress = \"none\"")" 'port'
 }
 
 @test "a port as a string is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest\"
 port = \"18080\"
 egress = \"none\"")" 'port'
 }
 
 @test "a missing egress is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest\"
 port = 18080")" 'egress'
 }
 
 @test "an invented egress class is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest\"
 port = 18080
 egress = \"lan\"")" 'egress'
 }
@@ -257,13 +257,13 @@ secrets = [\"database-url\"]")" 'secrets'
 }
 
 @test "a list egress is refused without a traceback" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest\"
 port = 18080
 egress = [\"none\"]")" 'egress'
 }
 
 @test "a table egress is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest\"
 port = 18080
 [egress]
 class = \"none\"")" 'egress'
@@ -319,13 +319,13 @@ TZ = \"UTC\"")" 'env'
 }
 
 @test "a trailing newline in the image is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app@sha256:$digest\\n\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app:latest\\n\"
 port = 18080
 egress = \"none\"")" 'image'
 }
 
 @test "an image with a unit specifier is refused" {
-    expect_fail "$(app example "image = \"ghcr.io/example/app%n@sha256:$digest\"
+    expect_fail "$(app example "image = \"ghcr.io/example/app%n:latest\"
 port = 18080
 egress = \"none\"")" 'image'
 }

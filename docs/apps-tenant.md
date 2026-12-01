@@ -205,9 +205,9 @@ The tenant's image policy is root-owned at
 `/usr/share/smortress/apps-policy.json` and named by every rendered unit with
 `PodmanArgs=--signature-policy=…`. It is `insecureAcceptAnything`: the flag names
 *which* policy applies, and this one enforces nothing, so no tenant image is
-signature-checked and no digest is required to be pinned for Policy's sake. What
-bounds a tenant image is the schema's digest pin (`image` must be `repo@sha256:…`,
-refused by the validator otherwise) and the reviewed commit — not a signature.
+signature-checked. What bounds a tenant image is the schema's tag rule (`image`
+must be `repo:tag`, refused otherwise), the commit that moved it — every tag
+floats on `AutoUpdate=registry` — and the reviewed definition, not a signature.
 The risk is deliberate: `homelab-apps` is one unsupervised repository, and a
 cosign key there would sign whatever that repository's automation produced.
 
@@ -266,7 +266,7 @@ them.
 already records for `homelab-apps` — the same applied-record comparison the
 revert reads — so a hand-run apply cannot restart a healthy
 tenant for a revision it already has. What else bounds a commit is the schema
-validator, run before anything is changed, and the digest pins it requires. No
+validator, run before anything is changed. No
 commit-signature check: signed commits are not required in this repository
 (operator decision above). A definition the validator rejects is journaled and
 paged, never reaches the installed plan, and a fixed definition is a new commit.

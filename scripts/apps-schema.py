@@ -96,12 +96,13 @@ CONTROL = re.compile(r"[\x00-\x1f\x7f]", re.ASCII)
 ENV_FORBIDDEN = re.compile(r"[\s\\\"'`%#]", re.ASCII)
 
 APP_NAME = re.compile(r"[a-z](?:[a-z0-9-]{0,29}[a-z0-9])?\Z", re.ASCII)
-#: A distribution reference with no tag but a digest. Anything that is not
-#: part of a repository path or a digest stay out: no `%`, `;`, `$` or space
-#: ever reaches podman or a generated `Image=` line.
+#: A distribution reference with a tag and no digest: every tag floats on
+#: `AutoUpdate=registry`, so a digest would be a second identity podman ignores.
+#: Anything that is not part of a repository path or a tag stays out: no `%`,
+#: `;`, `$` or space ever reaches podman or a generated `Image=` line.
 IMAGE_REF = re.compile(
     r"(?:[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*)"
-    r"(?::[A-Za-z0-9._-]{1,128})?@sha256:[a-f0-9]{64}\Z",
+    r":[A-Za-z0-9_][A-Za-z0-9._-]{0,127}\Z",
     re.ASCII,
 )
 ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*\Z", re.ASCII)
@@ -177,7 +178,7 @@ def check_definition(
         if not isinstance(image, str):
             add("image must be a string")
         elif not IMAGE_REF.match(image):
-            add("image must be pinned by digest: <repo>@sha256:<64 hex>")
+            add("image must carry a tag: <repo>:<tag>")
 
     if "port" in data:
         port = data["port"]
@@ -434,11 +435,15 @@ def render_unit(name: str, data: dict[str, Any], loopback: int, level: tuple[int
         "",
         "[Container]",
         f"Image={data['image']}",
+        # Every tag floats: podman pulls a moved tag and restarts only this
+        # container, and `podman auto-update --rollback` puts the previous image
+        # back when the new one does not start.
+        "AutoUpdate=registry",
         f"ContainerName=smortress-app-{name}",
         f"Network={quadlet_network(data['egress'])}",
         f"Volume={DATA_ROOT}/{name}:/data:Z",
         "ReadOnly=true",
-        # The tenant may run any digest-pinned image; the schema refuses tags.
+        # The tenant may run any tagged image; the schema refuses digests.
         # The policy is root-owned and named here, so the tenant cannot widen
         # or narrow it by editing its own home.
         f"PodmanArgs=--signature-policy={APPS_POLICY}",
@@ -589,7 +594,7 @@ def verify_plan(plan: Path) -> list[str]:
             add(f"{where}.quota {quota} exceeds the platform ceiling {QUOTA_CEILING}")
         image = entry.get("image")
         if not isinstance(image, str) or not IMAGE_REF.fullmatch(image):
-            add(f"{where}.image is not a digest-pinned reference: {image!r}")
+            add(f"{where}.image is not a tagged reference: {image!r}")
         data_path = entry.get("dataPath")
         if data_path != str(DATA_ROOT / name):
             add(f"{where}.dataPath is {data_path!r}, want {DATA_ROOT / name}")

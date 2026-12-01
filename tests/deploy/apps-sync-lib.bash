@@ -77,12 +77,12 @@ apps_sync_setup() {
 # shape the renderer's own suite uses.
 write_tenant_tree() {
 	cat >"$1/apps/alpha/app.toml" <<EOF
-image = "ghcr.io/example/alpha@sha256:$digest"
+image = "ghcr.io/example/alpha:latest"
 port = 8080
 egress = "none"
 EOF
 	cat >"$1/apps/beta/app.toml" <<EOF
-image = "ghcr.io/example/beta@sha256:$digest"
+image = "ghcr.io/example/beta:latest"
 port = 9090
 egress = "internet"
 EOF

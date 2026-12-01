@@ -15,7 +15,7 @@ setup_file() {
 	# alpha declares one secret; the tree carries the ciphertext the fake sops
 	# "decrypts". Re-publish the tarball the fake curl serves.
 	cat >"$tree/apps/alpha/app.toml" <<EOF
-image = "ghcr.io/example/alpha@sha256:$digest"
+image = "ghcr.io/example/alpha:latest"
 port = 8080
 egress = "none"
 secrets = ["api-key"]
