@@ -24,8 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from recovery.blob import BlobError, decrypt_blob, read_blob
-from recovery.snapshots import SnapshotError, select_latest
-from recovery.units import UNITS
+from recovery.snapshots import Snapshot, select_latest
 
 
 class AuthResult(Enum):
@@ -91,7 +90,7 @@ class Reader:
         self._auth_hash: bytes | None = None
         self._plaintext: dict[str, Any] | None = None
         self._process: subprocess.Popen[str] | None = None
-        self._snapshots: dict[str, Any] = {}
+        self._snapshots: dict[str, Snapshot] = {}
         self._ready = False
         self._failures: dict[str, deque[float]] = {}
 
@@ -138,7 +137,7 @@ class Reader:
         try:
             if not self.is_unlocked():
                 self.unlock()
-        except ResticError, OSError, SnapshotError:
+        except ResticError, OSError:
             return AuthResult.UNAVAILABLE
         return AuthResult.OK
 
@@ -302,24 +301,28 @@ class Reader:
             raise ResticError("restic snapshots did not answer with a list")
         return snapshots
 
-    def _build_view(self, latest: dict[str, Any]) -> None:
-        for unit in UNITS:
-            snapshot = latest.get(unit.name)
-            if snapshot is None:
-                continue
-            primary = snapshot.primary_path(unit)
-            if not primary:
+    def _build_view(self, latest: dict[str, Snapshot]) -> None:
+        """Link every dataset of each unit's snapshot at its own stage path.
+
+        One snapshot can name several units, so a shared snapshot is linked
+        once. Intermediate directories are real: `/lib` holds the roots of units
+        whose snapshots differ, which one symlinked leaf could not.
+        """
+        for snapshot in dict.fromkeys(latest.values()):
+            # A pre-#1144 snapshot records host paths: linking it would expose
+            # the host and double every dataset under the new stage paths.
+            if any("/.zfs/snapshot/" in path for path in snapshot.paths):
                 continue
             base = self.mnt / "ids" / snapshot.short_id
-            unit_dir = self.view / unit.name
-            unit_dir.mkdir(mode=0o700, exist_ok=True)
-            os.symlink(base / primary.lstrip("/"), unit_dir / "data")
-            states = snapshot.state_paths(unit)
-            if states:
-                state_dir = unit_dir / "_state"
-                state_dir.mkdir(mode=0o700)
-                for label, path in states:
-                    os.symlink(base / path.lstrip("/"), state_dir / label)
+            for path in snapshot.paths:
+                leaf = self.view / path.lstrip("/")
+                # One level at a time: neither makedirs nor a recursive mkdir
+                # carries the mode to the levels it creates.
+                parent = self.view
+                for part in leaf.parent.relative_to(self.view).parts:
+                    parent = parent / part
+                    parent.mkdir(mode=0o700, exist_ok=True)
+                leaf.symlink_to(base / path.lstrip("/"))
 
     def _stop_process_locked(self) -> None:
         process = self._process
@@ -358,6 +361,6 @@ class Reader:
 
     # -- the view's read side ----------------------------------------------
 
-    def snapshot(self, unit_name: str) -> Any | None:
+    def snapshot(self, unit_name: str) -> Snapshot | None:
         with self._state_lock:
             return self._snapshots.get(unit_name)

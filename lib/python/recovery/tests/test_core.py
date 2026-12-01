@@ -33,29 +33,35 @@ SNAPSHOTS = [
         "short_id": "aaaaaaaa",
         "time": "2026-11-29T00:00:00Z",
         "tags": ["unit:photos", "verified"],
-        "paths": [
-            "/var/lib/immich/dumps/.zfs/snapshot/r2",
-            "/var/lib/immich/postgres/.zfs/snapshot/r2",
-            "/var/srv/photos/.zfs/snapshot/r2",
-        ],
+        "paths": ["/lib/immich/postgres", "/photos"],
     },
     {
         "id": "b" * 64,
         "short_id": "bbbbbbbb",
         "time": "2026-11-30T00:00:00Z",
         "tags": ["unit:photos", "verified"],
-        "paths": [
-            "/var/lib/immich/dumps/.zfs/snapshot/r2",
-            "/var/lib/immich/postgres/.zfs/snapshot/r2",
-            "/var/srv/photos/.zfs/snapshot/r2",
-        ],
+        "paths": ["/lib/immich/postgres", "/photos"],
     },
     {
         "id": "c" * 64,
         "short_id": "cccccccc",
         "time": "2026-11-30T00:00:00Z",
         "tags": ["unit:files", "verified"],
-        "paths": ["/var/srv/files/.zfs/snapshot/r2"],
+        "paths": ["/files"],
+    },
+    {
+        "id": "d" * 64,
+        "short_id": "dddddddd",
+        "time": "2026-11-30T00:00:00Z",
+        "tags": ["unit:agent-local", "verified"],
+        "paths": ["/lib/agent/local"],
+    },
+    {
+        "id": "e" * 64,
+        "short_id": "eeeeeeee",
+        "time": "2026-11-30T00:00:00Z",
+        "tags": ["unit:git", "verified"],
+        "paths": ["/var/srv/git/.zfs/snapshot/r2"],
     },
 ]
 FAKE_RESTIC = f"""#!/usr/bin/env python3
@@ -142,22 +148,47 @@ class CoreTests(unittest.TestCase):
         self.assertIsNone(parse_basic("Basic !!!"))
         self.assertIsNone(parse_basic("Basic " + base64.b64encode(b"nocolon").decode()))
 
-    def test_unlock_builds_the_view_and_selects_latest(self) -> None:
+    def test_unlock_builds_the_flat_view_and_selects_latest(self) -> None:
         self.assertEqual(self.reader.authenticate(basic(), "127.0.0.1"), AuthResult.OK)
         self.assertTrue(self.reader.is_unlocked())
-        photos = self.reader.view / "photos"
+        view = self.reader.view
         self.assertEqual(
-            os.readlink(photos / "data"),
-            str(self.reader.mnt / "ids" / "bbbbbbbb" / "var/srv/photos/.zfs/snapshot/r2"),
+            os.readlink(view / "photos"),
+            str(self.reader.mnt / "ids" / "bbbbbbbb" / "photos"),
         )
         self.assertEqual(
-            os.readlink(photos / "_state" / "immich-dumps"),
-            str(self.reader.mnt / "ids" / "bbbbbbbb" / "var/lib/immich/dumps/.zfs/snapshot/r2"),
+            os.readlink(view / "lib" / "immich" / "postgres"),
+            str(self.reader.mnt / "ids" / "bbbbbbbb" / "lib" / "immich" / "postgres"),
         )
-        self.assertTrue((self.reader.view / "files" / "data").is_symlink())
-        self.assertFalse((self.reader.view / "books").exists())
+        self.assertTrue((view / "files").is_symlink())
+        self.assertFalse((view / "music").exists())
         self.assertTrue(self.reader.password_file.exists())
         self.assertEqual(self.reader.password_file.stat().st_mode & 0o777, 0o600)
+
+    def test_units_share_one_real_lib_tree(self) -> None:
+        self.assertEqual(self.reader.authenticate(basic(), "127.0.0.1"), AuthResult.OK)
+        lib = self.reader.view / "lib"
+        self.assertTrue(lib.is_dir())
+        self.assertFalse(lib.is_symlink())
+        self.assertEqual(lib.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(
+            os.readlink(lib / "agent" / "local"),
+            str(self.reader.mnt / "ids" / "dddddddd" / "lib" / "agent" / "local"),
+        )
+        self.assertEqual(
+            os.readlink(lib / "immich" / "postgres"),
+            str(self.reader.mnt / "ids" / "bbbbbbbb" / "lib" / "immich" / "postgres"),
+        )
+        self.assertEqual(sorted(child.name for child in lib.iterdir()), ["agent", "immich"])
+
+    def test_an_old_family_snapshot_is_skipped(self) -> None:
+        self.assertEqual(self.reader.authenticate(basic(), "127.0.0.1"), AuthResult.OK)
+        # git's newest verified snapshot still records a host path: no `/var`.
+        self.assertFalse((self.reader.view / "var").exists())
+        self.assertEqual(
+            sorted(child.name for child in self.reader.view.iterdir()),
+            ["files", "lib", "photos"],
+        )
 
     def test_auth_outcomes_and_no_mount_on_failure(self) -> None:
         self.assertEqual(self.reader.authenticate(None, "127.0.0.1"), AuthResult.MISSING)
