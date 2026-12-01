@@ -1,0 +1,29 @@
+[Unit]
+Description=Converge the apps tenant
+Documentation=https://github.com/smores56/homelab-platform
+Requires=smortress-sops-decrypt.service
+After=smortress-sops-decrypt.service network-online.target local-fs.target
+Wants=network-online.target
+OnFailure=smortress-page@%n.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/apps-sync sync
+TimeoutStartSec=600
+UMask=0077
+User=root
+RuntimeDirectory=smortress-deploy
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/homelab/deploy
+ReadWritePaths=/var/lib/homelab/apps
+ReadWritePaths=-/var/home/apps
+ReadWritePaths=/run/user
+PrivateTmp=yes
+NoNewPrivileges=no
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes

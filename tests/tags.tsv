@@ -113,3 +113,5 @@ image/publish-workflows	tests/image/publish-workflows.bats tests/helpers.bash sc
 image/sops-drift	tests/image/sops-drift.bats tests/helpers.bash tests/tags.sh scripts/check/sops-drift.sh scripts/sops-policy.py .sops.yaml .github/workflows/ci.yml
 deploy/apps-sync-secrets	tests/deploy/apps-sync-secrets.bats tests/deploy/apps-sync-lib.bash tests/helpers.bash scripts/apps-sync.sh scripts/apps-schema.py scripts/lib/log.sh
 deploy/apps-sync-sweep	tests/deploy/apps-sync-sweep.bats tests/deploy/apps-sync-lib.bash tests/helpers.bash scripts/apps-sync.sh scripts/apps-schema.py scripts/lib/log.sh
+deploy/apps-sync-probe	tests/deploy/apps-sync-probe.bats tests/deploy/apps-sync-lib.bash tests/helpers.bash scripts/apps-sync.sh scripts/apps-schema.py scripts/lib/log.sh
+deploy/page	tests/deploy/page.bats tests/helpers.bash scripts/deploy-page.sh scripts/lib/log.sh

@@ -33,6 +33,7 @@ apps_sync_setup_file() {
 	install_fake_curl
 	install_fake_tenant_ctl
 	install_fake_systemctl
+	install_fake_probe
 }
 
 apps_sync_setup() {
@@ -62,10 +63,11 @@ apps_sync_setup() {
 	export PODMAN_LOG=$BATS_TEST_TMPDIR/podman.log
 	export FAKE_SECRET_STORE=$BATS_TEST_TMPDIR/secrets
 	export DEPLOY_TENANT_CMD=$apps_sync_bin/tenant-ctl
+	export DEPLOY_PROBE_CMD=$apps_sync_bin/probe
 	export DEPLOY_AGE_KEY=$BATS_TEST_TMPDIR/age.txt
 	mkdir -p "$FAKE_SECRET_STORE"
 	printf 'AGE-SECRET-KEY-1\n' >"$DEPLOY_AGE_KEY"
-	unset FAKE_RESTART_EXIT FAKE_INGRESS_EXIT FAKE_DISABLE_EXIT FAKE_SOPS_JSON
+	unset FAKE_RESTART_EXIT FAKE_INGRESS_EXIT FAKE_DISABLE_EXIT FAKE_SOPS_JSON FAKE_PROBE_FAIL
 	mkdir -p "$DEPLOY_UNIT_DIR"
 	reset_logs
 }
@@ -172,6 +174,16 @@ fi
 exit 0
 EOF
 	chmod 0755 "$apps_sync_bin/systemctl"
+}
+
+# `probe` stands in for the /dev/tcp connect: healthy unless the test says not.
+install_fake_probe() {
+	cat >"$apps_sync_bin/probe" <<'EOF'
+#!/usr/bin/env bash
+[[ -n ${FAKE_PROBE_FAIL:-} ]] && exit 1
+exit 0
+EOF
+	chmod 0755 "$apps_sync_bin/probe"
 }
 
 # --- drivers and readers -----------------------------------------------------

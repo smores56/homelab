@@ -29,7 +29,7 @@ _smolib=$self_dir/lib/log.sh
 source "$_smolib"
 
 usage() {
-  printf 'usage: apps-sync sync\n' >&2
+  printf 'usage: apps-sync <sync|status>\n' >&2
   exit 2
 }
 
@@ -47,6 +47,8 @@ tar_bin=${DEPLOY_TAR_BIN:-tar}
 podman_bin=${DEPLOY_PODMAN_BIN:-podman}
 sops_bin=${DEPLOY_SOPS_BIN:-sops}
 age_key=${DEPLOY_AGE_KEY:-/var/lib/homelab/age/keys.txt}
+ping_secret=${DEPLOY_PING_SECRET:-/run/smortress/secrets/deploy-ping-url.yaml}
+ping_timeout=${DEPLOY_PING_TIMEOUT:-10}
 
 # The tenant's manager reads the user-scope generator, never the system one; a
 # converge that wrote the system directory would install units the user manager
@@ -331,6 +333,48 @@ converge() { # <render dir>
   count=${#planned[@]}
 }
 
+# A stand-in for the connect, so a suite can drive this exact code without
+# binding a port; production sets none and the real connect runs.
+probe_one() { # <port>
+  if [[ -n ${DEPLOY_PROBE_CMD:-} ]]; then
+    timeout 2 "$DEPLOY_PROBE_CMD" "$1" 2>/dev/null
+    return
+  fi
+  # shellcheck disable=SC2016  # $1 is the inner bash's, not this one's
+  timeout 2 bash -c 'exec 3<>/dev/tcp/127.0.0.1/$1' _ "$1" 2>/dev/null
+}
+
+# A planned app is serving when its own loopback port accepts a connection. The
+# connect is bash's, so nothing here needs nc or curl, and a name is printed for
+# every app that is not -- the page carries the unit, the journal carries this.
+probe_plan() { # <plan>
+  local name port failed=0
+  [[ -f $1 ]] || return 0
+  while IFS=$'\t' read -r name port; do
+    [[ -n $name && -n $port ]] || continue
+    probe_one "$port" && continue
+    warn "$name is not accepting connections on 127.0.0.1:$port"
+    failed=1
+  done < <(jq -r '.apps | to_entries[] | [.key, (.value.loopbackPort | tostring)] | @tsv' "$1")
+  return "$failed"
+}
+
+# The dead-man check: a clean run pings it, and a tick that stops running is
+# what turns it red. The URL is the capability, so it travels in a curl config
+# on stdin and never in argv.
+ping_check() {
+  local url
+  [[ -r $ping_secret ]] || return 0
+  url=$(sed -n 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d; p; q' "$ping_secret" 2>/dev/null) ||
+    url=""
+  [[ -n $url ]] || return 0
+  url=${url//\\/\\\\}
+  url=${url//\"/\\\"}
+  printf 'url = "%s"\n' "$url" |
+    "$curl_bin" --fail --silent --show-error --max-time "$ping_timeout" --config - >/dev/null ||
+    warn "could not ping the dead-man check"
+}
+
 write_marker() { # <commit>
   local tmp
   install -d -m 0755 "$(dirname -- "$marker")"
@@ -351,6 +395,10 @@ sync() {
   }
   if [[ -f $marker ]] && [[ $(<"$marker") == "$tip" ]]; then
     say "homelab-apps $tip is already applied"
+    # A no-op still probes: the tick that would otherwise go quiet is exactly
+    # the one that has to notice an app went down.
+    probe_plan "$plan_file" || return 1
+    ping_check
     return 0
   fi
   install -d -m 0700 "$work_root"
@@ -372,10 +420,29 @@ sync() {
   remove_unplanned_secrets "$work/render/plan.json" || warn "some secrets were not removed"
   write_marker "$tip"
   say "converged $count apps at homelab-apps $tip"
+  # Health is observed, never recorded: the marker above says the tree landed,
+  # and a probe failure exits non-zero so OnFailure pages.
+  probe_plan "$plan_file" || return 1
+  ping_check
+}
+
+status() {
+  local commit name
+  commit=$(cat -- "$marker" 2>/dev/null || true)
+  say "homelab-apps ${commit:-none}"
+  [[ -f $plan_file ]] || {
+    say "no plan is installed"
+    return 0
+  }
+  while IFS= read -r name; do
+    [[ -n $name ]] && say "app $name"
+  done < <(jq -r '.apps | keys[]' "$plan_file")
+  probe_plan "$plan_file"
 }
 
 (($# == 1)) || usage
 case $1 in
   sync) sync ;;
+  status) status ;;
   *) usage ;;
 esac
