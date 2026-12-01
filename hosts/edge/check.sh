@@ -449,6 +449,11 @@ ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://gh
 UNIT
   grep -qxF 'OnFailure=smoresnet-page@%n.service' "$update_service" || return 1
   if $doctrine; then
+    # The build asserts the unit's ExecStart too, and an assert that drifts from
+    # the unit only fails in the publish job: the tree check names the same
+    # pieces the build greps for.
+    grep -qF 'skopeo inspect --format' "$containerfile" || return 1
+    grep -qF 'bootc switch --enforce-container-sigpolicy --apply' "$containerfile" || return 1
     grep -qF 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
     grep -qF 'chmod 0755 /usr/libexec/deploy-page' "$containerfile" || return 1
   fi
