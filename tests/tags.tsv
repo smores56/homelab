@@ -71,7 +71,6 @@ tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv tests/nightly.txt
 gate	tests/gate.bats tests/gate.sh
 core/agent-recovery	tests/core/agent-recovery.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/smortress-restic-backup.sh hosts/server/scripts/smortress-restic-verify.sh hosts/server/scripts/smortress-restic-restore-drill.sh hosts/server/units/systemd/smortress-restic-* hosts/server/units/systemd/smortress-agent-*.service hosts/server/units/systemd/smortress-agent-*.service.d/* hosts/server/units/quadlet/agent-*.container hosts/server/scripts/storage-layout.sh
 fleet/check	tests/fleet/check.bats tests/helpers.bash scripts/verify-fleet.sh scripts/verify-caa.sh
-backrest/check	tests/backrest/check.bats tests/helpers.bash tests/backrest/guard.sh backrest/*
 source-watch/source-watch	tests/source-watch/source-watch.bats tests/helpers.bash hosts/server/scripts/source-watch.py hosts/server/units/systemd/smortress-source-watch.service hosts/server/rootfs/etc/smortress/agent/watch-roots.json hosts/server/Containerfile .github/workflows/ci.yml
 finance/publish	tests/finance/publish.bats tests/helpers.bash lib/python/data_plane/collectors/raw/publish_finance.py hosts/server/units/systemd/smortress-agent-collect@finance.service.d/* pyproject.toml
 mail/publish	tests/mail/publish.bats tests/helpers.bash lib/python/data_plane/collectors/raw/publish_mail.py hosts/server/units/systemd/smortress-agent-mail-stream.service pyproject.toml

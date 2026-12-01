@@ -289,7 +289,7 @@ load ../helpers
     leftover=$(grep -rl -- '/var/tank\|tank/' \
         scripts hosts/server/units image docs 2>/dev/null || true)
     leftover+=$(grep -rl --exclude=storage-layout.bats -- '/var/tank\|tank/' \
-        tests/core tests/apps tests/backrest 2>/dev/null || true)
+        tests/core tests/apps 2>/dev/null || true)
     assert_equal "$leftover" ""
 }
 

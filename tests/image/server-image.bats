@@ -162,7 +162,7 @@ contains() {
 	if grep -qF 'RECOVERY_UPSTREAM' "$edge_rootfs/usr/share/smoresnet/Caddyfile"; then
 		fail "the edge Caddyfile still proxies to a tailnet recovery reader"
 	fi
-	hits=$(grep -rInE 'RESTIC_PASSWORD|R2_(ACCESS|SECRET)_ACCESS_KEY|AWS_(ACCESS|SECRET)_ACCESS_KEY|restic-password|r2-credentials|backrest\.(service|container)|/etc/backrest' \
+	hits=$(grep -rInE 'RESTIC_PASSWORD|R2_(ACCESS|SECRET)_ACCESS_KEY|AWS_(ACCESS|SECRET)_ACCESS_KEY|restic-password|r2-credentials' \
 		"$edge_rootfs" "$edge_containerfile" || true)
 	if [[ -n $hits ]]; then
 		printf '%s\n' "$hits" >&2
