@@ -75,10 +75,11 @@ else
   bad "ZELLIJ_DESKTOP_SHA256 is a tarball digest" "ZELLIJ_DESKTOP_SHA256=${desktop_sha:-none}"
 fi
 
-# lib/pins.env is sourced first for the shared pins, so an omitted line in this
-# file would silently inherit the server's base or repository.
-if grep -q '^BASE_IMAGE=' pins.env && grep -q '^IMAGE_REPO=' pins.env; then
+# lib/pins.env is sourced first for the shared pins, so the laptop's own base
+# and the host facts' repository must be named here and in lib/hosts.d.
+if grep -q '^BASE_IMAGE=' pins.env && grep -q '^IMAGE_REPO=' "$repo/lib/hosts.d/laptop.env"; then
   ok "the laptop names its base and repository"
 else
-  bad "the laptop names its base and repository"
+  bad "the laptop names its base and repository" \
+    "BASE_IMAGE must be in pins.env and IMAGE_REPO in lib/hosts.d/laptop.env"
 fi

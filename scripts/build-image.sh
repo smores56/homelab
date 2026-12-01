@@ -36,7 +36,7 @@ esac
 # Which pins file holds the base and the build arguments. The server and the
 # edge share lib/pins.env; the laptop keeps its own, because its base is the
 # Fedora release it runs and its NymVPN pin is nobody else's. The laptop also
-# takes the CI-only pins (Zellij among them) from lib/pins.env; its own file is
+# takes the shared pins (Zellij among them) from lib/pins.env; its own file is
 # sourced second so it wins wherever both name a variable.
 case $host in
   server | edge) pins_file=$repo/lib/pins.env ;;
