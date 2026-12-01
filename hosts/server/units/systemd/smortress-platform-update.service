@@ -11,9 +11,11 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/bootc switch --enforce-container-sigpolicy --apply ghcr.io/smores56/homelab-platform/server:latest
-# The switch is the only pull; the bound is the net under a wedged registry,
-# not a normal budget.
+ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/server:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/server@$${digest}"'
+# The tag is resolved first: `bootc switch` compares the image *specification*,
+# so switching to the tag a host already tracks is a no-op, and the daily pull
+# would silently stop. The switch then targets the digest, which the signature
+# policy verifies. The bound is the net under a wedged registry.
 TimeoutStartSec=8000
 UMask=0077
 User=root

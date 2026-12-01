@@ -442,7 +442,11 @@ update_service=$root/usr/lib/systemd/system/smoresnet-platform-update.service
 update_timer=$root/usr/lib/systemd/system/smoresnet-platform-update.timer
 
 platform_update_ships() {
-  grep -qxF 'ExecStart=/usr/bin/bootc switch --enforce-container-sigpolicy --apply ghcr.io/smores56/homelab-platform/edge:latest' "$update_service" || return 1
+  # The ExecStart carries both quote characters, so the pattern comes from a
+  # quoted heredoc rather than a shell string.
+  grep -qxF -f - "$update_service" <<'UNIT' || return 1
+ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/edge:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/edge@$${digest}"'
+UNIT
   grep -qxF 'OnFailure=smoresnet-page@%n.service' "$update_service" || return 1
   if $doctrine; then
     grep -qF 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1

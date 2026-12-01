@@ -758,9 +758,11 @@ it. `dotfiles` creates the root only on a host whose machine layer does not.
 ### 4.5 The two timers
 
 `smortress-platform-update.timer` fires at 03:00 America/New_York and starts
-`smortress-platform-update.service`, whose `ExecStart=/usr/bin/bootc switch
---enforce-container-sigpolicy --apply
-ghcr.io/smores56/homelab-platform/server:latest`. The timer is not
+`smortress-platform-update.service`, whose `ExecStart` resolves the published
+tag and then switches to its digest (`skopeo inspect`, then `bootc switch
+--enforce-container-sigpolicy --apply repo@sha256:…`). The resolve is what makes
+the pull daily: `bootc switch` compares the image specification, so switching to
+the tag a host already tracks would be a no-op. The timer is not
 `Persistent=`, so a host that was off is not owed a switch on the way up: the next
 window is the retry. Nothing on the host polls GitHub; the published tag is the
 reference. The edge runs the same shape at 03:30 against its own reference

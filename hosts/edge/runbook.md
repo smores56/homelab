@@ -133,9 +133,10 @@ gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
 
 **The box pulls it at 03:30, not at the dispatch.**
 `smoresnet-platform-update.timer` fires at 03:30 and starts
-`smoresnet-platform-update.service`, whose `ExecStart=/usr/bin/bootc switch
---enforce-container-sigpolicy --apply
-ghcr.io/smores56/homelab-platform/edge:latest`. Nothing on the box polls GitHub or
+`smoresnet-platform-update.service`, whose `ExecStart` resolves the published
+tag and switches to its digest (`skopeo inspect`, then `bootc switch
+--enforce-container-sigpolicy --apply repo@sha256:…`); switching to the tag
+itself would be a no-op on a box already tracking it. Nothing on the box polls GitHub or
 a release feed; the timer is the only trigger, and the published tag is the
 reference. The switch reboots into the deployment -- that is what bootc's `--apply`
 is -- so 03:30 is when the box moves, and greenboot judges that boot.

@@ -11,10 +11,10 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/bootc switch --enforce-container-sigpolicy --apply ghcr.io/smores56/homelab-platform/edge:latest
-# One switch; it is the only pull. It has to
-# outlast the deploy-lock wait (3600 s, DEPLOY_LOCK_WAIT) plus the switch's own
-# bound (3600 s, DEPLOY_SWITCH_TIMEOUT) or systemd kills a run inside its limits.
+ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/edge:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/edge@$${digest}"'
+# The tag is resolved first: `bootc switch` compares the image *specification*,
+# so switching to the tag a host already tracks is a no-op. The bound is the net
+# under a wedged registry, not a normal budget.
 TimeoutStartSec=8000
 UMask=0077
 User=root
