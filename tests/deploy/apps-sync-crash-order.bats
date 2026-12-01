@@ -14,39 +14,39 @@ setup_file() { apps_sync_setup_file; }
 setup() { apps_sync_setup; }
 
 @test "a converge that fails leaves the old marker and exits non-zero" {
-    set_marker "$previous"
-    export FAKE_RESTART_EXIT=1
+	set_marker "$previous"
+	export FAKE_RESTART_EXIT=1
 
-    sync_run
-    assert_failure
-    assert_equal "$(marker_value)" "$previous"
-    # The crash is after a mutation, not before one: the units are installed and
-    # the tenant manager was already called.
-    [[ -e $DEPLOY_UNIT_DIR/alpha.container ]]
-    assert_contains "$(tenant_calls)" "restart alpha.service"
+	sync_run
+	assert_failure
+	assert_equal "$(marker_value)" "$previous"
+	# The crash is after a mutation, not before one: the units are installed and
+	# the tenant manager was already called.
+	[[ -e $DEPLOY_UNIT_DIR/alpha.container ]]
+	assert_contains "$(tenant_calls)" "restart alpha.service"
 }
 
 @test "the run after a failed converge converges and lands the tip" {
-    set_marker "$previous"
-    export FAKE_RESTART_EXIT=1
-    sync_run
-    assert_failure
-    assert_equal "$(marker_value)" "$previous"
+	set_marker "$previous"
+	export FAKE_RESTART_EXIT=1
+	sync_run
+	assert_failure
+	assert_equal "$(marker_value)" "$previous"
 
-    reset_logs
-    unset FAKE_RESTART_EXIT
-    sync_run
-    assert_success
-    assert_equal "$(marker_value)" "$tip"
-    assert_output --partial "converged 2 apps at homelab-apps $tip"
-    assert_contains "$(tenant_calls)" "restart beta.service"
+	reset_logs
+	unset FAKE_RESTART_EXIT
+	sync_run
+	assert_success
+	assert_equal "$(marker_value)" "$tip"
+	assert_output --partial "converged 2 apps at homelab-apps $tip"
+	assert_contains "$(tenant_calls)" "restart beta.service"
 }
 
 @test "a failed ingress restart also leaves the old marker" {
-    set_marker "$previous"
-    export FAKE_INGRESS_EXIT=1
+	set_marker "$previous"
+	export FAKE_INGRESS_EXIT=1
 
-    sync_run
-    assert_failure
-    assert_equal "$(marker_value)" "$previous"
+	sync_run
+	assert_failure
+	assert_equal "$(marker_value)" "$previous"
 }

@@ -40,11 +40,13 @@ plan_file=${DEPLOY_PLAN_FILE:-/var/lib/homelab/apps/plan.json}
 marker=${DEPLOY_MARKER:-/var/lib/homelab/apps/commit}
 tip_url=${DEPLOY_APPS_TIP_URL:-https://api.github.com/repos/smores56/homelab-apps/commits/main}
 fetch_timeout=${DEPLOY_FETCH_TIMEOUT:-120}
-tenant_secrets=${DEPLOY_TENANT_SECRETS:-}
 tenant_user=${DEPLOY_APPS_USER:-apps}
 ingress_unit=${DEPLOY_INGRESS_UNIT:-smortress-apps-ingress-reconcile}
 curl_bin=${DEPLOY_CURL_BIN:-curl}
 tar_bin=${DEPLOY_TAR_BIN:-tar}
+podman_bin=${DEPLOY_PODMAN_BIN:-podman}
+sops_bin=${DEPLOY_SOPS_BIN:-sops}
+age_key=${DEPLOY_AGE_KEY:-/var/lib/homelab/age/keys.txt}
 
 # The tenant's manager reads the user-scope generator, never the system one; a
 # converge that wrote the system directory would install units the user manager
@@ -57,6 +59,9 @@ tenant_home() {
 unit_dir=${DEPLOY_UNIT_DIR:-$(tenant_home)/.config/containers/systemd}
 
 work=
+# The work directory holds the decrypted tenant secrets, so it must not outlive
+# the run even when the run is killed: a TERM exits, which runs the EXIT trap.
+trap 'exit 143' TERM INT
 trap 'rm -rf -- "${work:-}"' EXIT
 
 take_lock() {
@@ -119,10 +124,91 @@ schema_bin() {
 # `--allow-empty` is the deploy's alone: an `apps/` an operator emptied is a
 # tenant they meant to empty, and without the flag the last app could never be
 # removed. `fetch_tree` is what keeps a broken tree from arriving as empty.
-render_tree() { # <tree> <out>
+render_tree() { # <tree> <out> [<secrets>]
   local -a args=(render --root "$1" --out "$2" --allow-empty)
-  [[ -n $tenant_secrets && -r $tenant_secrets ]] && args+=(--secrets "$tenant_secrets")
+  [[ -n ${3:-} ]] && args+=(--secrets "$3")
   "$(schema_bin)" "${args[@]}"
+}
+
+# 0: wrote <out>; 10: the tree carries no tenant secrets; 1: cannot decrypt.
+# Every step is checked here because the caller needs the 10, which means the
+# call sits in a `|| rc=$?` and errexit does not apply inside.
+decrypt_secrets() { # <tree> <out>
+  local src=$1/secrets/apps.json
+  [[ -e $src ]] || return 10
+  [[ -s $src ]] || {
+    warn "$src is empty"
+    return 1
+  }
+  [[ -s $age_key ]] || {
+    warn "$age_key is missing; stage the age identity from the recovery kit"
+    return 1
+  }
+  SOPS_AGE_KEY_FILE="$age_key" "$sops_bin" --decrypt --input-type json \
+    --output-type json "$src" >"$2.tmp" || {
+    warn "cannot decrypt $src with $age_key"
+    rm -f -- "$2.tmp"
+    return 1
+  }
+  chmod 0600 "$2.tmp" || return 1
+  mv -f -- "$2.tmp" "$2" || return 1
+}
+
+# The plan's secretNames map a definition's hyphenated name to its podman name
+# and the SOPS key is the same name with underscores; a ciphertext that decrypts
+# to nothing is a fault, never an empty secret.
+resolve_secret_files() { # <plan> <secrets json|""> <dir>
+  local app key pname tenant_key
+  install -d -m 0700 "$3" || return 1
+  [[ -n $2 ]] || return 0
+  while IFS=$'\t' read -r app key pname; do
+    [[ -n $app && -n $key && -n $pname ]] || continue
+    name_ok_secret "$pname" || {
+      warn "the render names an unusable secret: $pname"
+      return 1
+    }
+    tenant_key=${key//-/_}
+    jq -j --arg a "$app" --arg k "$tenant_key" '.apps[$a][$k] // empty' "$2" \
+      >"$3/$pname.tmp" 2>/dev/null || true
+    if [[ ! -s $3/$pname.tmp ]]; then
+      warn "the tenant SOPS file has no value for $app/$key"
+      rm -f -- "$3/$pname.tmp"
+      return 1
+    fi
+    chmod 0600 "$3/$pname.tmp" || return 1
+    mv -f -- "$3/$pname.tmp" "$3/$pname" || return 1
+  done < <(jq -r '(.apps // {}) | to_entries[] | .key as $a
+    | (.value.secretNames // {}) | to_entries[] | [$a, .key, .value] | @tsv' "$1")
+}
+
+name_ok_secret() {
+  [[ $1 =~ ^[a-z0-9][a-z0-9._-]*$ ]]
+}
+
+# A planned secret must exist before its app starts, so this runs before the
+# units do; `--replace` is what makes a rotation land.
+create_secrets() { # <plan> <secret files dir>
+  local pname
+  while IFS= read -r pname; do
+    [[ -n $pname ]] || continue
+    tenant_podman secret create --replace "$pname" - <"$2/$pname" >/dev/null || {
+      warn "cannot create the podman secret $pname"
+      return 1
+    }
+  done < <(jq -r '(.apps // {}) | .[] | (.secretNames // {}) | .[]' "$1")
+}
+
+# A secret whose app or key left the plan is removed; anything not named
+# app-<tenant>- belongs to someone else.
+remove_unplanned_secrets() { # <plan>
+  local planned name
+  planned=$(jq -r '(.apps // {}) | .[] | (.secretNames // {}) | .[]' "$1") || return 1
+  while IFS= read -r name; do
+    [[ $name == app-* ]] || continue
+    grep -qxF -- "$name" <<<"$planned" && continue
+    tenant_podman secret rm "$name" >/dev/null 2>&1 ||
+      warn "could not remove the podman secret $name"
+  done < <(tenant_podman secret ls --format '{{.Name}}' 2>/dev/null || true)
 }
 
 # The plan is what this program converges to; an unreadable one must fail before
@@ -143,6 +229,15 @@ user_ctl() {
   fi
   runuser -u "$tenant_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
     XDG_RUNTIME_DIR="/run/user/$(id -u "$tenant_user")" systemctl --user "$@"
+}
+
+tenant_podman() {
+  if [[ -n ${DEPLOY_TENANT_CMD:-} ]]; then
+    "$DEPLOY_TENANT_CMD" "$podman_bin" "$@"
+    return
+  fi
+  runuser -u "$tenant_user" -- env -u DBUS_SESSION_BUS_ADDRESS \
+    XDG_RUNTIME_DIR="/run/user/$(id -u "$tenant_user")" "$podman_bin" "$@"
 }
 
 system_ctl() {
@@ -261,10 +356,20 @@ sync() {
   install -d -m 0700 "$work_root"
   work=$(mktemp -d "$work_root/run.XXXXXX")
   tree=$(fetch_tree "$tip" "$work") || return 1
-  render_tree "$tree" "$work/render"
+  local rc=0 secrets_file=''
+  decrypt_secrets "$tree" "$work/secrets.json" || rc=$?
+  case $rc in
+    0) secrets_file=$work/secrets.json ;;
+    10) ;; # a tenant that declares no secrets
+    *) return 1 ;;
+  esac
+  render_tree "$tree" "$work/render" "$secrets_file"
+  resolve_secret_files "$work/render/plan.json" "$secrets_file" "$work/secrets"
+  create_secrets "$work/render/plan.json" "$work/secrets"
   # Not `|| return 1`: a `||` list turns errexit off for the whole function, and
   # a failure inside converge would be swallowed until the marker.
   converge "$work/render"
+  remove_unplanned_secrets "$work/render/plan.json" || warn "some secrets were not removed"
   write_marker "$tip"
   say "converged $count apps at homelab-apps $tip"
 }

@@ -53,16 +53,19 @@ apps_sync_setup() {
 	export DEPLOY_USER_CTL=$apps_sync_bin/tenant-ctl
 	export DEPLOY_SYSTEM_CTL=$apps_sync_bin/systemctl
 	export DEPLOY_SCHEMA_BIN=$repo_root/$schema
-	# The secrets argument arrives with a later task; an unset file must not
-	# become an empty --secrets.
-	export DEPLOY_TENANT_SECRETS=
 	export FAKE_TIP=$tip
 	export FAKE_TIP_URL=$tip_url
 	export FAKE_TARBALL=$apps_sync_tarball
 	export FAKE_CURL_LOG=$BATS_TEST_TMPDIR/curl.log
 	export TENANT_CTL_LOG=$BATS_TEST_TMPDIR/tenant.log
 	export SYSTEM_CTL_LOG=$BATS_TEST_TMPDIR/systemctl.log
-	unset FAKE_RESTART_EXIT FAKE_INGRESS_EXIT FAKE_DISABLE_EXIT
+	export PODMAN_LOG=$BATS_TEST_TMPDIR/podman.log
+	export FAKE_SECRET_STORE=$BATS_TEST_TMPDIR/secrets
+	export DEPLOY_TENANT_CMD=$apps_sync_bin/tenant-ctl
+	export DEPLOY_AGE_KEY=$BATS_TEST_TMPDIR/age.txt
+	mkdir -p "$FAKE_SECRET_STORE"
+	printf 'AGE-SECRET-KEY-1\n' >"$DEPLOY_AGE_KEY"
+	unset FAKE_RESTART_EXIT FAKE_INGRESS_EXIT FAKE_DISABLE_EXIT FAKE_SOPS_JSON
 	mkdir -p "$DEPLOY_UNIT_DIR"
 	reset_logs
 }
@@ -125,11 +128,28 @@ EOF
 }
 
 # `tenant-ctl` stands in for
-# `runuser -u apps -- env ... systemctl --user`: every call is one logged line,
-# and a `restart` can be made to fail so a crash before the marker is provable.
+# `runuser -u apps -- env ... systemctl --user` and for the tenant's podman:
+# manager calls are logged to one file and podman calls to another, and a
+# `restart` or `disable` can be made to fail so a crash is provable.
 install_fake_tenant_ctl() {
 	cat >"$apps_sync_bin/tenant-ctl" <<'EOF'
 #!/usr/bin/env bash
+if [[ ${1:-} == podman ]]; then
+    shift
+    printf '%s\n' "$*" >>"${PODMAN_LOG:?}"
+    case ${1:-}:${2:-} in
+        secret:create)
+            cat >"${FAKE_SECRET_STORE:?}/${4:?}"
+            ;;
+        secret:rm)
+            rm -f -- "${FAKE_SECRET_STORE:?}/${3:-}"
+            ;;
+        secret:ls)
+            ls -1 "${FAKE_SECRET_STORE:?}" 2>/dev/null || true
+            ;;
+    esac
+    exit 0
+fi
 printf '%s\n' "$*" >>"${TENANT_CTL_LOG:?}"
 if [[ ${1:-} == restart && -n ${FAKE_RESTART_EXIT:-} ]]; then
     exit "$FAKE_RESTART_EXIT"
@@ -159,6 +179,7 @@ reset_logs() {
 	: >"$FAKE_CURL_LOG"
 	: >"$TENANT_CTL_LOG"
 	: >"$SYSTEM_CTL_LOG"
+	: >"$PODMAN_LOG"
 }
 
 sync_run() { run "$apps" sync; }

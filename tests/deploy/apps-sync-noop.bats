@@ -13,29 +13,29 @@ setup_file() { apps_sync_setup_file; }
 setup() { apps_sync_setup; }
 
 @test "a marker at the tip converges nothing" {
-    set_marker "$tip"
+	set_marker "$tip"
 
-    sync_run
-    assert_success
-    assert_output --partial "homelab-apps $tip is already applied"
-    assert_equal "$(tenant_calls)" ""
-    assert_equal "$(system_calls)" ""
-    # Only the tip was resolved: a no-op run fetches no tarball.
-    assert_equal "$(wc -l <"$FAKE_CURL_LOG")" 1
-    [[ ! -e $DEPLOY_PLAN_FILE ]]
-    assert_equal "$(marker_value)" "$tip"
+	sync_run
+	assert_success
+	assert_output --partial "homelab-apps $tip is already applied"
+	assert_equal "$(tenant_calls)" ""
+	assert_equal "$(system_calls)" ""
+	# Only the tip was resolved: a no-op run fetches no tarball.
+	assert_equal "$(wc -l <"$FAKE_CURL_LOG")" 1
+	[[ ! -e $DEPLOY_PLAN_FILE ]]
+	assert_equal "$(marker_value)" "$tip"
 }
 
 @test "the run after a converge is a no-op and keeps the marker" {
-    sync_run
-    assert_success
-    assert_equal "$(marker_value)" "$tip"
-    reset_logs
+	sync_run
+	assert_success
+	assert_equal "$(marker_value)" "$tip"
+	reset_logs
 
-    sync_run
-    assert_success
-    assert_output --partial "homelab-apps $tip is already applied"
-    assert_equal "$(tenant_calls)" ""
-    assert_equal "$(system_calls)" ""
-    assert_equal "$(marker_value)" "$tip"
+	sync_run
+	assert_success
+	assert_output --partial "homelab-apps $tip is already applied"
+	assert_equal "$(tenant_calls)" ""
+	assert_equal "$(system_calls)" ""
+	assert_equal "$(marker_value)" "$tip"
 }
