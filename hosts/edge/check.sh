@@ -317,6 +317,22 @@ units_enabled() {
   return 0
 }
 
+# A RUN chain broken by a lost continuation is not a shell bug the build reports
+# as one: buildah hands the next indented line to the parser as an instruction
+# (`Unknown instruction: "TEST"`), and that message names nothing about the edit
+# that caused it. It happened, so it is checked: every line inside a continued
+# instruction must end with a backslash, and the first line after a chain must not
+# be indented.
+run_chains_intact() {
+  awk '
+    /^[[:space:]]*$/ || /^[[:space:]]*#/ { next }
+    inside && /^[[:space:]]/ { inside = ($0 ~ /\\$/); next }
+    !inside && /^[[:space:]]/ { bad = 1; exit }
+    { inside = ($0 ~ /\\$/) }
+    END { exit bad ? 1 : 0 }
+  ' "$containerfile"
+}
+
 # --- the image itself: no secret, and a base that can be rebuilt --------------
 
 # The one thing the image must never carry: the operator's auth key, the Caddy
@@ -551,6 +567,7 @@ check 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}
 check 'Caddy serves the recovery view from the local file server' local_recovery
 check 'the copyparty unit serves the view read-only from loopback' copyparty_unit
 check_build 'the build proves the shipped copyparty serves the view' copyparty_smoke_at_build
+check_build 'the Containerfile RUN chains are intact' run_chains_intact
 check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check 'Caddy has no admin API' admin_off
 check 'Caddy serves exactly the three public names' exactly_three_names
