@@ -194,13 +194,13 @@ jobs:
         deploy/edge-boot:hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf,\
         deploy/update:tests/helpers.bash,\
         deploy/update:scripts/lib/log.sh,\
-        deploy/update:hosts/server/units/systemd/smortress-platform-update.*,\
+        deploy/update:lib/systemd/units/platform-update.*,\
         deploy/update:hosts/server/Containerfile,\
         deploy/update:hosts/server/check/deploy.sh,\
         deploy/update:tests/deploy/fake-curl.sh,\
         deploy/state:tests/helpers.bash,\
         deploy/state:scripts/deploy-apps.sh,\
-        deploy/state:hosts/server/units/systemd/smortress-platform-update.service,\
+        deploy/state:lib/systemd/units/platform-update.service.in,\
         deploy/state:hosts/server/scripts/storage-layout.sh,\
         deploy/apps-install-first:scripts/deploy-apps.sh,\
         deploy/apps-install-first:scripts/lib/log.sh,\
