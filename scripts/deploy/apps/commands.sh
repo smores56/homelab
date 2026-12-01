@@ -108,7 +108,10 @@ cmd_apply() {
       # half-installed revision with the record still standing: nothing else will
       # page for it until the next run, so this one does.
       warn "cannot revert the interrupted apply; not starting another"
-      deploy_notify fail apps-revert-failed || warn "could not report the failed revert"
+      # Once: a revert that already paged its own reason (a refused state
+      # restore) has reported this failure, and a second page is a second alarm.
+      [[ ${revert_paged:-0} == 1 ]] ||
+        deploy_notify fail apps-revert-failed || warn "could not report the failed revert"
       return 4
     }
   fi

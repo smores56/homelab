@@ -29,7 +29,8 @@
 # between, so a tick that lands inside that window sees a revision that looks
 # exactly like one that broke. The apply holds `apply.json` for the whole of it,
 # which is why the record -- and not the timer's schedule -- is what keeps this
-# quiet.
+# quiet. A record older than APPS_HEALTH_APPLY_GRACE is the other case: the
+# process that wrote it is gone, so that record is reported, not stood down for.
 #
 # The plan semantics follow the platform's health check, because the two may
 # never disagree about what "serving" means: no plan is a host with no tenant yet

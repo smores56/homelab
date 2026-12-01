@@ -357,7 +357,10 @@ paged, never reaches the installed plan, and a fixed definition is a new commit.
    they cannot act on — and why the apply, not the boot check, is what refuses a
    revision.
    The prober reboots nothing, stages nothing and rolls back nothing, and it
-   stands down while `apply.json` says an apply is in flight. It journals
+   stands down while `apply.json` says an apply is in flight. A record the grace
+   period outlived (`APPS_HEALTH_APPLY_GRACE`, 9000 s) is a crashed apply whose
+   process is gone: the prober reports `apply-crashed` to the check instead of
+   staying green on the revision that apply half-installed. It journals
    `apps-health-failed` with the app and the reason and pings the tenant's own
    Healthchecks check (`hosts/server/runbook.md`).
 7. **Commit, then Serve.** `state.json` records the commit and the unit and

@@ -267,6 +267,9 @@ revert_apply() {
         --argjson want "$deploy_state_schema" \
         '{reason:"state-schema-mismatch",commit:$commit,savedSchema:$saved,wantSchema:$want}')" ||
         warn "cannot journal the refused state restore"
+      # The caller pages a failed revert; this one page names the reason, and the
+      # flag keeps the caller from paging again for the same failure.
+      revert_paged=1
       deploy_notify fail apps-revert-state-schema || warn "could not report the refused state restore"
       warn "not restoring $render_prev/state.json: schema '$saved_schema', this library writes $deploy_state_schema"
       rc=1

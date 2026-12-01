@@ -167,6 +167,8 @@ previous_commit=
 health_unit=
 health_state=
 failure_reason=
+# Set when a revert paged its own reason, so the caller does not page again.
+revert_paged=0
 intended_units=()
 intended_secrets=()
 intended_apps=()

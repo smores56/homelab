@@ -117,3 +117,28 @@ revert_a_foreign_schema_state() {
     revert_a_foreign_schema_state
     assert [ -s "$state_dir/apply.json" ]
 }
+
+# The apply path has two pagers: `revert_apply` pages the schema refusal it
+# finds, and `cmd_apply` pages the failed crash recovery. One failure is one
+# page -- a second alarm for the same refusal hides the next one.
+apply_over_a_foreign_schema_revert() {
+    fixture
+    run_apply "$c_v1"
+    stage_interrupted "$c_v2" "$trees/$c_v2/homelab-apps-$c_v2"
+    jq -c '.schema = 2' "$state_dir/work/apps-$c_v2/render.prev/state.json" |
+        atomic_write "$state_dir/work/apps-$c_v2/render.prev/state.json"
+    : >"$log/notify-urls"
+    run_apply "$c_changed"
+}
+
+@test "an apply whose crash revert is refused stops with the revert's status" {
+    apply_over_a_foreign_schema_revert
+    assert_equal "$rc" 4
+}
+
+@test "an apply whose crash revert is refused pages once, for that reason" {
+    apply_over_a_foreign_schema_revert
+    assert_equal "$(wc -l <"$log/notify-urls")" 1
+    assert_equal "$(tail -n 1 "$log/notify-urls")" "$ping_url/fail"
+    assert_equal "$(journal_field apps-revert-failed '.reason' | head -n 1)" state-schema-mismatch
+}
