@@ -1,0 +1,98 @@
+#!/usr/bin/env bats
+# bats file_tags=deploy
+# `deploy-apps sync` on a host that has not converged this commit yet: the whole
+# first run end to end. The units and the plan land with the modes the boot
+# reads, every planned app is enabled and then restarted as the tenant, a unit
+# whose app the tenant deleted is stopped and removed, the ingress reconciler is
+# restarted, and the marker records the commit.
+#
+#   bats tests/deploy/apps-sync-converge.bats
+load ../helpers
+load ./apps-sync-lib
+
+setup_file() { apps_sync_setup_file; }
+
+setup() { apps_sync_setup; }
+
+@test "the first sync installs the rendered units and the plan" {
+	sync_run
+	assert_success
+	for unit in alpha.container beta.container smortress-apps.network; do
+		assert_equal "$(stat -c %a "$DEPLOY_UNIT_DIR/$unit")" 644
+	done
+	assert_equal "$(stat -c %a "$DEPLOY_PLAN_FILE")" 644
+	assert_equal "$(plan_apps)" alpha,beta
+	assert_equal "$(stat -c %a "$DEPLOY_RUN_DIR")" 700
+}
+
+@test "every planned app is enabled then restarted as the tenant" {
+	sync_run
+	assert_success
+	assert_equal "$(tenant_calls)" 'daemon-reload
+enable --now alpha.service
+restart alpha.service
+enable --now beta.service
+restart beta.service'
+}
+
+@test "the ingress reconciler is restarted and the marker records the commit" {
+	sync_run
+	assert_success
+	assert_equal "$(system_calls)" "restart smortress-apps-ingress-reconcile"
+	assert_equal "$(marker_value)" "$tip"
+	assert_output --partial "converged 2 apps at homelab-apps $tip"
+}
+
+@test "a unit the plan no longer defines is disabled, its file and network removed" {
+	plant_unit "$DEPLOY_UNIT_DIR" gone.container '# Rendered from apps/gone/app.toml'
+	plant_unit "$DEPLOY_UNIT_DIR" old.network '# Rendered from apps/ by scripts/apps-schema.py.'
+	# A unit this platform never rendered is not the sync's to remove.
+	plant_unit "$DEPLOY_UNIT_DIR" operator.network
+
+	sync_run
+	assert_success
+	assert_contains "$(tenant_calls)" "disable --now gone.service"
+	[[ ! -e $DEPLOY_UNIT_DIR/gone.container ]]
+	[[ ! -e $DEPLOY_UNIT_DIR/old.network ]]
+	[[ -e $DEPLOY_UNIT_DIR/operator.network ]]
+}
+
+@test "a container unit this platform did not render is left alone" {
+	plant_unit "$DEPLOY_UNIT_DIR" operator.container
+
+	sync_run
+	assert_success
+	[[ -e $DEPLOY_UNIT_DIR/operator.container ]]
+	! grep -q "operator.service" <<<"$(tenant_calls)"
+}
+
+@test "a failing disable removes the file and does not wedge the converge" {
+	plant_unit "$DEPLOY_UNIT_DIR" gone.container '# Rendered from apps/gone/app.toml'
+	export FAKE_DISABLE_EXIT=1
+
+	sync_run
+	assert_success
+	[[ ! -e $DEPLOY_UNIT_DIR/gone.container ]]
+	assert_equal "$(marker_value)" "$tip"
+}
+
+@test "a tree without apps/ fails before any unit or the marker changes" {
+	stage=$BATS_TEST_TMPDIR/empty
+	mkdir -p "$stage/homelab-apps-$tip"
+	tar -czf "$BATS_TEST_TMPDIR/empty.tar.gz" -C "$stage" "homelab-apps-$tip"
+	export FAKE_TARBALL=$BATS_TEST_TMPDIR/empty.tar.gz
+
+	sync_run
+	assert_failure
+	assert_equal "$(marker_value)" ""
+	assert_equal "$(tenant_calls)" ""
+	run find "$DEPLOY_UNIT_DIR" -mindepth 1
+	assert_output ""
+}
+
+@test "the work directory does not survive a converged run" {
+	sync_run
+	assert_success
+	run find "$DEPLOY_WORK_DIR" -mindepth 1 -maxdepth 1 -type d
+	assert_output ""
+}
