@@ -29,6 +29,10 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=../lib/pins.env disable=SC1091
 source "$repo/lib/pins.env"
+# The derived image's repository is the server's own fact, not a pin: it is the
+# push target the ignition pins, and it lives beside the host's other facts.
+# shellcheck source=../lib/hosts.d/server.env disable=SC1091
+source "$repo/lib/hosts.d/server.env"
 
 synthetic=false
 no_account=false

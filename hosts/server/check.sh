@@ -29,6 +29,9 @@ unset _key
 cd "$repo"
 # shellcheck source=../../lib/pins.env disable=SC1091
 source lib/pins.env
+# The repository this host publishes to is the host's own fact, not a pin.
+# shellcheck source=../../lib/hosts.d/server.env disable=SC1091
+source lib/hosts.d/server.env
 
 fail=0
 ok() { printf 'ok   %s\n' "$1"; }
