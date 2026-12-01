@@ -191,7 +191,8 @@ jobs:
         tofu/check:.github/workflows/ci.yml,tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md,\
         core/smortress-restic-progress:hosts/server/scripts/restic-plane-common.sh,\
         core/smortress-restic-progress:hosts/server/scripts/storage-layout.sh,backrest/check:tests/gate.sh,backrest/check:hosts/edge/*,\
-        backrest/check:scripts/edge-bootstrap.sh"
+        backrest/check:scripts/edge-bootstrap.sh,\
+        deploy/edge-boot:hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf"
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:

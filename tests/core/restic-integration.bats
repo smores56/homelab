@@ -17,17 +17,38 @@ verify=hosts/server/scripts/smortress-restic-verify.sh
 init=hosts/server/scripts/smortress-restic-init.sh
 unit=photos
 
-# unit_paths <unit> <backend>: the staging paths the storage table names for the
-# unit, rooted in this test's scratch tree. The verifier compares a snapshot's
-# paths against exactly this list, so the fixture backs up this list and no copy
-# of it.
+# unit_paths <unit>: the recorded path set the storage table names for the unit,
+# as the snapshot carries it. The verifier compares a snapshot's paths against
+# exactly this list, so the fixture backs up this list and no copy of it.
 unit_paths() {
+    (
+        # shellcheck source=/dev/null
+        source hosts/server/scripts/storage-layout.sh
+        unit_paths_json "$1" x | jq -r '.[]'
+    )
+}
+
+# stage_json <unit>: the same set as one JSON array, for a state document.
+stage_json() {
+    (
+        # shellcheck source=/dev/null
+        source hosts/server/scripts/storage-layout.sh
+        unit_paths_json "$1" x
+    )
+}
+
+# stage_binds <unit> <backend>: "<stage path>\t<scratch source>" per dataset. The
+# stage path is what a snapshot records (`/photos`, `/lib/immich/postgres`) and
+# does not exist on the test machine; production binds each dataset's snapshot
+# directory there inside bwrap, and so does the fixture.
+stage_binds() {
     (
         # shellcheck source=/dev/null
         source hosts/server/scripts/storage-layout.sh
         local key
         for key in $(unit_keys "$1"); do
-            printf '%s/.zfs/snapshot/%s\n' "$(mountpoint_for "$key")" "$2"
+            printf '%s\t%s/.zfs/snapshot/%s\n' \
+                "$(dataset_stage_path "$key")" "$(mountpoint_for "$key")" "$2"
         done
     )
 }
@@ -74,12 +95,15 @@ STUB
 # the storage table names. A unit's path set carries the backend, so the ssd and
 # hdd repositories hold different paths and each is backed up from its own.
 seed_paths() {
-    local path
-    mapfile -t paths < <(unit_paths "$unit" "$1")
-    for path in "${paths[@]}"; do
-        install -d -m 0755 "$path"
-        printf 'fixture\n' >"$path/one.txt"
-    done
+    local stage source unit=${backup_unit:-$unit}
+    pairs=()
+    paths=()
+    while IFS=$'\t' read -r stage source; do
+        install -d -m 0755 "$source"
+        printf 'fixture\n' >"$source/one.txt"
+        pairs+=("$stage" "$source")
+        paths+=("$stage")
+    done < <(stage_binds "$unit" "$1")
 }
 
 # init_repository <backend>: a real repository at the path the plane uses for
@@ -90,14 +114,36 @@ init_repository() {
 
 # back_up <backend> [<restic backup flag>...]: one snapshot of the unit's tree,
 # tagged the way the driver tags it. The snapshot id lands in `sid`.
+#
+# The recorded paths are absolute (/photos, /lib/immich/postgres) and this
+# machine's / is read-only, so restic runs chrooted into a scratch root where
+# they exist — the same shape production gives it with bwrap's bind mounts.
+# The repository goes in and comes back out around the run.
 back_up() {
     local backend=$1
     shift
     seed_paths "$backend"
-    sid=$(restic -r "$RESTIC_BASE/$backend/restic" backup \
+    local root=$work/root-$backend i stage source
+    rm -rf "$root"
+    install -d -m 0755 "$root/tmp"
+    cp -- "$(readlink -f "$(command -v restic)")" "$root/restic"
+    for ((i = 0; i < ${#pairs[@]}; i += 2)); do
+        stage=${pairs[i]}
+        source=${pairs[i + 1]}
+        install -d -m 0755 "$root$(dirname -- "$stage")"
+        cp -a -- "$source" "$root$stage"
+    done
+    cp -a -- "$RESTIC_BASE/$backend/restic" "$root/repo"
+    sid=$(unshare --map-root-user \
+        env -u RESTIC_PASSWORD_FILE -u RESTIC_CACHE_DIR -u RESTIC_REPOSITORY \
+        TMPDIR=/tmp RESTIC_PASSWORD="$(cat -- "$RESTIC_PASSWORD_FILE")" \
+        chroot "$root" /restic --no-cache -r /repo backup \
         --host "$RESTIC_HOST" --tag "unit:$unit" --tag "host:$RESTIC_HOST" \
         --json "$@" "${paths[@]}" 2>/dev/null |
         jq -r 'select(.message_type == "summary") | .snapshot_id')
+    rm -rf -- "$RESTIC_BASE/$backend/restic"
+    cp -a -- "$root/repo" "$RESTIC_BASE/$backend/restic"
+    rm -rf -- "$root"
 }
 
 # tag_verified <backend> <snapshot>: the plane's tag step. `restic tag` rewrites
@@ -127,7 +173,7 @@ seed_state() {
     install -d -m 0700 "$state/state" "$state/journal"
     jq -n --arg b "$backend" --arg u "$name" --arg now "$now" \
         --arg result "$result" --arg snap "$snap" \
-        --argjson p "$(unit_paths "$name" "$backend" | jq -Rn '[inputs]')" '
+        --argjson p "$(stage_json "$name")" '
         {schema: 2, backend: $b, unit: $u, host: "smortress",
          repository: "test",
          paths: $p,
@@ -293,15 +339,7 @@ verify_plane() { # the hourly evaluation, with the HTTP client stubbed
     # A snapshot tagged and verified like a recovery point, but archiving another
     # unit's tree: what the storage table names for this unit is what it must
     # hold, and an accepted wrong path set would restore the wrong data.
-    mapfile -t wrong < <(unit_paths books ssd)
-    local path
-    for path in "${wrong[@]}"; do
-        install -d -m 0755 "$path"
-        printf 'fixture\n' >"$path/one.txt"
-    done
-    sid=$(restic -r "$RESTIC_BASE/ssd/restic" backup --host "$RESTIC_HOST" \
-        --tag "unit:$unit" --tag "host:$RESTIC_HOST" --json "${wrong[@]}" 2>/dev/null |
-        jq -r 'select(.message_type == "summary") | .snapshot_id')
+    backup_unit=books back_up ssd
     verified_id=$(tag_verified ssd "$sid")
     seed_state ssd "$unit" success "$verified_id"
 

@@ -259,8 +259,9 @@ repository, token, `--no-lock` or "verified only" moves with the host:
 - `svc:recovery` is the tailnet name `hosts/server/scripts/tailscale-serve.sh` advertises on
   `127.0.0.1:9898`, `tofu/tailscale.tf` creates it and grants it to `tag:vps` and
   `group:owner` — two sources, no probe and no tagged host — and the edge's
-  Caddyfile proxies `recovery.sammohr.dev` to
-  `$RECOVERY_UPSTREAM` (`https://recovery.<tailnet>.ts.net`).
+  Caddyfile serves `recovery.sammohr.dev` from its own reader behind
+  `forward_auth 127.0.0.1:9898`, with no tailnet upstream for it
+  (`hosts/edge/rootfs/usr/share/smoresnet/Caddyfile`).
 - `smortress-backrest-watchdog.timer` restarts the reader when it stops answering
   and pings Healthchecks from `/etc/backrest/healthcheck-url`, which is why it is
   one secret to seed rather than two.

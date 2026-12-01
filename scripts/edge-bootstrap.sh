@@ -498,7 +498,7 @@ pin_node_id
 seed_state
 
 say "bootstrap complete; this box now holds"
-note "  $edge_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the three Service upstreams"
+note "  $edge_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the two Service upstreams"
 note "  $secrets_dir  the tailscale auth key"
 if [[ -n $host_key ]]; then
   note "  $ssh_dir/ssh_host_ed25519_key  the host key you named, installed for sshd"

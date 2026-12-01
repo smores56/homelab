@@ -228,49 +228,6 @@ deployment, and then a green boot after the removal that puts
 `boot_success=1 boot_counter=3` back. A slower equivalent without a drill file is
 `systemctl mask caddy` followed by a reboot, unmasked afterwards.
 
-## A wedged boot transaction
-
-A unit whose start job never finishes holds `multi-user.target`, and a gate
-ordered after that target or after the unit never runs: no `boot-gate-start`, no
-verdict, no denylist. The gate no longer orders after any service (it judges the
-declared units in a bounded settle window), but a pre-fix image, or a unit that
-hangs outside the gate's window, still presents this way.
-
-Diagnose:
-
-    systemctl list-jobs
-    systemctl show caddy.service -p ActiveState -p SubState -p NRestarts
-    journalctl -b -u smoresnet-edge-boot-gate.service
-
-`edge-boot-gate.service start waiting` with a deploy-critical unit stuck in
-`activating`/`auto-restart` is the deadlock. Complete the blocking job by
-stopping the unit; the gate then judges it inactive and rolls the deployment
-back, which is the intended outcome:
-
-    systemctl stop caddy.service       # or whichever unit is stuck
-    systemctl reset-failed caddy.service
-    systemctl list-jobs                # the gate is running, not waiting
-    journalctl -b -u smoresnet-edge-boot-gate.service
-
-The stopped unit is `inactive`, so the gate waits out its settle window (up to
-120 s) before it denies and rolls back; `edge-boot-gate.service running` in
-`list-jobs` during that time is expected, not a second wedge. Until the gate
-exits, `multi-user.target` and `boot-complete.target` stay open, so a boot can
-show the gate for minutes on a red or holding image.
-
-Do not start the gate by hand while the transaction is wedged; release the
-blocking job instead. The settle window is `EDGE_BOOT_GATE_VERDICT_BUDGET`
-(default 120 s, interval `EDGE_BOOT_GATE_VERDICT_INTERVAL`, default 1 s). Keep
-the budget above systemd's 90 s start allowance: a unit the platform still
-considers to be starting must not be judged dead.
-
-Before booting a deliberately red image, keep its digest: the gate denylists it
-on the same boot, and greenboot now runs after the gate. A gate *hold* is not a
-denylist: the digest stays eligible, greenboot then runs its own 60 s checks and
-can still fail and roll the box back. To repeat the drill, remove that one
-digest from the denylist with the procedure above, or the poll will refuse to
-stage it again.
-
 ## The zone, when it changes
 
 Applied from the smortress checkout; what a wrong apply takes down is on this box.

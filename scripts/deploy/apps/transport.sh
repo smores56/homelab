@@ -141,10 +141,8 @@ user_ctl() { # <args...>; retry transport failures until the window closes
           [[ -n $out ]] && printf '%s\n' "$out" >&2
           transport_exhausted window
           warn "the apps tenant manager user@$apps_uid has not answered in ${ctl_retry_window}s; check systemctl status user@$apps_uid.service and /run/user/$apps_uid"
-          # Silence plus a 300 s drain retry hides a broken apps plane. The page is
-          # best effort: the apply still fails with the real error.
-          deploy_notify fail apps-tenant-unreachable ||
-            warn "could not report the unreachable tenant manager"
+          # The apply path pages the failure this causes, once; a page here would
+          # be a second alarm for one dead manager.
           return "$rc"
         fi
         sleep 1

@@ -25,6 +25,7 @@ dir=backrest
 index=$dir/src/index.ts
 entry=$dir/container/entrypoint.sh
 reader=hosts/server/units/systemd/smortress-backrest.service
+edge_caddyfile=hosts/edge/rootfs/usr/share/smoresnet/Caddyfile
 
 # has <needle> <file>: the file must carry the literal text.
 has() {
