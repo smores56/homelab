@@ -149,6 +149,7 @@ copyparty writes thumbnails into the view|the copyparty unit serves the view rea
 copyparty keeps its history inside the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#--hist /var/lib/copyparty/hist#--hist /run/recovery/view/.hist#
 the file server renders the corpus HTML inline|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# --no-html##
 the gate forwards the family password to the file server|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#header_up -Authorization#d
+the reader gets a private mount namespace again|the reader mounts the view where the file server can see it|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service|append|ProtectSystem=strict
 a line falls out of a RUN chain|the Containerfile RUN chains are intact|hosts/edge/Containerfile|append|    echo orphaned
 the file server leaves loopback|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#-i 127.0.0.1#-i 0.0.0.0#
 the build stops proving the file server serves the view|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|\#copyparty-smoke#d

@@ -1,7 +1,8 @@
 # The recovery reader (#1134): loopback only, unlocked by the first request.
-# Caddy terminates TLS and serves /raw from the view. User=caddy is deliberate:
-# a FUSE mount owned by the same user is readable by the file server without
-# allow_other and without relying on the bootc-frozen /etc/fuse.conf.
+# Caddy terminates TLS and proxies to copyparty, which serves the view.
+# User=caddy is deliberate: a non-root FUSE mount is visible only to the user
+# that mounted it, so the file server must be that user -- allow_other would
+# publish the tree to every local user and /etc/fuse.conf is bootc-frozen.
 [Unit]
 Description=Smores recovery reader
 Wants=network-online.target
@@ -16,19 +17,22 @@ RuntimeDirectory=recovery
 RuntimeDirectoryMode=0700
 CacheDirectory=recovery
 CacheDirectoryMode=0700
-ReadWritePaths=/run/recovery /var/cache/recovery
 UMask=0077
 # A crash must not write the decrypted blob or the R2 token to a core file.
-LimitCore=0
+LimitCORE=0
 ExecStart=/usr/libexec/smoresnet-recovery --host 127.0.0.1 --port 9898
 Restart=on-failure
 RestartSec=5
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
+# No filesystem sandbox here, and that is the point. ProtectSystem, ProtectHome,
+# PrivateTmp, ReadWritePaths and friends all make systemd give the unit its own
+# mount namespace, and a mount created inside one is visible to nothing else: the
+# FUSE view would exist only in this unit while copyparty -- also namespaced --
+# saw the symlinks and none of their targets. Measured on the live edge: the
+# mount was in this unit's /proc/<pid>/mountinfo and absent from PID 1's and the
+# file server's. Mounting on the host is what lets the file server read it, and
+# a host mount propagates into the other units' namespaces because /run is a
+# shared subtree. The process runs as caddy, holds no privilege, and keeps the
+# limits below.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 LockPersonality=yes
 # NoNewPrivileges is deliberately absent: fusermount3 is setuid and restic

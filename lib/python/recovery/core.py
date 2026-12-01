@@ -194,7 +194,14 @@ class Reader:
     def is_unlocked(self) -> bool:
         with self._state_lock:
             process = self._process
-            return self._ready and process is not None and process.poll() is None
+            ready = self._ready
+        if not (ready and process is not None and process.poll() is None):
+            return False
+        # A live restic can outlive its mount: FUSE gets disconnected or
+        # unmounted underneath it while the process keeps running. `_ready` alone
+        # would then keep the gate answering 200 with nothing behind it, so the
+        # mount's own index is the proof the family's files are still reachable.
+        return (self.mnt / "ids").is_dir()
 
     def unlock(self) -> None:
         with self._unlock_lock:

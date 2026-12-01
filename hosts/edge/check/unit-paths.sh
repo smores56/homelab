@@ -42,7 +42,7 @@
 # A unit may name a path with systemd's `-` prefix, meaning "ignore it if it is
 # missing". The prefix is not part of the path, so it is stripped here and the
 # row's reason says the path is optional instead.
-path_keys='ReadWritePaths|StateDirectory|CacheDirectory|LogsDirectory|LoadCredential|EnvironmentFile|WorkingDirectory|DirectoryNotEmpty'
+path_keys='ReadWritePaths|RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|LoadCredential|EnvironmentFile|WorkingDirectory|DirectoryNotEmpty'
 
 # fail <path> <why>: one problem, counted against the row that owns it.
 fail() {
@@ -64,7 +64,19 @@ unit_paths() {
         # LoadCredential=<id>:<path>; a bare id names a tmpfs file, not a path.
         if [[ $key == LoadCredential ]]; then word=${word#*:}; fi
         word=${word#-}
-        [[ $word == /* ]] || continue
+        # The directory keys take a name relative to a fixed root as well as an
+        # absolute path, and systemd ignores the absolute form: CacheDirectory=recovery
+        # is what a unit can actually write. Expand it so the row that owns the
+        # directory is still the one that has to exist.
+        if [[ $word != /* ]]; then
+          case $key in
+            RuntimeDirectory) word=/run/$word ;;
+            CacheDirectory) word=/var/cache/$word ;;
+            StateDirectory) word=/var/lib/$word ;;
+            LogsDirectory) word=/var/log/$word ;;
+            *) continue ;;
+          esac
+        fi
         printf '%s\n' "${word%/}"
       done
     done <"$file"

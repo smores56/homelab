@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
 import tempfile
 import threading
 import unittest
@@ -212,6 +213,16 @@ class CoreTests(unittest.TestCase):
         self.assertIsNone(self.reader.snapshot("photos"))
         self.assertEqual(self.reader.authenticate(basic(), "127.0.0.1"), AuthResult.OK)
         self.assertEqual(self.mount_count(), 2)
+
+    def test_a_dead_mount_is_not_unlocked_and_is_rebuilt(self) -> None:
+        self.assertEqual(self.reader.authenticate(basic(), "127.0.0.1"), AuthResult.OK)
+        self.assertTrue(self.reader.is_unlocked())
+        # FUSE disconnects underneath a restic that keeps running.
+        shutil.rmtree(self.reader.mnt)
+        self.assertFalse(self.reader.is_unlocked())
+        self.assertEqual(self.reader.authenticate(basic(), "127.0.0.1"), AuthResult.OK)
+        self.assertTrue(self.reader.is_unlocked())
+        self.assertTrue((self.reader.view / "photos").is_symlink())
 
     def test_single_flight_unlock(self) -> None:
         barrier = threading.Barrier(2)

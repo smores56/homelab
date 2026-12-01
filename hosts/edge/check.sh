@@ -333,6 +333,23 @@ run_chains_intact() {
   ' "$containerfile"
 }
 
+# A unit that sets any of these gets its own mount namespace, and a FUSE mount
+# made inside one is invisible to every other unit: the view lists, the files are
+# all missing, and nothing in the logs says so. Measured live on the edge, so the
+# spelling that caused it is checked out of the reader.
+reader_mounts_on_the_host() {
+  ! grep -qE '^(ProtectSystem|ProtectHome|PrivateTmp|PrivateMounts|PrivateDevices|ReadWritePaths|ProtectKernelTunables|ProtectKernelModules|ProtectControlGroups)=' \
+    "$root/usr/lib/systemd/system/smoresnet-recovery.service"
+}
+
+# systemd keys are case-sensitive and an unknown one is only a journal line:
+# `LimitCore=0` in a unit is silently ignored, so a unit that looks hardened is
+# not -- measured on the live edge. The units are held to the spelling systemd
+# reads, and the image's own grep names it.
+unit_limits_spelled_right() {
+  ! grep -qE '^LimitCore=' "$root"/usr/lib/systemd/system/smoresnet-*.service
+}
+
 # --- the image itself: no secret, and a base that can be rebuilt --------------
 
 # The one thing the image must never carry: the operator's auth key, the Caddy
@@ -564,6 +581,8 @@ check 'Caddy serves the recovery view from the local file server' local_recovery
 check 'the copyparty unit serves the view read-only from loopback' copyparty_unit
 check_build 'the build proves the shipped copyparty serves the view' copyparty_smoke_at_build
 check_build 'the Containerfile RUN chains are intact' run_chains_intact
+check 'the core limit is spelled the way systemd reads it' unit_limits_spelled_right
+check 'the reader mounts the view where the file server can see it' reader_mounts_on_the_host
 check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check 'Caddy has no admin API' admin_off
 check 'Caddy serves exactly the three public names' exactly_three_names

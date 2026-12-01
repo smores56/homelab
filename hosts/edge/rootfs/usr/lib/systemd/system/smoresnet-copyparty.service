@@ -28,7 +28,7 @@ ReadWritePaths=/var/lib/copyparty
 Environment=XDG_CONFIG_HOME=/var/lib/copyparty/.config
 UMask=0077
 # A crash must not write the decrypted corpus and the R2 token to a core file.
-LimitCore=0
+LimitCORE=0
 # The flag set is the whole of the safety this service has, one flag per job:
 #   -i/-p        loopback only: Caddy is the only client.
 #   --http-only  TLS ends at Caddy, and the plaintext loopback socket is what
