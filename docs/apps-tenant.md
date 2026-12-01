@@ -4,7 +4,7 @@
 definitions are not units: `scripts/apps-schema.py` validates them and renders
 rootless Quadlets plus a plan, and the pieces below turn that plan into a
 running, bounded tenant. This document describes what exists on smortress and
-what the deploy does, and gives up, when it applies a revision.
+what the converge does when it lands a tenant revision.
 
 ## Accounts and datasets
 
@@ -31,14 +31,14 @@ what the deploy does, and gives up, when it applies a revision.
 
 `render --root <checkout> --out <dir>` writes one `<name>.container` per app,
 `smortress-apps.network` when any app has `egress = "none"`, and `plan.json`.
-The deploy installs `plan.json` as `/var/lib/homelab/apps/plan.json`; every
+The converge installs `plan.json` as `/var/lib/homelab/apps/plan.json`; every
 consumer re-reads it rather than trusting an environment variable:
 
 | Field | Used by |
 | --- | --- |
 | `basePath`, `loopbackPort` | Serve route generator, root-owned ingress proxy |
 | `projectId`, `quota` | quota applier |
-| `image`, `dataPath`, `network`, `mcs`, `secretNames`, `unitName` | the deploy's own apply step |
+| `image`, `dataPath`, `network`, `mcs`, `secretNames`, `unitName` | the converge's own install step |
 
 The plan is root-owned and every consumer runs the renderer's own
 `apps-schema verify-plan` against it: a foreign path, a port outside
@@ -51,7 +51,7 @@ a bad image reference, a non-object entry or invalid JSON changes nothing.
 needs secrets, `secrets/apps.json` — a SOPS file over the platform recipients
 (operator key, machine identity, three YubiKeys), committed still encrypted.
 The design originally named a tenant-only age recipient whose identity decrypts
-nothing else; it is not used, because the apply step runs as root and already
+nothing else; it is not used, because the converge runs as root and already
 holds the machine identity, so a second key would add a secret to protect
 without narrowing that path. A definition may reference only keys under its own
 `apps.<name>` section. Keys there are snake_case: a definition's
@@ -130,7 +130,7 @@ path is the machine user's PAT through the shell, measured above.
   The instance **set** is reconciled from the plan at boot by
   `smortress-apps-ingress-reconcile.service` (`hosts/server/scripts/reconcile-apps-ingress.sh`):
   it starts one instance per app the plan names and stops the instances of a
-  name the plan dropped. The template is static, so an apps apply is the only
+  name the plan dropped. The template is static, so the converge is the only
   other thing that starts an instance, and without this reconcile a reboot
   restores the tenant's containers and leaves every `/apps/<name>` route
   answering nothing — measured on 2026-11-25, where the route stayed dead across
@@ -188,9 +188,9 @@ stopped the tenant) but its numeric name meant it would silently stop applying
 the moment the uid moved, which is the failure this design rejects; a name-based
 equivalent is a system unit that gates the tenant's manager by account name.
 
-A host that grows one back is outside this plane's reach: the apps apply reads no
+A host that grows one back is outside this plane's reach: the converge reads no
 drop-in, and the image checks only prove what a build ships. The file that did
-this survived a week on the host while six apps applies reverted (#152), which is
+this survived a week on the host while six app revisions reverted (#152), which is
 why the ordering above is named units rather than a drop-in.
 
 Limits are properties of each rendered app unit, not of `user-<uid>.slice`:
@@ -216,183 +216,116 @@ each container's cgroup directly. The tenant user's `/var` home (image layers, c
 on a dataset and has no quota yet — the accepted gap until a dataset or quota is
 designed for it.
 
-## What applies a revision
+## What converges a revision
 
-`scripts/deploy-apps.sh` is the only writer of the tenant: `deploy-apps apply
---commit <sha>` changes it and `deploy-apps revert` puts the recorded revision
-back. Nobody runs it by hand in the normal path.
+`scripts/deploy-apps.sh` is the only writer of the tenant. It is installed as
+`/usr/libexec/deploy-apps`, with `sync` to converge the host to the tenant's
+`main` and `status` to report what the host holds.
 
-**The window is 04:00.** `smortress-apps-update.timer` fires at 04:00 and starts
-`smortress-apps-update.service`, which runs `/usr/libexec/deploy-update apps`:
+**The tick is five minutes.** `smortress-apps.timer` fires `OnBootSec=5min` and
+`OnUnitActiveSec=5min` and starts `smortress-apps.service`, which runs
+`/usr/libexec/deploy-apps sync`. One run, in this order:
 
-1. **Sweep first.** `deploy-apps sweep` runs before the tip is fetched, so a
-   night the comparison skips still reaps the work trees an abandoned apply left
-   behind -- those trees hold the decrypted tenant secrets. The sweep is cleanup,
-   not a precondition: its failure is journaled as `apps-swept` with its exit and
-   never fails the window.
-2. **Resolve the tip once.** The role asks the GitHub API
-   (`api.github.com/repos/smores56/homelab-apps/commits/main` by default) for
-   `main`'s commit, with `curl` and `jq` — the image has no git and a nightly
-   clone would be a mutable working copy the host has no use for. The answer is
-   validated as 40 hex, so a rate-limit body or a captive portal fails closed and
-   journals `apps-tip-unresolved` instead of resolving to an empty commit. A
-   failure is a red run, and the next window is the retry: the timer is
-   `Persistent=true` because a missed apps window reboots nothing. A failure with
-   an `apply.json` on the host is a crashed apply, and the role runs
-   `deploy-apps revert` before it returns.
-3. **Refuse a rewind.** When the applied record exists and differs from the tip,
-   the role asks the compare API (`/compare/<applied>...<tip>`) and requires
-   `ahead` or `identical`: a tip that is `behind` or `diverged` would move the
-   tenant off its revision, and one whose answer is missing or opaque fails
-   closed. The refusal journals `apps-update-refused` and ends the run red.
-4. **Stop if it is the applied commit.** The tip is compared with
-   `state.json`'s `repos.homelab-apps.commit`; equal, with no `apply.json` on the
-   host, journals `apps-update-skipped` and ends. This is the idle night.
-5. **Apply, or revert a crash first.** Anything else journals
-   `apps-update-started` and runs `deploy-apps apply --commit <sha>`, which
-   journals `apps-update-applied` on success and `apps-update-failed` with the
-   apply's exit code on failure.
+1. **Lock, then sweep.** The run takes `/run/smortress-deploy/deploy.lock`, the
+   one lock a manual run and the timer share, so a hand-started converge queues
+   behind a tick rather than racing one. It then removes every work directory
+   under `/var/lib/homelab/deploy/work` older than an hour: those hold the
+   decrypted tenant secrets, and one that outlived its run belongs to no live
+   process.
+2. **Resolve the tenant's `main`.** The tip comes from the GitHub API
+   (`api.github.com/repos/smores56/homelab-apps/commits/main` by default) through
+   `curl` and `jq` — the image has no git, and a clone would be a mutable working
+   copy the host has no use for. The answer is validated as 40 hex, so a
+   rate-limit body or a captive portal fails the run instead of resolving to an
+   empty commit.
+3. **Compare with the marker.** `/var/lib/homelab/apps/commit` holds the commit
+   this host last converged to. Equal means the tree is already installed: the run
+   moves images, probes, pings the check, and writes nothing on the host.
+4. **Fetch and render.** The commit's tarball comes from `codeload.github.com`
+   into a `0700` work directory, and a tree with no `apps/` is refused — an
+   operator who means to empty the tenant leaves the directory. `secrets/apps.json`
+   is decrypted once with the machine identity through `sops`, to a `0600` file in
+   the same work directory, and `apps-schema.py` renders the tree against it.
+   `render` runs with `--allow-empty`, which the deploy alone uses: a tenant filled
+   and then emptied is a tenant meant to be empty.
+5. **Secrets, then units.** Each planned Podman secret is created or replaced
+   first (`--replace` is what makes a rotation land), because it must exist before
+   the app that mounts it starts. Every rendered `.container` and `.network` is
+   then written into `/var/home/apps/.config/containers/systemd` and the plan is
+   installed as `/var/lib/homelab/apps/plan.json`. The tenant's manager is
+   reloaded, and every planned app is `enable --now` and then `restart`ed.
+   Convergence is total: a tree change restarts every planned app once, because a
+   differential restart needs a record of what was restarted, and a record that
+   can lag a crash is the thing this program exists without.
+6. **Remove what left the plan.** A unit the plan no longer defines is stopped and
+   deleted, `smortress-apps-ingress-reconcile` is restarted so the `/apps/<name>`
+   instances match the plan, and a Podman secret that left it is removed. Only a
+   file whose first line is `# Rendered from apps/` is deleted: anything else in
+   that directory is the operator's.
+7. **Move images, mark, probe.** `podman auto-update` pulls every floated tag —
+   `image` is `repo:tag`, each rendered unit carries `AutoUpdate=registry`, and
+   only the app whose tag digest moved is restarted, with the previous image
+   rolled back when the new one fails to start. The commit marker is written
+   **last**, so a run that dies anywhere earlier leaves the previous commit
+   recorded and the next tick converges again. Finally the run connects to every
+   planned app's loopback port on `127.0.0.1`.
 
-The daily role takes the one deploy lock (`/run/smortress-deploy/deploy.lock`), so
-a hand-run `deploy-update apps` waits for a window rather than racing one.
-`deploy-apps` takes no lock of its own: it runs as that lock holder's child, and a
-child asking for the same lock would block on its own parent. A hand-run
-`deploy-apps` is therefore outside the lock, and must take it itself with
-`flock /run/smortress-deploy/deploy.lock`. An apps deploy reboots nothing:
-greenboot and its counter are the platform's, and `hosts/server/runbook.md` owns
-them.
+**The marker records convergence, never health.** A container that starts and then
+dies leaves the marker where it is and the probe is what reports it, and recovery
+is fix-forward: revert the tenant commit and the next tick converges to it. The
+converge reverts nothing — a run that dies mid-install leaves the previous commit
+recorded, so the next tick rewrites the same tree rather than trusting it.
 
-**The applied record is the check.** The apply refuses a commit `state.json`
-already records for `homelab-apps` — the same applied-record comparison the
-revert reads — so a hand-run apply cannot restart a healthy
-tenant for a revision it already has. What else bounds a commit is the schema
-validator, run before anything is changed. No
-commit-signature check: signed commits are not required in this repository
-(operator decision above). A definition the validator rejects is journaled and
-paged, never reaches the installed plan, and a fixed definition is a new commit.
+**A failed run pages.** The probe names every app it could not reach, the run exits
+non-zero, and `smortress-apps.service` carries
+`OnFailure=smortress-page@%n.service`: `deploy-page` reads the dead-man URL from
+`/run/smortress/secrets/deploy-ping-url.yaml` and posts the failed unit with the
+tail of its status. A registry that is unreachable costs the tick, not the
+converge — the image moves on the next one.
 
-**Then the apply, in this order**, with a revert path behind every step:
+**Quota is a boot input, not a converge step.** `smortress-apps-quota.service`
+applies the dataset quota and one project quota per planned app before the
+tenant's manager exists, and an unreadable plan fails that unit; the converge
+installs the plan and leaves the quotas to the unit that owns them.
 
-1. **Fetch and render.** The commit tarball from `codeload.github.com` is
-   extracted into `/var/lib/homelab/deploy/work/apps-<commit>/tree`. The
-   tenant's `secrets/apps.json` is decrypted once (machine identity) and handed
-   to `apps-schema validate --root <tree> --secrets <file>`, then to
-   `apps-schema render --root <tree> --out render.next --secrets <file>`.
-   `render` runs with `--allow-empty`, which the deploy alone uses: without it a
-   tenant could be filled but never emptied, and Serve's existing
-   empty-plan pruning would never run. A rejected definition stops here, the
-   installed plan untouched, and the rejection is journaled and paged.
-2. **Free space.** The floors are 10 GiB on `/var/home/apps` (the pulled
-   layers) and 8 GiB on `/` and `/var` (container store, ostree staging), and
-   they are checked *before* the apply record is written: a host that cannot
-   hold the images is refused while nothing at all has been recorded, so a retry
-   after space is freed starts from a clean state instead of reverting an
-   apply that never pulled anything.
-3. **Record before mutating.** `apply.json` (`phase: pulling`, previous and
-   intended unit sets, the previous plan, the previous secret values as
-   root-only `0600` files under `work/prev-secrets/`) is written, and the
-   previous render tree is kept as `render.prev` until the apply commits. This
-   record is what a crash is reverted from.
-4. **Pull everything.** Every changed image is pulled by digest as the tenant —
-   `runuser -u apps -- podman pull --signature-policy=/usr/share/smortress/apps-policy.json`
-   — under a 1800 s deadline. The policy flag names a policy that accepts
-   anything, so the pull proves reachability and nothing about the bytes; the
-   digest in the reference is what the plan pinned. One failed pull aborts with
-   nothing changed, so "pull everything, then change anything" holds: no
-   half-revision ever runs.
-5. **Plan, then quota.** `plan.json` is installed atomically as
-   `/var/lib/homelab/apps/plan.json`, then `smortress-apps-quota.service` is
-   restarted so the applier reads the new plan and creates the new apps'
-   directories and ZFS project quotas *before* anything starts. The unit is
-   `RemainAfterExit=yes`, so `restart` is what re-runs it.
-6. **Units, secrets, ingress.** As the tenant, from `/` with
-   `XDG_RUNTIME_DIR=/run/user/<uid>`: install the rendered units into
-   `~apps/.config/containers/systemd`, remove the units and Podman secrets of
-   apps that left the plan, `podman secret create --replace` the changed values
-   (rotation included; `rm` then `create` fails on an in-use secret),
-   `systemctl --user daemon-reload`, start the new apps, restart the changed
-   ones, stop the removed ones, and start/stop
-   `smortress-apps-ingress@<name>` to match. Root never writes inside the
-   tenant's home: every write there runs as the tenant through `runuser`.
-   The transport is the tenant's own bus, never machined:
+**The schema is what refuses a commit.** Nothing signature-checks a tenant image
+(the policy above accepts anything, on purpose) and no commit signature is
+required in that repository (operator decision). What bounds a commit is the
+validator run before a unit is touched: a definition it rejects stops the run with
+the installed plan untouched, is journaled with the reason, and pages. A rejected
+definition is fixed forward with a new commit; nothing retries it.
 
-       runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS \
-         XDG_RUNTIME_DIR=/run/user/<uid> systemctl --user <verb> <unit>
+**The tenant manager is reached as the tenant**, never through machined:
 
-   `runuser` passes the caller's `DBUS_SESSION_BUS_ADDRESS` through, so it is
-   unset rather than inherited (an operator's session bus is not the tenant's),
-   and the tenant manager's private socket is what `XDG_RUNTIME_DIR` names.
-   `--machine=apps@.host` is a second route through machined with its own failure
-   mode, and neither the apply nor the prober uses it. Nor may a caller capture
-   that call's stdout: a pipe makes sd-bus run the verb through
-   `systemd-run --pipe`, which a system service is refused
-   (`Failed to set unit properties: Bad message`), so the output goes to the
-   journal and never to a command substitution.
-   Every app this step started or restarted must then answer health: one
-   `systemctl show -p ActiveState -p NRestarts` must read `active`, first
-   within `APPS_HEALTH_WAIT_TIMEOUT` (180 s) and then through an
-   `APPS_HEALTH_SETTLE` (15 s) window with the restart counter unchanged. The
-   counter is what catches a container that starts and exits: `Restart=` brings
-   it back fast enough that every sample can still read `active`, while
-   `NRestarts` moves. A probe that cannot reach the tenant manager is retried,
-   never read as unhealthy; a window that ends without an answer, a `failed`
-   state, or a probe cut short because the apply budget is spent
-   (`budget-exhausted`) are failures. Apps the commit did not touch are not
-   checked, because an apply cannot repair a revision it did not write, and
-   refusing every later commit over one stale down app would also refuse the
-   commit that fixes it. A failure reverts the apply, journals `apps-unhealthy`
-   with the unit and what was seen, and journals `apps-failed` with
-   `reason: app-unhealthy`. Nothing retries a refused revision: the tenant is
-   back on the recorded revision, and the revision that cannot stay up is fixed
-   forward with a new commit. The apply-time check
-   covers the unit-active third of what the tenant prober asks: an app that is
-   `active` but never binds its loopback port is still a failure, and the
-   five-minute `smortress-apps-health.timer` is what finds it. That prober is the
-   whole tenant half — the unit, the loopback port and the Serve path — because
-   greenboot's check judges the host and no longer the tenant. An app down an hour
-   after the boot is an apps revision, and rolling the platform image back for one
-   was the wrong coupling: the rollback has to mean the platform failed.
-   That is why neither `smortress-tailscale-serve` nor `smortress-apps-quota`
-   is on the greenboot unit list — both read this plan and both exit 1 on a plan
-   they cannot act on — and why the apply, not the boot check, is what refuses a
-   revision.
-   The prober reboots nothing, stages nothing and rolls back nothing, and it
-   stands down while `apply.json` says an apply is in flight. A record the grace
-   period outlived (`APPS_HEALTH_APPLY_GRACE`, 9000 s) is a crashed apply whose
-   process is gone: the prober reports `apply-crashed` to the check instead of
-   staying green on the revision that apply half-installed. It journals
-   `apps-health-failed` with the app and the reason and pings the tenant's own
-   Healthchecks check (`hosts/server/runbook.md`).
-7. **Commit, then Serve.** `state.json` records the commit and the unit and
-   secret content hashes, `apply.json`, `render.prev` and `work/prev-secrets/`
-   are removed, and `smortress-tailscale-serve.service` is restarted. It is a
-   `RemainAfterExit` oneshot, so without the restart a new app has no route and
-   a removed app keeps one. A Serve failure here is journaled and paged but
-   does not revert the revision: Serve also fails on unrelated dataset
-   absenteeism, and a healthy apps revision must not be rolled back for a route.
+    runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS \
+      XDG_RUNTIME_DIR=/run/user/<uid> systemctl --user <verb> <unit>
 
-**What a failed apply does.** The exit code is the contract, and the daily role
-journals it as `apps-update-failed` with that number:
+`runuser` passes the caller's `DBUS_SESSION_BUS_ADDRESS` through, so it is unset
+rather than inherited (an operator's session bus is not the tenant's), and the
+tenant manager's private socket is what `XDG_RUNTIME_DIR` names.
+`--machine=apps@.host` is a second route through machined with its own failure
+mode. Nor may a caller capture that call's stdout: a pipe makes sd-bus run the
+verb through `systemd-run --pipe`, which a system service is refused (`Failed to
+set unit properties: Bad message`), so the output goes to the journal and never to
+a command substitution.
 
-| Exit | Meaning | Host state |
-| --- | --- | --- |
-| 3 | the schema refused the commit (`apps-rejected`) | nothing changed; the installed plan is untouched and the revision is fixed forward |
-| 4 | fetch, decrypt, render, space, pull or the record failed | nothing changed; the window can be retried as-is |
-| 5 | the apply failed after it started changing the host | the previous revision was restored (`apps-reverted`), or the record is kept for the next apply if the revert itself failed (`apps-revert-failed`) |
+**Serving means the loopback port.** An app that is `active` but never bound its
+port is a failure, and the probe is what tells the two apart. That is also why no
+unit that reads the plan is on greenboot's list
+(`/usr/share/smortress/deploy-units.txt`), and why the converge rather than the
+boot check is what refuses a revision: an app down an hour after the boot is an
+apps revision, and a platform rollback for one would make the rollback mean the
+wrong thing.
 
-Every one of those pages the tenant's own Healthchecks check through
-`deploy_notify fail <reason>` (the URL is the decrypted secret, handed to `curl`
-as a config on stdin so it never reaches argv) and appends the reason to
-`journal.jsonl`; a success pings the same URL without a suffix once Serve is
-regenerated. `apply.json` is the crash marker: it exists from before the first
-mutation until the commit clears it, the prober stands down while it exists, and
-the next apply reverts from it before it snapshots anything.
+**Operators.** A merge to the tenant's `main` is the only routine path; the tick
+does the rest. What an operator runs by hand:
 
-**Revert.** A failure after the first mutation restores every changed unit from
-`render.prev`, the previous plan and secret values, restarts the changed apps,
-starts the removed ones again, regenerates Serve and clears the record.
-`apply.json` is also the crash state: an apply interrupted by a reboot is
-reverted by the next `deploy-apps apply` before it snapshots anything, because
-the tenant may be half of two revisions, and the tenant prober stands down while
-the record exists. An apps deploy reboots nothing; greenboot and its
-pre-userspace counter are in `hosts/server/runbook.md`.
+```sh
+sudo systemctl start smortress-apps     # a oneshot, queued behind the timer
+deploy-apps status                      # the commit, the apps, the probe
+journalctl -u smortress-apps
+```
+
+`status` takes no lock and writes nothing, so it answers while a sync is
+mid-converge. An apps deploy reboots nothing; greenboot and its pre-userspace
+counter are in `hosts/server/runbook.md`.

@@ -131,14 +131,14 @@ gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
   --json databaseId --jq '.[0].databaseId')"
 ```
 
-**The box pulls it at 03:30, not at the dispatch.** `smoresnet-platform-update.timer`
-fires at 03:30 and starts `smoresnet-platform-update.service`, which runs
-`/usr/libexec/deploy-update platform` with `DEPLOY_IMAGE_REPO` naming the edge
-repository: the pre-switch hooks, then `bootc switch --enforce-container-sigpolicy
---apply` to the published tag. Nothing on the box polls GitHub or a release feed;
-the timer is the only trigger, and the published tag is the reference. The switch
-reboots into the deployment -- that is what bootc's `--apply` is -- so 03:30 is
-when the box moves, and greenboot judges that boot.
+**The box pulls it at 03:30, not at the dispatch.**
+`smoresnet-platform-update.timer` fires at 03:30 and starts
+`smoresnet-platform-update.service`, whose `ExecStart=/usr/bin/bootc switch
+--enforce-container-sigpolicy --apply
+ghcr.io/smores56/homelab-platform/edge:latest`. Nothing on the box polls GitHub or
+a release feed; the timer is the only trigger, and the published tag is the
+reference. The switch reboots into the deployment -- that is what bootc's `--apply`
+is -- so 03:30 is when the box moves, and greenboot judges that boot.
 
 ```sh
 systemctl list-timers smoresnet-platform-update.timer
@@ -150,9 +150,24 @@ sudo grub2-editenv /boot/grub2/grubenv list
 
 A dispatch that published nothing new leaves the same tag in place, so the window
 is a no-op: a tag is a pointer, and the timer re-resolves it every night. There is
-no queue, no deferral and no per-request verdict — `scripts/edge-bootstrap.sh`
-seeds `/var/lib/homelab/deploy/state.json` once at bootstrap so a rebuilt box
-records what it runs, and after that the boot is what is judged.
+no queue, no deferral and no per-request verdict — the boot after the switch is the
+record, `bootc status` reads it back, and greenboot's verdict is what makes it
+permanent.
+
+**A switch that fails pages.** The unit carries
+`OnFailure=smoresnet-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
+page names the failed unit and carries the tail of its status. Its dead-man URL is
+the operator's, staged on the box once and read from
+`/etc/smoresnet/deploy-ping-url.yaml`:
+
+```sh
+sudo install -d /etc/smoresnet
+sudo sh -c 'umask 077; printf "%s\n" "<ping url>" >/etc/smoresnet/deploy-ping-url.yaml'
+sudo test -s /etc/smoresnet/deploy-ping-url.yaml && echo staged
+```
+
+Without that file the page is a journal line instead of a page, which is the
+failure mode to know before trusting the box to shout.
 
 **greenboot owns the boot counter and re-arms it at rest**: the image ships
 greenboot and `smoresnet-boot-counter.service` puts its snippet at

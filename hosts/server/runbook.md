@@ -328,10 +328,9 @@ sudo systemctl reboot
 ```
 
 **A hand switch by tag stages whatever the tag points at**, verified only by the
-signature policy — the daily role compares the apps tenant's commit, not the
-platform's — so take the digest from the deploy journal. **`bootc rollback`
-reverts the deployment only** — `/var`, the ZFS datasets and a database migration
-are not restored.
+signature policy: nothing compares the image the tag moved to with the one the host
+ran. **`bootc rollback` reverts the deployment only** — `/var`, the ZFS datasets
+and a database migration are not restored.
 
 ## 2. GitHub: identity, environments, and tokens
 
@@ -681,37 +680,42 @@ One sitting, in this order — step 1 can block everything after it.
    `gh workflow run verify-fleet.yml --ref <branch>`, and watch the run go
    red and the page arrive. Delete the branch.
 
-### 4.3 Create the tenant apps check
+### 4.3 Create the deploy plane's check
 
-Create the check in the project with a `5 minute` period and a `5 minute` grace,
-put its ping URL in the bundle, and let the decrypt units carry it:
+One dead-man check covers the deploy plane: a clean converge pings it, and a run
+of either deploy unit that fails pages it. The URL is `deploy.ping_url` in
+`secrets/boot.json`, which the decrypt unit writes to
+`/run/smortress/secrets/deploy-ping-url.yaml`, and `deploy-page` reads it from
+there. Give the check a period and grace that outlast
+one converge tick, and seed the secret the way 3.2 seeds any other:
 
 ```sh
-sops secrets/boot.json     # healthchecks: apps-ping-url: <ping url>
-sudo systemctl restart smortress-sops-decrypt.service smortress-quadlet-secrets.service
-sudo grep -o '^[a-z-]*ping-url:' /run/smortress/secrets/healthchecks.yaml | sort -u
+sops secrets/boot.json                     # deploy: ping_url: <ping url>
+scripts/secrets-operator.sh stage deploy-ping-url.yaml
+sudo systemctl restart smortress-sops-decrypt.service
+sudo test -s /run/smortress/secrets/deploy-ping-url.yaml && echo seeded
 ```
 
-Both keys must print and no value is echoed. Then prove the page once: stop the
-tenant's one app, wait for the next tick, read the page, and put the app back.
+The test proves the file is there and non-empty, and nothing in that sequence
+prints the URL. Then prove the page once: stop the tenant's one app, wait for the
+next tick, read the page, and put the app back.
 
 ```sh
-quadlet=$(sudo jq -r '.apps | to_entries[0] | .value.unitName // (.key + ".container")' \
-  /var/lib/homelab/apps/plan.json)
+unit=$(sudo jq -r '.apps | to_entries[0].value.unitName' /var/lib/homelab/apps/plan.json)
 # The manager is reached as the tenant; `--machine=` is the path that fails (#1097).
 tenant_ctl() { sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user "$@"; }
-tenant_ctl stop "${quadlet%.container}.service"
-journalctl -u smortress-apps-health.service -n 3 --no-pager   # within 5 minutes
-sudo tail -n 5 /var/lib/homelab/deploy/journal.jsonl | jq -c 'select(.event=="apps-health-failed")'
-tenant_ctl start "${quadlet%.container}.service"
+tenant_ctl stop "${unit%.container}.service"
+journalctl -u smortress-apps -n 5 --no-pager   # within five minutes
+tenant_ctl start "${unit%.container}.service"
 ```
 
-The page and the journal line carry the same body,
-`not serving: tenant-unit-inactive:<app>`.
+The journal line names the app and the port it could not reach
+(`<app> is not accepting connections on 127.0.0.1:<port>`), and the page carries
+the failed unit with the tail of its status.
 
 **Use that `runuser` form, not `systemctl --user --machine=apps@.host`.** The
 machine route also reaches the manager, and it is a second bus route (machined)
-with its own failure mode; the apply and the prober both reach the tenant as the
+with its own failure mode; the converge and its probe both reach the tenant as the
 tenant, with its own runtime directory as the bus address, so the command you run
 by hand is the one the deploy runs.
 
@@ -724,67 +728,71 @@ what they need; a hand run wants a terminal and `--no-pager`, not a variable.
 
 ### 4.4 The operator's view of the deploy state
 
-`/usr/libexec/smortress-deploy` has two verbs. `status` is read-only and takes no
-lock, so it answers while an update is mid-switch: it prints `booted` and
-`staged` as `bootc status --json` reports them, and `apps` — the apply record
-(`apply.json`) while one is in flight, `null` at rest. There is no record of a
-*successful* platform deploy beyond `booted`, and on a host that never needed
-`bootstrap` there is no platform entry in `state.json` at all: bootc is the truth
-for the image, and the tenant's applied commit is the truth for the apps.
+Two planes, two records: `bootc status` is the image a host runs, and
+`/var/lib/homelab/apps/commit` is the tenant revision the last converge landed.
+The marker records convergence, never health: an app that started and then died
+leaves the marker where it is, and the tick's probe is what notices.
+
+`deploy-apps status` is read-only and takes no lock, so it answers while a sync is
+mid-converge: it prints the recorded commit and every app in the installed plan,
+and names each app whose loopback port refuses a connection.
 
 ```sh
-sudo /usr/libexec/smortress-deploy status | jq .
+deploy-apps status
 sudo bootc status
-tail -n 20 /var/lib/homelab/deploy/journal.jsonl | jq -c .
-sudo journalctl -u smortress-platform-update.service \
-  -u smortress-apps-update.service -u smortress-apps-health.service --no-pager -n 50
+journalctl -u smortress-apps -u smortress-platform-update --no-pager -n 50
 ```
 
-The journal's own events, by role: `apps-tip-unresolved`, `apps-update-started`,
-`apps-update-applied`, `apps-update-skipped` and `apps-update-failed` come from
-the 04:00 role; `apps-apply-recorded`, `apps-rejected`, `apps-pulled`,
-`apps-unhealthy`, `apps-reverted` and `apps-serve-failed` come from the apply it
-calls; `state-verified` and `bootstrap-recorded` are written once. The platform
-role journals nothing itself — `bootc switch` writes to its unit's journal.
+The converge journal names the commit it landed, every app it wrote, and the app
+it could not reach; `podman auto-update` prints the container it restarted for a
+tag whose digest moved. The platform plane writes nothing of its own: `bootc
+switch` journals into its unit.
 
-Run those scripts only from the operator checkout (`/var/home/smores/homelab-platform`):
-`/srv/git/…` is the agent workspace, and the two can be at different commits.
-`/srv/git` is also the `raw/git` dataset: `hosts/server/scripts/init-zpool.sh` creates it,
-owns it as `smores:smores`, and re-applies its ACL at every boot, so no
-repository or script takes ownership of it. `dotfiles` creates the root only on
-a host whose machine layer does not.
+Run repository commands only from the operator checkout
+(`/var/home/smores/homelab-platform`): `/srv/git/…` is the agent workspace, and
+the two can be at different commits. `/srv/git` is also the `raw/git` dataset:
+`hosts/server/scripts/init-zpool.sh` creates it, owns it as `smores:smores`, and
+re-applies its ACL at every boot, so no repository or script takes ownership of
+it. `dotfiles` creates the root only on a host whose machine layer does not.
 
-### 4.5 The daily update
+### 4.5 The two timers
 
-`smortress-platform-update.timer` fires at 03:00 and starts
-`smortress-platform-update.service`, which runs `/usr/libexec/deploy-update
-platform`: the pre-switch hooks, then `bootc switch --enforce-container-sigpolicy
---apply` to the published tag. Nothing on the host polls GitHub; the timer is the
-only trigger, and the published tag is the reference.
+`smortress-platform-update.timer` fires at 03:00 America/New_York and starts
+`smortress-platform-update.service`, whose `ExecStart=/usr/bin/bootc switch
+--enforce-container-sigpolicy --apply
+ghcr.io/smores56/homelab-platform/server:latest`. The timer is not
+`Persistent=`, so a host that was off is not owed a switch on the way up: the next
+window is the retry. Nothing on the host polls GitHub; the published tag is the
+reference. The edge runs the same shape at 03:30 against its own reference
+(`hosts/edge/runbook.md`).
 
-`smortress-apps-update.timer` fires at 04:00 and runs `/usr/libexec/deploy-update
-apps`: the tenant `main` is resolved once through the GitHub API, and
-`deploy-apps apply --commit <sha>` runs only when that commit is not the one
-`state.json` records as applied -- a second run over the same commit applies
-nothing.
+`smortress-apps.timer` fires every five minutes (`OnBootSec=5min`,
+`OnUnitActiveSec=5min`) and starts `smortress-apps.service`, which runs
+`/usr/libexec/deploy-apps sync`. The converge compares the tenant's `main` with
+the commit this host last landed, and on a match it moves images, probes,
+pings the check and does nothing else; 4.8 is what a differing commit does.
 
 ```sh
-systemctl list-timers smortress-platform-update.timer smortress-apps-update.timer
-systemctl status smortress-platform-update.service smortress-apps-update.service
-journalctl -u smortress-platform-update.service -u smortress-apps-update.service -b --no-pager
+systemctl list-timers smortress-platform-update.timer smortress-apps.timer
+systemctl status smortress-platform-update.service smortress-apps.service
+journalctl -u smortress-platform-update.service -u smortress-apps.service -b --no-pager
 ```
 
-Both roles take the one deploy lock (`/run/smortress-deploy/deploy.lock`), so a
-hand-run `deploy-update` waits for the window rather than racing it. The apps role
-reboots nothing; the platform role does: `bootc switch --apply` restarts or
-reboots into the new deployment -- that is what bootc's `--apply` is -- so the
-03:00 window boots the new image, greenboot judges that boot, and the 04:00 apps
-window then runs on the revision it approved. The platform unit's `-b` journal
-line therefore belongs to the boot after the switch: read it without `-b` for
-the run that switched.
+The converge takes the one lock (`/run/smortress-deploy/deploy.lock`), so a
+hand-started run waits behind a tick rather than racing it. The switch is the only
+half that reboots: `bootc switch --apply` restarts or reboots into the new
+deployment -- that is what bootc's `--apply` is -- so the 03:00 window boots the
+new image, greenboot judges that boot, and the next converge runs inside the boot
+that verdict kept. The platform unit's `-b` journal line therefore belongs to the
+boot after the switch: read it without `-b` for the run that switched.
 
-The update does not judge its own boot. The next boot is judged by greenboot,
-and what a green and a red verdict look like is 4.6 and 4.10.
+`TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. A
+switch that fails pages: both update units carry `OnFailure=` to the page unit,
+which reads `/run/smortress/secrets/deploy-ping-url.yaml`, so a host whose secret
+was never seeded says so in the journal instead of paging nowhere.
+
+The update does not judge its own boot. The next boot is judged by greenboot, and
+what a green and a red verdict look like is 4.6 and 4.10.
 
 ### 4.6 The boot verdict and the rollback
 
@@ -809,15 +817,15 @@ The counter is the net under a boot that never reaches userspace at all.
   greenboot then records its verdict and reboots; `boot_success` is not 1, so on
   the boot that follows GRUB's counter spends an attempt, and when the attempts
   are gone GRUB selects the rollback entry and greenboot runs
-  `bootc rollback --apply`, putting the previous deployment back. Nothing here
-  pings the deploy check: the deploy plane reports its own runs, and the boot
-  verdict is the unit's exit status.
+  `bootc rollback --apply`, putting the previous deployment back. A switch that
+  fails on its own pages through the deploy units' `OnFailure=`; a boot verdict is
+  greenboot's, and the unit's exit status is what it reads.
 
 ```sh
 journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager
 systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service  # success / 0
 sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3, no default
-sudo /usr/libexec/smortress-deploy status | jq '.booted'
+sudo bootc status --json | jq -r '.status.booted.image.imageDigest'
 ```
 
 A refusal is not a state you clear on the host: a red boot is a deployment to fix
@@ -826,62 +834,75 @@ by publishing a new image, and the rollback only puts the previous one back.
 
 ### 4.7 A restored or rebuilt host
 
-`state.json` lives outside every recovery group because it is rebuildable, and
-the one thing that cannot be inferred is the commit the host is running.
-`bootstrap` records it, once, so the record names what the host runs and the apps
-apply does not restart a revision it already has.
+There is no deploy record to seed. `bootc status` is the image the host runs, and
+`/var/lib/homelab/apps/commit` is the tenant revision: it sits on `/var`, outside
+every recovery group because it is rebuildable. A host without one converges on
+its first tick, and a host holding a marker for a commit the tenant has moved past
+converges on the same tick.
 
 ```sh
 sudo bootc status --json | jq -r '.status.booted.image.imageDigest'
-sudo /usr/libexec/smortress-deploy bootstrap homelab-platform <40-hex>
-sudo /usr/libexec/smortress-deploy bootstrap homelab-apps <40-hex>
+sudo systemctl start smortress-apps      # the first converge after a restore
+deploy-apps status
 ```
 
-**Do not hand-edit `state.json`**: the daily update and the apps apply write it.
-A recorded commit that is not an ancestor of `main` needs the console and restore
-path, not a state edit.
+**Do not hand-edit the marker**: the converge writes it, last, once every unit and
+secret in the plan is installed.
 
-### 4.8 Deploy the apps tenant
+### 4.8 The apps converge
 
-`deploy-apps apply --commit <sha>` fetches, renders, validates, pulls, installs
-and commits; `deploy-apps revert` puts the recorded revision back. A merge to
-`homelab-apps` `main` is the normal path, and nobody runs the apply by hand: the
-04:00 window resolves that repository's tip and calls the apply only when the
-tip is not the commit `state.json` records. The contract is in
-`docs/apps-tenant.md`.
+A merge to `homelab-apps` `main` is the normal path, and nobody runs the converge
+by hand inside it: the five-minute tick resolves that repository's tip and
+converges only when the tip is not the commit `/var/lib/homelab/apps/commit`
+records. One run writes every `.container` and `.network` from the rendered tree
+into the tenant's unit directory, installs the plan at
+`/var/lib/homelab/apps/plan.json`, creates or replaces each planned Podman
+secret, restarts `smortress-apps-ingress-reconcile`, reloads the tenant manager,
+runs `enable --now` and then `restart` for every planned app, stops and deletes a
+unit the plan no longer defines, removes the secrets that left the plan, runs
+`podman auto-update`, and writes the marker last. Convergence is total: any tree
+change restarts every planned app once. The contract is in `docs/apps-tenant.md`.
 
 ```sh
-sudo /usr/libexec/smortress-deploy status | jq '.apps'
-sudo systemctl status smortress-apps-user.service smortress-quadlet-secrets.service
-sudo systemctl list-timers 'smortress-apps-*'
+sudo systemctl start smortress-apps      # a oneshot, queued behind the timer
+deploy-apps status
+journalctl -u smortress-apps -n 50 --no-pager
+systemctl status smortress-apps-user.service smortress-quadlet-secrets.service
 ```
 
-`smortress-apps-update.timer` is `Persistent=true` where the platform timer is
-not: a missed apps window reboots nothing, so the run that catches up lands a
-tenant revision the host can serve without a boot.
+A run that fails partway leaves the marker where it was, so the next tick
+converges from the same commit. Recovery is fix-forward: revert the tenant commit
+and the next tick converges to it. The converge reboots nothing.
 
-The prober `smortress-apps-health.timer` pings the `apps` check when an app is not
-serving and journals `apps-health-failed` with the reason, the app and the unit.
+Images float. `image` is `repo:tag` and every rendered unit carries
+`AutoUpdate=registry`, so `podman auto-update` restarts only the app whose tag
+digest moved, and rolls the previous image back when the new one fails to start.
+A registry that is unreachable costs the tick, not the converge.
 
-The drain reaches the tenant manager **as the tenant**, through `runuser` and
-`XDG_RUNTIME_DIR=/run/user/<uid>`. It no longer uses `systemctl --user
+The probe is the run's verdict: it connects to each planned app's loopback port,
+names every app that refuses, and fails the unit, which pages through
+`OnFailure=`. The marker records convergence, never health: an app that dies an
+hour later changes nothing on the host, and the next tick's probe is what
+reports it.
+
+The converge reaches the tenant manager **as the tenant**, through `runuser` and
+`XDG_RUNTIME_DIR=/run/user/<uid>`. It does not use `systemctl --user
 --machine=apps@.host`: that path asks PID1 to start a transient unit, and after a
 rootless podman pull this host refuses it with `Failed to set unit properties: Bad
-message`, then `Transport endpoint is not connected` (#1097). A control call that
-exhausts the 180 s window fails the apply, leaves the previous revision serving,
-and pages `apps-tenant-unreachable`; a health probe that cannot answer fails the
-apply without a second page. Diagnose:
+message`, then `Transport endpoint is not connected` (#1097). A control call the
+manager does not answer fails the run with the previous revision still serving,
+and a port that never answers fails it without a second page. Diagnose:
 
 ```sh
 uid=$(id -u apps)
 systemctl status "user@$uid.service"
 ls -ld "/run/user/$uid" "/run/user/$uid/systemd/private"
-journalctl -u smortress-deploy.service -n 50 --no-pager | grep -iE 'tenant manager|reset|transport'
+journalctl -u smortress-apps -n 50 --no-pager | grep -iE 'tenant manager|reset|transport'
 sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$uid" systemctl --user is-system-running
 ```
 
 That call runs from the operator's shell. Prove the same call is allowed from a
-system service with the drain's sandbox before relying on a deploy:
+system service with the converge's sandbox before relying on a deploy:
 
 ```sh
 sudo systemd-run --quiet --wait --collect --unit=apps-tenant-probe \
@@ -892,12 +913,11 @@ sudo systemd-run --quiet --wait --collect --unit=apps-tenant-probe \
     "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user is-system-running'
 ```
 
-`running` is the proof; anything else is the fault to fix before a deploy.
-
-If that last call answers `running`, the manager is reachable and the drain's
-next retry uses the same path. If it does not, fix the manager or its runtime
-directory first. A root-shell `deploy-apps apply` is now the **same** tenant
-call, not a transport workaround; it is only for an operator-initiated revision.
+`running` is the proof; anything else is the fault to fix before a deploy. If
+that last call answers `running`, the manager is reachable and the next tick uses
+the same path; if it does not, fix the manager or its runtime directory first.
+`sudo systemctl start smortress-apps` is the same tenant call, not a transport
+workaround, and it is only for an operator-initiated converge.
 
 ### 4.9 Serve routes
 
@@ -960,24 +980,26 @@ counter or the update units.
 #### Observation — safe, after every deploy
 
 ```sh
-systemctl list-timers smortress-platform-update.timer smortress-apps-update.timer
-# NEXT 03:00 for the platform, NEXT 04:00 for the apps, LAST the last real run
-sudo journalctl -u smortress-platform-update.service -u smortress-apps-update.service --no-pager
-# one `bootc switch` per platform run, one tip resolution per apps run, and no
+systemctl list-timers smortress-platform-update.timer smortress-apps.timer
+# NEXT 03:00 for the platform, NEXT within five minutes for the converge, LAST
+# the last real run
+sudo journalctl -u smortress-platform-update.service -u smortress-apps.service --no-pager
+# one `bootc switch` per platform run, one converge per apps run, and no
 # `Failed with result 'exit-code'`; no `-b`, because a platform run that
 # switched is journaled in the boot it left
 sudo bootc status
 # booted: the deployment the host runs; staged: empty until a window pulls again
-sudo /usr/libexec/smortress-deploy status | jq .
-# booted and staged as bootc reports them; apps: null at rest
+deploy-apps status
+# the recorded commit, one line per planned app, and a probe failure if one
+# refuses its port
 sudo grub2-editenv /boot/grub2/grubenv list
 # boot_success=1 boot_counter=3 and no `default` line — the counter at rest
 ```
 
-Both units' `-b` output is empty after a 03:00 run that switched and rebooted:
-the platform run's lines belong to the boot it left, and an apps run before 04:00
-has not happened in the boot the switch started. Read both without `-b` for the
-last window.
+The platform unit's `-b` output is empty after a 03:00 run that switched and
+rebooted: its lines belong to the boot it left, so read it without `-b` for the
+last window. The converge has no window of its own — it runs inside whichever
+boot is current — so its `-b` output is every tick of this boot.
 
 **The green verdict** is `systemctl show -p Result -p ExecMainStatus
 greenboot-healthcheck.service` reading `Result=success` and `ExecMainStatus=0`
@@ -995,27 +1017,23 @@ the journal (`10-health: <unit>: not active`, `10-health: zpool: <health>`, then
 in that boot, and `boot_counter` left to be spent; greenboot records the verdict
 and reboots, and after the attempts the rollback entry is what boots.
 
-#### The first 04:00 apps run
+#### The first converge after the image lands
 
-The first window after this plane lands applies the tenant's tip, so read more
-than the exit status:
+The first sync rewrites every installed unit and restarts every app once, so read
+more than the exit status:
 
 ```sh
-sudo tail -n 40 /var/lib/homelab/deploy/journal.jsonl | jq -c .
-# apps-update-started then apps-update-applied; apps-update-skipped when the tip
-# is already the applied commit and no crash marker is present
-sudo test ! -e /var/lib/homelab/deploy/apply.json && echo 'no apply in flight'
-uid=$(id -u apps)
-sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR=/run/user/$uid \
-  systemctl --user list-units --no-pager      # the tenant's apps, all `active`
+sudo journalctl -u smortress-apps --no-pager -n 60
+# `deploy-apps: converged <n> apps at homelab-apps <commit>`, and no probe line
+deploy-apps status
 curl -fsS https://smortress.<tailnet>.ts.net/apps/<name>/ | head
 ```
 
-`apps-update-failed` carries the apply's exit code (`4` = nothing changed and the
-window can be retried; `5` = the previous revision was restored), and
-`apps-update-skipped` with `apply.json` present is the crash case: the next run
-reverts the interrupted apply before it does anything. A serving tenant with an
-`apps` record in `smortress-deploy status` is an apply that never committed.
+**The cutover is by hand, once**: delete the stale
+`/var/lib/homelab/deploy/state.json`, `/var/lib/homelab/deploy/apply.json` and
+`/var/lib/homelab/deploy/journal.jsonl` — nothing writes them again — and in the
+tenant repository delete the signed webhook workflow that fed the receiver, then
+revoke its Tailscale OAuth client and its HMAC secret.
 
 #### Rollback rehearsal — spare host or maintenance window
 
@@ -1126,8 +1144,8 @@ is dropped with `requested Quadlet unit <name>.network was not found`.
 `/etc/containers/systemd` is mutable and survives a `bootc` update, and Quadlet
 reads it before `/usr/share/containers/systemd`; the image ships every Quadlet in
 `/usr/share`. Never leave a whole `.container` in `/etc` for a name the image
-ships — `prepare` refuses it as `quadlet-shadow` (4.5). A per-host change is a
-`<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
+ships: the generator reads `/etc` first, so a stale copy shadows the image's unit
+without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
 Restic status until its first backup:
 
 ```sh
