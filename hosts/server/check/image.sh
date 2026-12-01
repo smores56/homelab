@@ -15,6 +15,15 @@ else
   ok "base image is neither :latest nor digest-pinned"
 fi
 if [[ -n ${IMAGE_REPO:-} ]]; then ok "image repository is set"; else bad "image repository is set"; fi
+# The platform plane is rendered into the image at build time: the repository
+# holds the template and this host's values, not the unit text. Render the set
+# the build would install and check that.
+plane_units=$(mktemp -d)
+if ! python3 lib/systemd/render-units.py --facts lib/hosts.d/server.env \
+  --templates lib/systemd/units --out "$plane_units"; then
+  bad "the platform plane renders"
+fi
+update_unit=$plane_units/smortress-platform-update.service
 # One repository string in two places: the host's facts and the daily update's
 # switch. A rename that misses one leaves a host that resolves an image in a
 # repository it then cannot switch to.
@@ -29,19 +38,19 @@ image_repo_agrees() { # <facts.env> <update script>
   grep -qF -- "$repo" "$program"
 }
 check "the image repository agrees across the host facts and the update" \
-  image_repo_agrees lib/hosts.d/server.env hosts/server/units/systemd/smortress-platform-update.service
+  image_repo_agrees lib/hosts.d/server.env "$update_unit"
 # bootc's first act in a mutation is to remount /sysroot writable; with
 # ProtectSystem=strict that remount is the failure unless the unit re-opens
 # /sysroot itself. `/sysroot/ostree` alone produced "Initializing storage:
 # Read-only file system" on every deploy.
 check "the daily update lets bootc remount /sysroot" \
-  grep -qxF 'ReadWritePaths=/sysroot' hosts/server/units/systemd/smortress-platform-update.service
+  grep -qxF 'ReadWritePaths=/sysroot' "$update_unit"
 # The same assertion on a drifted copy: a check that only ever sees the tree it
 # was written for cannot fail for the reason it exists.
 repo_fixture=$(mktemp -d)
 sed -E 's|^IMAGE_REPO=.*$|IMAGE_REPO=ghcr.io/example/other/server|' lib/hosts.d/server.env \
   >"$repo_fixture/server.env"
-if image_repo_agrees "$repo_fixture/server.env" hosts/server/units/systemd/smortress-platform-update.service; then
+if image_repo_agrees "$repo_fixture/server.env" "$update_unit"; then
   bad "a drifted image repository is refused"
 else
   ok "a drifted image repository is refused"
@@ -387,3 +396,6 @@ check "no pam_userdb assert remains" lacks 'pam_userdb' hosts/server/Containerfi
 check "no gdbmtool assert remains" lacks 'gdbmtool' hosts/server/Containerfile
 check "tmpfiles no longer creates a sudo usersfile directory" \
   lacks '/var/lib/homelab/sudo' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+
+# The rendered set is this check run's, not the tree's.
+rm -rf "$plane_units"

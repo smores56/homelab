@@ -24,7 +24,10 @@ import sys
 
 TOKEN = re.compile(r"\{\{([A-Za-z][A-Za-z0-9_]*)\}\}")
 KEY = re.compile(r"[A-Z][A-Z0-9_]*")
-PLACEHOLDER = re.compile(r"\{\{.*?\}\}")
+# Only identifier-shaped placeholders are the renderer's business. skopeo's
+# --format argument is a Go template that itself reads `{{.Digest}}`, which is
+# unit text and has to survive this program untouched.
+PLACEHOLDER = re.compile(r"\{\{[ ]*[A-Za-z_][A-Za-z0-9_]*[ ]*\}\}")
 
 
 def die(message: str) -> None:

@@ -327,7 +327,9 @@ contains() {
 ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/edge:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/edge@$${digest}"'
 EOF
 	)
-	contains "$want" "$edge_rootfs/usr/lib/systemd/system/smoresnet-platform-update.service"
+	local out=$BATS_TEST_TMPDIR/units
+	render_plane edge "$out"
+	contains "$want" "$out/smoresnet-platform-update.service"
 	# The counter is re-armed at rest by a unit the image enables.
 	contains '      smoresnet-boot-counter-arm.service \' "$edge_containerfile"
 }

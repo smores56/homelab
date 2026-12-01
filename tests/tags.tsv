@@ -46,7 +46,7 @@ deploy/apps-sync-crash-order	tests/deploy/apps-sync-crash-order.bats tests/deplo
 deploy/boot-grub-snippet	tests/deploy/boot-grub-snippet.bats hosts/server/Containerfile hosts/server/rootfs/etc/systemd/system.conf.d/*.conf
 deploy/edge-boot-counter	tests/deploy/edge-boot-counter.bats scripts/boot-counter-install.sh hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-*.service hosts/edge/Containerfile
 deploy/edge-health	tests/deploy/edge-health.bats lib/greenboot/required.d/* lib/greenboot/assertions.d/edge/* hosts/edge/Containerfile
-deploy/edge-triggers	tests/deploy/edge-triggers.bats hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.* hosts/edge/Containerfile .github/workflows/publish-edge-image.yml .github/workflows/ci.yml
+deploy/edge-triggers	tests/deploy/edge-triggers.bats lib/systemd/units/platform-update.* lib/hosts.d/edge.env hosts/edge/Containerfile .github/workflows/publish-edge-image.yml .github/workflows/ci.yml
 apps/check	tests/apps/check.bats tests/helpers.bash scripts/apps-schema.py
 apps/ingress	tests/apps/ingress.bats tests/helpers.bash hosts/server/scripts/serve-apps-ingress.sh hosts/server/Containerfile hosts/server/units/systemd/smortress-apps-ingress@.service
 apps/ingress-reconcile	tests/apps/ingress-reconcile.bats tests/helpers.bash hosts/server/scripts/reconcile-apps-ingress.sh hosts/server/units/systemd/smortress-apps-ingress-reconcile.service

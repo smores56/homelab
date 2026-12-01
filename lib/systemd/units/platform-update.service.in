@@ -4,14 +4,14 @@ Description=Daily platform update
 # needs no decrypted secret, because the registry reference and the signature
 # policy are public.
 After=network-online.target systemd-tmpfiles-setup.service
-OnFailure=smortress-page@%n.service
+OnFailure={{UNIT_PREFIX}}-page@%n.service
 Wants=network-online.target
 Conflicts=shutdown.target
 Before=shutdown.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/server:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/server@$${digest}"'
+ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://{{IMAGE_REPO}}:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "{{IMAGE_REPO}}@$${digest}"'
 # The tag is resolved first: `bootc switch` compares the image *specification*,
 # so switching to the tag a host already tracks is a no-op, and the daily pull
 # would silently stop. The switch then targets the digest, which the signature
@@ -19,23 +19,20 @@ ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://gh
 TimeoutStartSec=8000
 UMask=0077
 User=root
-# The deploy lock's own directory, outside /run/smortress (which holds the
-# decrypted secrets and stays read-only). Preserve=yes so a hand-run command's
-# lock inode survives this oneshot's cleanup.
 # bootc creates a temporary containers-storage at /run/bootc/storage while it
 # stages a pull; ProtectSystem=strict leaves /run read-only, so PID 1 creates
-# that one directory writable instead of opening all of /run.
+# that one directory writable instead of opening all of /run. ostree opens its
+# runtime auth file at /run/ostree/auth.json on every pull, and without it the
+# switch fails with "Function not implemented". Preserve=yes so a hand-run
+# command's lock inode survives this oneshot's cleanup.
 RuntimeDirectory=bootc
-# ostree opens its runtime auth file at /run/ostree/auth.json on every pull;
-# without it the switch fails with "Function not implemented".
 RuntimeDirectory=ostree
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 
 # The switch is the first mutation, and it needs /sysroot itself: bootc remounts
 # /sysroot writable before it writes anything, which ProtectSystem=strict would
-# otherwise refuse. /boot and the two scratch trees are the same requirement the
-# old stage carried.
+# otherwise refuse.
 ProtectSystem=strict
 ReadWritePaths=/boot
 ReadWritePaths=/sysroot

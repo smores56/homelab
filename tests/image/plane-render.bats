@@ -41,6 +41,15 @@ fixture() {
 	assert_equal "$(printf '%s\n' "$output" | grep -c '^[<>] ')" 4
 }
 
+# skopeo's --format argument is a Go template, so `{{.Digest}}` is unit text and
+# not a token: a renderer that refused it would break the daily switch.
+@test "the renderer leaves a Go template placeholder alone" {
+	out=$BATS_TEST_TMPDIR/out
+	render_plane edge "$out"
+	assert grep -qF '"{{.Digest}}"' "$out/smoresnet-platform-update.service"
+	assert grep -qF 'docker://ghcr.io/smores56/homelab-platform/edge:latest' "$out/smoresnet-platform-update.service"
+}
+
 @test "a host with no plane renders nothing" {
 	run python3 lib/systemd/render-units.py --facts lib/hosts.d/laptop.env \
 		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/none"

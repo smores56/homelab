@@ -31,6 +31,9 @@ fixture() {
     mkdir -p "$dir/hosts/edge" "$dir/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
     cp -a hosts/edge/. "$dir/hosts/edge/"
     cp lib/pins.env "$dir/lib/"
+    # the plane is rendered from these at check time, so a mutation of either
+    # has to reach the checker
+    cp -a lib/hosts.d lib/systemd "$dir/lib/"
     cp scripts/build-image.sh "$dir/scripts/"
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"
     cp .github/workflows/ci.yml "$dir/.github/workflows/"
@@ -62,6 +65,9 @@ fixture() {
     local img=$BATS_TEST_TMPDIR/image bin=$BATS_TEST_TMPDIR/bin
     mkdir -p "$img" "$bin"
     cp -a hosts/edge/rootfs/. "$img/"
+    # the plane is rendered at build time, so an image root holds what the build
+    # installed; this fixture stands in for that
+    render_plane edge "$img/usr/lib/systemd/system"
     cp "$checker" "$bin/check.sh"
     run bash "$bin/check.sh" --root "$img" --no-lint
     assert_success
@@ -136,11 +142,11 @@ the base becomes :latest|the base is a stream tag and the build records its dige
 the base becomes a pinned digest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
 no pull_request workflow runs the image area|a pull_request workflow runs this checker on the edge tree|.github/workflows/ci.yml|sed|\#^  pull_request:$#d
 the platform timer is no longer enabled|the daily platform update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-platform-update\.timer#d
-the platform timer goes back to a quarter-hour poll|the daily platform update ships|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.timer|sed|s#^OnCalendar=.*#OnCalendar=*-*-* *:0/15:00#
-the edge switches the server image|the daily platform update ships|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.service|sed|s#homelab-platform/edge:latest#homelab-platform/server:latest#
+the platform timer goes back to a quarter-hour poll|the daily platform update ships|lib/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
+the edge switches the server image|the daily platform update ships|lib/hosts.d/edge.env|sed|s#homelab-platform/edge#homelab-platform/server#
 the vendor update timer is not masked|the daily platform update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
 the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^d /var/lib/caddy #d
-a unit names a path nothing creates|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.service|append|ReadWritePaths=/var/lib/nothere
+a unit names a path nothing creates|every path the units name is created before boot|lib/systemd/units/platform-update.service.in|append|ReadWritePaths=/var/lib/nothere
 the caddy unit stops naming its storage directory|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
 the recovery view is mounted writable|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#/run/recovery/view::r#/run/recovery/view::rw#
 copyparty reads the forwarded credentials|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# --no-bauth##

@@ -16,8 +16,12 @@ units=$rootfs/usr/lib/systemd/system
 containerfile=hosts/edge/Containerfile
 
 @test "the daily platform update ships and is enabled" {
-	local service=$units/smoresnet-platform-update.service
-	local timer=$units/smoresnet-platform-update.timer
+	# the plane is rendered into the image, so the build's own render is what
+	# this asserts on
+	local out=$BATS_TEST_TMPDIR/plane
+	render_plane edge "$out"
+	local service=$out/smoresnet-platform-update.service
+	local timer=$out/smoresnet-platform-update.timer
 	[[ -f $service ]] || fail "$service is missing"
 	[[ -f $timer ]] || fail "$timer is missing"
 	want=$(

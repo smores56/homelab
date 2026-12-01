@@ -80,7 +80,7 @@ unit_paths() {
         printf '%s\n' "${word%/}"
       done
     done <"$file"
-  done < <(find "$units" -type f \
+  done < <(find "$units" ${plane_render:+"$plane_render"} -type f \
     \( -name '*.service' -o -name '*.path' -o -name '*.timer' -o -name '*.socket' \
     -o -name '*.mount' -o -name '*.target' -o -name '*.conf' \) | sort)
 }
