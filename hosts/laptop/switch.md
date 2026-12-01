@@ -9,7 +9,7 @@ back. It is the only document that recommends touching `bootc` on the laptop.
 - The user `smores` exists, with a password. greetd autologins as that user;
   if it is missing, greetd exits and VT1 stays black.
 - `dotfiles` is not required. The image ships the niri session it
-  advertises: Noctalia, kitty, Brave Origin and Dolphin come from the
+  advertises: Noctalia, zellij, Brave Origin and Dolphin come from the
   Containerfile, and no machine unit reads a dotfiles checkout.
 - Network works: WiFi or a USB tether. The switch pulls the image.
 - `/etc/fstab` has no `/` entry and does not mount `/boot` read-only. The root
@@ -115,6 +115,7 @@ Then, in the session:
 | Check | Command / action |
 | --- | --- |
 | Power-on prompts | LUKS is the only one; no greeter, no keyring prompt |
+| Terminal | Mod+T or Mod+Return opens a Zellij window whose pane runs fish |
 | Passwordless keyring | see below, once |
 | WiFi | connects on its own; `nmcli device status` |
 | Bluetooth | Noctalia's control center toggles it; `bluetoothctl` |

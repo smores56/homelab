@@ -107,3 +107,16 @@ if [[ -s $host/switch.md ]]; then
 else
   bad "the switch runbook lives beside the laptop image"
 fi
+
+# The laptop's terminal is the GNU Zellij build: the server's static musl pin
+# refuses `zellij terminal`. Anchor the asset, its hash argument and the install
+# path so a musl regression fails here instead of in the session.
+# shellcheck disable=SC2016 # the literals must appear in the Containerfile
+if grep -qF 'zellij-x86_64-unknown-linux-gnu.tar.gz' Containerfile &&
+  grep -qF '"${ZELLIJ_DESKTOP_SHA256}" /tmp/zellij.tar.gz | sha256sum -c -' Containerfile &&
+  grep -qF 'install -m 0755 /tmp/zellij /usr/bin/zellij' Containerfile &&
+  ! grep -qF 'zellij-x86_64-unknown-linux-musl' Containerfile; then
+  ok "the terminal is the GNU Zellij build"
+else
+  bad "the terminal is the GNU Zellij build"
+fi
