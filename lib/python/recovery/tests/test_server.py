@@ -1,96 +1,54 @@
-"""The loopback HTTP surface, against a fake reader with a real view tree."""
+"""The loopback HTTP surface: the forward-auth gate, health, and the lock switch."""
 
 from __future__ import annotations
 
 import base64
 import http.client
-import subprocess
-import sys
 import tempfile
 import threading
 import unittest
-from pathlib import Path
 
-from recovery.core import AuthResult, ResticError
+from recovery.core import AuthResult
 from recovery.server import RecoveryServer
-from recovery.snapshots import Snapshot, view_path
-from recovery.units import UNIT_BY_NAME
 
 BASIC = "Basic " + base64.b64encode(b"sam@sammohr.dev:pw").decode()
-PHOTOS = Snapshot(
-    "b" * 64,
-    "bbbbbbbb",
-    "2026-11-30T00:00:00Z",
-    (
-        "/var/lib/immich/dumps/.zfs/snapshot/r2",
-        "/var/srv/photos/.zfs/snapshot/r2",
-    ),
-)
-FILES = Snapshot(
-    "c" * 64,
-    "cccccccc",
-    "2026-11-30T00:00:00Z",
-    ("/var/srv/files/.zfs/snapshot/r2",),
-)
+WRONG = "Basic " + base64.b64encode(b"sam@sammohr.dev:wrong").decode()
+CHALLENGE = 'Basic realm="Smores recovery"'
 
 
 class FakeReader:
-    def __init__(self, root: Path) -> None:
-        self.view = root / "view"
-        (self.view / "photos" / "data" / "2016").mkdir(parents=True)
-        (self.view / "photos" / "data" / "2016" / "a.jpg").write_text("jpeg")
-        (self.view / "photos" / "data" / "2016" / "<script>.jpg").write_text("x")
-        (self.view / "photos" / "data" / "2016" / "evil").symlink_to("/etc/passwd")
-        (self.view / "photos" / "_state" / "immich-dumps").mkdir(parents=True)
-        (self.view / "photos" / "_state" / "immich-dumps" / "db.dump").write_text("dump")
-        (self.view / "files" / "data").mkdir(parents=True)
-        (self.view / "files" / "data" / "hello.txt").write_text("hello")
+    """Stands in for the core reader: a lock flag, an unlock count, and a mode."""
+
+    def __init__(self) -> None:
         self.mode = "ok"
-        self.locked = False
-        self.dump_calls: list[tuple[str, str, str, bool]] = []
+        self.locked = True
+        self.unlocks = 0
+        self._lock = threading.Lock()
 
     def authenticate(self, header: str | None, client_ip: str) -> AuthResult:
-        if self.mode == "limited":
-            return AuthResult.LIMITED
-        if self.mode == "unavailable":
-            return AuthResult.UNAVAILABLE
-        if header is None:
-            return AuthResult.MISSING
-        if header == BASIC:
+        with self._lock:
+            if self.mode == "limited":
+                return AuthResult.LIMITED
+            if self.mode == "unavailable":
+                return AuthResult.UNAVAILABLE
+            if header is None:
+                return AuthResult.MISSING
+            if header != BASIC:
+                return AuthResult.DENIED
+            if self.locked:
+                self.locked = False
+                self.unlocks += 1
             return AuthResult.OK
-        return AuthResult.DENIED
-
-    def snapshot(self, unit_name: str) -> Snapshot | None:
-        if unit_name == "photos":
-            return PHOTOS
-        if unit_name == "files":
-            return FILES
-        return None
-
-    def snapshot_path(self, unit_name: str, relative: str) -> str:
-        snapshot = self.snapshot(unit_name)
-        if snapshot is None:
-            raise ResticError("locked")
-        return view_path(snapshot, UNIT_BY_NAME[unit_name], relative)
-
-    def dump_process(
-        self, unit_name: str, relative: str, archive: str, *, whole: bool = False
-    ) -> subprocess.Popen[bytes]:
-        self.dump_calls.append((unit_name, relative, archive, whole))
-        return subprocess.Popen(
-            [sys.executable, "-c", "import sys; sys.stdout.write('ARCHIVE')"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-        )
 
     def lock(self) -> None:
-        self.locked = True
+        with self._lock:
+            self.locked = True
 
 
 class ServerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        self.fake = FakeReader(Path(self.tmp.name))
+        self.fake = FakeReader()
         self.server = RecoveryServer(("127.0.0.1", 0), self.fake)  # type: ignore[arg-type]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -115,86 +73,81 @@ class ServerTests(unittest.TestCase):
         connection.close()
         return result
 
-    def authed(self, path: str, **extra: str) -> tuple[int, dict[str, str], bytes]:
-        return self.request("GET", path, {"Authorization": BASIC, **extra})
+    def authed(
+        self, method: str, path: str, header: str = BASIC
+    ) -> tuple[int, dict[str, str], bytes]:
+        return self.request(method, path, {"Authorization": header})
 
-    def test_health_and_auth_gate(self) -> None:
-        status, _, body = self.request("GET", "/health")
+    def test_health_is_public(self) -> None:
+        status, headers, body = self.request("GET", "/health")
         self.assertEqual(status, 200)
         self.assertEqual(body, b"ok")
-        status, headers, _ = self.request("GET", "/")
+        self.assertEqual(headers["Content-Type"], "text/plain; charset=utf-8")
+
+    def test_unauthenticated_demands_a_basic_login(self) -> None:
+        status, headers, _ = self.request("GET", "/auth")
         self.assertEqual(status, 401)
-        self.assertIn("Basic", headers["WWW-Authenticate"])
-        status, _, body = self.authed("/")
-        self.assertEqual(status, 200)
-        self.assertIn(b"Photos", body)
-        self.assertIn(b"Files", body)
+        self.assertTrue(headers["WWW-Authenticate"].startswith(CHALLENGE))
+        status, headers, _ = self.request("POST", "/lock")
+        self.assertEqual(status, 401)
+        self.assertTrue(headers["WWW-Authenticate"].startswith(CHALLENGE))
+        self.assertTrue(self.fake.locked)
 
-    def test_pages_links_and_escaping(self) -> None:
-        status, _, body = self.authed("/photos/")
-        self.assertEqual(status, 200)
-        self.assertIn(b"2016/", body)
-        self.assertIn(b"_state/", body)
-        status, _, body = self.authed("/photos/2016/")
-        self.assertEqual(status, 200)
-        self.assertIn(b"a.jpg", body)
-        self.assertIn(b"/raw/photos/data/2016/a.jpg", body)
-        self.assertIn(b"&lt;script&gt;.jpg", body)
-        self.assertNotIn(b"/raw/photos/data/2016/evil", body)
-        status, headers, _ = self.authed("/photos/2016/a.jpg")
-        self.assertEqual(status, 302)
-        self.assertEqual(headers["Location"], "/raw/photos/data/2016/a.jpg")
+    def test_wrong_password_is_refused(self) -> None:
+        status, headers, _ = self.authed("GET", "/auth", header=WRONG)
+        self.assertEqual(status, 401)
+        self.assertTrue(headers["WWW-Authenticate"].startswith(CHALLENGE))
+        self.assertTrue(self.fake.locked)
+        self.assertEqual(self.fake.unlocks, 0)
 
-    def test_state_listing(self) -> None:
-        status, _, body = self.authed("/photos/_state/")
+    def test_forward_auth_accepts_and_unlocks_once(self) -> None:
+        status, _, body = self.authed("GET", "/auth")
         self.assertEqual(status, 200)
-        self.assertIn(b"immich-dumps/", body)
-        status, _, body = self.authed("/photos/_state/immich-dumps/")
-        self.assertEqual(status, 200)
-        self.assertIn(b"db.dump", body)
+        self.assertEqual(body, b"ok")
+        self.assertFalse(self.fake.locked)
+        self.assertEqual(self.fake.unlocks, 1)
+        self.assertEqual(self.authed("GET", "/auth")[0], 200)
+        self.assertEqual(self.fake.unlocks, 1)
+        self.assertEqual(self.request("GET", "/health")[0], 200)
 
-    def test_forward_auth_path_checks(self) -> None:
-        status, _, _ = self.authed("/auth", **{"X-Original-URI": "/raw/photos/data/2016/a.jpg"})
-        self.assertEqual(status, 200)
-        status, _, _ = self.authed("/auth", **{"X-Original-URI": "/raw/photos/data/2016/evil"})
+    def test_unlock_is_single_flight(self) -> None:
+        barrier = threading.Barrier(4)
+        statuses: list[int] = []
+
+        def worker() -> None:
+            barrier.wait()
+            statuses.append(self.authed("GET", "/auth")[0])
+
+        threads = [threading.Thread(target=worker) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+        self.assertEqual(statuses, [200] * 4)
+        self.assertEqual(self.fake.unlocks, 1)
+
+    def test_throttled_and_unavailable_are_denials(self) -> None:
+        self.fake.mode = "limited"
+        status, headers, _ = self.authed("GET", "/auth")
         self.assertEqual(status, 403)
-        status, _, _ = self.authed("/auth", **{"X-Original-URI": "/raw/photos/data/../x"})
-        self.assertEqual(status, 403)
-        status, _, _ = self.authed("/auth", **{"X-Original-URI": "/raw/photos/data/2016/missing"})
-        self.assertEqual(status, 404)
-        status, _, _ = self.authed("/auth")
-        self.assertEqual(status, 200)
-        status, _, _ = self.authed("/auth", **{"X-Original-URI": "/"})
-        self.assertEqual(status, 200)
-        status, _, _ = self.authed("/auth", **{"X-Original-URI": "/photos/"})
-        self.assertEqual(status, 200)
+        self.assertEqual(headers["Retry-After"], "60")
+        self.fake.mode = "unavailable"
+        self.assertEqual(self.authed("GET", "/auth")[0], 503)
 
-    def test_tar_streams_and_records(self) -> None:
-        status, headers, body = self.authed("/tar/photos?path=2016&archive=zip")
-        self.assertEqual(status, 200)
-        self.assertEqual(body, b"ARCHIVE")
-        self.assertEqual(headers["Content-Type"], "application/zip")
-        self.assertEqual(self.fake.dump_calls[-1], ("photos", "2016", "zip", False))
-        status, _, body = self.authed("/tar/photos?whole=1&archive=tar")
-        self.assertEqual(status, 200)
-        self.assertEqual(self.fake.dump_calls[-1], ("photos", "", "tar", True))
-        status, _, _ = self.authed("/tar/photos?archive=exe")
-        self.assertEqual(status, 400)
-
-    def test_lock_and_denials(self) -> None:
-        status, headers, _ = self.request("POST", "/lock", {"Authorization": BASIC})
+    def test_lock_relocks_and_forgets_the_session(self) -> None:
+        self.assertEqual(self.authed("GET", "/auth")[0], 200)
+        status, headers, _ = self.authed("POST", "/lock")
         self.assertEqual(status, 303)
         self.assertEqual(headers["Location"], "/")
         self.assertTrue(self.fake.locked)
-        self.fake.mode = "limited"
-        self.assertEqual(self.authed("/")[0], 429)
-        self.fake.mode = "unavailable"
-        self.assertEqual(self.authed("/")[0], 503)
+        self.assertEqual(self.request("GET", "/auth")[0], 401)
+        self.assertEqual(self.authed("GET", "/auth")[0], 200)
+        self.assertEqual(self.fake.unlocks, 2)
 
-    def test_bad_paths(self) -> None:
-        self.assertEqual(self.authed("/photos/%2e%2e/")[0], 400)
-        self.assertEqual(self.authed("/unknown/")[0], 404)
-        self.assertEqual(self.authed("/photos/2016/evil")[0], 403)
+    def test_unknown_routes_are_not_found(self) -> None:
+        self.assertEqual(self.authed("GET", "/photos/2016/")[0], 404)
+        self.assertEqual(self.authed("GET", "/tar/photos")[0], 404)
+        self.assertEqual(self.authed("POST", "/unlock")[0], 404)
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from recovery.blob import USERNAME, encrypt_blob, write_blob
-from recovery.core import AuthResult, Config, Reader, ResticError, parse_basic
+from recovery.core import AuthResult, Config, Reader, parse_basic
 
 STRONG = "correct horse battery staple anchor window"
 FAST = {"name": "scrypt", "n": 16384, "r": 8, "p": 1}
@@ -91,10 +91,6 @@ if args[0] == "mount":
     while True:
         time.sleep(0.05)
 
-if args[0] == "dump":
-    sys.stdout.write("DUMP:" + "|".join(args))
-    raise SystemExit(0)
-
 raise SystemExit(2)
 """
 
@@ -163,28 +159,6 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(self.reader.password_file.exists())
         self.assertEqual(self.reader.password_file.stat().st_mode & 0o777, 0o600)
 
-    def test_view_paths_and_dump(self) -> None:
-        self.reader.authenticate(basic(), "127.0.0.1")
-        self.assertEqual(
-            self.reader.snapshot_path("photos", "2016/a.jpg"),
-            "/var/srv/photos/.zfs/snapshot/r2/2016/a.jpg",
-        )
-        self.assertEqual(
-            self.reader.snapshot_path("photos", "_state/immich-dumps/db.dump"),
-            "/var/lib/immich/dumps/.zfs/snapshot/r2/db.dump",
-        )
-        proc = self.reader.dump_process("photos", "2016/a.jpg", "zip")
-        out, _ = proc.communicate(timeout=10)
-        self.assertEqual(
-            out.decode(),
-            "DUMP:dump|--no-lock|--archive|zip|"
-            + "b" * 64
-            + "|/var/srv/photos/.zfs/snapshot/r2/2016/a.jpg",
-        )
-        whole = self.reader.dump_process("photos", "", "tar", whole=True)
-        out, _ = whole.communicate(timeout=10)
-        self.assertIn("|" + "b" * 64 + "|/", out.decode())
-
     def test_auth_outcomes_and_no_mount_on_failure(self) -> None:
         self.assertEqual(self.reader.authenticate(None, "127.0.0.1"), AuthResult.MISSING)
         self.assertEqual(
@@ -204,8 +178,7 @@ class CoreTests(unittest.TestCase):
         self.reader.lock()
         self.assertFalse(self.reader.is_unlocked())
         self.assertFalse(self.reader.password_file.exists())
-        with self.assertRaises(ResticError):
-            self.reader.dump_process("photos", "x", "zip")
+        self.assertIsNone(self.reader.snapshot("photos"))
         self.assertEqual(self.reader.authenticate(basic(), "127.0.0.1"), AuthResult.OK)
         self.assertEqual(self.mount_count(), 2)
 
@@ -244,13 +217,6 @@ class CoreTests(unittest.TestCase):
         broken_path.write_text("{}")
         broken = self.make_reader((broken_path,))
         self.assertEqual(broken.authenticate(basic(), "127.0.0.1"), AuthResult.UNAVAILABLE)
-
-    def test_dump_requires_unlock(self) -> None:
-        with self.assertRaises(ResticError):
-            self.reader.dump_process("photos", "x", "zip")
-        self.reader.authenticate(basic(), "127.0.0.1")
-        with self.assertRaises(ResticError):
-            self.reader.dump_process("photos", "x", "exe")
 
 
 if __name__ == "__main__":

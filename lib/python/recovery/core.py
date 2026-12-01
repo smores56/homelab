@@ -1,8 +1,8 @@
 """The reader core: authenticate, unlock the repository, and build the view.
 
-Nothing here speaks HTTP. The server layer owns the socket, the HTML, and the
-archive response; this layer owns the password check, the restic mount, the
-latest-snapshot view, and the teardown that drops every credential it holds.
+Nothing here speaks HTTP. The server layer owns the socket and the auth check;
+this layer owns the password check, the restic mount, the latest-snapshot view,
+and the teardown that drops every credential it holds.
 """
 
 from __future__ import annotations
@@ -24,8 +24,8 @@ from pathlib import Path
 from typing import Any
 
 from recovery.blob import BlobError, decrypt_blob, read_blob
-from recovery.snapshots import SnapshotError, select_latest, view_path
-from recovery.units import UNIT_BY_NAME, UNITS
+from recovery.snapshots import SnapshotError, select_latest
+from recovery.units import UNITS
 
 
 class AuthResult(Enum):
@@ -356,50 +356,8 @@ class Reader:
                 self._plaintext = None
                 self._snapshots = {}
 
-    # -- the server's read side --------------------------------------------
+    # -- the view's read side ----------------------------------------------
 
     def snapshot(self, unit_name: str) -> Any | None:
         with self._state_lock:
             return self._snapshots.get(unit_name)
-
-    def snapshot_path(self, unit_name: str, relative: str) -> str:
-        with self._state_lock:
-            snapshot = self._snapshots.get(unit_name)
-        unit = UNIT_BY_NAME.get(unit_name)
-        if snapshot is None or unit is None:
-            raise ResticError("the reader is locked")
-        try:
-            return view_path(snapshot, unit, relative)
-        except SnapshotError as exc:
-            raise ResticError(str(exc)) from exc
-
-    def dump_process(
-        self,
-        unit_name: str,
-        relative: str,
-        archive: str,
-        *,
-        whole: bool = False,
-    ) -> subprocess.Popen[bytes]:
-        if archive not in ("zip", "tar"):
-            raise ResticError("unsupported archive")
-        with self._state_lock:
-            snapshot = self._snapshots.get(unit_name)
-            plaintext = self._plaintext
-        if snapshot is None or plaintext is None:
-            raise ResticError("the reader is locked")
-        path = "/" if whole else self.snapshot_path(unit_name, relative)
-        return subprocess.Popen(
-            [
-                self._restic_bin(),
-                "dump",
-                "--no-lock",
-                "--archive",
-                archive,
-                snapshot.id,
-                path,
-            ],
-            env=self._restic_env(plaintext),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-        )
