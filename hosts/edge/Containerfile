@@ -51,6 +51,12 @@ LABEL org.opencontainers.image.title="smoresnet edge image" \
 # and the capability -- for a binary whose config is validated at build time
 # below. The build fails on a Caddy older than 2.6 or without that unit.
 #
+# copyparty is the recovery view's file server (#1134, T12): Fedora packages it
+# (1.20.x on f43+), so the version and its patch path are the RPM's and the
+# image rebuild, not a second tarball pin. The package ships no systemd unit, so
+# this image carries smoresnet-copyparty.service beside it -- that unit's
+# comments hold the flag contract that makes the volume read-only.
+#
 # greenboot is the second package, and it is the answer to a question this
 # repository used to own: boot_success/boot_counter, the health checks that run
 # after boot, and the `bootc rollback` a failed one triggers are the package's
@@ -58,7 +64,7 @@ LABEL org.opencontainers.image.title="smoresnet edge image" \
 # GRUB script is installed by /usr/libexec/boot-counter, because bootupd will not
 # regenerate the grub.cfg that would source it (public-edge.md).
 RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot fuse3 python3 python3-cryptography bzip2; \
+    dnf5 -y --setopt=install_weak_deps=False install caddy copyparty greenboot fuse3 python3 python3-cryptography bzip2; \
     dnf5 clean all; \
     rm -rf /var/cache/dnf /var/cache/libdnf5
 
@@ -138,6 +144,7 @@ RUN set -eux; \
       smoresnet-boot-counter-arm.service \
       smoresnet-platform-update.timer \
       smoresnet-firewall-zones.service \
+      smoresnet-copyparty.service \
       smoresnet-recovery.service \
       smoresnet-firewall-public.service \
       smoresnet-firewall-prejoin.service \
@@ -245,6 +252,13 @@ RUN set -eux; \
     test -x /usr/libexec/smoresnet-recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
     test -f /usr/lib/recovery/python/recovery/server.py || { echo "the reader package is missing" >&2; exit 1; }; \
     PYTHONPATH=/usr/lib/recovery/python python3 -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/smoresnet/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
+    test -x /usr/bin/copyparty || { echo "copyparty is missing: the recovery view would have no file server" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit is missing: the package ships none, so nothing would serve the view" >&2; exit 1; }; \
+    grep -qE '^ExecStart=.* -v /run/recovery/view::r( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit does not mount the view read-only: ':r' is the whole authorisation and Caddy forwards the client's credentials" >&2; exit 1; }; \
+    grep -qE '^ExecStart=.* --no-bauth( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit would read the Authorization header Caddy forwards as one of its own passwords" >&2; exit 1; }; \
+    grep -qE '^ExecStart=.* --no-thumb( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit would write thumbnails into the read-only FUSE view" >&2; exit 1; }; \
+    ! grep -qE '^ExecStart=.*[[:space:]]-e2' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit enables an indexer: its database would be written into the read-only view and every listing would pay to build it" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/smoresnet-copyparty.service || { echo "the file server is not enabled: the view would have nothing serving it after a boot" >&2; exit 1; };
     test -f /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create Caddy's storage directory as Caddy's own account: every ACME order would fail" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/smoresnet 0700 root root -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create /var/lib/smoresnet: the tailnet identity and its marker have no directory" >&2; exit 1; }; \

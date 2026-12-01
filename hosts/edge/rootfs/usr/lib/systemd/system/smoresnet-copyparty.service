@@ -1,0 +1,63 @@
+# The recovery view's file server (#1134, T12): loopback only, read-only, no
+# accounts. Fedora packages copyparty (1.20.x) with no unit of its own, so this
+# image carries one -- one command line, no config file and no drop-in to drift
+# from it. Caddy gates and proxies; this unit only lists, streams and speaks
+# WebDAV. Never started before the reader: it serves an empty directory until
+# the first unlock, and After= is the whole of the ordering.
+#
+# User=caddy is deliberate and is the reader's user: a non-root FUSE mount is
+# visible only to the user that mounted it, so the file server has to be that
+# user. The alternative is allow_other in /etc/fuse.conf, which bootc freezes at
+# the install's version and which would publish the tree to every local user.
+[Unit]
+Description=Smores recovery file server
+After=network-online.target smoresnet-recovery.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=caddy
+Group=caddy
+# Everything copyparty writes on this host: four random salt files under .config
+# on first start (no corpus data) and the --hist directory. StateDirectory is
+# also what ProtectSystem=strict exempts; naming the same path in ReadWritePaths
+# is what keeps it in hosts/edge/unit-paths.tsv, and with it the check that
+# something creates it before boot.
+StateDirectory=copyparty
+ReadWritePaths=/var/lib/copyparty
+Environment=XDG_CONFIG_HOME=/var/lib/copyparty/.config
+UMask=0077
+# The flag set is the whole of the safety this service has, one flag per job:
+#   -i/-p        loopback only: Caddy is the only client.
+#   --http-only  TLS ends at Caddy, and the plaintext loopback socket is what
+#                keeps large files on copyparty's zero-copy sendfile path.
+#   --no-bauth   Caddy forwards the client's Authorization: Basic header, and
+#                without this copyparty would read the family password as one of
+#                its own accounts.
+#   -v ...::r    the whole authorisation: no account exists and no w/m/d/a is
+#                granted, so uploads, moves, deletes and admin are denied by
+#                permission rather than by a check.
+#   --no-thumb, with no -e2* indexer and --hist outside the view, is what keeps
+#                the server from writing anything into the FUSE mount: measured
+#                against 1.20.26, the volume gains nothing and the only write is
+#                hist/<volume>/owner.txt under StateDirectory.
+#   --no-readme/--no-logues keep files from the corpus out of the rendered page;
+#   --no-robots, --unpost 0, --no-del and --no-mv restate the read-only volume
+#                where a future editor of this line will look for them.
+ExecStart=/usr/bin/copyparty -i 127.0.0.1 -p 3923 --http-only --no-bauth --no-robots --no-thumb --no-readme --no-logues --no-del --no-mv --unpost 0 --hist /var/lib/copyparty/hist -v /run/recovery/view::r
+Restart=on-failure
+RestartSec=5
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+# Unlike the reader, this one needs no setuid helper: copyparty never mounts
+# anything, so the privilege floor can be final.
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

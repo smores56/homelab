@@ -26,6 +26,7 @@
 /sysroot	system	the ostree root is always mounted; `bootc rollback --apply` remounts it writable
 /tmp	system	tmpfs the OS mounts; bootc's SELinux install_t probe writes a scratch file there
 /var/lib/caddy	tmpfiles	Caddy's ACME account key and certificates live here and nothing else creates it, so every order would fail `mkdir /var/lib/caddy: permission denied`
+/var/lib/copyparty	system	the file server StateDirectory; systemd creates it before the unit starts, and it is the only place copyparty writes (its salts and its --hist)
 /var/lib/homelab/deploy	tmpfiles	the deploy state tree the daily update writes; a ReadWritePaths target's namespace setup fails with 226/NAMESPACE when it is absent
 /var/tmp	system	the OS owns it; bootc stages under it and PrivateTmp= confines the unit's copy
 /run/recovery	system	the reader RuntimeDirectory; systemd creates it before the unit starts

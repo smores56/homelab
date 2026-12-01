@@ -136,6 +136,12 @@ the vendor update timer is not masked|the daily platform update ships|hosts/edge
 the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^d /var/lib/caddy #d
 a unit names a path nothing creates|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update.service|append|ReadWritePaths=/var/lib/nothere
 the caddy unit stops naming its storage directory|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
+the recovery view is mounted writable|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#/run/recovery/view::r#/run/recovery/view::rw#
+copyparty reads the forwarded credentials|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# --no-bauth##
+copyparty indexes the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# -v /run/recovery/view::r# -e2dsa -v /run/recovery/view::r#
+copyparty writes thumbnails into the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# --no-thumb##
+copyparty keeps its history inside the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#--hist /var/lib/copyparty/hist#--hist /run/recovery/view/.hist#
+the file server leaves loopback|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#-i 127.0.0.1#-i 0.0.0.0#
 EOF
 }
 

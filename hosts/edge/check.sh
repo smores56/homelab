@@ -427,6 +427,49 @@ platform_update_ships() {
     grep -qE 'systemctl mask .*bootc-fetch-apply-updates\.timer' "$containerfile"
 }
 
+# --- the file server (T12) ----------------------------------------------------
+
+copyparty_service=$root/usr/lib/systemd/system/smoresnet-copyparty.service
+
+# The unit's command line is the whole of the file server's safety: `:r` is the
+# only authorisation it has, `--no-bauth` stops Caddy's forwarded Authorization
+# header being read as a password, and no `-e2*` indexer plus `--no-thumb` plus a
+# `--hist` outside the view is what was measured to write nothing into the FUSE
+# mount. Each clause below is one way that breaks, and the words are read from
+# the ExecStart line alone: the unit's own comment names `-e2` to explain it, so
+# a whole-file grep would refuse the explanation as well as the flag.
+copyparty_unit() {
+  local line word previous=''
+  local -a words
+  local volume='' volumes=0 hist='' indexer=0
+  line=$(sed -n 's/^ExecStart=//p' "$copyparty_service") || return 1
+  [[ -n $line ]] || return 1
+  read -ra words <<<"$line"
+  [[ ${words[0]} == /usr/bin/copyparty ]] || return 1
+  for word in "${words[@]:1}"; do
+    case $previous in
+      -v | --vol)
+        volumes=$((volumes + 1))
+        volume=$word
+        ;;
+      --hist) hist=$word ;;
+      -i) [[ $word == 127.0.0.1 ]] || return 1 ;;
+      -p) [[ $word == 3923 ]] || return 1 ;;
+      --unpost) [[ $word == 0 ]] || return 1 ;;
+    esac
+    case $word in -e2*) indexer=1 ;; esac
+    previous=$word
+  done
+  # One volume, the view, read-only: a second volume or a writable one is either
+  # corpus the reader never linked or a write path into the mount.
+  [[ $volumes -eq 1 && $volume == /run/recovery/view::r ]] || return 1
+  [[ $hist == /var/lib/copyparty/hist ]] || return 1
+  [[ $indexer -eq 0 ]] || return 1
+  for word in --http-only --no-bauth --no-thumb; do
+    [[ " ${words[*]} " == *" $word "* ]] || return 1
+  done
+}
+
 # --- run ----------------------------------------------------------------------
 
 local_recovery() {
@@ -451,6 +494,7 @@ check 'the recovery blob is present and is ciphertext only' recovery_blob
 check 'Caddy proxies Immich to the Service upstream' proxies '{$IMMICH_UPSTREAM}'
 check 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}'
 check 'Caddy serves the recovery name from the local reader' local_recovery
+check 'the copyparty unit serves the view read-only from loopback' copyparty_unit
 check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check 'Caddy has no admin API' admin_off
 check 'Caddy serves exactly the three public names' exactly_three_names
