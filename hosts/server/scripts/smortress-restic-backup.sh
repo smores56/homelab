@@ -89,7 +89,10 @@ done
 state=""
 journal=""
 lock=""
-staging_paths=()
+recorded_paths=()
+snapshot_paths=()
+# shellcheck disable=SC2034  # restic_staged_with_lock in the sourced common reads it
+stage_cmd=()
 staging_snapshots=()
 staging_created=()
 repo=""
@@ -267,9 +270,25 @@ attempt_locked() {
   # journals this unit's paths rather than whatever the previous unit left in
   # the variable.
   paths_json=$(unit_paths_json "$unit" "$backend")
-  staging_paths=()
+  for key in $(unit_keys "$unit"); do
+    if ! stage_path_valid "$key"; then
+      fail_attempt stage-path-reserved
+      return 1
+    fi
+  done
+  recorded_paths=()
+  snapshot_paths=()
+  # shellcheck disable=SC2034  # restic_staged_with_lock in the sourced common reads it
+  stage_cmd=()
   staging_snapshots=()
   staging_created=()
+  # bwrap comes from the base image (the runtime stage deliberately installs no
+  # extra packages); a base that lost it must fail every run loudly, not opaquely.
+  if ! command -v "$bwrap_bin" >/dev/null 2>&1; then
+    fail_attempt bwrap-missing
+    return 1
+  fi
+  stage_bwrap_args "$backend"
   for key in $(unit_keys "$unit"); do
     dataset=$(dataset_name "$key")
     mountpoint=$(mountpoint_for "$key")
@@ -283,10 +302,13 @@ attempt_locked() {
       fail_attempt snapshot-path-missing
       return 1
     fi
-    staging_paths+=("$mountpoint/.zfs/snapshot/$backend")
+    stage=$(dataset_stage_path "$key")
+    snapshot_paths+=("$mountpoint/.zfs/snapshot/$backend")
+    recorded_paths+=("$stage")
+    stage_bind_args "$stage" "$mountpoint/.zfs/snapshot/$backend"
     staging_snapshots+=("$dataset@$backend")
   done
-  paths_json=$(jq -cn --args '$ARGS.positional' -- "${staging_paths[@]}")
+  paths_json=$(jq -cn --args '$ARGS.positional' -- "${recorded_paths[@]}")
   if [[ $backend != r2 ]] && ! is_mountpoint "$restic_base/$backend"; then
     fail_attempt repo-not-mounted
     return 1
@@ -317,7 +339,7 @@ attempt_locked() {
   # .zfs/snapshot entries are automounted on first lookup. Without touching each
   # one here, restic stats the path before the mount exists and --one-file-system
   # prunes the whole tree as cross-device, recording an empty backup.
-  for path in "${staging_paths[@]}"; do
+  for path in "${snapshot_paths[@]}"; do
     if ! with_deadline 60 ls -A "$path" >/dev/null 2>&1; then
       fail_attempt snapshot-create
       return 1
@@ -329,9 +351,9 @@ attempt_locked() {
   # tree is world-readable. `current_files` is stripped for the same reason.
   # --unbuffered matters: without it jq holds 4 KiB before writing, and the
   # "live" stream would arrive in bursts tens of seconds apart.
-  if restic_with_lock "$deadline" "$repo" backup \
+  if restic_staged_with_lock "$deadline" "$repo" backup \
     --host "$restic_host" --tag "unit:$unit" --tag "host:$restic_host" \
-    --one-file-system --json "${staging_paths[@]}" 2>"$attempt_err" |
+    --one-file-system --json "${recorded_paths[@]}" 2>"$attempt_err" |
     jq -c --unbuffered \
       'select(.message_type == "status" or .message_type == "summary")
        | del(.current_files)' >"$attempt_log"; then
@@ -478,7 +500,7 @@ run_maintenance() {
       if ! restic_with_lock "$deadline_maintenance" "$repo" forget \
         --host "$restic_host" \
         --tag "unit:$g,verified" \
-        --keep-daily 14 --keep-weekly 8 --keep-monthly 12 >>"$log" 2>&1; then
+        "${retention_args[@]}" >>"$log" 2>&1; then
         rc=1
       fi
     done

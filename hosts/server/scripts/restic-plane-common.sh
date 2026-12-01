@@ -26,6 +26,7 @@ secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/smortress/secrets}
 mountinfo=${RESTIC_MOUNTINFO:-/proc/self/mountinfo}
 
 restic_bin=${RESTIC_BIN:-restic}
+bwrap_bin=${BWRAP_BIN:-bwrap}
 zfs_bin=${ZFS_BIN:-zfs}
 zfs_ready_bin=${ZFS_READY_BIN:-/usr/libexec/zfs-ready}
 curl_bin=${CURL_BIN:-curl}
@@ -47,6 +48,15 @@ r2_repository='s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.
 deadline_local=${RESTIC_DEADLINE_LOCAL:-1800}
 deadline_r2=${RESTIC_DEADLINE_R2:-14400}
 deadline_maintenance=${RESTIC_DEADLINE_MAINTENANCE:-14400}
+
+# The timers are the schedule; naming the two intervals here keeps max_age_for's
+# freshness budget and those timer units edited with the same number in view.
+schedule_local=3600
+schedule_r2=86400
+
+# The retention policy for verified snapshots, one set per unit. Kept with the
+# rest of the backup policy rather than inline in the driver.
+retention_args=(--keep-daily 14 --keep-weekly 8 --keep-monthly 12)
 
 # One local dataset outgrew the hourly window: the agent's state is tens of GiB
 # and a routine increment of it has been timing out at 1800 s since 2026-11-24.
@@ -174,13 +184,28 @@ is_mountpoint() {
   awk -v p="$path" '$5 == p { found = 1 } END { exit !found }' "$mountinfo"
 }
 
-# One snapshot path per dataset in the unit, in table order. The backup passes
-# all of them to a single snapshot, and a restore reads the same list back.
-unit_staging_paths() { # unit backend
+# The paths a snapshot records: one per dataset in table order, raw data at the
+# root and service state under /lib. The backup passes these to restic and a
+# restore reads the same list back. The backend is accepted but unused: the
+# recorded name no longer carries the repository it landed in.
+unit_recorded_paths() { # unit backend
   local key
   for key in $(unit_keys "$1"); do
-    printf '%s/.zfs/snapshot/%s\n' "$(mountpoint_for "$key")" "$2"
+    dataset_stage_path "$key"
   done
+}
+
+# Where a recorded snapshot path lives on the host: a current stage path maps
+# through the table, a legacy .zfs/snapshot path carries its mountpoint.
+live_mount_for_snapshot_path() { # <snapshot path>
+  local key
+  case $1 in
+    */.zfs/snapshot/*) printf '%s\n' "${1%%/.zfs/snapshot/*}" ;;
+    *)
+      key=$(dataset_for_stage_path "$1") || return 1
+      mountpoint_for "$key"
+      ;;
+  esac
 }
 
 state_file_for() { printf '%s/state/%s-%s.json\n' "$state_root" "$1" "$2"; }
@@ -271,9 +296,9 @@ job_retry_sleep() { if [[ $1 == r2 ]]; then printf '%s\n' "$retry_sleep_r2"; els
 # A snapshot older than the schedule interval plus every bounded retry cannot be
 # a current recovery point.
 max_age_for() { # <backend> [unit]
-  local schedule=3600 grace=1080
+  local schedule=$schedule_local grace=1080
   if [[ $1 == r2 ]]; then
-    schedule=86400
+    schedule=$schedule_r2
     grace=2400
   fi
   printf '%s\n' "$((schedule + attempts * ($(job_deadline "$1" "${2-}") + $(job_retry_sleep "$1")) + grace))"
@@ -360,9 +385,76 @@ state_init() {
   return 0
 }
 
+# Paths the sandbox provides itself. A dataset must not claim one as its snapshot
+# root, and `lib` is reserved for the /var/lib namespace. Keep in step with
+# stage_bwrap_args.
+stage_reserved_paths=(usr etc bin sbin lib lib64 run proc sys dev tmp var home root)
+stage_path_reserved() { # stage path
+  local path=$1 reserved
+  for reserved in "${stage_reserved_paths[@]}"; do
+    [[ $path == "/$reserved" ]] && return 0
+  done
+  return 1
+}
+stage_path_valid() { # key
+  local path
+  path=$(dataset_stage_path "$1") || return 1
+  ! stage_path_reserved "$path"
+}
+
+# The backup runs inside a rebuilt root so restic records /<label> and
+# /lib/<label> instead of the host's absolute ZFS paths. The root carries only
+# what restic needs: the system trees, a writable /tmp (restic's temporary
+# pack), /proc and /dev, the cache, and -- for a local backend -- the
+# repository. --die-with-parent is what lets the per-attempt `timeout` actually
+# stop restic; bwrap does not forward the signal. bwrap tears the namespace down
+# when the process exits, so nothing is left mounted.
+stage_bwrap_args() { # backend; sets stage_cmd
+  local dir
+  stage_cmd=(
+    --die-with-parent
+    --tmpfs /
+    --ro-bind /usr /usr
+    --ro-bind /etc /etc
+    --ro-bind /lib64 /lib64
+  )
+  if [[ -e /run/systemd/resolve ]]; then
+    stage_cmd+=(--ro-bind /run/systemd/resolve /run/systemd/resolve)
+  fi
+  stage_cmd+=(--tmpfs /tmp --proc /proc --dev /dev --dir /lib)
+  stage_cmd+=(--bind "$cache_dir" "$cache_dir")
+  if [[ $1 != r2 ]]; then
+    stage_cmd+=(--bind "$restic_base/$1" "$restic_base/$1")
+  fi
+  # The password file, not the password, is the one path the sandbox needs.
+  dir=$(dirname "$password_file")
+  stage_cmd+=(--ro-bind "$dir" "$dir")
+}
+
+stage_bind_args() { # <stage path> <snapshot source>; appends to stage_cmd
+  stage_cmd+=(--ro-bind "$2" "$1")
+}
+
 # Restic write commands need a lock. A stale lock from a killed job or a reboot
 # surfaces as exit 11; `restic unlock` removes only locks whose process is gone,
 # so retrying once after that is safe even while another group is backing up.
+# The backup is the only restic call that runs in the rebuilt root. The lock
+# retry is identical to restic_with_lock, so a stale lock behaves the same.
+# shellcheck disable=SC2154  # stage_cmd is the caller's sandbox argv
+restic_staged_with_lock() { # <deadline> <repo> <restic args...>
+  local deadline=$1 repo=$2 rc=0
+  shift 2
+  with_deadline "$deadline" "$bwrap_bin" "${stage_cmd[@]}" -- \
+    "$restic_bin" -r "$repo" --retry-lock 2m "$@" || rc=$?
+  if ((rc == 11)); then
+    with_deadline 120 "$restic_bin" -r "$repo" unlock >/dev/null 2>&1 || true
+    rc=0
+    with_deadline "$deadline" "$bwrap_bin" "${stage_cmd[@]}" -- \
+      "$restic_bin" -r "$repo" --retry-lock 2m "$@" || rc=$?
+  fi
+  return $rc
+}
+
 restic_with_lock() { # restic_with_lock <deadline> <repo> <restic args...>
   local deadline=$1 repo=$2 rc=0
   shift 2

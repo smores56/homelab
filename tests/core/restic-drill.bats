@@ -15,8 +15,9 @@ script=hosts/server/scripts/smortress-restic-restore-drill.sh
 setup_file() {
     # shellcheck source=/dev/null
     source hosts/server/scripts/restic-plane-common.sh
-    book_paths=$(unit_staging_paths books ssd)
-    export book_paths
+    book_paths=$(unit_recorded_paths books ssd)
+    book_paths_json=$(printf '%s\n' "$book_paths" | jq -R . | jq -s -c .)
+    export book_paths book_paths_json
 }
 
 # Every fixture is per test: each @test runs in its own process, so nothing may
@@ -40,7 +41,7 @@ case $1 in
 esac
 case $1 in
     snapshots)
-        printf '[{"id":"snap0001","time":"2026-01-01T00:00:00Z","hostname":"smortress","tags":["unit:books","host:smortress","verified"],"paths":[]}]\n' ;;
+        printf '[{"id":"snap0001","time":"2026-01-01T00:00:00Z","hostname":"smortress","tags":["unit:books","host:smortress","verified"],"paths":%s}]\n' "${FAKE_SNAPSHOT_PATHS:-[]}" ;;
     stats)
         printf '{"total_size":%s,"total_file_count":1}\n' "${FAKE_RESTORE_SIZE:-1000}" ;;
     dump)
@@ -79,6 +80,7 @@ SH
     df_blocks=100000000
     restore_size=1000
     staging=$book_paths
+    snapshot_paths=$book_paths_json
     method=
 }
 
@@ -97,6 +99,7 @@ drill() {
         FAKE_DF_BLOCKS="$df_blocks"
         FAKE_RESTORE_SIZE="$restore_size"
         FAKE_STAGING_PATHS="$staging"
+        FAKE_SNAPSHOT_PATHS="$snapshot_paths"
     )
     if [[ -n $method ]]; then
         vars+=(RESTIC_DRILL_METHOD="$method")
@@ -184,6 +187,29 @@ default_target() {
         cat "$tmp/stderr" >&2
         return 1
     fi
+}
+
+# --- the snapshot's own paths decide the drill and the mapping -------------
+
+@test "each recorded path prints the live mountpoint it belongs to" {
+    drill ssd books
+    assert_equal "$rc" 0
+    grep -qF '/books -> /var/srv/books' "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
+    grep -qF '/lib/opdshelf -> /var/lib/opdshelf' "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
+}
+
+@test "an explicit legacy snapshot still drills and maps its old paths" {
+    snapshot_paths='["/var/srv/books/.zfs/snapshot/ssd","/var/lib/opdshelf/.zfs/snapshot/ssd"]'
+    staging=$'/var/srv/books/.zfs/snapshot/ssd\n/var/lib/opdshelf/.zfs/snapshot/ssd'
+    drill ssd books --snapshot snap0001
+    assert_equal "$rc" 0
+    grep -qF '/var/srv/books/.zfs/snapshot/ssd -> /var/srv/books' "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
+}
+
+@test "a snapshot that records no paths is refused" {
+    snapshot_paths='[]'
+    drill ssd books
+    [[ $rc -ne 0 ]]
 }
 
 # --- an unknown method is a usage error, not a silent default ---------------

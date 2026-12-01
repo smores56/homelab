@@ -154,6 +154,47 @@ state_parents=(/var/lib/immich /var/lib/syncthing /var/lib/agent)
 dataset_name() { printf '%s/%s\n' "$pool" "$1"; }
 mountpoint_for() { printf '%s\n' "${dataset_mount[$1]:?unknown dataset key: $1}"; }
 
+#: The real host path, even when the tests have rooted the table in a scratch
+#: tree: the recorded snapshot path must not depend on STORAGE_MOUNT_ROOT.
+mountpoint_real() { # key
+  local mountpoint
+  mountpoint=$(mountpoint_for "$1") || return 1
+  printf '%s\n' "${mountpoint#"${STORAGE_MOUNT_ROOT:-}"}"
+}
+
+#: The two real dataset roots and where each appears inside a Restic snapshot:
+#: the mountpoint with the real root replaced by the snapshot root. Raw data sits
+#: at the snapshot top level; service state keeps its /var/lib subtree under
+#: /lib. The recorded path is therefore the real path with one root swapped, and
+#: no dataset needs a separate label.
+snapshot_roots=("/var/srv:/" "/var/lib:/lib")
+
+dataset_stage_path() { # key
+  local mountpoint entry real snapshot rest
+  mountpoint=$(mountpoint_real "$1") || return 1
+  for entry in "${snapshot_roots[@]}"; do
+    real=${entry%%:*}
+    snapshot=${entry#*:}
+    [[ $mountpoint == "$real"/* ]] || continue
+    rest=${mountpoint#"$real"/}
+    printf '%s/%s\n' "${snapshot%/}" "$rest"
+    return 0
+  done
+  return 1
+}
+
+#: The inverse, driven by the same table: a new dataset needs no second entry.
+dataset_for_stage_path() { # path
+  local key
+  for key in "${dataset_order[@]}"; do
+    [[ $(dataset_stage_path "$key") == "$1" ]] && {
+      printf '%s\n' "$key"
+      return 0
+    }
+  done
+  return 1
+}
+
 #: systemd instance name for a dataset key. `/` cannot appear in an instance,
 #: and the leading segment is always raw or state, so the mapping is reversible.
 readiness_instance() { printf '%s\n' "${1//\//-}"; }
@@ -173,12 +214,14 @@ unit_keys() {
   done
 }
 
-#: The unit's snapshot paths as a JSON array, for a state file or a journal.
+#: The unit's recorded path set as a JSON array. Raw datasets are the snapshot
+#: root; state datasets are under /lib. The backend argument is unused: the
+#: recorded path no longer carries the repository it landed in.
 unit_paths_json() { # unit backend
   local -a paths
   local key
   for key in $(unit_keys "$1"); do
-    paths+=("$(mountpoint_for "$key")/.zfs/snapshot/$2")
+    paths+=("$(dataset_stage_path "$key")")
   done
   if ((${#paths[@]} == 0)); then
     printf '[]\n'

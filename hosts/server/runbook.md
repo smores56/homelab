@@ -1385,6 +1385,49 @@ just restored. A physically restored Immich cluster carries the password that wa
 current when the snapshot was taken, so set it from the decrypted secret or rotate
 the ciphertext, or the server cannot log in.
 
+The drill prints each restored path with the live mountpoint it belongs to. For
+`books` the tree is `$drill/books/books` and `$drill/books/lib/opdshelf`, so copy
+each printed first column over its second; copy the dataset, not `$drill/lib`,
+which is a folder inside the drill rather than the host's library tree.
+
+### 6.1a Retire the old snapshot path family
+
+A snapshot records raw datasets at `/<group>` and service state at
+`/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
+(`/var/srv/photos` -> `/photos`, `/var/lib/immich/postgres` ->
+`/lib/immich/postgres`); before 2026-11-30 it recorded
+`<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
+coexist and every reader selects the newest `verified` one. After the first
+new-family snapshot is `verified` for a unit in a backend, drop exactly the old
+family — the §5.3 procedure generalised to every unit:
+
+```sh
+sudo bash -c '
+  source /usr/libexec/restic-plane-common
+  for backend in ssd hdd r2; do
+    load_backend_env "$backend"
+    repo=$(repo_for "$backend")
+    for unit in "${units[@]}"; do
+      ids=$(restic -r "$repo" snapshots --json --no-lock --host smortress \
+        --tag "unit:$unit,verified" \
+        | jq -r --arg b "$backend" \
+            ".[] | select((.paths|length) > 0)
+             | select([.paths[] | endswith(\"/.zfs/snapshot/\" + \$b)] | all)
+             | .id")
+      [[ -z $ids ]] || restic -r "$repo" forget $ids
+    done
+  done'
+```
+
+`restic forget` takes an exclusive lock, so wait for a running backup to finish;
+`forget --dry-run --no-lock` previews the same set while one holds it.
+
+`state_init` keeps an existing status file, so the first verify after the deploy
+falls back to the new stage set and reports every unit stale until its next
+successful run. Run `smortress-restic-backup@{ssd,hdd,r2}` once after deploying
+(or let the timers take it) before reading that red as a fault; `agent-local` is
+the slowest and uses its long first-upload bound.
+
 ### 6.2 The boot gate and its counter
 
 The counter comes from the hook `grub.cfg` does read:

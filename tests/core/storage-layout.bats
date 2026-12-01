@@ -371,3 +371,25 @@ SH
     fi
     assert "$ordered"
 }
+
+@test "raw datasets are staged at the root and state under /lib" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_stage_path raw/photos)" /photos
+    assert_equal "$(dataset_stage_path raw/repo-archive)" /repo-archive
+    assert_equal "$(dataset_stage_path state/immich-postgres)" /lib/immich/postgres
+    assert_equal "$(dataset_stage_path state/opdshelf)" /lib/opdshelf
+    assert_equal "$(dataset_for_stage_path /photos)" raw/photos
+    assert_equal "$(dataset_for_stage_path /lib/immich/postgres)" state/immich-postgres
+}
+
+@test "stage paths are unique" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    local key path seen=' '
+    for key in "${dataset_order[@]}"; do
+        path=$(dataset_stage_path "$key") || fail "no stage path for $key"
+        if [[ $seen == *" $path "* ]]; then fail "duplicate stage path $path"; fi
+        seen+="$path "
+    done
+}

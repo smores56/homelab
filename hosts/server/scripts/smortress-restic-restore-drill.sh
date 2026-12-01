@@ -39,9 +39,9 @@ usage: smortress-restic-restore-drill <ssd|hdd|r2> <unit> [options]
   --target <dir>   restore here (default <drill root>/<backend>-<group>-<time>)
   --list           print the verified snapshots and exit
 
-The restore lands under <target>/<mountpoint>/.zfs/snapshot/<backend>/, one
-path per dataset in the unit, because those are the absolute paths the backup
-recorded.
+The restore lands under <target>/<snapshot path>, one path per dataset the
+snapshot holds: /<label> for raw data, /lib/<label> for service state. Each is
+printed with the live mountpoint it must be copied back to.
 EOF
 }
 
@@ -99,7 +99,6 @@ if ! load_backend_env "$backend"; then
   exit 1
 fi
 
-mapfile -t staging_paths < <(unit_staging_paths "$unit" "$backend")
 deadline=${RESTIC_DEADLINE_DRILL:-14400}
 
 if ! json=$(with_deadline "$(job_deadline "$backend")" "$restic_bin" -r "$repo" \
@@ -127,6 +126,18 @@ else
     warn "$backend/$unit has no verified snapshot; nothing to restore"
     exit 1
   fi
+fi
+
+# The snapshot's own path list, not the current table: an explicit --snapshot
+# may predate this layout, and a drill that restored a tree it did not verify is
+# not evidence. Current: /<label> and /lib/<label>; legacy:
+# <mountpoint>/.zfs/snapshot/<backend>.
+mapfile -t recorded_paths < <(
+  jq -r --arg id "$snapshot" '.[] | select(.id == $id) | (.paths // [])[]' <<<"$json"
+)
+if ((${#recorded_paths[@]} == 0)); then
+  warn "snapshot $snapshot records no paths; refusing to call an empty tree a drill"
+  exit 1
 fi
 
 # Prefer a disk that holds the repositories; root is far too small for a media
@@ -200,7 +211,7 @@ case $method in
     # snapshot that predates one of the unit's paths. dump failed on a missing
     # path, and a drill that prints "Restored into" for a tree it never wrote is
     # evidence that does not exist.
-    for path in "${staging_paths[@]}"; do
+    for path in "${recorded_paths[@]}"; do
       if [[ ! -d $target$path ]]; then
         warn "$snapshot has no $path; the drill restored an incomplete unit"
         exit 1
@@ -208,7 +219,7 @@ case $method in
     done
     ;;
   dump)
-    for path in "${staging_paths[@]}"; do
+    for path in "${recorded_paths[@]}"; do
       if ! with_deadline "$deadline" bash -o pipefail -c \
         '"$1" -r "$2" dump "$3" "$4" | tar -xf - --no-xattrs -C "$5"' _ \
         "$restic_bin" "$repo" "$snapshot" "$path" "$target"; then
@@ -225,8 +236,8 @@ esac
 
 {
   printf '\nRestored into:\n'
-  for path in "${staging_paths[@]}"; do
-    printf '  %s%s\n' "$target" "$path"
+  for path in "${recorded_paths[@]}"; do
+    printf '  %s%s -> %s\n' "$target" "$path" "$(live_mount_for_snapshot_path "$path" || printf '?')"
   done
 } >&2
 cat <<EOF
