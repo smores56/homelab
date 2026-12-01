@@ -395,8 +395,9 @@ sync() {
   }
   if [[ -f $marker ]] && [[ $(<"$marker") == "$tip" ]]; then
     say "homelab-apps $tip is already applied"
-    # A no-op still probes: the tick that would otherwise go quiet is exactly
-    # the one that has to notice an app went down.
+    # A no-op still moves images and probes: the tick that would otherwise go
+    # quiet is exactly the one that has to notice an app went down.
+    tenant_podman auto-update || warn "podman auto-update did not complete"
     probe_plan "$plan_file" || return 1
     ping_check
     return 0
@@ -418,6 +419,10 @@ sync() {
   # a failure inside converge would be swallowed until the marker.
   converge "$work/render"
   remove_unplanned_secrets "$work/render/plan.json" || warn "some secrets were not removed"
+  # The image plane: podman pulls a tag whose digest moved, restarts only that
+  # container, and rolls the previous image back when the new one does not start.
+  # A registry that is unreachable costs the tick, not the converge.
+  tenant_podman auto-update || warn "podman auto-update did not complete"
   write_marker "$tip"
   say "converged $count apps at homelab-apps $tip"
   # Health is observed, never recorded: the marker above says the tree landed,

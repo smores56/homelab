@@ -39,3 +39,11 @@ setup() { apps_sync_setup; }
 	assert_equal "$(system_calls)" ""
 	assert_equal "$(marker_value)" "$tip"
 }
+
+@test "a no-op run still moves images" {
+	set_marker "$tip"
+
+	sync_run
+	assert_success
+	assert_equal "$(cat -- "$PODMAN_LOG")" "auto-update"
+}

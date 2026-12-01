@@ -96,3 +96,10 @@ restart beta.service'
 	run find "$DEPLOY_WORK_DIR" -mindepth 1 -maxdepth 1 -type d
 	assert_output ""
 }
+
+@test "the image plane runs after the converge" {
+	sync_run
+	assert_success
+	# The secret sweep also calls podman; the image plane is the last call.
+	assert_equal "$(tail -1 -- "$PODMAN_LOG")" "auto-update"
+}
