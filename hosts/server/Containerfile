@@ -118,6 +118,14 @@ COPY lib/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores
 # The build-stage artifact: the PAM module the sudo stack loads.
 COPY --from=sudo-build /src/pam_rssh/target/release/libpam_rssh.so /usr/lib64/security/libpam_rssh.so
 COPY hosts/server/units/systemd/ /usr/lib/systemd/system/
+# The platform plane is rendered, not copied: one authored body per role lives in
+# lib/systemd/units/ with {{token}} where a host differs, and this host's values
+# in lib/hosts.d/. Only {{token}} is substituted, so the unit text -- including
+# the `$${digest}` an ExecStart resolves -- carries through byte for byte.
+COPY lib/systemd/render-units.py lib/systemd/units/ /run/build/units/
+COPY lib/hosts.d/server.env /run/build/
+RUN python3 /run/build/units/render-units.py --facts /run/build/server.env \
+    --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 COPY hosts/server/units/quadlet/pattern.container /usr/share/smortress/quadlet/pattern.container
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
@@ -406,6 +414,8 @@ RUN set -eux; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/smortress.pub"' /etc/containers/policy.json >/dev/null; \
     test -e /etc/systemd/system/timers.target.wants/smortress-platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
+    test -e /usr/lib/systemd/system/smortress-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/smortress/secrets/deploy-ping-url.yaml' /usr/lib/systemd/system/smortress-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/smortress-apps.timer || { echo "the apps converge timer is not enabled: a tenant change would never land" >&2; exit 1; }; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer || { echo "the vendor update timer is not masked: the host would upgrade outside its window" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \

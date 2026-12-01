@@ -15,12 +15,13 @@ else
   ok "base image is neither :latest nor digest-pinned"
 fi
 if [[ -n ${IMAGE_REPO:-} ]]; then ok "image repository is set"; else bad "image repository is set"; fi
-# One repository string in two places: the pins and the daily update's switch. A
-# rename that misses one leaves a host that resolves an image in a repository it
-# then cannot switch to.
-image_repo_agrees() { # <pins.env> <update script>
-  local pins=$1 program=$2 repo
-  repo=$(sed -nE 's/^IMAGE_REPO=//p' "$pins" | head -n 1)
+update_unit=$plane_units/smortress-platform-update.service
+# One repository string in two places: the host's facts and the daily update's
+# switch. A rename that misses one leaves a host that resolves an image in a
+# repository it then cannot switch to.
+image_repo_agrees() { # <facts.env> <update script>
+  local facts=$1 program=$2 repo
+  repo=$(sed -nE 's/^IMAGE_REPO=//p' "$facts" | head -n 1)
   repo=${repo%\"}
   repo=${repo#\"}
   repo=${repo%\'}
@@ -28,20 +29,20 @@ image_repo_agrees() { # <pins.env> <update script>
   [[ -n $repo ]] || return 1
   grep -qF -- "$repo" "$program"
 }
-check "the image repository agrees across the pins and the update" \
-  image_repo_agrees lib/pins.env hosts/server/units/systemd/smortress-platform-update.service
+check "the image repository agrees across the host facts and the update" \
+  image_repo_agrees lib/hosts.d/server.env "$update_unit"
 # bootc's first act in a mutation is to remount /sysroot writable; with
 # ProtectSystem=strict that remount is the failure unless the unit re-opens
 # /sysroot itself. `/sysroot/ostree` alone produced "Initializing storage:
 # Read-only file system" on every deploy.
 check "the daily update lets bootc remount /sysroot" \
-  grep -qxF 'ReadWritePaths=/sysroot' hosts/server/units/systemd/smortress-platform-update.service
+  grep -qxF 'ReadWritePaths=/sysroot' "$update_unit"
 # The same assertion on a drifted copy: a check that only ever sees the tree it
 # was written for cannot fail for the reason it exists.
 repo_fixture=$(mktemp -d)
-sed -E 's|^IMAGE_REPO=.*$|IMAGE_REPO=ghcr.io/example/other/server|' lib/pins.env \
-  >"$repo_fixture/pins.env"
-if image_repo_agrees "$repo_fixture/pins.env" hosts/server/units/systemd/smortress-platform-update.service; then
+sed -E 's|^IMAGE_REPO=.*$|IMAGE_REPO=ghcr.io/example/other/server|' lib/hosts.d/server.env \
+  >"$repo_fixture/server.env"
+if image_repo_agrees "$repo_fixture/server.env" "$update_unit"; then
   bad "a drifted image repository is refused"
 else
   ok "a drifted image repository is refused"

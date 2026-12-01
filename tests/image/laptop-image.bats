@@ -61,6 +61,15 @@ contains() {
     contains '- "lib/**"' "$workflow"
 }
 
+# The repository CI pushes to is the laptop's own fact, like every other host's.
+# It used to sit in hosts/laptop/pins.env, a file whose job is the versions that
+# move together, and it carried a second name for the same idea on the edge.
+@test "the laptop repository is a host fact, not a pin" {
+    contains 'IMAGE_REPO=ghcr.io/smores56/smorespro-image' lib/hosts.d/laptop.env
+    refute grep -q '^IMAGE_REPO=' hosts/laptop/pins.env
+    contains '. lib/hosts.d/laptop.env' "$workflow"
+}
+
 # The reminder's decision is rpm-ostree's own staged deployment, and its two
 # outputs are a notification and a marker the prompt reads, so the suite runs the
 # shipped script against a stub `rpm-ostree` and a stub `notify-send` instead of

@@ -37,6 +37,9 @@ on:
     paths:
       - "hosts/edge/**"
       - "lib/pins.env"
+      # The edge's own facts: its published repository, and later the
+      # platform plane's parameters, which the image renders at build time.
+      - "lib/hosts.d/**"
       # The daily update sources the deploy state library and the output helpers
       # the Containerfile copies in (design #939, T7), so a change to either is a
       # change to what this image runs.
@@ -126,9 +129,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          . lib/pins.env
+          . lib/hosts.d/edge.env
           tag="sha-${GITHUB_SHA::12}"
-          image="${EDGE_IMAGE_REPO}:${tag}"
+          image="${IMAGE_REPO}:${tag}"
           authfile="$RUNNER_TEMP/auth.json"
           export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
           mkdir -p "$DOCKER_CONFIG"
@@ -144,7 +147,7 @@ jobs:
           # and would pass while the host rejects the image.
           cosign sign --key env://COSIGN_PRIVATE_KEY --yes "$image@$digest"
           # The lookaside tag is <repo>:<sha256-hex>.sig, not repo:tag:<hex>.sig.
-          skopeo inspect --raw "docker://${EDGE_IMAGE_REPO}:${digest/:/-}.sig" >/dev/null
+          skopeo inspect --raw "docker://${IMAGE_REPO}:${digest/:/-}.sig" >/dev/null
           cosign verify --key lib/containers/cosign.pub "$image@$digest"
           # `latest` is the edge's update handle: `bootc switch` adopts it once
           # and `bootc upgrade` re-resolves it every night, so the host follows a
@@ -165,9 +168,9 @@ jobs:
             # --all copies the exact manifest, so the resulting digest cannot
             # drift from the one that was verified.
             skopeo copy --all --authfile "$authfile" \
-              "docker://${EDGE_IMAGE_REPO}@${digest}" "docker://${EDGE_IMAGE_REPO}:latest"
+              "docker://${IMAGE_REPO}@${digest}" "docker://${IMAGE_REPO}:latest"
             latest_digest=$(skopeo inspect --format '{{.Digest}}' \
-              "docker://${EDGE_IMAGE_REPO}:latest")
+              "docker://${IMAGE_REPO}:latest")
             if [[ $latest_digest != "$digest" ]]; then
               echo "::error::latest resolves to $latest_digest, not $digest"
               exit 1
@@ -178,11 +181,11 @@ jobs:
             echo "### Derived edge image"
             echo
             echo "- \`$image\`"
-            echo "- \`${EDGE_IMAGE_REPO}@${digest}\`"
+            echo "- \`${IMAGE_REPO}@${digest}\`"
             if [[ $moved_latest == true ]]; then
-              echo "- \`${EDGE_IMAGE_REPO}:latest\` (the host's update handle)"
+              echo "- \`${IMAGE_REPO}:latest\` (the host's update handle)"
             fi
             echo
             echo "The edge's first install takes this digest (T9 and T10); every upgrade after it follows \`:latest\`."
           } >>"$GITHUB_STEP_SUMMARY"
-          echo "pin: ${EDGE_IMAGE_REPO}@${digest}"
+          echo "pin: ${IMAGE_REPO}@${digest}"

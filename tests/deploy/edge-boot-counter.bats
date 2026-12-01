@@ -15,14 +15,17 @@
 load ../helpers
 
 counter=scripts/boot-counter-install.sh
-installer_unit=hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-counter.service
-rw_unit=hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-rw.service
 
 # The snippet is greenboot's own at boot; here it only has to be a file whose
 # content is copied or not, so it carries the one word the installer verifies.
 snippet_text='if [ -n "${boot_counter}" ]; then decrement boot_counter; fi'
 
 setup() {
+    # the plane is rendered into the image, so this reads the set the build installs
+    out=$BATS_TEST_TMPDIR/plane
+    render_plane edge "$out"
+    installer_unit=$out/smoresnet-boot-counter.service
+    rw_unit=$out/smoresnet-boot-rw.service
     root=$BATS_TEST_TMPDIR/root
     bin=$BATS_TEST_TMPDIR/bin
     rm -rf "$root" "$bin"

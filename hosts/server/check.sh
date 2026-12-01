@@ -29,6 +29,17 @@ unset _key
 cd "$repo"
 # shellcheck source=../../lib/pins.env disable=SC1091
 source lib/pins.env
+# The repository this host publishes to is the host's own fact, not a pin.
+# shellcheck source=../../lib/hosts.d/server.env disable=SC1091
+source lib/hosts.d/server.env
+
+# The platform plane is rendered into the image at build time: the repository
+# holds the templates and this host's values, not the unit text. Render the set
+# the build would install, once, for every section that reads a unit.
+plane_units=$(mktemp -d)
+trap 'rm -rf "$plane_units"' EXIT
+python3 lib/systemd/render-units.py --facts lib/hosts.d/server.env \
+  --templates lib/systemd/units --out "$plane_units"
 
 fail=0
 ok() { printf 'ok   %s\n' "$1"; }

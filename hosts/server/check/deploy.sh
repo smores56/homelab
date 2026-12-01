@@ -107,9 +107,11 @@ deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh \
     hosts/server/rootfs/usr/share/smortress/deploy-units.txt \
-    hosts/server/units/systemd/smortress-platform-update.* hosts/server/units/systemd/smortress-boot-counter-arm.service \
+    lib/systemd/units/platform-update.service.in lib/systemd/units/platform-update.timer.in \
+    lib/systemd/units/boot-counter-arm.service.in lib/systemd/units/boot-counter.service.in \
+    lib/systemd/units/boot-rw.service.in \
     hosts/server/units/systemd/smortress-apps.service hosts/server/units/systemd/smortress-apps.timer \
-    hosts/server/units/systemd/smortress-page@.service \
+    lib/systemd/units/page@.service.in lib/hosts.d/server.env \
     secrets/boot.json
 )
 unpublished=
@@ -126,7 +128,9 @@ else
   ok "every file the deploy plane ships rebuilds the image"
 fi
 
-# Every timer this image ships must be enabled here, or it silently never fires.
+# Every timer this tree ships must be enabled here. The platform plane's timer is
+# rendered at build time and is not in this glob: scripts/check/plane-graph.sh
+# holds it against the enable list instead., or it silently never fires.
 for timer in hosts/server/units/systemd/*.timer; do
   unit=${timer#hosts/server/units/systemd/}
   pattern="^[[:space:]]*${unit//./\\.}([[:space:]]|;)"

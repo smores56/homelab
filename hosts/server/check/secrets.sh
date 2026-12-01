@@ -97,7 +97,7 @@ done
 # that decide whether the new deployment stays are asserted here: the daily
 # update and the arm unit that leaves greenboot's counter at rest, plus the list
 # of units greenboot's required check reads.
-arm_unit=hosts/server/units/systemd/smortress-boot-counter-arm.service
+arm_unit=$plane_units/smortress-boot-counter-arm.service
 check "the counter arm unit exists" test -s "$arm_unit"
 check "the counter arm runs after greenboot's healthcheck" \
   grep -qE '^After=.*greenboot-healthcheck\.service' "$arm_unit"
@@ -356,12 +356,21 @@ local_unit_file() { # <unit>
     printf 'hosts/server/units/systemd/%s\n' "$unit"
     return 0
   fi
+  # The platform plane's units are rendered into the image at build time, so the
+  # driver's render is where they are; a reason for one of them is still a reason
+  # this tree declares.
+  if [[ -f $plane_units/$unit ]]; then
+    printf '%s\n' "$plane_units/$unit"
+    return 0
+  fi
   if [[ $unit =~ ^([^@]+)@(.+)\.service$ ]]; then
-    template=hosts/server/units/systemd/${BASH_REMATCH[1]}@.service
-    if [[ -f $template ]]; then
-      printf '%s\n' "$template"
-      return 0
-    fi
+    for template in "hosts/server/units/systemd/${BASH_REMATCH[1]}@.service" \
+      "$plane_units/${BASH_REMATCH[1]}@.service"; do
+      if [[ -f $template ]]; then
+        printf '%s\n' "$template"
+        return 0
+      fi
+    done
   fi
   return 1
 }
