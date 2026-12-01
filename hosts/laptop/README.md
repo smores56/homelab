@@ -15,7 +15,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 | File | Owns |
 | --- | --- |
-| `pins.env` | every external reference: the `FEDORA_VERSION` knob the base tag follows, and the NymVPN pin a refresh edits |
+| `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, and the NymVPN pin a refresh edits. The shared CI and terminal pins (cosign, Zellij) keep one copy in `lib/pins.env` |
 | `Containerfile` | the derived image: one explicit package set, config copy, unit enables, `bootc container lint` |
 | `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login` and `sudo` PAM stacks, the FIDO2 mapping the `sudo` stack reads, the two bootc update drop-ins, and the session-start reminder |
 | `scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
@@ -130,7 +130,7 @@ from Fedora 45 updates at the same moment; the image's
 `/usr/share/smorespro/package-manifest` are how a given build is identified
 after the fact.
 
-Two exceptions, both absent from Fedora:
+Three exceptions, all absent from Fedora:
 
 - Brave Origin ships only from Brave's official `brave-browser` RPM repository,
   which the Containerfile writes into `/etc/yum.repos.d/`, installs from, and
@@ -139,5 +139,9 @@ Two exceptions, both absent from Fedora:
   only), so the Containerfile vendors the pinned release tarball: the daemon and
   the CLI, checked against the per-architecture sha256 in `pins.env`.
   `scripts/refresh-pins.sh` is what moves that pin.
+- Zellij publishes no RPM. The laptop installs the GNU release tarball, the
+  only build with the desktop terminal (`zellij terminal`); the version and the
+  tarball sha256 are the shared pins in `lib/pins.env`, and
+  `scripts/build-image.sh` passes them to the build.
 
-kitty (terminal), dolphin (file manager), ImageMagick and jq come from Fedora.
+dolphin (file manager), ImageMagick and jq come from Fedora.

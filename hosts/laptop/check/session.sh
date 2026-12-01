@@ -10,7 +10,7 @@ else
   bad "the fallback niri config starts Noctalia"
 fi
 
-if grep -q 'spawn "kitty"' rootfs/etc/niri/config.kdl 2>/dev/null &&
+if grep -q 'spawn "zellij" "terminal"' rootfs/etc/niri/config.kdl 2>/dev/null &&
   grep -q 'spawn "brave-origin"' rootfs/etc/niri/config.kdl &&
   grep -q 'spawn "dolphin"' rootfs/etc/niri/config.kdl &&
   ! grep -q 'wezterm' rootfs/etc/niri/config.kdl; then

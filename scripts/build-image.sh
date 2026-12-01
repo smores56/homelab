@@ -35,12 +35,21 @@ esac
 
 # Which pins file holds the base and the build arguments. The server and the
 # edge share lib/pins.env; the laptop keeps its own, because its base is the
-# Fedora release it runs and its NymVPN pin is nobody else's.
+# Fedora release it runs and its NymVPN pin is nobody else's. The laptop also
+# takes the CI-only pins (Zellij among them) from lib/pins.env; its own file is
+# sourced second so it wins wherever both name a variable.
 case $host in
   server | edge) pins_file=$repo/lib/pins.env ;;
   laptop) pins_file=$repo/hosts/laptop/pins.env ;;
 esac
 pins_name=${pins_file#"$repo"/}
+if [[ $host == laptop ]]; then
+  # The CI-only pins (Zellij's desktop hash among them) are lib/pins.env's one
+  # copy; the laptop file is sourced second so it wins for its own variables.
+  pins_name="lib/pins.env and $pins_name"
+  # shellcheck source=/dev/null
+  source "$repo/lib/pins.env"
+fi
 # shellcheck source=/dev/null
 source "$pins_file"
 
@@ -76,7 +85,7 @@ case $host in
     # NymVPN ships no Fedora RPM, so the release tarball is vendored and the
     # build verifies it against the two per-architecture hashes
     # scripts/refresh-pins.sh --write derives from the release's checksums.txt.
-    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64)
+    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 ZELLIJ_VERSION ZELLIJ_DESKTOP_SHA256)
     # The laptop follows a moving update handle: `bootc switch` on the host
     # takes whatever `:latest` names, and the publish workflow moves that tag
     # only after the digest it points at verified.

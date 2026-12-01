@@ -4,10 +4,10 @@
 spawn-at-startup "noctalia"
 
 binds {
-    // Each of these is installed by the Containerfile: kitty, brave-origin,
+    // Each of these is installed by the Containerfile: zellij, brave-origin,
     // dolphin, and the noctalia shipped alongside niri.
-    Mod+T { spawn "kitty"; }
-    Mod+Return { spawn "kitty"; }
+    Mod+T { spawn "zellij" "terminal"; }
+    Mod+Return { spawn "zellij" "terminal"; }
     Mod+B { spawn "brave-origin"; }
     Mod+D { spawn "dolphin"; }
     Mod+Space { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
