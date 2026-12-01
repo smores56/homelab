@@ -56,6 +56,8 @@ One shared-library root, one root per host, one root per application.
 lib/
   containers/   policy, registries.d, cosign.pub
   greenboot/    required checks
+  hosts.d/      <host>.env: what only that host decides
+  systemd/      units/: the platform plane's templates, and the renderer
   ssh/          authorized-keys.d/: the one key every host reads
   sudoers/      the sudoers gate
   pins.env      shared tool pins
@@ -75,12 +77,19 @@ docs/           flat topic pages
 
 - `libs/`, `bootc/`, a top-level `units/`, and a top-level `ignition/` do not
   exist: each has folded into `lib/` or into its host root.
-- The hosts are not one template. `server/` is the only host with a unit tree:
-  `units/systemd/` and `units/quadlet/` ship beside its `Containerfile`,
-  `scripts/` and `check/`, and it pins from `lib/pins.env`. `edge/` bakes its
-  units into `rootfs/usr/lib/systemd/system/` and pins from `lib/pins.env` too.
-  `laptop/` has the same shape and adds a `pins.env` of its own for the
-  versions it moves alone, plus `README.md` and `switch.md`.
+- The host trees are not one template. `server/` is the only host with a unit
+  tree: `units/systemd/` and `units/quadlet/` ship beside its `Containerfile`,
+  `scripts/` and `check/`. `edge/` bakes its units into
+  `rootfs/usr/lib/systemd/system/`. `laptop/` has the same shape as the others
+  and adds a `pins.env` of its own for the versions it moves alone, plus
+  `README.md` and `switch.md`.
+- The platform plane is the one exception, and it is a parameterised body rather
+  than a shared tree: one authored unit per role in `lib/systemd/units/*.in`,
+  that host's values in `lib/hosts.d/<host>.env`, and
+  `lib/systemd/render-units.py` writing the prefixed unit into the image at
+  build time. Nothing rendered is committed, and a host tree holding one is
+  `scripts/check/lib-drift.sh` failing. Unit names keep their host prefix, so
+  the runbooks, the enablement and `journalctl -u` read what they always read.
 - Every unit carries its host prefix (`smortress-`, `smoresnet-`,
   `smorespro-`), except the names systemd derives from a path, which carry a
   `Description=` instead. Quadlets are the second exception: their filenames
