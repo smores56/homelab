@@ -39,7 +39,7 @@ After=network-online.target smortress-sops-decrypt.service smortress-quadlet-sec
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:b748272b394c5ee38c8dbc1f34a0e8e10e0048dd773ac4a3d93c5c30bb1b482b
+Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:c652682070aaea9179427cba76fc9cbf906617dcb292356153ab45aa3b972559
 ContainerName=smortress-agent-proxy
 Network=agent-general.network
 User=1000:1000
