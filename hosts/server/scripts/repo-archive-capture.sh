@@ -75,12 +75,19 @@ redact() {
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
-# -t takes a file URI, so the token reaches the tool from the credential copy and
-# never from this argv. --bare makes each clone a mirror, which is what a restore
-# wants. --incremental narrows only the issue and PR fetch, keeping a weekly run
-# inside the API budget. The tool excludes forks unless asked, and this asks.
+# A fine-grained token has its own flag: the tool sends `-t` as classic basic auth
+# and `-f` as a bearer token, and a github_pat_ value sent the wrong way is a
+# credential the API reads as somebody else's.
+token_flag=--token
+[[ $token == github_pat_* ]] && token_flag=--token-fine
+
+# Both flags take a file URI, so the token reaches the tool from the credential
+# copy and never from this argv. --bare makes each clone a mirror, which is what a
+# restore wants. --incremental narrows only the issue and PR fetch, keeping a
+# weekly run inside the API budget. The tool excludes forks unless asked, and this
+# asks. -P is what makes the token's identity matter: see the guard below.
 if ! "$tool" "$owner" \
-  -o "$out" -t "file://$token_file" -P -F \
+  -o "$out" "$token_flag" "file://$token_file" -P -F \
   --repositories --bare --lfs \
   --issues --issue-comments --pulls --pull-comments \
   --releases --wikis --gists --discussions \
@@ -89,10 +96,18 @@ if ! "$tool" "$owner" \
   exit 1
 fi
 
-# One skip is normal: a wiki enabled with no content. Any other means a
-# repository is missing from an archive that reports success.
-# The tool skips what it cannot capture and still exits 0: a repository it cannot
-# reach, a resource set it abandons. Two skips are normal -- a wiki with no content,
+# The tool reads /users/<owner>/repos -- public only -- unless the token's own
+# login is the owner, because only /user/repos carries private ones. It says so
+# once, in a warning, and then captures a public-only archive that looks complete:
+# the repositories with no other copy are exactly the ones it leaves out.
+if grep -qF 'Authenticated user is different from user being backed up' "$log"; then
+  echo "repo-archive-capture: the token is not $owner's, so private repositories were not captured; use a token owned by $owner" >&2
+  exit 1
+fi
+
+# One skip is normal: a wiki enabled with no content. Any other means something is
+# missing from an archive that reports success: a repository it cannot reach, a
+# resource set it abandons. Two skips are normal -- a wiki with no content,
 # and an item --incremental already fetched -- and every other one means the archive
 # is missing something the run reports as captured.
 skipped=$(grep -E '^Skipping ' "$log" | grep -vE 'wiki|wasn.t modified' || true)

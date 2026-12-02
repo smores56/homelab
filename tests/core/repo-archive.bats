@@ -82,6 +82,9 @@ fi
 [[ $STUB_MODE == skipresource ]] && printf 'Skipping remaining resources for smores56/alpha\n'
 [[ $STUB_MODE == gitfailed ]] && printf 'git returned 128:\n\tfetch --all --force --tags --prune\n'
 [[ $STUB_MODE == emptycapture ]] && repos=''
+# The tool's own warning when the token belongs to another account: it then reads
+# /users/<owner>/repos, which is public-only, and reports success.
+[[ $STUB_MODE == wronguser ]] && printf 'Authenticated user is different from user being backed up, thus private repositories cannot be accessed\n'
 for name in $repos; do
     dir=$out/repositories/$name
     mkdir -p "$dir/issues"
@@ -323,4 +326,30 @@ capture() {
     [[ $owner == *:* ]] || fail "the layout names no account for raw/repo-archive"
     assert_equal "$(sed -n 's/^User=//p' "$unit")" "${owner%%:*}"
     assert_equal "$(sed -n 's/^Group=//p' "$unit")" "${owner##*:}"
+}
+
+# A capture of the public half of an account is not a backup, and the tool reports
+# it as success after one warning line.
+@test "a token that belongs to another account fails the run" {
+    STUB_MODE=wronguser capture
+    assert_failure
+    assert_contains "$output" "private repositories were not captured"
+}
+
+# -t is the classic form; a github_pat_ value sent that way is read as somebody
+# else's credential, which is how a public-only capture started.
+@test "a fine-grained token is passed with its own flag" {
+    printf '%s\n' "github_pat_testtoken" >"$creds/github-token"
+    capture
+    assert_success
+    grep -qx -- "--token-fine" "$STUB_ARGV" || fail "a github_pat_ token did not use --token-fine"
+    if grep -qx -- "--token" "$STUB_ARGV"; then fail "a github_pat_ token was also passed as --token"; fi
+    refute grep -qF "github_pat_testtoken" "$STUB_ARGV"
+}
+
+@test "a classic token keeps the classic flag" {
+    capture
+    assert_success
+    grep -qx -- "--token" "$STUB_ARGV" || fail "a classic token did not use --token"
+    if grep -qx -- "--token-fine" "$STUB_ARGV"; then fail "a classic token was passed as --token-fine"; fi
 }
