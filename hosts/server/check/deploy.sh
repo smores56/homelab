@@ -227,15 +227,15 @@ source scripts/quadlet-images.sh
 # the signed mirror at the pinned digest rather than a tag.
 #
 # A hand-written unit names its image one of two ways: on its own continuation
-# line of a `podman run`, or -- for the collectors, since SDLC #1021 -- once, in
-# the template's `Environment=AGENT_COLLECT_IMAGE=...`, which every stage of every
-# fragment then names as a variable. Both are anchored matches: a comment that
-# mentions the reference is not a run, and a variable is not a digest nobody
-# defined.
+# line of a `podman run`, or once, in an `Environment=<NAME>_IMAGE=...` the
+# program behind the unit then names as a variable -- the collectors since
+# SDLC #1021, the Restic driver since SDLC #1234. Both are anchored matches: a
+# comment that mentions the reference is not a run, and a variable is not a
+# digest nobody defined.
 for name in $(app_image_names); do
   ref=$(app_image_ref "$name")
   pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\\./\\\\./g')[[:space:]]+\\\\$"
-  defined="^Environment=AGENT_([A-Z_]+_)?IMAGE=$(printf '%s' "$ref" | sed 's/\\./\\\\./g')\$"
+  defined="^Environment=[A-Z][A-Z0-9_]*_IMAGE=$(printf '%s' "$ref" | sed 's/\\./\\\\./g')\$"
   if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container ||
     grep -qE "$pattern" hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf ||
     grep -qE "$defined" hosts/server/units/systemd/*.service; then

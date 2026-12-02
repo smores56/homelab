@@ -38,6 +38,13 @@ app_images=(
   # The music server (SDLC #835). The library is mounted read-only; the database
   # is a state dataset in the music restore unit, not a second one.
   'navidrome|docker.io/navidrome/navidrome:0.64.2|sha256:38dc2727bfcfd5ede290f8ada114fc90368146f265ae4701ddddbcbe2a44ee52'
+  # The Restic plane's engine (SDLC #1234, T5). The drivers stay on the host
+  # because they own the ZFS snapshots, the state journal and the deadlines;
+  # only the restic binary rides this container, so a restic upgrade stops
+  # being an OS rebuild and a reboot. The three restic units name the reference
+  # once as `Environment=RESTIC_IMAGE=`, which is the consumer deploy.sh
+  # accepts for this row.
+  'restic|docker.io/restic/restic:0.19.1|sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510'
   # Agent deployments (SDLC #711). agent-model is the pinned local inference
   # server. agent-runtime is Hermes with this repository's collector and proxy
   # code baked in: those programs used to ride the bootc image and be

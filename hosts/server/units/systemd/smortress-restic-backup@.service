@@ -22,6 +22,10 @@ Requires=smortress-sops-decrypt.service
 # No HOME under systemd; restic needs an explicit cache directory.
 CacheDirectory=smortress-restic
 Environment=RESTIC_CACHE_DIR=/var/cache/smortress-restic
+# The engine is the pinned signed mirror, named once: the driver reads it as
+# RESTIC_IMAGE and runs restic in that container. Never a tag -- the host has no
+# registry credential and the runtime policy accepts only our signature.
+Environment=RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 Type=oneshot
 ExecStart=/usr/libexec/smortress-restic-backup %i
 # Safety net only: every restic, zfs and curl call has its own deadline in the
