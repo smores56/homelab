@@ -96,18 +96,37 @@ case $cmd in
       */restic) backend=$(basename "$(dirname "$repo")") ;;
       *) backend=r2 ;;
     esac
-    paths=()
-    keys=$(unit_keys_of "$unit") || { printf 'restic stub: unknown unit %s\n' "$unit" >&2; exit 1; }
-    for key in ${keys//,/ }; do
-      stage=$(stage_of "$key") || { printf 'restic stub: unknown dataset %s\n' "$key" >&2; exit 1; }
-      paths+=("$stage")
+    # A listing without a unit filter is the whole backend's, which is the read
+    # the verifier makes once and partitions itself: real restic answers a
+    # listing from the repository's whole index either way, so the same loop
+    # serves both and the filter only decides how many snapshots it prints.
+    if [[ -n $unit ]]; then
+      units_wanted=$unit
+    else
+      units_wanted=""
+      for entry in $RP_UNIT_KEYS; do
+        units_wanted+=" ${entry%%=*}"
+      done
+    fi
+    printf '['
+    sep=""
+    for wanted in $units_wanted; do
+      keys=$(unit_keys_of "$wanted") || { printf 'restic stub: unknown unit %s\n' "$wanted" >&2; exit 1; }
+      paths=()
+      for key in ${keys//,/ }; do
+        stage=$(stage_of "$key") || { printf 'restic stub: unknown dataset %s\n' "$key" >&2; exit 1; }
+        paths+=("$stage")
+      done
+      # restic stores a multi-path snapshot with its paths sorted
+      printf '%s{"id":"%s","tree":"%s","time":"%s","hostname":"smortress","paths":%s,"tags":["unit:%s","host:smortress","verified"]}' \
+        "$sep" \
+        "${STUB_VERIFIED_ID:-${STUB_BACKUP_ID:-strepo}}" \
+        "${STUB_VERIFIED_TREE:-${STUB_BACKUP_TREE:-tree1}}" \
+        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        "$(jq -cn --args '$ARGS.positional | sort' -- "${paths[@]}")" "$wanted"
+      sep=","
     done
-    # restic stores a multi-path snapshot with its paths sorted
-    printf '[{"id":"%s","tree":"%s","time":"%s","hostname":"smortress","paths":%s,"tags":["unit:%s","host:smortress","verified"]}]\n' \
-      "${STUB_VERIFIED_ID:-${STUB_BACKUP_ID:-strepo}}" \
-      "${STUB_VERIFIED_TREE:-${STUB_BACKUP_TREE:-tree1}}" \
-      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      "$(jq -cn --args '$ARGS.positional | sort' -- "${paths[@]}")" "$unit"
+    printf ']\n'
     exit 0
     ;;
   forget | prune | check) exit "${STUB_MAINT_EXIT:-0}" ;;
@@ -431,11 +450,13 @@ stale_recorded_path_set() {
         mv "$work/state/state/ssd-music.json.tmp" "$work/state/state/ssd-music.json"
 }
 # --- 6. repository init --------------------------------------------------
-# A repository is created once. init has to tell an existing repository from an
-# absent one (restic exits 10) from a directory that holds files and is not a
-# repository, and it must refuse a local backend whose disk is not mounted:
-# a repository written under an unmounted mountpoint looks like a backup
-# destination and is not one.
+# The two happy paths — a new repository is created, an existing one is left
+# alone — are tests/core/restic-integration.bats': there the template build runs
+# this same script against an absent repository and every test starts from what
+# it created, with restic's own config as the proof. What stays here are the two
+# refusals, which are the paths a stub can reach without a real repository and
+# which the integration suite does not cover: a disk that is not mounted and a
+# directory that holds files but is not a repository.
 #
 # The init checks create and delete repositories, so each test builds its own
 # root and mountinfo: this file's fixture is shared by every sibling test under
@@ -446,15 +467,6 @@ init_fixture() {
     printf '36 25 8:1 / %s/ssd rw,relatime - ext4 /dev/sdb1 rw\n37 25 8:2 / %s/hdd rw,relatime - ext4 /dev/sda1 rw\n' \
         "$repos" "$repos" >"$work/mountinfo"
     export RESTIC_BASE=$repos
-}
-init_existing_repository() {
-    init_fixture
-    install -d -m 0755 "$repos/ssd/restic"
-    drive STUB_CAT_EXIT=0 "$init" ssd
-}
-init_missing_repository() {
-    init_fixture
-    drive STUB_CAT_EXIT=10 "$init" ssd
 }
 init_unmounted_mountpoint() {
     init_fixture

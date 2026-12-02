@@ -239,18 +239,21 @@ fold_ledger() { # <junit xml> <wall> <exit> <suites>
   first=$(printf '%s\n' "$4" | head -n1)
   first_dir=$(dirname -- "$first")
   mkdir -p "$cache" || exit 1
-  sed -n 's/.*<testsuite name="\([^"]*\)"[^>]* time="\([0-9.]*\)".*/\1\t\2/p' \
+  # testsuite attributes are name, tests, failures, errors, skipped, time: the
+  # failure counts are what tell a cost from the seconds a red suite reached.
+  sed -n 's/.*<testsuite name="\([^"]*\)"[^>]*failures="\([0-9]*\)"[^>]*errors="\([0-9]*\)"[^>]*time="\([0-9.]*\)".*/\1\t\2\t\3\t\4/p' \
     "$xml" >"$scratch/xml" 2>/dev/null || : >"$scratch/xml"
   # bats' junit formatter emits names relative to the first suite's directory
   # and absolute paths for anything outside it.
   awk -F'\t' -v dir="$first_dir" -v root="$root" '{
             path = ($1 ~ /^\//) ? $1 : dir "/" $1
             if (index(path, root "/") == 1) path = substr(path, length(root) + 2)
-            print path "\t" $2
+            print path "\t" $4 "\t" (($2 + $3) > 0 ? "1" : "0")
         }' "$scratch/xml" >"$scratch/mapped"
   run_json=$(jq -R -s '
         split("\n") | map(select(length > 0) | split("\t") |
-            {(.[0]): {seconds: (.[1] | tonumber)}}) | add // {}' <"$scratch/mapped")
+            {(.[0]): {seconds: (.[1] | tonumber), failed: (.[2] == "1")}}) |
+            add // {}' <"$scratch/mapped")
   now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   head=$(git -C "$root" rev-parse HEAD)
   dirty=$(git -C "$root" status --porcelain | cksum | cut -d' ' -f1)
@@ -262,11 +265,37 @@ fold_ledger() { # <junit xml> <wall> <exit> <suites>
     return 1
   }
   [ -s "$ledger" ] || printf '{"version":1,"suites":{}}\n' >"$ledger"
+  # The ledger is machine-local and nothing ever pruned it: it held 179 entries
+  # for 81 suites, every one of them for a file that no longer exists. An entry
+  # is kept only while its suite is still on disk — a renamed or deleted suite
+  # left its cost behind, and the plan then ordered by suites that run nothing.
+  jq -r '.suites | keys[]' "$ledger" >"$scratch/keys" 2>/dev/null || : >"$scratch/keys"
+  : >"$scratch/live"
+  while IFS= read -r suite; do
+    case $suite in
+      /*) [ -f "$suite" ] && printf '%s\n' "$suite" >>"$scratch/live" ;;
+      *) [ -f "$root/$suite" ] && printf '%s\n' "$suite" >>"$scratch/live" ;;
+    esac
+  done <"$scratch/keys"
+  live_json=$(jq -R -s 'split("\n") | map(select(length > 0))' <"$scratch/live")
   jq --argjson run "$run_json" --arg at "$now" --argjson wall "$wall" \
     --argjson exit "$rc" --arg source "$plan_source" --argjson count "$count" \
-    --argjson serial "$serial" --arg head "$head" --arg dirty "$dirty" '
+    --argjson serial "$serial" --arg head "$head" --arg dirty "$dirty" \
+    --argjson live "$live_json" '
             .version = 1
-            | .suites = ((.suites // {}) + $run)
+            | .suites = ((.suites // {})
+                | with_entries(select(.key as $k | ($live | index($k)) != null))
+                | reduce ($run | to_entries[]) as $e (.;
+                    # A red suite records the junit time of the tests bats
+                    # reached, and one that dies early records ~0.06s. That is
+                    # not the cost of the suite, so a failure keeps the number
+                    # the last pass recorded and says the run was red.
+                    if $e.value.failed and ((.[$e.key].seconds) != null)
+                    then .[$e.key] = {seconds: .[$e.key].seconds,
+                                      at: $at, failed: true}
+                    else .[$e.key] = {seconds: $e.value.seconds,
+                                      at: $at, failed: $e.value.failed}
+                    end))
             | .last = {at: $at, source: $source, suites: $count, serial: $serial,
                        wall: $wall, exit: $exit, head: $head, dirty: $dirty}' \
     "$ledger" >"$scratch/ledger.tmp" &&
@@ -368,7 +397,7 @@ do_status() {
   fi
   printf 'slowest suites recorded:\n'
   jq -r '.suites | to_entries | sort_by(-.value.seconds) | .[:10][] |
-        "  \(.value.seconds)s  \(.key)"' "$ledger"
+        "  \(.value.seconds)s  \(.key)\(if .value.failed then "  (last run failed)" else "" end)"' "$ledger"
 }
 
 case $cmd in

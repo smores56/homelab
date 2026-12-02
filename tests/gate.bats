@@ -78,6 +78,44 @@ planned() {  # planned: the suites a plan printed, in order
     jq -e '.last.exit != 0' "$GATE_CACHE/timings.json"
 }
 
+# A failing suite's junit time covers only the tests bats reached before it went
+# red, and a suite that dies in its first seconds records ~0.06s. Folding that
+# over a real cost is how the plan loses the length-first ordering it exists for,
+# so a failure keeps the last cost recorded and says the suite is failing.
+@test "a failing run keeps the cost the suite passed with" {
+    suite=$BATS_TEST_TMPDIR/flaky.bats
+    printf '@test "flaky" { [ -z "${FAIL:-}" ]; }\n' >"$suite"
+    run sh "$gate" run --suite "$suite"
+    assert_success
+    printf '{"version":1,"suites":{"%s":{"seconds":42}}}\n' "$suite" >"$GATE_CACHE/timings.json"
+
+    run env FAIL=1 sh "$gate" run --suite "$suite"
+    assert_failure
+    jq -e --arg suite "$suite" '.suites[$suite].seconds == 42' "$GATE_CACHE/timings.json"
+    jq -e --arg suite "$suite" '.suites[$suite].failed' "$GATE_CACHE/timings.json"
+}
+
+@test "a suite that has never passed is still recorded when it fails" {
+    run sh "$gate" run --suite "$failing"
+    assert_failure
+    jq -e --arg suite "$failing" \
+        '(.suites[$suite].seconds | type) == "number" and .suites[$suite].failed' \
+        "$GATE_CACHE/timings.json"
+}
+
+# The ledger is machine-local and never pruned itself: it held 179 entries for 81
+# suites, all of them for files that no longer exist, which the plan then reads
+# as suites to order. A write drops what the tree no longer has.
+@test "a write drops the entries of suites that no longer exist" {
+    printf '{"version":1,"suites":{"tests/core/gone.bats":{"seconds":9},"tests/lint.bats":{"seconds":1}}}\n' \
+        >"$GATE_CACHE/timings.json"
+
+    run sh "$gate" run --suite "$passing"
+    assert_success
+    jq -e '.suites | has("tests/core/gone.bats") | not' "$GATE_CACHE/timings.json"
+    jq -e '.suites | has("tests/lint.bats")' "$GATE_CACHE/timings.json"
+}
+
 @test "a failing suite does not stop the others in the same run" {
     # No skip path: everything the plan prints executes, in one bats run, even
     # when an earlier suite is red.

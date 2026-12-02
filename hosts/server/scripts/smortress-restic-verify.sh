@@ -11,7 +11,9 @@
 # past its retry window, a failed latest attempt, a snapshot that is not the
 # recorded one, a missing tag, the wrong host or an unexpected source path all
 # fail closed. An older successful snapshot never excuses a newer failed run: the
-# latest recorded attempt is authoritative.
+# latest recorded attempt is authoritative. Each backend's snapshots are listed
+# once and every unit partitions that listing by its `unit:` tag, so the verdicts
+# do not multiply with the size of the unit table.
 #
 # The local mode answers a pre-update freshness question: per restore unit, per
 # local repository, is the newest snapshot for
@@ -115,6 +117,34 @@ ping_url() {
     --retry-delay 2 "$1" >/dev/null
 }
 
+# --- one listing per backend ---------------------------------------------------
+#
+# restic answers a listing from the repository's whole index whatever tag filter
+# it carries, so a query per unit costs exactly what the whole backend's costs
+# and repeats it: ten units times three destinations of the same read, every
+# hour (SDLC #1193). The verifier therefore lists a backend's snapshots once, for
+# this host, and every unit partitions that one listing with the `unit:` tag its
+# snapshots carry — the partition restic's own `--tag unit:<u>` filter made, at
+# one read instead of ten.
+listing_backend=''
+listing=''
+listing_readable=0
+
+# load_listing <backend> <repo>: put that backend's snapshot list in `listing`,
+# or record that it could not be read. At most one attempt per backend, whatever
+# the number of units that go on to judge it: a repository that does not answer
+# costs one failed read, not one per unit.
+load_listing() {
+  [[ $listing_backend == "$1" ]] && return 0
+  listing_backend=$1
+  listing=''
+  listing_readable=0
+  if listing=$(with_deadline "$(job_deadline "$1")" "$restic_bin" -r "$2" \
+    snapshots --json --no-lock --host "$restic_host" 2>/dev/null); then
+    listing_readable=1
+  fi
+}
+
 check_unit() {
   local backend=$1 unit=$2 repo=$3
   local failures_before=$failures
@@ -201,15 +231,21 @@ check_unit() {
     fail "$backend/$unit: last success is ${age}s old (maximum ${max_age}s)"
   fi
 
-  local out verdict stime
-  if ! out=$(with_deadline "$(job_deadline "$backend")" "$restic_bin" -r "$repo" \
-    snapshots --json --no-lock --host "$restic_host" --tag "unit:$unit,verified" 2>/dev/null); then
+  local block verdict stime
+  load_listing "$backend" "$repo"
+  if ((! listing_readable)); then
     fail "$backend/$unit: cannot read snapshots from $repo"
     return
   fi
-  if ! verdict=$(jq -r --arg id "$final_snap" --arg u "$unit" \
-    --arg h "$restic_host" --argjson p "$staging_json" '
-      ([.[] | select(.id == $id)]) as $m
+  # The unit's own snapshots are the ones this unit's unit: tag names and that
+  # were tagged verified — restic's `--tag unit:<u>,verified` filter, taken out
+  # of the query and applied here. `newest` is the newest of that set, exactly
+  # the set the per-unit listing used to return.
+  if ! block=$(jq -r --arg id "$final_snap" --arg u "$unit" --arg h "$restic_host" \
+    --argjson p "$staging_json" '
+      ([.[] | select(((.tags // []) | index("unit:" + $u)) != null)
+            | select(((.tags // []) | index("verified")) != null)]) as $us
+      | ([$us[] | select(.id == $id)]) as $m
       | if ($m | length) != 1 then "missing"
         else ($m[0]) as $s
           | [(($s.tags // []) | index("verified") != null),
@@ -217,12 +253,16 @@ check_unit() {
              (($s.tags // []) | index("host:" + $h) != null),
              ($s.hostname == $h),
              ((($s.paths // []) | sort) == ($p | sort)),
-             ($s.time == ([.[] | .time] | max))]
+             ($s.time == ([$us[] | .time] | max))]
           | map(if . then "1" else "0" end) | join("")
-        end' <<<"$out" 2>/dev/null); then
+            + "\u001f" + ($s.time // "")
+        end' <<<"$listing" 2>/dev/null); then
     fail "$backend/$unit: unreadable snapshot list from $repo"
     return
   fi
+  # Unit separator, not a tab, for the same reason the state fields use one: a
+  # missing time would otherwise be read as a missing verdict.
+  IFS=$'\x1f' read -r verdict stime <<<"$block"
   if [[ $verdict == missing ]]; then
     fail "$backend/$unit: recorded snapshot $final_snap is not in $repo"
     return
@@ -231,11 +271,6 @@ check_unit() {
     fail "$backend/$unit: snapshot $final_snap fails checks [tags,group,host,hostname,paths,newest]=$verdict"
   fi
 
-  if ! stime=$(jq -r --arg id "$final_snap" '.[] | select(.id == $id) | .time' \
-    <<<"$out" 2>/dev/null | head -n1); then
-    fail "$backend/$unit: cannot read the snapshot time"
-    return
-  fi
   if [[ -n $stime ]]; then
     age=$(age_seconds "$stime")
     if ((age > max_age)); then
@@ -250,7 +285,8 @@ check_unit() {
 
 # --- the deploy gate's local query -------------------------------------------
 #
-# One restic listing per unit, no writing, no lock. A unit's path set comes from
+# One restic listing per backend, no writing, no lock, and every unit read out of
+# that one listing by its `unit:` tag. A unit's path set comes from
 # the state file the backup driver wrote (that is the set it actually archived),
 # but only while it still matches the storage table: a dataset that joined the
 # unit after the last run makes the recorded set stale, and accepting it would
@@ -273,25 +309,23 @@ local_paths() { # <backend> <unit>
   printf '%s\n' "$expected"
 }
 
-local_unit_verdict() { # <backend> <unit> <repo> <paths-json> -> one object
-  local backend=$1 unit=$2 repo=$3 want=$4 out newest max_age id="" time="" verified="" age reason
+local_unit_verdict() { # <backend> <unit> <listing> <paths-json> -> one object
+  local backend=$1 unit=$2 snaps=$3 want=$4 newest max_age id="" time="" verified="" age reason
   max_age=$(max_age_for "$backend" "$unit")
-  if ! out=$(with_deadline "$(job_deadline "$backend")" "$restic_bin" -r "$repo" \
-    snapshots --json --no-lock --host "$restic_host" --tag "unit:$unit" 2>/dev/null); then
-    printf '{"fresh":false,"reason":"repository-unreadable"}\n'
-    return 0
-  fi
   # The newest matching snapshot decides: an older verified one does not excuse a
-  # newer unverified run, which is the same rule the aggregate mode applies.
-  newest=$(jq -r --arg h "$restic_host" --argjson p "$want" '
-      [.[] | select(.hostname == $h)
+  # newer unverified run, which is the same rule the aggregate mode applies. The
+  # match is the unit's own snapshots — the ones its `unit:` tag names — of this
+  # host and this path set.
+  newest=$(jq -r --arg h "$restic_host" --arg u "$unit" --argjson p "$want" '
+      [.[] | select(((.tags // []) | index("unit:" + $u)) != null)
+           | select(.hostname == $h)
            | select((((.paths // []) | sort) == ($p | sort)))]
       | sort_by(.time) | last
       | if . == null then ""
         else [.id, .time,
               (if ((.tags // []) | index("verified")) != null then "1" else "0" end)]
              | join("\u001f")
-        end' <<<"$out" 2>/dev/null) || newest=""
+        end' <<<"$snaps" 2>/dev/null) || newest=""
   if [[ -n $newest ]]; then
     IFS=$'\x1f' read -r id time verified <<<"$newest"
   fi
@@ -313,14 +347,22 @@ local_unit_verdict() { # <backend> <unit> <repo> <paths-json> -> one object
 # the HDD is the whole point of the fallback, and the caller decides what an
 # unusable pair means (a hold).
 local_backend_verdict() { # <backend> -> {"units":{...},"usable":bool}
-  local backend=$1 repo units_doc='{}' unit obj
+  local backend=$1 repo units_doc='{}' unit obj snaps='' readable=0
   if repo=$(repo_for "$backend" 2>/dev/null) &&
     load_backend_env "$backend" &&
     is_mountpoint "$restic_base/$backend" &&
     with_deadline "$local_probe_deadline" "$restic_bin" -r "$repo" cat config --no-lock >/dev/null 2>&1; then
+    if snaps=$(with_deadline "$(job_deadline "$backend")" "$restic_bin" -r "$repo" \
+      snapshots --json --no-lock --host "$restic_host" 2>/dev/null); then
+      readable=1
+    fi
     for unit in "${units[@]}"; do
-      obj=$(local_unit_verdict "$backend" "$unit" "$repo" "$(local_paths "$backend" "$unit")")
-      [[ -n $obj ]] || obj='{"fresh":false,"reason":"unreadable"}'
+      if ((readable)); then
+        obj=$(local_unit_verdict "$backend" "$unit" "$snaps" "$(local_paths "$backend" "$unit")")
+        [[ -n $obj ]] || obj='{"fresh":false,"reason":"unreadable"}'
+      else
+        obj='{"fresh":false,"reason":"repository-unreadable"}'
+      fi
       units_doc=$(jq -c --arg u "$unit" --argjson o "$obj" '.[$u] = $o' <<<"$units_doc")
     done
     jq -cn --argjson u "$units_doc" '{units:$u,usable:true}'

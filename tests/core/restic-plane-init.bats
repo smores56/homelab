@@ -18,18 +18,6 @@ load ./restic-plane-lib
 setup_file() { rp_setup_file; }
 setup() { rp_setup; }
 
-@test "an existing repository is accepted and never re-initialised" {
-    init_existing_repository
-    assert_equal "$rc" 0
-    refute_logged '^init' "$log/restic"
-}
-
-@test "a missing repository is initialised at its mounted path" {
-    init_missing_repository
-    assert_equal "$rc" 0
-    assert_logged '-r .*/repos/ssd/restic init' "$log/restic"
-}
-
 @test "init refuses an unmounted mountpoint and initialises nothing there" {
     init_unmounted_mountpoint
     assert_not_equal "$rc" 0

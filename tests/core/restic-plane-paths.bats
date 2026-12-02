@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# The Restic plane, offline: a recorded path set that went stale.
+# The Restic plane, offline: a recorded path set that went stale, and the
+# listings the verifier reads it out of.
 #
 # One file of the suite that was tests/core/restic-plane.bats, split so bats
 # can run the sections as parallel files (a file is one job). The stubs, the
@@ -45,4 +46,29 @@ setup() { rp_setup; }
     export STUB_SNAPSHOTS_JSON
     drive hosts/server/scripts/smortress-restic-verify.sh --local --json
     assert_equal "$(jq -r '.ssd.units.music.fresh' <<<"$out")" false
+}
+
+# --- 5d. one listing answers every unit ----------------------------------
+#
+# The hourly evaluation judges every unit against every backend. restic answers
+# a listing from the repository's whole index whatever tag filter it carries, so
+# the verifier lists each backend once and partitions that listing by the `unit:`
+# tag: one read where a query per unit made eleven (SDLC #1193). Every unit of
+# the table is fresh here, which is the run the host makes when the plane is
+# healthy — the per-unit verdicts have to survive the partition, not just the
+# read count.
+@test "the aggregate evaluation lists each backend once for every unit" {
+    local entry backend
+    for entry in $unit_keys; do
+        for backend in ssd hdd r2; do
+            seed_restic_state "$backend" "${entry%%=*}"
+        done
+    done
+    drive hosts/server/scripts/smortress-restic-verify.sh --no-ping
+    assert_equal "$rc" 0
+    assert_equal "$(count_in "$log/restic" '/ssd/restic snapshots')" 1
+    assert_equal "$(count_in "$log/restic" '/hdd/restic snapshots')" 1
+    assert_equal "$(count_in "$log/restic" 's3:.* snapshots')" 1
+    assert_contains "$out" "ok   ssd/photos snapshot strepo"
+    assert_contains "$out" "ok   hdd/music snapshot strepo"
 }
