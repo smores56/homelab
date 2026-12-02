@@ -76,6 +76,17 @@ publish() {
     refute grep -q 'systemd-sysext' "$log"
 }
 
+@test "both hosts merge only what they can vouch for, at boot and on a timer" {
+    local host
+    for host in server edge; do
+        run grep -qF 'refresh --image-policy=root=verity+signed' \
+            "hosts/$host/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf"
+        assert_success
+    done
+    run grep -qF 'refresh --image-policy=root=verity+signed' "$updater"
+    assert_success
+}
+
 @test "a published extension is installed, merged and reloaded" {
     publish two
 
@@ -83,7 +94,7 @@ publish() {
     assert_success
     assert_equal "$(cat "$SYSEXT_DIR/server.sysext.raw")" 'extension two'
     grep -qF 'releases/download/sysext-server-latest/server.sysext.raw' "$log"
-    grep -qxF 'systemd-sysext refresh' "$log"
+    grep -qxF 'systemd-sysext refresh --image-policy=root=verity+signed' "$log"
     grep -qxF 'systemctl daemon-reload' "$log"
 }
 
