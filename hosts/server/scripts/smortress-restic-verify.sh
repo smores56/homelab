@@ -422,15 +422,15 @@ if ((failures)); then
   say "$failures freshness check(s) failed"
   if ((ping)); then
     # Report the failure now instead of waiting out the grace period.
-    notify_ping restic fail --require ||
-      warn "no 'restic' url in the notifications document; nothing was reported"
+    notify_ping smortress-restic fail --require ||
+      warn "no 'smortress-restic' url in the notifications document; nothing was reported"
   fi
   exit 1
 fi
 
 if ((ping)); then
-  notify_ping restic success --require || {
-    warn "no 'restic' url in the notifications document; refusing to claim freshness"
+  notify_ping smortress-restic success --require || {
+    warn "no 'smortress-restic' url in the notifications document; refusing to claim freshness"
     exit 1
   }
   say "pinged Healthchecks"

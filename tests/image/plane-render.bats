@@ -38,7 +38,9 @@ fixture() {
 	run diff "$BATS_TEST_TMPDIR/server/smortress-page@.service" \
 		"$BATS_TEST_TMPDIR/edge/smoresnet-page@.service"
 	assert_output --partial 'DEPLOY_PING_SECRET='
-	assert_equal "$(printf '%s\n' "$output" | grep -c '^[<>] ')" 6
+	# One pair per fact that differs between the hosts. The ping key is shared
+	# until the edge gets its own check (#1224), which adds a pair here.
+	assert_equal "$(printf '%s\n' "$output" | grep -c '^[<>] ')" 4
 }
 
 # skopeo's --format argument is a Go template, so `{{.Digest}}` is unit text and

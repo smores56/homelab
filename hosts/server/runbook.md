@@ -501,7 +501,7 @@ is an index line plus its key in a bundle, in one commit.
 
 ```sh
 python3 scripts/secrets-index.py list | grep notifications     # bundle and consumer
-scripts/secrets-operator.sh edit notifications.yaml      # notifications.deploy
+scripts/secrets-operator.sh edit notifications.yaml      # notifications.smortress-deploy
 scripts/secrets-operator.sh stage notifications.yaml
 scripts/secrets-operator.sh verify                       # policy, index and bundles agree
 python3 scripts/secrets-check.py --shadow      # manifest matches the index
@@ -683,17 +683,17 @@ One sitting, in this order — step 1 can block everything after it.
 ### 4.3 Create the deploy plane's check
 
 One dead-man check covers the deploy plane: a clean converge pings it, and a run
-of either deploy unit that fails pages it. The URL is the `deploy:` line of
+of either deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
 `notifications` in `secrets/boot.json`, which the decrypt unit writes to
 `/run/smortress/secrets/notifications.yaml`, and `deploy-page` reads that key
 from there. Give the check a period and grace that outlast
 one converge tick, and seed the secret the way 3.2 seeds any other:
 
 ```sh
-sops secrets/boot.json                     # notifications: deploy: <ping url>
+sops secrets/boot.json                     # notifications: smortress-deploy: <ping url>
 scripts/secrets-operator.sh stage notifications.yaml
 sudo systemctl restart smortress-sops-decrypt.service
-sudo grep -q '^deploy:' /run/smortress/secrets/notifications.yaml && echo seeded
+sudo grep -q '^smortress-deploy:' /run/smortress/secrets/notifications.yaml && echo seeded
 ```
 
 The test proves the file is there and non-empty, and nothing in that sequence

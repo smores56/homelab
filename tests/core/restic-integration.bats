@@ -174,8 +174,7 @@ STUB
     export SMORTRESS_SECRETS_DIR=$secrets RESTIC_MOUNTINFO=$work/mountinfo
     export RESTIC_PASSWORD_FILE=$secrets/restic-password.yaml
     export RESTIC_CHECK_URL=https://healthcheck.invalid/ping/abc
-    printf 'smortress-restic: %s
-' "$RESTIC_CHECK_URL" >"$work/notifications.yaml"
+    printf 'smortress-restic: %s\n' "$RESTIC_CHECK_URL" >"$work/notifications.yaml"
     export DEPLOY_PING_SECRET=$work/notifications.yaml DEPLOY_CURL_BIN=$fixture/bin/curl
     export RESTIC_HOST=smortress CURL_BIN=$fixture/bin/curl CURL_LOG=$work/curl
     export STUB_CURL_EXIT=0

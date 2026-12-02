@@ -17,8 +17,8 @@
 # The Healthchecks ping is `NOTIFICATIONS` from the `deploy-notify` environment: the
 # same one-line document the hosts carry, handed to the same sender
 # (scripts/lib/notify.sh), so CI and a host cannot drift in how they page. It
-# replaces the `EDGE_PING_URL`, `NAMES_PING_URL` and `FLEET_PING_URL` the daily run
-# had before the notify plane (SDLC #1220): one check, one period, one page.
+# replaces the three secrets the daily run had before the notify plane
+# (SDLC #1220): one check, one period, one page.
 name: verify-fleet
 
 on:
@@ -71,7 +71,6 @@ jobs:
         if: always()
         env:
           NOTIFICATIONS: ${{ secrets.NOTIFICATIONS }}
-          NOTIFY_KEY: edge-fleet
           PROBE_OUTCOME: ${{ steps.probe.outcome }}
         run: |
           set -euo pipefail
@@ -91,8 +90,8 @@ jobs:
           # ping to the url and a failure is a ping to `/fail`, which takes the
           # check down at once instead of waiting out the period.
           if [[ $PROBE_OUTCOME == success ]]; then
-            notify_ping "$NOTIFY_KEY" success
+            notify_ping edge-fleet success
           else
-            notify_ping "$NOTIFY_KEY" fail
+            notify_ping edge-fleet fail
           fi
           echo "pinged Healthchecks: $PROBE_OUTCOME"

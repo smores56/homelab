@@ -59,6 +59,7 @@ secrets/bundles	tests/secrets/bundles.bats tests/helpers.bash scripts/secrets-bu
 secrets/cloudflare-derive	tests/secrets/cloudflare-derive.bats tests/helpers.bash scripts/cloudflare-derive.sh
 secrets/decrypt	tests/secrets/decrypt.bats tests/helpers.bash hosts/server/scripts/sops-decrypt.sh
 secrets/migration	tests/secrets/migration.bats tests/helpers.bash hosts/server/scripts/smortress-secrets-seed.sh scripts/secrets-index.py
+secrets/notify	tests/secrets/notify.bats tests/helpers.bash lib/notify/*	scripts/check/notify.sh scripts/lib/notify.sh lib/hosts.d/* .github/workflows/verify-fleet.yml scripts/deploy-apps.sh
 secrets/policy	tests/secrets/policy.bats tests/helpers.bash scripts/sops-policy.py secrets/*.json
 secrets/rotate	tests/secrets/rotate.bats tests/helpers.bash scripts/secrets-operator.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py
 lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml .editorconfig scripts/* tests/* .githooks/* lib/* hosts/* pyproject.toml

@@ -32,11 +32,11 @@ EOF
 	chmod 0755 "$work/bin/systemctl"
 	ping=$work/notifications.yaml
 	cat >"$ping" <<'EOF'
-deploy: https://hc.invalid/ping/abc
+smortress-deploy: https://hc.invalid/ping/abc
 edge-boot: https://hc.invalid/ping/edge
 EOF
 	export DEPLOY_PING_SECRET=$ping
-	export DEPLOY_PING_KEY=deploy
+	export DEPLOY_PING_KEY=smortress-deploy
 	export DEPLOY_CURL_BIN=$work/bin/curl
 	export DEPLOY_SYSTEMCTL_BIN=$work/bin/systemctl
 }
@@ -74,7 +74,7 @@ EOF
 }
 
 @test "an empty ping url pages nothing" {
-	printf 'deploy:\n' >"$DEPLOY_PING_SECRET"
+	printf 'smortress-deploy:\n' >"$DEPLOY_PING_SECRET"
 
 	run "$page" smortress-apps.service
 	assert_success

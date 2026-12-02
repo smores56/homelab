@@ -52,7 +52,6 @@ tar_bin=${DEPLOY_TAR_BIN:-tar}
 podman_bin=${DEPLOY_PODMAN_BIN:-podman}
 sops_bin=${DEPLOY_SOPS_BIN:-sops}
 age_key=${DEPLOY_AGE_KEY:-/var/lib/homelab/age/keys.txt}
-ping_key=${DEPLOY_PING_KEY:-deploy}
 
 # The tenant's manager reads the user-scope generator, never the system one; a
 # converge that wrote the system directory would install units the user manager
@@ -409,7 +408,7 @@ probe_plan() { # <plan>
 # The dead-man check: a clean run pings it, and a tick that stops running is
 # what turns it red. scripts/lib/notify.sh owns the url and the curl call.
 ping_check() {
-  notify_ping "$ping_key" success
+  notify_ping smortress-deploy success
 }
 
 write_marker() { # <commit>

@@ -245,8 +245,8 @@ dead-man URL is the operator's, staged on the box once and read from
 ```sh
 sudo install -d /etc/smoresnet
 sudo install -d -m 0700 /etc/smoresnet
-sudo sh -c 'umask 077; printf "edge-boot: %s\n" "<ping url>" >>/etc/smoresnet/notifications.yaml'
-sudo grep -q '^edge-boot:' /etc/smoresnet/notifications.yaml && echo staged
+sudo sh -c 'umask 077; printf "smortress-deploy: %s\n" "<ping url>" >>/etc/smoresnet/notifications.yaml'
+sudo grep -q '^smortress-deploy:' /etc/smoresnet/notifications.yaml && echo staged
 ```
 
 Without that file the page is a journal line instead of a page, which is the

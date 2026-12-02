@@ -25,8 +25,8 @@ EOF
 	doc=$work/notifications.yaml
 	cat >"$doc" <<'EOF'
 # The operator's map of check urls.
-deploy: https://hc.invalid/ping/deploy
-restic: "https://hc.invalid/ping/restic"
+smortress-deploy: https://hc.invalid/ping/deploy
+smortress-restic: "https://hc.invalid/ping/restic"
 edge-boot: 'https://hc.invalid/ping/edge'
 EOF
 	export DEPLOY_PING_SECRET=$doc
@@ -36,7 +36,7 @@ EOF
 }
 
 @test "a check posts to its own url and nobody else's" {
-	notify_ping deploy success
+	notify_ping smortress-deploy success
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/deploy"'
 
 	notify_ping edge-boot success
@@ -44,27 +44,27 @@ EOF
 }
 
 @test "quoted and bare values read the same" {
-	assert_equal "$(notify_url restic)" "https://hc.invalid/ping/restic"
+	assert_equal "$(notify_url smortress-restic)" "https://hc.invalid/ping/restic"
 	assert_equal "$(notify_url edge-boot)" "https://hc.invalid/ping/edge"
 }
 
 @test "fail and start are suffixes on the check's own url" {
-	notify_ping deploy fail
+	notify_ping smortress-deploy fail
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/deploy/fail"'
 
-	notify_ping deploy start
+	notify_ping smortress-deploy start
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/deploy/start"'
 }
 
 @test "a body travels as a file, never as argv" {
 	printf 'smortress-apps.service failed\n' >"$work/body"
-	notify_ping deploy fail --body "$work/body"
+	notify_ping smortress-deploy fail --body "$work/body"
 	assert_equal "$(head -n 1 -- "$work/curl.body")" "smortress-apps.service failed"
 	refute grep -qF 'smortress-apps.service failed' "$work/curl.args"
 }
 
 @test "the url is never on argv" {
-	notify_ping deploy success
+	notify_ping smortress-deploy success
 	refute grep -qF 'hc.invalid' "$work/curl.args"
 }
 
@@ -82,7 +82,7 @@ EOF
 
 @test "a document that is absent at all warns instead of paging" {
 	export DEPLOY_PING_SECRET=$work/missing.yaml
-	run notify_ping deploy success
+	run notify_ping smortress-deploy success
 	assert_success
-	assert_output --partial "no 'deploy' url"
+	assert_output --partial "no 'smortress-deploy' url"
 }
