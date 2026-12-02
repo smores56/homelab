@@ -101,6 +101,21 @@ run_installer() {
     assert_contains "$output" "cannot make"
 }
 
+# The only success signal the edge's own check ever sees: greenboot passed, so
+# the boot survived. The key comes from the host fact, so the page cannot send
+# the server's check even though the unit is shared.
+@test "a green boot pings the check the edge owns" {
+	arm=$out/smoresnet-boot-counter-arm.service
+	assert grep -qxF 'ExecStartPost=/usr/libexec/deploy-page --ok %n' "$arm"
+	assert grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' "$arm"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$arm"
+	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$arm"
+	# The page is the last thing the unit does: the counter is armed first, so a
+	# page that fails cannot cost the boot its counter.
+	assert_equal "$(grep '^ExecStartPost=' "$arm" | tail -n 1)" \
+		'ExecStartPost=/usr/libexec/deploy-page --ok %n'
+}
+
 @test "the installer runs before greenboot's healthcheck, which needs it" {
     grep -qxF 'Before=greenboot-healthcheck.service' "$installer_unit" ||
         fail "greenboot could health-check before the counter it writes exists"

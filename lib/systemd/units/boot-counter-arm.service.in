@@ -12,8 +12,21 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# A boot that got this far is green: greenboot's check passed, which is the only
+# signal that distinguishes a host that came up from one that rolled back. The
+# page then pings the check this host owns ({{PLANE_PING_KEY}}), so a failed
+# nightly switch pages on failure and a boot that survives clears it — and no
+# other host can clear it, because the key is the host's own. On the server this
+# is best-effort: its converge owns that check, and the decrypted document may
+# not be there yet, in which case the page warns and does nothing.
+Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
+Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}
+# `-` so a host that has not staged its document yet fails the page with the
+# script's own warning instead of the unit failing with 226/NAMESPACE.
+ReadOnlyPaths=-{{PLANE_PING_READ_ONLY}}
 ExecStart=/usr/bin/grub2-editenv /boot/grub2/grubenv set boot_success=1 boot_counter=3
 ExecStartPost=/usr/bin/grub2-editenv /boot/grub2/grubenv unset default
+ExecStartPost=/usr/libexec/deploy-page --ok %n
 
 [Install]
 WantedBy=multi-user.target

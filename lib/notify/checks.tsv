@@ -6,8 +6,12 @@
 # the account, so the declaration, the pinger and the dashboard say one word for
 # one thing. `delivery` is a comma list of integrations; email is on every row
 # because an alert whose only transport is the phone has no second way to arrive.
-# Every pinger must name its check in its own text; scripts/check/notify.sh
-# proves that, and proves the document is declared in every file that stages it.
+# A pinger is the file that answers the check and must name it in its own text.
+# A host fact (`lib/hosts.d/*.env` setting PLANE_PING_KEY) is also a valid entry:
+# it is what binds a shared unit to this host's check, whose text then says only
+# {{PLANE_PING_KEY}}. scripts/check/notify.sh proves both, and proves the document
+# is declared in every file that stages it.
 smortress-deploy	5m	15m	pushover:high,email	scripts/deploy-apps.sh
 smortress-restic	1h	45m	pushover:high,email	hosts/server/scripts/smortress-restic-verify.sh
 edge-fleet	1d	6h	pushover:high,email	.github/workflows/verify-fleet.yml
+edge-boot	1d	6h	pushover:emergency,email	lib/hosts.d/edge.env

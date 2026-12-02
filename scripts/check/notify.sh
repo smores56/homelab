@@ -130,6 +130,11 @@ for name in "${!declared[@]}"; do
   for pinger in ${declared[$name]}; do
     if [[ ! -e $repo/$pinger ]]; then
       fail "every declared check has a pinger" "$name names $pinger, which does not exist"
+    elif [[ $pinger == lib/hosts.d/*.env ]]; then
+      # A host fact binds a shared unit to this check; the unit's own text then
+      # says only {{PLANE_PING_KEY}}, so the fact is the pinger.
+      grep -qxF "PLANE_PING_KEY=$name" "$repo/$pinger" ||
+        fail "every declared check has a pinger" "$pinger does not set PLANE_PING_KEY=$name"
     elif ! grep -qF -- "$name" "$repo/$pinger"; then
       fail "every declared check has a pinger" "$name names $pinger, which never mentions it"
     fi
