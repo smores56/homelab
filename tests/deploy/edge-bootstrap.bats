@@ -247,7 +247,7 @@ wrote_nothing() {
     run_ok "$(standard_document)" --host-key "$kit_key"
     assert_equal "$(mode_of "$DEPLOY_SECRETS_DIR/tailscale-authkey")" 600
     assert_equal "$(mode_of "$DEPLOY_SECRETS_DIR")" 700
-    assert [ ! -e "$DEPLOY_SECRETS_DIR/deploy-ping-url" ]
+    assert [ ! -e "$DEPLOY_SECRETS_DIR/notifications" ]
 }
 
 # The auth key is bare because `tailscale up` reads the file as a credential; it
@@ -258,7 +258,7 @@ wrote_nothing() {
     # shellcheck disable=SC2016 # the pattern is the file's literal content
     assert_equal "$(cat "$DEPLOY_SECRETS_DIR/tailscale-authkey")" "$authkey"
     assert [ ! -e "$DEPLOY_SECRETS_DIR/webhook-secret.yaml" ]
-    assert [ ! -e "$DEPLOY_SECRETS_DIR/deploy-ping-url" ]
+    assert [ ! -e "$DEPLOY_SECRETS_DIR/notifications" ]
 }
 
 @test "a secret already written is left alone by a re-run" {

@@ -78,10 +78,10 @@ mutation_fails() {
 
 @test "a staged secret the runbook no longer names fails the graph" {
     mutation_fails 'has a producer' \
-        sed -i '/deploy-ping-url.yaml/d' hosts/edge/runbook.md
+        sed -i '/notifications.yaml/d' hosts/edge/runbook.md
 }
 
 @test "a decrypted secret with no manifest entry fails the graph" {
     mutation_fails 'has a producer' \
-        sed -i '/^deploy-ping-url.yaml/d' hosts/server/rootfs/usr/share/smortress/secrets.manifest
+        sed -i '/^notifications.yaml/d' hosts/server/rootfs/usr/share/smortress/secrets.manifest
 }

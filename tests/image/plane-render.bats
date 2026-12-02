@@ -25,7 +25,7 @@ fixture() {
 	assert_success
 	assert [ -f "$out/smoresnet-page@.service" ]
 	assert grep -qxF 'ExecStart=/usr/libexec/deploy-page %i' "$out/smoresnet-page@.service"
-	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/deploy-ping-url.yaml' "$out/smoresnet-page@.service"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$out/smoresnet-page@.service"
 }
 
 # Rendering the same body for both hosts is the point of the change: what differs
@@ -38,7 +38,7 @@ fixture() {
 	run diff "$BATS_TEST_TMPDIR/server/smortress-page@.service" \
 		"$BATS_TEST_TMPDIR/edge/smoresnet-page@.service"
 	assert_output --partial 'DEPLOY_PING_SECRET='
-	assert_equal "$(printf '%s\n' "$output" | grep -c '^[<>] ')" 4
+	assert_equal "$(printf '%s\n' "$output" | grep -c '^[<>] ')" 6
 }
 
 # skopeo's --format argument is a Go template, so `{{.Digest}}` is unit text and

@@ -279,7 +279,7 @@ recorded, so the next tick rewrites the same tree rather than trusting it.
 **A failed run pages.** The probe names every app it could not reach, the run exits
 non-zero, and `smortress-apps.service` carries
 `OnFailure=smortress-page@%n.service`: `deploy-page` reads the dead-man URL from
-`/run/smortress/secrets/deploy-ping-url.yaml` and posts the failed unit with the
+`/run/smortress/secrets/notifications.yaml` and posts the failed unit with the
 tail of its status. A registry that is unreachable costs the tick, not the
 converge — the image moves on the next one.
 

@@ -240,12 +240,13 @@ page names the failed unit and carries the tail of its status. The page unit is
 rendered into the image from `lib/systemd/units/page@.service.in`, the same body
 the server runs, with this host's values from `lib/hosts.d/edge.env`. Its
 dead-man URL is the operator's, staged on the box once and read from
-`/etc/smoresnet/deploy-ping-url.yaml`:
+`/etc/smoresnet/notifications.yaml`:
 
 ```sh
 sudo install -d /etc/smoresnet
-sudo sh -c 'umask 077; printf "%s\n" "<ping url>" >/etc/smoresnet/deploy-ping-url.yaml'
-sudo test -s /etc/smoresnet/deploy-ping-url.yaml && echo staged
+sudo install -d -m 0700 /etc/smoresnet
+sudo sh -c 'umask 077; printf "edge-boot: %s\n" "<ping url>" >>/etc/smoresnet/notifications.yaml'
+sudo grep -q '^edge-boot:' /etc/smoresnet/notifications.yaml && echo staged
 ```
 
 Without that file the page is a journal line instead of a page, which is the

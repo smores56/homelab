@@ -18,7 +18,7 @@ setup() {
 printf '%s\n' "\$*" >"$work/curl.args"
 while ((\$#)); do
     case \$1 in
-        --config) cp -- "\$2" "$work/curl.config"; shift 2 ;;
+        --config) cat >"$work/curl.config"; shift 2 ;;
         --data-binary) cp -- "\${2#@}" "$work/curl.body"; shift 2 ;;
         *) shift ;;
     esac
@@ -30,9 +30,13 @@ EOF
 printf 'unit %s is failed\n' "${*: -1}"
 EOF
 	chmod 0755 "$work/bin/systemctl"
-	ping=$work/ping.yaml
-	printf 'https://hc.invalid/ping/abc\n' >"$ping"
+	ping=$work/notifications.yaml
+	cat >"$ping" <<'EOF'
+deploy: https://hc.invalid/ping/abc
+edge-boot: https://hc.invalid/ping/edge
+EOF
 	export DEPLOY_PING_SECRET=$ping
+	export DEPLOY_PING_KEY=deploy
 	export DEPLOY_CURL_BIN=$work/bin/curl
 	export DEPLOY_SYSTEMCTL_BIN=$work/bin/systemctl
 }
@@ -45,6 +49,21 @@ EOF
 	grep -q "unit smortress-apps.service is failed" "$work/curl.body"
 }
 
+@test "--ok reports the success to the same check" {
+	run "$page" --ok smortress-apps.service
+	assert_success
+	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/abc"'
+	assert_equal "$(head -n 1 -- "$work/curl.body")" "smortress-apps.service ok"
+}
+
+@test "a host pages the key it owns, not another host's" {
+	export DEPLOY_PING_KEY=edge-boot
+
+	run "$page" smoresnet-platform-update.service
+	assert_success
+	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/edge/fail"'
+}
+
 @test "a host with no ping url pages nothing" {
 	export DEPLOY_PING_SECRET=$work/missing.yaml
 
@@ -55,7 +74,7 @@ EOF
 }
 
 @test "an empty ping url pages nothing" {
-	printf '\n' >"$DEPLOY_PING_SECRET"
+	printf 'deploy:\n' >"$DEPLOY_PING_SECRET"
 
 	run "$page" smortress-apps.service
 	assert_success

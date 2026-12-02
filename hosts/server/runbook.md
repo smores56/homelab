@@ -500,9 +500,9 @@ An output the index already names is `edit` and `stage`, nothing else. A new one
 is an index line plus its key in a bundle, in one commit.
 
 ```sh
-python3 scripts/secrets-index.py list | grep deploy-ping-url   # bundle and consumer
-scripts/secrets-operator.sh edit deploy-ping-url.yaml    # deploy.ping_url
-scripts/secrets-operator.sh stage deploy-ping-url.yaml
+python3 scripts/secrets-index.py list | grep notifications     # bundle and consumer
+scripts/secrets-operator.sh edit notifications.yaml      # notifications.deploy
+scripts/secrets-operator.sh stage notifications.yaml
 scripts/secrets-operator.sh verify                       # policy, index and bundles agree
 python3 scripts/secrets-check.py --shadow      # manifest matches the index
 ```
@@ -683,17 +683,17 @@ One sitting, in this order — step 1 can block everything after it.
 ### 4.3 Create the deploy plane's check
 
 One dead-man check covers the deploy plane: a clean converge pings it, and a run
-of either deploy unit that fails pages it. The URL is `deploy.ping_url` in
-`secrets/boot.json`, which the decrypt unit writes to
-`/run/smortress/secrets/deploy-ping-url.yaml`, and `deploy-page` reads it from
-there. Give the check a period and grace that outlast
+of either deploy unit that fails pages it. The URL is the `deploy:` line of
+`notifications` in `secrets/boot.json`, which the decrypt unit writes to
+`/run/smortress/secrets/notifications.yaml`, and `deploy-page` reads that key
+from there. Give the check a period and grace that outlast
 one converge tick, and seed the secret the way 3.2 seeds any other:
 
 ```sh
-sops secrets/boot.json                     # deploy: ping_url: <ping url>
-scripts/secrets-operator.sh stage deploy-ping-url.yaml
+sops secrets/boot.json                     # notifications: deploy: <ping url>
+scripts/secrets-operator.sh stage notifications.yaml
 sudo systemctl restart smortress-sops-decrypt.service
-sudo test -s /run/smortress/secrets/deploy-ping-url.yaml && echo seeded
+sudo grep -q '^deploy:' /run/smortress/secrets/notifications.yaml && echo seeded
 ```
 
 The test proves the file is there and non-empty, and nothing in that sequence
@@ -802,7 +802,7 @@ boot after the switch: read it without `-b` for the run that switched.
 
 `TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. A
 switch that fails pages: both update units carry `OnFailure=` to the page unit,
-which reads `/run/smortress/secrets/deploy-ping-url.yaml`, so a host whose secret
+which reads `/run/smortress/secrets/notifications.yaml`, so a host whose secret
 was never seeded says so in the journal instead of paging nowhere.
 
 The update does not judge its own boot. The next boot is judged by greenboot, and

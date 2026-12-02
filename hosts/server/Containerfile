@@ -462,7 +462,8 @@ RUN set -eux; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/smortress.pub"' /etc/containers/policy.json >/dev/null; \
     test -e /etc/systemd/system/timers.target.wants/smortress-platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
     test -e /usr/lib/systemd/system/smortress-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
-    grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/smortress/secrets/deploy-ping-url.yaml' /usr/lib/systemd/system/smortress-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_KEY=deploy' /usr/lib/systemd/system/smortress-page@.service || { echo "the page names no check key: the document would be read as a single url" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/smortress/secrets/notifications.yaml' /usr/lib/systemd/system/smortress-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/smortress-apps.timer || { echo "the apps converge timer is not enabled: a tenant change would never land" >&2; exit 1; }; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer || { echo "the vendor update timer is not masked: the host would upgrade outside its window" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \

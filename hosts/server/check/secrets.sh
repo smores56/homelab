@@ -196,11 +196,11 @@ check "the converge unit is not ordered into the boot" \
 check "the converge unit pages on failure" \
   grep -qxF 'OnFailure=smortress-page@%n.service' hosts/server/units/systemd/smortress-apps.service
 
-# The one secret the deploy path reads is a `value` scalar: the notify helper
-# hands the bare URL to curl and sops-decrypt writes the scalar alone, so a
-# `yaml` entry would hand it a document.
-check "deploy-ping-url is a manifest value" \
-  grep -qE '^deploy-ping-url\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$' \
+# The notify document is one `check: url` line per pinger: the helper reads a
+# key, so a `value` entry would hand it a bare url and the key it needs would be
+# gone.
+check "notifications is a manifest document" \
+  grep -qE '^notifications\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+document$' \
   hosts/server/rootfs/usr/share/smortress/secrets.manifest
 
 # The health list is only meaningful if every line is active on a healthy host:

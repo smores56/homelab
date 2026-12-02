@@ -46,9 +46,24 @@ EOF
 	local page=$out/'smoresnet-page@.service'
 	[[ -f $page ]] || fail "$page is not rendered: OnFailure=smoresnet-page@%n.service names nothing"
 	assert grep -qxF 'ExecStart=/usr/libexec/deploy-page %i' "$page"
-	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/deploy-ping-url.yaml' "$page"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$page"
 	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$page"
-	assert grep -qF '/etc/smoresnet/deploy-ping-url.yaml' hosts/edge/runbook.md
+	assert grep -qF '/etc/smoresnet/notifications.yaml' hosts/edge/runbook.md
+}
+
+# A key the runbook does not stage is a silent lost page: the document would
+# have no line for it, notify_url would return nothing, and the page would be a
+# journal warning on a box nobody is reading.
+@test "the page reads the key the edge runbook stages" {
+	out=$BATS_TEST_TMPDIR/key
+	render_plane edge "$out"
+	local page=$out/'smoresnet-page@.service'
+	local key
+	key=$(sed -n 's/^Environment=DEPLOY_PING_KEY=//p' "$page")
+	[[ -n $key ]] || fail "the page names no check key"
+	grep -qE "^[[:space:]]*(printf|echo) \"$key: " hosts/edge/runbook.md ||
+		grep -qF "\"$key: " hosts/edge/runbook.md ||
+		fail "the edge runbook never stages a '$key:' line"
 }
 
 @test "the edge has no poll, queue, drain, or boot-gate unit" {

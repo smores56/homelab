@@ -27,6 +27,10 @@ _smolib=$self_dir/lib/log.sh
 [[ -r $_smolib ]] || _smolib=/usr/libexec/lib/log.sh
 # shellcheck source=/dev/null
 source "$_smolib"
+_notifylib=$self_dir/lib/notify.sh
+[[ -r $_notifylib ]] || _notifylib=/usr/libexec/lib/notify.sh
+# shellcheck source=/dev/null
+source "$_notifylib"
 
 usage() {
   printf 'usage: deploy-apps <sync|status>\n' >&2
@@ -48,8 +52,7 @@ tar_bin=${DEPLOY_TAR_BIN:-tar}
 podman_bin=${DEPLOY_PODMAN_BIN:-podman}
 sops_bin=${DEPLOY_SOPS_BIN:-sops}
 age_key=${DEPLOY_AGE_KEY:-/var/lib/homelab/age/keys.txt}
-ping_secret=${DEPLOY_PING_SECRET:-/run/smortress/secrets/deploy-ping-url.yaml}
-ping_timeout=${DEPLOY_PING_TIMEOUT:-10}
+ping_key=${DEPLOY_PING_KEY:-deploy}
 
 # The tenant's manager reads the user-scope generator, never the system one; a
 # converge that wrote the system directory would install units the user manager
@@ -404,19 +407,9 @@ probe_plan() { # <plan>
 }
 
 # The dead-man check: a clean run pings it, and a tick that stops running is
-# what turns it red. The URL is the capability, so it travels in a curl config
-# on stdin and never in argv.
+# what turns it red. scripts/lib/notify.sh owns the url and the curl call.
 ping_check() {
-  local url
-  [[ -r $ping_secret ]] || return 0
-  url=$(sed -n 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d; p; q' "$ping_secret" 2>/dev/null) ||
-    url=""
-  [[ -n $url ]] || return 0
-  url=${url//\\/\\\\}
-  url=${url//\"/\\\"}
-  printf 'url = "%s"\n' "$url" |
-    "$curl_bin" --fail --silent --show-error --max-time "$ping_timeout" --config - >/dev/null ||
-    warn "could not ping the dead-man check"
+  notify_ping "$ping_key" success
 }
 
 write_marker() { # <commit>

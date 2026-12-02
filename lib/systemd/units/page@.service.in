@@ -1,5 +1,5 @@
 [Unit]
-Description=Page the dead-man check for a failed unit
+Description=Page the healthchecks check that watches a unit
 Documentation=https://github.com/smores56/homelab-platform
 
 [Service]
@@ -10,6 +10,7 @@ ExecStart=/usr/libexec/deploy-page %i
 # can produce: the server decrypts its copy into /run at boot, and the edge's
 # operator stages one under /etc, because the edge holds no age identity.
 Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
+Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}
 UMask=0077
 ProtectSystem=strict
 # `-` so a host that has not staged its secret yet fails the page with the

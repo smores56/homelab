@@ -28,14 +28,8 @@ runbook=hosts/server/runbook.md
             printf '%s is read by the deploy path but the runbook never seeds it\n' "$secret" >&2
             seeded=1
         }
-    done < <(grep -rhoE '(deploy-ping-url)\.yaml' \
+    done < <(grep -rhoE 'notifications\.yaml' \
         scripts hosts/server/rootfs/usr/libexec | sort -u)
-    # The webhook pair's operator step went with the receiver it authenticated;
-    # what is left to seed is the dead-man URL the poll reads.
-    grep -qF -- deploy-ping-url.yaml "$runbook" || {
-        printf 'deploy-ping-url.yaml is read by the deploy path but the runbook never seeds it\n' >&2
-        seeded=1
-    }
     [[ $seeded -eq 0 ]]
 }
 
