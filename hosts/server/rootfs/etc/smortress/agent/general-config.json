@@ -40,6 +40,9 @@
         ],
         "tool_timeout": 60
       }
-    }
+    },
+    "ssrf_whitelist": [
+      "10.89.3.0/24"
+    ]
   }
 }

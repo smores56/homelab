@@ -7,3 +7,7 @@
 Description=Smortress agent-general network
 
 [Network]
+# Pinned so the agent config's SSRF whitelist cannot drift when netavark would
+# otherwise hand the next network a different /24. The general agent reaches the
+# TinyFish proxy by container name, which resolves to an address on this subnet.
+Subnet=10.89.3.0/24

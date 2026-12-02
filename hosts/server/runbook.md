@@ -1366,13 +1366,28 @@ curl -fsS http://127.0.0.1:18009/healthz
 
 The general agent's web search is a TinyFish MCP tool served by
 `smortress-tinyfish-proxy`; the agent names the proxy and never the provider, and
-the proxy is the only holder of the key. The tool appears in the registered set as
-`mcp_tinyfish_search`, and a turn that searches logs a call to it:
+the proxy is the only holder of the key. The MCP connection is asynchronous: the
+startup line `Registered N tools` is printed before it, so the proof is
+`MCP connected servers: ['tinyfish']` and the tool `mcp_tinyfish_search` in a
+turn. The proxy resolves to `agent-general.network`, whose subnet is pinned in
+that network file and named in the config's `tools.ssrf_whitelist`; without it
+nanobot's SSRF guard refuses the private address. A turn that searches logs a
+call to it:
 
 ```sh
 sudo podman logs smortress-agent-general --since 5m 2>&1 | grep -E 'Registered .*tools|mcp_tinyfish|Tool call'
 sudo podman logs smortress-tinyfish-proxy --since 5m 2>&1 | tail -5
 ```
+
+**The search key is a bundle addition, so stage it before the image lands.**
+`tinyfish-api-key.yaml` is named by the image's manifest; a host whose staged
+`agents.json` predates the key fails `smortress-sops-decrypt` on the new boot,
+and every unit that requires it (both agents, the proxy) stays down. Stage with
+`scripts/secrets-operator.sh stage tinyfish-api-key.yaml` (or install the
+ciphertext into `/var/lib/smortress/secrets/agents.json`) **before** the update,
+then restart `smortress-sops-decrypt`. The recovery on a host that already booted
+red is the same install, then restart decrypt, quadlet-secrets and agent-config,
+then start the units.
 
 ### 5.7 Collector sign-ins
 

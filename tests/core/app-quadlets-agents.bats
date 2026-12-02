@@ -278,6 +278,26 @@ unset _q
   assert_equal "$key_mentioning" "$tinyfish_proxy"
 }
 
+# The proxy resolves to agent-general.network; nanobot's SSRF guard refuses a
+# private address unless the config names its range. The network file pins the
+# subnet, so the whitelist cannot drift when netavark picks the next /24.
+@test "the general network's subnet is the agent's SSRF whitelist" {
+  local subnet
+  subnet=$(sed -n 's/^Subnet=//p' hosts/server/units/quadlet/agent-general.network)
+  [[ -n $subnet ]]
+  jq -e --arg subnet "$subnet" \
+    '.tools.ssrf_whitelist | index($subnet)' \
+    hosts/server/rootfs/etc/smortress/agent/general-config.json >/dev/null
+}
+
+# A config seeded before this feature exists on disk and the seed is `cp -n`, so
+# the platform-owned fields are reconciled at every boot instead.
+@test "the seed reconciles the tinyfish entry and its whitelist" {
+  grep -qF 'tools.setdefault("mcp_servers", {})["tinyfish"]' "$seed_script" &&
+    grep -qF '{"10.89.3.0/24"}' "$seed_script" &&
+    grep -qF 'if state == "general":' "$seed_script"
+}
+
 @test "the general config searches through the tinyfish proxy" {
   local config=hosts/server/rootfs/etc/smortress/agent/general-config.json
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
@@ -381,7 +401,7 @@ unset _model_context
 @test "the seed unit derives both WebUI passwords from their ciphertext" {
   grep -qF 'for spec in personal:local general:general; do' "$seed_script" &&
     grep -qF 'ui_password=$secrets_dir/agent-ui-$deployment-password.yaml' "$seed_script" &&
-    grep -qF 'render_webui_password "$config" "$ui_password"' "$seed_script" &&
+    grep -qF 'render_platform_fields "$config" "$ui_password" "$state"' "$seed_script" &&
     grep -qF '3<"$2"' "$seed_script" &&
     grep -q 'ExecStart=/usr/libexec/agent-config-seed' hosts/server/units/systemd/smortress-agent-config.service
 }

@@ -31,18 +31,21 @@ die() {
   exit 1
 }
 
-# render_webui_password CONFIG SECRET_FILE < password
-# Set channels.websocket.tokenIssueSecret in the deployment's config.json,
-# preserving every other key. Atomic replace, so a crash cannot leave a
-# half-written config that the next boot would treat as operator-owned.
-render_webui_password() {
-  python3 - "$1" 3<"$2" <<'PY'
+# render_platform_fields CONFIG SECRET_FILE STATE < password
+# Reconcile the fields the platform owns in a deployment's config.json: the
+# WebUI password, and on the general side the TinyFish MCP entry and the SSRF
+# whitelist that lets the agent reach the proxy by container name. Everything
+# else is the operator's. Atomic replace, so a crash cannot leave a half-written
+# config that the next boot would treat as operator-owned.
+render_platform_fields() {
+  python3 - "$1" "$3" 3<"$2" <<'PY'
 import json
 import os
 import sys
 import tempfile
 
 path = sys.argv[1]
+state = sys.argv[2]
 secret = os.read(3, 1 << 20).decode("utf-8").rstrip("\n")
 if not secret:
     raise SystemExit("agent-config-seed: the WebUI password is empty")
@@ -52,6 +55,21 @@ with open(path, encoding="utf-8") as handle:
 
 websocket = config.setdefault("channels", {}).setdefault("websocket", {})
 websocket["tokenIssueSecret"] = secret
+
+if state == "general":
+    tools = config.setdefault("tools", {})
+    tools.setdefault("mcp_servers", {})["tinyfish"] = {
+        "type": "streamableHttp",
+        "url": "http://smortress-tinyfish-proxy:18009/mcp",
+        "enabled_tools": ["search"],
+        "tool_timeout": 60,
+    }
+    # The proxy resolves to agent-general.network; nanobot's SSRF guard refuses a
+    # private address unless it is named here. The network file pins the subnet.
+    whitelist = tools.get("ssrf_whitelist")
+    if not isinstance(whitelist, list):
+        whitelist = []
+    tools["ssrf_whitelist"] = sorted(set(whitelist) | {"10.89.3.0/24"})
 
 directory = os.path.dirname(path)
 fd, scratch = tempfile.mkstemp(dir=directory, prefix=".config.", text=True)
@@ -86,7 +104,7 @@ for spec in personal:local general:general; do
   # Neither is read any more, and leaving credentials in a restorable dataset is
   # the leak this cutover closes.
   rm -f "$home/.env" "$home/webui.env"
-  render_webui_password "$config" "$ui_password"
+  render_platform_fields "$config" "$ui_password" "$state"
   # The password lives in this file, so only its owner reads it. The agent owns
   # the dataset and therefore the config: in this runtime the WebUI and the
   # agent are one process, so a secret the agent cannot read would be an
