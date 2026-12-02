@@ -48,3 +48,13 @@ recipe=lib/sysext/build.sh
     grep -qF 'SYSEXT_ID' "$recipe"
     grep -qF 'SYSEXT_VERSION_ID' "$recipe"
 }
+
+@test "both images trust the certificate the publish signs with" {
+    local host
+    for host in server edge; do
+        grep -qF 'lib/containers/sysext-verity.pem /usr/lib/verity.d/' \
+            "hosts/$host/Containerfile"
+    done
+    # A PEM, and the same one in both images: the trust anchor is one key.
+    grep -qF -- 'BEGIN CERTIFICATE' lib/containers/sysext-verity.pem
+}
