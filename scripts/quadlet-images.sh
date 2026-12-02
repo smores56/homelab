@@ -45,6 +45,23 @@ app_images=(
   # once as `Environment=RESTIC_IMAGE=`, which is the consumer deploy.sh
   # accepts for this row.
   'restic|docker.io/restic/restic:0.19.1|sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510'
+  # The tailscale CLI (SDLC #1241, T7). The reconciler stays on the host -- it
+  # needs jq and the shipped plan verifier, neither of which this image has --
+  # and only the CLI rides the container: it talks to tailscaled over the unix
+  # socket, so the host tailscaled is still the thing running.
+  #
+  # This row is the one pin whose version is not free: the CLI and the host's
+  # tailscaled speak one protocol, and tailscaled comes from the uCore stream,
+  # not from here. So the pin must match `tailscale version` on the host at the
+  # stream's current tailscale, and a stream bump is the moment to revisit it --
+  # a CLI older than its tailscaled loses subcommands, a newer one may refuse
+  # the daemon. v1.102.5 is the operator machine's current version.
+  #
+  # The image's entrypoint is /usr/local/bin/containerboot, so every caller has
+  # to name /usr/local/bin/tailscale itself; `smortress-tailscale-serve.service`
+  # names this reference once as `Environment=TAILSCALE_IMAGE=`, which is the
+  # consumer deploy.sh accepts for this row.
+  'tailscale|docker.io/tailscale/tailscale:v1.102.5|sha256:c507f3a2a6ab1cabd8d809b98edeb41edbd5c3fb6ad9632ffd098b4c7d0b4065'
   # Agent deployments (SDLC #711). agent-model is the pinned local inference
   # server. agent-runtime is Hermes with this repository's collector and proxy
   # code baked in: those programs used to ride the bootc image and be
