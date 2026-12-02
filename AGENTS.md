@@ -31,10 +31,16 @@
   and the secrets rule are written once in that page.
 - One immutable uCore bootc host, configured by this repository alone: `hosts/server/`
   builds it, `hosts/server/units/` and `hosts/server/rootfs/` are what boots (`hosts/server/runbook.md`).
-  There is no configuration-management layer beside the image.
-- Podman Quadlets are the only container control plane. A deployment change is
-  an image change plus a maintenance-window reboot; stateful Quadlets never
-  auto-update.
+  There is no configuration-management layer beside the image: the two signed
+  artifacts below are declarative, and nothing writes a host by hand.
+- Podman Quadlets are the only container control plane. The line between the two
+  artifacts is the boot contract: a change to what must exist before `/var`, the
+  decrypted secrets and the network is an image change and a maintenance-window
+  reboot (`hosts/server/Containerfile`), and everything the host's payload
+  manifest declares ships in its signed `systemd-sysext` plane and lands live
+  (`hosts/server/sysext/payload.tsv`). `scripts/check/publish-scope.sh` decides
+  which a path is, and the two publish triggers follow it. Stateful Quadlets
+  never auto-update.
 - Data lives on ZFS recovery datasets under `/var/srv` and `/var/lib`, each with
   a readiness unit that proves the mount. Backup is the host Restic plane —
   three repositories, one job per restore unit per destination

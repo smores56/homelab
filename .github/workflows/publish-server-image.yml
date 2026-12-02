@@ -45,6 +45,9 @@ on:
       # nothing installs, and publishing on it would be a publish with no change.
       - "hosts/server/units/quadlet/**"
       - "!hosts/server/units/quadlet/pattern.container"
+      - "!hosts/server/units/quadlet/smortress-agent-config.container"
+      - "!hosts/server/units/quadlet/smortress-source-watch.container"
+      - "!hosts/server/units/quadlet/smortress-syncthing-hostcheck.container"
       - "!hosts/server/units/systemd/smortress-restic-backup@.service"
       - "!hosts/server/units/systemd/smortress-restic-backup-hdd.timer"
       - "!hosts/server/units/systemd/smortress-restic-backup-r2.timer"
@@ -74,11 +77,8 @@ on:
       - "hosts/server/scripts/provision-apps-user.sh"
       - "hosts/server/scripts/serve-apps-ingress.sh"
       - "hosts/server/scripts/reconcile-apps-ingress.sh"
-      - "hosts/server/scripts/syncthing-hostcheck.sh"
-      - "hosts/server/scripts/agent-config-seed.sh"
       - "hosts/server/scripts/smortress-password.sh"
       - "hosts/server/scripts/repo-archive-capture.sh"
-      - "hosts/server/scripts/source-watch.py"
       - "hosts/server/scripts/github-backup/git.sh"
       - "hosts/server/scripts/github-backup/askpass.sh"
       # The manifest is a build input: prune-image.sh reads it during the build,
