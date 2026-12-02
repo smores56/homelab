@@ -208,8 +208,11 @@ run_dump() {
     assert_success
     run grep -x 'ExecStart=/usr/libexec/immich-dump' "$unit"
     assert_success
-    # The image copies the script in under its bare name: the .sh is stripped.
-    run grep -F 'hosts/server/scripts/immich-dump.sh' hosts/server/Containerfile
+    # The extension ships the script at the path this unit runs (SDLC #1240): the
+    # payload row names the final name, not the `.sh` source, because nothing
+    # strips the suffix on that side.
+    run awk -F'\t' '$1 == "hosts/server/scripts/immich-dump.sh" && $2 == "/usr/libexec/immich-dump" { found = 1 } END { exit !found }' \
+        hosts/server/sysext/payload.tsv
     assert_success
 }
 
