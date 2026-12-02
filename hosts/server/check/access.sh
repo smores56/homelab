@@ -166,6 +166,14 @@ for q in "${quadlets[@]}"; do
   done < <(sed -n 's|^Volume=\([^:]*\).*|\1|p' "$q" | sort -u)
 done
 
+# The mount mode follows the dataset's mutability, not the consumer: a raw tree
+# an application must not write is mounted read-only, an ad-hoc /srv path is
+# refused rather than escaping the table, and a volume hidden in PodmanArgs is
+# a finding because the table cannot see it (SDLC #1213).
+while IFS= read -r finding; do
+  bad "$finding"
+done < <(dataset_mount_findings hosts/server/units/quadlet)
+
 check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/server/units/systemd/smortress-zfs-ready@.service'
 # /usr/local is a symlink into /var on bootc: a helper installed there does not
 # exist at runtime, which is how the first install failed with 203/EXEC.

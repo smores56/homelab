@@ -37,6 +37,112 @@ load ../helpers
     assert_equal "$(dataset_mode_for raw/files)" 0750
 }
 
+@test "raw datasets are immutable except the user-facing trees" {
+    # Every dataset defaults to immutable, so a mount of a tree nothing claims
+    # would be read-only by default. The four user-mutable trees are the ones an
+    # application writes user-facing content into (SDLC #1213).
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_mutability_for raw/files)" user-mutable
+    assert_equal "$(dataset_mutability_for raw/photos)" user-mutable
+    assert_equal "$(dataset_mutability_for raw/books)" user-mutable
+    assert_equal "$(dataset_mutability_for raw/git)" user-mutable
+    assert_equal "$(dataset_mutability_for raw/music)" immutable
+    assert_equal "$(dataset_mutability_for raw/wallpapers)" immutable
+    assert_equal "$(dataset_mutability_for raw/repo-archive)" immutable
+}
+
+@test "a mount path resolves to the dataset that contains it" {
+    # The mount rule reads a Quadlet Volume source, which is usually the
+    # mountpoint but may be a subdirectory of it, in either /srv spelling.
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_for_path /srv/photos)" raw/photos
+    assert_equal "$(dataset_for_path /var/srv/photos/2024)" raw/photos
+    assert_equal "$(dataset_for_path /srv/files/todos)" raw/files
+    assert_equal "$(dataset_for_path /var/lib/immich/postgres)" state/immich-postgres
+    run dataset_for_path /srv/not-a-dataset
+    assert_failure
+    # A shared prefix is not a match: /srv/files-extra is nobody's tree.
+    run dataset_for_path /srv/files-extra
+    assert_failure
+}
+
+@test "the longest mountpoint wins when datasets nest" {
+    # No shipped dataset nests inside another mountpoint, but the resolver is
+    # written for one; prove the branch rather than leaving it unreachable.
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    dataset_order=(raw/files state/nested)
+    dataset_mount=(["raw/files"]=/var/srv/files ["state/nested"]=/var/srv/files/nested)
+    assert_equal "$(dataset_for_path /srv/files/nested/x)" state/nested
+    assert_equal "$(dataset_for_path /srv/files/other)" raw/files
+}
+
+@test "an immutable dataset is mounted only read-only" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    run dataset_volume_allowed 'Volume=/srv/music:/music:ro,z'
+    assert_success
+    run dataset_volume_allowed 'Volume=/srv/music:/music:z'
+    assert_failure
+    run dataset_volume_allowed 'Volume=/srv/wallpapers:/data:rw'
+    assert_failure
+    # user-mutable datasets may be written, and a non-dataset cache passes.
+    run dataset_volume_allowed 'Volume=/srv/photos:/data/library:z'
+    assert_success
+    run dataset_volume_allowed 'Volume=/srv/files/todos:/workspace/todos:rw'
+    assert_success
+    run dataset_volume_allowed 'Volume=/var/lib/immich/ml-cache:/cache:z'
+    assert_success
+    # A state dataset is application state by definition, so it is writable.
+    run dataset_volume_allowed 'Volume=/var/lib/agent/local:/opt/data:z'
+    assert_success
+    # An unclean source is nobody's dataset and must not read as allowed.
+    run dataset_volume_allowed 'Volume=/var/./srv/music:/m:z'
+    assert_failure
+}
+
+@test "every table-breaking mount in a quadlet directory is reported" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    dir=$BATS_TEST_TMPDIR/quadlets
+    mkdir -p "$dir"
+    cat >"$dir/bad.container" <<'EOF'
+[Container]
+Volume=/srv/music:/music:z
+Volume=/srv/wallpapers/2019:/walls:rw
+Volume=/var/./srv/files:/files:rw
+Volume=/srv/not-a-dataset:/x:z
+PodmanArgs=--volume /srv/music:/m:z
+EOF
+    run dataset_mount_findings "$dir"
+    assert_success
+    assert_output --partial "raw/music is immutable"
+    assert_output --partial "raw/wallpapers is immutable"
+    assert_output --partial "the source path is not clean"
+    assert_output --partial "no dataset row covers it"
+    assert_output --partial "volumes must use Volume="
+}
+
+@test "a quadlet that obeys the table has no findings" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    dir=$BATS_TEST_TMPDIR/clean
+    mkdir -p "$dir"
+    cat >"$dir/good.container" <<'EOF'
+[Container]
+Volume=/srv/music:/music:ro,z
+Volume=/srv/photos:/data/library:z
+Volume=/srv/files/todos:/workspace/todos:rw
+Volume=/var/lib/immich/ml-cache:/cache:z
+PodmanArgs=--memory=640m
+EOF
+    run dataset_mount_findings "$dir"
+    assert_success
+    assert_output ""
+}
+
 @test "a chmod cannot discard an operator ACL" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh

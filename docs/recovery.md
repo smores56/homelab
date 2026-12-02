@@ -101,7 +101,8 @@ Every dataset has one path: a snapshot records raw datasets at `/<group>`
 (`/photos`, `/books`) and service state at `/lib/<path>`
 (`/lib/opdshelf`, `/lib/immich/postgres`), so the friendly view *is* the
 snapshot's own namespace and nothing is translated. The ten restore units
-therefore union without a collision.
+therefore union without a collision. What a raw dataset may contain, and what
+must live in a state dataset instead, is `docs/datasets.md`.
 
 For each unit the reader takes the newest snapshot tagged `verified` off the one
 repository-wide mount and symlinks every path of it to
