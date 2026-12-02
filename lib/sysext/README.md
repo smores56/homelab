@@ -100,7 +100,23 @@ sudo systemctl daemon-reload
 
 `systemd-sysext` merges the extension over `/usr` at boot and on `refresh`; it
 does not reload PID 1, so the explicit `daemon-reload` is what makes new units
-and Quadlets visible. A reload makes them visible and starts nothing, so
+and Quadlets visible. Before anything is started, every unit named in the merged
+`sysext-units.txt` is checked with `systemd-analyze verify` (`timeout 60`, its
+output going to the updater's journal); a unit that does not verify means none
+of them is started. That is validate-and-page, like a start that fails: the run
+exits nonzero, which is what runs `OnFailure=`, and nothing is rolled back —
+the merge and the `.prev` image stay where the run left them. The check is
+against the host as merged, so it also answers for `ExecStart=` paths and
+dependencies: a program neither the image nor the extension ships, or an
+ordering cycle, is a failure rather than a unit that dies on its first start.
+
+A row whose name is a Quadlet (`.container`, and its `.volume`, `.network`,
+`.pod`, `.kube`, `.image`, `.build` siblings) is skipped with a line saying so.
+`systemd-analyze` parses unit files, and the unit a generator derives from a
+Quadlet does not exist until a generator run, so Quadlet validity is the repo's
+own `tests/core/app-quadlets-*.bats` suites' job, not the host's.
+
+A reload makes them visible and starts nothing, so
 `scripts/sysext-update.sh` starts, after the reload, every unit named in the
 merged `sysext-units.txt` that `systemctl is-enabled --quiet` reports enabled
 (the wants symlink the image's tmpfiles wrote, or the one the generator wrote from

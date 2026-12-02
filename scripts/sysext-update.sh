@@ -71,8 +71,38 @@ systemctl daemon-reload
 # merge this host verified stays in place, `.prev` stays beside it for the
 # rollback, and the nonzero exit is what runs OnFailure and pages the operator.
 units_file=${SYSEXT_UNITS_FILE:-/usr/share/smortress/sysext-units.txt}
-started=0 failed=0
+started=0 failed=0 unverified=0
 if [[ -r $units_file ]]; then
+  # Every listed unit answers for itself before any of them runs: a unit that
+  # does not verify is a reason to start none, not a reason to start the rest.
+  # The merge is already in place, so this validates and pages -- the nonzero
+  # exit runs OnFailure and `.prev` stays beside the installed image -- rather
+  # than rolling anything back.
+  while read -r unit; do
+    case $unit in '' | '#'*) continue ;; esac
+    # A Quadlet is not a unit: systemd-analyze parses unit files, and the unit
+    # the generator derives from one of these exists only after a generator run.
+    # The repo's Quadlet suites are what check those shapes.
+    case $unit in
+      *.container | *.volume | *.network | *.pod | *.kube | *.image | *.build)
+        say "$unit is a Quadlet, which systemd-analyze does not parse; skipped (tests/core/app-quadlets-*.bats is its suite)"
+        continue
+        ;;
+    esac
+    # The bound is on this check, not on the analyzer's own work, so a stuck one
+    # cannot hold the update past its unit's TimeoutStartSec. Anything it prints
+    # goes to this service's stderr, which is the journal.
+    timeout 60 systemd-analyze verify "$unit" || {
+      warn "$unit does not verify"
+      unverified=$((unverified + 1))
+    }
+  done <"$units_file"
+  if ((unverified > 0)); then
+    warn "$unverified listed units do not verify; starting none of them"
+    say "merged $want"
+    exit 1
+  fi
+
   while read -r unit; do
     case $unit in '' | '#'*) continue ;; esac
     systemctl is-enabled --quiet "$unit" || continue
