@@ -15,3 +15,4 @@ either host, and the daily update timer is what starts a deploy.
 | Path | Consumed by |
 | --- | --- |
 | `pins.env` | `hosts/server/Containerfile`, `images/*` publishers, `scripts/refresh-pins.sh` with `server` or `edge` |
+| `sysext/` | the shared runtime system-extension recipe and its contract (`lib/sysext/README.md`) |

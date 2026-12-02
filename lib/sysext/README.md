@@ -1,0 +1,48 @@
+# `lib/sysext`
+
+One recipe builds every host's runtime system extension. The extension is the
+runtime contract: workload units, Quadlets, user units, programs and their
+configs under `/usr`; the boot contract stays in the bootc image and `/etc` is
+never overlaid.
+
+## Build
+
+```sh
+lib/sysext/build.sh --host server --source hosts/server/sysext \
+  --out /tmp/sysext --key verity-key.pem --cert verity-cert.pem
+```
+
+`--source` is a `/usr` tree (it must contain `usr/`). The recipe stages a copy,
+adds `usr/lib/extension-release.d/extension-release.<host>` from
+`lib/hosts.d/<host>.env` (`SYSEXT_ID`, `SYSEXT_VERSION_ID`), and runs
+`systemd-repart --make-ddi=sysext`. The result is `<host>.sysext.raw` plus its
+SHA-256.
+
+`systemd-repart` needs `mkfs.erofs` (`erofs-utils`) and systemd 254 or later.
+
+## Publish
+
+`.github/workflows/publish-sysext.yml` is called per host with `host` and
+`source`. It builds and signs with the `SYSEXT_VERITY_KEY` /
+`SYSEXT_VERITY_CERT` environment secrets in the `server-image` environment and
+publishes:
+
+- release tag `sysext-<host>-latest` (prerelease, updated with `--clobber`)
+- asset `<host>.sysext.raw` and `<host>.sysext.raw.sha256`
+
+The verity signature is inside the DDI, so the fetch is transport only; the
+host's merge verifies authorship.
+
+## Apply
+
+```sh
+sudo install -m 0644 server.sysext.raw /var/lib/extensions/server.sysext.raw
+sudo systemd-sysext refresh
+sudo systemctl daemon-reload
+```
+
+`systemd-sysext` merges the extension over `/usr` at boot and on `refresh`; it
+does not reload PID 1, so the explicit `daemon-reload` is what makes new units
+and Quadlets visible. The public certificate for `ImagePolicy=root=verity+signed`
+ships in the image (T3); T1 proved the merge with `root=verity` and the T2
+recipe.

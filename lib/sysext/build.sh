@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Build a signed system-extension DDI from a host's /usr payload.
+#
+#   lib/sysext/build.sh --host <server|edge|laptop> --source <dir> \
+#     --out <dir> --key <pem> --cert <pem>
+#
+# <source> is a /usr tree: it must contain usr/. The recipe stages a copy, adds
+# usr/lib/extension-release.d/extension-release.<host> from lib/hosts.d facts,
+# and runs systemd-repart --make-ddi=sysext. The DDI carries its verity
+# signature; the caller publishes it and the host's merge verifies it.
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+
+usage() {
+  printf 'usage: %s --host <server|edge|laptop> --source <dir> --out <dir> --key <pem> --cert <pem>\n' "${0##*/}" >&2
+}
+
+die() {
+  printf 'sysext-build: %s\n' "$*" >&2
+  exit 2
+}
+
+host='' source='' out='' key='' cert=''
+while (($#)); do
+  case $1 in
+    --host)
+      host=${2:-}
+      shift 2
+      ;;
+    --source)
+      source=${2:-}
+      shift 2
+      ;;
+    --out)
+      out=${2:-}
+      shift 2
+      ;;
+    --key)
+      key=${2:-}
+      shift 2
+      ;;
+    --cert)
+      cert=${2:-}
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+[[ -n $host && -n $source && -n $out && -n $key && -n $cert ]] || {
+  usage
+  exit 2
+}
+
+case $host in
+  server | edge | laptop) ;;
+  *) die "unknown host: $host" ;;
+esac
+[[ -d $source/usr ]] || die "source is not a /usr tree: $source"
+[[ -s $key ]] || die "missing key: $key"
+[[ -s $cert ]] || die "missing certificate: $cert"
+command -v systemd-repart >/dev/null || die 'systemd-repart is missing'
+command -v mkfs.erofs >/dev/null || die 'mkfs.erofs is missing; install erofs-utils'
+
+facts=$repo/lib/hosts.d/$host.env
+[[ -r $facts ]] || die "no host facts: $facts"
+# shellcheck source=/dev/null
+source "$facts"
+: "${SYSEXT_ID:?the host facts must name SYSEXT_ID}"
+: "${SYSEXT_VERSION_ID:?the host facts must name SYSEXT_VERSION_ID}"
+
+stage=$(mktemp -d)
+trap 'find "$stage" -mindepth 1 -delete' EXIT
+install -d "$stage/usr"
+cp -a "$source/usr/." "$stage/usr/"
+install -d "$stage/usr/lib/extension-release.d"
+printf 'ID=%s\nVERSION_ID=%s\n' "$SYSEXT_ID" "$SYSEXT_VERSION_ID" \
+  >"$stage/usr/lib/extension-release.d/extension-release.$host"
+
+install -d "$out"
+raw=$out/$host.sysext.raw
+systemd-repart --make-ddi=sysext --copy-source="$stage" \
+  --private-key="$key" --certificate="$cert" "$raw"
+sha256sum "$raw"
