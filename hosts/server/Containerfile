@@ -146,6 +146,7 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      scripts/deploy-apps.sh scripts/deploy-page.sh \
      hosts/server/scripts/agent-config-seed.sh \
      hosts/server/scripts/smortress-password.sh \
+     hosts/server/scripts/repo-archive-capture.sh \
      /usr/libexec/smortress-src/
 # Application Quadlets. The generator scans /usr/share/containers/systemd at
 # boot, and a quadlet is a generated unit, so nothing here is enabled with
@@ -216,6 +217,13 @@ COPY scripts/secrets-index.py /usr/libexec/secrets-index
 # helper, because the server image installs no distribution package and inotifywait
 # is one: the watch is inotify(7) through ctypes.
 COPY hosts/server/scripts/source-watch.py /usr/libexec/source-watch
+# The GitHub capture's own git and credential helper (SDLC #1198). The tool builds
+# every clone URL with the PAT inside it and git writes that URL into
+# .git/config, inside the dataset the Restic plane ships offsite; the wrapper is
+# installed under the name `git` so the unit's PATH resolves to it, and the
+# helper under the name the unit's GIT_ASKPASS names.
+COPY hosts/server/scripts/github-backup/git.sh /usr/libexec/github-backup/git
+COPY hosts/server/scripts/github-backup/askpass.sh /usr/libexec/github-backup/askpass
 # The base ships %sudo ALL=(ALL) NOPASSWD: ALL in /etc/sudoers.d/coreos-sudo-group.
 # A NOPASSWD line reaches authsucc without consulting pam_authenticate, so the
 # touch, the password fallback and the faillock tally all stop applying: the
