@@ -77,7 +77,7 @@ exists". The new image ships this file, but the switch's pull uses the running
 host's copy.
 
 ```sh
-sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-homelab-platform.yaml \
+sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-smortress.yaml \
   https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-smortress.yaml
 ```
 
