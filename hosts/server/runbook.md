@@ -1676,8 +1676,19 @@ manager starts at boot with no login. Serve terminates TLS for `svc:terminal`,
 and the unit creates `main` at every start. This needs no bootstrap step and no
 `dotfiles` checkout.
 
+The global enable reaches every lingered account, and 127.0.0.1:8082 is
+arbitrated by whoever binds first, so the unit pins `ConditionUser=smores`.
+Without that pin the agent-runner accounts, which are lingered too, can win the
+race: their server holds the port, the owner's copy dies on "Address already in
+use" until `start-limit-hit`, and the terminal answers with *their* session tree
+and token DB. The symptom is a login that refuses every owner token with
+"Unauthorized or revoked login token", because the store follows `HOME`.
+
 ```sh
-systemctl --user status smortress-zellij-web.service
+# active for the owner, in the owner's slice -- not uid 970/971/972
+ss -ltnpe | grep 8082
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  systemctl --user status smortress-zellij-web.service
 ```
 
 **One read-write login token, printed once, is the whole credential: store it in
@@ -1696,9 +1707,9 @@ A token does not expire, so rotation is a revoke and a mint:
 sudo -u smores -H /usr/bin/zellij web --revoke-token operator
 ```
 
-The host-local proof is the server, the session list and the Service, in that
-order. `zellij web --status` is not the probe: it exits 0 whether the server is
-running or not.
+The host-local proof is the server, its owner, the session list and the
+Service, in that order. `zellij web --status` is not the probe: it exits 0
+whether the server is running or not.
 
 ```sh
 sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
@@ -1709,9 +1720,11 @@ tailscale serve status --json | jq '.Services["svc:terminal:443"]'
 ```
 
 From a tailnet device, the login page, the token login and attaching to `main` are
-the rest of the proof. **The sudo ticket is shared** through the pane's pty for 30
-minutes and **the token has no expiry, rate limit or lockout**: treat the token as
-the whole boundary.
+the rest of the proof. **A web pane is its own tty**, so sudo there gets its own
+30-minute ticket (`timestamp_type=tty`), and **the token has no expiry, rate
+limit or lockout**: treat the token as the whole boundary. Escalation inside a
+web pane has no forwarded agent to ask for the tap unless §7.2's stable socket
+has a live session behind it.
 
 ### 7.2 Sudo: one touch on the forwarded agent
 
@@ -1728,6 +1741,28 @@ user-presence bit — so covering the sensor is the only proof the tap is requir
 and `IdentitiesOnly=yes` is what keeps the login credential from passing the
 refusal line for the wrong reason. An empty `sudo_authorized_keys` in the image is
 `PAM_AUTH_ERR`, so the password is the way in until the lines land.
+
+#### The web terminal's panes
+
+A pane the machine-owned web terminal starts has no `ssh -A` session behind it,
+so it carries no agent and sudo there falls straight to the password.
+`smortress-ssh-agent-sock.path` closes that: it watches `~/.ssh/agent` and, after
+every change, repoints `$XDG_RUNTIME_DIR/agent-forwarded` at the newest socket
+that answers `ssh-add -l`. Asking is the only reliable probe: sshd leaves dead
+socket files behind, and one of those can be the newest entry. The zellij
+service ships `Environment=SSH_AUTH_SOCK=%t/agent-forwarded`, panes inherit it,
+so a web pane gets the tap **while any `ssh -A` session is live**. With none
+live the link is removed, `pam_rssh` returns `PAM_AUTHINFO_UNAVAIL` and the
+password is the fallback — the behaviour with no link at all.
+
+```sh
+ls -l /run/user/$(id -u)/agent-forwarded            # -> the live socket, or absent
+SSH_AUTH_SOCK=/run/user/$(id -u)/agent-forwarded ssh-add -l
+```
+
+**That also hands a web pane whatever the newest session forwarded**: the same
+exposure `ssh -A` creates, narrowed to touch-required keys, and reachable by
+anyone holding the terminal token. It is a deliberate trade, not a side effect.
 
 ## 8. Decommission evidence
 

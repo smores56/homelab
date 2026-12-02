@@ -1,0 +1,11 @@
+[Unit]
+# Triggered by smortress-ssh-agent-sock.path after every change in ~/.ssh/agent.
+Description=publish the newest live forwarded SSH agent socket
+
+[Service]
+Type=oneshot
+# /usr/libexec is shipped by this image, so the unit never names a home path and
+# SELinux keeps the script bin_t rather than user_home_t.
+# %h is the unit's to name; the script only reads what it is handed.
+Environment=AGENT_DIR=%h/.ssh/agent
+ExecStart=/usr/libexec/smortress/ssh-agent-sock

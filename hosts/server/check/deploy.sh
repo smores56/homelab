@@ -181,8 +181,13 @@ check "the terminal unit execs the image binary" \
   grep -qx 'ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082' "$zellij_unit"
 check "the terminal unit execs no home path" \
   bash -c '! grep -E "^Exec(Start|StartPost)=" "$1" | grep -qE "%h/|/home/|\$HOME"' _ "$zellij_unit"
-check "the image enables the terminal for every user" \
+check "the image enables the terminal globally, for every lingered manager" \
   grep -q 'systemctl --global enable smortress-zellij-web.service' hosts/server/Containerfile
+check "the terminal unit pins the owner" \
+  grep -qx 'ConditionUser=smores' "$zellij_unit"
+check "the pinned owner is the one the image lingers" \
+  bash -c 'u=$(sed -n "s/^ConditionUser=//p" "$1"); grep -qx "f /var/lib/systemd/linger/$u 0644 root root -" "$2"' \
+  _ "$zellij_unit" hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 check "the image lingers the owner so the terminal starts at boot" \
   has 'f /var/lib/systemd/linger/smores 0644 root root -' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 if [[ -e hosts/server/units/systemd/smortress-zellij-web.service ]]; then
@@ -190,6 +195,23 @@ if [[ -e hosts/server/units/systemd/smortress-zellij-web.service ]]; then
 else
   ok "the terminal has no system unit"
 fi
+
+# The web terminal's panes have no session of their own to forward an agent, so
+# the touch factor needs a stable name for whatever sshd last published.
+agent_sock=hosts/server/rootfs/usr/libexec/smortress/ssh-agent-sock
+check "the agent socket publisher is shipped executable" test -x "$agent_sock"
+check "the agent socket publisher lives under the user runtime dir" \
+  grep -q 'XDG_RUNTIME_DIR' "$agent_sock"
+check "the agent socket publisher is handed the directory, not a home path" \
+  grep -qx 'Environment=AGENT_DIR=%h/.ssh/agent' \
+  hosts/server/rootfs/usr/lib/systemd/user/smortress-ssh-agent-sock.service
+check "the terminal pane gets the stable agent path" \
+  grep -qx 'Environment=SSH_AUTH_SOCK=%t/agent-forwarded' "$zellij_unit"
+check "the agent path unit watches the directory sshd fills" \
+  grep -qx 'PathChanged=%h/.ssh/agent' \
+  hosts/server/rootfs/usr/lib/systemd/user/smortress-ssh-agent-sock.path
+check "the agent path unit is enabled globally" \
+  grep -q 'systemctl --global enable smortress-ssh-agent-sock.path' hosts/server/Containerfile
 
 # shellcheck source=quadlet-images.sh disable=SC1091
 source scripts/quadlet-images.sh

@@ -11,6 +11,16 @@
 # globally at build time and lingers the owner (tmpfiles), which starts that
 # manager at boot with no login.
 Description=zellij web terminal
+# A global enable is the only enable this image can make: the owner's home is
+# created at login, and a symlink written into it would not survive. But every
+# lingered user manager starts its own copy, and 127.0.0.1:8082 is arbitrated by
+# whoever binds first, so the agent-runner accounts can win the race. The loser
+# then dies on "Address already in use" until start-limit-hit, and the terminal
+# answers with the winning account's session tree and token DB -- a token minted
+# for the owner is invisible there, because the store follows HOME. Pin the
+# owner: in a user unit this is a skip (inactive, success, no restart budget
+# consumed), not a failure.
+ConditionUser=smores
 # Bounded rather than endless: the default window cannot trip at one start per
 # 5s, so a port already held would restart in silence and never read as failed.
 StartLimitIntervalSec=300
@@ -27,6 +37,13 @@ Environment=TERM=xterm-256color
 # cache rather than a tmpfs; the token DB lives under XDG_DATA_HOME.
 Environment=XDG_CACHE_HOME=%h/.cache
 Environment=XDG_DATA_HOME=%h/.local/share
+# The sudo tap is libpam_rssh reading SSH_AUTH_SOCK, and a pane inherits this
+# server's environment: the stable name the path unit republishes is what a web
+# pane can hand PAM, since the browser cannot forward an agent itself. It names
+# nothing when no `ssh -A` session is live, and pam_rssh treats that as
+# PAM_AUTHINFO_UNAVAIL, which is the password fallback -- the behaviour with no
+# line here at all.
+Environment=SSH_AUTH_SOCK=%t/agent-forwarded
 ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082
 # The `-` prefix is load-bearing: `attach --create-background` exits 1 when the
 # session already exists, which is the healthy case on every start after the first.

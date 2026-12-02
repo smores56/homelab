@@ -385,9 +385,9 @@ resource "tailscale_service" "sync" {
 }
 
 # The zellij web terminal, the same shape and the same reason: zellij binds
-# 127.0.0.1:8082 (hosts/server/units/systemd/smortress-zellij-web.service) and Serve terminates
-# TLS for the Service name, so `https://terminal.<tailnet>.ts.net/` is the URL the
-# terminal owns. Owner-only, and never probed: `tag:probe` gets no grant.
+# 127.0.0.1:8082 (hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-web.service,
+# which pins the owner it runs as) and Serve terminates TLS for the Service name,
+# so `https://terminal.<tailnet>.ts.net/` is the URL the terminal owns. Owner-only, and never probed: `tag:probe` gets no grant.
 resource "tailscale_service" "terminal" {
   count = var.tailnet == "" ? 0 : 1
 
