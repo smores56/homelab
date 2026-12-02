@@ -72,3 +72,11 @@ hosts/server/units/systemd/smortress-immich-dump.timer	/usr/lib/systemd/system/s
 hosts/server/scripts/tailscale-serve.sh	/usr/libexec/tailscale-serve
 hosts/server/scripts/tailscale-cli.sh	/usr/libexec/tailscale-cli
 hosts/server/units/systemd/smortress-tailscale-serve.service	/usr/lib/systemd/system/smortress-tailscale-serve.service
+
+# The GitHub capture (SDLC #1240). Its program and its units ride the extension
+# for the same reason as the Restic plane's: the tool it drives is content of the
+# pinned runtime image, and a capture fault must page, not roll the platform
+# digest back. The timer is started by a tmpfiles link like the plane's.
+hosts/server/scripts/repo-archive-capture.sh	/usr/libexec/repo-archive-capture
+hosts/server/units/systemd/smortress-repo-archive.service	/usr/lib/systemd/system/smortress-repo-archive.service
+hosts/server/units/systemd/smortress-repo-archive.timer	/usr/lib/systemd/system/smortress-repo-archive.timer

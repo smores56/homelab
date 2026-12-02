@@ -58,6 +58,8 @@ on:
       - "!hosts/server/units/systemd/smortress-immich-dump.service"
       - "!hosts/server/units/systemd/smortress-immich-dump.timer"
       - "!hosts/server/units/systemd/smortress-tailscale-serve.service"
+      - "!hosts/server/units/systemd/smortress-repo-archive.service"
+      - "!hosts/server/units/systemd/smortress-repo-archive.timer"
       # The boot path's programs: storage, LUKS, ZFS, the secrets seed and
       # decrypt, apps provisioning, the access bootstrap and lockdown, the
       # capture and the counter installer. Each is a COPY line of its own, so a
@@ -78,9 +80,6 @@ on:
       - "hosts/server/scripts/serve-apps-ingress.sh"
       - "hosts/server/scripts/reconcile-apps-ingress.sh"
       - "hosts/server/scripts/smortress-password.sh"
-      - "hosts/server/scripts/repo-archive-capture.sh"
-      - "hosts/server/scripts/github-backup/git.sh"
-      - "hosts/server/scripts/github-backup/askpass.sh"
       # The manifest is a build input: prune-image.sh reads it during the build,
       # so a row added or removed changes which files the image ships. That is
       # why it sits on both triggers.

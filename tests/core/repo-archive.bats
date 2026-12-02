@@ -386,7 +386,25 @@ capture() {
     assert_contains "$(cat "$unit")" "ExecStart=/usr/libexec/repo-archive-capture"
     assert_contains "$(cat "$unit")" "LoadCredential=github-token:/run/smortress/secrets/agent-github-token.yaml"
     assert_contains "$(cat "$unit")" "Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:"
-    assert_contains "$(cat hosts/server/Containerfile)" "smortress-repo-archive.timer"
+}
+
+# The capture rides the extension (SDLC #1240): its program and both units are
+# payload rows, the image ships neither, and the timer is started by the tmpfiles
+# link the image can write for a unit it does not have.
+@test "the capture's program and units ride the extension" {
+    manifest=hosts/server/sysext/payload.tsv
+    assert_contains "$(cat "$manifest")" \
+        $'hosts/server/scripts/repo-archive-capture.sh\t/usr/libexec/repo-archive-capture'
+    assert_contains "$(cat "$manifest")" \
+        $'hosts/server/units/systemd/smortress-repo-archive.service\t/usr/lib/systemd/system/smortress-repo-archive.service'
+    assert_contains "$(cat "$manifest")" \
+        $'hosts/server/units/systemd/smortress-repo-archive.timer\t/usr/lib/systemd/system/smortress-repo-archive.timer'
+    assert_contains "$(cat hosts/server/rootfs/etc/tmpfiles.d/smortress.conf)" \
+        "L /etc/systemd/system/timers.target.wants/smortress-repo-archive.timer - - - - /usr/lib/systemd/system/smortress-repo-archive.timer"
+    # The boundary check's rule, from this side: a name the image still mentions
+    # is a name it still installs, and the extension would then be the copy that
+    # wins while /etc points at it.
+    refute grep -qF 'smortress-repo-archive' hosts/server/Containerfile
 }
 
 # The failure that reached the host: the mount table lists a dataset whether or

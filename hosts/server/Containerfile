@@ -69,9 +69,6 @@ ARG AGE_VERSION
 ARG AGE_SHA256
 ARG RESTIC_VERSION
 ARG RESTIC_SHA256
-ARG GITHUB_BACKUP_VERSION
-ARG GITHUB_BACKUP_URL
-ARG GITHUB_BACKUP_SHA256
 ARG ZELLIJ_BUILD_TAG
 ARG ZELLIJ_SHA256
 
@@ -94,15 +91,13 @@ LABEL org.opencontainers.image.title="smortress server image" \
 # binary whose config is validated at build time below. Caddy here is a loopback
 # HTTP proxy only -- no certificate, no 443, no capability.
 #
-# git is the second reason and a different kind: it is a runtime dependency of a
-# program this image ships, not a convenience. The GitHub capture reads private
-# repositories with git, and the only alternatives were a libgit2 build to
-# hash-pin ourselves or a container image to build, sign and mirror for one
-# binary. git-lfs is the same dependency for the large files a repository's
-# history points at, and without it the capture reports success while storing
-# pointers to objects it never fetched.
+# git is the second reason and a different kind: the capture's driver reaches
+# into the archive after every run to ask git whether each mirror is one, and
+# git-core is what makes that check a real one rather than a file test.
+# git-lfs is not: it left with the tool (SDLC #1240), because the capture runs in
+# agent-runtime and that image carries the large-file store beside it.
 RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core git-lfs; \
+    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core; \
     dnf5 clean all; \
     rm -rf /var/cache/dnf /var/cache/libdnf5
 
@@ -150,7 +145,6 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/reconcile-apps-ingress.sh \
      scripts/deploy-apps.sh scripts/deploy-page.sh \
      hosts/server/scripts/smortress-password.sh \
-     hosts/server/scripts/repo-archive-capture.sh \
      scripts/sysext-update.sh \
      /usr/libexec/smortress-src/
 # Application Quadlets. The generator scans /usr/share/containers/systemd at
@@ -223,13 +217,9 @@ COPY lib/greenboot/assertions.d/server/10-health.sh \
 # (hosts/server/sysext/payload.tsv, SDLC #1241).
 COPY scripts/apps-schema.py /usr/libexec/apps-schema
 COPY scripts/secrets-index.py /usr/libexec/secrets-index
-# The GitHub capture's own git and credential helper (SDLC #1198). The tool builds
-# every clone URL with the PAT inside it and git writes that URL into
-# .git/config, inside the dataset the Restic plane ships offsite; the wrapper is
-# installed under the name `git` so the unit's PATH resolves to it, and the
-# helper under the name the unit's GIT_ASKPASS names.
-COPY hosts/server/scripts/github-backup/git.sh /usr/libexec/github-backup/git
-COPY hosts/server/scripts/github-backup/askpass.sh /usr/libexec/github-backup/askpass
+# The GitHub capture's own git and credential helper (SDLC #1198) are
+# agent-runtime content (SDLC #1240), with the tool they wrap: the capture runs
+# inside that image, and this one ships neither the wheel nor the shims.
 # The base ships %sudo ALL=(ALL) NOPASSWD: ALL in /etc/sudoers.d/coreos-sudo-group.
 # A NOPASSWD line reaches authsucc without consulting pam_authenticate, so the
 # touch, the password fallback and the faillock tally all stop applying: the
@@ -320,25 +310,6 @@ RUN set -eux; \
     install -m 0755 /tmp/zellij /usr/bin/zellij; \
     rm -f /tmp/zellij /tmp/zellij.tar.gz
 
-# The GitHub capture's tool (SDLC #1198). Its project publishes a wheel, and it is
-# pure python with no dependencies, so the wheel is content rather than a package.
-# Unpacked under /usr/libexec instead of installed into site-packages: a
-# site-packages path carries the base's python minor version, so a base bump would
-# move the library out from under its launcher with no diff to show for it. The
-# version file is what the capture records in its manifest.
-RUN set -eux; \
-    curl -fsSLo /tmp/github_backup.whl "${GITHUB_BACKUP_URL}"; \
-    echo "${GITHUB_BACKUP_SHA256}  /tmp/github_backup.whl" | sha256sum -c -; \
-    install -d -m 0755 /usr/libexec/github-backup/wheel; \
-    python3 -m zipfile -e /tmp/github_backup.whl /usr/libexec/github-backup/wheel; \
-    printf '%s\n' "${GITHUB_BACKUP_VERSION}" > /usr/libexec/github-backup/version; \
-    printf '%s\n' '#!/bin/sh' \
-      'PYTHONPATH=/usr/libexec/github-backup/wheel exec python3 -m github_backup.cli "$@"' \
-      > /usr/libexec/github-backup/github-backup; \
-    chmod 0755 /usr/libexec/github-backup/github-backup; \
-    rm -f /tmp/github_backup.whl; \
-    PYTHONPATH=/usr/libexec/github-backup/wheel python3 -c 'import github_backup.cli'
-
 # bootc images enable units with systemctl at build time. rpm-ostree and zincati
 # automatic updates are masked: a deployment change lands in a maintenance
 # window through bootc, and stateful Podman images are never auto-updated.
@@ -411,8 +382,7 @@ RUN set -eux; \
       smortress-agent-collect-brave.path \
       smortress-agent-collect-brave.timer \
       var-lib-restic-ssd.mount \
-      var-lib-restic-hdd.mount \
-      smortress-repo-archive.timer; \
+      var-lib-restic-hdd.mount; \
     systemctl enable 'zfs-scrub-weekly@smortress.timer'; \
     systemctl mask \
       podman-auto-update.timer \
