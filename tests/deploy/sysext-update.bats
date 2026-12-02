@@ -16,7 +16,7 @@ updater=scripts/sysext-update.sh
 setup() {
     stub=$BATS_TEST_TMPDIR/stub
     install -d "$stub" "$BATS_TEST_TMPDIR/ext" "$BATS_TEST_TMPDIR/release"
-    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail}
+    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,verifyfail}
     log=$BATS_TEST_TMPDIR/calls
     : >"$log"
     # curl serves the release directory by path, so a test says what was
@@ -66,6 +66,16 @@ case $verb in
     *) exit 0 ;;
 esac
 EOF
+    # systemd-analyze parses a unit the way PID 1 would; a file named for the
+    # unit is a unit that does not verify, and nothing else does.
+    cat >"$stub/systemd-analyze" <<'EOF'
+#!/usr/bin/env bash
+printf 'systemd-analyze %s\n' "${*}" >>"$STUB_LOG"
+[[ $1 == verify ]] || exit 0
+shift
+for unit; do [[ -e $STUB_UNIT_STATE/verifyfail/$unit ]] && exit 1; done
+exit 0
+EOF
     chmod +x "$stub"/*
     export STUB_LOG=$log STUB_RELEASE=$BATS_TEST_TMPDIR/release
     export STUB_UNIT_STATE=$BATS_TEST_TMPDIR/state
@@ -82,7 +92,8 @@ ships() {
     printf '%s\n' "$@" >"$SYSEXT_UNITS_FILE"
 }
 
-# state <enabled|active|fail> <unit>...: what the stubbed systemd answers.
+# state <enabled|active|fail|verifyfail> <unit>...: what the stubbed systemd
+# answers.
 state() {
     local dir=$1 unit
     shift
@@ -173,6 +184,7 @@ publish() {
     assert_success
     grep -qxF 'systemctl daemon-reload' "$log"
     assert_output --partial 'nothing to start'
+    refute grep -q 'systemd-analyze' "$log"
     refute grep -q 'systemctl is-enabled' "$log"
     refute grep -q 'systemctl start' "$log"
 }
@@ -225,4 +237,51 @@ publish() {
     assert [ -s "$SYSEXT_DIR/server.sysext.raw" ]
     assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
     assert_output --partial 'units: 1 started, 1 failed'
+}
+
+@test "a listed unit is verified before the reload starts it" {
+    publish two
+    ships smortress-prune.timer
+    state enabled smortress-prune.timer
+
+    run "$updater"
+    assert_success
+    grep -qxF 'systemd-analyze verify smortress-prune.timer' "$log"
+    assert [ "$(grep -nxF 'systemd-analyze verify smortress-prune.timer' "$log" | cut -d: -f1)" \
+        -lt "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" ]
+}
+
+@test "a unit that does not verify pages and starts none of the listed units" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    publish two
+    ships smortress-a.timer smortress-b.timer
+    state enabled smortress-a.timer smortress-b.timer
+    state verifyfail smortress-b.timer
+
+    run "$updater"
+    # `a` verifies, `b` does not: the check is on the whole list before the
+    # first start, so `a` is not started on the strength of its own result.
+    assert_failure
+    grep -qxF 'systemd-analyze verify smortress-a.timer' "$log"
+    grep -qxF 'systemd-analyze verify smortress-b.timer' "$log"
+    refute grep -q 'systemctl start' "$log"
+    assert_output --partial 'smortress-b.timer does not verify'
+    assert_output --partial 'starting none of them'
+    # Validated and paged, not rolled back: the merge and the previous image
+    # stay exactly where the run left them.
+    assert [ -s "$SYSEXT_DIR/server.sysext.raw" ]
+    assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
+}
+
+@test "a Quadlet row is skipped with the reason instead of being verified" {
+    publish two
+    ships smortress-immich.container
+
+    run "$updater"
+    assert_success
+    assert_output --partial 'smortress-immich.container is a Quadlet'
+    refute grep -q 'systemd-analyze' "$log"
+    assert_output --partial 'units: 0 started, 0 failed'
 }
