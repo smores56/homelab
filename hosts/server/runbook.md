@@ -1927,9 +1927,21 @@ and that is a fault to report, not a rotation to do.
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
 `smortress-zellij-web.service` is a machine-owned user unit: the image ships
 `/usr/bin/zellij`, enables the unit globally, and lingers the owner so the user
-manager starts at boot with no login. Serve terminates TLS for `svc:terminal`,
-and the unit creates `main` at every start. This needs no bootstrap step and no
-`dotfiles` checkout.
+manager starts at boot with no login. Serve terminates TLS for `svc:terminal`.
+This needs no bootstrap step and no `dotfiles` checkout.
+
+The owner's `main` session is not this unit's: a zellij session ends with its
+last pane or with a quit, and creating it only when the web server started left
+a box with nothing for a remote session manager to list — the pane shows
+sessions that exist, so an empty box has nothing to attach to.
+`smortress-zellij-main.timer` runs `zellij attach main --create-background` every
+30 seconds whether or not anything is attached, so `main` exists from boot and
+comes back after it is closed. Both units carry the same `Environment=PATH=`,
+because a session server inherits the environment of whatever created it and its
+panes exec the shell the owner's config names; a run of the timer on a live
+session is one IPC status query and exits. To make a deliberate
+`zellij kill-session main` stick instead of being undone a minute later,
+`systemctl --user stop smortress-zellij-main.timer` first.
 
 The global enable reaches every lingered account, and 127.0.0.1:8082 is
 arbitrated by whoever binds first, so the unit pins `ConditionUser=smores`.
