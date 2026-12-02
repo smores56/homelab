@@ -2,16 +2,17 @@
 # bats file_tags=core
 # Offline checks for the GitHub capture (SDLC #1198, T2).
 #
-# The tool this drives puts the PAT inside the clone URL it hands to git, and git
-# writes that URL into .git/config, which is inside a dataset the Restic plane
-# ships offsite. Every assertion here is about that path staying closed: the shim
-# rewrites the URL, the askpass helper is the only thing that answers a credential
-# prompt, the journal never carries the token, and a run that silently skipped a
-# repository or left a half-made clone fails instead of reporting success.
+# The tool this drives puts the credential inside the clone URL it hands to git,
+# and git writes that URL into .git/config, which is inside a dataset the Restic
+# plane ships offsite. Every assertion here is about that path staying closed --
+# the shim rewrites the URL git actually persists, askpass is the only thing that
+# answers a credential prompt, the journal never carries the token -- and about a
+# run that skipped a repository, left a half-made clone or shrank failing instead
+# of reporting success.
 load ../helpers
 
 token=ghp_testtoken
-shim_dir=hosts/server/scripts/github-backup
+shim_src=hosts/server/scripts/github-backup
 
 setup() {
     tmp=$BATS_TEST_TMPDIR
@@ -23,8 +24,8 @@ setup() {
     printf '%s\n' "$token" >"$creds/github-token"
     printf '1 0 8:1 / %s rw - zfs smortress/raw/repo-archive rw\n' "$root" >"$mountinfo"
 
-    # A capture-sized bare repo needs no network: the stub tool makes its clones
-    # with git itself, exactly as the real tool does.
+    # A capture-sized bare repo needs no network: the stub tool makes its mirrors
+    # with git itself, the way the real tool does.
     export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com
     export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
     export REAL_GIT
@@ -35,12 +36,14 @@ setup() {
     export REPO_ARCHIVE_ROOT=$root REPO_ARCHIVE_MOUNTINFO=$mountinfo
     export REPO_ARCHIVE_PATH=$bin/github-backup
     export REPO_ARCHIVE_GIT=$REAL_GIT
-    export REPO_ARCHIVE_ASKPASS=$repo_root/$shim_dir/askpass.sh
-    # The image installs git.sh as /usr/libexec/github-backup/git; the suite gives
-    # it the same name in a directory of its own, so PATH resolves a real shim.
+    export REPO_ARCHIVE_VERSION_FILE=$tmp/version
+    export REPO_ARCHIVE_ASKPASS=$repo_root/$shim_src/askpass.sh
+    # The image installs git.sh as /usr/libexec/github-backup/git, so the suite
+    # gives it the same name in a directory of its own: PATH then resolves a real
+    # shim, and the assertion below fails if that name changes.
     export REPO_ARCHIVE_SHIM_DIR=$tmp/shim
     mkdir -p "$tmp/shim"
-    ln -s "$repo_root/$shim_dir/git.sh" "$tmp/shim/git"
+    ln -s "$repo_root/$shim_src/git.sh" "$tmp/shim/git"
     write_recorder
     write_tool_stub
 }
@@ -53,15 +56,16 @@ REC
     chmod 0755 "$bin/record-git"
 }
 
-# The stub stands in for python-github-backup: it records its argv and PATH, echoes
-# the tokenised URL the real tool logs, and builds the tree the real one builds.
-# STUB_MODE picks the failure the test is about.
+# The stub stands in for python-github-backup: it records its argv and the git it
+# resolves, echoes the tokenised URL the real tool logs, and builds the tree the
+# real one builds -- repositories/<name>/repository as the mirror, with the API
+# surface beside it. STUB_MODE picks the failure the test is about.
 write_tool_stub() {
     cat >"$REPO_ARCHIVE_PATH" <<'TOOL'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$@" >"$STUB_ARGV"
-printf '%s\n' "$PATH" >"$STUB_PATH"
+{ printf '%s\n' "$PATH"; command -v git; } >"$STUB_PATH"
 out=.
 while (($#)); do
     case $1 in -o | --output-directory) out=$2; shift 2 ;; *) shift ;; esac
@@ -73,17 +77,20 @@ if [[ $STUB_MODE == skip ]]; then
     printf 'Skipping beta (repository not accessible - may be empty, private, or credentials invalid)\n'
 fi
 [[ $STUB_MODE == skipwiki ]] && printf 'Skipping alpha wiki (wiki is enabled but has no content)\n'
-mkdir -p "$out/repositories"
 for name in $repos; do
     dir=$out/repositories/$name
+    mkdir -p "$dir/issues"
     if [[ $STUB_MODE == badrepo ]]; then
-        mkdir -p "$dir"
+        mkdir -p "$dir/repository"
         continue
     fi
     work=$STUB_OUT/work-$name
+    rm -rf "$work" "$dir/repository"
     git init -q "$work"
-    [[ $name == beta ]] || git -C "$work" commit -q --allow-empty -m capture
-    git clone -q --bare "$work" "$dir"
+    if [[ $STUB_MODE != empty && $name != beta ]]; then
+        git -C "$work" commit -q --allow-empty -m capture
+    fi
+    git clone -q --bare "$work" "$dir/repository" 2>/dev/null
 done
 TOOL
     chmod 0755 "$REPO_ARCHIVE_PATH"
@@ -91,32 +98,57 @@ TOOL
 
 capture() {
     run env REPO_ARCHIVE_PATH="$REPO_ARCHIVE_PATH" REPO_ARCHIVE_GIT="$REPO_ARCHIVE_GIT" \
+        REPO_ARCHIVE_VERSION_FILE="$REPO_ARCHIVE_VERSION_FILE" \
         "$repo_root/hosts/server/scripts/repo-archive-capture.sh"
 }
 
-@test "the shim rewrites a tokenised clone URL before git sees it" {
-    run env PATH="$tmp/shim:$PATH" GIT_REAL="$bin/record-git" \
-        "$repo_root/$shim_dir/git.sh" clone --mirror \
-        "https://$token:x-oauth-basic@github.com/smores56/alpha.git" "$tmp/mirror"
+@test "the shim strips a classic token from the URL before git sees it" {
+    run env PATH="$tmp/shim:$PATH" GIT_REAL="$bin/record-git" "$tmp/shim/git" \
+        clone --mirror "https://$token:x-oauth-basic@github.com/smores56/alpha.git" "$tmp/mirror"
     assert_success
     assert_equal "$(sed -n 3p "$STUB_ARGV")" "https://github.com/smores56/alpha.git"
     refute grep -qF "$token" "$STUB_ARGV"
 }
 
-@test "the shim passes ordinary arguments through unchanged" {
-    run env PATH="$tmp/shim:$PATH" GIT_REAL="$bin/record-git" \
-        "$repo_root/$shim_dir/git.sh" --git-dir=/tmp/x rev-parse --git-dir
+@test "the shim strips a fine-grained and a token-with-username credential too" {
+    run env PATH="$tmp/shim:$PATH" GIT_REAL="$bin/record-git" "$tmp/shim/git" \
+        remote set-url origin "https://oauth2:$token@github.com/smores56/alpha.git"
+    assert_success
+    assert_equal "$(sed -n 4p "$STUB_ARGV")" "https://github.com/smores56/alpha.git"
+    run env PATH="$tmp/shim:$PATH" GIT_REAL="$bin/record-git" "$tmp/shim/git" \
+        clone "https://x-access-token:$token@github.com/smores56/alpha.git" "$tmp/m"
+    assert_success
+    assert_equal "$(sed -n 2p "$STUB_ARGV")" "https://github.com/smores56/alpha.git"
+}
+
+@test "the shim leaves a clean URL, an scp-style remote and ordinary arguments alone" {
+    run env PATH="$tmp/shim:$PATH" GIT_REAL="$bin/record-git" "$tmp/shim/git" \
+        --git-dir=/tmp/x rev-parse --git-dir
     assert_success
     assert_equal "$(sed -n 1p "$STUB_ARGV")" "--git-dir=/tmp/x"
     assert_equal "$(sed -n 2p "$STUB_ARGV")" "rev-parse"
+    run env PATH="$tmp/shim:$PATH" GIT_REAL="$bin/record-git" "$tmp/shim/git" \
+        ls-remote "git@github.com:smores56/alpha.git"
+    assert_equal "$(sed -n 2p "$STUB_ARGV")" "git@github.com:smores56/alpha.git"
+}
+
+# The tests above prove the argv; this one proves the file. git writes the URL it
+# was given into .git/config, so the assertion that matters is on disk.
+@test "a tokenised remote added through the shim leaves no token in .git/config" {
+    git init -q "$tmp/repo"
+    run env PATH="$tmp/shim:$PATH" GIT_REAL="$REAL_GIT" "$tmp/shim/git" -C "$tmp/repo" \
+        remote add origin "https://$token:x-oauth-basic@github.com/smores56/alpha.git"
+    assert_success
+    refute grep -qF "$token" "$tmp/repo/.git/config"
+    assert_contains "$(cat "$tmp/repo/.git/config")" "url = https://github.com/smores56/alpha.git"
 }
 
 @test "the askpass helper answers a password prompt with the token and a username with the user" {
-    run env CREDENTIALS_DIRECTORY="$creds" "$repo_root/$shim_dir/askpass.sh" \
+    run env CREDENTIALS_DIRECTORY="$creds" "$repo_root/$shim_src/askpass.sh" \
         "Password for 'https://github.com': "
     assert_success
     assert_output "$token"
-    run env CREDENTIALS_DIRECTORY="$creds" "$repo_root/$shim_dir/askpass.sh" \
+    run env CREDENTIALS_DIRECTORY="$creds" "$repo_root/$shim_src/askpass.sh" \
         "Username for 'https://github.com': "
     assert_output "x-access-token"
 }
@@ -128,12 +160,12 @@ capture() {
     assert_contains "$output" "is not a mountpoint"
 }
 
-@test "the capture puts the shim in the tool's path and the token nowhere in its argv" {
+@test "the capture makes git resolve to the shim and keeps the token out of its argv" {
     capture
     assert_success
-    assert_contains "$(cat "$STUB_PATH")" "$tmp/shim"
-    refute grep -qF "$token" "$STUB_ARGV"
+    assert_equal "$(sed -n 2p "$STUB_PATH")" "$tmp/shim/git"
     assert_contains "$(cat "$STUB_ARGV")" "file://$creds/github-token"
+    refute grep -qF "$token" "$STUB_ARGV"
 }
 
 @test "the capture asks for the full surface as mirrors" {
@@ -171,23 +203,60 @@ capture() {
     assert_contains "$output" "not a git repository"
 }
 
-@test "the manifest records a head per repository and none for an empty one" {
+@test "the manifest records a head and a ref count per repository, and none for an empty one" {
     capture
     assert_success
     manifest=$root/github/manifest.json
     [[ -f $manifest ]] || fail "$manifest was not written"
-    field() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d[sys.argv[2]])' "$manifest" "$1"; }
+    field() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$manifest" "$1"; }
+    repo_field() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["repos"][sys.argv[2]][sys.argv[3]])' "$manifest" "$1" "$2"; }
     assert_equal "$(field repo_count)" 2
-    assert_equal "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["repos"]["alpha"]["head"])' "$manifest")" \
-        "$(git -C "$root/github/repositories/alpha" rev-parse HEAD)"
-    assert_equal "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["repos"]["beta"]["head"])' "$manifest")" \
-        "None"
-    assert_equal "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["captured_at"]))' "$manifest")" 20
+    assert_equal "$(field tool)" "unknown"
+    assert_equal "$(repo_field alpha head)" \
+        "$(git -C "$root/github/repositories/alpha/repository" rev-parse HEAD)"
+    assert_equal "$(repo_field alpha refs)" 1
+    assert_equal "$(repo_field beta head)" "None"
+    assert_equal "$(repo_field beta refs)" 0
 }
 
-@test "the manifest is written whole, so a reader never sees a partial one" {
+@test "the manifest records the tool version the image writes beside it" {
+    printf '0.69.1\n' >"$REPO_ARCHIVE_VERSION_FILE"
     capture
     assert_success
+    assert_equal "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tool"])' "$root/github/manifest.json")" \
+        "0.69.1"
+}
+
+# The tool cannot tell a broken fetch from an empty repository, so the comparison
+# with the last good manifest is the only thing between a silent regression and a
+# green unit.
+@test "a capture that emptied every repository fails and keeps the previous manifest" {
+    capture
+    assert_success
+    before=$(cat "$root/github/manifest.json")
+    STUB_MODE=empty capture
+    assert_failure
+    assert_contains "$output" "refusing to replace the previous manifest"
+    assert_equal "$(cat "$root/github/manifest.json")" "$before"
+}
+
+@test "a capture whose repository count fell fails and keeps the previous manifest" {
+    capture
+    assert_success
+    before=$(cat "$root/github/manifest.json")
+    # A directory removed between runs is the one way the tree shrinks: the tool
+    # never prunes what it captured before.
+    rm -rf "$root/github/repositories/beta"
+    STUB_REPOS=alpha capture
+    assert_failure
+    assert_contains "$output" "refusing to replace the previous manifest"
+    assert_equal "$(cat "$root/github/manifest.json")" "$before"
+}
+
+@test "the first capture has nothing to compare against, succeeds and leaves no partial manifest" {
+    capture
+    assert_success
+    assert_equal "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["repo_count"])' "$root/github/manifest.json")" 2
     left=("$root"/github/manifest.json.*)
     [[ ! -e ${left[0]} ]] || fail "a partial manifest survived: ${left[*]}"
 }
