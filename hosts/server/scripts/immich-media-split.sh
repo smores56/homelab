@@ -126,9 +126,11 @@ verify() {
   # split. The rewrite moves their prefix like every other path, so they still
   # leave the library tree; they are reported, not failed (SDLC #1219).
   roots=$("$podman_bin" exec "$pg_container" psql -U immich -d immich -tAc \
-    "select split_part(\"originalPath\", '/', 3) || '=' || count(*)
-     from asset where \"originalPath\" not like '$old_location/%'
-     group by 1 order by 1" |
+    "select root || '=' || n from (
+       select split_part(\"originalPath\", '/', 3) as root, count(*) as n
+       from asset where \"originalPath\" not like '$old_location/%'
+       group by 1
+     ) s order by root" |
     tr '\n' ' ') || die "cannot read the derived-path rows"
   roots=${roots% }
   [[ -z $roots ]] || say "pre-existing paths in derived trees: $roots"
