@@ -1742,8 +1742,7 @@ checks the verity hash; the signature trust store is T2, so this spike does not
 need the certificate installed.
 
 ```sh
-sudo install -d -m 0755 /var/lib/confexts /var/lib/extensions.mutable
-sudo ln -sfn /etc /var/lib/extensions.mutable/etc
+sudo install -d -m 0755 /var/lib/confexts /var/lib/extensions.mutable/etc
 sudo install -m 0644 /tmp/spike.confext.raw /var/lib/confexts/spike.confext.raw
 sudo systemctl daemon-reload
 sudo systemd-confext refresh --mutable=auto --image-policy=root=verity
@@ -1767,16 +1766,21 @@ smortress's `/etc/os-release` with `extension-release.spike` in the built tree.
 `device-mapper: ... Required key not available` is the untrusted signature
 partition: `root=verity` still sets up verity and ignores the signature, and the
 signed trust store is T2. The merge is the `Merged extensions into '/etc'.` line.
-Without the write-routing symlink and `--mutable=auto`, `/etc` is read-only and
-both `systemd-sysusers` and `chpasswd` fail; that is the failure this spike
-exists to catch.
+Without `--mutable=auto`, `/etc` is read-only and both `systemd-sysusers` and
+`chpasswd` fail; that is the failure this spike exists to catch.
+
+The host's `/etc` and `/var` are different filesystems, so `/etc` cannot be the
+overlay's upperdir (`parent directory of the upperdir is in a different
+filesystem`). The upperdir is a real `/var/lib/extensions.mutable/etc`, which is
+the mutable `/etc` layer while the confext is merged. It is part of the recovery
+set and T3 creates it; never symlink it to `/etc`.
 
 Roll the spike back:
 
 ```sh
 sudo rm -f /var/lib/confexts/spike.confext.raw
 sudo systemd-confext refresh --mutable=auto
-sudo rm -f /var/lib/extensions.mutable/etc
+sudo rm -rf /var/lib/extensions.mutable/etc
 sudo systemctl daemon-reload
 systemctl is-active confext-spike.service || true
 ```
