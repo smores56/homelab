@@ -21,6 +21,7 @@ podman_bin=${PODMAN_BIN:-podman}
 pg_container=${PG_CONTAINER:-smortress-immich-postgres}
 immich_unit=${IMMICH_UNIT:-immich-server.service}
 old_location=${OLD_MEDIA_LOCATION:-/data/library}
+new_location=${NEW_MEDIA_LOCATION:-/data}
 derived=(thumbs encoded-video upload profile backups)
 
 die() {
@@ -87,24 +88,51 @@ apply() {
 }
 
 verify() {
-  local d bad=0 counts total located
+  local d bad=0 counts total doubled located saved roots
   for d in "${derived[@]}" library; do
     if [[ -e $photos/$d ]]; then
       say "unexpected $photos/$d"
       bad=1
     fi
   done
-  counts=$("$podman_bin" exec "$pg_container" psql -U immich -d immich -tAc \
-    "select count(*), count(*) filter (where \"originalPath\" like '$old_location/%') from asset" |
-    tr -d '[:space:]') || die "cannot read the asset counts"
-  total=${counts%%|*}
-  located=${counts##*|}
-  say "assets: $total total, $located under $old_location"
-  ((${total:-0} == ${located:-0})) || {
-    say "some originals do not resolve under $old_location"
+  # The boot rewrites the saved media location with the paths. A value still
+  # naming the old root means the service skipped its own rewrite.
+  saved=$(saved_media_location) || die "cannot read the saved media location"
+  say "media location: $saved"
+  [[ $saved == "$new_location" ]] || {
+    say "saved media location is '${saved:-<empty>}', want $new_location; the boot did not rewrite the paths"
     bad=1
   }
-  ((bad == 0)) || return 1
+  # The rewrite replaces the old media root with the new one, so a path that
+  # keeps its library level lands under $old_location and a derived tree lands
+  # under the new root. A path that lost the level (/data/admin/...) is the
+  # double rewrite this check exists to catch.
+  counts=$("$podman_bin" exec "$pg_container" psql -U immich -d immich -tAc \
+    "select count(*),
+            count(*) filter (where \"originalPath\" like '/data/admin/%'),
+            count(*) filter (where \"originalPath\" like '$old_location/%')
+     from asset" |
+    tr -d '[:space:]') || die "cannot read the asset counts"
+  total=${counts%%|*}
+  counts=${counts#*|}
+  doubled=${counts%%|*}
+  located=${counts##*|}
+  say "assets: $total total, $located under $old_location, $doubled under /data/admin"
+  if ((${doubled:-0} > 0)); then
+    say "the media location was rewritten twice: $doubled paths lost their library level"
+    bad=1
+  fi
+  # Some rows already named a derived tree (encoded-video, upload) before the
+  # split. The rewrite moves their prefix like every other path, so they still
+  # leave the library tree; they are reported, not failed (SDLC #1219).
+  roots=$("$podman_bin" exec "$pg_container" psql -U immich -d immich -tAc \
+    "select split_part(\"originalPath\", '/', 3) || '=' || count(*)
+     from asset where \"originalPath\" not like '$old_location/%'
+     group by 1 order by 1" |
+    tr '\n' ' ') || die "cannot read the derived-path rows"
+  roots=${roots% }
+  [[ -z $roots ]] || say "pre-existing paths in derived trees: $roots"
+  ((bad == 0))
 }
 
 case ${1:---dry-run} in

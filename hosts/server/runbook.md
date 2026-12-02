@@ -1710,6 +1710,12 @@ sudo systemctl start smortress-platform-update.timer
 
 Expect 17,630 assets, 37 albums and 583 people, no derived directory under
 `/srv/photos`, and a new upload under `/srv/photos/admin/<YYYY>/<YYYY-MM-DD>/`.
+`--verify` fails when the boot did not rewrite the saved media location or when a
+path lost its `library/` level (`/data/admin/...`, the signature of a second
+rewrite). It also reports rows whose `originalPath` already named a derived tree
+before the split: the first window had 211 (`127 encoded-video`, `84 upload`),
+all of which were under `/data/library/` in the pre-window dump, so the split
+moved their bytes without inventing them (SDLC #1219).
 If the boot fails, restore the pre-window `immich-postgres` snapshot and
 `immich.dump`, move `admin/*` back under `library/`, move the media trees back
 into `/srv/photos`, and start the previous image.

@@ -23,7 +23,8 @@ SH
 #!/bin/sh
 case "$*" in
   *MediaLocation*) printf '/data/library\n' ;;
-  *from\ asset*) printf '2|2\n' ;;
+  *split_part*) printf '' ;;
+  *from\ asset*) printf '2|0|2\n' ;;
   *) exit 1 ;;
 esac
 SH
@@ -69,7 +70,33 @@ SH
 @test "the verify passes on the split tree" {
     run bash "$script" --apply
     assert_success
+    cat >"$BATS_TEST_TMPDIR/bin/podman" <<'SH'
+#!/bin/sh
+case "$*" in
+  *MediaLocation*) printf '/data\n' ;;
+  *split_part*) printf '' ;;
+  *from\ asset*) printf '2|0|2\n' ;;
+  *) exit 1 ;;
+esac
+SH
+    chmod +x "$BATS_TEST_TMPDIR/bin/podman"
     run bash "$script" --verify
     assert_success
-    assert_output --partial "assets: 2 total, 2 under /data/library"
+    assert_output --partial "assets: 2 total, 2 under /data/library, 0 under /data/admin"
+}
+
+@test "the verify rejects a location rewritten twice" {
+    cat >"$BATS_TEST_TMPDIR/bin/podman" <<'SH'
+#!/bin/sh
+case "$*" in
+  *MediaLocation*) printf '/data\n' ;;
+  *split_part*) printf '' ;;
+  *from\ asset*) printf '2|2|0\n' ;;
+  *) exit 1 ;;
+esac
+SH
+    chmod +x "$BATS_TEST_TMPDIR/bin/podman"
+    run bash "$script" --verify
+    assert_failure
+    assert_output --partial "rewritten twice"
 }
