@@ -35,6 +35,15 @@ common=$here/restic-plane-common
 [[ -r $common ]] || common=$common.sh
 # shellcheck source=/dev/null
 source "$common"
+# The one sender, shared with the deploy plane: a page here and a page there
+# differ in the key they name, never in how they reach the network.
+repo=$(cd -- "$here/../../.." && pwd)
+notify_lib=${NOTIFY_LIB:-}
+[[ -n $notify_lib ]] || notify_lib=$here/lib/notify.sh
+[[ -r $notify_lib ]] || notify_lib=$repo/scripts/lib/notify.sh
+[[ -r $notify_lib ]] || notify_lib=/usr/libexec/lib/notify.sh
+# shellcheck source=/dev/null
+source "$notify_lib"
 
 # Everything this plane creates (lock files, journals, maintenance logs) is
 # private to root by default; explicit modes are set on top of this.
@@ -60,7 +69,7 @@ exit: 0 the verdict was produced (freshness is in the payload), 2 usage,
       4 the query cannot run (no durable state to join against)
 
 environment:
-  RESTIC_HEALTHCHECK_URL  overrides the SOPS `restic-ping-url` value (tests)
+  DEPLOY_PING_SECRET      the notifications document (tests point it at a fixture)
 EOF
 }
 
@@ -102,20 +111,6 @@ fail() {
   failures=$((failures + 1))
 }
 ok() { say "ok   $*"; }
-
-healthcheck_url() {
-  if [[ -n ${RESTIC_HEALTHCHECK_URL:-} ]]; then
-    printf '%s\n' "$RESTIC_HEALTHCHECK_URL"
-    return 0
-  fi
-  yaml_value "$healthcheck_secret" restic-ping-url
-}
-
-# Never echo the URL: its UUID is the capability to keep the check green.
-ping_url() {
-  "$curl_bin" --fail --silent --show-error --max-time 20 --retry 2 \
-    --retry-delay 2 "$1" >/dev/null
-}
 
 # --- one listing per backend ---------------------------------------------------
 #
@@ -426,25 +421,18 @@ done
 if ((failures)); then
   say "$failures freshness check(s) failed"
   if ((ping)); then
-    if url=$(healthcheck_url 2>/dev/null); then
-      # Report the failure now instead of waiting out the grace period.
-      ping_url "${url%/}/fail" || warn "could not report the failure to Healthchecks"
-    else
-      warn "no Healthchecks ping URL is configured; nothing was reported"
-    fi
+    # Report the failure now instead of waiting out the grace period.
+    notify_ping restic fail --require ||
+      warn "no 'restic' url in the notifications document; nothing was reported"
   fi
   exit 1
 fi
 
 if ((ping)); then
-  if ! url=$(healthcheck_url 2>/dev/null); then
-    warn "no Healthchecks ping URL is configured; refusing to claim freshness"
+  notify_ping restic success --require || {
+    warn "no 'restic' url in the notifications document; refusing to claim freshness"
     exit 1
-  fi
-  if ! ping_url "$url"; then
-    warn "Healthchecks ping failed"
-    exit 1
-  fi
+  }
   say "pinged Healthchecks"
 fi
 say "all destinations are fresh"

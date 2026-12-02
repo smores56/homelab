@@ -14,11 +14,11 @@
 # join at all. CI is also the only place a genuine non-owner client exists, so
 # the run proves the names work for a node that is not the owner's laptop.
 #
-# The Healthchecks ping is `FLEET_PING_URL` from the `deploy-notify` environment: a
-# capability URL, so a secret, and the same shape the host's own monitors use
-# (hosts/server/runbook.md). It replaces the `EDGE_PING_URL` and `NAMES_PING_URL` the
-# two daily runs each had, which is the one operator step this change carries: the
-# merged check has one period and one page.
+# The Healthchecks ping is `NOTIFICATIONS` from the `deploy-notify` environment: the
+# same one-line document the hosts carry, handed to the same sender
+# (scripts/lib/notify.sh), so CI and a host cannot drift in how they page. It
+# replaces the `EDGE_PING_URL`, `NAMES_PING_URL` and `FLEET_PING_URL` the daily run
+# had before the notify plane (SDLC #1220): one check, one period, one page.
 name: verify-fleet
 
 on:
@@ -70,21 +70,29 @@ jobs:
       - name: page through Healthchecks
         if: always()
         env:
-          FLEET_PING_URL: ${{ secrets.FLEET_PING_URL }}
+          NOTIFICATIONS: ${{ secrets.NOTIFICATIONS }}
+          NOTIFY_KEY: edge-fleet
           PROBE_OUTCOME: ${{ steps.probe.outcome }}
         run: |
           set -euo pipefail
-          if [[ -z ${FLEET_PING_URL:-} ]]; then
-            echo "::warning::FLEET_PING_URL is unset in deploy-notify; no page is sent (hosts/server/runbook.md)"
+          if [[ -z ${NOTIFICATIONS:-} ]]; then
+            echo "::warning::NOTIFICATIONS is unset in deploy-notify; no page is sent (hosts/server/runbook.md)"
             exit 0
           fi
+          # The secret is the document a host stages, so the helper builds the url
+          # and never echoes it; the file is temporary because a runner is not a host.
+          doc=$(mktemp)
+          trap 'rm -f -- "$doc"' EXIT
+          printf '%s\n' "$NOTIFICATIONS" >"$doc"
+          export DEPLOY_PING_SECRET=$doc
+          # shellcheck source=/dev/null
+          source scripts/lib/notify.sh
           # The check's period is what turns silence into a page, so a success is a
-          # ping to the URL and a failure is a ping to `/fail`, which takes the
+          # ping to the url and a failure is a ping to `/fail`, which takes the
           # check down at once instead of waiting out the period.
           if [[ $PROBE_OUTCOME == success ]]; then
-            url=$FLEET_PING_URL
+            notify_ping "$NOTIFY_KEY" success
           else
-            url="${FLEET_PING_URL%/}/fail"
+            notify_ping "$NOTIFY_KEY" fail
           fi
-          curl --fail-with-body --silent --show-error --max-time 30 "$url"
           echo "pinged Healthchecks: $PROBE_OUTCOME"

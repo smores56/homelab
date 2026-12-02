@@ -33,7 +33,6 @@ curl_bin=${CURL_BIN:-curl}
 
 password_file=${RESTIC_PASSWORD_FILE_PATH:-$secrets_dir/restic-password.yaml}
 r2_secret=$secrets_dir/r2-credentials.yaml
-healthcheck_secret=$secrets_dir/healthchecks.yaml
 
 # The R2 bucket and repository path already exist. Only the write key pair is a
 # secret, and it comes from SOPS (r2_access_key_id / r2_secret_access_key).

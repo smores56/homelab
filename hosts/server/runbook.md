@@ -614,8 +614,8 @@ and a `6 hour` grace, then copy its ping URL in:
 
 ```sh
 OWNER=$(cat ~/.config/smores56-agent/owner-token)
-printf '%s' '<ping url>' | GH_TOKEN="$OWNER" \
-  gh secret set FLEET_PING_URL --env deploy-notify --repo smores56/homelab-platform
+printf 'edge-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
+  gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab-platform
 ```
 
 Run it once so the check has an answer, and read the job's own output: it prints
@@ -671,7 +671,7 @@ One sitting, in this order — step 1 can block everything after it.
    `acme-staging-v02`.
 4. **Kanbei's Universal SSL re-validation**: SSL/TLS → Edge Certificates must show
    `kanbei.sammohr.dev` (and the zone's wildcard) active, not pending or expired.
-5. **Create the Healthchecks check and `FLEET_PING_URL`**: `1 day` period, `6 hour`
+5. **Create the Healthchecks check and `NOTIFICATIONS`**: `1 day` period, `6 hour`
    grace, then the `gh secret set` above.
 6. **One green dispatch**: `gh workflow run verify-fleet.yml`, then read the
    `ok`/`note` lines.

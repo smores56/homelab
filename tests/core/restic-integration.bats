@@ -72,9 +72,23 @@ setup_file() {
 
     # The one HTTP client the aggregate mode can reach, and a record of every
     # call: the local mode must never touch it.
+    # The sender hands the url to curl through `--config -`, never argv, so the
+    # stub reads the config off stdin and records the url it was told to call.
     cat >"$fixture/bin/curl" <<'STUB'
 #!/usr/bin/env bash
-printf '%s\n' "${*: -1}" >>"$CURL_LOG"
+url= last=
+while (($#)); do
+    case $1 in
+        --config)
+            if [[ ${2:-} == - ]]; then cfg=$(cat); else cfg=$(cat -- "${2:-}"); fi
+            url=${cfg#url = \"}
+            url=${url%\"}
+            shift 2
+            ;;
+        *) last=$1; shift ;;
+    esac
+done
+printf '%s\n' "${url:-$last}" >>"$CURL_LOG"
 exit "${STUB_CURL_EXIT:-0}"
 STUB
     chmod 0755 "$fixture/bin/curl"
@@ -159,6 +173,10 @@ STUB
     export RESTIC_STATE_ROOT=$state RESTIC_CACHE_DIR=$work/cache
     export SMORTRESS_SECRETS_DIR=$secrets RESTIC_MOUNTINFO=$work/mountinfo
     export RESTIC_PASSWORD_FILE=$secrets/restic-password.yaml
+    export RESTIC_CHECK_URL=https://healthcheck.invalid/ping/abc
+    printf 'smortress-restic: %s
+' "$RESTIC_CHECK_URL" >"$work/notifications.yaml"
+    export DEPLOY_PING_SECRET=$work/notifications.yaml DEPLOY_CURL_BIN=$fixture/bin/curl
     export RESTIC_HOST=smortress CURL_BIN=$fixture/bin/curl CURL_LOG=$work/curl
     export STUB_CURL_EXIT=0
     export RESTIC_BIN=$work/bin/restic RESTIC_CALL_LOG=$work/restic-calls
@@ -456,14 +474,12 @@ every_unit() {
         mv "$state/state/ssd-$unit.json.tmp" "$state/state/ssd-$unit.json"
     jq -cn '{schema: 2, attempt: 2, result: "failure", snapshot: null}' \
         >>"$state/journal/ssd-$unit.jsonl"
-    export RESTIC_HEALTHCHECK_URL=https://healthcheck.invalid/ping/abc
-
     verify_plane
     assert_not_equal "$rc" 0
     assert_contains "$out" "ssd/$unit: latest attempt is failure (exit-3)"
     # The failure is reported to the check, and the success ping never fires.
-    assert_contains "$(cat "$CURL_LOG")" "$RESTIC_HEALTHCHECK_URL/fail"
-    if grep -qx "$RESTIC_HEALTHCHECK_URL" "$CURL_LOG"; then
+    assert_contains "$(cat "$CURL_LOG")" "$RESTIC_CHECK_URL/fail"
+    if grep -qx "$RESTIC_CHECK_URL" "$CURL_LOG"; then
         fail "the success check was pinged while a destination is failing"
     fi
 }

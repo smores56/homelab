@@ -87,7 +87,7 @@ Two couplings this plane does not have, and did not regain:
   writes its own per-unit result and attempt journal;
   `smortress-restic-verify.timer` reads those, decides freshness from what the
   repositories actually contain, and pings its own Healthchecks check
-  (`restic-ping-url`) with that one verdict. What a person browses is the
+  (`restic` in the `notifications` document) with that one verdict. What a person browses is the
   reader's view on the edge (`docs/recovery.md`).
 - **No boot involvement.** Both mount units carry `nofail`, so a missing or
   unreadable disk is a red destination and a `smortress-restic-*` unit that
