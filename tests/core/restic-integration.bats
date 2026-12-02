@@ -95,28 +95,18 @@ STUB
     chmod 0755 "$fixture/bin/curl"
 
     # The drivers start restic in the pinned image; here the engine is the real
-    # binary, so `podman run` is a pass-through that execs whatever RESTIC_BIN
-    # names for that call. Nothing about the container is asserted in this suite.
-    cat >"$fixture/bin/podman" <<'STUB'
-#!/usr/bin/env bash
-case ${1:-} in
-    kill) exit 0 ;;
-    run) ;;
-    *) printf 'podman stub: unexpected command: %s\n' "${1:-}" >&2; exit 2 ;;
-esac
-a=("$@")
-for ((i = 0; i < ${#a[@]}; i++)); do
-    if [[ ${a[i]} == --entrypoint ]]; then exec "${RESTIC_BIN:-$RESTIC_REAL}" "${a[@]:i+3}"; fi
-done
-printf 'podman stub: run without --entrypoint\n' >&2
-exit 1
-STUB
-    chmod 0755 "$fixture/bin/podman"
+    # binary, so the shared `podman run` stub is a pass-through that execs
+    # whatever RESTIC_BIN names for that call. Nothing about the container is
+    # asserted in this suite.
+    stub_podman "$fixture/bin/podman"
 
     template=$BATS_FILE_TMPDIR/template
     install -d -m 0755 "$template"
     restic_real=$(readlink -f "$(command -v restic)")
     export fixture secrets template restic_real RESTIC_REAL=$restic_real
+    # The template build runs the drivers before any test exists, so the stub
+    # gets the real binary here; a test points RESTIC_BIN at its recording copy.
+    export RESTIC_BIN=$restic_real
     export PODMAN_BIN=$fixture/bin/podman RESTIC_IMAGE=example.invalid/restic/restic@sha256:test
     export RESTIC_HOST=smortress STUB_CURL_EXIT=0
     export SMORTRESS_SECRETS_DIR=$secrets RESTIC_PASSWORD_FILE=$secrets/restic-password.yaml

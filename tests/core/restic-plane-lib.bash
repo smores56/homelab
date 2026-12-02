@@ -174,36 +174,15 @@ exit 0
 STUB
 
     # The engine is the pinned restic image, so `podman run` is where a restic
-    # call is observable now: the stub records the whole argv (that is what the
-    # sandbox assertions read) and execs the restic stub with the arguments the
-    # real container would get -- everything after the image name.
-    cat >"$fx/bin/podman" <<'STUB'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"$STUB_LOG/podman"
-case $1 in
-  kill) exit 0 ;;
-  run) ;;
-  *) printf 'podman stub: unexpected command: %s\n' "$1" >&2; exit 2 ;;
-esac
-args=("$@")
-# podman writes the container id into --cidfile; that file is the only handle a
-# deadline or a systemd stop has on the container, so the stub writes one too.
-prev=""
-for a in "${args[@]}"; do
-  [[ $prev == --cidfile ]] && printf 'stubcid\n' >"$a"
-  prev=$a
-done
-for ((i = 0; i < ${#args[@]}; i++)); do
-  # --entrypoint <path> <image> <restic args...>: the image is the stub's argv[0].
-  if [[ ${args[i]} == --entrypoint ]]; then exec "$RESTIC_BIN" "${args[@]:i+3}"; fi
-done
-printf 'podman stub: run without --entrypoint\n' >&2
-exit 1
-STUB
+    # call is observable now: tests/helpers.bash has the stub every suite shares.
+    stub_podman "$fx/bin/podman"
 
     cat >"$fx/bin/zfs-ready" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG/ready"
+# One instance can be made to fail alone, which is how a unit that fails after it
+# has staged some of its mounts is reached.
+[[ -z ${STUB_READY_FAIL_INSTANCE:-} || $1 != "$STUB_READY_FAIL_INSTANCE" ]] || exit 1
 exit "${STUB_READY_EXIT:-0}"
 STUB
 
@@ -272,7 +251,7 @@ rp_setup() {
     printf '36 25 8:1 / %s/ssd rw,relatime - ext4 /dev/sdb1 rw\n37 25 8:2 / %s/hdd rw,relatime - ext4 /dev/sda1 rw\n' \
         "$repos" "$repos" >"$work/mountinfo"
 
-    export STUB_LOG=$log REPO_ROOT=$PWD
+    export STUB_LOG=$log REPO_ROOT=$PWD PODMAN_LOG=$log/podman
     export PATH="$fx/bin:$PATH"
     # RESTIC_BIN is the stub the podman stub execs; the drivers never run a host
     # restic, only the pinned image through PODMAN_BIN.
@@ -460,6 +439,20 @@ seed_restic_state() {
     jq -cn --arg result "${3:-success}" --arg snap "${5:-strepo}" \
         '{schema:2, attempt:1, result:$result, snapshot:$snap}' \
         >"$work/state/journal/$backend-$unit.jsonl"
+}
+# seed_pending_reap <backend> <unit> <snapshot id>: the state an interrupted
+# attempt leaves plus the listing the reap reads. Only an id the state recorded
+# is reaped, so both halves are the fixture.
+seed_pending_reap() {
+    local backend=$1 unit=$2 id=$3 state
+    state=$work/state/state/$backend-$unit.json
+    jq --arg id "$id" '.pending_reap = [$id]' "$state" >"$state.tmp" &&
+        mv "$state.tmp" "$state"
+    STUB_SNAPSHOTS_JSON=$(jq -cn --arg id "$id" --arg u "$unit" \
+        --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg tree "${STUB_BACKUP_TREE:-tree1}" '
+        [{id: $id, tree: $tree, time: $t, hostname: "smortress", paths: [],
+          tags: ["unit:" + $u, "host:smortress"]}]')
+    export STUB_SNAPSHOTS_JSON
 }
 # stale_recorded_path_set: music's state records only raw/music, the set it
 # archived before state/navidrome joined the unit.

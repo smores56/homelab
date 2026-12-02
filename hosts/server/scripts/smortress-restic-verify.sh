@@ -70,6 +70,8 @@ exit: 0 the verdict was produced (freshness is in the payload), 2 usage,
 
 environment:
   DEPLOY_PING_SECRET      the notifications document (tests point it at a fixture)
+  RESTIC_IMAGE            required: the pinned restic image every command runs in
+                          (the units set it; a repin updates all of them)
 EOF
 }
 
@@ -391,6 +393,12 @@ if [[ -z ${RESTIC_CACHE_DIR:-} ]]; then
   export RESTIC_CACHE_DIR
   trap 'rm -rf -- "$RESTIC_CACHE_DIR"' EXIT
 fi
+
+# A stop has to reach the container: the aggregate mode lists every repository
+# and a dropped podman client would leave restic holding a lock until its
+# deadline. Installed after the cache directory's own EXIT trap, which the shared
+# handling composes with instead of replacing.
+restic_install_stop_trap
 
 if [[ $mode == local ]]; then
   # The state tree is the join the aggregate mode uses; without it there is

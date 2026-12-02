@@ -20,12 +20,20 @@ source "$common"
 # private to root by default; explicit modes are set on top of this.
 umask 0077
 
+# An init that is stopped mid-run must not leave a restic holding a repository
+# lock: the stop handling is the plane's.
+restic_install_stop_trap
+
 usage() {
   cat >&2 <<'EOF'
 usage: smortress-restic-init [ssd|hdd|r2]
 
 With no argument, every backend that is mounted (local) or configured (R2) is
 checked. A missing disk is reported, never initialised over.
+
+environment:
+  RESTIC_IMAGE  required: the pinned restic image every command runs in (the
+                units set it; a repin updates all of them)
 EOF
 }
 

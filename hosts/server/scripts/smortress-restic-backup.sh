@@ -35,9 +35,13 @@ usage: smortress-restic-backup <ssd|hdd|r2> [--unit <name>]... [--no-maintenance
   --no-maintenance  skip forget/prune/check (tests and manual single jobs)
 
 environment (defaults are the host contract):
-  RESTIC_DEADLINE_LOCAL, RESTIC_DEADLINE_R2, RESTIC_ATTEMPTS,
-  RESTIC_DEADLINE_FIRST_LOCAL, RESTIC_DEADLINE_FIRST_R2, RESTIC_ATTEMPTS_FIRST,
-  RESTIC_RETRY_SLEEP_LOCAL, RESTIC_RETRY_SLEEP_R2, RESTIC_LOCK_WAIT
+  RESTIC_IMAGE (required), RESTIC_DEADLINE_LOCAL, RESTIC_DEADLINE_R2,
+  RESTIC_ATTEMPTS, RESTIC_DEADLINE_FIRST_LOCAL, RESTIC_DEADLINE_FIRST_R2,
+  RESTIC_ATTEMPTS_FIRST, RESTIC_RETRY_SLEEP_LOCAL, RESTIC_RETRY_SLEEP_R2,
+  RESTIC_LOCK_WAIT
+
+  RESTIC_IMAGE is the pinned image every restic command runs in; the units set
+  it, a repin updates all of them, and this plane never uses a host restic.
 EOF
 }
 
@@ -146,16 +150,10 @@ cleanup_staging() {
 }
 
 # Best effort by contract: a SIGKILL or power loss leaves the snapshot behind,
-# and the next invocation's reconciliation removes it by name. The container
-# goes first: a systemd stop that only dropped the podman client would leave a
-# restic running and holding the repository lock until its deadline.
-on_signal() {
-  warn "$backend/${unit:-?}: terminated, stopping the restic container and cleaning up"
-  container_kill "$stage_cidfile"
-  cleanup_staging
-  exit 143
-}
-trap on_signal TERM INT HUP
+# and the next invocation's reconciliation removes it by name. The stop handling
+# is the plane's (restic-plane-common): it kills the container the runner owns,
+# then calls this driver's own staging cleanup.
+restic_install_stop_trap cleanup_staging
 
 finish_attempt() {
   local result=$1 exitcode=$2 reason=$3 snapshot=$4
@@ -268,10 +266,11 @@ attempt_locked() {
   snapshot_paths=()
   staging_snapshots=()
   staging_created=()
-  # The engine is the pinned restic container: there is no host restic to fall
-  # back to, so an unpinned image or a host without podman must fail every run
-  # loudly instead of running something else.
-  if ! restic_engine_ready || ! stage_run_args "$backend"; then
+  stage_binds_clear
+  # The engine is the pinned restic container, and this plane never falls back to
+  # the host's restic: an unpinned image or a host without podman must fail every
+  # run loudly instead of running something else.
+  if ! restic_engine_ready; then
     fail_attempt engine-missing
     return 1
   fi

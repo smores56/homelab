@@ -72,24 +72,9 @@ SH
     chmod +x "$tmp/bin/restic"
 
     # restic lives in the pinned image, so the engine is started through podman:
-    # the stub logs the run's flags and execs the restic fake with the arguments
-    # the real container would get.
-    cat >"$tmp/bin/podman" <<'SH'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"$FAKE_PODMAN_LOG"
-case ${1:-} in
-    kill) exit 0 ;;
-    run) ;;
-    *) printf 'podman stub: unexpected command: %s\n' "${1:-}" >&2; exit 2 ;;
-esac
-a=("$@")
-for ((i = 0; i < ${#a[@]}; i++)); do
-    if [[ ${a[i]} == --entrypoint ]]; then exec "$RESTIC_BIN" "${a[@]:i+3}"; fi
-done
-printf 'podman stub: run without --entrypoint\n' >&2
-exit 1
-SH
-    chmod +x "$tmp/bin/podman"
+    # the shared stub logs the run's flags and execs the restic fake with the
+    # arguments the real container would get.
+    stub_podman "$tmp/bin/podman"
 
     # df reports 1K blocks in field 4 of the second line, like df -Pk.
     cat >"$tmp/bin/df" <<'SH'
@@ -115,7 +100,7 @@ drill() {
         PATH="$tmp/bin:$PATH"
         RESTIC_BIN="$tmp/bin/restic" PODMAN_BIN="$tmp/bin/podman"
         RESTIC_IMAGE=example.invalid/restic/restic@sha256:test
-        FAKE_PODMAN_LOG="$tmp/podman-log"
+        PODMAN_LOG="$tmp/podman-log"
         RESTIC_BASE="$tmp/restic"
         RESTIC_STATE_ROOT="$tmp/state"
         RESTIC_CACHE_DIR="$tmp/cache"
@@ -186,6 +171,23 @@ default_target() {
         cat "$tmp/log" >&2
         return 1
     fi
+}
+
+# dump walks one recorded path per call, so a two-path unit is two containers in
+# a row. Each call owns its cidfile and scratch directory: when they were
+# shared, the first call removed the directory the second still pointed at and a
+# multi-path dump drill could not finish.
+@test "a dump drill runs one call for each recorded path" {
+    method=dump
+    drill ssd books
+    assert_equal "$rc" 0
+    paths=$(printf '%s\n' "$book_paths" | wc -l)
+    assert_equal "$(grep -c ' dump ' "$tmp/log")" "$paths"
+    # Every call carries the drill's target: the mount set is staged per call.
+    target=$(default_target)
+    dumps=$(grep ' dump ' "$tmp/podman-log")
+    assert_equal "$(grep -c . <<<"$dumps")" "$paths"
+    assert_equal "$(grep -vcF -- "--volume $target:$target:rw" <<<"$dumps")" 0
 }
 
 # --- the default restore's flags are part of the contract --------------------

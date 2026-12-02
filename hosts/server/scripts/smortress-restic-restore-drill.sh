@@ -15,7 +15,8 @@
 # need. The snapshot's restore size is compared with the target filesystem
 # before anything is written, and a target without room is refused.
 #
-# Env: RESTIC_DRILL_METHOD (restore|dump, default restore), RESTIC_DRILL_ROOT,
+# Env: RESTIC_IMAGE (required, the pinned image every restic command runs in),
+# RESTIC_DRILL_METHOD (restore|dump, default restore), RESTIC_DRILL_ROOT,
 # RESTIC_DEADLINE_DRILL.
 # shellcheck disable=SC2154  # variables and helpers come from restic-plane-common
 set -euo pipefail
@@ -30,6 +31,11 @@ source "$common"
 # private to root by default; explicit modes are set on top of this.
 umask 0077
 
+# A drill writes tens of GiB and runs for hours: a `systemctl stop` in the middle
+# of one has to reach the container, or a rootful restic keeps the repository and
+# the target open until its deadline.
+restic_install_stop_trap
+
 usage() {
   cat >&2 <<'EOF'
 usage: smortress-restic-restore-drill <ssd|hdd|r2> <unit> [options]
@@ -37,6 +43,9 @@ usage: smortress-restic-restore-drill <ssd|hdd|r2> <unit> [options]
   --snapshot <id>  restore this snapshot instead of the latest verified one
   --target <dir>   restore here (default <drill root>/<backend>-<group>-<time>)
   --list           print the verified snapshots and exit
+
+RESTIC_IMAGE must name the pinned restic image (the units set it; a repin
+updates all of them at once). No restic on the host is used.
 
 The restore lands under <target>/<snapshot path>, one path per dataset the
 snapshot holds: /<label> for raw data, /lib/<label> for service state. Each is
@@ -204,7 +213,6 @@ case $method in
     # The target is the one writable mount the drill gets, at the same path in
     # the container as on the host: restic writes the snapshot's absolute paths
     # under it.
-    stage_run_args "$backend" || exit 1
     stage_rw_bind_args "$target" "$target"
     if ! restic_run "$deadline" "$repo" 1 restore "$snapshot" \
       --target "$target" --sparse --exclude-xattr 'security.selinux'; then
@@ -223,7 +231,9 @@ case $method in
     done
     ;;
   dump)
-    stage_run_args "$backend" || exit 1
+    # One dump per recorded path, each its own container: the bind set is staged
+    # once here and every call inherits that set, so a two-path unit dumps twice
+    # with the same target.
     stage_rw_bind_args "$target" "$target"
     for path in "${recorded_paths[@]}"; do
       if ! restic_run "$deadline" "$repo" 1 dump "$snapshot" "$path" |

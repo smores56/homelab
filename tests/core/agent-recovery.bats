@@ -341,23 +341,9 @@ STUB
 #!/usr/bin/env bash
 exit 0
 STUB
-    # The engine runs in the pinned restic container, so the stub that has to
-    # exec the restic stub is `podman run`: everything after the image name is
-    # the restic argv.
-    cat >"$bin/podman" <<'STUB'
-#!/usr/bin/env bash
-args=("$@")
-case ${args[0]:-} in
-  kill) exit 0 ;;
-  run) ;;
-  *) printf 'podman stub: unexpected command: %s\n' "${args[0]:-}" >&2; exit 2 ;;
-esac
-for ((i = 0; i < ${#args[@]}; i++)); do
-  if [[ ${args[i]} == --entrypoint ]]; then exec "$RESTIC_BIN" "${args[@]:i+3}"; fi
-done
-printf 'podman stub: run without --entrypoint\n' >&2
-exit 1
-STUB
+    # The engine runs in the pinned restic container, so `podman run` is what has
+    # to exec the restic stub; the stub itself is the shared one.
+    stub_podman "$bin/podman"
     chmod 0755 "$bin"/*
 }
 
