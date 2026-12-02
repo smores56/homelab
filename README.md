@@ -19,9 +19,9 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | Path | Contents |
 | --- | --- |
 | `hosts/server/` | The server image: Containerfile and rootfs, built from the shared pins in `lib/pins.env` (`hosts/server/runbook.md`) |
-| `lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the shared tool pins (`scripts/check/lib-drift.sh`) |
+| `lib/` | The artifacts every host shares, once: the containers policy with its per-host registry table, the cosign public key, `registries.d`, the sudoers gate, the greenboot required check with per-host assertions, the systemd unit templates, the per-host facts, the data-plane Python, the ssh authorized keys and the shared tool pins (`scripts/check/lib-drift.sh`) |
 | `hosts/server/units/systemd/` | systemd units baked into the image: the update timers, the boot counter, backup timers, mounts (Quadlets are below) |
-| `hosts/server/units/quadlet/` | Podman Quadlet workloads: the agents, Immich, OPDShelf, Syncthing and their networks |
+| `hosts/server/units/quadlet/` | Podman Quadlet workloads: the agents, Immich, OPDShelf, Navidrome, Syncthing, the pattern container and their networks |
 | `hosts/server/ignition/` | First-boot Ignition for the server's bootc deployment |
 | `hosts/edge/ignition/` | The edge's Ignition source and its committed config |
 | `scripts/deploy-page.sh` | The `OnFailure` target: pages the dead-man check with the unit that failed |
@@ -60,11 +60,9 @@ bats tests/core/                         # core gate, apps tenant, Restic plane,
 bats tests/deploy/                       # the daily update, greenboot's check, the apps apply, the edge
 ```
 
-`tests/tags.tsv` is the selector: one row per suite maps changed paths to the
-suite that covers them, and a path no row claims selects every suite.
-`tests/tags.bats` holds the table to the tree, and CI's single `check` job asks
-`tests/tags.sh` which suites a diff selects and runs exactly those. The pre-push
-hook (`git config core.hooksPath .githooks`) runs the selected suites.
+`tests/tags.sh` selects suites from `tests/tags.tsv`; `AGENTS.md` states the
+rule and the checks that hold it to the tree. The pre-push hook
+(`git config core.hooksPath .githooks`) runs the selected suites.
 `.github/workflows/tofu-plan-pr.yml` and `tofu-apply.yml` own the `cloudflare`
 environment: `tofu-plan` is a read-only drift check on `main`, and `tofu-apply`
 is `workflow_dispatch` only and applies a reviewed plan (SDLC #622).
