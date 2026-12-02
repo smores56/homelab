@@ -1717,6 +1717,62 @@ If the boot fails, restore the pre-window `immich-postgres` snapshot and
 `immich.dump`, move `admin/*` back under `library/`, move the media trees back
 into `/srv/photos`, and start the previous image.
 
+### 5.15 Prove the confext merge (T1 spike)
+
+The spike answers one question before any unit moves: does a signed configuration
+extension merge into this host's `/etc` while `sysusers`, `chpasswd`, and
+`crypttab` keep writing it? It is throwaway: one unit, one release file, one
+self-signed key.
+
+The workstation needs `erofs-utils` for `systemd-repart --make-ddi=confext`:
+
+```sh
+sudo dnf install erofs-utils
+scripts/confext-spike.sh build --out /tmp/confext-spike
+scp /tmp/confext-spike/spike.confext.raw smortress:/tmp/
+```
+
+Use an empty `--out` directory: the script reuses the key and certificate it
+finds there, so a rerun does not mint a new pair.
+
+On smortress, as root, install the DDI and merge it. `--image-policy=root=verity`
+checks the verity hash; the signature trust store is T2, so this spike does not
+need the certificate installed.
+
+```sh
+sudo install -d -m 0755 /var/lib/confexts
+sudo install -m 0644 /tmp/spike.confext.raw /var/lib/confexts/spike.confext.raw
+sudo systemctl daemon-reload
+sudo systemd-confext refresh --image-policy=root=verity
+sudo systemctl daemon-reload
+sudo systemctl start confext-spike.service
+systemctl is-active confext-spike.service
+sudo systemd-sysusers
+getent passwd apps
+sudo systemctl restart smortress-password
+```
+
+Expected: `confext-spike.service` is `active` (a `RemainAfterExit=yes` oneshot),
+`systemd-sysusers` exits 0 and `apps` still resolves (it wrote `/etc/passwd`
+while `/etc` was merged), and `smortress-password` succeeds (`chpasswd` wrote
+`/etc/shadow`). A failed refresh is `systemd-confext status` plus
+`journalctl -u systemd-confext -b`.
+
+If the merge refuses the release file, compare `ID` and `VERSION_ID` in
+smortress's `/etc/os-release` with `extension-release.spike` in the built tree.
+
+Roll the spike back:
+
+```sh
+sudo rm -f /var/lib/confexts/spike.confext.raw
+sudo systemd-confext refresh
+sudo systemctl daemon-reload
+systemctl is-active confext-spike.service || true
+```
+
+Record the journal lines in the T1 issue. This is the evidence the rest of the
+feature depends on.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
