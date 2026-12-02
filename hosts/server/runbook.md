@@ -1718,6 +1718,41 @@ successful run. Run `smortress-restic-backup@{ssd,hdd,r2}` once after deploying
 (or let the timers take it) before reading that red as a fault; `agent-local` is
 the slowest and uses its long first-upload bound.
 
+### 6.1b Prove a restore keeps the feeds absence markers
+
+`feeds` is its own restore unit (`state/agent-feeds`), not part of a gateway's
+state: it is the only copy of the calendar, finance, Brave and mail sources, and
+`hosts/server/scripts/storage-layout.sh` says why. Those sources supply no
+tombstone, so a feed keeps a page the provider stopped listing and records when
+and why. A restore that drops `absent_since` or `absence_reason`, or leaves a
+folder's ledger disagreeing with the mailbox document, is not a restore of the
+feed. Restore the unit and let the drill read the marks:
+
+```sh
+drill=/var/lib/restic/ssd/drill
+sudo /usr/libexec/smortress-restic-restore-drill ssd feeds --target "$drill/feeds"
+sudo /usr/libexec/smortress-restic-feeds-drill "$drill/feeds/lib/agent/feeds"
+```
+
+The first command restores the verified `feeds` snapshot into a scratch tree and
+prints the live mountpoint it belongs to; the second exits non-zero unless both
+halves hold. (a) At least one page the provider stopped listing in `calendar`,
+`finance` or `brave` is still `present: true` with an `absent_since` and one of
+the three reasons — `provider-window`, `provider-supplies-no-tombstone`,
+`provider-retention-expiry` — and its bytes still match the ledger's `sha256` and
+`size`. (b) For one mail folder, the folder's ledger and `feeds/mail/state.json`
+agree on `objects` and `uid` (and `uidvalidity`); the folder is the first the
+mailbox document lists unless `--folder <name>` names another, and a name with
+`/`, `:` or `%` is read from its `folder_key` directory. One ledger speaks only
+for its folder, and the mailbox document is what speaks for the mailbox, so the
+drill requires the two to agree rather than trusting either alone.
+
+A good run prints the carried page and the agreeing folder and ends with
+`the restored feeds tree keeps its absence markers`; anything else names the
+page or field that disagreed. The drill proves the marks survived, not that the
+provider state is current: `feeds/mail/state.json` names the last finished pass
+and the folders the provider no longer lists.
+
 ### 6.2 The boot counter
 
 The counter comes from the hook `grub.cfg` does read:

@@ -149,6 +149,7 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/smortress-restic-backup.sh \
      hosts/server/scripts/smortress-restic-verify.sh hosts/server/scripts/smortress-restic-init.sh \
      hosts/server/scripts/smortress-restic-restore-drill.sh \
+     hosts/server/scripts/smortress-restic-feeds-drill.sh \
      hosts/server/scripts/quadlet-secrets.sh hosts/server/scripts/immich-dump.sh hosts/server/scripts/tailscale-serve.sh \
      hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
      hosts/server/scripts/reconcile-apps-ingress.sh \

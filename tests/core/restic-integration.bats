@@ -19,6 +19,7 @@ load ../helpers
 
 verify=hosts/server/scripts/smortress-restic-verify.sh
 init=hosts/server/scripts/smortress-restic-init.sh
+feeds_drill=hosts/server/scripts/smortress-restic-feeds-drill.sh
 unit=photos
 
 # unit_paths <unit>: the recorded path set the storage table names for the unit,
@@ -195,6 +196,9 @@ seed_paths() {
     while IFS=$'\t' read -r stage source; do
         install -d -m 0755 "$source"
         printf 'fixture\n' >"$source/one.txt"
+        # A case that needs a shape other than one.txt (the feeds drill) names
+        # a function here; every other case leaves it unset.
+        [[ -z ${seed_extra:-} ]] || "$seed_extra" "$stage" "$source"
         pairs+=("$stage" "$source")
         paths+=("$stage")
     done < <(stage_binds "$unit" "$1")
@@ -295,6 +299,98 @@ seed_state() {
         {schema: 2, attempt: 1, result: $result,
          snapshot: (if $result == "success" then $snap else null end)}' \
         >"$state/journal/$backend-$name.jsonl"
+}
+
+# page_entry <file> [<absent_since>] [<absence_reason>]: one feed ledger entry,
+# carrying the file's real sha256 and size, so a restored page is checked against
+# the bytes the ledger recorded rather than a placeholder.
+page_entry() {
+    local file=$1 absent=${2-} reason=${3-} sha size
+    sha=$(sha256sum "$file" | cut -d' ' -f1)
+    size=$(wc -c <"$file" | tr -d '[:space:]')
+    jq -cn --arg sha "$sha" --argjson size "$size" --arg absent "$absent" \
+        --arg reason "$reason" '
+        {sha256: $sha, size: $size, present: true,
+         absent_since: (if $absent == "" then null else $absent end),
+         absence_reason: (if $reason == "" then null else $reason end),
+         metadata: {}}'
+}
+
+# seed_feeds_tree <stage> <source>: the tree the feeds unit holds. Calendar keeps
+# one event the provider still lists and one it stopped listing (present, with
+# absent_since and a reason); mail keeps a folder ledger and the mailbox document
+# that must agree with it. Nothing here is a fixture-only shape: the drill reads
+# the same fields the collectors write.
+seed_feeds_tree() {
+    local stage=$1 root=$2 cal mail live carried a b
+    [[ $stage == /lib/agent/feeds ]] || return 0
+    cal=$root/calendar
+    mail=$root/mail
+    install -d -m 0755 "$cal/events" "$mail/INBOX/cur"
+    printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nUID:evt-1\r\nSUMMARY:listed\r\nEND:VCALENDAR\r\n' \
+        >"$cal/events/evt-1.ics"
+    printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nUID:evt-2\r\nSUMMARY:carried\r\nEND:VCALENDAR\r\n' \
+        >"$cal/events/evt-2.ics"
+    printf 'From: one@example.invalid\r\nSubject: one\r\n\r\nbody one\r\n' >"$mail/INBOX/cur/1.eml"
+    printf 'From: two@example.invalid\r\nSubject: two\r\n\r\nbody two\r\n' >"$mail/INBOX/cur/2.eml"
+
+    live=$(page_entry "$cal/events/evt-1.ics")
+    carried=$(page_entry "$cal/events/evt-2.ics" \
+        2026-11-30T00:00:00Z provider-supplies-no-tombstone)
+    jq -cn --argjson live "$live" --argjson carried "$carried" '
+        {source_id: "tuta.calendar", run_at: "2026-11-30T00:00:00Z",
+         watermark: {cursor: "fixture"},
+         counts: {objects: 2, written: 1, carried: 1, deleted: 0},
+         pages: {"events/evt-1.ics": $live, "events/evt-2.ics": $carried}}' \
+        >"$cal/state.json"
+
+    a=$(page_entry "$mail/INBOX/cur/1.eml")
+    b=$(page_entry "$mail/INBOX/cur/2.eml")
+    jq -cn --argjson a "$a" --argjson b "$b" '
+        {source_id: "tuta.mail", run_at: "2026-11-30T00:00:00Z",
+         watermark: {uidvalidity: 1, uid: 2},
+         counts: {objects: 2, written: 0, carried: 2, deleted: 0},
+         pages: {"cur/1.eml": $a, "cur/2.eml": $b}}' \
+        >"$mail/INBOX/state.json"
+
+    jq -cn '
+        {run_at: "2026-11-30T00:00:00Z", ok: true,
+         folders: {INBOX: {uidvalidity: 1, uid: 2, objects: 2,
+                           run_at: "2026-11-30T00:00:00Z"}},
+         absent_folders: {}}' >"$mail/state.json"
+}
+
+# feeds_backup: this test's SSD repository holds one verified feeds snapshot,
+# built from the feeds tree. Sets `verified_id`. `unit` is feeds for the rest of
+# the test: the storage table names the paths and the driver's tag follows it.
+feeds_backup() {
+    unit=feeds
+    seed_extra=seed_feeds_tree
+    template_repository ssd
+    back_up ssd
+    unset seed_extra
+    verified_id=$(tag_verified_tree ssd "$sid" "$(stage_json feeds)")
+    [[ -n $verified_id ]] || fail "the feeds snapshot was not tagged verified: $sid"
+}
+
+# feeds_snapshot: feeds_backup, then restore it the way the runbook drill does.
+# The unit's state dataset records /lib/agent/feeds, so the restored feed root is
+# under <target>/lib/agent/feeds.
+feeds_snapshot() {
+    feeds_backup
+    install -d -m 0755 "$work/drill"
+    restic -r "$RESTIC_BASE/ssd/restic" restore "$verified_id" \
+        --target "$work/drill" --no-lock >/dev/null 2>&1 ||
+        fail "restic could not restore the feeds snapshot"
+    feed_root=$work/drill/lib/agent/feeds
+}
+
+# unit_directive <file> <key>: one systemd directive's value with continuation
+# lines joined, the way the driver's After=/Wants= span several lines.
+unit_directive() {
+    awk -v key="$2" '
+        $0 ~ "^" key "=" { on = 1; sub("^" key "=", "") }
+        on { printf "%s ", $0; if ($0 !~ /\\[[:space:]]*$/) exit }' "$1"
 }
 
 verify_local() { # the gate's question: one read-only query per backend
@@ -580,4 +676,96 @@ every_unit() {
     assert_equal "$status" 2
     run "$verify" --json
     assert_equal "$status" 2
+}
+
+# The feeds dataset is the only copy of four API sources, so it is its own
+# restore unit rather than riding on a gateway's state (design #1204, task
+# #1211). The snapshot records the service-state path, under /lib.
+@test "feeds is the feeds dataset's own restore unit" {
+    assert_equal "$(unit_paths feeds)" /lib/agent/feeds
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(unit_keys feeds)" state/agent-feeds
+}
+
+# A unit is only in the plane if the driver waits for its dataset and a timer
+# drives the driver. The timers are per backend, so all three cover the new unit.
+@test "the backup driver and every timer carry the feeds readiness instance" {
+    service=hosts/server/units/systemd/smortress-restic-backup@.service
+    for key in After Wants; do
+        assert_contains "$(unit_directive "$service" "$key")" \
+            'smortress-zfs-ready@state-agent-feeds.service'
+    done
+    for backend in ssd hdd r2; do
+        timer=hosts/server/units/systemd/smortress-restic-backup-$backend.timer
+        assert_equal "$(grep -cE "^Unit=smortress-restic-backup@${backend}\\.service$" "$timer")" 1
+    done
+}
+
+# The verifier judges each unit from the `unit:` tag on its snapshots. A feeds
+# snapshot tagged like another unit, or holding another unit's paths, is not a
+# recovery point for the feed the agent reads.
+@test "the verifier judges a verified feeds snapshot fresh" {
+    feeds_backup
+    seed_state ssd feeds success "$verified_id"
+
+    verify_local
+    assert_equal "$rc" 0
+    assert_equal "$(jq -r '.ssd.units.feeds.fresh' <<<"$out")" true
+    assert_equal "$(jq -r '.ssd.units.feeds.snapshot' <<<"$out")" "$verified_id"
+}
+
+# The runbook drill is the only place an operator restores a feed by hand. It
+# must restore the feeds unit first and then read the restored tree with the
+# assertions this suite drives, not a paragraph claiming the marks survive.
+@test "the runbook's feeds drill restores the unit before it reads it" {
+    runbook=hosts/server/runbook.md
+    assert grep -qF 'smortress-restic-restore-drill ssd feeds' "$runbook"
+    assert grep -qF 'smortress-restic-feeds-drill' "$runbook"
+}
+
+# (a) A page the provider stopped listing keeps its bytes and its marks. The
+# drill proves a restore of the feeds unit still carries absent_since and one of
+# the three reasons, and that the page still matches the ledger.
+@test "the feeds drill reads a carried page's absence markers" {
+    feeds_snapshot
+
+    run bash "$feeds_drill" "$feed_root"
+    assert_success
+    assert_output --partial "calendar/events/evt-2.ics: present, absent_since 2026-11-30T00:00:00Z"
+    assert_output --partial "provider-supplies-no-tombstone"
+
+    # The drill bites: an empty absent_since is not a mark a reader can trust.
+    jq '.pages["events/evt-2.ics"].absent_since = ""' \
+        "$feed_root/calendar/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$feed_root/calendar/state.json"
+    run bash "$feeds_drill" "$feed_root"
+    assert_failure
+    assert_output --partial "calendar/events/evt-2.ics"
+}
+
+# (b) A folder ledger speaks for its folder and the mailbox document speaks for
+# the mailbox, so one alone proves nothing about the other. The drill requires
+# them to agree on objects and uid for the folder it checks.
+@test "the feeds drill requires the mail folder ledger to agree with the mailbox document" {
+    feeds_snapshot
+
+    run bash "$feeds_drill" "$feed_root"
+    assert_success
+    assert_output --partial "mail/INBOX: folder ledger and mailbox document agree on objects 2, uid 2"
+
+    # The drill bites: a mailbox document that counts differently is a restore
+    # whose two truths disagree.
+    jq '.folders.INBOX.objects = 3' "$feed_root/mail/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$feed_root/mail/state.json"
+    run bash "$feeds_drill" "$feed_root"
+    assert_failure
+    assert_output --partial "counts.objects 2, mailbox document 3"
+
+    jq '.folders.INBOX.objects = 2 | .folders.INBOX.uid = 9' \
+        "$feed_root/mail/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$feed_root/mail/state.json"
+    run bash "$feeds_drill" "$feed_root"
+    assert_failure
+    assert_output --partial "watermark.uid 2, mailbox document 9"
 }
