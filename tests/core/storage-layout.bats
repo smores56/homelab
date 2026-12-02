@@ -134,6 +134,14 @@ load ../helpers
     assert_equal "${dataset_quota[raw/apps]:-}" 200G
 }
 
+# The one writer whose size nobody chooses: a capture that outgrows its quota must
+# fail a clone the unit reports, not fill the pool the whole host lives on.
+@test "the GitHub archive dataset carries its own quota" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${dataset_quota[raw/repo-archive]:-}" 50G
+}
+
 # The table names the tenant account rather than an id, so init-zpool resolves
 # it when it chowns. That only works if the account exists by then, and the pool
 # unit sets DefaultDependencies=no, so the ordering has to be explicit.
