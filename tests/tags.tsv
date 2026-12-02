@@ -72,7 +72,7 @@ core/agent-recovery	tests/core/agent-recovery.bats tests/helpers.bash hosts/serv
 fleet/check	tests/fleet/check.bats tests/helpers.bash scripts/verify-fleet.sh scripts/verify-caa.sh
 source-watch/source-watch	tests/source-watch/source-watch.bats tests/helpers.bash hosts/server/scripts/source-watch.py hosts/server/units/systemd/smortress-source-watch.service hosts/server/rootfs/etc/smortress/agent/watch-roots.json hosts/server/Containerfile .github/workflows/ci.yml
 finance/publish	tests/finance/publish.bats tests/helpers.bash lib/python/data_plane/collectors/raw/publish_finance.py hosts/server/units/systemd/smortress-agent-collect@finance.service.d/* pyproject.toml
-mail/publish	tests/mail/publish.bats tests/helpers.bash lib/python/data_plane/collectors/raw/publish_mail.py hosts/server/units/systemd/smortress-agent-mail-stream.service pyproject.toml
+mail/publish	tests/mail/publish.bats tests/helpers.bash hosts/server/units/systemd/smortress-agent-mail-stream.service pyproject.toml
 stream/imap	tests/stream/imap.bats tests/helpers.bash lib/python/data_plane/collectors/stream/* hosts/server/units/systemd/smortress-agent-mail-stream.service pyproject.toml
 brave/publish	tests/brave/publish.bats lib/python/data_plane/collectors/raw/publish_brave.py hosts/server/units/systemd/smortress-agent-collect@brave.service.d/* pyproject.toml
 calendar/publish	tests/calendar/publish.bats tests/helpers.bash lib/python/data_plane/collectors/raw/calendar.py lib/python/data_plane/collectors/raw/cli.py hosts/server/units/systemd/smortress-agent-collect@calendar.service.d/* pyproject.toml

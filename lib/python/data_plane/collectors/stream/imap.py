@@ -1,4 +1,4 @@
-"""Push-based mail collection: IMAP IDLE in, one committed replica state out.
+"""Push-based mail collection: IMAP IDLE in, one committed feed out.
 
 The far side is TutaBridge (``hosts/server/units/quadlet/agent-tmail.container``), a local IMAP
 server on the collectors' network. It reports the whole mailbox's metadata over
@@ -9,26 +9,30 @@ folder and why every pass still enumerates all of them.
 Three properties matter more than the happy path:
 
 * The UID is the object key. Within one UIDVALIDITY a UID never changes and never
-  comes back, so ``mail::<folder>::<uid>`` is stable for as long as "this key is
-  gone" means anything. A UIDVALIDITY that differs from the one the replica
-  recorded raises ``EpochError``: every UID was renumbered, and publishing that as
-  deletion would record a mass tombstone that never happened.
-* A body is fetched only when no live row holds its object. The rest are left
-  in place -- the row keeps its bytes, so a pass over a steady mailbox costs one
-  LIST, one SEARCH and one FLAGS fetch per folder, not a re-download. A flag
-  change is a row update, and only when the flags actually moved.
+  comes back, so ``cur/<uid>.eml`` is stable for as long as "this key is gone"
+  means anything. A UIDVALIDITY that differs from the one the folder's ledger
+  recorded raises ``EpochError``: every UID was renumbered, and publishing that
+  as deletion would record a mass tombstone that never happened.
+* A body is fetched only when no page of the feed holds its message. The rest are
+  left in place -- the page keeps its bytes, so a pass over a steady mailbox costs
+  one LIST, one SEARCH and one FLAGS fetch per folder, not a re-download. A flag
+  change is a metadata update, and only when the flags actually moved.
 * A UID that disappeared from a folder whose UIDVALIDITY did not change is an
   expunge, and the only thing this collector tombstones. A whole folder that
   disappeared is a refusal: nothing on this host can remove one, so the mailbox
   was replaced or is half written. A folder that still exists and lists *nothing*
   is a refusal as well, because an empty reading is what a bridge catching up
-  looks like and treating it as an expunge deletes the replica's copy of a
-  mailbox; ``--allow-empty-folder`` is how an operator records one that really
-  was emptied.
+  looks like and treating it as an expunge deletes the feed's copy of a mailbox;
+  ``--allow-empty-folder`` is how an operator records one that really was
+  emptied.
 
-``collect_mailbox`` commits one complete pass into the replica state: the
-folder's rows, its expunges as explicit tombstones and the next UIDVALIDITY map
-land together or not at all.
+``collect_mailbox`` commits one complete pass into the feed: the folder's pages,
+its expunges as explicit tombstones and the next watermark land together or not
+at all. One folder is one feed -- ``feeds/mail/<folder>/`` -- because a feed's
+ledger is loaded and rewritten whole on every pass: the whole mailbox in one
+``state.json`` is a document of hundreds of megabytes that a debounced pass
+rewrites after every pushed message, and a folder is the largest unit the bridge
+ever re-reads at once.
 """
 
 from __future__ import annotations
@@ -53,10 +57,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 from ...errors import DataPlaneError, EpochError, PublishError, ValidationError
-from ..raw import publish_mail
-from ..raw.feed import CollectReport, canonical_json
-from ..raw.mail import SOURCE_ID, UIDVALIDITY_OBJECT, _headers, epoch_map
-from ..state import ReplicaState
+from ..raw.feed import FeedRun, write_feed
+from ..raw.mail import SOURCE_ID, _headers
+from ..state import FEED_STATE_NAME, FeedState
 
 #: Tuta exposes a handful of folders. One thread and one socket per folder is the
 #: point of IDLE, but it must not scale with a mailbox that somehow grew
@@ -72,7 +75,7 @@ IDLE_READ_TIMEOUT = 1800.0
 #: second would otherwise push the debounce deadline out forever.
 BURST_SECONDS = 300.0
 
-#: How often the publisher wakes to look at its clock. Events are counted, not
+#: How often the service wakes to look at its clock. Events are counted, not
 #: awaited, so a short poll is both simpler than a condition variable and enough
 #: for a debounce measured in seconds.
 PUBLISH_POLL = 0.5
@@ -99,10 +102,10 @@ _IDLE_TAGS = itertools.count(1)
 
 
 def validate_folder(folder: str) -> str:
-    """A folder name this replica can carry, as itself, in metadata.
+    """A folder name this feed can carry, as itself, in metadata.
 
-    The name is recorded verbatim: it is what a reader searches and what the
-    epoch map is keyed by. Only the *key* has constraints, and those are
+    The name is recorded verbatim: it is what a reader searches and what its
+    ledger is keyed by. Only the *directory* has constraints, and those are
     ``folder_key``'s.
     """
 
@@ -116,14 +119,15 @@ def validate_folder(folder: str) -> str:
 
 
 def folder_key(folder: str) -> str:
-    """The folder as it appears inside an object id.
+    """The folder as it names one feed's directory.
 
-    A provider nests folders, so the name may contain ``/`` or ``:``; an id may
-    carry neither raw -- the replica's object id refuses a ``/`` outright, and a
-    ``::`` inside a folder makes one id match two folders' prefixes, which is
-    how a folder gets silently emptied. Such a name is percent-encoded behind a
-    leading ``%``, which no plain name can start with, so the encoded and the
-    plain forms cannot collide and every flat folder keeps the id it had before.
+    A provider nests folders, so the name may contain ``/`` or ``:``, and neither
+    can be a path component here: a ``/`` would nest one feed inside another's
+    tree, and a ``::`` inside a folder makes one name match two folders'
+    prefixes, which is how a folder gets silently emptied. Such a name is
+    percent-encoded behind a leading ``%``, which no plain name can start with,
+    so the encoded and the plain forms cannot collide and every flat folder keeps
+    the directory it had before.
     """
 
     if not any(character in folder for character in ("/", ":", "%")):
@@ -217,22 +221,35 @@ class FolderReport:
 
     folder: str
     uidvalidity: int
+    uid: int
     objects: int
     carried: int
+    written: int
     deleted: int
+
+
+def folder_feed(root: str | Path, folder: str) -> Path:
+    """The feed one folder owns: its pages, and the ledger that names them."""
+
+    return Path(root) / folder_key(folder)
+
+
+def page_for(uid: str) -> str:
+    """One message's page: the tree a shell already walks, keyed by its UID."""
+
+    return f"cur/{uid}.eml"
 
 
 def collect_folder(
     mailbox: Mailbox,
     folder: str,
-    state: ReplicaState,
+    state: FeedState,
     captured_at: str,
-    earlier: dict[str, int],
     progress: Callable[[str], None] | None = None,
     *,
     allow_empty: bool = False,
 ) -> FolderReport:
-    """Write one folder's changes into ``state``; the caller commits.
+    """Write one folder's changes into its feed and commit them.
 
     ``progress`` is told how far a fetch sweep has got, every ``FETCH_PROGRESS``
     new bodies.
@@ -243,15 +260,15 @@ def collect_folder(
     if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 1:
         raise PublishError(f"folder {folder}: SELECT returned no positive UIDVALIDITY")
 
-    prefix = f"mail::{folder_key(folder)}::"
-    held = {row["object_id"]: row for row in state.live_rows(prefix)}
+    held = {str(row["metadata"].get("key")): row for row in state.live_rows()}
     recorded = {
         int(row["metadata"]["uidvalidity"])
         for row in held.values()
         if isinstance(row["metadata"].get("uidvalidity"), int)
     }
-    known = earlier.get(folder)
-    if known is not None and known != epoch:
+    watermark = state.watermark
+    known = watermark.get("uidvalidity") if isinstance(watermark, Mapping) else None
+    if isinstance(known, int) and known != epoch:
         raise EpochError(
             f"folder {folder} uidvalidity changed {known} -> {epoch}; "
             "every UID was renumbered, so reconcile the source as a new epoch"
@@ -262,23 +279,23 @@ def collect_folder(
             f"{sorted(recorded)} but the provider reports {epoch}; reconcile the "
             "source as a new epoch"
         )
-    # The map is the authority, but the rows carry the same epoch, so a map that
-    # lost an entry must not turn every expunge into a missing tombstone that
-    # refuses the pass forever.
-    stable = known is not None or bool(recorded)
+    # The watermark is the authority, but the pages carry the same epoch, so a
+    # ledger that lost its watermark must not turn every expunge into a missing
+    # tombstone that refuses the pass forever.
+    stable = isinstance(known, int) or bool(recorded)
 
-    previous_uids = [object_id[len(prefix) :] for object_id in held]
+    previous_uids = sorted(held, key=_uid_order)
     current = _uids(mailbox.uid_search_all())
 
     if previous_uids and not current and not allow_empty:
         # A folder that still exists and lists nothing is what a bridge catching
         # up after a restart looks like, and it is indistinguishable from a
         # provider-side expunge of every message in it. Taking the second
-        # reading would delete the replica's copy of the mailbox, so the pass
+        # reading would delete the feed's copy of the mailbox, so the pass
         # refuses and the stream retries: a real expunge keeps looking empty and
         # is recorded only by an operator who says so.
         raise PublishError(
-            f"folder {folder}: the replica holds {len(previous_uids)} messages "
+            f"folder {folder}: the feed holds {len(previous_uids)} messages "
             "and the provider listed none. An empty listing is not an expunge "
             "of everything; rerun with --allow-empty-folder "
             f"{folder} to record it"
@@ -294,27 +311,27 @@ def collect_folder(
     fetched = 0
     sweep_started = time.monotonic()
     for uid in sorted(current, key=_uid_order):
-        object_id = prefix + uid
+        page = page_for(uid)
         wanted = list(flags.get(uid, ()))
         if uid not in added_set:
             # The body is the provider's bytes and the capture time is when this
             # UID first arrived, so neither moves. Flags are the one field an
-            # existing object updates: reading a message has to be visible
+            # existing message updates: reading a message has to be visible
             # without a re-fetch -- and a UID the FLAGS response did not mention
             # keeps the flags it had rather than being read as flagless.
-            metadata = dict(held[object_id]["metadata"])
+            metadata = dict(held[uid]["metadata"])
             if uid in flags:
                 metadata["flags"] = wanted
-            # Every row the pass still holds is recorded as seen, so a complete
-            # commit can tell "unchanged" from "gone"; an unchanged row writes
-            # nothing, because the store compares it before it updates.
-            state.seen(held[object_id], metadata)
+            # Every page the feed still holds is recorded as seen, so a complete
+            # commit can tell "unchanged" from "gone"; an unchanged page writes
+            # nothing, because the ledger compares it before it updates.
+            state.seen(held[uid], metadata)
             carried += 1
             continue
         raw = mailbox.uid_fetch(uid)
         message_id, date = message_headers(raw)
         state.put(
-            object_id,
+            page,
             raw,
             {
                 "source_id": SOURCE_ID,
@@ -337,46 +354,72 @@ def collect_folder(
         # The epoch did not move, so a key that is gone was expunged by the
         # provider. This is the only tombstone this collector writes.
         for uid in removed:
-            state.tombstone(prefix + uid, "provider expunge")
+            state.tombstone(page_for(uid), "provider expunge")
             deleted += 1
+
+    highest = max((int(uid) for uid in current), default=0)
+    if not highest and isinstance(watermark, Mapping) and isinstance(watermark.get("uid"), int):
+        # A folder that listed nothing this pass has not seen a lower UID: the
+        # watermark is where the provider was, and it must not walk backwards.
+        highest = watermark["uid"]
+    # The provider's own notion of where this folder is: the epoch every UID is
+    # numbered within, and the highest UID it has shown. Stored verbatim.
+    run = write_feed(
+        state,
+        source_id=SOURCE_ID,
+        objects=len(current),
+        details={"folder": folder, "uidvalidity": epoch},
+        captured_at=captured_at,
+        watermark={"uidvalidity": epoch, "uid": highest},
+    )
 
     return FolderReport(
         folder=folder,
         uidvalidity=epoch,
+        uid=highest,
         objects=len(current),
         carried=carried,
+        written=run.written,
         deleted=deleted,
     )
 
 
-def _report_publish(summary: Mapping[str, object]) -> None:
-    """One line per successful republish.
+def _committed_feeds(root: str | Path) -> set[str]:
+    """The folders this root already holds a committed feed for.
 
-    A refusal already printed; success printed nothing, so the only evidence that
-    the view had been rebuilt was its mtime on the host. The journal is where a
-    pass is read, so it says so here, in the one-line shape the brave publisher
-    already reports with.
+    A directory without a ledger is a pass that never committed, so it states
+    nothing about which folders the mailbox had.
     """
 
-    print(json.dumps({"event": "publish", **summary}, sort_keys=True), flush=True)
+    path = Path(root)
+    if not path.is_dir():
+        return set()
+    return {
+        entry.name
+        for entry in path.iterdir()
+        if entry.is_dir() and (entry / FEED_STATE_NAME).is_file()
+    }
 
 
 def collect_mailbox(
     mailbox: Mailbox,
-    state: ReplicaState,
+    root: str | Path,
     captured_at: str,
     progress: Callable[[str], None] | None = None,
     *,
     allow_empty_folders: frozenset[str] = frozenset(),
-) -> CollectReport:
-    """Enumerate every folder, then commit the pass into ``state``.
+) -> FeedRun:
+    """Enumerate every folder, committing each folder's feed as it goes.
 
-    ``objects`` counts the messages the mailbox currently holds; ``carried`` is
-    the subset the replica already held, so the two numbers describe one pass
-    without being disjoint. ``progress`` is told what each folder produced: the
-    first pass over a real mailbox is tens of thousands of bodies and commits
-    nothing until the last one lands, so without a line per folder a working
-    pass and a wedged one look alike.
+    ``objects`` counts the messages the mailbox currently holds and ``written``
+    the ones this pass had to fetch, so a steady mailbox is a pass that writes
+    nothing. ``progress`` is told what each folder produced: the first pass over
+    a real mailbox is tens of thousands of bodies and commits nothing until the
+    last one lands, so without a line per folder a working pass and a wedged one
+    look alike.
+
+    Each folder is its own feed, so one folder's refusal leaves the others as
+    the last pass left them, and a pass loads one folder's ledger at a time.
     """
 
     folders = [validate_folder(name) for name in mailbox.folders()]
@@ -386,8 +429,7 @@ def collect_mailbox(
         raise PublishError("the mailbox lists a folder twice")
     folders.sort(key=lambda name: (name != "INBOX", name))
 
-    earlier = epoch_map(state)
-    vanished = sorted(set(earlier) - set(folders))
+    vanished = sorted(_committed_feeds(root) - {folder_key(name) for name in folders})
     if vanished:
         # Nothing this host does can remove a folder, so its absence means the
         # mailbox was replaced or is half written. Tombstoning every message in
@@ -399,9 +441,10 @@ def collect_mailbox(
             "replaced or is half written"
         )
 
-    epochs: dict[str, int] = {}
     counts: dict[str, int] = {}
+    marks: dict[str, dict[str, int]] = {}
     carried = 0
+    written = 0
     deleted = 0
     total = len(folders)
     for index, folder in enumerate(folders, start=1):
@@ -411,59 +454,38 @@ def collect_mailbox(
         if progress is not None:
             progress(f"{heading}: collecting")
             folder_progress = partial(_announce, progress, heading)
-        report = collect_folder(
-            mailbox,
-            folder,
-            state,
-            captured_at,
-            earlier,
-            folder_progress,
-            allow_empty=folder in allow_empty_folders,
-        )
-        epochs[folder] = report.uidvalidity
+        state = FeedState(folder_feed(root, folder), source_id=SOURCE_ID)
+        try:
+            report = collect_folder(
+                mailbox,
+                folder,
+                state,
+                captured_at,
+                folder_progress,
+                allow_empty=folder in allow_empty_folders,
+            )
+        finally:
+            state.close()
         counts[folder] = report.objects
+        marks[folder] = {"uidvalidity": report.uidvalidity, "uid": report.uid}
         carried += report.carried
+        written += report.written
         deleted += report.deleted
         if progress is not None:
             progress(
                 f"{heading}: {report.objects} messages, "
-                f"{report.carried} carried, {time.monotonic() - started:.1f}s"
+                f"{report.written} fetched, {time.monotonic() - started:.1f}s"
             )
 
-    state.put(
-        UIDVALIDITY_OBJECT,
-        canonical_json(epochs),
-        {
-            "source_id": SOURCE_ID,
-            "kind": "epoch-map",
-            "captured_at": captured_at,
-        },
-    )
-
-    # Every message row the replica holds was seen in this pass or tombstoned by
-    # an expunge, so no absence reason is needed: anything unaccounted for is a
-    # refusal, and a loud one is what a mailbox that changed shape deserves.
-    stats = state.commit(complete=True, captured_at=captured_at)
-
-    # The agent reads this replica through a shell (SDLC #995), so the plain view
-    # is rebuilt from the bytes just committed rather than by a second unit: a
-    # `Type=simple` unit starts every ExecStart at once, which would publish once
-    # at boot and never again after an IDLE-triggered pass. A publisher that
-    # refuses must not take the stream down with it -- the replica is committed
-    # and the next pass retries.
-    try:
-        _report_publish(publish_mail.publish(state.root, state.root))
-    except Exception as error:  # noqa: BLE001 - the stream outlives the view
-        print(f"mail stream: publish refused: {error}", file=sys.stderr, flush=True)
-
-    return CollectReport(
+    return FeedRun(
         source_id=SOURCE_ID,
         objects=sum(counts.values()),
+        written=written,
         carried=carried,
-        deleted=stats.tombstoned,
+        deleted=deleted,
+        run_at=captured_at,
+        watermark=marks,
         details={"folders": counts},
-        version=stats.version,
-        changed=stats.changed,
     )
 
 
@@ -617,7 +639,7 @@ class ImapMailbox(Mailbox):
     def uid_fetch(self, uid: str) -> bytes:
         if not isinstance(uid, str) or not uid.isdigit():
             raise ValidationError(f"IMAP UID {uid!r} is not a positive integer")
-        # BODY.PEEK[], never BODY[]: reading the replica must not set \Seen on the
+        # BODY.PEEK[], never BODY[]: reading the feed must not set \Seen on the
         # provider's copy, or every collection would change the mailbox it reads.
         status, data = self._client.uid("FETCH", uid, "(BODY.PEEK[])")
         if status != "OK":
@@ -724,8 +746,8 @@ def _classify(error: Exception) -> str:
     """``transient``, ``fatal`` or ``unexpected``.
 
     A socket error is a bridge that will come back. A data-plane refusal is a
-    mailbox that will not: the epoch moved, a folder vanished, the replica could
-    not publish. Retrying that merely hides the human's task.
+    mailbox that will not: the epoch moved, a folder vanished, a feed refused the
+    pass. Retrying that merely hides the human's task.
     """
 
     if isinstance(error, imaplib.IMAP4.abort):
@@ -803,37 +825,31 @@ class StreamCollector:
     # -- passes ------------------------------------------------------------ #
 
     def _pass(self) -> list[str]:
-        state = ReplicaState(self._root, source_id=SOURCE_ID)
+        mailbox = self.connect()
         try:
-            mailbox = self.connect()
-            try:
-                # collect_mailbox commits; a refusal leaves the rows and the
-                # epoch map untouched, and only unreferenced bytes behind, which
-                # the next complete pass collects.
-                report = collect_mailbox(
-                    mailbox,
-                    state,
-                    _captured_at(),
-                    self._progress,
-                    allow_empty_folders=self._allow_empty_folders,
-                )
-            finally:
-                mailbox.close()
+            # collect_mailbox commits one folder's feed at a time; a refusal
+            # leaves that folder as the last ledger described it, because the
+            # ledger is written last and the pages it names are staged first.
+            run = collect_mailbox(
+                mailbox,
+                self._root,
+                _captured_at(),
+                self._progress,
+                allow_empty_folders=self._allow_empty_folders,
+            )
         finally:
-            state.close()
+            mailbox.close()
 
         payload = {
-            "source_id": report.source_id,
-            "version": report.version,
-            "changed": report.changed,
-            "objects": report.objects,
-            "carried": report.carried,
-            "deleted": report.deleted,
-            "details": dict(report.details),
-            "published": str(state.path),
+            "source_id": run.source_id,
+            "objects": run.objects,
+            "written": run.written,
+            "deleted": run.deleted,
+            "detail": dict(run.details),
+            "feed": str(self._root),
         }
         print(json.dumps(payload, sort_keys=True), flush=True)
-        return list(report.details.get("folders", {}))
+        return list(run.details.get("folders", {}))
 
     @staticmethod
     def _progress(line: str) -> None:
@@ -971,7 +987,7 @@ def _parser() -> argparse.ArgumentParser:
         prog="data_plane.collectors.stream",
         description=(
             "Collect Tuta mail from the local IMAP bridge, committing one "
-            "replica pass at a time, woken by IDLE."
+            "folder's feed at a time, woken by IDLE."
         ),
     )
     parser.add_argument("--host", required=True)
@@ -979,7 +995,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--user", required=True)
     parser.add_argument("--password-file", required=True)
     parser.add_argument("--ca-file", required=True)
-    parser.add_argument("--root", required=True)
+    parser.add_argument(
+        "--root",
+        required=True,
+        metavar="DIR",
+        help="the feed tree to write, one directory per folder (feeds/mail)",
+    )
     parser.add_argument(
         "--events-debounce",
         type=float,

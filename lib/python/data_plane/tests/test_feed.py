@@ -241,3 +241,65 @@ def test_write_feed_reports_what_the_pass_left(tmp_path):
         {"folders": {"INBOX": 1}},
     )
     assert ledger(tmp_path)["watermark"] == 7
+
+
+def test_seen_carries_a_page_the_pass_read_without_writing_it(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {"kind": "message"})}, watermark={"uid": 9})
+    before = (tmp_path / "a").stat().st_ino
+
+    # A pass that enumerated the whole feed has to account for every page, and a
+    # collector whose bytes have not moved reads them for nothing: `seen` is the
+    # row it already holds, so a steady pass moves no page and re-reads no body.
+    with feed(tmp_path) as state:
+        row = state.live_rows()[0]
+        state.seen(row)
+        stats = state.commit(complete=True, captured_at="2026-12-01T01:00:00+00:00")
+
+    # ``carried`` is the writer's word for a page kept although the pass did not
+    # enumerate it; a page the pass did enumerate and did not rewrite is simply
+    # unwritten, which is why ``written`` is the number a steady pass reports.
+    assert (stats.objects, stats.written, stats.carried, stats.deleted) == (1, 0, 0, 0)
+    assert (tmp_path / "a").stat().st_ino == before
+    assert ledger(tmp_path)["pages"]["a"]["present"] is True
+
+
+def test_seen_records_metadata_that_moved_without_restaging_the_bytes(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {"flags": ["\\Seen"]})})
+
+    with feed(tmp_path) as state:
+        row = state.live_rows()[0]
+        state.seen(row, {"flags": []})
+        stats = state.commit(complete=True, captured_at=STAMP)
+
+    assert stats.written == 0
+    assert ledger(tmp_path)["pages"]["a"]["metadata"] == {"flags": []}
+    with feed(tmp_path, read_only=True) as reader:
+        assert reader.read("a") == b"one"
+
+
+def test_seen_refuses_a_page_the_feed_does_not_hold(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {})})
+
+    with feed(tmp_path) as state:
+        row = dict(state.live_rows()[0], object_id="b")
+        with pytest.raises(ManifestError, match="b"):
+            state.seen(row)
+
+
+def test_seen_refuses_a_page_written_in_the_same_pass(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {})})
+
+    with feed(tmp_path) as state:
+        row = state.live_rows()[0]
+        state.put("a", b"two", {})
+        with pytest.raises(ManifestError, match="written in this pass"):
+            state.seen(row)
+
+
+def test_the_watermark_is_read_back_as_the_last_pass_stored_it(tmp_path):
+    assert feed(tmp_path).watermark is None
+
+    one_pass(tmp_path, {"a": (b"one", {})}, watermark={"uidvalidity": 7, "uid": 41})
+
+    with feed(tmp_path, read_only=True) as reader:
+        assert reader.watermark == {"uidvalidity": 7, "uid": 41}

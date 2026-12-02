@@ -118,9 +118,11 @@ for spec in personal:local general:general; do
   # collector container would fail its first write. Every publisher needs its
   # directory here: podman refuses a `--volume` whose host path does not exist,
   # and the unit fails before the projection runs at all.
+  # Mail is not here: the stream writes its feed under /var/lib/agent/feeds and
+  # the feed is what the agent reads (SDLC #1209), so no view of it is published
+  # into this tree.
   install -d -o 1000 -g 1000 -m 0750 "$home/sources" \
-    "$home/sources/finance" "$home/sources/mail" "$home/sources/brave" \
-    "$home/sources/calendar"
+    "$home/sources/finance" "$home/sources/brave" "$home/sources/calendar"
 
   # The mail half and the derived index exist only on the personal side: every
   # raw collector is personal, and the general deployment has no source to

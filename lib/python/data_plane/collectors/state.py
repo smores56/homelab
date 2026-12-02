@@ -1084,6 +1084,13 @@ class FeedState:
     def dry_run(self) -> bool:
         return self._dry_run
 
+    @property
+    def watermark(self) -> Any:
+        """The provider watermark the last committed pass stored, or None."""
+
+        self._pages()
+        return None if self._ledger is None else self._ledger.get("watermark")
+
     # -- writing ----------------------------------------------------------
 
     def put(self, page: str, data: bytes, metadata: dict) -> None:
@@ -1105,6 +1112,54 @@ class FeedState:
         self._puts[page] = {**entry, "staged": staged}
         self._seen.add(page)
         self._tombstones.pop(page, None)
+
+    def seen(self, row: Mapping[str, Any], metadata: dict | None = None) -> None:
+        """Record that this pass still holds ``row``, whose bytes it did not touch.
+
+        A complete pass has to account for every page, and a collector over a
+        mailbox accounts for all of them at once: taking the row from
+        :meth:`live_rows` costs nothing per page, where re-putting it would mean
+        reading every body back out of the feed. The page is only queued for a
+        ledger write when its metadata actually moved, so a flag change is one
+        entry and an unchanged message none. Bytes the feed does not hold are
+        refused rather than described, which is the same promise ``read`` makes.
+        """
+
+        self._require_writable()
+        if not isinstance(row, Mapping) or "object_id" not in row:
+            raise ValidationError("seen needs a row from live_rows or get")
+        page = row["object_id"]
+        _check_page(page)
+        if not row["present"]:
+            raise ManifestError(f"{page!r} is not a live page")
+        if page in self._puts:
+            raise ManifestError(f"{page!r} was written in this pass; seen() would revert its bytes")
+        stored = self._pages().get(page)
+        if not isinstance(stored, Mapping):
+            raise ManifestError(f"feed {self._root} has no page {page!r}")
+        path = self._root / page
+        try:
+            if path.is_symlink() or path.stat().st_size != stored.get("size"):
+                raise OSError
+        except OSError:
+            raise ManifestError(f"{page!r} has no page file") from None
+        clean = {
+            key: value
+            for key, value in (metadata if metadata is not None else row["metadata"]).items()
+            if key not in (ABSENT_SINCE, ABSENCE_REASON)
+        }
+        _serialize(clean)
+        self._seen.add(page)
+        self._tombstones.pop(page, None)
+        if stored.get(ABSENT_SINCE) is not None or _without_volatile(clean) != _without_volatile(
+            row["metadata"]
+        ):
+            self._puts[page] = {
+                "sha256": stored.get("sha256"),
+                "size": stored.get("size"),
+                "metadata": clean,
+                "staged": None,
+            }
 
     def tombstone(self, page: str, reason: str) -> None:
         """Name a page as deleted, on evidence the provider supplied."""

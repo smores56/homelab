@@ -179,9 +179,9 @@ readonly stream=hosts/server/units/systemd/smortress-agent-mail-stream.service
   [[ -f $stream ]]
 }
 
-# Two stages now: the stream, and the publisher that writes the tree the agent
-# reads. Each names its own network, and a stage that named none would land on
-# podman's default with egress -- so the count is per container, not per file.
+# One stage: the stream that writes the feed the agent reads. A stage that named
+# no network would land on podman's default with egress -- so the count is per
+# container, not per file.
 @test "every container the mail stream runs names exactly one network" {
   assert_equal \
     "$(grep -cE '^ExecStart=' "$stream")" \
@@ -192,12 +192,13 @@ readonly stream=hosts/server/units/systemd/smortress-agent-mail-stream.service
   grep -qE -- '--network systemd-agent-collect' "$stream"
 }
 
-@test "the mail stream publishes in-process and needs no second stage" {
-  # A `Type=simple` unit starts every ExecStart at once, so the view is published
-  # by the stream itself after each committed pass; a second ExecStart here would
-  # run once at boot and race the first pass.
+@test "the mail stream commits the feed itself and has no publisher beside it" {
+  # A `Type=simple` unit starts every ExecStart at once, so a publisher there
+  # would run once at boot and race the first pass. The feed the stream commits
+  # is what the agent reads (SDLC #1209): there is no replica and no view.
   assert_equal "$(grep -cE '^ExecStart=' "$stream")" 1
-  grep -qF -- 'publish_mail.publish(state.root, state.root)' lib/python/data_plane/collectors/stream/imap.py
+  grep -qF -- '--volume /var/lib/agent/feeds:/feeds:z' "$stream" &&
+    ! grep -rqF 'publish_mail' lib/python/data_plane/
 }
 
 @test "the mail stream requires the Quadlet-generated bridge unit" {
