@@ -90,7 +90,10 @@ tailscale_up=$root/usr/lib/systemd/system/smoresnet-tailscale-up.service
 containerfile=$repo/hosts/edge/Containerfile
 pins=$repo/lib/pins.env
 build_script=$repo/scripts/build-image.sh
-publish_workflow=$repo/.github/workflows/publish-edge-image.yml
+# The definition the caller invokes, not the caller: the digest resolution and the
+# `.sig` assertion live there since both hosts share them, and the caller holds
+# only this host's trigger.
+publish_workflow=$repo/.github/workflows/publish-bootc.yml
 
 ran=0
 failed=0

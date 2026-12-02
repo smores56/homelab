@@ -3,8 +3,9 @@
 # The doctrine and the signing contract are publish-server-image.yml's: the base
 # is a moving uCore stream tag resolved to a digest per run, that digest is what
 # the image's org.opencontainers.image.base.digest label records, and the pushed
-# digest is signed and verified with the repository's single cosign key from the
-# `server-image` Environment.
+# digest is signed and verified with the repository's single cosign key, which
+# the publish job reads from this host's `edge-image` Environment (the server
+# reads the same key from `server-image`).
 #
 # publish-image.yml is not the vehicle: it takes no build arguments, so
 # BASE_DIGEST could not reach the Containerfile, and its summary is an apps pin
@@ -17,6 +18,11 @@
 # This workflow builds and publishes; it tells nobody. The daily platform update
 # timer on the host is what pulls the published image, so a merge lands without a
 # workflow reaching the host.
+#
+# The build, push, sign and verify are publish-bootc.yml's, shared with the
+# server. This file is the trigger: a `workflow_call` definition cannot own one,
+# and the paths below are this host's -- a change to the server's tree is not a
+# change to this image, and the reverse.
 name: publish-edge-image
 
 on:
@@ -60,132 +66,13 @@ permissions:
   contents: read
   packages: write
 
-concurrency:
-  group: publish-edge-image
-  cancel-in-progress: false
-
 jobs:
   publish:
-    name: build, push, sign, verify
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    environment: server-image
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        with:
-          persist-credentials: false
-      - name: install podman
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends podman skopeo
-      - uses: ./.github/actions/install-ci-tools
-      - name: the environment key matches the committed public key
-        env:
-          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-        run: |
-          set -euo pipefail
-          test -s lib/containers/cosign.pub
-          cosign public-key --key env://COSIGN_PRIVATE_KEY >"$RUNNER_TEMP/cosign.pub"
-          diff -u lib/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
-      - name: permit the base pull for the builder
-        # The runtime policy is the one that matters and arrives with T4's rootfs.
-        # The builder has no uCore public key and the base is a uCore stream tag,
-        # so this bypass is limited to the build container.
-        run: |
-          mkdir -p "$HOME/.config/containers"
-          printf '%s' '{"default":[{"type":"insecureAcceptAnything"}]}' \
-            >"$HOME/.config/containers/policy.json"
-      - name: resolve the base digest
-        # The base tracks the uCore `stable` stream tag, so the digest is whatever
-        # the tag names when the build starts. Resolve it here rather than inside
-        # the build: a registry failure fails the job before anything is built, and
-        # the run summary and the image label both name the digest that build ran
-        # on. The tag moves, so this digest is a record, not a pin.
-        run: |
-          set -euo pipefail
-          . lib/pins.env
-          base=$EDGE_IMAGE
-          digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
-          if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::cannot resolve the base digest of $base: $digest"
-            exit 1
-          fi
-          echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"
-          {
-            echo "### Base image"
-            echo
-            echo "- \`$base\` (stream tag)"
-            echo "- \`${base}@${digest}\` (resolved by this run)"
-            echo
-          } >>"$GITHUB_STEP_SUMMARY"
-          echo "base: ${base}@${digest}"
-      - name: build the edge artifact
-        run: scripts/build-image.sh edge
-      - name: push, sign and verify the pushed digest
-        env:
-          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          . lib/hosts.d/edge.env
-          tag="sha-${GITHUB_SHA::12}"
-          image="${IMAGE_REPO}:${tag}"
-          authfile="$RUNNER_TEMP/auth.json"
-          export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
-          mkdir -p "$DOCKER_CONFIG"
-          printf '%s' "$GH_TOKEN" | podman login --authfile "$authfile" \
-            ghcr.io -u "${{ github.actor }}" --password-stdin
-          cp "$authfile" "$DOCKER_CONFIG/config.json"
-          podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" "$image"
-          digest=$(cat "$RUNNER_TEMP/digest")
-          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-          # bootc/containers-image reads the legacy lookaside tag, not the OCI 1.1
-          # referrer bundle cosign >=3 writes by default. Sign legacy, then prove
-          # the `.sig` tag exists, because `cosign verify` alone reads the bundle
-          # and would pass while the host rejects the image.
-          cosign sign --key env://COSIGN_PRIVATE_KEY --yes "$image@$digest"
-          # The lookaside tag is <repo>:<sha256-hex>.sig, not repo:tag:<hex>.sig.
-          skopeo inspect --raw "docker://${IMAGE_REPO}:${digest/:/-}.sig" >/dev/null
-          cosign verify --key lib/containers/cosign.pub "$image@$digest"
-          # `latest` is the edge's update handle: `bootc switch` adopts it once
-          # and `bootc upgrade` re-resolves it every night, so the host follows a
-          # pointer that only ever names a signed digest. It moves only after the
-          # digest is signed and verified, and only from main, so a dispatch from
-          # a branch cannot point the host at a build that would not have
-          # deployed. The guards are the server's verbatim: builds are serialised
-          # in push order, so the newest push is the last to run, and the one way
-          # to walk the tag backwards is a rerun of an older push, which must not
-          # move it (publish-server-image.yml has the argument in full).
-          moved_latest=false
-          if [[ $GITHUB_REF != refs/heads/main ]]; then
-            echo "::notice::not moving :latest; this run is $GITHUB_REF, not main"
-          elif [[ $GITHUB_RUN_ATTEMPT != 1 ]]; then
-            echo "::notice::not moving :latest; attempt $GITHUB_RUN_ATTEMPT is a rerun"
-          else
-            # Copy the signed manifest by digest instead of re-pushing by tag:
-            # --all copies the exact manifest, so the resulting digest cannot
-            # drift from the one that was verified.
-            skopeo copy --all --authfile "$authfile" \
-              "docker://${IMAGE_REPO}@${digest}" "docker://${IMAGE_REPO}:latest"
-            latest_digest=$(skopeo inspect --format '{{.Digest}}' \
-              "docker://${IMAGE_REPO}:latest")
-            if [[ $latest_digest != "$digest" ]]; then
-              echo "::error::latest resolves to $latest_digest, not $digest"
-              exit 1
-            fi
-            moved_latest=true
-          fi
-          {
-            echo "### Derived edge image"
-            echo
-            echo "- \`$image\`"
-            echo "- \`${IMAGE_REPO}@${digest}\`"
-            if [[ $moved_latest == true ]]; then
-              echo "- \`${IMAGE_REPO}:latest\` (the host's update handle)"
-            fi
-            echo
-            echo "The edge's first install takes this digest (T9 and T10); every upgrade after it follows \`:latest\`."
-          } >>"$GITHUB_STEP_SUMMARY"
-          echo "pin: ${IMAGE_REPO}@${digest}"
+    # The build, push, sign and verify are publish-bootc.yml's, shared with the
+    # server: what is left here is this host's trigger and its image name. The
+    # edge proves no pin -- its programs arrive from the stream tag it tracks, not
+    # from a pinned application image -- so validate_pins stays unset.
+    uses: ./.github/workflows/publish-bootc.yml
+    with:
+      image: edge
+    secrets: inherit

@@ -1587,12 +1587,12 @@ Containerfile, COPY/ADD sources or `.dockerignore`, and for `agent-runtime` runs
 the pinned digest with each consuming unit's own `PYTHONPATH` and imports every
 `-m` module the units run. Exit 0 current, 1 stale, 2 infrastructure.
 
-The `validate` job of `publish-server-image.yml` runs it before the build, so a
-stale pin publishes no server artifact, and the 03:00 switch keeps pulling the
-tag the last successful publish left behind. The
-`pins-watch-server` workflow runs it after `publish-images` and weekly, and opens
-or updates one issue, **Image pins are behind main**, with the output and the
-command.
+The `validate` job of `publish-bootc.yml`, which `publish-server-image.yml`
+calls, runs it before the build, so a stale pin publishes no server artifact, and
+the 03:00 switch keeps pulling the tag the last successful publish left behind.
+The `pins-watch-server` workflow runs it after `publish-images` and weekly, and
+opens or updates one issue, **Image pins are behind main**, with the output and
+the command.
 
 To refresh:
 

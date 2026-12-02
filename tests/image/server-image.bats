@@ -32,6 +32,10 @@ renderer=scripts/render-ignition.sh
 server_containerfile=hosts/server/Containerfile
 edge_containerfile=hosts/edge/Containerfile
 edge_workflow=.github/workflows/publish-edge-image.yml
+# The reusable definition the edge's caller invokes: the build, the push, the
+# signature and the environment are shared with the server since the two hosts
+# differ only in their trigger and their facts.
+bootc_publish=.github/workflows/publish-bootc.yml
 edge_rootfs=hosts/edge/rootfs
 
 # contains <text> <file>: a failure names the line that went missing instead of a
@@ -94,7 +98,7 @@ contains() {
 	contains 'IMAGE_REPO=ghcr.io/smores56/homelab-platform/edge' lib/hosts.d/edge.env
 	refute grep -qE '^(EDGE_)?IMAGE_REPO=' lib/pins.env
 	contains 'lib/hosts.d/$host.env' scripts/build-image.sh
-	contains 'lib/hosts.d/edge.env' "$edge_workflow"
+	contains 'lib/hosts.d/edge.env' "$bootc_publish"
 	contains '- "lib/hosts.d/**"' "$edge_workflow"
 }
 
@@ -135,19 +139,24 @@ contains() {
 	contains 'lib/pins.env' scripts/refresh-pins.sh
 }
 
-# The publish side of the same doctrine: the workflow runs on the edge's own tree
-# and the pins it reads, builds the artifact through the one build script, and
+# The publish side of the same doctrine, split across the two files the split now
+# needs: the caller owns the edge's own tree and the pins it reads, and the
+# definition it invokes builds the artifact through the one build script and
 # signs the digest it pushed plus the legacy `.sig` tag bootc actually reads.
 @test "the edge publish workflow triggers on its tree and signs the digest" {
 	run test -s "$edge_workflow"
 	assert_success
 	contains '- "hosts/edge/**"' "$edge_workflow"
 	contains '- "lib/pins.env"' "$edge_workflow"
-	contains 'run: scripts/build-image.sh edge' "$edge_workflow"
-	contains 'environment: server-image' "$edge_workflow"
-	contains 'cosign sign --key env://COSIGN_PRIVATE_KEY --yes "$image@$digest"' "$edge_workflow"
-	contains ':${digest/:/-}.sig' "$edge_workflow"
-	contains 'cosign verify --key lib/containers/cosign.pub' "$edge_workflow"
+	contains 'image: edge' "$edge_workflow"
+	contains 'run: scripts/build-image.sh "$IMAGE"' "$bootc_publish"
+	# One environment holds the signing key for every artifact in this
+	# repository, so the shared workflow names it rather than deriving an
+	# `edge-image` that would hold none.
+	contains 'environment: server-image' "$bootc_publish"
+	contains 'cosign sign --key env://COSIGN_PRIVATE_KEY --yes "$image@$digest"' "$bootc_publish"
+	contains ':${digest/:/-}.sig' "$bootc_publish"
+	contains 'cosign verify --key lib/containers/cosign.pub' "$bootc_publish"
 }
 
 # The Caddyfile is image content and the unit is told so. The rule it encodes is

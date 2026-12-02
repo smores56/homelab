@@ -22,10 +22,11 @@ load ../helpers
 checker=hosts/edge/check.sh
 
 # fixture <dir>: the tree the checker derives from its own location (repo,
-# Containerfile, pins, build script, both workflows) and nothing else. The
-# unit-path section ships inside hosts/edge/check/, so it arrives with the
-# `cp -a hosts/edge/.` below; it reads the table, the bootstrap script and the
-# runbook the table's reasons name, and the last two are not part of the fixture.
+# Containerfile, pins, build script, this host's caller and the reusable
+# definition it calls) and nothing else. The unit-path section ships inside
+# hosts/edge/check/, so it arrives with the `cp -a hosts/edge/.` below; it reads
+# the table, the bootstrap script and the runbook the table's reasons name, and
+# the last two are not part of the fixture.
 fixture() {
     local dir=$1
     mkdir -p "$dir/hosts/edge" "$dir/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
@@ -36,6 +37,7 @@ fixture() {
     cp -a lib/hosts.d lib/systemd "$dir/lib/"
     cp scripts/build-image.sh "$dir/scripts/"
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"
+    cp .github/workflows/publish-bootc.yml "$dir/.github/workflows/"
     cp .github/workflows/ci.yml "$dir/.github/workflows/"
 }
 

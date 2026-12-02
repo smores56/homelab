@@ -65,8 +65,10 @@ check "the image records the base tag" \
 check "the image records the resolved base digest" \
   has 'org.opencontainers.image.base.digest="${BASE_DIGEST}"' hosts/server/Containerfile
 check "the build resolves a base digest" has 'BASE_DIGEST' scripts/build-image.sh
+# The reusable definition both bootc hosts call, not this host's caller: the
+# resolution is shared, and the caller holds only the server's trigger.
 check "the publish workflow resolves a base digest" \
-  has 'BASE_DIGEST' .github/workflows/publish-server-image.yml
+  has 'BASE_DIGEST' .github/workflows/publish-bootc.yml
 # The base is a tag on every host, so the refresh has nothing to write there: the
 # one pin `scripts/refresh-pins.sh --write` may move is the laptop's NymVPN
 # release, and a write that touched a base pin is the rot the doctrine forbids.

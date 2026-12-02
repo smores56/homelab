@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # bats file_tags=image
 # The publish pipeline's shape (design #1011): one matrix caller over one
-# reusable workflow, and no caller input spliced into a shell script.
+# reusable workflow, one caller per bootc host over one definition, and no caller
+# input spliced into a shell script in either.
 #
 # The workflow itself cannot run here -- a dispatch needs the environment key and
 # a registry -- so everything below is what a static read can prove: the matrix is
@@ -17,6 +18,10 @@ load ../helpers
 reusable=.github/workflows/publish-image.yml
 matrix=.github/workflows/publish-images.yml
 checker=scripts/check/publish-inputs.sh
+# The other pipeline: two hosts' callers over one definition, so the bootc build,
+# the push, the signature and the environment exist once.
+bootc=.github/workflows/publish-bootc.yml
+callers=(.github/workflows/publish-server-image.yml .github/workflows/publish-edge-image.yml)
 
 # contains <text> <file>: a failure names the line that went missing instead of a
 # bare status, because these assertions read files rather than run commands.
@@ -72,7 +77,7 @@ YAML
 }
 
 @test "no publish workflow interpolates an expression into a run block" {
-    run interpolated_runs "$reusable" "$matrix"
+    run interpolated_runs "$reusable" "$matrix" "$bootc" "${callers[@]}"
     assert_equal "$output" ""
 }
 
@@ -98,6 +103,68 @@ YAML
     contains 'needs: validate' "$reusable"
     # One environment-bearing job, and it is not the validator.
     assert_equal "$(grep -cF 'environment: server-image' "$reusable")" 1
+}
+
+# inputs_of <workflow>: the keys of a caller's `with:` block. A caller that grew
+# an input the definition does not declare fails the dispatch, so the set is
+# asserted rather than trusted.
+inputs_of() {
+    sed -n '/^    with:$/,/^    [a-z]/p' "$1" | sed -n 's/^      \([a-z_]*\):.*/\1/p' | paste -sd' '
+}
+
+@test "the bootc callers pass only the definition's inputs" {
+    assert_equal "$(inputs_of .github/workflows/publish-server-image.yml)" "image validate_pins"
+    assert_equal "$(inputs_of .github/workflows/publish-edge-image.yml)" "image"
+    for caller in "${callers[@]}"; do
+        contains 'uses: ./.github/workflows/publish-bootc.yml' "$caller"
+        contains 'secrets: inherit' "$caller"
+    done
+    # The whitelisted values, one per caller: the definition's `case` is the only
+    # thing that reads them, and these two are the only values it accepts.
+    contains 'image: server' .github/workflows/publish-server-image.yml
+    contains 'validate_pins: true' .github/workflows/publish-server-image.yml
+    contains 'image: edge' .github/workflows/publish-edge-image.yml
+}
+
+@test "one definition builds both bootc artifacts" {
+    # The laptop's publish workflow is its own definition with its own suite;
+    # among the bootc files, a second `scripts/build-image.sh` would be the copy
+    # this split removes.
+    run grep -lF 'run: scripts/build-image.sh' "$bootc" "${callers[@]}"
+    assert_success
+    assert_equal "$output" "$bootc"
+    # The name is an argument from the environment, quoted, so a value carrying a
+    # `-` or a word split cannot become another argument.
+    run grep -B2 -F 'run: scripts/build-image.sh "$IMAGE"' "$bootc"
+    assert_output --partial 'IMAGE: ${{ inputs.image }}'
+}
+
+@test "the reusable workflow whitelists the image name before anything uses it" {
+    # The `case` is the only place the input becomes a file, a path or an
+    # argument: the four steps that read it all take it from env, and nothing
+    # outside the whitelist reaches them.
+    assert_equal "$(grep -cF 'IMAGE: ${{ inputs.image }}' "$bootc")" 4
+    contains 'server | edge) ;;' "$bootc"
+    contains '::error::unknown image %s' "$bootc"
+    # One environment-bearing job, and it is the publisher, under the one
+    # environment that holds the key. Deriving the name from the input would
+    # ask for an environment that holds no key.
+    assert_equal "$(grep -cF 'environment:' "$bootc")" 1
+    contains 'environment: server-image' "$bootc"
+    assert_equal "$(grep -cF "format('{0}-image'" "$bootc")" 0
+}
+
+@test "validate_pins is what gates the pin proof" {
+    # Two steps read the flag -- the tools the proof needs and the proof itself --
+    # and the history its checkout fetches follows the same flag, so the edge's
+    # publish does not pay for either.
+    assert_equal "$(grep -cF 'if: inputs.validate_pins' "$bootc")" 2
+    contains 'fetch-depth: ${{ inputs.validate_pins && 0 || 1 }}' "$bootc"
+    contains 'run: scripts/check/pin-provenance.sh --check --commit "$GITHUB_SHA"' "$bootc"
+    # The proof is the step the `if:` immediately above it owns: a flag that only
+    # reached the tools would run the proof unconditionally.
+    distance=$(awk '/if: inputs.validate_pins/ { gate = NR } /pin-provenance\.sh/ { print NR - gate }' "$bootc")
+    assert [ "$distance" -le 6 ]
 }
 
 @test "the matrix is the tree's list of application images" {

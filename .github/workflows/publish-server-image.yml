@@ -3,6 +3,11 @@
 # The signing key is an environment secret; the public half is committed at
 # lib/containers/cosign.pub and baked into the image and its Ignition policy. This
 # workflow is push/workflow_dispatch only: a pull_request run never sees it.
+#
+# The build, push, sign and verify are publish-bootc.yml's, shared with the edge.
+# This file is the trigger: a `workflow_call` definition cannot own one, and the
+# paths below are this host's -- a change to the edge's tree is not a change to
+# this image, and the reverse.
 name: publish-server-image
 
 on:
@@ -31,160 +36,15 @@ permissions:
   contents: read
   packages: write
 
-concurrency:
-  group: publish-server-image
-  cancel-in-progress: false
-
 jobs:
-  validate:
-    name: validate the image pins
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    # No environment and no secret: this job reads the checkout and pulls public
-    # images, so the cosign key is never on a runner that runs repository code.
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        with:
-          # The pinned revision and the commits that touched its inputs must be
-          # in history; the check proves the pin predates no change to them.
-          fetch-depth: 0
-          persist-credentials: false
-      - name: install skopeo and jq
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends skopeo jq
-      - name: prove every built pin contains the tree
-        # A failure here publishes no server artifact for this tip, so the deploy
-        # poll holds instead of rebooting onto units the pinned image cannot
-        # satisfy. The script's exit 2 is infrastructure and also stops the build.
-        run: scripts/check/pin-provenance.sh --check --commit "$GITHUB_SHA"
-
   publish:
-    name: build, push, sign, verify
-    needs: validate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    environment: server-image
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        with:
-          persist-credentials: false
-      - name: install podman
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends podman skopeo
-      - uses: ./.github/actions/install-ci-tools
-      - name: the environment key matches the committed public key
-        env:
-          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-        run: |
-          set -euo pipefail
-          test -s lib/containers/cosign.pub
-          cosign public-key --key env://COSIGN_PRIVATE_KEY >"$RUNNER_TEMP/cosign.pub"
-          diff -u lib/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
-      - name: permit the base pull for the builder
-        # The runtime policy is the one that matters and is baked into the image.
-        # The builder has no uCore public key and the base is a uCore stream tag,
-        # so this bypass is limited to the build container.
-        run: |
-          mkdir -p "$HOME/.config/containers"
-          printf '%s' '{"default":[{"type":"insecureAcceptAnything"}]}' \
-            >"$HOME/.config/containers/policy.json"
-      - name: resolve the base digest
-        # The base tracks the uCore stream tag, so the digest is whatever the tag
-        # names when the build starts. Resolve it here rather than inside the
-        # build: a registry failure fails the job before anything is built, and
-        # the run summary and the image label both name the digest that build ran
-        # on. The tag moves, so this digest is a record, not a pin.
-        run: |
-          set -euo pipefail
-          . lib/pins.env
-          base=$UCORE_IMAGE
-          digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
-          if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::cannot resolve the base digest of $base: $digest"
-            exit 1
-          fi
-          echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"
-          {
-            echo "### Base image"
-            echo
-            echo "- \`$base\` (stream tag)"
-            echo "- \`${base}@${digest}\` (resolved by this run)"
-            echo
-          } >>"$GITHUB_STEP_SUMMARY"
-          echo "base: ${base}@${digest}"
-      - name: build
-        run: scripts/build-image.sh server
-      - name: push, sign and verify the pushed digest
-        env:
-          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          . lib/hosts.d/server.env
-          tag="sha-${GITHUB_SHA::12}"
-          image="${IMAGE_REPO}:${tag}"
-          authfile="$RUNNER_TEMP/auth.json"
-          export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
-          mkdir -p "$DOCKER_CONFIG"
-          printf '%s' "$GH_TOKEN" | podman login --authfile "$authfile" \
-            ghcr.io -u "${{ github.actor }}" --password-stdin
-          cp "$authfile" "$DOCKER_CONFIG/config.json"
-          podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" "$image"
-          digest=$(cat "$RUNNER_TEMP/digest")
-          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-          # bootc/containers-image reads the legacy lookaside tag, not the OCI 1.1
-          # referrer bundle cosign >=3 writes by default. Sign legacy, then prove
-          # the `.sig` tag exists, because `cosign verify` alone reads the bundle
-          # and would pass while the host rejects the image.
-          cosign sign --key env://COSIGN_PRIVATE_KEY --yes "$image@$digest"
-          # The lookaside tag is <repo>:<sha256-hex>.sig, not repo:tag:<hex>.sig.
-          skopeo inspect --raw "docker://${IMAGE_REPO}:${digest/:/-}.sig" >/dev/null
-          cosign verify --key lib/containers/cosign.pub "$image@$digest"
-          # `latest` is the operator's manual handle for `bootc switch` and
-          # `bootc upgrade`; the host's poll stays digest-only. It moves only
-          # after the digest is signed and verified, and only from main, so a
-          # dispatch from a branch can never point it at a build that would not
-          # have been released.
-          moved_latest=false
-          # Builds are serialised in push order, so the newest push is the last
-          # to run. Comparing against main's head instead skipped the tag
-          # whenever a merge landed mid-build: four fixes in one hour produced
-          # four images and moved `latest` once, leaving the host on an image
-          # that predated the fix. The one way to walk the tag backwards is a
-          # rerun of an older push, so a rerun does not move it.
-          if [[ $GITHUB_REF != refs/heads/main ]]; then
-            echo "::notice::not moving :latest; this run is $GITHUB_REF, not main"
-          elif [[ $GITHUB_RUN_ATTEMPT != 1 ]]; then
-            echo "::notice::not moving :latest; attempt $GITHUB_RUN_ATTEMPT is a rerun"
-          else
-            # Copy the signed manifest by digest instead of re-pushing by tag:
-            # --all copies the exact manifest, so the resulting digest cannot
-            # drift from the one that was verified.
-            skopeo copy --all --authfile "$authfile" \
-              "docker://${IMAGE_REPO}@${digest}" "docker://${IMAGE_REPO}:latest"
-            latest_digest=$(skopeo inspect --format '{{.Digest}}' \
-              "docker://${IMAGE_REPO}:latest")
-            if [[ $latest_digest != "$digest" ]]; then
-              echo "::error::latest resolves to $latest_digest, not $digest"
-              exit 1
-            fi
-            moved_latest=true
-          fi
-          {
-            echo "### Derived server image"
-            echo
-            echo "- \`$image\`"
-            echo "- \`${IMAGE_REPO}@${digest}\`"
-            if [[ $moved_latest == true ]]; then
-              echo "- \`${IMAGE_REPO}:latest\` (manual updates only)"
-            fi
-            echo
-            echo "Pin the digest in \`hosts/server/ignition/operator/derived-image\`."
-          } >>"$GITHUB_STEP_SUMMARY"
-          echo "pin: ${IMAGE_REPO}@${digest}"
+    # The build, push, sign and verify are publish-bootc.yml's, shared with the
+    # edge: what is left here is this host's trigger and its two inputs.
+    uses: ./.github/workflows/publish-bootc.yml
+    with:
+      image: server
+      # The server's pins are the ones a deploy poll acts on: an image whose
+      # pinned programs cannot satisfy the tree stops publishing instead of
+      # rebooting the host onto units nothing provides.
+      validate_pins: true
+    secrets: inherit
