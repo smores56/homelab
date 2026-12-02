@@ -56,6 +56,7 @@ image/edge-image	tests/image/edge-image.bats tests/helpers.bash hosts/edge/check
 image/server-image	tests/image/server-image.bats tests/helpers.bash hosts/server/check.sh scripts/render-ignition.sh hosts/server/check/* scripts/lib/* hosts/server/* hosts/edge/* lib/pins.env lib/* images/* .dockerignore .github/workflows/publish-edge-image.yml .github/workflows/publish-bootc.yml apps/agent_egress/* apps/agent_proxy/* apps/brave_ingest/* apps/tuta_calendar/* apps/tinyfish_proxy/*
 image/laptop-image	tests/image/laptop-image.bats tests/helpers.bash hosts/laptop/* lib/* .github/workflows/publish-laptop-image.yml .github/workflows/pins-watch-laptop.yml hosts/laptop/runbook.md .containerignore scripts/refresh-pins.sh scripts/build-image.sh
 image/sysext-build	tests/image/sysext-build.bats tests/helpers.bash lib/sysext/* lib/hosts.d/*.env
+image/sysext-labels	tests/image/sysext-labels.bats tests/helpers.bash lib/sysext/*
 image/publish-sysext	tests/image/publish-sysext.bats lib/sysext/* .github/workflows/publish-sysext.yml
 secrets/bundles	tests/secrets/bundles.bats tests/helpers.bash scripts/secrets-bundle.py scripts/secrets-index.py hosts/server/scripts/sops-decrypt.sh
 secrets/cloudflare-derive	tests/secrets/cloudflare-derive.bats tests/helpers.bash scripts/cloudflare-derive.sh

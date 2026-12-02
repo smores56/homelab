@@ -105,11 +105,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: install erofs-utils
-        # The shared sysext recipe's build test runs systemd-repart.
+      - name: install the sysext tools
+        # systemd-repart for the recipe, setfiles/matchpathcon/getfattr for the
+        # payload labeler (lib/sysext/label.sh).
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq erofs-utils
+          sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr
 
       # The diff is read here and nowhere else: this step selects the suites and
       # labels the folded checks, and every later step gates on its answer.
