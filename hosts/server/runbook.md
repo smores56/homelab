@@ -609,7 +609,20 @@ One check covers the public edge and the tailnet names: `scripts/verify-fleet.sh
 iterates both classes and prints one verdict, and
 `.github/workflows/verify-fleet.yml` runs it daily. It reads its ping URL from the
 `deploy-notify` Environment; give that environment the `main`-only branch policy
-2.3 gives `server-image`. Create the check in the project with a `1 day` period
+2.3 gives `server-image`. It joins the tailnet as `tag:probe` through a **trust
+credential** (Settings › Trust credentials › OIDC), so the job holds no secret:
+the credential's claims must accept this repository (subject
+`repo:smores56/homelab-platform:environment:deploy-notify`), it carries
+`tag:probe`, and its client id and audience are set as environment *variables*:
+
+```sh
+gh variable set TS_OIDC_CLIENT_ID --env deploy-notify --repo smores56/homelab-platform
+gh variable set TS_OIDC_AUDIENCE --env deploy-notify --repo smores56/homelab-platform
+```
+
+A join that fails with "provide either an auth key, OAuth secret and tags, or
+federated identity" means those two variables are unset — the job then pages
+`edge-fleet` rather than passing quietly. Create the check in the project with a `1 day` period
 and a `6 hour` grace, then copy its ping URL in:
 
 ```sh

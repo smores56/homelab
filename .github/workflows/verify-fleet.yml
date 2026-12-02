@@ -32,6 +32,11 @@ on:
 
 permissions:
   contents: read
+  # Federated identity: the runner mints a short-lived OIDC token that the
+  # tailnet's trust credential accepts, so the join stores no secret at all. The
+  # client id and audience are identifiers, not credentials, and live as
+  # environment variables.
+  id-token: write
 
 concurrency:
   group: verify-fleet
@@ -47,15 +52,17 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      # OAuth, not an authkey: the action mints a preauthorized key from the
-      # client, so the node it creates is ephemeral and disappears with the job,
-      # and the tag it carries is the one the policy admits to the Service ports.
-      # No `ping:` input: the probe below is the reachability check, and its
-      # failure names the name rather than the tailnet.
+      # Federated identity, not an authkey and not an OAuth secret: GitHub signs
+      # a token this job can prove it owns, the tailnet's trust credential trades
+      # it for a preauthorized key, and the node it creates is ephemeral and
+      # disappears with the job. Nothing long-lived is stored, so there is nothing
+      # to rotate — which is why the OAuth secret is gone. No `ping:` input: the
+      # probe below is the reachability check, and its failure names the name
+      # rather than the tailnet.
       - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_CLIENT_SECRET }}
+          oauth-client-id: ${{ vars.TS_OIDC_CLIENT_ID }}
+          audience: ${{ vars.TS_OIDC_AUDIENCE }}
           tags: tag:probe
       # One step, three checks: the edge probe sets its own exit status, the tailnet
       # legs and the CAA scan ride in the same run, and the step's outcome is the
