@@ -77,7 +77,27 @@ jobs:
     env:
       GATE_TABLE_SHRINK: "deploy/boot-grub-snippet:tests/gate.sh,\
         tofu/check:.github/workflows/tofu-*.yml,tofu/check:.github/workflows/ci.yml,\
-        tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md"
+        tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md,\
+        core/app-quadlets-webui:tests/core/app-quadlets-webui.bats,\
+        core/app-quadlets-webui:tests/core/app-quadlets-lib.bash,\
+        core/app-quadlets-webui:tests/helpers.bash,\
+        core/app-quadlets-webui:hosts/server/units/quadlet/*,\
+        core/app-quadlets-webui:hosts/server/units/systemd/*,\
+        core/app-quadlets-webui:hosts/server/*,\
+        core/app-quadlets-webui:scripts/quadlet-images.sh,\
+        core/app-quadlets-webui:hosts/server/scripts/storage-layout.sh,\
+        core/app-quadlets-workspace:tests/core/app-quadlets-workspace.bats,\
+        core/app-quadlets-workspace:tests/core/app-quadlets-lib.bash,\
+        core/app-quadlets-workspace:tests/helpers.bash,\
+        core/app-quadlets-workspace:hosts/server/units/quadlet/*,\
+        core/app-quadlets-workspace:hosts/server/units/systemd/*,\
+        core/app-quadlets-workspace:hosts/server/*,\
+        core/app-quadlets-workspace:scripts/quadlet-images.sh,\
+        core/app-quadlets-workspace:hosts/server/scripts/storage-layout.sh,\
+        core/app-quadlets-workspace:hosts/server/scripts/agent-config-seed.sh,\
+        core/app-quadlets-workspace:hosts/server/scripts/tailscale-serve.sh,\
+        core/app-quadlets-workspace:scripts/verify-fleet.sh,\
+        core/app-quadlets-workspace:scripts/agent-runtime-drill.sh"
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:

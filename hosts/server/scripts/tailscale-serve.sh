@@ -7,10 +7,9 @@
 # friends, design #834), because none of them supports being served under a
 # subpath: the name is the interface, and the per-port host routes that stood in
 # for it until every client had moved are gone (task #1030). 443 is the host's own
-# name, and what lives there has no root path to itself -- the two agent gateways
-# own one fixed path each, the wallpaper tree is a static directory under
-# `/wallpapers`, and tenant apps from `homelab-apps` get one `/apps/<name>` path
-# each. Tenant loopback ports come from the rendered plan, never from a
+# name, and what lives there has no root path to itself -- the wallpaper tree is a
+# static directory under `/wallpapers`, and tenant apps from `homelab-apps` get
+# one `/apps/<name>` path each. Tenant loopback ports come from the rendered plan, never from a
 # definition, and every path the plan no longer names is removed, including when
 # the tenant is empty.
 #
@@ -47,38 +46,25 @@ fail() {
 command -v jq >/dev/null 2>&1 || fail "jq is missing"
 
 # https port -> loopback port. Only 443 survives, and it is not one application's:
-# Immich answers on its root, the two agent gateway APIs and the wallpaper tree
-# hang off it, and a box's own clients read it there. The per-port routes that used
-# to front the other core applications served the owner's tailnet clients while the
-# `svc:` names were the interface, and task #1030 retired them: every one of those
-# applications answers on its Service now, and the reconcile below turns a port a
-# box still carries off. The public edge never read them; it proxies `svc:immich`
-# and `svc:opds` instead (design #725), because the edge may not use 443, which
-# also carries the agent gateways and the wallpaper tree, and a port-scoped tailnet
-# rule cannot express a path. The Syncthing GUI has no host port either: since #897
-# T2 its only route is the `svc:sync` Service below. The wallpaper library is
-# absent here: it is a directory published as static files under a path on 443,
-# not a loopback port with a root path.
+# Immich answers on its root, the wallpaper tree hangs off it, and a box's own
+# clients read it there. The per-port routes that used to front the other core
+# applications served the owner's tailnet clients while the `svc:` names were the
+# interface, and task #1030 retired them: every one of those applications answers
+# on its Service now, and the reconcile below turns a port a box still carries
+# off. The public edge never read them; it proxies `svc:immich` and `svc:opds`
+# instead (design #725), because the edge may not use 443, which also carries the
+# wallpaper tree, and a port-scoped tailnet rule cannot express a path. The
+# Syncthing GUI has no host port either: since #897 T2 its only route is the
+# `svc:sync` Service below. The wallpaper library is absent here: it is a
+# directory published as static files under a path on 443, not a loopback port
+# with a root path.
+#
+# The two former agent gateway paths (/apps/agent-local, /apps/agent-general) are
+# gone with the Hermes runtime. nanobot serves its WebUI on the two Services
+# below and exposes no OpenAI-compatible API, so a path prefix on 443 has nothing
+# to answer; pruning removes the handlers a box still carries.
 declare -A core_routes=(
   [443]=2283
-)
-
-# https/443 path -> loopback port, for the two agent gateway APIs. A fixed path
-# each, because the documents and clients that address them already use
-# /apps/agent-local/v1 and /apps/agent-general/v1, and an API client can be told a
-# path. The hosted proxy on 127.0.0.1:18003 is deliberately absent -- the gateway
-# reaches it by container name, and a tailnet path to it would let any device
-# spend the provider key.
-#
-# The browser UIs are NOT here: a web UI emits absolute asset and link URLs
-# (`/static/…`, `/login`), which a path prefix on 443 cannot serve -- the browser
-# would ask the tailnet root, which is Immich. They get their own HTTPS ports in
-# core_routes instead.
-# The keys are associative and hold a path, so they are quoted: unquoted, bash
-# and shfmt both read `[` as an arithmetic subscript and the `-` as subtraction.
-declare -A core_path_routes=(
-  ["/apps/agent-local"]=18001
-  ["/apps/agent-general"]=18002
 )
 
 # Validate the whole plan through the shipped verifier before touching Serve:
@@ -98,17 +84,6 @@ if [[ -e $plan ]]; then
     plan_ok=false
     echo "tailscale-serve: could not read $plan; core routes only" >&2
   else
-    # A tenant app may not take a path the core owns: the two loops would declare
-    # the same Serve handler and the last writer would win. Checked over the whole
-    # plan first, so a claim like that applies no route at all rather than the
-    # half before the offending entry.
-    while IFS=$'\t' read -r path _port; do
-      [[ -n $path ]] || continue
-      if [[ -n ${core_path_routes[$path]+x} ]]; then
-        plan_ok=false
-        echo "tailscale-serve: $plan claims $path, which a core route owns" >&2
-      fi
-    done <<<"$rows"
     if $plan_ok; then
       while IFS=$'\t' read -r path port; do
         [[ -n $path && -n $port ]] || continue
@@ -119,20 +94,13 @@ if [[ -e $plan ]]; then
 fi
 
 # Core ingress first: whatever is wrong with the tenant plan or the Serve
-# status, the core applications, the two agent gateways, their two web UIs and the
-# wallpaper tree must stay reachable. Nothing below this point may run before
+# status, the core applications, the two nanobot WebUIs and the wallpaper tree
+# must stay reachable. Nothing below this point may run before
 # these declarations.
 for https in "${!core_routes[@]}"; do
   backend=http://127.0.0.1:${core_routes[$https]}
   if ! "$tailscale_bin" serve --bg --https="$https" "$backend"; then
     fail "could not serve $backend on https/$https"
-  fi
-done
-
-for path in "${!core_path_routes[@]}"; do
-  backend=http://127.0.0.1:${core_path_routes[$path]}
-  if ! "$tailscale_bin" serve --bg --https=443 --set-path="$path" "$backend"; then
-    fail "could not serve $backend on https/443$path"
   fi
 done
 
@@ -170,10 +138,10 @@ if ! "$tailscale_bin" serve --bg --service=svc:navidrome --https=443 http://127.
   fail "could not advertise the Navidrome Service on svc:navidrome https/443"
 fi
 if ! "$tailscale_bin" serve --bg --service=svc:assistant --https=443 http://127.0.0.1:18008; then
-  fail "could not advertise the personal workspace Service on svc:assistant https/443"
+  fail "could not advertise the personal nanobot WebUI on svc:assistant https/443"
 fi
 if ! "$tailscale_bin" serve --bg --service=svc:agent --https=443 http://127.0.0.1:18007; then
-  fail "could not advertise the general web UI Service on svc:agent https/443"
+  fail "could not advertise the general nanobot WebUI on svc:agent https/443"
 fi
 # The Syncthing GUI, on a Service and nothing else, through the loopback proxy this
 # host runs in front of it (design #897, T1/T2): the GUI's Host check is on, so
@@ -200,7 +168,7 @@ status=$("$tailscale_bin" serve status --json) || {
 # edge used (8446 and 8447) left when the edge started reading the Services.
 #
 # Every https port in the status is stale unless core_routes names it. 443 is
-# exempt: that is the tenant root, where the two gateways and the wallpaper tree
+# exempt: that is the tenant root, where the wallpaper tree and the tenant apps
 # live, and it never retires by dropping an entry. Only `Web` is read: `Services`
 # are the per-app names, which the loop below reconciles and are not a host port. Same guard as the `/apps/` prune
 # below -- a plan that did not verify leaves the pruning to a run that can read it.
@@ -250,14 +218,11 @@ done < <(
 )
 
 # An app that left the plan, or the whole tenant, leaves no route behind. Only
-# `/apps/` handlers on 443 are ours: the root paths belong to the core apps,
-# `/apps/agent-local` and `/apps/agent-general` belong to the core gateways, and
-# `/wallpapers` is not under that prefix either, so every one of those survives
-# every prune.
+# `/apps/` handlers on 443 are ours: the root paths belong to the core apps and
+# `/wallpapers` is not under that prefix, so both survive every prune.
 while IFS= read -r path; do
   $plan_ok || break
   [[ -n $path ]] || continue
-  [[ -n ${core_path_routes[$path]+x} ]] && continue
   [[ -n ${app_routes[$path]+x} ]] && continue
   if ! "$tailscale_bin" serve --https=443 --set-path="$path" off; then
     echo "tailscale-serve: could not remove the stale route $path" >&2

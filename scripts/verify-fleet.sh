@@ -33,8 +33,8 @@
 #               login gate is what the name exists to be, so an open 200 is the
 #               failure this leg catches;
 #
-# and Serve's wallpaper tree (a bare <pre> listing) and the agent gateway's
-# text/plain 404 satisfy neither, which is what makes the signature a check.
+# and Serve's wallpaper tree (a bare <pre> listing) satisfies neither, which is
+# what makes the signature a check.
 #
 # The tailnet leg asserts what a user would notice rather than a status code:
 # each name resolves into the tailnet's own range on a VIP of its own (six names,
@@ -69,14 +69,15 @@ opds=opds.sammohr.dev
 recovery=recovery.sammohr.dev
 
 # <app> -> the status class its `GET /` answers with, read off the live Services
-# on 2026-11-27. The Workspace serves its shell (2); the general UI redirects (3);
-# the catalogue refuses (4): the class is what the application promises a
-# stranger, and an exact code would turn a login spelling change into a pager.
+# on 2026-11-27. Both nanobot WebUIs serve their sign-in shell (2); the music
+# server redirects (3); the catalogue refuses (4): the class is what the
+# application promises a stranger, and an exact code would turn a login spelling
+# change into a pager.
 declare -A want=(
   [immich]=2
   [navidrome]=3
   [assistant]=2
-  [agent]=3
+  [agent]=2
   [sync]=2
   [opds]=4
 )
@@ -258,27 +259,25 @@ probe_edge() { # <name> <app>
   case $app in
     immich)
       # Immich: any path is the app's own shell, never the wallpaper tree (a
-      # <pre> listing) and never the agent gateway (a text/plain 404 on 443).
-      for path in /apps/agent-local/v1 /apps/agent-general/v1 /wallpapers/; do
-        code=$(fetch "https://$name$path" "$work/body" "$work/hdr")
-        if [[ $code == 200 ]] && grep -q '<html' "$work/body"; then
-          ok "$path answers as Immich on $name"
-        else
-          bad "$path answers as Immich on $name" \
-            "got '$code' and '$(head -c 60 "$work/body" 2>/dev/null | tr -d '\n')'"
-        fi
-      done
+      # <pre> listing).
+      path=/wallpapers/
+      code=$(fetch "https://$name$path" "$work/body" "$work/hdr")
+      if [[ $code == 200 ]] && grep -q '<html' "$work/body"; then
+        ok "$path answers as Immich on $name"
+      else
+        bad "$path answers as Immich on $name" \
+          "got '$code' and '$(head -c 60 "$work/body" 2>/dev/null | tr -d '\n')'"
+      fi
       ;;
     opds)
       # OPDShelf: its own auth challenge, never a status page or a listing.
-      for path in /apps/agent-local/v1 /apps/agent-general/v1 /wallpapers/; do
-        code=$(fetch "https://$name$path" "$work/body" "$work/hdr")
-        if [[ $code == 401 ]] && grep -qi '^www-authenticate:' "$work/hdr"; then
-          ok "$path answers as OPDShelf's auth on $name"
-        else
-          bad "$path answers as OPDShelf's auth on $name" "got '$code'"
-        fi
-      done
+      path=/wallpapers/
+      code=$(fetch "https://$name$path" "$work/body" "$work/hdr")
+      if [[ $code == 401 ]] && grep -qi '^www-authenticate:' "$work/hdr"; then
+        ok "$path answers as OPDShelf's auth on $name"
+      else
+        bad "$path answers as OPDShelf's auth on $name" "got '$code'"
+      fi
       ;;
     recovery)
       # The recovery reader (#1134): a 401 carrying its own Basic challenge, and

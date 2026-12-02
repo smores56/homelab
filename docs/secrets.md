@@ -26,7 +26,6 @@ table`: edit the index, never the table, and `tests/secrets/policy.bats` fails
 while the two disagree.
 
 <!-- BEGIN GENERATED: secrets table (scripts/secrets-index.py table) -->
-
 | Secret | Where it lives | Installed as | Read by |
 | --- | --- | --- | --- |
 | `canary.yaml` | `secrets/boot.json` key `canary`, document | `root:root` `0400` | `hosts/server/units/quadlet/pattern.container` |
@@ -37,8 +36,6 @@ while the two disagree.
 | `notifications.yaml` | `secrets/boot.json` key `notifications`, document | `root:root` `0400` | `scripts/lib/notify.sh` |
 | `immich-db-password.yaml` | `secrets/apps.json` key `immich.db_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `opdshelf-admin-password.yaml` | `secrets/apps.json` key `opdshelf.admin_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `agent-local-api-key.yaml` | `secrets/agents.json` key `agent.local_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `agent-general-api-key.yaml` | `secrets/agents.json` key `agent.general_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/smortress-repo-archive.service` |
 | `sdlc-github-token.yaml` | `secrets/agents.json` key `agent.sdlc_github_token`, value | `root:root` `0400` | staged: no consumer yet |
@@ -47,7 +44,6 @@ while the two disagree.
 | `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `tmail-bridge-password.yaml` | `secrets/agents.json` key `tmail.bridge_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `brave-sync-seed.yaml` | `secrets/agents.json` key `brave.sync_seed`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-
 <!-- END GENERATED: secrets table -->
 
 ### Rotating what `edit + stage` does not cover

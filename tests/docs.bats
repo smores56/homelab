@@ -41,16 +41,15 @@ load helpers
 @test "every mount an agent reads is documented with its path" {
     document=docs/agent-data-plane.md
     assert test -f "$document"
-    # The container paths the two agent units mount read-only, taken from the
-    # units themselves: the document cannot name a path nobody mounts, and a
+    # The container paths the personal agent mounts read-only, taken from the
+    # unit itself: the document cannot name a path nobody mounts, and a
     # mount added without a read path in the document fails here.
     mapfile -t mounted < <(
         grep -hoE '^Volume=/srv/(photos|music):[^:]+:ro$|^Volume=/var/lib/agent/feeds:[^:]+:ro$' \
-            hosts/server/units/quadlet/agent-local.container \
-            hosts/server/units/quadlet/agent-workspace-personal.container |
+            hosts/server/units/quadlet/agent-local.container |
             sed 's/^Volume=[^:]*://; s/:ro$//' | sort -u
     )
-    assert_equal "${#mounted[@]}" 6
+    assert_equal "${#mounted[@]}" 3
     for path in "${mounted[@]}"; do
         assert grep -qF "\`$path" "$document"
     done

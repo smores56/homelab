@@ -7,7 +7,7 @@
 # anything, so what is tested here is its contract, offline: the three classes it
 # checks and the legs each one carries, and the ways each leg fails. It fails when a
 # public name is down, when Immich's paths answer as anything but the app (a
-# wallpaper listing, the agent gateway's 404), when OPDShelf's paths lose their auth
+# wallpaper listing), when OPDShelf's paths lose their auth
 # challenge, when the recovery name answers anything but its own Basic challenge,
 # when a certificate does not verify or is close to expiry, when a
 # tailnet name does not resolve, resolves outside the tailnet or shares an address
@@ -114,7 +114,7 @@ case $host in
     immich.*) code=200 ;;
     navidrome.*) code=302 ;;
     assistant.*) code=200 ;;
-    agent.*) code=302 ;;
+    agent.*) code=200 ;;
     sync.*) code=200 ;;
     opds.*) code=401 ;;
 esac
@@ -143,7 +143,7 @@ case ${STUB_MODE:-} in
     # were read: the class is the promise, the spelling is not.
     redirect303)
         if $tailnet; then
-            case $host in immich.* | sync.* | assistant.* | opds.*) ;; *) code=303 ;; esac
+            case $host in immich.* | sync.* | assistant.* | agent.* | opds.*) ;; *) code=303 ;; esac
         fi
         ;;
     # OPDShelf answering 200 instead of refusing: a page where the class says 4xx.
@@ -291,12 +291,12 @@ logged() {
     assert_equal "$rc" 0
 }
 
-# Sixteen edge legs (three names with a status, a chain and an expiry each, three
-# Immich paths, three OPDShelf paths and the recovery challenge), twenty-five
+# Twelve edge legs (three names with a status, a chain and an expiry each, the
+# Immich and OPDShelf wallpaper probes and the recovery challenge), twenty-five
 # tailnet legs (four per name and the distinct-VIP property) and the CAA check.
 @test "every check of both classes and the CAA scan runs and passes" {
     probe
-    assert_equal "$(grep -c '^ok' "$work/out")" 42
+    assert_equal "$(grep -c '^ok' "$work/out")" 38
 }
 
 @test "nothing fails on a healthy fleet" {
@@ -399,7 +399,7 @@ logged() {
 @test "the failure names the path and the name" {
     STUB_MODE=noauth
     probe
-    assert_contains "$(out)" "FAIL /apps/agent-local/v1 answers as OPDShelf's auth"
+    assert_contains "$(out)" "FAIL /wallpapers/ answers as OPDShelf's auth"
 }
 
 # The reader's challenge is the name's whole signature, and the realm is read
@@ -597,7 +597,7 @@ logged() {
 @test "the class, not the code, is what is asserted" {
     STUB_MODE=redirect303
     probe
-    assert_equal "$(grep -c '^ok' "$work/out")" 42
+    assert_equal "$(grep -c '^ok' "$work/out")" 38
 }
 
 # A stopped Serve rule: 502 for the forward the host cannot make.

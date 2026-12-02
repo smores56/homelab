@@ -42,9 +42,6 @@ readonly app_quadlets=(
   hosts/server/units/quadlet/agent-local.container
   hosts/server/units/quadlet/agent-general.container
   hosts/server/units/quadlet/agent-proxy.container
-  hosts/server/units/quadlet/agent-webui-personal.container
-  hosts/server/units/quadlet/agent-webui-general.container
-  hosts/server/units/quadlet/agent-workspace-personal.container
   hosts/server/units/quadlet/agent-tmail.container
   hosts/server/units/quadlet/agent-brave.container
 )
@@ -93,8 +90,8 @@ image_installs() { # unit basename
 
 readonly tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 
-readonly agent_templates=(hosts/server/rootfs/etc/smortress/agent/local-config.yaml
-  hosts/server/rootfs/etc/smortress/agent/general-config.yaml)
+readonly agent_templates=(hosts/server/rootfs/etc/smortress/agent/local-config.json
+  hosts/server/rootfs/etc/smortress/agent/general-config.json)
 
 declares_exactly_one_network() { # quadlet
   assert_equal "$(grep -c '^Network=' "$1")" 1

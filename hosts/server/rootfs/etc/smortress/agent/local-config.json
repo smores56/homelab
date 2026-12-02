@@ -1,0 +1,35 @@
+{
+  "agents": {
+    "defaults": {
+      "workspace": "/opt/data/workspace",
+      "provider": "custom",
+      "model": "local-agent",
+      "contextWindowTokens": 65536,
+      "maxTokens": 8192,
+      "maxConcurrentSubagents": 2,
+      "timezone": "America/New_York",
+      "botName": "nanobot"
+    }
+  },
+  "providers": {
+    "custom": {
+      "apiBase": "http://smortress-agent-model:8080/v1",
+      "apiKey": "none"
+    }
+  },
+  "channels": {
+    "websocket": {
+      "port": 8765,
+      "websocketRequiresToken": true
+    }
+  },
+  "gateway": {
+    "host": "127.0.0.1",
+    "port": 18790
+  },
+  "tools": {
+    "web": {
+      "enable": false
+    }
+  }
+}

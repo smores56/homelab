@@ -519,8 +519,7 @@ clear_fail_run() { # a Service the tailnet refuses to clear
         printf '%s\n' "$body" >"$plan"
         drive
         ((rc != 0)) || bad+=("applied a plan: $body")
-        tenant=$(grep -E -- '(--set-path=/apps/| off)' "$log" |
-            grep -vE -- '--set-path=/apps/agent-(local|general) ' || true)
+        tenant=$(grep -E -- '(--set-path=/apps/| off)' "$log" || true)
         [[ -z $tenant ]] || bad+=("$body changed an app route: $tenant")
         core_ingress_holds
         [[ $(static_served host:443 /wallpapers/) == "$wallpapers" ]] ||
@@ -536,22 +535,6 @@ clear_fail_run() { # a Service the tailnet refuses to clear
 not json
 EOF
     report_bad
-}
-
-# A tenant app that claims a core path would be declared by two loops, so the
-# whole plan is refused rather than letting the last writer win.
-@test "a plan that claims a core path is refused whole, and says which path" {
-    reset_case
-    plan_with "$(jq -cn --argjson a "$(app_entry agent-local 21234 4001 1G internet)" \
-        --argjson b "$(app_entry alpha 21235 4002 1G internet)" '{"agent-local": $a, alpha: $b}')" >"$plan"
-    drive
-    expect_failure
-    assert_contains "$(cat "$tmp/stderr")" 'which a core route owns'
-    if served host:443 | grep -qx -- '/apps/alpha http://127.0.0.1:21235'; then
-        served host:443 >&2
-        return 1
-    fi
-    serves host:443 /apps/agent-local http://127.0.0.1:18001
 }
 
 @test "a refused terminal Service fails the run and costs no other route" {

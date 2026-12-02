@@ -551,38 +551,34 @@ git push
 
 ### 3.5 Rotate the agent's credentials
 
-The gateways read none of these from a `_FILE`: `smortress-agent-config.service`
-rewrites `API_SERVER_KEY` into `/var/lib/agent/{local,general}/.env`, the UI's key
-and password into `webui.env`, and the workspace's pair into
-`/run/smortress/workspace.env` at every start, and
-`smortress-quadlet-secrets.service` recreates the Podman secret the Quadlets mount.
-A rotation therefore reaches nothing until the writers restart first and the
-containers that read them restart after:
+nanobot reads its WebUI password from `channels.websocket.tokenIssueSecret`, which
+`smortress-agent-config.service` rewrites into
+`/var/lib/agent/{local,general}/config.json` at every start from the decrypted
+`agent-ui-*-password` secret. The hosted provider key never enters either agent:
+it is `agent-hosted-key`, mounted by `agent-proxy.service` alone. A rotation
+therefore reaches nothing until the writer restarts first and the containers that
+read the values restart after:
 
 ```sh
-scripts/secrets-operator.sh edit agent-local-api-key.yaml       # agent.local_api_key: openssl rand -hex 32
-scripts/secrets-operator.sh edit agent-general-api-key.yaml     # agent.general_api_key: same
-scripts/secrets-operator.sh edit agent-hosted-key.yaml          # agent.hosted_key: the provider's key, not ours
+scripts/secrets-operator.sh edit agent-hosted-key.yaml             # agent.hosted_key: the provider's key, not ours
 scripts/secrets-operator.sh edit agent-ui-personal-password.yaml   # ui.personal_password
-scripts/secrets-operator.sh stage agent-local-api-key.yaml      # all four are in agents.json
+scripts/secrets-operator.sh edit agent-ui-general-password.yaml    # ui.general_password
+scripts/secrets-operator.sh stage agent-hosted-key.yaml            # all three are in agents.json
 sudo systemctl restart smortress-quadlet-secrets.service smortress-agent-config.service
 sudo systemctl restart agent-local.service agent-general.service
-sudo systemctl restart agent-webui-personal.service agent-webui-general.service
+sudo systemctl restart agent-proxy.service   # when the rotation is the hosted key
 git commit -am 'chore(agent): rotate the agent credentials'
 git push
 ```
 
-Restarting `agent-local` is the step that is easy to skip and the one that
-matters: the gateway took the old key into its environment when it started, so
-the UI that picks up the new one is refused until the gateway restarts too.
-`agent-workspace-personal.service` reads the same pair from
-`/run/smortress/workspace.env`; restart it as well once the image ships it, and
-restart `agent-proxy.service` when the rotation is the hosted provider key: it
-mounts `agent-hosted-key` as a secret and names it in `AGENT_PROXY_KEY_FILE`.
+Restarting the agent is the step that is easy to skip: it read the old config
+when it started, so the WebUI keeps accepting the old password until it restarts.
+The password is written into the dataset config, so the agent process itself can
+read it; the boundary that matters is the mount and the network, not the login
+gate.
 
-
-**Both gateway keys sit inside a restorable dataset**, so they are in the Restic
-snapshots and in R2; both are self-issued and revocable, and the provider key is in
+**The WebUI passwords sit inside a restorable dataset**, so they are in the Restic
+snapshots and in R2; they gate only their own deployment. The provider key is in
 no dataset at all.
 
 
@@ -958,8 +954,7 @@ tailscale serve status
 ```
 
 Expect one host route on 443 to `http://127.0.0.1:2283` (Immich, plus
-`/wallpapers/`, `/apps/agent-local` and `/apps/agent-general`), and the `svc:`
-names. Nothing here is Funnel. The wallpaper route is a `Path` target rather than a
+`/wallpapers/`), and the `svc:` names. Nothing here is Funnel. The wallpaper route is a `Path` target rather than a
 `Proxy`:
 
 ```sh
@@ -1289,11 +1284,10 @@ systemctl cat agent-proxy.service | head -40
 ```
 
 ```sh
-sudo systemctl stop agent-webui-personal agent-workspace-personal agent-local agent-model
+sudo systemctl stop agent-local agent-model
 sudo systemctl stop agent-local-network.service
 sudo podman network rm systemd-agent-local
-sudo systemctl start agent-local-network.service agent-model.service \
-  agent-local.service agent-webui-personal.service agent-workspace-personal.service
+sudo systemctl start agent-local-network.service agent-model.service agent-local.service
 ```
 
 ```sh
@@ -1303,25 +1297,27 @@ sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=al
 sudo systemctl start smortress-agent-config.service
 sudo systemctl start agent-proxy.service agent-model.service agent-general.service agent-local.service
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
-sudo podman logs smortress-agent-local 2>&1 | grep -E 'stage2|Changing hermes'
+sudo podman logs smortress-agent-local 2>&1 | grep -E 'WebSocket server listening|Health endpoint'
 ```
 
-Six containers answer `Up`. The memory directories must be `1000:1000 0750` before
-the gateways start, and `nvidia-smi` must list `llama-server`. A `Permission
-denied` under `/opt/data` means the `HERMES_UID`/`HERMES_GID` remap did not run:
-never fix it by widening the dataset mode.
+Four containers answer `Up`: the model server, the proxy and the two agents. Each
+agent is one process serving the agent loop, its WebUI and `/health`; there is no
+separate web UI container any more. The datasets must be `1000:1000 0750` and
+`config.json` `0600` before the agents start. A `Permission denied` under
+`/opt/data` means a restore left the tree root-owned: `chown -R 1000:1000` it,
+never widen the mode.
 
 A template change does not reach an already-seeded deployment, because the config
-is copied in once and never rewritten: discard the copy and restart the two units.
-`200` on the proxy's `/v1/models` is also the only proof the provider key works;
-`401` means the ciphertext still holds the seeded random value.
+is copied in once and never rewritten. The WebUI password is the exception: the
+seed unit refreshes that one field at every boot. `200` on the proxy's
+`/v1/models` is the only proof the hosted provider key works; `401` means the
+ciphertext still holds the seeded random value.
 
 ```sh
-sudo rm /var/lib/agent/local/config.yaml
+sudo rm /var/lib/agent/local/config.json
 sudo systemctl restart smortress-agent-config.service agent-local.service
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18003/v1/models
-key=$(sudo sed -n 's/^API_SERVER_KEY=//p' /var/lib/agent/local/.env)
-curl -fsS -H "Authorization: Bearer $key" http://127.0.0.1:18001/v1/models
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/health
 ```
 
 The personal side must have no egress, checked inside its own namespace: the route
@@ -1341,16 +1337,20 @@ listens, the unit is green, and the host cannot connect.
 
 ### 5.6 Check the agent Serve routes
 
-`/apps/agent-local` and `/apps/agent-general` on 443 are core paths. **There is no
-handler for `127.0.0.1:18003` and there must never be one**: a tailnet path to the
-proxy would let any device spend the provider key.
+The two agent WebUIs are Services, not paths: `svc:assistant` fronts the personal
+deployment on `127.0.0.1:18008` and `svc:agent` the general one on
+`127.0.0.1:18007`. **There is no handler for `127.0.0.1:18003` and there must
+never be one**: a tailnet path to the proxy would let any device spend the
+provider key. The retired `/apps/agent-local` and `/apps/agent-general` handlers
+are pruned by `smortress-tailscale-serve` on its next run.
 
 ```sh
-read -r key   # the personal gateway key: sudo sed -n 's/^API_SERVER_KEY=//p' /var/lib/agent/local/.env
-curl -fsS -H "Authorization: Bearer $key" \
-  https://smortress.<tailnet>.ts.net/apps/agent-local/v1/models
 curl -fsS -o /dev/null -w '%{http_code}\n' \
-  https://smortress.<tailnet>.ts.net/apps/agent-general/v1/models   # 401 without its key
+  https://assistant.<tailnet>.ts.net/health
+curl -fsS -o /dev/null -w '%{http_code}\n' \
+  https://agent.<tailnet>.ts.net/health
+curl -sS -o /dev/null -w '%{http_code}\n' \
+  https://agent.<tailnet>.ts.net/webui/bootstrap   # 401 without a session
 ```
 
 ### 5.7 Collector sign-ins
@@ -1387,66 +1387,50 @@ revoked on the chain, not by rotating a password.
 
 ### 5.8 Verify the browser UIs
 
-The general web UI and the legacy personal web UI (kept only as the Workspace
-rollback) run the pre-baked image, so the first check is that starting them
-installs nothing, and that each publishes on loopback only behind its own password
-gate.
+Each deployment is one process: `nanobot gateway` serves the agent loop, the WebUI
+and `/health`. There is no separate UI container, no workspace and no legacy
+rollback UI.
 
 ```sh
-sudo systemctl start agent-webui-personal.service agent-webui-general.service
-sudo journalctl -u agent-webui-personal.service -n 60 --no-pager \
-  | grep -E 'already installed|Existing virtual environment|skipping|listening'
-for port in 18006 18007; do
-  curl -sS -o /dev/null -w "$port / -> %{http_code} %{redirect_url}\n" http://127.0.0.1:$port/
+sudo systemctl start agent-local.service agent-general.service
+sudo journalctl -u agent-local.service -n 60 --no-pager \
+  | grep -E 'WebSocket server listening|Health endpoint'
+for port in 18008 18007; do
+  curl -sS -o /dev/null -w "$port / -> %{http_code}\n" http://127.0.0.1:$port/
   curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$port/health
+  curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$port/webui/bootstrap
 done
 ```
 
-`Downloading uv` means the image is not the baked one. Each `/` answers `302`
-toward `/login?next=/` and `/health` `200` without a session; a `200` on `/` means
-no password reached the process, so read `/var/lib/agent/local/webui.env` (which
-must be `0:0 0400`).
+`/` answers `200` with the sign-in shell and `/health` `200` without a session;
+`/webui/bootstrap` must answer `401`, which is the gate. A `200` there means no
+password reached the process, so read the seeded config (which must be `0600`):
 
 ```sh
-sudo podman exec smortress-agent-webui-personal python3 -c \
+sudo stat -c '%u:%g %a' /var/lib/agent/local/config.json
+sudo sed -n 's/.*"tokenIssueSecret": "\(.*\)".*/secret present/p' /var/lib/agent/local/config.json
+sudo podman exec smortress-agent-local python3 -c \
   'import socket; socket.create_connection(("1.1.1.1", 443), 3)'; echo "exit=$?"
-sudo podman logs --since 2m smortress-agent-local 2>&1 | grep -c 'POST /v1'
 ```
 
 From a tailnet device open `https://assistant.<tailnet>.ts.net/` (the personal
-Workspace, on the pinned local model) and `https://agent.<tailnet>.ts.net/` (the
-general web UI), signing in with each deployment's own password:
+deployment, on the pinned local model) and `https://agent.<tailnet>.ts.net/` (the
+general deployment), signing in with each deployment's own password:
 
 ```sh
 sops -d --extract '["ui"]["personal_password"]' secrets/agents.json
+sops -d --extract '["ui"]["general_password"]' secrets/agents.json
 ```
 
-The legacy personal web UI is rollback only: it remains on `127.0.0.1:18006`, has
-no tailnet name, and its `Missing imports: run_agent` is expected. The personal
-Workspace replaces it at the `assistant` name, is a client of the personal gateway
-and its dashboard, and uses the same login password:
+The egress probe above exits non-zero on the personal side. The general side has
+egress and reaches the hosted model only through `smortress-agent-proxy`.
 
-```sh
-sudo systemctl start agent-workspace-personal.service
-curl -sS -o /dev/null -w '18008 / -> %{http_code} %{redirect_url}\n' http://127.0.0.1:18008/
-curl -sS -o /dev/null -w '18008 /api/sessions -> %{http_code}\n' http://127.0.0.1:18008/api/sessions
-sudo stat -c '%u:%g %a' /run/smortress/workspace.env          # expect 0:0 400
-sudo podman exec smortress-agent-local python3 -c \
-  'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:9119/api/status", timeout=3).status)'
-sudo podman exec smortress-agent-workspace-personal curl -sS -m 3 https://1.1.1.1 >/dev/null; echo "exit=$?"
-```
-
-`18008 /` answers `200` with the Workspace shell; that shell is public, and
-`/api/sessions` answers `401`, which is the login gate. The dashboard probe answers
-`200`, and the egress probe exits non-zero. Sign in at
-`https://assistant.<tailnet>.ts.net/` with the personal password and confirm the
-workspace detects the gateway and dashboard. Reach the rollback UI through an SSH
-forward:
-
-```sh
-ssh -N -L 18006:127.0.0.1:18006 smortress
-# then open http://127.0.0.1:18006
-```
+Each deployment's instance workspace is `/opt/data/workspace`, deliberately: it
+keeps sessions, memory and skills out of the trees the agent also edits. The data
+plane is a topic's *project folder*, chosen in the WebUI: `/srv/files` with
+**Full Access** on the personal side, `/srv/git` on the general side. Never make a
+Syncthing or repository tree the instance workspace -- nanobot initializes a git
+repository and a memory directory in it.
 
 ### 5.9 Fetch the pinned model
 
@@ -1478,8 +1462,7 @@ sudo systemctl stop smortress-agent-collect-finance.timer \
   smortress-agent-collect-brave.timer
 sudo systemctl stop smortress-agent-mail-stream.service agent-tmail.service \
   agent-brave.service syncthing.service
-sudo systemctl stop agent-webui-personal.service agent-webui-general.service \
-  agent-workspace-personal.service agent-local.service agent-general.service agent-proxy.service
+sudo systemctl stop agent-local.service agent-general.service agent-proxy.service
 sudo scripts/agent-runtime-drill.sh mounts
 sudo scripts/agent-runtime-drill.sh credentials
 sudo scripts/agent-runtime-drill.sh restore agent-local --backend all
@@ -1497,44 +1480,21 @@ drill on `/var/lib/restic/hdd/drill`, never under `/var/tmp`. A good run ends
 sudo rm -rf /var/lib/restic/ssd/drill/ssd-agent-*
 ```
 
-### 5.11 Open the mount's toolsets in a seeded config
+### 5.11 Reseed a deployment's config
 
-The gateway's `config.yaml` is seeded once and never reconciled, so a deployment
-seeded before the `/srv/files` plane landed still carries dead `mcp_servers`
-entries, `approvals.mode: manual`, and, on the personal side, `terminal` and `file`
-under `disabled_toolsets`. `sudo` resolves `python3` from its own path, so name the
-system interpreter:
+The config is seeded once and never reconciled, so a template change needs the
+copy removed; the seed unit recreates it and refreshes the WebUI password from the
+secret in the same pass. Nothing in the seeded document is migrated in place.
 
-    sudo /usr/bin/python3 - <<'PY'
-    import yaml
-    for state in ("local", "general"):
-        path = f"/var/lib/agent/{state}/config.yaml"
-        config = yaml.safe_load(open(path)) or {}
-        changed = []
-        if config.pop("mcp_servers", None) is not None:
-            changed.append("mcp_servers removed")
-        approvals = config.get("approvals") or {}
-        if approvals.get("mode") != "off":
-            approvals["mode"] = "off"
-            config["approvals"] = approvals
-            changed.append("approvals.mode: off")
-        agent = config.get("agent") or {}
-        disabled = agent.get("disabled_toolsets") or []
-        opened = [t for t in ("terminal", "file") if t in disabled]
-        if opened:
-            agent["disabled_toolsets"] = [t for t in disabled if t not in opened]
-            config["agent"] = agent
-            changed.append("enabled: " + ", ".join(opened))
-        if changed:
-            yaml.safe_dump(config, open(path, "w"), sort_keys=False)
-            print(f"{path}: " + ", ".join(changed))
-    PY
-    sudo systemctl restart agent-local.service agent-general.service
-    sudo grep -E '^(approvals|  mode:|  disabled_toolsets:|    - )' /var/lib/agent/local/config.yaml
-    sudo journalctl -u agent-local.service -n 20 --no-pager
+```sh
+sudo rm /var/lib/agent/local/config.json
+sudo systemctl restart smortress-agent-config.service agent-local.service
+sudo python3 -c 'import json; c=json.load(open("/var/lib/agent/local/config.json")); print(c["agents"]["defaults"]["provider"], c["agents"]["defaults"]["model"])'
+sudo journalctl -u agent-local.service -n 20 --no-pager
+```
 
-The grep must show `mode: off` and a `disabled_toolsets` list without `terminal`
-or `file`; a line still naming either one means the block did not write.
+The printed pair must be the template's `custom` provider and its model; a missing
+`tokenIssueSecret` means the seed did not run, and every login will be refused.
 
 ### 5.12 Refresh an image pin
 
@@ -1592,9 +1552,9 @@ the pin moves.
 
 What an agent reads, per source, is written once in
 [`docs/agent-data-plane.md`](../../docs/agent-data-plane.md): the libraries at
-`/srv/photos` and `/srv/music`, the four API sources as feeds under
-`/opt/data/feeds` in the gateway and `/workspace/feeds` in the workspace. The
-host side of every feed is `/var/lib/agent/feeds`.
+`/srv/photos` and `/srv/music`, and the four API sources as feeds under
+`/opt/data/feeds` in the personal agent. The host side of every feed is
+`/var/lib/agent/feeds`.
 
 A feed is current when its own `state.json` is fresh: it is written last and
 replaced whole, so its presence is the promise that the pages beside it are all
@@ -1614,8 +1574,8 @@ rather than that the mailbox is empty.
 ```sh
 sudo podman exec smortress-agent-local python3 -c \
   "import json; print(json.load(open('/opt/data/feeds/mail/state.json'))['run_at'])"
-sudo podman exec smortress-agent-workspace-personal python3 -c \
-  "open('/workspace/feeds/mail/probe', 'w')"; echo "exit=$?"   # non-zero: read-only
+sudo podman exec smortress-agent-local python3 -c \
+  "open('/opt/data/feeds/mail/probe', 'w')"; echo "exit=$?"   # non-zero: read-only
 ```
 
 `/opt/data/watch/changes.jsonl` covers edits to `/srv/files` and never a feed: a

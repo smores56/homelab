@@ -1,38 +1,25 @@
 #!/usr/bin/env bash
-# Seed each agent deployment's state dataset from the image, before the gateways
-# and their gateways start. Run by smortress-agent-config.service; never on its own.
+# Seed each agent deployment's state dataset from the image, before the agents
+# start. Run by smortress-agent-config.service; never on its own.
 #
 # Per deployment (personal -> local, general -> general) this does three things:
 #
-#   1. copies the image's config template in *once* (`cp -n`), because the runtime
-#      rewrites config.yaml and an operator edits the copy in the dataset, so
-#      reconciling the template onto a live deployment at every boot would silently
-#      revert both;
-#   3. rewrites `.env`'s `API_SERVER_KEY` at every boot, because the runtime has no
-#      `_FILE` variant and podman's `type=env` secret keeps the trailing newline the
-#      decrypted file ends with, so a Bearer token taken from it never compares
-#      equal. These keys are self-issued and revocable; the hosted provider key is
-#      not here at all, it is in agent-proxy. The same reason writes `webui.env`:
-#      the web UI takes its gateway key and its own password from the environment
-#      and has no `_FILE` variant either, and on the personal side
-#      `/run/smortress/workspace.env` gives the workspace the same two values.
+#   1. copies the image's config template in *once* (`cp -n`), because the
+#      runtime and the WebUI rewrite config.json and an operator edits the copy
+#      in the dataset, so reconciling the template onto a live deployment at
+#      every boot would silently revert both;
+#   2. writes the WebUI password into that copy at every boot, from the
+#      decrypted `agent-ui-<deployment>-password` secret. nanobot reads the
+#      password from `channels.websocket.tokenIssueSecret` and offers no _FILE
+#      variant, so the platform owns this one field even though the operator
+#      owns the rest of the document;
+#   3. creates the collector directories and the hledger projection seed on the
+#      personal side.
 #
-# It also creates `<dataset>/memory` and `<dataset>/webui` with its
-# `state` and `workspace` children for the web UI, plus `index` on the personal
-# side for the derived source index and the hledger projection's account
-# mapping, seeded once from the image and never rewritten. Each container
-# bind-mounts a subdirectory rather than the dataset root (the gateway's sessions,
-# skills and .env are one level up), and a bind source podman has to create would
-# land as root:root 0755 inside a dataset owned by uid 1000 at 0750 -- so the
-# container's first write would fail on a directory it is supposed to own. Running
-# `install -d` here every boot also re-applies the owner and mode to a directory a
-# Restic restore left root-owned.
-#
-# The token never appears in this script's argv, in an environment variable of a
-# child process, or in a log line: it is read with `read` from the decrypted file
-# into a shell variable and written straight to the seeded config. `sed
-# s|…|$(cat secret)|` is the shape to avoid: a command substitution's arguments are
-# part of the process table, and `set -x` would print the whole command.
+# The password never appears in this script's argv, in an environment variable of
+# a child process, or in a log line: it is passed to the renderer on file
+# descriptor 3, which no process table shows, and the renderer writes the file
+# directly.
 set -euo pipefail
 
 secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/smortress/secrets}
@@ -53,61 +40,66 @@ read_secret() {
   printf '%s' "$value"
 }
 
+# render_webui_password CONFIG SECRET_FILE < password
+# Set channels.websocket.tokenIssueSecret in the deployment's config.json,
+# preserving every other key. Atomic replace, so a crash cannot leave a
+# half-written config that the next boot would treat as operator-owned.
+render_webui_password() {
+  python3 - "$1" 3<"$2" <<'PY'
+import json
+import os
+import sys
+import tempfile
+
+path = sys.argv[1]
+secret = os.read(3, 1 << 20).decode("utf-8").rstrip("\n")
+if not secret:
+    raise SystemExit("agent-config-seed: the WebUI password is empty")
+
+with open(path, encoding="utf-8") as handle:
+    config = json.load(handle)
+
+websocket = config.setdefault("channels", {}).setdefault("websocket", {})
+websocket["tokenIssueSecret"] = secret
+
+directory = os.path.dirname(path)
+fd, scratch = tempfile.mkstemp(dir=directory, prefix=".config.", text=True)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(config, handle, indent=2)
+        handle.write("\n")
+    os.replace(scratch, path)
+except BaseException:
+    os.unlink(scratch)
+    raise
+PY
+}
+
 for spec in personal:local general:general; do
   deployment=${spec%%:*}
   state=${spec##*:}
   home=$agent_root/$state
-  config=$home/config.yaml
-  template=$template_dir/$state-config.yaml
-  api_key=$secrets_dir/agent-$state-api-key.yaml
+  config=$home/config.json
+  template=$template_dir/$state-config.json
   ui_password=$secrets_dir/agent-ui-$deployment-password.yaml
 
   # A missing dataset means smortress-zfs-ready@state-agent-<deployment> did not run, and the
-  # copy would land on the root filesystem: a gateway that starts against an empty
+  # copy would land on the root filesystem: an agent that starts against an empty
   # home that looks configured.
   [[ -d $home ]] || die "$home is missing; smortress-zfs-ready@state-agent-$state.service did not run"
   [[ -s $template ]] || die "the image has no config template for $state"
-  [[ -s $api_key ]] || die "$api_key is missing; sops-decrypt did not produce it"
   [[ -s $ui_password ]] || die "$ui_password is missing; sops-decrypt did not produce it"
 
   cp -n "$template" "$config"
+  render_webui_password "$config" "$ui_password"
+  # The password lives in this file, so only its owner reads it. The agent owns
+  # the dataset and therefore the config: in this runtime the WebUI and the
+  # agent are one process, so a secret the agent cannot read would be an
+  # isolation the process boundary does not provide.
   chown 1000:1000 "$config"
+  chmod 0600 "$config"
+  echo "agent-config-seed: $state config seeded (WebUI password refreshed)"
 
-  sed 's/^/API_SERVER_KEY=/' "$api_key" >"$home/.env.new"
-  install -o 1000 -g 1000 -m 0400 "$home/.env.new" "$home/.env"
-  rm -f "$home/.env.new"
-
-  # The web UI reads both of these from its environment and offers no `_FILE`
-  # variant, so the values are written here and passed with EnvironmentFile=.
-  # Builtins only: no `$(cat …)` in an external command's argv.
-  ui_password_value=$(read_secret "$ui_password")
-  [[ -n $ui_password_value ]] || die "$ui_password is empty"
-  api_key_value=$(read_secret "$api_key")
-  {
-    printf 'HERMES_WEBUI_GATEWAY_API_KEY=%s\n' "$api_key_value"
-    printf 'HERMES_WEBUI_PASSWORD=%s\n' "$ui_password_value"
-  } >"$home/webui.env.new"
-  install -o 0 -g 0 -m 0400 "$home/webui.env.new" "$home/webui.env"
-  rm -f "$home/webui.env.new"
-  # The workspace uses the same two values under its own names: HERMES_API_TOKEN
-  # is the gateway's API_SERVER_KEY, HERMES_PASSWORD is its login gate. The file
-  # lives on /run, outside the agent's mounted dataset: the agent owns
-  # /var/lib/agent/local and could replace a file or directory there, and it must
-  # not be able to substitute its own workspace environment at the next restart.
-  if [[ $state == local ]]; then
-    install -d -o 0 -g 0 -m 0700 /run/smortress
-    {
-      printf 'HERMES_API_TOKEN=%s\n' "$api_key_value"
-      printf 'HERMES_PASSWORD=%s\n' "$ui_password_value"
-    } >/run/smortress/workspace.env.new
-    install -o 0 -g 0 -m 0400 /run/smortress/workspace.env.new \
-      /run/smortress/workspace.env
-    rm -f /run/smortress/workspace.env.new
-  fi
-  unset api_key_value ui_password_value
-
-  install -d -o 1000 -g 1000 -m 0750 "$home/memory" \
-    "$home/webui" "$home/webui/state" "$home/webui/workspace"
   # The source watcher's feed (SDLC #995): the one file the agent reads to learn
   # that a tree changed. Created here because the watcher unit runs with
   # ProtectSystem=strict and a directory Podman or systemd has to create would
@@ -119,6 +111,10 @@ for spec in personal:local general:general; do
   # it. A feed's own `state.json` is its change channel (design #1204,
   # docs/agent-data-plane.md).
   install -d -o 1000 -g 1000 -m 0750 "$home/watch"
+  # The update checker writes under `$HOME/.nanobot` rather than the selected
+  # instance root, and creates only the leaf: without the parents it fails the
+  # whole invocation on a fresh dataset.
+  install -d -o 1000 -g 1000 -m 0750 "$home/.nanobot" "$home/.nanobot/updates"
 
   # The collectors' quarantine and the derived index exist only on the personal
   # side: every raw collector is personal, and the general deployment has no
@@ -148,6 +144,5 @@ for spec in personal:local general:general; do
     install -d -o 1000 -g 1000 -m 0750 "$home/quarantine/brave"
   fi
 
-  echo "agent-config-seed: $state is seeded" \
-    "(config, .env, webui.env, workspace.env, memory, index, UI roots)"
+  echo "agent-config-seed: $state is seeded (config, watch, quarantine, index)"
 done

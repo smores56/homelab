@@ -4,9 +4,9 @@
 # suites run as parallel files; sourced with `load ./tailscale-serve-lib`.
 #
 # Serve is the tenant's only ingress. The core applications own their root
-# paths, the two agent gateways own `/apps/agent-local` and `/apps/agent-general`
-# on 443, and each `homelab-apps` app gets one `/apps/<name>` path on 443 pointing
-# at the loopback port the renderer assigned. Three suites prove the declaration
+# paths, the wallpaper tree is a static `/wallpapers` route, and each
+# `homelab-apps` app gets one `/apps/<name>` path on 443 pointing at the loopback
+# port the renderer assigned. Three suites prove the declaration
 # half without a tailnet: the core routes, the prune a missing plan makes, and
 # that an unreadable status costs no route. `tailscale-serve-reconcile` proves
 # the rest over the whole route set at once -- every table entry declared once,
@@ -218,9 +218,6 @@ core_status() {
   "Web": {
     "host:443": {"Handlers": {
       "/": {"Proxy": "http://127.0.0.1:2283"},
-      "/apps/agent-local": {"Proxy": "http://127.0.0.1:18001"},
-      "/apps/agent-general": {"Proxy": "http://127.0.0.1:18002"},
-      "/apps/agent-ui-personal": {"Proxy": "http://127.0.0.1:18006"},
       "/apps/agent-ui-general": {"Proxy": "http://127.0.0.1:18007"}}}
   }
 }

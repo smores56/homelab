@@ -56,16 +56,12 @@ app_images=(
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
   'agent-runtime|built:images/agent-runtime/Containerfile|sha256:f34b82c1640107640c91c021a81bc6b4bc52c745ddac057242b30d6ab8672dca'
-  # Built by this repository (SDLC #775), not mirrored: upstream's entrypoint
-  # installs its Python dependencies from PyPI at container start, which a sealed
-  # deployment can never do. The digest is the publish-images run for the
-  # Containerfile at that path; a rebuild prints a new row.
-  'agent-webui|built:images/agent-webui/Containerfile|sha256:78783648359df0cb5e8c963cfd4c2818a3d08b973564fb75c1748aee80998166'
-  # The personal browser workspace. Mirrored, not built: upstream ships a Node
-  # build and a sealed deployment never fetches at runtime. There is no version
-  # tag past 2.1.3, so `main-c631425` names the v2.3.0 tree and the digest is
-  # the pin.
-  'agent-workspace|ghcr.io/outsourc-e/hermes-workspace:main-c631425|sha256:1ec05339750da7caaf1cd0183c8c3b188856918b377407b4ac1dafca67e42d88'
+  # nanobot, the agent runtime both deployments run. Built here,
+  # not mirrored: the pinned wheel and its tokenizer cache are baked in so the
+  # sealed personal deployment never fetches at start. The digest is the
+  # publish-images run for the Containerfile at that path; a rebuild prints a
+  # new row.
+  'nanobot|built:images/nanobot/Containerfile|sha256:8e6607d311a0f47c8da50ca7a42904e3b2e99947db91d93898bbde6bca26c92c'
   # The mail collector's provider half. Tuta serves no IMAP on purpose, so the far
   # side of the sync is TutaBridge: a local TLS IMAP server in front of Tuta's API,
   # and the only process that holds the account session. Mirrored, signed by our

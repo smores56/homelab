@@ -255,18 +255,18 @@ check "the runtime image makes the agent proxy executable" \
 # `COPY hosts/server/rootfs/ /` is what puts these in the image, so a template that is
 # missing from the tree is missing from the image.
 check "image rootfs carries the agent config templates" \
-  test -s hosts/server/rootfs/etc/smortress/agent/local-config.yaml -a -s hosts/server/rootfs/etc/smortress/agent/general-config.yaml
-for template in local-config.yaml general-config.yaml; do
+  test -s hosts/server/rootfs/etc/smortress/agent/local-config.json -a -s hosts/server/rootfs/etc/smortress/agent/general-config.json
+for template in local-config.json general-config.json; do
   # The image ships them through `COPY hosts/server/rootfs/ /`, so a template that is not
   # tracked here is not in the image either.
   check "the agent template $template exists" test -s "hosts/server/rootfs/etc/smortress/agent/$template"
-  # Any `api_key:` with a value would put a credential in a template that both
-  # gateways receive.
-  if grep -qE '^[[:space:]]*api_key:[[:space:]]*[^[:space:]]' \
-    "hosts/server/rootfs/etc/smortress/agent/$template"; then
-    bad "the agent template $template carries no api key"
+  # The proxy holds the only hosted credential and the local model authenticates
+  # nothing, so a template that names any key but the placeholder is a leak.
+  if [[ $(sed -n 's/^[[:space:]]*"apiKey": "\([^"]*\)".*/\1/p' \
+    "hosts/server/rootfs/etc/smortress/agent/$template") == none ]]; then
+    ok "the agent template $template carries no real api key"
   else
-    ok "the agent template $template carries no api key"
+    bad "the agent template $template carries no real api key"
   fi
 done
 check "the proxy pins its upstream as a constant" has 'UPSTREAM_HOST = "api.neuralwatt.com"' apps/agent_proxy/proxy.py

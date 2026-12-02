@@ -141,7 +141,7 @@ unset _row _name _upstream _digest
 #      silently stripped the prefix would hand skopeo a name that cannot resolve.
 built_row_probe() {
   # shellcheck disable=SC2034  # the sourced helpers read this table
-  app_images=("probe|built:images/agent-webui/Containerfile|sha256:$(printf 'a%.0s' {1..64})")
+  app_images=("probe|built:images/nanobot/Containerfile|sha256:$(printf 'a%.0s' {1..64})")
 }
 
 @test "a built row has no copyable source" {
@@ -156,7 +156,7 @@ built_row_probe() {
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
   built_row_probe
-  assert_equal "$(app_image_built probe)" images/agent-webui/Containerfile
+  assert_equal "$(app_image_built probe)" images/nanobot/Containerfile
 }
 
 @test "a built row is referenced by our namespace at the pinned digest" {

@@ -29,15 +29,10 @@ no_plan_prune_run() {
 
 @test "no plan removes every app route" {
     no_plan_prune_run
-    if served host:443 | grep -E '^/apps/' | grep -qvE '^/apps/agent-(local|general) '; then
+    if served host:443 | grep -q '^/apps/'; then
         served host:443 >&2
         return 1
     fi
-}
-
-@test "no plan keeps the core agent path" {
-    no_plan_prune_run
-    serves host:443 /apps/agent-local http://127.0.0.1:18001
 }
 
 @test "no plan keeps the core root route" {

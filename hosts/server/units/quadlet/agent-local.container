@@ -1,85 +1,59 @@
-# The personal Hermes gateway. It serves the OpenAI-compatible API that the web
-# UI and any tailnet client talk to, and it reaches exactly one model: the pinned
-# llama.cpp server on agent-local.network.
+# The personal nanobot deployment. It serves the agent loop and the WebUI the
+# owner signs into, and it reaches exactly one model: the pinned llama.cpp
+# server on agent-local.network.
 #
-# This is the deployment's whole network boundary: agent-local.network is the only
-# network, and it has no default route (no route off the host, no NAT), so the
-# gateway has no route off the host. The tailnet still reaches it because Serve forwards to
-# 127.0.0.1:18001, which is host-side DNAT -- a published port, not a route in
+# This is the deployment's whole network boundary: agent-local.network is the
+# only network, and it has no default route (no route off the host, no NAT), so
+# the agent's web tools have nothing to reach and are switched off in the
+# seeded config. The tailnet still reaches the WebUI because Serve forwards to
+# 127.0.0.1:18008, which is host-side DNAT -- a published port, not a route in
 # this container's namespace.
 #
-# There is no `User=` here, and that is not an omission. The image's own
-# entrypoint refuses an arbitrary uid (`--user 1000` exits with "not supported")
-# and asks instead for HERMES_UID/HERMES_GID, which remap its internal account
-# (uid 10000) to the platform uid and chown the data volume before the gateway
-# starts. The outcome is the platform convention -- state/agent-local is owned by
-# uid 1000 and the gateway writes as uid 1000 -- reached the way the image
-# supports. DropCapability is therefore not set either: the container starts as
-# root and the image's supervisor drops privileges itself, exactly as
-# hosts/server/units/quadlet/syncthing.container does. A compromise here is root *inside this
-# namespace*; there is no host path, no Podman socket and no SSH identity in it.
+# The WebUI password is not in this unit. smortress-agent-config.service writes
+# it into the seeded config every boot from the decrypted
+# agent-ui-personal-password secret.
 #
-# There is no `API_SERVER_KEY_FILE`: the runtime reads the API server key from
-# `API_SERVER_KEY` in the environment or from `$HERMES_HOME/.env`, and Podman's
-# secret `type=env` keeps the trailing newline the decrypted file ends with (a
-# Bearer token that never compares equal). smortress-agent-config.service
-# therefore writes `API_SERVER_KEY=<value>` into /var/lib/agent/local/.env at boot
-# from the decrypted file, with the trailing newline stripped, and the secret is
-# still mounted here at uid 1000 mode 0400 for a runtime that learns `_FILE`.
-#
-# ReadOnly=false is deliberate and is the one departure from the pattern: the
-# runtime writes its SQLite state, sessions, logs and skills under HERMES_HOME,
-# which is this container's only write target. There is no Podman socket and no
-# SSH identity in it.
+# ReadOnly=false is deliberate: nanobot writes its config, sessions, workspace
+# and caches under the instance root (/opt/data). User=1000 is the platform
+# convention and the owner of the dataset, so the runtime runs unprivileged from
+# the start and every capability drops.
 #
 # /srv/files is the personal data plane (SDLC #995, #1000): one Syncthing folder
 # holding the todo list, the Obsidian notes and the vault, mounted rather than
-# served, because the runtime's own `terminal` and `file` toolsets are the
-# interface now. The root is read-only so a write beside the three directories
-# cannot land on the container's overlay and vanish on restart. The writable
-# children are nested binds, which Podman orders by path depth: todos and notes
-# win over the read-only parent, and the vault stays read-only at the kernel.
-# raw/files is a Syncthing folder owned by uid 1000 (core), which is the uid this
-# gateway writes as, and the tree already carries container_file_t, so no
-# relabel and no ACL grant are involved.
+# served, because the runtime's own `exec`, `read_file` and `write_file` tools
+# are the interface now. The root is read-only so a write beside the three
+# directories cannot land on the container's overlay and vanish on restart. The
+# writable children are nested binds, which Podman orders by path depth: todos
+# and notes win over the read-only parent, and the vault stays read-only at the
+# kernel. raw/files is a Syncthing folder owned by uid 1000 (core), which is the
+# uid this container runs as, and the tree already carries container_file_t, so
+# no relabel and no ACL grant are involved.
 #
 # The libraries and the API feeds are the rest of the data plane (design #1204).
-# /srv/photos and /srv/music are mounted where they already live, read-only: they
-# are Restic-backed trees, and a shell that could edit one is a mount that
-# contradicts every backup policy it has. /var/lib/agent/feeds is the only copy of
-# the four API sources -- calendar, finance, Brave history and mail -- and the
-# agent reads it, never writes it. HERMES_HOME is /opt/data, a read-write state
-# root, so the feed is a nested read-only bind under it: the deeper mount wins at
-# the kernel, the same shape the vault uses under /srv/files. Nothing here mounts
-# a replica path, because the collected tree this replaces no longer exists.
+# /srv/photos and /srv/music are mounted where they already live, read-only:
+# they are Restic-backed trees, and a shell that could edit one is a mount that
+# contradicts every backup policy it has. /var/lib/agent/feeds is the only copy
+# of the four API sources -- calendar, finance, Brave history and mail -- and the
+# agent reads it, never writes it: a nested read-only bind under /opt/data, so
+# the deeper mount wins at the kernel. Nothing here mounts a replica path,
+# because the collected tree this replaces no longer exists.
 [Unit]
-Description=Hermes Agent gateway, personal deployment (no egress)
-Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
-After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
-Wants=network-online.target
-# BindsTo/PartOf on the workspace stop and restart it with this unit; Upholds is
-# the other direction, so a workspace that exits on its own comes back.
-Upholds=agent-workspace-personal.service
+Description=nanobot personal agent (local model, no egress)
+Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-agent-config.service
+After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-agent-config.service agent-model.service
+Wants=network-online.target agent-model.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:f34b82c1640107640c91c021a81bc6b4bc52c745ddac057242b30d6ab8672dca
+Image=ghcr.io/smores56/homelab-platform/nanobot@sha256:8e6607d311a0f47c8da50ca7a42904e3b2e99947db91d93898bbde6bca26c92c
 ContainerName=smortress-agent-local
 Network=agent-local.network
-Exec=gateway run
-Secret=agent-local-api-key,type=mount,target=/run/secrets/agent-local-api-key,uid=1000,gid=1000,mode=0400
-Environment=API_SERVER_ENABLED=true
-Environment=API_SERVER_HOST=0.0.0.0
-Environment=API_SERVER_PORT=18001
-# The Workspace shares this container's network namespace, so the dashboard
-# binds loopback: a non-loopback bind fails closed without an auth provider,
-# and the loopback listener cannot be reached from agent-local.network. The
-# workspace reads sessions, skills, jobs and config through it.
-Environment=HERMES_DASHBOARD=1
-Environment=HERMES_DASHBOARD_HOST=127.0.0.1
-Environment=HERMES_DASHBOARD_PORT=9119
-Environment=HERMES_HOME=/opt/data
-Environment=HERMES_UID=1000
-Environment=HERMES_GID=1000
+User=1000:1000
+Exec=--home /opt/data gateway --foreground
+Environment=HOME=/opt/data
+# The published port is DNATed to eth0 inside this container, so the WebUI
+# binds the container address rather than loopback. It is not a host listener:
+# the publish is loopback-only.
+Environment=NANOBOT_CHANNELS__WEBSOCKET__HOST=0.0.0.0
 Environment=TZ=America/New_York
 Volume=/var/lib/agent/local:/opt/data:z
 # The personal plane. No :z: the dataset keeps its container_file_t label, and a
@@ -98,14 +72,10 @@ Volume=/srv/music:/srv/music:ro
 # The API feeds: one read-only copy per source, written by the collectors under
 # /var/lib/agent/feeds and never by this container.
 Volume=/var/lib/agent/feeds:/opt/data/feeds:ro
-PublishPort=127.0.0.1:18001:18001
-# The workspace's UI listens in this container's network namespace, so its
-# publish has to live here; a Quadlet sharing a netns cannot publish its own.
-PublishPort=127.0.0.1:18008:3000
-# The runtime writes its state under /opt/data, so the root filesystem cannot be
-# read-only here. NoNewPrivileges stays; DropCapability cannot, see above.
+PublishPort=127.0.0.1:18008:8765
 ReadOnly=false
 NoNewPrivileges=true
+DropCapability=ALL
 
 [Service]
 # 143 is SIGTERM, which a deliberate stop sends: not a failure.

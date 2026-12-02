@@ -1,24 +1,24 @@
 # The agent's data plane: which tree an agent reads
 
-Two deployments read the same datasets through different mounts: the gateway
-(`agent-local`) sees them under `/opt/data` and `/srv/…`, the workspace
-(`agent-workspace-personal`) under `/workspace/…`. Nothing is copied into the
-agent's own tree. A source that is a file is mounted where it already lives; a
+Two deployments read their datasets through the mounts below: the personal agent
+(`agent-local`) sees them under `/opt/data` and `/srv/…`, and the general agent
+(`agent-general`) mounts only `/srv/git` and `/srv/books`. Nothing is copied into
+the agent's own tree. A source that is a file is mounted where it already lives; a
 source that has no file — Tuta mail and calendar, SimpleFIN, Brave — is written
 once, by its collector, into a feed. Every mount below is read-only except
 `todos/` and `notes/`, which are the only two directories an agent writes.
 
 ## What an agent reads
 
-| Source | Gateway | Workspace | What it is |
-| --- | --- | --- | --- |
-| files | `/srv/files` | `/workspace` | the Syncthing tree: `todos/` and `notes/` writable, `vault/` read-only |
-| photos | `/srv/photos` | `/workspace/photos` | the photo library, its own Restic unit |
-| music | `/srv/music` | `/workspace/music` | the music library, its own Restic unit |
-| calendar | `/opt/data/feeds/calendar/` | `/workspace/feeds/calendar/` | `events/<uid>.ics` — one VEVENT per file, no expansion — and `state.json` |
-| finance | `/opt/data/feeds/finance/` | `/workspace/feeds/finance/` | one page per record — `accounts/<id>.json`, `transactions/<account>/<id>.json`, `connections/<id>.json` — and `state.json` |
-| brave | `/opt/data/feeds/brave/` | `/workspace/feeds/brave/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json` |
-| mail | `/opt/data/feeds/mail/` | `/workspace/feeds/mail/` | one directory per provider folder of `<uid>.eml` pages, `state.json`, `recent.jsonl` |
+| Source | Personal agent | What it is |
+| --- | --- | --- |
+| files | `/srv/files` | the Syncthing tree: `todos/` and `notes/` writable, `vault/` read-only |
+| photos | `/srv/photos` | the photo library, its own Restic unit |
+| music | `/srv/music` | the music library, its own Restic unit |
+| calendar | `/opt/data/feeds/calendar/` | `events/<uid>.ics` — one VEVENT per file, no expansion — and `state.json` |
+| finance | `/opt/data/feeds/finance/` | one page per record — `accounts/<id>.json`, `transactions/<account>/<id>.json`, `connections/<id>.json` — and `state.json` |
+| brave | `/opt/data/feeds/brave/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json` |
+| mail | `/opt/data/feeds/mail/` | one directory per provider folder of `<uid>.eml` pages, `state.json`, `recent.jsonl` |
 
 Every path a feed file names is relative to the feed it is in, never the
 collector's own mount: `/var/lib/agent/feeds` is the dataset behind

@@ -21,7 +21,6 @@ setup() { aq_setup; }
 #     which it does not hold. These are the properties a misread of the units
 #     would silently undo.
 readonly agent_local=hosts/server/units/quadlet/agent-local.container
-readonly agent_workspace=hosts/server/units/quadlet/agent-workspace-personal.container
 readonly agent_general=hosts/server/units/quadlet/agent-general.container
 readonly agent_model=hosts/server/units/quadlet/agent-model.container
 readonly agent_proxy=hosts/server/units/quadlet/agent-proxy.container
@@ -109,21 +108,6 @@ gateway_network() { # quadlet
   assert_success
 }
 
-# The workspace's authority is the gateway's, not a wider one: the same three
-# trees land read-only beside the two writable directories it already has.
-@test "the workspace mounts the libraries and the feeds read-only" {
-  local line
-  for line in 'Volume=/srv/photos:/workspace/photos:ro' \
-    'Volume=/srv/music:/workspace/music:ro' \
-    'Volume=/var/lib/agent/feeds:/workspace/feeds:ro'; do
-    if ! grep -qxF "$line" "$agent_workspace"; then
-      printf '%s does not mount %s\n' "$agent_workspace" "$line" >&2
-      return 1
-    fi
-  done
-  grep -qF 'smortress-zfs-ready@state-agent-feeds.service' "$agent_workspace"
-}
-
 # The mount set is the boundary, so it is asserted as one: every mount of the
 # personal plane except todos/ and notes/ is read-only. A future writable mount
 # on either side fails here rather than in an incident review.
@@ -132,34 +116,30 @@ volume_host_paths() { # quadlet -> one host path per Volume= line
 }
 
 @test "every personal-plane mount but todos and notes is read-only" {
-  local q line
-  for q in "$agent_local" "$agent_workspace"; do
-    while IFS= read -r line; do
-      case $line in
-        /srv/files/todos:* | /srv/files/notes:*) continue ;;
-      esac
-      if [[ $line != *:ro ]]; then
-        printf '%s mounts %s writable\n' "$q" "$line" >&2
-        return 1
-      fi
-    done < <(sed -n 's/^Volume=//p' "$q" |
-      grep -E '^/srv/(files|photos|music)|^/var/lib/agent/feeds')
-  done
+  local line
+  while IFS= read -r line; do
+    case $line in
+      /srv/files/todos:* | /srv/files/notes:*) continue ;;
+    esac
+    if [[ $line != *:ro ]]; then
+      printf '%s mounts %s writable\n' "$agent_local" "$line" >&2
+      return 1
+    fi
+  done < <(sed -n 's/^Volume=//p' "$agent_local" |
+    grep -E '^/srv/(files|photos|music)|^/var/lib/agent/feeds')
 }
 
 # The replica is the thing this feature deletes: it is a second copy the agent
 # could write, and the whole point of the mounts above is that there is one copy
 # per source. Any replica path in either unit is that design coming back.
 @test "no agent unit mounts a replica path" {
-  local q path
-  for q in "$agent_local" "$agent_workspace"; do
-    while IFS= read -r path; do
-      if [[ $path =~ (^|/)replica(/|$) ]]; then
-        printf '%s mounts the replica at %s\n' "$q" "$path" >&2
-        return 1
-      fi
-    done < <(volume_host_paths "$q")
-  done
+  local path
+  while IFS= read -r path; do
+    if [[ $path =~ (^|/)replica(/|$) ]]; then
+      printf '%s mounts the replica at %s\n' "$agent_local" "$path" >&2
+      return 1
+    fi
+  done < <(volume_host_paths "$agent_local")
 }
 
 # The general plane is mounted, not served: `/srv/git` and `/srv/books` are the
@@ -196,19 +176,18 @@ gateway_is_writable_state_under_hardening() { # quadlet
   grep -q '^ReadOnly=false$' "$1" && grep -q '^NoNewPrivileges=true$' "$1"
 }
 
-# The runtime image refuses `--user <arbitrary uid>` ("not supported") and asks
-# for HERMES_UID/HERMES_GID, which remap its internal account to the platform uid
-# and chown the volume. A `User=` here would be a container that cannot start, so
-# the uid-1000 convention is reached the way the image supports.
-gateway_remaps_to_uid_1000() { # quadlet
-  grep -q '^Environment=HERMES_UID=1000$' "$1" &&
-    grep -q '^Environment=HERMES_GID=1000$' "$1" &&
-    ! grep -q '^User=' "$1"
+# nanobot runs unprivileged from the start, so the platform uid is declared rather
+# than reached through an image-side remap, and there is no capability left to
+# keep.
+gateway_runs_as_uid_1000() { # quadlet
+  grep -q '^User=1000:1000$' "$1" &&
+    grep -q '^DropCapability=ALL$' "$1" &&
+    ! grep -q '^Environment=HERMES_' "$1"
 }
 
 for _q in "$agent_local" "$agent_general"; do
   registered "$_q is writable state under the same hardening" gateway_is_writable_state_under_hardening "$_q"
-  registered "$_q remaps the runtime to uid 1000 instead of forcing --user" gateway_remaps_to_uid_1000 "$_q"
+  registered "$_q runs as uid 1000 with every capability dropped" gateway_runs_as_uid_1000 "$_q"
 done
 unset _q
 
@@ -250,8 +229,18 @@ unset _q
   assert_equal "$key_mentioning" "$agent_proxy"
 }
 
-@test "no agent config template carries an api key" {
-  ! grep -rqE '^[[:space:]]*api_key:' "${agent_templates[@]}"
+# The general deployment authenticates to the proxy, not to the provider, and the
+# personal model server authenticates nothing. A real key in either template would
+# mean the credential moved out of agent-proxy.
+@test "no agent config template carries a real api key" {
+  local template key
+  for template in "${agent_templates[@]}"; do
+    key=$(jq -r '.providers.custom.apiKey' "$template")
+    if [[ $key != none ]]; then
+      printf '%s carries an api key\n' "$template" >&2
+      return 1
+    fi
+  done
 }
 
 @test "the proxy unit runs the shipped program" {
@@ -274,7 +263,7 @@ each_model_slot_is_pinned() {
   local model_context slot_parallel config_context
   model_context=$(sed -n 's/^Exec=.*-c \([0-9]*\).*/\1/p' "$agent_model")
   slot_parallel=$(sed -n 's/^Exec=.*--parallel \([0-9]*\).*/\1/p' "$agent_model")
-  config_context=$(sed -n 's/^  context_length: //p' hosts/server/rootfs/etc/smortress/agent/local-config.yaml)
+  config_context=$(jq -r '.agents.defaults.contextWindowTokens' hosts/server/rootfs/etc/smortress/agent/local-config.json)
   if [[ -z $model_context || -z $slot_parallel || $slot_parallel -le 0 ]] ||
     ((model_context % slot_parallel != 0)) ||
     ((model_context / slot_parallel != config_context)) || ((config_context < 64000)); then
@@ -283,7 +272,7 @@ each_model_slot_is_pinned() {
   fi
 }
 
-_model_context=$(sed -n 's/^  context_length: //p' hosts/server/rootfs/etc/smortress/agent/local-config.yaml)
+_model_context=$(jq -r '.agents.defaults.contextWindowTokens' hosts/server/rootfs/etc/smortress/agent/local-config.json)
 registered "each model slot is pinned to $_model_context tokens like the config" each_model_slot_is_pinned
 unset _model_context
 
@@ -291,81 +280,69 @@ unset _model_context
   grep -qE '^Exec=.*-fa on' "$agent_model" && grep -qE '^Exec=.*-ctk q8_0' "$agent_model"
 }
 
-personal_config_disables_toolset() { # toolset
-  local disabled
-  disabled=$(sed -n '/^  disabled_toolsets:/,/^[^ -]/p' hosts/server/rootfs/etc/smortress/agent/local-config.yaml)
-  grep -qE "^[[:space:]]+- $1$" <<<"$disabled"
+
+@test "the two deployments point at their own model endpoint" {
+  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/etc/smortress/agent/general-config.json)"     http://smortress-agent-proxy:18003/v1
+  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/etc/smortress/agent/local-config.json)"     http://smortress-agent-model:8080/v1
 }
 
-for _toolset in web search browser memory code_execution catalog \
-  computer_use cronjob skills image_gen connections; do
-  registered "the personal config disables the $_toolset toolset" personal_config_disables_toolset "$_toolset"
-done
-unset _toolset
-
-# The data plane is the mount plus the runtime's own shell (SDLC #995). A
-# `terminal` or `file` entry in that list would leave the agent with a mounted
-# tree it has no way to read, which is the failure this assertion exists for: the
-# list is the only place the two toolsets can be closed and the mount cannot say
-# anything about them.
-@test "the personal config leaves the shell and file toolsets available" {
-  local disabled
-  disabled=$(sed -n '/^  disabled_toolsets:/,/^[^ ]/p' hosts/server/rootfs/etc/smortress/agent/local-config.yaml)
-  ! grep -qE '^    - (terminal|file)$' <<<"$disabled"
-}
-
-# `approvals.mode` has three values in the runtime (`/opt/hermes/tools/approval.py`):
-# `manual` prompts in the chat, `smart` asks a guardian model, and `off` is a pure
-# bypass. The plane's bound is the mount and the network, so a prompt here would
-# ask the operator to re-allow what the mount already allows.
-@test "both templates turn approvals off" {
+# The WebUI is the only way into either deployment, so the password gate is the
+# one config field a template must not turn off. The password itself is written by
+# the seed unit, never shipped in the image.
+@test "both templates require a WebUI token on the published port" {
   local template
-  for template in hosts/server/rootfs/etc/smortress/agent/local-config.yaml \
-    hosts/server/rootfs/etc/smortress/agent/general-config.yaml; do
-    if ! sed -n '/^approvals:/,/^[^ ]/p' "$template" | grep -qE '^  mode: off$'; then
-      printf '%s does not set approvals.mode: off\n' "$template" >&2
-      return 1
-    fi
+  for template in "${agent_templates[@]}"; do
+    assert_equal "$(jq -r '.channels.websocket.websocketRequiresToken' "$template")" true
+    assert_equal "$(jq -r '.channels.websocket.port' "$template")" 8765
+    # The host bind is the container's eth0: Serve forwards to a published port
+    # through host-side DNAT, which never reaches a loopback listener. It lives in
+    # the unit, where the wildcard-address check can see and excuse it.
+    grep -qxF 'Environment=NANOBOT_CHANNELS__WEBSOCKET__HOST=0.0.0.0' \
+      hosts/server/units/quadlet/agent-local.container
+    grep -qxF 'Environment=NANOBOT_CHANNELS__WEBSOCKET__HOST=0.0.0.0' \
+      hosts/server/units/quadlet/agent-general.container
   done
 }
 
 # Subagents are wanted, and they are the one runtime default the personal side
-# keeps on purpose: a child inherits this process's provider and MCP toolsets, so
-# it adds concurrency, not authority. The cap is what keeps it inside four llama.cpp
-# slots, and the flat depth is what stops a spawn tree.
-@test "the personal config enables subagents" {
-  grep -qE '^delegation:$' hosts/server/rootfs/etc/smortress/agent/local-config.yaml
+# keeps on purpose: a child inherits this process's provider and toolsets, so it
+# adds concurrency, not authority. The cap is what keeps it inside the llama.cpp
+# slots; the general side pays a hosted provider, so its cap is lower still.
+@test "the personal subagent cap is two" {
+  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents'     hosts/server/rootfs/etc/smortress/agent/local-config.json)" 2
 }
 
-@test "the personal subagents are capped at two concurrent and one level" {
-  local delegation
-  delegation=$(sed -n '/^delegation:/,/^[^ ]/p' hosts/server/rootfs/etc/smortress/agent/local-config.yaml)
-  grep -qE '^  max_concurrent_children: [1-2]$' <<<"$delegation" &&
-    grep -qE '^  max_spawn_depth: 1$' <<<"$delegation"
+@test "the general subagent cap is three" {
+  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents'     hosts/server/rootfs/etc/smortress/agent/general-config.json)" 3
 }
 
-@test "the general subagents are capped at three concurrent and one level" {
-  local delegation
-  delegation=$(sed -n '/^delegation:/,/^[^ ]/p' hosts/server/rootfs/etc/smortress/agent/general-config.yaml)
-  grep -qE '^  max_concurrent_children: [1-3]$' <<<"$delegation" &&
-    grep -qE '^  max_spawn_depth: 1$' <<<"$delegation"
+# The web tools are the only tools nanobot adds that the sealed personal network
+# cannot serve; leaving them on would report every fetch as a fault.
+@test "the personal config switches the web tools off" {
+  assert_equal "$(jq -r '.tools.web.enable'     hosts/server/rootfs/etc/smortress/agent/local-config.json)" false
 }
 
-# The runtime has no _FILE variant, so the key reaches it through .env written by
-# the seed unit -- from the decrypted ciphertext, at the container's uid. The unit
-# delegates to a script: a value built inside an `ExecStart` line is a value in the
-# process table.
+@test "the general config leaves the web tools on" {
+  assert_equal "$(jq -r '.tools.web.enable // true'     hosts/server/rootfs/etc/smortress/agent/general-config.json)" true
+}
+
+# nanobot has no _FILE variant for its WebUI password, so the seed unit writes it
+# into the config at every boot -- from the decrypted ciphertext, on descriptor 3
+# rather than in argv. The config copy itself is `cp -n`: the runtime and the
+# operator own the rest of the document.
 
 # shellcheck disable=SC2016  # the matched text is the seed script's own source line
-@test "the seed unit derives both gateway keys from their ciphertext" {
+@test "the seed unit derives both WebUI passwords from their ciphertext" {
   grep -qF 'for spec in personal:local general:general; do' "$seed_script" &&
-    grep -qF 'api_key=$secrets_dir/agent-$state-api-key.yaml' "$seed_script" &&
+    grep -qF 'ui_password=$secrets_dir/agent-ui-$deployment-password.yaml' "$seed_script" &&
+    grep -qF 'render_webui_password "$config" "$ui_password"' "$seed_script" &&
+    grep -qF '3<"$2"' "$seed_script" &&
     grep -q 'ExecStart=/usr/libexec/agent-config-seed' hosts/server/units/systemd/smortress-agent-config.service
 }
 
 # shellcheck disable=SC2016  # the matched text is the seed script's own source line
-@test "the seed unit is idempotent and keeps the key owner-only" {
-  grep -qF -- '-m 0400' "$seed_script" &&
+@test "the seed unit is idempotent and keeps the password owner-only" {
+  grep -qF 'chmod 0600 "$config"' "$seed_script" &&
     grep -qF 'cp -n "$template" "$config"' "$seed_script"
 }
 
@@ -391,6 +368,29 @@ unset _toolset
 @test "the seed unit creates the personal index directory at the container uid" {
   grep -qF 'if [[ $state == local ]]; then' "$seed_script" &&
     grep -qF 'install -d -o 1000 -g 1000 -m 0750 "$home/index"' "$seed_script"
+}
+
+# The image is ours, so the runtime the Quadlets start is delivered by the image
+# build rather than by a mount. The units carry no absolute program path (the
+# image's entrypoint is the program), which is why the generic delivery loop
+# below has nothing to check for them.
+@test "the nanobot image ships the pinned runtime as its entrypoint" {
+  grep -qF "nanobot-ai==0.4.2" images/nanobot/Containerfile &&
+    grep -qxF 'ENTRYPOINT ["/opt/nanobot/bin/nanobot"]' images/nanobot/Containerfile
+}
+
+@test "each agent unit runs the nanobot gateway against its dataset" {
+  local q
+  for q in "$agent_local" "$agent_general"; do
+    grep -qxF 'Exec=--home /opt/data gateway --foreground' "$q" &&
+      grep -qxF 'Environment=HOME=/opt/data' "$q" &&
+      grep -q '^Volume=/var/lib/agent/' "$q" || return 1
+  done
+}
+
+@test "each agent publishes its WebUI on the Serve route's port" {
+  grep -qxF 'PublishPort=127.0.0.1:18008:8765' "$agent_local" &&
+    grep -qxF 'PublishPort=127.0.0.1:18007:8765' "$agent_general"
 }
 
 # 12. Code delivery. A Quadlet hands `Exec=`/`Entrypoint=` a program that has to

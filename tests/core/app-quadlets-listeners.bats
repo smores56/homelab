@@ -16,12 +16,11 @@ setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 
 # Ports that are published on loopback for the operator's own curl and are
-# deliberately not a Serve route. 18003 is the hosted proxy: the gateway reaches
-# it by container name on agent-general.network, so a tailnet path to it would
-# only widen who can spend the provider key. 18006 is the legacy personal web UI,
-# kept running only as the rollback for the Workspace cutover; the operator
-# reaches it through an SSH forward, not through a name on the tailnet.
-readonly no_serve_ports=(18003 18006)
+# deliberately not a Serve route. 18003 is the hosted proxy: the agent reaches it
+# by container name on agent-general.network, so a tailnet path to it would only
+# widen who can spend the provider key. The two agent WebUIs are not here: they
+# answer on their own Services (18007 and 18008).
+readonly no_serve_ports=(18003)
 
 # Loopback listeners that reach the tailnet through a proxy the image ships rather
 # than through a route of their own. The Syncthing GUI refuses a foreign Host, so

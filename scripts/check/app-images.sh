@@ -28,7 +28,6 @@ pins=scripts/quadlet-images.sh
 declared=(
   'agent-egress|apps/agent_egress|apps/agent_egress/image/Containerfile'
   'agent-runtime|standalone|images/agent-runtime/Containerfile'
-  'agent-webui|standalone|images/agent-webui/Containerfile'
   'nanobot|standalone|images/nanobot/Containerfile'
   'brave|apps/brave_ingest|apps/brave_ingest/image/Containerfile'
   'tuta-calendar|apps/tuta_calendar|apps/tuta_calendar/image/Containerfile'

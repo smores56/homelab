@@ -19,9 +19,8 @@
 #                and uid 1000 inside each namespace; the oneshot collectors that
 #                are not running are covered by their unit definitions instead.
 #   restore      one agent dataset restored cold from one destination, its tree
-#                and ownership checked, the facade's FTS index rebuilt from the
-#                restored records, and a second restore into the same target
-#                refused. It does not fence: stop the writers first (section
+#                and ownership checked, and a second restore into the same
+#                target refused. It does not fence: stop the writers first (section
 #                40.18), because nothing here can stop a live process writing.
 #
 # Usage (as root on smortress, from a checkout of this repository):
@@ -97,10 +96,9 @@ subcommands:
 
   restore <agent-local|agent-general>
       Restore one agent dataset cold with smortress-restic-restore-drill and
-      check the result: gateway state (.env, config.yaml, webui.env), the web UI
-      state and workspace, the facade memory profile, the collector quarantine
-      and the derived index on the personal side, ownership 1000:1000 with
-      writability as uid 1000, an FTS rebuild of the restored memory records, and
+      check the result: config.json with its WebUI password and provider, the
+      workspace and session state, the collector quarantine and the derived index
+      on the personal side, ownership 1000:1000 with writability as uid 1000, and
       a second restore into the same target refused.
 
 options:
@@ -372,9 +370,6 @@ agent_containers=(
   smortress-agent-general
   smortress-agent-model
   smortress-agent-proxy
-  smortress-agent-webui-personal
-  smortress-agent-webui-general
-  smortress-agent-workspace-personal
 )
 collector_containers=(
   smortress-agent-collect-finance
@@ -538,8 +533,8 @@ kind_of() { # kind_of <path> -> dir|file|absent
 
 expect_paths() { # expect_paths <unit> <root>
   local root=$2 side=${1#agent-} path kind
-  local files=(.env webui.env config.yaml)
-  local dirs=(memory webui webui/state webui/workspace)
+  local files=(config.json)
+  local dirs=(workspace sessions webui)
   if [[ $side == local ]]; then
     dirs+=(quarantine index)
     files+=(index/hledger/accounts.json)
@@ -555,42 +550,29 @@ expect_paths() { # expect_paths <unit> <root>
 }
 
 expect_content() { # expect_content <unit> <root>
-  local root=$2 side=${1#agent-} profile out rc records
-  if [[ $side == local ]]; then
-    profile=local
-  else
-    profile=external
-  fi
+  local root=$2 side=${1#agent-} out rc
 
   # The values are never printed: grep -q is the whole assertion.
   rc=0
-  capture out grep -q '^API_SERVER_KEY=' "$root/.env" || rc=$?
+  capture out grep -q '"tokenIssueSecret": "' "$root/config.json" || rc=$?
   if ((rc == 0)); then
-    record PASS 'restored .env carries API_SERVER_KEY' 'value not printed'
+    record PASS 'restored config.json carries the WebUI password' 'value not printed'
   else
-    record FAIL 'restored .env carries API_SERVER_KEY' 'the gateway would start without a key'
+    record FAIL 'restored config.json carries the WebUI password' 'the UI would refuse every login'
   fi
   rc=0
-  capture out grep -q '^HERMES_WEBUI_PASSWORD=' "$root/webui.env" || rc=$?
+  capture out grep -q '"provider": "custom"' "$root/config.json" || rc=$?
   if ((rc == 0)); then
-    record PASS 'restored webui.env carries HERMES_WEBUI_PASSWORD' 'value not printed'
+    record PASS 'restored config.json names the deployment provider' 'value not printed'
   else
-    record FAIL 'restored webui.env carries HERMES_WEBUI_PASSWORD' 'the UI would refuse every login'
+    record FAIL 'restored config.json names the deployment provider' \
+      'the agent would start without a model'
   fi
 
-  if non_empty "$root/webui/state"; then
-    record PASS 'restored web UI state is not empty' 'the chat store came back with the tree'
+  if non_empty "$root/workspace"; then
+    record PASS 'restored agent workspace is not empty' 'sessions and memory came back with the tree'
   else
-    record FAIL 'restored web UI state is not empty' 'no chat state in the restored tree'
-  fi
-
-  records=$(find "$root/memory/$profile" -maxdepth 1 -type f -name '*.json' 2>/dev/null | wc -l) ||
-    records=0
-  if ((records > 0)); then
-    record PASS "restored facade memory has $profile records" "$records record files"
-  else
-    record FAIL "restored facade memory has $profile records" \
-      "no *.json under $root/memory/$profile"
+    record FAIL 'restored agent workspace is not empty' 'the workspace did not come back'
   fi
 
   # A collector's output is not here any more: the feeds are their own dataset
@@ -620,7 +602,7 @@ expect_content() { # expect_content <unit> <root>
 # proves uid 1000 could write what the gateway and the facade write.
 expect_ownership() { # expect_ownership <unit> <root>
   local root=$2 side=${1#agent-} out rc=0 foreign path missed=()
-  local writable=(memory webui)
+  local writable=(workspace sessions webui)
   if [[ $side == local ]]; then
     writable+=(quarantine index)
   fi
@@ -695,8 +677,8 @@ restore_one() { # restore_one <backend>
     else
       capture out "$restic_drill" "$b" "$unit" --target "$tgt" || true
     fi
-    say "would check $root: .env webui.env config.yaml memory webui quarantine index" \
-      'ownership 1000:1000, the FTS rebuild and the second-restore refusal'
+    say "would check $root: config.json workspace sessions webui quarantine index" \
+      'ownership 1000:1000 and the second-restore refusal'
     return 0
   fi
 

@@ -32,9 +32,8 @@ on:
       - "apps/brave_ingest/**"
       - "apps/tuta_calendar/**"
       - "images/agent-runtime/**"
-      - "images/nanobot/**"
       - ".dockerignore"
-      - "images/agent-webui/**"
+      - "images/nanobot/**"
       - "lib/python/data_plane/**"
       - "!lib/python/data_plane/**/tests/**"
       - ".github/workflows/publish-images.yml"
@@ -58,8 +57,6 @@ jobs:
             dockerfile: apps/agent_egress/image/Containerfile
           - name: agent-runtime
             dockerfile: images/agent-runtime/Containerfile
-          - name: agent-webui
-            dockerfile: images/agent-webui/Containerfile
           - name: nanobot
             dockerfile: images/nanobot/Containerfile
           - name: brave

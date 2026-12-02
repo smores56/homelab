@@ -28,9 +28,9 @@ status_fail_run() {
     assert_equal "$rc" 0
 }
 
-@test "the core routes, the two core paths, the wallpaper route and the app route are declared without status" {
+@test "the core route, the wallpaper route and the app route are declared without status" {
     status_fail_run
-    if [[ $(grep -c -- '--bg --https=' "$log") != $(($(core_route_count) + 4)) ]]; then
+    if [[ $(grep -c -- '--bg --https=' "$log") != $(($(core_route_count) + 2)) ]]; then
         cat "$log" >&2
         return 1
     fi
