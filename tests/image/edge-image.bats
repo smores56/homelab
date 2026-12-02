@@ -107,6 +107,9 @@ mutations() {
 the unit stops validating the Caddyfile|the Caddyfile validates at build and before every start|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ExecStartPre=/usr/bin/caddy validate#d
 the photos name is renamed|Caddy serves photos.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^photos\.sammohr\.dev#photos.example.dev#
 the opds name is renamed|Caddy serves opds.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^opds\.sammohr\.dev#opds.example.dev#
+the terminal name is renamed|Caddy serves terminal.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^terminal\.sammohr\.dev#terminal.example.dev#
+the terminal proxies the host instead of its Service|Caddy proxies the terminal to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$TERMINAL_UPSTREAM[^}]*\}#reverse_proxy https://smortress.example#
+the terminal name loses HSTS|the terminal name carries HSTS and noindex|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#Strict-Transport-Security#d
 the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
 Immich proxies the host instead of its Service|Caddy proxies Immich to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$IMMICH_UPSTREAM\}#reverse_proxy https://smortress.example#
 OPDShelf proxies the host instead of its Service|Caddy proxies OPDShelf to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$OPDS_UPSTREAM\}#reverse_proxy https://smortress.example#
@@ -119,7 +122,7 @@ the /tar handler comes back|Caddy serves the recovery view from the local file s
 the recovery name is indexable again|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#X-Robots-Tag noindex#d
 the HTTP-01 challenge comes back|Caddy never answers the HTTP-01 challenge|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#disable_http_challenge#d
 the admin API comes back|Caddy has no admin API|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#admin off#d
-a fourth public name is added|Caddy serves exactly the three public names|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|fourth.sammohr.dev {
+a fifth public name is added|Caddy serves exactly the four public names|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|fourth.sammohr.dev {
 a site proxies 443|no site proxies 443|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|:443 {
 a site answers plain HTTP|no site answers plain HTTP|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|http://photos.sammohr.dev {
 Caddy redirects from 80 again|Caddy never binds port 80|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#auto_https disable_redirects#d

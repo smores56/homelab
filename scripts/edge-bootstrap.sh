@@ -186,6 +186,7 @@ tailnet_domain=${SMORTRESS_FQDN#*.}
   die "SMORTRESS_FQDN '$SMORTRESS_FQDN' has no tailnet domain (want smortress.<tailnet>.ts.net)"
 IMMICH_UPSTREAM=https://immich.$tailnet_domain
 OPDS_UPSTREAM=https://opds.$tailnet_domain
+TERMINAL_UPSTREAM=https://terminal.$tailnet_domain
 
 # read_document: the secret document off stdin, into $offered.
 #
@@ -288,7 +289,7 @@ write_secrets() {
 # are the same input.
 caddy_validate() {
   (
-    export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM
+    export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM TERMINAL_UPSTREAM
     "$caddy_bin" validate --config "$caddy_config" --adapter caddyfile >/dev/null
   ) || die "$caddy_bin refused $caddy_config with these values; $edge_env is unchanged"
 }
@@ -305,6 +306,7 @@ write_edge_env() {
     printf 'EDGE_ACME_EMAIL=%s\n' "$EDGE_ACME_EMAIL"
     printf 'IMMICH_UPSTREAM=%s\n' "$IMMICH_UPSTREAM"
     printf 'OPDS_UPSTREAM=%s\n' "$OPDS_UPSTREAM"
+    printf 'TERMINAL_UPSTREAM=%s\n' "$TERMINAL_UPSTREAM"
   } >"$tmp" || {
     rm -f -- "$tmp"
     die "cannot write $tmp"
@@ -453,7 +455,7 @@ install_host_key
 pin_node_id
 
 say "bootstrap complete; this box now holds"
-note "  $edge_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the two Service upstreams"
+note "  $edge_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the three Service upstreams"
 note "  $secrets_dir  the tailscale auth key"
 if [[ -n $host_key ]]; then
   note "  $ssh_dir/ssh_host_ed25519_key  the host key you named, installed for sshd"

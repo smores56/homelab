@@ -200,6 +200,15 @@ locals {
         dst = ["svc:opds"]
         ip  = ["443"]
       },
+      {
+        # The public terminal, the one Service here that ends in a shell rather
+        # than an application. The grant is deliberate and the narrowest that
+        # publishes the name: the login token is the gate, its reach is recorded
+        # in hosts/server/runbook.md, and nothing else on the host is admitted.
+        src = ["tag:vps"]
+        dst = ["svc:terminal"]
+        ip  = ["443"]
+      },
     ]
 
     # The advertisement is the host's own, so it approves itself: without an

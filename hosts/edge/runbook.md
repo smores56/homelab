@@ -2,8 +2,8 @@
 
 The steps for the public VPS (`smoresnet`): render its Ignition, install it from the
 live ISO, bootstrap the values only a person can supply, and release a build. It
-runs the repository's own signed image and terminates TLS for `photos`, `opds` and
-`recovery`.
+runs the repository's own signed image and terminates TLS for `photos`, `opds`,
+`recovery` and `terminal`.
 
 **There are no provider snapshots and no API**: a rebuild from the live ISO is the
 only way back, so anything stateful that the image and `edge-bootstrap.sh` do not

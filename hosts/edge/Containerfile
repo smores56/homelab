@@ -183,6 +183,7 @@ RUN set -eux; \
     EDGE_ACME_EMAIL=acme@example.invalid \
     IMMICH_UPSTREAM=https://immich.example.invalid \
     OPDS_UPSTREAM=https://opds.example.invalid \
+    TERMINAL_UPSTREAM=https://terminal.example.invalid \
     HOME=/tmp XDG_CONFIG_HOME=/tmp/caddy-config XDG_DATA_HOME=/tmp/caddy-data \
       caddy validate --config /usr/share/smoresnet/Caddyfile --adapter caddyfile
 
