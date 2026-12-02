@@ -81,6 +81,15 @@ EOF
 	[[ ! -e $work/curl.args ]]
 }
 
+@test "a unit with no check key pages nothing" {
+	unset DEPLOY_PING_KEY
+
+	run "$page" smortress-apps.service
+	assert_success
+	[[ ! -e $work/curl.args ]]
+	assert_output --partial "no DEPLOY_PING_KEY"
+}
+
 @test "the unit argument is required" {
 	run "$page"
 	assert_failure

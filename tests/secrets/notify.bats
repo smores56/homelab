@@ -85,6 +85,12 @@ mutation_fails() { # <fragment> <mutation...>
 		rm hosts/server/scripts/smortress-restic-verify.sh
 }
 
+@test "a pinger that only mentions the check in a comment fails" {
+	mutation_fails 'never calls notify_ping' \
+		sed -i 's/^  notify_ping smortress-deploy success/  # notify_ping smortress-deploy success/' \
+		scripts/deploy-apps.sh
+}
+
 @test "a check that lost its second transport fails" {
 	mutation_fails 'every check has a second transport' \
 		sed -i 's/pushover:high,email/pushover:high/' lib/notify/checks.tsv

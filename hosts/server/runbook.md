@@ -1122,6 +1122,10 @@ red for hours (`#1220`).
 | `edge-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
 | `edge-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
 
+All four checks live in one project (the assert reads that project with one
+key), and they are declared with exactly the slugs, periods and graces in the
+table above — `scripts/notify-sync.sh --assert` compares them.
+
 Two Pushover integrations, created once in the project with **no checks
 selected** so they apply to all four, then toggled per check: `pushover` (priority
 1, which bypasses quiet hours) and `pushover-emergency` (priority 2, retry 300s,

@@ -80,6 +80,31 @@ EOF
 	assert_failure
 }
 
+@test "--require turns a failed ping into a failure" {
+	cat >"$work/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null
+exit 22
+EOF
+	chmod 0755 "$work/bin/curl"
+
+	run notify_ping smortress-deploy success --require
+	assert_failure
+	assert_output --partial "could not notify"
+}
+
+@test "a failed ping without --require leaves the caller alone" {
+	cat >"$work/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null
+exit 22
+EOF
+	chmod 0755 "$work/bin/curl"
+
+	run notify_ping smortress-deploy success
+	assert_success
+}
+
 @test "a document that is absent at all warns instead of paging" {
 	export DEPLOY_PING_SECRET=$work/missing.yaml
 	run notify_ping smortress-deploy success

@@ -16,9 +16,9 @@ RemainAfterExit=yes
 # signal that distinguishes a host that came up from one that rolled back. The
 # page then pings the check this host owns ({{PLANE_PING_KEY}}), so a failed
 # nightly switch pages on failure and a boot that survives clears it — and no
-# other host can clear it, because the key is the host's own. On the server this
-# is best-effort: its converge owns that check, and the decrypted document may
-# not be there yet, in which case the page warns and does nothing.
+# other host can clear it, because the key is the host's own. The server renders
+# this unit too: its converge owns that check, so a green boot clears it a few
+# minutes early and the next tick re-asserts it.
 Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
 Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}
 # `-` so a host that has not staged its document yet fails the page with the

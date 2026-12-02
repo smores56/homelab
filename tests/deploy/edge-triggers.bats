@@ -66,6 +66,18 @@ EOF
 		fail "the edge runbook never stages a '$key:' line"
 }
 
+# A quiet night stages nothing and may not reboot, so the update answers the
+# check itself; the green boot that follows a real switch answers it again.
+@test "a night with nothing to switch still answers the check" {
+	out=$BATS_TEST_TMPDIR/quiet
+	render_plane edge "$out"
+	local service=$out/smoresnet-platform-update.service
+	assert grep -qxF 'ExecStartPost=-/usr/libexec/deploy-page --ok %n' "$service"
+	assert grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' "$service"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$service"
+	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$service"
+}
+
 @test "the edge has no poll, queue, drain, or boot-gate unit" {
 	refute test -e "$units/smoresnet-deploy-poll.service"
 	refute test -e "$units/smoresnet-deploy-poll.timer"

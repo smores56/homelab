@@ -11,6 +11,17 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
+# The boot that follows a switch answers this host's check (boot-counter-arm),
+# but a night whose digest has not moved stages nothing and may not reboot, and
+# a dead-man check with no ping for two nights would page for a quiet week. So
+# the update answers it too: a staged switch and a green boot are two ways to be
+# fine, and either one is enough.
+Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
+Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}
+# `-` so a host that has not staged its document yet fails the page with the
+# script's own warning instead of the unit failing with 226/NAMESPACE.
+ReadOnlyPaths=-{{PLANE_PING_READ_ONLY}}
+ExecStartPost=-/usr/libexec/deploy-page --ok %n
 ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://{{IMAGE_REPO}}:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "{{IMAGE_REPO}}@$${digest}"'
 # The tag is resolved first: `bootc switch` compares the image *specification*,
 # so switching to the tag a host already tracks is a no-op, and the daily pull

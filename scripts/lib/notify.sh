@@ -86,7 +86,9 @@ notify_ping() { # <key> <success|fail|start> [--body FILE] [--require]
   # A failed ping is a lost page, not a failed job: turning it into an exit
   # status would make every caller's failure path a retry loop.
   printf 'url = "%s"\n' "$url" |
-    "${DEPLOY_CURL_BIN:-curl}" "${args[@]}" >/dev/null ||
+    "${DEPLOY_CURL_BIN:-curl}" "${args[@]}" >/dev/null || {
     warn "could not notify '$key' ($action)"
+    return "$require"
+  }
   return 0
 }

@@ -66,7 +66,8 @@ rows() { grep -vE '^[[:space:]]*(#|$)' "$declaration"; }
 
 tracked() { # every text file the rules read, minus history and this checker
   find "$repo" -path "$repo/.git" -prune -o -type f \
-    \( -name '*.sh' -o -name '*.yml' -o -name '*.md' -o -name '*.tsv' \) \
+    \( -name '*.sh' -o -name '*.yml' -o -name '*.md' -o -name '*.tsv' \
+    -o -name '*.in' -o -name '*.json' -o -name 'Containerfile' \) \
     ! -path "$self" -print 2>/dev/null | sort
 }
 
@@ -135,8 +136,9 @@ for name in "${!declared[@]}"; do
       # says only {{PLANE_PING_KEY}}, so the fact is the pinger.
       grep -qxF "PLANE_PING_KEY=$name" "$repo/$pinger" ||
         fail "every declared check has a pinger" "$pinger does not set PLANE_PING_KEY=$name"
-    elif ! grep -qF -- "$name" "$repo/$pinger"; then
-      fail "every declared check has a pinger" "$name names $pinger, which never mentions it"
+    elif ! grep -vE '^[[:space:]]*#' "$repo/$pinger" |
+      grep -qE "notify_ping[[:space:]]+$name([^a-z0-9._-]|\$)"; then
+      fail "every declared check has a pinger" "$pinger never calls notify_ping $name"
     fi
   done
 done

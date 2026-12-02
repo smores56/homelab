@@ -37,7 +37,13 @@ esac
   exit 2
 }
 unit=$1
-key=${DEPLOY_PING_KEY:-deploy}
+# No default: a unit that names no key would page whatever the default happened
+# to be, and a page into the wrong check is worse than a warning.
+key=${DEPLOY_PING_KEY:-}
+if [[ -z $key ]]; then
+  warn "no DEPLOY_PING_KEY; not paging $unit"
+  exit 0
+fi
 systemctl_bin=${DEPLOY_SYSTEMCTL_BIN:-systemctl}
 
 # Without a url there is nowhere to page, and a failed page is not a reason to
