@@ -258,10 +258,18 @@ check "all plane state lives under /var/lib/homelab" has '/var/lib/homelab/resti
 check "state directories are created 0700" has 'install -d -m 0700' hosts/server/scripts/restic-plane-common.sh
 check "R2 uses the new repository path" has 'homelab-restic/smortress' hosts/server/scripts/restic-plane-common.sh
 check "the plane never names the legacy R2 bucket" lacks 'restic-backup' hosts/server/scripts/restic-plane-common.sh
+# Each of these is started from exactly one place: the image's enable block while
+# the image ships it, or -- once the extension ships it (SDLC #1239) -- the
+# tmpfiles symlink deploy.sh asserts, because the image cannot enable a unit it
+# no longer has. A unit in neither place fails here.
 for unit in smortress-restic-backup-ssd.timer smortress-restic-backup-hdd.timer \
   smortress-restic-backup-r2.timer smortress-restic-verify.timer \
   smortress-restic-init.service; do
-  check "image enables $unit" has "$unit" hosts/server/Containerfile
+  if payload_ships "/usr/lib/systemd/system/$unit"; then
+    ok "the extension ships $unit"
+  else
+    check "image enables $unit" has "$unit" hosts/server/Containerfile
+  fi
 done
 check "R2 timer is daily at midnight" has 'OnCalendar=*-*-* 00:00:00' hosts/server/units/systemd/smortress-restic-backup-r2.timer
 check "local backups run hourly" has 'OnCalendar=*-*-* *:05:00' hosts/server/units/systemd/smortress-restic-backup-ssd.timer

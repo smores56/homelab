@@ -133,14 +133,42 @@ else
   ok "every file the deploy plane ships rebuilds the image"
 fi
 
-# Every timer this tree ships must be enabled here. The platform plane's timer is
-# rendered at build time and is not in this glob: scripts/check/plane-graph.sh
-# holds it against the enable list instead., or it silently never fires.
+# Every timer this tree ships must be started, or it silently never fires. The
+# platform plane's timer is rendered at build time and is not in this glob:
+# scripts/check/plane-graph.sh holds it against the enable list instead.
+#
+# A timer the payload ships (SDLC #1239) is not in the image, so the image cannot
+# enable it: the tmpfiles symlink below is what starts it once the extension has
+# merged, and it is asserted there. A timer in neither place fails here.
 for timer in hosts/server/units/systemd/*.timer; do
   unit=${timer#hosts/server/units/systemd/}
+  if payload_ships "/usr/lib/systemd/system/$unit"; then
+    continue
+  fi
   pattern="^[[:space:]]*${unit//./\\.}([[:space:]]|;)"
   check "image enables $unit" grep -qE "$pattern" hosts/server/Containerfile
 done
+
+# A unit the payload ships is started the only way an image that does not ship it
+# can start it: a tmpfiles symlink whose target is the /usr path the merge
+# installs. The target is read from the unit's own [Install] section rather than
+# assumed -- an `L` line pointing at the wrong target directory starts nothing --
+# and a unit with no [Install] section is pulled in by another unit, so it needs
+# no link of its own.
+while IFS=$'\t' read -r source dest; do
+  case $source in '' | '#'*) continue ;; esac
+  case $dest in /usr/lib/systemd/system/*) ;; *) continue ;; esac
+  unit=${dest#/usr/lib/systemd/system/}
+  targets=$(sed -n 's/^WantedBy=//p' "$source" | tr ' ' '\n' | sed '/^$/d')
+  if [[ -z $targets ]]; then
+    ok "the payload ships $unit (started by another unit, not enabled)"
+    continue
+  fi
+  for target in $targets; do
+    check "the extension's symlink starts $unit" \
+      grep -qxF "L /etc/systemd/system/$target.wants/$unit - - - - $dest" "$sysext_tmpfiles"
+  done
+done <"$sysext_manifest"
 
 # Serve topology (review finding G1 of design #748). The wallpaper library is the
 # fourth core route and the only one that is not a loopback port: an absolute

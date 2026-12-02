@@ -145,10 +145,6 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/init-data-luks.sh \
      hosts/server/scripts/open-hdd.sh scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      hosts/server/scripts/fix-crypttab.sh \
-     hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/smortress-restic-backup.sh \
-     hosts/server/scripts/smortress-restic-verify.sh hosts/server/scripts/smortress-restic-init.sh \
-     hosts/server/scripts/smortress-restic-restore-drill.sh \
-     hosts/server/scripts/smortress-restic-feeds-drill.sh \
      hosts/server/scripts/quadlet-secrets.sh hosts/server/scripts/immich-dump.sh hosts/server/scripts/tailscale-serve.sh \
      hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
      hosts/server/scripts/reconcile-apps-ingress.sh \
@@ -265,6 +261,19 @@ RUN set -eux; \
     chmod 0644 /etc/greenboot/assertions.d/10-health.sh; \
     rm -f /etc/sudoers.d/coreos-sudo-group
 
+# The runtime plane leaves the image (SDLC #1239). The extension merges above
+# /usr, so a file in both is the extension silently winning while the /etc
+# symlink written below outlives a rollback that removes what it points at: the
+# image has to stop shipping what the payload ships. The whole-directory COPY
+# above cannot leave one unit out, so this one step reads the payload manifest
+# and takes those rows back out. It names no unit itself -- the table is the only
+# list -- which is what keeps lib/sysext/check-boundary.sh's rule intact: a row
+# whose name this file still mentions is still refused.
+COPY hosts/server/sysext/payload.tsv lib/sysext/prune-image.sh /run/build/sysext/
+RUN set -eux; \
+    /run/build/sysext/prune-image.sh --manifest /run/build/sysext/payload.tsv --root /; \
+    rm -rf /run/build/sysext
+
 # The tailnet is the only route in and the key shipped in this image is the only
 # credential (design #767), so an sshd that refuses to parse would take the host
 # off the network with no recovery but a console. `sshd -t` parses the shipped
@@ -294,6 +303,11 @@ RUN set -eux; \
     echo "${AGE_SHA256}  /tmp/age.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/age.tar.gz -C /tmp; \
     install -m 0755 /tmp/age/age /tmp/age/age-keygen /usr/bin/; \
+    # The binary stays in the image although the plane's programs and units ride
+    # the extension (SDLC #1239): lib/python/recovery/core.py mounts and lists
+    # repositories with a host restic, and the recovery path is the one thing that
+    # must work on a host whose extension did not merge. The units themselves run
+    # the pinned container image, never this binary.
     curl -fsSLo /tmp/restic.bz2 \
       "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2"; \
     echo "${RESTIC_SHA256}  /tmp/restic.bz2" | sha256sum -c -; \
@@ -408,11 +422,6 @@ RUN set -eux; \
       smortress-source-watch.service \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount \
-      smortress-restic-init.service \
-      smortress-restic-verify.timer \
-      smortress-restic-backup-ssd.timer \
-      smortress-restic-backup-hdd.timer \
-      smortress-restic-backup-r2.timer \
       smortress-repo-archive.timer; \
     systemctl enable 'zfs-scrub-weekly@smortress.timer'; \
     systemctl mask \

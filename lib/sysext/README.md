@@ -18,6 +18,15 @@ silently win while the image's `/etc` symlink outlives a rollback) and a row
 whose name is in the host's `deploy-units.txt` (greenboot requires it before it
 marks a boot good, so it cannot live in the plane a deploy swaps).
 
+The image stops shipping a row with `lib/sysext/prune-image.sh
+--manifest <path> --root <dir>`, one step that deletes each row's destination
+under the image root and names no unit itself: the table is the only list, so
+the Containerfile never mentions a pruned name and the boundary check keeps its
+meaning. A destination outside `/usr` is refused, and a row the image never had
+is tolerated. Because the image cannot `systemctl enable` a unit it no longer
+ships, every payload unit with an `[Install]` section is started by a tmpfiles
+`L` line in the host's rootfs, pointing at the `/usr` path the merge installs.
+
 ## Build
 
 ```sh

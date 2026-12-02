@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Remove a payload's files from an image tree.
+#
+# The extension merges above the image, so a name the image also installs is the
+# extension silently winning and a /etc symlink outliving a rollback
+# (lib/sysext/check-boundary.sh). The image therefore has to stop shipping what
+# the payload ships, and a whole-directory COPY cannot leave one file out: this
+# is the step that takes the payload's rows back out of the staged tree.
+#
+# It names no unit itself. The manifest is the only list, so the Containerfile
+# never mentions a pruned name and check-boundary.sh keeps its meaning -- a row
+# whose name the image still mentions is still refused.
+#
+#   lib/sysext/prune-image.sh --manifest hosts/server/sysext/payload.tsv --root /
+#
+# The manifest is tab-separated: <source path from the repository root> <path in
+# the payload>. A destination ending in `/` keeps the source's basename, as
+# lib/sysext/stage.sh reads it. A row whose file the image does not have is
+# tolerated: the payload may ship something the image never did.
+set -euo pipefail
+
+usage() {
+  printf 'usage: %s --manifest <path> --root <dir>\n' "${0##*/}" >&2
+}
+
+die() {
+  printf 'sysext-prune: %s\n' "$*" >&2
+  exit 2
+}
+
+manifest='' root=''
+while (($#)); do
+  case $1 in
+    --manifest)
+      manifest=${2:-}
+      shift 2
+      ;;
+    --root)
+      root=${2:-}
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+[[ -n $manifest && -n $root ]] || {
+  usage
+  exit 2
+}
+[[ -r $manifest ]] || die "no payload manifest: $manifest"
+[[ -d $root ]] || die "no image root: $root"
+
+while IFS=$'\t' read -r source dest; do
+  case $source in '' | '#'*) continue ;; esac
+  [[ -n $dest ]] || die "row without a destination: $source"
+  [[ $dest == /usr/* ]] || die "the image holds /usr only: $dest"
+  [[ $dest == */ ]] && dest+=$(basename -- "$source")
+  rm -f -- "${root%/}$dest"
+done <"$manifest"

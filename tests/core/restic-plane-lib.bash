@@ -621,8 +621,21 @@ ordered_after_zfs_ready() { # instance
     grep -q "smortress-zfs-ready@$1.service" "$backup_service" ||
         fail "$backup_service does not order after smortress-zfs-ready@$1.service"
 }
-image_enables_unit() { # unit
-    grep -q "$1" hosts/server/Containerfile || fail "hosts/server/Containerfile does not enable $1"
+# A unit the image ships is enabled by the image; a unit the extension ships
+# (SDLC #1239) is started by the tmpfiles symlink the image writes instead,
+# because an image cannot enable a unit it no longer has. Reading only the
+# Containerfile would pass a unit that ships nowhere, so both halves are asked.
+unit_is_started() { # unit
+    local unit=$1 dest=/usr/lib/systemd/system/$1 target
+    if grep -qxF -- "$dest" <(awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv); then
+        target=$(sed -n 's/^WantedBy=//p' "hosts/server/units/systemd/$unit" | head -n1)
+        [[ -n $target ]] || return 0
+        grep -qxF "L /etc/systemd/system/$target.wants/$unit - - - - $dest" \
+            hosts/server/rootfs/etc/tmpfiles.d/smortress.conf ||
+            fail "the payload ships $unit but no tmpfiles symlink starts it"
+        return 0
+    fi
+    grep -q "$unit" hosts/server/Containerfile || fail "hosts/server/Containerfile does not enable $unit"
 }
 # --- 9. first-upload sizing ---------------------------------------------
 # A unit's first upload has nothing deduplicated yet, so it is read, chunked and

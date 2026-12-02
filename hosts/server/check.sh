@@ -55,6 +55,24 @@ check() {
 has() { grep -rqF -- "$1" "$2"; }
 lacks() { ! grep -rqF -- "$1" "$2"; }
 count() { grep -cF -- "$1" "$2" || true; }
+# The runtime extension's payload is the other half of the image's file list
+# (SDLC #1234, #1239): a unit or program there is shipped by lib/sysext/stage.sh
+# instead of this image, and lib/sysext/prune-image.sh takes the image's copy
+# back out. Every section that asks where a name comes from reads the same table,
+# and the destination may end in `/` to keep the source's basename, exactly as
+# the stager reads it.
+sysext_manifest=hosts/server/sysext/payload.tsv
+sysext_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+payload_destinations() { # <manifest>
+  awk -F'\t' '$1 !~ /^[[:space:]]*(#|$)/ && $2 != "" {
+    dest = $2
+    if (dest ~ /\/$/) { n = split($1, parts, "/"); dest = dest parts[n] }
+    print dest
+  }' "$1"
+}
+payload_ships() { # <destination>
+  payload_destinations "$sysext_manifest" | grep -qxF -- "$1"
+}
 probe() {
   local name=$1
   shift
