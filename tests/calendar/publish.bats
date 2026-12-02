@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 from data_plane.collectors.raw.calendar import to_ics
-from data_plane.collectors.raw.replica import ABSENCE_NO_TOMBSTONE, canonical_json
+from data_plane.collectors.raw.feed import ABSENCE_NO_TOMBSTONE, canonical_json
 from data_plane.collectors.state import ReplicaState
 
 root, entities = sys.argv[1], json.loads(sys.argv[2])
@@ -82,7 +82,7 @@ import sys
 from pathlib import Path
 
 from data_plane.collectors.state import ReplicaState
-from data_plane.collectors.raw.replica import ABSENCE_NO_TOMBSTONE
+from data_plane.collectors.raw.feed import ABSENCE_NO_TOMBSTONE
 
 root, uid = sys.argv[1], sys.argv[2]
 raw_id = f"calendar::{uid}"

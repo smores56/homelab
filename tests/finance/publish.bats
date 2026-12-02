@@ -28,7 +28,7 @@ make_replica() {
     python3 - "$root" "$now" <<'PY'
 import sys
 
-from data_plane.collectors.raw.replica import canonical_json
+from data_plane.collectors.raw.feed import canonical_json
 from data_plane.collectors.state import ReplicaState
 
 root, now = sys.argv[1], int(sys.argv[2])
