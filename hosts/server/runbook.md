@@ -1106,6 +1106,56 @@ alone. Either way, the rehearsal is done only when a green boot has put
 `boot_success=1 boot_counter=3` back (the observation step above) — that is the
 arm unit proving it ran, which is the half a red boot cannot show.
 
+### 4.11 Notifications
+
+One plane, declared in `lib/notify/checks.tsv` and gated by
+`scripts/check/notify.sh`: every ping goes through `scripts/lib/notify.sh`, and a
+check's name is its key in the `notifications` document, its row in that file, and
+its name in the account. A pinger that dies fails the pull request instead of
+aging red in the dashboard — the failure that left `backrest-watchdog` and `apps`
+red for hours (`#1220`).
+
+| check | period / grace | answered by | pushover |
+| --- | --- | --- | --- |
+| `smortress-deploy` | 5m / 15m | the converge tick, and `deploy-page` on a failed unit | high |
+| `smortress-restic` | 1h / 45m | `smortress-restic-verify.timer` at `*:40` | high |
+| `edge-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
+| `edge-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
+
+Two Pushover integrations, created once in the project with **no checks
+selected** so they apply to all four, then toggled per check: `pushover` (priority
+1, which bypasses quiet hours) and `pushover-emergency` (priority 2, retry 300s,
+expire 3600s, repeating until acknowledged). Emergency is only on `edge-boot`:
+it is the one condition that is actionable and does not clear itself. Email stays
+enabled on all four — an alert whose only transport is the phone has no second way
+to arrive — and Account Settings › Email Reports › hourly "any check down" is the
+backstop for when the phone channel is the thing that broke.
+
+Two operator values, and one command that proves them:
+
+```sh
+# the document a host stages: the same one-line-per-check file CI carries
+printf 'edge-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
+  gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab-platform
+# a READ-ONLY project key: the assert can read every check and change none
+GH_TOKEN="$OWNER" gh secret set HEALTHCHECKS_READ_KEY --env deploy-notify \
+  --repo smores56/homelab-platform
+scripts/notify-sync.sh --assert     # HEALTHCHECKS_API_KEY in the environment
+```
+
+`--assert` fails on a declared check the account lacks, and on a period or grace
+that drifted; a check in the account that the declaration does not name is a
+`note` (delete it, or add the row) and fails only under `--strict`. The daily
+workflow runs it beside the fleet probe, and an assert failure pings
+`edge-fleet`'s `/fail` so the assertion pages rather than only reddening a run.
+
+Rotating anything here is one edit plus one stage: the check urls are
+`notifications` in `secrets/boot.json` (§3.2), the edge's copy is staged by hand
+and must carry `edge-boot:` (§ its own runbook), and the account is compared by
+`--assert`. Prove the plane once a host is deployed: stop a planned app and read
+the push inside five minutes (§4.3 does exactly that), then force a restic
+verdict red and read the second.
+
 ## 5. Applications and agents
 
 ### 5.1 Publish and sign the application images

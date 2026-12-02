@@ -63,6 +63,15 @@ jobs:
       - name: probe the fleet
         id: probe
         run: scripts/verify-fleet.sh
+      # The account must still hold the checks the repository declares. A check
+      # deleted in the dashboard, or one recreated with the wrong period, is a
+      # page that will never arrive; this is the only place anything compares the
+      # two, and the key is read-only so the job can report and not repair.
+      - name: assert the account matches the declaration
+        id: assert
+        env:
+          HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_READ_KEY }}
+        run: scripts/notify-sync.sh --assert
       # `always()` because the ping is the report, not a gate: a red probe must
       # still page, and a probe that never ran (a join that failed) is a red run the
       # operator should hear about. The URL carries the capability, so it is never
@@ -72,6 +81,7 @@ jobs:
         env:
           NOTIFICATIONS: ${{ secrets.NOTIFICATIONS }}
           PROBE_OUTCOME: ${{ steps.probe.outcome }}
+          ASSERT_OUTCOME: ${{ steps.assert.outcome }}
         run: |
           set -euo pipefail
           if [[ -z ${NOTIFICATIONS:-} ]]; then
@@ -89,7 +99,9 @@ jobs:
           # The check's period is what turns silence into a page, so a success is a
           # ping to the url and a failure is a ping to `/fail`, which takes the
           # check down at once instead of waiting out the period.
-          if [[ $PROBE_OUTCOME == success ]]; then
+          # A failed assertion pages too: the check it names is the one whose
+          # period or existence is now in doubt.
+          if [[ $PROBE_OUTCOME == success && $ASSERT_OUTCOME == success ]]; then
             notify_ping edge-fleet success
           else
             notify_ping edge-fleet fail
