@@ -15,6 +15,11 @@ Network=immich.network
 User=1000:1000
 Environment=MACHINE_LEARNING_CACHE_FOLDER=/cache
 Environment=TRANSFORMERS_CACHE=/cache
+# huggingface_hub's xet cache ignores the two above and defaults to
+# $HOME/.cache on the read-only root, so every HF cache points at the mount.
+Environment=HF_HOME=/cache/huggingface
+Environment=HF_HUB_CACHE=/cache/huggingface/hub
+Environment=HF_XET_CACHE=/cache/huggingface/xet
 Environment=MACHINE_LEARNING_MODEL_REVISION=v2
 Environment=TZ=UTC
 Volume=/var/lib/immich/ml-cache:/cache:z

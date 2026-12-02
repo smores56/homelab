@@ -98,3 +98,13 @@ for _q in "${app_quadlets[@]}"; do
   registered "$_q treats a SIGTERM stop as success" treats_sigterm_stop_as_success "$_q"
 done
 unset _q
+
+# 11. huggingface_hub's xet chunk cache ignores MACHINE_LEARNING_CACHE_FOLDER and
+#     defaults to $HOME/.cache/huggingface, which is on the read-only root. The
+#     model files land under /cache, but the xet cache must too or every download
+#     dies with "Read-only file system (os error 30)".
+for _env in HF_HOME=/cache/huggingface HF_HUB_CACHE=/cache/huggingface/hub HF_XET_CACHE=/cache/huggingface/xet; do
+  registered "immich-machine-learning sets $_env" quadlet_sets \
+    hosts/server/units/quadlet/immich-machine-learning.container "Environment=$_env"
+done
+unset _env
