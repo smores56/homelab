@@ -31,7 +31,12 @@ Type=simple
 WorkingDirectory=%h
 # The image binary, never a home path: /usr/bin is bin_t and executable from the
 # user domain. Panes still find the owner's tools through their own shell init.
-Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+# The shims dir is load-bearing: a pane execs the shell the owner's zellij config
+# names (`default_shell "fish"`), resolved through PATH, and on this host that
+# shell is only behind mise's shims. Without them the pane cannot spawn, and a
+# client attaching to the session gets a blank pane rather than an error -- the
+# boot-created `main` did exactly that.
+Environment=PATH=%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin
 Environment=TERM=xterm-256color
 # The cache holds session resurrection data, so it must be the persistent home
 # cache rather than a tmpfs; the token DB lives under XDG_DATA_HOME.

@@ -179,6 +179,8 @@ zellij_unit=hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-web.servic
 check "the image ships the terminal as a user unit" test -s "$zellij_unit"
 check "the terminal unit execs the image binary" \
   grep -qx 'ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082' "$zellij_unit"
+check "the terminal pane finds the owner's shell through the shims" \
+  grep -q '%h/.local/share/mise/shims' "$zellij_unit"
 check "the terminal unit execs no home path" \
   bash -c '! grep -E "^Exec(Start|StartPost)=" "$1" | grep -qE "%h/|/home/|\$HOME"' _ "$zellij_unit"
 check "the image enables the terminal globally, for every lingered manager" \
