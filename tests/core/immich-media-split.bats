@@ -22,6 +22,7 @@ SH
     cat >"$BATS_TEST_TMPDIR/bin/podman" <<'SH'
 #!/bin/sh
 case "$*" in
+  *storageTemplate*) printf 'true\n' ;;
   *MediaLocation*) printf '/data/library\n' ;;
   *split_part*) printf '' ;;
   *from\ asset*) printf '2|0|2\n' ;;
@@ -61,6 +62,21 @@ SH
     [ -e "$PHOTOS_ROOT/library/admin/2024/a.jpg" ]
 }
 
+@test "the preflight refuses a disabled storage template" {
+    cat >"$BATS_TEST_TMPDIR/bin/podman" <<'SH'
+#!/bin/sh
+case "$*" in
+  *storageTemplate*) printf 'false\n' ;;
+  *MediaLocation*) printf '/data/library\n' ;;
+  *) exit 1 ;;
+esac
+SH
+    chmod +x "$BATS_TEST_TMPDIR/bin/podman"
+    run bash "$script" --dry-run
+    assert_failure
+    assert_output --partial "storage template is not enabled"
+}
+
 @test "the verify reports a derived tree left in the raw dataset" {
     run bash "$script" --verify
     assert_failure
@@ -73,6 +89,7 @@ SH
     cat >"$BATS_TEST_TMPDIR/bin/podman" <<'SH'
 #!/bin/sh
 case "$*" in
+  *storageTemplate*) printf 'true\n' ;;
   *MediaLocation*) printf '/data\n' ;;
   *split_part*) printf '' ;;
   *from\ asset*) printf '2|0|2\n' ;;
@@ -89,6 +106,7 @@ SH
     cat >"$BATS_TEST_TMPDIR/bin/podman" <<'SH'
 #!/bin/sh
 case "$*" in
+  *storageTemplate*) printf 'true\n' ;;
   *MediaLocation*) printf '/data\n' ;;
   *split_part*) printf '' ;;
   *from\ asset*) printf '2|2|0\n' ;;

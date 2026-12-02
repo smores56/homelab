@@ -1630,6 +1630,15 @@ Immich's media location moves from `/srv/photos` (the whole tree) to
 it does not update the saved value, and the next boot would rewrite every path a
 second time.
 
+The storage template must be enabled before the window: it is what moves an
+upload from the media dataset into the raw library, and without it every new
+original stays under `state/immich-media/upload`. Enable it in Administration >
+Settings > Storage Template with `{{y}}/{{y}}-{{MM}}-{{dd}}/{{filename}}`
+(Immich's default) and run the Storage Template Migration job once, so uploads
+already staged become library files. The preflight and `--verify` both refuse a
+disabled template. A restore of a pre-window `immich-postgres` snapshot brings
+back the disabled setting, so enable the template again after a restore.
+
 Hold the deploy before the unit change reaches `main`, because the poll applies
 an image whenever it lands:
 

@@ -35,6 +35,12 @@ saved_media_location() {
     "select value->>'location' from system_metadata where key='MediaLocation'" | tr -d '[:space:]'
 }
 
+storage_template_enabled() {
+  "$podman_bin" exec "$pg_container" psql -U immich -d immich -tAc \
+    "select coalesce(value #>> '{storageTemplate,enabled}', 'false') from system_metadata where key='system-config'" |
+    tr -d '[:space:]'
+}
+
 originals_dirs() { # storage-label directories still under library/
   local d
   for d in "$photos"/library/*; do [[ -d $d ]] && printf '%s\n' "$d"; done
@@ -50,6 +56,8 @@ preflight() {
   saved=$(saved_media_location) || die "cannot read the saved media location"
   [[ $saved == "$old_location" ]] ||
     die "saved media location is '${saved:-<empty>}', want $old_location; Immich would skip its own path rewrite"
+  [[ $(storage_template_enabled) == true ]] ||
+    die "the storage template is not enabled; new uploads would stay in $media instead of $photos (enable it in Administration > Settings > Storage Template)"
   if systemctl is-active --quiet "$immich_unit"; then
     die "$immich_unit is running; stop it first"
   fi
@@ -101,6 +109,10 @@ verify() {
   say "media location: $saved"
   [[ $saved == "$new_location" ]] || {
     say "saved media location is '${saved:-<empty>}', want $new_location; the boot did not rewrite the paths"
+    bad=1
+  }
+  [[ $(storage_template_enabled) == true ]] || {
+    say "the storage template is not enabled; new uploads would stay in $media"
     bad=1
   }
   # The rewrite replaces the old media root with the new one, so a path that
