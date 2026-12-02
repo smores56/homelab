@@ -173,20 +173,16 @@ esac
 exit 0
 STUB
 
-    cat >"$fx/bin/bwrap" <<'STUB'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"$STUB_LOG/bwrap"
-args=("$@")
-for ((i = 0; i < ${#args[@]}; i++)); do
-  if [[ ${args[i]} == -- ]]; then exec "${args[@]:i+1}"; fi
-done
-printf 'bwrap stub: no -- separator\n' >&2
-exit 1
-STUB
+    # The engine is the pinned restic image, so `podman run` is where a restic
+    # call is observable now: tests/helpers.bash has the stub every suite shares.
+    stub_podman "$fx/bin/podman"
 
     cat >"$fx/bin/zfs-ready" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG/ready"
+# One instance can be made to fail alone, which is how a unit that fails after it
+# has staged some of its mounts is reached.
+[[ -z ${STUB_READY_FAIL_INSTANCE:-} || $1 != "$STUB_READY_FAIL_INSTANCE" ]] || exit 1
 exit "${STUB_READY_EXIT:-0}"
 STUB
 
@@ -243,7 +239,7 @@ rp_setup() {
     log=$work/log
     mkdir -p "$log" "$work/cache"
     install -d -m 0700 "$work/state"
-    for f in restic zfs bwrap curl-urls ready snapshots; do : >"$log/$f"; done
+    for f in restic podman zfs curl-urls ready snapshots; do : >"$log/$f"; done
 
     # The driver touches every dataset's snapshot automount, and a stale staging
     # snapshot is one of them.
@@ -255,10 +251,14 @@ rp_setup() {
     printf '36 25 8:1 / %s/ssd rw,relatime - ext4 /dev/sdb1 rw\n37 25 8:2 / %s/hdd rw,relatime - ext4 /dev/sda1 rw\n' \
         "$repos" "$repos" >"$work/mountinfo"
 
-    export STUB_LOG=$log REPO_ROOT=$PWD
+    export STUB_LOG=$log REPO_ROOT=$PWD PODMAN_LOG=$log/podman
     export PATH="$fx/bin:$PATH"
-    export RESTIC_BIN=$fx/bin/restic ZFS_BIN=$fx/bin/zfs ZFS_READY_BIN=$fx/bin/zfs-ready \
-        BWRAP_BIN=$fx/bin/bwrap CURL_BIN=$fx/bin/curl SOPS_BIN=$fx/bin/sops
+    # RESTIC_BIN is the stub the podman stub execs; the drivers never run a host
+    # restic, only the pinned image through PODMAN_BIN.
+    export RESTIC_BIN=$fx/bin/restic PODMAN_BIN=$fx/bin/podman \
+        RESTIC_IMAGE=example.invalid/restic/restic@sha256:test \
+        ZFS_BIN=$fx/bin/zfs ZFS_READY_BIN=$fx/bin/zfs-ready \
+        CURL_BIN=$fx/bin/curl SOPS_BIN=$fx/bin/sops
     export RESTIC_BASE=$repos RESTIC_STATE_ROOT=$work/state \
         STORAGE_LAYOUT=$PWD/hosts/server/scripts/storage-layout.sh
     # The driver refuses to run without a cache it can create; the unit supplies
@@ -439,6 +439,20 @@ seed_restic_state() {
     jq -cn --arg result "${3:-success}" --arg snap "${5:-strepo}" \
         '{schema:2, attempt:1, result:$result, snapshot:$snap}' \
         >"$work/state/journal/$backend-$unit.jsonl"
+}
+# seed_pending_reap <backend> <unit> <snapshot id>: the state an interrupted
+# attempt leaves plus the listing the reap reads. Only an id the state recorded
+# is reaped, so both halves are the fixture.
+seed_pending_reap() {
+    local backend=$1 unit=$2 id=$3 state
+    state=$work/state/state/$backend-$unit.json
+    jq --arg id "$id" '.pending_reap = [$id]' "$state" >"$state.tmp" &&
+        mv "$state.tmp" "$state"
+    STUB_SNAPSHOTS_JSON=$(jq -cn --arg id "$id" --arg u "$unit" \
+        --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg tree "${STUB_BACKUP_TREE:-tree1}" '
+        [{id: $id, tree: $tree, time: $t, hostname: "smortress", paths: [],
+          tags: ["unit:" + $u, "host:smortress"]}]')
+    export STUB_SNAPSHOTS_JSON
 }
 # stale_recorded_path_set: music's state records only raw/music, the set it
 # archived before state/navidrome joined the unit.

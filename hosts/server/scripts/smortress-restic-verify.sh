@@ -70,6 +70,8 @@ exit: 0 the verdict was produced (freshness is in the payload), 2 usage,
 
 environment:
   DEPLOY_PING_SECRET      the notifications document (tests point it at a fixture)
+  RESTIC_IMAGE            required: the pinned restic image every command runs in
+                          (the units set it; a repin updates all of them)
 EOF
 }
 
@@ -134,7 +136,7 @@ load_listing() {
   listing_backend=$1
   listing=''
   listing_readable=0
-  if listing=$(with_deadline "$(job_deadline "$1")" "$restic_bin" -r "$2" \
+  if listing=$(restic_run "$(job_deadline "$1")" "$2" 0 \
     snapshots --json --no-lock --host "$restic_host" 2>/dev/null); then
     listing_readable=1
   fi
@@ -346,8 +348,8 @@ local_backend_verdict() { # <backend> -> {"units":{...},"usable":bool}
   if repo=$(repo_for "$backend" 2>/dev/null) &&
     load_backend_env "$backend" &&
     is_mountpoint "$restic_base/$backend" &&
-    with_deadline "$local_probe_deadline" "$restic_bin" -r "$repo" cat config --no-lock >/dev/null 2>&1; then
-    if snaps=$(with_deadline "$(job_deadline "$backend")" "$restic_bin" -r "$repo" \
+    restic_run "$local_probe_deadline" "$repo" 0 cat config --no-lock >/dev/null 2>&1; then
+    if snaps=$(restic_run "$(job_deadline "$backend")" "$repo" 0 \
       snapshots --json --no-lock --host "$restic_host" 2>/dev/null); then
       readable=1
     fi
@@ -391,6 +393,12 @@ if [[ -z ${RESTIC_CACHE_DIR:-} ]]; then
   export RESTIC_CACHE_DIR
   trap 'rm -rf -- "$RESTIC_CACHE_DIR"' EXIT
 fi
+
+# A stop has to reach the container: the aggregate mode lists every repository
+# and a dropped podman client would leave restic holding a lock until its
+# deadline. Installed after the cache directory's own EXIT trap, which the shared
+# handling composes with instead of replacing.
+restic_install_stop_trap
 
 if [[ $mode == local ]]; then
   # The state tree is the join the aggregate mode uses; without it there is

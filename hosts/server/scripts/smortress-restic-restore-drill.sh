@@ -15,10 +15,10 @@
 # need. The snapshot's restore size is compared with the target filesystem
 # before anything is written, and a target without room is refused.
 #
-# Env: RESTIC_DRILL_METHOD (restore|dump, default restore), RESTIC_DRILL_ROOT,
+# Env: RESTIC_IMAGE (required, the pinned image every restic command runs in),
+# RESTIC_DRILL_METHOD (restore|dump, default restore), RESTIC_DRILL_ROOT,
 # RESTIC_DEADLINE_DRILL.
 # shellcheck disable=SC2154  # variables and helpers come from restic-plane-common
-# shellcheck disable=SC2016  # the bash -c script takes its values as positional parameters
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -31,6 +31,11 @@ source "$common"
 # private to root by default; explicit modes are set on top of this.
 umask 0077
 
+# A drill writes tens of GiB and runs for hours: a `systemctl stop` in the middle
+# of one has to reach the container, or a rootful restic keeps the repository and
+# the target open until its deadline.
+restic_install_stop_trap
+
 usage() {
   cat >&2 <<'EOF'
 usage: smortress-restic-restore-drill <ssd|hdd|r2> <unit> [options]
@@ -38,6 +43,9 @@ usage: smortress-restic-restore-drill <ssd|hdd|r2> <unit> [options]
   --snapshot <id>  restore this snapshot instead of the latest verified one
   --target <dir>   restore here (default <drill root>/<backend>-<group>-<time>)
   --list           print the verified snapshots and exit
+
+RESTIC_IMAGE must name the pinned restic image (the units set it; a repin
+updates all of them at once). No restic on the host is used.
 
 The restore lands under <target>/<snapshot path>, one path per dataset the
 snapshot holds: /<label> for raw data, /lib/<label> for service state. Each is
@@ -101,7 +109,7 @@ fi
 
 deadline=${RESTIC_DEADLINE_DRILL:-14400}
 
-if ! json=$(with_deadline "$(job_deadline "$backend")" "$restic_bin" -r "$repo" \
+if ! json=$(restic_run "$(job_deadline "$backend")" "$repo" 0 \
   snapshots --json --no-lock --host "$restic_host" \
   --tag "unit:$unit,verified"); then
   warn "$backend: cannot list snapshots in $repo"
@@ -167,7 +175,7 @@ target=$(cd -- "$target" && pwd)
 
 # Refuse before writing: an ENOSPC halfway through a media unit leaves a
 # partial tree and can fill the filesystem other services need.
-if ! restore_size=$(with_deadline 300 "$restic_bin" -r "$repo" stats "$snapshot" \
+if ! restore_size=$(restic_run 300 "$repo" 0 stats "$snapshot" \
   --mode restore-size --json | jq -r '.total_size // empty'); then
   warn "$backend: cannot size snapshot $snapshot; refusing to guess"
   exit 1
@@ -202,7 +210,11 @@ say "$backend/$unit: restoring $snapshot into $target"
 method=${RESTIC_DRILL_METHOD:-restore}
 case $method in
   restore)
-    if ! with_deadline "$deadline" "$restic_bin" -r "$repo" restore "$snapshot" \
+    # The target is the one writable mount the drill gets, at the same path in
+    # the container as on the host: restic writes the snapshot's absolute paths
+    # under it.
+    stage_rw_bind_args "$target" "$target"
+    if ! restic_run "$deadline" "$repo" 1 restore "$snapshot" \
       --target "$target" --sparse --exclude-xattr 'security.selinux'; then
       warn "restore failed; $target holds an incomplete tree"
       exit 1
@@ -219,10 +231,13 @@ case $method in
     done
     ;;
   dump)
+    # One dump per recorded path, each its own container: the bind set is staged
+    # once here and every call inherits that set, so a two-path unit dumps twice
+    # with the same target.
+    stage_rw_bind_args "$target" "$target"
     for path in "${recorded_paths[@]}"; do
-      if ! with_deadline "$deadline" bash -o pipefail -c \
-        '"$1" -r "$2" dump "$3" "$4" | tar -xf - --no-xattrs -C "$5"' _ \
-        "$restic_bin" "$repo" "$snapshot" "$path" "$target"; then
+      if ! restic_run "$deadline" "$repo" 1 dump "$snapshot" "$path" |
+        tar -xf - --no-xattrs -C "$target"; then
         warn "restore failed; $target holds an incomplete tree"
         exit 1
       fi

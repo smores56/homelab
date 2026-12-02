@@ -1801,9 +1801,13 @@ Stop every writer of the unit's datasets first, including
 sudo systemctl stop smortress-immich-dump.timer
 sudo systemctl stop immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service opdshelf.service syncthing.service navidrome.service
+# Every restic command here runs the pinned image: the host has no restic of its
+# own. The three restic units set the same reference, and a repin updates all of
+# them and this line together.
+restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 drill=/var/lib/restic/ssd/drill
 for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general; do
-  sudo /usr/libexec/smortress-restic-restore-drill ssd "$unit" --target "$drill/$unit"
+  sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
 # operator's trees and the tenant's own.
@@ -1842,26 +1846,34 @@ coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old
 family:
 
+There is no restic on the host: every command runs the pinned image, so the
+block below names that image itself. A repin updates this line with the three
+units' `RESTIC_IMAGE`.
+
 ```sh
 sudo bash -c '
   source /usr/libexec/restic-plane-common
+  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+  export RESTIC_IMAGE
   for backend in ssd hdd r2; do
     load_backend_env "$backend"
     repo=$(repo_for "$backend")
     for unit in "${units[@]}"; do
-      ids=$(restic -r "$repo" snapshots --json --no-lock --host smortress \
+      ids=$(restic_run 600 "$repo" 0 snapshots --json --no-lock --host smortress \
         --tag "unit:$unit,verified" \
         | jq -r --arg b "$backend" \
             ".[] | select((.paths|length) > 0)
              | select([.paths[] | endswith(\"/.zfs/snapshot/\" + \$b)] | all)
              | .id")
-      [[ -z $ids ]] || restic -r "$repo" forget $ids
+      [[ -z $ids ]] || restic_with_lock 600 "$repo" forget $ids
     done
   done'
 ```
 
-`restic forget` takes an exclusive lock, so wait for a running backup to finish;
-`forget --dry-run --no-lock` previews the same set while one holds it.
+A `forget` takes an exclusive lock, so wait for a running backup to finish; the
+block above already waits two minutes for one through `restic_with_lock`, and
+`restic_run 600 "$repo" 0 forget --dry-run --no-lock $ids` previews the same set
+without taking it.
 
 `state_init` keeps an existing status file, so the first verify after the deploy
 falls back to the new stage set and reports every unit stale until its next
@@ -1880,8 +1892,10 @@ folder's ledger disagreeing with the mailbox document, is not a restore of the
 feed. Restore the unit and let the drill read the marks:
 
 ```sh
+# The pinned image the three restic units name; a repin updates both.
+restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 drill=/var/lib/restic/ssd/drill
-sudo /usr/libexec/smortress-restic-restore-drill ssd feeds --target "$drill/feeds"
+sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd feeds --target "$drill/feeds"
 sudo /usr/libexec/smortress-restic-feeds-drill "$drill/feeds/lib/agent/feeds"
 ```
 
@@ -2002,8 +2016,10 @@ Restore it like any other unit (6.1 gives the drill), then let `git` prove the
 result rather than trusting the copy:
 
 ```sh
+# The pinned image the three restic units name; a repin updates both.
+restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 drill=/var/lib/restic/ssd/drill
-sudo /usr/libexec/smortress-restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
+sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
 mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository
 sudo git -C "$mirror" fsck --connectivity-only
 sudo git -C "$mirror" log --oneline -1

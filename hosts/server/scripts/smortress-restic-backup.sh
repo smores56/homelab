@@ -35,9 +35,13 @@ usage: smortress-restic-backup <ssd|hdd|r2> [--unit <name>]... [--no-maintenance
   --no-maintenance  skip forget/prune/check (tests and manual single jobs)
 
 environment (defaults are the host contract):
-  RESTIC_DEADLINE_LOCAL, RESTIC_DEADLINE_R2, RESTIC_ATTEMPTS,
-  RESTIC_DEADLINE_FIRST_LOCAL, RESTIC_DEADLINE_FIRST_R2, RESTIC_ATTEMPTS_FIRST,
-  RESTIC_RETRY_SLEEP_LOCAL, RESTIC_RETRY_SLEEP_R2, RESTIC_LOCK_WAIT
+  RESTIC_IMAGE (required), RESTIC_DEADLINE_LOCAL, RESTIC_DEADLINE_R2,
+  RESTIC_ATTEMPTS, RESTIC_DEADLINE_FIRST_LOCAL, RESTIC_DEADLINE_FIRST_R2,
+  RESTIC_ATTEMPTS_FIRST, RESTIC_RETRY_SLEEP_LOCAL, RESTIC_RETRY_SLEEP_R2,
+  RESTIC_LOCK_WAIT
+
+  RESTIC_IMAGE is the pinned image every restic command runs in; the units set
+  it, a repin updates all of them, and this plane never uses a host restic.
 EOF
 }
 
@@ -91,8 +95,6 @@ journal=""
 lock=""
 recorded_paths=()
 snapshot_paths=()
-# shellcheck disable=SC2034  # restic_staged_with_lock in the sourced common reads it
-stage_cmd=()
 staging_snapshots=()
 staging_created=()
 repo=""
@@ -148,13 +150,10 @@ cleanup_staging() {
 }
 
 # Best effort by contract: a SIGKILL or power loss leaves the snapshot behind,
-# and the next invocation's reconciliation removes it by name.
-on_signal() {
-  warn "$backend/${unit:-?}: terminated, cleaning up staging snapshots"
-  cleanup_staging
-  exit 143
-}
-trap on_signal TERM INT HUP
+# and the next invocation's reconciliation removes it by name. The stop handling
+# is the plane's (restic-plane-common): it kills the container the runner owns,
+# then calls this driver's own staging cleanup.
+restic_install_stop_trap cleanup_staging
 
 finish_attempt() {
   local result=$1 exitcode=$2 reason=$3 snapshot=$4
@@ -221,7 +220,7 @@ reap_pending() {
   local ids id list
   ids=$(jq -r '.pending_reap[]?' "$state" 2>/dev/null) || return 0
   [[ -n $ids ]] || return 0
-  list=$(with_deadline "$deadline" "$restic_bin" -r "$repo" snapshots --json --no-lock \
+  list=$(restic_run "$deadline" "$repo" 0 snapshots --json --no-lock \
     --host "$restic_host" --tag "unit:$unit" 2>/dev/null) || return 0
   while IFS= read -r id; do
     [[ -n $id ]] || continue
@@ -265,17 +264,16 @@ attempt_locked() {
   done
   recorded_paths=()
   snapshot_paths=()
-  # shellcheck disable=SC2034  # restic_staged_with_lock in the sourced common reads it
-  stage_cmd=()
   staging_snapshots=()
   staging_created=()
-  # bwrap comes from the base image (the runtime stage deliberately installs no
-  # extra packages); a base that lost it must fail every run loudly, not opaquely.
-  if ! command -v "$bwrap_bin" >/dev/null 2>&1; then
-    fail_attempt bwrap-missing
+  stage_binds_clear
+  # The engine is the pinned restic container, and this plane never falls back to
+  # the host's restic: an unpinned image or a host without podman must fail every
+  # run loudly instead of running something else.
+  if ! restic_engine_ready; then
+    fail_attempt engine-missing
     return 1
   fi
-  stage_bwrap_args "$backend"
   for key in $(unit_keys "$unit"); do
     dataset=$(dataset_name "$key")
     mountpoint=$(mountpoint_for "$key")
@@ -376,7 +374,7 @@ attempt_locked() {
   # otherwise nothing is recorded.
   # The tree identifies the snapshot content independently of its id, which
   # tagging rewrites. The backup summary does not carry it; the snapshot does.
-  backup_tree=$(with_deadline "$deadline" "$restic_bin" -r "$repo" cat snapshot \
+  backup_tree=$(restic_run "$deadline" "$repo" 0 cat snapshot \
     "$sid" 2>/dev/null | jq -r '.tree // empty' 2>/dev/null) || backup_tree=""
   if [[ -z $backup_tree ]]; then
     fail_attempt no-snapshot-id 0 "$sid"
@@ -392,7 +390,7 @@ attempt_locked() {
   # for the latest returns one of them by time rather than the one this attempt
   # just created. The tree is what tagging does not change, so it identifies the
   # snapshot independently of its id.
-  verified_json=$(with_deadline "$deadline" "$restic_bin" -r "$repo" snapshots \
+  verified_json=$(restic_run "$deadline" "$repo" 0 snapshots \
     --json --no-lock --host "$restic_host" --tag "unit:$unit,verified" 2>/dev/null) || verified_json=""
   verified_sid=$(printf '%s' "$verified_json" |
     jq -r --arg tree "$backup_tree" '[.[] | select(.tree == $tree)] | sort_by(.time) | last | .id // empty' 2>/dev/null) || verified_sid=""

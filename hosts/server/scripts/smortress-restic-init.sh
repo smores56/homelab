@@ -20,12 +20,20 @@ source "$common"
 # private to root by default; explicit modes are set on top of this.
 umask 0077
 
+# An init that is stopped mid-run must not leave a restic holding a repository
+# lock: the stop handling is the plane's.
+restic_install_stop_trap
+
 usage() {
   cat >&2 <<'EOF'
 usage: smortress-restic-init [ssd|hdd|r2]
 
 With no argument, every backend that is mounted (local) or configured (R2) is
 checked. A missing disk is reported, never initialised over.
+
+environment:
+  RESTIC_IMAGE  required: the pinned restic image every command runs in (the
+                units set it; a repin updates all of them)
 EOF
 }
 
@@ -55,7 +63,7 @@ init_backend() {
     return 1
   fi
 
-  if with_deadline "$(job_deadline "$backend")" "$restic_bin" -r "$repo" cat config \
+  if restic_run "$(job_deadline "$backend")" "$repo" 0 cat config \
     >/dev/null 2>&1; then
     say "$backend: $repo is already initialised"
     return 0
@@ -72,7 +80,7 @@ init_backend() {
     return 1
   fi
 
-  if ! with_deadline "$(job_deadline "$backend")" "$restic_bin" -r "$repo" init \
+  if ! restic_run "$(job_deadline "$backend")" "$repo" 0 init \
     >/dev/null 2>&1; then
     warn "$backend: restic init failed for $repo"
     return 1

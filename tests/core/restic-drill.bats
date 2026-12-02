@@ -26,7 +26,7 @@ setup() {
     tmp=$BATS_TEST_TMPDIR
     mkdir -p "$tmp/bin" "$tmp/secrets" "$tmp/cache" "$tmp/drill_root" "$tmp/tar"
     : >"$tmp/secrets/restic-password.yaml"
-    : >"$tmp/log"
+    : >"$tmp/log" "$tmp/podman-log"
 
     # A one-file tar stands in for the restored tree.
     printf 'known\n' >"$tmp/tar/known.txt"
@@ -36,9 +36,13 @@ setup() {
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >>"$FAKE_LOG"
-case $1 in
-    -r) shift 2 ;;
-esac
+while (($#)); do
+    case $1 in
+        -r | --retry-lock) shift 2 ;;
+        -*) shift ;;
+        *) break ;;
+    esac
+done
 case $1 in
     snapshots)
         printf '[{"id":"snap0001","time":"2026-01-01T00:00:00Z","hostname":"smortress","tags":["unit:books","host:smortress","verified"],"paths":%s}]\n' "${FAKE_SNAPSHOT_PATHS:-[]}" ;;
@@ -67,6 +71,11 @@ esac
 SH
     chmod +x "$tmp/bin/restic"
 
+    # restic lives in the pinned image, so the engine is started through podman:
+    # the shared stub logs the run's flags and execs the restic fake with the
+    # arguments the real container would get.
+    stub_podman "$tmp/bin/podman"
+
     # df reports 1K blocks in field 4 of the second line, like df -Pk.
     cat >"$tmp/bin/df" <<'SH'
 #!/usr/bin/env bash
@@ -89,7 +98,9 @@ SH
 drill() {
     local -a vars=(
         PATH="$tmp/bin:$PATH"
-        RESTIC_BIN="$tmp/bin/restic"
+        RESTIC_BIN="$tmp/bin/restic" PODMAN_BIN="$tmp/bin/podman"
+        RESTIC_IMAGE=example.invalid/restic/restic@sha256:test
+        PODMAN_LOG="$tmp/podman-log"
         RESTIC_BASE="$tmp/restic"
         RESTIC_STATE_ROOT="$tmp/state"
         RESTIC_CACHE_DIR="$tmp/cache"
@@ -162,7 +173,33 @@ default_target() {
     fi
 }
 
+# dump walks one recorded path per call, so a two-path unit is two containers in
+# a row. Each call owns its cidfile and scratch directory: when they were
+# shared, the first call removed the directory the second still pointed at and a
+# multi-path dump drill could not finish.
+@test "a dump drill runs one call for each recorded path" {
+    method=dump
+    drill ssd books
+    assert_equal "$rc" 0
+    paths=$(printf '%s\n' "$book_paths" | wc -l)
+    assert_equal "$(grep -c ' dump ' "$tmp/log")" "$paths"
+    # Every call carries the drill's target: the mount set is staged per call.
+    target=$(default_target)
+    dumps=$(grep ' dump ' "$tmp/podman-log")
+    assert_equal "$(grep -c . <<<"$dumps")" "$paths"
+    assert_equal "$(grep -vcF -- "--volume $target:$target:rw" <<<"$dumps")" 0
+}
+
 # --- the default restore's flags are part of the contract --------------------
+
+@test "the restore target is the drill's writable mount" {
+    drill ssd books
+    target=$(default_target)
+    grep -qF -- "--volume $target:$target:rw" "$tmp/podman-log" || {
+        cat "$tmp/podman-log" >&2
+        return 1
+    }
+}
 
 @test "the default restore keeps holes and drops the SELinux label" {
     drill ssd books

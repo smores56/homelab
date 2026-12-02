@@ -341,15 +341,9 @@ STUB
 #!/usr/bin/env bash
 exit 0
 STUB
-    cat >"$bin/bwrap" <<'STUB'
-#!/usr/bin/env bash
-args=("$@")
-for ((i = 0; i < ${#args[@]}; i++)); do
-  if [[ ${args[i]} == -- ]]; then exec "${args[@]:i+1}"; fi
-done
-printf 'bwrap stub: no -- separator\n' >&2
-exit 1
-STUB
+    # The engine runs in the pinned restic container, so `podman run` is what has
+    # to exec the restic stub; the stub itself is the shared one.
+    stub_podman "$bin/podman"
     chmod 0755 "$bin"/*
 }
 
@@ -389,7 +383,9 @@ plane_findings() { # tree work
                 PATH="$work/bin:$PATH" \
                 STUB_LOG="$work/log" STUB_UNIT="$unit" \
                 STORAGE_LAYOUT="$tree/hosts/server/scripts/storage-layout.sh" STORAGE_MOUNT_ROOT="$mnt" \
-                RESTIC_BIN="$work/bin/restic" ZFS_BIN="$work/bin/zfs" \
+                RESTIC_BIN="$work/bin/restic" PODMAN_BIN="$work/bin/podman" \
+                RESTIC_IMAGE=example.invalid/restic/restic@sha256:test \
+                ZFS_BIN="$work/bin/zfs" \
                 ZFS_READY_BIN="$work/bin/zfs-ready" CURL_BIN="$work/bin/zfs-ready" \
                 RESTIC_BASE="$work/repos" RESTIC_STATE_ROOT="$work/state-$backend" \
                 RESTIC_CACHE_DIR="$work/cache" SMORTRESS_SECRETS_DIR="$work/secrets" \

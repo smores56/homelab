@@ -101,3 +101,45 @@ render_plane() {
     python3 lib/systemd/render-units.py --facts "lib/hosts.d/$1.env" \
         --templates lib/systemd/units --out "$2"
 }
+
+# stub_podman <path>: the restic engine is `podman run` of the pinned image, so
+# that is the one place a restic call is observable. The stub records the whole
+# argv in $PODMAN_LOG when a suite sets one, writes the container id into
+# --cidfile the way podman does -- that file and the container's name are the
+# only handles a deadline or a stop has -- and execs $RESTIC_BIN with the restic
+# argv, which is everything after the image name.
+#
+# A cidfile whose directory is gone is podman's own failure, so the stub fails
+# there too: a runner that removed a directory another call still pointed at has
+# to be caught by the test, not papered over.
+stub_podman() { # <path>
+    local path=$1
+    mkdir -p "$(dirname -- "$path")"
+    cat >"$path" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"${PODMAN_LOG:-/dev/null}"
+case ${1:-} in
+    kill) exit 0 ;;
+    run) ;;
+    *) printf 'podman stub: unexpected command: %s\n' "${1:-}" >&2; exit 2 ;;
+esac
+prev=''
+for a in "$@"; do
+    if [[ $prev == --cidfile ]]; then
+        [[ -d ${a%/*} ]] || {
+            printf 'podman stub: cidfile directory is gone: %s\n' "${a%/*}" >&2
+            exit 1
+        }
+        printf 'stubcid\n' >"$a"
+    fi
+    prev=$a
+done
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+    if [[ ${args[i]} == --entrypoint ]]; then exec "${RESTIC_BIN:-restic}" "${args[@]:i+3}"; fi
+done
+printf 'podman stub: run without --entrypoint\n' >&2
+exit 1
+STUB
+    chmod 0755 "$path"
+}
