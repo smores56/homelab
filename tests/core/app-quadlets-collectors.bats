@@ -51,7 +51,7 @@ collector_schedules=(
 # source is the quarantine copy its first stage writes.
 collector_shapes=(
   "brave|none|||brave --database /quarantine/History --device smortress --profile default|/var/lib/agent/local/quarantine/brave-profile/Default/History|/var/lib/agent/local/quarantine/brave:/quarantine:ro"
-  "calendar|systemd-agent-collect||smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|calendar --entities /entities|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro"
+  "calendar|systemd-agent-collect||smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|calendar --entities /entities --feed /feeds/calendar|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro"
   "finance|systemd-agent-collect|simplefin-access-url|smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending||"
   "music|none|||music --entities /entities|/srv/music|/srv/music:/entities:ro"
   "notes|none|||notes --entities /entities|/srv/files/vault|/srv/files/vault:/entities:ro"
@@ -366,10 +366,10 @@ for _case in "${collector_shapes[@]}"; do
 done
 unset _case _name _frag _unit _network _credential _requires _arguments _condition _source
 
-# The four collectors that only walk a local tree are one stage each; the three
-# provider collectors are three. That count is the collapse's parity claim at the
-# only place it can be read, so it is asserted here as well as in the suites that
-# own each stage sequence.
+# The four collectors that only walk a local tree are one stage each; the two
+# provider collectors that still publish a view after their pull are three. That
+# count is the collapse's parity claim at the only place it can be read, so it is
+# asserted here as well as in the suites that own each stage sequence.
 @test "the local-file collectors are still one stage" {
   local name
   for name in music notes photos tasks; do
@@ -377,9 +377,12 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   done
 }
 
-@test "the three provider collectors are still three stages" {
+@test "the provider collectors are three stages, the calendar two" {
   local name
-  for name in brave calendar finance; do
+  for name in brave finance; do
     assert_equal "$(collector_stages "$name")" 3
   done
+  # Calendar's view is the feed its collection writes (SDLC #1207), so the dump
+  # and the collection are its whole run.
+  assert_equal "$(collector_stages calendar)" 2
 }

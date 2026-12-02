@@ -21,7 +21,7 @@ from typing import Any
 
 import tuta_calendar_fixtures as fixtures
 from data_plane.collectors.raw import collect_calendar
-from data_plane.collectors.state import ReplicaState
+from data_plane.collectors.state import FeedState
 
 from apps.tuta_calendar import crypto
 from apps.tuta_calendar.crypto import Padding
@@ -148,11 +148,11 @@ class WriteTest(unittest.TestCase):
 
 
 class CollectorIntegrationTest(unittest.TestCase):
-    """The replica's collector publishes what the dumper wrote, unchanged.
+    """The collector publishes what the dumper wrote, unchanged.
 
     This is the contract the two halves share: the files are only right if
-    ``collect_calendar`` accepts them, counts them and derives ICS from them
-    without a transform in between.
+    ``collect_calendar`` accepts them, counts them and writes one ``.ics`` page
+    per event from them without a transform in between.
     """
 
     def setUp(self) -> None:
@@ -164,9 +164,9 @@ class CollectorIntegrationTest(unittest.TestCase):
         self.directory.cleanup()
 
     def collect(self, name: str = ""):
-        with ReplicaState(self.root / "replica", source_id="tuta.calendar") as state:
-            report = collect_calendar(self.out, state, captured_at="2026-11-20T00:00:00+00:00")
-        return report, ReplicaState(self.root / "replica", read_only=True)
+        with FeedState(self.root / "feed", source_id="tuta.calendar") as feed:
+            report = collect_calendar(self.out, feed, captured_at="2026-11-20T00:00:00+00:00")
+        return report, FeedState(self.root / "feed", read_only=True)
 
     def test_a_dump_commits_both_objects_per_event(self) -> None:
         api = FakeApi(
@@ -181,13 +181,13 @@ class CollectorIntegrationTest(unittest.TestCase):
             }
         )
         write_documents(documents(api, a_session()), self.out)
-        report, replica = self.collect("gen-0001")
+        report, feed = self.collect("gen-0001")
 
         self.assertEqual(2, report.objects)
         self.assertEqual(0, report.deleted)
-        raw = json.loads(replica.read("calendar::shortList-series"))
-        self.assertEqual("FREQ=WEEKLY;COUNT=5", raw["rrule"])
-        ics = replica.read("calendar::shortList-plain::ics").decode("utf-8")
+        series = feed.read("events/shortList-series.ics").decode("utf-8")
+        self.assertIn("RRULE:FREQ=WEEKLY;COUNT=5\r\n", series)
+        ics = feed.read("events/shortList-plain.ics").decode("utf-8")
         self.assertIn("DTSTART:20260301T090000Z\r\n", ics)
         self.assertIn("SUMMARY:Standup\r\n", ics)
 
@@ -206,8 +206,8 @@ class CollectorIntegrationTest(unittest.TestCase):
 
         self.assertEqual(1, report.objects)
         self.assertEqual(0, report.deleted)
-        # Carried forward is counted in objects: the entity and its derived ICS.
-        self.assertEqual(2, report.carried)
+        # Carried forward is counted in pages: one event, kept and marked absent.
+        self.assertEqual(1, report.carried)
 
 
 HAVE_GPG = shutil.which("gpg") is not None

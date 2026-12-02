@@ -26,12 +26,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ...errors import DataPlaneError, ValidationError
-from ..state import ReplicaState
+from ..state import FeedState, ReplicaState
 from .brave import SOURCE_ID as BRAVE_SOURCE
 from .brave import collect_brave_db
 from .calendar import SOURCE_ID as CALENDAR_SOURCE
 from .calendar import collect_calendar
-from .feed import CollectReport
+from .feed import CollectReport, FeedRun
 from .finance import SOURCE_ID as FINANCE_SOURCE
 from .finance import collect_simplefin
 from .mail import SOURCE_ID as MAIL_SOURCE
@@ -90,18 +90,25 @@ def _uidvalidity(values: Iterable[str]) -> dict[str, int]:
     return mapping
 
 
-def _report(report: CollectReport, published: Path | None, *, dry_run: bool) -> dict:
+def _report(report: CollectReport | FeedRun, published: Path | None, *, dry_run: bool) -> dict:
     payload = {
         "source_id": report.source_id,
         "objects": report.objects,
         "carried": report.carried,
         "deleted": report.deleted,
-        "version": report.version,
-        "changed": report.changed,
         "details": dict(report.details),
         "published": str(published) if published is not None else None,
         "dry_run": dry_run,
     }
+    if isinstance(report, FeedRun):
+        # A feed has no version: what moved is the pages it wrote and the
+        # cursor it recorded, so those are what a caller reads here.
+        payload["written"] = report.written
+        payload["run_at"] = report.run_at
+        payload["watermark"] = report.watermark
+    else:
+        payload["version"] = report.version
+        payload["changed"] = report.changed
     return payload
 
 
@@ -139,6 +146,11 @@ def _parser() -> argparse.ArgumentParser:
 
     calendar = subparsers.add_parser("calendar", help="Tuta SDK entity JSON files")
     calendar.add_argument("--entities", required=True)
+    calendar.add_argument(
+        "--feed",
+        required=True,
+        help="the feed directory to write: events/<id>.ics plus state.json",
+    )
 
     finance = subparsers.add_parser("finance", help="a SimpleFIN AccountSet document")
     finance.add_argument(
@@ -215,12 +227,25 @@ def _fetched_accountset(access: AccessUrl, args: argparse.Namespace) -> Mapping:
     )
 
 
+def _writer(args: argparse.Namespace, root: Path) -> FeedState | ReplicaState:
+    """The one writer this source commits into.
+
+    Calendar has cut over to its feed (SDLC #1207), so it writes the vdir the
+    agent reads and has no replica stage beside it; every other collector still
+    commits into the replica store until its own cutover.
+    """
+
+    if args.source == "calendar":
+        return FeedState(args.feed, source_id=CALENDAR_SOURCE, dry_run=args.dry_run)
+    return ReplicaState(root, source_id=_SOURCE_IDS[args.source], dry_run=args.dry_run)
+
+
 def run(args: argparse.Namespace) -> int:
-    """One pass of one source, committed into its live replica state."""
+    """One pass of one source, committed into its feed or its live replica state."""
 
     root = Path(args.root)
     captured_at = args.captured_at or _captured_at()
-    state = ReplicaState(root, source_id=_SOURCE_IDS[args.source], dry_run=args.dry_run)
+    state = _writer(args, root)
     try:
         report = _collect(args, state, captured_at)
         published = None if args.dry_run else state.path
@@ -230,7 +255,9 @@ def run(args: argparse.Namespace) -> int:
     return 0
 
 
-def _collect(args: argparse.Namespace, state: ReplicaState, captured_at: str) -> CollectReport:
+def _collect(
+    args: argparse.Namespace, state: FeedState | ReplicaState, captured_at: str
+) -> CollectReport | FeedRun:
     if args.source == "mail":
         report = collect_maildir(
             args.maildir,

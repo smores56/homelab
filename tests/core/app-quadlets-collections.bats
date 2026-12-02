@@ -58,30 +58,33 @@ readonly calendar_timer=hosts/server/units/systemd/smortress-agent-collect-calen
   [[ -f $calendar_frag ]]
 }
 
-@test "the calendar instance is dump, collect, then publish" {
-  # Three stages: the exporter (`ExecStartPre=`, so it runs before the template's
-  # collection stage), the collection, and the plain view the agent reads
-  # (SDLC #995, T4). `Type=oneshot` runs them in order, so the vdir is published
-  # from the state the collector just committed.
+@test "the calendar instance is the dump and the collection, and writes the feed" {
+  # Two stages: the exporter (`ExecStartPre=`, so it runs before the template's
+  # collection stage) and the collection itself. The view it used to publish is
+  # the feed the collection now writes (SDLC #1207), so there is no third stage
+  # and no fragment-level `ExecStart=` at all.
   assert_equal "$(grep -cE '^ExecStartPre=' "$calendar_frag")" 1
-  assert_equal "$(grep -cE '^ExecStart=' "$calendar_frag")" 1
+  assert_equal "$(grep -cE '^ExecStart=' "$calendar_frag")" 0
   assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$collector_template")" 1
-  grep -qF -- '-m data_plane.collectors.raw.publish_calendar' "$calendar_frag"
+  grep -qF -- 'AGENT_COLLECT_ARGS=calendar --entities /entities --feed /feeds/calendar' "$calendar_frag"
 }
 
-@test "the calendar instance reaches only the collector network and none" {
-  # The dump names the collectors' network, the collection stage gets it from the
-  # fragment's environment, and the projection needs no socket at all.
+@test "the calendar instance reaches only the collector network" {
+  # The dump names the collectors' network and the collection stage gets it from
+  # the fragment's environment; neither container needs a socket beyond it.
   grep -qxF 'Environment=AGENT_COLLECT_NETWORK=systemd-agent-collect' "$calendar_frag"
+  assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$calendar_frag")" 1
   assert_equal "$(grep -cE -- '^[[:space:]]*--network systemd-agent-collect' "$calendar_frag")" 1
-  assert_equal "$(grep -cE -- '^[[:space:]]*--network none([[:space:]\\]|$)' "$calendar_frag")" 1
-  assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$calendar_frag")" 2
 }
 
-@test "the calendar instance publishes the vdir beside the replica" {
-  grep -qF -- '--volume /var/lib/agent/local/replica:/replica:ro' "$calendar_frag" &&
-    grep -qF -- '--volume /var/lib/agent/local/sources/calendar:/out:z' "$calendar_frag" &&
-    grep -qF -- '--raw /replica/calendar --out /out' "$calendar_frag"
+@test "the calendar instance writes the feed and no view beside a replica" {
+  # The feed is the only copy: nothing here mounts the replica or a second
+  # output directory, and the feed the template mounts is the target.
+  grep -qF -- '--feed /feeds/calendar' "$calendar_frag"
+  run grep -qF -- '/replica' "$calendar_frag"
+  assert_failure
+  run grep -qF -- 'sources/calendar' "$calendar_frag"
+  assert_failure
 }
 
 @test "the calendar pass holds no Podman secret" {

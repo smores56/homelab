@@ -1,205 +1,109 @@
 #!/usr/bin/env bats
 # bats file_tags=calendar
-# The calendar view (SDLC #995): the replica's derived `.ics` objects republished
-# as a vdir of one VEVENT per file, which is what the agent's own shell reads.
+# The calendar feed (design #1204, SDLC #1207): the collector writes the feed
+# itself -- `events/<uid>.ics`, one VEVENT per file, plus `state.json` naming
+# those pages and carrying the sync cursor. There is no publish stage any more:
+# the feed is the readable form, and the replica it used to publish from is gone.
 #
-# The fixture is the collector's own writer -- ReplicaState plus the object ids,
-# metadata and bytes `collect_calendar` produces, derived with the same `to_ics`
-# -- so the files under test come out of a replica shaped exactly like the one
-# the unit leaves on disk.
+# The suite drives the shipped command, so what it asserts here is what the unit
+# runs against the entity dump `apps/tuta_calendar` leaves behind.
 
 load ../helpers
 
-module=data_plane.collectors.raw.publish_calendar
-#: 2025-11-19T00:00:00Z, and what --now is set to in every assertion below.
-NOW=1763510400
+#: 2025-11-19T00:00:00Z, and what every pass below is dated with.
+NOW=2025-11-19T00:00:00+00:00
 
 setup() {
     export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
-    replica=$BATS_TEST_TMPDIR/replica/calendar
-    out=$BATS_TEST_TMPDIR/out
+    entities=$BATS_TEST_TMPDIR/entities
+    feed=$BATS_TEST_TMPDIR/feeds/calendar
+    mkdir -p "$entities"
 }
 
-# make_replica <root> [<entities json>]: one committed calendar replica, the way
-# `collect_calendar` commits one -- the entity verbatim, its ICS derived beside
-# it, and one absence reason for the whole pass.
-make_replica() {
-    local root=$1 entities=${2:-[]}
-    python3 - "$root" "$entities" <<'PY'
+# entity <name> <json>: one file of the dump, exactly as the exporter writes it.
+entity() {
+    printf '%s\n' "$2" >"$entities/$1.json"
+}
+
+collect() {
+    python3 -m data_plane.collectors.raw --root "$BATS_TEST_TMPDIR/replica" \
+        --captured-at "$NOW" calendar --entities "$entities" --feed "$feed" "$@"
+}
+
+COFFEE='{"id": "evt-coffee", "uid": "evt-coffee", "summary": "Coffee",
+ "location": "Cafe", "dtstart": "2025-11-16T09:00:00Z", "dtend": "2025-11-16T10:00:00Z"}'
+STANDUP='{"id": "evt-standup", "uid": "evt-standup", "summary": "Standup",
+ "dtstart": "2025-11-03T09:00:00Z", "rrule": "FREQ=WEEKLY;BYDAY=MO"}'
+
+@test "one .ics per event, byte-identical to what the collector derives" {
+    entity coffee "$COFFEE"
+    entity standup "$STANDUP"
+    run collect
+    assert_success
+
+    [[ -f $feed/events/evt-coffee.ics ]]
+    [[ -f $feed/events/evt-standup.ics ]]
+    run python3 - "$entities/coffee.json" "$feed/events/evt-coffee.ics" <<'PY'
 import json
 import sys
 from pathlib import Path
 
 from data_plane.collectors.raw.calendar import to_ics
-from data_plane.collectors.raw.feed import ABSENCE_NO_TOMBSTONE, canonical_json
-from data_plane.collectors.state import ReplicaState
 
-root, entities = sys.argv[1], json.loads(sys.argv[2])
-captured = "2025-11-19T00:00:00+00:00"
-
-state = ReplicaState(Path(root), source_id="tuta.calendar")
-for entity in entities:
-    entity_id = entity["uid"]
-    raw_id = f"calendar::{entity_id}"
-    state.put(
-        raw_id,
-        canonical_json(entity),
-        {
-            "source_id": "tuta.calendar",
-            "kind": "sdk-entity",
-            "uid": entity_id,
-            "revision": "",
-            "recurrence_id": str(entity.get("recurrence_id") or ""),
-            "dtstart": str(entity.get("dtstart") or ""),
-            "dtend": str(entity.get("dtend") or ""),
-            "rrule": str(entity.get("rrule") or ""),
-            "summary": str(entity.get("summary") or ""),
-            "captured_at": captured,
-        },
-    )
-    state.put(
-        f"{raw_id}::ics",
-        to_ics(entity),
-        {
-            "source_id": "tuta.calendar",
-            "kind": "derived-ics",
-            "of": raw_id,
-            "captured_at": captured,
-        },
-    )
-state.commit(
-    complete=True, absence_reason=ABSENCE_NO_TOMBSTONE, captured_at=captured
-)
-PY
-}
-
-# drop_event <root> <uid>: the tombstone a pass writes when the SDK says an
-# entity was deleted, for both the entity and its derived ICS.
-drop_event() {
-    python3 - "$1" "$2" <<'PY'
-import sys
-from pathlib import Path
-
-from data_plane.collectors.state import ReplicaState
-from data_plane.collectors.raw.feed import ABSENCE_NO_TOMBSTONE
-
-root, uid = sys.argv[1], sys.argv[2]
-raw_id = f"calendar::{uid}"
-reason = "the SDK marked the entity deleted"
-state = ReplicaState(Path(root), source_id="tuta.calendar")
-state.tombstone(raw_id, reason)
-state.tombstone(f"{raw_id}::ics", reason)
-# The rest of the pass saw nothing new, which is the absence reason it carries.
-state.commit(
-    complete=True,
-    absence_reason=ABSENCE_NO_TOMBSTONE,
-    captured_at="2025-11-19T01:00:00+00:00",
-)
-PY
-}
-
-# hand_written <root> <raw id> <ics text>: an object the collector would never
-# write, so the publisher's own guard is what is under test.
-hand_written() {
-    python3 - "$1" "$2" "$3" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-from data_plane.collectors.state import ReplicaState
-
-root, raw_id, body = sys.argv[1], sys.argv[2], sys.argv[3]
-state = ReplicaState(Path(root), source_id="tuta.calendar")
-state.put(
-    f"{raw_id}::ics",
-    body.encode("utf-8"),
-    {
-        "source_id": "tuta.calendar",
-        "kind": "derived-ics",
-        "of": raw_id,
-        "captured_at": "2025-11-19T00:00:00+00:00",
-    },
-)
-state.commit(
-    complete=True,
-    absence_reason="provider-supplies-no-tombstone",
-    captured_at="2025-11-19T00:00:00+00:00",
-)
-PY
-}
-
-publish() {
-    python3 -m "$module" --raw "$replica" --out "$out" --now "$NOW" "$@"
-}
-
-EVENTS='[
-  {"uid": "evt-coffee", "summary": "Coffee", "location": "Cafe",
-   "dtstart": "2025-11-16T09:00:00Z", "dtend": "2025-11-16T10:00:00Z"},
-  {"uid": "evt-standup", "summary": "Standup", "dtstart": "2025-11-03T09:00:00Z",
-   "rrule": "FREQ=WEEKLY;BYDAY=MO"}
-]'
-
-@test "one .ics per event, byte-identical to the bytes the store committed" {
-    make_replica "$replica" "$EVENTS"
-    run publish
-    assert_success
-
-    [[ -f $out/events/evt-coffee.ics ]]
-    [[ -f $out/events/evt-standup.ics ]]
-    run python3 - "$out/events/evt-coffee.ics" "$replica" <<'PY'
-import sys
-from pathlib import Path
-
-from data_plane.collectors.state import ReplicaState
-
-published = Path(sys.argv[1]).read_bytes()
-state = ReplicaState(Path(sys.argv[2]), read_only=True)
-assert published == state.read("calendar::evt-coffee::ics"), published
-assert published.startswith(b"BEGIN:VCALENDAR\r\n")
-assert b"SUMMARY:Coffee" in published
+entity = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+page = Path(sys.argv[2]).read_bytes()
+assert page == to_ics(entity), page
+assert page.startswith(b"BEGIN:VCALENDAR\r\n")
+assert b"SUMMARY:Coffee" in page
 print("identical")
 PY
     assert_success
     assert_contains "$output" identical
 }
 
-@test "state.json records the run and carries no index" {
-    make_replica "$replica" "$EVENTS"
-    run publish
+@test "state.json names every page, the cursor and the run, and carries no index" {
+    entity coffee "$COFFEE"
+    entity standup "$STANDUP"
+    run collect
     assert_success
 
-    run python3 - "$out/state.json" <<'PY'
-import json, sys
-state = json.load(open(sys.argv[1], encoding="utf-8"))
-assert state == {
-    "events": 2,
-    "last_run": "2025-11-19T00:00:00Z",
-    "ok": True,
-    "removed": 0,
-    "source": "calendar",
-}, state
-print("state")
+    run python3 - "$feed/state.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+state = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert state["source_id"] == "tuta.calendar", state
+assert state["run_at"].startswith("2025-11-19T00:00:00"), state
+assert len(state["watermark"]["cursor"]) == 64, state
+assert state["counts"] == {"objects": 2, "written": 2, "carried": 0, "deleted": 0}, state
+pages = state["pages"]
+assert sorted(pages) == ["events/evt-coffee.ics", "events/evt-standup.ics"], pages
+for page, entry in pages.items():
+    assert entry["present"] is True, entry
+    assert entry["absence_reason"] is None, entry
+    assert len(entry["sha256"]) == 64, entry
+    assert Path(sys.argv[1]).parent.joinpath(page).is_file(), page
+print("ledger")
 PY
     assert_success
-    assert_contains "$output" state
+    assert_contains "$output" ledger
     # An index of DTSTART would have to be wrong about a recurrence, so there is
     # none: the vdir is the answer.
-    [[ ! -e $out/events.jsonl ]]
-    [[ ! -e $out/calendar.jsonl ]]
+    [[ ! -e $feed/events.jsonl ]]
+    [[ ! -e $feed/calendar.jsonl ]]
 }
 
 @test "a recurrence keeps its RRULE unexpanded and an exception keeps RECURRENCE-ID" {
-    make_replica "$replica" '[
-      {"uid": "evt-standup", "summary": "Standup", "dtstart": "2025-11-03T09:00:00Z",
-       "rrule": "FREQ=WEEKLY;BYDAY=MO"},
-      {"uid": "evt-standup-moved", "summary": "Standup", "dtstart": "2025-11-11T10:00:00Z",
-       "recurrence_id": "2025-11-10T09:00:00Z"}
-    ]'
-    run publish
+    entity standup "$STANDUP"
+    entity moved '{"id": "evt-standup-moved", "uid": "evt-standup-moved",
+      "summary": "Standup", "dtstart": "2025-11-11T10:00:00Z",
+      "recurrence_id": "2025-11-10T09:00:00Z"}'
+    run collect
     assert_success
 
-    run python3 - "$out/events" <<'PY'
+    run python3 - "$feed/events" <<'PY'
 import sys
 from pathlib import Path
 
@@ -218,101 +122,160 @@ PY
     assert_contains "$output" recurrence
 }
 
-@test "a tombstoned event leaves the view and the removal is counted" {
-    make_replica "$replica" "$EVENTS"
-    run publish
-    assert_success
-    [[ -f $out/events/evt-standup.ics ]]
-
-    drop_event "$replica" evt-standup
-    run publish
-    assert_success
-
-    [[ ! -e $out/events/evt-standup.ics ]]
-    [[ -f $out/events/evt-coffee.ics ]]
-    run python3 - "$out/state.json" <<'PY'
-import json, sys
-state = json.load(open(sys.argv[1], encoding="utf-8"))
-assert state["events"] == 1, state
-assert state["removed"] == 1, state
-print("pruned")
-PY
-    assert_success
-    assert_contains "$output" pruned
-}
-
 @test "an unchanged rerun rewrites nothing" {
-    make_replica "$replica" "$EVENTS"
-    run publish
+    entity coffee "$COFFEE"
+    entity standup "$STANDUP"
+    run collect
     assert_success
-    before=$(stat -c %i "$out/events/evt-coffee.ics")
+    before=$(stat -c %i "$feed/events/evt-coffee.ics")
+    cursor=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["watermark"]["cursor"])' \
+        "$feed/state.json")
 
-    run publish
+    run collect
     assert_success
-    after=$(stat -c %i "$out/events/evt-coffee.ics")
+    after=$(stat -c %i "$feed/events/evt-coffee.ics")
     [[ $before == "$after" ]]
-    run python3 - "$output" <<'PY'
-import json, sys
-summary = json.loads(sys.argv[1])
-assert summary["changed"] is False, summary
+    run python3 - "$feed/state.json" "${output}" "$cursor" <<'PY'
+import json
+import sys
+
+state = json.loads(open(sys.argv[1], encoding="utf-8").read())
+summary = json.loads(sys.argv[2])
+assert summary["written"] == 0, summary
+assert state["counts"]["written"] == 0, state["counts"]
+assert state["watermark"]["cursor"] == sys.argv[3], state["watermark"]
 print("unchanged")
 PY
     assert_success
     assert_contains "$output" unchanged
 }
 
-@test "a replica that is not there refuses and writes nothing" {
-    run publish
-    assert_failure
-    [[ $status -eq 3 ]]
-    [[ ! -e $out/events ]]
-    [[ ! -e $out/state.json ]]
-    assert_contains "$output" "no replica state"
+@test "a tombstoned event leaves the feed and the deletion is counted" {
+    entity coffee "$COFFEE"
+    entity standup "$STANDUP"
+    run collect
+    assert_success
+    [[ -f $feed/events/evt-standup.ics ]]
+
+    # The one deletion Tuta proves: the SDK marked the entity deleted.
+    entity standup '{"id": "evt-standup", "uid": "evt-standup", "deleted": true}'
+    run collect
+    assert_success
+
+    [[ ! -e $feed/events/evt-standup.ics ]]
+    [[ -f $feed/events/evt-coffee.ics ]]
+    run python3 - "$feed/state.json" <<'PY'
+import json
+import sys
+
+state = json.loads(open(sys.argv[1], encoding="utf-8").read())
+assert state["counts"]["objects"] == 1, state["counts"]
+assert state["counts"]["deleted"] == 1, state["counts"]
+page = state["pages"]["events/evt-standup.ics"]
+assert page["present"] is False, page
+assert "deleted" in page["absence_reason"], page
+print("tombstoned")
+PY
+    assert_success
+    assert_contains "$output" tombstoned
 }
 
-@test "a store whose object file vanished refuses and leaves the previous view alone" {
-    make_replica "$replica" "$EVENTS"
-    run publish
+@test "an event the provider stopped listing keeps its bytes and is marked absent" {
+    entity coffee "$COFFEE"
+    entity standup "$STANDUP"
+    run collect
     assert_success
-    cp "$out/events/evt-coffee.ics" "$BATS_TEST_TMPDIR/previous.ics"
+    cp "$feed/events/evt-standup.ics" "$BATS_TEST_TMPDIR/previous.ics"
 
-    # Damage, not a stale cache: the row is live but its bytes are gone.
-    find "$replica/objects" -name "*" -type f ! -name state.sqlite -delete
+    # Silence is not a deletion: the dump simply no longer holds the entity.
+    rm "$entities/standup.json"
+    run collect
+    assert_success
 
-    run publish
-    assert_failure
-    [[ $status -eq 3 ]]
-    assert_contains "$output" "no object file"
-    # The view a reader would have opened is still exactly as it was.
-    run cmp "$out/events/evt-coffee.ics" "$BATS_TEST_TMPDIR/previous.ics"
+    run cmp "$feed/events/evt-standup.ics" "$BATS_TEST_TMPDIR/previous.ics"
+    assert_success
+    run python3 - "$feed/state.json" <<'PY'
+import json
+import sys
+
+state = json.loads(open(sys.argv[1], encoding="utf-8").read())
+assert state["counts"]["carried"] == 1, state["counts"]
+page = state["pages"]["events/evt-standup.ics"]
+assert page["present"] is True, page
+assert page["absence_reason"] == "provider-supplies-no-tombstone", page
+assert page["absent_since"].startswith("2025-11-19T00:00:00"), page
+print("carried")
+PY
+    assert_success
+    assert_contains "$output" carried
+}
+
+@test "a page whose file vanished is refused by the ledger, and the next pass restores it" {
+    entity coffee "$COFFEE"
+    run collect
+    assert_success
+    cp "$feed/events/evt-coffee.ics" "$BATS_TEST_TMPDIR/previous.ics"
+
+    # Damage, not a stale cache: the ledger names a page that is not there.
+    rm "$feed/events/evt-coffee.ics"
+    run python3 - "$feed" <<'PY'
+import sys
+
+from data_plane.collectors.state import FeedState
+
+try:
+    FeedState(sys.argv[1], read_only=True).read("events/evt-coffee.ics")
+except Exception as error:
+    print(error)
+else:
+    raise AssertionError("a vanished page was served as current")
+PY
+    assert_success
+    assert_contains "$output" "no page file"
+
+    run collect
+    assert_success
+    run cmp "$feed/events/evt-coffee.ics" "$BATS_TEST_TMPDIR/previous.ics"
     assert_success
 }
 
-@test "an event whose id would escape the view directory is refused" {
-    make_replica "$replica" '[]'
-    hand_written "$replica" "calendar::.." "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"
-    run publish
+@test "an event whose id would escape the feed directory is refused" {
+    entity escape '{"id": "..", "uid": "..", "summary": "Escape"}'
+    run collect
     assert_failure
     [[ $status -eq 3 ]]
-    [[ ! -e $out/events.jsonl ]]
     assert_contains "$output" "unusable"
+    # A refusal commits nothing: no ledger and no page directory.
+    [[ ! -e $feed/state.json ]]
+    [[ ! -e $feed/events ]]
 }
 
 @test "an event named state.json cannot clobber the run record" {
-    make_replica "$replica" '[
-      {"uid": "state.json", "summary": "Not the run record", "dtstart": "2025-11-16T09:00:00Z"}
-    ]'
-    run publish
+    entity record '{"id": "state.json", "uid": "state.json",
+      "summary": "Not the run record", "dtstart": "2025-11-16T09:00:00Z"}'
+    run collect
     assert_success
 
-    [[ -f $out/events/state.json.ics ]]
-    run python3 - "$out/state.json" <<'PY'
-import json, sys
-state = json.load(open(sys.argv[1], encoding="utf-8"))
-assert state["source"] == "calendar", state
-assert state["events"] == 1, state
+    [[ -f $feed/events/state.json.ics ]]
+    run python3 - "$feed/state.json" <<'PY'
+import json
+import sys
+
+state = json.loads(open(sys.argv[1], encoding="utf-8").read())
+assert state["source_id"] == "tuta.calendar", state
+assert state["counts"]["objects"] == 1, state
+assert list(state["pages"]) == ["events/state.json.ics"], state["pages"]
 print("run-record")
 PY
     assert_success
     assert_contains "$output" run-record
+}
+
+@test "a dump that is not there refuses and writes no feed" {
+    rm -rf "$entities"
+    run collect
+    assert_failure
+    [[ $status -eq 3 ]]
+    [[ ! -e $feed/state.json ]]
+    assert_contains "$output" "not a directory"
 }

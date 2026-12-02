@@ -46,8 +46,8 @@ app_images=(
   # (llama.cpp PR #32694, merged 2026-11-20): the previous pin, b12464 of
   # 2026-11-17, cannot load an `inkling2_loop` GGUF at all.
   'agent-model|ghcr.io/ggml-org/llama.cpp:server-cuda|sha256:26f89ebd3bf17a5ecf6caee62bdabfa55abea3058150879f6f07b1fc786baa2d'
-  # 7246da also carries the calendar view (SDLC #983): `publish_calendar`
-  # projects the replica into a vdir, and the mail stream reports a successful
+  # 7246da also carries the calendar feed (SDLC #983, #1207): the collector
+  # writes `feeds/calendar` itself, and the mail stream reports a successful
   # republish instead of only a refusal. The package path inside the image is
   # now `/usr/lib/data-plane`, the facade name having outlived the facade. The
   # f243233 build adds todo.txt-cli 2.14.0 and the `/usr/local/bin/todo`

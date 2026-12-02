@@ -1,23 +1,24 @@
-"""Raw calendar: Tuta SDK entities become the replica state, ICS is derived beside them.
+"""Raw calendar: Tuta SDK entities become a feed of one ``.ics`` page per event.
 
-Tuta has no supported CalDAV path, so the adapter stores what its SDK returns and
-derives from that. Two rules decide the shape:
+Tuta has no supported CalDAV path, so the adapter reads what its SDK returns and
+writes the readable form directly. Three rules decide the shape:
 
 * Recurrence is never expanded. An ``RRULE`` with its ``RECURRENCE-ID``
   exceptions stays as the provider expressed it; an expanded list has no way
   back, and it silently becomes wrong the first time an exception or a ``COUNT``
   boundary moves.
-* The SDK supplies no deletion evidence. An event that stops appearing is
-  carried forward with a reason and an ``absent_since``, never tombstoned: only
-  an explicit ``deleted`` flag is a deletion this replica can prove.
-
-ICS is written as a second, derived object per event, so a calendar client can
-read it without re-deriving, and so deleting every ``::ics`` object rebuilds
-nothing that the raw entity does not already contain.
+* The SDK supplies no deletion evidence. An event that stops appearing keeps its
+  bytes and is marked absent with a reason in the feed's ``state.json``, never
+  tombstoned: only an explicit ``deleted`` flag is a deletion this feed can
+  prove.
+* The feed is the only copy, so there is no replica beside it and no publish
+  pass after it (SDLC #1207): ``events/<uid>.ics`` is what a calendar client
+  reads, and ``state.json`` is what a reader trusts to name it.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -25,16 +26,26 @@ from typing import Any
 
 from ...errors import PublishError, ValidationError
 from ...model import FidelityLimit
-from ..state import ReplicaState
+from ..state import FeedState
 from .feed import (
     ABSENCE_NO_TOMBSTONE,
-    CollectReport,
-    canonical_json,
-    commit_pass,
+    FeedRun,
     resolve_source_dir,
+    write_feed,
 )
 
 SOURCE_ID = "tuta.calendar"
+
+#: The vdir the feed is: one page per event, and the ledger beside it. The two
+#: cannot collide -- an event whose id is ``state.json`` lands inside ``events/``.
+EVENTS_DIR = "events"
+ICS_SUFFIX = ".ics"
+
+#: The one deletion this provider proves. Anything else is absence with a reason.
+DELETED_REASON = "the SDK marked the entity deleted"
+
+#: Names the filesystem would read as something other than a page name.
+_UNSAFE_IDS = frozenset({".", ".."})
 
 FIDELITY_LIMITS: tuple[FidelityLimit, ...] = (
     FidelityLimit(
@@ -180,25 +191,53 @@ def to_ics(entity: Mapping[str, Any]) -> bytes:
 
 
 def _entity_id(entity: Mapping[str, Any], path: Path) -> str:
+    """The event's id, which is also its page name: one directory level, never out.
+
+    The ledger accepts a page whose parts contain no ``..``, so an id that is
+    itself one -- or that carries a separator -- is refused here, where the name
+    is made, rather than reaching the writer as a path.
+    """
+
     value = str(entity.get("id") or entity.get("uid") or "").strip()
     if not value:
         raise ValidationError(f"{path.name} has no id or uid")
-    if "/" in value or "\x00" in value:
+    if value in _UNSAFE_IDS or value.startswith(".") or "/" in value or "\x00" in value:
         raise ValidationError(f"{path.name} has an unusable id {value!r}")
     return value
 
 
+def _page(entity_id: str) -> str:
+    return f"{EVENTS_DIR}/{entity_id}{ICS_SUFFIX}"
+
+
+def _cursor(synced: Iterable[str]) -> str:
+    """The pass's position in the provider: the identity of what it enumerated.
+
+    Tuta's dump is a full walk with no provider cursor to carry forward, so the
+    cursor this feed records is the enumeration's own: a digest over every page
+    and the bytes committed for it. Equal cursors mean the provider said the same
+    thing twice, which is what a reader polling `state.json` needs to know; a
+    moved one means the feed is worth diffing.
+    """
+
+    digest = hashlib.sha256()
+    for line in sorted(synced):
+        digest.update(f"{line}\n".encode())
+    return digest.hexdigest()
+
+
 def collect_calendar(
     entities_dir: str | Path,
-    state: ReplicaState,
+    feed: FeedState,
     *,
     captured_at: str,
-) -> CollectReport:
-    """Enumerate every SDK entity into ``state`` and commit the pass."""
+) -> FeedRun:
+    """Enumerate every SDK entity into ``feed`` and commit the pass."""
 
     root = resolve_source_dir(entities_dir, "calendar entities")
 
     seen: set[str] = set()
+    synced: list[str] = []
     deleted = 0
     for path in sorted(root.glob("*.json")):
         if path.is_symlink():
@@ -214,22 +253,20 @@ def collect_calendar(
             raise PublishError(f"two entities claim the id {entity_id!r}")
         seen.add(entity_id)
 
-        raw_id = f"calendar::{entity_id}"
-        ics_id = f"{raw_id}::ics"
+        page = _page(entity_id)
         if entity.get("deleted") is True:
-            # The one deletion this provider does prove: the SDK said so.
-            state.tombstone(raw_id, "the SDK marked the entity deleted")
-            state.tombstone(ics_id, "the SDK marked the entity deleted")
+            feed.tombstone(page, DELETED_REASON)
+            synced.append(f"{page}:deleted")
             deleted += 1
             continue
 
-        raw = canonical_json(entity)
-        state.put(
-            raw_id,
-            raw,
+        data = to_ics(entity)
+        feed.put(
+            page,
+            data,
             {
                 "source_id": SOURCE_ID,
-                "kind": "sdk-entity",
+                "kind": "ics",
                 "uid": str(entity.get("uid") or entity_id),
                 "revision": "" if entity.get("revision") is None else str(entity.get("revision")),
                 "recurrence_id": ""
@@ -242,31 +279,22 @@ def collect_calendar(
                 "captured_at": captured_at,
             },
         )
-        state.put(
-            ics_id,
-            to_ics(entity),
-            {
-                "source_id": SOURCE_ID,
-                "kind": "derived-ics",
-                "of": raw_id,
-                "captured_at": captured_at,
-            },
-        )
+        synced.append(f"{page}:{hashlib.sha256(data).hexdigest()}")
 
-    return commit_pass(
-        state,
+    return write_feed(
+        feed,
         source_id=SOURCE_ID,
         objects=len(seen) - deleted,
         details={"entities": len(seen)},
         captured_at=captured_at,
         absence_reason=ABSENCE_NO_TOMBSTONE,
         deleted=deleted,
+        watermark={"cursor": _cursor(synced)},
     )
 
 
 def fidelity_fields() -> Iterable[str]:
     return (
-        "entity.raw",
         "uid",
         "revision",
         "dtstart",
