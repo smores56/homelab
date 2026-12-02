@@ -413,7 +413,6 @@ declare -A unlisted_why=(
   ["smortress-selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
   ["smortress-sysext-first-boot.service"]='ConditionPathExists on the extension image: a host that has one is skipped at boot, and a host that does not is one merge away from the runtime plane, so either state is healthy'
   ["smortress-agent-mail-stream.service"]='ConditionPathExists on the Tuta bridge cert: without the cert it is skipped, not failed, until the bridge is provisioned'
-  ["smortress-syncthing-hostcheck.service"]='the host-check enforcement (design #897, T2) is a oneshot that stays active after success, so systemd reads it as running for the rest of the boot: it is not a serving signal, because a failure here is already visible as the GUI proxy it gates going down, and rolling the image back cannot fix a config.xml it could not read'
   ["smortress-syncthing-gui-proxy.service"]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
   # The boot counter's two units are boot plumbing, not serving signals: a host
   # that cannot write /boot has no counter, and greenboot journals that, but

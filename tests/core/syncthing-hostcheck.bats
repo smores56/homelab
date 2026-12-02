@@ -13,7 +13,7 @@
 load ../helpers
 
 script=hosts/server/scripts/syncthing-hostcheck.sh
-unit=hosts/server/units/systemd/smortress-syncthing-hostcheck.service
+quadlet=hosts/server/units/quadlet/smortress-syncthing-hostcheck.container
 
 setup() {
     [ -r "$script" ]
@@ -141,14 +141,21 @@ run_check() {
     assert_contains "$out" 'still reports insecureSkipHostcheck=true'
 }
 
-@test "the unit runs the shipped script as a boot oneshot, after the GUI" {
-    run grep -x 'Type=oneshot' "$unit"
+@test "the quadlet runs the shipped script as a boot oneshot, after the GUI" {
+    run grep -x 'Type=oneshot' "$quadlet"
     assert_success
-    run grep -x 'RemainAfterExit=yes' "$unit"
+    run grep -x 'RemainAfterExit=yes' "$quadlet"
     assert_success
-    run grep -x 'ExecStart=/usr/libexec/syncthing-hostcheck' "$unit"
+    run grep -x 'Entrypoint=/usr/libexec/syncthing-hostcheck' "$quadlet"
     assert_success
-    run grep -E '^After=.*\bsyncthing\.service\b' "$unit"
+    run grep -E '^After=.*\bsyncthing\.service\b' "$quadlet"
+    assert_success
+    # The key it reads is in config.xml on the syncthing-config dataset, so the
+    # dataset is required: an unmounted directory is not a GUI that is starting.
+    run grep -E '^Requires=.*smortress-zfs-ready@state-syncthing-config\.service' "$quadlet"
+    assert_success
+    # The GUI listens on the host's loopback, which a container's own netns is not.
+    run grep -x 'Network=host' "$quadlet"
     assert_success
 }
 
@@ -156,8 +163,22 @@ run_check() {
     # The script waits SYNCTHING_ATTEMPTS x SYNCTHING_PAUSE (60 x 5 s here). The
     # oneshot default is 90 s, which would kill the unit mid-wait and take the
     # Requires= proxy down on a host whose GUI was merely slow to start.
-    run grep -x 'TimeoutStartSec=360' "$unit"
+    run grep -x 'TimeoutStartSec=360' "$quadlet"
     assert_success
+}
+
+# The delivery moved with the program (SDLC #1241): the runtime image runs the
+# script, the bootc image keeps neither it nor the unit, and the Quadlet reaches a
+# boot as a payload row whose generated name keeps the proxy's Requires= intact.
+@test "the runtime image ships the check and the extension ships the quadlet" {
+    run grep -E '^COPY hosts/server/scripts/syncthing-hostcheck\.sh /usr/libexec/syncthing-hostcheck$' images/agent-runtime/Containerfile
+    assert_success
+    run grep -qF 'syncthing-hostcheck' hosts/server/Containerfile
+    assert_failure
+    run grep -qF 'smortress-syncthing-hostcheck' hosts/server/Containerfile
+    assert_failure
+    run awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv
+    assert_output --partial '/usr/share/containers/systemd/smortress-syncthing-hostcheck.container'
 }
 
 @test "the proxy requires the enforcement rather than trusting the bypass" {

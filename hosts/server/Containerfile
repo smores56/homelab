@@ -148,7 +148,6 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/quadlet-secrets.sh \
      hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
      hosts/server/scripts/reconcile-apps-ingress.sh \
-     hosts/server/scripts/syncthing-hostcheck.sh \
      scripts/deploy-apps.sh scripts/deploy-page.sh \
      hosts/server/scripts/agent-config-seed.sh \
      hosts/server/scripts/smortress-password.sh \
@@ -402,7 +401,6 @@ RUN set -eux; \
       smortress-apps-deny.service \
       smortress-apps-egress.service \
       smortress-apps-ingress-reconcile.service \
-      smortress-syncthing-hostcheck.service \
       smortress-syncthing-gui-proxy.service \
       smortress-platform-update.timer \
       smortress-sysext-update.timer \
