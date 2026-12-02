@@ -3,7 +3,7 @@
 # Offline checks for the apps-tenant quota applier (SDLC #726, T7 of #701).
 #
 # The tenant is the only writer that can fill the pool, so two quotas bound it:
-# one on the `raw/apps` dataset, and a ZFS project quota per app directory with
+# one on the `state/apps` dataset, and a ZFS project quota per app directory with
 # the inherit flag set. This proves the applier without a pool: exact-byte
 # reads, the id and flag it stamps, the dataset ceiling from the storage table,
 # a `--check` that reports drift (missing directory, lost inherit flag, wrong
@@ -25,7 +25,7 @@ setup() {
     log=$work/log
     plan=$work/plan.json
     apps=$work/apps
-    dataset=smortress/raw/apps
+    dataset=smortress/state/apps
     quota_key=${dataset//\//_}
     mkdir -p "$work/state/quota" "$work/state/project" "$apps"
     : >"$log"
@@ -118,7 +118,7 @@ app_entry() { # name port project quota
         --arg quota "$4" --arg digest "$digest" '{
             image: "ghcr.io/example/\($n):latest",
             basePath: "/apps/\($n)",
-            dataPath: "/srv/apps/\($n)",
+            dataPath: "/var/lib/apps/\($n)",
             loopbackPort: $port,
             projectId: $project,
             quota: $quota,

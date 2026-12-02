@@ -1,5 +1,7 @@
 {
   "exclude": [
+    ".git",
+    ".git/*",
     ".stfolder",
     ".stversions",
     ".stversions/*",

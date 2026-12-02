@@ -7,7 +7,7 @@
 # the sync port. The GUI stays on loopback and is fronted by Tailscale Serve.
 #
 # Identity and configuration live in their own childless dataset, separately
-# from the notes group that holds the folder: a restore can bring the identity
+# from the files group that holds the folder: a restore can bring the identity
 # back, pause the peers, and only then designate a primary.
 #
 # CAP_CHOWN is the one capability the image needs: the container starts as root,
@@ -15,7 +15,7 @@
 # is no User= here: setting one would skip that branch and leave the capability
 # inert, and a restored, root-owned tree would stay unwritable.
 [Unit]
-Description=Syncthing service (syncthing and notes recovery groups)
+Description=Syncthing service (files recovery group)
 Requires=smortress-zfs-ready@raw-files.service smortress-zfs-ready@state-syncthing-config.service
 After=network-online.target smortress-zfs-ready@raw-files.service smortress-zfs-ready@state-syncthing-config.service
 Wants=network-online.target

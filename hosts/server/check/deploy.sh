@@ -362,7 +362,7 @@ fi
 check "the tenant id is allocated, not demanded" \
   grep -qx 'u apps - "apps tenant" /var/home/apps /usr/sbin/nologin' \
   hosts/server/rootfs/etc/sysusers.d/smortress-apps.conf
-check "the tenant dataset owner is the account name" test "$(dataset_owner_for raw/apps)" = apps:apps
+check "the tenant dataset owner is the account name" test "$(dataset_owner_for state/apps)" = apps:apps
 check "the image ships no per-uid manager drop-in" lacks 'user@1001.service.d' hosts/server/Containerfile
 check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' hosts/server/Containerfile
 for gate in smortress-apps-deny smortress-apps-user smortress-apps-egress smortress-apps-quota; do

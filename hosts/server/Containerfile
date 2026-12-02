@@ -367,10 +367,10 @@ RUN set -eux; \
       smortress-zfs-ready@raw-music.service \
       smortress-zfs-ready@raw-wallpapers.service \
       smortress-zfs-ready@raw-git.service \
-      smortress-zfs-ready@raw-apps.service \
+      smortress-zfs-ready@state-apps.service \
       smortress-zfs-ready@raw-repo-archive.service \
       smortress-zfs-ready@state-immich-postgres.service \
-      smortress-zfs-ready@state-immich-dumps.service \
+      smortress-zfs-ready@state-immich-dumps.service smortress-zfs-ready@state-immich-media.service \
       smortress-zfs-ready@state-syncthing-config.service \
       smortress-zfs-ready@state-opdshelf.service \
       smortress-zfs-ready@state-navidrome.service \

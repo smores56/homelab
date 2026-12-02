@@ -26,10 +26,13 @@ declare -A dataset_mount=(
   ["raw/music"]=/var/srv/music
   ["raw/wallpapers"]=/var/srv/wallpapers
   ["raw/git"]=/var/srv/git
-  ["raw/apps"]=/var/srv/apps
+  ["state/apps"]=/var/lib/apps
   ["raw/repo-archive"]=/var/srv/repo-archive
   ["state/immich-postgres"]=/var/lib/immich/postgres
   ["state/immich-dumps"]=/var/lib/immich/dumps
+  # Immich's derived media: thumbnails, transcodes, upload staging, avatars and
+  # its own database dumps. Rebuilt from the originals, so it is unrestored.
+  ["state/immich-media"]=/var/lib/immich/media
   ["state/syncthing-config"]=/var/lib/syncthing/config
   ["state/opdshelf"]=/var/lib/opdshelf
   # Navidrome's database: playlists, play counts, users and shares, none of
@@ -63,7 +66,8 @@ dataset_parents=(raw state)
 #: Creation order. Associative arrays have no order, and a deterministic
 #: init-zpool plan is what --print-plan and its test compare.
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
-  raw/apps raw/repo-archive state/immich-postgres state/immich-dumps
+  raw/repo-archive state/apps state/immich-postgres state/immich-dumps
+  state/immich-media
   state/syncthing-config state/opdshelf state/navidrome
   state/agent-local state/agent-general state/agent-model state/agent-feeds)
 
@@ -74,7 +78,8 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
 #: it is the only unattended, internet-driven writer into a raw dataset, and it
 #: is the only one whose size the operator does not choose.
 declare -A dataset_quota=(
-  ["raw/apps"]=200G
+  ["state/apps"]=200G
+  ["state/immich-media"]=100G
   ["raw/repo-archive"]=50G
 )
 
@@ -90,17 +95,34 @@ declare -A dataset_root_owner=(
   ["raw/repo-archive"]=smores:smores
   ["raw/wallpapers"]=smores:smores
   # The tenant account by name, never by id: systemd-sysusers allocates the id,
-  # so a number here would hand /srv/apps to whoever holds it after the account
+  # so a number here would hand /var/lib/apps to whoever holds it after the account
   # is recreated. init-zpool resolves the name when it chowns, and the pool unit
   # is ordered After=systemd-sysusers.service for exactly that reason — it sets
   # DefaultDependencies=no, so nothing would otherwise order it there.
-  ["raw/apps"]=apps:apps
+  ["state/apps"]=apps:apps
 )
 declare -A dataset_root_mode=(
-  ["raw/apps"]=0700
+  ["state/apps"]=0700
 )
 : "${dataset_root_owner_default:=1000:1000}"
 : "${dataset_root_mode_default:=0750}"
+
+#: What a consumer may do with a dataset. A `user-mutable` dataset carries
+#: user-facing content that an application writes -- originals, uploads, standard
+#: sidecars, synced edits -- so its mount may be read-write. Everything else is
+#: `immutable`: source data whose every mount must be read-only, because a writable
+#: mount is how an application can put its own state into the datasource.
+#: The class is a property of the dataset, not of a consumer, so gaining a writer
+#: never adds an entry here: only a tree that is itself user content does. It
+#: applies to raw datasets only; every state/ dataset is application state and is
+#: always mounted read-write.
+declare -A dataset_mutability=(
+  ["raw/files"]=user-mutable
+  ["raw/photos"]=user-mutable
+  ["raw/books"]=user-mutable
+  ["raw/git"]=user-mutable
+)
+: "${dataset_mutability_default:=immutable}"
 
 #: POSIX ACLs must survive the chmod below. ZFS deletes every non-trivial ACE on
 #: chmod by default (aclmode=discard), and init-zpool re-runs that chmod on each
@@ -130,6 +152,84 @@ dataset_mode_for() { printf '%s\n' "${dataset_root_mode[$1]:-$dataset_root_mode_
 dataset_acl_for() { printf '%s\n' "${dataset_root_acl[$1]:-}"; }
 dataset_acl_default_for() { printf '%s\n' "${dataset_root_acl_default[$1]:-}"; }
 
+dataset_mutability_for() { printf '%s\n' "${dataset_mutability[$1]:-$dataset_mutability_default}"; }
+
+#: The dataset key whose mountpoint contains a path, in either /srv spelling.
+#: The longest match wins, so a state dataset nested under a mountpoint is not
+#: attributed to its parent. A path outside every dataset fails.
+dataset_for_path() { # path
+  local path=$1 key alias best='' found=''
+  for key in "${dataset_order[@]}"; do
+    while IFS= read -r alias; do
+      [[ $path == "$alias" || $path == "$alias"/* ]] || continue
+      if [[ -z $best || ${#alias} -gt ${#best} ]]; then
+        best=$alias
+        found=$key
+      fi
+    done < <(mountpoint_aliases "$key")
+  done
+  [[ -n $best ]] || return 1
+  printf '%s\n' "$found"
+}
+
+#: Why one Quadlet Volume line breaks the table, or nothing when it obeys it.
+#: A dataset that is not user-mutable may only be mounted read-only; a `/srv`
+#: source must name a dataset; and a mount source must be a clean absolute path,
+#: because `/var/./srv/music` would otherwise match neither rule.
+dataset_volume_finding() { # volume-line
+  local line=$1 source options='' key
+  line=${line%"${line##*[![:space:]]}"}
+  source=${line#Volume=}
+  source=${source%%:*}
+  [[ $line == *:*:* ]] && options=${line##*:}
+  case $source in
+    *//* | */./* | */../* | */. | */..)
+      printf 'the source path is not clean'
+      return 0
+      ;;
+  esac
+  key=$(dataset_for_path "$source") || key=''
+  if [[ -z $key ]]; then
+    case $source in
+      /srv | /srv/* | /var/srv | /var/srv/*) printf 'no dataset row covers it' ;;
+    esac
+    return 0
+  fi
+  [[ $key == state/* ]] && return 0
+  [[ $(dataset_mutability_for "$key") == user-mutable ]] && return 0
+  [[ ,$options, == *,ro,* ]] && return 0
+  printf '%s is immutable' "$key"
+}
+
+#: True when a Volume line obeys the table; the finding function's output is the
+#: reason a failure prints.
+dataset_volume_allowed() { # volume-line
+  [[ -z $(dataset_volume_finding "$1") ]]
+}
+
+#: Every mount in a directory of Quadlets that breaks the table, one finding per
+#: line: `<file>: <volume line>: <reason>`. Empty output means every dataset is
+#: mounted by its class. A volume passed through PodmanArgs is invisible to the
+#: table, so that form is itself a finding.
+dataset_mount_findings() { # quadlet-dir
+  local dir=$1 q line finding args
+  local -a quadlets=()
+  while IFS= read -r q; do quadlets+=("$q"); done < <(find "$dir" -maxdepth 1 -name '*.container' -type f | sort)
+  for q in "${quadlets[@]}"; do
+    while IFS= read -r line; do
+      if [[ $line == PodmanArgs=* ]]; then
+        args=${line#PodmanArgs=}
+        if [[ $args =~ (^|[[:space:]])--(mount|volume)(=|[[:space:]])|(^|[[:space:]])-v([[:space:]]|=) ]]; then
+          printf '%s: %s: volumes must use Volume=\n' "$q" "$line"
+        fi
+        continue
+      fi
+      finding=$(dataset_volume_finding "$line")
+      [[ -n $finding ]] && printf '%s: %s: %s\n' "$q" "$line" "$finding"
+    done < <(grep -E '^(Volume|PodmanArgs)=' "$q" || true)
+  done
+}
+
 #: Restore units, in backup order, and the datasets each one restores together.
 declare -A unit_datasets=(
   [files]="raw/files state/syncthing-config"
@@ -138,7 +238,7 @@ declare -A unit_datasets=(
   [music]="raw/music state/navidrome"
   [wallpapers]="raw/wallpapers"
   [git]="raw/git"
-  [apps]="raw/apps"
+  [apps]="state/apps"
   ["repo-archive"]="raw/repo-archive"
   # A gateway's state is its sessions, its memory and its skills: not derivable
   # from anything else on the host, so it is a recovery point. The model file is
@@ -156,7 +256,7 @@ units=(files photos books music wallpapers git apps repo-archive feeds agent-loc
 #: checksum: backing it up would put a reconstructable artefact in every Restic
 #: snapshot and in R2, for no restore value at all. A restore that needs it runs
 #: the fetch; the gateway cannot start without it, which is loud and correct.
-dataset_unrestored=(state/agent-model)
+dataset_unrestored=(state/agent-model state/immich-media)
 
 #: Directories that must exist for the state datasets to mount. They are not
 #: datasets themselves: a cache or a version history is rebuilt, not restored.

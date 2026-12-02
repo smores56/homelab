@@ -20,6 +20,7 @@ core/app-quadlets-collectors	tests/core/app-quadlets-collectors.bats tests/core/
 core/app-quadlets-collections	tests/core/app-quadlets-collections.bats tests/core/app-quadlets-lib.bash tests/helpers.bash hosts/server/units/quadlet/* hosts/server/units/systemd/* hosts/server/* scripts/quadlet-images.sh hosts/server/scripts/storage-layout.sh hosts/server/units/systemd/*.service.d/*
 core/app-quadlets-egress	tests/core/app-quadlets-egress.bats tests/core/app-quadlets-lib.bash tests/helpers.bash hosts/server/units/quadlet/* hosts/server/units/systemd/* hosts/server/* scripts/quadlet-images.sh hosts/server/scripts/storage-layout.sh hosts/server/units/systemd/*.service.d/*
 core/storage-layout	tests/core/storage-layout.bats tests/helpers.bash hosts/server/scripts/storage-layout.sh hosts/server/scripts/init-zpool.sh hosts/server/units/systemd/smortress-zpool.service hosts/server/runbook.md
+core/immich-media-split	tests/core/immich-media-split.bats hosts/server/scripts/immich-media-split.sh
 core/check	tests/core/check.bats tests/helpers.bash hosts/server/rootfs/usr/share/smortress/secrets.manifest hosts/server/runbook.md
 core/operator-access	tests/core/operator-access.bats tests/helpers.bash scripts/operator-access.sh hosts/server/runbook.md
 core/pin-provenance	tests/core/pin-provenance.bats tests/helpers.bash scripts/check/pin-provenance.sh scripts/quadlet-images.sh

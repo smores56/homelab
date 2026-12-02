@@ -119,3 +119,13 @@ for _instance in $instances; do
     backup_driver_waits_for_readiness_instance "$_instance"
 done
 unset _instance
+
+# Derived media is rebuildable, so it lives in its own unrestored dataset and
+# never in the raw snapshot. The raw tree sits exactly where the storage
+# template expects the library directory, so every original keeps its path.
+@test "immich keeps derived media out of the raw library" {
+  grep -q '^Environment=IMMICH_MEDIA_LOCATION=/data$' hosts/server/units/quadlet/immich-server.container &&
+    grep -q '^Volume=/var/lib/immich/media:/data:z$' hosts/server/units/quadlet/immich-server.container &&
+    grep -q '^Volume=/srv/photos:/data/library:z$' hosts/server/units/quadlet/immich-server.container &&
+    grep -q '^Requires=.*smortress-zfs-ready@state-immich-media.service' hosts/server/units/quadlet/immich-server.container
+}

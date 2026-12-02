@@ -37,7 +37,7 @@ tailscaled.service
 smortress-crypttab-fix.service
 smortress-data-init.service
 smortress-zpool.service
-smortress-zfs-ready@raw-apps.service
+smortress-zfs-ready@state-apps.service
 smortress-apps-user.service
 smortress-apps-deny.service
 smortress-apps-egress.service

@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# One-time split of Immich's media location (#1213, T5).
+#
+# /srv/photos was the whole media location: the originals under library/ plus
+# every tree Immich derived from them. The raw dataset becomes the library
+# directory itself and every derived tree moves to state/immich-media. Immich
+# rewrites its own database paths on the first boot with the new media root, so
+# this script never touches the database; it refuses to run when the saved
+# media location is not the old one, because Immich would then skip the rewrite.
+#
+#   immich-media-split.sh --dry-run   # default: the plan, nothing moved
+#   immich-media-split.sh --apply     # stop Immich first
+#   immich-media-split.sh --verify    # after the first boot with the new unit
+#
+# Run from the checkout as root (podman and the dataset mounts are root's).
+set -euo pipefail
+
+photos=${PHOTOS_ROOT:-/srv/photos}
+media=${MEDIA_ROOT:-/var/lib/immich/media}
+podman_bin=${PODMAN_BIN:-podman}
+pg_container=${PG_CONTAINER:-smortress-immich-postgres}
+immich_unit=${IMMICH_UNIT:-immich-server.service}
+old_location=${OLD_MEDIA_LOCATION:-/data/library}
+derived=(thumbs encoded-video upload profile backups)
+
+die() {
+  printf 'immich-media-split: %s\n' "$*" >&2
+  exit 1
+}
+say() { printf '%s\n' "$*"; }
+
+saved_media_location() {
+  "$podman_bin" exec "$pg_container" psql -U immich -d immich -tAc \
+    "select value->>'location' from system_metadata where key='MediaLocation'" | tr -d '[:space:]'
+}
+
+originals_dirs() { # storage-label directories still under library/
+  local d
+  for d in "$photos"/library/*; do [[ -d $d ]] && printf '%s\n' "$d"; done
+  return 0
+}
+
+preflight() {
+  [[ -d $photos ]] || die "$photos is not a directory"
+  [[ -d $media ]] || die "$media is not a directory; is state/immich-media mounted?"
+  mountpoint -q "$photos" || die "$photos is not a mountpoint"
+  mountpoint -q "$media" || die "$media is not a mountpoint"
+  local saved
+  saved=$(saved_media_location) || die "cannot read the saved media location"
+  [[ $saved == "$old_location" ]] ||
+    die "saved media location is '${saved:-<empty>}', want $old_location; Immich would skip its own path rewrite"
+  if systemctl is-active --quiet "$immich_unit"; then
+    die "$immich_unit is running; stop it first"
+  fi
+}
+
+plan() {
+  local d count=0
+  while IFS= read -r d; do
+    say "move library/${d##*/} -> $photos/${d##*/}"
+    count=1
+  done < <(originals_dirs)
+  for d in "${derived[@]}"; do
+    [[ -e $photos/$d ]] || continue
+    say "move $d -> $media/$d (derived)"
+    count=1
+  done
+  ((count == 1)) || say "nothing to move"
+}
+
+apply() {
+  local d name
+  for d in "${derived[@]}"; do
+    [[ -e $photos/$d ]] || continue
+    [[ -e $media/$d ]] && die "$media/$d already exists; move it aside first"
+    mv -- "$photos/$d" "$media/$d"
+    say "moved $d to $media"
+  done
+  while IFS= read -r d; do
+    name=${d##*/}
+    [[ -e $photos/$name ]] && die "$photos/$name already exists; move it aside first"
+    mv -- "$d" "$photos/$name"
+    say "moved library/$name to $photos/$name"
+  done < <(originals_dirs)
+  [[ -d $photos/library ]] && rmdir -- "$photos/library"
+  return 0
+}
+
+verify() {
+  local d bad=0 counts total located
+  for d in "${derived[@]}" library; do
+    if [[ -e $photos/$d ]]; then
+      say "unexpected $photos/$d"
+      bad=1
+    fi
+  done
+  counts=$("$podman_bin" exec "$pg_container" psql -U immich -d immich -tAc \
+    "select count(*), count(*) filter (where \"originalPath\" like '$old_location/%') from asset" |
+    tr -d '[:space:]') || die "cannot read the asset counts"
+  total=${counts%%|*}
+  located=${counts##*|}
+  say "assets: $total total, $located under $old_location"
+  ((${total:-0} == ${located:-0})) || {
+    say "some originals do not resolve under $old_location"
+    bad=1
+  }
+  ((bad == 0)) || return 1
+}
+
+case ${1:---dry-run} in
+  --dry-run)
+    preflight
+    plan
+    ;;
+  --apply)
+    preflight
+    apply
+    ;;
+  --verify) verify ;;
+  *) die 'usage: immich-media-split.sh [--dry-run|--apply|--verify]' ;;
+esac

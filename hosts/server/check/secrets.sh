@@ -409,10 +409,9 @@ declare -A unlisted_why=(
   # own and a missing disk must not roll the platform digest back.
   ["var-lib-restic-ssd.mount"]='the SSD Restic repository: nofail by design, and the hourly verifier pages the backup check red when it is not mounted, so a missing backup disk must not roll the platform digest back'
   ["var-lib-restic-hdd.mount"]='the HDD Restic repository: nofail by design, and the verifier pages the backup check red, so an unplugged or unpowered backup disk must not roll the platform digest back'
-  # The readiness instances are one mount probe per dataset and only `raw-apps` is
-  # in the list above, because the tenant apply chain is ordered after it. The rest
-  # fail on their own path, and a dataset that is not mounted is a storage-plane
-  # fault no image rollback can fix.
+  # The readiness instances are one mount probe per dataset: a dataset that is
+  # not mounted is a storage-plane fault no image rollback can fix, and the tenant
+  # apply chain in particular is ordered after state-apps.
   ["smortress-zfs-ready@raw-files.service"]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@raw-photos.service"]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@raw-books.service"]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
@@ -422,6 +421,7 @@ declare -A unlisted_why=(
   ["smortress-zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@state-immich-postgres.service"]='mount probe for state/immich-postgres: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@state-immich-dumps.service"]='mount probe for state/immich-dumps: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-immich-media.service"]='mount probe for state/immich-media: derived media is rebuilt from the originals, so an absent mount must not roll the platform digest back'
   ["smortress-zfs-ready@state-syncthing-config.service"]='mount probe for state/syncthing-config: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@state-opdshelf.service"]='mount probe for state/opdshelf: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@state-navidrome.service"]='mount probe for state/navidrome: a storage-plane fault must not roll the platform digest back'

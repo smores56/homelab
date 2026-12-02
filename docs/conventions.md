@@ -102,6 +102,16 @@ docs/           flat topic pages
 - Documentation is flat under `docs/`, one page per topic; runbooks live in the
   host they operate, and an application's document lives with the application.
 
+## Datasets
+
+`/srv` is the datasource tree and `/var/lib` is the service-state tree. A
+`raw/<group>` dataset holds only portable content -- original files, plain text
+and standard sidecars -- and every application keeps its state in a
+`state/<app>` dataset, and the tenant's own tree is `state/apps`.
+`hosts/server/scripts/storage-layout.sh` is the single
+table; `docs/datasets.md` states the rule, each dataset's layout, and the
+mutability a consumer's mount mode is checked against.
+
 ## Secrets
 
 All SOPS ciphertext is JSON, one file per consumer domain, with one registry of

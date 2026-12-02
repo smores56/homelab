@@ -237,12 +237,12 @@ sudo touch /var/lib/homelab/tailscale-enrolled
 sudo /usr/libexec/access-lockdown
 sudo firewall-cmd --get-active-zones            # default drop, tailscale0 only
 sudo zfs unmount smortress/raw/photos
-sudo systemctl restart smortress-zfs-ready@photos.service # fails: nothing is mounted at /srv/photos
+sudo systemctl restart smortress-zfs-ready@raw-photos.service # fails: nothing is mounted at /srv/photos
 sudo zfs mount smortress/raw/photos
-sudo systemctl restart smortress-zfs-ready@photos.service
+sudo systemctl restart smortress-zfs-ready@raw-photos.service
 ```
 
-While `photos` is unmounted `smortress-zfs-ready@books` and unrelated backups stay up. From a
+While `photos` is unmounted `smortress-zfs-ready@raw-books` and unrelated backups stay up. From a
 LAN host that is not on Tailscale, `ssh smores@<lan-ip>` and every application port
 must fail. Then update the kit, run its drill with only kit material, and repeat
 the media write through this point on a scratch disk before the production wipe.
@@ -1657,6 +1657,62 @@ sudo podman exec smortress-agent-workspace-personal python3 -c \
 `/opt/data/watch/changes.jsonl` covers edits to `/srv/files` and never a feed: a
 silent watcher says nothing about a collector, which is why every feed carries its
 own `state.json`.
+### 5.14 Split Immich's media location (#1213)
+
+Immich's media location moves from `/srv/photos` (the whole tree) to
+`/var/lib/immich/media` (derived only), with `/srv/photos` mounted at
+`/data/library`. Immich rewrites its own database paths on the first boot with
+`IMMICH_MEDIA_LOCATION=/data`. Do not run `immich-admin change-media-location`:
+it does not update the saved value, and the next boot would rewrite every path a
+second time.
+
+Hold the deploy before the unit change reaches `main`, because the poll applies
+an image whenever it lands:
+
+```sh
+sudo systemctl stop smortress-platform-update.timer
+```
+
+Take a rollback point and stop the application:
+
+```sh
+sudo systemctl start smortress-restic-backup@photos.service   # and wait for its verified tag
+sudo systemctl stop immich-server.service immich-machine-learning.service \
+  immich-postgres.service immich-valkey.service
+```
+
+Confirm the saved media location is the old root; the script refuses otherwise,
+because Immich would skip its rewrite:
+
+```sh
+sudo podman exec smortress-immich-postgres psql -U immich -d immich -tAc \
+  "select value->>'location' from system_metadata where key='MediaLocation'"   # /data/library
+```
+
+Run the plan, then the move:
+
+```sh
+sudo hosts/server/scripts/immich-media-split.sh --dry-run
+sudo hosts/server/scripts/immich-media-split.sh --apply
+```
+
+Release the deploy and let the new image boot; Immich writes its `.immich`
+markers, rewrites the paths and logs `Media location changed
+(from=/data/library, to=/data)`. Then verify:
+
+```sh
+sudo journalctl -u immich-server.service -b | grep 'Media location changed'
+sudo hosts/server/scripts/immich-media-split.sh --verify
+sudo podman exec smortress-immich-postgres psql -U immich -d immich -tAc \
+  "select (select count(*) from asset), (select count(*) from album), (select count(*) from person)"
+sudo systemctl start smortress-platform-update.timer
+```
+
+Expect 17,630 assets, 37 albums and 583 people, no derived directory under
+`/srv/photos`, and a new upload under `/srv/photos/admin/<YYYY>/<YYYY-MM-DD>/`.
+If the boot fails, restore the pre-window `immich-postgres` snapshot and
+`immich.dump`, move `admin/*` back under `library/`, move the media trees back
+into `/srv/photos`, and start the previous image.
 
 ## 6. Recover
 
@@ -1670,10 +1726,14 @@ sudo systemctl stop smortress-immich-dump.timer
 sudo systemctl stop immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service opdshelf.service syncthing.service navidrome.service
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books music wallpapers git apps repo-archive; do
+for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general; do
   sudo /usr/libexec/smortress-restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
-sudo chown -R 1000:1000 "$drill"
+# The owner is the table's per dataset: uid 1000 for everything except the
+# operator's trees and the tenant's own.
+sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,repo-archive,feeds,agent-local,agent-general}
+sudo chown -R smores:smores "$drill"/{wallpapers,git}
+sudo chown -R apps:apps "$drill/apps"
 sudo chcon -R -t container_file_t "$drill"
 ```
 
@@ -1698,7 +1758,9 @@ which is a folder inside the drill rather than the host's library tree.
 A snapshot records raw datasets at `/<group>` and service state at
 `/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
 (`/var/srv/photos` -> `/photos`, `/var/lib/immich/postgres` ->
-`/lib/immich/postgres`); before 2026-11-30 it recorded
+`/lib/immich/postgres`). An `apps` snapshot taken before #1216 records the
+tenant tree at `/apps`, which the table no longer maps: restore it by hand into
+`/var/lib/apps` as `apps:apps` 0700. Before 2026-11-30 a snapshot recorded
 `<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
 coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old

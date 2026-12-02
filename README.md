@@ -41,7 +41,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `tests/tofu/`, `tests/fleet/`, `tests/brave/`, `tests/calendar/`, `tests/finance/`, `tests/mail/`, `tests/source-watch/`, `tests/stream/` | One suite per subject outside the core gate: the zone's config, the fleet probe and the collectors |
 | `tests/*.bats` | The repo-wide contracts: the gate, its selector, doc refs, lint, actionlint, `tofu fmt` and the CI gate |
 | `scripts/` | CI helpers, shellchecked |
-| `docs/` | Six pages: the shared conventions, the recovery kit, the apps tenant, the recovery reader, the secrets table and the Kanbei-critical list (`docs/README.md`) |
+| `docs/` | Seven pages: the shared conventions, the datasets contract, the recovery kit, the apps tenant, the recovery reader, the secrets table and the Kanbei-critical list (`docs/README.md`) |
 
 ## Local checks
 

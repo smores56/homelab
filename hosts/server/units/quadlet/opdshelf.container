@@ -1,6 +1,8 @@
-# The OPDS catalog. The library tree is the catalog: no database, no ingest
-# step, and `.opdshelf/` sits inside the library root, so one dataset carries
-# content, edits, covers and thumbnails as one recovery point.
+# The OPDS catalog. The library tree is the catalog: no database and no ingest
+# step, so `/srv/books` holds only books a human can read, including the ones
+# uploaded through the catalog. Edits, covers, thumbnails, progress and stats
+# live in the state/opdshelf dataset (DATA_DIR=/state), which is restored with
+# the library as one recovery point.
 #
 # WATCH=false is deliberate: inotify is unreliable over a bind-mounted dataset,
 # and a request-time rescan is cheap for a tree this size.
