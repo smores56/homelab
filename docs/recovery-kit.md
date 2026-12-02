@@ -34,6 +34,7 @@ needs `pg_restore`.
 | New 980 root LUKS passphrase | offline unlock of the new OS disk (Tang + TPM2 is the unattended path) | T2 |
 | New 980 data LUKS passphrase | offline unlock of the data pool | T2 |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 |
+| sysext verity private key + certificate | re-signs a runtime extension by hand, and the public half is the only thing a host's merge trusts; the pair is CI's `SYSEXT_VERITY_KEY`/`SYSEXT_VERITY_CERT` | T11 |
 | Restic password — new repositories | one password, one file: `/run/smortress/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
 | Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 |
 | R2 read-only recovery token | sealed with the restic password in the edge's public blob (`docs/recovery.md`); cannot delete offsite data | T4 |
@@ -57,6 +58,7 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | Rejoin the edge to the tailnet with a new `tag:vps` key | `hosts/edge/runbook.md`, "Bootstrap the fresh edge" |
 | Unlock the laptop's disk and repair its sudo gate | `hosts/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo" |
 | Re-sign a derived image when CI is unavailable | `hosts/server/runbook.md`, "1.2 Sign and publish the image" |
+| Re-sign a runtime extension by hand, or retire the key that signed one | this page, "The runtime extension's key"; `hosts/server/runbook.md` §5.16 and §5.17 |
 
 Bitwarden item: **homelab core recovery**. Custom fields for short values;
 attachments for files (age identity, host key, cosign key). The paper copy
@@ -97,6 +99,60 @@ Two couplings this plane does not have, and did not regain:
 The legacy repositories (`/var/backup/restic`, the `restic-backup` R2 bucket and
 its `trees/*` sub-repositories) are read-only migration sources: nothing writes
 them any more, and their kit rows stay until they are retired.
+
+## The runtime extension's key
+
+The runtime plane is a signed `systemd-sysext` DDI, and verity has no revocation
+list: what makes an extension trustworthy is the certificate baked into the image
+it merges onto. Three items, three homes, and no private key in this repository:
+
+| Item | Where it lives | What it does |
+| --- | --- | --- |
+| Private key | Bitwarden attachment, and `SYSEXT_VERITY_KEY` in the `server-image` environment | signs a DDI; `publish-sysext.yml` is the routine user |
+| Certificate | the same item, as `SYSEXT_VERITY_CERT` | the certificate a host checks a DDI's signature against |
+| Trust anchor | `lib/containers/sysext-verity.pem`, which the server and edge Containerfiles install under `/usr/lib/verity.d/` | what the merge verifies against, under `--image-policy=root=verity+signed` |
+
+It is not the cosign key and cannot be: bootc cannot verify a verity signature and
+`systemd-sysext` cannot verify cosign, so one key per artifact class is the only
+arrangement with one verification step per merge.
+
+**Re-sign by hand.** CI unavailable, or a payload to try before publishing: build
+the DDI locally with the kit's pair. The merge trusts authorship and not the
+release, so a local build lands like any other — which is also this row's drill.
+
+```sh
+lib/sysext/build.sh --host server --source hosts/server/sysext \
+  --out /tmp/sysext --key sysext-key.pem --cert sysext-cert.pem
+sudo install -m 0644 /tmp/sysext/server.sysext.raw /var/lib/extensions/server.sysext.raw
+sudo systemd-sysext refresh --image-policy=root=verity+signed
+sudo systemctl daemon-reload
+```
+
+The recipe needs `systemd-repart` with `erofs-utils` and a Fedora SELinux policy on
+the building machine: the labels are the payload's, and a builder without them
+produces a DDI that downgrades the directories it merges under. Copy the live file
+to `.prev` first if the hand landing is meant to be revertible — the updater does
+that on every run, and a hand install that skips it costs the plane its rollback
+target.
+
+**Retire the key.** A leaked private key signs a DDI every host will merge, so the
+answer is a new pair in this order:
+
+1. Replace `lib/containers/sysext-verity.pem` with the new certificate and rebuild
+   both images. The anchor is image content, so a host trusts the new key only
+   after its own bootc reboot (`hosts/server/runbook.md` §4.5).
+2. Set `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in `server-image` to the new
+   pair and republish the sysext releases, so the assets are signed by the key the
+   hosts are moving to.
+3. Until every host has rebooted, its merge still accepts the old signature. A
+   release asset can be deleted, but the anchor is the only thing that revokes:
+   nothing else in the plane can refuse a signature it was built to trust.
+4. Remove the old pair from the kit and from the CI secrets in the same pass, and
+   record the rotation in the table above and on the paper copy.
+
+On a host running content it should not, removing the live file and refreshing
+(`hosts/server/runbook.md` §5.17) leaves it on the image alone. That removes what
+was merged; it does not repair the anchor.
 
 ## Drill
 
