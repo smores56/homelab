@@ -173,3 +173,17 @@ built_row_probe() {
     grep -qF -- "git config --system --add safe.directory '*'" \
         images/agent-runtime/Containerfile
 }
+
+@test "the runtime image's github-backup ARG defaults are lib/pins.env" {
+    # SDLC #1240: publish-image.yml calls `docker build` with no --build-arg, so
+    # the ARG defaults in the Containerfile are the only pin the published image
+    # sees. That is a second copy of lib/pins.env; this is what keeps the two
+    # equal, and it fails on a missing ARG as well as a stale one.
+    local var want got
+    for var in VERSION URL SHA256; do
+        got=$(sed -n "s/^ARG GITHUB_BACKUP_${var}=//p" "$runtime_containerfile")
+        want=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "${!2}"' _ \
+            lib/pins.env "GITHUB_BACKUP_${var}")
+        assert_equal "$got" "$want"
+    done
+}

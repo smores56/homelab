@@ -46,9 +46,14 @@ RUN chmod 0755 /usr/libexec/agent-proxy
 #
 # The lists are removed in the same layer so a rebuilt image does not carry an
 # apt index that goes stale between pins.
+#
+# `git-lfs` is not a convenience here: the GitHub capture reads repository history
+# with git, and a history that names large files without git-lfs stores pointers to
+# objects it never fetched while the run reports success (SDLC #1198). It sits in
+# this RUN rather than one of its own so the apt index is fetched once.
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends jq gh; \
+    apt-get install -y --no-install-recommends jq gh git-lfs; \
     rm -rf /var/lib/apt/lists/*
 
 # `git` refuses a repository whose owner is not the effective uid, and the general
@@ -75,6 +80,54 @@ RUN set -eux; \
     install -D -m 0644 "/tmp/todo.txt_cli-${TODOTXT_VERSION}/todo_completion" \
       /usr/local/share/bash-completion/completions/todo.sh; \
     rm -rf /tmp/todo.tgz "/tmp/todo.txt_cli-${TODOTXT_VERSION}"
+
+# The GitHub capture's git and credential helper (SDLC #1198). Its tool builds
+# every clone URL with the PAT inside it and git writes that URL into
+# .git/config, inside the dataset the Restic plane ships offsite; the wrapper is
+# installed under the name `git` so the unit's PATH resolves to it, and the helper
+# under the name the unit's GIT_ASKPASS names.
+COPY hosts/server/scripts/github-backup/git.sh /usr/libexec/github-backup/git
+COPY hosts/server/scripts/github-backup/askpass.sh /usr/libexec/github-backup/askpass
+RUN chmod 0755 /usr/libexec/github-backup/git /usr/libexec/github-backup/askpass
+
+# The GitHub capture's tool (SDLC #1198). Same shape as the bootc install: pure
+# python with no dependencies, so the wheel is content rather than a package, and
+# it is unpacked under /usr/libexec rather than site-packages because a
+# site-packages path carries the base's python minor version -- a base bump would
+# move the library out from under its launcher with no diff to show for it. The
+# version file is what the capture records in its manifest.
+#
+# The defaults below are a second copy of lib/pins.env, and only because they must
+# be: .github/workflows/publish-image.yml calls `docker build` with no
+# --build-arg, so an ARG's default is the only pin the publish can see, and the
+# checkout is not part of the build context. tests/core/app-quadlets-images.bats
+# fails when a default drifts from lib/pins.env, so the copy cannot rot silently.
+ARG GITHUB_BACKUP_VERSION=0.69.1
+ARG GITHUB_BACKUP_URL=https://files.pythonhosted.org/packages/40/61/e7e0fa1522315b69051bf7541265bc6b2b04bab5adc8f28e4d815d5df52a/github_backup-0.69.1-py3-none-any.whl
+ARG GITHUB_BACKUP_SHA256=bdb47b6055c98b26c6ef9412c2e585d9cf08ce9e2d538e76d7314820cc7f190b
+RUN set -eux; \
+    curl -fsSLo /tmp/github_backup.whl "${GITHUB_BACKUP_URL}"; \
+    echo "${GITHUB_BACKUP_SHA256}  /tmp/github_backup.whl" | sha256sum -c -; \
+    install -d -m 0755 /usr/libexec/github-backup/wheel; \
+    python3 -m zipfile -e /tmp/github_backup.whl /usr/libexec/github-backup/wheel; \
+    printf '%s\n' "${GITHUB_BACKUP_VERSION}" > /usr/libexec/github-backup/version; \
+    printf '%s\n' '#!/bin/sh' \
+      'PYTHONPATH=/usr/libexec/github-backup/wheel exec python3 -m github_backup.cli "$@"' \
+      > /usr/libexec/github-backup/github-backup; \
+    chmod 0755 /usr/libexec/github-backup/github-backup; \
+    rm -f /tmp/github_backup.whl; \
+    PYTHONPATH=/usr/libexec/github-backup/wheel python3 -c 'import github_backup.cli'
+
+# The three programs that stop being bootc image content (SDLC #1240): their units
+# run them inside this image, at the names the units already exec, so the .sh
+# suffix goes. Each ships here because the image carries what it needs -- the base
+# has bash, curl, awk, jq and python 3.14.9, and source-watch needs the last of
+# those for its PEP 758 `except A, B:` syntax.
+COPY hosts/server/scripts/source-watch.py /usr/libexec/source-watch
+COPY hosts/server/scripts/syncthing-hostcheck.sh /usr/libexec/syncthing-hostcheck
+COPY hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed
+RUN chmod 0755 /usr/libexec/source-watch /usr/libexec/syncthing-hostcheck \
+      /usr/libexec/agent-config-seed
 
 # The config is not optional: todo.sh exits 1 without one. The wrapper names it
 # with -d, so an agent-writable $HOME cannot shadow it.
