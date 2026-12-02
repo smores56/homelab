@@ -20,12 +20,20 @@ SHA-256.
 
 `systemd-repart` needs `mkfs.erofs` (`erofs-utils`) and systemd 254 or later.
 
-`lib/sysext/label.sh` runs between staging and packing: systemd merges files
-verbatim and never relabels them, so an image built without the host's policy
-arrives with `unlabeled_t` files that confined domains cannot read or execute.
-The labeler sets `security.selinux` from the payload's path — units are
-`systemd_unit_file_t`, `/usr/libexec` is `bin_t`, everything else is `usr_t` —
-and the recipe fails rather than publish an unlabeled image.
+`lib/sysext/label.sh` runs between staging and packing. systemd merges files
+verbatim and never relabels them, and a merged *directory* takes the
+extension's label over the host's, so a payload built without the host's policy
+does not merely arrive unlabeled: it downgrades `/usr/lib` and every other
+directory it touches, and a confined domain loses `search` hours after boot,
+where no test looks. The labels are therefore read from the target's own
+`file_contexts` with `setfiles` (no SELinux-enabled kernel needed) and every
+shipped inode is then checked against the label that policy assigns it; the
+recipe fails rather than publish a payload the policy does not cover.
+
+The staging tree is created under `--out`, not on `/tmp`: the labeler writes
+`security.selinux`, which a container's own overlay refuses but the caller's
+filesystem stores. That is also why the publish job runs in a Fedora container
+with `selinux-policy-targeted` installed.
 
 ## Publish
 

@@ -1,73 +1,78 @@
 #!/usr/bin/env bash
-# Set SELinux labels on a staged /usr payload.
+# Apply the target policy's SELinux labels to a staged /usr payload.
 #
-# systemd-sysext merges an image's files verbatim: the kernel reads the file's
-# security.selinux xattr and nothing relabels it at merge time. The DDI is built
-# from a tree without the host's policy (T2 built it on ubuntu-24.04), so every
-# merged file would arrive unlabeled and confined domains could neither read nor
-# execute it (T1 saw this off the boot path: PID 1 is unconfined, `passwd_t` is
-# not). The payload's own shape is enough to label it, so the labels are applied
-# here, before systemd-repart packs the tree.
+# systemd-sysext merges files verbatim and never relabels them: the kernel reads
+# each merged inode's security.selinux xattr, and a merged *directory* takes the
+# extension's label over the host's, since the extension sits above the host in
+# the overlay. A payload built without the target's policy (T2 packs it on a
+# distro without one) therefore does not merely ship unlabeled files: it
+# downgrades host directories, and a confined domain that loses `search` on
+# /usr/lib fails hours after boot, off the boot path where nothing tests it.
 #
-#   lib/sysext/label.sh --root <dir>
+# The labels come from the target's own file_contexts rather than a table in
+# this repository, which would drift from the policy. `setfiles` derives and
+# writes the xattr without an SELinux-enabled kernel, so it runs in the same
+# container that packs the DDI.
 #
-# The domain is always system_u and the categories empty: this is host content
-# written by a build machine, not user content, and confined readers only match
-# on the type.
+#   lib/sysext/label.sh --root <dir> [--file-contexts <path>]
 set -euo pipefail
 
 usage() {
-  printf 'usage: %s --root <dir>\n' "${0##*/}" >&2
+  printf 'usage: %s --root <dir> [--file-contexts <path>]\n' "${0##*/}" >&2
+}
+
+die() {
+  printf 'sysext-label: %s\n' "$*" >&2
+  exit 2
 }
 
 root=''
+file_contexts=/etc/selinux/targeted/contexts/files/file_contexts
 while (($#)); do
   case $1 in
     --root)
       root=${2:-}
       shift 2
       ;;
+    --file-contexts)
+      file_contexts=${2:-}
+      shift 2
+      ;;
     -h | --help)
       usage
       exit 0
       ;;
-    *)
-      printf 'sysext-label: unknown argument: %s\n' "$1" >&2
-      exit 2
-      ;;
+    *) die "unknown argument: $1" ;;
   esac
 done
-[[ -n $root && -d $root/usr ]] || {
-  printf 'sysext-label: --root must be a /usr tree\n' >&2
-  exit 2
-}
-command -v setfattr >/dev/null || {
-  printf 'sysext-label: setfattr is missing; install attr\n' >&2
-  exit 2
-}
+[[ -n $root && -d $root/usr ]] || die '--root must be a /usr tree'
+[[ -r $file_contexts ]] || die "no file contexts: $file_contexts"
+command -v setfiles >/dev/null || die 'setfiles is missing; install policycoreutils'
+command -v matchpathcon >/dev/null || die 'matchpathcon is missing; install libselinux-utils'
+command -v getfattr >/dev/null || die 'getfattr is missing; install attr'
 
-# The classes the runtime plane actually ships. Everything narrower than this
-# (unit presets, generators, tmpfiles) stays in the image and is never staged.
-label_for() {
-  case $1 in
-    usr/lib/systemd/system/* | usr/lib/systemd/user/*)
-      printf 'system_u:object_r:systemd_unit_file_t:s0\n'
-      ;;
-    usr/libexec/* | usr/libexec)
-      printf 'system_u:object_r:bin_t:s0\n'
-      ;;
-    *)
-      printf 'system_u:object_r:usr_t:s0\n'
-      ;;
-  esac
-}
+# A filesystem that refuses security.selinux (a container overlay, tmpfs) fails
+# every inode below; say so before setfiles does, once per file.
+probe=$(mktemp "$root/.label-probe.XXXXXX")
+setfattr -n security.selinux -v 'system_u:object_r:usr_t:s0' -- "$probe" 2>/dev/null ||
+  die "this filesystem cannot store SELinux labels (security.selinux): $root"
+rm -f -- "$probe"
 
-# Directories carry the same default type: a merged directory whose label is
-# missing denies `search` before the file inside is ever read.
+# -F resets the whole context: without it only the type is replaced and the
+# build machine's user survives into the image.
+setfiles -F -r "$root" "$file_contexts" "$root" >/dev/null 2>&1
+
+# A path the specification does not cover keeps whatever label the build
+# machine's filesystem gave it (user_tmp_t from a checkout), which merges just
+# as silently as unlabeled_t. So each inode is checked against the label the
+# specification assigns it: this is the step that fails the build rather than
+# ship a payload that downgrades the host's directories.
 while IFS= read -r -d '' path; do
   rel=${path#"$root"/}
-  setfattr -n security.selinux -v "$(label_for "$rel")" -- "$path" || {
-    printf 'sysext-label: cannot label %s\n' "$rel" >&2
-    exit 2
-  }
+  want=$(matchpathcon -f "$file_contexts" "/$rel" | cut -f2)
+  [[ $want != '<<none>>' ]] ||
+    die "the policy leaves this path unlabeled: $rel"
+  have=$(getfattr --only-values -n security.selinux -- "$path" 2>/dev/null) || have=''
+  [[ $want == "$have" ]] ||
+    die "wrong label on $rel: the policy wants $want, the payload has ${have:-none}"
 done < <(find "$root/usr" \( -type f -o -type d \) -print0)

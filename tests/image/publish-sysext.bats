@@ -28,6 +28,12 @@ recipe=lib/sysext/build.sh
     grep -qF 'erofs-utils' "$workflow"
 }
 
+@test "the publish job builds where the target's policy is installed" {
+    grep -qF 'container: registry.fedoraproject.org/fedora:45' "$workflow"
+    grep -qF 'selinux-policy-targeted' "$workflow"
+    grep -qF 'libselinux-utils' "$workflow"
+}
+
 @test "the workflow never runs on a pull request" {
     ! grep -qF 'pull_request' "$workflow"
 }

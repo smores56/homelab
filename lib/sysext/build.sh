@@ -13,7 +13,7 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 
 usage() {
-  printf 'usage: %s --host <server|edge|laptop> --source <dir> --out <dir> --key <pem> --cert <pem>\n' "${0##*/}" >&2
+  printf 'usage: %s --host <server|edge|laptop> --source <dir> --out <dir> --key <pem> --cert <pem> [--file-contexts <path>]\n' "${0##*/}" >&2
 }
 
 die() {
@@ -21,7 +21,7 @@ die() {
   exit 2
 }
 
-host='' source='' out='' key='' cert=''
+host='' source='' out='' key='' cert='' file_contexts=''
 while (($#)); do
   case $1 in
     --host)
@@ -42,6 +42,10 @@ while (($#)); do
       ;;
     --cert)
       cert=${2:-}
+      shift 2
+      ;;
+    --file-contexts)
+      file_contexts=${2:-}
       shift 2
       ;;
     -h | --help)
@@ -73,7 +77,11 @@ source "$facts"
 : "${SYSEXT_ID:?the host facts must name SYSEXT_ID}"
 : "${SYSEXT_VERSION_ID:?the host facts must name SYSEXT_VERSION_ID}"
 
-stage=$(mktemp -d)
+# The staging tree lives on the caller's filesystem, not on the build machine's
+# /tmp: the labeler writes security.selinux, and a container's own overlay in CI
+# answers EOPNOTSUPP for that namespace while the mounted workspace does not.
+install -d "$out"
+stage=$(mktemp -d "$out/.stage.XXXXXX")
 trap 'find "$stage" -mindepth 1 -delete' EXIT
 install -d "$stage/usr"
 cp -a "$source/usr/." "$stage/usr/"
@@ -81,10 +89,12 @@ install -d "$stage/usr/lib/extension-release.d"
 printf 'ID=%s\nVERSION_ID=%s\n' "$SYSEXT_ID" "$SYSEXT_VERSION_ID" \
   >"$stage/usr/lib/extension-release.d/extension-release.$host"
 # Merged files keep the xattr they were shipped with, so the payload is labeled
-# before it is packed (T3b): a DDI built off-distro is otherwise unlabeled.
-"$repo/lib/sysext/label.sh" --root "$stage"
+# before it is packed (T3b): a DDI built off-distro is otherwise unlabeled, and
+# a merged directory takes the extension's label over the host's.
+label_args=(--root "$stage")
+[[ -n $file_contexts ]] && label_args+=(--file-contexts "$file_contexts")
+"$repo/lib/sysext/label.sh" "${label_args[@]}"
 
-install -d "$out"
 raw=$out/$host.sysext.raw
 systemd-repart --make-ddi=sysext --copy-source="$stage" \
   --private-key="$key" --certificate="$cert" "$raw"

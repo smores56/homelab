@@ -83,6 +83,11 @@ jobs:
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The payload carries the target's SELinux labels, and those come from the
+    # target's policy (lib/sysext/label.sh): a runner without it can only build
+    # an image that downgrades the host's /usr. The workspace is a bind mount,
+    # so the staging tree still reaches a filesystem that stores xattrs.
+    container: registry.fedoraproject.org/fedora:45
     environment: server-image
     permissions:
       # The release asset is transport; the verity signature inside the DDI is
@@ -94,8 +99,9 @@ jobs:
           persist-credentials: false
       - name: install the DDI tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq erofs-utils
+          dnf install -y --setopt=install_weak_deps=False \
+            systemd-udev erofs-utils policycoreutils libselinux-utils attr \
+            selinux-policy-targeted gh
       - name: build, sign and publish the sysext
         env:
           HOST: ${{ inputs.host }}
@@ -106,7 +112,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          work=$RUNNER_TEMP/sysext
+          work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work"
           printf '%s\n' "$SYSEXT_VERITY_KEY" >"$work/key.pem"
           printf '%s\n' "$SYSEXT_VERITY_CERT" >"$work/cert.pem"
