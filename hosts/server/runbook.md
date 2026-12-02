@@ -1719,6 +1719,16 @@ sudo -u smores -H /usr/bin/zellij list-sessions    # main
 tailscale serve status --json | jq '.Services["svc:terminal:443"]'
 ```
 
+**The same terminal answers the public internet as `terminal.sammohr.dev`**, and
+the edge is the only hop between them: its Caddy terminates TLS for the name and
+proxies `svc:terminal` over the tailnet, granted by `tag:vps` in the policy. There
+is no rate limit in front of `/command/login` (stock Caddy has no such module),
+and zellij sets its session cookie without `Secure` because it terminates no TLS
+itself, so the name's HSTS at the edge is what keeps an http:// path from
+existing. Anyone holding the token can read and write every WebSharing session and
+spawn a new shell as the owner: treat it as an SSH key for this host, rotate it
+when a device is lost, and prefer `--create-read-only-token` for a viewer.
+
 From a tailnet device, the login page, the token login and attaching to `main` are
 the rest of the proof. **A web pane is its own tty**, so sudo there gets its own
 30-minute ticket (`timestamp_type=tty`), and **the token has no expiry, rate

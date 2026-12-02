@@ -185,12 +185,14 @@ wrote_nothing() {
 
 # --- the Caddy environment file -------------------------------------------
 
-@test "edge.env carries the two upstreams derived from the tailnet domain" {
+@test "edge.env carries the three upstreams derived from the tailnet domain" {
     run_ok "$(standard_document)" --host-key "$kit_key"
     assert_equal "$(sed -n 's/^IMMICH_UPSTREAM=//p' "$EDGE_CADDY_DIR/edge.env")" \
         https://immich.stonecat-jazz.ts.net
     assert_equal "$(sed -n 's/^OPDS_UPSTREAM=//p' "$EDGE_CADDY_DIR/edge.env")" \
         https://opds.stonecat-jazz.ts.net
+    assert_equal "$(sed -n 's/^TERMINAL_UPSTREAM=//p' "$EDGE_CADDY_DIR/edge.env")" \
+        https://terminal.stonecat-jazz.ts.net
     assert_equal "$(sed -n 's/^SMORTRESS_FQDN=//p' "$EDGE_CADDY_DIR/edge.env")" \
         smortress.stonecat-jazz.ts.net
     assert_equal "$(sed -n 's/^EDGE_ACME_EMAIL=//p' "$EDGE_CADDY_DIR/edge.env")" \
