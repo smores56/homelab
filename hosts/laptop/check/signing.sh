@@ -45,9 +45,30 @@ else
 fi
 rm -f "$policy"
 
-if grep -q 'use-sigstore-attachments: true' \
-  "$repo/lib/containers/registries.d/ghcr.io-smortress.yaml" 2>/dev/null; then
+registries=$repo/lib/containers/registries.d/ghcr.io-smortress.yaml
+if grep -q 'use-sigstore-attachments: true' "$registries" 2>/dev/null; then
   ok "registries.d enables sigstore attachments for the image repository"
 else
   bad "registries.d enables sigstore attachments for the image repository"
+fi
+
+# containers/image resolves a repository's registries.d entry by its parent
+# namespaces, so the laptop's repository must live inside one of the docker
+# scopes this file enables. A repo that drifts out of the namespace loses the
+# .sig lookaside and every pull is rejected at the signature lookup while the
+# rest of this check stays green.
+laptop_repo=$(sed -n 's/^IMAGE_REPO=//p' "$repo/lib/hosts.d/laptop.env")
+if awk -v repo="$laptop_repo" '
+  /^  [^ ].*:$/ {
+    scope = $1
+    sub(/:$/, "", scope)
+    if (index(repo, scope) == 1 &&
+        (length(repo) == length(scope) || substr(repo, length(scope) + 1, 1) == "/")) found = 1
+  }
+  END { exit !found }
+' "$registries"; then
+  ok "registries.d covers the laptop repository"
+else
+  bad "registries.d covers the laptop repository" \
+    "$laptop_repo is outside every docker scope in $registries"
 fi

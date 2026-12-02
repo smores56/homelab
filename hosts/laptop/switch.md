@@ -32,7 +32,8 @@ back. It is the only document that recommends touching `bootc` on the laptop.
   that has `read:packages`:
 
   ```sh
-  podman login ghcr.io -u smores56
+  # bootc pulls as root, so root's auth is the one that matters.
+  sudo podman login ghcr.io -u smores56
   ```
 
 ## 1. Keep a way back
@@ -47,12 +48,24 @@ rpm-ostree status          # the current deployment is now pinned
 
 ## 2. Verify the artifact, then switch to its digest
 
-`bootc switch --enforce-container-sigpolicy` checks the *host's* policy, and a
-pre-switch Fedora Atomic host has no `/etc/containers/policy.json` — so the
-flag cannot verify anything here and the runbook does not use it. Instead the
-pull is verified before the switch, with the same policy the image ships, and
-the switch targets the exact digest that was verified. From the first boot
-onward the image's own policy enforces every upgrade.
+`bootc switch` always pulls under the running host's
+`/etc/containers/policy.json`. A plain Fedora Atomic host has none, so
+containers/image's built-in default accepts the pull; a host already on the old
+image does have one, and it names only the old repository — the switch would be
+rejected. Open the running policy first:
+
+```sh
+# Only when this host already runs the old image and has a policy file.
+sudo cp /etc/containers/policy.json /etc/containers/policy.json.pre-rename
+sudo jq --arg k /etc/pki/containers/smorespro.pub \
+  '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"] = [{"type":"sigstoreSigned","keyPath":$k,"signedIdentity":{"type":"matchRepository"}}]' \
+  /etc/containers/policy.json >/tmp/policy.json
+sudo mv /tmp/policy.json /etc/containers/policy.json
+```
+
+Then verify the pull before switching: the policy below is the one the image
+ships, and the switch targets the exact digest that was verified. From the
+first boot onward the image's own policy enforces every upgrade.
 
 ```sh
 # Stage the shipped policy against the committed key and pull in a scratch dir.
@@ -73,11 +86,12 @@ jq --slurpfile table "$tmp/policy.d.smorespro.json" \
 jq --arg k "$tmp/cosign.pub" \
   '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath=$k' \
   "$tmp/policy.rendered.json" >"$tmp/policy.local.json"
-curl -fsSLo "$tmp/registries.d/smorespro.yaml" \
+curl -fsSLo "$tmp/registries.d/laptop.yaml" \
   https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-smortress.yaml
-skopeo copy --policy "$tmp/policy.local.json" --registries.d "$tmp/registries.d" \
+# As root: bootc pulls with root's auth, and a private package needs it.
+sudo skopeo copy --policy "$tmp/policy.local.json" --registries.d "$tmp/registries.d" \
   docker://ghcr.io/smores56/homelab-platform/laptop:latest "dir:$tmp/out"
-digest=$(skopeo inspect --format '{{.Digest}}' docker://ghcr.io/smores56/homelab-platform/laptop:latest)
+digest=$(sudo skopeo inspect --format '{{.Digest}}' docker://ghcr.io/smores56/homelab-platform/laptop:latest)
 echo "verified digest: $digest"
 ```
 
@@ -160,7 +174,7 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
 - `niri-session` run by hand from the TTY starts the session for debugging.
 - `bootc rollback` returns to the previous deployment; the pinned Fedora
   deployment is also selectable in the GRUB menu. Every upgrade can move the
-  base: `smorespro-image` tracks the `fedora-bootc:45` tag rather than a digest,
+  base: the laptop image tracks the `fedora-bootc:45` tag rather than a digest,
   because quay collects the manifests behind that tag within hours and a pinned
   digest fails the build outright. The price is that a new image may carry a
   different kernel, glibc and systemd than the one you booted; check
@@ -180,9 +194,14 @@ machine-local file. From a TTY:
 
 ```sh
 sudo cp /etc/containers/policy.json /etc/containers/policy.json.bak
-sudo jq '.transports.docker = {}' /etc/containers/policy.json >/tmp/p.json
+sudo jq '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"] =
+  [{"type":"insecureAcceptAnything"}]' \
+  /etc/containers/policy.json >/tmp/p.json
 sudo mv /tmp/p.json /etc/containers/policy.json
 ```
 
-That disables signature enforcement until you restore the backup; it is the
-escape hatch of last resort, not a normal operation.
+That accepts this repository without a signature until you restore the backup;
+it is the escape hatch of last resort, not a normal operation. Do not clear
+`transports.docker` wholesale: the shipped policy's `default` is `reject`, so
+an empty transport map rejects every pull, including the image you are trying
+to recover.
