@@ -1,0 +1,12 @@
+# What this host's runtime extension ships (SDLC #1234, T3b).
+#
+# One row per file: <source from the repository root> <path in the payload>,
+# tab-separated. lib/sysext/stage.sh copies the rows into a /usr tree,
+# lib/sysext/check-boundary.sh refuses a row the image also installs or that
+# greenboot requires.
+#
+# The boundary is the design's line: a unit stays in the image when a healthy
+# boot needs it before the extension merges (`deploy-units.txt` here is that
+# list), and anything after boot may ride the extension. Nothing moves until the
+# programs behind it run in containers (T5-T7) and the updater exists (T4), so
+# the table starts empty rather than duplicating a unit the image enables.

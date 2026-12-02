@@ -5,6 +5,19 @@ runtime contract: workload units, Quadlets, user units, programs and their
 configs under `/usr`; the boot contract stays in the bootc image and `/etc` is
 never overlaid.
 
+## Payload
+
+`lib/sysext/stage.sh --host server --out build/sysext` copies `hosts/<host>/sysext/payload.tsv`
+into a `/usr` tree. The table is `<source from the repository root> <path in the
+payload>`, tab-separated; a destination ending in `/` keeps the source's
+basename. Nothing is authored twice for the extension.
+
+`lib/sysext/check-boundary.sh` is the line: it refuses a row whose name the
+image also installs (the extension merges above the image, so the sysext would
+silently win while the image's `/etc` symlink outlives a rollback) and a row
+whose name is in the host's `deploy-units.txt` (greenboot requires it before it
+marks a boot good, so it cannot live in the plane a deploy swaps).
+
 ## Build
 
 ```sh
