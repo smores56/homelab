@@ -118,6 +118,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # A missing pair would otherwise fail deep inside the recipe with a
+          # status that says nothing: an unsigned image is not a publish to retry
+          # blindly.
+          for name in SYSEXT_VERITY_KEY SYSEXT_VERITY_CERT; do
+            [[ -n ${!name} ]] || {
+              printf '::error::%s is empty: stage it per hosts/server/runbook.md 5.16\n' "$name"
+              exit 1
+            }
+          done
           umask 077
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work"
