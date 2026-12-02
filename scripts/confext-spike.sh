@@ -27,7 +27,7 @@ preflight() {
     command -v "$tool" >/dev/null && continue
     printf 'confext-spike: %s is missing\n' "$tool" >&2
     if [[ $tool == mkfs.erofs ]]; then
-      printf 'install: sudo dnf install erofs-utils (Fedora) or sudo apt-get install erofs-utils (CI)\n' >&2
+      printf 'install: sudo dnf install --transient erofs-utils (bootc) or sudo apt-get install erofs-utils (CI)\n' >&2
     fi
     missing=1
   done

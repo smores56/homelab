@@ -1724,10 +1724,12 @@ extension merge into this host's `/etc` while `sysusers`, `chpasswd`, and
 `crypttab` keep writing it? It is throwaway: one unit, one release file, one
 self-signed key.
 
-The workstation needs `erofs-utils` for `systemd-repart --make-ddi=confext`:
+The workstation is bootc, so `erofs-utils` goes into a transient overlay for
+the spike; the production build is CI (T2), where the package is part of the
+runner.
 
 ```sh
-sudo dnf install erofs-utils
+sudo dnf install --transient erofs-utils
 scripts/confext-spike.sh build --out /tmp/confext-spike
 scp /tmp/confext-spike/spike.confext.raw smortress:/tmp/
 ```
