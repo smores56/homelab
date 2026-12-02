@@ -58,6 +58,13 @@ def _updated_at(path: Path) -> str:
     return datetime.fromtimestamp(path.stat().st_mtime, tz=UTC).isoformat(timespec="seconds")
 
 
+#: Directories a vault may hold that no note lives in. Syncthing keeps its
+#: marker and version store there, Obsidian keeps its configuration and plugin
+#: bundle there, and a checkout keeps its object store there; walking any of
+#: them publishes tool files as notes and inflates the walk.
+SKIP_DIRS = frozenset({".stfolder", ".stversions", ".obsidian", ".git"})
+
+
 def _markdown_files(root: Path) -> list[tuple[str, Path]]:
     """Every ``*.md`` file as (vault-relative POSIX path, path), sorted by that path.
 
@@ -68,6 +75,7 @@ def _markdown_files(root: Path) -> list[tuple[str, Path]]:
     found: list[tuple[str, Path]] = []
     for current, directories, filenames in os.walk(root, followlinks=False):
         base = Path(current)
+        directories[:] = [name for name in directories if name not in SKIP_DIRS]
         for name in directories:
             if (base / name).is_symlink():
                 raise PublishError(f"{base / name} is a symlink; refusing to follow it")

@@ -100,7 +100,7 @@ copyparty's; the reader never serves a file.
 Every dataset has one path: a snapshot records raw datasets at `/<group>`
 (`/photos`, `/books`) and service state at `/lib/<path>`
 (`/lib/opdshelf`, `/lib/immich/postgres`), so the friendly view *is* the
-snapshot's own namespace and nothing is translated. The ten restore units
+snapshot's own namespace and nothing is translated. The restore units
 therefore union without a collision. What a raw dataset may contain, and what
 must live in a state dataset instead, is `docs/datasets.md`.
 

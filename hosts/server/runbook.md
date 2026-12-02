@@ -237,12 +237,12 @@ sudo touch /var/lib/homelab/tailscale-enrolled
 sudo /usr/libexec/access-lockdown
 sudo firewall-cmd --get-active-zones            # default drop, tailscale0 only
 sudo zfs unmount smortress/raw/photos
-sudo systemctl restart smortress-zfs-ready@photos.service # fails: nothing is mounted at /srv/photos
+sudo systemctl restart smortress-zfs-ready@raw-photos.service # fails: nothing is mounted at /srv/photos
 sudo zfs mount smortress/raw/photos
-sudo systemctl restart smortress-zfs-ready@photos.service
+sudo systemctl restart smortress-zfs-ready@raw-photos.service
 ```
 
-While `photos` is unmounted `smortress-zfs-ready@books` and unrelated backups stay up. From a
+While `photos` is unmounted `smortress-zfs-ready@raw-books` and unrelated backups stay up. From a
 LAN host that is not on Tailscale, `ssh smores@<lan-ip>` and every application port
 must fail. Then update the kit, run its drill with only kit material, and repeat
 the media write through this point on a scratch disk before the production wipe.
@@ -1569,10 +1569,14 @@ sudo systemctl stop smortress-immich-dump.timer
 sudo systemctl stop immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service opdshelf.service syncthing.service navidrome.service
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books music wallpapers git apps repo-archive; do
+for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general; do
   sudo /usr/libexec/smortress-restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
-sudo chown -R 1000:1000 "$drill"
+# The owner is the table's per dataset: uid 1000 for everything except the
+# operator's trees and the tenant's own.
+sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,repo-archive,feeds,agent-local,agent-general}
+sudo chown -R smores:smores "$drill"/{wallpapers,git}
+sudo chown -R apps:apps "$drill/apps"
 sudo chcon -R -t container_file_t "$drill"
 ```
 

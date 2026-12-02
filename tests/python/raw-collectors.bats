@@ -50,3 +50,18 @@ objects() { # report on stdin
     [ "$status" -eq 0 ]
     [ "$(objects <<<"$output")" = 1 ]
 }
+
+# A vault carries Syncthing's markers and version store, Obsidian's configuration
+# and plugin bundle, and sometimes a checkout. None of them is a note, and
+# publishing a plugin's README would invent a note at a path nobody wrote.
+@test "notes skips tool directories" {
+    printf '# real\n' >"$entities/note.md"
+    mkdir -p "$entities/.git" "$entities/.stfolder" "$entities/.stversions" "$entities/.obsidian/plugins/x"
+    printf '# readme\n' >"$entities/.git/README.md"
+    printf '# marker\n' >"$entities/.stfolder/marker.md"
+    printf '# old\n' >"$entities/.stversions/note.md"
+    printf '# plugin\n' >"$entities/.obsidian/plugins/x/README.md"
+    collect notes
+    [ "$status" -eq 0 ]
+    [ "$(objects <<<"$output")" = 1 ]
+}
