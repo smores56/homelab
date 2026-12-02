@@ -1829,6 +1829,20 @@ Read this file, not the manifest, when a unit the extension ships does not come 
 a name that is not listed was never shipped, and a name that is listed but
 inactive is a start that failed with its reason in the updater's journal.
 
+A listed unit that is enabled and inactive does not need a reboot.
+`smortress-sysext-boot.service` is the boot half of the same updater: it runs it
+with `--boot`, which merges the extension the timer already installed
+(`systemd-sysext refresh`, same image policy) and then reloads, verifies and
+starts exactly as the timer's run does — and it is ordered after
+`systemd-sysext.service` and `systemd-tmpfiles-setup.service` and before
+`timers.target` and `multi-user.target`. The ordering is the point: a
+`daemon-reload` after `timers.target` has been reached pulls no newly enabled
+timer in, so a unit the merge enables has to be started by something that runs
+before the target does. The boot path fetches nothing — that is the timer's job —
+so a boot with no network still starts the plane the host already has. The
+timer's own run does the same pass inside its window, which is why nothing waits
+for the next reboot: the run that merges is the run that starts.
+
 Prove a merged unit runs. `FragmentPath` is the fastest answer, because the image
 no longer ships these names — `lib/sysext/prune-image.sh` took them out — so a
 merged path with an `active` state can only have come from the extension:
@@ -1878,7 +1892,9 @@ To add a row, four edits and the checkers that hold them:
 3. If it is a unit with an `[Install]` section, add the tmpfiles `L` line under
    `hosts/server/rootfs/etc/tmpfiles.d/smortress.conf` pointing at the `/usr` path
    the merge installs. The image cannot enable a unit it does not ship; the link is
-   allowed to dangle until the first merge, which systemd reads as a unit to skip.
+   allowed to dangle until the first merge, which systemd reads as a unit to skip,
+   and the run that merges starts it — a reboot is not the step that makes a new
+   row live.
    A Quadlet needs no line — its generator writes the symlink from the file's own
    `[Install]`.
 4. Add the source path to the sysext workflow's `paths:` list.

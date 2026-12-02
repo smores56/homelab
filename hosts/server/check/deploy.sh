@@ -92,6 +92,8 @@ while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh \
     hosts/server/rootfs/usr/share/smortress/deploy-units.txt \
     lib/systemd/units/platform-update.service.in lib/systemd/units/platform-update.timer.in \
+    lib/systemd/units/sysext-update.service.in lib/systemd/units/sysext-update.timer.in \
+    lib/systemd/units/sysext-boot.service.in \
     lib/systemd/units/boot-counter-arm.service.in lib/systemd/units/boot-counter.service.in \
     lib/systemd/units/boot-rw.service.in \
     hosts/server/units/systemd/smortress-apps.service hosts/server/units/systemd/smortress-apps.timer \

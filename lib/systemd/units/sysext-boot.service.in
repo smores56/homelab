@@ -1,0 +1,56 @@
+[Unit]
+Description=Apply the runtime system extension already on disk
+# The boot half of the plane (SDLC #1246). The timer installs and merges a new
+# release; this unit makes sure the extension the host already has is merged,
+# reloaded and its units started before anything that could use them runs. It is
+# the reason a newly enabled unit does not need a reboot: the boot's own merge
+# happens before this unit, but the reload and the start pass do not.
+#
+# `After=systemd-sysext.service` is the image's merge and
+# `systemd-tmpfiles-setup.service` is what wrote the wants symlinks the start
+# pass filters on. `Before=timers.target` is what makes the pass visible to the
+# timers the extension ships: a wants symlink that appears after timers.target
+# has been reached pulls nothing in, and a daemon-reload does not revisit it.
+#
+# No Wants= on the network stack and no network ordering: this path reads the
+# file under /var/lib/extensions and never fetches, so it must not wait behind a
+# link the plane does not need.
+#
+# DefaultDependencies=no because the defaults order a service After=basic.target,
+# and basic.target is only reached once the units it wants -- timers.target among
+# them -- have started, which would make the Before= above an ordering cycle. The
+# shutdown ordering the defaults would have supplied is stated here instead.
+DefaultDependencies=no
+After=systemd-sysext.service systemd-tmpfiles-setup.service
+Before=timers.target multi-user.target shutdown.target
+Conflicts=shutdown.target
+OnFailure={{UNIT_PREFIX}}-page@%n.service
+
+[Service]
+Type=oneshot
+# Nothing pulls this in later, so its state is the record: active means the pass
+# ran, and OnFailure above is what a failed one pages through.
+RemainAfterExit=yes
+# The same facts the timer's service supplies: one program, and the release it
+# reads named by the host rather than compiled in. No page secret here -- the
+# page@ the failure hook names carries its own, and this run is early enough that
+# the decrypt unit may not have written the document yet.
+Environment=SYSEXT_NAME={{SYSEXT_NAME}}
+Environment=SYSEXT_REPO={{SYSEXT_REPO}}
+ExecStart=/usr/libexec/sysext-update --boot
+TimeoutStartSec=1800
+UMask=0077
+User=root
+# No ProtectSystem: systemd-sysext mounts the merged /usr itself, and a read-only
+# /usr in this namespace is what would refuse that mount. No ReadWritePaths
+# either: this path installs nothing, so it writes nothing.
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

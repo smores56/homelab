@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch, verify and merge this host's runtime extension (SDLC #1234, T4).
+# Fetch, verify, merge and apply this host's runtime extension (SDLC #1234, T4).
 #
 # The bootc image carries the boot contract; this is the other half. One release
 # asset is the runtime plane: the sha256 published beside it decides whether the
@@ -12,7 +12,14 @@
 # safe failure, while a half-swapped one is not. The previous image stays beside
 # the new one so the operator has the rollback in hand.
 #
-#   sysext-update            the timer and the first-boot unit both run this
+#   sysext-update            the timer: fetch, install, merge, then apply
+#   sysext-update --boot     the boot unit: merge what is on disk, then apply
+#
+# The apply pass is the same on both paths, and it is a pass rather than the tail
+# of the install: a file that is already the published one is the steady state,
+# not a reason to leave the plane unapplied. `daemon-reload` makes a unit visible
+# and starts nothing, so the units the extension ships and the image's tmpfiles
+# enabled are still started here on a night when the digest did not move.
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -28,37 +35,66 @@ asset=$name.sysext.raw
 installed=$dir/$asset
 base=https://github.com/$repo/releases/download/sysext-$name-latest
 
-work=$(mktemp -d "${TMPDIR:-/var/tmp}/sysext.XXXXXX")
-trap 'find "$work" -mindepth 1 -delete; rmdir "$work"' EXIT
+boot=0
+for arg in "$@"; do
+  case $arg in
+    --boot) boot=1 ;;
+    *)
+      printf 'usage: %s [--boot]\n' "${0##*/}" >&2
+      exit 2
+      ;;
+  esac
+done
 
-curl -fsSL --retry 3 --max-time 600 -o "$work/$asset" "$base/$asset"
-curl -fsSL --retry 3 --max-time 60 -o "$work/$asset.sha256" "$base/$asset.sha256"
-# The digest beside the asset is the host's own check: the release write is a
-# push-path action, and this is the only thing that says the bytes are the ones
-# that were published.
-(cd "$work" && sha256sum --check --status --strict "$asset.sha256")
-want=$(cut -d' ' -f1 -- "$work/$asset.sha256")
+# What the run leaves merged, for the one line the operator reads at the end. The
+# fetch path learns it from the release it installed; the boot path never fetches,
+# so it names the file it refreshed instead.
+merged=''
 
-if [[ -f $installed ]] && [[ $(sha256sum "$installed" | cut -d' ' -f1) == "$want" ]]; then
-  say "already at $want"
-  exit 0
+if ((boot)); then
+  # The boot path fetches nothing: this unit is ordered before timers.target, so a
+  # release download here would hold every timer the extension ships behind the
+  # network. The file on disk was checked against the published sha256 when it was
+  # installed, and the merge still verifies its signature against the image's
+  # trust store -- that is the check this path needs.
+  systemd-sysext refresh --image-policy=root=verity+signed
+  merged="boot: refreshed $installed"
+else
+  work=$(mktemp -d "${TMPDIR:-/var/tmp}/sysext.XXXXXX")
+  trap 'find "$work" -mindepth 1 -delete; rmdir "$work"' EXIT
+
+  curl -fsSL --retry 3 --max-time 600 -o "$work/$asset" "$base/$asset"
+  curl -fsSL --retry 3 --max-time 60 -o "$work/$asset.sha256" "$base/$asset.sha256"
+  # The digest beside the asset is the host's own check: the release write is a
+  # push-path action, and this is the only thing that says the bytes are the ones
+  # that were published.
+  (cd "$work" && sha256sum --check --status --strict "$asset.sha256")
+  want=$(cut -d' ' -f1 -- "$work/$asset.sha256")
+
+  if [[ -f $installed ]] && [[ $(sha256sum "$installed" | cut -d' ' -f1) == "$want" ]]; then
+    # The operator's signal that this night published nothing new; the run does
+    # not stop here, because the plane still has to be applied below.
+    say "already at $want"
+  else
+    install -d -m 0755 "$dir"
+    if [[ -f $installed ]]; then
+      cp -a -- "$installed" "$installed.prev"
+    fi
+    # Written beside the live file and renamed over it: an interrupted fetch must
+    # not leave a truncated image where the next merge reads it.
+    install -m 0644 -- "$work/$asset" "$installed.new"
+    mv -f -- "$installed.new" "$installed"
+
+    # The default image policy is
+    # `root=verity+signed+encrypted+unprotected+absent`, and `unprotected` is the
+    # hole: an image whose signature could not be validated is still allowed, so
+    # the trust anchor would gate nothing. Naming the policy without `unprotected`
+    # makes the merge fail rather than take an image this host cannot vouch for.
+    systemd-sysext refresh --image-policy=root=verity+signed
+  fi
+  merged="merged $want"
 fi
 
-install -d -m 0755 "$dir"
-if [[ -f $installed ]]; then
-  cp -a -- "$installed" "$installed.prev"
-fi
-# Written beside the live file and renamed over it: an interrupted fetch must not
-# leave a truncated image where the next merge reads it.
-install -m 0644 -- "$work/$asset" "$installed.new"
-mv -f -- "$installed.new" "$installed"
-
-# The default image policy is `root=verity+signed+encrypted+unprotected+absent`,
-# and `unprotected` is the hole: an image whose signature could not be validated
-# is still allowed, so the trust anchor would gate nothing. Naming the policy
-# without `unprotected` makes the merge fail rather than take an image this host
-# cannot vouch for.
-systemd-sysext refresh --image-policy=root=verity+signed
 # `systemd-sysext refresh` merges and does not reload: units that arrived with
 # this image are invisible to PID 1 until this runs.
 systemctl daemon-reload
@@ -99,7 +135,7 @@ if [[ -r $units_file ]]; then
   done <"$units_file"
   if ((unverified > 0)); then
     warn "$unverified listed units do not verify; starting none of them"
-    say "merged $want"
+    say "$merged"
     exit 1
   fi
 
@@ -121,5 +157,5 @@ else
   say "no unit manifest at $units_file; nothing to start"
 fi
 
-say "merged $want"
+say "$merged"
 ((failed == 0))

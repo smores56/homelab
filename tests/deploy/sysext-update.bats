@@ -8,6 +8,11 @@
 # the plane afterwards, because a boot that is unprepared is the safe failure and
 # a half-swapped one is not.
 #
+# Applying the plane is a pass of its own (SDLC #1246): the reload, the verify and
+# the start of the units the extension ships run on a night the digest did not
+# move, and at boot through `--boot`, which merges what the timer installed and
+# fetches nothing.
+#
 #   bats tests/deploy/sysext-update.bats
 load ../helpers
 
@@ -106,7 +111,7 @@ publish() {
         sha256sum server.sysext.raw >server.sysext.raw.sha256)
 }
 
-@test "a host already at the published digest does nothing" {
+@test "a host already at the published digest merges nothing" {
     publish one
     install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
         "$SYSEXT_DIR/server.sysext.raw"
@@ -115,6 +120,28 @@ publish() {
     assert_success
     assert_output --partial 'already'
     refute grep -q 'systemd-sysext' "$log"
+}
+
+# The first real deploy left every timer the extension ships enabled and
+# inactive: the run exited on "already at" before the unit pass, and a file that
+# is already installed is the steady state, not a reason to skip applying the
+# plane the file names. Nothing is re-merged (the image on disk is the one that
+# is already merged), but the reload, the verify and the start still run.
+@test "an unchanged digest still verifies and starts the units this host enabled" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    ships smortress-restic-backup-hdd.timer
+    state enabled smortress-restic-backup-hdd.timer
+
+    run "$updater"
+    assert_success
+    assert_output --partial 'already at'
+    refute grep -q 'systemd-sysext' "$log"
+    grep -qxF 'systemctl daemon-reload' "$log"
+    grep -qxF 'systemd-analyze verify smortress-restic-backup-hdd.timer' "$log"
+    grep -qxF 'systemctl start smortress-restic-backup-hdd.timer' "$log"
+    assert_output --partial 'units: 1 started, 0 failed'
 }
 
 @test "both hosts merge only what they can vouch for, at boot and on a timer" {
@@ -284,4 +311,98 @@ publish() {
     assert_output --partial 'smortress-immich.container is a Quadlet'
     refute grep -q 'systemd-analyze' "$log"
     assert_output --partial 'units: 0 started, 0 failed'
+}
+
+# The boot unit (SDLC #1246) exists to apply what is already on disk: it is
+# ordered before timers.target, so a release download here would hold every timer
+# the extension ships behind the network, and a boot must not need the network to
+# start the plane it has.
+@test "the boot path refreshes what is on disk and downloads nothing" {
+    ships smortress-prune.timer
+    state enabled smortress-prune.timer
+
+    run "$updater" --boot
+    assert_success
+    refute grep -q '^curl' "$log"
+    # Nothing is fetched, so nothing is installed: the extension directory is
+    # exactly as the timer left it, with no `.new` and no `.prev`.
+    assert [ -z "$(ls -A "$SYSEXT_DIR")" ]
+    refute grep -qF 'server.sysext.raw' "$log"
+    grep -qxF 'systemd-sysext refresh --image-policy=root=verity+signed' "$log"
+    grep -qxF 'systemctl daemon-reload' "$log"
+    grep -qxF 'systemd-analyze verify smortress-prune.timer' "$log"
+    grep -qxF 'systemctl start smortress-prune.timer' "$log"
+    assert [ "$(grep -nxF 'systemd-sysext refresh --image-policy=root=verity+signed' "$log" | cut -d: -f1)" \
+        -lt "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" ]
+    assert_output --partial 'units: 1 started, 0 failed'
+}
+
+# The boot path pages the same way the timer's does: the merge verified, a listed
+# unit does not, so the run exits nonzero into OnFailure and starts nothing.
+@test "a boot refresh whose units do not verify pages and starts nothing" {
+    ships smortress-a.timer smortress-b.timer
+    state enabled smortress-a.timer smortress-b.timer
+    state verifyfail smortress-b.timer
+
+    run "$updater" --boot
+    assert_failure
+    refute grep -q 'systemctl start' "$log"
+    assert_output --partial 'smortress-b.timer does not verify'
+    assert_output --partial 'starting none of them'
+    # Validated and paged, not rolled back: a boot path installs nothing, so there
+    # is nothing to revert either.
+    assert [ -z "$(ls -A "$SYSEXT_DIR")" ]
+}
+
+# An argument this program does not take must not be read as "apply nothing and
+# exit 0": the unit passes exactly one, and a typo has to fail loudly.
+@test "an unknown mode fails instead of applying nothing" {
+    run "$updater" --boots
+    assert_failure 2
+    assert_output --partial 'usage:'
+}
+
+# The unit is what makes the pass happen at boot, and its ordering is the whole
+# reason it exists: a reload after timers.target has been reached pulls no newly
+# enabled timer in, and this path must not wait behind a network it never uses.
+@test "the boot unit is ordered after the merge and before the targets it fills" {
+    unit=lib/systemd/units/sysext-boot.service.in
+    # Default dependencies would order it After=basic.target, and basic.target is
+    # only reached once timers.target has started: the Before= below would be an
+    # ordering cycle.
+    grep -qxF 'DefaultDependencies=no' "$unit"
+    grep -qxF 'After=systemd-sysext.service systemd-tmpfiles-setup.service' "$unit"
+    grep -qxF 'Before=timers.target multi-user.target shutdown.target' "$unit"
+    grep -qxF 'OnFailure={{UNIT_PREFIX}}-page@%n.service' "$unit"
+    grep -qxF 'ExecStart=/usr/libexec/sysext-update --boot' "$unit"
+    grep -qxF 'Type=oneshot' "$unit"
+    grep -qxF 'RemainAfterExit=yes' "$unit"
+    grep -qxF 'WantedBy=multi-user.target' "$unit"
+    refute grep -q 'network-online' "$unit"
+    refute grep -q '^Wants=' "$unit"
+}
+
+# Enabled the way the timer is enabled, on both hosts that run a plane: the
+# image ships the unit, so `systemctl enable` is the whole wiring and the build
+# asserts the symlink it wrote.
+@test "both images enable the boot unit and assert the symlink" {
+    local host prefix
+    for host in server edge; do
+        prefix=$(sed -n 's/^UNIT_PREFIX=//p' "lib/hosts.d/$host.env")
+        run grep -qE "^ *$prefix-sysext-boot\.service( |\\\\)" "hosts/$host/Containerfile"
+        assert_success
+        run grep -qF "test -e /etc/systemd/system/multi-user.target.wants/$prefix-sysext-boot.service" \
+            "hosts/$host/Containerfile"
+        assert_success
+    done
+}
+
+# The unit is the program that applies the extension, so it is boot contract and
+# never a payload row: a row would put the thing that starts the plane inside the
+# plane it starts.
+@test "the boot unit is image machinery and not a payload row" {
+    run scripts/check/publish-scope.sh lib/systemd/units/sysext-boot.service.in
+    assert_equal "$output" "$(printf 'boot\tlib/systemd/units/sysext-boot.service.in')"
+    refute grep -q 'sysext-boot' hosts/server/sysext/payload.tsv \
+        hosts/edge/sysext/payload.tsv hosts/laptop/sysext/payload.tsv
 }
