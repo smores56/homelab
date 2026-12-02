@@ -13,9 +13,9 @@
 # guards drift from the server's: the argument lived in one file and a pointer
 # to it in the other.
 #
-# The caller owns the trigger: publish-server-image.yml and
-# publish-edge-image.yml keep their own `paths:` filters, because what a change
-# to a tree rebuilds is a per-host fact. This definition never sees a
+# The caller owns the trigger: publish-server-image.yml, publish-edge-image.yml
+# and publish-laptop-image.yml keep their own `paths:` filters, because what a
+# change to a tree rebuilds is a per-host fact. This definition never sees a
 # pull_request.
 #
 # The image name is turned into a path, a file to source and an argument to the
@@ -121,7 +121,9 @@ jobs:
         # build in the laptop's own workflow and keeps that place here.
         if: inputs.image == 'laptop'
         run: |
-          sudo apt-get install -y --no-install-recommends shellcheck
+          # jq is declared here because hosts/laptop/check/signing.sh reads it;
+          # the runner image happening to ship it is not a dependency.
+          sudo apt-get install -y --no-install-recommends jq shellcheck
           ./hosts/laptop/check.sh
       - uses: ./.github/actions/install-ci-tools
       - name: the environment key matches the committed public key
@@ -223,10 +225,15 @@ jobs:
           # and moved `latest` once, leaving a host on an image that predated the
           # fix. The one way to walk the tag backwards is a rerun of an older
           # push, so a rerun does not move it.
+          # A rerun is the one way to walk the tag backwards, so only the first
+          # attempt moves it -- except for the laptop, whose `bootc upgrade`
+          # follows the tag and has no digest poll: a rerun there is the repair
+          # for a publish that failed after signing, and the host would otherwise
+          # never see the image.
           moved_latest=false
           if [[ $GITHUB_REF != refs/heads/main ]]; then
             echo "::notice::not moving :latest; this run is $GITHUB_REF, not main"
-          elif [[ $GITHUB_RUN_ATTEMPT != 1 ]]; then
+          elif [[ $GITHUB_RUN_ATTEMPT != 1 && $IMAGE != laptop ]]; then
             echo "::notice::not moving :latest; attempt $GITHUB_RUN_ATTEMPT is a rerun"
           else
             # Copy the signed manifest by digest instead of re-pushing by tag:

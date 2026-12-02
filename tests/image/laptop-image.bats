@@ -11,10 +11,10 @@
 #
 # The checker is a plain shell script that prints its own `ok`/`FAIL` rows and
 # exits 0, so what this file adds is the verdict, the mode CI invokes it by, and
-# the fact that the workflow publishing it still covers the tree it reads: the
-# laptop is the one host whose publish lives in its own workflow, and a path
-# filter that stopped covering hosts/laptop/** would leave the image stale with
-# every check still green.
+# the fact that the workflow publishing it still covers the tree it reads: every
+# bootc host has a trigger file of its own over the one shared definition, and a
+# path filter that stopped covering hosts/laptop/** would leave the image stale
+# with every check still green.
 #
 #   bats tests/image/laptop-image.bats
 load ../helpers
@@ -55,6 +55,9 @@ contains() {
     contains '- "hosts/laptop/**"' "$workflow"
     contains 'uses: ./.github/workflows/publish-bootc.yml' "$workflow"
     contains 'image: laptop' "$workflow"
+    # Only main publishes and moves `latest`: a branch dispatch must not sign
+    # with the production key.
+    contains "if: github.ref == 'refs/heads/main'" "$workflow"
     contains '- "scripts/build-image.sh"' "$workflow"
     contains '- ".github/workflows/publish-bootc.yml"' "$workflow"
     contains './hosts/laptop/check.sh' "$bootc"

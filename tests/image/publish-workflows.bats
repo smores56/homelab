@@ -18,8 +18,8 @@ load ../helpers
 reusable=.github/workflows/publish-image.yml
 matrix=.github/workflows/publish-images.yml
 checker=scripts/check/publish-inputs.sh
-# The other pipeline: two hosts' callers over one definition, so the bootc build,
-# the push, the signature and the environment exist once.
+# The other pipeline: three hosts' callers over one definition, so the bootc
+# build, the push, the signature and the environment exist once.
 bootc=.github/workflows/publish-bootc.yml
 callers=(.github/workflows/publish-server-image.yml .github/workflows/publish-edge-image.yml .github/workflows/publish-laptop-image.yml)
 
