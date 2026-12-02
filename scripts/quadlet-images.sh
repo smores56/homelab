@@ -55,7 +55,7 @@ app_images=(
   # `/usr/lib/data-plane/python`, the path the collector units name.
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
-  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:1b77090da67017138279c39d064c22ebdc7d5e89dadcd69c4232a62f1ec18907'
+  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:f34b82c1640107640c91c021a81bc6b4bc52c745ddac057242b30d6ab8672dca'
   # Built by this repository (SDLC #775), not mirrored: upstream's entrypoint
   # installs its Python dependencies from PyPI at container start, which a sealed
   # deployment can never do. The digest is the publish-images run for the
@@ -75,7 +75,7 @@ app_images=(
   # The calendar's provider half: our own Tuta client (apps/tuta_calendar), built
   # and signed here because Tuta serves no CalDAV and no SDK of theirs ships. The
   # digest is the publish-images run for the Containerfile at that path.
-  'tuta-calendar|built:apps/tuta_calendar/image/Containerfile|sha256:876bd8225780767b4c525e666e6cce5458406918744f23a3c8a1c91445401369'
+  'tuta-calendar|built:apps/tuta_calendar/image/Containerfile|sha256:3d59a4f8b4f53085eee7931fc021cb13e34cce547c8c67c7d2e715cf2a809920'
   # The collector egress gate (apps/agent_egress): an allowlist proxy and its DNS
   # responder, the only two peers a browsing collector may reach. Built here
   # because the policy and the checks that enforce it are ours.
