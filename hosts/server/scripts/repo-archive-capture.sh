@@ -44,6 +44,14 @@ if [[ -z ${token:-} ]]; then
   exit 1
 fi
 
+# A mount entry says the kernel has the dataset mounted, not that this user may
+# use it: an owner of some other account leaves the path listable and unusable,
+# and the first write would fail with a message about the dataset's parent.
+if ! [[ -d $root && -w $root && -x $root ]]; then
+  echo "repo-archive-capture: $root is not writable by uid $(id -u), so the dataset does not belong to this unit's user" >&2
+  exit 1
+fi
+
 install -d -m 0700 "$out/repositories"
 
 # Every git the tool spawns resolves to the shim, which removes the token from

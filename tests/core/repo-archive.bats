@@ -301,3 +301,26 @@ capture() {
     assert_contains "$(cat "$unit")" "ReadWritePaths=/var/srv/repo-archive"
     assert_contains "$(cat hosts/server/Containerfile)" "smortress-repo-archive.timer"
 }
+
+# The failure that reached the host: the mount table lists a dataset whether or
+# not this user can reach it, so a unit running as the wrong account got as far as
+# the first write. The guard names the cause instead of the symptom.
+@test "the capture refuses a dataset this user cannot write" {
+    chmod 0555 "$root"
+    capture
+    assert_failure
+    assert_contains "$output" "is not writable by uid"
+    chmod 0755 "$root"
+}
+
+# uid 1000 is the base image's `core`; the dataset belongs to `smores`, the account
+# Ignition creates. A number here is a different account, which is what shipped.
+@test "the capture runs as the account the storage table says owns the dataset" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    owner=$(dataset_owner_for raw/repo-archive)
+    unit=hosts/server/units/systemd/smortress-repo-archive.service
+    [[ $owner == *:* ]] || fail "the layout names no account for raw/repo-archive"
+    assert_equal "$(sed -n 's/^User=//p' "$unit")" "${owner%%:*}"
+    assert_equal "$(sed -n 's/^Group=//p' "$unit")" "${owner##*:}"
+}

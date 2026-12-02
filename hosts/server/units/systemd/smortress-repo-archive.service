@@ -11,11 +11,13 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-# The dataset belongs to uid 1000, so the capture runs as that account. The token
-# is root-only on disk; LoadCredential copies it into a directory owned by this
-# unit's user, which is the only way a non-root service can read it.
-User=1000
-Group=1000
+# The dataset's owner as the storage table names it, not a number: uid 1000 is
+# the base image's `core`, and `smores` is the account Ignition creates, so a
+# numeric user here is a different account with no permission on the dataset. The
+# token is root-only on disk; LoadCredential copies it into a directory owned by
+# this unit's user, which is the only way a non-root service can read it.
+User=smores
+Group=smores
 UMask=0077
 LoadCredential=github-token:/run/smortress/secrets/agent-github-token.yaml
 ExecStart=/usr/libexec/repo-archive-capture
@@ -33,4 +35,4 @@ LockPersonality=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK

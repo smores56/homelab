@@ -1712,6 +1712,11 @@ their work, and each keeps the previous manifest:
   that hit the dataset's quota looks like.
 - `is not a mountpoint` — the dataset is not mounted. Nothing was written; see 6.1
   for the pool, and never run the unit by hand with the dataset unmounted.
+- `is not writable by uid N` — the unit runs as an account that does not own the
+  dataset. The mount table lists a dataset whether or not a user can reach it, so
+  this is the first check that notices. `raw/repo-archive` belongs to `smores`,
+  the account Ignition creates; uid 1000 on this image is `core`, a different
+  account with no permission on it.
 
 **The first capture is the large one.** It clones every repository and fetches
 every large file, and the dataset is bounded at 50G
