@@ -1,7 +1,10 @@
 #!/usr/bin/env bats
 # bats file_tags=source-watch
 # The agent plane's live signal (SDLC #995): inotify over the source roots into
-# one bounded JSONL feed, and the unit that autostarts it.
+# one bounded JSONL feed, and the Quadlet that autostarts it. The program is the
+# runtime image's and the Quadlet rides the extension (SDLC #1241), so the static
+# cases below read two deliveries: what the pinned image ships, and what the
+# payload stages.
 #
 # Static for everything that only exists on smortress (the datasets, the unit's
 # user and paths) and behavioral for the part that runs anywhere: the watcher is
@@ -11,7 +14,7 @@
 load ../helpers
 
 watcher=hosts/server/scripts/source-watch.py
-unit=hosts/server/units/systemd/smortress-source-watch.service
+quadlet=hosts/server/units/quadlet/smortress-source-watch.container
 roots_config=hosts/server/rootfs/usr/share/smortress/agent/watch-roots.json
 
 # A watcher started by a test must not outlive it: bats waits on a background
@@ -95,39 +98,58 @@ PY
   assert_contains "$output" ok
 }
 
-@test "the unit autostarts, waits for its dataset, and can write only its feed" {
-  run grep -E '^WantedBy=multi-user.target$' "$unit"
+@test "the quadlet autostarts, waits for its dataset, and can write only its feed" {
+  run grep -E '^WantedBy=multi-user.target$' "$quadlet"
   assert_success
-  run grep -E '^Restart=always$' "$unit"
+  run grep -E '^Restart=always$' "$quadlet"
   assert_success
-  run grep -E '^User=1000$' "$unit"
+  # The dataset is uid 1000's and the feed is read by the agent as the same uid:
+  # the watcher needs no root and no capability.
+  run grep -E '^User=1000:1000$' "$quadlet"
   assert_success
-  run grep -F 'ConditionPathIsDirectory=/srv/files' "$unit"
+  run grep -F 'ConditionPathIsDirectory=/srv/files' "$quadlet"
   assert_success
   # The feed directory is inside the state dataset, so the unit has to wait for
   # it as well as for the roots; config seeding creates the directory itself.
-  run grep -F 'smortress-zfs-ready@state-agent-local.service' "$unit"
+  run grep -F 'smortress-zfs-ready@state-agent-local.service' "$quadlet"
   assert_success
-  run grep -F 'smortress-agent-config.service' "$unit"
+  run grep -F 'smortress-agent-config.service' "$quadlet"
   assert_success
-  # No `-` prefix: a missing directory must fail the unit, not leave it read-only.
-  run grep -E '^ReadWritePaths=/var/lib/agent/local/watch$' "$unit"
+  # One write path, and it is mounted on its own rather than the dataset it lives
+  # in: the rest of that dataset is config.json and the WebUI password.
+  run grep -x 'Volume=/var/lib/agent/local/watch:/var/lib/agent/local/watch:rw' "$quadlet"
   assert_success
-  run grep -E '^ReadOnlyPaths=/srv/files$' "$unit"
+  run grep -x 'Volume=/srv/files:/srv/files:ro' "$quadlet"
+  assert_success
+  # A read-only root and no capability are what replace ProtectSystem=strict and
+  # ReadWritePaths now that the watcher is a container; the tree it reads keeps
+  # the label it already has instead of being relabelled.
+  run grep -x 'ReadOnly=true' "$quadlet"
+  assert_success
+  run grep -x 'DropCapability=ALL' "$quadlet"
+  assert_success
+  run grep -x 'SecurityLabelDisable=true' "$quadlet"
   assert_success
   # The directory the unit writes into is created by the seeder, with the
-  # dataset's uid, because ProtectSystem=strict will not let the watcher create it.
+  # dataset's uid, because a bind source podman had to create would land
+  # root-owned inside a dataset owned by 1000.
   run grep -F '"$home/watch"' hosts/server/scripts/agent-config-seed.sh
   assert_success
 }
 
-@test "the image installs the watcher, marks it executable, and enables the unit" {
-  run grep -E '^COPY hosts/server/scripts/source-watch\.py /usr/libexec/source-watch$' hosts/server/Containerfile
+@test "the runtime image ships the watcher and the extension ships the quadlet" {
+  # The program is the runtime image's (SDLC #1241): it is written for the
+  # interpreter that image carries, and the bootc image keeps no copy of it.
+  run grep -E '^COPY hosts/server/scripts/source-watch\.py /usr/libexec/source-watch$' images/agent-runtime/Containerfile
   assert_success
-  run grep -E '^      /usr/libexec/source-watch \\$' hosts/server/Containerfile
-  assert_success
-  run grep -E '^      smortress-source-watch\.service \\$' hosts/server/Containerfile
-  assert_success
+  run grep -qF 'source-watch' hosts/server/Containerfile
+  assert_failure
+  # Nor does the image ship or enable the Quadlet: the payload row is its only
+  # delivery, and the generator writes the wants symlink from its [Install].
+  run grep -qF 'smortress-source-watch' hosts/server/Containerfile
+  assert_failure
+  run awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv
+  assert_output --partial '/usr/share/containers/systemd/smortress-source-watch.container'
   [[ -x $watcher ]]
 }
 

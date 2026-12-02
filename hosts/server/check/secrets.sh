@@ -76,14 +76,20 @@ fi
 # Applications (T5). The image ships the Quadlets and the units that make them
 # work, and every application image must be our signed mirror at the pinned
 # digest: the default-reject policy has no other path to a running container.
-# The list is derived, not written out: a network file left out of the image
+# The list is derived, not written out: a network file left out of the delivery
 # makes the generator drop the container that requests it, which is how
-# opdshelf.network reached the first T5 boot missing.
+# opdshelf.network reached the first T5 boot missing. The delivery is this image's
+# COPY or a payload row (SDLC #1241), never both: a Quadlet the extension ships is
+# read by the generator after the merge and started from its own [Install].
 shopt -s nullglob
 for q in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.network; do
   unit=${q#hosts/server/units/quadlet/}
   [[ $unit == pattern.container ]] && continue
-  check "image installs hosts/server/units/quadlet/$unit" has "hosts/server/units/quadlet/$unit" hosts/server/Containerfile
+  if payload_ships "/usr/share/containers/systemd/$unit"; then
+    ok "the extension ships hosts/server/units/quadlet/$unit"
+  else
+    check "image installs hosts/server/units/quadlet/$unit" has "hosts/server/units/quadlet/$unit" hosts/server/Containerfile
+  fi
 done
 check "quadlets live where the generator scans" has '/usr/share/containers/systemd/' hosts/server/Containerfile
 check "the placeholder is installed nowhere in the image" \
@@ -394,17 +400,18 @@ local_unit_file() { # <unit>
 # journal line and nothing else. Every key names an enabled unit, because a reason
 # nobody reads is how an exemption turns permanent (the loop below fails a stale
 # key), and a pattern would read as a decision while hiding the next instance.
+#
+# The agent plane follows the same move (SDLC #1241): a unit of it that becomes a
+# Quadlet the extension ships is not a unit this image enables any more, so its
+# key goes with the move rather than staying here as a decision nothing reads.
 declare -A unlisted_why=(
   ["smortress-cryptsetup-hdd.service"]='best-effort HDD unlock (ExecStart=-) is green with the backup disk unplugged, so it asserts nothing about the disk'
   ["smortress-tailscale-ssh-off.service"]='ConditionPathExists on tailscaled.state: a missing state file makes systemd skip it before the first enrollment, and a skip reads inactive'
-  ["smortress-agent-config.service"]='seeds the agent state datasets: an agent-plane fault must not roll the platform digest back'
   ["smortress-nvidia-cdi.service"]='ConditionPathExists on /usr/bin/nvidia-ctk: on a host with no NVIDIA tooling the unit is skipped, not failed'
   ["smortress-selinux-nvidia-map.service"]='ConditionPathExists on the model CIL module: without SELinux or that module it is skipped, not failed'
   ["smortress-selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
   ["smortress-sysext-first-boot.service"]='ConditionPathExists on the extension image: a host that has one is skipped at boot, and a host that does not is one merge away from the runtime plane, so either state is healthy'
-  ["smortress-source-watch.service"]='ConditionPathIsDirectory on /srv/files: before raw/files is mounted systemd skips it and a skip reads inactive, and the watcher skips any single missing root to keep the rest; a stopped feed degrades the agent plane, not the host'
   ["smortress-agent-mail-stream.service"]='ConditionPathExists on the Tuta bridge cert: without the cert it is skipped, not failed, until the bridge is provisioned'
-  ["smortress-syncthing-hostcheck.service"]='the host-check enforcement (design #897, T2) is a oneshot that stays active after success, so systemd reads it as running for the rest of the boot: it is not a serving signal, because a failure here is already visible as the GUI proxy it gates going down, and rolling the image back cannot fix a config.xml it could not read'
   ["smortress-syncthing-gui-proxy.service"]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
   # The boot counter's two units are boot plumbing, not serving signals: a host
   # that cannot write /boot has no counter, and greenboot journals that, but

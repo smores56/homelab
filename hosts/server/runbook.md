@@ -1278,10 +1278,9 @@ still be invisible to the reader.
 ### 5.5 Validate the units and check the listeners
 
 ```sh
-systemd-analyze verify hosts/server/units/systemd/smortress-nvidia-cdi.service \
-  hosts/server/units/systemd/smortress-agent-config.service
+systemd-analyze verify hosts/server/units/systemd/smortress-nvidia-cdi.service
 sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 \
-  | grep -E 'agent-(model|local|general|proxy)\.(service|network)'
+  | grep -E 'agent-(config|model|local|general|proxy)\.(service|network)'
 systemctl cat agent-proxy.service | head -40
 ```
 

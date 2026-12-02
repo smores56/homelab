@@ -25,7 +25,9 @@ the Containerfile never mentions a pruned name and the boundary check keeps its
 meaning. A destination outside `/usr` is refused, and a row the image never had
 is tolerated. Because the image cannot `systemctl enable` a unit it no longer
 ships, every payload unit with an `[Install]` section is started by a tmpfiles
-`L` line in the host's rootfs, pointing at the `/usr` path the merge installs.
+`L` line in the host's rootfs, pointing at the `/usr` path the merge installs. A
+Quadlet needs no such line: the generator reads the file, writes the unit and
+writes the wants symlink from the file's own `[Install]` section.
 
 ### `sysext-units.txt`
 
@@ -33,9 +35,12 @@ The staged tree also carries `/usr/share/smortress/sysext-units.txt`: the units
 the payload ships, one name per line, sorted, ASCII, no header. A name is the
 basename of every row whose destination is a direct child of
 `/usr/lib/systemd/system/` — a drop-in below that directory is a file, not a
-unit, and is not listed. The file is written on every stage: empty when the
-payload ships no unit, and absent from an extension built before the manifest
-existed, which a reader must treat as "no units to start".
+unit, and is not listed. A row under `/usr/share/containers/systemd/` is a
+Quadlet, and the name listed is the unit podman's generator writes for it:
+`foo.container` is `foo.service`, and every other kind inserts itself
+(`foo.network` is `foo-network.service`). The file is written on every stage:
+empty when the payload ships no unit, and absent from an extension built before
+the manifest existed, which a reader must treat as "no units to start".
 
 The list has no second source: it is the payload rows, read back. The updater
 starts what it names after a merge, because `daemon-reload` makes a new unit
@@ -98,7 +103,9 @@ does not reload PID 1, so the explicit `daemon-reload` is what makes new units
 and Quadlets visible. A reload makes them visible and starts nothing, so
 `scripts/sysext-update.sh` starts, after the reload, every unit named in the
 merged `sysext-units.txt` that `systemctl is-enabled --quiet` reports enabled
-(the wants symlink the image's tmpfiles wrote) and `is-active --quiet` reports
+(the wants symlink the image's tmpfiles wrote, or the one the generator wrote from
+a Quadlet's `[Install]`; a generated unit reports `generated`, which is enabled)
+and `is-active --quiet` reports
 not running, each bounded by `timeout 120`. A start that fails is written to the
 journal and the run exits nonzero — that is what pages — while the merge and the
 `.prev` image stay exactly as they were: the updater validates and pages, it

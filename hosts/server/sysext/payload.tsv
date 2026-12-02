@@ -17,7 +17,8 @@
 # started by a tmpfiles symlink (hosts/server/rootfs/etc/tmpfiles.d/smortress.conf)
 # pointing at the /usr path in this table: the image cannot enable a unit it no
 # longer ships, and a dangling symlink is how the link gets there before the
-# extension has ever merged.
+# extension has ever merged. A Quadlet is the exception below: its [Install]
+# section is the generator's to honour, so it writes the symlink itself.
 #
 # The two var-lib-restic-*.mount units stay in the image: storage is boot
 # contract, and the plane's units order after them.
@@ -28,6 +29,16 @@
 # tmpfiles `L` line like the Restic units above. tailscaled, the enrollment unit
 # and the ssh-off unit stay in the image: the tailnet is the only route in, so a
 # host that could not join it before the extension merged would need a console.
+#
+# The agent plane follows (SDLC #1241): a Quadlet and the program it runs are one
+# delivery each, and the program is not here at all -- it is the runtime image's
+# (images/agent-runtime/Containerfile), so a change to it rebuilds that image and
+# not this one. A Quadlet row is the file the generator reads; its generated unit
+# is what `sysext-units.txt` names, and the generator writes the wants symlink from
+# the file's own [Install] section, so no tmpfiles line is involved.
+hosts/server/units/quadlet/smortress-source-watch.container	/usr/share/containers/systemd/smortress-source-watch.container
+hosts/server/units/quadlet/smortress-syncthing-hostcheck.container	/usr/share/containers/systemd/smortress-syncthing-hostcheck.container
+hosts/server/units/quadlet/smortress-agent-config.container	/usr/share/containers/systemd/smortress-agent-config.container
 hosts/server/scripts/restic-plane-common.sh	/usr/libexec/restic-plane-common
 hosts/server/scripts/smortress-restic-backup.sh	/usr/libexec/smortress-restic-backup
 hosts/server/scripts/smortress-restic-verify.sh	/usr/libexec/smortress-restic-verify

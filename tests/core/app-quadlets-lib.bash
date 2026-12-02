@@ -86,7 +86,13 @@ image_is_pinned_in_the_table() { # image reference
 }
 
 image_installs() { # unit basename
-  grep -qF "hosts/server/units/quadlet/$1" hosts/server/Containerfile
+  if grep -qF "hosts/server/units/quadlet/$1" hosts/server/Containerfile; then
+    return 0
+  fi
+  # A Quadlet the payload ships never reaches this image (SDLC #1241): the row is
+  # the delivery, and the merge puts the file where the generator reads it.
+  awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv |
+    grep -qxF -- "/usr/share/containers/systemd/$1"
 }
 
 readonly tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
@@ -99,6 +105,7 @@ declares_exactly_one_network() { # quadlet
 }
 
 readonly seed_script=hosts/server/scripts/agent-config-seed.sh
+readonly seed_quadlet=hosts/server/units/quadlet/smortress-agent-config.container
 
 runtime_image_paths() { # the destinations the runtime image COPYs into place
   awk '/^COPY / { line = $0

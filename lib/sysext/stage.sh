@@ -16,7 +16,9 @@
 # The staged tree also names what it ships as units. `systemctl daemon-reload`
 # after a merge makes a new unit visible and starts nothing, so the updater has
 # to know which names to start; deriving that list from the payload rows is what
-# keeps it from being a second table to maintain.
+# keeps it from being a second table to maintain. A Quadlet row names the unit the
+# generator will write for it, not the file: the file is not a unit and nothing
+# starts it.
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -67,7 +69,24 @@ fi
 [[ -r $manifest ]] || die "no payload manifest: $manifest"
 
 units=/usr/lib/systemd/system
+quadlets=/usr/share/containers/systemd
 shipped=()
+# generated_unit <quadlet file name>: the unit the generator writes for it.
+#
+# A Quadlet is a unit by another name, and the updater starts units. Podman's
+# naming is the whole rule: foo.container becomes foo.service, and every other
+# kind inserts itself -- foo.network becomes foo-network.service, foo.volume
+# foo-volume.service, and so on. Anything else under the directory generates
+# nothing and is not listed.
+generated_unit() {
+  local stem=${1%.*} kind=${1##*.}
+  case $kind in
+    container) printf '%s.service\n' "$stem" ;;
+    build | image | kube | network | pod | volume) printf '%s-%s.service\n' "$stem" "$kind" ;;
+    *) return 1 ;;
+  esac
+}
+
 install -d "$out/usr"
 while IFS=$'\t' read -r source dest; do
   case $source in '' | '#'*) continue ;; esac
@@ -81,6 +100,11 @@ while IFS=$'\t' read -r source dest; do
   # A direct child of the unit directory is a unit; a drop-in below it is not.
   if [[ $dest == "$units"/* && ${dest#"$units"/} != */* ]]; then
     shipped+=("${dest#"$units"/}")
+  # A direct child of the Quadlet directory is a generated unit, so the name the
+  # updater starts is the one the generator will write, not the file's.
+  elif [[ $dest == "$quadlets"/* && ${dest#"$quadlets"/} != */* ]] &&
+    unit=$(generated_unit "${dest##*/}"); then
+    shipped+=("$unit")
   fi
 done <"$manifest"
 
