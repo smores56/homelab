@@ -36,22 +36,25 @@ RECIPIENTS = [ADMIN, MACHINE, YK1, YK2, YK3]
 ANCHORS = ["admin", "machine", "yk1", "yk2", "yk3"]
 DIGEST = hashlib.sha256(("\n".join(RECIPIENTS) + "\n").encode()).hexdigest()[:16]
 
+# A rule is matched by sops against the ABSOLUTE path of the file it is editing,
+# so an anchored `^secrets/` can never match and `sops secrets/x.json` dies with
+# "no matching creation rules found". The rules below are the same pattern with
+# the anchor that cannot hold left off; `must` is matched by this script against
+# repository-relative paths, so it keeps its anchor.
 PROFILES = {
     "platform": {
-        "rule": r"^secrets/.*\.json$",
+        "rule": r"secrets/.*\.json$",
         "config": ".sops.yaml",
         "must": r"^secrets/.*\.json$",
         "exclude": r"^secrets/index(\.bundles)?\.json$",
     },
     "apps": {
-        "rule": r"^secrets/.*\.json$",
+        "rule": r"secrets/.*\.json$",
         "config": ".sops.yaml",
         "must": r"^secrets/.*\.json$",
     },
-    # The canonical config is read from outside the repository too, so its rule
-    # is a catch-all; `must` is the only path that has to be encrypted here.
     "dotfiles": {
-        "rule": r"^secrets/.*\.json$",
+        "rule": r"secrets/.*\.json$",
         "config": "home/.config/sops/sops.yaml",
         "must": r"^secrets/.*\.json$",
     },
