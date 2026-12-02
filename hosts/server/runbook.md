@@ -1789,6 +1789,110 @@ gh secret set SYSEXT_VERITY_CERT --env server-image < sysext-cert.pem
 The certificate's public half ships in the image's verity trust store (T3);
 rotating it is a bootc change, not a sysext change.
 
+### 5.17 Operate the runtime extension
+
+Everything this host may change without a reboot rides one signed image under
+`/var/lib/extensions`: the workload units, the Quadlets, the programs they run and
+their configs. The line, the artifact list and the trust rule are
+`docs/conventions.md`; the recipe, the labels and the publish job are
+`lib/sysext/README.md`; §5.15 proved the merge and the reload, §5.16 staged the
+key, and §4.6/§4.10 remain the boot verdict and its drill. What follows is the
+plane's own operator surface.
+
+```sh
+sudo systemd-sysext status
+systemctl list-timers smortress-sysext-update.timer
+sudo journalctl -u smortress-sysext-update -b --no-pager | tail -30
+```
+
+`status` names each merged file under `EXTENSIONS` and the moment it merged under
+`SINCE`; a `-` under `/usr` is a host running the image alone, which is what a
+host looks like before its first landing — `smortress-sysext-first-boot.service`
+pulls that landing in on the first boot that finds no local file, and the timer is
+the steady state afterwards. The release file states what the merged image was
+built for (the host id and the Fedora release its `os-release` has to match):
+
+```sh
+cat /usr/lib/extension-release.d/extension-release.server
+```
+
+`systemd-sysext` merges an extension only for the release it declares, so a
+reviewed mismatch here is a merge that refuses the image rather than a plane that
+lands on the wrong host.
+
+`/usr/share/smortress/sysext-units.txt` is the extension's own unit list, the
+payload rows read back by the stager: one name per line, and a Quadlet listed as
+the unit its generator writes (`foo.container` is `foo.service`). The updater reads it
+twice, and that is the whole start procedure — every name is verified before any
+of them runs, then the ones `systemctl is-enabled` reports enabled are started.
+Read this file, not the manifest, when a unit the extension ships does not come up:
+a name that is not listed was never shipped, and a name that is listed but
+inactive is a start that failed with its reason in the updater's journal.
+
+Prove a merged unit runs. `FragmentPath` is the fastest answer, because the image
+no longer ships these names — `lib/sysext/prune-image.sh` took them out — so a
+merged path with an `active` state can only have come from the extension:
+
+```sh
+systemctl show -p FragmentPath smortress-restic-backup-hdd.timer
+systemctl is-active smortress-restic-backup-hdd.timer
+sudo journalctl -u smortress-restic-backup-hdd.timer -n 20 --no-pager
+```
+
+Rolling back is two files and three commands, and it is the operator's: the
+updater validates and pages, it never rolls back, because the plane has no runtime
+probe and a half-swapped host is worse than a host whose timer went red.
+
+```sh
+sudo cp -a /var/lib/extensions/server.sysext.raw.prev /var/lib/extensions/server.sysext.raw
+sudo systemd-sysext refresh --image-policy=root=verity+signed
+sudo systemctl daemon-reload
+```
+
+`.prev` is one generation deep: the next landing copies the live file over it, so
+a rollback target that matters is copied out of `/var/lib/extensions` before the
+timer runs again. `bootc rollback` does not cover this: `/usr` comes from the image
+and the extension merges above it, so the bootc deployment and the extension are
+reverted separately. Neither covers `/var` or the datasets.
+
+A verify failure is not a rollback either. `does not verify` in the updater's
+journal means the merged tree asks for something this host cannot run — an
+`ExecStart=` path nothing ships, an ordering cycle, a name the image and the
+extension both own — so the run starts none of the listed units, exits nonzero
+into the `OnFailure=` page, and leaves the merge and `.prev` exactly as they are.
+Read the failure and decide: the live plane is what a host has to run, and `.prev`
+is the rollback for a plane that merged and then misbehaved, not for one that
+never started. A start that fails is the same shape — named in the journal,
+counted, nonzero exit, no revert.
+
+To add a row, four edits and the checkers that hold them:
+
+1. Add `<source from the repository root>` and `<destination under /usr>`,
+   tab-separated, to `hosts/server/sysext/payload.tsv`. A destination ending in
+   `/` keeps the source's basename.
+2. Take the name out of `hosts/server/Containerfile`: the whole-directory copies
+   are pruned by `lib/sysext/prune-image.sh` from the same table, but a name the
+   Containerfile still mentions is refused by `lib/sysext/check-boundary.sh`, and
+   so is a name in `deploy-units.txt` — a unit greenboot requires cannot ride a
+   plane the updater replaces.
+3. If it is a unit with an `[Install]` section, add the tmpfiles `L` line under
+   `hosts/server/rootfs/etc/tmpfiles.d/smortress.conf` pointing at the `/usr` path
+   the merge installs. The image cannot enable a unit it does not ship; the link is
+   allowed to dangle until the first merge, which systemd reads as a unit to skip.
+   A Quadlet needs no line — its generator writes the symlink from the file's own
+   `[Install]`.
+4. Add the source path to the sysext workflow's `paths:` list.
+   `scripts/check/publish-scope.sh --check` asserts that the filter matches the
+   runtime set the manifest derives, and it keeps failing until it does: a path in
+   the set its filter does not claim is an extension left stale, and a path claimed
+   that changes neither plane is an image rebuilt and a reboot spent for nothing.
+
+`bats tests/image/sysext-boundary.bats` holds the boundary, and
+`hosts/server/check.sh` holds the symlink and the timer's home. The first landing
+of the timer path on this host is still unproven; §5.15's merge is what has been
+observed, so the first run of the timer is the step that turns this section from a
+procedure into a record. Watch it with the three commands at the top.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand

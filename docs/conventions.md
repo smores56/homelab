@@ -119,6 +119,59 @@ Two signed artifacts, one line: the boot contract and the runtime plane.
   CI-only script, a test, a document, a secret the image does not bake --
   publishes nothing.
 
+The objective test is the boot verdict rather than a judgement call: a unit in
+`hosts/server/rootfs/usr/share/smortress/deploy-units.txt` has to stay active for
+greenboot to mark a boot good, so it stays in the image, and
+`lib/sysext/check-boundary.sh` refuses a payload row the image also installs or
+that greenboot requires. A name in both planes is a shadowing bug -- the
+extension merges above `/usr`, so it would silently win while the image's `/etc`
+symlink outlives a rollback that removes what it points at.
+
+A change lands through its own artifact, never by an operator's hand:
+
+- A boot change is a merge: `smortress-platform-update.timer` resolves the
+  published digest at 03:00 and `bootc switch --apply` reboots into it, and
+  greenboot judges that boot (`hosts/server/runbook.md` §4.5, §4.6).
+- A runtime change is one signed DDI per host, built by
+  `.github/workflows/publish-server-sysext.yml` through `publish-sysext.yml`, and
+  applied by `smortress-sysext-update.timer` at 04:00: fetch, verify,
+  `systemd-sysext refresh`, `daemon-reload`, then start what the extension's own
+  unit list names. No reboot.
+- `/etc` is never overlaid, by extension or by a converge.
+  `systemd-confext` was rejected on evidence, not taste: an upper directory rooted
+  in `/var` is `var_lib_t`, so the confined boot writers are refused
+  (`chpasswd` needs `passwd_t` writing `/etc`). A runtime config path therefore
+  lives under `/usr/share`, and an image-shipped symlink is how a reader that
+  insists on `/etc` finds it.
+
+Four artifacts keep the runtime plane honest, one owner each:
+
+- `hosts/<host>/sysext/payload.tsv` is the only list of what rides the extension:
+  `<source> <destination>` per row, tab-separated, assembled by
+  `lib/sysext/stage.sh`. The image stops shipping a row with
+  `lib/sysext/prune-image.sh`, which reads the same table, so no Containerfile
+  line names a pruned unit and the boundary check keeps its meaning.
+- `/usr/share/smortress/sysext-units.txt` is the staged units read back, written
+  on every stage. The image cannot `systemctl enable` a unit it no longer ships,
+  so each payload unit with an `[Install]` section gets its wants symlink from a
+  tmpfiles `L` line in `hosts/server/rootfs/etc/tmpfiles.d/smortress.conf`, and a
+  dangling link until the first merge is a unit systemd skips, not a failed boot;
+  a Quadlet's symlink is its own generator's.
+- `scripts/sysext-update.sh` validates and pages, and never rolls back. A listed
+  unit that does not verify starts none of them, a start that fails is counted,
+  and either case exits nonzero into the `OnFailure=` page while `.prev` stays
+  beside the live file. Rolling back is the operator's call, in the runbook.
+- `lib/containers/sysext-verity.pem` is the trust anchor: the image installs it
+  under `/usr/lib/verity.d/` and every merge runs
+  `--image-policy=root=verity+signed`, so an image the key did not sign does not
+  land. The private half is CI's `SYSEXT_VERITY_KEY` and a recovery-kit item
+  (`docs/recovery-kit.md`); rotating it is a bootc change. It is never the cosign
+  key: bootc cannot verify verity and `systemd-sysext` cannot verify cosign, so
+  one key per artifact class is the only single verification path.
+
+The recipe, the SELinux labelling and the publish job are `lib/sysext/README.md`'s;
+this page states the line they serve.
+
 ## Datasets
 
 `/srv` is the datasource tree and `/var/lib` is the service-state tree. A
