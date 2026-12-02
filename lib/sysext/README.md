@@ -98,6 +98,26 @@ sudo systemd-sysext refresh
 sudo systemctl daemon-reload
 ```
 
+Two units run those steps for the host, and they are the same program in two
+modes:
+
+- `<prefix>-sysext-update.timer` runs `scripts/sysext-update.sh`, which fetches
+  the release, checks the published sha256, installs the image atomically beside
+  the previous one and merges it when the digest moved. A night the digest did
+  not move prints `already at <digest>` — the operator's signal that nothing was
+  published — and still runs the apply pass below.
+- `<prefix>-sysext-boot.service` runs it with `--boot`, which fetches nothing: it
+  merges what the timer put on disk (`systemd-sysext refresh` with the same
+  `--image-policy=root=verity+signed`) and runs the same pass. It is ordered
+  `After=systemd-sysext.service systemd-tmpfiles-setup.service` and
+  `Before=timers.target multi-user.target shutdown.target`, so the wants symlinks
+  tmpfiles wrote are honoured in the boot that writes them: a `daemon-reload`
+  after `timers.target` has been reached pulls no newly enabled timer in, and
+  nothing this unit starts can be needed before it has run. `DefaultDependencies=no`
+  is part of that ordering: the defaults put a service after `basic.target`, and
+  `basic.target` is only reached once the units it wants — `timers.target` among
+  them — have started, so the `Before=` would be a cycle.
+
 `systemd-sysext` merges the extension over `/usr` at boot and on `refresh`; it
 does not reload PID 1, so the explicit `daemon-reload` is what makes new units
 and Quadlets visible. Before anything is started, every unit named in the merged
@@ -116,9 +136,9 @@ A row whose name is a Quadlet (`.container`, and its `.volume`, `.network`,
 Quadlet does not exist until a generator run, so Quadlet validity is the repo's
 own `tests/core/app-quadlets-*.bats` suites' job, not the host's.
 
-A reload makes them visible and starts nothing, so
-`scripts/sysext-update.sh` starts, after the reload, every unit named in the
-merged `sysext-units.txt` that `systemctl is-enabled --quiet` reports enabled
+A reload makes them visible and starts nothing, so the apply pass starts, after
+the reload, every unit named in the merged `sysext-units.txt` that
+`systemctl is-enabled --quiet` reports enabled
 (the wants symlink the image's tmpfiles wrote, or the one the generator wrote from
 a Quadlet's `[Install]`; a generated unit reports `generated`, which is enabled)
 and `is-active --quiet` reports

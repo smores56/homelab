@@ -156,6 +156,7 @@ RUN set -eux; \
       smoresnet-boot-counter-arm.service \
       smoresnet-platform-update.timer \
       smoresnet-sysext-update.timer \
+      smoresnet-sysext-boot.service \
       smoresnet-sysext-first-boot.service \
       smoresnet-firewall-zones.service \
       smoresnet-copyparty.service \
@@ -257,6 +258,7 @@ RUN set -eux; \
     grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' /usr/lib/systemd/system/smoresnet-platform-update.timer || { echo "the edge window is not its own 03:30 local" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/smoresnet-platform-update.timer || { echo "the daily platform timer is not enabled" >&2; exit 1; }; \
     test -e /usr/lib/systemd/system/smoresnet-page@.service || { echo "the OnFailure target is not in the image: a failed switch would page nobody" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/smoresnet-sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' /usr/lib/systemd/system/smoresnet-page@.service || { echo "the page names no check key: it would page the server's check or nothing" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' /usr/lib/systemd/system/smoresnet-page@.service || { echo "the page does not read the file the edge runbook stages" >&2; exit 1; }; \
     test ! -e /usr/lib/systemd/system/smoresnet-deploy-poll.timer || { echo "the poll timer is back: the edge would have two deploy triggers" >&2; exit 1; }; \

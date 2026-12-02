@@ -373,6 +373,7 @@ RUN set -eux; \
       smortress-syncthing-gui-proxy.service \
       smortress-platform-update.timer \
       smortress-sysext-update.timer \
+      smortress-sysext-boot.service \
       smortress-sysext-first-boot.service \
       smortress-apps.timer \
       smortress-agent-collect-finance.timer \
@@ -435,6 +436,8 @@ RUN set -eux; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/smortress.pub"' /etc/containers/policy.json >/dev/null; \
     test -e /etc/systemd/system/timers.target.wants/smortress-platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
     test -e /usr/lib/systemd/system/smortress-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/smortress-sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
+    grep -qxF 'Before=timers.target multi-user.target shutdown.target' /usr/lib/systemd/system/smortress-sysext-boot.service || { echo "the boot apply unit is not ordered before timers.target: a unit enabled by the merge would sit inactive for the whole boot" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_KEY=smortress-deploy' /usr/lib/systemd/system/smortress-page@.service || { echo "the page names no check key: the document would be read as a single url" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/smortress/secrets/notifications.yaml' /usr/lib/systemd/system/smortress-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/smortress-apps.timer || { echo "the apps converge timer is not enabled: a tenant change would never land" >&2; exit 1; }; \
