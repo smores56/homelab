@@ -1,0 +1,10 @@
+# What this host's runtime extension ships (SDLC #1234).
+#
+# One row per file: <source from the repository root> <path in the payload>,
+# tab-separated. lib/sysext/stage.sh copies the rows into a /usr tree,
+# lib/sysext/check-boundary.sh refuses a row the image also installs or that
+# greenboot requires, and .github/workflows/publish-sysext.yml publishes the
+# result.
+#
+# Empty until this host's own tasks name what moves: the payload is a decision
+# per host, not a default.

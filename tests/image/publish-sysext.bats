@@ -10,12 +10,13 @@ load ../helpers
 workflow=.github/workflows/publish-sysext.yml
 recipe=lib/sysext/build.sh
 
-@test "the workflow is callable per host with a /usr source" {
+@test "the workflow publishes a host's manifest, never a named tree" {
     grep -qF 'workflow_call:' "$workflow"
     grep -qF 'host:' "$workflow"
-    grep -qF 'source:' "$workflow"
-    grep -qF 'hosts/*/sysext|lib/sysext/*' "$workflow"
-    grep -qF 'test -d "$SOURCE/usr"' "$workflow"
+    grep -qF 'hosts/$HOST/sysext/payload.tsv' "$workflow"
+    grep -qF 'lib/sysext/stage.sh --host "$HOST"' "$workflow"
+    grep -qF 'lib/sysext/check-boundary.sh' "$workflow"
+    ! grep -qF 'inputs.source' "$workflow"
 }
 
 @test "the publish job holds the verity key and writes a release" {

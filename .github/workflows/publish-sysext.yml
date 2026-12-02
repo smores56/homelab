@@ -6,9 +6,13 @@
 # host facts, and runs `systemd-repart --make-ddi=sysext`; the verity signature
 # is inside the image and is verified by `systemd-sysext` at merge time.
 #
+# The payload is `hosts/<host>/sysext/payload.tsv`, staged by lib/sysext/stage.sh:
+# the workflow never names a tree, so it cannot publish something the host's
+# manifest does not declare, and lib/sysext/check-boundary.sh decides whether the
+# manifest crosses the image's line in CI rather than here.
+#
 # This definition never sees a pull request: the verity key is a secret and the
-# release write is a push-path action. The caller owns the trigger and passes the
-# host and its /usr tree; the host's updater fetches
+# release write is a push-path action. The host's updater fetches
 # `releases/download/sysext-<host>-latest/<host>.sysext.raw`.
 name: publish-sysext
 
@@ -19,10 +23,6 @@ on:
         description: "server, edge or laptop"
         required: true
         type: string
-      source:
-        description: "the host's /usr payload tree (must contain usr/)"
-        required: true
-        type: string
   workflow_dispatch:
     inputs:
       host:
@@ -30,10 +30,6 @@ on:
         required: true
         type: choice
         options: [server, edge, laptop]
-      source:
-        description: "the host's /usr payload tree (must contain usr/)"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -53,10 +49,9 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - name: refuse a host or source this workflow does not build
+      - name: refuse a host this workflow does not build
         env:
           HOST: ${{ inputs.host }}
-          SOURCE: ${{ inputs.source }}
         run: |
           set -euo pipefail
           case "$HOST" in
@@ -66,17 +61,15 @@ jobs:
               exit 1
               ;;
           esac
-          case "$SOURCE" in
-            hosts/*/sysext|lib/sysext/*) ;;
-            *)
-              printf '::error::source must be hosts/*/sysext or lib/sysext/*\n'
-              exit 1
-              ;;
-          esac
-          test -d "$SOURCE/usr" || {
-            printf '::error::%s has no usr/\n' "$SOURCE"
+          test -r "hosts/$HOST/sysext/payload.tsv" || {
+            printf '::error::hosts/%s/sysext/payload.tsv is missing\n' "$HOST"
             exit 1
           }
+          boundary="hosts/$HOST/rootfs/usr/share/smortress/deploy-units.txt"
+          args=(--manifest "hosts/$HOST/sysext/payload.tsv"
+                --image "hosts/$HOST/Containerfile")
+          [[ -r $boundary ]] && args+=(--boundary "$boundary")
+          lib/sysext/check-boundary.sh "${args[@]}"
 
   publish:
     name: build, sign and publish
@@ -105,7 +98,6 @@ jobs:
       - name: build, sign and publish the sysext
         env:
           HOST: ${{ inputs.host }}
-          SOURCE: ${{ inputs.source }}
           SYSEXT_VERITY_KEY: ${{ secrets.SYSEXT_VERITY_KEY }}
           SYSEXT_VERITY_CERT: ${{ secrets.SYSEXT_VERITY_CERT }}
           GH_TOKEN: ${{ github.token }}
@@ -116,7 +108,8 @@ jobs:
           install -d "$work"
           printf '%s\n' "$SYSEXT_VERITY_KEY" >"$work/key.pem"
           printf '%s\n' "$SYSEXT_VERITY_CERT" >"$work/cert.pem"
-          lib/sysext/build.sh --host "$HOST" --source "$SOURCE" --out "$work" \
+          lib/sysext/stage.sh --host "$HOST" --out "$work/payload"
+          lib/sysext/build.sh --host "$HOST" --source "$work/payload" --out "$work" \
             --key "$work/key.pem" --cert "$work/cert.pem"
           (
             cd "$work"

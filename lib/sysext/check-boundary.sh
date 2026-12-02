@@ -55,6 +55,9 @@ done
 }
 [[ -r $manifest ]] || die "no payload manifest: $manifest"
 [[ -r $image ]] || die "no image definition: $image"
+# A boundary that was named but cannot be read is a silent hole: every row would
+# pass. A host with no list passes nothing and says so by omitting the flag.
+[[ -z $boundary || -r $boundary ]] || die "no boundary list: $boundary"
 
 status=0
 while IFS=$'\t' read -r source dest; do
