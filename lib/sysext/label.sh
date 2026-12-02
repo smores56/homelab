@@ -14,7 +14,11 @@
 # writes the xattr without an SELinux-enabled kernel, so it runs in the same
 # container that packs the DDI.
 #
-#   lib/sysext/label.sh --root <dir> [--file-contexts <path>]
+#   lib/sysext/label.sh --root <dir> [--file-contexts <path>] [--policy <file>]
+#
+# --policy is the target's binary policy. An SELinux-enabled build host takes it
+# from the running kernel; a build that carries the policy beside the
+# file_contexts (CI, which runs no Fedora policy) names it here.
 set -euo pipefail
 
 usage() {
@@ -28,6 +32,7 @@ die() {
 
 root=''
 file_contexts=/etc/selinux/targeted/contexts/files/file_contexts
+policy=''
 while (($#)); do
   case $1 in
     --root)
@@ -36,6 +41,10 @@ while (($#)); do
       ;;
     --file-contexts)
       file_contexts=${2:-}
+      shift 2
+      ;;
+    --policy)
+      policy=${2:-}
       shift 2
       ;;
     -h | --help)
@@ -47,6 +56,7 @@ while (($#)); do
 done
 [[ -n $root && -d $root/usr ]] || die '--root must be a /usr tree'
 [[ -r $file_contexts ]] || die "no file contexts: $file_contexts"
+[[ -z $policy || -r $policy ]] || die "no policy: $policy"
 command -v setfiles >/dev/null || die 'setfiles is missing; install policycoreutils'
 command -v matchpathcon >/dev/null || die 'matchpathcon is missing; install libselinux-utils'
 command -v getfattr >/dev/null || die 'getfattr is missing; install attr'
@@ -60,7 +70,11 @@ rm -f -- "$probe"
 
 # -F resets the whole context: without it only the type is replaced and the
 # build machine's user survives into the image.
-setfiles -F -r "$root" "$file_contexts" "$root" >/dev/null 2>&1
+setfiles_args=(-F -r "$root")
+if [[ -n $policy ]]; then
+  setfiles_args+=(-c "$policy")
+fi
+setfiles "${setfiles_args[@]}" "$file_contexts" "$root" >/dev/null 2>&1
 
 # A path the specification does not cover keeps whatever label the build
 # machine's filesystem gave it (user_tmp_t from a checkout), which merges just

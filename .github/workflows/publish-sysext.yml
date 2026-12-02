@@ -76,11 +76,6 @@ jobs:
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # The payload carries the target's SELinux labels, and those come from the
-    # target's policy (lib/sysext/label.sh): a runner without it can only build
-    # an image that downgrades the host's /usr. The workspace is a bind mount,
-    # so the staging tree still reaches a filesystem that stores xattrs.
-    container: registry.fedoraproject.org/fedora:45
     environment: server-image
     permissions:
       # The release asset is transport; the verity signature inside the DDI is
@@ -92,9 +87,30 @@ jobs:
           persist-credentials: false
       - name: install the DDI tools
         run: |
-          dnf install -y --setopt=install_weak_deps=False \
-            systemd-udev erofs-utils policycoreutils libselinux-utils attr \
-            selinux-policy-targeted gh
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr
+
+      - name: take the target policy from the release the host runs
+        # The payload carries the target's SELinux labels and those come from the
+        # target's policy (lib/sysext/label.sh): a build without it can only
+        # produce an image that downgrades the host's /usr. The runner has no
+        # Fedora policy, so it is read out of the same Fedora release the host
+        # runs -- never from a copy committed here, which would drift.
+        env:
+          RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'registry.fedoraproject.org/fedora:45' }}
+        run: |
+          set -euo pipefail
+          out=$RUNNER_TEMP/policy
+          install -d "$out"
+          id=$(docker create "$RELEASE")
+          trap 'docker rm -f "$id" >/dev/null 2>&1 || true' EXIT
+          docker start "$id" >/dev/null
+          docker exec "$id" dnf install -y -q selinux-policy-targeted >/dev/null
+          docker cp "$id:/etc/selinux/targeted/contexts/files/file_contexts" \
+            "$out/file_contexts"
+          docker cp "$id:/etc/selinux/targeted/policy" "$out/policy"
+          test -s "$out/file_contexts"
+          test -n "$(find "$out/policy" -name 'policy.*' -print -quit)"
       - name: build, sign and publish the sysext
         env:
           HOST: ${{ inputs.host }}
@@ -106,11 +122,19 @@ jobs:
           umask 077
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work"
+          # The staging tree and the DDI live on the runner's filesystem, and the
+          # labels are xattrs in the security namespace: only a privileged writer
+          # can set those, so the recipe runs elevated and the result is handed
+          # back before the release upload.
+          policy=$RUNNER_TEMP/policy
           printf '%s\n' "$SYSEXT_VERITY_KEY" >"$work/key.pem"
           printf '%s\n' "$SYSEXT_VERITY_CERT" >"$work/cert.pem"
           lib/sysext/stage.sh --host "$HOST" --out "$work/payload"
-          lib/sysext/build.sh --host "$HOST" --source "$work/payload" --out "$work" \
-            --key "$work/key.pem" --cert "$work/cert.pem"
+          pol=$(find "$policy/policy" -name 'policy.*' -print -quit)
+          sudo lib/sysext/build.sh --host "$HOST" --source "$work/payload" \
+            --out "$work" --key "$work/key.pem" --cert "$work/cert.pem" \
+            --file-contexts "$policy/file_contexts" --policy "$pol"
+          sudo chown -R "$(id -u):$(id -g)" "$work"
           (
             cd "$work"
             sha256sum "$HOST.sysext.raw" >"$HOST.sysext.raw.sha256"
