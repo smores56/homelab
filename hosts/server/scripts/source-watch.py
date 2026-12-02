@@ -19,14 +19,14 @@ The contract a reader can rely on:
 * Read the file by name, not through a descriptor held open across turns: a trim
   replaces the inode, and a reader still on the old one sees nothing further.
 
-Autostart is the unit's job (``smortress-source-watch.service``), not the agent's.
-A watch established inside the agent container dies with that container, while
-this process keeps its watches across agent restarts and outlives whichever
-runtime consumes the feed.
+Autostart is the Quadlet's job
+(``hosts/server/units/quadlet/smortress-source-watch.container``), not the
+agent's. A watch established inside the agent container dies with that container,
+while this process has a container of its own: it keeps its watches across agent
+restarts and outlives whichever runtime consumes the feed.
 
-``inotifywait`` is not used and cannot be: the server image installs no
-distribution package (``hosts/server/Containerfile``, "No package layer"), so the
-watch is inotify(7) through ctypes, which needs nothing but CPython.
+``inotifywait`` is not used and cannot be: neither image installs it, so the watch
+is inotify(7) through ctypes, which needs nothing but CPython.
 
 Verified on smortress' ZFS datasets (OpenZFS 2.4.4): create, modify, close-write,
 moved-from/moved-to and delete all arrive, and a watch established inside a bind

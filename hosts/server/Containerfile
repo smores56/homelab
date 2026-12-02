@@ -217,16 +217,14 @@ COPY lib/greenboot/assertions.d/server/10-health.sh \
 # name and needs its own mode: the smortress-src loop below only strips `.sh`.
 #
 # The agent runtime's own programs -- the hosted-model proxy, the source facades,
-# the collectors -- are not here. They are built into `agent-runtime` by
+# the collectors, the source watcher, the Syncthing GUI host check and the agent
+# config seeder -- are not here. They are built into `agent-runtime` by
 # images/agent-runtime/Containerfile and pinned by scripts/quadlet-images.sh, so a
-# change to them rebuilds that container image instead of this one.
+# change to them rebuilds that container image instead of this one. The Quadlets
+# that run them (the watcher and the seeder) ride the runtime extension besides
+# (hosts/server/sysext/payload.tsv, SDLC #1241).
 COPY scripts/apps-schema.py /usr/libexec/apps-schema
 COPY scripts/secrets-index.py /usr/libexec/secrets-index
-# The agent plane's live signal (SDLC #995): one inotify watch over every source
-# root, appended to the JSONL feed the agent reads. A python program, not a shell
-# helper, because inotifywait is a distribution package this image does not carry:
-# the watch is inotify(7) through ctypes.
-COPY hosts/server/scripts/source-watch.py /usr/libexec/source-watch
 # The GitHub capture's own git and credential helper (SDLC #1198). The tool builds
 # every clone URL with the PAT inside it and git writes that URL into
 # .git/config, inside the dataset the Restic plane ships offsite; the wrapper is
@@ -246,7 +244,6 @@ RUN set -eux; \
     for f in /usr/libexec/smortress-src/*.sh; do install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"; done; \
     rm -rf /usr/libexec/smortress-src; \
     chmod 0755 /usr/libexec/apps-schema /usr/libexec/secrets-index \
-      /usr/libexec/source-watch \
       /usr/libexec/boot-counter; \
     chmod 0644 /usr/share/smortress/secrets.index.json; \
     chmod 0644 /etc/pki/containers/smortress.pub /usr/share/smortress/secrets.manifest; \
@@ -417,7 +414,6 @@ RUN set -eux; \
       smortress-agent-brave-seed.service \
       smortress-agent-collect-brave.path \
       smortress-agent-collect-brave.timer \
-      smortress-source-watch.service \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount \
       smortress-repo-archive.timer; \

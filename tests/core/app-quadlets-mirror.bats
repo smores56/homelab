@@ -38,9 +38,11 @@ setup() { aq_setup; }
   assert_equal "$(printf '{"schemaVersion":2,"layers":[]}' | app_image_platform_digests)" ""
 }
 
-# 1d. Every unit the generator has to convert ships in the image. A network file
-#     left out of the Containerfile makes the generator drop the container that
-#     requests it, and opdshelf.network did exactly that on the first T5 boot.
+# 1d. Every unit the generator has to convert is delivered. A network file left out
+#     of the Containerfile makes the generator drop the container that requests it,
+#     and opdshelf.network did exactly that on the first T5 boot. The delivery is
+#     either this image's COPY or a payload row (SDLC #1241), never both: the
+#     extension merges above the image, so a file in both is the extension winning.
 
 for _u in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.network; do
   _unit=${_u#hosts/server/units/quadlet/}

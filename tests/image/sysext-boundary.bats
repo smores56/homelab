@@ -98,6 +98,27 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     assert_output $'aaa.service\nzzz.timer'
 }
 
+# A Quadlet is not a unit and nothing starts it: the generator reads the file and
+# writes the unit, so that name is the one the updater has to start after a merge
+# (SDLC #1241). Podman's naming is the whole rule, and a file it generates nothing
+# for is not listed.
+@test "the stager names the unit a quadlet generates" {
+    local quadlet=$BATS_TEST_TMPDIR/quadlet
+    printf '[Container]\nImage=scratch\n' >"$quadlet"
+    {
+        printf '%s\t/usr/share/containers/systemd/work.container\n' "$quadlet"
+        printf '%s\t/usr/share/containers/systemd/work.network\n' "$quadlet"
+        printf '%s\t/usr/share/containers/systemd/work.volume\n' "$quadlet"
+        # Not a kind podman generates a unit for.
+        printf '%s\t/usr/share/containers/systemd/work.conf\n' "$quadlet"
+    } >"$BATS_TEST_TMPDIR/payload.tsv"
+
+    run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
+    assert_success
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    assert_output $'work-network.service\nwork.service\nwork-volume.service'
+}
+
 @test "an extension that ships no unit writes an empty manifest" {
     : >"$BATS_TEST_TMPDIR/payload.tsv"
 
