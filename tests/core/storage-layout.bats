@@ -306,7 +306,7 @@ EOF
 }
 
 # A dataset in no unit is a declared decision, not an omission: state/agent-model
-# holds a 4.7 GiB model blob that section 40.7 of the manual re-downloads and
+# holds a 15.4 GiB model blob that section 40.7 of the manual re-downloads and
 # verifies by checksum. It must be listed in dataset_unrestored and nowhere else.
 @test "every dataset is restored by a unit or declared unrestorable" {
     # shellcheck source=/dev/null

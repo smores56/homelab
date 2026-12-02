@@ -1485,19 +1485,21 @@ The model is in no backup: it is a blob a checksum re-derives. Fetch it once int
 
 ```sh
 sudo chown 1000:1000 /var/lib/agent/model
-sudo curl -fL --retry 3 --continue-at - -o /var/lib/agent/model/Inkling-2-Mini-AD-Q4_K.gguf.part \
-  'https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-AD-Q4_K.gguf?download=true'
-echo '2bfc233e10925297cc79dffce5d9be4f2a2b43e499ea6a1bf03b9242867dce9e  /var/lib/agent/model/Inkling-2-Mini-AD-Q4_K.gguf.part' \
+sudo curl -fL --retry 3 --continue-at - -o /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
+  'https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/resolve/main/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf?download=true'
+echo '36e99f1f56ca33cb356f19d7e3822938f65af1cde978ad13170238928d4c955f  /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part' \
   | sudo sha256sum -c -
-sudo mv /var/lib/agent/model/Inkling-2-Mini-AD-Q4_K.gguf.part \
-        /var/lib/agent/model/Inkling-2-Mini-AD-Q4_K.gguf
-sudo chown 1000:1000 /var/lib/agent/model/Inkling-2-Mini-AD-Q4_K.gguf
+sudo mv /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
+        /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
+sudo chown 1000:1000 /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
 ```
 
 The size and the checksum are the pin (`16525559776` bytes). **The name must be
 exactly this**: `hosts/server/units/quadlet/agent-model.container` starts the server with
-`-m /models/Inkling-2-Mini-AD-Q4_K.gguf`, so a different file name is an image
-change.
+`-m /models/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf`, so a different file name is an
+image change. The Uncensored build is the same base with a merged refusal-removal
+LoRA: same byte count, same AD quant layout, same llama.cpp layout, so the llama.cpp
+pin and the memory arithmetic in the unit do not move.
 
 ### 5.10 Run the agent runtime drill
 

@@ -39,7 +39,7 @@ declare -A dataset_mount=(
   # which the library files regenerate.
   ["state/navidrome"]=/var/lib/navidrome
   # Agent deployments (SDLC #711): one state dataset per gateway, and one for the
-  # 4.7 GiB model file the personal gateway's server loads.
+  # 15.4 GiB model file the personal gateway's server loads.
   ["state/agent-local"]=/var/lib/agent/local
   ["state/agent-general"]=/var/lib/agent/general
   ["state/agent-model"]=/var/lib/agent/model
@@ -251,7 +251,7 @@ declare -A unit_datasets=(
 )
 units=(files photos books music wallpapers git apps repo-archive feeds agent-local agent-general)
 
-#: Datasets deliberately in no unit. state/agent-model holds one 4.7 GiB GGUF
+#: Datasets deliberately in no unit. state/agent-model holds one 15.4 GiB GGUF
 #: blob that hosts/server/runbook.md, "Fetch the pinned model" re-downloads and verifies by
 #: checksum: backing it up would put a reconstructable artefact in every Restic
 #: snapshot and in R2, for no restore value at all. A restore that needs it runs
