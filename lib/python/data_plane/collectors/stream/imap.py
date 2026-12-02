@@ -48,11 +48,23 @@ every folder's watermark, count and run, whether the pass finished, and which
 folders are recorded absent -- so there is a file that speaks for the mailbox
 and not only for one folder of it. It is derived from the folder ledgers and
 never contradicts them.
+
+``feeds/mail/recent.jsonl`` answers the other question a reader has -- "what
+arrived today?" -- without walking a tree of a third of a million pages: the
+newest ``RECENT`` messages across every folder, one line each, newest first,
+with the header fields a shell needs to decide what to open. It is built from
+the ledgers the pass already loaded and from the bytes it already fetched, so a
+steady pass reads no page and fetches no body to write it; a page written before
+the index existed is read once, header block only, and never again.
 """
 
 from __future__ import annotations
 
 import argparse
+import email.parser
+import email.policy
+import email.utils
+import heapq
 import imaplib
 import itertools
 import json
@@ -74,14 +86,31 @@ from urllib.parse import quote, unquote
 
 from ...errors import DataPlaneError, EpochError, PublishError, ValidationError
 from ..raw.feed import FeedRun, write_feed
-from ..raw.mail import SOURCE_ID, _headers
-from ..state import FEED_STATE_NAME, FeedState, write_ledger
+from ..raw.mail import SOURCE_ID
+from ..state import FEED_STATE_NAME, FeedState, write_atomic, write_ledger
 
 #: Why a folder's absence is recorded rather than read as deletion: the provider
 #: stopped listing it, which says nothing about its messages. The folder keeps
 #: its pages and its ledger, and the absence is one dated entry in the mailbox
 #: document until the provider lists the folder again.
 ABSENT_FOLDER_REASON = "provider-lists-no-folder"
+
+#: How many messages ``recent.jsonl`` describes. The feed is not bounded -- it
+#: holds every message the provider lists -- and the window is: a shell reads a
+#: window, and a window of 5000 lines answers "what arrived today?" in one file
+#: instead of a walk over every page of every folder.
+RECENT = 5000
+
+#: The mailbox's newest-first index, beside the mailbox document and the folder
+#: feeds. Written with every pass, replaced whole, and read by a shell.
+RECENT_INDEX = "recent.jsonl"
+
+#: How much of a page a backfill reads. The read stops at the blank line that
+#: ends the header block long before this, so the cap only bounds a page whose
+#: headers are pathological.
+HEADER_BYTES = 64 * 1024
+
+_STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
 #: What a page's metadata keeps: the message's own fields. The folder's
 #: constants -- ``folder``, ``source_id``, ``uidvalidity`` -- are one value on
@@ -207,10 +236,80 @@ def normalize_flags(values: Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted({flag for flag in (value.strip() for value in values) if flag}))
 
 
+def _header_text(header: Any, field: str) -> str:
+    """One decoded header field, folded to a single line.
+
+    ``policy.default`` is what decodes RFC 2047 and a charset the message names
+    but nobody knows. A field that still refuses to decode is empty rather than a
+    failed pass: one broken header must not cost the other 4999 their entry.
+    """
+
+    try:
+        return " ".join(str(header.get(field, "")).split())
+    except LookupError, TypeError, UnicodeError, ValueError:
+        return ""
+
+
+def message_header(raw: bytes) -> tuple[str, str, tuple[str, str, str]]:
+    """``(Message-ID, Date, (From, To, Subject))`` from one parse of the header block.
+
+    The first two are the ledger's, the last three are the index's, and one parse
+    serves both: a pass pays this once per fetched body, and a page that is
+    fetched is exactly a page that enters the index.
+    """
+
+    header = email.parser.BytesHeaderParser(policy=email.policy.default).parsebytes(raw)
+    message_id = str(header.get("Message-ID") or header.get("Message-Id") or "").strip()
+    date = str(header.get("Date") or "").strip()
+    summary = tuple(_header_text(header, field) for field in ("From", "To", "Subject"))
+    return message_id, date, summary
+
+
 def message_headers(raw: bytes) -> tuple[str, str]:
     """``(Message-ID, Date)`` from the stored bytes, as the Maildir collector reads them."""
 
-    return _headers(raw)
+    message_id, date, _ = message_header(raw)
+    return message_id, date
+
+
+def _instant(date: str, captured_at: str) -> float:
+    """When a message dates itself, as an instant; 0 when it dates itself nowhere.
+
+    ``date`` is whatever the sender wrote, in RFC 5322's syntax, and the index is
+    newest-first by it. A message with no usable one is stamped with the capture
+    time, which is when the feed first held it: later than the message before it
+    and earlier than everything that came after.
+    """
+
+    for value in (date, captured_at):
+        if not isinstance(value, str) or not value.strip():
+            continue
+        stamp = None
+        try:
+            stamp = email.utils.parsedate_to_datetime(value)
+        except TypeError, ValueError:
+            stamp = None
+        if stamp is None:
+            try:
+                stamp = datetime.fromisoformat(value)
+            except ValueError:
+                continue
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=UTC)
+        return stamp.astimezone(UTC).timestamp()
+    return 0.0
+
+
+def _iso(instant: float) -> str:
+    """An instant as ``recent.jsonl`` writes it, and ``""`` where there is none.
+
+    Sorted text, not the sender's own Date line: a shell compares the index's
+    dates to its own clock, and RFC 5322's ``Date`` is in no sortable order.
+    """
+
+    if instant <= 0:
+        return ""
+    return datetime.fromtimestamp(instant, UTC).strftime(_STAMP)
 
 
 # --------------------------------------------------------------------------- #
@@ -254,6 +353,23 @@ def _announce(progress: Callable[[str], None], heading: str, text: str) -> None:
 
 
 @dataclass(frozen=True)
+class Recent:
+    """One message as ``recent.jsonl`` describes it, and the page that holds it.
+
+    ``headers`` is what this pass fetched: a page already in the feed states its
+    summary in the last index or, failing that, in its own header block, and the
+    pass never re-reads a body to fill this in.
+    """
+
+    mailbox: str
+    page: str
+    key: str
+    size: int
+    instant: float
+    headers: tuple[str, str, str] | None = None
+
+
+@dataclass(frozen=True)
 class FolderReport:
     """What one folder contributed to a pass."""
 
@@ -264,6 +380,10 @@ class FolderReport:
     carried: int
     written: int
     deleted: int
+    #: This folder's newest ``RECENT`` messages, newest first: what it offers the
+    #: mailbox index. Bounded here rather than there, because a folder is the
+    #: largest unit a pass holds at once.
+    recent: tuple[Recent, ...] = ()
 
 
 def folder_feed(root: str | Path, folder: str) -> Path:
@@ -276,6 +396,27 @@ def page_for(uid: str) -> str:
     """One message's page: the tree a shell already walks, keyed by its UID."""
 
     return f"cur/{uid}.eml"
+
+
+def _consider(window: list[tuple[float, int, Recent]], entry: Recent) -> None:
+    """Offer one message to a folder's bounded window, keeping the newest ``RECENT``.
+
+    A list of the folder's pages would be the folder in memory; this is a heap
+    whose root is the oldest candidate, so a message that cannot be in the window
+    costs one comparison and no memory at all.
+    """
+
+    item = (entry.instant, _uid_order(entry.key), entry)
+    if len(window) < RECENT:
+        heapq.heappush(window, item)
+    elif item[:2] > window[0][:2]:
+        heapq.heapreplace(window, item)
+
+
+def _newest(window: list[tuple[float, int, Recent]]) -> tuple[Recent, ...]:
+    """The window as the index writes it: newest first, ties broken by UID."""
+
+    return tuple(entry for _, _, entry in sorted(window, key=lambda item: item[:2], reverse=True))
 
 
 def collect_folder(
@@ -338,6 +479,8 @@ def collect_folder(
     carried = 0
     fetched = 0
     sweep_started = time.monotonic()
+    # What this folder offers the mailbox index, bounded as it grows.
+    window: list[tuple[float, int, Recent]] = []
     for uid in sorted(current, key=_uid_order):
         page = page_for(uid)
         wanted = list(flags.get(uid, ()))
@@ -361,10 +504,21 @@ def collect_folder(
             # commit can tell "unchanged" from "gone"; an unchanged page writes
             # nothing, because the ledger compares it before it updates.
             state.seen(held[uid], metadata)
+            size = held[uid]["size"]
+            _consider(
+                window,
+                Recent(
+                    mailbox=folder,
+                    page=page,
+                    key=uid,
+                    size=size if isinstance(size, int) else -1,
+                    instant=_instant(str(metadata.get("date") or ""), captured_at),
+                ),
+            )
             carried += 1
             continue
         raw = mailbox.uid_fetch(uid)
-        message_id, date = message_headers(raw)
+        message_id, date, summary = message_header(raw)
         state.put(
             page,
             raw,
@@ -375,6 +529,17 @@ def collect_folder(
                 "date": date,
                 "captured_at": captured_at,
             },
+        )
+        _consider(
+            window,
+            Recent(
+                mailbox=folder,
+                page=page,
+                key=uid,
+                size=len(raw),
+                instant=_instant(date, captured_at),
+                headers=summary,
+            ),
         )
         fetched += 1
         if progress is not None and fetched % FETCH_PROGRESS == 0:
@@ -412,6 +577,7 @@ def collect_folder(
         carried=carried,
         written=run.written,
         deleted=deleted,
+        recent=_newest(window),
     )
 
 
@@ -511,6 +677,118 @@ def mailbox_ledger(
     }
 
 
+def _page_headers(path: Path) -> tuple[str, str, str]:
+    """``(From, To, Subject)`` from one page's header block, never its body.
+
+    A page written before the index existed carries its summary nowhere but its
+    own bytes. The read stops at the blank line that ends the header block, so a
+    message with a large attachment costs its headers and no more, and it happens
+    once per page in the feed's lifetime: a page that enters the window later was
+    fetched by the pass that put it there, its headers already in hand.
+    """
+
+    try:
+        with path.open("rb") as handle:
+            block = handle.read(HEADER_BYTES)
+    except OSError:
+        return ("", "", "")
+    for separator in (b"\r\n\r\n", b"\n\n"):
+        if separator in block:
+            block = block.split(separator, 1)[0]
+            break
+    _, _, summary = message_header(block)
+    return summary
+
+
+def _prior_headers(root: str | Path) -> dict[str, tuple[str, str, str]]:
+    """The header fields the last index already carried, keyed by page path.
+
+    A page's bytes never change, so a summary this file once wrote is still true,
+    and carrying it is what keeps a steady pass from reading the window. A line
+    that does not parse is skipped rather than the pass refused: the page behind
+    it is read again, which is the cost this file exists to avoid and not a
+    reason to lose a pass.
+    """
+
+    path = Path(root) / RECENT_INDEX
+    if path.is_symlink():
+        raise PublishError(f"{path} is a symlink; refusing to follow it")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    known: dict[str, tuple[str, str, str]] = {}
+    for line in text.splitlines():
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, Mapping) or not isinstance(record.get("path"), str):
+            continue
+        known[record["path"]] = tuple(
+            str(record.get(field) or "") for field in ("from", "to", "subject")
+        )
+    return known
+
+
+def recent_index(
+    root: str | Path,
+    window: Iterable[Recent],
+    prior: Mapping[str, tuple[str, str, str]],
+) -> bytes:
+    """``recent.jsonl``: the window, one line per message, newest first.
+
+    ``path`` is relative to the feed root, the way a ledger names its pages, and
+    not the writer's own mount: a reader joins it to the tree it has -- the
+    gateway's ``/opt/data/feeds/mail`` or the workspace's
+    ``/workspace/feeds/mail`` -- and a host path baked in here would name a tree
+    the agent cannot open.
+    """
+
+    lines = []
+    for entry in window:
+        page = f"{folder_key(entry.mailbox)}/{entry.page}"
+        headers = entry.headers if entry.headers is not None else prior.get(page)
+        if headers is None:
+            headers = _page_headers(Path(root) / page)
+        lines.append(
+            json.dumps(
+                {
+                    "mailbox": entry.mailbox,
+                    "path": page,
+                    "date": _iso(entry.instant),
+                    "from": headers[0],
+                    "to": headers[1],
+                    "subject": headers[2],
+                    "size": entry.size,
+                },
+                sort_keys=True,
+                # A shell greps this file: a subject written as ``\u00e9`` would
+                # never match the word somebody typed.
+                ensure_ascii=False,
+            )
+        )
+    return "".join(f"{line}\n" for line in lines).encode("utf-8")
+
+
+def _mailbox_recent(reports: Mapping[str, FolderReport]) -> tuple[Recent, ...]:
+    """The newest messages across every folder, bounded to ``RECENT``.
+
+    Each folder offers at most ``RECENT`` of its own, so this merges a window per
+    folder rather than the mailbox's pages, and the mailbox's own newest survive
+    a folder that holds ten times another's mail.
+    """
+
+    pooled = [entry for report in reports.values() for entry in report.recent]
+    return tuple(
+        sorted(
+            pooled,
+            key=lambda entry: (entry.instant, folder_key(entry.mailbox), _uid_order(entry.key)),
+            reverse=True,
+        )[:RECENT]
+    )
+
+
 def collect_mailbox(
     mailbox: Mailbox,
     root: str | Path,
@@ -531,8 +809,10 @@ def collect_mailbox(
 
     Each folder is its own feed, so one folder's refusal leaves the others as
     the last pass left them, and a pass loads one folder's ledger at a time. The
-    mailbox document is written once, after the last folder: a run it names is a
-    pass that reached the end of the loop.
+    mailbox's two files are written once, after the last folder: ``recent.jsonl``
+    first, then ``state.json``, so a document naming this pass is a pass whose
+    index is beside it -- a run it names is a pass that reached the end of the
+    loop.
     """
 
     folders = [validate_folder(name) for name in mailbox.folders()]
@@ -541,13 +821,14 @@ def collect_mailbox(
     if len(folders) != len(set(folders)):
         raise PublishError("the mailbox lists a folder twice")
     folders.sort(key=lambda name: (name != "INBOX", name))
-    # The mailbox document sits beside the folder feeds, so a folder whose
-    # directory would take that name has nowhere to go.
-    clash = [name for name in folders if folder_key(name) == FEED_STATE_NAME]
+    # The mailbox's files sit beside the folder feeds, so a folder whose
+    # directory would take one of their names has nowhere to go.
+    clash = [name for name in folders if folder_key(name) in (FEED_STATE_NAME, RECENT_INDEX)]
     if clash:
         raise PublishError(
             f"the mailbox lists a folder named {clash[0]!r}, and {FEED_STATE_NAME} "
-            "beside the folder feeds is the mailbox document"
+            f"and {RECENT_INDEX} beside the folder feeds are the mailbox "
+            "document and its index"
         )
 
     vanished = sorted(_committed_feeds(root) - {folder_key(name) for name in folders})
@@ -604,8 +885,14 @@ def collect_mailbox(
                 f"{report.written} fetched, {time.monotonic() - started:.1f}s"
             )
 
-    # The mailbox document, once, after every folder has committed: this is its
-    # only writer, so a run it names is a pass that finished the folder loop.
+    # The mailbox's index, then its document: the index is derived from ledgers
+    # that are already committed, and the document is written last so that the
+    # run it names is a pass whose index landed first.
+    recent = _mailbox_recent(reports)
+    write_atomic(
+        Path(root) / RECENT_INDEX,
+        recent_index(root, recent, _prior_headers(root)),
+    )
     write_ledger(
         Path(root) / FEED_STATE_NAME,
         mailbox_ledger(captured_at, reports, absent, _read_mailbox_ledger(root)),
@@ -622,7 +909,7 @@ def collect_mailbox(
             name: {"uidvalidity": report.uidvalidity, "uid": report.uid}
             for name, report in reports.items()
         },
-        details={"folders": counts, "absent_folders": sorted(absent)},
+        details={"folders": counts, "absent_folders": sorted(absent), "recent": len(recent)},
     )
 
 

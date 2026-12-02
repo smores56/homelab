@@ -968,9 +968,15 @@ def _stage_bytes(path: Path, data: bytes) -> Path:
     return temporary
 
 
-def _atomic_write(path: Path, data: bytes) -> None:
-    """Put ``data`` at ``path`` in one step: a temp file beside it, then a rename."""
+def write_atomic(path: str | Path, data: bytes) -> None:
+    """Put ``data`` at ``path`` in one step: a temp file beside it, then a rename.
 
+    The one write a reader polls needs, offered to every derived file and not only
+    a ledger: a reader sees the previous whole file or the new whole file, never
+    half of either.
+    """
+
+    path = Path(path)
     temporary = _stage_bytes(path, data)
     try:
         os.replace(temporary, path)
@@ -989,7 +995,7 @@ def write_ledger(path: str | Path, document: Mapping[str, Any]) -> None:
     half of either.
     """
 
-    _atomic_write(Path(path), canonical_json(document))
+    write_atomic(path, canonical_json(document))
 
 
 def _check_page(page: str) -> None:
@@ -1283,7 +1289,7 @@ class FeedState:
             "counts": counts,
             "pages": pages,
         }
-        _atomic_write(self.path, canonical_json(self._ledger))
+        write_atomic(self.path, canonical_json(self._ledger))
         self._puts.clear()
         self._seen.clear()
         self._tombstones.clear()

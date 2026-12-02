@@ -39,6 +39,11 @@
   a readiness unit that proves the mount. Backup is the host Restic plane —
   three repositories, one job per restore unit per destination
   (`hosts/server/runbook.md`).
+- An agent's data plane is mounted, not replicated: the libraries at their own
+  paths and the four API sources as feeds under `/opt/data/feeds` (gateway) and
+  `/workspace/feeds` (workspace). Which tree an agent reads, what a feed's
+  `state.json` says to a reader and how a folder name is encoded on disk are
+  written once in [`docs/agent-data-plane.md`](docs/agent-data-plane.md).
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
   Cloudflare OpenTofu (`tofu/`) owns the zone, and the VPS runs this
   repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).

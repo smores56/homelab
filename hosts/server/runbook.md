@@ -1341,9 +1341,9 @@ three hops: `stage` rewrites the ciphertext, `sops-decrypt` re-renders `/run`, a
 the old password stays in the secret: LOGIN fails, and the restarts park the unit
 in `start-limit-hit`.
 
-**The bridge volume and the mail replica restore from one snapshot or neither**:
-the bridge always reports `UIDVALIDITY 1`, so a replica restored without its
-session volume gives every message a new UID.
+**The bridge volume and the mail feed restore from one snapshot or neither**:
+the bridge always reports `UIDVALIDITY 1`, so a feed restored without its session
+volume gives every message a new UID.
 
 A `grep accessToken` hit in the calendar store's `session.gpg` means the seal is
 not encrypted, so treat the store as compromised. `HTTP 474`, `412` and `401` from
@@ -1556,6 +1556,40 @@ land the input change and let `publish-images` publish, then run `--write` and l
 the pin. A PR that moves the units and the code before the new image exists fails
 the import probe by design, and the server `validate` job holds the OS image until
 the pin moves.
+
+### 5.13 Read the agent's data plane
+
+What an agent reads, per source, is written once in
+[`docs/agent-data-plane.md`](../../docs/agent-data-plane.md): the libraries at
+`/srv/photos` and `/srv/music`, the four API sources as feeds under
+`/opt/data/feeds` in the gateway and `/workspace/feeds` in the workspace. The
+host side of every feed is `/var/lib/agent/feeds`.
+
+A feed is current when its own `state.json` is fresh: it is written last and
+replaced whole, so its presence is the promise that the pages beside it are all
+there. Mail's is the mailbox document, and `ok: false` or a folder whose `run_at`
+is newer than the top-level one is a pass that did not finish the mailbox:
+
+```sh
+sudo jq -r '.run_at, .ok, (.folders | keys | join(","))' /var/lib/agent/feeds/mail/state.json
+sudo head -c 200 /var/lib/agent/feeds/mail/recent.jsonl; echo
+sudo jq -r '[.run_at, .counts.objects, .watermark] | @json' /var/lib/agent/feeds/mail/INBOX/state.json
+```
+
+Read it from where the agent reads it, and prove it read-only at the same time: a
+write must fail, and a missing file means the collector never wrote the feed
+rather than that the mailbox is empty.
+
+```sh
+sudo podman exec smortress-agent-local python3 -c \
+  "import json; print(json.load(open('/opt/data/feeds/mail/state.json'))['run_at'])"
+sudo podman exec smortress-agent-workspace-personal python3 -c \
+  "open('/workspace/feeds/mail/probe', 'w')"; echo "exit=$?"   # non-zero: read-only
+```
+
+`/opt/data/watch/changes.jsonl` covers edits to `/srv/files` and never a feed: a
+silent watcher says nothing about a collector, which is why every feed carries its
+own `state.json`.
 
 ## 6. Recover
 

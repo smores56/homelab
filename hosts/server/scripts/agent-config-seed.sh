@@ -112,16 +112,17 @@ for spec in personal:local general:general; do
   # that a tree changed. Created here because the watcher unit runs with
   # ProtectSystem=strict and a directory Podman or systemd has to create would
   # land root-owned inside a dataset owned by uid 1000 at 0750.
+  #
+  # `sources/` is not created: nothing publishes a view into it any more -- the
+  # mail stream (SDLC #1209) and the finance, brave and calendar collectors write
+  # their feeds under /var/lib/agent/feeds -- and the watcher no longer watches
+  # it. A feed's own `state.json` is its change channel (design #1204,
+  # docs/agent-data-plane.md).
   install -d -o 1000 -g 1000 -m 0750 "$home/watch"
-  # No collector publishes a view into this tree any more: mail's stream
-  # (SDLC #1209) and finance and brave's collectors (SDLC #1208) write their
-  # feeds under /var/lib/agent/feeds, and the feed is what the agent reads.
-  # The tree stays because the source watcher still watches it.
-  install -d -o 1000 -g 1000 -m 0750 "$home/sources"
 
-  # The mail half and the derived index exist only on the personal side: every
-  # raw collector is personal, and the general deployment has no source to
-  # collect or index.
+  # The collectors' quarantine and the derived index exist only on the personal
+  # side: every raw collector is personal, and the general deployment has no
+  # source to collect or index.
   if [[ $state == local ]]; then
     install -d -o 1000 -g 1000 -m 0750 "$home/quarantine"
     install -d -o 1000 -g 1000 -m 0750 "$home/index" "$home/index/hledger"

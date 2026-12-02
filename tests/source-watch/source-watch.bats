@@ -81,16 +81,14 @@ for root in roots:
     assert root["path"].startswith("/"), root
     assert root["source"] not in seen, root
     seen.add(root["source"])
-# Two roots and no more: the Syncthing folder (todo.txt lives at notes/todo.txt
-# and the vault beside it, so one root covers all three trees) and the published
-# source views, which the collectors rewrite under the state dataset. A root for
+# One root and no more: the Syncthing folder (todo.txt lives at notes/todo.txt
+# and the vault beside it, so one root covers all three trees). The published
+# views under state/agent-local are not watched -- the feeds replaced them and a
+# feed's own `state.json` is its change channel (design #1204) -- and a root for
 # notes/ or vault/ separately would watch the same inodes twice.
-assert seen == {"files", "sources"}, seen
+assert seen == {"files"}, seen
 paths = {root["source"]: root["path"] for root in roots}
-assert paths == {
-    "files": "/srv/files",
-    "sources": "/var/lib/agent/local/sources",
-}, paths
+assert paths == {"files": "/srv/files"}, paths
 print("ok")
 PY
   assert_success

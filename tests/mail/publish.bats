@@ -123,10 +123,11 @@ from pathlib import Path
 feed = Path(sys.argv[1])
 pages = sorted(path.relative_to(feed).as_posix() for path in feed.rglob("*.eml"))
 assert pages == ["Archive/cur/7.eml", "INBOX/cur/11.eml", "INBOX/cur/3.eml"], pages
-# Nothing else is in the tree: no replica, no index, no second copy. The one
-# document beside the folder feeds is the mailbox's, not a folder's.
+# Nothing else is in the tree: no replica and no second copy of a message. The
+# two files beside the folder feeds are the mailbox's, not a folder's -- its
+# document and the bounded newest-messages index (SDLC #1227).
 assert sorted(path.name for path in feed.iterdir()) == [
-    "Archive", "INBOX", "state.json"
+    "Archive", "INBOX", "recent.jsonl", "state.json"
 ], sorted(path.name for path in feed.iterdir())
 for folder in ("Archive", "INBOX"):
     names = sorted(path.name for path in (feed / folder).iterdir())
@@ -226,7 +227,7 @@ PY
 
 @test "an unbroken pass leaves no temporary file behind" {
     run find "$BATS_FILE_TMPDIR/feed" -type f \
-        ! -name '*.eml' ! -name state.json ! -name .pass.lock
+        ! -name '*.eml' ! -name state.json ! -name recent.jsonl ! -name .pass.lock
     assert_output ""
 }
 

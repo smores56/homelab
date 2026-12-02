@@ -141,14 +141,14 @@ def test_a_tombstone_removes_the_page_and_records_the_evidence(tmp_path):
 def test_the_ledger_is_written_last(tmp_path, monkeypatch):
     one_pass(tmp_path, {"a": (b"one", {})})
     before = (tmp_path / "state.json").read_bytes()
-    original = store._atomic_write
+    original = store.write_atomic
 
     def refuse_the_ledger(path, data):
         if path.name == "state.json":
             raise PublishError("the ledger cannot be written")
         original(path, data)
 
-    monkeypatch.setattr(store, "_atomic_write", refuse_the_ledger)
+    monkeypatch.setattr(store, "write_atomic", refuse_the_ledger)
     with feed(tmp_path) as state:
         state.put("a", b"two", {})
         with pytest.raises(PublishError):

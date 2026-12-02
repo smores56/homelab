@@ -59,10 +59,25 @@ class Stub(Mailbox):
         pass
 
 
-def seed(root, uids, stamp="2026-11-27T00:00:00+00:00", **kwargs):
+class Dated(Stub):
+    """Every message dates itself, a day apart, so a newest-first order is provable."""
+
+    def uid_fetch(self, uid):
+        self.fetched += 1
+        return (
+            f"From: Sender {uid} <sender{uid}@example.test>\r\n"
+            f"To: Reader <reader@example.test>\r\n"
+            f"Subject: message {uid}\r\n"
+            f"Date: Fri, {int(uid):02d} Nov 2026 09:00:00 +0000\r\n"
+            f"Message-ID: <{uid}@example.test>\r\n"
+            f"\r\nbody {uid}\r\n"
+        ).encode()
+
+
+def seed(root, uids, stamp="2026-11-27T00:00:00+00:00", mailbox=Stub, **kwargs):
     from data_plane.collectors.stream import imap
 
-    return imap.collect_mailbox(Stub(uids, **kwargs), root, stamp)
+    return imap.collect_mailbox(mailbox(uids, **kwargs), root, stamp)
 
 
 def mailbox_ledger(root):
@@ -76,6 +91,14 @@ def folder_ledger(root, folder):
     import json
 
     return json.loads((root / imap_folder(folder) / "state.json").read_text(encoding="utf-8"))
+
+
+def recent_index(root):
+    """The newest messages, one line each, in the order the file holds them."""
+    import json
+
+    path = root / "recent.jsonl"
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 def live(root, folder="Archive"):
@@ -454,7 +477,7 @@ from pathlib import Path
 
 root, stub = Path(sys.argv[1]), sys.argv[2]
 sys.path.insert(0, stub.rsplit("/", 1)[0])
-from stub import Stub, folder_ledger, live, mailbox_ledger, seed
+from stub import Stub, folder_ledger, live, mailbox_ledger, recent_index, seed
 from data_plane.collectors.stream import imap
 
 seed(root, ["1", "2"], names=["INBOX", "Archive"])
@@ -468,6 +491,9 @@ imap.collect_mailbox(
     allow_missing_folders=permit,
 )
 document = mailbox_ledger(root)
+# The index covers the folders the provider listed: an absent folder keeps its
+# pages, and the mailbox document is where its absence is read.
+assert [line["mailbox"] for line in recent_index(root)] == ["INBOX"], recent_index(root)
 # The pass finished, so the top-level run_at is this pass's; the mailbox it
 # describes is not whole, and ok is how a reader says so.
 assert document["ok"] is False, document
@@ -599,17 +625,179 @@ from stub import Stub
 from data_plane.collectors.stream import imap
 from data_plane.errors import PublishError
 
-# One document beside the folder feeds is the mailbox's, so a folder whose own
-# directory would be that name is named rather than written over.
-try:
-    imap.collect_mailbox(Stub(["1"], names=["state.json"]), root, "2026-11-27T00:00:00+00:00")
-except PublishError as error:
-    assert "state.json" in str(error), str(error)
-else:
-    raise AssertionError("a folder took the mailbox document's name")
-assert not (root / "state.json").exists()
+# Two files beside the folder feeds are the mailbox's -- its document and its
+# index -- so a folder whose own directory would take either name is named
+# rather than written over.
+for name in ("state.json", "recent.jsonl"):
+    try:
+        imap.collect_mailbox(Stub(["1"], names=[name]), root, "2026-11-27T00:00:00+00:00")
+    except PublishError as error:
+        assert name in str(error), str(error)
+    else:
+        raise AssertionError(f"a folder took {name}")
+    assert not (root / name).exists()
 print("clash")
 PY
     assert_success
     assert_contains "$output" clash
+}
+
+@test "one pass writes the newest messages as one line each, newest first" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Dated, recent_index
+from data_plane.collectors.stream import imap
+
+
+class TwoFolders(Dated):
+    """UIDs differ per folder, so the order across folders is the dates' and not a folder's."""
+
+    def __init__(self):
+        super().__init__([], names=["INBOX", "Archive"])
+        self.selected = "INBOX"
+
+    def select(self, folder):
+        self.selected = folder
+        return self.epoch
+
+    def uid_search_all(self):
+        return ["1"] if self.selected == "INBOX" else ["2", "3"]
+
+
+imap.collect_mailbox(TwoFolders(), root, "2026-11-27T00:00:00+00:00")
+
+lines = recent_index(root)
+# One line per message, newest first across the whole mailbox rather than per
+# folder: UID 3 is Archive's, and 2 follows it before INBOX's 1.
+assert [line["path"] for line in lines] == [
+    "Archive/cur/3.eml",
+    "Archive/cur/2.eml",
+    "INBOX/cur/1.eml",
+], lines
+assert [line["date"] for line in lines] == [
+    "2026-11-03T09:00:00Z",
+    "2026-11-02T09:00:00Z",
+    "2026-11-01T09:00:00Z",
+], lines
+assert lines[0] == {
+    "mailbox": "Archive",
+    "path": "Archive/cur/3.eml",
+    "date": "2026-11-03T09:00:00Z",
+    "from": "Sender 3 <sender3@example.test>",
+    "to": "Reader <reader@example.test>",
+    "subject": "message 3",
+    "size": (root / "Archive/cur/3.eml").stat().st_size,
+}, lines[0]
+# Feed-relative, never the writer's own mount: the reader prefixes the mount it
+# has, and a host path baked in here would name a tree the agent cannot open.
+assert all(not line["path"].startswith("/") for line in lines), lines
+print("indexed")
+PY
+    assert_success
+    assert_contains "$output" indexed
+}
+
+@test "the index is bounded: the window is the newest messages, not the mailbox" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Dated, recent_index, seed
+from data_plane.collectors.stream import imap
+
+# A window of two over a folder of three: the file is the newest messages, so a
+# reader's scan is bounded by the window and not by the mailbox.
+imap.RECENT = 2
+seed(root, ["1", "2", "3"], mailbox=Dated)
+
+lines = recent_index(root)
+assert [line["path"] for line in lines] == ["Archive/cur/3.eml", "Archive/cur/2.eml"], lines
+print("bounded")
+PY
+    assert_success
+    assert_contains "$output" bounded
+}
+
+@test "an existing feed gains the index from its pages, without a re-fetch" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Dated, recent_index, seed
+from data_plane.collectors.stream import imap
+
+seed(root, ["1", "2", "3"], mailbox=Dated)
+
+# A feed collected before the index existed: its pages hold the headers, and the
+# index does not. The backfill reads each page's header block once -- never a
+# body, never the tree -- and the pass itself still fetches nothing.
+(root / "recent.jsonl").unlink()
+reads = []
+page_headers = imap._page_headers
+
+
+def counted(path):
+    reads.append(path.name)
+    return page_headers(path)
+
+
+imap._page_headers = counted
+mailbox = Dated(["1", "2", "3"])
+imap.collect_mailbox(mailbox, root, "2026-11-28T00:00:00+00:00")
+
+assert mailbox.fetched == 0, mailbox.fetched
+assert sorted(reads) == ["1.eml", "2.eml", "3.eml"], reads
+assert [line["subject"] for line in recent_index(root)] == [
+    "message 3",
+    "message 2",
+    "message 1",
+], recent_index(root)
+print("backfilled")
+PY
+    assert_success
+    assert_contains "$output" backfilled
+}
+
+@test "a steady pass rewrites the index without reading a page" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Dated, seed
+from data_plane.collectors.stream import imap
+
+seed(root, ["1", "2"], mailbox=Dated)
+first = (root / "recent.jsonl").read_bytes()
+
+
+def refuse(path):
+    raise AssertionError(f"a steady pass read {path}")
+
+
+imap._page_headers = refuse
+mailbox = Dated(["1", "2"])
+imap.collect_mailbox(mailbox, root, "2026-11-28T00:00:00+00:00")
+
+# A page's bytes never change, so its summary in the index is still true: the
+# next pass carries it rather than re-reading the message.
+assert mailbox.fetched == 0, mailbox.fetched
+assert (root / "recent.jsonl").read_bytes() == first
+print("steady")
+PY
+    assert_success
+    assert_contains "$output" steady
 }
