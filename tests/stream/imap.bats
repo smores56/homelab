@@ -32,14 +32,15 @@ from data_plane.collectors.stream.imap import Mailbox
 
 
 class Stub(Mailbox):
-    def __init__(self, uids, epoch=7, flags=None):
+    def __init__(self, uids, epoch=7, flags=None, names=None):
         self.uids = list(uids)
         self.epoch = epoch
         self.flags = flags
+        self.names = list(names or ["Archive"])
         self.fetched = 0
 
     def folders(self):
-        return ["Archive"]
+        return list(self.names)
 
     def select(self, folder):
         return self.epoch
@@ -58,10 +59,23 @@ class Stub(Mailbox):
         pass
 
 
-def seed(root, uids):
+def seed(root, uids, stamp="2026-11-27T00:00:00+00:00", **kwargs):
     from data_plane.collectors.stream import imap
 
-    return imap.collect_mailbox(Stub(uids), root, "2026-11-27T00:00:00+00:00")
+    return imap.collect_mailbox(Stub(uids, **kwargs), root, stamp)
+
+
+def mailbox_ledger(root):
+    """The document that speaks for the whole mailbox, not one folder's."""
+    import json
+
+    return json.loads((root / "state.json").read_text(encoding="utf-8"))
+
+
+def folder_ledger(root, folder):
+    import json
+
+    return json.loads((root / imap_folder(folder) / "state.json").read_text(encoding="utf-8"))
 
 
 def live(root, folder="Archive"):
@@ -309,8 +323,293 @@ args = imap._parser().parse_args(base)
 assert args.allow_empty_folder == [], args
 args = imap._parser().parse_args(base + ["--allow-empty-folder", "Archive"])
 assert args.allow_empty_folder == ["Archive"], args
+# A vanished folder's hatch is spelled the same way: the operator names the
+# folder, and the feed records the absence instead of refusing every pass.
+assert args.allow_missing_folder == [], args
+args = imap._parser().parse_args(base + ["--allow-missing-folder", "Archive"])
+assert args.allow_missing_folder == ["Archive"], args
 print("flag")
 PY
     assert_success
     assert_contains "$output" flag
+}
+
+@test "one pass leaves a mailbox document covering every folder" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import mailbox_ledger, seed
+
+stamp = "2026-11-27T00:00:00+00:00"
+seed(root, ["1", "2", "3"], names=["INBOX", "Archive"], stamp=stamp)
+
+# One document for the mailbox, and the folder ledgers beside it unchanged: the
+# mailbox fact (did the pass finish, is every folder there) has a home now.
+folder = {"uidvalidity": 7, "uid": 3, "objects": 3, "run_at": stamp}
+document = mailbox_ledger(root)
+assert document == {
+    "run_at": stamp,
+    "ok": True,
+    "folders": {"Archive": folder, "INBOX": folder},
+    "absent_folders": {},
+}, document
+assert (root / "INBOX/state.json").is_file() and (root / "Archive/state.json").is_file()
+assert (root / "state.json").stat().st_size < 4096, (root / "state.json").stat().st_size
+print("mailbox")
+PY
+    assert_success
+    assert_contains "$output" mailbox
+}
+
+@test "a partial pass leaves a fresh folder run_at beside the older mailbox run_at" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Stub, folder_ledger, mailbox_ledger, seed
+from data_plane.collectors.stream import imap
+from data_plane.errors import PublishError
+
+seed(root, ["1", "2"], names=["INBOX", "Archive"], stamp="2026-11-27T00:00:00+00:00")
+
+
+class Refusing(Stub):
+    """INBOX commits, then Archive refuses: a pass that died mid-loop."""
+
+    def select(self, folder):
+        if folder == "Archive":
+            raise PublishError(f"folder {folder}: the provider refused the listing")
+        return 7
+
+
+try:
+    imap.collect_mailbox(
+        Refusing(["1", "2"], names=["INBOX", "Archive"]), root, "2026-11-27T02:00:00+00:00"
+    )
+except PublishError:
+    pass
+else:
+    raise AssertionError("a refusal mid-loop was published as a complete pass")
+
+# The mailbox document is written after the folder loop and nowhere else, so the
+# folder that already committed is newer than the document that speaks for the
+# mailbox. That asymmetry is the partial-pass signal a reader polls for.
+document = mailbox_ledger(root)
+assert document["run_at"] == "2026-11-27T00:00:00+00:00", document
+assert folder_ledger(root, "INBOX")["run_at"] == "2026-11-27T02:00:00+00:00"
+assert folder_ledger(root, "Archive")["run_at"] == "2026-11-27T00:00:00+00:00"
+print("partial")
+PY
+    assert_success
+    assert_contains "$output" partial
+}
+
+@test "a folder the provider stopped listing refuses instead of disappearing" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Stub, live, mailbox_ledger, seed
+from data_plane.collectors.stream import imap
+from data_plane.errors import PublishError
+
+seed(root, ["1", "2", "3"], names=["INBOX", "Archive"])
+before = (root / "Archive/state.json").read_bytes()
+
+try:
+    imap.collect_mailbox(Stub(["9"], names=["INBOX"]), root, "2026-11-28T00:00:00+00:00")
+except PublishError as error:
+    text = str(error)
+    assert "Archive" in text, text
+    assert "--allow-missing-folder" in text, text
+else:
+    raise AssertionError("a vanished folder was read as its messages deleting themselves")
+
+# Refused, so nothing is committed and the orphan folder keeps its pages: an
+# orphan directory is not evidence that a mailbox lost 73,517 messages.
+assert (root / "Archive/state.json").read_bytes() == before
+assert live(root, "Archive") == 3, live(root, "Archive")
+assert mailbox_ledger(root)["run_at"] == "2026-11-27T00:00:00+00:00"
+print("refused")
+PY
+    assert_success
+    assert_contains "$output" refused
+}
+
+@test "an operator can record a folder the provider really dropped" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Stub, folder_ledger, live, mailbox_ledger, seed
+from data_plane.collectors.stream import imap
+
+seed(root, ["1", "2"], names=["INBOX", "Archive"])
+kept = (root / "Archive/state.json").read_bytes()
+permit = frozenset({"Archive"})
+
+imap.collect_mailbox(
+    Stub(["1"], names=["INBOX"]),
+    root,
+    "2026-11-28T00:00:00+00:00",
+    allow_missing_folders=permit,
+)
+document = mailbox_ledger(root)
+# The pass finished, so the top-level run_at is this pass's; the mailbox it
+# describes is not whole, and ok is how a reader says so.
+assert document["ok"] is False, document
+assert document["absent_folders"] == {
+    "Archive": {"absent_since": "2026-11-28T00:00:00+00:00", "reason": imap.ABSENT_FOLDER_REASON}
+}, document["absent_folders"]
+assert sorted(document["folders"]) == ["INBOX"], document["folders"]
+# The deliberate path records the absence; it does not tombstone the folder. Its
+# pages and its ledger are exactly as the last collected pass left them.
+assert (root / "Archive/state.json").read_bytes() == kept
+assert live(root, "Archive") == 2, live(root, "Archive")
+
+# A second pass while the folder is still gone does not move the date it went.
+imap.collect_mailbox(
+    Stub(["1"], names=["INBOX"]),
+    root,
+    "2026-11-29T00:00:00+00:00",
+    allow_missing_folders=permit,
+)
+assert mailbox_ledger(root)["absent_folders"]["Archive"]["absent_since"] == (
+    "2026-11-28T00:00:00+00:00"
+), mailbox_ledger(root)
+
+# And it goes as soon as the provider lists the folder again: no flag needed.
+imap.collect_mailbox(
+    Stub(["1", "2"], names=["INBOX", "Archive"]), root, "2026-11-30T00:00:00+00:00"
+)
+document = mailbox_ledger(root)
+assert document["ok"] is True and document["absent_folders"] == {}, document
+assert document["folders"]["Archive"]["run_at"] == "2026-11-30T00:00:00+00:00", document
+assert folder_ledger(root, "Archive")["run_at"] == "2026-11-30T00:00:00+00:00"
+print("absent")
+PY
+    assert_success
+    assert_contains "$output" absent
+}
+
+@test "a page keeps the message's fields and not the folder's constants" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import folder_ledger, seed
+
+seed(root, ["1", "2"])
+
+document = folder_ledger(root, "Archive")
+page = document["pages"]["cur/1.eml"]
+# The page names the message: key, flags, headers, capture time. What the folder
+# is, which source wrote it and which epoch numbered it are the ledger's and the
+# watermark's, and `size` is the page entry's; none of them is repeated per page.
+assert sorted(page["metadata"]) == [
+    "captured_at", "date", "flags", "key", "message_id",
+], page["metadata"]
+assert page["size"] == (root / "Archive/cur/1.eml").stat().st_size, page
+assert document["source_id"] == "tuta.mail", document
+assert document["watermark"] == {"uidvalidity": 7, "uid": 2}, document["watermark"]
+print("slim")
+PY
+    assert_success
+    assert_contains "$output" slim
+}
+
+@test "an older ledger's per-page constants are dropped as the feed is carried" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Stub, folder_ledger
+from data_plane.collectors.state import FeedState
+from data_plane.collectors.stream import imap
+
+# A page as the pass before this one wrote it: every per-document constant and
+# `size` on each of 300k entries. A steady pass rewrites the ledger anyway, so
+# the constants go without fetching a single body.
+with FeedState(root / imap.folder_key("Archive"), source_id="tuta.mail") as state:
+    state.put(
+        "cur/1.eml",
+        b"old bytes",
+        {
+            "source_id": "tuta.mail",
+            "folder": "Archive",
+            "key": "1",
+            "flags": ["\\Seen"],
+            "uidvalidity": 7,
+            "size": 9,
+            "message_id": "<one@example.com>",
+            "date": "Tue, 03 Jun 2025 10:00:00 +0200",
+            "captured_at": "2026-11-27T00:00:00+00:00",
+        },
+    )
+    state.commit(
+        complete=True,
+        captured_at="2026-11-27T00:00:00+00:00",
+        watermark={"uidvalidity": 7, "uid": 1},
+    )
+
+stub_mailbox = Stub(["1"])
+imap.collect_mailbox(stub_mailbox, root, "2026-11-28T00:00:00+00:00")
+
+assert stub_mailbox.fetched == 0, stub_mailbox.fetched
+page = folder_ledger(root, "Archive")["pages"]["cur/1.eml"]
+assert sorted(page["metadata"]) == [
+    "captured_at", "date", "flags", "key", "message_id",
+], page["metadata"]
+assert page["metadata"]["flags"] == ["\\Seen"], page["metadata"]
+assert (root / "Archive/cur/1.eml").read_bytes() == b"old bytes"
+print("carried")
+PY
+    assert_success
+    assert_contains "$output" carried
+}
+
+@test "a folder that would take the mailbox document's name is refused" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Stub
+from data_plane.collectors.stream import imap
+from data_plane.errors import PublishError
+
+# One document beside the folder feeds is the mailbox's, so a folder whose own
+# directory would be that name is named rather than written over.
+try:
+    imap.collect_mailbox(Stub(["1"], names=["state.json"]), root, "2026-11-27T00:00:00+00:00")
+except PublishError as error:
+    assert "state.json" in str(error), str(error)
+else:
+    raise AssertionError("a folder took the mailbox document's name")
+assert not (root / "state.json").exists()
+print("clash")
+PY
+    assert_success
+    assert_contains "$output" clash
 }

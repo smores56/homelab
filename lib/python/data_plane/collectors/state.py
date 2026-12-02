@@ -980,6 +980,18 @@ def _atomic_write(path: Path, data: bytes) -> None:
     _sync_directory(path.parent)
 
 
+def write_ledger(path: str | Path, document: Mapping[str, Any]) -> None:
+    """Put one whole document at ``path`` in a single step.
+
+    This is the write ``FeedState.commit`` uses for a feed's own ledger, offered
+    to the one document that describes several feeds at once: a reader polls it,
+    so it must see the previous whole document or the new whole document, never
+    half of either.
+    """
+
+    _atomic_write(Path(path), canonical_json(document))
+
+
 def _check_page(page: str) -> None:
     """A page path is the object id: relative, inside the feed, and nothing else."""
 

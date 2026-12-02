@@ -24,7 +24,10 @@ Three properties matter more than the happy path:
   is a refusal as well, because an empty reading is what a bridge catching up
   looks like and treating it as an expunge deletes the feed's copy of a mailbox;
   ``--allow-empty-folder`` is how an operator records one that really was
-  emptied.
+  emptied, and ``--allow-missing-folder`` is the same recording for a folder the
+  provider stopped listing: it keeps its pages and its ledger, and the absence
+  lands in ``feeds/mail/state.json`` rather than refusing every pass until a
+  systemd unit exhausts ``StartLimitBurst``.
 
 ``collect_mailbox`` commits one complete pass into the feed: the folder's pages,
 its expunges as explicit tombstones and the next watermark land together or not
@@ -33,6 +36,18 @@ ledger is loaded and rewritten whole on every pass: the whole mailbox in one
 ``state.json`` is a document of hundreds of megabytes that a debounced pass
 rewrites after every pushed message, and a folder is the largest unit the bridge
 ever re-reads at once.
+
+What the split does not bound is the write: a pass walks every folder and every
+folder's ledger is rewritten whole, so ~119 MB of ledger per pass at 300k pages
+is unchanged. What it buys is peak resident memory, a smaller single atomic
+write, and a reconcile scoped to the folder whose UIDVALIDITY moved.
+
+What the split lost, ``feeds/mail/state.json`` restores. ``collect_mailbox``
+writes it after the folder loop and nowhere else -- one small document naming
+every folder's watermark, count and run, whether the pass finished, and which
+folders are recorded absent -- so there is a file that speaks for the mailbox
+and not only for one folder of it. It is derived from the folder ledgers and
+never contradicts them.
 """
 
 from __future__ import annotations
@@ -54,12 +69,25 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from urllib.parse import quote
+from typing import Any
+from urllib.parse import quote, unquote
 
 from ...errors import DataPlaneError, EpochError, PublishError, ValidationError
 from ..raw.feed import FeedRun, write_feed
 from ..raw.mail import SOURCE_ID, _headers
-from ..state import FEED_STATE_NAME, FeedState
+from ..state import FEED_STATE_NAME, FeedState, write_ledger
+
+#: Why a folder's absence is recorded rather than read as deletion: the provider
+#: stopped listing it, which says nothing about its messages. The folder keeps
+#: its pages and its ledger, and the absence is one dated entry in the mailbox
+#: document until the provider lists the folder again.
+ABSENT_FOLDER_REASON = "provider-lists-no-folder"
+
+#: What a page's metadata keeps: the message's own fields. The folder's
+#: constants -- ``folder``, ``source_id``, ``uidvalidity`` -- are one value on
+#: every page of a ledger and the ledger and its watermark already state them,
+#: and ``size`` is the page entry's.
+PAGE_METADATA = ("key", "flags", "message_id", "date", "captured_at")
 
 #: Tuta exposes a handful of folders. One thread and one socket per folder is the
 #: point of IDLE, but it must not scale with a mailbox that somehow grew
@@ -133,6 +161,16 @@ def folder_key(folder: str) -> str:
     if not any(character in folder for character in ("/", ":", "%")):
         return folder
     return "%" + quote(folder, safe="")
+
+
+def folder_of(key: str) -> str:
+    """The folder a feed directory holds: ``folder_key``'s inverse.
+
+    Only an encoded key is decoded: ``folder_key`` puts a ``%`` in front of every
+    name it rewrites, and no plain folder name starts with one.
+    """
+
+    return unquote(key[1:]) if key.startswith("%") else key
 
 
 def _uids(values: Iterable[str]) -> set[str]:
@@ -261,11 +299,6 @@ def collect_folder(
         raise PublishError(f"folder {folder}: SELECT returned no positive UIDVALIDITY")
 
     held = {str(row["metadata"].get("key")): row for row in state.live_rows()}
-    recorded = {
-        int(row["metadata"]["uidvalidity"])
-        for row in held.values()
-        if isinstance(row["metadata"].get("uidvalidity"), int)
-    }
     watermark = state.watermark
     known = watermark.get("uidvalidity") if isinstance(watermark, Mapping) else None
     if isinstance(known, int) and known != epoch:
@@ -273,16 +306,11 @@ def collect_folder(
             f"folder {folder} uidvalidity changed {known} -> {epoch}; "
             "every UID was renumbered, so reconcile the source as a new epoch"
         )
-    if recorded - {epoch}:
-        raise EpochError(
-            f"folder {folder} holds messages of uidvalidity "
-            f"{sorted(recorded)} but the provider reports {epoch}; reconcile the "
-            "source as a new epoch"
-        )
-    # The watermark is the authority, but the pages carry the same epoch, so a
-    # ledger that lost its watermark must not turn every expunge into a missing
-    # tombstone that refuses the pass forever.
-    stable = isinstance(known, int) or bool(recorded)
+    # The epoch is the folder watermark's and no longer repeated on every page,
+    # so a ledger that lost its watermark cannot say which epoch a missing UID
+    # belonged to: nothing is tombstoned, and the commit refuses for want of one
+    # rather than mass-deleting what it cannot date.
+    stable = isinstance(known, int)
 
     previous_uids = sorted(held, key=_uid_order)
     current = _uids(mailbox.uid_search_all())
@@ -319,7 +347,14 @@ def collect_folder(
             # existing message updates: reading a message has to be visible
             # without a re-fetch -- and a UID the FLAGS response did not mention
             # keeps the flags it had rather than being read as flagless.
-            metadata = dict(held[uid]["metadata"])
+            # Only the fields a page keeps. A row written by an older ledger
+            # still carries the per-folder constants and the duplicate size; this
+            # pass rewrites the ledger anyway, so they go here without a re-fetch.
+            metadata = {
+                name: held[uid]["metadata"][name]
+                for name in PAGE_METADATA
+                if name in held[uid]["metadata"]
+            }
             if uid in flags:
                 metadata["flags"] = wanted
             # Every page the feed still holds is recorded as seen, so a complete
@@ -334,12 +369,8 @@ def collect_folder(
             page,
             raw,
             {
-                "source_id": SOURCE_ID,
-                "folder": folder,
                 "key": uid,
                 "flags": wanted,
-                "uidvalidity": epoch,
-                "size": len(raw),
                 "message_id": message_id,
                 "date": date,
                 "captured_at": captured_at,
@@ -401,6 +432,85 @@ def _committed_feeds(root: str | Path) -> set[str]:
     }
 
 
+def _read_mailbox_ledger(root: str | Path) -> Mapping[str, Any]:
+    """The last mailbox document, or nothing where there is none to read.
+
+    It is derived -- every field restates a folder ledger or this pass -- so an
+    unreadable one costs the day an absence was first recorded, not history, and
+    is rewritten rather than refused.
+    """
+
+    path = Path(root) / FEED_STATE_NAME
+    if path.is_symlink():
+        raise PublishError(f"{path} is a symlink; refusing to follow it")
+    if not path.is_file():
+        return {}
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return {}
+    return document if isinstance(document, Mapping) else {}
+
+
+def _absent_since(previous: Mapping[str, Any], name: str, captured_at: str) -> str:
+    """When the pass that first recorded ``name`` absent ran, if that is known."""
+
+    recorded = previous.get("absent_folders")
+    entry = recorded.get(name) if isinstance(recorded, Mapping) else None
+    if isinstance(entry, Mapping) and isinstance(entry.get("absent_since"), str):
+        return entry["absent_since"]
+    return captured_at
+
+
+def mailbox_ledger(
+    captured_at: str,
+    reports: Mapping[str, FolderReport],
+    absent: Mapping[str, str],
+    previous: Mapping[str, Any],
+) -> dict[str, Any]:
+    """The one document that speaks for the whole mailbox.
+
+    A folder's ``state.json`` describes its own pages and says nothing about the
+    mailbox: whether the last pass reached every folder, which folders the
+    provider still lists, where each folder's watermark stands. This is that
+    answer, and it is separate so a reader polls one small file instead of
+    walking the tree.
+
+    ``run_at`` beside ``folders[name].run_at`` is the partial-pass signal, and it
+    is the only one: this document is written after the folder loop and nowhere
+    else, so a pass that died mid-loop leaves the older top-level ``run_at``
+    standing beside folders it had already committed. A field that said
+    "partial" could not do better -- the pass that would have written it is the
+    one that died -- and a second field for one fact is how two fields come to
+    disagree.
+
+    ``ok`` is false while any folder is recorded absent: the pass finished, but
+    the mailbox it describes is not whole.
+    """
+
+    absent_folders = {
+        name: {
+            "absent_since": _absent_since(previous, name, captured_at),
+            "reason": reason,
+        }
+        for name, reason in sorted(absent.items())
+    }
+    return {
+        "run_at": captured_at,
+        "ok": not absent_folders,
+        "folders": {
+            name: {
+                "uidvalidity": report.uidvalidity,
+                "uid": report.uid,
+                "objects": report.objects,
+                "run_at": captured_at,
+            }
+            for name, report in sorted(reports.items())
+        },
+        "absent_folders": absent_folders,
+    }
+
+
 def collect_mailbox(
     mailbox: Mailbox,
     root: str | Path,
@@ -408,6 +518,7 @@ def collect_mailbox(
     progress: Callable[[str], None] | None = None,
     *,
     allow_empty_folders: frozenset[str] = frozenset(),
+    allow_missing_folders: frozenset[str] = frozenset(),
 ) -> FeedRun:
     """Enumerate every folder, committing each folder's feed as it goes.
 
@@ -419,7 +530,9 @@ def collect_mailbox(
     look alike.
 
     Each folder is its own feed, so one folder's refusal leaves the others as
-    the last pass left them, and a pass loads one folder's ledger at a time.
+    the last pass left them, and a pass loads one folder's ledger at a time. The
+    mailbox document is written once, after the last folder: a run it names is a
+    pass that reached the end of the loop.
     """
 
     folders = [validate_folder(name) for name in mailbox.folders()]
@@ -428,21 +541,35 @@ def collect_mailbox(
     if len(folders) != len(set(folders)):
         raise PublishError("the mailbox lists a folder twice")
     folders.sort(key=lambda name: (name != "INBOX", name))
+    # The mailbox document sits beside the folder feeds, so a folder whose
+    # directory would take that name has nowhere to go.
+    clash = [name for name in folders if folder_key(name) == FEED_STATE_NAME]
+    if clash:
+        raise PublishError(
+            f"the mailbox lists a folder named {clash[0]!r}, and {FEED_STATE_NAME} "
+            "beside the folder feeds is the mailbox document"
+        )
 
     vanished = sorted(_committed_feeds(root) - {folder_key(name) for name in folders})
-    if vanished:
+    permitted = {folder_key(validate_folder(name)) for name in allow_missing_folders}
+    refused = [key for key in vanished if key not in permitted]
+    if refused:
         # Nothing this host does can remove a folder, so its absence means the
         # mailbox was replaced or is half written. Tombstoning every message in
         # it would record that as a mass deletion.
         raise PublishError(
             "folders disappeared from the mailbox: "
-            + ", ".join(vanished)
+            + ", ".join(folder_of(key) for key in refused)
             + "; a folder cannot be removed by this host, so the mailbox was "
-            "replaced or is half written"
+            "replaced or is half written. Rerun with --allow-missing-folder "
+            "<folder> to record the absence and keep the folder's pages"
         )
+    # Recorded, not tombstoned: a folder the provider stopped listing keeps its
+    # pages and its ledger, and the mailbox document carries the fact.
+    absent = {folder_of(key): ABSENT_FOLDER_REASON for key in vanished}
 
     counts: dict[str, int] = {}
-    marks: dict[str, dict[str, int]] = {}
+    reports: dict[str, FolderReport] = {}
     carried = 0
     written = 0
     deleted = 0
@@ -467,7 +594,7 @@ def collect_mailbox(
         finally:
             state.close()
         counts[folder] = report.objects
-        marks[folder] = {"uidvalidity": report.uidvalidity, "uid": report.uid}
+        reports[folder] = report
         carried += report.carried
         written += report.written
         deleted += report.deleted
@@ -477,6 +604,13 @@ def collect_mailbox(
                 f"{report.written} fetched, {time.monotonic() - started:.1f}s"
             )
 
+    # The mailbox document, once, after every folder has committed: this is its
+    # only writer, so a run it names is a pass that finished the folder loop.
+    write_ledger(
+        Path(root) / FEED_STATE_NAME,
+        mailbox_ledger(captured_at, reports, absent, _read_mailbox_ledger(root)),
+    )
+
     return FeedRun(
         source_id=SOURCE_ID,
         objects=sum(counts.values()),
@@ -484,8 +618,11 @@ def collect_mailbox(
         carried=carried,
         deleted=deleted,
         run_at=captured_at,
-        watermark=marks,
-        details={"folders": counts},
+        watermark={
+            name: {"uidvalidity": report.uidvalidity, "uid": report.uid}
+            for name, report in reports.items()
+        },
+        details={"folders": counts, "absent_folders": sorted(absent)},
     )
 
 
@@ -774,6 +911,7 @@ class StreamCollector:
         debounce: float,
         reconcile: float,
         allow_empty_folders: frozenset[str] = frozenset(),
+        allow_missing_folders: frozenset[str] = frozenset(),
     ) -> None:
         self._root = Path(root)
         self._host = host
@@ -784,6 +922,7 @@ class StreamCollector:
         self._debounce = debounce
         self._reconcile = reconcile
         self._allow_empty_folders = allow_empty_folders
+        self._allow_missing_folders = allow_missing_folders
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._first_event: float | None = None
@@ -836,6 +975,7 @@ class StreamCollector:
                 _captured_at(),
                 self._progress,
                 allow_empty_folders=self._allow_empty_folders,
+                allow_missing_folders=self._allow_missing_folders,
             )
         finally:
             mailbox.close()
@@ -1019,6 +1159,16 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--allow-missing-folder",
+        action="append",
+        default=[],
+        metavar="FOLDER",
+        help=(
+            "record a folder the provider no longer lists as absent, keeping its "
+            "pages, instead of refusing the pass; repeat for more than one folder"
+        ),
+    )
+    parser.add_argument(
         "--reconcile-interval",
         type=float,
         default=3600.0,
@@ -1063,6 +1213,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         debounce=args.events_debounce,
         reconcile=args.reconcile_interval,
         allow_empty_folders=frozenset(args.allow_empty_folder),
+        allow_missing_folders=frozenset(args.allow_missing_folder),
     )
     return collector.run()
 

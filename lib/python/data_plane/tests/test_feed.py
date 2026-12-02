@@ -162,6 +162,19 @@ def test_the_ledger_is_written_last(tmp_path, monkeypatch):
     assert ledger(tmp_path)["pages"]["a"]["sha256"] == digest(b"one")
 
 
+def test_write_ledger_puts_a_whole_document_in_one_step(tmp_path):
+    # The one document that describes several feeds (feeds/mail/state.json) is
+    # written the way a feed's own ledger is: a temp file beside it, then a
+    # rename, so a reader polling it never sees half of one.
+    path = tmp_path / "state.json"
+    store.write_ledger(path, {"run_at": STAMP, "ok": True})
+    assert path.read_bytes() == b'{"ok":true,"run_at":"' + STAMP.encode() + b'"}\n'
+
+    store.write_ledger(path, {"run_at": STAMP, "ok": False})
+    assert json.loads(path.read_text(encoding="utf-8")) == {"run_at": STAMP, "ok": False}
+    assert [entry.name for entry in tmp_path.iterdir()] == ["state.json"]
+
+
 def test_a_complete_pass_sweeps_a_page_no_ledger_entry_names(tmp_path):
     one_pass(tmp_path, {"a": (b"one", {})})
     (tmp_path / "stranger").write_bytes(b"from a pass that never committed")

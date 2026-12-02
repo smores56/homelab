@@ -123,14 +123,16 @@ from pathlib import Path
 feed = Path(sys.argv[1])
 pages = sorted(path.relative_to(feed).as_posix() for path in feed.rglob("*.eml"))
 assert pages == ["Archive/cur/7.eml", "INBOX/cur/11.eml", "INBOX/cur/3.eml"], pages
-# Nothing else is in the tree: no replica, no index, no second copy.
+# Nothing else is in the tree: no replica, no index, no second copy. The one
+# document beside the folder feeds is the mailbox's, not a folder's.
 assert sorted(path.name for path in feed.iterdir()) == [
-    ".pass.lock", "Archive", "INBOX"
+    "Archive", "INBOX", "state.json"
 ], sorted(path.name for path in feed.iterdir())
 for folder in ("Archive", "INBOX"):
     names = sorted(path.name for path in (feed / folder).iterdir())
     assert names == [".pass.lock", "cur", "state.json"], names
 PY
+    assert_success
 }
 
 @test "every message is the provider's own bytes, unmodified" {
@@ -161,10 +163,13 @@ assert state["counts"] == {"objects": 2, "written": 2, "carried": 0, "deleted": 
 assert sorted(state["pages"]) == ["cur/11.eml", "cur/3.eml"], sorted(state["pages"])
 entry = state["pages"]["cur/11.eml"]
 assert entry["present"] is True and entry["absent_since"] is None, entry
-assert entry["metadata"]["folder"] == "INBOX", entry
+assert entry["metadata"]["key"] == "11", entry
 assert entry["metadata"]["message_id"] == "<two@example.com>", entry
 assert entry["size"] == (feed / "INBOX/cur/11.eml").stat().st_size, entry
+# The folder is the ledger's, not every page's (SDLC #1226).
+assert "folder" not in entry["metadata"], entry
 PY
+    assert_success
 }
 
 @test "a second pass over an unchanged mailbox moves nothing but the run" {
