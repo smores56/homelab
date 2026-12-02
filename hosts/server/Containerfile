@@ -428,9 +428,11 @@ RUN set -eux; \
 # dir, so a manager that has nothing forwarded publishes nothing.
 RUN set -eux; \
     systemctl --global enable smortress-zellij-web.service; \
+    systemctl --global enable smortress-zellij-main.timer; \
     systemctl --global enable smortress-ssh-agent-sock.path; \
     test -x /usr/bin/zellij; \
     test -e /etc/systemd/user/default.target.wants/smortress-zellij-web.service; \
+    test -e /etc/systemd/user/timers.target.wants/smortress-zellij-main.timer; \
     test -e /etc/systemd/user/default.target.wants/smortress-ssh-agent-sock.path
 
 # Only tailscale0 carries SSH and application traffic; everything else lands

@@ -1,0 +1,43 @@
+[Unit]
+# The owner's `main` session, kept alive between attachments.
+#
+# A zellij session ends with its last pane or with the owner's quit, and nothing
+# brings it back: the session manager's remote pane lists sessions that exist,
+# so a box with no session is a box with nothing to attach to. The web unit used
+# to create `main` once, in its own ExecStartPost, and a session that ended any
+# other way was gone until the web server restarted.
+Description=keep the owner's main zellij session alive
+# Same reason as the web unit: a global enable is the only one this image can
+# make, and every lingered manager would otherwise run this. In a user unit this
+# is a skip, not a failure, so the agent-runner accounts cost nothing.
+ConditionUser=smores
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h
+# The environment is the session server's to inherit, not just this call's: a
+# pane execs the shell the owner's config names (`default_shell "fish"`),
+# resolved through PATH, and on this host that shell is only behind mise's
+# shims. A session created without them has panes that never spawn -- a blank
+# pane and no error. Keep these lines identical to the web unit, which creates a
+# session when a browser asks for one; hosts/server/check/image.sh holds the two
+# to the same PATH for that reason.
+Environment=PATH=%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin
+Environment=TERM=xterm-256color
+# The cache holds session resurrection data, so it must be the persistent home
+# cache rather than a tmpfs; the token DB lives under XDG_DATA_HOME.
+Environment=XDG_CACHE_HOME=%h/.cache
+Environment=XDG_DATA_HOME=%h/.local/share
+Environment=SSH_AUTH_SOCK=%t/agent-forwarded
+# The `-` prefix is load-bearing: attaching to a session that already exists is
+# exit 1, and that is the healthy case on nearly every run of this timer.
+ExecStart=-/usr/bin/zellij attach main --create-background
+# Load-bearing, and the same line the web unit carries: `attach
+# --create-background` daemonizes the session server into this unit's cgroup and
+# this client exits at once, so the unit enters its stop path with the server
+# still there. The default KillMode=control-group would SIGTERM it a few
+# milliseconds after creating it, on every run of the timer.
+KillMode=process
+# Each run of the timer on a live session prints "Session already exists" to
+# stderr, and a 30s cadence would fill the journal with it.
+StandardError=null

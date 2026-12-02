@@ -50,9 +50,11 @@ Environment=XDG_DATA_HOME=%h/.local/share
 # line here at all.
 Environment=SSH_AUTH_SOCK=%t/agent-forwarded
 ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082
-# The `-` prefix is load-bearing: `attach --create-background` exits 1 when the
-# session already exists, which is the healthy case on every start after the first.
-ExecStartPost=-/usr/bin/zellij attach main --create-background
+# Creating the owner's `main` session is not this unit's job. It was, in an
+# ExecStartPost, and that made the session exist only as often as this service
+# started: a session ended by its last pane or by a quit stayed gone until the
+# web server happened to restart. smortress-zellij-main.timer creates it and
+# keeps creating it.
 Restart=always
 RestartSec=5
 # A restart of the server must not end the work it was attached to: the session
