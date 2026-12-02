@@ -16,6 +16,7 @@ updater=scripts/sysext-update.sh
 setup() {
     stub=$BATS_TEST_TMPDIR/stub
     install -d "$stub" "$BATS_TEST_TMPDIR/ext" "$BATS_TEST_TMPDIR/release"
+    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail}
     log=$BATS_TEST_TMPDIR/calls
     : >"$log"
     # curl serves the release directory by path, so a test says what was
@@ -48,15 +49,44 @@ EOF
 printf 'systemd-sysext %s\n' "${*}" >>"$STUB_LOG"
 exit "${STUB_MERGE_RC:-0}"
 EOF
+    # systemd state is a directory per answer: a file named for the unit is that
+    # answer. Nothing else is enabled, running, or broken.
     cat >"$stub/systemctl" <<'EOF'
 #!/usr/bin/env bash
 printf 'systemctl %s\n' "${*}" >>"$STUB_LOG"
+verb=$1
+shift
+while (($#)) && [[ $1 == -* ]]; do
+    shift
+done
+case $verb in
+    is-enabled) [[ -e $STUB_UNIT_STATE/enabled/${1:-} ]] ;;
+    is-active) [[ -e $STUB_UNIT_STATE/active/${1:-} ]] ;;
+    start) [[ ! -e $STUB_UNIT_STATE/fail/${1:-} ]] ;;
+    *) exit 0 ;;
+esac
 EOF
     chmod +x "$stub"/*
     export STUB_LOG=$log STUB_RELEASE=$BATS_TEST_TMPDIR/release
+    export STUB_UNIT_STATE=$BATS_TEST_TMPDIR/state
     export PATH=$stub:$PATH
     export SYSEXT_NAME=server SYSEXT_REPO=smores56/homelab-platform
     export SYSEXT_DIR=$BATS_TEST_TMPDIR/ext
+    # The merged manifest inside the extension; a test that names no units
+    # leaves it absent, which is what a host whose extension ships none sees.
+    export SYSEXT_UNITS_FILE=$BATS_TEST_TMPDIR/units.txt
+}
+
+# ships <unit>...: the extension's manifest lists these units.
+ships() {
+    printf '%s\n' "$@" >"$SYSEXT_UNITS_FILE"
+}
+
+# state <enabled|active|fail> <unit>...: what the stubbed systemd answers.
+state() {
+    local dir=$1 unit
+    shift
+    for unit; do : >"$STUB_UNIT_STATE/$dir/$unit"; done
 }
 
 publish() {
@@ -135,3 +165,65 @@ publish() {
     assert_failure
     assert [ -z "$(ls -A "$SYSEXT_DIR")" ]
 }
+
+@test "an extension that ships no unit manifest is merged without starting anything" {
+    publish two
+
+    run "$updater"
+    assert_success
+    grep -qxF 'systemctl daemon-reload' "$log"
+    assert_output --partial 'nothing to start'
+    refute grep -q 'systemctl is-enabled' "$log"
+    refute grep -q 'systemctl start' "$log"
+}
+
+@test "a unit the extension ships and the image enabled is started after the reload" {
+    publish two
+    ships smortress-prune.timer
+    state enabled smortress-prune.timer
+
+    run "$updater"
+    assert_success
+    grep -qxF 'systemctl is-enabled --quiet smortress-prune.timer' "$log"
+    grep -qxF 'systemctl is-active --quiet smortress-prune.timer' "$log"
+    grep -qxF 'systemctl start smortress-prune.timer' "$log"
+    # The unit has to be visible before it is started, so the reload comes first.
+    assert [ "$(grep -nxF 'systemctl daemon-reload' "$log" | cut -d: -f1)" \
+        -lt "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" ]
+    assert_output --partial 'units: 1 started, 0 failed'
+}
+
+@test "an active unit is not restarted and a unit the image did not enable is not started" {
+    publish two
+    ships smortress-dump.timer smortress-fresh.service
+    state enabled smortress-dump.timer
+    state active smortress-dump.timer
+
+    run "$updater"
+    assert_success
+    grep -qxF 'systemctl is-enabled --quiet smortress-fresh.service' "$log"
+    refute grep -q 'systemctl is-active --quiet smortress-fresh.service' "$log"
+    refute grep -q 'systemctl start' "$log"
+    assert_output --partial 'units: 0 started, 0 failed'
+}
+
+@test "a unit that will not start is reported and does not stop the others" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    publish two
+    ships smortress-broken.timer smortress-fine.timer
+    state enabled smortress-broken.timer smortress-fine.timer
+    state fail smortress-broken.timer
+
+    run "$updater"
+    # The merge verified, so the run fails to page and rolls nothing back: the
+    # plane is in place and the operator has the previous image in hand.
+    assert_failure
+    assert_output --partial 'smortress-broken.timer'
+    grep -qxF 'systemctl start smortress-fine.timer' "$log"
+    assert [ -s "$SYSEXT_DIR/server.sysext.raw" ]
+    assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
+    assert_output --partial 'units: 1 started, 1 failed'
+}
+

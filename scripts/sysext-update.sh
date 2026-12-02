@@ -63,4 +63,33 @@ systemd-sysext refresh --image-policy=root=verity+signed
 # this image are invisible to PID 1 until this runs.
 systemctl daemon-reload
 
+# A reload makes a new unit visible and starts nothing, so a timer or oneshot the
+# extension ships would sit inactive until the next boot -- the reboot the plane
+# exists to remove. The extension names its own units; the image's tmpfiles wrote
+# the wants symlinks that enable the ones meant to run, so `is-enabled` is the
+# whole filter. A start that fails is reported and counted, never reverted: the
+# merge this host verified stays in place, `.prev` stays beside it for the
+# rollback, and the nonzero exit is what runs OnFailure and pages the operator.
+units_file=${SYSEXT_UNITS_FILE:-/usr/share/smortress/sysext-units.txt}
+started=0 failed=0
+if [[ -r $units_file ]]; then
+  while read -r unit; do
+    case $unit in '' | '#'*) continue ;; esac
+    systemctl is-enabled --quiet "$unit" || continue
+    systemctl is-active --quiet "$unit" && continue
+    # The bound is on this wait, not on the unit: a client that gives up leaves
+    # the job running, and the timer it belongs to is no worse off.
+    if timeout 120 systemctl start "$unit"; then
+      started=$((started + 1))
+    else
+      warn "$unit did not start"
+      failed=$((failed + 1))
+    fi
+  done <"$units_file"
+  say "units: $started started, $failed failed"
+else
+  say "no unit manifest at $units_file; nothing to start"
+fi
+
 say "merged $want"
+((failed == 0))
