@@ -369,19 +369,19 @@ unset _toolset
     grep -qF 'cp -n "$template" "$config"' "$seed_script"
 }
 
-@test "every source directory a publisher mounts is created by the seed" {
-  # Podman refuses a `--volume` whose host path is missing, and the collector
-  # units run with a read-only root, so nothing else can create it. A publisher
-  # whose directory the seed forgets fails before it projects a byte -- which is
-  # how the calendar stage failed on its first run.
-  local name
-  for name in $(grep -rhoE '/var/lib/agent/local/sources/[a-z]+:/out:z' hosts/server/units/ |
-      sed -E 's#^.*/sources/([a-z]+):/out:z#\1#' | sort -u); do
-    grep -qF -- "\"\$home/sources/$name\"" "$seed_script" || {
-      printf 'the seed never creates $home/sources/%s\n' "$name" >&2
-      return 1
-    }
-  done
+@test "no unit mounts a sources view or the replica tree, and the seed creates neither" {
+  # Both surfaces are deleted (design #1204, SDLC #1212): a feed is the only copy
+  # of an API source, and a file source is read where it lives. Nothing mounts a
+  # `sources/` view or a `replica/` store, and the seed -- which creates every
+  # directory a unit mounts with `:z`, because a collector's root is read-only and
+  # Podman refuses a missing host path -- creates neither directory either. This
+  # is the tripwire: re-adding either one to a unit or to the seed fails here.
+  run grep -rqE -- '/var/lib/agent/local/(sources|replica)' hosts/server/units/
+  assert_failure
+  run grep -qF '"$home/sources"' "$seed_script"
+  assert_failure
+  run grep -qF '"$home/replica"' "$seed_script"
+  assert_failure
 }
 
 # A bind source podman has to create would land root-owned inside a dataset owned

@@ -107,7 +107,7 @@ for spec in personal:local general:general; do
   unset api_key_value ui_password_value
 
   install -d -o 1000 -g 1000 -m 0750 "$home/memory" \
-    "$home/replica" "$home/webui" "$home/webui/state" "$home/webui/workspace"
+    "$home/webui" "$home/webui/state" "$home/webui/workspace"
   # The source watcher's feed (SDLC #995): the one file the agent reads to learn
   # that a tree changed. Created here because the watcher unit runs with
   # ProtectSystem=strict and a directory Podman or systemd has to create would

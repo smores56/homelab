@@ -177,7 +177,7 @@ class BrokenEntityTest(unittest.TestCase):
 
 
 class CollectorContractTest(unittest.TestCase):
-    """The replica's own derivation runs over these documents unchanged."""
+    """The feed's own derivation runs over these documents unchanged."""
 
     def ics(self, **fixtures_args) -> str:
         raw = fixtures.event(**fixtures_args)

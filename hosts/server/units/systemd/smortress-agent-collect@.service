@@ -1,5 +1,5 @@
-# One collector pass, as an instance: `smortress-agent-collect@notes.service` is
-# the notes pass, `@finance` the SimpleFIN one. What used to be thirteen units
+# One collector pass, as an instance: `smortress-agent-collect@calendar.service`
+# is the calendar pass, `@finance` the SimpleFIN one. What used to be thirteen units
 # repeating the same pinned digest and the same `podman run` triad is this
 # template plus a drop-in per collector and the timers that already named them
 # (SDLC #1021).
@@ -7,16 +7,15 @@
 # What lives here, once: the pinned runtime image, the container's Python
 # environment, the flag set every stage runs under, and the one stage every
 # collector has -- the stage that reads a local artifact and commits it to the
-# personal replica. What stays per collector, in
+# source's feed. What stays per collector, in
 # `smortress-agent-collect@<name>.service.d/`: the description, the dataset it
 # reads, its subcommand, the extra ordering it needs, the credential it holds and
 # the stages it runs before and after the collection.
 #
-# `%i` is the collector name three times over: it is the replica subdirectory
-# (`--root /replica/%i`), the container name (`smortress-agent-collect-%i`) and
-# the systemd instance. A collector whose name is not also its replica directory
-# does not exist, and the drop-in cannot disagree with the template about it
-# because it never gets to say.
+# `%i` is the collector name twice over: it is the container name
+# (`smortress-agent-collect-%i`) and the systemd instance. A collector whose name
+# is not also its systemd instance does not exist, and the drop-in cannot disagree
+# with the template about it because it never gets to say.
 #
 # Three stages rather than three units, where a collector has three: a stage that
 # has to run first is `ExecStartPre=` in its drop-in, a stage after the
@@ -26,16 +25,16 @@
 # refusal at any stage still publishes nothing and still fails the unit.
 #
 # The unit holds no `ConditionPathExists`, no `TimeoutStartSec` and no source
-# dataset: each is a fact about one collector (a vault that may not be mounted
-# yet, a library walk that takes an hour), so each lives in the drop-in that
+# dataset: each is a fact about one collector (a snapshot that may not be taken
+# yet, a provider request that may not answer), so each lives in the drop-in that
 # knows it, along with the comment that says why.
 [Unit]
-Description=Collect %i into the personal replica
-# Every collector commits into state/agent-local, mounts state/agent-feeds and
-# every one runs the code the agent-runtime image ships, so both dataset readiness
-# units and the agent config come before all of them. Any further ordering -- the
-# source dataset, the collectors' network, the sealed session -- is per instance,
-# in the drop-in.
+Description=Collect %i into its feed
+# Every collector reads its quarantine or its derived index from state/agent-local,
+# writes state/agent-feeds and runs the code the agent-runtime image ships, so both
+# dataset readiness units and the agent config come before all of them. Any
+# further ordering -- the source dataset, the collectors' network, the sealed
+# session -- is per instance, in the drop-in.
 Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@state-agent-feeds.service smortress-agent-config.service
 After=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@state-agent-feeds.service smortress-agent-config.service
 
@@ -43,8 +42,9 @@ After=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@state-ag
 Type=oneshot
 UMask=0077
 # A refusal exits 3 and publishes nothing. That is a failed unit on purpose: the
-# timer is the only signal that the replica stopped advancing, and a red unit is
+# timer is the only signal that the feed stopped advancing, and a red unit is
 # better than a state that looks like the user deleted everything. Nothing
+# retries here; the next tick does.
 # retries here; the next tick does.
 Restart=no
 # The runtime image, at the digest `scripts/quadlet-images.sh` pins it to and the
@@ -80,21 +80,18 @@ Environment=AGENT_COLLECT_NETWORK=none
 Environment=AGENT_COLLECT_SOURCE=
 Environment=AGENT_COLLECT_FLAGS=
 Environment=AGENT_COLLECT_ARGS=
-# The collection: the artifact a collector was handed -- a snapshot, a dump, a
-# vault, a library -- becomes one committed state under `replica/%i`. The replica
-# and the feed are the only writable mounts a collection stage ever gets, and the
-# source is read-only wherever it comes from, so nothing here can edit what it
-# reads. The feed is mounted now so the API collectors have their target before
-# any of them writes it.
+# The collection: the artifact a collector was handed -- a snapshot, a dump --
+# becomes one page set in the source's feed. The feed is the only writable mount a
+# collection stage ever gets, and the source is read-only wherever it comes from,
+# so nothing here can edit what it reads.
 ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-collect-%i \
   --network $AGENT_COLLECT_NETWORK \
   $AGENT_COLLECT_HARDENING \
   --tmpfs /tmp:rw,size=16m \
   $AGENT_COLLECT_FLAGS \
   $AGENT_COLLECT_SOURCE \
-  --volume /var/lib/agent/local/replica:/replica:z \
   --volume /var/lib/agent/feeds:/feeds:z \
   $AGENT_COLLECT_ENV \
   --entrypoint python3 \
   $AGENT_COLLECT_IMAGE \
-  -m data_plane.collectors.raw --root /replica/%i $AGENT_COLLECT_ARGS
+  -m data_plane.collectors.raw $AGENT_COLLECT_ARGS

@@ -13,8 +13,8 @@ once, by its collector, into a feed. Every mount below is read-only except
 | Source | Gateway | Workspace | What it is |
 | --- | --- | --- | --- |
 | files | `/srv/files` | `/workspace` | the Syncthing tree: `todos/` and `notes/` writable, `vault/` read-only |
-| photos | `/srv/photos` | `/workspace/photos` | the photo library, also collected for Restic |
-| music | `/srv/music` | `/workspace/music` | the music library, also collected for Restic |
+| photos | `/srv/photos` | `/workspace/photos` | the photo library, its own Restic unit |
+| music | `/srv/music` | `/workspace/music` | the music library, its own Restic unit |
 | calendar | `/opt/data/feeds/calendar/` | `/workspace/feeds/calendar/` | `events/<uid>.ics` — one VEVENT per file, no expansion — and `state.json` |
 | finance | `/opt/data/feeds/finance/` | `/workspace/feeds/finance/` | one page per record — `accounts/<id>.json`, `transactions/<account>/<id>.json`, `connections/<id>.json` — and `state.json` |
 | brave | `/opt/data/feeds/brave/` | `/workspace/feeds/brave/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json` |
@@ -27,8 +27,10 @@ collector's own mount: `/var/lib/agent/feeds` is the dataset behind
 These four feeds are the only copy of their source: a page a collector stops
 enumerating keeps its bytes and is marked absent in the feed's `state.json` with a
 reason, so "the provider did not mention it" is never read as "it is gone". No
-`/opt/data/sources/` tree exists: the views that used to sit there were the same
-data twice, and the collectors stopped writing them.
+`/opt/data/sources/` tree exists beside them: the views that used to sit there were
+the same data twice, the collectors that wrote them are deleted, and no unit mounts
+a path under it. There is no `replica/` tree either — a file source is read where
+it lives and an API source is read from its feed, so nothing is collected twice.
 
 ## A feed's `state.json` is its change channel
 

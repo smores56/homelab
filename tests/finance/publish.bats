@@ -81,7 +81,7 @@ PY
 }
 
 collect() {
-    python3 -m data_plane.collectors.raw --root "$BATS_TEST_TMPDIR/replica" \
+    python3 -m data_plane.collectors.raw \
         --captured-at "$CAPTURED" finance --accountset "$accountset" \
         --accountset-url "$URL" --include-pending --now "$NOW" --feed "$feed" "$@"
 }

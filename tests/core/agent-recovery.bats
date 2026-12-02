@@ -485,7 +485,7 @@ mutate() { # file perl-expression
 @test "collector-writes-to-the-general-group is caught as agent-mount-cross" {
     expect_finding collector-writes-to-the-general-group 0 agent-mount-cross \
         mutate hosts/server/units/systemd/smortress-agent-collect@.service \
-        's|/var/lib/agent/local/replica:/replica:z|/var/lib/agent/general/replica:/replica:z|'
+        's|/var/lib/agent/feeds:/feeds:z|/var/lib/agent/general/feeds:/feeds:z|'
 }
 
 @test "nameless-unit-mounts-agent-state is caught as agent-mount-unclassified" {

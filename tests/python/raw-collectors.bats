@@ -1,52 +1,63 @@
 #!/usr/bin/env bats
 # bats file_tags=python
-# The raw local-file collectors (SDLC #1000): a Syncthing folder supplies the
-# todo list and the Markdown vault, so the guards that keep an empty, half-moved
-# or conflicted source from becoming a replica are part of the source contract.
+# The raw collectors' command contract (SDLC #1000, #1212): three API collectors
+# that each write their own feed, and nothing else.
+#
+# The four that walked a local tree -- notes, tasks, photos and music -- are
+# deleted. The vault, the todo list and the two libraries are mounted where they
+# already live, so a pass that copied them into a replica was a second copy
+# nothing read (design #1204), and the data is in the Restic plane already. The
+# Maildir subcommand went the same way: the stream writes that feed (SDLC #1209).
+#
+# Their behavior tests went with them. What is left is the tripwire, because a
+# subcommand is one line to add back and the replica store behind it is a surface
+# nothing would read -- an absence this cheap to undo is worth a red test.
 load ../helpers
 
 setup() {
     export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
-    replica=$BATS_TEST_TMPDIR/replica
-    entities=$BATS_TEST_TMPDIR/entities
-    mkdir -p "$replica" "$entities"
 }
 
-collect() { # source
-    run python3 -m data_plane.collectors.raw \
-        --root "$replica" --captured-at 2025-11-19T00:00:00+00:00 \
-        "$1" --entities "$entities"
+raw() { # <arguments...>
+    run python3 -m data_plane.collectors.raw "$@"
 }
 
-objects() { # report on stdin
-    python3 -c 'import json, sys; print(json.load(sys.stdin)["objects"])'
+@test "the subcommands are the three API collectors" {
+    # argparse prints the choices in the usage line, so this is the whole
+    # surface a unit can name: anything else here is a deleted collector back.
+    assert_equal "$(python3 -m data_plane.collectors.raw --help 2>&1 |
+        sed -n 's/.*{\(.*\)}.*/\1/p' | head -1)" 'calendar,finance,brave'
 }
 
-# A done.txt without todo.txt is exactly what a mistyped path, an unmounted
-# dataset or a half-finished move leaves behind. Publishing it would mark every
-# task in the replica absent and look like a real, empty list.
-@test "tasks refuses a directory without todo.txt" {
-    printf 'x 2025-11-18 finished\n' >"$entities/done.txt"
-    collect tasks
-    [ "$status" -eq 3 ]
-    [[ $output == *"todo.txt"* ]]
+@test "the deleted local-tree and Maildir subcommands are gone" {
+    local name
+    for name in mail notes tasks photos music; do
+        raw "$name" --entities /nowhere
+        assert_equal "$status" 2
+        [[ $output == *"invalid choice: '$name'"* ]] || {
+            printf '%s was accepted again: %s\n' "$name" "$output" >&2
+            return 1
+        }
+    done
 }
 
-@test "tasks publishes todo.txt and done.txt" {
-    printf '(A) 2025-11-19 write it\n' >"$entities/todo.txt"
-    printf 'x 2025-11-18 finished\n' >"$entities/done.txt"
-    collect tasks
-    [ "$status" -eq 0 ]
-    [ "$(objects <<<"$output")" = 2 ]
+@test "the collector takes no replica root" {
+    # The store that root named -- objects, a version, a snapshot, a cursor and a
+    # garbage-collection marker per source -- is deleted with the collectors that
+    # committed into it. A `--root` argparse still accepted is the first half of
+    # it coming back.
+    raw calendar --entities /nowhere --feed /nowhere --root "$BATS_TEST_TMPDIR/replica"
+    assert_equal "$status" 2
+    [[ $output == *'unrecognized arguments: --root'* ]] || {
+        printf -- '--root was accepted again: %s\n' "$output" >&2
+        return 1
+    }
 }
 
-# Syncthing writes a conflict copy beside the original. It is not a note the
-# human wrote, so it must not become a note in the replica.
-@test "notes skips Syncthing conflict copies" {
-    printf '# real\n' >"$entities/note.md"
-    printf '# conflicted\n' >"$entities/note.sync-conflict-20251119-000000-ABCDEFG.md"
-    collect notes
-    [ "$status" -eq 0 ]
-    [ "$(objects <<<"$output")" = 1 ]
+@test "the package carries no replica store" {
+    local hits
+    hits=$(grep -rlE --include='*.py' 'ReplicaState|commit_pass|state\.sqlite|\.gc-pending' \
+        "$repo_root/lib/python/data_plane/" || true)
+    assert_equal "$hits" ""
 }

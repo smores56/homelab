@@ -86,8 +86,10 @@ from urllib.parse import quote, unquote
 
 from ...errors import DataPlaneError, EpochError, PublishError, ValidationError
 from ..raw.feed import FeedRun, write_feed
-from ..raw.mail import SOURCE_ID
 from ..state import FEED_STATE_NAME, FeedState, write_atomic, write_ledger
+
+#: The source this feed is: one id for the mailbox document and every folder feed.
+SOURCE_ID = "tuta.mail"
 
 #: Why a folder's absence is recorded rather than read as deletion: the provider
 #: stopped listing it, which says nothing about its messages. The folder keeps

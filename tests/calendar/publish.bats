@@ -27,7 +27,7 @@ entity() {
 }
 
 collect() {
-    python3 -m data_plane.collectors.raw --root "$BATS_TEST_TMPDIR/replica" \
+    python3 -m data_plane.collectors.raw \
         --captured-at "$NOW" calendar --entities "$entities" --feed "$feed" "$@"
 }
 

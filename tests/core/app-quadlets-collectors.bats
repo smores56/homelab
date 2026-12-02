@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# The collectors: one template, seven drop-ins, and the timers that were already
+# The collectors: one template, three drop-ins, and the timers that were already
 # per collector.
 #
 # One file of the suite that was tests/core/app-quadlets.bats, split so bats can
@@ -10,8 +10,12 @@
 #
 # SDLC #1021 collapsed thirteen units into `smortress-agent-collect@.service` and
 # `smortress-agent-collect@<name>.service.d/`. The suite changed with it and stayed
-# a parity claim: the same seven collectors, on the same schedules, with the same
-# budgets, sources, addresses, credentials and subcommands. What it asserts about
+# a parity claim: the same collectors, on the same schedules, with the same
+# budgets, sources, addresses, credentials and subcommands. SDLC #1212 deleted the
+# four that walked a local tree -- notes, tasks, photos and music -- because the
+# trees they copied are mounted where they already live; the tables below are the
+# three API collectors that are left, and the last two tests are the tripwire
+# against the deleted set returning. What it asserts about
 # the *shared* half (the digest, the hardening, the Python environment) is one
 # check over the template plus one over every stage of every fragment, so the
 # collapse can neither quietly reintroduce a copy nor quietly drop a flag.
@@ -29,34 +33,25 @@ drop_in() { # instance -> the fragment that says what this collector is
   printf 'hosts/server/units/systemd/smortress-agent-collect@%s.service.d/10-collect.conf\n' "$1"
 }
 
-# The seven collectors: what starts one, when, and how long its stages may take.
+# The three collectors: what starts one, when, and how long its stages may take.
 # The schedule and the budget are parity facts moved out of the old units, not
 # preferences chosen again, so each is asserted verbatim.
 collector_schedules=(
   "brave|hosts/server/units/systemd/smortress-agent-collect-brave.timer|*-*-* 00/6:20:00|600"
   "calendar|hosts/server/units/systemd/smortress-agent-collect-calendar.timer|*-*-* 00/2:40:00|900"
   "finance|hosts/server/units/systemd/smortress-agent-collect-finance.timer|*-*-* 06:30:00|300"
-  "music|hosts/server/units/systemd/smortress-agent-collect-music.timer|*-*-* *:50:00|900"
-  "notes|hosts/server/units/systemd/smortress-agent-collect-notes.timer|*-*-* *:20:00|300"
-  "photos|hosts/server/units/systemd/smortress-agent-collect-photos.timer|*-*-* *:35:00|900"
-  "tasks|hosts/server/units/systemd/smortress-agent-collect-tasks.timer|*-*-* *:25:00|120"
 )
 
-# The same seven again: the address a collection stage gets, the credential only
+# The same three again: the address a collection stage gets, the credential only
 # the provider collectors hold, the ordering their source dataset needs, the
 # arguments that name the collector's own module and input, the path that has to
-# exist first, and the source tree the collection stage is handed read-only. A
-# local-file collector leaves the address, the credential and the ordering empty;
-# the collector that took its own snapshot leaves the source empty, because its
-# source is the quarantine copy its first stage writes.
+# exist first, and the source tree the collection stage is handed read-only. The
+# collector that took its own snapshot leaves the source empty, because its source
+# is the quarantine copy its first stage writes.
 collector_shapes=(
   "brave|none|||brave --database /quarantine/History --device smortress --profile default --feed /feeds/brave|/var/lib/agent/local/quarantine/brave-profile/Default/History|/var/lib/agent/local/quarantine/brave:/quarantine:ro"
   "calendar|systemd-agent-collect||smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|calendar --entities /entities --feed /feeds/calendar|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro"
   "finance|systemd-agent-collect|simplefin-access-url|smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance||"
-  "music|none|||music --entities /entities|/srv/music|/srv/music:/entities:ro"
-  "notes|none|||notes --entities /entities|/srv/files/vault|/srv/files/vault:/entities:ro"
-  "photos|none|||photos --entities /entities|/srv/photos|/srv/photos:/entities:ro"
-  "tasks|none|||tasks --entities /entities|/srv/files/todos/todo.txt|/srv/files/todos:/entities:ro"
 )
 
 # The checkers a register loop names: one claim each, so the loop carries no
@@ -185,8 +180,8 @@ collector_stages() { # instance -> number of stages the merged unit runs
 }
 
 @test "the collector template is the only collector unit that names the runtime digest" {
-  # `hosts/server/units/systemd/smortress-agent-collect*` covers the template, the seven
-  # fragments and the seven timers: the digest belongs to the template alone, and
+  # `hosts/server/units/systemd/smortress-agent-collect*` covers the template, the three
+  # fragments and the three timers: the digest belongs to the template alone, and
   # every stage in every fragment spells `$AGENT_COLLECT_IMAGE` instead.
   assert_equal "$(grep -rlF 'agent-runtime@sha256' hosts/server/units/systemd/smortress-agent-collect*)" \
     "$template"
@@ -233,13 +228,15 @@ collector_stages() { # instance -> number of stages the merged unit runs
     grep -qF -- '--env PYTHONDONTWRITEBYTECODE=1' "$template"
 }
 
-@test "the template's collection stage is the only one, and it writes the replica and feed trees" {
+@test "the template's collection stage is the only one, and the feed is its one writable mount" {
   assert_equal "$(grep -cE '^ExecStart=' "$template")" 1
-  grep -qF -- '--volume /var/lib/agent/local/replica:/replica:z' "$template"
   grep -qF -- '--volume /var/lib/agent/feeds:/feeds:z' "$template"
-  # Two writable mounts, the replica and the feed: a collection stage can add
-  # read-only mounts but never a third place to write.
-  assert_equal "$(grep -cE -- '--volume [^ ]*:z' "$template")" 2
+  # One writable mount, the feed: a collection stage can add read-only mounts but
+  # never a second place to write. The replica tree it used to share is deleted
+  # (SDLC #1212), and `--root` went with the store behind it.
+  assert_equal "$(grep -cE -- '--volume [^ ]*:z' "$template")" 1
+  assert_equal "$(grep -cF -- '/replica' "$template")" 0
+  assert_equal "$(grep -cE -- '--root' "$template")" 0
   # The collector itself is handed no address and no secret of its own -- the
   # defaults are the local-file case, and a provider collector overrides the keys
   # its fragment needs.
@@ -256,9 +253,10 @@ collector_stages() { # instance -> number of stages the merged unit runs
     grep -qE '^After=.*smortress-agent-config\.service' "$template"
 }
 
-@test "the collector set is the seven instances, and no collector service is left behind" {
-  # The unit set did not change in the collapse: seven collectors, each with one
-  # fragment for the things only that collector knows.
+@test "the collector set is the three instances, and no collector service is left behind" {
+  # Three collectors, each with one fragment for the things only that collector
+  # knows. The set is compared exactly, so a fragment for a deleted collector --
+  # notes, tasks, photos or music -- is a failure here and not a quiet extra.
   local expected
   expected=$(printf '%s\n' "${collector_schedules[@]}" | cut -d'|' -f1 | sort)
   assert_equal "$(ls -d hosts/server/units/systemd/smortress-agent-collect@*.service.d |
@@ -366,15 +364,22 @@ for _case in "${collector_shapes[@]}"; do
 done
 unset _case _name _frag _unit _network _credential _requires _arguments _condition _source
 
-# The four collectors that only walk a local tree are one stage each. The three
-# API collectors are two: the feed their collection writes is the readable form
-# (SDLC #1207-#1208), so no stage publishes a view after it. That count is the
-# collapse's parity claim at the only place it can be read, so it is asserted here
-# as well as in the suites that own each stage sequence.
-@test "the local-file collectors are still one stage" {
+# The four collectors that only walked a local tree -- notes, tasks, photos and
+# music -- are deleted (SDLC #1212): the vault, the todo list and the two libraries
+# are mounted where they already live, so a pass that copied them was a second
+# copy nothing read. Their modules, timers and drop-ins cannot come back without
+# this failing, and neither can the replica store the four committed into.
+@test "the deleted local-tree collectors are gone from the package and from units" {
   local name
-  for name in music notes photos tasks; do
-    assert_equal "$(collector_stages "$name")" 1
+  for name in notes tasks photos music media mail; do
+    if [[ -e lib/python/data_plane/collectors/raw/$name.py ]]; then
+      printf 'lib/python/data_plane/collectors/raw/%s.py is back\n' "$name" >&2
+      return 1
+    fi
+    if compgen -G "hosts/server/units/systemd/smortress-agent-collect*$name*" >/dev/null; then
+      printf 'a unit for %s is back\n' "$name" >&2
+      return 1
+    fi
   done
 }
 
@@ -385,4 +390,19 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   for name in brave calendar finance; do
     assert_equal "$(collector_stages "$name")" 2
   done
+}
+
+@test "the image enables every collector unit that ships, and no deleted one" {
+  # `systemctl enable` on a unit the image does not carry fails at first boot,
+  # not at build time: a deleted collector's timer left in the list is a machine
+  # that starts with a red unit and a green build. The list is derived from the
+  # table above, so a fourth collector cannot be added without being enabled and
+  # a deleted one cannot stay enabled.
+  local enabled expected
+  enabled=$(sed -n '/systemctl enable \\$/,/;[[:space:]]*\\$/p' hosts/server/Containerfile |
+    grep -oE 'smortress-agent-collect[a-z0-9@.-]*' | sort -u)
+  expected=$({ printf '%s\n' "${collector_schedules[@]}" | cut -d'|' -f2
+    printf '%s\n' hosts/server/units/systemd/smortress-agent-collect-brave.path
+  } | xargs -n1 basename | sort)
+  assert_equal "$enabled" "$expected"
 }

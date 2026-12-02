@@ -99,9 +99,9 @@ subcommands:
       Restore one agent dataset cold with smortress-restic-restore-drill and
       check the result: gateway state (.env, config.yaml, webui.env), the web UI
       state and workspace, the facade memory profile, the collector quarantine
-      and a published replica generation on the personal side, ownership
-      1000:1000 with writability as uid 1000, an FTS rebuild of the restored
-      memory records, and a second restore into the same target refused.
+      and the derived index on the personal side, ownership 1000:1000 with
+      writability as uid 1000, an FTS rebuild of the restored memory records, and
+      a second restore into the same target refused.
 
 options:
   --backend ssd|hdd|r2|all   destination for `restore` (default: ssd)
@@ -384,8 +384,6 @@ collector_containers=(
   smortress-agent-collect-calendar
   smortress-agent-brave-snapshot
   smortress-agent-collect-brave
-  smortress-agent-collect-notes
-  smortress-agent-collect-tasks
   smortress-agent-brave-seed
   smortress-agent-tmail
   smortress-agent-brave
@@ -538,16 +536,12 @@ kind_of() { # kind_of <path> -> dir|file|absent
   esac
 }
 
-committed_states() { # committed_states <root>
-  find "$1/replica" -mindepth 2 -maxdepth 2 -type f -name state.sqlite -print 2>/dev/null || true
-}
-
 expect_paths() { # expect_paths <unit> <root>
   local root=$2 side=${1#agent-} path kind
   local files=(.env webui.env config.yaml)
   local dirs=(memory webui webui/state webui/workspace)
   if [[ $side == local ]]; then
-    dirs+=(quarantine index replica)
+    dirs+=(quarantine index)
     files+=(index/hledger/accounts.json)
   fi
   for path in "${files[@]}" "${dirs[@]}"; do
@@ -561,7 +555,7 @@ expect_paths() { # expect_paths <unit> <root>
 }
 
 expect_content() { # expect_content <unit> <root>
-  local root=$2 side=${1#agent-} profile out rc records manifests
+  local root=$2 side=${1#agent-} profile out rc records
   if [[ $side == local ]]; then
     profile=local
   else
@@ -599,7 +593,11 @@ expect_content() { # expect_content <unit> <root>
       "no *.json under $root/memory/$profile"
   fi
 
-  manifests=$(committed_states "$root")
+  # A collector's output is not here any more: the feeds are their own dataset
+  # (`state/agent-feeds`, its own Restic unit and its own drill), so an agent
+  # dataset restore carries the quarantine and the derived index, and nothing the
+  # collectors commit. That the general side gains neither is asserted against
+  # the layout in tests/core/agent-recovery.bats, not re-probed from a restore.
   if [[ $side == local ]]; then
     if non_empty "$root/quarantine"; then
       record PASS 'restored collector quarantine is not empty' "$root/quarantine"
@@ -607,25 +605,11 @@ expect_content() { # expect_content <unit> <root>
       record FAIL 'restored collector quarantine is not empty' \
         'the provider sessions did not come back'
     fi
-    if [[ -n $manifests ]]; then
-      record PASS 'restored replica carries a committed state' \
-        "$(printf '%s\n' "$manifests" | wc -l) committed state(s)"
-    else
-      record FAIL 'restored replica carries a committed state' \
-        'no replica/*/state.sqlite'
-    fi
     if [[ -e $root/index/hledger/finance.journal ]]; then
       record PASS 'restored hledger projection is present' 'the derived journal came back'
     else
       record SKIP 'restored hledger projection is present' \
         'derived, not yet projected; it rebuilds on the next collection'
-    fi
-  else
-    if [[ -z $manifests ]]; then
-      record PASS 'general tree carries no collector generation' \
-        'the general side runs no collector'
-    else
-      record FAIL 'general tree carries no collector generation' "$manifests"
     fi
   fi
 }
@@ -638,7 +622,7 @@ expect_ownership() { # expect_ownership <unit> <root>
   local root=$2 side=${1#agent-} out rc=0 foreign path missed=()
   local writable=(memory webui)
   if [[ $side == local ]]; then
-    writable+=(quarantine replica index)
+    writable+=(quarantine index)
   fi
 
   capture out find "$root" -maxdepth 4 -printf '%U\n' || rc=$?
@@ -712,7 +696,7 @@ restore_one() { # restore_one <backend>
       capture out "$restic_drill" "$b" "$unit" --target "$tgt" || true
     fi
     say "would check $root: .env webui.env config.yaml memory webui quarantine index" \
-      'replica, ownership 1000:1000, the FTS rebuild and the second-restore refusal'
+      'ownership 1000:1000, the FTS rebuild and the second-restore refusal'
     return 0
   fi
 

@@ -43,10 +43,6 @@ class EpochError(DataPlaneError):
     """A log or source epoch changed; the consumer must reconcile."""
 
 
-class CursorError(DataPlaneError):
-    """A cursor would move backwards or skip a gap."""
-
-
 class StaleError(DataPlaneError):
     """A source or consumer is stale and must be fully reconciled."""
 

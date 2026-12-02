@@ -26,7 +26,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `hosts/edge/ignition/` | The edge's Ignition source and its committed config |
 | `scripts/deploy-page.sh` | The `OnFailure` target: pages the dead-man check with the unit that failed |
 | `scripts/deploy-apps.sh` | The five-minute tenant converge: validate, render, write units and secrets, start, probe (`docs/apps-tenant.md`) |
-| `lib/python/data_plane/` | The portable replica library the collectors run: provider bytes into one transactional state per source (`lib/python/data_plane/README.md`) |
+| `lib/python/data_plane/` | The portable data-plane library the collectors run: provider bytes into one feed per source (`lib/python/data_plane/README.md`) |
 | `lib/python/recovery/` | The recovery reader on the edge: the blob generator, the mount and the view, its HTTP surface (`docs/recovery.md`) |
 | `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |
 | `images/` | Container image sources with no application source: agent mail, agent runtime, agent WebUI |

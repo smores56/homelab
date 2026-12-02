@@ -26,7 +26,7 @@ setup() {
 }
 
 collect() {
-    python3 -m data_plane.collectors.raw --root "$BATS_TEST_TMPDIR/replica" \
+    python3 -m data_plane.collectors.raw \
         --captured-at "$CAPTURED" brave --database "$history" --device smortress \
         --profile default --feed "$feed" "$@"
 }

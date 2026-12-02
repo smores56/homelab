@@ -57,8 +57,6 @@ class CollectorTests(unittest.TestCase):
         with redirect_stdout(out), redirect_stderr(err):
             code = main(
                 [
-                    "--root",
-                    str(self.root / "replica"),
                     "--captured-at",
                     "2026-11-20T00:00:00+00:00",
                     "brave",

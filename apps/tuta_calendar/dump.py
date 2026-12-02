@@ -285,7 +285,7 @@ def documents(api: TutaApi, session: Session) -> list[dict[str, Any]]:
             record = reader.document(raw)
             if record["id"] in seen:
                 raise CalendarError(
-                    f"two events claim the id {record['id']!r}; the replica would lose one of them"
+                    f"two events claim the id {record['id']!r}; the feed would lose one of them"
                 )
             seen.add(record["id"])
             records.append(record)

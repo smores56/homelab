@@ -1,17 +1,14 @@
-"""Run one raw collector: enumerate a provider's output into its feed or state.
+"""Run one raw collector: enumerate a provider's output into its feed.
 
 The library never guesses where its input is; this is the operator surface that
 supplies it. It is what a systemd unit runs, and what a human runs by hand
 against a fixture directory.
 
-A run is one complete pass. A source whose readable form is its own feed writes
-only the pages the feed does not already hold and commits them with the ledger
-that names them; a source still on the replica store writes only the bytes it
-does not hold and commits the rows, the tombstones and the version together into
-``ROOT/state.sqlite``. A refusal commits nothing.
+A run is one complete pass. It writes only the pages the feed does not already
+hold and commits them with the ledger that names them. A refusal commits nothing.
 
-``--dry-run`` enumerates and validates, then publishes nothing: no object bytes
-and no database.
+``--dry-run`` enumerates and validates, then publishes nothing: no page bytes
+and no ledger.
 
 Refusals are exit code 3 with the reason on stderr: a partial enumeration, a
 changed UIDVALIDITY, an error list, a database that was still being written. The
@@ -28,25 +25,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ...errors import DataPlaneError, ValidationError
-from ..state import FeedState, ReplicaState
+from ..state import FeedState
 from .brave import SOURCE_ID as BRAVE_SOURCE
 from .brave import collect_brave_db
 from .calendar import SOURCE_ID as CALENDAR_SOURCE
 from .calendar import collect_calendar
-from .feed import CollectReport, FeedRun
+from .feed import FeedRun
 from .finance import SOURCE_ID as FINANCE_SOURCE
 from .finance import collect_simplefin
-from .mail import SOURCE_ID as MAIL_SOURCE
-from .mail import collect_maildir
-from .music import SOURCE_ID as MUSIC_SOURCE
-from .music import collect_music
-from .notes import SOURCE_ID as NOTES_SOURCE
-from .notes import collect_notes
-from .photos import SOURCE_ID as PHOTOS_SOURCE
-from .photos import collect_photos
 from .simplefin import AccessUrl, fetch_accountset
-from .tasks import SOURCE_ID as TASKS_SOURCE
-from .tasks import collect_tasks
 
 EXIT_REFUSED = 3
 
@@ -59,45 +46,18 @@ _WINDOW_OVERLAP_DAYS = 7
 _WINDOW_CAP_DAYS = 45
 
 _SOURCE_IDS = {
-    "mail": MAIL_SOURCE,
     "calendar": CALENDAR_SOURCE,
     "finance": FINANCE_SOURCE,
     "brave": BRAVE_SOURCE,
-    "notes": NOTES_SOURCE,
-    "tasks": TASKS_SOURCE,
-    "photos": PHOTOS_SOURCE,
-    "music": MUSIC_SOURCE,
 }
-
-#: The sources whose readable form is their own feed, so the writer is the feed
-#: rather than the replica store every collector used to commit into.
-_FEED_SOURCES = frozenset({"calendar", "finance", "brave"})
 
 
 def _captured_at() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
-def _uidvalidity(values: Iterable[str]) -> dict[str, int]:
-    mapping: dict[str, int] = {}
-    for value in values:
-        folder, separator, epoch = value.partition("=")
-        if not separator or not folder:
-            raise ValidationError(f"--uidvalidity wants FOLDER=INT, got {value!r}")
-        try:
-            parsed = int(epoch)
-        except ValueError as exc:
-            raise ValidationError(f"--uidvalidity {folder!r} is not an integer") from exc
-        if parsed < 1:
-            raise ValidationError(f"--uidvalidity {folder!r} must be positive")
-        if folder in mapping:
-            raise ValidationError(f"--uidvalidity names {folder!r} twice")
-        mapping[folder] = parsed
-    return mapping
-
-
-def _report(report: CollectReport | FeedRun, published: Path | None, *, dry_run: bool) -> dict:
-    payload = {
+def _report(report: FeedRun, published: Path | None, *, dry_run: bool) -> dict:
+    return {
         "source_id": report.source_id,
         "objects": report.objects,
         "carried": report.carried,
@@ -105,28 +65,18 @@ def _report(report: CollectReport | FeedRun, published: Path | None, *, dry_run:
         "details": dict(report.details),
         "published": str(published) if published is not None else None,
         "dry_run": dry_run,
-    }
-    if isinstance(report, FeedRun):
         # A feed has no version: what moved is the pages it wrote and the
-        # cursor it recorded, so those are what a caller reads here.
-        payload["written"] = report.written
-        payload["run_at"] = report.run_at
-        payload["watermark"] = report.watermark
-    else:
-        payload["version"] = report.version
-        payload["changed"] = report.changed
-    return payload
+        # watermark it recorded, so those are what a caller reads here.
+        "written": report.written,
+        "run_at": report.run_at,
+        "watermark": report.watermark,
+    }
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="data_plane.collectors.raw",
-        description="Collect one provider's output into a raw replica state.",
-    )
-    parser.add_argument(
-        "--root",
-        required=True,
-        help="replica root; the state lands in ROOT/state.sqlite",
+        description="Collect one provider's output into its feed.",
     )
     parser.add_argument(
         "--captured-at",
@@ -139,16 +89,6 @@ def _parser() -> argparse.ArgumentParser:
         help="enumerate and validate, then publish nothing",
     )
     subparsers = parser.add_subparsers(dest="source", required=True)
-
-    mail = subparsers.add_parser("mail", help="a quarantined Maildir")
-    mail.add_argument("--maildir", required=True)
-    mail.add_argument(
-        "--uidvalidity",
-        action="append",
-        default=[],
-        metavar="FOLDER=INT",
-        help="per-folder UIDVALIDITY, repeatable; required for every folder",
-    )
 
     calendar = subparsers.add_parser("calendar", help="Tuta SDK entity JSON files")
     calendar.add_argument("--entities", required=True)
@@ -195,18 +135,6 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
         help="the feed directory to write: history.jsonl plus state.json",
     )
-
-    notes = subparsers.add_parser("notes", help="a Markdown notes vault")
-    notes.add_argument("--entities", required=True, help="the vault root")
-
-    tasks = subparsers.add_parser("tasks", help="a todo.txt directory")
-    tasks.add_argument("--entities", required=True, help="the todo.txt directory")
-
-    photos = subparsers.add_parser("photos", help="a photo library")
-    photos.add_argument("--entities", required=True, help="the library root")
-
-    music = subparsers.add_parser("music", help="a music library")
-    music.add_argument("--entities", required=True, help="the library root")
     return parser
 
 
@@ -243,26 +171,17 @@ def _fetched_accountset(access: AccessUrl, args: argparse.Namespace) -> Mapping:
     )
 
 
-def _writer(args: argparse.Namespace, root: Path) -> FeedState | ReplicaState:
-    """The one writer this source commits into.
+def _writer(args: argparse.Namespace) -> FeedState:
+    """The feed this source commits into: the tree the agent reads, and no replica beside it."""
 
-    Calendar, finance and Brave have cut over to their feeds (SDLC #1207-#1208),
-    so they write the tree the agent reads and have no replica stage beside them;
-    the collectors that only walk a local tree still commit into the replica store
-    until their own cutover.
-    """
-
-    if args.source in _FEED_SOURCES:
-        return FeedState(args.feed, source_id=_SOURCE_IDS[args.source], dry_run=args.dry_run)
-    return ReplicaState(root, source_id=_SOURCE_IDS[args.source], dry_run=args.dry_run)
+    return FeedState(args.feed, source_id=_SOURCE_IDS[args.source], dry_run=args.dry_run)
 
 
 def run(args: argparse.Namespace) -> int:
-    """One pass of one source, committed into its feed or its live replica state."""
+    """One pass of one source, committed into its feed."""
 
-    root = Path(args.root)
     captured_at = args.captured_at or _captured_at()
-    state = _writer(args, root)
+    state = _writer(args)
     try:
         report = _collect(args, state, captured_at)
         published = None if args.dry_run else state.path
@@ -272,17 +191,8 @@ def run(args: argparse.Namespace) -> int:
     return 0
 
 
-def _collect(
-    args: argparse.Namespace, state: FeedState | ReplicaState, captured_at: str
-) -> CollectReport | FeedRun:
-    if args.source == "mail":
-        report = collect_maildir(
-            args.maildir,
-            state,
-            uidvalidity=_uidvalidity(args.uidvalidity),
-            captured_at=captured_at,
-        )
-    elif args.source == "calendar":
+def _collect(args: argparse.Namespace, state: FeedState, captured_at: str) -> FeedRun:
+    if args.source == "calendar":
         report = collect_calendar(args.entities, state, captured_at=captured_at)
     elif args.source == "finance":
         if bool(args.accountset) == bool(args.access_url_file):
@@ -319,14 +229,6 @@ def _collect(
             profile=args.profile,
             captured_at=captured_at,
         )
-    elif args.source == "notes":
-        report = collect_notes(args.entities, state, captured_at=captured_at)
-    elif args.source == "tasks":
-        report = collect_tasks(args.entities, state, captured_at=captured_at)
-    elif args.source == "photos":
-        report = collect_photos(args.entities, state, captured_at=captured_at)
-    elif args.source == "music":
-        report = collect_music(args.entities, state, captured_at=captured_at)
     else:  # pragma: no cover - argparse rejects an unknown subcommand first
         raise ValidationError(f"unknown source {args.source!r}")
 
