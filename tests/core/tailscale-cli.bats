@@ -10,6 +10,10 @@
 # stdout/stderr and exit status unchanged -- and that a host with no image fails
 # instead of pulling a tag.
 #
+# Both programs and the unit that runs them ride the extension (SDLC #1241), so
+# what the Containerfile installs is not what a boot runs: the delivery test below
+# reads the payload table, and the image's own copies are pruned back out.
+#
 #   bats tests/core/tailscale-cli.bats
 load ../helpers
 
@@ -84,13 +88,42 @@ STUB
     [[ ! -e $log ]]
 }
 
-# The image installs a staged helper under the name it already has without the
-# `.sh`, so the reconciler's default has to be that name: a path the image does
-# not have is every Serve declaration failing on an unavailable CLI.
-@test "the reconciler's default bin is the name the image installs" {
+# The extension installs a staged helper under the name it already has without
+# the `.sh`, so the reconciler's default has to be that name: a path neither the
+# merge nor the image puts there is every Serve declaration failing on an
+# unavailable CLI.
+@test "the reconciler's default bin is the name the extension installs" {
     name=${script##*/}
     name=${name%.sh}
     run grep -F "TAILSCALE_BIN:-/usr/libexec/$name" hosts/server/scripts/tailscale-serve.sh
+    assert_success
+}
+
+# The delivery moved with the reconciler (SDLC #1241). The image prunes its own
+# copy of the two programs back out and cannot enable a unit it no longer ships,
+# so the payload table is the only statement that they reach a boot at all, and
+# the unit starts from the tmpfiles symlink its own [Install] section names.
+@test "the extension ships the wrapper, the reconciler and their unit" {
+    for dest in /usr/libexec/tailscale-cli /usr/libexec/tailscale-serve \
+        /usr/lib/systemd/system/smortress-tailscale-serve.service; do
+        if ! awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv |
+            grep -qxF -- "$dest"; then
+            fail "hosts/server/sysext/payload.tsv does not ship $dest"
+        fi
+    done
+
+    for source in hosts/server/scripts/tailscale-cli.sh hosts/server/scripts/tailscale-serve.sh; do
+        run grep -qF "$source" hosts/server/Containerfile
+        assert_failure
+    done
+    run grep -qwF 'smortress-tailscale-serve.service' hosts/server/Containerfile
+    assert_failure
+
+    local target unit
+    unit=smortress-tailscale-serve.service
+    target=$(sed -n 's/^WantedBy=//p' "hosts/server/units/systemd/$unit")
+    run grep -qxF "L /etc/systemd/system/$target.wants/$unit - - - - /usr/lib/systemd/system/$unit" \
+        hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
     assert_success
 }
 

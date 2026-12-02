@@ -35,8 +35,9 @@ set -euo pipefail
 
 # The CLI is not a host binary any more: /usr/libexec/tailscale-cli is the
 # wrapper that runs the pinned signed mirror, and it reads TAILSCALE_IMAGE, which
-# the unit names and this script never does (SDLC #1241, T7). This script keeps
-# running on the host: jq and the plan verifier are not in the upstream image.
+# the unit names and this script never does (SDLC #1241, T7). Both ride the
+# extension. This script still runs on the host and not in the CLI container: jq
+# and the plan verifier are not in the upstream image.
 tailscale_bin=${TAILSCALE_BIN:-/usr/libexec/tailscale-cli}
 schema=${APPS_SCHEMA:-/usr/libexec/apps-schema}
 plan=${APPS_PLAN:-/var/lib/homelab/apps/plan.json}

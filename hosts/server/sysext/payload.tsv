@@ -21,6 +21,13 @@
 #
 # The two var-lib-restic-*.mount units stay in the image: storage is boot
 # contract, and the plane's units order after them.
+#
+# The tailnet plane follows the same table (SDLC #1241): the reconciler that
+# declares the Serve routes, the wrapper that runs the pinned CLI image, and the
+# unit that runs the reconciler are no longer the image's. The unit starts from a
+# tmpfiles `L` line like the Restic units above. tailscaled, the enrollment unit
+# and the ssh-off unit stay in the image: the tailnet is the only route in, so a
+# host that could not join it before the extension merged would need a console.
 hosts/server/scripts/restic-plane-common.sh	/usr/libexec/restic-plane-common
 hosts/server/scripts/smortress-restic-backup.sh	/usr/libexec/smortress-restic-backup
 hosts/server/scripts/smortress-restic-verify.sh	/usr/libexec/smortress-restic-verify
@@ -34,3 +41,6 @@ hosts/server/units/systemd/smortress-restic-backup-r2.timer	/usr/lib/systemd/sys
 hosts/server/units/systemd/smortress-restic-verify.service	/usr/lib/systemd/system/smortress-restic-verify.service
 hosts/server/units/systemd/smortress-restic-verify.timer	/usr/lib/systemd/system/smortress-restic-verify.timer
 hosts/server/units/systemd/smortress-restic-init.service	/usr/lib/systemd/system/smortress-restic-init.service
+hosts/server/scripts/tailscale-serve.sh	/usr/libexec/tailscale-serve
+hosts/server/scripts/tailscale-cli.sh	/usr/libexec/tailscale-cli
+hosts/server/units/systemd/smortress-tailscale-serve.service	/usr/lib/systemd/system/smortress-tailscale-serve.service

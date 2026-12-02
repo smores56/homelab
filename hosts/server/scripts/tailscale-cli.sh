@@ -16,11 +16,13 @@
 #
 # The reconciler (tailscale-serve.sh) stays on the host: it needs jq and the
 # shipped plan verifier, and neither is in the upstream image. It runs this
-# wrapper for every declaration -- the image installs it as
-# /usr/libexec/tailscale-cli, the name it already has without the `.sh` -- so the
-# wrapper has to be a transparent stand-in for the binary: arguments verbatim,
-# stdout and stderr inherited, exit status unchanged, and no assumption that a
-# terminal is attached. `exec` is what makes all of that true at once.
+# wrapper for every declaration -- both ride the extension (SDLC #1241), so
+# hosts/server/sysext/payload.tsv installs this one as
+# /usr/libexec/tailscale-cli, the name it already has without the `.sh` -- so
+# the wrapper has to be a transparent stand-in for the binary: arguments
+# verbatim, stdout and stderr inherited, exit status unchanged, and no
+# assumption that a terminal is attached. `exec` is what makes all of that true
+# at once.
 #
 # `--network host` is not optional. The Serve targets are host loopback ports
 # (`http://127.0.0.1:2283` and friends), and the CLI refuses a Serve path whose

@@ -90,7 +90,13 @@ check "the placeholder is installed nowhere in the image" \
   lacks 'pattern.container' hosts/server/Containerfile
 for unit in smortress-quadlet-secrets.service smortress-tailscale-serve.service \
   smortress-boot-counter-arm.service; do
-  check "image enables $unit" has "$unit" hosts/server/Containerfile
+  # A unit the payload ships is started by the tmpfiles symlink deploy.sh asserts:
+  # the image cannot enable a unit it no longer has (SDLC #1239, #1241).
+  if payload_ships "/usr/lib/systemd/system/$unit"; then
+    ok "the extension ships $unit"
+  else
+    check "image enables $unit" has "$unit" hosts/server/Containerfile
+  fi
 done
 
 # Deploy plane (#798, #1010). A platform deploy ends in a reboot, so the pieces
@@ -461,8 +467,11 @@ while IFS= read -r unit; do
   # none may decide the platform digest. The prober's timer is outside the suffix
   # filter above and its oneshot reads `inactive` between runs, so neither is a
   # candidate here; this case states that for the service the filter now reaches.
+  # The Serve reconciler reads the plan too, but it rides the extension
+  # (SDLC #1241): the image enables no unit it does not ship, so it never reaches
+  # this loop and a key for it here would be a decision nothing reads.
   case $unit in
-    smortress-tailscale-serve.service | smortress-apps-quota.service | \
+    smortress-apps-quota.service | \
       smortress-apps-ingress-reconcile.service | \
       smortress-apps.service) continue ;;
   esac
