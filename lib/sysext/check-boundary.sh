@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Hold a host's sysext manifest to the image boundary.
+#
+# The boundary is the line the design draws (SDLC #1234): anything a healthy
+# boot needs before the extension merges stays in the image, everything else may
+# ride the extension. Two ways to cross it, both fatal:
+#
+#   * a name the image also installs. The extension merges above the image, so
+#     two copies mean the sysext silently wins, and the /etc symlink the image's
+#     `systemctl enable` wrote outlives a rollback that removes the file it
+#     points at.
+#   * a name in the host's deploy-units.txt, the units greenboot requires before
+#     it marks a boot good. Those are the boot contract; they cannot live in a
+#     plane the updater replaces at runtime.
+#
+#   lib/sysext/check-boundary.sh --manifest hosts/server/sysext/payload.tsv \
+#     --image hosts/server/Containerfile \
+#     --boundary hosts/server/rootfs/usr/share/smortress/deploy-units.txt
+set -euo pipefail
+
+usage() {
+  printf 'usage: %s --manifest <path> --image <path> [--boundary <path>]\n' "${0##*/}" >&2
+}
+
+die() {
+  printf 'sysext-boundary: %s\n' "$*" >&2
+  exit 2
+}
+
+manifest='' image='' boundary=''
+while (($#)); do
+  case $1 in
+    --manifest)
+      manifest=${2:-}
+      shift 2
+      ;;
+    --image)
+      image=${2:-}
+      shift 2
+      ;;
+    --boundary)
+      boundary=${2:-}
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+[[ -n $manifest && -n $image ]] || {
+  usage
+  exit 2
+}
+[[ -r $manifest ]] || die "no payload manifest: $manifest"
+[[ -r $image ]] || die "no image definition: $image"
+
+status=0
+while IFS=$'\t' read -r source dest; do
+  case $source in '' | '#'*) continue ;; esac
+  name=$(basename -- "${dest%/}")
+  if grep -qwF -- "$name" "$image"; then
+    printf 'sysext-boundary: %s is in the payload and in %s: drop it from the image first\n' \
+      "$name" "$image" >&2
+    status=1
+  fi
+  if [[ -n $boundary ]] && grep -qxF -- "$name" "$boundary"; then
+    printf 'sysext-boundary: %s is in the payload and in %s: the boot path cannot ride the extension\n' \
+      "$name" "$boundary" >&2
+    status=1
+  fi
+done <"$manifest"
+exit "$status"
