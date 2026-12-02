@@ -1122,7 +1122,7 @@ skopeo inspect --no-tags --format '{{.Digest}}' \
 ```
 
 The images this repository builds itself are one workflow over a matrix
-(`publish-images.yml`), so a dispatch publishes all six and each row prints the
+(`publish-images.yml`), so a dispatch publishes all five and each row prints the
 pin row for `scripts/quadlet-images.sh`:
 
 ```sh

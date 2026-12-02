@@ -115,7 +115,7 @@ YAML
         # republishes everything but the image that changed.
         contains "      - \"$tree/**\"" "$matrix"
     done < <(git ls-files 'images/*/Containerfile' 'apps/*/image/Containerfile' | sort)
-    # Six, and the count is derived from the tree above: a seventh image with no
+    # Five, and the count is derived from the tree above: a sixth image with no
     # row would pass every other assertion here.
     assert [ "${#rows[@]}" -gt 0 ]
     assert_equal "${#rows[@]}" "$(grep -cF '          - name:' "$matrix")"

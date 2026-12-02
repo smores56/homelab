@@ -37,7 +37,6 @@ fail() {
 # name|owner|Containerfile
 declared=(
   'agent-egress|apps/agent_egress|apps/agent_egress/image/Containerfile'
-  'agent-mail|standalone|images/agent-mail/Containerfile'
   'agent-runtime|standalone|images/agent-runtime/Containerfile'
   'agent-webui|standalone|images/agent-webui/Containerfile'
   'brave|apps/brave_ingest|apps/brave_ingest/image/Containerfile'

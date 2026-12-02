@@ -7,8 +7,8 @@
 # `publish-image.yml`'s, unchanged for every row.
 #
 # What one caller costs is trigger precision. `on.push.paths` is a property of the
-# workflow, not of a row, so the filter below is the union of the six trees and a
-# change to one image's Containerfile republishes all six. That is the trade the
+# workflow, not of a row, so the filter below is the union of the five trees and a
+# change to one image's Containerfile republishes all five. That is the trade the
 # design accepted for one pipeline instead of six; per-image precision would be
 # six workflows again. The paths are otherwise each wrapper's own list, unchanged.
 #
@@ -31,7 +31,6 @@ on:
       - "apps/agent_proxy/**"
       - "apps/brave_ingest/**"
       - "apps/tuta_calendar/**"
-      - "images/agent-mail/**"
       - "images/agent-runtime/**"
       - ".dockerignore"
       - "images/agent-webui/**"
@@ -49,15 +48,13 @@ jobs:
   publish:
     name: ${{ matrix.name }}
     strategy:
-      # One image failing is not a reason to abandon the other five; each row
+      # One image failing is not a reason to abandon the other four; each row
       # signs and reports on its own.
       fail-fast: false
       matrix:
         include:
           - name: agent-egress
             dockerfile: apps/agent_egress/image/Containerfile
-          - name: agent-mail
-            dockerfile: images/agent-mail/Containerfile
           - name: agent-runtime
             dockerfile: images/agent-runtime/Containerfile
           - name: agent-webui
