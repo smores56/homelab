@@ -11,6 +11,16 @@
 # globally at build time and lingers the owner (tmpfiles), which starts that
 # manager at boot with no login.
 Description=zellij web terminal
+# A global enable is the only enable this image can make: the owner's home is
+# created at login, and a symlink written into it would not survive. But every
+# lingered user manager starts its own copy, and 127.0.0.1:8082 is arbitrated by
+# whoever binds first, so the agent-runner accounts can win the race. The loser
+# then dies on "Address already in use" until start-limit-hit, and the terminal
+# answers with the winning account's session tree and token DB -- a token minted
+# for the owner is invisible there, because the store follows HOME. Pin the
+# owner: in a user unit this is a skip (inactive, success, no restart budget
+# consumed), not a failure.
+ConditionUser=smores
 # Bounded rather than endless: the default window cannot trip at one start per
 # 5s, so a port already held would restart in silence and never read as failed.
 StartLimitIntervalSec=300

@@ -384,7 +384,9 @@ RUN set -eux; \
 # because SELinux refuses a system service an exec into a home file and every
 # pane is the owner's shell. Enabling it globally writes the symlink for every
 # user at build time, so a reboot without any dotfiles still starts it; linger
-# (tmpfiles) is what starts that manager with no login.
+# (tmpfiles) is what starts that manager with no login. The unit pins the owner
+# with ConditionUser, because every lingered manager would otherwise race for
+# 127.0.0.1:8082 and the losers would answer nothing.
 RUN set -eux; \
     systemctl --global enable smortress-zellij-web.service; \
     test -x /usr/bin/zellij; \

@@ -181,8 +181,13 @@ check "the terminal unit execs the image binary" \
   grep -qx 'ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082' "$zellij_unit"
 check "the terminal unit execs no home path" \
   bash -c '! grep -E "^Exec(Start|StartPost)=" "$1" | grep -qE "%h/|/home/|\$HOME"' _ "$zellij_unit"
-check "the image enables the terminal for every user" \
+check "the image enables the terminal globally, for every lingered manager" \
   grep -q 'systemctl --global enable smortress-zellij-web.service' hosts/server/Containerfile
+check "the terminal unit pins the owner" \
+  grep -qx 'ConditionUser=smores' "$zellij_unit"
+check "the pinned owner is the one the image lingers" \
+  bash -c 'u=$(sed -n "s/^ConditionUser=//p" "$1"); grep -qx "f /var/lib/systemd/linger/$u 0644 root root -" "$2"' \
+  _ "$zellij_unit" hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 check "the image lingers the owner so the terminal starts at boot" \
   has 'f /var/lib/systemd/linger/smores 0644 root root -' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 if [[ -e hosts/server/units/systemd/smortress-zellij-web.service ]]; then
