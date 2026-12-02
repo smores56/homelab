@@ -33,7 +33,6 @@ allowed. The class belongs to the dataset, not to a consumer, and every
 | `raw/books` | user-mutable | `<Author>/<Title>/<files>` |
 | `raw/files` | user-mutable | `todos/`, `notes/`, `vault/`, `.stfolder`, `.stignore`, `.obsidian/` |
 | `raw/git` | user-mutable | `<owner>/<repo>/<worktree>` |
-| `raw/apps` | user-mutable | one directory per tenant app; opaque tenant state, reclassified as `state/apps` in #1216 |
 | `raw/music` | immutable | `<Artist>/<Album>/<files>` |
 | `raw/wallpapers` | immutable | free tree, served static |
 | `raw/repo-archive` | immutable | backups of GitHub account data |

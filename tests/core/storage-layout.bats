@@ -202,13 +202,13 @@ EOF
 @test "the tenant dataset belongs to the tenant account by name" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_owner_for raw/apps)" apps:apps
+    assert_equal "$(dataset_owner_for state/apps)" apps:apps
 }
 
 @test "the tenant dataset is private to the tenant" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_mode_for raw/apps)" 0700
+    assert_equal "$(dataset_mode_for state/apps)" 0700
 }
 
 @test "every ownership override names a known dataset" {
@@ -237,7 +237,7 @@ EOF
 @test "the tenant dataset carries its own quota" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "${dataset_quota[raw/apps]:-}" 200G
+    assert_equal "${dataset_quota[state/apps]:-}" 200G
 }
 
 # The table names the tenant account rather than an id, so init-zpool resolves

@@ -26,7 +26,7 @@ declare -A dataset_mount=(
   ["raw/music"]=/var/srv/music
   ["raw/wallpapers"]=/var/srv/wallpapers
   ["raw/git"]=/var/srv/git
-  ["raw/apps"]=/var/srv/apps
+  ["state/apps"]=/var/lib/apps
   ["raw/repo-archive"]=/var/srv/repo-archive
   ["state/immich-postgres"]=/var/lib/immich/postgres
   ["state/immich-dumps"]=/var/lib/immich/dumps
@@ -63,7 +63,7 @@ dataset_parents=(raw state)
 #: Creation order. Associative arrays have no order, and a deterministic
 #: init-zpool plan is what --print-plan and its test compare.
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
-  raw/apps raw/repo-archive state/immich-postgres state/immich-dumps
+  raw/repo-archive state/apps state/immich-postgres state/immich-dumps
   state/syncthing-config state/opdshelf state/navidrome
   state/agent-local state/agent-general state/agent-model state/agent-feeds)
 
@@ -71,7 +71,7 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
 #: the only writer that can fill the pool, so the apps dataset is bounded here
 #: and each app gets its own project quota inside it (hosts/server/scripts/apply-apps-quota.sh).
 declare -A dataset_quota=(
-  ["raw/apps"]=200G
+  ["state/apps"]=200G
 )
 
 #: Dataset root ownership and mode. Every core dataset belongs to uid 1000 and
@@ -86,14 +86,14 @@ declare -A dataset_root_owner=(
   ["raw/repo-archive"]=smores:smores
   ["raw/wallpapers"]=smores:smores
   # The tenant account by name, never by id: systemd-sysusers allocates the id,
-  # so a number here would hand /srv/apps to whoever holds it after the account
+  # so a number here would hand /var/lib/apps to whoever holds it after the account
   # is recreated. init-zpool resolves the name when it chowns, and the pool unit
   # is ordered After=systemd-sysusers.service for exactly that reason — it sets
   # DefaultDependencies=no, so nothing would otherwise order it there.
-  ["raw/apps"]=apps:apps
+  ["state/apps"]=apps:apps
 )
 declare -A dataset_root_mode=(
-  ["raw/apps"]=0700
+  ["state/apps"]=0700
 )
 : "${dataset_root_owner_default:=1000:1000}"
 : "${dataset_root_mode_default:=0750}"
@@ -108,9 +108,6 @@ declare -A dataset_root_mode=(
 #: applies to raw datasets only; every state/ dataset is application state and is
 #: always mounted read-write.
 declare -A dataset_mutability=(
-  # The tenant's own tree is opaque per-app state, not content; it is writable
-  # here until #1216 reclassifies it as state/apps.
-  ["raw/apps"]=user-mutable
   ["raw/files"]=user-mutable
   ["raw/photos"]=user-mutable
   ["raw/books"]=user-mutable
@@ -232,7 +229,7 @@ declare -A unit_datasets=(
   [music]="raw/music state/navidrome"
   [wallpapers]="raw/wallpapers"
   [git]="raw/git"
-  [apps]="raw/apps"
+  [apps]="state/apps"
   ["repo-archive"]="raw/repo-archive"
   # A gateway's state is its sessions, its memory and its skills: not derivable
   # from anything else on the host, so it is a recovery point. The model file is

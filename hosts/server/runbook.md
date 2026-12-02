@@ -1601,7 +1601,9 @@ which is a folder inside the drill rather than the host's library tree.
 A snapshot records raw datasets at `/<group>` and service state at
 `/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
 (`/var/srv/photos` -> `/photos`, `/var/lib/immich/postgres` ->
-`/lib/immich/postgres`); before 2026-11-30 it recorded
+`/lib/immich/postgres`). An `apps` snapshot taken before #1216 records the
+tenant tree at `/apps`, which the table no longer maps: restore it by hand into
+`/var/lib/apps` as `apps:apps` 0700. Before 2026-11-30 a snapshot recorded
 `<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
 coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old

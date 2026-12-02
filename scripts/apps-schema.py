@@ -116,7 +116,7 @@ UNIT_BYTES = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}
 
 #: Platform-owned defaults. A definition cannot change them, and the schema
 #: has no field that would: these are policy, not configuration.
-DATA_ROOT = Path("/srv/apps")
+DATA_ROOT = Path("/var/lib/apps")
 QUOTA_DEFAULT = "1G"
 PROJECT_MIN = 1
 PROJECT_MAX = 2**32 - 1

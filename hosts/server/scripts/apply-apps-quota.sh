@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Apply the apps tenant's quotas (SDLC #726, T7 of #701).
 #
-# Two bounds keep the tenant from filling the pool: the `raw/apps` dataset
+# Two bounds keep the tenant from filling the pool: the `state/apps` dataset
 # carries the quota from the storage table, and each app directory carries a
 # ZFS project quota with the inherit flag set, so files created later are
 # accounted too. The plan is written by the deploy, but this script does not
@@ -24,9 +24,9 @@ source "$layout"
 zfs_bin=${ZFS:-zfs}
 schema=${APPS_SCHEMA:-/usr/libexec/apps-schema}
 plan=${APPS_PLAN:-/var/lib/homelab/apps/plan.json}
-dataset=$(dataset_name raw/apps)
-apps_root=${APPS_ROOT:-$(mountpoint_for raw/apps)}
-apps_owner=${APPS_OWNER:-$(dataset_owner_for raw/apps)}
+dataset=$(dataset_name state/apps)
+apps_root=${APPS_ROOT:-$(mountpoint_for state/apps)}
+apps_owner=${APPS_OWNER:-$(dataset_owner_for state/apps)}
 
 ceiling=50G
 quota_re='^([0-9]+)([KMGT])$'
@@ -65,7 +65,7 @@ quota_bytes() {
 
 ceiling_bytes=$(quota_bytes "$ceiling") || fail "invalid ceiling: $ceiling"
 
-dataset_quota=${dataset_quota["raw/apps"]:-}
+dataset_quota=${dataset_quota["state/apps"]:-}
 dataset_quota_bytes=
 if [[ -n $dataset_quota ]]; then
   dataset_quota_bytes=$(quota_bytes "$dataset_quota") ||
@@ -153,7 +153,7 @@ for index in "${!names[@]}"; do
   bytes=${quotas[$index]}
   dir=$apps_root/$name
 
-  # The tenant owns /srv/apps and can replace an entry with a symlink; a root
+  # The tenant owns /var/lib/apps and can replace an entry with a symlink; a root
   # applier must never stamp, chown or create through one, so the guard runs
   # before any write.
   resolved_root=$(readlink -f -- "$apps_root")

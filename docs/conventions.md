@@ -107,8 +107,8 @@ docs/           flat topic pages
 `/srv` is the datasource tree and `/var/lib` is the service-state tree. A
 `raw/<group>` dataset holds only portable content -- original files, plain text
 and standard sidecars -- and every application keeps its state in a
-`state/<app>` dataset; the tenant's own tree is the one raw-named exception
-until #1216 reclassifies it. `hosts/server/scripts/storage-layout.sh` is the single
+`state/<app>` dataset, and the tenant's own tree is `state/apps`.
+`hosts/server/scripts/storage-layout.sh` is the single
 table; `docs/datasets.md` states the rule, each dataset's layout, and the
 mutability a consumer's mount mode is checked against.
 
