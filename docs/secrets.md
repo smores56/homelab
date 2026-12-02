@@ -74,9 +74,10 @@ Every row the list below does not name rotates with `edit + stage`.
   them. `agent-hosted-key.yaml` reaches `agent-proxy.service` alone through
   `AGENT_PROXY_KEY_FILE`, never a gateway.
 - `agent-github-token.yaml`: revoke the PAT at GitHub, then edit + stage. It is
-  `smortress-repo-archive.service`'s alone: the capture hands it to `git`
-  through `GIT_ASKPASS`, and neither a clone URL nor an archive `.git/config`
-  ever holds it — no home directory, no shell, no container.
+  `smortress-repo-archive.service`'s alone: the unit hands the credential copy to
+  the uid the capture's container runs as, the container mounts that one file
+  read-only, and the capture hands it to `git` through `GIT_ASKPASS`. Neither a
+  clone URL, the container's argv nor an archive `.git/config` ever holds it.
 - `sdlc-github-token.yaml`: revoke and issue a replacement, then edit + stage;
   both tokens live in `agents.json`, so one stage covers the pair. A fine-grained
   PAT belongs to the account that owns the repository, so this one is

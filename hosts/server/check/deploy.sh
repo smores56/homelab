@@ -1,10 +1,10 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # helpers and globals come from the entrypoint
-# The runtime image installs four package names and refuses every other
+# The runtime image installs three package names and refuses every other
 # name. Caddy is the loopback proxy in front of the Syncthing GUI (design #897,
-# T1); git-core and git-lfs are the runtime dependency of the GitHub capture
-# (SDLC #1198), which reads repositories with git rather than a libgit2 build to
-# hash-pin or a container image to sign and mirror. Everything else the image
+# T1); git-core is the capture driver's own verifier, which asks git after every
+# run whether each mirror is one. The tool itself runs in agent-runtime and
+# carries its own git-lfs there (SDLC #1240). Everything else the image
 # ships is a file -- a hash-pinned binary, a rootfs copy, a build-stage artifact --
 # so any other package name would be the package layer this image keeps out. Graph and signature questions are answered by the GitHub API and bootc's
 # own policy, which is why the discarded sudo-build stage's dnf run is not the
@@ -32,7 +32,7 @@ runtime_installs_only_caddy() { # <containerfile>
     [[ $line == *[![:space:]]* ]] || continue
     case $line in
       # The one install, exactly as the Containerfile writes it.
-      *'--setopt=install_weak_deps=False install caddy greenboot git-core git-lfs;'*) ;;
+      *'--setopt=install_weak_deps=False install caddy greenboot git-core;'*) ;;
       # The cleanup that follows it: removing the cache is not a second package.
       *'dnf5 clean all;'* | *'rm -rf /var/cache/dnf /var/cache/libdnf5'*) ;;
       *) bad=1 ;;
@@ -40,7 +40,7 @@ runtime_installs_only_caddy() { # <containerfile>
   done <<<"$dnf_lines"
   ((! bad))
 }
-check "the runtime stage installs only the proxy, git and the capture's packages" \
+check "the runtime stage installs only the proxy, git and boot's own packages" \
   runtime_installs_only_caddy hosts/server/Containerfile
 stage_fixture=$(mktemp -d)
 printf 'FROM ${BASE_IMAGE} AS sudo-build\nRUN dnf install -y git\nFROM ${BASE_IMAGE} AS runtime\nCOPY hosts/server/rootfs/ /\n' \
@@ -50,17 +50,17 @@ if runtime_installs_only_caddy "$stage_fixture/Containerfile"; then
 else
   bad "a named final stage is still the runtime stage"
 fi
-printf '    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core git-lfs; \\\n' \
+printf '    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core; \\\n' \
   >>"$stage_fixture/Containerfile"
 if runtime_installs_only_caddy "$stage_fixture/Containerfile"; then
-  ok "the runtime stage's four package names are accepted"
+  ok "the runtime stage's three package names are accepted"
 else
   bad "the runtime stage's own package set is accepted"
 fi
 # A name this list does not carry is what the guard exists to refuse, so the
 # fixture uses one: `pam` is not a dependency of anything here, and adding it to
 # the allowlist would be the package layer coming back.
-printf '    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core git-lfs pam; \\\n' \
+printf '    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core pam; \\\n' \
   >>"$stage_fixture/Containerfile"
 if runtime_installs_only_caddy "$stage_fixture/Containerfile"; then
   bad "an unlisted package name in the runtime stage is refused"
