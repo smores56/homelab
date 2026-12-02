@@ -102,9 +102,8 @@ jobs:
           set -euo pipefail
           out=$RUNNER_TEMP/policy
           install -d "$out"
-          id=$(docker create "$RELEASE")
+          id=$(docker run -d "$RELEASE" sleep infinity)
           trap 'docker rm -f "$id" >/dev/null 2>&1 || true' EXIT
-          docker start "$id" >/dev/null
           docker exec "$id" dnf install -y -q selinux-policy-targeted >/dev/null
           docker cp "$id:/etc/selinux/targeted/contexts/files/file_contexts" \
             "$out/file_contexts"
