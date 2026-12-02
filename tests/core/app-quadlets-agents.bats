@@ -24,6 +24,7 @@ readonly agent_local=hosts/server/units/quadlet/agent-local.container
 readonly agent_general=hosts/server/units/quadlet/agent-general.container
 readonly agent_model=hosts/server/units/quadlet/agent-model.container
 readonly agent_proxy=hosts/server/units/quadlet/agent-proxy.container
+readonly tinyfish_proxy=hosts/server/units/quadlet/tinyfish-proxy.container
 
 # `Internal=true` cannot be the personal side's answer: netavark skips port
 # forwarding entirely for internal networks, so the gateway and the web UI would
@@ -252,6 +253,50 @@ unset _q
 # gateway; the proxy is one program, and it also refuses an arbitrary --user.
 @test "the proxy bypasses the runtime entrypoint and runs as uid 1000" {
   grep -q '^Entrypoint=python3$' "$agent_proxy" && grep -q '^User=1000:1000$' "$agent_proxy"
+}
+@test "the tinyfish proxy is on the egress network only" {
+  assert_equal "$(gateway_network "$tinyfish_proxy")" agent-general.network
+}
+
+# The search key is the same boundary as the model key: one process holds it, the
+# agent names the local proxy, and the proxy names the pinned upstream.
+@test "the tinyfish proxy runs unprivileged with a read-only root" {
+  grep -q '^User=1000:1000$' "$tinyfish_proxy" &&
+    grep -q '^ReadOnly=true$' "$tinyfish_proxy" &&
+    grep -q '^DropCapability=ALL$' "$tinyfish_proxy"
+}
+
+@test "the tinyfish proxy mounts the search key and publishes loopback only" {
+  grep -q '^Secret=tinyfish-api-key,type=mount,target=/run/secrets/tinyfish-api-key,uid=1000,gid=1000,mode=0400$' "$tinyfish_proxy" &&
+    grep -qxF 'PublishPort=127.0.0.1:18009:18009' "$tinyfish_proxy"
+}
+
+@test "only the tinyfish proxy names the search key" {
+  local key_mentioning
+  key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
+    sort | paste -sd' ')
+  assert_equal "$key_mentioning" "$tinyfish_proxy"
+}
+
+@test "the general config searches through the tinyfish proxy" {
+  local config=hosts/server/rootfs/etc/smortress/agent/general-config.json
+  assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
+    http://smortress-tinyfish-proxy:18009/mcp
+  assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" search
+  # No header, so no key: the proxy is the only holder.
+  assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.headers // {} | length' "$config")" 0
+}
+
+@test "the personal config has no MCP server" {
+  assert_equal "$(jq -r '.tools.mcp_servers // {} | length' \
+    hosts/server/rootfs/etc/smortress/agent/local-config.json)" 0
+}
+
+@test "the tinyfish image ships the proxy as its entrypoint" {
+  grep -qF 'apps/tinyfish_proxy/proxy.py /usr/libexec/tinyfish-proxy' \
+    apps/tinyfish_proxy/image/Containerfile &&
+    grep -qxF 'ENTRYPOINT ["python3", "/usr/libexec/tinyfish-proxy"]' \
+      apps/tinyfish_proxy/image/Containerfile
 }
 
 # The runtime refuses a model under 64,000 tokens, so the server's window and the

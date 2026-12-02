@@ -30,8 +30,8 @@
 [Unit]
 Description=nanobot general agent (hosted model via the proxy)
 Requires=smortress-zfs-ready@state-agent-general.service smortress-zfs-ready@raw-git.service smortress-zfs-ready@raw-books.service smortress-sops-decrypt.service smortress-agent-config.service
-After=network-online.target smortress-zfs-ready@state-agent-general.service smortress-zfs-ready@raw-git.service smortress-zfs-ready@raw-books.service smortress-sops-decrypt.service smortress-agent-config.service agent-proxy.service
-Wants=network-online.target agent-proxy.service
+After=network-online.target smortress-zfs-ready@state-agent-general.service smortress-zfs-ready@raw-git.service smortress-zfs-ready@raw-books.service smortress-sops-decrypt.service smortress-agent-config.service agent-proxy.service tinyfish-proxy.service
+Wants=network-online.target agent-proxy.service tinyfish-proxy.service
 
 [Container]
 Image=ghcr.io/smores56/homelab-platform/nanobot@sha256:8e6607d311a0f47c8da50ca7a42904e3b2e99947db91d93898bbde6bca26c92c

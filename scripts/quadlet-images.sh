@@ -71,6 +71,9 @@ app_images=(
   # The calendar's provider half: our own Tuta client (apps/tuta_calendar), built
   # and signed here because Tuta serves no CalDAV and no SDK of theirs ships. The
   # digest is the publish-images run for the Containerfile at that path.
+  # The TinyFish MCP proxy (the search-key boundary). Built here; its digest is
+  # the publish-images run for the Containerfile at that path.
+  'tinyfish-proxy|built:apps/tinyfish_proxy/image/Containerfile|sha256:6bf0945bbdeb4009b108d762927bab41fdba3ae4dde8e666a3c82eaedbe0346c'
   'tuta-calendar|built:apps/tuta_calendar/image/Containerfile|sha256:3d59a4f8b4f53085eee7931fc021cb13e34cce547c8c67c7d2e715cf2a809920'
   # The collector egress gate (apps/agent_egress): an allowlist proxy and its DNS
   # responder, the only two peers a browsing collector may reach. Built here

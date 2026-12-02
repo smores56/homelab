@@ -1,0 +1,48 @@
+# The TinyFish MCP proxy: the only process that holds the search key, and the
+# only thing on this host that may dial agent.tinyfish.ai.
+#
+# The general agent's MCP entry names this container by name
+# (`http://smortress-tinyfish-proxy:18009/mcp`) with no Authorization header, and
+# this proxy adds the Bearer key on the way out. A prompt-injected agent can use
+# the search tool, but cannot read the key: it is a Podman secret mounted from
+# SOPS ciphertext at /run/secrets/tinyfish-api-key, uid 1000 mode 0400.
+#
+# `agent-general.network` is the egress side, so the proxy can reach the pinned
+# upstream; it joins no other network, and the personal deployment cannot reach
+# it. Nothing in the container is written at runtime, so the root is read-only and
+# every capability drops.
+#
+# The listen address is the container's wildcard address, not a host listener: the
+# published port is loopback-only, and a process bound to loopback in this
+# namespace would never see the DNATed traffic that arrives on eth0. There is no
+# Serve route for 18009 for the same reason there is none for the model proxy: a
+# tailnet path to it would let any device spend the search account.
+[Unit]
+Description=TinyFish MCP proxy (holds the search-key boundary)
+Requires=smortress-sops-decrypt.service smortress-quadlet-secrets.service
+After=network-online.target smortress-sops-decrypt.service smortress-quadlet-secrets.service
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/smores56/homelab-platform/tinyfish-proxy@sha256:6bf0945bbdeb4009b108d762927bab41fdba3ae4dde8e666a3c82eaedbe0346c
+ContainerName=smortress-tinyfish-proxy
+Network=agent-general.network
+User=1000:1000
+Secret=tinyfish-api-key,type=mount,target=/run/secrets/tinyfish-api-key,uid=1000,gid=1000,mode=0400
+Environment=TINYFISH_PROXY_KEY_FILE=/run/secrets/tinyfish-api-key
+Environment=TINYFISH_PROXY_HOST=0.0.0.0
+Environment=TINYFISH_PROXY_PORT=18009
+Environment=TZ=UTC
+PublishPort=127.0.0.1:18009:18009
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

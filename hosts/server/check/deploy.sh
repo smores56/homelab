@@ -269,6 +269,33 @@ for template in local-config.json general-config.json; do
     bad "the agent template $template carries no real api key"
   fi
 done
+# The search-key boundary: the agent names the local proxy, the proxy names the
+# pinned upstream, and nothing but the proxy unit holds the key.
+check "the tinyfish image installs the proxy" \
+  has 'apps/tinyfish_proxy/proxy.py /usr/libexec/tinyfish-proxy' apps/tinyfish_proxy/image/Containerfile
+check "the tinyfish proxy pins its upstream" \
+  has 'UPSTREAM_HOST = "agent.tinyfish.ai"' apps/tinyfish_proxy/proxy.py
+check "the tinyfish proxy serves the MCP path only" \
+  has 'UPSTREAM_PATH = "/mcp"' apps/tinyfish_proxy/proxy.py
+if grep -qE 'environ\[.*(UPSTREAM|HOST)|os\.environ\.get\("TINYFISH_PROXY_UPSTREAM' apps/tinyfish_proxy/proxy.py; then
+  bad "the tinyfish proxy's upstream is not configurable at runtime"
+else
+  ok "the tinyfish proxy's upstream is not configurable at runtime"
+fi
+check "the agent names the tinyfish proxy, not the provider" \
+  grep -qF 'http://smortress-tinyfish-proxy:18009/mcp' hosts/server/rootfs/etc/smortress/agent/general-config.json
+if grep -qF 'agent.tinyfish.ai' hosts/server/rootfs/etc/smortress/agent/general-config.json; then
+  bad "the agent config never names the tinyfish upstream"
+else
+  ok "the agent config never names the tinyfish upstream"
+fi
+key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
+  sort | paste -sd' ')
+if [[ $key_mentioning == hosts/server/units/quadlet/tinyfish-proxy.container ]]; then
+  ok "only the tinyfish proxy names the search key"
+else
+  bad "only the tinyfish proxy names the search key" "${key_mentioning:-none}"
+fi
 check "the proxy pins its upstream as a constant" has 'UPSTREAM_HOST = "api.neuralwatt.com"' apps/agent_proxy/proxy.py
 # A runtime knob for the host would be the same hole as a request field.
 if grep -qE 'environ\[.*(UPSTREAM|PROVIDER)' apps/agent_proxy/proxy.py ||

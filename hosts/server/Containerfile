@@ -170,6 +170,7 @@ COPY hosts/server/units/quadlet/immich.network hosts/server/units/quadlet/immich
      hosts/server/units/quadlet/agent-local.network hosts/server/units/quadlet/agent-general.network \
      hosts/server/units/quadlet/agent-model.container hosts/server/units/quadlet/agent-local.container \
      hosts/server/units/quadlet/agent-general.container hosts/server/units/quadlet/agent-proxy.container \
+     hosts/server/units/quadlet/tinyfish-proxy.container \
      hosts/server/units/quadlet/agent-collect.network hosts/server/units/quadlet/agent-tmail.container \
      hosts/server/units/quadlet/agent-brave.network hosts/server/units/quadlet/agent-brave.container \
      hosts/server/units/quadlet/agent-egress-proxy.container \

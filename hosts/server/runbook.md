@@ -563,10 +563,12 @@ read the values restart after:
 scripts/secrets-operator.sh edit agent-hosted-key.yaml             # agent.hosted_key: the provider's key, not ours
 scripts/secrets-operator.sh edit agent-ui-personal-password.yaml   # ui.personal_password
 scripts/secrets-operator.sh edit agent-ui-general-password.yaml    # ui.general_password
-scripts/secrets-operator.sh stage agent-hosted-key.yaml            # all three are in agents.json
+scripts/secrets-operator.sh edit tinyfish-api-key.yaml             # tinyfish.api_key: the search account's key
+scripts/secrets-operator.sh stage agent-hosted-key.yaml            # all four are in agents.json
 sudo systemctl restart smortress-quadlet-secrets.service smortress-agent-config.service
 sudo systemctl restart agent-local.service agent-general.service
 sudo systemctl restart agent-proxy.service   # when the rotation is the hosted key
+sudo systemctl restart tinyfish-proxy.service agent-general.service   # when it is the search key
 git commit -am 'chore(agent): rotate the agent credentials'
 git push
 ```
@@ -1295,12 +1297,13 @@ sudo systemctl start smortress-zfs-ready@state-agent-model.service smortress-zfs
   smortress-zfs-ready@state-agent-general.service smortress-nvidia-cdi.service
 sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
 sudo systemctl start smortress-agent-config.service
-sudo systemctl start agent-proxy.service agent-model.service agent-general.service agent-local.service
+sudo systemctl start agent-proxy.service tinyfish-proxy.service agent-model.service agent-general.service agent-local.service
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 sudo podman logs smortress-agent-local 2>&1 | grep -E 'WebSocket server listening|Health endpoint'
 ```
 
-Four containers answer `Up`: the model server, the proxy and the two agents. Each
+Five containers answer `Up`: the model server, the model proxy, the TinyFish
+MCP proxy and the two agents. Each
 agent is one process serving the agent loop and its WebUI, plus a health listener
 on loopback (`127.0.0.1:18790`, deliberately unpublished); there is no separate
 web UI container any more. The datasets must be `1000:1000 0750` and
@@ -1343,8 +1346,10 @@ The two agent WebUIs are Services, not paths: `svc:assistant` fronts the persona
 deployment on `127.0.0.1:18008` and `svc:agent` the general one on
 `127.0.0.1:18007`. **There is no handler for `127.0.0.1:18003` and there must
 never be one**: a tailnet path to the proxy would let any device spend the
-provider key. The retired `/apps/agent-local` and `/apps/agent-general` handlers
-are pruned by `smortress-tailscale-serve` on its next run.
+provider key. The TinyFish MCP proxy on `127.0.0.1:18009` is in the same class
+and has no route either. The retired `/apps/agent-local` and
+`/apps/agent-general` handlers are pruned by `smortress-tailscale-serve` on its
+next run.
 
 The WebUI answers on the Service; the health listener is not published, so it is
 probed from inside the container. `/webui/bootstrap` is the gate: `401` without a
@@ -1356,6 +1361,17 @@ curl -fsS -o /dev/null -w '%{http_code}\n' https://agent.<tailnet>.ts.net/
 curl -sS -o /dev/null -w '%{http_code}\n' \
   https://agent.<tailnet>.ts.net/webui/bootstrap   # 401 without a session
 sudo podman exec smortress-agent-general curl -fsS http://127.0.0.1:18790/health
+curl -fsS http://127.0.0.1:18009/healthz
+```
+
+The general agent's web search is a TinyFish MCP tool served by
+`smortress-tinyfish-proxy`; the agent names the proxy and never the provider, and
+the proxy is the only holder of the key. The tool appears in the registered set as
+`mcp_tinyfish_search`, and a turn that searches logs a call to it:
+
+```sh
+sudo podman logs smortress-agent-general --since 5m 2>&1 | grep -E 'Registered .*tools|mcp_tinyfish|Tool call'
+sudo podman logs smortress-tinyfish-proxy --since 5m 2>&1 | tail -5
 ```
 
 ### 5.7 Collector sign-ins

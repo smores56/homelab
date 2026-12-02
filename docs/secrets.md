@@ -44,6 +44,7 @@ while the two disagree.
 | `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `tmail-bridge-password.yaml` | `secrets/agents.json` key `tmail.bridge_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `brave-sync-seed.yaml` | `secrets/agents.json` key `brave.sync_seed`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `tinyfish-api-key.yaml` | `secrets/agents.json` key `tinyfish.api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 <!-- END GENERATED: secrets table -->
 
 ### Rotating what `edit + stage` does not cover
