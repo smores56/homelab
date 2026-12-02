@@ -69,7 +69,7 @@ ARG AGE_VERSION
 ARG AGE_SHA256
 ARG RESTIC_VERSION
 ARG RESTIC_SHA256
-ARG ZELLIJ_VERSION
+ARG ZELLIJ_BUILD_TAG
 ARG ZELLIJ_SHA256
 
 # base.name is the tag the build asked for and base.digest is what that tag
@@ -283,7 +283,7 @@ RUN set -eux; \
 # advertises svc:terminal every boot, so it ships the server that answers it.
 RUN set -eux; \
     curl -fsSLo /tmp/zellij.tar.gz \
-      "https://github.com/zellij-org/zellij/releases/download/v${ZELLIJ_VERSION}/zellij-x86_64-unknown-linux-musl.tar.gz"; \
+      "https://github.com/smores56/zellij-build/releases/download/${ZELLIJ_BUILD_TAG}/zellij-x86_64-unknown-linux-musl.tar.gz"; \
     echo "${ZELLIJ_SHA256}  /tmp/zellij.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/zellij.tar.gz -C /tmp zellij; \
     install -m 0755 /tmp/zellij /usr/bin/zellij; \
