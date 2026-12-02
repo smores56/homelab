@@ -21,6 +21,13 @@ After=network-online.target tailscaled.service smortress-tailscale-up.service sm
 Wants=network-online.target smortress-tailscale-up.service smortress-zfs-ready@raw-wallpapers.service
 
 [Service]
+# The CLI is the pinned signed mirror, named once (SDLC #1241, T7): the
+# reconciler runs /usr/libexec/tailscale-cli, which reads it as TAILSCALE_IMAGE
+# and starts the container. Never a tag -- the host has no registry credential
+# and the runtime policy accepts only our signature -- and the version has to
+# match the host's tailscaled, which is the uCore stream's, so a stream bump is
+# when the pin in scripts/quadlet-images.sh moves.
+Environment=TAILSCALE_IMAGE=ghcr.io/smores56/homelab-platform/tailscale@sha256:c507f3a2a6ab1cabd8d809b98edeb41edbd5c3fb6ad9632ffd098b4c7d0b4065
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/tailscale-serve

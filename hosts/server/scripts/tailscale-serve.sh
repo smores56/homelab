@@ -33,7 +33,11 @@
 # certificate for the name, and the host routes stay declared as the rollback.
 set -euo pipefail
 
-tailscale_bin=${TAILSCALE_BIN:-tailscale}
+# The CLI is not a host binary any more: /usr/libexec/tailscale-cli is the
+# wrapper that runs the pinned signed mirror, and it reads TAILSCALE_IMAGE, which
+# the unit names and this script never does (SDLC #1241, T7). This script keeps
+# running on the host: jq and the plan verifier are not in the upstream image.
+tailscale_bin=${TAILSCALE_BIN:-/usr/libexec/tailscale-cli}
 schema=${APPS_SCHEMA:-/usr/libexec/apps-schema}
 plan=${APPS_PLAN:-/var/lib/homelab/apps/plan.json}
 wallpapers=${WALLPAPERS_DIR:-/srv/wallpapers}
