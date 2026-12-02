@@ -31,6 +31,7 @@ declared=(
   'nanobot|standalone|images/nanobot/Containerfile'
   'brave|apps/brave_ingest|apps/brave_ingest/image/Containerfile'
   'tuta-calendar|apps/tuta_calendar|apps/tuta_calendar/image/Containerfile'
+  'tinyfish-proxy|apps/tinyfish_proxy|apps/tinyfish_proxy/image/Containerfile'
 )
 
 declare -A context_of_name=() seen_context=()

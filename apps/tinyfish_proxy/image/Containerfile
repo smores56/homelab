@@ -1,0 +1,19 @@
+# The TinyFish MCP proxy's image: one stdlib-only Python file, nothing else.
+#
+# The proxy is the only thing on smortress that holds the TinyFish key, so the
+# image must not grow a package manager, an index URL or a dependency: a rebuild
+# has to produce the same bytes as the reviewed one. The base is pinned by digest,
+# not tagged, and is the shared python:3.13-slim digest; bump it deliberately, in
+# one change, everywhere it is pinned.
+FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+COPY apps/tinyfish_proxy/proxy.py /usr/libexec/tinyfish-proxy
+
+# A numeric uid with no passwd entry: nothing in this image is written at
+# runtime, and the key is mounted read-only at start.
+USER 1000:1000
+
+ENTRYPOINT ["python3", "/usr/libexec/tinyfish-proxy"]
