@@ -69,45 +69,24 @@ else
 fi
 rm -rf "$stage_fixture"
 
-# A deploy change that does not rebuild the image ships a commit whose host code
-# is the previous build's, because the image is the only delivery. Every file the
-# deploy plane ships must therefore sit under a publish path filter. The entry may be
-# quoted, single-quoted or bare -- the YAML quoting is not the assertion, the
-# coverage is -- so the match is on the glob, not on one spelling of it.
-publish_covers() { # <workflow> <top-level dir>
-  grep -qE "^[[:space:]]*-[[:space:]]*[\"']?$2/\\*\\*[\"']?[[:space:]]*$" "$1"
-}
-# The tree a filter has to name is the copy source's own root: one component for
-# a repository-wide tree, two for a host tree, because `hosts/**` would rebuild
-# the server image for a laptop change it does not carry.
-tree_root() { # <path>: the tree a publish filter has to name for it
-  local rest
-  case $1 in
-    hosts/*)
-      rest=${1#hosts/}
-      printf 'hosts/%s\n' "${rest%%/*}"
-      ;;
-    *) printf '%s\n' "${1%%/*}" ;;
-  esac
-}
-
-path_fixture=$(mktemp -d)
-for entry in '"scripts/**"' "'scripts/**'" 'scripts/**'; do
-  printf '    paths:\n      - %s\n' "$entry" >"$path_fixture/workflow.yml"
-  if publish_covers "$path_fixture/workflow.yml" scripts; then
-    ok "the path filter accepts the entry $entry"
-  else
-    bad "the path filter accepts the entry $entry"
-  fi
-done
-printf '    paths:\n      - "scripts/deploy-*.sh"\n' >"$path_fixture/workflow.yml"
-if publish_covers "$path_fixture/workflow.yml" scripts; then
-  bad "a partial path entry does not cover the directory"
+# The publish split (SDLC #1234, T8): a change that can only reach the runtime
+# plane rebuilds the extension, and a change that can change what boots rebuilds
+# the image. scripts/check/publish-scope.sh is the one place that decides which a
+# path is -- it derives both sets from this tree's Containerfile and payload
+# manifest -- so this section asks it rather than re-deriving the globs here, and
+# the whole tree is held to both workflows' filters in one pass.
+if out=$(scripts/check/publish-scope.sh --check 2>&1); then
+  ok "the publish filters are the tree's boot contract and runtime plane"
 else
-  ok "a partial path entry does not cover the directory"
+  bad "the publish filters are the tree's boot contract and runtime plane"
+  printf '%s\n' "$out" >&2
 fi
-rm -rf "$path_fixture"
-publish=.github/workflows/publish-server-image.yml
+
+# The deploy plane is boot contract by construction -- the update units, the
+# counter, the apps timer, the host facts and the boot ciphertext are what a
+# deploy switches to -- so a file it ships that the classifier calls neither (or
+# runtime alone) is a deploy that would land on a host still running the previous
+# build's copy, because the image is the only delivery for it.
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh \
@@ -119,18 +98,23 @@ while IFS= read -r file; do deploy_files+=("$file"); done < <(
     lib/systemd/units/page@.service.in lib/hosts.d/server.env \
     secrets/boot.json
 )
+present=()
 unpublished=
 for file in "${deploy_files[@]}"; do
-  if [[ ! -e $file ]]; then
-    unpublished+="$file(missing) "
-    continue
-  fi
-  publish_covers "$publish" "$(tree_root "$file")" || unpublished+="$file "
+  if [[ -e $file ]]; then present+=("$file"); else unpublished+="$file(missing) "; fi
 done
+# One call for the whole set: the classifier prints `<scope>\t<path>` per path,
+# and the paths it calls neither are the ones the deploy plane cannot ship.
+while IFS=$'\t' read -r scope file; do
+  case $scope in
+    boot | both) ;;
+    *) unpublished+="$file " ;;
+  esac
+done < <(scripts/check/publish-scope.sh "${present[@]}" 2>/dev/null || true)
 if [[ -n $unpublished ]]; then
-  bad "every file the deploy plane ships rebuilds the image: $unpublished"
+  bad "every file the deploy plane ships is boot contract: $unpublished"
 else
-  ok "every file the deploy plane ships rebuilds the image"
+  ok "every file the deploy plane ships is boot contract"
 fi
 
 # Every timer this tree ships must be started, or it silently never fires. The
@@ -434,30 +418,13 @@ for gate in smortress-apps-deny smortress-apps-user smortress-apps-egress smortr
     grep -q '^Before=.*systemd-logind.service' "hosts/server/units/systemd/$gate.service"
 done
 
-# Every directory the Containerfile copies is baked into the image, so a change
-# under it has to rebuild that image. The data plane was absent from the publish
-# workflow's path filter and a collector fix merged without ever being built.
-copied=$(awk '/^COPY / { for (i = 2; i <= NF; i++) print $i }' hosts/server/Containerfile |
-  grep -v '^--' | grep / | while IFS= read -r source; do tree_root "$source"; done |
-  sort -u)
-for directory in $copied; do
-  check "the publish workflow rebuilds on ${directory}/ changes" \
-    publish_covers .github/workflows/publish-server-image.yml "$directory"
-done
-# And the reverse, because this is how the reboot loop started: `apps/**` and
-# the data plane were on that path filter, so every app commit rebuilt and
-# redeployed the OS image. Nothing in this Containerfile copies from them any more
-# (the agent programs build into agent-runtime, every other app has its own publish
-# workflow), so listing them again would republish the host for code it does not
-# carry. The data plane sits under `lib/`, which this image does copy, so it is
-# excluded by name there rather than by a directory this loop can name.
-for directory in apps lib/python; do
-  if grep -qF "\"$directory/**\"" .github/workflows/publish-server-image.yml; then
-    bad "the publish workflow does not rebuild on ${directory}/ changes"
-  else
-    ok "the publish workflow does not rebuild on ${directory}/ changes"
-  fi
-done
+# The COPY-coverage half of the publish split is scripts/check/publish-scope.sh's
+# above: it derives the image's set from these same COPY lines, subtracts the
+# payload rows the build prunes back out, and fails in both directions -- a tree
+# the Containerfile copies and the filter does not name (the data plane was absent
+# once, and a collector fix merged without ever being built), and a tree the
+# filter names and the build does not read (how `apps/**` made every app commit
+# reboot the host).
 
 # A COPY source that no longer exists fails the image build, and nothing else in
 # this gate reads the line: a deleted file left in the block is invisible here

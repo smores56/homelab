@@ -13,22 +13,127 @@ name: publish-server-image
 on:
   push:
     branches: [main]
-    # Everything the Containerfile COPYs, plus the pins it reads. `apps/` is
-    # deliberately absent: nothing from it is in this image any more (the agent
-    # programs build into agent-runtime, and every other app has its own publish
-    # workflow), and a path that no COPY reads only made every app commit rebuild
-    # the OS and reboot the host. The data plane ships from `lib/python/data_plane/`,
-    # which this image does not carry, so that subtree is excluded from the `lib/`
-    # entry below; the `deploy` package beside it does ship here.
+    # The boot contract, and nothing else: what this image is built from, plus
+    # the programs and definitions that build and sign it. The runtime plane has
+    # its own trigger (publish-server-sysext.yml), because a change that cannot
+    # change what boots must not rebuild and reboot the OS (SDLC #1234, T8).
+    #
+    # The set is derived, not trusted: scripts/check/publish-scope.sh reads the
+    # Containerfile's COPY sources and the build's other inputs, subtracts the
+    # rows hosts/server/sysext/payload.tsv prunes back out of the image, and fails
+    # when this list disagrees with the result in either direction -- an entry
+    # that publishes nothing, or a source left out so the image stays silently
+    # stale. `scripts/check/publish-scope.sh --check` is that assertion, and
+    # hosts/server/check.sh runs it.
+    #
+    # `apps/`, the data-plane libraries and the host trees of the other hosts are
+    # absent because no COPY here reads them: `apps/` builds into agent-runtime,
+    # every other app has its own publish workflow, and the edge and the laptop
+    # have theirs. A CI-only script is absent for the same reason: publishing on
+    # it was a reboot for code that never reaches the host.
     paths:
-      - "hosts/server/**"
-      - "secrets/**"
-      - "scripts/**"
-      # The signature policy, its per-host registry table, the public key and the
-      # shared sudoers and greenboot files ship in this image, and the build
-      # renders the policy from them (SDLC #1024).
-      - "lib/**"
-      - "!lib/python/data_plane/**"
+      - "hosts/server/Containerfile"
+      # The whole rootfs: units, tmpfiles, sysusers, PAM, firewall zones and the
+      # programs under /usr/libexec. One COPY reads all of it.
+      - "hosts/server/rootfs/**"
+      # The units the image installs. The manifest's rows are the extension's,
+      # and the build prunes them back out of the directory COPY, so a change to
+      # one of them must not reach this trigger: the exclusions after the
+      # positives are that table, and the checker fails if one goes missing.
+      - "hosts/server/units/systemd/**"
+      # The Quadlets, one COPY line each; `pattern.container` is the template
+      # nothing installs, and publishing on it would be a publish with no change.
+      - "hosts/server/units/quadlet/**"
+      - "!hosts/server/units/quadlet/pattern.container"
+      - "!hosts/server/units/quadlet/smortress-agent-config.container"
+      - "!hosts/server/units/quadlet/smortress-source-watch.container"
+      - "!hosts/server/units/quadlet/smortress-syncthing-hostcheck.container"
+      - "!hosts/server/units/systemd/smortress-restic-backup@.service"
+      - "!hosts/server/units/systemd/smortress-restic-backup-hdd.timer"
+      - "!hosts/server/units/systemd/smortress-restic-backup-r2.timer"
+      - "!hosts/server/units/systemd/smortress-restic-backup-ssd.timer"
+      - "!hosts/server/units/systemd/smortress-restic-init.service"
+      - "!hosts/server/units/systemd/smortress-restic-verify.service"
+      - "!hosts/server/units/systemd/smortress-restic-verify.timer"
+      - "!hosts/server/units/systemd/smortress-immich-dump.service"
+      - "!hosts/server/units/systemd/smortress-immich-dump.timer"
+      - "!hosts/server/units/systemd/smortress-tailscale-serve.service"
+      # The boot path's programs: storage, LUKS, ZFS, the secrets seed and
+      # decrypt, apps provisioning, the access bootstrap and lockdown, the
+      # capture and the counter installer. Each is a COPY line of its own, so a
+      # script the image does not install is not listed -- and the payload's own
+      # scripts are the extension's, listed in publish-server-sysext.yml instead.
+      - "hosts/server/scripts/storage-layout.sh"
+      - "hosts/server/scripts/zfs-ready.sh"
+      - "hosts/server/scripts/sops-decrypt.sh"
+      - "hosts/server/scripts/smortress-secrets-seed.sh"
+      - "hosts/server/scripts/init-zpool.sh"
+      - "hosts/server/scripts/init-data-luks.sh"
+      - "hosts/server/scripts/open-hdd.sh"
+      - "hosts/server/scripts/access-lockdown.sh"
+      - "hosts/server/scripts/fix-crypttab.sh"
+      - "hosts/server/scripts/quadlet-secrets.sh"
+      - "hosts/server/scripts/apply-apps-quota.sh"
+      - "hosts/server/scripts/provision-apps-user.sh"
+      - "hosts/server/scripts/serve-apps-ingress.sh"
+      - "hosts/server/scripts/reconcile-apps-ingress.sh"
+      - "hosts/server/scripts/smortress-password.sh"
+      - "hosts/server/scripts/repo-archive-capture.sh"
+      - "hosts/server/scripts/github-backup/git.sh"
+      - "hosts/server/scripts/github-backup/askpass.sh"
+      # The manifest is a build input: prune-image.sh reads it during the build,
+      # so a row added or removed changes which files the image ships. That is
+      # why it sits on both triggers.
+      - "hosts/server/sysext/payload.tsv"
+      # The signature policy, its per-host registry table, the public key, the
+      # verity anchor, the shared sudoers and greenboot files, the shared sudo
+      # programs, the platform plane's templates and the renderer, and the one
+      # key sshd reads: all baked here, and the build renders the policy from
+      # them (SDLC #1024, #1234).
+      - "lib/containers/policy.json"
+      - "lib/containers/render-policy.sh"
+      - "lib/containers/policy.d/smortress.json"
+      - "lib/containers/registries.d/ghcr.io-smortress.yaml"
+      - "lib/containers/cosign.pub"
+      - "lib/containers/sysext-verity.pem"
+      - "lib/greenboot/required.d/10-health.sh"
+      - "lib/greenboot/assertions.d/server/10-health.sh"
+      - "lib/sudoers/**"
+      - "lib/ssh/**"
+      - "lib/systemd/**"
+      - "lib/sysext/prune-image.sh"
+      # The pins the build sources and this host's facts, which the renderer and
+      # the build both read.
+      - "lib/pins.env"
+      - "lib/hosts.d/server.env"
+      # The shared boot-path programs under scripts/: the state library and the
+      # output helpers, the counter installer, the access bootstrap, the converge
+      # and page programs, the schema and index generators, and the extension
+      # updater (the image ships it; the extension it fetches is not this
+      # trigger's).
+      - "scripts/lib/**"
+      - "scripts/boot-counter-install.sh"
+      - "scripts/access-bootstrap.sh"
+      - "scripts/deploy-apps.sh"
+      - "scripts/deploy-page.sh"
+      - "scripts/apps-schema.py"
+      - "scripts/secrets-index.py"
+      - "scripts/sysext-update.sh"
+      # The ciphertext the image bakes. Every other secret is an operator write
+      # on /var plus a sops-decrypt restart (hosts/server/scripts/sops-decrypt.sh),
+      # so rotating one rebuilds nothing: `secrets/cloudflare.json` is tofu's and
+      # no host file reads it at build time.
+      - "secrets/boot.json"
+      - "secrets/apps.json"
+      - "secrets/agents.json"
+      - "secrets/index.json"
+      # The build itself: the context's exclusions (an edit there can drop a
+      # tree the Containerfile copies), the program that resolves the base and
+      # runs the build, and the renderer that produces the install's Ignition
+      # from the same tree.
+      - ".containerignore"
+      - "scripts/build-image.sh"
+      - "scripts/render-ignition.sh"
       - ".github/workflows/publish-server-image.yml"
       # The definition this caller runs. Without it a fix to the shared
       # build, sign and verify steps triggers no publish at all, and the last

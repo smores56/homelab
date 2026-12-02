@@ -42,6 +42,30 @@ recipe=lib/sysext/build.sh
     ! grep -qF 'pull_request' "$workflow"
 }
 
+@test "the trigger is the host's caller, not the shared definition" {
+    # A `workflow_call` definition cannot own a trigger, and `inputs.host` is
+    # unset on a push, so the paths live in the caller that names the payload:
+    # publish-server-sysext.yml for the server. The definition stays callable and
+    # trigger-free (SDLC #1234, T8).
+    caller=.github/workflows/publish-server-sysext.yml
+    grep -qF 'workflow_call:' "$workflow"
+    if grep -qF '  push:' "$workflow"; then
+        fail "the definition owns a push trigger: inputs.host is unset on a push"
+    fi
+    run test -s "$caller"
+    assert_success
+    grep -qF 'host: server' "$caller"
+    grep -qF 'uses: ./.github/workflows/publish-sysext.yml' "$caller"
+    grep -qF 'hosts/server/sysext/**' "$caller"
+    grep -qF 'lib/sysext/**' "$caller"
+    grep -qF '.github/workflows/publish-sysext.yml' "$caller"
+    # What the caller names is the manifest's left column and the recipe, held
+    # there by the publish split's checker: a payload row without a line in the
+    # caller is a runtime change that publishes nothing.
+    run scripts/check/publish-scope.sh --check
+    assert_success
+}
+
 @test "the recipe runs the sysext DDI mode and stages the host release file" {
     grep -qF -- '--make-ddi=sysext' "$recipe"
     grep -qF 'extension-release.d/extension-release.$host' "$recipe"

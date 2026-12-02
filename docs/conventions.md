@@ -102,6 +102,23 @@ docs/           flat topic pages
 - Documentation is flat under `docs/`, one page per topic; runbooks live in the
   host they operate, and an application's document lives with the application.
 
+## Delivery
+
+Two signed artifacts, one line: the boot contract and the runtime plane.
+
+- The bootc image is the boot contract -- what must exist before `/var`, the
+  decrypted secrets and the network are usable, plus the programs that apply the
+  other artifact and the updater that fetches it. A change to it is an image
+  change and a maintenance-window reboot.
+- The runtime system extension carries the units, Quadlets and programs a host's
+  payload manifest declares (`hosts/server/sysext/payload.tsv`). It merges live
+  under `/usr` and never over `/etc`, so the boot writers keep owning `/etc`.
+- `scripts/check/publish-scope.sh` derives both sets from the tree and holds the
+  two publish triggers to them: a change that can affect one artifact
+  republishes that artifact alone, and a change that can affect neither -- a
+  CI-only script, a test, a document, a secret the image does not bake --
+  publishes nothing.
+
 ## Datasets
 
 `/srv` is the datasource tree and `/var/lib` is the service-state tree. A
