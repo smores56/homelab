@@ -83,8 +83,24 @@ fi
 
 # One skip is normal: a wiki enabled with no content. Any other means a
 # repository is missing from an archive that reports success.
-if grep -qE 'Skipping .*repository not accessible' "$log"; then
-  echo "repo-archive-capture: the tool skipped a repository; the archive is missing it" >&2
+# The tool skips what it cannot capture and still exits 0: a repository it cannot
+# reach, a resource set it abandons. Two skips are normal -- a wiki with no content,
+# and an item --incremental already fetched -- and every other one means the archive
+# is missing something the run reports as captured.
+skipped=$(grep -E '^Skipping ' "$log" | grep -vE 'wiki|wasn.t modified' || true)
+if [[ -n $skipped ]]; then
+  echo "repo-archive-capture: the tool skipped a resource; the archive is missing it:" >&2
+  printf '%s\n' "$skipped" >&2
+  exit 1
+fi
+
+# A failed git command is the one failure the tool leaves no other trace of: it
+# prints the command and its exit code and keeps going. A fetch that hit the
+# dataset's quota or lost the connection leaves a valid repository whose head
+# simply stopped moving, so every such line fails the run.
+if grep -qE '^git returned [1-9]' "$log"; then
+  echo "repo-archive-capture: a git command failed during the capture:" >&2
+  grep -E '^git returned [1-9]' "$log" >&2
   exit 1
 fi
 
@@ -119,6 +135,14 @@ for dir in "$out"/repositories/*/repository; do
   [[ -n $entries ]] && entries+=','
   entries+=$'\n'"    \"$name\": {\"head\": $value, \"refs\": $refs}"
 done
+
+# A capture that found nothing did not capture: the account always has
+# repositories, so a zero count means the token lost its scope or every clone
+# failed, and a manifest saying so would be a green record of an empty archive.
+if ((count == 0)); then
+  echo "repo-archive-capture: the capture found no repositories; refusing to record it" >&2
+  exit 1
+fi
 
 tmp_manifest=$(mktemp "$manifest.XXXXXX")
 trap 'rm -f "$log" "$tmp_manifest"' EXIT
@@ -163,7 +187,6 @@ for name, entry in sorted(old_repos.items()):
     if entry.get("head") and not new_repos.get(name, {}).get("head"):
         print(f"{name} had a head and now has none")
         sys.exit(1)
-urllib = None  # noqa: F841 -- keeps the import list honest for readers
 PY
 then
   echo "repo-archive-capture: refusing to replace the previous manifest; it records the last good capture" >&2

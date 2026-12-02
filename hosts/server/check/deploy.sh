@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # helpers and globals come from the entrypoint
-# The runtime image installs three distribution packages and refuses every other
+# The runtime image installs four package names and refuses every other
 # name. Caddy is the loopback proxy in front of the Syncthing GUI (design #897,
 # T1); git-core and git-lfs are the runtime dependency of the GitHub capture
 # (SDLC #1198), which reads repositories with git rather than a libgit2 build to
@@ -53,7 +53,7 @@ fi
 printf '    dnf5 -y --setopt=install_weak_deps=False install caddy greenboot git-core git-lfs; \\\n' \
   >>"$stage_fixture/Containerfile"
 if runtime_installs_only_caddy "$stage_fixture/Containerfile"; then
-  ok "the runtime stage's three packages are accepted"
+  ok "the runtime stage's four package names are accepted"
 else
   bad "the runtime stage's own package set is accepted"
 fi

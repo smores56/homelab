@@ -20,8 +20,9 @@ UMask=0077
 LoadCredential=github-token:/run/smortress/secrets/agent-github-token.yaml
 ExecStart=/usr/libexec/repo-archive-capture
 # The first capture clones every repository and fetches every large file; the
-# weekly run after that fetches deltas. The hourly Restic runs bind a ZFS
-# snapshot, so a capture still in flight is backed up whole on the next hour.
+# weekly run after that fetches deltas. The hourly Restic runs bind a ZFS snapshot,
+# so a capture still in flight is captured mid-write and whole on the next hour:
+# a drill that reads `latest` during the first run can see a torn pack.
 TimeoutStartSec=21600
 ProtectSystem=strict
 ProtectHome=true

@@ -224,8 +224,8 @@ COPY scripts/apps-schema.py /usr/libexec/apps-schema
 COPY scripts/secrets-index.py /usr/libexec/secrets-index
 # The agent plane's live signal (SDLC #995): one inotify watch over every source
 # root, appended to the JSONL feed the agent reads. A python program, not a shell
-# helper, because the server image installs no distribution package and inotifywait
-# is one: the watch is inotify(7) through ctypes.
+# helper, because inotifywait is a distribution package this image does not carry:
+# the watch is inotify(7) through ctypes.
 COPY hosts/server/scripts/source-watch.py /usr/libexec/source-watch
 # The GitHub capture's own git and credential helper (SDLC #1198). The tool builds
 # every clone URL with the PAT inside it and git writes that URL into

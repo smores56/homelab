@@ -1684,22 +1684,32 @@ jq '{captured_at, tool, repo_count}' /var/srv/repo-archive/github/manifest.json
 ls /var/srv/repo-archive/github/repositories | head
 ```
 
-`manifest.json` is written whole by a rename after the capture, so its
-`captured_at` is when the archive last advanced. Each repository entry carries the
+`manifest.json` is written whole by a rename after the capture passes its checks,
+so `captured_at` is when the archive last advanced *and was accepted*. A run that
+fails after the capture leaves the mirrors updated and the manifest at the previous
+capture: the manifest is the last good record, not a log. Each entry carries the
 mirror's `head` and `refs`; a repository with no commits has `"head": null` and is
-not a failure.
+not a failure. `--incremental` fetches issues and pull requests from a
+repository-level checkpoint, so an edit that does not bump the repository's own
+timestamps can wait for the next run that does.
 
 **A red unit is the point, not a surprise.** Four failures are the checks doing
 their work, and each keeps the previous manifest:
 
-- `the tool skipped a repository` — the tool could not reach it. A repository
-  renamed, emptied or made private upstream stops appearing; decide whether it
-  should still be captured.
-- `is not a git repository` — a clone did not finish. Re-run; the tool fetches
-  into the existing mirror.
+- `the tool skipped a resource` — the tool could not capture it: a repository it
+  cannot reach, or a resource set it abandoned. A repository made private or
+  emptied upstream stops appearing; a *renamed* one does not — the old directory
+  keeps its head and the new name is added beside it, so the archive grows a
+  duplicate until it is removed by hand.
+- `is not a git repository` — a clone did not finish, and the tool cannot fetch
+  into the wreck either: it exits rather than repairing it. Remove that one
+  directory under `github/repositories/<name>/` and re-run.
 - `refusing to replace the previous manifest` (a repository lost its head, or the
   count fell) — a fetch broke, or a directory under `repositories/` was removed.
   The archive holds the last good capture until a run passes.
+- `a git command failed during the capture` — the tool printed a failed `git` and
+  kept going; the line it printed is repeated in the journal. This is what a fetch
+  that hit the dataset's quota looks like.
 - `is not a mountpoint` — the dataset is not mounted. Nothing was written; see 6.1
   for the pool, and never run the unit by hand with the dataset unmounted.
 
@@ -1715,7 +1725,7 @@ result rather than trusting the copy:
 ```sh
 drill=/var/lib/restic/ssd/drill
 sudo /usr/libexec/smortress-restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
-mirror=$drill/repo-archive/repo-archive/github/repositories/smores56/dotfiles/repository
+mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository
 sudo git -C "$mirror" fsck --connectivity-only
 sudo git -C "$mirror" log --oneline -1
 sudo git -C "$mirror" for-each-ref | wc -l

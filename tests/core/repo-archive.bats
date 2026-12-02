@@ -77,6 +77,11 @@ if [[ $STUB_MODE == skip ]]; then
     printf 'Skipping beta (repository not accessible - may be empty, private, or credentials invalid)\n'
 fi
 [[ $STUB_MODE == skipwiki ]] && printf 'Skipping alpha wiki (wiki is enabled but has no content)\n'
+# --incremental's normal skip, and the three the run must fail on.
+[[ $STUB_MODE == incremental ]] && printf "Skipping issue 7 because it wasn't modified\n"
+[[ $STUB_MODE == skipresource ]] && printf 'Skipping remaining resources for smores56/alpha\n'
+[[ $STUB_MODE == gitfailed ]] && printf 'git returned 128:\n\tfetch --all --force --tags --prune\n'
+[[ $STUB_MODE == emptycapture ]] && repos=''
 for name in $repos; do
     dir=$out/repositories/$name
     mkdir -p "$dir/issues"
@@ -188,13 +193,38 @@ capture() {
 @test "a repository the tool skipped fails the run" {
     STUB_MODE=skip capture
     assert_failure
-    assert_contains "$output" "skipped a repository"
+    assert_contains "$output" "skipped a resource"
     refute grep -qF "$token" <<<"$output"
 }
 
 @test "a skipped wiki does not fail the run" {
     STUB_MODE=skipwiki capture
     assert_success
+}
+
+@test "an item --incremental already fetched does not fail the run" {
+    STUB_MODE=incremental capture
+    assert_success
+}
+
+@test "a resource the tool abandoned fails the run" {
+    STUB_MODE=skipresource capture
+    assert_failure
+    assert_contains "$output" "skipped a resource"
+}
+
+# The tool prints a failed git command and keeps going, so this line is the only
+# trace a fetch that hit the quota leaves.
+@test "a git command the tool ignored fails the run" {
+    STUB_MODE=gitfailed capture
+    assert_failure
+    assert_contains "$output" "a git command failed"
+}
+
+@test "a capture that found no repositories fails instead of recording an empty archive" {
+    STUB_MODE=emptycapture capture
+    assert_failure
+    assert_contains "$output" "found no repositories"
 }
 
 @test "a directory that is not a git repository fails the run" {

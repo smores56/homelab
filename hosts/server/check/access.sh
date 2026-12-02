@@ -336,11 +336,13 @@ check "the seed refreshes the manifest the decrypt reads" \
 check "the boot decrypt still reads the /etc copy" \
   has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' hosts/server/scripts/sops-decrypt.sh
 
-# The two machine credentials are agent-only (docs/secrets.md): a bare
-# value, root-only, because the dispatcher hands the file's bytes to one general
-# job as GH_TOKEN. Absent is a valid state -- until the T5 dispatcher exists the
-# general agent has no GitHub identity -- and the ciphertext/manifest set check
-# above keeps a staged file and its line together either way.
+# The two machine credentials are single-consumer (docs/secrets.md): a bare value,
+# root-only on disk, because the unit that reads one loads it as a systemd
+# credential rather than putting it in an environment. The GitHub token's consumer
+# is the capture, so an absent file fails that unit at LoadCredential; the SDLC
+# token is still staged and absent is a valid state for it until its consumer
+# lands. The ciphertext/manifest set check above keeps a staged file and its line
+# together either way.
 for name in agent-github-token.yaml sdlc-github-token.yaml; do
   check "$name is a root-only manifest value" \
     grep -qE "^${name//./\\.}[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$" \
