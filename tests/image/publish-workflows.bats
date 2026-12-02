@@ -21,7 +21,7 @@ checker=scripts/check/publish-inputs.sh
 # The other pipeline: two hosts' callers over one definition, so the bootc build,
 # the push, the signature and the environment exist once.
 bootc=.github/workflows/publish-bootc.yml
-callers=(.github/workflows/publish-server-image.yml .github/workflows/publish-edge-image.yml)
+callers=(.github/workflows/publish-server-image.yml .github/workflows/publish-edge-image.yml .github/workflows/publish-laptop-image.yml)
 
 # contains <text> <file>: a failure names the line that went missing instead of a
 # bare status, because these assertions read files rather than run commands.
@@ -115,6 +115,7 @@ inputs_of() {
 @test "the bootc callers pass only the definition's inputs" {
     assert_equal "$(inputs_of .github/workflows/publish-server-image.yml)" "image validate_pins"
     assert_equal "$(inputs_of .github/workflows/publish-edge-image.yml)" "image"
+    assert_equal "$(inputs_of .github/workflows/publish-laptop-image.yml)" "image"
     for caller in "${callers[@]}"; do
         contains 'uses: ./.github/workflows/publish-bootc.yml' "$caller"
         contains 'secrets: inherit' "$caller"
@@ -124,6 +125,7 @@ inputs_of() {
     contains 'image: server' .github/workflows/publish-server-image.yml
     contains 'validate_pins: true' .github/workflows/publish-server-image.yml
     contains 'image: edge' .github/workflows/publish-edge-image.yml
+    contains 'image: laptop' .github/workflows/publish-laptop-image.yml
 }
 
 @test "each bootc caller republishes when the shared definition changes" {
@@ -143,6 +145,13 @@ inputs_of() {
     # this split removes.
     run grep -lF 'run: scripts/build-image.sh' "$bootc" "${callers[@]}"
     assert_success
+    # The laptop is the third host the one definition carries: its base comes
+    # from its own pins file, its repository from the host facts, and its own
+    # checker runs before the build.
+    contains 'laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;' "$bootc"
+    contains 'laptop) . lib/hosts.d/laptop.env ;;' "$bootc"
+    contains "if: inputs.image == 'laptop'" "$bootc"
+    contains './hosts/laptop/check.sh' "$bootc"
     assert_equal "$output" "$bootc"
     # The name is an argument from the environment, quoted, so a value carrying a
     # `-` or a word split cannot become another argument.
@@ -155,7 +164,7 @@ inputs_of() {
     # argument: the four steps that read it all take it from env, and nothing
     # outside the whitelist reaches them.
     assert_equal "$(grep -cF 'IMAGE: ${{ inputs.image }}' "$bootc")" 4
-    contains 'server | edge) ;;' "$bootc"
+    contains 'server | edge | laptop) ;;' "$bootc"
     contains '::error::unknown image %s' "$bootc"
     # One environment-bearing job, and it is the publisher, under the one
     # environment that holds the key. Deriving the name from the input would

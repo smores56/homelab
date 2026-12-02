@@ -43,7 +43,7 @@ fi
 installer=scripts/install-ci-tools.sh
 if ! grep -q '^COSIGN_' pins.env &&
   grep -q '^COSIGN_SHA256=' "$repo/lib/pins.env" &&
-  grep -qF 'uses: ./.github/actions/install-ci-tools' "$publish_workflow" &&
+  grep -qF 'uses: ./.github/actions/install-ci-tools' "$bootc_workflow" &&
   grep -qF '. "$root/lib/pins.env"' "$repo/$installer" &&
   grep -qF 'cosign "$COSIGN_SHA256"' "$repo/$installer"; then
   ok "the CI-only pins come from lib/pins.env"

@@ -72,12 +72,16 @@ else
   bad "the build program resolves the base digest and passes it"
 fi
 
-if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base\"" "$publish_workflow" &&
-  grep -qF 'echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"' "$publish_workflow" &&
-  grep -qF 'run: scripts/build-image.sh laptop' "$publish_workflow"; then
-  ok "publish-laptop-image.yml resolves the base digest and builds through it"
+if grep -qF "skopeo inspect --format '{{.Digest}}' \"docker://\$base\"" "$bootc_workflow" &&
+  grep -qF 'echo "BASE_DIGEST=$digest" >>"$GITHUB_ENV"' "$bootc_workflow" &&
+  grep -qF 'laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;' "$bootc_workflow" &&
+  grep -qF 'run: scripts/build-image.sh "$IMAGE"' "$bootc_workflow" &&
+  grep -qF 'uses: ./.github/workflows/publish-bootc.yml' "$publish_workflow" &&
+  grep -qF 'image: laptop' "$publish_workflow"; then
+  ok "the laptop's caller triggers the shared definition, which builds through it"
 else
-  bad "publish-laptop-image.yml resolves the base digest and builds through it"
+  bad "the laptop's caller triggers the shared definition, which builds through it" \
+    "the caller or publish-bootc.yml stopped resolving this host's base and building through the one program"
 fi
 
 # The build context is the repository root (SDLC #1024): the Containerfile's

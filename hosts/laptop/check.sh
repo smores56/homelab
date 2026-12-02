@@ -15,7 +15,11 @@ host=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$host" || exit 1
 repo=$(cd -- "$host/../.." && pwd)
 # shellcheck disable=SC2034 # every check/*.sh section reads it
+# The trigger is this host's; the build, push, sign and verify live in the one
+# definition every bootc host calls.
 publish_workflow=$repo/.github/workflows/publish-laptop-image.yml
+# shellcheck disable=SC2034 # every check/*.sh section reads it
+bootc_workflow=$repo/.github/workflows/publish-bootc.yml
 
 pass=0
 fail=0

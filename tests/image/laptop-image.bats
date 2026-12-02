@@ -20,7 +20,10 @@
 load ../helpers
 
 checker=hosts/laptop/check.sh
+# The trigger is this host's file; the build is the one shared definition, as it
+# is for the server and the edge.
 workflow=.github/workflows/publish-laptop-image.yml
+bootc=.github/workflows/publish-bootc.yml
 
 # contains <text> <file>: a failure names the line that went missing instead of a
 # bare status, because these assertions read files rather than run commands.
@@ -50,14 +53,17 @@ contains() {
 # to the program republishes what it built.
 @test "the laptop publish workflow covers the tree it builds" {
     contains '- "hosts/laptop/**"' "$workflow"
-    contains './hosts/laptop/check.sh' "$workflow"
-    contains 'run: scripts/build-image.sh laptop' "$workflow"
+    contains 'uses: ./.github/workflows/publish-bootc.yml' "$workflow"
+    contains 'image: laptop' "$workflow"
     contains '- "scripts/build-image.sh"' "$workflow"
+    contains '- ".github/workflows/publish-bootc.yml"' "$workflow"
+    contains './hosts/laptop/check.sh' "$bootc"
+    contains 'run: scripts/build-image.sh "$IMAGE"' "$bootc"
     contains 'hosts/laptop/Containerfile' scripts/build-image.sh
-    contains '. hosts/laptop/pins.env' "$workflow"
+    contains '. hosts/laptop/pins.env' "$bootc"
     # The build context is the repository root: the key, the policy and the
     # sudoers gate live in lib/ (SDLC #1024).
-    contains 'lib/containers/cosign.pub' "$workflow"
+    contains 'lib/containers/cosign.pub' "$bootc"
     contains '- "lib/**"' "$workflow"
 }
 
@@ -67,7 +73,7 @@ contains() {
 @test "the laptop repository is a host fact, not a pin" {
     contains 'IMAGE_REPO=ghcr.io/smores56/smorespro-image' lib/hosts.d/laptop.env
     refute grep -q '^IMAGE_REPO=' hosts/laptop/pins.env
-    contains '. lib/hosts.d/laptop.env' "$workflow"
+    contains '. lib/hosts.d/laptop.env' "$bootc"
 }
 
 # The reminder's decision is rpm-ostree's own staged deployment, and its two

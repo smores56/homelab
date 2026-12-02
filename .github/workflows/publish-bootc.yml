@@ -1,7 +1,7 @@
-# Builds, pushes, signs and verifies a derived bootc host image: `server` or
-# `edge` (design #939, design #1011).
+# Builds, pushes, signs and verifies a derived bootc host image: `server`,
+# `edge`, or `laptop` (design #939, design #1011).
 #
-# The two hosts share a contract and differ in three facts, so they share this
+# The hosts share a contract and differ in a few facts, so they share this
 # definition: the base tag they track is a moving uCore stream resolved to a
 # digest per run, that digest is what the image's
 # org.opencontainers.image.base.digest label records, and the pushed digest is
@@ -28,7 +28,7 @@ on:
   workflow_call:
     inputs:
       image:
-        description: "server or edge"
+        description: "server, edge, or laptop"
         required: true
         type: string
       validate_pins:
@@ -79,7 +79,7 @@ jobs:
           IMAGE: ${{ inputs.image }}
         run: |
           case "$IMAGE" in
-            server | edge) ;;
+            server | edge | laptop) ;;
             *)
               printf '::error::unknown image %s\n' "$IMAGE"
               exit 1
@@ -115,6 +115,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends podman skopeo
+      - name: laptop static checks
+        # hosts/laptop/check.sh holds this host's invariants (base-tag doctrine,
+        # the package set, the PAM stacks, NymVPN vendoring); it ran before the
+        # build in the laptop's own workflow and keeps that place here.
+        if: inputs.image == 'laptop'
+        run: |
+          sudo apt-get install -y --no-install-recommends shellcheck
+          ./hosts/laptop/check.sh
       - uses: ./.github/actions/install-ci-tools
       - name: the environment key matches the committed public key
         env:
@@ -147,6 +155,9 @@ jobs:
           case "$IMAGE" in
             server) base=$UCORE_IMAGE ;;
             edge) base=$EDGE_IMAGE ;;
+            # The laptop's base is the Fedora release it runs, and its pins file
+            # is its own; it is sourced after lib/pins.env so it wins there.
+            laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;
           esac
           digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
           if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -178,6 +189,7 @@ jobs:
           case "$IMAGE" in
             server) . lib/hosts.d/server.env ;;
             edge) . lib/hosts.d/edge.env ;;
+            laptop) . lib/hosts.d/laptop.env ;;
           esac
           tag="sha-${GITHUB_SHA::12}"
           image="${IMAGE_REPO}:${tag}"
@@ -243,6 +255,11 @@ jobs:
               title='Derived edge image'
               handle="the host's update handle"
               hint="The edge's first install takes this digest (T9 and T10); every upgrade after it follows \`:latest\`."
+              ;;
+            laptop)
+              title='Derived laptop image'
+              handle="the host's bootc switch takes this tag"
+              hint="The laptop follows \`:latest\`; \`bootc switch\` picks up whatever it names."
               ;;
           esac
           {
