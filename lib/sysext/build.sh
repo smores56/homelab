@@ -80,6 +80,9 @@ cp -a "$source/usr/." "$stage/usr/"
 install -d "$stage/usr/lib/extension-release.d"
 printf 'ID=%s\nVERSION_ID=%s\n' "$SYSEXT_ID" "$SYSEXT_VERSION_ID" \
   >"$stage/usr/lib/extension-release.d/extension-release.$host"
+# Merged files keep the xattr they were shipped with, so the payload is labeled
+# before it is packed (T3b): a DDI built off-distro is otherwise unlabeled.
+"$repo/lib/sysext/label.sh" --root "$stage"
 
 install -d "$out"
 raw=$out/$host.sysext.raw

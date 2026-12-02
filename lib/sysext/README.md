@@ -20,6 +20,13 @@ SHA-256.
 
 `systemd-repart` needs `mkfs.erofs` (`erofs-utils`) and systemd 254 or later.
 
+`lib/sysext/label.sh` runs between staging and packing: systemd merges files
+verbatim and never relabels them, so an image built without the host's policy
+arrives with `unlabeled_t` files that confined domains cannot read or execute.
+The labeler sets `security.selinux` from the payload's path — units are
+`systemd_unit_file_t`, `/usr/libexec` is `bin_t`, everything else is `usr_t` —
+and the recipe fails rather than publish an unlabeled image.
+
 ## Publish
 
 `.github/workflows/publish-sysext.yml` is called per host with `host` and
