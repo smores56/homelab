@@ -68,3 +68,14 @@ if grep -q '^\[initial_session\]' rootfs/etc/greetd/config.toml 2>/dev/null &&
 else
   bad "greetd autologins through initial_session"
 fi
+
+# plymouth-quit decides whether the console shows between the splash and niri:
+# the vendor unit restores the VT to text for the second greetd spends spawning
+# niri. The override resets the inherited ExecStart first, or systemd keeps both
+# and the daemon is told to quit twice.
+splash=rootfs/usr/lib/systemd/system/plymouth-quit.service.d/10-retain-splash.conf
+if [[ $(directives "$splash" 2>/dev/null) == $'[Service]\nExecStart=\nExecStart=-/usr/bin/plymouth quit --retain-splash' ]]; then
+  ok "plymouth-quit keeps the splash frame until niri paints"
+else
+  bad "plymouth-quit keeps the splash frame until niri paints"
+fi
