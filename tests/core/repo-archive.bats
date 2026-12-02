@@ -260,3 +260,14 @@ capture() {
     left=("$root"/github/manifest.json.*)
     [[ ! -e ${left[0]} ]] || fail "a partial manifest survived: ${left[*]}"
 }
+
+# The unit is the other half of the contract the script relies on: the credential
+# name it reads and the program the image installs are both names, not paths the
+# script can discover.
+@test "the unit runs the installed program and hands it the token as a credential" {
+    unit=hosts/server/units/systemd/smortress-repo-archive.service
+    assert_contains "$(cat "$unit")" "ExecStart=/usr/libexec/repo-archive-capture"
+    assert_contains "$(cat "$unit")" "LoadCredential=github-token:/run/smortress/secrets/agent-github-token.yaml"
+    assert_contains "$(cat "$unit")" "ReadWritePaths=/var/srv/repo-archive"
+    assert_contains "$(cat hosts/server/Containerfile)" "smortress-repo-archive.timer"
+}

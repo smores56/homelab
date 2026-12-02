@@ -409,7 +409,8 @@ RUN set -eux; \
       smortress-restic-verify.timer \
       smortress-restic-backup-ssd.timer \
       smortress-restic-backup-hdd.timer \
-      smortress-restic-backup-r2.timer; \
+      smortress-restic-backup-r2.timer \
+      smortress-repo-archive.timer; \
     systemctl enable 'zfs-scrub-weekly@smortress.timer'; \
     systemctl mask \
       podman-auto-update.timer \
