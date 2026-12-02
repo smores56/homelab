@@ -126,6 +126,17 @@ inputs_of() {
     contains 'image: edge' .github/workflows/publish-edge-image.yml
 }
 
+@test "each bootc caller republishes when the shared definition changes" {
+    # The trigger lives in the caller, so the definition appears in no `paths:`
+    # of its own: a caller that omits it publishes nothing when the shared build,
+    # sign or verify changes, and the last image built from the old definition
+    # stays the current one. That is how a fix to `fetch-depth` reached main
+    # without rebuilding the server.
+    for caller in "${callers[@]}"; do
+        contains "- \".github/workflows/publish-bootc.yml\"" "$caller"
+    done
+}
+
 @test "one definition builds both bootc artifacts" {
     # The laptop's publish workflow is its own definition with its own suite;
     # among the bootc files, a second `scripts/build-image.sh` would be the copy

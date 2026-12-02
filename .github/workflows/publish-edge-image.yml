@@ -60,6 +60,10 @@ on:
       - "lib/**"
       - "scripts/build-image.sh"
       - ".github/workflows/publish-edge-image.yml"
+      # The definition this caller runs. Without it a fix to the shared
+      # build, sign and verify steps triggers no publish at all, and the last
+      # image that happened to be built from an older definition stays current.
+      - ".github/workflows/publish-bootc.yml"
   workflow_dispatch:
 
 permissions:
