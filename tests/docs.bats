@@ -27,6 +27,31 @@ load helpers
     assert grep -qF 'grub2-editenv /boot/grub2/grubenv list' "$runbook"
 }
 
+# The runtime plane is the half of the delivery line an operator runs without a
+# reboot, and its recovery is three commands that nothing else states. The
+# assertions are the names that would go wrong first: the manifest a row is added
+# to, the unit list the updater starts from, and the policy the merge verifies
+# with. A renamed artifact fails here with the runbook that still names the old
+# one, which is the same reason the drill above has its own test.
+@test "the server runbook holds the runtime extension and its rollback" {
+    runbook=hosts/server/runbook.md
+    assert grep -qF '5.17 Operate the runtime extension' "$runbook"
+    assert grep -qF 'hosts/server/sysext/payload.tsv' "$runbook"
+    assert grep -qF '/usr/share/smortress/sysext-units.txt' "$runbook"
+    assert grep -qF 'systemd-sysext refresh --image-policy=root=verity+signed' "$runbook"
+    assert grep -qF 'server.sysext.raw.prev' "$runbook"
+}
+
+# Verity has no revocation list, so the kit item and the retirement order are the
+# whole recovery for a leaked signing key. Both halves are checked: the private
+# key's two homes, and the anchor path the image installs it as.
+@test "the recovery kit holds the extension key and how to retire it" {
+    kit=docs/recovery-kit.md
+    assert grep -qF "The runtime extension's key" "$kit"
+    assert grep -qF 'SYSEXT_VERITY_KEY' "$kit"
+    assert grep -qF 'lib/containers/sysext-verity.pem' "$kit"
+}
+
 @test "the edge runbook holds its drill and the edge update timer" {
     runbook=hosts/edge/runbook.md
     assert grep -qF 'Daily deploy and greenboot rollback drill (edge)' "$runbook"

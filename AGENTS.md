@@ -36,11 +36,16 @@
 - Podman Quadlets are the only container control plane. The line between the two
   artifacts is the boot contract: a change to what must exist before `/var`, the
   decrypted secrets and the network is an image change and a maintenance-window
-  reboot (`hosts/server/Containerfile`), and everything the host's payload
-  manifest declares ships in its signed `systemd-sysext` plane and lands live
-  (`hosts/server/sysext/payload.tsv`). `scripts/check/publish-scope.sh` decides
-  which a path is, and the two publish triggers follow it. Stateful Quadlets
-  never auto-update.
+  reboot (`hosts/server/Containerfile`), and greenboot's list is the objective
+  test (`hosts/server/rootfs/usr/share/smortress/deploy-units.txt`). Everything
+  else the host's payload manifest declares — workload units, Quadlets, user
+  units, programs, configs under `/usr` — ships in its signed `systemd-sysext`
+  plane and lands live: `<prefix>-sysext-update.timer` fetches it, merges it,
+  reloads PID 1, verifies what it brought and pages on a failure
+  (`hosts/server/sysext/payload.tsv`). `/etc` is never overlaid, so runtime
+  config lives under `/usr/share` and an image-shipped symlink is how `/etc`
+  points at it. `scripts/check/publish-scope.sh` decides which side a path is,
+  and the two publish triggers follow it. Stateful Quadlets never auto-update.
 - Data lives on ZFS recovery datasets under `/var/srv` and `/var/lib`, each with
   a readiness unit that proves the mount. Backup is the host Restic plane —
   three repositories, one job per restore unit per destination
