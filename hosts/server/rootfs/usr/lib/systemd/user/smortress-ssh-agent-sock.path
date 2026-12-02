@@ -1,0 +1,18 @@
+[Unit]
+# The web terminal's panes need an SSH_AUTH_SOCK for the sudo tap (§7.2 of the
+# server runbook), but they are started by a service that never saw an ssh
+# session. sshd names a socket per forwarding session, so the publisher repoints
+# a stable name whenever this directory changes. Harmless for any account, so
+# every lingered manager may run it; only sshd, which creates the directory,
+# decides whether there is ever anything to publish.
+Description=republish the forwarded SSH agent socket for the web terminal
+
+[Path]
+# Changed rather than Modified: entries appearing and disappearing are what
+# this reacts to, and a directory's mtime is not what inotify reports for them.
+# The directory does not exist before the first forwarded session, which is a
+# unit that waits, not a failure.
+PathChanged=%h/.ssh/agent
+
+[Install]
+WantedBy=default.target

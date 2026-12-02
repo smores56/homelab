@@ -387,10 +387,16 @@ RUN set -eux; \
 # (tmpfiles) is what starts that manager with no login. The unit pins the owner
 # with ConditionUser, because every lingered manager would otherwise race for
 # 127.0.0.1:8082 and the losers would answer nothing.
+#
+# The agent-socket publisher rides the same global enable and needs no pin: it
+# reads the running user's own ~/.ssh/agent and writes into that user's runtime
+# dir, so a manager that has nothing forwarded publishes nothing.
 RUN set -eux; \
     systemctl --global enable smortress-zellij-web.service; \
+    systemctl --global enable smortress-ssh-agent-sock.path; \
     test -x /usr/bin/zellij; \
-    test -e /etc/systemd/user/default.target.wants/smortress-zellij-web.service
+    test -e /etc/systemd/user/default.target.wants/smortress-zellij-web.service; \
+    test -e /etc/systemd/user/default.target.wants/smortress-ssh-agent-sock.path
 
 # Only tailscale0 carries SSH and application traffic; everything else lands
 # in the drop zone. The zone file binds tailscale0 and lists the permitted

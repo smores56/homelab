@@ -1742,6 +1742,28 @@ and `IdentitiesOnly=yes` is what keeps the login credential from passing the
 refusal line for the wrong reason. An empty `sudo_authorized_keys` in the image is
 `PAM_AUTH_ERR`, so the password is the way in until the lines land.
 
+#### The web terminal's panes
+
+A pane the machine-owned web terminal starts has no `ssh -A` session behind it,
+so it carries no agent and sudo there falls straight to the password.
+`smortress-ssh-agent-sock.path` closes that: it watches `~/.ssh/agent` and, after
+every change, repoints `$XDG_RUNTIME_DIR/agent-forwarded` at the newest socket
+that answers `ssh-add -l`. Asking is the only reliable probe: sshd leaves dead
+socket files behind, and one of those can be the newest entry. The zellij
+service ships `Environment=SSH_AUTH_SOCK=%t/agent-forwarded`, panes inherit it,
+so a web pane gets the tap **while any `ssh -A` session is live**. With none
+live the link is removed, `pam_rssh` returns `PAM_AUTHINFO_UNAVAIL` and the
+password is the fallback — the behaviour with no link at all.
+
+```sh
+ls -l /run/user/$(id -u)/agent-forwarded            # -> the live socket, or absent
+SSH_AUTH_SOCK=/run/user/$(id -u)/agent-forwarded ssh-add -l
+```
+
+**That also hands a web pane whatever the newest session forwarded**: the same
+exposure `ssh -A` creates, narrowed to touch-required keys, and reachable by
+anyone holding the terminal token. It is a deliberate trade, not a side effect.
+
 ## 8. Decommission evidence
 
 ### 8.1 Retire the Cloudflare SSH route

@@ -37,6 +37,13 @@ Environment=TERM=xterm-256color
 # cache rather than a tmpfs; the token DB lives under XDG_DATA_HOME.
 Environment=XDG_CACHE_HOME=%h/.cache
 Environment=XDG_DATA_HOME=%h/.local/share
+# The sudo tap is libpam_rssh reading SSH_AUTH_SOCK, and a pane inherits this
+# server's environment: the stable name the path unit republishes is what a web
+# pane can hand PAM, since the browser cannot forward an agent itself. It names
+# nothing when no `ssh -A` session is live, and pam_rssh treats that as
+# PAM_AUTHINFO_UNAVAIL, which is the password fallback -- the behaviour with no
+# line here at all.
+Environment=SSH_AUTH_SOCK=%t/agent-forwarded
 ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082
 # The `-` prefix is load-bearing: `attach --create-background` exits 1 when the
 # session already exists, which is the healthy case on every start after the first.
