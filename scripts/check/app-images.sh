@@ -13,26 +13,16 @@
 # `standalone` for an image nobody's source owns. Adding an image means adding a
 # row, a matrix row and (when it is pinned) a pin row; a context on disk that no
 # row declares fails here instead of publishing under a name nobody reviewed.
-set -euo pipefail
+set -uo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-cd -- "$repo"
+cd -- "$repo" || exit 1
+
+# shellcheck source=scripts/check/lib.sh
+. "$repo/scripts/check/lib.sh"
 
 workflow=.github/workflows/publish-images.yml
 pins=scripts/quadlet-images.sh
-
-checks=0
-problems=0
-ok() {
-  checks=$((checks + 1))
-  printf 'ok   %s\n' "$1"
-}
-fail() {
-  checks=$((checks + 1))
-  problems=$((problems + 1))
-  printf 'FAIL %s\n' "$1" >&2
-  [[ -z ${2:-} ]] || printf '     %s\n' "$2" >&2
-}
 
 # name|owner|Containerfile
 declared=(
@@ -168,5 +158,4 @@ while IFS='|' read -r name context; do
   fi
 done < <(built_rows)
 
-printf '\n%d checks, %d problems\n' "$checks" "$problems"
-((problems == 0))
+summary

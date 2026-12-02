@@ -27,17 +27,8 @@ policy=$repo/scripts/sops-policy.py
 config=$repo/.sops.yaml
 profile=platform
 
-problems=0
-checks=0
-ok() {
-  checks=$((checks + 1))
-  printf 'ok   %s\n' "$1"
-}
-fail() {
-  checks=$((checks + 1))
-  problems=$((problems + 1))
-  printf 'FAIL %s: %s\n' "$1" "$2"
-}
+# shellcheck source=scripts/check/lib.sh
+. "$repo/scripts/check/lib.sh"
 
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf -- "$tmp"' EXIT
@@ -72,5 +63,4 @@ else
   fi
 fi
 
-printf '\n%d checks, %d problems\n' "$checks" "$problems"
-((problems == 0))
+summary

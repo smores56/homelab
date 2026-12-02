@@ -23,17 +23,8 @@ repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 render=$repo/lib/systemd/render-units.py
 templates=$repo/lib/systemd/units
 
-problems=0
-checks=0
-ok() {
-  checks=$((checks + 1))
-  printf 'ok   %s\n' "$1"
-}
-fail() {
-  checks=$((checks + 1))
-  problems=$((problems + 1))
-  printf 'FAIL %s: %s\n' "$1" "$2"
-}
+# shellcheck source=scripts/check/lib.sh
+. "$repo/scripts/check/lib.sh"
 
 # containerfile_of <host>: the image the host's units ship in.
 containerfile_of() {
@@ -179,5 +170,4 @@ for host in server edge; do
   trap - EXIT
 done
 
-printf '\n%d checks, %d problems\n' "$checks" "$problems"
-((problems == 0))
+summary

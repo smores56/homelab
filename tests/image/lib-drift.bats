@@ -24,7 +24,7 @@ fixture() {
     local dir=$1
     mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server" "$dir/hosts/edge" "$dir/hosts/laptop"
     cp -a lib/. "$dir/lib/"
-    cp scripts/check/lib-drift.sh "$dir/scripts/check/"
+    cp scripts/check/lib-drift.sh scripts/check/lib.sh "$dir/scripts/check/"
     cp hosts/server/Containerfile "$dir/hosts/server/"
     cp hosts/edge/Containerfile "$dir/hosts/edge/"
     cp hosts/laptop/Containerfile "$dir/hosts/laptop/"

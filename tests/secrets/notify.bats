@@ -27,7 +27,7 @@ fixture() { # <dir>
 	cp "$repo_root/scripts/lib/notify.sh" "$dir/scripts/lib/"
 	cp "$repo_root/scripts/deploy-apps.sh" "$dir/scripts/"
 	cp "$repo_root/scripts/secrets-bundles.json" "$dir/scripts/"
-	cp "$repo_root/scripts/check/notify.sh" "$dir/scripts/check/"
+	cp "$repo_root/scripts/check/notify.sh" "$repo_root/scripts/check/lib.sh" "$dir/scripts/check/"
 	cp "$repo_root/hosts/server/scripts/smortress-restic-verify.sh" "$dir/hosts/server/scripts/"
 	cp "$repo_root/hosts/server/rootfs/usr/share/smortress/secrets.manifest" \
 		"$dir/hosts/server/rootfs/usr/share/smortress/"

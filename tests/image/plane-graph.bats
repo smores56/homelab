@@ -24,7 +24,7 @@ fixture() {
     local dir=$1
     mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server/rootfs/usr/share/smortress" "$dir/hosts/edge"
     cp -a lib/systemd lib/hosts.d "$dir/lib/"
-    cp "$checker" "$dir/scripts/check/"
+    cp "$checker" scripts/check/lib.sh "$dir/scripts/check/"
     cp hosts/server/Containerfile "$dir/hosts/server/"
     cp hosts/edge/Containerfile "$dir/hosts/edge/"
     cp hosts/server/rootfs/usr/share/smortress/secrets.manifest \

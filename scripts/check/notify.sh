@@ -50,17 +50,8 @@ declaration=$repo/lib/notify/checks.tsv
 document=notifications.yaml
 retired='deploy\.ping_url|deploy-ping-url\.yaml|healthchecks\.yaml|restic-ping-url|apps-ping-url|FLEET_PING_URL'
 
-problems=0
-checks=0
-ok() {
-  checks=$((checks + 1))
-  printf 'ok   %s\n' "$1"
-}
-fail() {
-  checks=$((checks + 1))
-  problems=$((problems + 1))
-  printf 'FAIL %s: %s\n' "$1" "$2"
-}
+# shellcheck source=scripts/check/lib.sh
+. "$repo/scripts/check/lib.sh"
 
 rows() { grep -vE '^[[:space:]]*(#|$)' "$declaration"; }
 
@@ -165,5 +156,4 @@ for file in scripts/secrets-bundles.json secrets/index.json \
 done
 ((problems == before)) && ok "the document is declared in every staging file"
 
-printf '%d checks, %d problems\n' "$checks" "$problems"
-((problems == 0))
+summary

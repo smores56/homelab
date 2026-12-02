@@ -33,17 +33,8 @@ set -uo pipefail
 repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 lib=$repo/lib
 
-problems=0
-checks=0
-ok() {
-  checks=$((checks + 1))
-  printf 'ok   %s\n' "$1"
-}
-fail() {
-  checks=$((checks + 1))
-  problems=$((problems + 1))
-  printf 'FAIL %s: %s\n' "$1" "$2"
-}
+# shellcheck source=scripts/check/lib.sh
+. "$repo/scripts/check/lib.sh"
 
 # files: every file a copy of a shared artifact could hide in. Only the git
 # directory is excluded: a stale copy in an untracked editor backup under a host
@@ -389,5 +380,4 @@ for pattern in "${stale[@]}"; do
   fi
 done
 
-printf '\n%d checks, %d problems\n' "$checks" "$problems"
-((problems == 0))
+summary

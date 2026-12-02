@@ -14,18 +14,8 @@ set -uo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd -- "$repo" || exit 1
 
-checks=0
-problems=0
-ok() {
-  checks=$((checks + 1))
-  printf 'ok   %s\n' "$1"
-}
-fail() {
-  checks=$((checks + 1))
-  problems=$((problems + 1))
-  printf 'FAIL %s\n' "$1" >&2
-  [[ -z ${2:-} ]] || printf '     %s\n' "$2" >&2
-}
+# shellcheck source=scripts/check/lib.sh
+. "$repo/scripts/check/lib.sh"
 
 mapfile -t tracked < <(git ls-files)
 
@@ -281,5 +271,4 @@ else
   ok "$ciphertexts ciphertext files are secrets/<domain>.json"
 fi
 
-printf '\n%d checks, %d problems\n' "$checks" "$problems"
-((problems == 0))
+summary

@@ -24,7 +24,7 @@ fixture() {
     local dir=$1
     mkdir -p "$dir/scripts/check" "$dir/secrets"
     cp scripts/sops-policy.py "$dir/scripts/"
-    cp scripts/check/sops-drift.sh "$dir/scripts/check/"
+    cp scripts/check/sops-drift.sh scripts/check/lib.sh "$dir/scripts/check/"
     cp .sops.yaml "$dir/"
     cp secrets/boot.json "$dir/secrets/"
     git init -q "$dir"
