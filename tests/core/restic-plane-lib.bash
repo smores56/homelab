@@ -173,14 +173,31 @@ esac
 exit 0
 STUB
 
-    cat >"$fx/bin/bwrap" <<'STUB'
+    # The engine is the pinned restic image, so `podman run` is where a restic
+    # call is observable now: the stub records the whole argv (that is what the
+    # sandbox assertions read) and execs the restic stub with the arguments the
+    # real container would get -- everything after the image name.
+    cat >"$fx/bin/podman" <<'STUB'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >>"$STUB_LOG/bwrap"
+printf '%s\n' "$*" >>"$STUB_LOG/podman"
+case $1 in
+  kill) exit 0 ;;
+  run) ;;
+  *) printf 'podman stub: unexpected command: %s\n' "$1" >&2; exit 2 ;;
+esac
 args=("$@")
-for ((i = 0; i < ${#args[@]}; i++)); do
-  if [[ ${args[i]} == -- ]]; then exec "${args[@]:i+1}"; fi
+# podman writes the container id into --cidfile; that file is the only handle a
+# deadline or a systemd stop has on the container, so the stub writes one too.
+prev=""
+for a in "${args[@]}"; do
+  [[ $prev == --cidfile ]] && printf 'stubcid\n' >"$a"
+  prev=$a
 done
-printf 'bwrap stub: no -- separator\n' >&2
+for ((i = 0; i < ${#args[@]}; i++)); do
+  # --entrypoint <path> <image> <restic args...>: the image is the stub's argv[0].
+  if [[ ${args[i]} == --entrypoint ]]; then exec "$RESTIC_BIN" "${args[@]:i+3}"; fi
+done
+printf 'podman stub: run without --entrypoint\n' >&2
 exit 1
 STUB
 
@@ -243,7 +260,7 @@ rp_setup() {
     log=$work/log
     mkdir -p "$log" "$work/cache"
     install -d -m 0700 "$work/state"
-    for f in restic zfs bwrap curl-urls ready snapshots; do : >"$log/$f"; done
+    for f in restic podman zfs curl-urls ready snapshots; do : >"$log/$f"; done
 
     # The driver touches every dataset's snapshot automount, and a stale staging
     # snapshot is one of them.
@@ -257,8 +274,12 @@ rp_setup() {
 
     export STUB_LOG=$log REPO_ROOT=$PWD
     export PATH="$fx/bin:$PATH"
-    export RESTIC_BIN=$fx/bin/restic ZFS_BIN=$fx/bin/zfs ZFS_READY_BIN=$fx/bin/zfs-ready \
-        BWRAP_BIN=$fx/bin/bwrap CURL_BIN=$fx/bin/curl SOPS_BIN=$fx/bin/sops
+    # RESTIC_BIN is the stub the podman stub execs; the drivers never run a host
+    # restic, only the pinned image through PODMAN_BIN.
+    export RESTIC_BIN=$fx/bin/restic PODMAN_BIN=$fx/bin/podman \
+        RESTIC_IMAGE=example.invalid/restic/restic@sha256:test \
+        ZFS_BIN=$fx/bin/zfs ZFS_READY_BIN=$fx/bin/zfs-ready \
+        CURL_BIN=$fx/bin/curl SOPS_BIN=$fx/bin/sops
     export RESTIC_BASE=$repos RESTIC_STATE_ROOT=$work/state \
         STORAGE_LAYOUT=$PWD/hosts/server/scripts/storage-layout.sh
     # The driver refuses to run without a cache it can create; the unit supplies

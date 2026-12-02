@@ -88,12 +88,20 @@ setup() { rp_setup; }
 }
 
 @test "no restic write bypasses the lock wait" {
-    # restic_with_lock is the only place --retry-lock is passed; a write called
-    # straight through "$restic_bin" would fail on a lock instead of waiting it
-    # out, which is the window that blocked forget and prune on 2026-11-25 (#138).
-    if grep -nE -- '"\$(\{restic_bin\}|restic_bin)" (backup|forget|prune|tag|check)\b' \
+    # restic_with_lock/restic_staged_with_lock are the only callers that carry
+    # --retry-lock; a write run through the engine directly would fail on a lock
+    # instead of waiting it out, which is the window that blocked forget and
+    # prune on 2026-11-25 (#138).
+    if grep -nE -- 'restic_run[^#]*(backup|forget|prune|tag|check)\b' \
         hosts/server/scripts/smortress-restic-*.sh; then
         fail "a restic write runs without the lock wait"
+    fi
+    # And nothing starts the engine behind the runner's back: restic lives in
+    # the pinned image now, so a raw call would be a binary the host does not
+    # have.
+    if grep -nE -- '"\$\{?restic_bin\}?"|podman run' \
+        hosts/server/scripts/smortress-restic-*.sh; then
+        fail "a restic call bypasses the container runner"
     fi
 }
 
@@ -119,26 +127,100 @@ setup() { rp_setup; }
 
 @test "each dataset snapshot is bind-mounted at its stage path" {
     backup_exit_0
-    assert_logged "--ro-bind $(mount_for raw/photos)/.zfs/snapshot/ssd /photos" "$log/bwrap"
-    assert_logged "--ro-bind $(mount_for state/immich-postgres)/.zfs/snapshot/ssd /lib/immich/postgres" "$log/bwrap"
+    assert_logged "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd:/photos:ro" "$log/podman"
+    assert_logged "--volume $(mount_for state/immich-postgres)/.zfs/snapshot/ssd:/lib/immich/postgres:ro" "$log/podman"
 }
 
-@test "the backup runs inside the rebuilt root" {
+@test "the backup runs the restic image, not a binary from the host" {
     backup_exit_0
-    assert_logged '--tmpfs / ' "$log/bwrap"
-    assert_logged '--die-with-parent' "$log/bwrap"
-    assert_logged '--ro-bind /lib64 /lib64' "$log/bwrap"
-    assert_logged '--tmpfs /tmp' "$log/bwrap"
-    assert_logged '--dir /lib' "$log/bwrap"
+    assert_logged "--entrypoint /usr/bin/restic $RESTIC_IMAGE -r $repos/ssd/restic --retry-lock 2m backup" "$log/podman"
+    refute_logged '^/.*/restic ' "$log/podman"
+}
+
+@test "every run carries the container boundary" {
+    # The mount set is the boundary now that bwrap is gone: a dropped capability,
+    # no new privileges, a read-only root and a private /tmp are what stand in.
+    backup_exit_0
+    runs=$(grep -c '^run ' "$log/podman")
+    ((runs > 0)) || fail "the run started no container"
+    for flag in '--rm' '--cidfile ' '--name ' '--read-only' '--security-opt label=disable' \
+        '--cap-drop=all' '--security-opt no-new-privileges' '--tmpfs /tmp:rw,size=1g'; do
+        missing=$(grep '^run ' "$log/podman" | grep -vcF -- "$flag" || true)
+        assert_equal "$missing" 0
+    done
+}
+
+@test "a local repository is bound read-write and gets no network" {
+    backup_exit_0
+    assert_logged "--volume $repos/ssd:$repos/ssd:rw" "$log/podman"
+    assert_logged '--network none' "$log/podman"
+    refute_logged '--network host' "$log/podman"
 }
 
 @test "the R2 backup binds the cache and secrets but no local repository" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=r2one
     drive "$driver" r2 --unit photos --no-maintenance
     assert_equal "$rc" 0
-    assert_logged "--bind $work/cache $work/cache" "$log/bwrap"
-    assert_logged "--ro-bind $fx/secrets $fx/secrets" "$log/bwrap"
-    refute_logged "--bind $repos" "$log/bwrap"
+    assert_logged "--volume $work/cache:$work/cache:rw" "$log/podman"
+    assert_logged "--volume $fx/secrets:$fx/secrets:ro" "$log/podman"
+    assert_logged '--network host' "$log/podman"
+    refute_logged "--volume $repos" "$log/podman"
+    refute_logged '--network none' "$log/podman"
+}
+
+@test "the R2 backup carries the credentials through the environment" {
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=r2two
+    drive "$driver" r2 --unit photos --no-maintenance
+    assert_equal "$rc" 0
+    for var in RESTIC_PASSWORD_FILE RESTIC_CACHE_DIR AWS_ACCESS_KEY_ID \
+        AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION; do
+        assert_logged "-e $var " "$log/podman"
+    done
+    refute_logged 'stub-secret' "$log/podman"
+}
+
+@test "a run without the pinned image fails the attempt and starts no container" {
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=should-not-happen
+    drive RESTIC_IMAGE= "$driver" ssd --unit photos --no-maintenance
+    assert_not_equal "$rc" 0
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" engine-missing
+    refute_logged '^run ' "$log/podman"
+}
+
+@test "a run without podman fails the attempt and starts no container" {
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=should-not-happen
+    drive PODMAN_BIN=/nonexistent/podman "$driver" ssd --unit photos --no-maintenance
+    assert_not_equal "$rc" 0
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" engine-missing
+    refute_logged '^run ' "$log/podman"
+}
+
+@test "a stop kills the restic container instead of leaving it holding the lock" {
+    # A systemd stop only drops the podman client; conmon keeps the container
+    # running, and a restic inside it holds the repository lock until its own
+    # deadline. The trap kills it by the id in the cidfile.
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=stopped STUB_BACKUP_SLEEP=3
+    ("$driver" ssd --unit photos --no-maintenance) >"$work/stop.out" 2>&1 &
+    pid=$!
+    for _ in $(seq 100); do
+        grep -q '^run ' "$log/podman" && break
+        sleep 0.1
+    done
+    kill -TERM "$pid"
+    rc=0
+    wait "$pid" || rc=$?
+    assert_equal "$rc" 143
+    # The trap runs after the interrupted pipeline cleaned up, so it names the
+    # container rather than reading an id that no longer exists.
+    assert_logged '^kill --signal=KILL smortress-restic-ssd-photos-' "$log/podman"
+}
+
+@test "a timed-out run kills the container it started" {
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=slow STUB_BACKUP_SLEEP=5
+    drive RESTIC_DEADLINE_LOCAL=1 RESTIC_DEADLINE_FIRST_LOCAL=1 \
+        "$driver" ssd --unit photos --no-maintenance
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" timeout
+    assert_logged '^kill --signal=KILL stubcid$' "$log/podman"
 }
 
 @test "a snapshot root may not shadow the sandbox" {

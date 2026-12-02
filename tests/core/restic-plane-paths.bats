@@ -66,8 +66,9 @@ setup() { rp_setup; }
     done
     drive hosts/server/scripts/smortress-restic-verify.sh --no-ping
     assert_equal "$rc" 0
-    assert_equal "$(count_in "$log/restic" '/ssd/restic snapshots')" 1
-    assert_equal "$(count_in "$log/restic" '/hdd/restic snapshots')" 1
+    # The engine adds --retry-lock before the subcommand, hence the gap.
+    assert_equal "$(count_in "$log/restic" '/ssd/restic .* snapshots')" 1
+    assert_equal "$(count_in "$log/restic" '/hdd/restic .* snapshots')" 1
     assert_equal "$(count_in "$log/restic" 's3:.* snapshots')" 1
     assert_contains "$out" "ok   ssd/photos snapshot strepo"
     assert_contains "$out" "ok   hdd/music snapshot strepo"

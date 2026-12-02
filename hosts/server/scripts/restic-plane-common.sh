@@ -25,8 +25,10 @@ state_root=${RESTIC_STATE_ROOT:-/var/lib/homelab/restic}
 secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/smortress/secrets}
 mountinfo=${RESTIC_MOUNTINFO:-/proc/self/mountinfo}
 
-restic_bin=${RESTIC_BIN:-restic}
-bwrap_bin=${BWRAP_BIN:-bwrap}
+# The engine is the pinned restic container; the image comes from the unit
+# (RESTIC_IMAGE), and a plane without it fails rather than guessing a tag.
+podman_bin=${PODMAN_BIN:-podman}
+restic_image=${RESTIC_IMAGE:-}
 zfs_bin=${ZFS_BIN:-zfs}
 zfs_ready_bin=${ZFS_READY_BIN:-/usr/libexec/zfs-ready}
 curl_bin=${CURL_BIN:-curl}
@@ -315,9 +317,9 @@ state_init() {
   return 0
 }
 
-# Paths the sandbox provides itself. A dataset must not claim one as its snapshot
-# root, and `lib` is reserved for the /var/lib namespace. Keep in step with
-# stage_bwrap_args.
+# Paths the container provides itself. A dataset must not claim one as its
+# snapshot root, and `lib` is reserved for the /var/lib namespace. The list is
+# the restic image's: Alpine, so /lib is a real directory and there is no /lib64.
 stage_reserved_paths=(usr etc bin sbin lib lib64 run proc sys dev tmp var home root)
 stage_path_reserved() { # stage path
   local path=$1 reserved
@@ -332,67 +334,214 @@ stage_path_valid() { # key
   ! stage_path_reserved "$path"
 }
 
-# The backup runs inside a rebuilt root so restic records /<label> and
-# /lib/<label> instead of the host's absolute ZFS paths. The root carries only
-# what restic needs: the system trees, a writable /tmp (restic's temporary
-# pack), /proc and /dev, the cache, and -- for a local backend -- the
-# repository. --die-with-parent is what lets the per-attempt `timeout` actually
-# stop restic; bwrap does not forward the signal. bwrap tears the namespace down
-# when the process exits, so nothing is left mounted.
-stage_bwrap_args() { # backend; sets stage_cmd
-  local dir
-  stage_cmd=(
-    --die-with-parent
-    --tmpfs /
-    --ro-bind /usr /usr
-    --ro-bind /etc /etc
-    --ro-bind /lib64 /lib64
+# restic is not installed in the bootc image any more: every call runs the
+# pinned restic/restic image and the drivers stay on the host. The container is
+# also the sandbox the bwrap root used to be -- each dataset's staging tree is
+# bind-mounted at the path the snapshot must record (/photos,
+# /lib/immich/postgres), so a snapshot still names the stage path instead of the
+# host's absolute ZFS path.
+#
+# `--security-opt label=disable` is deliberate. The bind sources are
+# .zfs/snapshot trees of tens of GiB, and giving the container a label of its
+# own would relabel every file in them twice per run. The boundary is the mounts
+# (the staging trees, the cache, the repository, the password file), plus
+# --cap-drop=all, no-new-privileges, a read-only root and a private /tmp.
+stage_args=()    # the `podman run` flags for the current attempt
+stage_cidfile='' # where that run's container id lands
+stage_tmp=''     # the directory the cidfile lives in
+stage_name=''    # the container's name, the handle a dead cidfile has lost
+
+# container_args <array name> <backend>: the fixed flags every restic call gets,
+# in one place so no caller can start the engine outside the boundary.
+container_args() {
+  local -n args=$1
+  local backend=$2 dir var
+  # A unique name and a cidfile are what lets a stop and a deadline reach the
+  # container: the ssd, hdd and r2 units run concurrently, and a killed podman
+  # client leaves the container running because conmon is its parent. The run
+  # counter keeps the name unique inside one process, where verify and the drill
+  # start many containers in a row.
+  stage_seq=$((${stage_seq:-0} + 1))
+  stage_tmp=$(mktemp -d "${TMPDIR:-/tmp}/smortress-restic.XXXXXX") || return 1
+  stage_cidfile=$stage_tmp/cid
+  # shellcheck disable=SC2154  # unit is the driver's, empty in verify/init/drill
+  stage_name="smortress-restic-$backend-${unit:-driver}-$$-$stage_seq"
+  # shellcheck disable=SC2054  # the comma in --tmpfs is podman's own flag syntax
+  args=(
+    run --rm
+    --name "$stage_name"
+    --cidfile "$stage_cidfile"
+    --read-only
+    --security-opt label=disable
+    --cap-drop=all
+    --security-opt no-new-privileges
+    --tmpfs /tmp:rw,size=1g
   )
-  if [[ -e /run/systemd/resolve ]]; then
-    stage_cmd+=(--ro-bind /run/systemd/resolve /run/systemd/resolve)
+  if [[ $backend == r2 ]]; then
+    # The S3 endpoint is remote, so this run gets the host's network -- and with
+    # it the host's resolver: the image cannot write its own under a read-only
+    # root, and a systemd-resolved stub is not reachable from a bare namespace.
+    args+=(--network host)
+    if [[ -e /run/systemd/resolve/resolv.conf ]]; then
+      args+=(--volume /run/systemd/resolve/resolv.conf:/etc/resolv.conf:ro)
+    fi
+  else
+    # A local repository needs no network at all; the image ships its
+    # ca-certificates, so nothing else is fetched.
+    args+=(--network none)
   fi
-  stage_cmd+=(--tmpfs /tmp --proc /proc --dev /dev --dir /lib)
-  stage_cmd+=(--bind "$cache_dir" "$cache_dir")
-  if [[ $1 != r2 ]]; then
-    stage_cmd+=(--bind "$restic_base/$1" "$restic_base/$1")
+  args+=(-e RESTIC_PASSWORD_FILE -e RESTIC_CACHE_DIR)
+  if [[ $backend == r2 ]]; then
+    for var in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION; do
+      [[ -n ${!var:-} ]] && args+=(-e "$var")
+    done
   fi
-  # The password file, not the password, is the one path the sandbox needs.
-  dir=$(dirname "$password_file")
-  stage_cmd+=(--ro-bind "$dir" "$dir")
+  # The password file, not the password: the container reads it from the one
+  # directory that holds it.
+  dir=$(dirname -- "$password_file")
+  args+=(--volume "$dir:$dir:ro" --volume "$cache_dir:$cache_dir:rw")
+  if [[ $backend != r2 ]]; then
+    args+=(--volume "$restic_base/$backend:$restic_base/$backend:rw")
+  fi
 }
 
-stage_bind_args() { # <stage path> <snapshot source>; appends to stage_cmd
-  stage_cmd+=(--ro-bind "$2" "$1")
+# The image is pinned by digest in the units (RESTIC_IMAGE); a plane with no
+# image, or a host with no podman, fails the run instead of falling back to a
+# tag or to a restic that is no longer installed.
+restic_engine_ready() {
+  [[ -n $restic_image ]] && command -v "$podman_bin" >/dev/null 2>&1
 }
 
+# backend_for_repo <repo>: which destination this repository is. R2 is the only
+# remote one, so a repository the plane did not build for ssd or hdd is treated
+# as remote: host networking and no local mount, which fails closed.
+backend_for_repo() {
+  local backend
+  for backend in ssd hdd; do
+    if [[ $1 == "$(repo_for "$backend")" ]]; then
+      printf '%s\n' "$backend"
+      return 0
+    fi
+  done
+  printf 'r2\n'
+}
+
+stage_run_args() { # backend; sets stage_args, stage_cidfile, stage_tmp
+  container_args stage_args "$1"
+}
+
+stage_bind_args() { # <stage path> <snapshot source>; appends a read-only bind
+  stage_args+=(--volume "$2:$1:ro")
+}
+
+# The one caller allowed a writable mount: the restore drill writes the snapshot
+# into its target, at the same path inside the container as on the host.
+stage_rw_bind_args() { # <container path> <host path>
+  stage_args+=(--volume "$2:$1:rw")
+}
+
+# container_kill <cidfile>: SIGKILL whatever container that run recorded, if
+# any. Best effort by design -- the caller is already reporting the failure --
+# and there is nothing to kill when the container never started.
+#
+# The id is the handle while the run is in flight, which is what the deadline
+# has. A trap runs after the interrupted pipeline has already finished and
+# removed its scratch directory, so the id is gone by then: the container's name
+# is the same container, and podman accepts it in the same place.
+container_kill() {
+  local cidfile=${1:-} id=''
+  if [[ -s $cidfile ]]; then
+    id=$(cat "$cidfile" 2>/dev/null) || id=''
+  fi
+  [[ -n $id ]] || id=$stage_name
+  [[ -n $id ]] || return 0
+  timeout 30 "$podman_bin" kill --signal=KILL "$id" >/dev/null 2>&1 || true
+}
+
+# with_deadline_container <secs> <cidfile> <cmd...>: the deadline, plus the kill
+# the deadline cannot deliver. `timeout` stops the podman client, and conmon
+# keeps the container -- and the restic holding the repository lock -- running
+# after it, so a timed-out attempt is killed by id.
+with_deadline_container() {
+  local secs=$1 cidfile=$2 rc=0
+  shift 2
+  timeout --signal=TERM --kill-after="$kill_after" "$secs" "$@" || rc=$?
+  if ((rc == 124 || rc == 137)); then
+    container_kill "$cidfile"
+  fi
+  return "$rc"
+}
+
+# restic_exec <deadline> <cidfile> <flags array> <repo> <restic args...>: one
+# containerised restic command. The array is that run's `podman run` flags.
+restic_exec() {
+  local deadline=$1 cidfile=$2
+  local -n flags=$3
+  local repo=$4 rc=0
+  shift 4
+  # podman refuses a cidfile it already has, and a retry reuses this one.
+  rm -f -- "$cidfile"
+  with_deadline_container "$deadline" "$cidfile" "$podman_bin" "${flags[@]}" \
+    --entrypoint /usr/bin/restic "$restic_image" -r "$repo" --retry-lock 2m "$@" || rc=$?
+  return "$rc"
+}
+
+# restic_run <deadline> <repo> <staged 0|1> <restic args...>: the one place the
+# engine is started. <staged> says whether stage_args already carries the mount
+# set this call needs -- a backup's dataset binds, a drill's target -- or
+# whether the fixed flags for this repository alone are all it gets.
+#
 # Restic write commands need a lock. A stale lock from a killed job or a reboot
 # surfaces as exit 11; `restic unlock` removes only locks whose process is gone,
 # so retrying once after that is safe even while another group is backing up.
-# The backup is the only restic call that runs in the rebuilt root. The lock
-# retry is identical to restic_with_lock, so a stale lock behaves the same.
-# shellcheck disable=SC2154  # stage_cmd is the caller's sandbox argv
-restic_staged_with_lock() { # <deadline> <repo> <restic args...>
-  local deadline=$1 repo=$2 rc=0
-  shift 2
-  with_deadline "$deadline" "$bwrap_bin" "${stage_cmd[@]}" -- \
-    "$restic_bin" -r "$repo" --retry-lock 2m "$@" || rc=$?
-  if ((rc == 11)); then
-    with_deadline 120 "$restic_bin" -r "$repo" unlock >/dev/null 2>&1 || true
-    rc=0
-    with_deadline "$deadline" "$bwrap_bin" "${stage_cmd[@]}" -- \
-      "$restic_bin" -r "$repo" --retry-lock 2m "$@" || rc=$?
+restic_run() {
+  local deadline=$1 repo=$2 staged=$3 rc=0
+  shift 3
+  local -a run
+  local cidfile tmp
+  if ! restic_engine_ready; then
+    warn "the restic engine is not configured: RESTIC_IMAGE must be set and $podman_bin installed"
+    return 125
   fi
-  return $rc
+  if ((staged == 0)); then
+    stage_run_args "$(backend_for_repo "$repo")" || {
+      warn "cannot prepare a restic container for $repo"
+      return 1
+    }
+  fi
+  run=("${stage_args[@]}")
+  cidfile=$stage_cidfile
+  tmp=$stage_tmp
+  restic_exec "$deadline" "$cidfile" run "$repo" "$@" || rc=$?
+  if ((rc == 11)); then
+    restic_unlock "$repo" || true
+    rc=0
+    restic_exec "$deadline" "$cidfile" run "$repo" "$@" || rc=$?
+  fi
+  [[ -n $tmp ]] && rm -rf -- "$tmp"
+  return "$rc"
 }
 
-restic_with_lock() { # restic_with_lock <deadline> <repo> <restic args...>
-  local deadline=$1 repo=$2 rc=0
+# restic_unlock <repo>: the stale-lock retry above, outside any caller's mount
+# set. Its own flags, its own container.
+restic_unlock() {
+  local repo=$1 rc=0
+  stage_run_args "$(backend_for_repo "$repo")" || return 1
+  restic_exec 120 "$stage_cidfile" stage_args "$repo" unlock || rc=$?
+  [[ -n $stage_tmp ]] && rm -rf -- "$stage_tmp"
+  return "$rc"
+}
+
+# The lock retry and the deadline live in restic_run, so these two differ only
+# in whether the caller has staged a mount set.
+restic_staged_with_lock() { # <deadline> <repo> <restic args...>
+  local deadline=$1 repo=$2
   shift 2
-  with_deadline "$deadline" "$restic_bin" -r "$repo" --retry-lock 2m "$@" || rc=$?
-  if ((rc == 11)); then
-    with_deadline 120 "$restic_bin" -r "$repo" unlock >/dev/null 2>&1 || true
-    rc=0
-    with_deadline "$deadline" "$restic_bin" -r "$repo" --retry-lock 2m "$@" || rc=$?
-  fi
-  return $rc
+  restic_run "$deadline" "$repo" 1 "$@"
+}
+
+restic_with_lock() { # <deadline> <repo> <restic args...>
+  local deadline=$1 repo=$2
+  shift 2
+  restic_run "$deadline" "$repo" 0 "$@"
 }

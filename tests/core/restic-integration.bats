@@ -44,8 +44,8 @@ stage_json() {
 
 # stage_binds <unit> <backend>: "<stage path>\t<scratch source>" per dataset. The
 # stage path is what a snapshot records (`/photos`, `/lib/immich/postgres`) and
-# does not exist on the test machine; production binds each dataset's snapshot
-# directory there inside bwrap, and so does the fixture.
+# does not exist on the test machine; production bind-mounts each dataset's
+# snapshot directory there in the restic container, and so does the fixture.
 stage_binds() {
     (
         # shellcheck source=/dev/null
@@ -94,10 +94,30 @@ exit "${STUB_CURL_EXIT:-0}"
 STUB
     chmod 0755 "$fixture/bin/curl"
 
+    # The drivers start restic in the pinned image; here the engine is the real
+    # binary, so `podman run` is a pass-through that execs whatever RESTIC_BIN
+    # names for that call. Nothing about the container is asserted in this suite.
+    cat >"$fixture/bin/podman" <<'STUB'
+#!/usr/bin/env bash
+case ${1:-} in
+    kill) exit 0 ;;
+    run) ;;
+    *) printf 'podman stub: unexpected command: %s\n' "${1:-}" >&2; exit 2 ;;
+esac
+a=("$@")
+for ((i = 0; i < ${#a[@]}; i++)); do
+    if [[ ${a[i]} == --entrypoint ]]; then exec "${RESTIC_BIN:-$RESTIC_REAL}" "${a[@]:i+3}"; fi
+done
+printf 'podman stub: run without --entrypoint\n' >&2
+exit 1
+STUB
+    chmod 0755 "$fixture/bin/podman"
+
     template=$BATS_FILE_TMPDIR/template
     install -d -m 0755 "$template"
     restic_real=$(readlink -f "$(command -v restic)")
-    export fixture secrets template restic_real
+    export fixture secrets template restic_real RESTIC_REAL=$restic_real
+    export PODMAN_BIN=$fixture/bin/podman RESTIC_IMAGE=example.invalid/restic/restic@sha256:test
     export RESTIC_HOST=smortress STUB_CURL_EXIT=0
     export SMORTRESS_SECRETS_DIR=$secrets RESTIC_PASSWORD_FILE=$secrets/restic-password.yaml
     export RESTIC_CACHE_DIR=$BATS_FILE_TMPDIR/cache
@@ -209,7 +229,7 @@ seed_paths() {
 #
 # The recorded paths are absolute (/photos, /lib/immich/postgres) and this
 # machine's / is read-only, so restic runs chrooted into a scratch root where
-# they exist — the same shape production gives it with bwrap's bind mounts.
+# they exist — the same shape production gives it with the container's bind mounts.
 # The repository goes in and comes back out around the run.
 #
 # The run's own stderr is kept: unshare, chroot and restic each report why they
@@ -406,7 +426,8 @@ verify_plane() { # the hourly evaluation, with the HTTP client stubbed
 # listings <backend>: how many snapshot listings the verifier asked that
 # backend's repository for. A listing is restic reading the repository's index,
 # which is the same read whatever tag filter it carries.
-listings() { count_in "$RESTIC_CALL_LOG" "/$1/restic snapshots"; }
+# The engine puts --retry-lock between the repository and the subcommand.
+listings() { count_in "$RESTIC_CALL_LOG" "/$1/restic .* snapshots"; }
 
 # every_unit: the restore unit names of the storage table, one per line.
 every_unit() {

@@ -341,13 +341,21 @@ STUB
 #!/usr/bin/env bash
 exit 0
 STUB
-    cat >"$bin/bwrap" <<'STUB'
+    # The engine runs in the pinned restic container, so the stub that has to
+    # exec the restic stub is `podman run`: everything after the image name is
+    # the restic argv.
+    cat >"$bin/podman" <<'STUB'
 #!/usr/bin/env bash
 args=("$@")
+case ${args[0]:-} in
+  kill) exit 0 ;;
+  run) ;;
+  *) printf 'podman stub: unexpected command: %s\n' "${args[0]:-}" >&2; exit 2 ;;
+esac
 for ((i = 0; i < ${#args[@]}; i++)); do
-  if [[ ${args[i]} == -- ]]; then exec "${args[@]:i+1}"; fi
+  if [[ ${args[i]} == --entrypoint ]]; then exec "$RESTIC_BIN" "${args[@]:i+3}"; fi
 done
-printf 'bwrap stub: no -- separator\n' >&2
+printf 'podman stub: run without --entrypoint\n' >&2
 exit 1
 STUB
     chmod 0755 "$bin"/*
@@ -389,7 +397,9 @@ plane_findings() { # tree work
                 PATH="$work/bin:$PATH" \
                 STUB_LOG="$work/log" STUB_UNIT="$unit" \
                 STORAGE_LAYOUT="$tree/hosts/server/scripts/storage-layout.sh" STORAGE_MOUNT_ROOT="$mnt" \
-                RESTIC_BIN="$work/bin/restic" ZFS_BIN="$work/bin/zfs" \
+                RESTIC_BIN="$work/bin/restic" PODMAN_BIN="$work/bin/podman" \
+                RESTIC_IMAGE=example.invalid/restic/restic@sha256:test \
+                ZFS_BIN="$work/bin/zfs" \
                 ZFS_READY_BIN="$work/bin/zfs-ready" CURL_BIN="$work/bin/zfs-ready" \
                 RESTIC_BASE="$work/repos" RESTIC_STATE_ROOT="$work/state-$backend" \
                 RESTIC_CACHE_DIR="$work/cache" SMORTRESS_SECRETS_DIR="$work/secrets" \

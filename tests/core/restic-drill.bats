@@ -26,7 +26,7 @@ setup() {
     tmp=$BATS_TEST_TMPDIR
     mkdir -p "$tmp/bin" "$tmp/secrets" "$tmp/cache" "$tmp/drill_root" "$tmp/tar"
     : >"$tmp/secrets/restic-password.yaml"
-    : >"$tmp/log"
+    : >"$tmp/log" "$tmp/podman-log"
 
     # A one-file tar stands in for the restored tree.
     printf 'known\n' >"$tmp/tar/known.txt"
@@ -36,9 +36,13 @@ setup() {
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >>"$FAKE_LOG"
-case $1 in
-    -r) shift 2 ;;
-esac
+while (($#)); do
+    case $1 in
+        -r | --retry-lock) shift 2 ;;
+        -*) shift ;;
+        *) break ;;
+    esac
+done
 case $1 in
     snapshots)
         printf '[{"id":"snap0001","time":"2026-01-01T00:00:00Z","hostname":"smortress","tags":["unit:books","host:smortress","verified"],"paths":%s}]\n' "${FAKE_SNAPSHOT_PATHS:-[]}" ;;
@@ -67,6 +71,26 @@ esac
 SH
     chmod +x "$tmp/bin/restic"
 
+    # restic lives in the pinned image, so the engine is started through podman:
+    # the stub logs the run's flags and execs the restic fake with the arguments
+    # the real container would get.
+    cat >"$tmp/bin/podman" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_PODMAN_LOG"
+case ${1:-} in
+    kill) exit 0 ;;
+    run) ;;
+    *) printf 'podman stub: unexpected command: %s\n' "${1:-}" >&2; exit 2 ;;
+esac
+a=("$@")
+for ((i = 0; i < ${#a[@]}; i++)); do
+    if [[ ${a[i]} == --entrypoint ]]; then exec "$RESTIC_BIN" "${a[@]:i+3}"; fi
+done
+printf 'podman stub: run without --entrypoint\n' >&2
+exit 1
+SH
+    chmod +x "$tmp/bin/podman"
+
     # df reports 1K blocks in field 4 of the second line, like df -Pk.
     cat >"$tmp/bin/df" <<'SH'
 #!/usr/bin/env bash
@@ -89,7 +113,9 @@ SH
 drill() {
     local -a vars=(
         PATH="$tmp/bin:$PATH"
-        RESTIC_BIN="$tmp/bin/restic"
+        RESTIC_BIN="$tmp/bin/restic" PODMAN_BIN="$tmp/bin/podman"
+        RESTIC_IMAGE=example.invalid/restic/restic@sha256:test
+        FAKE_PODMAN_LOG="$tmp/podman-log"
         RESTIC_BASE="$tmp/restic"
         RESTIC_STATE_ROOT="$tmp/state"
         RESTIC_CACHE_DIR="$tmp/cache"
@@ -163,6 +189,15 @@ default_target() {
 }
 
 # --- the default restore's flags are part of the contract --------------------
+
+@test "the restore target is the drill's writable mount" {
+    drill ssd books
+    target=$(default_target)
+    grep -qF -- "--volume $target:$target:rw" "$tmp/podman-log" || {
+        cat "$tmp/podman-log" >&2
+        return 1
+    }
+}
 
 @test "the default restore keeps holes and drops the SELinux label" {
     drill ssd books

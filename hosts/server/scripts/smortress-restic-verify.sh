@@ -134,7 +134,7 @@ load_listing() {
   listing_backend=$1
   listing=''
   listing_readable=0
-  if listing=$(with_deadline "$(job_deadline "$1")" "$restic_bin" -r "$2" \
+  if listing=$(restic_run "$(job_deadline "$1")" "$2" 0 \
     snapshots --json --no-lock --host "$restic_host" 2>/dev/null); then
     listing_readable=1
   fi
@@ -346,8 +346,8 @@ local_backend_verdict() { # <backend> -> {"units":{...},"usable":bool}
   if repo=$(repo_for "$backend" 2>/dev/null) &&
     load_backend_env "$backend" &&
     is_mountpoint "$restic_base/$backend" &&
-    with_deadline "$local_probe_deadline" "$restic_bin" -r "$repo" cat config --no-lock >/dev/null 2>&1; then
-    if snaps=$(with_deadline "$(job_deadline "$backend")" "$restic_bin" -r "$repo" \
+    restic_run "$local_probe_deadline" "$repo" 0 cat config --no-lock >/dev/null 2>&1; then
+    if snaps=$(restic_run "$(job_deadline "$backend")" "$repo" 0 \
       snapshots --json --no-lock --host "$restic_host" 2>/dev/null); then
       readable=1
     fi
