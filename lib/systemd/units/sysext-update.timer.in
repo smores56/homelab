@@ -1,0 +1,15 @@
+[Unit]
+Description=Daily runtime system extension schedule
+
+[Timer]
+# An hour after the image's own window: a night that switches the image reboots
+# first, and the extension this host already has is merged at boot anyway. The
+# run is a new-release check, not a poll -- the sha256 beside the asset makes a
+# night with no publish a no-op.
+OnCalendar={{SYSEXT_ONCALENDAR}}
+AccuracySec=1min
+Persistent=false
+Unit={{UNIT_PREFIX}}-sysext-update.service
+
+[Install]
+WantedBy=timers.target

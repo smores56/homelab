@@ -1,0 +1,36 @@
+[Unit]
+Description=Apply the runtime system extension
+After=network-online.target systemd-tmpfiles-setup.service
+Wants=network-online.target
+# The merge replaces files under /usr while the host runs, so it must not
+# straddle a shutdown: the next boot is the first moment the plane is consistent
+# again.
+Conflicts=shutdown.target
+Before=shutdown.target
+OnFailure={{UNIT_PREFIX}}-page@%n.service
+
+[Service]
+Type=oneshot
+# The release is public, so the fetch needs no secret; the page does, and it is
+# the same document the image's own update uses.
+Environment=SYSEXT_NAME={{SYSEXT_NAME}}
+Environment=SYSEXT_REPO={{SYSEXT_REPO}}
+Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
+Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}
+ReadOnlyPaths=-{{PLANE_PING_READ_ONLY}}
+ExecStartPost=-/usr/libexec/deploy-page --ok %n
+ExecStart=/usr/libexec/sysext-update
+TimeoutStartSec=1800
+UMask=0077
+User=root
+# No ProtectSystem: systemd-sysext mounts the merged /usr itself, and a read-only
+# /usr in this namespace is what would refuse that mount.
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/var/lib/extensions
+ReadWritePaths=/var/tmp

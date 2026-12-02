@@ -1,0 +1,16 @@
+[Unit]
+Description=Apply the runtime system extension to a host that has none
+# A host that has never merged an extension has no runtime plane at all, and the
+# daily window is up to a day away. This pulls the same service in at boot; a
+# host that already has one skips it, because the timer is the steady state and a
+# merge on every boot would fight it for nothing.
+ConditionPathExists=!/var/lib/extensions/{{SYSEXT_NAME}}.sysext.raw
+After=network-online.target
+Wants={{UNIT_PREFIX}}-sysext-update.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/true
+
+[Install]
+WantedBy=multi-user.target

@@ -157,6 +157,7 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/agent-config-seed.sh \
      hosts/server/scripts/smortress-password.sh \
      hosts/server/scripts/repo-archive-capture.sh \
+     scripts/sysext-update.sh \
      /usr/libexec/smortress-src/
 # Application Quadlets. The generator scans /usr/share/containers/systemd at
 # boot, and a quadlet is a generated unit, so nothing here is enabled with
@@ -389,6 +390,8 @@ RUN set -eux; \
       smortress-syncthing-hostcheck.service \
       smortress-syncthing-gui-proxy.service \
       smortress-platform-update.timer \
+      smortress-sysext-update.timer \
+      smortress-sysext-first-boot.service \
       smortress-apps.timer \
       smortress-immich-dump.timer \
       smortress-agent-collect-finance.timer \

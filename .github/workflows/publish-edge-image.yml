@@ -53,6 +53,9 @@ on:
       - "scripts/lib/**"
       # The boot counter installer both images run (SDLC #939).
       - "scripts/boot-counter-install.sh"
+      # The extension updater is the only source of the edge's runtime plane
+      # (SDLC #1234, T4); a change to it changes what this image runs.
+      - "scripts/sysext-update.sh"
       # The repository has one signing key and the edge is verified against its
       # public half, and its greenboot check is the shared one with the edge's
       # assertions beside it (SDLC #1024), so a change under lib/ re-publishes the
