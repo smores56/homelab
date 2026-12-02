@@ -1570,7 +1570,7 @@ Hold the deploy before the unit change reaches `main`, because the poll applies
 an image whenever it lands:
 
 ```sh
-sudo systemctl stop smortress-deploy.timer
+sudo systemctl stop smortress-platform-update.timer
 ```
 
 Take a rollback point and stop the application:
@@ -1605,7 +1605,7 @@ sudo journalctl -u immich-server.service -b | grep 'Media location changed'
 sudo hosts/server/scripts/immich-media-split.sh --verify
 sudo podman exec smortress-immich-postgres psql -U immich -d immich -tAc \
   "select (select count(*) from asset), (select count(*) from album), (select count(*) from person)"
-sudo systemctl start smortress-deploy.timer
+sudo systemctl start smortress-platform-update.timer
 ```
 
 Expect 17,630 assets, 37 albums and 583 people, no derived directory under
