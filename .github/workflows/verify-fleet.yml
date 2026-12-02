@@ -67,7 +67,11 @@ jobs:
       # deleted in the dashboard, or one recreated with the wrong period, is a
       # page that will never arrive; this is the only place anything compares the
       # two, and the key is read-only so the job can report and not repair.
+      # `always()` for the same reason as the ping: the account drifts whether or
+      # not this job can join the tailnet, and a run that dies at the join would
+      # otherwise report nothing about it.
       - name: assert the account matches the declaration
+        if: always()
         id: assert
         env:
           HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_READ_KEY }}
