@@ -339,6 +339,7 @@ RUN set -eux; \
       smortress-zfs-ready@state-agent-local.service \
       smortress-zfs-ready@state-agent-general.service \
       smortress-zfs-ready@state-agent-model.service \
+      smortress-zfs-ready@state-agent-feeds.service \
       smortress-quadlet-secrets.service \
       smortress-agent-config.service \
       smortress-nvidia-cdi.service \

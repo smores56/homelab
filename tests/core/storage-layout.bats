@@ -254,6 +254,19 @@ load ../helpers
     assert_equal "$(unit_keys repo-archive)" raw/repo-archive
 }
 
+# The four API feeds are the only copy of their sources and their absence
+# history cannot be rebuilt, so the dataset is state and the feed is its own
+# restore unit (design #1204).
+@test "state/agent-feeds is a feed dataset with its own restore unit" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(mountpoint_for state/agent-feeds)" /var/lib/agent/feeds
+    assert_equal "$(printf '%s\n' "${dataset_order[@]}" | grep -cx state/agent-feeds)" 1
+    assert_equal "$(printf '%s\n' "${units[@]}" | grep -cx feeds)" 1
+    assert_equal "$(unit_keys feeds)" state/agent-feeds
+    assert_equal "$(readiness_instance state/agent-feeds)" state-agent-feeds
+}
+
 # Readiness instances are reversible, because a unit file cannot carry a slash.
 @test "readiness instance names map back to their dataset" {
     # shellcheck source=/dev/null

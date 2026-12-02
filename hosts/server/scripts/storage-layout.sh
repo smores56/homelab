@@ -40,6 +40,10 @@ declare -A dataset_mount=(
   ["state/agent-local"]=/var/lib/agent/local
   ["state/agent-general"]=/var/lib/agent/general
   ["state/agent-model"]=/var/lib/agent/model
+  # The four API feeds (design #1204): the only copy of calendar, finance,
+  # brave and mail, and their absence history cannot be rebuilt from a
+  # provider's current window, so they are state rather than a cache.
+  ["state/agent-feeds"]=/var/lib/agent/feeds
 )
 
 #: Tests run this exact table against a scratch tree. Nothing on the host sets
@@ -61,7 +65,7 @@ dataset_parents=(raw state)
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
   raw/apps raw/repo-archive state/immich-postgres state/immich-dumps
   state/syncthing-config state/opdshelf state/navidrome
-  state/agent-local state/agent-general state/agent-model)
+  state/agent-local state/agent-general state/agent-model state/agent-feeds)
 
 #: Dataset quotas. Until the core datasets carry a refreservation, the tenant is
 #: the only writer that can fill the pool, so the apps dataset is bounded here
@@ -137,8 +141,11 @@ declare -A unit_datasets=(
   # not (see dataset_unrestored).
   ["agent-local"]="state/agent-local"
   ["agent-general"]="state/agent-general"
+  # The feed is the only copy of the four API sources, so it is a recovery
+  # point of its own rather than riding on a gateway's state.
+  ["feeds"]="state/agent-feeds"
 )
-units=(files photos books music wallpapers git apps repo-archive agent-local agent-general)
+units=(files photos books music wallpapers git apps repo-archive feeds agent-local agent-general)
 
 #: Datasets deliberately in no unit. state/agent-model holds one 4.7 GiB GGUF
 #: blob that hosts/server/runbook.md, "Fetch the pinned model" re-downloads and verifies by
