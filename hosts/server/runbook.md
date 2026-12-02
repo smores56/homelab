@@ -1649,7 +1649,9 @@ sudo systemctl stop smortress-platform-update.timer
 Take a rollback point and stop the application:
 
 ```sh
-sudo systemctl start smortress-restic-backup@photos.service   # and wait for its verified tag
+# The instance is the destination, not the unit: %i is ssd, hdd or r2, and one
+# run covers every recovery group, apps among them.
+sudo systemctl start smortress-restic-backup@ssd.service   # and wait for its verified tag
 sudo systemctl stop immich-server.service immich-machine-learning.service \
   immich-postgres.service immich-valkey.service
 ```
