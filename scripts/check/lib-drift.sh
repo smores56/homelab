@@ -77,8 +77,6 @@ one_copy 'the registry trust table' lib/containers/policy.d/smortress.json 'poli
 one_copy 'the laptop registry trust table' lib/containers/policy.d/smorespro.json 'policy\.d/smorespro\.json'
 one_copy 'the registries.d entry' lib/containers/registries.d/ghcr.io-smortress.yaml \
   'registries\.d/ghcr\.io-smortress\.yaml'
-one_copy 'the laptop registries.d entry' lib/containers/registries.d/ghcr.io-smorespro-image.yaml \
-  'registries\.d/ghcr\.io-smorespro-image\.yaml'
 one_copy 'the greenboot required check' lib/greenboot/required.d/10-health.sh \
   'greenboot/required\.d/10-health\.sh'
 for host in server edge; do
@@ -182,7 +180,7 @@ installs hosts/laptop/Containerfile \
   lib/containers/policy.json \
   lib/containers/render-policy.sh \
   lib/containers/policy.d/smorespro.json \
-  lib/containers/registries.d/ghcr.io-smorespro-image.yaml \
+  lib/containers/registries.d/ghcr.io-smortress.yaml \
   lib/sudoers/10-human-gate \
   lib/sudoers/20-sops-env
 

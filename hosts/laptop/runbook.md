@@ -225,7 +225,7 @@ over a tree whose identity was just replaced.
 ## 6. Reboot for a staged update
 
 Nothing reboots this laptop for you. The image follows
-`ghcr.io/smores56/smorespro-image:latest` and stages what the tag names; the
+`ghcr.io/smores56/homelab-platform/laptop:latest` and stages what the tag names; the
 reboot is the update, and it is yours to ask for. The vendor unit would instead
 run `bootc upgrade --apply` an hour after boot and every 8h with jitter, which is
 a laptop that reboots mid-session and stalls at the disk's FIDO2 prompt.

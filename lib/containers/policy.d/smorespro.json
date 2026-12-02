@@ -1,5 +1,5 @@
 {
-    "ghcr.io/smores56/smorespro-image": [
+    "ghcr.io/smores56/homelab-platform/laptop": [
         {
             "type": "sigstoreSigned",
             "keyPath": "/etc/pki/containers/smorespro.pub",

@@ -21,7 +21,7 @@ if [[ -s $policy ]]; then
   else
     bad "policy.json rejects by default"
   fi
-  if jq -e '.transports.docker["ghcr.io/smores56/smorespro-image"][0].signedIdentity.type == "matchRepository"' \
+  if jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].signedIdentity.type == "matchRepository"' \
     "$policy" >/dev/null 2>&1; then
     ok "policy.json scopes the signing key to this repository"
   else
@@ -33,7 +33,7 @@ if [[ -s $policy ]]; then
   else
     bad "policy.json transport values are objects" "each transport maps a repository name to requirements"
   fi
-  if jq -e '.transports.docker["ghcr.io/smores56/smorespro-image"][0].keyPath == "/etc/pki/containers/smorespro.pub"' \
+  if jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/smorespro.pub"' \
     "$policy" >/dev/null 2>&1; then
     ok "policy.json points at the shipped public key"
   else
@@ -46,7 +46,7 @@ fi
 rm -f "$policy"
 
 if grep -q 'use-sigstore-attachments: true' \
-  "$repo/lib/containers/registries.d/ghcr.io-smorespro-image.yaml" 2>/dev/null; then
+  "$repo/lib/containers/registries.d/ghcr.io-smortress.yaml" 2>/dev/null; then
   ok "registries.d enables sigstore attachments for the image repository"
 else
   bad "registries.d enables sigstore attachments for the image repository"

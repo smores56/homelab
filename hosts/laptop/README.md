@@ -2,7 +2,7 @@
 
 The bootc image for the smorespro laptop: Fedora's minimal `fedora-bootc` base
 plus a niri session with the Noctalia shell. Built, signed, and published to
-`ghcr.io/smores56/smorespro-image` by `.github/workflows/publish-laptop-image.yml`.
+`ghcr.io/smores56/homelab-platform/laptop` by `.github/workflows/publish-laptop-image.yml`.
 
 This host tree was its own repository, `smorespro-image`, until SDLC #1011
 merged it into `homelab-platform`; the merge commit carries that repository's
@@ -79,7 +79,7 @@ when `--check` sees a newer release; it has nothing to say about the base.
 ## Updates
 
 The laptop never reboots itself. The image follows
-`ghcr.io/smores56/smorespro-image:latest` and stages whatever that tag names:
+`ghcr.io/smores56/homelab-platform/laptop:latest` and stages whatever that tag names:
 `bootc-fetch-apply-updates.timer` runs `bootc upgrade --quiet` once a day (its
 `rootfs/usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf`
 clears the vendor boot+1h and 8h cycle, so the schedule lives in that one file),

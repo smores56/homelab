@@ -166,8 +166,8 @@ COPY hosts/laptop/rootfs/ /
 # the same renderer is what the Ignition render and the publish job call.
 COPY lib/containers/policy.json lib/containers/render-policy.sh /tmp/containers/
 COPY lib/containers/policy.d/smorespro.json /tmp/containers/policy.d/
-COPY lib/containers/registries.d/ghcr.io-smorespro-image.yaml \
-     /etc/containers/registries.d/ghcr.io-smorespro-image.yaml
+COPY lib/containers/registries.d/ghcr.io-smortress.yaml \
+     /etc/containers/registries.d/ghcr.io-smortress.yaml
 COPY lib/containers/cosign.pub /etc/pki/containers/smorespro.pub
 RUN set -eux; \
     mkdir -p /etc/containers; \
@@ -271,7 +271,7 @@ RUN set -eux; \
       *) echo "BASE_IMAGE is not a quay.io/fedora/fedora-bootc release tag" >&2; exit 1 ;; \
     esac; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
-    jq -e '.transports.docker["ghcr.io/smores56/smorespro-image"][0].keyPath == "/etc/pki/containers/smorespro.pub"' /etc/containers/policy.json >/dev/null; \
+    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/smorespro.pub"' /etc/containers/policy.json >/dev/null; \
     test -s /etc/pki/containers/smorespro.pub
 
 # The unlock path and the escalation gate are both pam_u2f, and the lock screen

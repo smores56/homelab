@@ -74,7 +74,7 @@ contains() {
 # It used to sit in hosts/laptop/pins.env, a file whose job is the versions that
 # move together, and it carried a second name for the same idea on the edge.
 @test "the laptop repository is a host fact, not a pin" {
-    contains 'IMAGE_REPO=ghcr.io/smores56/smorespro-image' lib/hosts.d/laptop.env
+    contains 'IMAGE_REPO=ghcr.io/smores56/homelab-platform/laptop' lib/hosts.d/laptop.env
     refute grep -q '^IMAGE_REPO=' hosts/laptop/pins.env
     contains '. lib/hosts.d/laptop.env' "$bootc"
 }

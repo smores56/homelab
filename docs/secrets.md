@@ -134,7 +134,7 @@ bundles the committed manifest names.
 | `main` protection: PR with CODEOWNERS review and one approval, strict required checks, linear history, no force-push, no deletion, conversation resolution, `enforce_admins` false so the owner can bootstrap while the machine user and every other account stay bound | the GitHub API, `PUT /repos/smores56/homelab-platform/branches/main/protection` | the owner with an admin token: the machine user and the owner's fine-grained token carry no Administration, and the recorded call answers `403 Resource not accessible by personal access token` | `GET` the same path |
 | Actions: GitHub-owned and verified actions only, SHA pinning required, default `GITHUB_TOKEN` read-only and unable to approve reviews, every fork PR waits for owner approval | `/repos/smores56/homelab-platform/actions/permissions`, `.../permissions/workflow`, `.../permissions/fork-pr-contributor-approval` | same, and the same recorded `403` | `GET` the three paths |
 | Private vulnerability reporting on | `/repos/smores56/homelab-platform/private-vulnerability-reporting` | same | the response is `{"enabled":true}` |
-| `ghcr.io/smores56/smorespro-image` is pullable | the package settings | the owner | the first push creates the package **private**: make it public, or `podman login ghcr.io -u smores56` with a token that has `read:packages` |
+| `ghcr.io/smores56/homelab-platform/laptop` is pullable | the package settings | the owner | the first push creates the package **private**: make it public, or `podman login ghcr.io -u smores56` with a token that has `read:packages` |
 
 ## Rules an operator cannot infer
 
