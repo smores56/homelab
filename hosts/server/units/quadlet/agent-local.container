@@ -42,10 +42,20 @@
 # raw/files is a Syncthing folder owned by uid 1000 (core), which is the uid this
 # gateway writes as, and the tree already carries container_file_t, so no
 # relabel and no ACL grant are involved.
+#
+# The libraries and the API feeds are the rest of the data plane (design #1204).
+# /srv/photos and /srv/music are mounted where they already live, read-only: they
+# are Restic-backed trees, and a shell that could edit one is a mount that
+# contradicts every backup policy it has. /var/lib/agent/feeds is the only copy of
+# the four API sources -- calendar, finance, Brave history and mail -- and the
+# agent reads it, never writes it. HERMES_HOME is /opt/data, a read-write state
+# root, so the feed is a nested read-only bind under it: the deeper mount wins at
+# the kernel, the same shape the vault uses under /srv/files. Nothing here mounts
+# a replica path, because the collected tree this replaces no longer exists.
 [Unit]
 Description=Hermes Agent gateway, personal deployment (no egress)
-Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
-After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
+Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
+After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
 Wants=network-online.target
 # BindsTo/PartOf on the workspace stop and restart it with this unit; Upholds is
 # the other direction, so a workspace that exits on its own comes back.
@@ -81,6 +91,13 @@ Volume=/srv/files/notes:/srv/files/notes:rw
 # The one surviving permission rule: the vault is read-only to the agent, and the
 # mount is what says so.
 Volume=/srv/files/vault:/srv/files/vault:ro
+# The libraries, where they live: read-only, and no :z for the same reason the
+# plane above has none -- these datasets keep their container_file_t label.
+Volume=/srv/photos:/srv/photos:ro
+Volume=/srv/music:/srv/music:ro
+# The API feeds: one read-only copy per source, written by the collectors under
+# /var/lib/agent/feeds and never by this container.
+Volume=/var/lib/agent/feeds:/opt/data/feeds:ro
 PublishPort=127.0.0.1:18001:18001
 # The workspace's UI listens in this container's network namespace, so its
 # publish has to live here; a Quadlet sharing a netns cannot publish its own.

@@ -21,6 +21,7 @@ setup() { aq_setup; }
 #     which it does not hold. These are the properties a misread of the units
 #     would silently undo.
 readonly agent_local=hosts/server/units/quadlet/agent-local.container
+readonly agent_workspace=hosts/server/units/quadlet/agent-workspace-personal.container
 readonly agent_general=hosts/server/units/quadlet/agent-general.container
 readonly agent_model=hosts/server/units/quadlet/agent-model.container
 readonly agent_proxy=hosts/server/units/quadlet/agent-proxy.container
@@ -81,6 +82,84 @@ gateway_network() { # quadlet
   # plane that has no data rather than a mount that never happened.
   run grep -F 'smortress-zfs-ready@raw-files.service' "$agent_local"
   assert_success
+}
+
+# The libraries and the API feeds (design #1204): the agent reads each source
+# where it already lives instead of through a replica. Photos and music are
+# Restic-backed trees, and the feed dataset is the only copy of four API sources,
+# so all three are read-only. /opt/data is the read-write state root, which makes
+# the feed a nested read-only bind: the deeper mount wins at the kernel, the same
+# shape the vault uses under /srv/files.
+@test "the personal gateway mounts the libraries and the feeds read-only" {
+  run grep -qxF 'Volume=/var/lib/agent/local:/opt/data:z' "$agent_local"
+  assert_success
+  run grep -qxF 'Volume=/srv/photos:/srv/photos:ro' "$agent_local"
+  assert_success
+  run grep -qxF 'Volume=/srv/music:/srv/music:ro' "$agent_local"
+  assert_success
+  run grep -qxF 'Volume=/var/lib/agent/feeds:/opt/data/feeds:ro' "$agent_local"
+  assert_success
+  # A bind over a mountpoint whose dataset is not up yet is an empty directory:
+  # the agent would read a library or a feed that is not there and say nothing.
+  run grep -F 'smortress-zfs-ready@raw-photos.service' "$agent_local"
+  assert_success
+  run grep -F 'smortress-zfs-ready@raw-music.service' "$agent_local"
+  assert_success
+  run grep -F 'smortress-zfs-ready@state-agent-feeds.service' "$agent_local"
+  assert_success
+}
+
+# The workspace's authority is the gateway's, not a wider one: the same three
+# trees land read-only beside the two writable directories it already has.
+@test "the workspace mounts the libraries and the feeds read-only" {
+  local line
+  for line in 'Volume=/srv/photos:/workspace/photos:ro' \
+    'Volume=/srv/music:/workspace/music:ro' \
+    'Volume=/var/lib/agent/feeds:/workspace/feeds:ro'; do
+    if ! grep -qxF "$line" "$agent_workspace"; then
+      printf '%s does not mount %s\n' "$agent_workspace" "$line" >&2
+      return 1
+    fi
+  done
+  grep -qF 'smortress-zfs-ready@state-agent-feeds.service' "$agent_workspace"
+}
+
+# The mount set is the boundary, so it is asserted as one: every mount of the
+# personal plane except todos/ and notes/ is read-only. A future writable mount
+# on either side fails here rather than in an incident review.
+volume_host_paths() { # quadlet -> one host path per Volume= line
+  sed -n 's/^Volume=\([^:]*\):.*/\1/p' "$1"
+}
+
+@test "every personal-plane mount but todos and notes is read-only" {
+  local q line
+  for q in "$agent_local" "$agent_workspace"; do
+    while IFS= read -r line; do
+      case $line in
+        /srv/files/todos:* | /srv/files/notes:*) continue ;;
+      esac
+      if [[ $line != *:ro ]]; then
+        printf '%s mounts %s writable\n' "$q" "$line" >&2
+        return 1
+      fi
+    done < <(sed -n 's/^Volume=//p' "$q" |
+      grep -E '^/srv/(files|photos|music)|^/var/lib/agent/feeds')
+  done
+}
+
+# The replica is the thing this feature deletes: it is a second copy the agent
+# could write, and the whole point of the mounts above is that there is one copy
+# per source. Any replica path in either unit is that design coming back.
+@test "no agent unit mounts a replica path" {
+  local q path
+  for q in "$agent_local" "$agent_workspace"; do
+    while IFS= read -r path; do
+      if [[ $path =~ (^|/)replica(/|$) ]]; then
+        printf '%s mounts the replica at %s\n' "$q" "$path" >&2
+        return 1
+      fi
+    done < <(volume_host_paths "$q")
+  done
 }
 
 # The general plane is mounted, not served: `/srv/git` and `/srv/books` are the

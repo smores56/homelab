@@ -26,10 +26,13 @@
 #
 # The data plane is the gateway's authority, not a wider one: the tree is
 # read-only, only todos/ and notes/ are writable, and the vault's nested
-# read-only bind wins at the kernel. The file browser and terminal therefore
-# cannot write where the agent cannot. The memory tree is read-only on top of the
-# workspace's state: the Memory page can browse what the agent remembered, and an
-# edit fails instead of writing a second copy the agent never reads.
+# read-only bind wins at the kernel. The libraries and the API feeds land
+# read-only beside it for the same reason (design #1204): the browser shows a
+# photo, a song or a feed page and cannot edit any of them. The file browser and
+# terminal therefore cannot write where the agent cannot. The memory tree is
+# read-only on top of the workspace's state: the Memory page can browse what the
+# agent remembered, and an edit fails instead of writing a second copy the agent
+# never reads.
 #
 # The Workspace's own state is a named volume, not a directory under
 # /var/lib/agent/local: the agent mounts that dataset read-write, and a session
@@ -51,10 +54,10 @@
 # read-only.
 [Unit]
 Description=Hermes Workspace, personal deployment (no egress)
-Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-sops-decrypt.service smortress-agent-config.service agent-local.service
+Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-agent-config.service agent-local.service
 BindsTo=agent-local.service
 PartOf=agent-local.service
-After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-sops-decrypt.service smortress-agent-config.service agent-local.service
+After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-agent-config.service agent-local.service
 Wants=network-online.target agent-local.service
 
 [Container]
@@ -78,6 +81,9 @@ Volume=/srv/files:/workspace:ro
 Volume=/srv/files/todos:/workspace/todos:rw
 Volume=/srv/files/notes:/workspace/notes:rw
 Volume=/srv/files/vault:/workspace/vault:ro
+Volume=/srv/photos:/workspace/photos:ro
+Volume=/srv/music:/workspace/music:ro
+Volume=/var/lib/agent/feeds:/workspace/feeds:ro
 ReadOnly=false
 NoNewPrivileges=true
 
