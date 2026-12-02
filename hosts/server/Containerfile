@@ -149,7 +149,6 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
      hosts/server/scripts/reconcile-apps-ingress.sh \
      scripts/deploy-apps.sh scripts/deploy-page.sh \
-     hosts/server/scripts/agent-config-seed.sh \
      hosts/server/scripts/smortress-password.sh \
      hosts/server/scripts/repo-archive-capture.sh \
      scripts/sysext-update.sh \
@@ -392,7 +391,6 @@ RUN set -eux; \
       smortress-zfs-ready@state-agent-model.service \
       smortress-zfs-ready@state-agent-feeds.service \
       smortress-quadlet-secrets.service \
-      smortress-agent-config.service \
       smortress-nvidia-cdi.service \
       smortress-selinux-nvidia-map.service \
       smortress-selinux-caddy-proxy.service \

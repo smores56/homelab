@@ -38,6 +38,7 @@
 # the file's own [Install] section, so no tmpfiles line is involved.
 hosts/server/units/quadlet/smortress-source-watch.container	/usr/share/containers/systemd/smortress-source-watch.container
 hosts/server/units/quadlet/smortress-syncthing-hostcheck.container	/usr/share/containers/systemd/smortress-syncthing-hostcheck.container
+hosts/server/units/quadlet/smortress-agent-config.container	/usr/share/containers/systemd/smortress-agent-config.container
 hosts/server/scripts/restic-plane-common.sh	/usr/libexec/restic-plane-common
 hosts/server/scripts/smortress-restic-backup.sh	/usr/libexec/smortress-restic-backup
 hosts/server/scripts/smortress-restic-verify.sh	/usr/libexec/smortress-restic-verify

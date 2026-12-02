@@ -105,6 +105,7 @@ declares_exactly_one_network() { # quadlet
 }
 
 readonly seed_script=hosts/server/scripts/agent-config-seed.sh
+readonly seed_quadlet=hosts/server/units/quadlet/smortress-agent-config.container
 
 runtime_image_paths() { # the destinations the runtime image COPYs into place
   awk '/^COPY / { line = $0

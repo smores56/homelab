@@ -346,8 +346,7 @@ check "the model container is ordered after the CDI spec unit" \
   grep -qE '^After=.*smortress-nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
 check "the CDI unit runs the documented command" \
   has 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' hosts/server/units/systemd/smortress-nvidia-cdi.service
-for unit in smortress-nvidia-cdi.service smortress-agent-config.service \
-  smortress-selinux-nvidia-map.service; do
+for unit in smortress-nvidia-cdi.service smortress-selinux-nvidia-map.service; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
@@ -360,10 +359,13 @@ check "image rootfs carries the hledger account mapping" \
 probe "the hledger mapping is seeded once and never overwritten" \
   grep -qF 'cp -n "$template_dir/hledger-accounts.json"' hosts/server/scripts/agent-config-seed.sh
 # The seed work moved from an ExecStart one-liner into the script, because splicing
-# a token into a YAML file from a unit line would put it in the process table.
-check "the image installs the seed script" has 'hosts/server/scripts/agent-config-seed.sh' hosts/server/Containerfile
-check "the seed unit runs the installed script" \
-  has 'ExecStart=/usr/libexec/agent-config-seed' hosts/server/units/systemd/smortress-agent-config.service
+# a token into a YAML file from a unit line would put it in the process table. The
+# script is the runtime image's and the unit that runs it rides the extension
+# (SDLC #1241), so this image installs neither.
+check "the runtime image installs the seed script" \
+  has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' images/agent-runtime/Containerfile
+check "the seed quadlet runs the installed script" \
+  has 'Entrypoint=/usr/libexec/agent-config-seed' hosts/server/units/quadlet/smortress-agent-config.container
 
 # The collectors and the hosted proxy live in the agent-runtime image
 # (images/agent-runtime/Containerfile, publish-images.yml),

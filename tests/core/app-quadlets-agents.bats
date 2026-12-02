@@ -422,7 +422,34 @@ unset _model_context
     grep -qF 'ui_password=$secrets_dir/agent-ui-$deployment-password.yaml' "$seed_script" &&
     grep -qF 'render_platform_fields "$config" "$ui_password" "$state"' "$seed_script" &&
     grep -qF '3<"$2"' "$seed_script" &&
-    grep -q 'ExecStart=/usr/libexec/agent-config-seed' hosts/server/units/systemd/smortress-agent-config.service
+    grep -q 'Entrypoint=/usr/libexec/agent-config-seed' "$seed_quadlet"
+}
+
+# The seeder is a Quadlet of the runtime image (SDLC #1241): what it must keep is
+# the ordering -- both datasets and the decrypt before it, both gateways after it,
+# which is the only reason it exists as its own unit -- and the uid and mount set
+# that let it chown what it writes.
+@test "the seed quadlet orders the datasets before the gateways and runs as root" {
+  grep -qE '^Requires=.*smortress-zfs-ready@state-agent-local\.service.*smortress-zfs-ready@state-agent-general\.service' "$seed_quadlet" &&
+    grep -qE '^After=.*smortress-sops-decrypt\.service' "$seed_quadlet" &&
+    grep -qxF 'Before=agent-local.service agent-general.service' "$seed_quadlet" &&
+    grep -qxF 'Type=oneshot' "$seed_quadlet" &&
+    grep -qxF 'RemainAfterExit=yes' "$seed_quadlet" &&
+    grep -qxF 'Volume=/var/lib/agent/local:/var/lib/agent/local:rw' "$seed_quadlet" &&
+    grep -qxF 'Volume=/var/lib/agent/general:/var/lib/agent/general:rw' "$seed_quadlet" &&
+    grep -qxF 'Volume=/run/smortress/secrets:/run/smortress/secrets:ro' "$seed_quadlet" &&
+    grep -qxF 'ReadOnly=true' "$seed_quadlet" &&
+    # No User= and no DropCapability: the seed chowns to 1000:1000.
+    ! grep -q '^User=' "$seed_quadlet" &&
+    ! grep -q '^DropCapability=' "$seed_quadlet"
+}
+
+@test "the runtime image ships the seeder and the extension ships its quadlet" {
+  grep -qF 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' \
+    images/agent-runtime/Containerfile &&
+    ! grep -qF 'agent-config' hosts/server/Containerfile
+  awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv |
+    grep -qxF -- '/usr/share/containers/systemd/smortress-agent-config.container'
 }
 
 # shellcheck disable=SC2016  # the matched text is the seed script's own source line
