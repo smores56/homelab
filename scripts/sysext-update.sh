@@ -53,7 +53,12 @@ fi
 install -m 0644 -- "$work/$asset" "$installed.new"
 mv -f -- "$installed.new" "$installed"
 
-systemd-sysext refresh
+# The default image policy is `root=verity+signed+encrypted+unprotected+absent`,
+# and `unprotected` is the hole: an image whose signature could not be validated
+# is still allowed, so the trust anchor would gate nothing. Naming the policy
+# without `unprotected` makes the merge fail rather than take an image this host
+# cannot vouch for.
+systemd-sysext refresh --image-policy=root=verity+signed
 # `systemd-sysext refresh` merges and does not reload: units that arrived with
 # this image are invisible to PID 1 until this runs.
 systemctl daemon-reload
