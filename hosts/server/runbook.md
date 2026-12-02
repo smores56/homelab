@@ -1056,12 +1056,6 @@ deploy-apps status
 curl -fsS https://smortress.<tailnet>.ts.net/apps/<name>/ | head
 ```
 
-**The cutover is by hand, once**: delete the stale
-`/var/lib/homelab/deploy/state.json`, `/var/lib/homelab/deploy/apply.json` and
-`/var/lib/homelab/deploy/journal.jsonl` — nothing writes them again — and in the
-tenant repository delete the signed webhook workflow that fed the receiver, then
-revoke its Tailscale OAuth client and its HMAC secret.
-
 #### Rollback rehearsal — spare host or maintenance window
 
 **This reboots the host at least once and, if it works, twice**: run it on a spare
@@ -1256,38 +1250,8 @@ Until the first new-family snapshot is `verified` in each backend,
 `smortress-restic-verify.service` reports `music` stale: that is the expected red
 window, not a fault.
 
-Run this once, per backend, after the first `music` snapshot of the new family is
-`verified`. Check the count first:
-
-```sh
-sudo bash -c '
-  source /usr/libexec/restic-plane-common
-  for backend in ssd hdd r2; do
-    load_backend_env "$backend"
-    count=$(restic -r "$(repo_for "$backend")" snapshots --json --host smortress \
-      --tag unit:music,verified --path "/var/srv/music/.zfs/snapshot/$backend" \
-      | jq "[.[] | select((.paths|length) == 1)] | length")
-    echo "$backend: $count old-family snapshot(s)"
-  done'
-```
-
-When the counts match what the old family held, drop exactly those snapshots:
-
-```sh
-sudo bash -c '
-  source /usr/libexec/restic-plane-common
-  for backend in ssd hdd r2; do
-    load_backend_env "$backend"
-    repo=$(repo_for "$backend")
-    ids=$(restic -r "$repo" snapshots --json --host smortress \
-      --tag unit:music,verified --path "/var/srv/music/.zfs/snapshot/$backend" \
-      | jq -r ".[] | select((.paths|length) == 1) | .id")
-    [[ -z $ids ]] || restic -r "$repo" forget $ids
-  done'
-```
-
-`restic forget` takes an exclusive lock, so wait until a running backup finishes;
-`forget --dry-run --no-lock` previews the same set while one holds the repository.
+Retire the old path family per §6.1a, which covers every unit: `music` is one of
+the `units` it walks (`hosts/server/scripts/storage-layout.sh`).
 
 **There is no routine `unlock`**: an exit 11 is a retried failure, and a stale lock
 goes by hand only after the holder is confirmed gone, never from a timer.
@@ -1770,7 +1734,7 @@ tenant tree at `/apps`, which the table no longer maps: restore it by hand into
 `<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
 coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old
-family — the §5.3 procedure generalised to every unit:
+family:
 
 ```sh
 sudo bash -c '

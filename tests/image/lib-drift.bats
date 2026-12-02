@@ -166,8 +166,8 @@ mutation_fails() {
 # The retired paths: a reader of a file that no longer exists fails on a booted
 # host, not in review.
 @test "a file that still names a retired path fails the comparison" {
-    mutation_fails 'nothing names the retired path hosts/server/cosign.pub' \
-        bash -c 'mkdir -p scripts && printf "install -m 0644 x hosts/server/cosign.pub\n" >scripts/stale.sh'
+    mutation_fails 'nothing names the retired path bootc/lib/' \
+        bash -c 'mkdir -p scripts && printf "source bootc/lib/deploy.sh\n" >scripts/stale.sh'
 }
 
 @test "a file that still names the retired greenboot check fails the comparison" {

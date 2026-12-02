@@ -20,28 +20,28 @@ needs `pg_restore`.
 
 ## Items
 
-| Item | Why recovery needs it | In the kit since | Verified |
-| --- | --- | --- | --- |
-| Restic password — legacy repositories | opens `/var/backup/restic` and `restic-backup` in R2; the same password protects the `trees/*` repositories | 2026-11-15 (T0) | — |
-| Legacy repository URIs | `/var/backup/restic` on the HDD, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/restic-backup` including its `trees/{immich,opdshelf,navidrome,graphiti}` sub-repositories | 2026-11-15 (T0) | — |
-| R2 access key id + secret — legacy | reads the offsite repository without smortress | 2026-11-15 (T0) | — |
-| HDD LUKS passphrase | opens `/var/backup` on a replacement host | 2026-11-15 (T0) | — |
-| 980 root LUKS passphrase (current install) | reads the legacy OS disk before it is wiped | 2026-11-15 (T0) | — |
-| 970 LUKS passphrase (current rollback disk) | opens the old-generation rollback before it is converted into the SSD repository | 2026-11-15 (T0) | — |
-| smortress SSH host private key | the host's SOPS age identity, and the identity a reinstall restores before sshd starts | 2026-11-15 (T0) | — |
-| SOPS admin age identity | decrypts the versioned secret files; passphrase-encrypted copy per machine | existing | — |
-| YubiKey restore bundle (FIDO2 credential records) | FIDO2 credential handles; PIV keys cannot be exported and are unaffected | existing | — |
-| New 980 root LUKS passphrase | offline unlock of the new OS disk (Tang + TPM2 is the unattended path) | T2 | — |
-| New 980 data LUKS passphrase | offline unlock of the data pool | T2 | — |
-| cosign signing key | re-signs a derived image when CI is unavailable | T2 | — |
-| Restic password — new repositories | one password, one file: `/run/smortress/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 | — |
-| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 | — |
-| R2 read-only recovery token | sealed with the restic password in the edge's public blob (`docs/recovery.md`); cannot delete offsite data | T4 | — |
-| Recovery login | `recovery.sammohr.dev`: no Cloudflare account or login, and no setup beyond the URL. The username is `sam@sammohr.dev`; the family password is the only credential, and it is also what decrypts the blob that holds the restic password and the read-only R2 token | T4 | — |
-| RackNerd ctrl login + 2FA recovery codes | the only way to reinstall the edge VPS or open its console; without them a dead edge is a support ticket | T1 | — |
-| Tailscale admin login + 2FA recovery codes | a reinstall destroys the edge's node identity, and rejoining needs a new preauthorized `tag:vps` key minted in that console | T1 | — |
-| Edge Caddy data directory | `/var/lib/caddy/.local/share/caddy`: the ACME account key and the two certificates, so a rebuild re-issues nothing (`hosts/edge/runbook.md`) | T1 | — |
-| This kit and the three host runbooks | printed set: this page, `hosts/server/runbook.md`, `hosts/laptop/runbook.md`, `hosts/edge/runbook.md` | T0 | — |
+| Item | Why recovery needs it | In the kit since |
+| --- | --- | --- |
+| Restic password — legacy repositories | opens `/var/backup/restic` and `restic-backup` in R2; the same password protects the `trees/*` repositories | 2026-11-15 (T0) |
+| Legacy repository URIs | `/var/backup/restic` on the HDD, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/restic-backup` including its `trees/{immich,opdshelf,navidrome,graphiti}` sub-repositories | 2026-11-15 (T0) |
+| R2 access key id + secret — legacy | reads the offsite repository without smortress | 2026-11-15 (T0) |
+| HDD LUKS passphrase | opens `/var/backup` on a replacement host | 2026-11-15 (T0) |
+| 980 root LUKS passphrase (current install) | reads the legacy OS disk before it is wiped | 2026-11-15 (T0) |
+| 970 LUKS passphrase (current rollback disk) | opens the old-generation rollback before it is converted into the SSD repository | 2026-11-15 (T0) |
+| smortress SSH host private key | the host's SOPS age identity, and the identity a reinstall restores before sshd starts | 2026-11-15 (T0) |
+| SOPS admin age identity | decrypts the versioned secret files; passphrase-encrypted copy per machine | existing |
+| YubiKey restore bundle (FIDO2 credential records) | FIDO2 credential handles; PIV keys cannot be exported and are unaffected | existing |
+| New 980 root LUKS passphrase | offline unlock of the new OS disk (Tang + TPM2 is the unattended path) | T2 |
+| New 980 data LUKS passphrase | offline unlock of the data pool | T2 |
+| cosign signing key | re-signs a derived image when CI is unavailable | T2 |
+| Restic password — new repositories | one password, one file: `/run/smortress/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
+| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 |
+| R2 read-only recovery token | sealed with the restic password in the edge's public blob (`docs/recovery.md`); cannot delete offsite data | T4 |
+| Recovery login | `recovery.sammohr.dev`: no Cloudflare account or login, and no setup beyond the URL. The username is `sam@sammohr.dev`; the family password is the only credential, and it is also what decrypts the blob that holds the restic password and the read-only R2 token | T4 |
+| RackNerd ctrl login + 2FA recovery codes | the only way to reinstall the edge VPS or open its console; without them a dead edge is a support ticket | T1 |
+| Tailscale admin login + 2FA recovery codes | a reinstall destroys the edge's node identity, and rejoining needs a new preauthorized `tag:vps` key minted in that console | T1 |
+| Edge Caddy data directory | `/var/lib/caddy/.local/share/caddy`: the ACME account key and the two certificates, so a rebuild re-issues nothing (`hosts/edge/runbook.md`) | T1 |
+| This kit and the three host runbooks | printed set: this page, `hosts/server/runbook.md`, `hosts/laptop/runbook.md`, `hosts/edge/runbook.md` | T0 |
 
 ## Where each row is used
 
@@ -65,7 +65,7 @@ carries the passphrases and the item name, not the files.
 The current and the new root passphrases are separate rows on purpose: the old
 one unlocks the disk being wiped, the new one is generated at T2 and only
 reaches the new disk when the operator adds it with `cryptsetup luksAddKey`
-after the install (section 37 step 8.1). The data passphrase is added the same
+after the install (§1.6). The data passphrase is added the same
 way, with the data key file as the existing key.
 
 ## The Restic plane as it is now
@@ -73,10 +73,9 @@ way, with the data key file as the existing key.
 Three destinations and nothing else: `ssd` and `hdd` are local repositories on
 their own disks (`/var/lib/restic/ssd`, `/var/lib/restic/hdd`) and `r2` is the
 bucket above. One password opens all three. The units are the layout's, not a
-second list: `smortress-restic-backup-{ssd,hdd}.timer` hourly at `*:05`,
-`smortress-restic-backup-r2.timer` daily at `00:00`, and
-`smortress-restic-verify.timer` hourly at `*:40` for freshness. The units and the
-scripts that own them are in `hosts/server/scripts/` and
+second list, and the timers beside them carry the schedule;
+`hosts/server/runbook.md` §4.11 Notifications states the verify run's. The units
+and the scripts that own them are in `hosts/server/scripts/` and
 `hosts/server/units/systemd/`; `hosts/server/runbook.md` "6.1 Restore an
 application by hand" is the procedure.
 

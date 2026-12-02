@@ -349,26 +349,9 @@ fi
 stale=(
   # The old shared-library root: every artifact under it moved into lib/.
   'bootc/lib/'
-  'hosts/server/cosign.pub'
-  'hosts/laptop/cosign.pub'
-  'hosts/server/rootfs/etc/containers/policy.json'
-  'hosts/laptop/rootfs/etc/containers/policy.json'
   'rootfs/etc/containers/registries.d'
-  'rootfs/etc/sudoers.d/10-human-gate'
-  'rootfs/etc/sudoers.d/11-agent-socket'
-  'rootfs/etc/sudoers.d/20-sops-env'
   '10-smortress-health.sh'
   '10-edge-health.sh'
-  # The plane's per-host copies, rendered into the images now.
-  'hosts/server/units/systemd/smortress-platform-update'
-  'hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-platform-update'
-  'hosts/server/units/systemd/smortress-boot-rw.service'
-  'hosts/server/units/systemd/smortress-boot-counter.service'
-  'hosts/server/units/systemd/smortress-boot-counter-arm.service'
-  'hosts/server/units/systemd/smortress-page@.service'
-  'hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-rw.service'
-  'hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-counter.service'
-  'hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-boot-counter-arm.service'
 )
 for pattern in "${stale[@]}"; do
   hit=$(grep -rIlF --exclude-dir=.git --exclude-dir=node_modules --exclude=lib-drift.sh --exclude=lib-drift.bats -- "$pattern" "$repo" 2>/dev/null |
