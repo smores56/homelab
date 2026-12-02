@@ -107,4 +107,3 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
     assert_output ''
 }
-

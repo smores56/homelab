@@ -226,4 +226,3 @@ publish() {
     assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
     assert_output --partial 'units: 1 started, 1 failed'
 }
-
