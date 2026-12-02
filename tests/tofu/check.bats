@@ -360,11 +360,11 @@ done
     has 'accept[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"\]'
 }
 
-# One test entry for the edge, and it denies: the two Service destinations come
-# from the grants above and cannot be named here, so every host port and the edge
-# login are the whole guard.
-@test "the edge has one test, its deny of every host port" {
-    eq "$(count 'src[[:space:]]*=[[:space:]]*"tag:vps"')" 1
+# Two entries for the edge: one accepting exactly the Services its grants admit,
+# one denying every host port and edge login. A grant above without a matching
+# line in one of them is a destination the policy never decides.
+@test "the edge has two tests, an accept of its Services and a deny of every host port" {
+    eq "$(count 'src[[:space:]]*=[[:space:]]*"tag:vps"')" 2
 }
 
 @test "a test proves a tagged device reaches none of them" {

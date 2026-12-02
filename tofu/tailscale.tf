@@ -269,12 +269,21 @@ locals {
         deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
       },
       {
-        # The edge reaches no host port at all. Its two destinations are Service
-        # names from the grants above, and a Service destination cannot be named in
-        # `acl` or in a test, so this deny of every other host port and edge login is
-        # the whole guard: a rule that gave the tag a port would fail here.
+        # The edge reaches no host port at all. Its destinations are Service names
+        # from the grants above, so this deny of every other host port and edge
+        # login is the whole guard on the host: a rule that gave the tag a port
+        # would fail here. Service destinations appear in `acl` even though the
+        # comment above says they cannot; what matters is that this list and the
+        # accept test below name every Service the edge is granted.
         src  = "tag:vps"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443"]
+      },
+      {
+        # The edge's admitted set, one Service per grant. The terminal is here
+        # because terminal.sammohr.dev is Caddy proxying svc:terminal; a grant
+        # added above without a line here fails the policy save.
+        src    = "tag:vps"
+        accept = ["svc:opds:443", "svc:immich:443", "svc:terminal:443"]
       },
       {
         # The names probe reaches, through the grants above, one port on each of
