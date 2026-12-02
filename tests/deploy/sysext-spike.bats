@@ -1,14 +1,14 @@
 #!/usr/bin/env bats
 # bats file_tags=deploy
-# T1 spike: a signed confext DDI merges into /etc without breaking the boot writers.
+# T1 spike: a signed sysext merges into /usr and its unit becomes visible.
 #
 # The offline half proves the recipe and the runbook. The privileged host proof —
-# `systemd-confext refresh`, sysusers and chpasswd while /etc is merged — is in
-# hosts/server/runbook.md §5.15, and its journal evidence belongs in the T1 issue.
+# `systemd-sysext refresh`, `daemon-reload`, the unit, and the untouched /etc —
+# is in hosts/server/runbook.md §5.15, and its journal evidence belongs in #1235.
 
 load ../helpers
 
-script=scripts/confext-spike.sh
+script=scripts/sysext-spike.sh
 runbook=hosts/server/runbook.md
 
 @test "the spike names erofs-utils when mkfs.erofs is absent" {
@@ -22,12 +22,12 @@ runbook=hosts/server/runbook.md
     assert_output --partial 'erofs-utils'
 }
 
-@test "the spike builds a signed confext DDI with the fixture unit" {
+@test "the spike builds a signed sysext DDI with the fixture unit" {
     command -v mkfs.erofs >/dev/null ||
         skip "mkfs.erofs (erofs-utils) is absent; the host and CI proof cover the build"
     run "$script" build --out "$BATS_TEST_TMPDIR/out"
     assert_success
-    local raw=$BATS_TEST_TMPDIR/out/spike.confext.raw
+    local raw=$BATS_TEST_TMPDIR/out/spike.sysext.raw
     assert [ -s "$raw" ]
     run "$script" inspect "$raw"
     assert_success
@@ -35,11 +35,11 @@ runbook=hosts/server/runbook.md
 }
 
 @test "the runbook carries the host proof and the rollback" {
-    assert grep -qF 'scripts/confext-spike.sh build' "$runbook"
-    assert grep -qF 'systemd-confext refresh' "$runbook"
+    assert grep -qF 'scripts/sysext-spike.sh build' "$runbook"
+    assert grep -qF 'systemd-sysext refresh' "$runbook"
     assert grep -qF 'daemon-reload' "$runbook"
-    assert grep -qF 'smortress-password' "$runbook"
-    assert grep -qF 'spike.confext.raw' "$runbook"
-    assert grep -qF -- '--mutable=auto' "$runbook"
-    assert grep -qF '/var/lib/extensions.mutable' "$runbook"
+    assert grep -qF 'sysext-spike.service' "$runbook"
+    assert grep -qF -- '--image-policy=root=verity' "$runbook"
+    assert grep -qF '/var/lib/extensions' "$runbook"
+    assert grep -qF 'systemd-sysusers' "$runbook"
 }

@@ -1717,76 +1717,62 @@ If the boot fails, restore the pre-window `immich-postgres` snapshot and
 `immich.dump`, move `admin/*` back under `library/`, move the media trees back
 into `/srv/photos`, and start the previous image.
 
-### 5.15 Prove the confext merge (T1 spike)
+### 5.15 Prove the sysext merge (T1 spike)
 
-The spike answers one question before any unit moves: does a signed configuration
-extension merge into this host's `/etc` while `sysusers`, `chpasswd`, and
-`crypttab` keep writing it? It is throwaway: one unit, one release file, one
-self-signed key.
+The spike answers one question before any unit moves: does a signed system
+extension merge into `/usr`, and does `daemon-reload` make its unit visible
+without touching the host `/etc`? It is throwaway: one unit, one release file,
+one self-signed key.
 
 The workstation is bootc, so `erofs-utils` goes into a transient overlay for
-the spike; the production build is CI (T2), where the package is part of the
-runner.
+the spike; the production build is CI (T2).
 
 ```sh
 sudo dnf install --transient erofs-utils
-scripts/confext-spike.sh build --out /tmp/confext-spike
-scp /tmp/confext-spike/spike.confext.raw smortress:/tmp/
+scripts/sysext-spike.sh build --out /tmp/sysext-spike
+scp /tmp/sysext-spike/spike.sysext.raw smortress:/tmp/
 ```
 
 Use an empty `--out` directory: the script reuses the key and certificate it
-finds there, so a rerun does not mint a new pair.
+finds there.
 
 On smortress, as root, install the DDI and merge it. `--image-policy=root=verity`
-checks the verity hash; the signature trust store is T2, so this spike does not
-need the certificate installed.
+checks the verity hash; the signature trust store is T2.
 
 ```sh
-sudo install -d -m 0755 /var/lib/confexts /var/lib/extensions.mutable/etc
-sudo install -m 0644 /tmp/spike.confext.raw /var/lib/confexts/spike.confext.raw
+sudo install -d -m 0755 /var/lib/extensions
+sudo install -m 0644 /tmp/spike.sysext.raw /var/lib/extensions/spike.sysext.raw
+sudo systemd-sysext refresh --image-policy=root=verity
 sudo systemctl daemon-reload
-sudo systemd-confext refresh --mutable=auto --image-policy=root=verity
-sudo systemctl daemon-reload
-sudo systemctl start confext-spike.service
-systemctl is-active confext-spike.service
-sudo systemd-sysusers
+sudo systemctl start sysext-spike.service
+systemctl is-active sysext-spike.service
+sudo systemd-sysusers; echo "sysusers=$?"
 getent passwd apps
-sudo systemctl restart smortress-password
+sudo systemctl restart smortress-password; echo "password=$?"
+sudo journalctl -u smortress-password -b --no-pager | tail -10
 ```
 
-Expected: `confext-spike.service` is `active` (a `RemainAfterExit=yes` oneshot),
-`systemd-sysusers` exits 0 and `apps` still resolves (it wrote `/etc/passwd`
-while `/etc` was merged), and `smortress-password` succeeds (`chpasswd` wrote
-`/etc/shadow`). A failed refresh is `systemd-confext status` plus
-`journalctl -u systemd-confext -b`.
-
-If the merge refuses the release file, compare `ID` and `VERSION_ID` in
-smortress's `/etc/os-release` with `extension-release.spike` in the built tree.
+Expected: `Merged extensions into '/usr'`; `sysext-spike.service` is `active`;
+`systemd-sysusers` exits 0; `apps` resolves. The sysext does not overlay `/etc`,
+so the password unit's failure must be its own input
+(`smores-password-hash.yaml` missing or not sha512crypt), never
+`Permission denied`. Record both exit codes and the journal line.
 
 `device-mapper: ... Required key not available` is the untrusted signature
 partition: `root=verity` still sets up verity and ignores the signature, and the
-signed trust store is T2. The merge is the `Merged extensions into '/etc'.` line.
-Without `--mutable=auto`, `/etc` is read-only and both `systemd-sysusers` and
-`chpasswd` fail; that is the failure this spike exists to catch.
+signed trust store is T2.
 
-The host's `/etc` and `/var` are different filesystems, so `/etc` cannot be the
-overlay's upperdir (`parent directory of the upperdir is in a different
-filesystem`). The upperdir is a real `/var/lib/extensions.mutable/etc`, which is
-the mutable `/etc` layer while the confext is merged. It is part of the recovery
-set and T3 creates it; never symlink it to `/etc`.
-
-Roll the spike back:
+Roll back the spike:
 
 ```sh
-sudo rm -f /var/lib/confexts/spike.confext.raw
-sudo systemd-confext refresh --mutable=auto
-sudo rm -rf /var/lib/extensions.mutable/etc
+sudo rm -f /var/lib/extensions/spike.sysext.raw
+sudo systemd-sysext refresh
 sudo systemctl daemon-reload
-systemctl is-active confext-spike.service || true
 ```
 
-Record the journal lines in the T1 issue. This is the evidence the rest of the
-feature depends on.
+`systemd-sysext.service` does not reload PID 1; the explicit `daemon-reload`
+after `refresh` is the step that makes the unit visible. That is the point this
+spike proves.
 
 ## 6. Recover
 

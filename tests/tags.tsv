@@ -42,7 +42,7 @@ deploy/apps-sync-converge	tests/deploy/apps-sync-converge.bats tests/deploy/apps
 deploy/apps-sync-noop	tests/deploy/apps-sync-noop.bats tests/deploy/apps-sync-lib.bash tests/helpers.bash scripts/deploy-apps.sh scripts/apps-schema.py scripts/lib/log.sh
 deploy/apps-sync-crash-order	tests/deploy/apps-sync-crash-order.bats tests/deploy/apps-sync-lib.bash tests/helpers.bash scripts/deploy-apps.sh scripts/apps-schema.py scripts/lib/log.sh
 deploy/boot-grub-snippet	tests/deploy/boot-grub-snippet.bats hosts/server/Containerfile hosts/server/rootfs/etc/systemd/system.conf.d/*.conf
-deploy/confext-spike	tests/deploy/confext-spike.bats tests/helpers.bash scripts/confext-spike.sh hosts/server/runbook.md
+deploy/sysext-spike	tests/deploy/sysext-spike.bats tests/helpers.bash scripts/sysext-spike.sh hosts/server/runbook.md
 deploy/edge-boot-counter	tests/deploy/edge-boot-counter.bats scripts/boot-counter-install.sh lib/systemd/units/boot-*.service.in lib/hosts.d/edge.env hosts/edge/Containerfile
 deploy/edge-health	tests/deploy/edge-health.bats lib/greenboot/required.d/* lib/greenboot/assertions.d/edge/* hosts/edge/Containerfile
 deploy/edge-triggers	tests/deploy/edge-triggers.bats lib/systemd/units/platform-update.* lib/hosts.d/edge.env hosts/edge/Containerfile .github/workflows/publish-edge-image.yml .github/workflows/ci.yml

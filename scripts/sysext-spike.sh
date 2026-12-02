@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build, inspect, and preflight the throwaway configuration extension used by
-# the T1 spike (SDLC #1234). It ships in no image: it exists to prove the merge
+# Build, inspect, and preflight the throwaway system extension used by the T1
+# spike (SDLC #1234). It ships in no image: it exists to prove the merge
 # mechanics before a single workload unit moves.
 #
-#   scripts/confext-spike.sh check
-#   scripts/confext-spike.sh build [--out DIR] [--name NAME]
-#   scripts/confext-spike.sh inspect <ddi.raw>
+#   scripts/sysext-spike.sh check
+#   scripts/sysext-spike.sh build [--out DIR] [--name NAME]
+#   scripts/sysext-spike.sh inspect <ddi.raw>
 #
 # `build` generates a self-signed key and certificate in DIR; they are throwaway.
 # The host proof merges with `--image-policy=root=verity`, which checks the
@@ -17,7 +17,7 @@ usage() {
 }
 
 die() {
-  printf 'confext-spike: %s\n' "$*" >&2
+  printf 'sysext-spike: %s\n' "$*" >&2
   exit 2
 }
 
@@ -25,7 +25,7 @@ preflight() {
   local missing=0 tool
   for tool in systemd-repart openssl mkfs.erofs; do
     command -v "$tool" >/dev/null && continue
-    printf 'confext-spike: %s is missing\n' "$tool" >&2
+    printf 'sysext-spike: %s is missing\n' "$tool" >&2
     if [[ $tool == mkfs.erofs ]]; then
       printf 'install: sudo dnf install --transient erofs-utils (bootc) or sudo apt-get install erofs-utils (CI)\n' >&2
     fi
@@ -36,10 +36,10 @@ preflight() {
 
 fixture() { # <src> <name>
   local src=$1 name=$2
-  install -d "$src/etc/systemd/system" "$src/etc/extension-release.d"
-  cat >"$src/etc/systemd/system/confext-spike.service" <<'EOF'
+  install -d "$src/usr/lib/systemd/system" "$src/usr/lib/extension-release.d"
+  cat >"$src/usr/lib/systemd/system/sysext-spike.service" <<'EOF'
 [Unit]
-Description=confext spike (T1)
+Description=sysext spike (T1)
 
 [Service]
 Type=oneshot
@@ -52,23 +52,23 @@ EOF
   # The release file must match the image name and the host os-release. uCore is
   # Fedora; a host whose ID differs edits this line for the spike.
   printf 'ID=fedora\nVERSION_ID=45\n' \
-    >"$src/etc/extension-release.d/extension-release.$name"
+    >"$src/usr/lib/extension-release.d/extension-release.$name"
 }
 
 build_ddi() { # <out> <name>
   local out=$1 name=$2 src key cert
   src=$out/src
-  key=$out/confext-key.pem
-  cert=$out/confext-cert.pem
+  key=$out/sysext-key.pem
+  cert=$out/sysext-cert.pem
   install -d "$out"
   fixture "$src" "$name"
   if [[ ! -s $key || ! -s $cert ]]; then
     openssl req -x509 -newkey rsa:2048 -keyout "$key" -out "$cert" -days 1 -nodes \
-      -subj '/CN=confext-spike' >/dev/null 2>&1
+      -subj '/CN=sysext-spike' >/dev/null 2>&1
   fi
-  systemd-repart --make-ddi=confext --copy-source="$src" \
-    --private-key="$key" --certificate="$cert" "$out/$name.confext.raw"
-  printf '%s\n' "$out/$name.confext.raw"
+  systemd-repart --make-ddi=sysext --copy-source="$src" \
+    --private-key="$key" --certificate="$cert" "$out/$name.sysext.raw"
+  printf '%s\n' "$out/$name.sysext.raw"
 }
 
 inspect_ddi() { # <raw>
