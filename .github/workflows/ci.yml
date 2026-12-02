@@ -105,6 +105,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: install erofs-utils
+        # The shared sysext recipe's build test runs systemd-repart.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq erofs-utils
+
       # The diff is read here and nowhere else: this step selects the suites and
       # labels the folded checks, and every later step gates on its answer.
       - name: select the suites this diff needs

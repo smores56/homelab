@@ -255,15 +255,15 @@ check "the runtime image makes the agent proxy executable" \
 # `COPY hosts/server/rootfs/ /` is what puts these in the image, so a template that is
 # missing from the tree is missing from the image.
 check "image rootfs carries the agent config templates" \
-  test -s hosts/server/rootfs/etc/smortress/agent/local-config.json -a -s hosts/server/rootfs/etc/smortress/agent/general-config.json
+  test -s hosts/server/rootfs/usr/share/smortress/agent/local-config.json -a -s hosts/server/rootfs/usr/share/smortress/agent/general-config.json
 for template in local-config.json general-config.json; do
   # The image ships them through `COPY hosts/server/rootfs/ /`, so a template that is not
   # tracked here is not in the image either.
-  check "the agent template $template exists" test -s "hosts/server/rootfs/etc/smortress/agent/$template"
+  check "the agent template $template exists" test -s "hosts/server/rootfs/usr/share/smortress/agent/$template"
   # The proxy holds the only hosted credential and the local model authenticates
   # nothing, so a template that names any key but the placeholder is a leak.
   if jq -e '[.providers[]?.apiKey // "none"] | all(. == "none")' \
-    "hosts/server/rootfs/etc/smortress/agent/$template" >/dev/null; then
+    "hosts/server/rootfs/usr/share/smortress/agent/$template" >/dev/null; then
     ok "the agent template $template carries no real api key"
   else
     bad "the agent template $template carries no real api key"
@@ -284,15 +284,15 @@ else
 fi
 for template in local-config.json general-config.json; do
   check "the $template names the tinyfish proxy, not the provider" \
-    grep -qF 'http://smortress-tinyfish-proxy:18009/mcp' "hosts/server/rootfs/etc/smortress/agent/$template"
-  if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/etc/smortress/agent/$template"; then
+    grep -qF 'http://smortress-tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/smortress/agent/$template"
+  if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/smortress/agent/$template"; then
     bad "the $template never names the tinyfish upstream"
   else
     ok "the $template never names the tinyfish upstream"
   fi
   check "the $template routes web tools through the MCP server" \
     jq -e '.tools.web.enable == false and (.tools.mcp_servers.tinyfish.enabled_tools | index("fetch_content"))' \
-    "hosts/server/rootfs/etc/smortress/agent/$template"
+    "hosts/server/rootfs/usr/share/smortress/agent/$template"
 done
 key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
   sort | paste -sd' ')
@@ -325,7 +325,7 @@ probe "agent config seeding is idempotent" grep -qF 'cp -n "$template" "$config"
 # The hledger projection's account mapping is seeded from the image the same way,
 # so the template is what an operator's copy starts from and must ship with it.
 check "image rootfs carries the hledger account mapping" \
-  test -s hosts/server/rootfs/etc/smortress/agent/hledger-accounts.json
+  test -s hosts/server/rootfs/usr/share/smortress/agent/hledger-accounts.json
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
 probe "the hledger mapping is seeded once and never overwritten" \
   grep -qF 'cp -n "$template_dir/hledger-accounts.json"' hosts/server/scripts/agent-config-seed.sh

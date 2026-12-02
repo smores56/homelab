@@ -23,7 +23,7 @@
 set -euo pipefail
 
 secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/smortress/secrets}
-template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/etc/smortress/agent}
+template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/usr/share/smortress/agent}
 agent_root=${SMORTRESS_AGENT_ROOT:-/var/lib/agent}
 
 die() {

@@ -28,7 +28,7 @@ image_enables() { # unit basename
 }
 
 @test "the egress policy is a document that grants exactly the sync host" {
-  python3 - hosts/server/rootfs/etc/smortress/agent/egress-policy.json <<'PYJSON'
+  python3 - hosts/server/rootfs/usr/share/smortress/agent/egress-policy.json <<'PYJSON'
 import json, sys
 document = json.load(open(sys.argv[1], encoding="utf-8"))
 allow = document["sources"]["brave"]["allow"]

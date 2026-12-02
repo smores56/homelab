@@ -1717,6 +1717,79 @@ If the boot fails, restore the pre-window `immich-postgres` snapshot and
 `immich.dump`, move `admin/*` back under `library/`, move the media trees back
 into `/srv/photos`, and start the previous image.
 
+### 5.15 Prove the sysext merge (T1 spike)
+
+The spike answers one question before any unit moves: does a signed system
+extension merge into `/usr`, and does `daemon-reload` make its unit visible
+without touching the host `/etc`? It is throwaway: one unit, one release file,
+one self-signed key.
+
+The workstation is bootc, so `erofs-utils` goes into a transient overlay for
+the spike; the production build is CI (T2).
+
+```sh
+sudo dnf install --transient erofs-utils
+scripts/sysext-spike.sh build --out /tmp/sysext-spike
+scp /tmp/sysext-spike/spike.sysext.raw smortress:/tmp/
+```
+
+Use an empty `--out` directory: the script reuses the key and certificate it
+finds there.
+
+On smortress, as root, install the DDI and merge it. `--image-policy=root=verity`
+checks the verity hash; the signature trust store is T2.
+
+```sh
+sudo install -d -m 0755 /var/lib/extensions
+sudo install -m 0644 /tmp/spike.sysext.raw /var/lib/extensions/spike.sysext.raw
+sudo systemd-sysext refresh --image-policy=root=verity
+sudo systemctl daemon-reload
+sudo systemctl start sysext-spike.service
+systemctl is-active sysext-spike.service
+sudo systemd-sysusers; echo "sysusers=$?"
+getent passwd apps
+sudo systemctl restart smortress-password; echo "password=$?"
+sudo journalctl -u smortress-password -b --no-pager | tail -10
+```
+
+Expected: `Merged extensions into '/usr'`; `sysext-spike.service` is `active`;
+`systemd-sysusers` exits 0; `apps` resolves. The sysext does not overlay `/etc`,
+so the password unit's failure must be its own input
+(`smores-password-hash.yaml` missing or not sha512crypt), never
+`Permission denied`. Record both exit codes and the journal line.
+
+`device-mapper: ... Required key not available` is the untrusted signature
+partition: `root=verity` still sets up verity and ignores the signature, and the
+signed trust store is T2.
+
+Roll back the spike:
+
+```sh
+sudo rm -f /var/lib/extensions/spike.sysext.raw
+sudo systemd-sysext refresh
+sudo systemctl daemon-reload
+```
+
+`systemd-sysext.service` does not reload PID 1; the explicit `daemon-reload`
+after `refresh` is the step that makes the unit visible. That is the point this
+spike proves.
+
+### 5.16 Stage the sysext verity key
+
+`publish-sysext.yml` signs with `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in
+the `server-image` environment. Generate the pair once, stage both, and keep the
+private half in the recovery kit:
+
+```sh
+openssl req -x509 -newkey rsa:4096 -keyout sysext-key.pem -out sysext-cert.pem \
+  -days 3650 -nodes -subj '/CN=homelab-platform sysext'
+gh secret set SYSEXT_VERITY_KEY --env server-image < sysext-key.pem
+gh secret set SYSEXT_VERITY_CERT --env server-image < sysext-cert.pem
+```
+
+The certificate's public half ships in the image's verity trust store (T3);
+rotating it is a bootc change, not a sysext change.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand

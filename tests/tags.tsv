@@ -42,6 +42,7 @@ deploy/apps-sync-converge	tests/deploy/apps-sync-converge.bats tests/deploy/apps
 deploy/apps-sync-noop	tests/deploy/apps-sync-noop.bats tests/deploy/apps-sync-lib.bash tests/helpers.bash scripts/deploy-apps.sh scripts/apps-schema.py scripts/lib/log.sh
 deploy/apps-sync-crash-order	tests/deploy/apps-sync-crash-order.bats tests/deploy/apps-sync-lib.bash tests/helpers.bash scripts/deploy-apps.sh scripts/apps-schema.py scripts/lib/log.sh
 deploy/boot-grub-snippet	tests/deploy/boot-grub-snippet.bats hosts/server/Containerfile hosts/server/rootfs/etc/systemd/system.conf.d/*.conf
+deploy/sysext-spike	tests/deploy/sysext-spike.bats tests/helpers.bash scripts/sysext-spike.sh hosts/server/runbook.md
 deploy/edge-boot-counter	tests/deploy/edge-boot-counter.bats scripts/boot-counter-install.sh lib/systemd/units/boot-*.service.in lib/hosts.d/edge.env hosts/edge/Containerfile
 deploy/edge-health	tests/deploy/edge-health.bats lib/greenboot/required.d/* lib/greenboot/assertions.d/edge/* hosts/edge/Containerfile
 deploy/edge-triggers	tests/deploy/edge-triggers.bats lib/systemd/units/platform-update.* lib/hosts.d/edge.env hosts/edge/Containerfile .github/workflows/publish-edge-image.yml .github/workflows/ci.yml
@@ -54,6 +55,8 @@ image/ignition-boundary	tests/image/ignition-boundary.bats tests/helpers.bash ho
 image/edge-image	tests/image/edge-image.bats tests/helpers.bash hosts/edge/check.sh hosts/edge/check/* hosts/edge/* lib/pins.env .github/workflows/publish-edge-image.yml .github/workflows/publish-bootc.yml .github/workflows/ci.yml hosts/edge/runbook.md lib/hosts.d/* lib/systemd/*
 image/server-image	tests/image/server-image.bats tests/helpers.bash hosts/server/check.sh scripts/render-ignition.sh hosts/server/check/* scripts/lib/* hosts/server/* hosts/edge/* lib/pins.env lib/* images/* .dockerignore .github/workflows/publish-edge-image.yml .github/workflows/publish-bootc.yml apps/agent_egress/* apps/agent_proxy/* apps/brave_ingest/* apps/tuta_calendar/* apps/tinyfish_proxy/*
 image/laptop-image	tests/image/laptop-image.bats tests/helpers.bash hosts/laptop/* lib/* .github/workflows/publish-laptop-image.yml .github/workflows/pins-watch-laptop.yml hosts/laptop/runbook.md .containerignore scripts/refresh-pins.sh scripts/build-image.sh
+image/sysext-build	tests/image/sysext-build.bats tests/helpers.bash lib/sysext/* lib/hosts.d/*.env
+image/publish-sysext	tests/image/publish-sysext.bats lib/sysext/* .github/workflows/publish-sysext.yml
 secrets/bundles	tests/secrets/bundles.bats tests/helpers.bash scripts/secrets-bundle.py scripts/secrets-index.py hosts/server/scripts/sops-decrypt.sh
 secrets/cloudflare-derive	tests/secrets/cloudflare-derive.bats tests/helpers.bash scripts/cloudflare-derive.sh
 secrets/decrypt	tests/secrets/decrypt.bats tests/helpers.bash hosts/server/scripts/sops-decrypt.sh
@@ -71,7 +74,7 @@ tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv
 gate	tests/gate.bats tests/gate.sh
 core/agent-recovery	tests/core/agent-recovery.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/smortress-restic-backup.sh hosts/server/scripts/smortress-restic-verify.sh hosts/server/scripts/smortress-restic-restore-drill.sh hosts/server/units/systemd/smortress-restic-* hosts/server/units/systemd/smortress-agent-*.service hosts/server/units/systemd/smortress-agent-*.service.d/* hosts/server/units/quadlet/agent-*.container hosts/server/scripts/storage-layout.sh
 fleet/check	tests/fleet/check.bats tests/helpers.bash scripts/verify-fleet.sh scripts/verify-caa.sh	.github/workflows/verify-fleet.yml scripts/lib/notify.sh
-source-watch/source-watch	tests/source-watch/source-watch.bats tests/helpers.bash hosts/server/scripts/source-watch.py hosts/server/units/systemd/smortress-source-watch.service hosts/server/rootfs/etc/smortress/agent/watch-roots.json hosts/server/Containerfile .github/workflows/ci.yml
+source-watch/source-watch	tests/source-watch/source-watch.bats tests/helpers.bash hosts/server/scripts/source-watch.py hosts/server/units/systemd/smortress-source-watch.service hosts/server/rootfs/usr/share/smortress/agent/watch-roots.json hosts/server/Containerfile .github/workflows/ci.yml
 finance/publish	tests/finance/publish.bats tests/helpers.bash lib/python/data_plane/collectors/raw/finance.py lib/python/data_plane/collectors/raw/cli.py hosts/server/units/systemd/smortress-agent-collect@finance.service.d/* pyproject.toml
 mail/publish	tests/mail/publish.bats tests/helpers.bash hosts/server/units/systemd/smortress-agent-mail-stream.service pyproject.toml
 stream/imap	tests/stream/imap.bats tests/helpers.bash lib/python/data_plane/collectors/stream/* hosts/server/units/systemd/smortress-agent-mail-stream.service pyproject.toml
