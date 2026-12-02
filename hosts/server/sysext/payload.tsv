@@ -34,3 +34,15 @@ hosts/server/units/systemd/smortress-restic-backup-r2.timer	/usr/lib/systemd/sys
 hosts/server/units/systemd/smortress-restic-verify.service	/usr/lib/systemd/system/smortress-restic-verify.service
 hosts/server/units/systemd/smortress-restic-verify.timer	/usr/lib/systemd/system/smortress-restic-verify.timer
 hosts/server/units/systemd/smortress-restic-init.service	/usr/lib/systemd/system/smortress-restic-init.service
+
+# The Immich dump is the second payload (SDLC #1240, T5 slice 3). It is a
+# workload job, not boot contract: the timer fires at 21:00 and a dump that did
+# not run leaves a stale restore point, it does not leave a host that failed to
+# boot. The readiness instances it orders after (raw/photos and the two Immich
+# state datasets) stay in the image with the rest of storage, so nothing here is
+# in deploy-units.txt. Its timer is started by a tmpfiles symlink beside the
+# Restic ones (hosts/server/rootfs/etc/tmpfiles.d/smortress.conf); the service
+# has no [Install] section, because the timer is what starts it.
+hosts/server/scripts/immich-dump.sh	/usr/libexec/immich-dump
+hosts/server/units/systemd/smortress-immich-dump.service	/usr/lib/systemd/system/smortress-immich-dump.service
+hosts/server/units/systemd/smortress-immich-dump.timer	/usr/lib/systemd/system/smortress-immich-dump.timer

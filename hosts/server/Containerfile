@@ -145,7 +145,7 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/init-data-luks.sh \
      hosts/server/scripts/open-hdd.sh scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      hosts/server/scripts/fix-crypttab.sh \
-     hosts/server/scripts/quadlet-secrets.sh hosts/server/scripts/immich-dump.sh hosts/server/scripts/tailscale-serve.sh \
+     hosts/server/scripts/quadlet-secrets.sh hosts/server/scripts/tailscale-serve.sh \
      hosts/server/scripts/tailscale-cli.sh \
      hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
      hosts/server/scripts/reconcile-apps-ingress.sh \
@@ -413,7 +413,6 @@ RUN set -eux; \
       smortress-sysext-update.timer \
       smortress-sysext-first-boot.service \
       smortress-apps.timer \
-      smortress-immich-dump.timer \
       smortress-agent-collect-finance.timer \
       smortress-agent-collect-calendar.timer \
       smortress-agent-mail-stream.service \
