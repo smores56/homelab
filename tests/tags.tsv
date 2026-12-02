@@ -1,13 +1,11 @@
 # One row per suite: the tag is the suite's path under tests/ without .bats,
 # and the patterns are the changed paths that select it, its own file included.
 # `all` runs every suite and `none` runs none; a path no row claims is `all`.
-# A tag `tests/nightly.txt` lists is skipped by a push's selection and runs in
-# the scheduled full run.
 #
 # The harness decides what runs, so a change to it changes any result: `all`.
 all	tests/tags.sh tests/helpers.bash .githooks/*
 none	.gitignore CODEOWNERS
-ci-guard	tests/ci-guard.bats scripts/check/ci-owner-guard.sh tests/tags.sh tests/tags.tsv tests/nightly.txt
+ci-guard	tests/ci-guard.bats scripts/check/ci-owner-guard.sh tests/tags.sh tests/tags.tsv
 core/app-quadlets-images	tests/core/app-quadlets-images.bats tests/core/app-quadlets-lib.bash tests/helpers.bash hosts/server/units/quadlet/* hosts/server/units/systemd/* hosts/server/* scripts/quadlet-images.sh hosts/server/scripts/storage-layout.sh
 core/app-quadlets-mirror	tests/core/app-quadlets-mirror.bats tests/core/app-quadlets-lib.bash tests/helpers.bash hosts/server/units/quadlet/* hosts/server/units/systemd/* hosts/server/* scripts/quadlet-images.sh hosts/server/scripts/storage-layout.sh
 core/app-quadlets-readiness	tests/core/app-quadlets-readiness.bats tests/core/app-quadlets-lib.bash tests/helpers.bash hosts/server/units/quadlet/* hosts/server/units/systemd/* hosts/server/* scripts/quadlet-images.sh hosts/server/scripts/storage-layout.sh
@@ -68,7 +66,7 @@ docs	tests/docs.bats scripts/check/doc-refs.py hosts/*/runbook.md *.md docs/*
 tofu-fmt	tests/tofu-fmt.bats tofu/*
 actionlint	tests/actionlint.bats .github/*
 tofu/check	tests/tofu/check.bats tests/helpers.bash tofu/* scripts/check/tofu-providers.py
-tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv tests/nightly.txt
+tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv
 gate	tests/gate.bats tests/gate.sh
 core/agent-recovery	tests/core/agent-recovery.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/smortress-restic-backup.sh hosts/server/scripts/smortress-restic-verify.sh hosts/server/scripts/smortress-restic-restore-drill.sh hosts/server/units/systemd/smortress-restic-* hosts/server/units/systemd/smortress-agent-*.service hosts/server/units/systemd/smortress-agent-*.service.d/* hosts/server/units/quadlet/agent-*.container hosts/server/scripts/storage-layout.sh
 fleet/check	tests/fleet/check.bats tests/helpers.bash scripts/verify-fleet.sh scripts/verify-caa.sh

@@ -74,7 +74,7 @@ case $host in
     containerfile=hosts/server/Containerfile
     pins=(SOPS_VERSION SOPS_SHA256 AGE_VERSION AGE_SHA256 RESTIC_VERSION RESTIC_SHA256
       GITHUB_BACKUP_VERSION GITHUB_BACKUP_URL GITHUB_BACKUP_SHA256
-      ZELLIJ_VERSION ZELLIJ_SHA256
+      ZELLIJ_BUILD_TAG ZELLIJ_SHA256
       PAM_RSSH_VERSION PAM_RSSH_COMMIT)
     extra_tags=()
     next="pin it in hosts/server/ignition/operator/derived-image"
@@ -96,7 +96,8 @@ case $host in
     # NymVPN ships no Fedora RPM, so the release tarball is vendored and the
     # build verifies it against the two per-architecture hashes
     # scripts/refresh-pins.sh --write derives from the release's checksums.txt.
-    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 ZELLIJ_VERSION ZELLIJ_DESKTOP_SHA256)
+    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 ZELLIJ_VERSION
+      ZELLIJ_BUILD_TAG ZELLIJ_DESKTOP_SHA256)
     # The laptop follows a moving update handle: `bootc switch` on the host
     # takes whatever `:latest` names, and the publish workflow moves that tag
     # only after the digest it points at verified.

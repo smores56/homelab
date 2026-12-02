@@ -4,8 +4,7 @@
 #   git diff --name-only <base>...HEAD | ci-owner-guard.sh <actor> <owner>
 #
 # `.github/workflows/` decides which jobs run, and `tests/tags.sh` with
-# `tests/tags.tsv` and `tests/nightly.txt` decides which suites the one required
-# `check` job runs. A same-repo pull request runs the head's copy of the
+# `tests/tags.tsv` decides which suites the one required `check` job runs. A same-repo pull request runs the head's copy of the
 # workflow file, so a diff that edits any of them is judged by the code it
 # ships; only the repository owner may edit them (docs/kanbei-critical.md). The
 # guard reads the diff, not the selection: a dispatch or a fresh branch has no
@@ -26,7 +25,7 @@ status=0
 while IFS= read -r path; do
   [[ -n $path ]] || continue
   case $path in
-    .github/workflows/* | tests/tags.sh | tests/tags.tsv | tests/nightly.txt) ;;
+    .github/workflows/* | tests/tags.sh | tests/tags.tsv) ;;
     *) continue ;;
   esac
   if [[ $actor != "$owner" ]]; then

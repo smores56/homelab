@@ -233,12 +233,13 @@ collector_stages() { # instance -> number of stages the merged unit runs
     grep -qF -- '--env PYTHONDONTWRITEBYTECODE=1' "$template"
 }
 
-@test "the template's collection stage is the only one, and it writes the replica tree" {
+@test "the template's collection stage is the only one, and it writes the replica and feed trees" {
   assert_equal "$(grep -cE '^ExecStart=' "$template")" 1
   grep -qF -- '--volume /var/lib/agent/local/replica:/replica:z' "$template"
-  # One writable mount, the replica: a collection stage can add read-only mounts
-  # but never a second place to write.
-  assert_equal "$(grep -cE -- '--volume [^ ]*:z' "$template")" 1
+  grep -qF -- '--volume /var/lib/agent/feeds:/feeds:z' "$template"
+  # Two writable mounts, the replica and the feed: a collection stage can add
+  # read-only mounts but never a third place to write.
+  assert_equal "$(grep -cE -- '--volume [^ ]*:z' "$template")" 2
   # The collector itself is handed no address and no secret of its own -- the
   # defaults are the local-file case, and a provider collector overrides the keys
   # its fragment needs.
@@ -246,9 +247,11 @@ collector_stages() { # instance -> number of stages the merged unit runs
   assert_equal "$(grep -c -- '--secret' "$template")" 0
 }
 
-@test "the template waits for the replica dataset and the agent config" {
+@test "the template waits for its datasets and the agent config" {
   grep -qE '^Requires=.*smortress-zfs-ready@state-agent-local\.service' "$template" &&
     grep -qE '^After=.*smortress-zfs-ready@state-agent-local\.service' "$template" &&
+    grep -qE '^Requires=.*smortress-zfs-ready@state-agent-feeds\.service' "$template" &&
+    grep -qE '^After=.*smortress-zfs-ready@state-agent-feeds\.service' "$template" &&
     grep -qE '^Requires=.*smortress-agent-config\.service' "$template" &&
     grep -qE '^After=.*smortress-agent-config\.service' "$template"
 }

@@ -3,9 +3,7 @@ name: nightly
 # The whole gate, once a night. `ci.yml` decides which suites a diff selects and
 # falls open to every suite when there is no diff, which is exactly what a
 # scheduled run is: this calls it rather than copying it, so the gate has one
-# definition and `check` is the verdict either way. The orchestration matrix
-# `tests/nightly.txt` keeps out of a push's selection runs here and nowhere
-# else.
+# definition and `check` is the verdict either way.
 #
 # A red cron run notifies nobody: GitHub reports the workflow, not the owner. So
 # this job turns the run's verdict into one open `nightly gate red` issue,
@@ -65,9 +63,8 @@ jobs:
             echo
             echo "Run: $RUN_URL"
             echo
-            echo "This is the only run of the suites \`tests/nightly.txt\` keeps out"
-            echo "of a push's selection, so a red here is the coverage a push no"
-            echo "longer pays for. Reproduce it locally with:"
+            echo "This is the scheduled full gate, so a red here is drift no push"
+            echo "paid for. Reproduce it locally with:"
             echo
             echo '```'
             echo 'GATE_FULL=1 tests/gate.sh run'

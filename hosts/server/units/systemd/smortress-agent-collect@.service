@@ -31,12 +31,13 @@
 # knows it, along with the comment that says why.
 [Unit]
 Description=Collect %i into the personal replica
-# Every collector commits into state/agent-local and every one runs the code the
-# agent-runtime image ships, so the dataset readiness and the agent config come
-# before all of them. Any further ordering -- the source dataset, the
-# collectors' network, the sealed session -- is per instance, in the drop-in.
-Requires=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service
-After=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service
+# Every collector commits into state/agent-local, mounts state/agent-feeds and
+# every one runs the code the agent-runtime image ships, so both dataset readiness
+# units and the agent config come before all of them. Any further ordering -- the
+# source dataset, the collectors' network, the sealed session -- is per instance,
+# in the drop-in.
+Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@state-agent-feeds.service smortress-agent-config.service
+After=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@state-agent-feeds.service smortress-agent-config.service
 
 [Service]
 Type=oneshot
@@ -81,8 +82,10 @@ Environment=AGENT_COLLECT_FLAGS=
 Environment=AGENT_COLLECT_ARGS=
 # The collection: the artifact a collector was handed -- a snapshot, a dump, a
 # vault, a library -- becomes one committed state under `replica/%i`. The replica
-# tree is the only writable mount a collection stage ever gets, and the source is
-# read-only wherever it comes from, so nothing here can edit what it reads.
+# and the feed are the only writable mounts a collection stage ever gets, and the
+# source is read-only wherever it comes from, so nothing here can edit what it
+# reads. The feed is mounted now so the API collectors have their target before
+# any of them writes it.
 ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-collect-%i \
   --network $AGENT_COLLECT_NETWORK \
   $AGENT_COLLECT_HARDENING \
@@ -90,6 +93,7 @@ ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-collect-%i \
   $AGENT_COLLECT_FLAGS \
   $AGENT_COLLECT_SOURCE \
   --volume /var/lib/agent/local/replica:/replica:z \
+  --volume /var/lib/agent/feeds:/feeds:z \
   $AGENT_COLLECT_ENV \
   --entrypoint python3 \
   $AGENT_COLLECT_IMAGE \

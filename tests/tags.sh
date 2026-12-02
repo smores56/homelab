@@ -10,8 +10,6 @@
 # Rows live in tests/tags.tsv: a tag names tests/<tag>.bats, `all` runs every
 # suite, `none` runs none, and a suite's row names its own file. Every row a
 # path matches counts, in any order, so one path can select several suites.
-# A tag tests/nightly.txt names is the scheduled full run's and is dropped from
-# this selection; the `all` branch ignores the file and prints every suite.
 set -uf
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -99,14 +97,6 @@ if $all; then
   find "$root/tests" -name '*.bats' -type f | sed "s#^$root/##" | sort
   exit 0
 fi
-# A tag `tests/nightly.txt` names belongs to the scheduled full run: this
-# selection is the one a push pays for, and those suites cost more than a push
-# should. Their row is still a claim, so a path they claim alone selects nothing
-# here instead of falling open to every suite. The `all` branch above is every
-# suite and is not filtered.
-nightly=$root/tests/nightly.txt
-[ -f "$nightly" ] || nightly=/dev/null
 for tag in $tags; do
-  grep -qxF -- "$tag" "$nightly" && continue
   printf 'tests/%s.bats\n' "$tag"
 done

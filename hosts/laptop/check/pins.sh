@@ -61,6 +61,7 @@ own_source=$(grep -n '^source "\$pins_file"$' "$repo/scripts/build-image.sh" | c
 if ! grep -q '^ZELLIJ_' pins.env &&
   grep -q '^ZELLIJ_DESKTOP_SHA256=' "$repo/lib/pins.env" &&
   grep -q '^ZELLIJ_VERSION=' "$repo/lib/pins.env" &&
+  grep -q '^ZELLIJ_BUILD_TAG=' "$repo/lib/pins.env" &&
   [[ -n $lib_source && -n $own_source && $lib_source -lt $own_source ]]; then
   ok "the Zellij desktop pin comes from lib/pins.env"
 else
@@ -73,6 +74,13 @@ if [[ $desktop_sha =~ ^[0-9a-f]{64}$ ]]; then
   ok "ZELLIJ_DESKTOP_SHA256 is a tarball digest"
 else
   bad "ZELLIJ_DESKTOP_SHA256 is a tarball digest" "ZELLIJ_DESKTOP_SHA256=${desktop_sha:-none}"
+fi
+
+build_tag=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "$ZELLIJ_BUILD_TAG"' _ "$repo/lib/pins.env" 2>/dev/null)
+if [[ $build_tag =~ ^zellij-[0-9a-f]{7}$ ]]; then
+  ok "ZELLIJ_BUILD_TAG names the zellij build commit"
+else
+  bad "ZELLIJ_BUILD_TAG names the zellij build commit" "ZELLIJ_BUILD_TAG=${build_tag:-none}"
 fi
 
 # lib/pins.env is sourced first for the shared pins, so the laptop's own base
