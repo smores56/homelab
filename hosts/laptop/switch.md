@@ -4,6 +4,13 @@ This is the operator runbook for moving an installed Fedora Atomic host to the
 laptop image published as `ghcr.io/smores56/homelab-platform/laptop`, and for getting
 back. It is the only document that recommends touching `bootc` on the laptop.
 
+It is for the laptop only: smortress ships `smortress.pub` and its own policy,
+so running step 2 there edits the server's trust. Check the host first:
+
+```sh
+[ "$(hostname)" = smorespro ] || { echo "wrong host: $(hostname)"; exit 1; }
+```
+
 ## Before you start
 
 - The user `smores` exists, with a password. greetd autologins as that user;
@@ -42,8 +49,8 @@ Pin the current deployment. This survives the switch and shows up in the GRUB
 menu, so a broken image is one reboot away from a working system.
 
 ```sh
-sudo ostree admin pin 0
-rpm-ostree status          # the current deployment is now pinned
+sudo ostree admin pin booted   # not `0`: a staged update can hold index 0
+rpm-ostree status              # the booted deployment is now pinned
 ```
 
 ## 2. Verify the artifact, then switch to its digest
