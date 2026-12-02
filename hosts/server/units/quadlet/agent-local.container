@@ -62,7 +62,7 @@ Wants=network-online.target
 Upholds=agent-workspace-personal.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:c652682070aaea9179427cba76fc9cbf906617dcb292356153ab45aa3b972559
+Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:1b77090da67017138279c39d064c22ebdc7d5e89dadcd69c4232a62f1ec18907
 ContainerName=smortress-agent-local
 Network=agent-local.network
 Exec=gateway run

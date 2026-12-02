@@ -55,7 +55,7 @@ app_images=(
   # `/usr/lib/data-plane/python`, the path the collector units name.
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
-  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:c652682070aaea9179427cba76fc9cbf906617dcb292356153ab45aa3b972559'
+  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:1b77090da67017138279c39d064c22ebdc7d5e89dadcd69c4232a62f1ec18907'
   # Built by this repository (SDLC #775), not mirrored: upstream's entrypoint
   # installs its Python dependencies from PyPI at container start, which a sealed
   # deployment can never do. The digest is the publish-images run for the
