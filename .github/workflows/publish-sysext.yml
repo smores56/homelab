@@ -143,9 +143,17 @@ jobs:
           printf '%s\n' "$SYSEXT_VERITY_CERT" >"$work/cert.pem"
           lib/sysext/stage.sh --host "$HOST" --out "$work/payload"
           pol=$(find "$policy/policy" -name 'policy.*' -print -quit)
+          set +e
           sudo lib/sysext/build.sh --host "$HOST" --source "$work/payload" \
             --out "$work" --key "$work/key.pem" --cert "$work/cert.pem" \
-            --file-contexts "$policy/file_contexts" --policy "$pol"
+            --file-contexts "$policy/file_contexts" --policy "$pol" \
+            2>&1 | tee "$work/build.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          if ((rc != 0)); then
+            printf '::error::build.sh exited %s\n' "$rc"
+            exit "$rc"
+          fi
           sudo chown -R "$(id -u):$(id -g)" "$work"
           (
             cd "$work"
