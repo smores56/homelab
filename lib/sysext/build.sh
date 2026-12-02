@@ -13,7 +13,7 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 
 usage() {
-  printf 'usage: %s --host <server|edge|laptop> --source <dir> --out <dir> --key <pem> --cert <pem> [--file-contexts <path>] [--policy <file>]\n' "${0##*/}" >&2
+  printf 'usage: %s --host <server|edge|laptop> --source <dir> --out <dir> --key <pem> --cert <pem> [--file-contexts <path>]\n' "${0##*/}" >&2
 }
 
 die() {
@@ -21,7 +21,7 @@ die() {
   exit 2
 }
 
-host='' source='' out='' key='' cert='' file_contexts='' policy=''
+host='' source='' out='' key='' cert='' file_contexts=''
 while (($#)); do
   case $1 in
     --host)
@@ -46,10 +46,6 @@ while (($#)); do
       ;;
     --file-contexts)
       file_contexts=${2:-}
-      shift 2
-      ;;
-    --policy)
-      policy=${2:-}
       shift 2
       ;;
     -h | --help)
@@ -98,9 +94,6 @@ printf 'ID=%s\nVERSION_ID=%s\n' "$SYSEXT_ID" "$SYSEXT_VERSION_ID" \
 label_args=(--root "$stage")
 if [[ -n $file_contexts ]]; then
   label_args+=(--file-contexts "$file_contexts")
-fi
-if [[ -n $policy ]]; then
-  label_args+=(--policy "$policy")
 fi
 "$repo/lib/sysext/label.sh" "${label_args[@]}"
 
