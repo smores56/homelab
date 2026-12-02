@@ -33,6 +33,15 @@ on:
       - "apps/tuta_calendar/**"
       - "apps/tinyfish_proxy/**"
       - "images/agent-runtime/**"
+      # The programs agent-runtime bakes from the host tree (SDLC #1240,
+      # #1241). They are COPY sources of images/agent-runtime/Containerfile,
+      # so a change here makes the pinned digest stale even though the
+      # Containerfile did not move -- and pin-provenance, which reads that
+      # COPY list, is what fails the OS build when this filter missed one.
+      - "hosts/server/scripts/source-watch.py"
+      - "hosts/server/scripts/syncthing-hostcheck.sh"
+      - "hosts/server/scripts/agent-config-seed.sh"
+      - "hosts/server/scripts/github-backup/**"
       - ".dockerignore"
       - "images/nanobot/**"
       - "lib/python/data_plane/**"

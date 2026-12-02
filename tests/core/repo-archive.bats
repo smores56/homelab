@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# Offline checks for the GitHub capture (SDLC #1198, T2).
+# Offline checks for the GitHub capture (SDLC #1198, #1240).
 #
 # The tool this drives puts the credential inside the clone URL it hands to git,
 # and git writes that URL into .git/config, which is inside a dataset the Restic
@@ -9,8 +9,14 @@
 # answers a credential prompt, the journal never carries the token -- and about a
 # run that skipped a repository, left a half-made clone or shrank failing instead
 # of reporting success.
+#
+# The tool runs inside the pinned runtime image (SDLC #1240), so the capture is
+# driven through the shared podman stub: the fake container answers the version
+# read with the image's `cat` and execs the tool stub for everything else, and the
+# `-e` flags the driver passes are applied to it the way podman applies them.
 load ../helpers
 
+image=example.invalid/smores56/homelab-platform/agent-runtime@sha256:1d3c2b3a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8
 token=ghp_testtoken
 shim_src=hosts/server/scripts/github-backup
 
@@ -20,6 +26,7 @@ setup() {
     root=$tmp/archive
     bin=$tmp/bin
     mountinfo=$tmp/mountinfo
+    podman_log=$tmp/podman.log
     mkdir -p "$creds" "$root" "$bin"
     printf '%s\n' "$token" >"$creds/github-token"
     printf '1 0 8:1 / %s rw - zfs smortress/raw/repo-archive rw\n' "$root" >"$mountinfo"
@@ -34,6 +41,9 @@ setup() {
     export STUB_REPOS="alpha beta" STUB_MODE=ok
     export CREDENTIALS_DIRECTORY=$creds
     export REPO_ARCHIVE_ROOT=$root REPO_ARCHIVE_MOUNTINFO=$mountinfo
+    # The container's paths are the image's, and the suite points every one of
+    # them at a host path: the tool, the version file beside it, the shim dir and
+    # the askpass helper are named once, so the whole run is observable.
     export REPO_ARCHIVE_PATH=$bin/github-backup
     export REPO_ARCHIVE_GIT=$REAL_GIT
     export REPO_ARCHIVE_VERSION_FILE=$tmp/version
@@ -44,8 +54,35 @@ setup() {
     export REPO_ARCHIVE_SHIM_DIR=$tmp/shim
     mkdir -p "$tmp/shim"
     ln -s "$repo_root/$shim_src/git.sh" "$tmp/shim/git"
+
+    # The container runs as the account that owns the dataset. Production is uid
+    # 1000 (the unit hands the credential to it); a suite that hardcoded the
+    # number would only pass on a host whose account happens to be that one.
+    export REPO_ARCHIVE_UID REPO_ARCHIVE_GID
+    REPO_ARCHIVE_UID=$(id -u)
+    REPO_ARCHIVE_GID=$(id -g)
+
+    export REPO_ARCHIVE_IMAGE=$image
+    export PODMAN_BIN=$bin/podman PODMAN_LOG=$podman_log
+    export PODMAN_STUB_BIN=$bin/container STUB_TOOL=$REPO_ARCHIVE_PATH
+    stub_podman "$bin/podman"
+    write_container
     write_recorder
     write_tool_stub
+}
+
+# The fake container. The driver names two entrypoints -- the image's `cat` for
+# the version file, and the tool -- and everything after the image name is the
+# argv the container would see, which is what the tool stub asserts.
+write_container() {
+    cat >"$bin/container" <<'CONTAINER'
+#!/usr/bin/env bash
+case ${PODMAN_STUB_ENTRYPOINT:-} in
+    /bin/cat | */cat) exec cat "$@" ;;
+    *) exec "$STUB_TOOL" "$@" ;;
+esac
+CONTAINER
+    chmod 0755 "$bin/container"
 }
 
 write_recorder() {
@@ -161,6 +198,15 @@ capture() {
     assert_output "x-access-token"
 }
 
+# The unit names the engine; a capture that fell back to a host binary would run
+# the tool the image no longer installs.
+@test "the capture refuses to run without the pinned image" {
+    REPO_ARCHIVE_IMAGE='' capture
+    assert_failure
+    assert_contains "$output" "REPO_ARCHIVE_IMAGE is unset"
+    [[ ! -s $podman_log ]] || fail "podman ran without an image named"
+}
+
 @test "the capture refuses to run when the dataset is not mounted" {
     printf '1 0 8:1 / /elsewhere rw - zfs other rw\n' >"$mountinfo"
     capture
@@ -168,12 +214,47 @@ capture() {
     assert_contains "$output" "is not a mountpoint"
 }
 
+# The boundary of the run is the container, so it is the argv of `podman run`
+# that has to hold: a dataset mounted at one path, the credential file at the
+# other, and no privilege the capture does not need.
+@test "the capture runs its tool in the image, as the dataset's uid, with two mounts" {
+    capture
+    assert_success
+    log=$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")
+    assert_contains "$log" "run --rm"
+    assert_contains "$log" "--read-only"
+    assert_contains "$log" "--security-opt label=disable"
+    assert_contains "$log" "--cap-drop=all"
+    assert_contains "$log" "--security-opt no-new-privileges"
+    assert_contains "$log" "--network host"
+    assert_contains "$log" "--user $(id -u):$(id -g)"
+    assert_contains "$log" "--tmpfs /tmp:rw,size=1g"
+    assert_contains "$log" "--volume $root:$root:rw"
+    assert_contains "$log" "--volume $creds/github-token:$creds/github-token:ro"
+    assert_contains "$log" "--entrypoint $REPO_ARCHIVE_PATH $image"
+    # The credential's path, never its value: the tool reads the file the mount
+    # puts at the same path inside.
+    refute grep -qF "$token" "$podman_log"
+    refute grep -qF "$token" <<<"$output"
+}
+
+@test "the image the unit names is the image the tool runs in" {
+    REPO_ARCHIVE_IMAGE=example.invalid/other@sha256:deadbeef capture
+    assert_success
+    assert_contains "$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")" \
+        "--entrypoint $REPO_ARCHIVE_PATH example.invalid/other@sha256:deadbeef"
+}
+
+# The shim only protects the archive if it is what the tool's git resolves to,
+# so the environment the container is given is asserted where it arrives.
 @test "the capture makes git resolve to the shim and keeps the token out of its argv" {
     capture
     assert_success
     assert_equal "$(sed -n 2p "$STUB_PATH")" "$tmp/shim/git"
+    assert_contains "$(cat "$STUB_PATH")" "$tmp/shim"
     assert_contains "$(cat "$STUB_ARGV")" "file://$creds/github-token"
     refute grep -qF "$token" "$STUB_ARGV"
+    refute grep -qF "$token" "$podman_log"
 }
 
 @test "the capture asks for the full surface as mirrors" {
@@ -252,10 +333,13 @@ capture() {
     assert_equal "$(repo_field beta refs)" 0
 }
 
+# The version file is content of the image, so the manifest asks the image for it
+# in a run of its own rather than reading a host copy that no longer exists.
 @test "the manifest records the tool version the image writes beside it" {
     printf '0.69.1\n' >"$REPO_ARCHIVE_VERSION_FILE"
     capture
     assert_success
+    assert_contains "$(cat "$podman_log")" "--entrypoint /bin/cat $image $REPO_ARCHIVE_VERSION_FILE"
     assert_equal "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tool"])' "$root/github/manifest.json")" \
         "0.69.1"
 }
@@ -295,20 +379,38 @@ capture() {
 }
 
 # The unit is the other half of the contract the script relies on: the credential
-# name it reads and the program the image installs are both names, not paths the
-# script can discover.
+# name it reads, the program the extension installs and the image it runs in are
+# all names, not paths the script can discover.
 @test "the unit runs the installed program and hands it the token as a credential" {
     unit=hosts/server/units/systemd/smortress-repo-archive.service
     assert_contains "$(cat "$unit")" "ExecStart=/usr/libexec/repo-archive-capture"
     assert_contains "$(cat "$unit")" "LoadCredential=github-token:/run/smortress/secrets/agent-github-token.yaml"
-    assert_contains "$(cat "$unit")" "ReadWritePaths=/var/srv/repo-archive"
-    assert_contains "$(cat hosts/server/Containerfile)" "smortress-repo-archive.timer"
+    assert_contains "$(cat "$unit")" "Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:"
+}
+
+# The capture rides the extension (SDLC #1240): its program and both units are
+# payload rows, the image ships neither, and the timer is started by the tmpfiles
+# link the image can write for a unit it does not have.
+@test "the capture's program and units ride the extension" {
+    manifest=hosts/server/sysext/payload.tsv
+    assert_contains "$(cat "$manifest")" \
+        $'hosts/server/scripts/repo-archive-capture.sh\t/usr/libexec/repo-archive-capture'
+    assert_contains "$(cat "$manifest")" \
+        $'hosts/server/units/systemd/smortress-repo-archive.service\t/usr/lib/systemd/system/smortress-repo-archive.service'
+    assert_contains "$(cat "$manifest")" \
+        $'hosts/server/units/systemd/smortress-repo-archive.timer\t/usr/lib/systemd/system/smortress-repo-archive.timer'
+    assert_contains "$(cat hosts/server/rootfs/etc/tmpfiles.d/smortress.conf)" \
+        "L /etc/systemd/system/timers.target.wants/smortress-repo-archive.timer - - - - /usr/lib/systemd/system/smortress-repo-archive.timer"
+    # The boundary check's rule, from this side: a name the image still mentions
+    # is a name it still installs, and the extension would then be the copy that
+    # wins while /etc points at it.
+    refute grep -qF 'smortress-repo-archive' hosts/server/Containerfile
 }
 
 # The failure that reached the host: the mount table lists a dataset whether or
-# not this user can reach it, so a unit running as the wrong account got as far as
+# not this account can reach it, so a unit running as the wrong one got as far as
 # the first write. The guard names the cause instead of the symptom.
-@test "the capture refuses a dataset this user cannot write" {
+@test "the capture refuses a dataset this uid cannot write" {
     chmod 0555 "$root"
     capture
     assert_failure
@@ -316,16 +418,29 @@ capture() {
     chmod 0755 "$root"
 }
 
-# uid 1000 is the base image's `core`; the dataset belongs to `smores`, the account
-# Ignition creates. A number here is a different account, which is what shipped.
-@test "the capture runs as the account the storage table says owns the dataset" {
+@test "the capture refuses a dataset that belongs to another account" {
+    REPO_ARCHIVE_UID=4242 capture
+    assert_failure
+    assert_contains "$output" "is not writable by uid 4242"
+}
+
+# Rootful podman cannot start from a user service, so the unit runs as no user at
+# all and the container carries the uid instead. A number is only right if it is
+# the account the storage table names, which is what shipped wrong before: uid
+# 1000 is the base image's `core`, and `smores` is the account Ignition creates.
+@test "the capture writes the dataset as the account the storage table names" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     owner=$(dataset_owner_for raw/repo-archive)
     unit=hosts/server/units/systemd/smortress-repo-archive.service
     [[ $owner == *:* ]] || fail "the layout names no account for raw/repo-archive"
-    assert_equal "$(sed -n 's/^User=//p' "$unit")" "${owner%%:*}"
-    assert_equal "$(sed -n 's/^Group=//p' "$unit")" "${owner##*:}"
+    refute grep -qE '^(User|Group)=' "$unit"
+    assert_contains "$(cat "$unit")" "ExecStartPre=chown 1000:1000 %d/github-token"
+    assert_contains "$(cat hosts/server/scripts/repo-archive-capture.sh)" 'uid=${REPO_ARCHIVE_UID:-1000}'
+    # Where the account exists, the number the unit and the driver name is it.
+    if id -u "${owner%%:*}" >/dev/null 2>&1; then
+        assert_equal "$(id -u "${owner%%:*}")" 1000
+    fi
 }
 
 # A capture of the public half of an account is not a backup, and the tool reports

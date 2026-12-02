@@ -11,28 +11,36 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-# The dataset's owner as the storage table names it, not a number: uid 1000 is
-# the base image's `core`, and `smores` is the account Ignition creates, so a
-# numeric user here is a different account with no permission on the dataset. The
-# token is root-only on disk; LoadCredential copies it into a directory owned by
-# this unit's user, which is the only way a non-root service can read it.
-User=smores
-Group=smores
-UMask=0077
+# Root, because the capture runs its tool in a container and podman here is
+# rootful: a user service cannot reach /var/lib/containers, and a rootless podman
+# would need a subuid range and a runtime directory this image does not ship. The
+# account that owns the archive is still the storage table's -- the container is
+# started with --user 1000:1000, uid 1000 being the account the base image
+# creates and every Quadlet here runs as -- so nothing under the dataset ends up
+# owned by root.
+#
+# The token is root-only on disk and systemd copies it in with LoadCredential,
+# which leaves the copy 0400 root. The container's uid is the one that has to
+# read it, so the unit hands that one file over before the run starts; the
+# credential directory itself stays root-only.
 LoadCredential=github-token:/run/smortress/secrets/agent-github-token.yaml
+ExecStartPre=chown 1000:1000 %d/github-token
+# The engine is the pinned runtime image, named once: the capture reads it as
+# REPO_ARCHIVE_IMAGE and runs its tool inside it. Never a tag -- the host has no
+# registry credential and the runtime policy accepts only our signature.
+Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:1b7f44b854020037ffeb00a587c0a0fe69088cbd49f09461c4d7eccb180f3e34
 ExecStart=/usr/libexec/repo-archive-capture
+# The sandbox this unit used to carry is the container's now: one `podman run`
+# with a read-only root, no capabilities, no new privileges, a host network and
+# the two mounts the capture needs. What is left here is the directive that still
+# applies to this process. ProtectSystem and the rest are not: rootful podman
+# writes /var/lib/containers/storage and /run/containers/storage and creates the
+# container's cgroup, so every one of them would have to be opened back up a path
+# at a time before the container could start.
+NoNewPrivileges=yes
+UMask=0077
 # The first capture clones every repository and fetches every large file; the
 # weekly run after that fetches deltas. The hourly Restic runs bind a ZFS snapshot,
 # so a capture still in flight is captured mid-write and whole on the next hour:
 # a drill that reads `latest` during the first run can see a torn pack.
 TimeoutStartSec=21600
-ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=/var/srv/repo-archive
-PrivateTmp=yes
-NoNewPrivileges=yes
-LockPersonality=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
