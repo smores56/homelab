@@ -40,4 +40,6 @@ runbook=hosts/server/runbook.md
     assert grep -qF 'daemon-reload' "$runbook"
     assert grep -qF 'smortress-password' "$runbook"
     assert grep -qF 'spike.confext.raw' "$runbook"
+    assert grep -qF -- '--mutable=auto' "$runbook"
+    assert grep -qF '/var/lib/extensions.mutable' "$runbook"
 }
