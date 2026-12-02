@@ -121,6 +121,10 @@ jobs:
           set -euo pipefail
           trap 'code=$?; printf "::error::publish failed at line %s with %s\n" "$LINENO" "$code"; exit $code' ERR
           echo "workspace=$GITHUB_WORKSPACE runner_temp=$RUNNER_TEMP"
+          echo "id=$(id -u) file=$(ls -l lib/sysext/build.sh)"
+          sudo -n true && echo "sudo-n-true=ok" || echo "sudo-n-true=rc$?"
+          sudo sh -c 'echo sudo-sh-ok uid=$(id -u)' || echo "sudo-sh-rc=$?"
+          sudo lib/sysext/build.sh --help >/dev/null 2>&1; echo "sudo-help-rc=$?"
           df -h / "$GITHUB_WORKSPACE" | tail -2
           # A missing pair would otherwise fail deep inside the recipe with a
           # status that says nothing: an unsigned image is not a publish to retry
