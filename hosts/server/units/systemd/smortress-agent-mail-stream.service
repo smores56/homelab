@@ -43,7 +43,7 @@ ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-mail-stream 
   --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
   --env PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint python3 \
-  ghcr.io/smores56/homelab-platform/agent-runtime@sha256:aa19a3c0615fc2201f577b7963653f330f01080251becc51b0dafa490c9fbb7b \
+  ghcr.io/smores56/homelab-platform/agent-runtime@sha256:b748272b394c5ee38c8dbc1f34a0e8e10e0048dd773ac4a3d93c5c30bb1b482b \
   -m data_plane.collectors.stream --root /sources \
   --host smortress-agent-tmail --port 1143 --user tuta \
   --password-file /run/secrets/tmail-bridge-password --ca-file /bridge/cert.pem

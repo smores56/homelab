@@ -32,7 +32,7 @@ After=network-online.target smortress-zfs-ready@state-agent-general.service smor
 Wants=network-online.target agent-proxy.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:aa19a3c0615fc2201f577b7963653f330f01080251becc51b0dafa490c9fbb7b
+Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:b748272b394c5ee38c8dbc1f34a0e8e10e0048dd773ac4a3d93c5c30bb1b482b
 ContainerName=smortress-agent-general
 Network=agent-general.network
 Exec=gateway run
