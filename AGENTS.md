@@ -15,8 +15,9 @@
   exception: read-only plan credentials only, with the guard markers
   `scripts/check/pr-secret-boundary.sh` requires. Never use
   `pull_request_target` (blocked by default in public repos from 2026-12-02).
-- `*.tf` and `.github/` are Kanbei-critical (`docs/kanbei-critical.md`). Keep
-  `CODEOWNERS`, that document, and `scripts/check/codeowners.sh` in sync.
+- `*.tf`, `.github/`, `lib/` and `hosts/` are Kanbei-critical
+  (`docs/kanbei-critical.md`). Keep `CODEOWNERS`, that document, and
+  `scripts/check/codeowners.sh` in sync.
 - Anything an operator must do by hand goes in the runbook beside the code it
   operates (`hosts/server/runbook.md`, `hosts/laptop/runbook.md`,
   `hosts/edge/runbook.md`) with the exact commands; no TODO/TBD placeholders.
