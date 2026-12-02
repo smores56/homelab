@@ -1,14 +1,15 @@
-"""Raw finance: a SimpleFIN AccountSet becomes one committed replica state.
+"""Raw finance: a SimpleFIN AccountSet becomes the finance feed.
 
-The provider's record is stored whole -- ``extra``, connection metadata, pending
+The provider's record is written whole -- ``extra``, connection metadata, pending
 transactions and the error lists included -- because the interesting question
 later is usually "what did Schwab actually say", and a projection cannot answer
-it. Observations are keyed by ``(accountset_url, conn_id, account_id,
-transaction_id)`` and each one carries the sha256 of its complete record, so a
-pending transaction that posts is visible as the same key with a different hash
-rather than as a new row that hides the transition.
+it. Every record is its own page: ``accounts/<id>.json``,
+``transactions/<account>/<id>.json`` and ``connections/<id>.json``, plus the
+``state.json`` that names them. A page keeps the provider's bytes, so a pending
+transaction that posts is the same page with new bytes rather than a new row that
+hides the transition.
 
-Publication is refused, not degraded, when the provider reports a problem:
+The feed is refused, not degraded, when the provider reports a problem:
 
 * a non-empty ``errlist`` at the document level,
 * a non-empty error list on one account, or
@@ -19,8 +20,10 @@ would look like a state in which transactions disappeared.
 
 Everything is requested explicitly: pending items are part of the response only
 because the caller asked for them, so ``include_pending`` must be set rather than
-defaulted. A 90-day window is the provider's normal reach, and a transaction that
-falls out of it is carried forward as absent-for-window, never deleted.
+defaulted. A bounded window is the provider's normal reach, and it is the pass's
+parameter rather than a fact about the account: a transaction the window no
+longer covers keeps its page and is marked absent with ``provider-window``,
+because a bounded read is not evidence that the bank deleted anything.
 """
 
 from __future__ import annotations
@@ -32,24 +35,31 @@ from typing import Any
 
 from ...errors import PublishError, ValidationError
 from ...model import FidelityLimit
-from ..state import ReplicaState
+from ..state import FeedState
 from .feed import (
     ABSENCE_PROVIDER_WINDOW,
-    CollectReport,
+    FeedRun,
     canonical_json,
-    commit_pass,
+    write_feed,
 )
 
 SOURCE_ID = "finance.ledger"
 
+#: The three page trees the feed holds. One page per record, one record per page:
+#: an account's nested ``transactions`` array is those transactions' pages.
+ACCOUNTS_DIR = "accounts"
+CONNECTIONS_DIR = "connections"
+TRANSACTIONS_DIR = "transactions"
+
 FIDELITY_LIMITS: tuple[FidelityLimit, ...] = (
     FidelityLimit(
         field="statement.pdf",
-        reason="SimpleFIN exposes no statements; institution PDFs stay outside this replica",
+        reason="SimpleFIN exposes no statements; institution PDFs stay outside this feed",
     ),
     FidelityLimit(
         field="history.beyond_window",
-        reason="only what the provider returns in the requested window was ever observed",
+        reason="only what the provider returns in the requested window is enumerated, "
+        "and a transaction outside it keeps its page marked absent",
     ),
     FidelityLimit(
         field="deletion",
@@ -59,6 +69,9 @@ FIDELITY_LIMITS: tuple[FidelityLimit, ...] = (
 
 _ERROR_KEYS = ("errlist", "errors", "error")
 _MISSING_DATA_KEYS = ("missingdata", "missing_data", "act_missing_data")
+
+#: Names the filesystem would read as something other than a page name.
+_UNSAFE_IDS = frozenset({".", ".."})
 
 
 def _errors(mapping: Mapping[str, Any]) -> list[str]:
@@ -125,27 +138,38 @@ def _transaction_time(record: Mapping[str, Any]) -> int | None:
     return None
 
 
+def _component(value: Any, label: str, owner: str) -> str:
+    """An id that is also one path component, or a refusal naming it.
+
+    The ledger accepts a page whose parts are ordinary names, so an id that is
+    ``..``, starts with a dot or carries a separator is refused here, where the
+    name is made, rather than reaching the writer as a path.
+    """
+
+    text = str(value)
+    if text in _UNSAFE_IDS or text.startswith(".") or "/" in text or "\x00" in text:
+        raise ValidationError(f"{owner} has an unusable {label} id {text!r}")
+    return text
+
+
 def _requires_id(record: Mapping[str, Any], account_id: str) -> str:
     value = record.get("id")
     if value in (None, ""):
         raise PublishError(f"account {account_id} has a transaction the provider did not identify")
-    text = str(value)
-    if "/" in text or "\x00" in text:
-        raise ValidationError(f"account {account_id} has an unusable transaction id {text!r}")
-    return text
+    return _component(value, "transaction", f"account {account_id}")
 
 
 def collect_simplefin(
     accountset: Mapping[str, Any],
-    state: ReplicaState,
+    feed: FeedState,
     *,
     accountset_url: str,
     captured_at: str,
     include_pending: bool = False,
     window_days: int = 90,
     now: int | None = None,
-) -> CollectReport:
-    """Enumerate one AccountSet into ``state``; never commit it."""
+) -> FeedRun:
+    """Enumerate one AccountSet into ``feed`` and commit the pass."""
 
     if not isinstance(accountset, Mapping):
         raise ValidationError("an AccountSet must be an object")
@@ -170,8 +194,8 @@ def collect_simplefin(
         if identifier in (None, ""):
             continue
         connections[str(identifier)] = connection
-        state.put(
-            f"finance::connection::{identifier}",
+        feed.put(
+            f"{CONNECTIONS_DIR}/{_component(identifier, 'connection', 'the AccountSet')}.json",
             canonical_json(connection),
             {
                 "source_id": SOURCE_ID,
@@ -185,7 +209,8 @@ def collect_simplefin(
     if not isinstance(accounts, list) or not accounts:
         raise PublishError("the AccountSet has no accounts")
 
-    cutoff = (now if now is not None else int(time.time())) - window_days * 86400
+    end = int(time.time()) if now is None else now
+    cutoff = end - window_days * 86400
     transactions = 0
     pending = 0
     accounts_seen = 0
@@ -195,15 +220,19 @@ def collect_simplefin(
         account_id = account.get("id")
         if account_id in (None, ""):
             raise ValidationError("an account has no id")
-        account_id = str(account_id)
+        account_id = _component(account_id, "account", "the AccountSet")
         problems = _errors(account) + _missing_data(account)
         if problems:
             raise PublishError(f"account {account_id} is incomplete: " + "; ".join(problems))
         conn_id = _connection_id(account, connections)
         accounts_seen += 1
-        state.put(
-            f"finance::account::{account_id}",
-            canonical_json(account),
+        feed.put(
+            f"{ACCOUNTS_DIR}/{account_id}.json",
+            canonical_json(
+                # The transactions array is those records' own pages; carrying it
+                # here as well would be the second copy this feed exists to avoid.
+                {key: value for key, value in account.items() if key != "transactions"}
+            ),
             {
                 "source_id": SOURCE_ID,
                 "kind": "account",
@@ -227,8 +256,8 @@ def collect_simplefin(
             posted = _transaction_time(record)
             if not is_pending and posted is not None and posted < cutoff:
                 continue
-            state.put(
-                f"finance::txn::{account_id}::{transaction_id}",
+            feed.put(
+                f"{TRANSACTIONS_DIR}/{account_id}/{transaction_id}.json",
                 raw,
                 {
                     "source_id": SOURCE_ID,
@@ -245,20 +274,8 @@ def collect_simplefin(
             )
             transactions += 1
 
-    state.put(
-        "finance::accountset",
-        canonical_json(accountset),
-        {
-            "source_id": SOURCE_ID,
-            "kind": "accountset",
-            "accountset_url": accountset_url,
-            "window_days": window_days,
-            "captured_at": captured_at,
-        },
-    )
-
-    return commit_pass(
-        state,
+    return write_feed(
+        feed,
         source_id=SOURCE_ID,
         objects=transactions,
         details={
@@ -270,6 +287,10 @@ def collect_simplefin(
         },
         captured_at=captured_at,
         absence_reason=ABSENCE_PROVIDER_WINDOW,
+        # The bound is the provider's reach, not a fact about the account: the
+        # writer stores it so a reader can tell a transaction the bank dropped
+        # from one the pass never asked for.
+        watermark={"window_days": window_days, "start": cutoff, "end": end},
     )
 
 

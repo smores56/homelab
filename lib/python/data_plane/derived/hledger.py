@@ -1,9 +1,9 @@
-"""The hledger projection over a published finance replica.
+"""The hledger projection over the finance feed.
 
-One ``finance::txn::<account>::<transaction>`` object becomes one journal
-transaction; the state stays the authority for what a bank actually said, and
+One ``transactions/<account>/<transaction>.json`` page becomes one journal
+transaction; the feed stays the authority for what a bank actually said, and
 this file is a view of it that can be rebuilt whenever the accounting format
-changes. Nothing here reads a clock, so the same state always renders the same
+changes. Nothing here reads a clock, so the same feed always renders the same
 bytes.
 
 **Sign.** SimpleFIN's ``amount`` sign is the provider's own and this module
@@ -56,11 +56,11 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from ..collectors.state import ReplicaState
+from ..collectors.state import FeedState
 from ..errors import DataPlaneError, PublishError, ValidationError
 
-#: A refusal publishes nothing: a bad mapping, an unreadable replica, an
-#: unwritable journal. The same code the collectors use for the same reason.
+#: A refusal publishes nothing: a bad mapping, an unreadable feed, an unwritable
+#: journal. The same code the collectors use for the same reason.
 EXIT_REFUSED = 3
 
 #: Where a transaction lands when the operator has not mapped its account.
@@ -91,8 +91,10 @@ _SAFE_COMMODITY = re.compile(r"[A-Za-z0-9._-]+")
 class JournalReport:
     """What one render produced, for the unit and the operator's JSON line."""
 
+    #: The run the journal was projected from: the feed's own clock, because a
+    #: feed has no version, only the pass that last wrote it.
     snapshot: str
-    #: Transaction objects in the state.
+    #: Transaction pages in the feed.
     objects: int
     #: Those that carried no usable date and were left out.
     skipped: int
@@ -180,18 +182,18 @@ def load_accounts(path: str | Path) -> dict[str, str]:
     return mapping
 
 
-def render_journal(replica: ReplicaState, accounts: Mapping[str, str]) -> tuple[str, JournalReport]:
-    """Render one replica state as a journal; no I/O beyond reading the replica."""
+def render_journal(feed: FeedState, accounts: Mapping[str, str]) -> tuple[str, JournalReport]:
+    """Render one feed as a journal; no I/O beyond reading the feed."""
 
     account_objects: dict[str, Mapping[str, Any]] = {}
     transactions: list[Mapping[str, Any]] = []
-    for entry in replica.entries():
+    for entry in feed.live_rows():
         metadata = entry.get("metadata") or {}
         kind = metadata.get("kind")
         if kind == "account":
             account_id = metadata.get("account_id")
             if isinstance(account_id, str):
-                account_objects[account_id] = _json_object(replica, entry["object_id"])
+                account_objects[account_id] = _json_object(feed, entry["object_id"])
         elif kind == "transaction":
             transactions.append(dict(entry))
 
@@ -200,7 +202,7 @@ def render_journal(replica: ReplicaState, accounts: Mapping[str, str]) -> tuple[
     for entry in transactions:
         metadata = entry["metadata"]
         object_id = entry["object_id"]
-        record = _json_object(replica, object_id)
+        record = _json_object(feed, object_id)
         account_id = str(metadata.get("account_id", ""))
         transaction_id = str(metadata.get("transaction_id", ""))
         date = _date(metadata, record)
@@ -234,9 +236,9 @@ def render_journal(replica: ReplicaState, accounts: Mapping[str, str]) -> tuple[
     names = sorted(
         {entry.asset.account for entry in entries} | ({COUNTER_ACCOUNT} if entries else set())
     )
-    text = _render(replica, entries, names)
+    text = _render(feed, entries, names)
     return text, JournalReport(
-        snapshot=replica.snapshot,
+        snapshot=feed.run_at,
         objects=len(transactions),
         skipped=skipped,
         accounts=len(names),
@@ -286,13 +288,13 @@ def write_journal(text: str, path: str | Path) -> bool:
     return True
 
 
-def _json_object(replica: ReplicaState, object_id: str) -> Mapping[str, Any]:
+def _json_object(feed: FeedState, page: str) -> Mapping[str, Any]:
     try:
-        value = json.loads(replica.read(object_id))
+        value = json.loads(feed.read(page))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise ValidationError(f"{object_id} is not readable JSON") from exc
+        raise ValidationError(f"{page} is not readable JSON") from exc
     if not isinstance(value, Mapping):
-        raise ValidationError(f"{object_id} is not a JSON object")
+        raise ValidationError(f"{page} is not a JSON object")
     return value
 
 
@@ -405,10 +407,10 @@ def _format_amount(value: Decimal) -> str:
     return f"{whole}.{fraction.ljust(2, '0')}"
 
 
-def _render(replica: ReplicaState, entries: Iterable[_Entry], names: Iterable[str]) -> str:
+def _render(feed: FeedState, entries: Iterable[_Entry], names: Iterable[str]) -> str:
     lines = [
-        "; hledger journal projected from a raw finance replica; never authoritative.",
-        f"; source: {replica.source_id or 'finance'}, replica {replica.snapshot}",
+        "; hledger journal projected from the finance feed; never authoritative.",
+        f"; source: {feed.source_id or 'finance'}, feed run {feed.run_at}",
         "; sign: the provider's amount goes through unchanged onto the mapped account",
         f";       and {COUNTER_ACCOUNT} carries its exact negation, so a debit keeps",
         ";       whatever sign SimpleFIN sent. The mapping decides which side is out.",
@@ -431,12 +433,12 @@ def _render(replica: ReplicaState, entries: Iterable[_Entry], names: Iterable[st
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="data_plane.derived.hledger",
-        description="Render a published finance replica as one hledger journal.",
+        description="Render the finance feed as one hledger journal.",
     )
     parser.add_argument(
-        "--replica",
+        "--feed",
         required=True,
-        help="the finance replica root; its committed state is read",
+        help="the finance feed root; its ledger and pages are read",
     )
     parser.add_argument(
         "--accounts",
@@ -454,8 +456,10 @@ def _parser() -> argparse.ArgumentParser:
 
 def run(args: argparse.Namespace) -> int:
     accounts = load_accounts(args.accounts)
-    replica = ReplicaState(args.replica, read_only=True)
-    text, report = render_journal(replica, accounts)
+    feed = FeedState(args.feed, read_only=True)
+    if not feed.path.is_file():
+        raise PublishError(f"no feed state at {feed.path}")
+    text, report = render_journal(feed, accounts)
     if not args.dry_run:
         write_journal(text, args.out)
     print(

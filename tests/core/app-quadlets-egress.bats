@@ -238,17 +238,17 @@ unset _flag
 }
 
 # Since SDLC #1021 the browsing pass is `smortress-agent-collect@brave.service`:
-# the snapshot is the fragment's `ExecStartPre=`, the collection is the template's
-# one stage, and the view is the fragment's `ExecStart=` -- which systemd runs
-# after the template's line, so the order is a property of the unit kinds rather
-# than of a line number inside one file.
+# the snapshot is the fragment's `ExecStartPre=` and the collection is the
+# template's one stage. There is no third stage any more (SDLC #1208): the feed
+# the collection writes is the readable form, so nothing publishes a view beside
+# it.
 @test "hosts/server/units/systemd/smortress-agent-collect@brave.service.d/10-collect.conf exists" {
   [[ -f $brave_frag ]]
 }
 
-@test "the browsing instance is snapshot then collect then view" {
+@test "the browsing instance is the snapshot and the collection" {
   assert_equal "$(grep -cE '^ExecStartPre=' "$brave_frag")" 1
-  assert_equal "$(grep -cE '^ExecStart=' "$brave_frag")" 1
+  assert_equal "$(grep -cE '^ExecStart=' "$brave_frag")" 0
   assert_equal "$(grep -cE '^ExecStart(Pre)?=' hosts/server/units/systemd/smortress-agent-collect@.service)" 1
 }
 
@@ -268,23 +268,25 @@ unset _flag
     "$brave_frag"
 }
 
-@test "the view is published beside the snapshot, not into it" {
-  grep -qE -- '/var/lib/agent/local/sources/brave:/out:z' "$brave_frag" &&
-    grep -qF -- '-m data_plane.collectors.raw.publish_brave --history /quarantine/History --out /out' \
-      "$brave_frag"
+@test "the collection writes the feed and no view sits beside it" {
+  grep -qF -- '--feed /feeds/brave' "$brave_frag"
+  run grep -qF -- 'sources/brave' "$brave_frag"
+  assert_failure
+  run grep -qF -- 'publish_brave' "$brave_frag"
+  assert_failure
 }
 
-@test "the collector names the device and profile the replica is keyed by" {
-  grep -qF -- 'AGENT_COLLECT_ARGS=brave --database /quarantine/History --device smortress --profile default' \
+@test "the collector names the device, the profile and the feed" {
+  grep -qF -- 'AGENT_COLLECT_ARGS=brave --database /quarantine/History --device smortress --profile default --feed /feeds/brave' \
     "$brave_frag"
 }
 
 @test "no stage has a network" {
   # The fragment inherits the template's `--network $AGENT_COLLECT_NETWORK`, whose
-  # default is `none`, and overrides nothing: both stages it writes name `none`.
+  # default is `none`, and overrides nothing: the one stage it writes names `none`.
   grep -qxF 'Environment=AGENT_COLLECT_NETWORK=none' hosts/server/units/systemd/smortress-agent-collect@.service
-  assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$brave_frag")" 2
-  assert_equal "$(grep -cE -- '^[[:space:]]*--network none' "$brave_frag")" 2
+  assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$brave_frag")" 1
+  assert_equal "$(grep -cE -- '^[[:space:]]*--network none' "$brave_frag")" 1
 }
 
 @test "the browsing fragment overrides no network of its own" {

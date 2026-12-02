@@ -1,64 +1,53 @@
 #!/usr/bin/env bats
 # bats file_tags=finance
-# The finance view (SDLC #995): the raw replica republished as accounts.jsonl,
-# transactions.jsonl and state.json, which is what the agent's own shell reads.
+# The finance feed (design #1204, SDLC #1208): the collector writes `feeds/finance`
+# itself -- `accounts/<id>.json`, `transactions/<account>/<id>.json` and the
+# connections those accounts hang off, plus `state.json` naming those pages,
+# carrying the run, the counts and the window the pass was bounded to.
 #
-# The fixture is the collector's own writer -- ReplicaState plus the object ids
-# and metadata `collect_simplefin` produces -- so the files under test are read
-# out of a replica shaped exactly like the one the unit leaves on disk. Dates are
-# pinned with --now, which is also what makes two runs comparable byte for byte.
+# There is no publish stage any more: the feed is the readable form, and the
+# replica it used to publish from is gone. The suite drives the shipped command,
+# so what it asserts here is what the unit runs against one SimpleFIN AccountSet.
 load ../helpers
 
-module=data_plane.collectors.raw.publish_finance
-#: 2025-11-19T00:00:00Z, and what --now is set to in every assertion below.
+#: 2025-11-19T00:00:00Z, the pass's own clock and what `--now` pins.
 NOW=1763510400
+CAPTURED=2025-11-19T00:00:00+00:00
+URL=https://bridge.example/simplefin/claim/x
 
 setup() {
     export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
-    replica=$BATS_TEST_TMPDIR/replica/finance
-    out=$BATS_TEST_TMPDIR/out
+    accountset=$BATS_TEST_TMPDIR/accountset.json
+    feed=$BATS_TEST_TMPDIR/feeds/finance
 }
 
-# make_replica <root> [<now>]: one committed finance replica, the way
-# `collect_simplefin` commits one -- accounts and transactions stored verbatim,
-# pending requested, a 90-day window applied at collection time.
-make_replica() {
-    local root=$1 now=${2:-$NOW}
-    python3 - "$root" "$now" <<'PY'
+# accountset: one SimpleFIN AccountSet, written the way the endpoint answers one:
+# connections beside accounts, the provider's own decimal text, pending items
+# only because they were asked for.
+accountset() {
+    python3 - "$accountset" "$NOW" <<'PY'
+import json
 import sys
 
-from data_plane.collectors.raw.feed import canonical_json
-from data_plane.collectors.state import ReplicaState
-
-root, now = sys.argv[1], int(sys.argv[2])
-captured = "2025-11-19T00:00:00+00:00"
+path, now = sys.argv[1], int(sys.argv[2])
 day = 86400
 
-
-def account(account_id, name, balance, transactions):
-    return {
-        "id": account_id,
-        "name": name,
+accounts = [
+    {
+        "id": "acct-checking",
+        "name": "Checking",
         "currency": "USD",
-        "balance": balance,
-        # SimpleFIN spells this with a hyphen, and the collector stores the
-        # account as the provider sent it.
+        "balance": "100.00",
+        # SimpleFIN spells this with a hyphen, and the feed carries the provider's
+        # spelling rather than a normalized one.
         "balance-date": now - day,
         "extra": {"provider": "schwab"},
-        "transactions": transactions,
-    }
-
-
-accounts = [
-    account(
-        "acct-checking",
-        "Checking",
-        "100.00",
-        [
-            # Outside the default window: history, kept in the raw replica.
+        "transactions": [
+            # Outside the 90-day window: kept as a page and marked absent, never
+            # deleted, because a bounded read is not evidence of a deletion.
             {"id": "txn-old", "amount": "-1.00", "description": "Ancient",
-             "posted": now - 400 * day},
+             "posted": now - 500 * day},
             {"id": "txn-60d", "amount": "-2.00", "description": "A month or two back",
              "posted": now - 60 * day},
             {"id": "txn-recent", "amount": "-12.34", "description": "Coffee",
@@ -67,273 +56,248 @@ accounts = [
             {"id": "txn-pending", "amount": "-1.00", "description": "Pending thing",
              "pending": True, "posted": 0},
         ],
-    ),
-    account(
-        "acct-savings",
-        "Savings",
-        "-5.50",
-        [
+    },
+    {
+        "id": "acct-savings",
+        "name": "Savings",
+        "currency": "USD",
+        "balance": "-5.50",
+        "balance-date": now - day,
+        "transactions": [
             {"id": "txn-savings", "amount": "25.00",
              "description": "Transfer\nfrom checking", "posted": now - 3 * day},
         ],
-    ),
+    },
 ]
 
-connections = {"conn-1": {"conn_id": "conn-1", "name": "Schwab"}}
-accountset_url = "https://bridge.example/simplefin/claim/x"
-
-with ReplicaState(root, source_id="finance.ledger") as state:
-    state.put(
-        "finance::connection::conn-1",
-        canonical_json(connections["conn-1"]),
-        {"source_id": "finance.ledger", "kind": "connection", "conn_id": "conn-1",
-         "captured_at": captured},
-    )
-    for entry in accounts:
-        state.put(
-            f"finance::account::{entry['id']}",
-            canonical_json(entry),
-            {"source_id": "finance.ledger", "kind": "account",
-             "account_id": entry["id"], "conn_id": "conn-1",
-             "sfin_url": accountset_url, "captured_at": captured},
-        )
-        for record in entry["transactions"]:
-            state.put(
-                f"finance::txn::{entry['id']}::{record['id']}",
-                canonical_json(record),
-                {"source_id": "finance.ledger", "kind": "transaction",
-                 "accountset_url": accountset_url, "conn_id": "conn-1",
-                 "account_id": entry["id"], "transaction_id": record["id"],
-                 "pending": bool(record.get("pending")),
-                 "posted": record.get("posted"), "captured_at": captured},
-            )
-    state.put(
-        "finance::accountset",
-        canonical_json({"connections": list(connections.values()), "accounts": accounts}),
-        {"source_id": "finance.ledger", "kind": "accountset",
-         "accountset_url": accountset_url, "window_days": 90, "captured_at": captured},
-    )
-    # One pass commits whole; nothing is visible in the state until it does.
-    state.commit(
-        complete=True, absence_reason="provider-window", captured_at=captured
-    )
+document = {
+    "errors": [],
+    "connections": [{"conn_id": "conn-1", "name": "Schwab"}],
+    "accounts": accounts,
+}
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(document, handle)
 PY
 }
 
-publish() {
-    python3 -m "$module" --raw "$replica" --out "$out" --now "$NOW" "$@"
+collect() {
+    python3 -m data_plane.collectors.raw --root "$BATS_TEST_TMPDIR/replica" \
+        --captured-at "$CAPTURED" finance --accountset "$accountset" \
+        --accountset-url "$URL" --include-pending --now "$NOW" --feed "$feed" "$@"
 }
 
-@test "one line per account, with the provider's own balance text" {
-    make_replica "$replica"
-    run publish
+@test "one page per account and per transaction, in the provider's own bytes" {
+    accountset
+    run collect
     assert_success
-    [[ -f $out/accounts.jsonl ]]
 
-    run python3 - "$out/accounts.jsonl" <<'PY'
-import json, sys
-rows = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
-assert [r["id"] for r in rows] == ["acct-checking", "acct-savings"], rows
-checking = rows[0]
-assert checking == {
-    "balance": "100.00",
-    "balance_date": "2025-11-18",
-    "currency": "USD",
-    "id": "acct-checking",
-    "name": "Checking",
-}, checking
-assert rows[1]["balance"] == "-5.50", rows[1]
-print("accounts")
+    [[ -f $feed/accounts/acct-checking.json ]]
+    [[ -f $feed/transactions/acct-checking/txn-recent.json ]]
+    [[ -f $feed/connections/conn-1.json ]]
+    run python3 - "$accountset" "$feed" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+from data_plane.collectors.state import canonical_json
+
+document = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+feed = Path(sys.argv[2])
+checking = document["accounts"][0]
+# The account page is the provider's record: every field it sent, less the
+# transactions array, which is its own pages rather than a second copy.
+carried = {key: value for key, value in checking.items() if key != "transactions"}
+assert (feed / "accounts/acct-checking.json").read_bytes() == canonical_json(carried)
+assert carried["balance"] == "100.00"
+assert carried["extra"] == {"provider": "schwab"}
+recent = checking["transactions"][2]
+assert (feed / "transactions/acct-checking/txn-recent.json").read_bytes() == canonical_json(recent)
+assert (feed / "transactions/acct-savings/txn-savings.json").read_bytes() == canonical_json(
+    document["accounts"][1]["transactions"][0]
+)
+assert (feed / "connections/conn-1.json").read_bytes() == canonical_json(
+    document["connections"][0]
+)
+print("pages")
 PY
     assert_success
-    assert_contains "$output" accounts
+    assert_contains "$output" pages
 }
 
-@test "transactions are newest first, windowed, and keep the pending flag" {
-    make_replica "$replica"
-    run publish
+@test "state.json names every page, the run, the counts and the window" {
+    accountset
+    # The window is the pass's parameter, and the flag is what sets it.
+    run collect --window-days 90
     assert_success
 
-    run python3 - "$out/transactions.jsonl" <<'PY'
-import json, sys
-rows = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
-dates = [r["date"] for r in rows]
-# 400 days back is outside the 180-day window; everything else is inside.
-assert len(rows) == 4, rows
-assert "txn-old" not in {r["description"] for r in rows}
-assert rows[0]["date"] == "2025-11-16", rows[0]
-assert dates[:3] == sorted(dates[:3], reverse=True), dates
-# The undated pending row sorts last rather than being dated today.
-assert rows[-1] == {
-    "account_id": "acct-checking",
-    "amount": "-1.00",
-    "date": None,
-    "description": "Pending thing",
-    "pending": True,
-}, rows[-1]
-assert all(row["pending"] is False for row in rows[:-1]), rows
-# The payee's newline is flattened into one line, so a reader gets one record.
-assert rows[0]["description"] == "Transfer from checking", rows[0]
-print("transactions")
-PY
-    assert_success
-    assert_contains "$output" transactions
-}
+    run python3 - "$feed/state.json" "$NOW" <<'PY'
+import json
+import sys
+from pathlib import Path
 
-@test "a narrower window drops dated history and keeps the pending row" {
-    make_replica "$replica"
-    run publish --window-days 30
-    assert_success
-
-    run python3 - "$out/transactions.jsonl" "$out/state.json" <<'PY'
-import json, sys
-rows = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
-descriptions = [r["description"] for r in rows]
-assert "A month or two back" not in descriptions, descriptions
-assert "Pending thing" in descriptions, descriptions
-assert len(rows) == 3, rows
-state = json.load(open(sys.argv[2], encoding="utf-8"))
-assert state["window_days"] == 30, state
-assert state["transactions"] == 3, state
-print("windowed")
-PY
-    assert_success
-    assert_contains "$output" windowed
-}
-
-@test "state.json reports what the run read" {
-    make_replica "$replica"
-    run publish
-    assert_success
-
-    run python3 - "$out/state.json" <<'PY'
-import json, sys
-state = json.load(open(sys.argv[1], encoding="utf-8"))
-assert state == {
-    "accounts": 2,
-    "dropped": 0,
-    "last_run": "2025-11-19T00:00:00Z",
-    "ok": True,
-    "source": "finance",
-    "transactions": 4,
-    "truncated": False,
-    "window_days": 180,
+state = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+now = int(sys.argv[2])
+assert state["source_id"] == "finance.ledger", state
+assert state["run_at"] == "2025-11-19T00:00:00+00:00", state
+# The bounded read is the watermark: what the pass asked for, stored verbatim so
+# a reader can tell a transaction the bank dropped from one it never requested.
+assert state["watermark"] == {
+    "window_days": 90,
+    "start": now - 90 * 86400,
+    "end": now,
 }, state
-print("state")
+assert state["counts"]["objects"] == 7, state["counts"]
+assert state["counts"]["written"] == 7, state["counts"]
+assert state["counts"]["deleted"] == 0, state["counts"]
+assert sorted(state["pages"]) == [
+    "accounts/acct-checking.json",
+    "accounts/acct-savings.json",
+    "connections/conn-1.json",
+    "transactions/acct-checking/txn-60d.json",
+    "transactions/acct-checking/txn-pending.json",
+    "transactions/acct-checking/txn-recent.json",
+    "transactions/acct-savings/txn-savings.json",
+], sorted(state["pages"])
+for page, entry in state["pages"].items():
+    assert entry["present"] is True, entry
+    assert entry["absence_reason"] is None, entry
+    assert Path(sys.argv[1]).parent.joinpath(page).is_file(), page
+print("ledger")
 PY
     assert_success
-    assert_contains "$output" state
+    assert_contains "$output" ledger
 }
 
-@test "a run with no --now dates itself, which is how the unit calls it" {
-    # An ExecStart cannot compute an epoch, so the unit omits the flag: the
-    # module has to date its own run or state.json lies about when it ran.
-    make_replica "$replica"
-    run python3 -m "$module" --raw "$replica" --out "$out"
+@test "a transaction outside the window is not written and its old page is carried" {
+    accountset
+    # A first pass wide enough to hold every transaction in the document.
+    run collect --window-days 600
     assert_success
+    cp "$feed/transactions/acct-checking/txn-60d.json" "$BATS_TEST_TMPDIR/txn-60d.json"
+    cp "$feed/transactions/acct-checking/txn-old.json" "$BATS_TEST_TMPDIR/txn-old.json"
 
-    run python3 - "$out/state.json" <<'PY'
-import json, sys, time
-from datetime import datetime, timezone
-
-state = json.load(open(sys.argv[1], encoding="utf-8"))
-stamp = state["last_run"]
-assert stamp.endswith("Z"), stamp
-ran = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-assert abs(ran.timestamp() - time.time()) < 3600, (stamp, time.time())
-assert state["ok"] is True, state
-print("dated")
-PY
+    # The next pass asks for ninety days: the provider simply stops mentioning
+    # the older transaction, which is not a deletion.
+    run collect
     assert_success
-    assert_contains "$output" dated
-}
-
-@test "two runs over one state produce identical bytes" {
-    make_replica "$replica"
-    run publish
+    run cmp "$feed/transactions/acct-checking/txn-60d.json" "$BATS_TEST_TMPDIR/txn-60d.json"
     assert_success
-    first=$BATS_TEST_TMPDIR/first
-    mkdir "$first"
-    cp "$out"/*.json* "$first"/
-
-    run publish
+    run cmp "$feed/transactions/acct-checking/txn-old.json" "$BATS_TEST_TMPDIR/txn-old.json"
     assert_success
-    for name in accounts.jsonl transactions.jsonl state.json; do
-        run cmp -s "$first/$name" "$out/$name"
-        assert_success
-        [[ -s $out/$name ]]
-    done
-    # The temp files the atomic write leaves behind on failure are not here after
-    # a run that finished: three files, nothing else.
-    run bash -c 'ls -A "$1"' _ "$out"
-    assert_output "accounts.jsonl
-state.json
-transactions.jsonl"
-}
-
-@test "a replica that is not there refuses and writes no accounts file" {
-    run publish
-    assert_failure
-    [[ $status -eq 3 ]]
-    [[ ! -e $out/accounts.jsonl ]]
-    [[ ! -e $out/state.json ]]
-    assert_contains "$output" "no replica state"
-}
-
-@test "more transactions than the file may hold keep the newest and say so" {
-    run python3 - "$NOW" <<'PY'
+    run python3 - "$feed/state.json" <<'PY'
+import json
 import sys
 
-from data_plane.collectors.raw.publish_finance import (
-    MAX_TRANSACTIONS,
-    build_view,
-)
-
-now = int(sys.argv[1])
-day = 86400
-records = {
-    f"finance::txn::acct::t{n}": {
-        "amount": "-1.00",
-        "description": f"t{n}",
-        "posted": now - (n % 100) * day,
-    }
-    for n in range(MAX_TRANSACTIONS + 5)
-}
-
-
-class FakeReplica:
-    """The two methods build_view uses; the ordering is the state's own."""
-
-    def entries(self):
-        return tuple(
-            {
-                "object_id": object_id,
-                "metadata": {
-                    "kind": "transaction",
-                    "account_id": "acct",
-                    "pending": False,
-                    "posted": record["posted"],
-                },
-            }
-            for object_id, record in records.items()
-        )
-
-    def read(self, object_id):
-        import json
-
-        return json.dumps(records[object_id]).encode("utf-8")
-
-
-accounts, transactions, state = build_view(FakeReplica(), now=now)
-assert accounts == [], accounts
-assert len(transactions) == MAX_TRANSACTIONS, len(transactions)
-assert state["truncated"] is True, state
-assert state["dropped"] == 5, state
-assert state["transactions"] == MAX_TRANSACTIONS, state
-# The newest survived: t4 is inside the window and sorts ahead of the dropped tail.
-assert {"t0", "t1", "t2", "t3", "t4"} <= {row["description"] for row in transactions}
-print("truncated")
+state = json.loads(open(sys.argv[1], encoding="utf-8").read())
+assert state["counts"]["carried"] == 2, state["counts"]
+page = state["pages"]["transactions/acct-checking/txn-60d.json"]
+assert page["present"] is True, page
+assert page["absence_reason"] == "provider-window", page
+assert page["absent_since"].startswith("2025-11-19T00:00:00"), page
+print("carried")
 PY
     assert_success
-    assert_contains "$output" truncated
+    assert_contains "$output" carried
+}
+
+@test "a pending item is kept whatever its date" {
+    accountset
+    run collect
+    assert_success
+    run python3 - "$feed/transactions/acct-checking/txn-pending.json" "$feed/state.json" <<'PY'
+import json
+import sys
+
+record = json.loads(open(sys.argv[1], encoding="utf-8").read())
+assert record["pending"] is True, record
+assert record["posted"] == 0, record
+state = json.loads(open(sys.argv[2], encoding="utf-8").read())
+assert state["pages"]["transactions/acct-checking/txn-pending.json"]["metadata"]["pending"] is True
+print("pending")
+PY
+    assert_success
+    assert_contains "$output" pending
+}
+
+@test "an unchanged rerun writes no page" {
+    accountset
+    run collect
+    assert_success
+    before=$(stat -c %i "$feed/transactions/acct-checking/txn-recent.json")
+
+    run collect
+    assert_success
+    after=$(stat -c %i "$feed/transactions/acct-checking/txn-recent.json")
+    [[ $before == "$after" ]]
+    run python3 - "$feed/state.json" "$output" <<'PY'
+import json
+import sys
+
+state = json.loads(open(sys.argv[1], encoding="utf-8").read())
+summary = json.loads(sys.argv[2])
+assert state["counts"]["written"] == 0, state["counts"]
+assert summary["written"] == 0, summary
+assert state["run_at"] == "2025-11-19T00:00:00+00:00", state
+print("unchanged")
+PY
+    assert_success
+    assert_contains "$output" unchanged
+}
+
+@test "an AccountSet that reports a problem refuses and leaves the feed as it was" {
+    accountset
+    run collect
+    assert_success
+    cp "$feed/state.json" "$BATS_TEST_TMPDIR/state.json"
+
+    python3 - "$accountset" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+document = json.loads(open(path, encoding="utf-8").read())
+document["errlist"] = ["Connection to Schwab failed"]
+open(path, "w", encoding="utf-8").write(json.dumps(document))
+PY
+    run collect
+    assert_failure
+    [[ $status -eq 3 ]]
+    assert_contains "$output" "errlist"
+    run cmp "$feed/state.json" "$BATS_TEST_TMPDIR/state.json"
+    assert_success
+}
+
+@test "two passes over one document produce identical pages" {
+    accountset
+    run collect
+    assert_success
+    first=$BATS_TEST_TMPDIR/first
+    mkdir -p "$first"
+    cp "$feed/accounts/acct-checking.json" "$first/"
+
+    run collect
+    assert_success
+    cmp "$first/acct-checking.json" "$feed/accounts/acct-checking.json"
+}
+
+@test "a transaction id that would escape the feed is refused" {
+    accountset
+    python3 - "$accountset" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+document = json.loads(open(path, encoding="utf-8").read())
+document["accounts"][0]["transactions"].append(
+    {"id": "../../escape", "amount": "-1.00", "posted": 0}
+)
+open(path, "w", encoding="utf-8").write(json.dumps(document))
+PY
+    run collect
+    assert_failure
+    [[ $status -eq 3 ]]
+    assert_contains "$output" "unusable"
+    # A refusal commits nothing: no ledger, and no page outside the feed.
+    [[ ! -e $feed/state.json ]]
+    [[ ! -e $BATS_TEST_TMPDIR/escape ]]
 }

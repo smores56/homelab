@@ -1,4 +1,4 @@
-"""Raw browsing history: one Brave ``History`` copy becomes one committed state.
+"""Raw browsing history: one Brave ``History`` copy becomes the browsing feed.
 
 Chromium takes an exclusive lock on ``History`` and keeps most recent writes in
 its WAL, so the database that is collected is always a *copy* taken while no
@@ -7,41 +7,49 @@ shutdown. This module never opens the live file: it refuses a ``-wal`` or
 ``-journal`` sibling, because their presence means the copy is incomplete, and it
 refuses a symlink for the same reason it refuses one anywhere else.
 
-What lands is the whole database, not ``visits JOIN urls``:
-
-* ``brave::db`` is the copy's own bytes, verified by sha256, so the replica is
-  what the browser wrote rather than this collector's reading of it.
-* One derived object per table holds every column and every row, so a search
-  index can be rebuilt without the browser and without guessing at a projection.
+What lands is the readable history, not a table dump: ``history.jsonl`` holds one
+JSON object per visit, newest first, and ``state.json`` names that page, carries
+the run and records the rowid high-water mark the pass reached. The feed is the
+only copy an agent reads, so nothing is windowed or capped -- a visit the browser
+still holds is a visit the feed has -- and the bound that used to make the view
+small is gone with the view.
 
 ``PRAGMA integrity_check`` must answer ``ok`` before anything is written, and a
 database naming no user tables publishes nothing. Retention expiry, a user
 deleting history and a profile being recreated all look the same from here, so a
-table or a URL that stops appearing is carried forward with a reason instead of
-being tombstoned.
+page the pass stops enumerating is carried forward with a reason instead of being
+tombstoned.
 """
 
 from __future__ import annotations
 
-import base64
 import sqlite3
 from collections.abc import Iterable, Mapping
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from ...errors import PublishError
 from ...model import FidelityLimit
-from ..state import ReplicaState
+from ..state import FeedState
 from .feed import (
     ABSENCE_RETENTION,
-    CollectReport,
+    FeedRun,
     canonical_json,
-    commit_pass,
     file_sha256,
+    write_feed,
 )
 
 SOURCE_ID = "brave.history"
+
+#: The feed is one page of history rows and the ledger beside it.
+HISTORY_PAGE = "history.jsonl"
+
+#: Chromium stores a visit time as microseconds since 1601-01-01 UTC, and the
+#: difference to the Unix epoch is a constant no timezone can affect.
+CHROMIUM_OFFSET = 11_644_473_600
+MICROS = 1_000_000
 
 FIDELITY_LIMITS: tuple[FidelityLimit, ...] = (
     FidelityLimit(
@@ -55,6 +63,10 @@ FIDELITY_LIMITS: tuple[FidelityLimit, ...] = (
     FidelityLimit(
         field="sync.state",
         reason="the headless Brave Sync profile and its seed are removed, so no sync history exists",
+    ),
+    FidelityLimit(
+        field="database.raw",
+        reason="the feed holds the visits, not the browser's database file",
     ),
 )
 
@@ -74,12 +86,9 @@ def _refuse_live_or_partial(path: Path) -> None:
             )
 
 
-def _jsonable(value: Any) -> Any:
-    if isinstance(value, bytes):
-        return {"b64": base64.b64encode(value).decode("ascii")}
-    if isinstance(value, (str, int, float)) or value is None:
-        return value
-    raise PublishError(f"a column holds an unsupported type {type(value).__name__}")
+def _count(connection: sqlite3.Connection, table: str) -> int:
+    escaped = table.replace('"', '""')
+    return int(connection.execute(f'SELECT COUNT(*) FROM "{escaped}"').fetchone()[0])
 
 
 def _decode_text(value: bytes) -> str | bytes:
@@ -87,9 +96,9 @@ def _decode_text(value: bytes) -> str | bytes:
 
     Chromium stores binary values in TEXT-affinity columns (``meta.value`` for
     several keys), and sqlite3 decodes every TEXT value before the collector can
-    look at it, so the default factory aborts the whole dump with ``Could not
-    decode to UTF-8``. A value that decodes stays a string; one that does not is
-    carried as bytes and base64 in ``_jsonable``.
+    look at it, so the default factory aborts the whole pass with ``Could not
+    decode to UTF-8``. A value that decodes stays a string; one that does not
+    stays bytes, and the row is still read.
     """
 
     try:
@@ -105,50 +114,88 @@ def _tables(connection: sqlite3.Connection) -> list[str]:
     return [str(row[0]) for row in rows]
 
 
-def _dump_table(connection: sqlite3.Connection, table: str) -> dict[str, Any]:
-    escaped = table.replace('"', '""')
-    columns = [
-        str(row[1]) for row in connection.execute(f'PRAGMA table_info("{escaped}")').fetchall()
+def iso(moment: datetime) -> str:
+    """One timestamp spelling everywhere: UTC, seconds, ``Z`` suffix."""
+
+    return moment.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def visit_moment(micros: int) -> datetime:
+    """The instant a ``visits.visit_time`` value names."""
+
+    seconds, remainder = divmod(int(micros), MICROS)
+    return datetime.fromtimestamp(seconds - CHROMIUM_OFFSET, UTC) + timedelta(
+        microseconds=remainder
+    )
+
+
+def host_of(url: str) -> str:
+    """The host a reader groups by, or empty for an opaque scheme.
+
+    ``urlsplit`` lowercases the host and drops the port, which is what a grouping
+    wants; a ``file:`` or ``about:`` visit has none and gets an empty string
+    rather than a token that would collide with a real host.
+    """
+
+    try:
+        return urlsplit(url).hostname or ""
+    except ValueError:
+        # A malformed authority (`https://[::1` and friends) is not a reason to
+        # lose the visit: the URL stays verbatim and the host stays unknown.
+        return ""
+
+
+def _text(raw: bytes) -> str:
+    """Decode a TEXT column without losing the row.
+
+    Chromium writes non-UTF-8 bytes into TEXT-affinity columns, and one such
+    title must not abort the whole feed.
+    """
+
+    return raw.decode("utf-8", "replace")
+
+
+def _history_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Every visit the copy holds, newest first, as one JSON record each."""
+
+    try:
+        rows = connection.execute(
+            "SELECT v.visit_time, u.url, u.title, u.visit_count"
+            " FROM visits AS v JOIN urls AS u ON u.id = v.url"
+            " ORDER BY v.visit_time DESC, v.id DESC"
+        ).fetchall()
+    except (sqlite3.Error, TypeError, ValueError) as exc:
+        # A column of the wrong type is a copy this reader does not understand,
+        # which is a refusal rather than a traceback in the journal.
+        raise PublishError(f"visits could not be read: {exc}") from exc
+    return [
+        {
+            "ts": iso(visit_moment(row[0])),
+            "url": str(row[1] or ""),
+            "title": str(row[2] or ""),
+            "host": host_of(str(row[1] or "")),
+            "visit_count": int(row[3] or 0),
+        }
+        for row in rows
     ]
-    rows = connection.execute(f'SELECT * FROM "{escaped}"').fetchall()
-    return {
-        "table": table,
-        "columns": columns,
-        "rows": [[_jsonable(value) for value in row] for row in rows],
-    }
 
 
 def collect_brave_db(
     database: str | Path,
-    state: ReplicaState,
+    feed: FeedState,
     *,
     device: str,
     profile: str,
     captured_at: str,
-) -> CollectReport:
-    """Enumerate one Brave history copy into ``state``; never commit it."""
+) -> FeedRun:
+    """Enumerate one Brave history copy into ``feed`` and commit the pass."""
 
     path = Path(database)
     _refuse_live_or_partial(path)
     if not device.strip() or not profile.strip():
         raise PublishError("a history pass needs a device and a profile")
 
-    raw = path.read_bytes()
     digest = file_sha256(path)
-    state.put(
-        "brave::db",
-        raw,
-        {
-            "source_id": SOURCE_ID,
-            "kind": "database",
-            "device": device,
-            "profile": profile,
-            "sha256": digest,
-            "size": len(raw),
-            "captured_at": captured_at,
-        },
-    )
-
     try:
         connection = sqlite3.connect(f"file:{quote(str(path))}?mode=ro", uri=True)
         connection.text_factory = _decode_text
@@ -164,56 +211,56 @@ def collect_brave_db(
         tables = _tables(connection)
         if not tables:
             raise PublishError(f"{path.name} has no user tables")
-        counts: dict[str, int] = {}
-        for table in tables:
-            dump = _dump_table(connection, table)
-            counts[table] = len(dump["rows"])
-            state.put(
-                f"brave::table::{table}",
-                canonical_json(dump),
-                {
-                    "source_id": SOURCE_ID,
-                    "kind": "table",
-                    "device": device,
-                    "profile": profile,
-                    "table": table,
-                    "columns": dump["columns"],
-                    "rows": counts[table],
-                    "db_sha256": digest,
-                    "captured_at": captured_at,
-                },
-            )
-        page_count = connection.execute("PRAGMA page_count").fetchone()
-        user_version = connection.execute("PRAGMA user_version").fetchone()
+        rows = _history_rows(connection)
+        high_water = connection.execute("SELECT MAX(id) FROM visits").fetchone()
+        counts = {table: _count(connection, table) for table in tables}
     finally:
         connection.close()
 
-    return commit_pass(
-        state,
+    feed.put(
+        HISTORY_PAGE,
+        b"".join(canonical_json(row) for row in rows),
+        {
+            "source_id": SOURCE_ID,
+            "kind": "history",
+            "device": device,
+            "profile": profile,
+            "visits": len(rows),
+            "urls": counts.get("urls", 0),
+            "tables": counts,
+            "db_sha256": digest,
+            "captured_at": captured_at,
+        },
+    )
+
+    return write_feed(
+        feed,
         source_id=SOURCE_ID,
-        objects=sum(counts.values()),
+        objects=len(rows),
         absence_reason=ABSENCE_RETENTION,
         captured_at=captured_at,
         details={
             "device": device,
             "profile": profile,
+            "visits": len(rows),
+            "urls": counts.get("urls", 0),
             "tables": counts,
             "db_sha256": digest,
-            "page_count": page_count[0] if page_count else None,
-            "user_version": user_version[0] if user_version else None,
         },
+        # The provider's position: the highest ``visits`` rowid this pass read,
+        # stored verbatim. Chromium renumbers nothing, so a reader can tell which
+        # rows are new since the pass that recorded it.
+        watermark={"visits_rowid": None if high_water is None else int(high_water[0] or 0)},
     )
 
 
 def fidelity_fields() -> Iterable[str]:
     return (
-        "database.raw",
-        "table.urls",
-        "table.visits",
-        "table.visit_source",
-        "table.downloads",
-        "table.keyword_search_terms",
-        "table.segments",
+        "urls",
+        "visits",
+        "visit_source",
+        "downloads",
+        "keyword_search_terms",
     )
 
 

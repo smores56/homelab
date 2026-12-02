@@ -1,12 +1,14 @@
-"""Run one raw collector: enumerate a provider's output into its replica state.
+"""Run one raw collector: enumerate a provider's output into its feed or state.
 
 The library never guesses where its input is; this is the operator surface that
 supplies it. It is what a systemd unit runs, and what a human runs by hand
 against a fixture directory.
 
-A run is one complete pass: it writes only the bytes the replica does not hold,
-records what it enumerated, and commits the rows, the tombstones and the version
-together into ``ROOT/state.sqlite``. A refusal commits nothing.
+A run is one complete pass. A source whose readable form is its own feed writes
+only the pages the feed does not already hold and commits them with the ledger
+that names them; a source still on the replica store writes only the bytes it
+does not hold and commits the rows, the tombstones and the version together into
+``ROOT/state.sqlite``. A refusal commits nothing.
 
 ``--dry-run`` enumerates and validates, then publishes nothing: no object bytes
 and no database.
@@ -66,6 +68,10 @@ _SOURCE_IDS = {
     "photos": PHOTOS_SOURCE,
     "music": MUSIC_SOURCE,
 }
+
+#: The sources whose readable form is their own feed, so the writer is the feed
+#: rather than the replica store every collector used to commit into.
+_FEED_SOURCES = frozenset({"calendar", "finance", "brave"})
 
 
 def _captured_at() -> str:
@@ -174,11 +180,21 @@ def _parser() -> argparse.ArgumentParser:
     )
     finance.add_argument("--window-days", type=int, default=37)
     finance.add_argument("--now", type=int, default=None, help="epoch seconds, for replay")
+    finance.add_argument(
+        "--feed",
+        required=True,
+        help="the feed directory to write: accounts/, transactions/ and state.json",
+    )
 
     brave = subparsers.add_parser("brave", help="a Brave History copy")
     brave.add_argument("--database", required=True)
     brave.add_argument("--device", required=True)
     brave.add_argument("--profile", required=True)
+    brave.add_argument(
+        "--feed",
+        required=True,
+        help="the feed directory to write: history.jsonl plus state.json",
+    )
 
     notes = subparsers.add_parser("notes", help="a Markdown notes vault")
     notes.add_argument("--entities", required=True, help="the vault root")
@@ -230,13 +246,14 @@ def _fetched_accountset(access: AccessUrl, args: argparse.Namespace) -> Mapping:
 def _writer(args: argparse.Namespace, root: Path) -> FeedState | ReplicaState:
     """The one writer this source commits into.
 
-    Calendar has cut over to its feed (SDLC #1207), so it writes the vdir the
-    agent reads and has no replica stage beside it; every other collector still
-    commits into the replica store until its own cutover.
+    Calendar, finance and Brave have cut over to their feeds (SDLC #1207-#1208),
+    so they write the tree the agent reads and have no replica stage beside them;
+    the collectors that only walk a local tree still commit into the replica store
+    until their own cutover.
     """
 
-    if args.source == "calendar":
-        return FeedState(args.feed, source_id=CALENDAR_SOURCE, dry_run=args.dry_run)
+    if args.source in _FEED_SOURCES:
+        return FeedState(args.feed, source_id=_SOURCE_IDS[args.source], dry_run=args.dry_run)
     return ReplicaState(root, source_id=_SOURCE_IDS[args.source], dry_run=args.dry_run)
 
 

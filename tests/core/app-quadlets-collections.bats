@@ -15,30 +15,30 @@ load ./app-quadlets-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 
-# 8.1. The finance collector's third stage: the hledger projection. It is derived
-#     state, so it reads the replica read-only and writes one directory under the
+# 8.1. The finance collector's second stage: the hledger projection. It is derived
+#     state, so it reads the feed read-only and writes one directory under the
 #     personal index -- the same directory the seed unit creates at uid 1000.
 #
 # Since SDLC #1021 the collector is an instance of `smortress-agent-collect@.service`
 # and the stages that only it runs live in its fragment: the pull is the
-# template's single stage, and the fragment adds the view and the projection.
+# template's single stage, and the fragment adds the projection. The view that
+# used to sit between them is gone (SDLC #1208): the collection writes the feed.
 readonly finance_frag=hosts/server/units/systemd/smortress-agent-collect@finance.service.d/10-collect.conf
 readonly collector_template=hosts/server/units/systemd/smortress-agent-collect@.service
 
-@test "the finance instance is collect, publish, project" {
-  # Three stages: the pull, the plain view the agent reads (SDLC #995, T2) and
-  # the derived journal. `Type=oneshot` runs them in order, so the view is
-  # published from the state the pull just committed.
-  assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$finance_frag")" 2
+@test "the finance instance is collect then project" {
+  # Two stages: the pull, which writes the feed (SDLC #1208), and the derived
+  # journal. `Type=oneshot` runs them in order, so the journal is rendered from
+  # the feed the pull just committed.
+  assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$finance_frag")" 1
   assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$collector_template")" 1
-  # The pull comes first, so the two added stages are the view and then the
-  # projection -- in that order, because the journal is rendered from the replica.
   assert_equal "$(sed -n 's/^[[:space:]]*-m \(data_plane[a-z._]*\).*/\1/p' "$finance_frag" | paste -sd' ')" \
-    'data_plane.collectors.raw.publish_finance data_plane.derived.hledger'
+    'data_plane.derived.hledger'
 }
 
-@test "the finance instance projects the replica into the personal index" {
-  grep -qF -- '--volume /var/lib/agent/local/replica:/replica:ro' "$finance_frag" &&
+@test "the finance instance writes the feed and projects it into the personal index" {
+  grep -qF -- '--feed /feeds/finance' "$finance_frag" &&
+    grep -qF -- '--volume /var/lib/agent/feeds:/feeds:ro' "$finance_frag" &&
     grep -qF -- '--volume /var/lib/agent/local/index:/index:z' "$finance_frag" &&
     grep -qF -- '--out /index/hledger/finance.journal' "$finance_frag"
 }

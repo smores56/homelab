@@ -1089,6 +1089,17 @@ class FeedState:
         return self._source_id
 
     @property
+    def run_at(self) -> str:
+        """The clock of the last committed pass, or empty when no ledger is there.
+
+        A feed has no version: what names one committed state is the run that
+        wrote its ledger, so that is what a projection records beside its output.
+        """
+
+        self._pages()
+        return "" if self._ledger is None else str(self._ledger.get("run_at") or "")
+
+    @property
     def read_only(self) -> bool:
         return self._read_only
 

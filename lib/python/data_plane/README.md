@@ -20,7 +20,7 @@ carry their own `fidelity_fields`, and nothing outside that cluster imported it.
 | `collectors.state` | The feed a collector writes -- a page per object, `state.json` last -- and the absence ledger it carries; plus the replica store the collectors still write until they cut over (`lib/python/data_plane/collectors/state.py`) |
 | `collectors.raw` | Raw mail, calendar, finance, Brave, notes, tasks, photos and music collectors; the report and commit one pass returns (`lib/python/data_plane/collectors/raw/feed.py`) |
 | `collectors.stream` | Push-based collectors: an IMAP event updates the mail state in place (`lib/python/data_plane/collectors/stream/`) |
-| `derived.hledger` | The finance replica as one hledger journal: the operator's mapping, the provider's own sign, an atomic no-churn write (`lib/python/data_plane/derived/hledger.py`) |
+| `derived.hledger` | The finance feed as one hledger journal: the operator's mapping, the provider's own sign, an atomic no-churn write (`lib/python/data_plane/derived/hledger.py`) |
 
 ## Invariants
 
@@ -36,11 +36,11 @@ carry their own `fidelity_fields`, and nothing outside that cluster imported it.
 
 ```sh
 # host Python is fine in CI; locally use mise or nix-shell for python3
-PYTHONPATH=lib/python python3 -m data_plane.derived.hledger --replica REPLICA/finance \
+PYTHONPATH=lib/python python3 -m data_plane.derived.hledger --feed FEEDS/finance \
   --accounts INDEX/hledger/accounts.json --out INDEX/hledger/finance.journal
 ```
 
-It reads a replica and writes the journal it is given; nothing here shells out,
+It reads a feed and writes the journal it is given; nothing here shells out,
 reaches a network, or needs a host.
 
 The package's tests live beside it (`lib/python/data_plane/tests/`) and run from

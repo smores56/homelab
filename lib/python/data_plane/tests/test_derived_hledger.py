@@ -1,9 +1,9 @@
 """The hledger projection: mapping, sign, status, dates, and the atomic write.
 
-Every case builds a real committed state with ``ReplicaState`` -- the
-manifest, the object hashes and the rename are the collector's own -- and renders
-it. Nothing stands in for the renderer, because the question this module answers
-is exactly what the journal says about the bytes a bank sent.
+Every case builds a real committed feed with ``FeedState`` -- the ledger, the
+page hashes and the rename are the collector's own -- and renders it. Nothing
+stands in for the renderer, because the question this module answers is exactly
+what the journal says about the bytes a bank sent.
 """
 
 from __future__ import annotations
@@ -20,7 +20,8 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from data_plane.collectors.state import ReplicaState, canonical_json
+from data_plane.collectors.raw.feed import write_feed
+from data_plane.collectors.state import FeedState, canonical_json
 from data_plane.derived.hledger import (
     COUNTER_ACCOUNT,
     EXIT_REFUSED,
@@ -52,20 +53,18 @@ def _publish(
     root: Path,
     accounts: Iterable[Mapping[str, Any]] = (),
     transactions: Iterable[Mapping[str, Any]] = (),
-    *,
-    accountset: bool = True,
-) -> ReplicaState:
-    """One committed replica state, written the way the finance collector writes it.
+) -> FeedState:
+    """One committed feed, written the way the finance collector writes it.
 
     A transaction is a mapping of ``account_id`` and ``record``; an explicit
     ``posted`` overrides what the record's own fields would give, which is how a
-    state that carries no date at all is built.
+    feed that carries no date at all is built.
     """
 
-    state = ReplicaState(root, source_id="finance.ledger")
+    state = FeedState(root, source_id="finance.ledger")
     for account in accounts:
         state.put(
-            f"finance::account::{account['id']}",
+            f"accounts/{account['id']}.json",
             canonical_json(dict(account)),
             {
                 "source_id": "finance.ledger",
@@ -75,12 +74,13 @@ def _publish(
                 "captured_at": CAPTURED,
             },
         )
+    count = 0
     for transaction in transactions:
         record = dict(transaction["record"])
         account_id = str(transaction["account_id"])
         posted = transaction["posted"] if "posted" in transaction else _posted(record)
         state.put(
-            f"finance::txn::{account_id}::{record['id']}",
+            f"transactions/{account_id}/{record['id']}.json",
             canonical_json(record),
             {
                 "source_id": "finance.ledger",
@@ -93,27 +93,21 @@ def _publish(
                 "captured_at": CAPTURED,
             },
         )
-    if accountset:
-        state.put(
-            "finance::accountset",
-            canonical_json({"accounts": [dict(account) for account in accounts]}),
-            {
-                "source_id": "finance.ledger",
-                "kind": "accountset",
-                "accountset_url": "https://sfin.example/access",
-                "captured_at": CAPTURED,
-            },
-        )
-    state.commit(
-        complete=True,
-        absence_reason="provider-window",
+        count += 1
+    write_feed(
+        state,
+        source_id="finance.ledger",
+        objects=count,
+        details={},
         captured_at=CAPTURED,
+        absence_reason="provider-window",
+        watermark={"window_days": 90, "start": DAY - 90 * 86400, "end": DAY},
     )
     return state
 
 
-def _replica(root: Path) -> ReplicaState:
-    return ReplicaState(root, read_only=True)
+def _feed(root: Path) -> FeedState:
+    return FeedState(root, read_only=True)
 
 
 def _postings(text: str) -> list[tuple[str, str, str]]:
@@ -152,30 +146,30 @@ class _Base(unittest.TestCase):
         self.work = Path(work.name)
 
     @property
-    def replica_root(self) -> Path:
-        return self.work / "replica"
+    def feed_root(self) -> Path:
+        return self.work / "feed"
 
 
 class RenderTests(_Base):
     def test_the_mapping_names_the_account(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [{"account_id": "acct-1", "record": _plain_transaction("txn-1", "-12.34")}],
         )
         with contextlib.redirect_stdout(io.StringIO()):
-            text, report = render_journal(replica, {"acct-1": "assets:bank:checking"})
+            text, report = render_journal(feed, {"acct-1": "assets:bank:checking"})
 
         self.assertIn("account assets:bank:checking\n", text)
         self.assertIn(f"account {COUNTER_ACCOUNT}\n", text)
         self.assertIn("assets:bank:checking  -12.34 USD\n", text)
         self.assertNotIn("assets:unknown", text)
         self.assertEqual((report.objects, report.skipped, report.accounts), (1, 0, 2))
-        self.assertEqual(report.snapshot, replica.snapshot)
+        self.assertEqual(report.snapshot, feed.run_at)
 
     def test_an_unmapped_account_falls_back_to_its_sanitized_id(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct odd:1", "currency": "USD"}],
             [
                 {
@@ -184,7 +178,7 @@ class RenderTests(_Base):
                 }
             ],
         )
-        text, _ = render_journal(replica, {})
+        text, _ = render_journal(feed, {})
 
         self.assertEqual(sanitized_account("acct odd:1"), "assets:unknown:acct_odd_1")
         self.assertIn("account assets:unknown:acct_odd_1\n", text)
@@ -193,37 +187,37 @@ class RenderTests(_Base):
         self.assertEqual(sanitized_account(""), "assets:unknown:unknown")
 
     def test_a_name_with_a_newline_is_refused(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [{"account_id": "acct-1", "record": _plain_transaction("txn-1", "-1.00")}],
         )
         with self.assertRaises(ValidationError):
-            render_journal(replica, {"acct-1": "assets:bank\nchecking"})
+            render_journal(feed, {"acct-1": "assets:bank\nchecking"})
         with self.assertRaises(ValidationError):
-            render_journal(replica, {"acct-1": "assets:bank\rchecking"})
+            render_journal(feed, {"acct-1": "assets:bank\rchecking"})
 
     def test_a_name_that_starts_a_directive_is_refused(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [{"account_id": "acct-1", "record": _plain_transaction("txn-1", "-1.00")}],
         )
         for name in ("-assets:bank", "!assets:bank", ";assets:bank", "   "):
             with self.subTest(name=name):
                 with self.assertRaises(ValidationError):
-                    render_journal(replica, {"acct-1": name})
+                    render_journal(feed, {"acct-1": name})
 
     def test_the_sign_is_the_providers_and_the_counter_carries_its_negation(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [
                 {"account_id": "acct-1", "record": _plain_transaction("a-debit", "-12.34")},
                 {"account_id": "acct-1", "record": _plain_transaction("b-credit", "250.50")},
             ],
         )
-        text, _ = render_journal(replica, {"acct-1": "assets:bank:checking"})
+        text, _ = render_journal(feed, {"acct-1": "assets:bank:checking"})
         postings = _postings(text)
 
         self.assertEqual(postings[0][:2], ("assets:bank:checking", "-12.34"))
@@ -238,8 +232,8 @@ class RenderTests(_Base):
             self.assertEqual(asset[2], counter[2])
 
     def test_pending_uses_the_pending_status(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [
                 {"account_id": "acct-1", "record": _plain_transaction("cleared", "-1.00")},
@@ -249,14 +243,14 @@ class RenderTests(_Base):
                 },
             ],
         )
-        text, _ = render_journal(replica, {"acct-1": "assets:bank:checking"})
+        text, _ = render_journal(feed, {"acct-1": "assets:bank:checking"})
 
         self.assertIn("2025-11-19 *", text)
         self.assertIn("2025-11-19 !", text)
 
     def test_an_undated_pending_record_falls_back_to_transacted_at(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [
                 {
@@ -272,14 +266,14 @@ class RenderTests(_Base):
                 }
             ],
         )
-        text, report = render_journal(replica, {"acct-1": "assets:bank:checking"})
+        text, report = render_journal(feed, {"acct-1": "assets:bank:checking"})
 
         self.assertIn("2025-11-19 ! Card hold", text)
         self.assertEqual((report.objects, report.skipped), (1, 0))
 
     def test_an_undated_record_is_skipped_and_counted(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [
                 {"account_id": "acct-1", "record": _plain_transaction("dated", "-1.00")},
@@ -290,15 +284,15 @@ class RenderTests(_Base):
                 },
             ],
         )
-        text, report = render_journal(replica, {"acct-1": "assets:bank:checking"})
+        text, report = render_journal(feed, {"acct-1": "assets:bank:checking"})
 
         self.assertNotIn("Who?", text)
         self.assertEqual((report.objects, report.skipped), (2, 1))
         self.assertEqual(_headings(text), ["2025-11-19 * Payment dated"])
 
     def test_an_epoch_of_zero_is_not_a_date(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [
                 {
@@ -308,15 +302,15 @@ class RenderTests(_Base):
                 }
             ],
         )
-        text, report = render_journal(replica, {"acct-1": "assets:bank:checking"})
+        text, report = render_journal(feed, {"acct-1": "assets:bank:checking"})
 
         self.assertEqual((report.objects, report.skipped), (1, 1))
         self.assertNotIn("1970", text)
 
     def test_the_order_is_date_then_account_then_transaction(self) -> None:
         later = DAY + 86400
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [
                 {"id": "acct-b", "currency": "USD"},
                 {"id": "acct-a", "currency": "USD"},
@@ -332,7 +326,7 @@ class RenderTests(_Base):
             ],
         )
         accounts = {"acct-a": "assets:bank:a", "acct-b": "assets:bank:b"}
-        text, _ = render_journal(replica, accounts)
+        text, _ = render_journal(feed, accounts)
 
         self.assertEqual(
             [posting[0] for posting in _postings(text)],
@@ -358,8 +352,8 @@ class RenderTests(_Base):
         )
 
     def test_a_rerender_is_byte_identical(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [
                 {"account_id": "acct-1", "record": _plain_transaction("txn-1", "-12.34")},
@@ -367,15 +361,15 @@ class RenderTests(_Base):
             ],
         )
         accounts = {"acct-1": "assets:bank:checking"}
-        first, _ = render_journal(replica, accounts)
-        second, _ = render_journal(_replica(self.replica_root), accounts)
+        first, _ = render_journal(feed, accounts)
+        second, _ = render_journal(_feed(self.feed_root), accounts)
 
         self.assertEqual(first, second)
         self.assertTrue(first.endswith("\n"))
 
     def test_amounts_keep_two_decimals_and_strip_trailing_zeros(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [
                 {"account_id": "acct-1", "record": _plain_transaction("a", "12.3")},
@@ -384,7 +378,7 @@ class RenderTests(_Base):
                 {"account_id": "acct-1", "record": _plain_transaction("d", "12.3400")},
             ],
         )
-        text, _ = render_journal(replica, {"acct-1": "assets:bank:checking"})
+        text, _ = render_journal(feed, {"acct-1": "assets:bank:checking"})
         asset_amounts = [
             line.split()[1] for line in text.splitlines() if line.startswith("    assets:")
         ]
@@ -392,8 +386,8 @@ class RenderTests(_Base):
         self.assertEqual(asset_amounts, ["12.30", "1.005", "-1.00", "12.34"])
 
     def test_the_currency_falls_back_to_the_transaction(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1"}],
             [
                 {
@@ -402,27 +396,27 @@ class RenderTests(_Base):
                 }
             ],
         )
-        text, _ = render_journal(replica, {"acct-1": "assets:bank:checking"})
+        text, _ = render_journal(feed, {"acct-1": "assets:bank:checking"})
 
         self.assertIn("assets:bank:checking  -1.00 EUR", text)
 
     def test_a_transaction_with_no_currency_anywhere_is_refused(self) -> None:
-        replica = _publish(
-            self.replica_root,
+        feed = _publish(
+            self.feed_root,
             [{"id": "acct-1"}],
             [{"account_id": "acct-1", "record": _plain_transaction("txn-1", "-1.00")}],
         )
         with self.assertRaises(ValidationError):
-            render_journal(replica, {"acct-1": "assets:bank:checking"})
+            render_journal(feed, {"acct-1": "assets:bank:checking"})
 
-    def test_a_replica_of_accounts_only_renders_the_header(self) -> None:
-        replica = _publish(self.replica_root, [{"id": "acct-1", "currency": "USD"}])
-        text, report = render_journal(replica, {"acct-1": "assets:bank:checking"})
+    def test_a_feed_of_accounts_only_renders_the_header(self) -> None:
+        feed = _publish(self.feed_root, [{"id": "acct-1", "currency": "USD"}])
+        text, report = render_journal(feed, {"acct-1": "assets:bank:checking"})
 
         self.assertEqual((report.objects, report.skipped, report.accounts), (0, 0, 0))
         self.assertEqual(_postings(text), [])
         self.assertNotIn("account ", text)
-        self.assertIn(f"replica {replica.snapshot}", text)
+        self.assertIn(f"feed run {feed.run_at}", text)
 
 
 class WriteTests(_Base):
@@ -519,7 +513,7 @@ class CliTests(_Base):
     def setUp(self) -> None:
         super().setUp()
         _publish(
-            self.replica_root,
+            self.feed_root,
             [{"id": "acct-1", "currency": "USD"}],
             [{"account_id": "acct-1", "record": _plain_transaction("txn-1", "-12.34")}],
         )
@@ -533,8 +527,8 @@ class CliTests(_Base):
         with contextlib.redirect_stdout(out):
             code = main(
                 [
-                    "--replica",
-                    str(self.replica_root),
+                    "--feed",
+                    str(self.feed_root),
                     "--accounts",
                     str(self.accounts),
                     "--out",
@@ -577,14 +571,14 @@ class CliTests(_Base):
         self.assertFalse(self.journal.exists())
         self.assertIn("directive", stderr.getvalue())
 
-    def test_a_missing_replica_exits_3(self) -> None:
-        empty = self.work / "empty-replica"
+    def test_a_missing_feed_exits_3(self) -> None:
+        empty = self.work / "empty-feed"
         empty.mkdir()
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
             code = main(
                 [
-                    "--replica",
+                    "--feed",
                     str(empty),
                     "--accounts",
                     str(self.accounts),
@@ -594,7 +588,7 @@ class CliTests(_Base):
             )
 
         self.assertEqual(code, EXIT_REFUSED)
-        self.assertIn("no replica state", stderr.getvalue())
+        self.assertIn("no feed state", stderr.getvalue())
 
     def test_the_module_entry_point_prints_one_json_line(self) -> None:
         environment = dict(os.environ)
@@ -605,8 +599,8 @@ class CliTests(_Base):
                 sys.executable,
                 "-m",
                 "data_plane.derived.hledger",
-                "--replica",
-                str(self.replica_root),
+                "--feed",
+                str(self.feed_root),
                 "--accounts",
                 str(self.accounts),
                 "--out",

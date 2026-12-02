@@ -1,35 +1,34 @@
 #!/usr/bin/env bats
 # bats file_tags=brave
-# The plain-file view beside the Brave snapshot (SDLC #995): the visits an agent
-# reads with cat/rg rather than SQLite, and the document that says which pass it
-# came from.
+# The Brave feed (design #1204, SDLC #1208): the collector writes `feeds/brave`
+# itself -- one JSON line per visit inside `history.jsonl`, plus `state.json`
+# naming that page, carrying the run, the counts and the rowid high-water mark.
 #
-# Static and behavioral, and no browser: the History database is one these tests
-# write in the schema the pinned artifact writes, the snapshot's consistent copy is
-# the fixture itself, and the publisher runs as the unit runs it -- as a module
-# from `lib/python/`, over real files.
+# The view that used to be published beside the replica is gone, and so are its
+# bounds: the feed is the only copy an agent reads, so nothing is windowed to 90
+# days or 2000 rows. Static and behavioral, and no browser: the History database
+# is one these tests write in the schema the pinned artifact writes.
 #
 #   bats tests/brave/publish.bats
 load ../helpers
 
-module=data_plane.collectors.raw.publish_brave
-
-# The pass's clock, fixed: every assertion about a timestamp or a window is
-# arithmetic on this value rather than on the machine's clock.
+#: The pass's clock: every timestamp below is arithmetic on this value.
+CAPTURED=2026-11-18T11:06:40+00:00
 NOW=1795000000
 
 setup() {
     export PYTHONPATH="$repo_root:$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
     export PYTHONDONTWRITEBYTECODE=1
     quarantine=$BATS_TEST_TMPDIR/quarantine
-    out=$BATS_TEST_TMPDIR/out
+    feed=$BATS_TEST_TMPDIR/feeds/brave
     mkdir -p "$quarantine"
     history=$quarantine/History
 }
 
-# publish [args...]: run the module against this test's copy and output dir.
-publish() {
-    python3 -m "$module" --history "$history" --out "$out" "$@"
+collect() {
+    python3 -m data_plane.collectors.raw --root "$BATS_TEST_TMPDIR/replica" \
+        --captured-at "$CAPTURED" brave --database "$history" --device smortress \
+        --profile default --feed "$feed" "$@"
 }
 
 # make_history <count> <newest-epoch>: <count> visits one second apart, the newest
@@ -103,25 +102,17 @@ finally:
 PY
 }
 
-# json_field <file> <key>: one value from a JSON document, as it would be typed.
-json_field() {
-    python3 - "$1" "$2" <<'PY'
-import json, sys
-value = json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]]
-print("true" if value is True else "false" if value is False else value)
-PY
-}
-
-@test "the view is one JSON line per visit, newest first" {
+@test "history.jsonl is one line per visit, newest first" {
     make_history 5 "$NOW"
-    run publish --now "$NOW"
+    run collect
     assert_success
-    python3 - "$out/visits.jsonl" "$NOW" <<'PY'
+
+    [[ -f $feed/history.jsonl ]]
+    run python3 - "$feed/history.jsonl" "$NOW" <<'PY'
 import json, sys
 from datetime import datetime, timezone
 
-lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
-records = [json.loads(line) for line in lines]
+records = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
 now = int(sys.argv[2])
 assert len(records) == 5, records
 keys = {"ts", "url", "title", "host", "visit_count"}
@@ -138,7 +129,10 @@ assert records[0]["url"] == "https://www.example.com/page/0", records[0]
 assert records[0]["title"] == "Page 0", records[0]
 assert records[0]["visit_count"] == 1, records[0]
 assert records[4]["url"] == "https://www.example.com/page/4", records[4]
+print("rows")
 PY
+    assert_success
+    assert_contains "$output" rows
 }
 
 @test "the host is the URL's host, lowercased, and empty for an opaque scheme" {
@@ -147,144 +141,124 @@ PY
       {\"url\": \"file:///tmp/report.pdf\", \"title\": \"A file\", \"visit_count\": 1, \"epoch\": $((NOW - 20))},
       {\"url\": \"about:blank\", \"title\": \"\", \"visit_count\": 2, \"epoch\": $((NOW - 30))}
     ]"
-    run publish --now "$NOW"
+    run collect
     assert_success
-    python3 - "$out/visits.jsonl" <<'PY'
+    run python3 - "$feed/history.jsonl" <<'PY'
 import json, sys
 
 records = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
 hosts = [record["host"] for record in records]
 assert hosts == ["news.example.com", "", ""], hosts
-# The URL is carried verbatim: the view is a rendering, not a normalization.
+# The URL is carried verbatim: the feed is the provider's history, not a rewrite.
 assert records[0]["url"] == "https://News.Example.COM:8443/a?b=c#d", records[0]
 assert records[2]["title"] == "", records[2]
+print("hosts")
 PY
+    assert_success
+    assert_contains "$output" hosts
 }
 
-@test "the window keeps the recent visits and drops the rest" {
+@test "state.json names the page, the run and the rowid high-water mark" {
+    make_history 3 "$NOW"
+    run collect
+    assert_success
+
+    run python3 - "$feed/state.json" <<'PY'
+import json, sys
+from pathlib import Path
+
+state = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert state["source_id"] == "brave.history", state
+assert state["run_at"] == "2026-11-18T11:06:40+00:00", state
+# The provider position this pass reached, stored verbatim: the highest visits
+# rowid it read. Nothing in the writer interprets it.
+assert state["watermark"] == {"visits_rowid": 3}, state
+assert state["counts"] == {"objects": 1, "written": 1, "carried": 0, "deleted": 0}, state
+assert list(state["pages"]) == ["history.jsonl"], state["pages"]
+entry = state["pages"]["history.jsonl"]
+assert entry["present"] is True, entry
+assert entry["metadata"]["visits"] == 3, entry
+assert entry["metadata"]["urls"] == 3, entry
+assert Path(sys.argv[1]).parent.joinpath("history.jsonl").is_file()
+print("ledger")
+PY
+    assert_success
+    assert_contains "$output" ledger
+}
+
+@test "the feed is not windowed: old visits and a long history are all kept" {
+    # The view published beside the replica held 90 days and 2000 rows. The feed
+    # is the only copy, so a visit the browser still has is a visit the feed has.
     make_history_rows "[
       {\"url\": \"https://example.com/recent\", \"epoch\": $((NOW - 86400))},
-      {\"url\": \"https://example.com/old\", \"epoch\": $((NOW - 100 * 86400))}
+      {\"url\": \"https://example.com/old\", \"epoch\": $((NOW - 400 * 86400))}
     ]"
-    run publish --now "$NOW"
+    run collect
     assert_success
-    assert_equal "$(grep -c . "$out/visits.jsonl")" 1
-    grep -qF 'https://example.com/recent' "$out/visits.jsonl"
-    # `! cmd` in a bats test never fails it (SC2314), so the negative is `refute`.
-    refute test -n "$(grep -F 'https://example.com/old' "$out/visits.jsonl")"
-    assert_equal "$(json_field "$out/state.json" window_days)" 90
-    assert_equal "$(json_field "$out/state.json" visits)" 1
-    # A wider window is what brings the old visit back: the bound is the flag's,
-    # not the database's.
-    run publish --now "$NOW" --days 120
-    assert_success
-    assert_equal "$(grep -c . "$out/visits.jsonl")" 2
-    assert_equal "$(json_field "$out/state.json" window_days)" 120
-}
+    assert_equal "$(grep -c . "$feed/history.jsonl")" 2
+    grep -qF 'https://example.com/old' "$feed/history.jsonl"
 
-@test "the view holds 2000 visits and says the bound dropped more" {
+    rm -f "$history"
     make_history 2100 "$NOW"
-    run publish --now "$NOW"
+    run collect
     assert_success
-    assert_equal "$(grep -c . "$out/visits.jsonl")" 2000
-    assert_equal "$(json_field "$out/state.json" visits)" 2000
-    assert_equal "$(json_field "$out/state.json" truncated)" true
-    # The bound drops the oldest, never the newest: the file stays newest-first.
-    python3 - "$out/visits.jsonl" "$NOW" <<'PY'
-import json, sys
-from datetime import datetime, timezone
-
-records = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
-assert records[0]["url"] == "https://www.example.com/page/0", records[0]
-assert records[-1]["url"] == "https://www.example.com/page/1999", records[-1]
-oldest = datetime.fromtimestamp(int(sys.argv[2]) - 1999, timezone.utc)
-assert records[-1]["ts"] == oldest.isoformat(timespec="seconds").replace("+00:00", "Z")
-PY
+    assert_equal "$(grep -c . "$feed/history.jsonl")" 2100
 }
 
-@test "a view under the bound is not truncated" {
-    make_history 3 "$NOW"
-    run publish --now "$NOW"
+@test "an unchanged rerun rewrites nothing" {
+    make_history 4 "$NOW"
+    run collect
     assert_success
-    assert_equal "$(json_field "$out/state.json" truncated)" false
-    assert_equal "$(json_field "$out/state.json" visits)" 3
-}
+    before=$(stat -c %i "$feed/history.jsonl")
 
-@test "state.json names the source, the pass and the copy's digest" {
-    make_history 2 "$NOW"
-    run publish --now "$NOW"
+    run collect
     assert_success
-    python3 - "$out/state.json" <<'PY'
+    after=$(stat -c %i "$feed/history.jsonl")
+    [[ $before == "$after" ]]
+    run python3 - "$feed/state.json" "$output" <<'PY'
 import json, sys
 
-state = json.load(open(sys.argv[1], encoding="utf-8"))
-assert sorted(state) == [
-    "history_sha256",
-    "last_run",
-    "ok",
-    "source",
-    "truncated",
-    "visits",
-    "window_days",
-], state
-assert state["source"] == "brave", state
-assert state["ok"] is True, state
-assert state["visits"] == 2 and state["window_days"] == 90, state
-assert state["truncated"] is False, state
-assert state["last_run"] == "2026-11-18T11:06:40Z", state["last_run"]
+state = json.loads(open(sys.argv[1], encoding="utf-8").read())
+summary = json.loads(sys.argv[2])
+assert state["counts"]["written"] == 0, state["counts"]
+assert summary["written"] == 0, summary
+assert state["watermark"] == {"visits_rowid": 4}, state
+print("unchanged")
 PY
-    # The digest is the published copy's own bytes, so a client can tell whether
-    # the file under the view is the one the document describes.
-    assert_equal "$(json_field "$out/state.json" history_sha256)" \
-        "$(sha256sum "$out/History" | cut -d' ' -f1)"
+    assert_success
+    assert_contains "$output" unchanged
 }
 
-@test "the copy is taken, not moved: the quarantine snapshot stays" {
+@test "the copy is read, not moved: the quarantine snapshot stays" {
     make_history 2 "$NOW"
     before=$(sha256sum "$history" | cut -d' ' -f1)
-    run publish --now "$NOW"
+    run collect
     assert_success
     assert [ -f "$history" ]
     assert_equal "$(sha256sum "$history" | cut -d' ' -f1)" "$before"
-    assert_equal "$(sha256sum "$out/History" | cut -d' ' -f1)" "$before"
-    assert_equal "$(stat -c %a "$out/History")" 600
 }
 
-@test "a corrupt database is refused and leaves no visit file" {
+@test "a corrupt database is refused and writes no feed" {
     printf 'this is not a database\n' >"$history"
-    run publish --now "$NOW"
+    run collect
     assert_failure 3
-    assert_output --partial '"event": "refused"'
-    assert [ ! -e "$out/visits.jsonl" ]
-    assert [ ! -e "$out/state.json" ]
-    assert [ ! -e "$out/History" ]
+    assert_contains "$output" "not a readable SQLite database"
+    assert [ ! -e "$feed/history.jsonl" ]
+    assert [ ! -e "$feed/state.json" ]
 }
 
-@test "a missing History is refused and leaves no visit file" {
-    run publish --now "$NOW"
+@test "a missing History is refused and writes no feed" {
+    run collect
     assert_failure 3
-    assert_output --partial "is missing"
-    assert [ ! -e "$out/visits.jsonl" ]
+    assert_contains "$output" "is not a file"
+    assert [ ! -e "$feed/state.json" ]
 }
 
-@test "two passes over one copy publish byte-identical files" {
-    make_history 4 "$NOW"
-    run publish --now "$NOW"
-    assert_success
-    first=$BATS_TEST_TMPDIR/first
-    mkdir -p "$first"
-    cp "$out/visits.jsonl" "$out/state.json" "$first"
-    run publish --now "$NOW"
-    assert_success
-    cmp "$first/visits.jsonl" "$out/visits.jsonl"
-    cmp "$first/state.json" "$out/state.json"
-}
-
-@test "a copy that cannot be written is still read" {
+@test "a copy with a write-ahead log beside it is refused" {
     make_history 2 "$NOW"
-    chmod 0444 "$history"
-    run publish --now "$NOW"
-    assert_success
-    assert_equal "$(grep -c . "$out/visits.jsonl")" 2
-    chmod 0644 "$history"
+    : >"$history-wal"
+    run collect
+    assert_failure 3
+    assert_contains "$output" "still being written"
+    assert [ ! -e "$feed/state.json" ]
 }
