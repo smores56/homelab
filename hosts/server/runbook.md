@@ -1374,9 +1374,11 @@ so `tools.web.enable` is false on both and the MCP server provides both `search`
 and `fetch_content`. The MCP connection is asynchronous: the
 startup line `Registered N tools` is printed before it, so the proof is
 `MCP connected servers: ['tinyfish']` and the tool `mcp_tinyfish_search` in a
-turn. Each bridge's subnet is pinned in its network file and named in that
-deployment's `tools.ssrf_whitelist` (`10.89.3.0/24` general, `10.89.2.0/24`
-personal); without it nanobot's SSRF guard refuses the private address. A turn that searches logs a
+turn. The configs whitelist the whole Podman bridge pool (`10.89.0.0/16`) in
+`tools.ssrf_whitelist`; without it nanobot's SSRF guard refuses the private
+address. Do not pin a single bridge /24: the allocator hands them out, and a
+bridge created earlier can take the pinned range before its owner's network
+exists. A turn that searches logs a
 call to it:
 
 ```sh

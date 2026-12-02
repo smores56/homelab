@@ -285,24 +285,25 @@ unset _q
 # The proxy resolves to agent-general.network; nanobot's SSRF guard refuses a
 # private address unless the config names its range. The network file pins the
 # subnet, so the whitelist cannot drift when netavark picks the next /24.
-@test "each network's subnet is its agent's SSRF whitelist" {
-  local state network subnet
-  for spec in general:agent-general local:agent-local; do
-    state=${spec%%:*}
-    network=${spec##*:}
-    subnet=$(sed -n 's/^Subnet=//p' "hosts/server/units/quadlet/$network.network")
-    [[ -n $subnet ]] || return 1
-    jq -e --arg subnet "$subnet" \
-      '.tools.ssrf_whitelist | index($subnet)' \
+# The Podman allocator hands out the bridge /24s; pinning one is a race with the
+# networks created around it. Both configs name the whole pool instead.
+@test "both configs whitelist the podman bridge pool" {
+  local state
+  for state in general local; do
+    jq -e '.tools.ssrf_whitelist | index("10.89.0.0/16")' \
       "hosts/server/rootfs/etc/smortress/agent/$state-config.json" >/dev/null
   done
+  if grep -q '^Subnet=' hosts/server/units/quadlet/agent-local.network hosts/server/units/quadlet/agent-general.network; then
+    printf 'a network pins a subnet; the allocator hands out the /24s\n' >&2
+    return 1
+  fi
 }
 
 # A config seeded before this feature exists on disk and the seed is `cp -n`, so
 # the platform-owned fields are reconciled at every boot instead.
 @test "the seed reconciles both deployments' tinyfish entry and whitelist" {
   grep -qF 'tools.setdefault("mcp_servers", {})["tinyfish"]' "$seed_script" &&
-    grep -qF 'SUBNETS = {"general": "10.89.3.0/24", "local": "10.89.2.0/24"}' "$seed_script" &&
+    grep -qF 'SUBNET = "10.89.0.0/16"' "$seed_script" &&
     grep -qF '"enabled_tools": ["search", "fetch_content"]' "$seed_script" &&
     grep -qF 'tools["web"] = {"enable": False}' "$seed_script"
 }

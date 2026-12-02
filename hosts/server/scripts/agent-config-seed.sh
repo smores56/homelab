@@ -58,10 +58,11 @@ websocket = config.setdefault("channels", {}).setdefault("websocket", {})
 websocket["tokenIssueSecret"] = secret
 
 # The proxy is attached to both bridges; each deployment resolves it on its own,
-# and nanobot's SSRF guard refuses the private address unless that bridge's range
-# is named. Both network files pin their subnet, so this cannot drift.
-SUBNETS = {"general": "10.89.3.0/24", "local": "10.89.2.0/24"}
-subnet = SUBNETS[state]
+# and nanobot's SSRF guard refuses the private address unless the bridge range is
+# named. The whole Podman bridge pool is named because the allocator hands out
+# the /24s, and pinning one while the others stay dynamic is an ordering bug: a
+# bridge can take the pinned /24 before its owner creates its network.
+SUBNET = "10.89.0.0/16"
 tools = config.setdefault("tools", {})
 # The built-in web tools are one switch in nanobot 0.4.2; the MCP server is the
 # search and fetch path on both deployments.
@@ -75,7 +76,7 @@ tools.setdefault("mcp_servers", {})["tinyfish"] = {
 whitelist = tools.get("ssrf_whitelist")
 if not isinstance(whitelist, list):
     whitelist = []
-tools["ssrf_whitelist"] = sorted(set(whitelist) | {subnet})
+tools["ssrf_whitelist"] = sorted(set(whitelist) | {SUBNET})
 
 directory = os.path.dirname(path)
 fd, scratch = tempfile.mkstemp(dir=directory, prefix=".config.", text=True)

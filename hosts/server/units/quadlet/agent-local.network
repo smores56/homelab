@@ -29,9 +29,6 @@
 Description=Smortress agent-local network (no egress)
 
 [Network]
-# Pinned so the agent config's SSRF whitelist follows the bridge if it is ever
-# recreated; the TinyFish proxy is attached here and reached by container name.
-Subnet=10.89.2.0/24
 Options=no_default_route=true
 # `podman network create --ignore` never updates a network that already exists,
 # so a changed option here silently does not apply until the network is
