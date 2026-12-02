@@ -210,6 +210,25 @@ jobs:
           chmod 0755 "$RUNNER_TEMP/bin/butane"
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
 
+      # Ubuntu 24.04+ ships kernel.apparmor_restrict_unprivileged_userns=1 and
+      # the runner image carries no AppArmor profile for `unshare`, so an
+      # unprivileged `unshare --map-root-user` stops at `write failed
+      # /proc/self/uid_map: Operation not permitted`. The Restic plane's suite
+      # needs that one namespace to chroot into the absolute stage paths a
+      # snapshot records; without it the suite can only skip, and a skipped
+      # suite is not CI exercising the plane. The runner grants passwordless
+      # sudo, so the job gets the capability back rather than the suite losing
+      # the test. The last line is the assertion: whatever the image does, the
+      # capability the suites rely on is proven present before they run.
+      - name: allow unprivileged user namespaces
+        run: |
+          set -euo pipefail
+          knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [[ -e $knob ]] && [[ $(cat "$knob") == 1 ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          unshare --map-root-user true
+
       # Exactly the selected files, and nothing else: tags.sh already decided
       # which suites the diff selects, so no tag filter narrows this further. An
       # empty selection runs nothing and still succeeds (a `none` row only).

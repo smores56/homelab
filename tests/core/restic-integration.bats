@@ -119,11 +119,16 @@ init_repository() {
 # machine's / is read-only, so restic runs chrooted into a scratch root where
 # they exist — the same shape production gives it with bwrap's bind mounts.
 # The repository goes in and comes back out around the run.
+#
+# The run's own stderr is kept: unshare, chroot and restic each report why they
+# stopped there, and a discarded stderr turns any of them into a silent empty
+# snapshot id that names no cause.
 back_up() {
     local backend=$1
     shift
     seed_paths "$backend"
-    local root=$work/root-$backend i stage source
+    local root=$work/root-$backend i stage source rc=0
+    local json=$work/backup-$backend.json stderr=$work/backup-$backend.log why
     rm -rf "$root"
     install -d -m 0755 "$root/tmp"
     cp -- "$(readlink -f "$(command -v restic)")" "$root/restic"
@@ -134,16 +139,20 @@ back_up() {
         cp -a -- "$source" "$root$stage"
     done
     cp -a -- "$RESTIC_BASE/$backend/restic" "$root/repo"
-    sid=$(unshare --map-root-user \
+    unshare --map-root-user \
         env -u RESTIC_PASSWORD_FILE -u RESTIC_CACHE_DIR -u RESTIC_REPOSITORY \
         TMPDIR=/tmp RESTIC_PASSWORD="$(cat -- "$RESTIC_PASSWORD_FILE")" \
         chroot "$root" /restic --no-cache -r /repo backup \
         --host "$RESTIC_HOST" --tag "unit:$unit" --tag "host:$RESTIC_HOST" \
-        --json "$@" "${paths[@]}" 2>/dev/null |
-        jq -r 'select(.message_type == "summary") | .snapshot_id')
+        --json "$@" "${paths[@]}" 2>"$stderr" >"$json" || rc=$?
+    sid=$(jq -r 'select(.message_type == "summary") | .snapshot_id' "$json")
     rm -rf -- "$RESTIC_BASE/$backend/restic"
     cp -a -- "$root/repo" "$RESTIC_BASE/$backend/restic"
     rm -rf -- "$root"
+    if [[ -z $sid ]]; then
+        why=$(cat -- "$stderr" "$json")
+        fail "backing up $backend wrote no snapshot (exit $rc): $why"
+    fi
 }
 
 # tag_verified <backend> <snapshot>: the plane's tag step. `restic tag` rewrites
