@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Capture the GitHub account into the repo-archive dataset (SDLC #1198).
+# Capture the GitHub account into the repo-archive dataset (SDLC #1198, #1240).
 #
-# python-github-backup does the capture; this script owns what it does not: the
-# dataset must be a real mount, the PAT must stay out of git's configuration,
-# and a green exit is not a capture -- the tool exits 0 when a clone fails and
-# only logs the repository it skipped.
+# python-github-backup does the capture, and it runs inside the pinned runtime
+# image rather than here (SDLC #1240): the tool, its wheel, git-lfs and the git
+# shim that keeps the token out of .git/config are content of `agent-runtime`.
+# This script owns what the tool does not: the dataset must be a real mount, the
+# PAT must stay out of git's configuration and out of every argv, and a green
+# exit is not a capture -- the tool exits 0 when a clone fails and only logs the
+# repository it skipped.
 #
 # The tool's tree under -o is repositories/<name>/ with the bare mirror in
 # repository/ and the API surface (issues/, pulls/, releases/, wiki/) beside it.
@@ -15,12 +18,52 @@ out=$root/github
 manifest=$out/manifest.json
 mountinfo=${REPO_ARCHIVE_MOUNTINFO:-/proc/self/mountinfo}
 owner=${GITHUB_OWNER:-smores56}
+
+# The engine is the pinned runtime image, named by the unit. A capture with no
+# image fails instead of falling back to a host binary the image no longer
+# installs.
+image=${REPO_ARCHIVE_IMAGE:-}
+podman_bin=${PODMAN_BIN:-podman}
+
+# The account that owns the dataset, which is the uid the container runs as. The
+# unit itself is root -- a rootful podman cannot start from a user service, and a
+# rootless one would need a subuid range and a runtime directory this image does
+# not ship -- so the uid travels with the container, and every write under the
+# dataset happens as this account rather than as root.
+uid=${REPO_ARCHIVE_UID:-1000}
+gid=${REPO_ARCHIVE_GID:-1000}
+
+# Paths inside the container: the image installs the tool, its version file and
+# the git shim under /usr/libexec/github-backup. The shim directory is what PATH
+# resolves first, so no clone hands a tokenised URL to a git that would persist
+# it; every one of these is overridable because the suite drives this code a
+# host path at a time.
 tool=${REPO_ARCHIVE_PATH:-/usr/libexec/github-backup/github-backup}
 version_file=${REPO_ARCHIVE_VERSION_FILE:-/usr/libexec/github-backup/version}
 shim_dir=${REPO_ARCHIVE_SHIM_DIR:-/usr/libexec/github-backup}
 git_bin=${REPO_ARCHIVE_GIT:-/usr/bin/git}
 askpass=${REPO_ARCHIVE_ASKPASS:-/usr/libexec/github-backup/askpass}
+stat_bin=${REPO_ARCHIVE_STAT:-stat}
+container_path=$shim_dir:${REPO_ARCHIVE_CONTAINER_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
+
 token_file=${CREDENTIALS_DIRECTORY:-}/github-token
+
+# A path this root driver creates inside the dataset belongs to the account that
+# owns it: a root 0700 directory is one the container's uid cannot enter, and a
+# root 0600 manifest is one the owner cannot read. Unprivileged, there is no
+# other account to hand it to.
+hand_to_owner() { # <path>
+  ((EUID != 0)) || chown "$uid:$gid" -- "$1"
+}
+
+# Whether that account may write the dataset, from the three numbers that decide
+# it. The driver is root, and root's own `test -w` passes on any account's
+# dataset, so the answer is read rather than asked.
+writable_by_uid() { # <owner uid> <group gid> <mode>
+  [[ $1 == "$uid" ]] && ((8#$3 & 0200)) && return 0
+  [[ $2 == "$gid" ]] && ((8#$3 & 0020)) && return 0
+  ((8#$3 & 0002))
+}
 
 # Exact field-5 match, like zfs-ready: a directory that merely exists at the
 # mountpoint is how the archive would be written into the root filesystem while
@@ -29,6 +72,15 @@ is_mountpoint() {
   [[ -r $mountinfo ]] || return 1
   awk -v p="$1" '$5 == p { found = 1 } END { exit !found }' "$mountinfo"
 }
+
+if [[ -z $image ]]; then
+  echo "repo-archive-capture: REPO_ARCHIVE_IMAGE is unset; the unit must name the pinned runtime image the capture runs in" >&2
+  exit 1
+fi
+if ! command -v "$podman_bin" >/dev/null 2>&1; then
+  echo "repo-archive-capture: $podman_bin is not installed; the capture runs its tool in the pinned image" >&2
+  exit 1
+fi
 
 if ! is_mountpoint "$root"; then
   echo "repo-archive-capture: $root is not a mountpoint; refusing to capture into the root filesystem" >&2
@@ -44,24 +96,71 @@ if [[ -z ${token:-} ]]; then
   exit 1
 fi
 
-# A mount entry says the kernel has the dataset mounted, not that this user may
-# use it: an owner of some other account leaves the path listable and unusable,
-# and the first write would fail with a message about the dataset's parent.
-if ! [[ -d $root && -w $root && -x $root ]]; then
-  echo "repo-archive-capture: $root is not writable by uid $(id -u), so the dataset does not belong to this unit's user" >&2
+# A mount entry says the kernel has the dataset mounted, not that the capture
+# may use it: an owner of some other account leaves the path listable and
+# unusable, and the first write would fail with a message about the dataset's
+# parent.
+if ! read -r root_uid root_gid root_mode < <("$stat_bin" -c '%u %g %a' -- "$root") ||
+  [[ -z ${root_mode:-} ]]; then
+  echo "repo-archive-capture: cannot read the ownership of $root" >&2
+  exit 1
+fi
+if ! writable_by_uid "$root_uid" "$root_gid" "$root_mode"; then
+  echo "repo-archive-capture: $root is not writable by uid $uid, the account the capture runs as, so the dataset does not belong to that account" >&2
   exit 1
 fi
 
 install -d -m 0700 "$out/repositories"
+hand_to_owner "$out/repositories"
 
-# Every git the tool spawns resolves to the shim, which removes the token from
-# the URL before git can write it into .git/config. No global or system config: a
-# helper inherited from the host could answer the prompt before askpass does.
-export PATH=$shim_dir:$PATH
-export GIT_REAL=$git_bin
-export GIT_ASKPASS=$askpass
-export GIT_TERMINAL_PROMPT=0
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+# The container, and the boundary the run has: a read-only root, no capabilities,
+# no new privileges, and two mounts -- the dataset read-write at the same path,
+# so the tool's -o and every git it spawns name one tree, and the credential file
+# read-only, which is what file://$token_file resolves to inside. `label=disable`
+# is deliberate, as in the Restic plane: the dataset holds every file of every
+# repository, and giving the container a label of its own would relabel all of
+# them on every run. The network is the host's because github.com is the one
+# endpoint and the image cannot write its own resolver under a read-only root.
+#
+# Nothing here is inherited from the host: PATH puts the image's shim first, no
+# global or system git config exists for a helper to come from, askpass is the
+# only thing that answers a credential prompt, and the tool's argv never carries
+# the token.
+# shellcheck disable=SC2054  # the comma in --tmpfs is podman's own flag syntax
+container=(
+  run --rm
+  --read-only
+  --security-opt label=disable
+  --cap-drop=all
+  --security-opt no-new-privileges
+  --network host
+  --user "$uid:$gid"
+  --tmpfs /tmp:rw,size=1g
+  --volume "$root:$root:rw"
+  --volume "$token_file:$token_file:ro"
+  -e CREDENTIALS_DIRECTORY
+  # The image has no passwd entry for the uid it runs as, and a read-only root
+  # leaves /tmp as the only place a cache (git-lfs's, python's) can go.
+  -e HOME=/tmp
+  -e PATH="$container_path"
+  -e GIT_REAL="$git_bin"
+  -e GIT_ASKPASS="$askpass"
+  -e GIT_TERMINAL_PROMPT=0
+  -e GIT_CONFIG_GLOBAL=/dev/null
+  -e GIT_CONFIG_SYSTEM=/dev/null
+)
+
+# The tool's version is content of the image now, so it is read from inside it:
+# one short run of the same pin with no mount and no network. A capture the
+# manifest cannot name the tool for is still a capture, so a missing answer is
+# recorded as unknown rather than failing the run.
+tool_version=unknown
+if pinned=$("$podman_bin" run --rm --read-only --security-opt label=disable \
+  --cap-drop=all --security-opt no-new-privileges --network none \
+  --entrypoint /bin/cat "$image" "$version_file" 2>/dev/null) &&
+  [[ -n $pinned ]]; then
+  tool_version=$pinned
+fi
 
 # The tool logs the tokenised clone URL when a git call fails, and the journal is
 # not where a PAT belongs. Masked by value rather than trusted not to appear.
@@ -86,7 +185,8 @@ token_flag=--token
 # restore wants. --incremental narrows only the issue and PR fetch, keeping a
 # weekly run inside the API budget. The tool excludes forks unless asked, and this
 # asks. -P is what makes the token's identity matter: see the guard below.
-if ! "$tool" "$owner" \
+if ! "$podman_bin" "${container[@]}" --entrypoint "$tool" "$image" \
+  "$owner" \
   -o "$out" "$token_flag" "file://$token_file" -P -F \
   --repositories --bare --lfs \
   --issues --issue-comments --pulls --pull-comments \
@@ -128,7 +228,9 @@ if grep -qE '^git returned [1-9]' "$log"; then
 fi
 
 # A failed clone also leaves a directory, and the tool reports that as success
-# too, so every mirror is asked whether git agrees it is one.
+# too, so every mirror is asked whether git agrees it is one. This is the host's
+# git, not the container's: the check reads the mounted tree after the run and
+# writes nothing to it.
 for dir in "$out"/repositories/*/repository; do
   [[ -d $dir ]] || continue
   if ! "$git_bin" -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
@@ -136,9 +238,6 @@ for dir in "$out"/repositories/*/repository; do
     exit 1
   fi
 done
-
-tool_version=unknown
-[[ -r $version_file ]] && tool_version=$(<"$version_file")
 
 # An empty repository has no head and is not a failure. The ref count is what
 # separates it from a fetch that broke, for the drill and for the comparison
@@ -216,6 +315,7 @@ then
   exit 1
 fi
 
+hand_to_owner "$tmp_manifest"
 mv -f "$tmp_manifest" "$manifest"
 rm -f "$log"
 trap - EXIT
