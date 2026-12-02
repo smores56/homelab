@@ -163,7 +163,7 @@ done
 # same holds for every shell helper: the install loop strips the `.sh` and the
 # unit runs the result, which is how a helper once shipped 100644 and failed its
 # unit with 203/EXEC on the first boot after a deploy.
-for program in scripts/*.sh scripts/check/*.sh hosts/server/scripts/*.sh; do
+for program in scripts/*.sh scripts/check/*.sh hosts/server/scripts/*.sh hosts/server/scripts/*/*.sh; do
   check "$program is committed executable" \
     test "$(git ls-files -s "$program" | cut -d' ' -f1)" = 100755
 done

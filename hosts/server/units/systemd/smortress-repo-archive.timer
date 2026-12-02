@@ -1,0 +1,14 @@
+[Unit]
+Description=Weekly GitHub capture into the repo-archive dataset
+
+[Timer]
+# Three hours before the R2 run, so a capture that lands Saturday night is offsite
+# the same night. Persistent, because a missed run is a gap in the archive: a host
+# that was off on Saturday captures on Sunday instead of skipping the week.
+OnCalendar=Sat *-*-* 21:00:00
+AccuracySec=1m
+Persistent=true
+Unit=smortress-repo-archive.service
+
+[Install]
+WantedBy=timers.target

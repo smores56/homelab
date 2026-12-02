@@ -1665,6 +1665,77 @@ nothing from smortress. `docs/recovery.md` is the design and the at-rest
 guarantees, and `hosts/edge/runbook.md` is the procedure on the box. Plain restic
 with the kit's password remains the fallback when the edge itself is gone.
 
+### 6.3 Capture and restore the GitHub archive
+
+`smortress-repo-archive.timer` starts the capture every Saturday at 21:00, three
+hours before the R2 run, and writes `smores56`'s repositories, issues, pull
+requests, releases, discussions, wikis and gists into `/var/srv/repo-archive/github`.
+The dataset is the `repo-archive` restore unit, so its history is already in the
+Restic plane. A capture runs as uid 1000, reads the PAT from the unit credential
+`github-token`, and never writes the token into the archive: `git` is given the
+clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
+
+Run it outside the schedule and read the result:
+
+```sh
+sudo systemctl start smortress-repo-archive.service
+sudo journalctl -u smortress-repo-archive.service --no-pager -n 40
+jq '{captured_at, tool, repo_count}' /var/srv/repo-archive/github/manifest.json
+ls /var/srv/repo-archive/github/repositories | head
+```
+
+`manifest.json` is written whole by a rename after the capture passes its checks,
+so `captured_at` is when the archive last advanced *and was accepted*. A run that
+fails after the capture leaves the mirrors updated and the manifest at the previous
+capture: the manifest is the last good record, not a log. Each entry carries the
+mirror's `head` and `refs`; a repository with no commits has `"head": null` and is
+not a failure. `--incremental` fetches issues and pull requests from a
+repository-level checkpoint, so an edit that does not bump the repository's own
+timestamps can wait for the next run that does.
+
+**A red unit is the point, not a surprise.** Four failures are the checks doing
+their work, and each keeps the previous manifest:
+
+- `the tool skipped a resource` — the tool could not capture it: a repository it
+  cannot reach, or a resource set it abandoned. A repository made private or
+  emptied upstream stops appearing; a *renamed* one does not — the old directory
+  keeps its head and the new name is added beside it, so the archive grows a
+  duplicate until it is removed by hand.
+- `is not a git repository` — a clone did not finish, and the tool cannot fetch
+  into the wreck either: it exits rather than repairing it. Remove that one
+  directory under `github/repositories/<name>/` and re-run.
+- `refusing to replace the previous manifest` (a repository lost its head, or the
+  count fell) — a fetch broke, or a directory under `repositories/` was removed.
+  The archive holds the last good capture until a run passes.
+- `a git command failed during the capture` — the tool printed a failed `git` and
+  kept going; the line it printed is repeated in the journal. This is what a fetch
+  that hit the dataset's quota looks like.
+- `is not a mountpoint` — the dataset is not mounted. Nothing was written; see 6.1
+  for the pool, and never run the unit by hand with the dataset unmounted.
+
+**The first capture is the large one.** It clones every repository and fetches
+every large file, and the dataset is bounded at 50G
+(`hosts/server/scripts/storage-layout.sh`). Watch the first run and correct the
+quota from `zfs list smortress/raw/repo-archive` once it is done: the next run
+fetches deltas, so the first is also the widest R2 upload this unit will cause.
+
+Restore it like any other unit (6.1 gives the drill), then let `git` prove the
+result rather than trusting the copy:
+
+```sh
+drill=/var/lib/restic/ssd/drill
+sudo /usr/libexec/smortress-restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
+mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository
+sudo git -C "$mirror" fsck --connectivity-only
+sudo git -C "$mirror" log --oneline -1
+sudo git -C "$mirror" for-each-ref | wc -l
+```
+
+A mirror that restores is a repository: `fsck` proves the objects, `log` proves a
+usable history, and the ref count is what `manifest.json` recorded for it. If
+`grep -r` ever finds the PAT under `/var/srv/repo-archive`, the shim did not run
+and that is a fault to report, not a rotation to do.
+
 ## 7. Tailnet and access
 
 ### 7.1 The web terminal

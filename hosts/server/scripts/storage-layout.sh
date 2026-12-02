@@ -67,11 +67,15 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
   state/syncthing-config state/opdshelf state/navidrome
   state/agent-local state/agent-general state/agent-model state/agent-feeds)
 
-#: Dataset quotas. Until the core datasets carry a refreservation, the tenant is
-#: the only writer that can fill the pool, so the apps dataset is bounded here
-#: and each app gets its own project quota inside it (hosts/server/scripts/apply-apps-quota.sh).
+#: Dataset quotas. Until the core datasets carry a refreservation, a bounded set
+#: of writers is what stands between a full pool and a full disk. The tenant is
+#: one of them, and each app gets its own project quota inside it
+#: (hosts/server/scripts/apply-apps-quota.sh). The other is the GitHub capture:
+#: it is the only unattended, internet-driven writer into a raw dataset, and it
+#: is the only one whose size the operator does not choose.
 declare -A dataset_quota=(
   ["raw/apps"]=200G
+  ["raw/repo-archive"]=50G
 )
 
 #: Dataset root ownership and mode. Every core dataset belongs to uid 1000 and
