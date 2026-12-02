@@ -421,6 +421,7 @@ declare -A unlisted_why=(
   ["smortress-zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@state-immich-postgres.service"]='mount probe for state/immich-postgres: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@state-immich-dumps.service"]='mount probe for state/immich-dumps: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-immich-media.service"]='mount probe for state/immich-media: derived media is rebuilt from the originals, so an absent mount must not roll the platform digest back'
   ["smortress-zfs-ready@state-syncthing-config.service"]='mount probe for state/syncthing-config: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@state-opdshelf.service"]='mount probe for state/opdshelf: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@state-navidrome.service"]='mount probe for state/navidrome: a storage-plane fault must not roll the platform digest back'

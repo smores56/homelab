@@ -30,6 +30,9 @@ declare -A dataset_mount=(
   ["raw/repo-archive"]=/var/srv/repo-archive
   ["state/immich-postgres"]=/var/lib/immich/postgres
   ["state/immich-dumps"]=/var/lib/immich/dumps
+  # Immich's derived media: thumbnails, transcodes, upload staging, avatars and
+  # its own database dumps. Rebuilt from the originals, so it is unrestored.
+  ["state/immich-media"]=/var/lib/immich/media
   ["state/syncthing-config"]=/var/lib/syncthing/config
   ["state/opdshelf"]=/var/lib/opdshelf
   # Navidrome's database: playlists, play counts, users and shares, none of
@@ -64,6 +67,7 @@ dataset_parents=(raw state)
 #: init-zpool plan is what --print-plan and its test compare.
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
   raw/repo-archive state/apps state/immich-postgres state/immich-dumps
+  state/immich-media
   state/syncthing-config state/opdshelf state/navidrome
   state/agent-local state/agent-general state/agent-model state/agent-feeds)
 
@@ -72,6 +76,7 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
 #: and each app gets its own project quota inside it (hosts/server/scripts/apply-apps-quota.sh).
 declare -A dataset_quota=(
   ["state/apps"]=200G
+  ["state/immich-media"]=100G
 )
 
 #: Dataset root ownership and mode. Every core dataset belongs to uid 1000 and
@@ -247,7 +252,7 @@ units=(files photos books music wallpapers git apps repo-archive feeds agent-loc
 #: checksum: backing it up would put a reconstructable artefact in every Restic
 #: snapshot and in R2, for no restore value at all. A restore that needs it runs
 #: the fetch; the gateway cannot start without it, which is loud and correct.
-dataset_unrestored=(state/agent-model)
+dataset_unrestored=(state/agent-model state/immich-media)
 
 #: Directories that must exist for the state datasets to mount. They are not
 #: datasets themselves: a cache or a version history is rebuilt, not restored.

@@ -1,9 +1,11 @@
 """Raw photos: a photo library becomes one metadata object per asset.
 
-Immich keeps the originals under ``library/`` inside its media location, beside
-``thumbs/``, ``encoded-video/`` and ``upload/``; the collector walks that
-directory when it is there, so a thumbnail or a transcode never becomes a second
-object for one asset.
+The mounted raw dataset is Immich's library directory, and the storage template
+writes the originals at its root (``<storageLabel>/<YYYY>/<YYYY-MM-DD>/``). The
+derived trees never live there -- thumbnails, transcodes and upload staging are
+in ``state/immich-media`` -- so a thumbnail or a transcode cannot become a second
+object for one asset, and a legacy media-location mount still works through its
+``library/`` child.
 
 What the filesystem proves is all the state carries: the path, the original
 filename, the format, the size and the mtime. Camera EXIF, albums and dimensions

@@ -39,11 +39,12 @@ from ...errors import PublishError
 #: One media pass is bounded. Raising this is a deliberate act, not a side effect.
 MAX_MEDIA_OBJECTS = 100_000
 
-#: Immich keeps the originals in ``library/`` beside the trees it derives from
-#: them (``thumbs/``, ``encoded-video/``, ``profile/``, ``upload/``), and the
-#: media location is what gets mounted. Walking the location itself would publish
-#: every thumbnail and transcode as a second copy of an asset, so the originals
-#: root is walked when it is there and the given root otherwise.
+#: The raw dataset mounted for the collector is Immich's library directory: the
+#: storage template writes the originals at its root, and every derived tree
+#: (``thumbs/``, ``encoded-video/``, ``upload/``) lives in a different dataset.
+#: A legacy mount of the whole media location still has a ``library/`` child, so
+#: that child is preferred when it is there; walking a media location itself
+#: would publish every thumbnail and transcode as a second copy of an asset.
 ORIGINALS_DIRECTORY = "library"
 
 

@@ -35,7 +35,12 @@ allowed. The class belongs to the dataset, not to a consumer, and every
 | `raw/git` | user-mutable | `<owner>/<repo>/<worktree>` |
 | `raw/music` | immutable | `<Artist>/<Album>/<files>` |
 | `raw/wallpapers` | immutable | free tree, served static |
-| `raw/repo-archive` | immutable | backups of GitHub account data |
+| `raw/repo-archive` | immutable | reserved for the repo archive (#1198) |
+
+`raw/photos` is mounted at `/data/library`, exactly where Immich's storage
+template expects the library directory. Its derived media -- thumbnails,
+transcodes, upload staging, avatars and Immich's own database dumps -- lives in
+`state/immich-media`, an unrestored dataset, so it never enters a raw snapshot.
 
 Derived state never appears in these trees: no `thumbs/`, `encoded-video/`,
 `upload/`, `profile/` or `backups/` under `raw/photos`; no `.opdshelf/` under
