@@ -10,15 +10,13 @@
 # /usr/lib fails hours after boot, off the boot path where nothing tests it.
 #
 # The labels come from the target's own file_contexts rather than a table in
-# this repository, which would drift from the policy. `setfiles` derives and
-# writes the xattr without an SELinux-enabled kernel, so it runs in the same
-# container that packs the DDI.
+# this repository, which would drift from the policy. `matchpathcon` reads that
+# file alone -- no loaded policy, no SELinux-enabled kernel -- and the xattr is
+# written with `setfattr`, so one code path computes and applies every label.
+# (`setfiles` would do both, but it refuses to run without a loaded policy and
+# says so with an empty message, which is how this step failed silently once.)
 #
-#   lib/sysext/label.sh --root <dir> [--file-contexts <path>] [--policy <file>]
-#
-# --policy is the target's binary policy. An SELinux-enabled build host takes it
-# from the running kernel; a build that carries the policy beside the
-# file_contexts (CI, which runs no Fedora policy) names it here.
+#   lib/sysext/label.sh --root <dir> [--file-contexts <path>]
 set -euo pipefail
 
 usage() {
@@ -32,7 +30,6 @@ die() {
 
 root=''
 file_contexts=/etc/selinux/targeted/contexts/files/file_contexts
-policy=''
 while (($#)); do
   case $1 in
     --root)
@@ -41,10 +38,6 @@ while (($#)); do
       ;;
     --file-contexts)
       file_contexts=${2:-}
-      shift 2
-      ;;
-    --policy)
-      policy=${2:-}
       shift 2
       ;;
     -h | --help)
@@ -56,10 +49,9 @@ while (($#)); do
 done
 [[ -n $root && -d $root/usr ]] || die '--root must be a /usr tree'
 [[ -r $file_contexts ]] || die "no file contexts: $file_contexts"
-[[ -z $policy || -r $policy ]] || die "no policy: $policy"
-command -v setfiles >/dev/null || die 'setfiles is missing; install policycoreutils'
 command -v matchpathcon >/dev/null || die 'matchpathcon is missing; install libselinux-utils'
-command -v getfattr >/dev/null || die 'getfattr is missing; install attr'
+command -v matchpathcon >/dev/null || die 'matchpathcon is missing; install libselinux-utils'
+command -v setfattr >/dev/null || die 'setfattr is missing; install attr'
 
 # A filesystem that refuses security.selinux (a container overlay, tmpfs) fails
 # every inode below; say so before setfiles does, once per file.
@@ -68,30 +60,15 @@ setfattr -n security.selinux -v 'system_u:object_r:usr_t:s0' -- "$probe" 2>/dev/
   die "this filesystem cannot store SELinux labels (security.selinux): $root"
 rm -f -- "$probe"
 
-# -F resets the whole context: without it only the type is replaced and the
-# build machine's user survives into the image.
-setfiles_args=(-F -r "$root")
-if [[ -n $policy ]]; then
-  setfiles_args+=(-c "$policy")
-fi
-# Not silenced: setfiles' own message is the only thing that says why a payload
-# could not be labeled, and a failing step with no output is a long afternoon.
-if ! output=$(setfiles "${setfiles_args[@]}" "$file_contexts" "$root" 2>&1); then
-  printf 'sysext-label: setfiles failed:\n%s\n' "$output" >&2
-  exit 2
-fi
-
-# A path the specification does not cover keeps whatever label the build
-# machine's filesystem gave it (user_tmp_t from a checkout), which merges just
-# as silently as unlabeled_t. So each inode is checked against the label the
-# specification assigns it: this is the step that fails the build rather than
-# ship a payload that downgrades the host's directories.
+# A path the specification does not cover has no label to apply, and it would
+# merge as whatever the build machine gave it -- as silently as unlabeled_t. So
+# the coverage check and the write are the same loop: nothing ships that the
+# policy does not name.
 while IFS= read -r -d '' path; do
   rel=${path#"$root"/}
   want=$(matchpathcon -f "$file_contexts" "/$rel" | cut -f2)
   [[ $want != '<<none>>' ]] ||
     die "the policy leaves this path unlabeled: $rel"
-  have=$(getfattr --only-values -n security.selinux -- "$path" 2>/dev/null) || have=''
-  [[ $want == "$have" ]] ||
-    die "wrong label on $rel: the policy wants $want, the payload has ${have:-none}"
+  setfattr -n security.selinux -v "$want" -- "$path" ||
+    die "cannot label $rel as $want"
 done < <(find "$root/usr" \( -type f -o -type d \) -print0)

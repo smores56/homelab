@@ -34,7 +34,7 @@ recipe=lib/sysext/build.sh
     # release the host runs, and only a privileged writer can set the xattrs.
     grep -qF 'fedora-bootc:45' "$workflow"
     grep -qF '/etc/selinux/targeted/contexts/files/file_contexts' "$workflow"
-    grep -qF -- '--file-contexts "$policy/file_contexts" --policy "$pol"' "$workflow"
+    grep -qF -- '--file-contexts "$policy/file_contexts"' "$workflow"
     grep -qF 'sudo lib/sysext/build.sh' "$workflow"
 }
 
