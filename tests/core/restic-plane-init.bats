@@ -134,7 +134,7 @@ for _unit in var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
     smortress-restic-init.service smortress-restic-backup-ssd.timer \
     smortress-restic-backup-hdd.timer smortress-restic-backup-r2.timer \
     smortress-restic-verify.timer; do
-    register "the image enables $_unit" image_enables_unit "$_unit"
+    register "the unit chain starts $_unit" unit_is_started "$_unit"
 done
 unset _unit
 

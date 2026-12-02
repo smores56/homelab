@@ -7,6 +7,30 @@
 #
 # The boundary is the design's line: a unit stays in the image when a healthy
 # boot needs it before the extension merges (`deploy-units.txt` here is that
-# list), and anything after boot may ride the extension. Nothing moves until the
-# programs behind it run in containers (T5-T7) and the updater exists (T4), so
-# the table starts empty rather than duplicating a unit the image enables.
+# list), and anything after boot may ride the extension.
+#
+# The Restic plane is the first payload (SDLC #1239, T5). Its units and programs
+# are not in deploy-units.txt -- a backup-plane fault must page, not roll the
+# platform digest back -- so nothing greenboot requires before it marks a boot
+# good lives here. The image takes these rows back out with
+# lib/sysext/prune-image.sh, and every unit with an [Install] section below is
+# started by a tmpfiles symlink (hosts/server/rootfs/etc/tmpfiles.d/smortress.conf)
+# pointing at the /usr path in this table: the image cannot enable a unit it no
+# longer ships, and a dangling symlink is how the link gets there before the
+# extension has ever merged.
+#
+# The two var-lib-restic-*.mount units stay in the image: storage is boot
+# contract, and the plane's units order after them.
+hosts/server/scripts/restic-plane-common.sh	/usr/libexec/restic-plane-common
+hosts/server/scripts/smortress-restic-backup.sh	/usr/libexec/smortress-restic-backup
+hosts/server/scripts/smortress-restic-verify.sh	/usr/libexec/smortress-restic-verify
+hosts/server/scripts/smortress-restic-init.sh	/usr/libexec/smortress-restic-init
+hosts/server/scripts/smortress-restic-restore-drill.sh	/usr/libexec/smortress-restic-restore-drill
+hosts/server/scripts/smortress-restic-feeds-drill.sh	/usr/libexec/smortress-restic-feeds-drill
+hosts/server/units/systemd/smortress-restic-backup@.service	/usr/lib/systemd/system/smortress-restic-backup@.service
+hosts/server/units/systemd/smortress-restic-backup-ssd.timer	/usr/lib/systemd/system/smortress-restic-backup-ssd.timer
+hosts/server/units/systemd/smortress-restic-backup-hdd.timer	/usr/lib/systemd/system/smortress-restic-backup-hdd.timer
+hosts/server/units/systemd/smortress-restic-backup-r2.timer	/usr/lib/systemd/system/smortress-restic-backup-r2.timer
+hosts/server/units/systemd/smortress-restic-verify.service	/usr/lib/systemd/system/smortress-restic-verify.service
+hosts/server/units/systemd/smortress-restic-verify.timer	/usr/lib/systemd/system/smortress-restic-verify.timer
+hosts/server/units/systemd/smortress-restic-init.service	/usr/lib/systemd/system/smortress-restic-init.service

@@ -114,9 +114,13 @@ check "the counter arm clears the GRUB default" \
 # the image, and the set is derived rather than listed: the `smortress-src` loop
 # installs only what its COPY line names and strips the `.sh`, so a helper written
 # but never listed is a path the image does not have. A program is installed by one
-# of the three deliveries: the rootfs copy, an explicit `/usr/libexec/<name>`
-# destination, or the `.sh` loop -- except the operator CLI, which is staged under
-# the name the runbook uses.
+# of the three image deliveries -- the rootfs copy, an explicit `/usr/libexec/<name>`
+# destination, or the `.sh` loop -- or by the payload table, which is a fourth and
+# a different one: lib/sysext/prune-image.sh takes those programs out of the image
+# (SDLC #1239), so the extension's row is not a second copy of an image file but
+# the only delivery. The branches are tried in that order, so a program the image
+# still installs is judged as an image program and the payload cannot excuse it.
+# The operator CLI is staged under the name the runbook uses.
 # A comment that names a retired helper is not a dependency on it; a directive or
 # a command that names one is. The derivation is a function so the fixture check
 # below can hold both halves: the comment passes, the reference still fails.
@@ -154,6 +158,8 @@ for program in $(libexec_programs hosts/server/units hosts/server/rootfs scripts
     ok "the runtime image installs /usr/libexec/$program"
   elif grep -qF "hosts/server/scripts/$program.sh" hosts/server/Containerfile; then
     ok "the image installs /usr/libexec/$program from the host tree"
+  elif payload_ships "/usr/libexec/$program"; then
+    ok "the extension ships /usr/libexec/$program ($sysext_manifest)"
   else
     check "the image installs /usr/libexec/$program" has "scripts/$program.sh" hosts/server/Containerfile
   fi
@@ -394,7 +400,6 @@ declare -A unlisted_why=(
   ["smortress-agent-mail-stream.service"]='ConditionPathExists on the Tuta bridge cert: without the cert it is skipped, not failed, until the bridge is provisioned'
   ["smortress-syncthing-hostcheck.service"]='the host-check enforcement (design #897, T2) is a oneshot that stays active after success, so systemd reads it as running for the rest of the boot: it is not a serving signal, because a failure here is already visible as the GUI proxy it gates going down, and rolling the image back cannot fix a config.xml it could not read'
   ["smortress-syncthing-gui-proxy.service"]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
-  ["smortress-restic-init.service"]='initialises the Restic repositories: a backup-plane fault must not roll the platform digest back'
   # The boot counter's two units are boot plumbing, not serving signals: a host
   # that cannot write /boot has no counter, and greenboot journals that, but
   # rolling the image back would not create a writable mount or a GRUB snippet.
@@ -410,6 +415,9 @@ declare -A unlisted_why=(
   # own and a missing disk must not roll the platform digest back.
   ["var-lib-restic-ssd.mount"]='the SSD Restic repository: nofail by design, and the hourly verifier pages the backup check red when it is not mounted, so a missing backup disk must not roll the platform digest back'
   ["var-lib-restic-hdd.mount"]='the HDD Restic repository: nofail by design, and the verifier pages the backup check red, so an unplugged or unpowered backup disk must not roll the platform digest back'
+  # The plane's other units are not enabled by the image any more (SDLC #1239):
+  # the extension ships them, so they are no candidate here -- a key for one would
+  # be a stale exemption, and this table judges only what the image starts.
   # The readiness instances are one mount probe per dataset: a dataset that is
   # not mounted is a storage-plane fault no image rollback can fix, and the tenant
   # apply chain in particular is ordered after state-apps.
