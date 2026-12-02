@@ -75,3 +75,36 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     assert_success
     assert [ -d "$BATS_TEST_TMPDIR/out/usr" ]
 }
+
+# `daemon-reload` makes a new unit visible and starts nothing, so the updater
+# starts what the extension ships and the image enabled. The staged tree names
+# those units, and a payload row is the only place the list comes from.
+@test "the stager writes the payload's units to the merged manifest" {
+    local unit=$BATS_TEST_TMPDIR/unit
+    printf '[Unit]\nDescription=sysext unit manifest test\n' >"$unit"
+    local program=$BATS_TEST_TMPDIR/program
+    printf '#!/bin/sh\n' >"$program"
+    {
+        printf '%s\t/usr/lib/systemd/system/zzz.timer\n' "$unit"
+        printf '%s\t/usr/lib/systemd/system/aaa.service\n' "$unit"
+        # A drop-in and a program are not units: neither is started by name.
+        printf '%s\t/usr/lib/systemd/system/aaa.service.d/10-test.conf\n' "$unit"
+        printf '%s\t/usr/libexec/program\n' "$program"
+    } >"$BATS_TEST_TMPDIR/payload.tsv"
+
+    run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
+    assert_success
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    assert_output $'aaa.service\nzzz.timer'
+}
+
+@test "an extension that ships no unit writes an empty manifest" {
+    : >"$BATS_TEST_TMPDIR/payload.tsv"
+
+    run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
+    assert_success
+    assert [ -f "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt" ]
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    assert_output ''
+}
+

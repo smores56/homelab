@@ -12,6 +12,11 @@
 #
 # The manifest is tab-separated: <source path from the repository root> <path in
 # the payload>. A destination ending in `/` keeps the source's basename.
+#
+# The staged tree also names what it ships as units. `systemctl daemon-reload`
+# after a merge makes a new unit visible and starts nothing, so the updater has
+# to know which names to start; deriving that list from the payload rows is what
+# keeps it from being a second table to maintain.
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -61,6 +66,8 @@ if [[ -z $manifest ]]; then
 fi
 [[ -r $manifest ]] || die "no payload manifest: $manifest"
 
+units=/usr/lib/systemd/system
+shipped=()
 install -d "$out/usr"
 while IFS=$'\t' read -r source dest; do
   case $source in '' | '#'*) continue ;; esac
@@ -71,4 +78,15 @@ while IFS=$'\t' read -r source dest; do
   [[ $dest == /usr/* ]] || die "the payload holds /usr only: $dest"
   [[ $dest == */ ]] && dest+=$(basename -- "$path")
   install -D -m "$(stat -c %a -- "$path")" "$path" "$out$dest"
+  # A direct child of the unit directory is a unit; a drop-in below it is not.
+  if [[ $dest == "$units"/* && ${dest#"$units"/} != */* ]]; then
+    shipped+=("${dest#"$units"/}")
+  fi
 done <"$manifest"
+
+install -d "$out/usr/share/smortress"
+if ((${#shipped[@]})); then
+  printf '%s\n' "${shipped[@]}" | sort >"$out/usr/share/smortress/sysext-units.txt"
+else
+  : >"$out/usr/share/smortress/sysext-units.txt"
+fi

@@ -27,6 +27,21 @@ is tolerated. Because the image cannot `systemctl enable` a unit it no longer
 ships, every payload unit with an `[Install]` section is started by a tmpfiles
 `L` line in the host's rootfs, pointing at the `/usr` path the merge installs.
 
+### `sysext-units.txt`
+
+The staged tree also carries `/usr/share/smortress/sysext-units.txt`: the units
+the payload ships, one name per line, sorted, ASCII, no header. A name is the
+basename of every row whose destination is a direct child of
+`/usr/lib/systemd/system/` — a drop-in below that directory is a file, not a
+unit, and is not listed. The file is written on every stage: empty when the
+payload ships no unit, and absent from an extension built before the manifest
+existed, which a reader must treat as "no units to start".
+
+The list has no second source: it is the payload rows, read back. The updater
+starts what it names after a merge, because `daemon-reload` makes a new unit
+visible without starting it; nothing else has to know which units moved out of
+the image.
+
 ## Build
 
 ```sh
@@ -80,6 +95,13 @@ sudo systemctl daemon-reload
 
 `systemd-sysext` merges the extension over `/usr` at boot and on `refresh`; it
 does not reload PID 1, so the explicit `daemon-reload` is what makes new units
-and Quadlets visible. The public certificate for `ImagePolicy=root=verity+signed`
+and Quadlets visible. A reload makes them visible and starts nothing, so
+`scripts/sysext-update.sh` starts, after the reload, every unit named in the
+merged `sysext-units.txt` that `systemctl is-enabled --quiet` reports enabled
+(the wants symlink the image's tmpfiles wrote) and `is-active --quiet` reports
+not running, each bounded by `timeout 120`. A start that fails is written to the
+journal and the run exits nonzero — that is what pages — while the merge and the
+`.prev` image stay exactly as they were: the updater validates and pages, it
+does not roll back. The public certificate for `ImagePolicy=root=verity+signed`
 ships in the image (T3); T1 proved the merge with `root=verity` and the T2
 recipe.
