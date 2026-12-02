@@ -108,10 +108,10 @@ jobs:
           fallback=false
           if [[ -z $base || $base =~ ^0+$ ]]; then
             # Nothing to compare against (a dispatch, a fresh branch): every
-            # suite. A path no row claims is tags.sh's own fail-open, and naming
-            # one keeps the selector the only enumeration of suites.
+            # suite. `--full` is the selector's own enumeration of the tree, so
+            # it stays the only place the suite list is written down.
             fallback=true
-            tests/tags.sh no-such-path-in-the-selector.tsv >"$suites"
+            tests/tags.sh --full >"$suites"
           else
             compare=$(git merge-base "$base" HEAD) || {
               printf '::error::%s has no merge base with HEAD\n' "$base"
@@ -120,32 +120,17 @@ jobs:
             # CI checks out the commit under test, so the diff needs no
             # untracked-file half.
             git diff --name-only "$compare" HEAD >"$changed"
-            tests/tags.sh --changed --base "$base" >"$suites"
+            # The diff is computed twice -- here for the folded checks, and again
+            # inside the selector -- so `--guarded` makes the selector refuse a
+            # run whose two halves disagree instead of folding a check away.
+            tests/tags.sh --changed --base "$base" --guarded "$changed" >"$suites"
           fi
-          all=$(find tests -name '*.bats' -type f | sort)
+          all=$(tests/tags.sh --full)
           # The `all` row (the harness itself) and an unclaimed path both select
           # every suite: nothing narrower can be trusted then, so every folded
           # check runs too.
           if [[ $(sort "$suites") == "$all" ]]; then
             fallback=true
-          fi
-          # An empty selection runs nothing and still succeeds, so it is only a
-          # green when every changed path is one the table maps to `none`: a
-          # selector that answered nothing for a path that does select a suite
-          # would otherwise pass the required check having tested nothing.
-          if [[ -s $changed && ! -s $suites ]]; then
-            unselected=''
-            while IFS= read -r path; do
-              [[ -n $path ]] || continue
-              if [[ -n $(tests/tags.sh "$path") ]]; then
-                unselected="$unselected $path"
-              fi
-            done <"$changed"
-            if [[ -n $unselected ]]; then
-              printf '::error::the selector chose no suite, but these paths still select one:%s\n' \
-                "$unselected"
-              exit 1
-            fi
           fi
           printf 'suites (%s):\n' "$(wc -l <"$suites")"
           sed 's/^/  /' "$suites"

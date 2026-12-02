@@ -417,6 +417,74 @@ tests/core/storage-layout.bats"
     assert_output --partial "tests/core/storage-layout.bats"
 }
 
+@test "--full prints every suite in the tree and reads no stdin" {
+    # A path on stdin is the shape that would win if --full fell through to the
+    # stdin branch: it would print one selection, not the tree.
+    run bash -c "printf 'tests/lint.bats\n' | sh '$tags_sh' --full"
+    assert_success
+    assert_equal "$output" "$(suites)"
+}
+
+@test "--guarded accepts the selector's own diff, unchanged" {
+    repo=$BATS_TEST_TMPDIR/guarded
+    diff_repo "$repo"
+    changed=$BATS_TEST_TMPDIR/changed
+    printf 'hosts/server/scripts/storage-layout.sh\n' >"$changed"
+    run sh -c "cd '$repo' && sh tests/tags.sh --changed --base HEAD --guarded '$changed'"
+    assert_success
+    # The guard is a tripwire, not a filter: the selection it lets through is the
+    # one the same call makes without it.
+    plain=$(cd "$repo" && sh tests/tags.sh --changed --base HEAD)
+    assert_equal "$output" "$plain"
+}
+
+@test "--guarded refuses a diff list naming a path the selector does not see" {
+    repo=$BATS_TEST_TMPDIR/guarded-caller
+    diff_repo "$repo"
+    changed=$BATS_TEST_TMPDIR/caller-only
+    printf 'hosts/server/scripts/storage-layout.sh\nlib/pins.env\n' >"$changed"
+    run sh -c "cd '$repo' && sh tests/tags.sh --changed --base HEAD --guarded '$changed' 2>&1"
+    assert_failure 1
+    assert_output --partial "tags: the caller's diff and the selector's diff disagree"
+    assert_output --partial "caller-only lib/pins.env"
+}
+
+@test "--guarded refuses a diff list missing a path the selector sees" {
+    repo=$BATS_TEST_TMPDIR/guarded-selector
+    diff_repo "$repo"
+    changed=$BATS_TEST_TMPDIR/selector-only
+    : >"$changed"
+    run sh -c "cd '$repo' && sh tests/tags.sh --changed --base HEAD --guarded '$changed' 2>&1"
+    assert_failure 1
+    assert_output --partial "tags: the caller's diff and the selector's diff disagree"
+    assert_output --partial "selector-only hosts/server/scripts/storage-layout.sh"
+}
+
+@test "--guarded without --changed, or naming no file, is a usage error" {
+    changed=$BATS_TEST_TMPDIR/changed
+    printf 'tests/lint.bats\n' >"$changed"
+    run sh "$tags_sh" --guarded "$changed" tests/lint.bats
+    assert_failure 2
+    run sh "$tags_sh" --changed --guarded "$BATS_TEST_TMPDIR/nosuch"
+    assert_failure 2
+    assert_output --partial "is not a file"
+}
+
+# diff_repo <dir>: a checkout carrying the selector and the real table with one
+# untracked file its diff sees. The untracked half is the point: the selector
+# reads `ls-files --others` as well as `git diff`, so a caller that computed only
+# the latter is exactly the disagreement the guard exists to catch.
+diff_repo() {
+    local dir=$1
+    mkdir -p "$dir/tests" "$dir/hosts/server/scripts"
+    cp "$tags_sh" "$dir/tests/tags.sh"
+    cp "$tags_file" "$dir/tests/tags.tsv"
+    git -C "$dir" init -q
+    git -C "$dir" add tests
+    git -C "$dir" -c user.name=t -c user.email=t@t commit -qm base
+    cp "$repo_root/hosts/server/scripts/storage-layout.sh" "$dir/hosts/server/scripts/"
+}
+
 # --- CI wiring ---------------------------------------------------------------
 # ci.yml runs one `check` job: it asks tests/tags.sh which suites a diff selects
 # and executes exactly those files. The row checks above already hold every
