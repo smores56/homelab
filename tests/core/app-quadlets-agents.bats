@@ -254,8 +254,12 @@ unset _q
 @test "the proxy bypasses the runtime entrypoint and runs as uid 1000" {
   grep -q '^Entrypoint=python3$' "$agent_proxy" && grep -q '^User=1000:1000$' "$agent_proxy"
 }
-@test "the tinyfish proxy is on the egress network only" {
-  assert_equal "$(gateway_network "$tinyfish_proxy")" agent-general.network
+# The proxy holds the egress route on the general side and faces the sealed
+# personal agent on its own bridge, so both deployments get search without either
+# container gaining a default route.
+@test "the tinyfish proxy is on both agent networks" {
+  grep -qxF 'Network=agent-general.network' "$tinyfish_proxy" &&
+    grep -qxF 'Network=agent-local.network' "$tinyfish_proxy"
 }
 
 # The search key is the same boundary as the model key: one process holds it, the
@@ -281,35 +285,45 @@ unset _q
 # The proxy resolves to agent-general.network; nanobot's SSRF guard refuses a
 # private address unless the config names its range. The network file pins the
 # subnet, so the whitelist cannot drift when netavark picks the next /24.
-@test "the general network's subnet is the agent's SSRF whitelist" {
-  local subnet
-  subnet=$(sed -n 's/^Subnet=//p' hosts/server/units/quadlet/agent-general.network)
-  [[ -n $subnet ]]
-  jq -e --arg subnet "$subnet" \
-    '.tools.ssrf_whitelist | index($subnet)' \
-    hosts/server/rootfs/etc/smortress/agent/general-config.json >/dev/null
+@test "each network's subnet is its agent's SSRF whitelist" {
+  local state network subnet
+  for spec in general:agent-general local:agent-local; do
+    state=${spec%%:*}
+    network=${spec##*:}
+    subnet=$(sed -n 's/^Subnet=//p' "hosts/server/units/quadlet/$network.network")
+    [[ -n $subnet ]] || return 1
+    jq -e --arg subnet "$subnet" \
+      '.tools.ssrf_whitelist | index($subnet)' \
+      "hosts/server/rootfs/etc/smortress/agent/$state-config.json" >/dev/null
+  done
 }
 
 # A config seeded before this feature exists on disk and the seed is `cp -n`, so
 # the platform-owned fields are reconciled at every boot instead.
-@test "the seed reconciles the tinyfish entry and its whitelist" {
+@test "the seed reconciles both deployments' tinyfish entry and whitelist" {
   grep -qF 'tools.setdefault("mcp_servers", {})["tinyfish"]' "$seed_script" &&
-    grep -qF '{"10.89.3.0/24"}' "$seed_script" &&
-    grep -qF 'if state == "general":' "$seed_script"
+    grep -qF 'SUBNETS = {"general": "10.89.3.0/24", "local": "10.89.2.0/24"}' "$seed_script" &&
+    grep -qF '"enabled_tools": ["search", "fetch_content"]' "$seed_script" &&
+    grep -qF 'tools["web"] = {"enable": False}' "$seed_script"
 }
 
 @test "the general config searches through the tinyfish proxy" {
   local config=hosts/server/rootfs/etc/smortress/agent/general-config.json
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
     http://smortress-tinyfish-proxy:18009/mcp
-  assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" search
+  assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" \
+    search,fetch_content
   # No header, so no key: the proxy is the only holder.
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.headers // {} | length' "$config")" 0
 }
 
-@test "the personal config has no MCP server" {
-  assert_equal "$(jq -r '.tools.mcp_servers // {} | length' \
-    hosts/server/rootfs/etc/smortress/agent/local-config.json)" 0
+@test "the personal config searches through the tinyfish proxy too" {
+  local config=hosts/server/rootfs/etc/smortress/agent/local-config.json
+  assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
+    http://smortress-tinyfish-proxy:18009/mcp
+  assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" \
+    search,fetch_content
+  assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.headers // {} | length' "$config")" 0
 }
 
 @test "the tinyfish image ships the proxy as its entrypoint" {
@@ -387,9 +401,13 @@ unset _model_context
   assert_equal "$(jq -r '.tools.web.enable'     hosts/server/rootfs/etc/smortress/agent/local-config.json)" false
 }
 
-@test "the general config leaves the web tools on" {
+# nanobot 0.4.2 has one switch for web_search and web_fetch, so the MCP server is
+# the search and fetch path on both sides and the built-in tools are off.
+@test "both configs switch the built-in web tools off" {
   assert_equal "$(jq -r '.tools.web.enable' \
-    hosts/server/rootfs/etc/smortress/agent/general-config.json)" true
+    hosts/server/rootfs/etc/smortress/agent/general-config.json)" false
+  assert_equal "$(jq -r '.tools.web.enable' \
+    hosts/server/rootfs/etc/smortress/agent/local-config.json)" false
 }
 
 # nanobot has no _FILE variant for its WebUI password, so the seed unit writes it

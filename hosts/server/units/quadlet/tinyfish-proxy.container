@@ -8,8 +8,10 @@
 # SOPS ciphertext at /run/secrets/tinyfish-api-key, uid 1000 mode 0400.
 #
 # `agent-general.network` is the egress side, so the proxy can reach the pinned
-# upstream; it joins no other network, and the personal deployment cannot reach
-# it. Nothing in the container is written at runtime, so the root is read-only and
+# upstream. It also joins `agent-local.network` so the sealed personal agent can
+# reach the search tool without a default route: the proxy keeps its egress route
+# on the general side, and the personal container sees only this peer on its own
+# bridge. The two networks have no route to each other otherwise. Nothing in the container is written at runtime, so the root is read-only and
 # every capability drops.
 #
 # The listen address is the container's wildcard address, not a host listener: the
@@ -27,6 +29,7 @@ Wants=network-online.target
 Image=ghcr.io/smores56/homelab-platform/tinyfish-proxy@sha256:6bf0945bbdeb4009b108d762927bab41fdba3ae4dde8e666a3c82eaedbe0346c
 ContainerName=smortress-tinyfish-proxy
 Network=agent-general.network
+Network=agent-local.network
 User=1000:1000
 Secret=tinyfish-api-key,type=mount,target=/run/secrets/tinyfish-api-key,uid=1000,gid=1000,mode=0400
 Environment=TINYFISH_PROXY_KEY_FILE=/run/secrets/tinyfish-api-key

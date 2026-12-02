@@ -33,9 +33,10 @@ die() {
 
 # render_platform_fields CONFIG SECRET_FILE STATE < password
 # Reconcile the fields the platform owns in a deployment's config.json: the
-# WebUI password, and on the general side the TinyFish MCP entry and the SSRF
-# whitelist that lets the agent reach the proxy by container name. Everything
-# else is the operator's. Atomic replace, so a crash cannot leave a half-written
+# WebUI password, the TinyFish MCP entry, the SSRF whitelist that lets the agent
+# reach the proxy by container name, and the disabled built-in web tools (the
+# MCP server is the search and fetch path on both sides). Everything else is the
+# operator's. Atomic replace, so a crash cannot leave a half-written
 # config that the next boot would treat as operator-owned.
 render_platform_fields() {
   python3 - "$1" "$3" 3<"$2" <<'PY'
@@ -56,20 +57,25 @@ with open(path, encoding="utf-8") as handle:
 websocket = config.setdefault("channels", {}).setdefault("websocket", {})
 websocket["tokenIssueSecret"] = secret
 
-if state == "general":
-    tools = config.setdefault("tools", {})
-    tools.setdefault("mcp_servers", {})["tinyfish"] = {
-        "type": "streamableHttp",
-        "url": "http://smortress-tinyfish-proxy:18009/mcp",
-        "enabled_tools": ["search"],
-        "tool_timeout": 60,
-    }
-    # The proxy resolves to agent-general.network; nanobot's SSRF guard refuses a
-    # private address unless it is named here. The network file pins the subnet.
-    whitelist = tools.get("ssrf_whitelist")
-    if not isinstance(whitelist, list):
-        whitelist = []
-    tools["ssrf_whitelist"] = sorted(set(whitelist) | {"10.89.3.0/24"})
+# The proxy is attached to both bridges; each deployment resolves it on its own,
+# and nanobot's SSRF guard refuses the private address unless that bridge's range
+# is named. Both network files pin their subnet, so this cannot drift.
+SUBNETS = {"general": "10.89.3.0/24", "local": "10.89.2.0/24"}
+subnet = SUBNETS[state]
+tools = config.setdefault("tools", {})
+# The built-in web tools are one switch in nanobot 0.4.2; the MCP server is the
+# search and fetch path on both deployments.
+tools["web"] = {"enable": False}
+tools.setdefault("mcp_servers", {})["tinyfish"] = {
+    "type": "streamableHttp",
+    "url": "http://smortress-tinyfish-proxy:18009/mcp",
+    "enabled_tools": ["search", "fetch_content"],
+    "tool_timeout": 60,
+}
+whitelist = tools.get("ssrf_whitelist")
+if not isinstance(whitelist, list):
+    whitelist = []
+tools["ssrf_whitelist"] = sorted(set(whitelist) | {subnet})
 
 directory = os.path.dirname(path)
 fd, scratch = tempfile.mkstemp(dir=directory, prefix=".config.", text=True)

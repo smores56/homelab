@@ -282,13 +282,18 @@ if grep -qE 'environ\[.*(UPSTREAM|HOST)|os\.environ\.get\("TINYFISH_PROXY_UPSTRE
 else
   ok "the tinyfish proxy's upstream is not configurable at runtime"
 fi
-check "the agent names the tinyfish proxy, not the provider" \
-  grep -qF 'http://smortress-tinyfish-proxy:18009/mcp' hosts/server/rootfs/etc/smortress/agent/general-config.json
-if grep -qF 'agent.tinyfish.ai' hosts/server/rootfs/etc/smortress/agent/general-config.json; then
-  bad "the agent config never names the tinyfish upstream"
-else
-  ok "the agent config never names the tinyfish upstream"
-fi
+for template in local-config.json general-config.json; do
+  check "the $template names the tinyfish proxy, not the provider" \
+    grep -qF 'http://smortress-tinyfish-proxy:18009/mcp' "hosts/server/rootfs/etc/smortress/agent/$template"
+  if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/etc/smortress/agent/$template"; then
+    bad "the $template never names the tinyfish upstream"
+  else
+    ok "the $template never names the tinyfish upstream"
+  fi
+  check "the $template routes web tools through the MCP server" \
+    jq -e '.tools.web.enable == false and (.tools.mcp_servers.tinyfish.enabled_tools | index("fetch_content"))' \
+    "hosts/server/rootfs/etc/smortress/agent/$template"
+done
 key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
   sort | paste -sd' ')
 if [[ $key_mentioning == hosts/server/units/quadlet/tinyfish-proxy.container ]]; then

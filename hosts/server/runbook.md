@@ -1364,14 +1364,19 @@ sudo podman exec smortress-agent-general curl -fsS http://127.0.0.1:18790/health
 curl -fsS http://127.0.0.1:18009/healthz
 ```
 
-The general agent's web search is a TinyFish MCP tool served by
-`smortress-tinyfish-proxy`; the agent names the proxy and never the provider, and
-the proxy is the only holder of the key. The MCP connection is asynchronous: the
+Both agents search through a TinyFish MCP tool served by
+`smortress-tinyfish-proxy`; each agent names the proxy and never the provider, and
+the proxy is the only holder of the key. The proxy is attached to both
+`agent-general.network` and `agent-local.network`: it keeps the egress route on
+the general side, and the sealed personal agent reaches it on its own bridge
+without a default route. nanobot 0.4.2 has one switch for its built-in web tools,
+so `tools.web.enable` is false on both and the MCP server provides both `search`
+and `fetch_content`. The MCP connection is asynchronous: the
 startup line `Registered N tools` is printed before it, so the proof is
 `MCP connected servers: ['tinyfish']` and the tool `mcp_tinyfish_search` in a
-turn. The proxy resolves to `agent-general.network`, whose subnet is pinned in
-that network file and named in the config's `tools.ssrf_whitelist`; without it
-nanobot's SSRF guard refuses the private address. A turn that searches logs a
+turn. Each bridge's subnet is pinned in its network file and named in that
+deployment's `tools.ssrf_whitelist` (`10.89.3.0/24` general, `10.89.2.0/24`
+personal); without it nanobot's SSRF guard refuses the private address. A turn that searches logs a
 call to it:
 
 ```sh
