@@ -534,7 +534,7 @@ kind_of() { # kind_of <path> -> dir|file|absent
 expect_paths() { # expect_paths <unit> <root>
   local root=$2 side=${1#agent-} path kind
   local files=(config.json)
-  local dirs=(workspace sessions webui)
+  local dirs=(workspace sessions)
   if [[ $side == local ]]; then
     dirs+=(quarantine index)
     files+=(index/hledger/accounts.json)
@@ -569,10 +569,15 @@ expect_content() { # expect_content <unit> <root>
       'the agent would start without a model'
   fi
 
-  if non_empty "$root/workspace"; then
-    record PASS 'restored agent workspace is not empty' 'sessions and memory came back with the tree'
+  if non_empty "$root/sessions"; then
+    if non_empty "$root/workspace"; then
+      record PASS 'restored agent workspace is not empty' 'sessions and memory came back with the tree'
+    else
+      record FAIL 'restored agent workspace is not empty' 'the workspace did not come back'
+    fi
   else
-    record FAIL 'restored agent workspace is not empty' 'the workspace did not come back'
+    record SKIP 'restored agent workspace is not empty' \
+      'no session state yet; the workspace is created on first use'
   fi
 
   # A collector's output is not here any more: the feeds are their own dataset
@@ -602,7 +607,7 @@ expect_content() { # expect_content <unit> <root>
 # proves uid 1000 could write what the gateway and the facade write.
 expect_ownership() { # expect_ownership <unit> <root>
   local root=$2 side=${1#agent-} out rc=0 foreign path missed=()
-  local writable=(workspace sessions webui)
+  local writable=(workspace sessions)
   if [[ $side == local ]]; then
     writable+=(quarantine index)
   fi

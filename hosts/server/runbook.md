@@ -1301,8 +1301,9 @@ sudo podman logs smortress-agent-local 2>&1 | grep -E 'WebSocket server listenin
 ```
 
 Four containers answer `Up`: the model server, the proxy and the two agents. Each
-agent is one process serving the agent loop, its WebUI and `/health`; there is no
-separate web UI container any more. The datasets must be `1000:1000 0750` and
+agent is one process serving the agent loop and its WebUI, plus a health listener
+on loopback (`127.0.0.1:18790`, deliberately unpublished); there is no separate
+web UI container any more. The datasets must be `1000:1000 0750` and
 `config.json` `0600` before the agents start. A `Permission denied` under
 `/opt/data` means a restore left the tree root-owned: `chown -R 1000:1000` it,
 never widen the mode.
@@ -1317,7 +1318,8 @@ ciphertext still holds the seeded random value.
 sudo rm /var/lib/agent/local/config.json
 sudo systemctl restart smortress-agent-config.service agent-local.service
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18003/v1/models
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/health
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/
+sudo podman exec smortress-agent-local curl -fsS http://127.0.0.1:18790/health
 ```
 
 The personal side must have no egress, checked inside its own namespace: the route
@@ -1344,13 +1346,16 @@ never be one**: a tailnet path to the proxy would let any device spend the
 provider key. The retired `/apps/agent-local` and `/apps/agent-general` handlers
 are pruned by `smortress-tailscale-serve` on its next run.
 
+The WebUI answers on the Service; the health listener is not published, so it is
+probed from inside the container. `/webui/bootstrap` is the gate: `401` without a
+password, `200` with one.
+
 ```sh
-curl -fsS -o /dev/null -w '%{http_code}\n' \
-  https://assistant.<tailnet>.ts.net/health
-curl -fsS -o /dev/null -w '%{http_code}\n' \
-  https://agent.<tailnet>.ts.net/health
+curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
+curl -fsS -o /dev/null -w '%{http_code}\n' https://agent.<tailnet>.ts.net/
 curl -sS -o /dev/null -w '%{http_code}\n' \
   https://agent.<tailnet>.ts.net/webui/bootstrap   # 401 without a session
+sudo podman exec smortress-agent-general curl -fsS http://127.0.0.1:18790/health
 ```
 
 ### 5.7 Collector sign-ins
@@ -1388,7 +1393,7 @@ revoked on the chain, not by rotating a password.
 ### 5.8 Verify the browser UIs
 
 Each deployment is one process: `nanobot gateway` serves the agent loop, the WebUI
-and `/health`. There is no separate UI container, no workspace and no legacy
+and a loopback health listener. There is no separate UI container, no workspace and no legacy
 rollback UI.
 
 ```sh
@@ -1397,13 +1402,16 @@ sudo journalctl -u agent-local.service -n 60 --no-pager \
   | grep -E 'WebSocket server listening|Health endpoint'
 for port in 18008 18007; do
   curl -sS -o /dev/null -w "$port / -> %{http_code}\n" http://127.0.0.1:$port/
-  curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$port/health
   curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$port/webui/bootstrap
 done
 ```
 
-`/` answers `200` with the sign-in shell and `/health` `200` without a session;
-`/webui/bootstrap` must answer `401`, which is the gate. A `200` there means no
+`/` answers `200` with the sign-in shell; `/webui/bootstrap` must answer `401`,
+which is the gate. The health listener is checked from inside the container:
+
+```sh
+sudo podman exec smortress-agent-local curl -fsS http://127.0.0.1:18790/health
+``` A `200` there means no
 password reached the process, so read the seeded config (which must be `0600`):
 
 ```sh
@@ -1496,6 +1504,18 @@ sudo journalctl -u agent-local.service -n 20 --no-pager
 The printed pair must be the template's `custom` provider and its model; a missing
 `tokenIssueSecret` means the seed did not run, and every login will be refused.
 
+The first boot after the Hermes swap is also the cutover. The seed removes the
+dead `.env` and `webui.env` (it cannot delete what already sits in a Restic
+snapshot, but nothing stages it any more), and the retired containers leave
+stopped stubs and one named volume behind:
+
+```sh
+sudo podman rm -f smortress-agent-webui-general smortress-agent-webui-personal \
+  smortress-agent-workspace-personal
+sudo podman volume rm agent-workspace-state
+sudo podman image prune -f
+```
+
 ### 5.12 Refresh an image pin
 
 `scripts/quadlet-images.sh` pins every built application image by digest, and the
@@ -1546,7 +1566,9 @@ When the change is to the image's own code rather than only the pin, sequence it
 land the input change and let `publish-images` publish, then run `--write` and land
 the pin. A PR that moves the units and the code before the new image exists fails
 the import probe by design, and the server `validate` job holds the OS image until
-the pin moves.
+the pin moves. The image pin is the only update path: the WebUI's own update
+control cannot write `/opt/nanobot` (root-owned), and an update that succeeded
+would diverge the container from the pin.
 
 ### 5.13 Read the agent's data plane
 

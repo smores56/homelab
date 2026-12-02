@@ -323,7 +323,8 @@ unset _model_context
 }
 
 @test "the general config leaves the web tools on" {
-  assert_equal "$(jq -r '.tools.web.enable // true'     hosts/server/rootfs/etc/smortress/agent/general-config.json)" true
+  assert_equal "$(jq -r '.tools.web.enable' \
+    hosts/server/rootfs/etc/smortress/agent/general-config.json)" true
 }
 
 # nanobot has no _FILE variant for its WebUI password, so the seed unit writes it

@@ -262,8 +262,8 @@ for template in local-config.json general-config.json; do
   check "the agent template $template exists" test -s "hosts/server/rootfs/etc/smortress/agent/$template"
   # The proxy holds the only hosted credential and the local model authenticates
   # nothing, so a template that names any key but the placeholder is a leak.
-  if [[ $(sed -n 's/^[[:space:]]*"apiKey": "\([^"]*\)".*/\1/p' \
-    "hosts/server/rootfs/etc/smortress/agent/$template") == none ]]; then
+  if jq -e '[.providers[]?.apiKey // "none"] | all(. == "none")' \
+    "hosts/server/rootfs/etc/smortress/agent/$template" >/dev/null; then
     ok "the agent template $template carries no real api key"
   else
     bad "the agent template $template carries no real api key"

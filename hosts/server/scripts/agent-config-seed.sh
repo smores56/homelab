@@ -31,15 +31,6 @@ die() {
   exit 1
 }
 
-# read_secret FILE -> the file's content, trailing newline dropped, on stdout.
-read_secret() {
-  local line value=
-  while IFS= read -r line || [[ -n $line ]]; do
-    value+=$line
-  done <"$1"
-  printf '%s' "$value"
-}
-
 # render_webui_password CONFIG SECRET_FILE < password
 # Set channels.websocket.tokenIssueSecret in the deployment's config.json,
 # preserving every other key. Atomic replace, so a crash cannot leave a
@@ -91,6 +82,10 @@ for spec in personal:local general:general; do
   [[ -s $ui_password ]] || die "$ui_password is missing; sops-decrypt did not produce it"
 
   cp -n "$template" "$config"
+  # The previous runtime kept its gateway key and UI password in these two files.
+  # Neither is read any more, and leaving credentials in a restorable dataset is
+  # the leak this cutover closes.
+  rm -f "$home/.env" "$home/webui.env"
   render_webui_password "$config" "$ui_password"
   # The password lives in this file, so only its owner reads it. The agent owns
   # the dataset and therefore the config: in this runtime the WebUI and the
