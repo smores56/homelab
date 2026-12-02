@@ -32,7 +32,8 @@ recipe=lib/sysext/build.sh
 @test "the publish job labels from the target's own policy" {
     # Not a copy committed here, and not the runner's: the policy comes out of the
     # release the host runs, and only a privileged writer can set the xattrs.
-    grep -qF 'selinux-policy-targeted' "$workflow"
+    grep -qF 'fedora-bootc:45' "$workflow"
+    grep -qF '/etc/selinux/targeted/contexts/files/file_contexts' "$workflow"
     grep -qF -- '--file-contexts "$policy/file_contexts" --policy "$pol"' "$workflow"
     grep -qF 'sudo lib/sysext/build.sh' "$workflow"
 }

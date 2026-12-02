@@ -97,14 +97,15 @@ jobs:
         # Fedora policy, so it is read out of the same Fedora release the host
         # runs -- never from a copy committed here, which would drift.
         env:
-          RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'registry.fedoraproject.org/fedora:45' }}
+          RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
         run: |
           set -euo pipefail
           out=$RUNNER_TEMP/policy
           install -d "$out"
-          id=$(docker run -d "$RELEASE" sleep infinity)
+          # A bootc release ships the policy installed, so this is a create and a
+          # copy: nothing runs, and no package transaction can fail midway.
+          id=$(docker create "$RELEASE")
           trap 'docker rm -f "$id" >/dev/null 2>&1 || true' EXIT
-          docker exec "$id" dnf install -y -q selinux-policy-targeted >/dev/null
           docker cp "$id:/etc/selinux/targeted/contexts/files/file_contexts" \
             "$out/file_contexts"
           docker cp "$id:/etc/selinux/targeted/policy" "$out/policy"
