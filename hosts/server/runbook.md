@@ -1557,6 +1557,63 @@ the pin. A PR that moves the units and the code before the new image exists fail
 the import probe by design, and the server `validate` job holds the OS image until
 the pin moves.
 
+### 5.13 Split Immich's media location (#1213)
+
+Immich's media location moves from `/srv/photos` (the whole tree) to
+`/var/lib/immich/media` (derived only), with `/srv/photos` mounted at
+`/data/library`. Immich rewrites its own database paths on the first boot with
+`IMMICH_MEDIA_LOCATION=/data`. Do not run `immich-admin change-media-location`:
+it does not update the saved value, and the next boot would rewrite every path a
+second time.
+
+Hold the deploy before the unit change reaches `main`, because the poll applies
+an image whenever it lands:
+
+```sh
+sudo systemctl stop smortress-deploy.timer
+```
+
+Take a rollback point and stop the application:
+
+```sh
+sudo systemctl start smortress-restic-backup@photos.service   # and wait for its verified tag
+sudo systemctl stop immich-server.service immich-machine-learning.service \
+  immich-postgres.service immich-valkey.service
+```
+
+Confirm the saved media location is the old root; the script refuses otherwise,
+because Immich would skip its rewrite:
+
+```sh
+sudo podman exec smortress-immich-postgres psql -U immich -d immich -tAc \
+  "select value->>'location' from system_metadata where key='MediaLocation'"   # /data/library
+```
+
+Run the plan, then the move:
+
+```sh
+sudo hosts/server/scripts/immich-media-split.sh --dry-run
+sudo hosts/server/scripts/immich-media-split.sh --apply
+```
+
+Release the deploy and let the new image boot; Immich writes its `.immich`
+markers, rewrites the paths and logs `Media location changed
+(from=/data/library, to=/data)`. Then verify:
+
+```sh
+sudo journalctl -u immich-server.service -b | grep 'Media location changed'
+sudo hosts/server/scripts/immich-media-split.sh --verify
+sudo podman exec smortress-immich-postgres psql -U immich -d immich -tAc \
+  "select (select count(*) from asset), (select count(*) from album), (select count(*) from person)"
+sudo systemctl start smortress-deploy.timer
+```
+
+Expect 17,630 assets, 37 albums and 583 people, no derived directory under
+`/srv/photos`, and a new upload under `/srv/photos/admin/<YYYY>/<YYYY-MM-DD>/`.
+If the boot fails, restore the pre-window `immich-postgres` snapshot and
+`immich.dump`, move `admin/*` back under `library/`, move the media trees back
+into `/srv/photos`, and start the previous image.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
