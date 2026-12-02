@@ -159,12 +159,21 @@ inputs_of() {
     # and the history its checkout fetches follows the same flag, so the edge's
     # publish does not pay for either.
     assert_equal "$(grep -cF 'if: inputs.validate_pins' "$bootc")" 2
-    contains 'fetch-depth: ${{ inputs.validate_pins && 0 || 1 }}' "$bootc"
+    assert_equal "$(grep -cF 'if: ${{ inputs.validate_pins }}' "$bootc")" 1
     contains 'run: scripts/check/pin-provenance.sh --check --commit "$GITHUB_SHA"' "$bootc"
     # The proof is the step the `if:` immediately above it owns: a flag that only
     # reached the tools would run the proof unconditionally.
     distance=$(awk '/if: inputs.validate_pins/ { gate = NR } /pin-provenance\.sh/ { print NR - gate }' "$bootc")
     assert [ "$distance" -le 6 ]
+}
+
+@test "no checkout depth is an expression, and the pin proof fetches history" {
+    # `fetch-depth` is a count, and the expression language reads 0 as false, so
+    # `inputs.validate_pins && 0 || 1` yielded 1 in both branches: the proof ran
+    # on a shallow clone and could not find the pinned revision. Depth is a
+    # literal here, which is what a dispatch proved the hard way.
+    assert_equal "$(grep -cF 'fetch-depth: ${{' "$bootc")" 0
+    assert_equal "$(grep -cF 'fetch-depth: 0' "$bootc")" 1
 }
 
 @test "the matrix is the tree's list of application images" {
