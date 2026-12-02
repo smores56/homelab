@@ -26,10 +26,10 @@ EOF
 
 	cat >"$work/account.json" <<'JSON'
 {"checks":[
- {"slug":"smortress-deploy","name":"smortress-deploy","period":300,"grace":900},
- {"slug":"smortress-restic","name":"smortress-restic","period":3600,"grace":2700},
- {"slug":"edge-fleet","name":"edge-fleet","period":86400,"grace":21600},
- {"slug":"edge-boot","name":"edge-boot","period":86400,"grace":21600}
+ {"slug":"smortress-deploy","name":"smortress-deploy","timeout":300,"grace":900},
+ {"slug":"smortress-restic","name":"smortress-restic","timeout":3600,"grace":2700},
+ {"slug":"edge-fleet","name":"edge-fleet","timeout":86400,"grace":21600},
+ {"slug":"edge-boot","name":"edge-boot","timeout":86400,"grace":21600}
 ]}
 JSON
 	export HEALTHCHECKS_API_KEY=read-only-key CURL_BIN=$work/bin/curl
@@ -60,8 +60,16 @@ run_assert() {
 	assert_output --partial "edge-boot is in the account"
 }
 
+@test "an older API that answers with period is read the same" {
+	jq '(.checks[0] |= (del(.timeout) + {"period": 300}))' "$work/account.json" >"$work/t" &&
+		mv "$work/t" "$work/account.json"
+
+	run_assert
+	assert_success
+}
+
 @test "a period that drifted fails" {
-	jq '(.checks[1].period) = 1800' "$work/account.json" >"$work/t" && mv "$work/t" "$work/account.json"
+	jq '(.checks[1].timeout) = 1800' "$work/account.json" >"$work/t" && mv "$work/t" "$work/account.json"
 
 	run_assert
 	assert_failure
@@ -78,7 +86,7 @@ run_assert() {
 }
 
 @test "an undeclared check in the account is a note, not a failure" {
-	jq '.checks += [{"slug":"old-backrest","name":"backrest-watchdog","period":300,"grace":600}]' \
+	jq '.checks += [{"slug":"old-backrest","name":"backrest-watchdog","timeout":300,"grace":600}]' \
 		"$work/account.json" >"$work/t" && mv "$work/t" "$work/account.json"
 
 	run_assert
@@ -87,7 +95,7 @@ run_assert() {
 }
 
 @test "--strict turns an undeclared check into a failure" {
-	jq '.checks += [{"slug":"old-backrest","name":"backrest-watchdog","period":300,"grace":600}]' \
+	jq '.checks += [{"slug":"old-backrest","name":"backrest-watchdog","timeout":300,"grace":600}]' \
 		"$work/account.json" >"$work/t" && mv "$work/t" "$work/account.json"
 
 	run_assert --strict

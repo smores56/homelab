@@ -14,7 +14,9 @@
 # silently. The only way a check changes here is a human or the dashboard.
 #
 # A check is compared by slug, which is the key in the `notifications` document,
-# so one word identifies the declaration, the pinger and the account row.
+# so one word identifies the declaration, the pinger and the account row. The API
+# calls the period `timeout`; `period` is accepted too because the older API and
+# some self-hosted builds answer with it.
 #
 # Extras -- checks in the account the declaration does not name -- are reported
 # as `note` and pass unless --strict, because the account is shared with a human
@@ -89,7 +91,7 @@ printf 'header = "X-Api-Key: %s"\n' "$HEALTHCHECKS_API_KEY" >"$cfg"
 
 live=$("$curl_bin" --fail --silent --show-error --max-time 20 --config "$cfg" \
   "$api/api/v3/checks/" 2>/dev/null |
-  jq -r '.checks[] | [.slug, .name, .period, .grace] | @tsv' 2>/dev/null)
+  jq -r '.checks[] | [.slug, .name, (.timeout // .period), .grace] | @tsv' 2>/dev/null)
 if [[ -z $live ]]; then
   fail "the account can be read" "$api/api/v3/checks/ returned no checks (wrong key, or the API changed)"
   printf '%d checks, %d problems\n' "$checks" "$problems"
