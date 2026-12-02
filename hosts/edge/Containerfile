@@ -115,6 +115,7 @@ COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
 # edge deploy path: it switches the published edge reference and greenboot judges
 # the boot. There is no receiver, no poll, no queue, and no edge boot gate.
 COPY scripts/deploy-page.sh /usr/libexec/deploy-page
+COPY scripts/sysext-update.sh /usr/libexec/sysext-update
 
 # The reader is the edge's only restic consumer. It is the server's binary pin,
 # installed the same way, plus the FUSE mount helper restic's go-fuse calls by
@@ -149,6 +150,8 @@ RUN set -eux; \
       smoresnet-boot-rw.service \
       smoresnet-boot-counter-arm.service \
       smoresnet-platform-update.timer \
+      smoresnet-sysext-update.timer \
+      smoresnet-sysext-first-boot.service \
       smoresnet-firewall-zones.service \
       smoresnet-copyparty.service \
       smoresnet-recovery.service \
