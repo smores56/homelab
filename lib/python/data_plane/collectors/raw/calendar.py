@@ -26,7 +26,7 @@ from typing import Any
 from ...errors import PublishError, ValidationError
 from ...model import FidelityLimit
 from ..state import ReplicaState
-from .replica import (
+from .feed import (
     ABSENCE_NO_TOMBSTONE,
     CollectReport,
     canonical_json,

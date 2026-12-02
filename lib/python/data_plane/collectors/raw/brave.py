@@ -33,7 +33,7 @@ from urllib.parse import quote
 from ...errors import PublishError
 from ...model import FidelityLimit
 from ..state import ReplicaState
-from .replica import (
+from .feed import (
     ABSENCE_RETENTION,
     CollectReport,
     canonical_json,

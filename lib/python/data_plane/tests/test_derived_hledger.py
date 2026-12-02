@@ -20,8 +20,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from data_plane.collectors.raw.replica import canonical_json
-from data_plane.collectors.state import ReplicaState
+from data_plane.collectors.state import ReplicaState, canonical_json
 from data_plane.derived.hledger import (
     COUNTER_ACCOUNT,
     EXIT_REFUSED,

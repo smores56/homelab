@@ -32,7 +32,7 @@ from typing import Any
 
 from ...errors import PublishError
 from ..state import ReplicaState
-from .replica import (
+from .feed import (
     ABSENCE_NO_TOMBSTONE,
     CollectReport,
     canonical_json,

@@ -31,6 +31,7 @@ from .brave import SOURCE_ID as BRAVE_SOURCE
 from .brave import collect_brave_db
 from .calendar import SOURCE_ID as CALENDAR_SOURCE
 from .calendar import collect_calendar
+from .feed import CollectReport
 from .finance import SOURCE_ID as FINANCE_SOURCE
 from .finance import collect_simplefin
 from .mail import SOURCE_ID as MAIL_SOURCE
@@ -41,7 +42,6 @@ from .notes import SOURCE_ID as NOTES_SOURCE
 from .notes import collect_notes
 from .photos import SOURCE_ID as PHOTOS_SOURCE
 from .photos import collect_photos
-from .replica import CollectReport
 from .simplefin import AccessUrl, fetch_accountset
 from .tasks import SOURCE_ID as TASKS_SOURCE
 from .tasks import collect_tasks

@@ -1,0 +1,243 @@
+"""The feed writer: one page per object, one ledger written last.
+
+The ledger is the absence policy's home now, so these tests hold both halves: a
+pass either proves a page is gone or carries it with a reason, and ``state.json``
+is the file a reader trusts to say which of the two happened.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+import pytest
+from data_plane.collectors import state as store
+from data_plane.collectors.raw.feed import write_feed
+from data_plane.collectors.state import (
+    ABSENCE_NO_TOMBSTONE,
+    ABSENCE_PROVIDER_WINDOW,
+    FeedState,
+)
+from data_plane.errors import ManifestError, PublishError
+
+STAMP = "2026-12-01T00:00:00+00:00"
+SOURCE = "tuta.mail"
+
+
+def feed(root, **kwargs):
+    return FeedState(root, source_id=kwargs.pop("source_id", SOURCE), **kwargs)
+
+
+def ledger(root):
+    return json.loads((root / "state.json").read_text(encoding="utf-8"))
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def one_pass(root, pages, *, absence_reason=None, watermark=None, stamp=STAMP):
+    with feed(root) as state:
+        for page, (data, metadata) in pages.items():
+            state.put(page, data, metadata)
+        return state.commit(
+            complete=True,
+            absence_reason=absence_reason,
+            captured_at=stamp,
+            watermark=watermark,
+        )
+
+
+def test_one_page_per_object_and_a_ledger_naming_them(tmp_path):
+    stats = one_pass(
+        tmp_path,
+        {"INBOX/cur/a": (b"one", {"folder": "INBOX"}), "INBOX/cur/b": (b"two", {})},
+        watermark={"uidvalidity": {"INBOX": 7}, "uid": 41},
+    )
+
+    assert (tmp_path / "INBOX/cur/a").read_bytes() == b"one"
+    document = ledger(tmp_path)
+    assert document["source_id"] == SOURCE
+    assert document["run_at"] == STAMP
+    assert document["watermark"] == {"uidvalidity": {"INBOX": 7}, "uid": 41}
+    assert document["counts"] == {"objects": 2, "written": 2, "carried": 0, "deleted": 0}
+    assert document["pages"]["INBOX/cur/a"] == {
+        "sha256": digest(b"one"),
+        "size": 3,
+        "present": True,
+        "absent_since": None,
+        "absence_reason": None,
+        "metadata": {"folder": "INBOX"},
+    }
+    assert (stats.objects, stats.written, stats.carried, stats.deleted) == (2, 2, 0, 0)
+
+
+def test_a_pass_that_never_commits_leaves_the_feed_untouched(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {})})
+    before = (tmp_path / "state.json").read_bytes()
+
+    with feed(tmp_path) as state:
+        state.put("a", b"two", {})
+        state.put("b", b"new", {})
+
+    assert (tmp_path / "a").read_bytes() == b"one"
+    assert not (tmp_path / "b").exists()
+    assert (tmp_path / "state.json").read_bytes() == before
+    assert sorted(p.name for p in tmp_path.rglob("*.tmp")) == []
+
+
+def test_a_pass_that_changes_nothing_rewrites_nothing(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {"kind": "message"})})
+    before = (tmp_path / "a").stat().st_ino
+
+    stats = one_pass(tmp_path, {"a": (b"one", {"kind": "message"})})
+
+    assert stats.written == 0
+    assert (tmp_path / "a").stat().st_ino == before
+    assert ledger(tmp_path)["counts"]["objects"] == 1
+
+
+def test_a_complete_pass_keeps_unseen_bytes_and_marks_them_absent(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {}), "b": (b"two", {})})
+    stats = one_pass(tmp_path, {"a": (b"one", {})}, absence_reason=ABSENCE_PROVIDER_WINDOW)
+
+    assert (tmp_path / "b").read_bytes() == b"two"
+    page = ledger(tmp_path)["pages"]["b"]
+    assert page["present"] is True
+    assert page["absent_since"] == STAMP
+    assert page["absence_reason"] == ABSENCE_PROVIDER_WINDOW
+    assert stats.carried == 1
+    with feed(tmp_path, read_only=True) as reader:
+        assert reader.read("b") == b"two"
+
+
+def test_a_complete_pass_without_an_absence_reason_is_refused(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {}), "b": (b"two", {})})
+    before = (tmp_path / "state.json").read_bytes()
+
+    with feed(tmp_path) as state:
+        state.put("a", b"one", {})
+        with pytest.raises(PublishError, match="b"):
+            state.commit(complete=True, captured_at=STAMP)
+
+    assert (tmp_path / "state.json").read_bytes() == before
+
+
+def test_a_tombstone_removes_the_page_and_records_the_evidence(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {}), "b": (b"two", {})})
+
+    with feed(tmp_path) as state:
+        state.put("a", b"one", {})
+        state.tombstone("b", "provider expunge")
+        stats = state.commit(complete=True, captured_at=STAMP)
+
+    assert not (tmp_path / "b").exists()
+    page = ledger(tmp_path)["pages"]["b"]
+    assert page["present"] is False
+    assert page["absence_reason"] == "provider expunge"
+    assert stats.deleted == 1
+
+
+def test_the_ledger_is_written_last(tmp_path, monkeypatch):
+    one_pass(tmp_path, {"a": (b"one", {})})
+    before = (tmp_path / "state.json").read_bytes()
+    original = store._atomic_write
+
+    def refuse_the_ledger(path, data):
+        if path.name == "state.json":
+            raise PublishError("the ledger cannot be written")
+        original(path, data)
+
+    monkeypatch.setattr(store, "_atomic_write", refuse_the_ledger)
+    with feed(tmp_path) as state:
+        state.put("a", b"two", {})
+        with pytest.raises(PublishError):
+            state.commit(complete=True, captured_at=STAMP)
+
+    # The pages land before the ledger, so the failed pass is visible on disk;
+    # the previous ledger is intact and still describes the pass that made it,
+    # so what the failed pass left is never passed off as current.
+    assert (tmp_path / "a").read_bytes() == b"two"
+    assert (tmp_path / "state.json").read_bytes() == before
+    assert ledger(tmp_path)["pages"]["a"]["sha256"] == digest(b"one")
+
+
+def test_a_complete_pass_sweeps_a_page_no_ledger_entry_names(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {})})
+    (tmp_path / "stranger").write_bytes(b"from a pass that never committed")
+
+    one_pass(tmp_path, {"a": (b"one", {})}, absence_reason=ABSENCE_NO_TOMBSTONE)
+
+    assert not (tmp_path / "stranger").exists()
+
+
+def test_a_second_pass_on_one_feed_is_refused(tmp_path):
+    with feed(tmp_path):
+        with pytest.raises(PublishError, match="another pass"):
+            feed(tmp_path)
+
+
+def test_a_feed_that_belongs_to_another_source_is_refused(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {})})
+
+    with pytest.raises(PublishError, match="tuta.calendar"):
+        with feed(tmp_path, source_id="tuta.calendar") as state:
+            state.put("a", b"one", {})
+
+
+def test_read_verifies_the_recorded_digest(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {})})
+    (tmp_path / "a").write_bytes(b"tampered")
+
+    with feed(tmp_path, read_only=True) as reader:
+        with pytest.raises(ManifestError):
+            reader.read("a")
+
+
+def test_a_page_cannot_leave_the_feed(tmp_path):
+    with feed(tmp_path) as state:
+        with pytest.raises(Exception, match="inside the feed"):
+            state.put("../escape", b"x", {})
+
+
+def test_a_dry_run_writes_nothing(tmp_path):
+    with feed(tmp_path, dry_run=True) as state:
+        state.put("a", b"one", {})
+        run = write_feed(
+            state,
+            source_id=SOURCE,
+            objects=1,
+            details={"folders": {"INBOX": 1}},
+            captured_at=STAMP,
+            watermark=7,
+        )
+
+    assert run.objects == 1
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_write_feed_reports_what_the_pass_left(tmp_path):
+    with feed(tmp_path) as state:
+        state.put("a", b"one", {})
+        run = write_feed(
+            state,
+            source_id=SOURCE,
+            objects=1,
+            details={"folders": {"INBOX": 1}},
+            captured_at=STAMP,
+            watermark=7,
+        )
+
+    assert (run.source_id, run.objects, run.written, run.carried, run.deleted) == (
+        SOURCE,
+        1,
+        1,
+        0,
+        0,
+    )
+    assert (run.run_at, run.watermark, dict(run.details)) == (
+        STAMP,
+        7,
+        {"folders": {"INBOX": 1}},
+    )
+    assert ledger(tmp_path)["watermark"] == 7

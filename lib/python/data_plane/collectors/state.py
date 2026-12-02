@@ -1,4 +1,13 @@
-"""One live replica state: content-addressed objects and a transactional index.
+"""What a collector leaves behind: a feed, and the replica store it retires.
+
+A feed is one directory per source -- a page per object, and one ``state.json``
+written last -- and :class:`FeedState` is its only writer. It carries the absence
+policy the design keeps: an object the provider stops enumerating is dropped only
+on evidence, and is otherwise kept and marked absent with a reason.
+
+:class:`ReplicaState`, below, is the content-addressed store the collectors still
+write until they cut over to a feed, one source at a time (SDLC #1207-#1209). One
+live replica state is content-addressed objects and a transactional index.
 
 A pass writes only bytes it does not already hold, records the rows it
 enumerated, and commits them together with the cursor and the version in one
@@ -47,6 +56,16 @@ OBJECTS_DIR = "objects"
 STATE_NAME = "state.sqlite"
 #: One pass at a time per source; the writer holds it for its whole life.
 LOCK_NAME = ".pass.lock"
+#: The feed's ledger: the one file a reader trusts to name the pages beside it.
+FEED_STATE_NAME = "state.json"
+
+#: The three reasons a pass may keep an object it did not enumerate. A provider's
+#: silence is not a deletion, so each name is the evidence that was missing: a
+#: bounded request window, a provider that supplies no tombstone, and expiry from
+#: the provider's own retention.
+ABSENCE_PROVIDER_WINDOW = "provider-window"
+ABSENCE_NO_TOMBSTONE = "provider-supplies-no-tombstone"
+ABSENCE_RETENTION = "provider-retention-expiry"
 #: Set when object bytes are written, cleared by a sweep: a refused pass that
 #: wrote bodies leaves it behind for the next pass that commits.
 GC_MARKER = ".gc-pending"
@@ -156,6 +175,12 @@ def _prefix_bounds(prefix: str) -> tuple[str, str] | None:
     if last >= 0x10FFFF:
         return None
     return prefix, prefix[:-1] + chr(last + 1)
+
+
+def canonical_json(value: Any) -> bytes:
+    """One byte representation per value, so a re-collection is reproducible."""
+
+    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
 
 
 def _serialize(metadata: dict) -> str:
@@ -769,22 +794,9 @@ class ReplicaState:
         except OSError as exc:
             temporary.unlink(missing_ok=True)
             raise PublishError(f"{destination} cannot be written") from exc
-        self._sync_directory(bucket)
+        _sync_directory(bucket)
         if created:
-            self._sync_directory(objects)
-
-    @staticmethod
-    def _sync_directory(path: Path) -> None:
-        try:
-            descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-        except OSError:
-            return
-        try:
-            os.fsync(descriptor)
-        except OSError:
-            pass
-        finally:
-            os.close(descriptor)
+            _sync_directory(objects)
 
     def _acquire_lock(self) -> None:
         """Refuse a second pass on the same source instead of racing it.
@@ -923,4 +935,453 @@ class ReplicaState:
             "absent_since": absent_since,
             "absence_reason": reason,
             "updated_at": updated,
+        }
+
+
+def _sync_directory(path: Path) -> None:
+    """Make a rename in ``path`` durable; a filesystem that refuses is not fatal."""
+
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return
+    try:
+        os.fsync(descriptor)
+    except OSError:
+        pass
+    finally:
+        os.close(descriptor)
+
+
+def _stage_bytes(path: Path, data: bytes) -> Path:
+    """Write ``data`` durably to a temp file beside ``path``, not yet visible there."""
+
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.{time.time_ns()}.tmp")
+    try:
+        with temporary.open("wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except OSError as exc:
+        temporary.unlink(missing_ok=True)
+        raise PublishError(f"{temporary} cannot be written") from exc
+    return temporary
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    """Put ``data`` at ``path`` in one step: a temp file beside it, then a rename."""
+
+    temporary = _stage_bytes(path, data)
+    try:
+        os.replace(temporary, path)
+    except OSError as exc:
+        temporary.unlink(missing_ok=True)
+        raise PublishError(f"{path} cannot be written") from exc
+    _sync_directory(path.parent)
+
+
+def _check_page(page: str) -> None:
+    """A page path is the object id: relative, inside the feed, and nothing else."""
+
+    if not isinstance(page, str) or not page.strip() or "\x00" in page:
+        raise ValidationError(f"invalid page {page!r}")
+    if page.startswith("/") or any(part in ("", ".", "..") for part in page.split("/")):
+        raise ValidationError(f"page {page!r} is not a path inside the feed")
+    if page == FEED_STATE_NAME:
+        raise ValidationError(f"page {page!r} would overwrite the feed's ledger")
+
+
+@dataclass(frozen=True)
+class FeedStats:
+    """What one committed pass left: ``objects`` counts every live page, carried ones included."""
+
+    objects: int
+    written: int
+    carried: int
+    deleted: int
+
+
+class FeedState:
+    """One feed directory: a page per object, and one ledger written last.
+
+    A pass puts the objects it enumerated. A page whose bytes the feed already
+    holds is left alone; a changed one is staged beside its destination, so a
+    page is either the previous whole page or the new whole page, never half of
+    either, and a pass that refuses or dies before committing leaves the feed as
+    the last ledger described it. The commit renames the pages and then writes
+    ``state.json`` last: it names every page the feed holds, when the pass ran,
+    what it counted, and the provider watermark the caller supplied. Being last,
+    its presence is the promise that the pages it names are all there, and
+    ``read`` verifies each page against the recorded sha256, so a pass that died
+    between the renames and the ledger is reported as damage rather than passed
+    off as current.
+
+    Absence is never inferred, and a provider's silence is not a deletion:
+
+    * a page the pass no longer enumerates is dropped only with a tombstone,
+      which is deletion evidence the provider supplied -- a Maildir expunge, an
+      explicit ``deleted`` flag;
+    * retention expiry, a bounded provider window, a user deleting history in
+      Brave, or an SDK that stops listing an event are not evidence. Those pages
+      keep their bytes and are marked absent with one of the three reasons, so a
+      retention window can never erase the last copy of something the provider
+      stopped mentioning, and a reader can tell "gone" from "unmentioned".
+
+    The watermark is the caller's, and this writer never reads it: UIDVALIDITY for
+    mail, a sync cursor for calendar, a window or a rowid for finance or Brave.
+    """
+
+    def __init__(
+        self,
+        root: str | Path,
+        *,
+        source_id: str = "",
+        read_only: bool = False,
+        dry_run: bool = False,
+    ) -> None:
+        if read_only and dry_run:
+            raise ValidationError("a feed cannot be read-only and a dry run")
+        if not isinstance(source_id, str):
+            raise ValidationError("source id must be a string")
+        self._root = Path(root)
+        self._source_id = source_id
+        self._read_only = read_only
+        self._dry_run = dry_run
+        self._puts: dict[str, dict[str, Any]] = {}
+        self._seen: set[str] = set()
+        self._tombstones: dict[str, str] = {}
+        self._ledger: dict[str, Any] | None = None
+        self._lock: Any | None = None
+        self._closed = False
+        if dry_run or read_only:
+            return
+        self._acquire_lock()
+        try:
+            self._ledger = self._read_ledger()
+        except BaseException:
+            self.close()
+            raise
+
+    # -- identity ---------------------------------------------------------
+
+    @property
+    def root(self) -> Path:
+        return self._root
+
+    @property
+    def path(self) -> Path:
+        return self._root / FEED_STATE_NAME
+
+    @property
+    def source_id(self) -> str:
+        return self._source_id
+
+    @property
+    def read_only(self) -> bool:
+        return self._read_only
+
+    @property
+    def dry_run(self) -> bool:
+        return self._dry_run
+
+    # -- writing ----------------------------------------------------------
+
+    def put(self, page: str, data: bytes, metadata: dict) -> None:
+        """Stage one page: its bytes are made durable now, its name lands at commit."""
+
+        self._require_writable()
+        _check_page(page)
+        if not isinstance(data, bytes):
+            raise ValidationError("page data must be bytes")
+        _serialize(metadata)
+        entry = {
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "size": len(data),
+            "metadata": metadata,
+        }
+        staged = None
+        if not self._dry_run and not self._already_stored(page, entry):
+            staged = self._stage(page, data)
+        self._puts[page] = {**entry, "staged": staged}
+        self._seen.add(page)
+        self._tombstones.pop(page, None)
+
+    def tombstone(self, page: str, reason: str) -> None:
+        """Name a page as deleted, on evidence the provider supplied."""
+
+        self._require_writable()
+        _check_page(page)
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValidationError("a tombstone needs a reason")
+        self._tombstones[page] = reason
+        self._puts.pop(page, None)
+
+    def commit(
+        self,
+        *,
+        complete: bool = False,
+        absence_reason: str | None = None,
+        captured_at: str | None = None,
+        watermark: Any = None,
+    ) -> FeedStats:
+        """Publish this pass: the pages, then the ledger that names them.
+
+        ``complete`` means the pass enumerated the whole source, so every live
+        page it did not see is accounted for: by a tombstone, or by
+        ``absence_reason``. ``watermark`` is stored verbatim.
+        """
+
+        self._require_writable()
+        if self._dry_run:
+            raise PublishError("a dry run has nothing to commit")
+        if not isinstance(complete, bool):
+            raise ValidationError("complete must be a boolean")
+        if absence_reason is not None:
+            if not complete:
+                raise ValidationError("a delta pass may not infer absence")
+            if not isinstance(absence_reason, str) or not absence_reason.strip():
+                raise ValidationError("an absence reason must be a non-empty string")
+        run_at = _now() if captured_at is None else captured_at
+        if not isinstance(run_at, str) or not run_at.strip():
+            raise ValidationError("captured_at must be a non-empty string")
+        try:
+            stored_watermark = json.loads(json.dumps(watermark))
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("the watermark must be JSON") from exc
+
+        pages = self._pages()
+        unseen = sorted(
+            page
+            for page, entry in pages.items()
+            if entry.get("present")
+            and entry.get("absent_since") is None
+            and page not in self._seen
+            and page not in self._tombstones
+        )
+        if complete and unseen and absence_reason is None:
+            raise PublishError("missing tombstones or an absence reason for: " + ", ".join(unseen))
+
+        written = 0
+        for page, put in self._puts.items():
+            if put["staged"] is not None:
+                self._rename(put["staged"], self._root / page)
+                written += 1
+            pages[page] = {
+                "sha256": put["sha256"],
+                "size": put["size"],
+                "present": True,
+                "absent_since": None,
+                "absence_reason": None,
+                "metadata": put["metadata"],
+            }
+        for page in unseen:
+            pages[page]["absent_since"] = run_at
+            pages[page]["absence_reason"] = absence_reason
+        for page, reason in self._tombstones.items():
+            self._discard(page)
+            pages[page] = {
+                "sha256": None,
+                "size": None,
+                "present": False,
+                "absent_since": None,
+                "absence_reason": reason,
+                "metadata": {},
+            }
+        if complete:
+            self._sweep(pages)
+
+        counts = {
+            "objects": sum(1 for entry in pages.values() if entry.get("present")),
+            "written": written,
+            "carried": sum(
+                1 for entry in pages.values() if entry.get("present") and entry.get("absent_since")
+            ),
+            "deleted": len(self._tombstones),
+        }
+        self._ledger = {
+            "source_id": self._source_id,
+            "run_at": run_at,
+            "watermark": stored_watermark,
+            "counts": counts,
+            "pages": pages,
+        }
+        _atomic_write(self.path, canonical_json(self._ledger))
+        self._puts.clear()
+        self._seen.clear()
+        self._tombstones.clear()
+        return FeedStats(**counts)
+
+    # -- reading ----------------------------------------------------------
+
+    def get(self, page: str) -> Mapping[str, Any] | None:
+        if not isinstance(page, str):
+            raise ValidationError("a page must be a string")
+        entry = self._pages().get(page)
+        return None if entry is None else self._row(page, entry)
+
+    def read(self, page: str) -> bytes:
+        """A page's bytes, verified against the size and sha256 the ledger records."""
+
+        row = self.get(page)
+        if row is None or not row["present"]:
+            raise ManifestError(f"feed {self._root} has no page {page!r}")
+        path = self._root / page
+        if path.is_symlink() or not path.is_file():
+            raise ManifestError(f"{page!r} has no page file")
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            raise ManifestError(f"{page!r} is unreadable") from exc
+        if len(data) != row["size"] or hashlib.sha256(data).hexdigest() != row["sha256"]:
+            raise ManifestError(f"{page!r} does not match the ledger")
+        return data
+
+    def live_rows(self, prefix: str = "") -> tuple[Mapping[str, Any], ...]:
+        """Every page the ledger holds present, in id order, whose id starts with ``prefix``."""
+
+        if not isinstance(prefix, str):
+            raise ValidationError("prefix must be a string")
+        return tuple(
+            self._row(page, entry)
+            for page, entry in sorted(self._pages().items())
+            if entry.get("present") and page.startswith(prefix)
+        )
+
+    def close(self) -> None:
+        for put in self._puts.values():
+            if put["staged"] is not None:
+                put["staged"].unlink(missing_ok=True)
+        self._puts.clear()
+        self._seen.clear()
+        self._tombstones.clear()
+        if self._lock is not None:
+            self._lock.close()
+            self._lock = None
+        self._closed = True
+
+    def __enter__(self) -> FeedState:
+        return self
+
+    def __exit__(self, *_exc_info: object) -> None:
+        self.close()
+
+    # -- internals --------------------------------------------------------
+
+    def _require_writable(self) -> None:
+        if self._closed:
+            raise PublishError("feed state is closed")
+        if self._read_only:
+            raise PublishError("feed state is read-only")
+
+    def _pages(self) -> dict[str, Any]:
+        if self._ledger is None:
+            self._ledger = self._read_ledger()
+        return self._ledger["pages"]
+
+    def _read_ledger(self) -> dict[str, Any]:
+        if not self.path.exists():
+            return {"source_id": self._source_id, "pages": {}}
+        if self.path.is_symlink():
+            raise PublishError(f"{self.path} is a symlink; refusing to follow it")
+        try:
+            document = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise PublishError(f"feed state {self.path} is unreadable") from exc
+        if not isinstance(document, dict) or not isinstance(document.get("pages"), dict):
+            raise PublishError(f"feed state {self.path} is damaged")
+        stored = document.get("source_id") or ""
+        if stored and self._source_id and stored != self._source_id:
+            raise PublishError(f"{self.path} holds source {stored!r}, not {self._source_id!r}")
+        self._source_id = self._source_id or stored
+        return document
+
+    def _already_stored(self, page: str, entry: Mapping[str, Any]) -> bool:
+        stored = self._pages().get(page)
+        if not isinstance(stored, Mapping) or not stored.get("present"):
+            return False
+        if stored.get("sha256") != entry["sha256"] or stored.get("size") != entry["size"]:
+            return False
+        path = self._root / page
+        try:
+            return not path.is_symlink() and path.stat().st_size == entry["size"]
+        except OSError:
+            return False
+
+    def _stage(self, page: str, data: bytes) -> Path:
+        destination = self._root / page
+        current = self._root
+        for part in destination.parent.relative_to(self._root).parts:
+            current = current / part
+            if current.is_symlink():
+                raise PublishError(f"{current} is a symlink; refusing to follow it")
+            if not current.is_dir():
+                try:
+                    current.mkdir()
+                except OSError as exc:
+                    raise PublishError(f"{current} cannot be created") from exc
+        if destination.is_symlink():
+            raise PublishError(f"{destination} is a symlink; refusing to follow it")
+        return _stage_bytes(destination, data)
+
+    @staticmethod
+    def _rename(temporary: Path, destination: Path) -> None:
+        try:
+            os.replace(temporary, destination)
+        except OSError as exc:
+            raise PublishError(f"{destination} cannot be written") from exc
+
+    def _discard(self, page: str) -> None:
+        try:
+            (self._root / page).unlink(missing_ok=True)
+        except OSError as exc:
+            raise PublishError(f"{self._root / page} cannot be removed") from exc
+
+    def _sweep(self, pages: Mapping[str, Any]) -> None:
+        """Remove what no ledger entry names: a pass that never committed left it.
+
+        A complete pass enumerates the whole source, so a file the new ledger does
+        not name cannot be the provider's; it is a page from a refused or killed
+        pass, or a temp file one left behind.
+        """
+
+        for path in self._root.rglob("*"):
+            if path.is_dir() or path.is_symlink() or path == self.path:
+                continue
+            if path.relative_to(self._root).as_posix() in pages:
+                continue
+            if path.name.startswith(".") and not path.name.endswith(".tmp"):
+                continue
+            try:
+                path.unlink()
+            except OSError:
+                continue
+
+    def _acquire_lock(self) -> None:
+        """Refuse a second pass on one feed instead of interleaving two page sets."""
+
+        self._root.mkdir(parents=True, exist_ok=True)
+        path = self._root / LOCK_NAME
+        if path.is_symlink():
+            raise PublishError(f"{path} is a symlink; refusing to follow it")
+        try:
+            handle = path.open("a+")
+        except OSError as exc:
+            raise PublishError(f"{path} cannot be opened") from exc
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            handle.close()
+            raise PublishError(f"another pass holds {path}") from exc
+        self._lock = handle
+
+    @staticmethod
+    def _row(page: str, entry: Mapping[str, Any]) -> Mapping[str, Any]:
+        return {
+            "object_id": page,
+            "sha256": entry.get("sha256"),
+            "size": entry.get("size"),
+            "metadata": dict(entry.get("metadata") or {}),
+            "present": bool(entry.get("present")),
+            "absent_since": entry.get("absent_since"),
+            "absence_reason": entry.get("absence_reason"),
         }

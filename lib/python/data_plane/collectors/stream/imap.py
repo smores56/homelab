@@ -54,8 +54,8 @@ from urllib.parse import quote
 
 from ...errors import DataPlaneError, EpochError, PublishError, ValidationError
 from ..raw import publish_mail
+from ..raw.feed import CollectReport, canonical_json
 from ..raw.mail import SOURCE_ID, UIDVALIDITY_OBJECT, _headers, epoch_map
-from ..raw.replica import CollectReport, canonical_json
 from ..state import ReplicaState
 
 #: Tuta exposes a handful of folders. One thread and one socket per folder is the

@@ -38,7 +38,7 @@ from pathlib import Path
 from ...errors import EpochError, PublishError, ValidationError
 from ...model import FidelityLimit
 from ..state import ReplicaState
-from .replica import CollectReport, canonical_json, commit_pass, resolve_source_dir
+from .feed import CollectReport, canonical_json, commit_pass, resolve_source_dir
 
 SOURCE_ID = "tuta.mail"
 #: The per-folder epoch map is a store object, so a restore carries it.
