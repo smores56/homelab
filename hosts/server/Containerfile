@@ -136,7 +136,6 @@ COPY lib/systemd/render-units.py lib/systemd/units/ /run/build/units/
 COPY lib/hosts.d/server.env /run/build/
 RUN python3 /run/build/units/render-units.py --facts /run/build/server.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
-COPY hosts/server/units/quadlet/pattern.container /usr/share/smortress/quadlet/pattern.container
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
 COPY scripts/lib/ /usr/libexec/lib/

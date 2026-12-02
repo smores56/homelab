@@ -1,24 +1,6 @@
-[build-system]
-requires = ["setuptools>=70"]
-build-backend = "setuptools.build_meta"
-
-[project]
-name = "homelab-platform"
-version = "0.1.0"
-description = "The data-plane replica library the platform's collectors run"
-requires-python = ">=3.14"
-dependencies = []
-
-# The library is not copied into an image from the repo root: every consumer
-# names it on PYTHONPATH. Installing it is for the tools that want a project to
-# read (pytest's rootdir, ruff's target), not for a deployment.
-[tool.setuptools]
-package-dir = { "" = "lib/python" }
-
-[tool.setuptools.packages.find]
-where = ["lib/python"]
-# The suite sits beside the package; installing the library must not carry it.
-exclude = ["data_plane.tests", "data_plane.tests.*", "recovery.tests", "recovery.tests.*"]
+# Nothing installs this tree: every consumer names `lib/python` on PYTHONPATH,
+# so there is no packaging metadata here to read. This file is the pytest and
+# ruff project, and nothing else.
 
 # Run from the repository root. The two roots on the path are the ones the
 # packages are imported from, so a test module never inserts its own: tests sit

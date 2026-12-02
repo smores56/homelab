@@ -83,7 +83,7 @@ case $cmd in
   snapshots)
     if [[ -n ${STUB_SNAPSHOTS_JSON:-} ]]; then
       printf '%s\n' "$STUB_SNAPSHOTS_JSON"
-      exit "${STUB_SNAPSHOTS_EXIT:-0}"
+      exit 0
     fi
     unit=""
     for ((j = 0; j < ${#args[@]}; j++)); do
@@ -121,7 +121,7 @@ case $cmd in
       printf '%s{"id":"%s","tree":"%s","time":"%s","hostname":"smortress","paths":%s,"tags":["unit:%s","host:smortress","verified"]}' \
         "$sep" \
         "${STUB_VERIFIED_ID:-${STUB_BACKUP_ID:-strepo}}" \
-        "${STUB_VERIFIED_TREE:-${STUB_BACKUP_TREE:-tree1}}" \
+        "${STUB_BACKUP_TREE:-tree1}" \
         "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
         "$(jq -cn --args '$ARGS.positional | sort' -- "${paths[@]}")" "$wanted"
       sep=","
@@ -129,8 +129,7 @@ case $cmd in
     printf ']\n'
     exit 0
     ;;
-  forget | prune | check) exit "${STUB_MAINT_EXIT:-0}" ;;
-  init) exit "${STUB_INIT_EXIT:-0}" ;;
+  forget | prune | check | init) exit 0 ;;
   restore) exit 0 ;;
 esac
 exit 0

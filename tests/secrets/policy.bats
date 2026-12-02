@@ -342,3 +342,24 @@ fi
         assert_output --partial "ok   $profile:"
     done
 }
+
+# --- the document the index renders ------------------------------------------
+# docs/secrets.md's host table is a rendering, not a copy: the index is edited
+# and the table regenerated, so an output added, removed or re-pointed fails here
+# until the two agree. The second assertion is the tripwire against a hand-kept
+# row creeping back beside the generated region, which is how the table drifted
+# in the first place.
+
+@test "the document's host table is what the index renders" {
+    run python3 scripts/secrets-index.py table --check
+    assert_success
+    assert_output --partial 'output(s) render'
+}
+
+@test "no secret row is hand-kept outside the generated table" {
+    local outside
+    outside=$(sed '/BEGIN GENERATED: secrets table/,/END GENERATED: secrets table/d' docs/secrets.md |
+        grep -E '^\| `[a-z0-9-]+\.yaml`' || true)
+    assert_equal "$outside" ""
+    assert_equal "$(grep -c 'BEGIN GENERATED: secrets table' docs/secrets.md)" 1
+}

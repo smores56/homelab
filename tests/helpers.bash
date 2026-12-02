@@ -42,12 +42,6 @@ count_in() {
     printf '%s\n' "${n:-0}"
 }
 
-# json_is <doc> <jq-filter> <expected>: check_json's, over a document the test
-# already holds.
-json_is() {
-    assert_equal "$(jq -r "$2" <<<"$1" 2>/dev/null)" "$3"
-}
-
 # expect_failure [<detail file>]: the last run failed. The run's own output is
 # carried into the failure, or the file it wrote its streams to, so a run that
 # failed for a reason the assertion did not expect shows that reason rather than
@@ -99,25 +93,6 @@ bats_skip() { skip "$2"; }
 # reported as skipped rather than omitted, so a closed host gate is visible and
 # never mistaken for a proof.
 register_skip() { register "$1" bats_skip "$1" "$2"; }
-
-# journal_field <event> <jq-path>: a field from every journal record with that
-# event. Every deploy suite exports DEPLOY_STATE_DIR, so one definition covers
-# the server gate, the edge gate, the apps plane and the deploy CLI.
-journal_field() {
-    jq -r "select(.event==\"$1\") | $2" "${DEPLOY_STATE_DIR:?}/journal.jsonl" 2>/dev/null
-}
-
-# journal_events <event>: how many journal records carry that event. Every deploy
-# suite exports DEPLOY_STATE_DIR, so one definition covers the drain, the poll and
-# the gates; a journal the subject never wrote is zero, not a reader error.
-journal_events() {
-    grep -c "\"event\":\"$1\"" "${DEPLOY_STATE_DIR:?}/journal.jsonl" 2>/dev/null || true
-}
-
-# deploy_state_json: the recorded deploy state, or an empty object.
-deploy_state_json() {
-    cat "${DEPLOY_STATE_DIR:?}/state.json" 2>/dev/null || printf '{}'
-}
 
 # render_plane <host> <outdir>: the platform units are rendered into the image
 # from lib/systemd/units/ and that host's facts, so a suite that asserts on one

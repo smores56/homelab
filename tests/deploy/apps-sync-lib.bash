@@ -208,8 +208,6 @@ tenant_calls() { cat -- "$TENANT_CTL_LOG"; }
 
 system_calls() { cat -- "$SYSTEM_CTL_LOG"; }
 
-curl_calls() { cat -- "$FAKE_CURL_LOG"; }
-
 marker_value() { cat -- "$DEPLOY_MARKER" 2>/dev/null || true; }
 
 set_marker() { # <sha>: the commit this host last converged to

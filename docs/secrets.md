@@ -1,10 +1,10 @@
 # Secrets: one table for every credential and who can read it
 
-Every credential this repository or one of its hosts holds, one row each. Two
-files are the authoritative sets for the host rows: `secrets/index.json` maps an
-output to its bundle, key and consumer, and
-`hosts/server/rootfs/usr/share/smortress/secrets.manifest` pins the owner, group,
-mode and output shape it lands with.
+Every credential this repository or one of its hosts holds, one row each. One
+file is the authoritative set for the host rows: `secrets/index.json` maps an
+output to its bundle, key, owner, mode and consumer, and
+`hosts/server/rootfs/usr/share/smortress/secrets.manifest` is rendered from it
+(`scripts/secrets-check.py --shadow` is the comparison).
 
 `scripts/secrets-operator.sh edit <output>` runs as the operator, never as root — root
 holds the machine key. `scripts/secrets-operator.sh stage <output>` re-installs the bundle
@@ -21,26 +21,73 @@ identity (the unattended reader, staged root-only at
 YubiKeys. All five decrypt every row below; a decrypted value lands
 `root:root 0400` under `/run/smortress/secrets`.
 
-| Secret | Where it lives | Who can read it | How it rotates |
+The table is rendered from `secrets/index.json` by `scripts/secrets-index.py
+table`: edit the index, never the table, and `tests/secrets/policy.bats` fails
+while the two disagree.
+
+<!-- BEGIN GENERATED: secrets table (scripts/secrets-index.py table) -->
+
+| Secret | Where it lives | Installed as | Read by |
 | --- | --- | --- | --- |
-| `canary.yaml` | `secrets/boot.json` key `canary`, `yaml` | root; `hosts/server/units/quadlet/pattern.container` probes it | edit + stage |
-| `restic-password.yaml` | `secrets/boot.json` key `restic.password`, `value` | root; `hosts/server/scripts/restic-plane-common.sh` | edit + stage, and the kit's restic-password item changes with it |
-| `r2-credentials.yaml` | `secrets/boot.json` key `r2`, `yaml` | root; `hosts/server/scripts/restic-plane-common.sh` | never hand-edited: `scripts/cloudflare-derive.sh` writes it from `restic-backup-rw-*`, then stage |
-| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, `yaml` under `authkey:` because the unit greps the field | root; `hosts/server/units/systemd/smortress-tailscale-up.service` | mint a single-use pre-authorized key in the Tailscale console, then edit + stage |
-| `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, `value`: sha512crypt, since `chpasswd -e` takes the bare hash | root; `hosts/server/units/systemd/smortress-password.service` at every boot and `scripts/render-ignition.sh` at install | `hosts/server/runbook.md`, "3.3 Rotate the smores account password"; the password itself is a kit item and is not in git |
-| `notifications.yaml` | `secrets/boot.json` key `notifications`: one `check: url` line per pinger (the restic url moved here in #1223) | root; `scripts/lib/notify.sh`, which `scripts/deploy-page.sh` and `scripts/deploy-apps.sh` source | edit + stage, and stage the edge's copy by hand (`hosts/edge/runbook.md`) |
-| `immich-db-password.yaml` | `secrets/apps.json` key `immich.db_password` | root; `hosts/server/units/systemd/smortress-quadlet-secrets.service` turns it into a Podman secret via `hosts/server/scripts/quadlet-secrets.sh` | edit + stage, then set the same password on the database's own user |
-| `opdshelf-admin-password.yaml` | `secrets/apps.json` key `opdshelf.admin_password` | root; `hosts/server/scripts/quadlet-secrets.sh` into a Podman secret | edit + stage, then the app's own admin password |
-| `agent-local-api-key.yaml` | `secrets/agents.json` key `agent.local_api_key` | root; `hosts/server/scripts/quadlet-secrets.sh` into a Podman secret, and `hosts/server/scripts/agent-config-seed.sh` into `/var/lib/agent/local/.env`, `webui.env` and `/run/smortress/workspace.env` | edit + stage, then restart the writers and every container that reads them (`hosts/server/runbook.md`, "Rotate the agent's credentials") |
-| `agent-general-api-key.yaml` | `secrets/agents.json` key `agent.general_api_key` | root; `hosts/server/scripts/quadlet-secrets.sh`, and `hosts/server/scripts/agent-config-seed.sh` into `/var/lib/agent/general/.env` and `webui.env` | same |
-| `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key` | root; `hosts/server/scripts/quadlet-secrets.sh`, and `hosts/server/units/quadlet/agent-proxy.container` through `AGENT_PROXY_KEY_FILE`; never the gateway container | edit + stage, then restart `agent-proxy.service` |
-| `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, `value`, root `0400`; `smortress-repo-archive.service` loads it as the systemd credential `github-token` | that unit alone: the capture hands it to `git` through `GIT_ASKPASS`, and neither a clone URL nor a `.git/config` in the archive ever holds it — no home directory, no shell, no container | revoke the PAT at GitHub, then edit + stage; both tokens are in `agents.json`, so one stage covers the pair |
-| `sdlc-github-token.yaml` | `secrets/agents.json` key `agent.sdlc_github_token`, delivered as `/run/secrets/sdlc-token` and named by `SDLC_GH_TOKEN_FILE` | same as the row above | revoke and issue a replacement: a fine-grained PAT belongs to the account that owns the repository, so this one is `smores56`'s, cannot be handed to the machine user, and cannot be re-scoped |
-| `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password` | root; `hosts/server/scripts/agent-config-seed.sh` into `webui.env` and `/run/smortress/workspace.env` | edit + stage, then restart the writer and the two front ends (`hosts/server/runbook.md`, "Rotate the agent's credentials") |
-| `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password` | root; `hosts/server/scripts/agent-config-seed.sh` | edit + stage |
-| `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url` | root; `hosts/server/scripts/quadlet-secrets.sh` | re-issue the access URL at SimpleFIN, then edit + stage |
-| `tmail-bridge-password.yaml` | `secrets/agents.json` key `tmail.bridge_password` | root; `hosts/server/scripts/quadlet-secrets.sh` | edit + stage |
-| `brave-sync-seed.yaml` | `secrets/agents.json` key `brave.sync_seed` | root; `hosts/server/scripts/quadlet-secrets.sh` | start a new sync chain in Brave, then edit + stage |
+| `canary.yaml` | `secrets/boot.json` key `canary`, document | `root:root` `0400` | `hosts/server/units/quadlet/pattern.container` |
+| `restic-password.yaml` | `secrets/boot.json` key `restic.password`, value | `root:root` `0400` | `hosts/server/scripts/restic-plane-common.sh` |
+| `r2-credentials.yaml` | `secrets/boot.json` key `r2`, document | `root:root` `0400` | `hosts/server/scripts/restic-plane-common.sh` |
+| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `hosts/server/units/systemd/smortress-tailscale-up.service` |
+| `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, value | `root:root` `0400` | `scripts/render-ignition.sh` |
+| `notifications.yaml` | `secrets/boot.json` key `notifications`, document | `root:root` `0400` | `scripts/lib/notify.sh` |
+| `immich-db-password.yaml` | `secrets/apps.json` key `immich.db_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `opdshelf-admin-password.yaml` | `secrets/apps.json` key `opdshelf.admin_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `agent-local-api-key.yaml` | `secrets/agents.json` key `agent.local_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `agent-general-api-key.yaml` | `secrets/agents.json` key `agent.general_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/smortress-repo-archive.service` |
+| `sdlc-github-token.yaml` | `secrets/agents.json` key `agent.sdlc_github_token`, value | `root:root` `0400` | staged: no consumer yet |
+| `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
+| `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
+| `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `tmail-bridge-password.yaml` | `secrets/agents.json` key `tmail.bridge_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `brave-sync-seed.yaml` | `secrets/agents.json` key `brave.sync_seed`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+
+<!-- END GENERATED: secrets table -->
+
+### Rotating what `edit + stage` does not cover
+
+Every row the list below does not name rotates with `edit + stage`.
+
+- `restic-password.yaml`: the kit's restic-password item changes with it.
+- `r2-credentials.yaml`: never hand-edited. `scripts/cloudflare-derive.sh` writes
+  it from `restic-backup-rw-*`, then stage.
+- `tailscale.yaml`: mint a single-use pre-authorized key in the Tailscale
+  console, then edit + stage. The document keeps the key under `authkey:`
+  because `hosts/server/units/systemd/smortress-tailscale-up.service` greps that
+  field.
+- `smores-password-hash.yaml`: sha512crypt, since `chpasswd -e` takes the bare
+  hash; read at install by `scripts/render-ignition.sh` and at every boot by
+  `hosts/server/units/systemd/smortress-password.service`. Rotate per
+  `hosts/server/runbook.md`, "3.3 Rotate the smores account password": the
+  password itself is a kit item and is not in git.
+- `notifications.yaml`: one `check: url` line per pinger. Edit + stage, then
+  stage the edge's copy by hand (`hosts/edge/runbook.md`).
+- `immich-db-password.yaml`, `opdshelf-admin-password.yaml`: after the stage, set
+  the same password on the application's own user.
+- `agent-local-api-key.yaml`, `agent-general-api-key.yaml`,
+  `agent-hosted-key.yaml`, `agent-ui-personal-password.yaml`,
+  `agent-ui-general-password.yaml`: `hosts/server/runbook.md`, "3.5 Rotate the
+  agent's credentials" — the writers restart before the containers that read
+  them. `agent-hosted-key.yaml` reaches `agent-proxy.service` alone through
+  `AGENT_PROXY_KEY_FILE`, never a gateway.
+- `agent-github-token.yaml`: revoke the PAT at GitHub, then edit + stage. It is
+  `smortress-repo-archive.service`'s alone: the capture hands it to `git`
+  through `GIT_ASKPASS`, and neither a clone URL nor an archive `.git/config`
+  ever holds it — no home directory, no shell, no container.
+- `sdlc-github-token.yaml`: revoke and issue a replacement, then edit + stage;
+  both tokens live in `agents.json`, so one stage covers the pair. A fine-grained
+  PAT belongs to the account that owns the repository, so this one is
+  `smores56`'s, cannot be handed to the machine user, and cannot be re-scoped.
+  The index marks it `staged`: the decrypt lands it and no host reader exists
+  until its consumer does.
+- `simplefin-access-url.yaml`: re-issue the access URL at SimpleFIN.
+- `brave-sync-seed.yaml`: start a new sync chain in Brave.
 
 ## The operator store
 

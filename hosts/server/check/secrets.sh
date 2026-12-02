@@ -86,8 +86,8 @@ for q in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.net
   check "image installs hosts/server/units/quadlet/$unit" has "hosts/server/units/quadlet/$unit" hosts/server/Containerfile
 done
 check "quadlets live where the generator scans" has '/usr/share/containers/systemd/' hosts/server/Containerfile
-check "the placeholder is not installed as a runnable quadlet" \
-  lacks 'hosts/server/units/quadlet/pattern.container /usr/share/containers/systemd' hosts/server/Containerfile
+check "the placeholder is installed nowhere in the image" \
+  lacks 'pattern.container' hosts/server/Containerfile
 for unit in smortress-quadlet-secrets.service smortress-tailscale-serve.service \
   smortress-boot-counter-arm.service; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
