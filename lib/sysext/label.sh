@@ -74,7 +74,12 @@ setfiles_args=(-F -r "$root")
 if [[ -n $policy ]]; then
   setfiles_args+=(-c "$policy")
 fi
-setfiles "${setfiles_args[@]}" "$file_contexts" "$root" >/dev/null 2>&1
+# Not silenced: setfiles' own message is the only thing that says why a payload
+# could not be labeled, and a failing step with no output is a long afternoon.
+if ! output=$(setfiles "${setfiles_args[@]}" "$file_contexts" "$root" 2>&1); then
+  printf 'sysext-label: setfiles failed:\n%s\n' "$output" >&2
+  exit 2
+fi
 
 # A path the specification does not cover keeps whatever label the build
 # machine's filesystem gave it (user_tmp_t from a checkout), which merges just
