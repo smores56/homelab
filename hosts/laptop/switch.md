@@ -70,6 +70,17 @@ sudo jq --arg k /etc/pki/containers/smorespro.pub \
 sudo mv /tmp/policy.json /etc/containers/policy.json
 ```
 
+The running host also needs the registries.d entry for the new namespace:
+without `use-sigstore-attachments`, containers/image never looks at the `.sig`
+tag and the policy answers "a signature was required, but no signature
+exists". The new image ships this file, but the switch's pull uses the running
+host's copy.
+
+```sh
+sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-homelab-platform.yaml \
+  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-smortress.yaml
+```
+
 Then verify the pull before switching: the policy below is the one the image
 ships, and the switch targets the exact digest that was verified. From the
 first boot onward the image's own policy enforces every upgrade.
