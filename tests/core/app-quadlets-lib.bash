@@ -91,8 +91,8 @@ image_installs() { # unit basename
 
 readonly tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
 
-readonly agent_templates=(hosts/server/rootfs/etc/smortress/agent/local-config.json
-  hosts/server/rootfs/etc/smortress/agent/general-config.json)
+readonly agent_templates=(hosts/server/rootfs/usr/share/smortress/agent/local-config.json
+  hosts/server/rootfs/usr/share/smortress/agent/general-config.json)
 
 declares_exactly_one_network() { # quadlet
   assert_equal "$(grep -c '^Network=' "$1")" 1

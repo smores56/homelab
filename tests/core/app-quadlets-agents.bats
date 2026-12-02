@@ -291,7 +291,7 @@ unset _q
   local state
   for state in general local; do
     jq -e '.tools.ssrf_whitelist | index("10.89.0.0/16")' \
-      "hosts/server/rootfs/etc/smortress/agent/$state-config.json" >/dev/null
+      "hosts/server/rootfs/usr/share/smortress/agent/$state-config.json" >/dev/null
   done
   if grep -q '^Subnet=' hosts/server/units/quadlet/agent-local.network hosts/server/units/quadlet/agent-general.network; then
     printf 'a network pins a subnet; the allocator hands out the /24s\n' >&2
@@ -309,7 +309,7 @@ unset _q
 }
 
 @test "the general config searches through the tinyfish proxy" {
-  local config=hosts/server/rootfs/etc/smortress/agent/general-config.json
+  local config=hosts/server/rootfs/usr/share/smortress/agent/general-config.json
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
     http://smortress-tinyfish-proxy:18009/mcp
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" \
@@ -319,7 +319,7 @@ unset _q
 }
 
 @test "the personal config searches through the tinyfish proxy too" {
-  local config=hosts/server/rootfs/etc/smortress/agent/local-config.json
+  local config=hosts/server/rootfs/usr/share/smortress/agent/local-config.json
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
     http://smortress-tinyfish-proxy:18009/mcp
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" \
@@ -343,7 +343,7 @@ each_model_slot_is_pinned() {
   local model_context slot_parallel config_context
   model_context=$(sed -n 's/^Exec=.*-c \([0-9]*\).*/\1/p' "$agent_model")
   slot_parallel=$(sed -n 's/^Exec=.*--parallel \([0-9]*\).*/\1/p' "$agent_model")
-  config_context=$(jq -r '.agents.defaults.contextWindowTokens' hosts/server/rootfs/etc/smortress/agent/local-config.json)
+  config_context=$(jq -r '.agents.defaults.contextWindowTokens' hosts/server/rootfs/usr/share/smortress/agent/local-config.json)
   if [[ -z $model_context || -z $slot_parallel || $slot_parallel -le 0 ]] ||
     ((model_context % slot_parallel != 0)) ||
     ((model_context / slot_parallel != config_context)) || ((config_context < 64000)); then
@@ -352,7 +352,7 @@ each_model_slot_is_pinned() {
   fi
 }
 
-_model_context=$(jq -r '.agents.defaults.contextWindowTokens' hosts/server/rootfs/etc/smortress/agent/local-config.json)
+_model_context=$(jq -r '.agents.defaults.contextWindowTokens' hosts/server/rootfs/usr/share/smortress/agent/local-config.json)
 registered "each model slot is pinned to $_model_context tokens like the config" each_model_slot_is_pinned
 unset _model_context
 
@@ -362,8 +362,8 @@ unset _model_context
 
 
 @test "the two deployments point at their own model endpoint" {
-  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/etc/smortress/agent/general-config.json)"     http://smortress-agent-proxy:18003/v1
-  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/etc/smortress/agent/local-config.json)"     http://smortress-agent-model:8080/v1
+  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/usr/share/smortress/agent/general-config.json)"     http://smortress-agent-proxy:18003/v1
+  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/usr/share/smortress/agent/local-config.json)"     http://smortress-agent-model:8080/v1
 }
 
 # The WebUI is the only way into either deployment, so the password gate is the
@@ -389,26 +389,26 @@ unset _model_context
 # adds concurrency, not authority. The cap is what keeps it inside the llama.cpp
 # slots; the general side pays a hosted provider, so its cap is lower still.
 @test "the personal subagent cap is two" {
-  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents'     hosts/server/rootfs/etc/smortress/agent/local-config.json)" 2
+  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents'     hosts/server/rootfs/usr/share/smortress/agent/local-config.json)" 2
 }
 
 @test "the general subagent cap is three" {
-  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents'     hosts/server/rootfs/etc/smortress/agent/general-config.json)" 3
+  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents'     hosts/server/rootfs/usr/share/smortress/agent/general-config.json)" 3
 }
 
 # The web tools are the only tools nanobot adds that the sealed personal network
 # cannot serve; leaving them on would report every fetch as a fault.
 @test "the personal config switches the web tools off" {
-  assert_equal "$(jq -r '.tools.web.enable'     hosts/server/rootfs/etc/smortress/agent/local-config.json)" false
+  assert_equal "$(jq -r '.tools.web.enable'     hosts/server/rootfs/usr/share/smortress/agent/local-config.json)" false
 }
 
 # nanobot 0.4.2 has one switch for web_search and web_fetch, so the MCP server is
 # the search and fetch path on both sides and the built-in tools are off.
 @test "both configs switch the built-in web tools off" {
   assert_equal "$(jq -r '.tools.web.enable' \
-    hosts/server/rootfs/etc/smortress/agent/general-config.json)" false
+    hosts/server/rootfs/usr/share/smortress/agent/general-config.json)" false
   assert_equal "$(jq -r '.tools.web.enable' \
-    hosts/server/rootfs/etc/smortress/agent/local-config.json)" false
+    hosts/server/rootfs/usr/share/smortress/agent/local-config.json)" false
 }
 
 # nanobot has no _FILE variant for its WebUI password, so the seed unit writes it

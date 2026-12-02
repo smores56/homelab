@@ -38,7 +38,7 @@ UMask=0077
 # the watcher needs no root and no capability.
 User=1000
 Group=1000
-ExecStart=/usr/libexec/source-watch --roots /etc/smortress/agent/watch-roots.json --feed /var/lib/agent/local/watch/changes.jsonl
+ExecStart=/usr/libexec/source-watch --roots /usr/share/smortress/agent/watch-roots.json --feed /var/lib/agent/local/watch/changes.jsonl
 # The watcher exits only when its fd dies. Anything that ends it is worth a
 # restart, including the dataset remount that takes the watches with it.
 Restart=always

@@ -21,7 +21,7 @@ ContainerName=smortress-agent-egress-proxy
 Network=agent-brave.network:ip=10.89.73.2
 Network=agent-collect.network
 Exec=proxy --policy /etc/smortress/agent/egress-policy.json --source brave --listen 0.0.0.0:3128
-Volume=/etc/smortress/agent/egress-policy.json:/etc/smortress/agent/egress-policy.json:ro
+Volume=/usr/share/smortress/agent/egress-policy.json:/etc/smortress/agent/egress-policy.json:ro
 ReadOnly=true
 Tmpfs=/tmp:rw,size=8m
 NoNewPrivileges=true
