@@ -259,7 +259,9 @@ source scripts/quadlet-images.sh
 # program behind the unit then names as a variable -- the collectors since
 # SDLC #1021, the Restic driver since SDLC #1234. Both are anchored matches: a
 # comment that mentions the reference is not a run, and a variable is not a
-# digest nobody defined.
+# digest nobody defined. The search reads the tree's units, not the image's
+# installed tree, so a unit the payload ships (SDLC #1241) is read the same way:
+# its source file is still where the pin is named.
 for name in $(app_image_names); do
   ref=$(app_image_ref "$name")
   pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\\./\\\\./g')[[:space:]]+\\\\$"
