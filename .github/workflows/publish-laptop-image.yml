@@ -17,6 +17,10 @@ on:
       - "hosts/laptop/**"
       - "lib/**"
       - "scripts/build-image.sh"
+      # The updater and the library it sources: the Containerfile copies both,
+      # and a fix to either must republish this image.
+      - "scripts/lib/**"
+      - "scripts/sysext-update.sh"
       - ".github/workflows/publish-laptop-image.yml"
       # The definition this caller runs: without it a fix to the shared build,
       # sign or verify triggers no publish, and the last image built from an

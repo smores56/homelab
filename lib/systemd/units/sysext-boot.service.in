@@ -24,7 +24,9 @@ DefaultDependencies=no
 After=systemd-sysext.service systemd-tmpfiles-setup.service
 Before=timers.target multi-user.target shutdown.target
 Conflicts=shutdown.target
+{{#if PLANE_PAGE}}
 OnFailure={{UNIT_PREFIX}}-page@%n.service
+{{/if}}
 
 [Service]
 Type=oneshot

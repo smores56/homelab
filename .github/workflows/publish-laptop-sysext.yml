@@ -1,0 +1,40 @@
+# Publishes the laptop's runtime system extension when its content changes
+# (SDLC #1234, #1243).
+#
+# The session config lives in the extension and the image carries only symlinks
+# to it, so this is the trigger that makes a config edit land without an image:
+# the bootc image's trigger is publish-laptop-image.yml, and a change under
+# hosts/laptop/sysext/ belongs here.
+#
+# The build, the signature and the release are publish-sysext.yml's, shared with
+# every host that has a payload. This file is the trigger: a `workflow_call`
+# definition cannot own one, and the payload is per host.
+name: publish-laptop-sysext
+
+on:
+  push:
+    branches: [main]
+    paths:
+      # The manifest and everything it ships: the session config is authored
+      # here, so a row and its file move together.
+      - "hosts/laptop/sysext/**"
+      # The recipe: stage.sh assembles the payload, build.sh makes and signs the
+      # DDI, label.sh takes the target's labels.
+      - "lib/sysext/**"
+      # The facts stage.sh renders extension-release.laptop from.
+      - "lib/hosts.d/laptop.env"
+      # The definition this caller runs: without it a fix to the shared build,
+      # sign or release step triggers no publish.
+      - ".github/workflows/publish-sysext.yml"
+      - ".github/workflows/publish-laptop-sysext.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    uses: ./.github/workflows/publish-sysext.yml
+    with:
+      host: laptop
+    secrets: inherit

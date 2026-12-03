@@ -34,6 +34,11 @@ dir=${SYSEXT_DIR:-/var/lib/extensions}
 asset=$name.sysext.raw
 installed=$dir/$asset
 base=https://github.com/$repo/releases/download/sysext-$name-latest
+# The signed copy of this host's payload the image ships. A host that boots with
+# no extension has a day to wait for the timer and may have no network at all, so
+# the boot path installs this one before anything that reads the plane starts;
+# the timer replaces it with the release on its first night.
+baseline=${SYSEXT_BASELINE:-/usr/share/sysext-baseline.raw}
 
 boot=0
 for arg in "$@"; do
@@ -92,7 +97,29 @@ if ((boot)); then
   # network. The file on disk was checked against the published sha256 when it was
   # installed, and the merge still verifies its signature against the image's
   # trust store -- that is the check this path needs.
-  merge_now
+  #
+  # A host with no file at all installs the baseline the image ships, which took
+  # the same checks at image build: a first boot without the network still has
+  # its plane before the session or the timers start. No `.prev`: there is
+  # nothing it replaces, and the timer's first install creates one. Written
+  # beside the live file and renamed, as the fetch path does.
+  baseline_installed=0
+  if [[ ! -f $installed && -s $baseline ]]; then
+    install -d -m 0755 "$dir"
+    install -m 0644 -- "$baseline" "$installed.new"
+    mv -f -- "$installed.new" "$installed"
+    baseline_installed=1
+    say "installed the image's baseline $baseline"
+  fi
+  if ! merge_now; then
+    # A baseline this host cannot merge would fail every boot and, by existing,
+    # keep the first-boot unit from fetching the release. Take it back so the
+    # next boot has no file and the network path is open again.
+    if ((baseline_installed)); then
+      rm -f -- "$installed"
+    fi
+    exit 1
+  fi
   merged="boot: refreshed $installed"
 else
   work=$(mktemp -d "${TMPDIR:-/var/tmp}/sysext.XXXXXX")

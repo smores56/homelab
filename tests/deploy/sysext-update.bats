@@ -91,6 +91,9 @@ EOF
     # leaves it absent, which is what a host whose extension ships none sees.
     export SYSEXT_UNITS_FILE=$BATS_TEST_TMPDIR/units.txt
     export SYSEXT_QUADLETS_FILE=$BATS_TEST_TMPDIR/quadlets.txt
+    # No image baseline unless a test stages one: a build with no signing key
+    # ships none, and the boot path then falls back to what is on disk.
+    export SYSEXT_BASELINE=$BATS_TEST_TMPDIR/baseline.raw
 }
 
 # ships <unit>...: the extension's manifest lists these units. The generated
@@ -419,6 +422,54 @@ EOF
     assert_output --partial 'units: 1 started, 0 failed'
 }
 
+# A host that boots with no extension and no network is a machine that waits a
+# day for the timer. The image ships this host's payload already signed, so the
+# boot path installs it before anything that reads the plane starts.
+@test "the boot path installs the image's baseline when no extension is present" {
+    printf 'baseline\n' >"$SYSEXT_BASELINE"
+
+    run "$updater" --boot
+    assert_success
+    assert_equal "$(cat "$SYSEXT_DIR/server.sysext.raw")" baseline
+    refute grep -q '^curl' "$log"
+    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log"
+}
+
+# The baseline is the image's snapshot of this host, and an installed extension is
+# the current release: a boot must apply the newer one, never the older.
+@test "an installed extension is never replaced by the image baseline" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    printf 'baseline\n' >"$SYSEXT_BASELINE"
+
+    run "$updater" --boot
+    assert_success
+    assert_equal "$(cat "$SYSEXT_DIR/server.sysext.raw")" "extension one"
+}
+
+# The timer path is the release plane: it fetches the published asset and the
+# baseline is never a substitute for a failed fetch.
+@test "the timer path installs the release and ignores the image baseline" {
+    publish one
+    printf 'baseline\n' >"$SYSEXT_BASELINE"
+
+    run "$updater"
+    assert_success
+    assert_equal "$(cat "$SYSEXT_DIR/server.sysext.raw")" "extension one"
+}
+
+# A baseline this host cannot merge must not stay: its presence is what keeps the
+# first-boot unit from fetching a release, so leaving it would fail every boot
+# and close the network path at the same time.
+@test "a baseline the merge refuses is removed again" {
+    printf 'baseline\n' >"$SYSEXT_BASELINE"
+
+    STUB_MERGE_RC=1 run "$updater" --boot
+    assert_failure
+    assert [ ! -e "$SYSEXT_DIR/server.sysext.raw" ]
+}
+
 # The boot path pages the same way the timer's does: the merge verified, a listed
 # unit does not, so the run exits nonzero into OnFailure and starts nothing.
 @test "a boot refresh whose units do not verify pages and starts nothing" {
@@ -464,12 +515,12 @@ EOF
     refute grep -q '^Wants=' "$unit"
 }
 
-# Enabled the way the timer is enabled, on both hosts that run a plane: the
+# Enabled the way the timer is enabled, on every host that runs a plane: the
 # image ships the unit, so `systemctl enable` is the whole wiring and the build
 # asserts the symlink it wrote.
-@test "both images enable the boot unit and assert the symlink" {
+@test "every host that runs a plane enables the boot unit and asserts the symlink" {
     local host prefix
-    for host in server edge; do
+    for host in server edge laptop; do
         prefix=$(sed -n 's/^UNIT_PREFIX=//p' "lib/hosts.d/$host.env")
         run grep -qE "^ *$prefix-sysext-boot\.service( |\\\\)" "hosts/$host/Containerfile"
         assert_success
