@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The management path. Tang is deliberately absent: any tailnet node could
+     then fetch /adv and /rec, and Tang has no authentication. One interface
+     element in the whole set of shipped zones, and it is this one: the LAN
+     NIC's name is not knowable at build time, so the WiFi profile binds it. -->
+<zone>
+  <short>tailnet</short>
+  <description>Tailscale management: ssh only, never Tang.</description>
+  <interface name="tailscale0"/>
+  <service name="ssh"/>
+</zone>

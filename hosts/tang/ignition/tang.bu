@@ -1,0 +1,60 @@
+# First-boot Ignition for smorespi, served once over the LAN and then removed.
+#
+# Butane (FCOS spec; Fedora IoT uses the same). The two values in double
+# underscores are the operator's and are substituted on the machine that writes
+# the card -- never committed, and the served file is deleted afterwards:
+#
+#   butane --pretty --strict hosts/tang/ignition/tang.bu >/tmp/tang.ign
+#
+# The hostname is in the image (etc/hostname = smorespi), the sshd policy ships
+# with the image, and no key material of any kind is here: the Tang keys are
+# copied over SSH after first boot (runbook.md step 5), and the Tailscale auth
+# key is typed in after the tailnet ACL admits tag:pi (step 9).
+variant: fcos
+version: 1.6.0
+passwd:
+  users:
+    - name: smores
+      groups:
+        - wheel
+      # The three PIV 9a public keys, one per line, as `ssh-ed25519 AAAA...`.
+      ssh_authorized_keys:
+        - __SMORES_PIV_9A_KEY__
+storage:
+  files:
+    # The WiFi profile carries zone=tang, which is what binds wlan0 to the zone
+    # that opens 7654 to the two smortress addresses and ssh to the LAN. A
+    # profile without the zone lands the interface in Fedora's default zone and
+    # Tang is unreachable at the next unattended boot.
+    - path: /etc/NetworkManager/system-connections/SmoresNet.nmconnection
+      mode: 0600
+      overwrite: false
+      contents:
+        inline: |
+          [connection]
+          id=SmoresNet
+          type=wifi
+          autoconnect=true
+          interface-name=wlan0
+          zone=tang
+
+          [wifi]
+          mode=infrastructure
+          ssid=SmoresNet
+
+          [wifi-security]
+          auth-alg=open
+          key-mgmt=wpa-psk
+          psk=__SMORESNET_PSK__
+
+          [ipv4]
+          method=auto
+
+          [ipv6]
+          method=auto
+systemd:
+  units:
+    - name: sshd.service
+      enabled: true
+    - name: tangd.socket
+      enabled: true

@@ -1,0 +1,195 @@
+# smorespi: the Tang server
+
+A Raspberry Pi 3 running this repository's `hosts/tang` image: Fedora IoT on
+arm64, serving Tang on `10.0.0.193:7654` for one of the two shares in
+smortress's LUKS `sss` policy (Tang + TPM2 on PCR 7, threshold 2).
+
+The machine name is `smorespi`; the host tree is named by role, `hosts/tang`,
+the way `hosts/server` is `smortress`.
+
+## What must not change
+
+- The URL, the port and the two JWK files. The Clevis token in smortress's LUKS
+  header is bound to the key's thumbprint and to `http://10.0.0.193:7654`; a new
+  address, a new port or a regenerated key is a re-bind, not an update.
+- The threshold and the TPM2 PCR policy. They belong to smortress's header.
+- The offline passphrase keyslot. It is the fallback for the whole policy; prove
+  it exists before touching anything (step 1).
+
+## 1. Before the change
+
+On this machine:
+
+```sh
+homelab=/srv/git/github.com/smores56/homelab-platform
+ssh smorespi -o User=root 'sh -c "cat /etc/os-release; dpkg -l tang | tail -1"'
+ssh smorespi -o User=root 'sha256sum /var/lib/tang/*.jwk'
+ssh smorespi -o User=root 'tang-show-keys 7654'
+```
+
+Record the two lines of `sha256sum` and the thumbprint from `tang-show-keys`.
+Compare the thumbprint with the value smortress was installed with:
+
+```sh
+cat /srv/git/github.com/smores56/homelab-platform/hosts/server/ignition/operator/tang-thumbprint
+```
+
+They must match. If they do not, stop: the binding and the server disagree
+about which key is the estate's, and copying either one forward would break an
+unattended boot.
+
+Then prove smortress still has its way in without Tang:
+
+```sh
+sudo cryptsetup luksDump /dev/disk/by-partlabel/root | sed -n '/^Keyslots:/,/^Tokens:/p'
+```
+
+A passphrase keyslot has to be there beside the Clevis token. If it is not, add
+it first (`hosts/server/runbook.md` §1.6) — without it this change has no
+fallback.
+
+## 2. Build and publish
+
+```sh
+cd "$homelab"
+git switch main && git pull --ff-only
+scripts/build-image.sh tang          # local proof; needs podman and binfmt for arm64
+```
+
+CI publishes on any change under `hosts/tang/`, or by hand:
+
+```sh
+gh workflow run publish-tang-image.yml
+gh run watch
+```
+
+The run summary names the signed digest. It builds on an arm64 runner because
+the base is arm64 by tag, and it moves `:latest` only after the digest is
+signed and verified.
+
+## 3. The SD card
+
+Two cards, never one: the old card is the rollback and is never written.
+
+```sh
+podman run --rm --privileged -v /dev:/dev -v "$PWD:/work" -w /work \
+  registry.fedoraproject.org/fedora:45 \
+  sh -c 'dnf -y install arm-image-installer && arm-image-installer \
+    --image=Fedora-IoT-raw-45-*.aarch64.raw.xz --target=rpi3 --media=/dev/sdX --resizefs'
+```
+
+## 4. First boot
+
+The Ignition document carries the hostname, the `smores` user with the PIV 9a
+public keys, the `SmoresNet` WiFi keyfile with `zone=tang`, and sshd enabled.
+`hosts/tang/ignition/tang.bu` is the template; the PSK and the account hash are
+the operator's, are substituted on the machine that writes the card, and are
+never committed.
+
+```sh
+butane --pretty --strict hosts/tang/ignition/tang.bu >/tmp/tang.ign
+python3 -m http.server 8000 --directory /tmp    # served once, from the LAN
+```
+
+At the U-Boot prompt, add the kernel argument (the extlinux entry on the boot
+partition carries the same line for later boots):
+
+```
+ignition.config.url=http://10.0.0.2:8000/tang.ign
+```
+
+Confirm the board boots, the WiFi associates, and `ssh smores` works. Keep the
+LAN SSH open: it is the break-glass path when the tailnet is down.
+
+## 5. The Tang keys
+
+The image carries none, and the socket serves nothing until they arrive.
+
+```sh
+# on the old Pi, stream the two files (never print them)
+sudo tar -C /var/lib/tang -cf - . | ssh smores@<new-host> 'sudo tar -C /var/db/tang -xf -'
+# then, on the new host
+sudo chown -R tang:tang /var/db/tang
+sudo chmod 0440 /var/db/tang/*.jwk
+sudo restorecon -R /var/db/tang
+sha256sum /var/db/tang/*.jwk       # must equal step 1, line for line
+sudo tang-show-keys 7654           # must equal step 1's thumbprint
+```
+
+Copy names as well as bytes: `tangd-keygen` names each file after its
+thumbprint, and a second key under another name would join the advert.
+
+If the thumbprint is the expected one, stage it so greenboot checks it after
+every future boot:
+
+```sh
+echo '<thumbprint from step 1>' | sudo tee /etc/tang/expected-thumbprint
+sudo chmod 0644 /etc/tang/expected-thumbprint
+```
+
+## 6. The image
+
+```sh
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/tang:latest
+sudo systemctl reboot
+```
+
+After the reboot: `bootc status` names the new deployment, `systemctl status
+tangd.socket` is active, and `tang-show-keys 7654` is unchanged. The host now
+updates itself: `tang-update.timer` stages a deployment every Sunday at 04:30,
+and nothing reboots on its own.
+
+## 7. The cutover
+
+1. Power the old Pi off; swap the new card into the same board (the MAC, the
+   DHCP reservation and `10.0.0.193` follow it).
+2. From smortress: `curl -fsS http://10.0.0.193:7654/adv` returns the advert and
+   carries the thumbprint.
+3. Prove the existing binding without rebooting:
+
+```sh
+sudo clevis luks pass -d /dev/disk/by-partlabel/root -s <slot> >/tmp/k
+sudo shred -u /tmp/k
+```
+
+4. Reboot smortress inside the window. It must unlock through Clevis. A
+   passphrase prompt means Tang did not answer: unlock by hand and roll back.
+5. Keep the old card for at least one successful boot cycle.
+
+## 8. Rollback
+
+Power off, put the old card back, power on. The MAC and the address follow the
+board, so Tang returns with the same key and the same binding, and smortress
+boots unattended again. Do not re-bind smortress to a new key: that is a console
+operation with the passphrase and it is only the answer when the old card is
+gone.
+
+## 9. The tailnet
+
+Management only; Tang never listens there.
+
+```sh
+sudo install -d -m 0755 /etc/tang
+sudo sh -c 'umask 077; cat > /etc/tang/tailscale-authkey'   # paste the key, then Ctrl-D
+sudo systemctl restart tang-tailscale-up.service tang-firewall-tailscale.service
+tailscale status
+```
+
+The ACL entry is `tag:pi` with `22` for the owner and nothing else
+(`tofu/tailscale.tf`). Once `ssh smorespi` has survived a reboot, the LAN SSH
+may be closed; keep it while the tailnet is being proved.
+
+## 10. Updating
+
+`tang-update.timer` stages; a person reboots:
+
+```sh
+sudo systemctl start tang-update.service
+sudo bootc status             # the staged deployment
+sudo systemctl reboot         # only when smortress is not due to come up
+```
+
+After the reboot, greenboot runs `etc/greenboot/check/required.d/10-tang.sh`: an
+empty key directory passes, and once keys exist the advert must answer and
+carry `/etc/tang/expected-thumbprint`. A failure rolls the deployment back.

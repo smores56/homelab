@@ -1,0 +1,28 @@
+[Unit]
+# The image's own unit, not the tarball's: upstream's assumes /usr/sbin and an
+# /etc/default/tailscaled environment file, and this host states its flags here.
+# Tailscale is the management path only -- Tang serves the LAN -- so the daemon
+# advertises no routes, accepts none, and does not run Tailscale SSH (sshd is the
+# host's own, behind the same PIV keys).
+Description=Tailscale node agent
+Documentation=https://tailscale.com/kb/1103/install-linux
+Wants=network-pre.target
+After=network-pre.target
+
+[Service]
+Type=notify
+ExecStartPre=/usr/bin/tailscaled --cleanup
+ExecStart=/usr/bin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock
+ExecStopPost=/usr/bin/tailscaled --cleanup
+Restart=on-failure
+RuntimeDirectory=tailscale
+RuntimeDirectoryMode=0755
+StateDirectory=tailscale
+StateDirectoryMode=0700
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tailscale
+
+[Install]
+WantedBy=multi-user.target
