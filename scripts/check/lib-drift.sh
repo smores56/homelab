@@ -79,7 +79,7 @@ one_copy 'the registries.d entry' lib/containers/registries.d/ghcr.io-smortress.
   'registries\.d/ghcr\.io-smortress\.yaml'
 one_copy 'the greenboot required check' lib/greenboot/required.d/10-health.sh \
   'greenboot/required\.d/10-health\.sh'
-for host in server edge; do
+for host in server edge tang; do
   one_copy "the $host greenboot assertions" "lib/greenboot/assertions.d/$host/10-health.sh" \
     "greenboot/assertions\.d/$host/10-health\.sh"
 done
@@ -99,7 +99,7 @@ done
 # The host trees are named one by one rather than globbed, so the list is the
 # statement of which trees were checked; a fourth host that grows its own copy
 # fails here on the day it appears.
-for host_root in hosts/server/rootfs hosts/edge/rootfs hosts/laptop/rootfs; do
+for host_root in hosts/server/rootfs hosts/edge/rootfs hosts/laptop/rootfs hosts/tang/rootfs; do
   for contract in \
     etc/containers/policy.json \
     etc/containers/registries.d \
@@ -175,6 +175,13 @@ installs hosts/edge/Containerfile \
   lib/hosts.d/edge.env \
   lib/greenboot/required.d/10-health.sh \
   lib/greenboot/assertions.d/edge/10-health.sh
+installs hosts/tang/Containerfile \
+  lib/greenboot/assertions.d/tang/10-health.sh \
+  lib/containers/cosign.pub \
+  lib/containers/policy.json \
+  lib/containers/render-policy.sh \
+  lib/containers/policy.d/smorespi.json \
+  lib/containers/registries.d/ghcr.io-smortress.yaml
 installs hosts/laptop/Containerfile \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
@@ -203,7 +210,7 @@ done
 # image installs. Composing them here is what turns a table that no longer merges
 # -- a transport-wide accept, a key at a path nothing installs -- into a failing
 # pull request instead of a rejected pull on a booted host.
-for host in smortress smorespro; do
+for host in smortress smorespro smorespi; do
   table=$lib/containers/policy.d/$host.json
   rendered=$("$lib/containers/render-policy.sh" "$host" 2>/dev/null) || rendered=''
   if [[ -z $rendered ]]; then

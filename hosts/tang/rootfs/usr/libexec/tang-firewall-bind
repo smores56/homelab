@@ -1,0 +1,16 @@
+#!/bin/sh
+# Bind tailscale0 to the tailscale zone once the interface exists. Waits up to
+# 120 s: the unit's own TimeoutStartSec sits above that, so a tailnet that never
+# comes up says which interface was missing instead of a bare timeout.
+set -eu
+n=0
+until ip link show tailscale0 >/dev/null 2>&1; do
+  n=$((n + 1))
+  if [ "$n" -ge 60 ]; then
+    echo "tang-firewall-bind: tailscale0 did not appear" >&2
+    exit 1
+  fi
+  sleep 2
+done
+firewall-cmd --zone=tailscale --add-interface=tailscale0
+firewall-cmd --permanent --zone=tailscale --add-interface=tailscale0

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The LAN-facing zone, bound by the WiFi profile's zone=tang. Tang is open to
+     the two smortress addresses only; ssh is open to the whole LAN because that
+     is the break-glass path, and the tailnet zone never carries 7654 (see
+     tailscale.xml). The systemd IPAddressAllow on the socket is the second
+     gate: either one refusing the request is enough to fail the boot. -->
+<zone>
+  <short>Tang</short>
+  <description>The LAN side of the Tang server: no service but ssh and Tang.</description>
+  <rule family="ipv4">
+    <source address="10.0.0.125/32"/>
+    <port port="7654" protocol="tcp"/>
+    <accept/>
+  </rule>
+  <rule family="ipv4">
+    <source address="10.0.0.135/32"/>
+    <port port="7654" protocol="tcp"/>
+    <accept/>
+  </rule>
+  <rule family="ipv4">
+    <source address="10.0.0.0/24"/>
+    <service name="ssh"/>
+    <accept/>
+  </rule>
+  <rule family="ipv4">
+    <source address="127.0.0.1/32"/>
+    <port port="7654" protocol="tcp"/>
+    <accept/>
+  </rule>
+</zone>

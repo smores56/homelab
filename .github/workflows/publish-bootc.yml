@@ -1,5 +1,5 @@
 # Builds, pushes, signs and verifies a derived bootc host image: `server`,
-# `edge`, or `laptop` (design #939, design #1011).
+# `edge`, `laptop`, or `tang` (design #939, design #1011).
 #
 # The hosts share a contract and differ in a few facts, so they share this
 # definition: the base tag they track is a moving uCore stream resolved to a
@@ -28,7 +28,7 @@ on:
   workflow_call:
     inputs:
       image:
-        description: "server, edge, or laptop"
+        description: "server, edge, laptop, or tang"
         required: true
         type: string
       validate_pins:
@@ -79,7 +79,7 @@ jobs:
           IMAGE: ${{ inputs.image }}
         run: |
           case "$IMAGE" in
-            server | edge | laptop) ;;
+            server | edge | laptop | tang) ;;
             *)
               printf '::error::unknown image %s\n' "$IMAGE"
               exit 1
@@ -100,7 +100,10 @@ jobs:
   publish:
     name: build, push, sign, verify
     needs: validate
-    runs-on: ubuntu-24.04
+    # The tang image is arm64 on an arm64-only base: it builds natively on the
+    # arm64 runner and under qemu everywhere else, so the runner is the image's
+    # own fact. A public repository's arm64 runners are free.
+    runs-on: ${{ inputs.image == 'tang' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     # One environment holds the signing key for every artifact this repository
     # publishes: `server-image`. The image name is not part of where the key
@@ -125,6 +128,14 @@ jobs:
           # the runner image happening to ship it is not a dependency.
           sudo apt-get install -y --no-install-recommends jq shellcheck
           ./hosts/laptop/check.sh
+      - name: tang static checks
+        # hosts/tang/check.sh holds this host's invariants: the arm64 base, the
+        # vendored Tailscale pin, the two Tang listeners' allowlists, the stage-only
+        # update window and the policy the host trusts its own updates with.
+        if: inputs.image == 'tang'
+        run: |
+          sudo apt-get install -y --no-install-recommends jq shellcheck
+          ./hosts/tang/check.sh
       - uses: ./.github/actions/install-ci-tools
       - name: the environment key matches the committed public key
         env:
@@ -160,6 +171,7 @@ jobs:
             # The laptop's base is the Fedora release it runs, and its pins file
             # is its own; it is sourced after lib/pins.env so it wins there.
             laptop) . hosts/laptop/pins.env; base=$BASE_IMAGE ;;
+            tang) . hosts/tang/pins.env; base=$BASE_IMAGE ;;
           esac
           digest=$(skopeo inspect --format '{{.Digest}}' "docker://$base")
           if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -191,6 +203,7 @@ jobs:
             server) . lib/hosts.d/server.env ;;
             edge) . lib/hosts.d/edge.env ;;
             laptop) . lib/hosts.d/laptop.env ;;
+            tang) . lib/hosts.d/tang.env ;;
           esac
           tag="sha-${GITHUB_SHA::12}"
           image="${IMAGE_REPO}:${tag}"
@@ -279,6 +292,11 @@ jobs:
               title='Derived laptop image'
               handle="the host's bootc switch takes this tag"
               hint="The laptop follows \`:latest\`; \`bootc switch\` picks up whatever it names."
+              ;;
+            tang)
+              title='Derived tang image'
+              handle="the host's update window stages this tag"
+              hint="The Pi follows \`:latest\`; \`hosts/tang/runbook.md\` stages the update and a person reboots it."
               ;;
           esac
           {

@@ -1,0 +1,29 @@
+[Unit]
+# Join the tailnet as smorespi, for SSH and administration only. The key is a
+# systemd credential: LoadCredential= reads /etc/tang/tailscale-authkey as root
+# and hands the service a 0400 copy, so the key never appears in the unit file,
+# in the command line (where `ps` would show it) or in the environment. The
+# ConditionPathExists lines are what make a host with no key, or one already
+# joined, skip this unit instead of running `tailscale up` with nothing.
+#
+# --ssh=false because sshd is the host's sshd, behind the PIV keys; --accept-routes
+# stays off because the Pi routes nothing. The marker is written last, so a
+# failed join re-runs on the next boot and the firewall bind unit skips instead
+# of waiting for an interface that never appears.
+Description=Join smorespi to the tailnet
+Requires=tailscaled.service
+Wants=network-online.target
+After=network-online.target tailscaled.service
+ConditionPathExists=/etc/tang/tailscale-authkey
+ConditionPathExists=!/var/lib/tang/tailscale-enrolled
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+LoadCredential=tang-tailscale-authkey:/etc/tang/tailscale-authkey
+ExecStart=/usr/bin/tailscale up --hostname=smorespi --accept-routes=false --ssh=false --auth-key=file:${CREDENTIALS_DIRECTORY}/tang-tailscale-authkey
+ExecStart=/usr/bin/install -d -m 0755 /var/lib/tang
+ExecStart=/usr/bin/touch /var/lib/tang/tailscale-enrolled
+
+[Install]
+WantedBy=multi-user.target

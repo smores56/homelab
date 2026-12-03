@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Static checks for the tang image. No container build, no registry, no
+# credentials: everything here reads files.
+#
+#   hosts/tang/check.sh
+#
+# The tree this reads is hosts/tang/; the one file outside it is the workflow
+# that publishes the image, which lives at the repository root with every other
+# workflow. Each check/<subject>.sh holds one subject's assertions and runs in
+# this file's context: `host`, `repo`, `publish_workflow`, the `ok`/`bad`
+# counters below, and `directives` where a stack is compared row for row.
+set -uo pipefail
+
+host=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+cd "$host" || exit 1
+repo=$(cd -- "$host/../.." && pwd)
+# shellcheck disable=SC2034 # every check/*.sh section reads it
+# The trigger is this host's; the build, push, sign and verify live in the one
+# definition every bootc host calls.
+publish_workflow=$repo/.github/workflows/publish-tang-image.yml
+# shellcheck disable=SC2034 # every check/*.sh section reads it
+bootc_workflow=$repo/.github/workflows/publish-bootc.yml
+
+pass=0
+fail=0
+ok() {
+  pass=$((pass + 1))
+  printf 'ok   %s\n' "$1"
+}
+bad() {
+  fail=$((fail + 1))
+  printf 'FAIL %s\n' "$1"
+  [[ -n ${2:-} ]] && printf '     %s\n' "${2//$'\n'/$'\n'     }"
+  return 0
+}
+
+# section <file>: source one check/ section. This file cannot use `set -e` (a
+# section runs commands whose failure is the row's answer), so the load is what
+# fails loudly: a driver that cannot read a section would otherwise report a
+# green run with the assertions it never ran.
+section() {
+  # shellcheck source=/dev/null
+  source "$1" || {
+    printf 'FAIL %s does not load\n' "${1#"$host"/}" >&2
+    exit 1
+  }
+}
+
+sections=("$host"/check/*.sh)
+if [[ ! -e ${sections[0]} ]]; then
+  printf 'FAIL hosts/tang/check/ holds no section\n' >&2
+  exit 1
+fi
+for file in "${sections[@]}"; do
+  section "$file"
+done
+
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+[[ $fail -eq 0 ]]
