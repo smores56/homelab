@@ -165,6 +165,34 @@ RUN set -eux; \
 # polkit action.
 COPY hosts/laptop/rootfs/ /
 
+# The runtime extension (SDLC #1243): the session config lives under /usr/share
+# and arrives as a signed DDI, so changing it is not a change to this image. The
+# merge verifies the DDI's verity signature against the trust anchor shipped
+# here, and the platform templates render this host's updater -- only the sysext
+# ones, because the laptop runs no daily platform update (bootc updates stay
+# stage-only, below).
+COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/smortress-sysext.pem
+COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in /run/build/units/
+COPY lib/hosts.d/laptop.env /run/build/
+RUN python3 /run/build/units/render-units.py --facts /run/build/laptop.env \
+    --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
+# The updater program, and the copy of this host's payload CI signs. A local build
+# has no signing key and stages nothing, so the image ships no baseline and the
+# first-boot unit fetches one; CI stages the DDI in build/baseline
+# (publish-bootc.yml) and the first boot installs it before the session starts.
+# The updater sources log.sh from this directory; without it the program exits at
+# its first source line, which is every boot and every night.
+COPY scripts/lib/ /usr/libexec/lib/
+COPY scripts/sysext-update.sh /usr/libexec/sysext-update
+COPY build/baseline/ /run/build/baseline/
+RUN set -eux; \
+    chmod 0755 /usr/libexec/sysext-update; \
+    if [ -s /run/build/baseline/laptop.sysext.raw ]; then \
+      install -D -m 0644 /run/build/baseline/laptop.sysext.raw /usr/share/sysext-baseline.raw; \
+      test -s /usr/share/sysext-baseline.raw; \
+    fi; \
+    rm -rf /run/build/baseline
+
 # The containers signature policy is one contract with one per-host table, and
 # this image is where the two meet: lib/containers/policy.json is the half no
 # host may vary and policy.d/smorespro.json is this host's registry trust. It is
@@ -229,9 +257,28 @@ RUN set -eux; \
       smorespro-tailscale-operator.service \
       systemd-resolved.service \
       smorespro-nym-vpnd.service \
+      smorespro-sysext-update.timer \
+      smorespro-sysext-boot.service \
+      smorespro-sysext-first-boot.service \
       bootc-fetch-apply-updates.timer; \
     systemctl mask rpm-ostreed-automatic.timer; \
     systemctl set-default graphical.target
+
+# The parts of the extension wiring the enable above cannot prove about itself:
+# the boot unit is enabled and ordered before the targets it fills, the merge has
+# a trust anchor, and the renderer was handed only the sysext templates -- a full
+# render would add the daily platform update this host deliberately does not run.
+RUN set -eux; \
+    test -e /etc/systemd/system/multi-user.target.wants/smorespro-sysext-boot.service; \
+    grep -qxF 'Before=timers.target multi-user.target shutdown.target' \
+      /usr/lib/systemd/system/smorespro-sysext-boot.service; \
+    grep -qxF 'ExecStart=/usr/libexec/sysext-update --boot' \
+      /usr/lib/systemd/system/smorespro-sysext-boot.service; \
+    test -x /usr/libexec/sysext-update; \
+    test -r /usr/libexec/lib/log.sh; \
+    test -e /usr/lib/verity.d/smortress-sysext.pem; \
+    test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
+    test ! -e /usr/lib/systemd/system/smorespro-platform-update.service
 
 # Syncthing is a user service, so it is enabled globally rather than through the
 # system-unit list: a bootc build has no logged-in user to preset it for, and a

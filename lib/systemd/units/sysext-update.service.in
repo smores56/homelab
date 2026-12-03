@@ -7,17 +7,22 @@ Wants=network-online.target
 # again.
 Conflicts=shutdown.target
 Before=shutdown.target
+{{#if PLANE_PAGE}}
 OnFailure={{UNIT_PREFIX}}-page@%n.service
+{{/if}}
 
 [Service]
 Type=oneshot
-# The release is public, so the fetch needs no secret; the page does, and it is
-# the same document the image's own update uses.
+# The release is public, so the fetch needs no secret. The page does, and a host
+# that pages nothing renders no page lines at all: an empty fact is not a value,
+# and a check nobody declared is what the notify check refuses.
 Environment=SYSEXT_NAME={{SYSEXT_NAME}}
 Environment=SYSEXT_REPO={{SYSEXT_REPO}}
+{{#if PLANE_PAGE}}
 Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
 Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}
 ExecStartPost=-/usr/libexec/deploy-page --ok %n
+{{/if}}
 ExecStart=/usr/libexec/sysext-update
 TimeoutStartSec=1800
 UMask=0077

@@ -162,9 +162,9 @@ inputs_of() {
 
 @test "the reusable workflow whitelists the image name before anything uses it" {
     # The `case` is the only place the input becomes a file, a path or an
-    # argument: the four steps that read it all take it from env, and nothing
+    # argument: the five steps that read it all take it from env, and nothing
     # outside the whitelist reaches them.
-    assert_equal "$(grep -cF 'IMAGE: ${{ inputs.image }}' "$bootc")" 5
+    assert_equal "$(grep -cF 'IMAGE: ${{ inputs.image }}' "$bootc")" 6
     contains 'server | edge | laptop) ;;' "$bootc"
     contains '::error::unknown image %s' "$bootc"
     # One environment-bearing job, and it is the publisher, under the one

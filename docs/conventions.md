@@ -132,11 +132,12 @@ A change lands through its own artifact, never by an operator's hand:
 - A boot change is a merge: `smortress-platform-update.timer` resolves the
   published digest at 03:00 and `bootc switch --apply` reboots into it, and
   greenboot judges that boot (`hosts/server/runbook.md` §4.5, §4.6).
-- A runtime change is one signed DDI per host, built by
-  `.github/workflows/publish-server-sysext.yml` through `publish-sysext.yml`, and
-  applied by `smortress-sysext-update.timer` at 04:00: fetch, verify,
+- A runtime change is one signed DDI per host, built by that host's
+  `.github/workflows/publish-<host>-sysext.yml` through `publish-sysext.yml`, and
+  applied by `<prefix>-sysext-update.timer` at 04:00: fetch, verify,
   `systemd-sysext refresh`, `daemon-reload`, then start what the extension's own
-  unit list names. No reboot.
+  unit list names. No reboot. A host image also carries a signed baseline of its
+  payload for a first boot with no network.
 - `/etc` is never overlaid, by extension or by a converge.
   `systemd-confext` was rejected on evidence, not taste: an upper directory rooted
   in `/var` is `var_lib_t`, so the confined boot writers are refused
