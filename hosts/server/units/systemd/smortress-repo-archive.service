@@ -34,7 +34,7 @@ Environment=REPO_ARCHIVE_TOKEN_FILE=%t/smortress-repo-archive/github-token
 # The engine is the pinned runtime image, named once: the capture reads it as
 # REPO_ARCHIVE_IMAGE and runs its tool inside it. Never a tag -- the host has no
 # registry credential and the runtime policy accepts only our signature.
-Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:d1b32785d3dd032275d7b9dcf1f58684a0391126cb86ca222ef89cc577ba0f57
+Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:bc4980694c846721fc330d67ddd705abf5a9823ee1c1aa30db8079f4edda6116
 ExecStart=/usr/libexec/repo-archive-capture
 # The sandbox this unit used to carry is the container's now: one `podman run`
 # with a read-only root, no capabilities, no new privileges, a host network and

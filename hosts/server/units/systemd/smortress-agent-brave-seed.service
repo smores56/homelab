@@ -46,7 +46,7 @@ ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-brave-seed \
   --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
   --env PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint python3 \
-  ghcr.io/smores56/homelab-platform/agent-runtime@sha256:d1b32785d3dd032275d7b9dcf1f58684a0391126cb86ca222ef89cc577ba0f57 \
+  ghcr.io/smores56/homelab-platform/agent-runtime@sha256:bc4980694c846721fc330d67ddd705abf5a9823ee1c1aa30db8079f4edda6116 \
   -m apps.brave_ingest.seed --prefs /data/Default/Preferences \
   --seed-file /run/secrets/brave-sync-seed
 # A refusal (missing secret, empty or malformed seed, unwritable profile) is exit 3
