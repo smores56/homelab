@@ -73,13 +73,17 @@ done
 # extension while reporting the new digest. Unmerging after the install and
 # merging again rebuilds the device from the path.
 merge_now() {
-  systemd-sysext unmerge >/dev/null 2>&1 || true
+  # `refresh` is systemd's own unmerge-and-merge-again, and --always-refresh=yes
+  # is what stops it from answering "no change was found" and reusing the device
+  # the previous merge is bound to -- the state that kept this host serving the
+  # extension it had before the one it had just installed.
+  #
   # The default image policy is
   # `root=verity+signed+encrypted+unprotected+absent`, and `unprotected` is the
   # hole: an image whose signature could not be validated is still allowed, so
   # the trust anchor would gate nothing. Naming the policy without `unprotected`
   # makes the merge fail rather than take an image this host cannot vouch for.
-  systemd-sysext merge --image-policy=root=verity+signed
+  systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed
 }
 
 if ((boot)); then
