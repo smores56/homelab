@@ -12,10 +12,15 @@ script=scripts/sysext-spike.sh
 runbook=hosts/server/runbook.md
 
 @test "the spike names erofs-utils when mkfs.erofs is absent" {
-    local tmp=$BATS_TEST_TMPDIR/bin tool
+    local tmp=$BATS_TEST_TMPDIR/bin tool path
     mkdir -p "$tmp"
     for tool in bash systemd-repart openssl; do
-        ln -s "$(command -v "$tool")" "$tmp/$tool"
+        path=$(command -v "$tool" 2>/dev/null || true)
+        if [[ -z $path && $tool == systemd-repart ]]; then
+            path=/usr/lib/systemd/systemd-repart
+        fi
+        [[ -n $path && -x $path ]] || skip "$tool is absent; the recipe's check cannot run"
+        ln -s "$path" "$tmp/$tool"
     done
     run env PATH="$tmp" "$script" check
     assert_failure 2
@@ -23,6 +28,8 @@ runbook=hosts/server/runbook.md
 }
 
 @test "the spike builds a signed sysext DDI with the fixture unit" {
+    command -v systemd-repart >/dev/null || test -x /usr/lib/systemd/systemd-repart ||
+        skip "systemd-repart is absent; the host and CI proof cover the build"
     command -v mkfs.erofs >/dev/null ||
         skip "mkfs.erofs (erofs-utils) is absent; the host and CI proof cover the build"
     run "$script" build --out "$BATS_TEST_TMPDIR/out"
