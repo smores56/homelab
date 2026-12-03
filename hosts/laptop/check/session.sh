@@ -28,7 +28,7 @@ else
   bad "Brave Origin must come from the vendor repo, disabled after install"
 fi
 
-if ! grep -qE 'tuned-ppd|playerctl|brightnessctl|grim|slurp|wl-clipboard|gvfs-mtp|iwlwifi-mvm-firmware|rsync|alsa-utils|foot|tuigreet' Containerfile; then
+if ! grep -qE 'tuned-ppd|playerctl|brightnessctl|grim|slurp|gvfs-mtp|iwlwifi-mvm-firmware|rsync|alsa-utils|foot|tuigreet' Containerfile; then
   ok "no package the session never calls"
 else
   bad "no package the session never calls"
@@ -54,6 +54,17 @@ if grep -qE '^ +libva-intel-media-driver' Containerfile &&
   ok "the image ships the iHD VA-API driver Xe needs"
 else
   bad "the image ships the iHD VA-API driver Xe needs"
+fi
+
+# fish's clipboard functions exec wl-copy and wl-paste on Wayland; without the
+# package Ctrl+V returns no data and Ctrl+X falls back to OSC 52, which the
+# terminal caps.
+if grep -qE '^ +(.* )?wl-clipboard[ ;]' Containerfile &&
+  grep -q 'test -x /usr/bin/wl-copy' Containerfile &&
+  grep -q 'test -x /usr/bin/wl-paste' Containerfile; then
+  ok "the image ships the Wayland clipboard tools fish calls"
+else
+  bad "the image ships the Wayland clipboard tools fish calls"
 fi
 
 if grep -qE '^u[[:space:]]+greeter[[:space:]]' rootfs/usr/lib/sysusers.d/smorespro-greeter.conf 2>/dev/null; then
