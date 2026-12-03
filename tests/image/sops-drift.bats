@@ -55,6 +55,21 @@ fixture() {
     assert_output --partial '100755'
 }
 
+# An image ships /etc symlinks into /usr/share, which git stores as links and
+# the tree does not hold the bytes of: the scan reads every tracked path, so a
+# link it followed would fail the whole check on a file with no ciphertext in it.
+@test "a tracked symlink is not read as a ciphertext" {
+    dir=$BATS_TEST_TMPDIR/symlink-tree
+    fixture "$dir"
+    ln -s /usr/share/greetd/config.toml "$dir/rootfs-config.toml"
+    git -C "$dir" add rootfs-config.toml
+    git -C "$dir" -c user.name=fixture -c user.email=fixture@example.invalid \
+        commit -qm fixture
+
+    run python3 "$dir/scripts/sops-policy.py" check --repo "$dir"
+    assert_success
+}
+
 # The dependency runs one way: a human checkout may audit the machine, never
 # the reverse. No dotfiles ref, URL or fetch may return here.
 @test "the comparison fetches and pins nothing from dotfiles" {
