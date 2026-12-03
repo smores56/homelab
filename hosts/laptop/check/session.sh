@@ -58,6 +58,20 @@ else
   bad "the image ships the PulseAudio server the session's clients expect"
 fi
 
+# Waterfox is a Flatpak, and the sandbox needs three things from the host for
+# speech synthesis: the client library the freedesktop runtime does not ship,
+# the espeak-ng module behind the daemon, and a socket the user manager starts
+# at login. The package enables only its system unit, so the global enable is
+# part of the fix rather than a detail of the package's scriptlets.
+if grep -qE '^ +(.* )?speech-dispatcher speech-dispatcher-espeak-ng' Containerfile &&
+  grep -q 'systemctl --global enable .*speech-dispatcher.socket' Containerfile &&
+  grep -q 'test -f /usr/lib64/libspeechd.so.2' Containerfile &&
+  grep -q 'test -x /usr/lib64/speech-dispatcher-modules/sd_espeak-ng' Containerfile; then
+  ok "the image gives the Flatpak browser a speech-dispatcher to talk to"
+else
+  bad "the image gives the Flatpak browser a speech-dispatcher to talk to"
+fi
+
 # Intel Xe has no VA-API driver in mesa: iHD is a separate package. Without it
 # vaInitialize fails and Chromium cannot hardware-decode HEVC at all, which
 # shows up as a black video element rather than an error.
