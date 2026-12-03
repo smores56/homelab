@@ -117,7 +117,7 @@ fi
 # cannot, and carries a Description= instead. A drop-in of an upstream unit
 # takes that unit's name, so only a drop-in of a unit this tree installs is
 # judged here.
-declare -A host_prefix=([server]=smortress- [edge]=smoresnet- [laptop]=smorespro-)
+declare -A host_prefix=([server]=smortress- [edge]=smoresnet- [laptop]=smorespro- [tang]=tang-)
 unit_bad=()
 units=0
 for path in "${tracked[@]}"; do
