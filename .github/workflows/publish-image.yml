@@ -122,7 +122,6 @@ jobs:
         uses: ./.github/actions/sign-image
         with:
           ref: ${{ format('ghcr.io/smores56/homelab-platform/{0}@{1}', inputs.name, steps.build.outputs.digest) }}
-          repo: ${{ format('ghcr.io/smores56/homelab-platform/{0}', inputs.name) }}
           private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
           password: ${{ secrets.COSIGN_PASSWORD }}
       - name: prove a policy-checked, anonymous pull

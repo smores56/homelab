@@ -289,12 +289,27 @@ inputs_of() {
     for path in "$bootc" "$reusable"; do
         contains 'uses: ./.github/actions/sign-image' "$path"
     done
-    contains '--new-bundle-format=false' .github/actions/sign-image/action.yml
+    sign_action=.github/actions/sign-image/action.yml
+    contains '--new-bundle-format=false' "$sign_action"
+    contains '--use-signing-config=false' "$sign_action"
     contains '--new-bundle-format=false' scripts/mirror-quadlet-images.sh
     # The bootc publish logs in to a RUNNER_TEMP config; an export does not
     # cross steps, so the action is told where it is.
     contains 'docker_config: ${{ runner.temp }}/docker-config' "$bootc"
-    # The workflows themselves never sign inline again.
-    run grep -l 'cosign sign' "$bootc" "$reusable" .github/workflows/publish-app-images.yml
-    assert_failure
+    # The repository the signature proves comes from the ref being signed, not
+    # from a second input that could disagree with it.
+    refute grep -q 'inputs.repo' "$sign_action"
+    # No workflow signs inline: the action and the mirror script are the only
+    # two places a signature is written.
+    run grep -l 'cosign sign' .github/workflows/*.yml
+    assert_equal "$status" 1
+}
+
+@test "the bootc summary step gets the tag the push step used" {
+    # The push step owns the tag; the summary step prints the ref a host is meant
+    # to switch to. Splitting the step without passing the tag left `$image`
+    # unbound under set -u, after `latest` had already moved.
+    contains 'echo "tag=${tag}"' "$bootc"
+    contains 'TAG: ${{ steps.push.outputs.tag }}' "$bootc"
+    contains 'image="${IMAGE_REPO}:${TAG}"' "$bootc"
 }

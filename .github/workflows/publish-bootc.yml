@@ -203,13 +203,15 @@ jobs:
           podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" "$image"
           digest=$(cat "$RUNNER_TEMP/digest")
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "repo=${IMAGE_REPO}" >>"$GITHUB_OUTPUT"
-          echo "digest=${digest}" >>"$GITHUB_OUTPUT"
+          {
+            echo "repo=${IMAGE_REPO}"
+            echo "tag=${tag}"
+            echo "digest=${digest}"
+          } >>"$GITHUB_OUTPUT"
       - name: sign and verify the pushed digest
         uses: ./.github/actions/sign-image
         with:
           ref: ${{ steps.push.outputs.repo }}@${{ steps.push.outputs.digest }}
-          repo: ${{ steps.push.outputs.repo }}
           private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
           password: ${{ secrets.COSIGN_PASSWORD }}
           docker_config: ${{ runner.temp }}/docker-config
@@ -219,10 +221,12 @@ jobs:
           ACTOR: ${{ github.actor }}
           IMAGE: ${{ inputs.image }}
           IMAGE_REPO: ${{ steps.push.outputs.repo }}
+          TAG: ${{ steps.push.outputs.tag }}
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
           authfile="$RUNNER_TEMP/auth.json"
+          image="${IMAGE_REPO}:${TAG}"
           digest=$DIGEST
           # `latest` is each host's own handle for a manual update: the server's
           # operator runs `bootc switch` and `bootc upgrade` against it, the edge

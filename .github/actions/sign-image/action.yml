@@ -10,9 +10,6 @@ inputs:
   ref:
     description: "repository@sha256:digest, the exact ref to sign"
     required: true
-  repo:
-    description: "repository without a tag, for the .sig lookaside assert"
-    required: true
   private_key:
     description: "the signing key (COSIGN_PRIVATE_KEY)"
     required: true
@@ -35,18 +32,26 @@ runs:
         COSIGN_PRIVATE_KEY: ${{ inputs.private_key }}
         COSIGN_PASSWORD: ${{ inputs.password }}
         REF: ${{ inputs.ref }}
-        REPO: ${{ inputs.repo }}
         AUTH_DIR: ${{ inputs.docker_config }}
       run: |
         set -euo pipefail
         # The bootc publish logs in to a RUNNER_TEMP config, and an export does
         # not cross steps; without this the signature push is anonymous.
         if [[ -n ${AUTH_DIR:-} ]]; then export DOCKER_CONFIG=$AUTH_DIR; fi
+        repo=${REF%@*}
+        digest=${REF##*@}
+        # One input cannot disagree with itself: the repository comes from the
+        # ref being signed, and a ref without a digest is a caller bug.
+        if [[ $repo == "$REF" || ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
+          printf 'sign-image: ref must be <repo>@sha256:<64 hex>, got %s\n' "$REF" >&2
+          exit 2
+        fi
         # The lookaside tag is <repo>:<sha256-hex>.sig, not repo:tag:<hex>.sig.
         cosign sign --key env://COSIGN_PRIVATE_KEY --yes \
           --new-bundle-format=false --use-signing-config=false "$REF"
-        digest=${REF##*@}
-        skopeo inspect --raw "docker://${REPO}:${digest/:/-}.sig" >/dev/null
-        # `cosign verify` alone reads the bundle and would pass while the host
-        # rejects the image, so the lookaside assert above is the real proof.
+        skopeo inspect --raw "docker://${repo}:${digest/:/-}.sig" >/dev/null
+        # Both flags are the pinned cosign's defaults; they are written because
+        # the format is a load-bearing choice, not an accident. cosign 2.6.1's
+        # verify reads the same legacy tag. A cosign v3 bump flips the verify
+        # default too, so the bump must set it — this comment is the reminder.
         cosign verify --key lib/containers/cosign.pub "$REF"
