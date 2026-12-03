@@ -161,14 +161,15 @@ publish() {
     done
     # The drop-in adds the policy to the unit's own ExecStart, which is `refresh`;
     # the updater itself unmerges and merges, so its policy names `merge`.
-    run grep -qF 'merge --image-policy=root=verity+signed' "$updater"
+    run grep -qF 'refresh --always-refresh=yes --image-policy=root=verity+signed' "$updater"
     assert_success
 }
 
-# The device behind a merge is bound to the inode it was created from. Replacing
-# the file under a live merge left the host serving the previous extension while
-# reporting the new digest, so the cycle is explicit and ordered.
-@test "the install is followed by an unmerge and a fresh merge" {
+# The device behind a merge is bound to the inode it was created from, and
+# `refresh` without the flag answers "no change was found" and reuses it -- the
+# host kept serving the previous extension while reporting the new digest. The
+# cycle must be forced.
+@test "every merge is a forced refresh" {
     publish one
     run "$updater"
     assert_success
@@ -176,13 +177,10 @@ publish() {
     run "$updater"
     assert_success
 
-    assert [ "$(grep -nxF 'systemd-sysext unmerge' "$log" | tail -1 | cut -d: -f1)" \
-        -lt "$(grep -nxF 'systemd-sysext merge --image-policy=root=verity+signed' "$log" | tail -1 | cut -d: -f1)" ]
-    assert [ "$(grep -c 'systemd-sysext unmerge' "$log")" -ge 1 ]
+    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log"
+    refute grep -qxF 'systemd-sysext refresh --image-policy=root=verity+signed' "$log"
 }
 
-# A same-named file in an earlier systemd-sysext directory is merged instead of
-# the managed one; the run must refuse instead of reporting a success.
 @test "a shadow copy in a search directory is refused" {
     local shadow=$BATS_TEST_TMPDIR/shadow
     mkdir -p "$shadow"
@@ -201,7 +199,7 @@ publish() {
     assert_success
     assert_equal "$(cat "$SYSEXT_DIR/server.sysext.raw")" 'extension two'
     grep -qF 'releases/download/sysext-server-latest/server.sysext.raw' "$log"
-    grep -qxF 'systemd-sysext merge --image-policy=root=verity+signed' "$log"
+    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log"
     grep -qxF 'systemctl daemon-reload' "$log"
 }
 
@@ -412,11 +410,11 @@ EOF
     # exactly as the timer left it, with no `.new` and no `.prev`.
     assert [ -z "$(ls -A "$SYSEXT_DIR")" ]
     refute grep -qF 'server.sysext.raw' "$log"
-    grep -qxF 'systemd-sysext merge --image-policy=root=verity+signed' "$log"
+    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log"
     grep -qxF 'systemctl daemon-reload' "$log"
     grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-prune.timer' "$log"
     grep -qxF 'systemctl start smortress-prune.timer' "$log"
-    assert [ "$(grep -nxF 'systemd-sysext merge --image-policy=root=verity+signed' "$log" | cut -d: -f1)" \
+    assert [ "$(grep -nxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log" | cut -d: -f1)" \
         -lt "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" ]
     assert_output --partial 'units: 1 started, 0 failed'
 }
