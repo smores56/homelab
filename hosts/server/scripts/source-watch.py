@@ -206,7 +206,7 @@ class Feed:
         for line in reversed(lines):
             try:
                 self.seq = int(json.loads(line).get("seq", 0))
-            except ValueError, AttributeError:
+            except (ValueError, AttributeError):
                 continue
             break
 

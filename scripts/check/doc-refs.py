@@ -167,7 +167,7 @@ def failures() -> list[tuple[str, str]]:
             continue
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
-        except IsADirectoryError, UnicodeDecodeError:
+        except (IsADirectoryError, UnicodeDecodeError):
             continue
         if path.suffix == ".md":
             fenced = False

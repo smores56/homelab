@@ -196,11 +196,11 @@ def _provider_reason(error: urllib.error.HTTPError) -> str:
 
     try:
         body = error.read(4096)
-    except OSError, ValueError:
+    except (OSError, ValueError):
         return ""
     try:
         payload = json.loads(body.decode("utf-8"))
-    except UnicodeDecodeError, json.JSONDecodeError:
+    except (UnicodeDecodeError, json.JSONDecodeError):
         return ""
     if not isinstance(payload, Mapping):
         return ""
