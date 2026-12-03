@@ -82,7 +82,9 @@ docs/           flat topic pages
   `scripts/` and `check/`. `edge/` bakes its units into
   `rootfs/usr/lib/systemd/system/`. `laptop/` has the same shape as the others
   and adds a `pins.env` of its own for the versions it moves alone, plus
-  `README.md` and `switch.md`.
+  `README.md` and `switch.md`. `tang/` is the same shape for a Fedora IoT host:
+  its `pins.env` holds the arm64 base and its one vendored tarball, and its
+  `rootfs/` is the whole delivery because Fedora IoT ships the boot chain.
 - The platform plane is the one exception, and it is a parameterised body rather
   than a shared tree: one authored unit per role in `lib/systemd/units/*.in`,
   that host's values in `lib/hosts.d/<host>.env`, and
