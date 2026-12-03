@@ -35,6 +35,8 @@ on:
       - "apps/tuta_calendar/**"
       - "apps/tinyfish_proxy/**"
       - "images/agent-runtime/**"
+      # The action that signs every digest: a fix there must republish.
+      - ".github/actions/sign-image/**"
       # The programs agent-runtime bakes from the host tree (SDLC #1240,
       # #1241). They are COPY sources of images/agent-runtime/Containerfile,
       # so a change here makes the pinned digest stale even though the

@@ -188,6 +188,9 @@ boot_patterns+=(
   scripts/build-image.sh
   scripts/render-ignition.sh
   .github/workflows/publish-bootc.yml
+  # The action both bootc and the app publish sign through: a fix there must
+  # republish, or every image stays signed the broken way.
+  .github/actions/sign-image/**
   "$image_definition"
 )
 # The exclusions come last, because a manifest row sits under a directory the

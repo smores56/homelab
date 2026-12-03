@@ -22,6 +22,8 @@ on:
       # sign or verify triggers no publish, and the last image built from an
       # older definition stays current.
       - ".github/workflows/publish-bootc.yml"
+      # The action that signs every digest: a fix there must republish.
+      - ".github/actions/sign-image/**"
   workflow_dispatch:
 
 permissions:
