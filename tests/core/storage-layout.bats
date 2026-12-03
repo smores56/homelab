@@ -39,7 +39,7 @@ load ../helpers
 
 @test "raw datasets are immutable except the user-facing trees" {
     # Every dataset defaults to immutable, so a mount of a tree nothing claims
-    # would be read-only by default. The four user-mutable trees are the ones an
+    # would be read-only by default. The user-mutable trees are the ones an
     # application writes user-facing content into (SDLC #1213).
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
@@ -47,6 +47,8 @@ load ../helpers
     assert_equal "$(dataset_mutability_for raw/photos)" user-mutable
     assert_equal "$(dataset_mutability_for raw/books)" user-mutable
     assert_equal "$(dataset_mutability_for raw/git)" user-mutable
+    assert_equal "$(dataset_mutability_for raw/email)" user-mutable
+    assert_equal "$(dataset_mutability_for raw/calendar)" user-mutable
     assert_equal "$(dataset_mutability_for raw/music)" immutable
     assert_equal "$(dataset_mutability_for raw/wallpapers)" immutable
     assert_equal "$(dataset_mutability_for raw/repo-archive)" immutable
@@ -60,6 +62,8 @@ load ../helpers
     assert_equal "$(dataset_for_path /srv/photos)" raw/photos
     assert_equal "$(dataset_for_path /var/srv/photos/2024)" raw/photos
     assert_equal "$(dataset_for_path /srv/files/todos)" raw/files
+    assert_equal "$(dataset_for_path /srv/email/INBOX)" raw/email
+    assert_equal "$(dataset_for_path /var/srv/calendar/primary)" raw/calendar
     assert_equal "$(dataset_for_path /var/lib/immich/postgres)" state/immich-postgres
     run dataset_for_path /srv/not-a-dataset
     assert_failure
@@ -368,16 +372,23 @@ EOF
     assert_equal "$(unit_keys repo-archive)" raw/repo-archive
 }
 
-# The four API feeds are the only copy of their sources and their absence
-# history cannot be rebuilt, so the dataset is state and the feed is its own
-# restore unit (design #1204).
+@test "email and calendar pages are raw datasets" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(mountpoint_for raw/email)" /var/srv/email
+    assert_equal "$(mountpoint_for raw/calendar)" /var/srv/calendar
+}
+
+# Mail and calendar pages are portable content in raw datasets; the collector's
+# ledgers stay in state/agent-feeds. The feeds unit still restores one point in
+# time (design #1204, #1267).
 @test "state/agent-feeds is a feed dataset with its own restore unit" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(mountpoint_for state/agent-feeds)" /var/lib/agent/feeds
     assert_equal "$(printf '%s\n' "${dataset_order[@]}" | grep -cx state/agent-feeds)" 1
     assert_equal "$(printf '%s\n' "${units[@]}" | grep -cx feeds)" 1
-    assert_equal "$(unit_keys feeds)" state/agent-feeds
+    assert_equal "$(unit_keys feeds)" $'raw/email\nraw/calendar\nstate/agent-feeds'
     assert_equal "$(readiness_instance state/agent-feeds)" state-agent-feeds
 }
 
