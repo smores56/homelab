@@ -65,11 +65,7 @@ jobs:
 
   check:
     name: check
-    # Pinned, as every publish workflow is: `ubuntu-latest` rolled to 26.04 on
-    # 2026-12-03 and the suite reads the runner's own tools -- no systemd-repart,
-    # a different `sort` collation and matchpathcon text. A suite that judges the
-    # tree must not change with the image beneath it.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     # The required check. always() so a failed plan is still reported by this
     # job: a skipped required check leaves the pull request waiting.
     if: always()
@@ -115,6 +111,11 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr
+          # systemd-repart is shipped under /usr/lib/systemd on some images and
+          # linked into PATH on others; the recipe needs the command either way.
+          command -v systemd-repart >/dev/null ||
+            sudo ln -sf /usr/lib/systemd/systemd-repart /usr/local/bin/systemd-repart
+          command -v systemd-repart
 
       # The diff is read here and nowhere else: this step selects the suites and
       # labels the folded checks, and every later step gates on its answer.

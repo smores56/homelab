@@ -130,12 +130,12 @@ install -d "$out/usr/share/smortress"
 # subset is a second, additive file -- absent from an older extension, which a
 # reader treats as "no generated units".
 if ((${#shipped[@]})); then
-  printf '%s\n' "${shipped[@]}" | sort >"$out/usr/share/smortress/sysext-units.txt"
+  printf '%s\n' "${shipped[@]}" | LC_ALL=C sort >"$out/usr/share/smortress/sysext-units.txt"
 else
   : >"$out/usr/share/smortress/sysext-units.txt"
 fi
 if ((${#generated[@]})); then
-  printf '%s\n' "${generated[@]}" | sort >"$out/usr/share/smortress/sysext-quadlets.txt"
+  printf '%s\n' "${generated[@]}" | LC_ALL=C sort >"$out/usr/share/smortress/sysext-quadlets.txt"
 else
   : >"$out/usr/share/smortress/sysext-quadlets.txt"
 fi

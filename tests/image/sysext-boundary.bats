@@ -123,9 +123,9 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
-    assert_output $'work-network.service\nwork.service\nwork-volume.service'
+    assert_output $'work-network.service\nwork-volume.service\nwork.service'
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
-    assert_output $'work-network.service\nwork.service\nwork-volume.service'
+    assert_output $'work-network.service\nwork-volume.service\nwork.service'
 }
 
 # A template has no [Install] and only an instance starts it: `systemctl start
