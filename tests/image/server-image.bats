@@ -111,7 +111,7 @@ contains() {
 @test "build-image.sh takes a host and names every Containerfile" {
 	run scripts/build-image.sh --help
 	assert_success
-	assert_output --partial 'scripts/build-image.sh [server|edge|laptop]'
+	assert_output --partial 'scripts/build-image.sh [server|edge|laptop|tang]'
 	run scripts/build-image.sh nosuch
 	assert_failure 2
 	assert_output --partial 'unknown host nosuch'
