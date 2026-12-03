@@ -394,47 +394,71 @@ Applied from the smortress checkout; what a wrong apply takes down is on this bo
 ## Mail for the apex
 
 `sammohr.dev` takes its mail from Thundermail, and `tofu/mail.tf` is the whole
-delivery path: MX, SPF, DKIM selectors, MTA-STS, TLS reports, DMARC and the SRV
-autoconfig set. The records were dashboard edits under the provider this
-replaced, so the cutover is one deletion pass in the dashboard and one merge —
-the apply is additive and a create over a name that already exists fails record
-by record.
+delivery path: MX, SPF, DKIM selectors, MTA-STS (the pointer and the host that
+serves the policy), TLS reports, DMARC and the SRV autoconfig set. The records
+were dashboard edits under the provider this replaced. Cloudflare answers a
+second MX or TXT at a name it already has, so a deletion this misses does not
+fail the apply: it splits inbound mail, voids SPF and voids DMARC while the plan
+is green. Delete first, then apply, then read the zone back.
 
-1. In the Cloudflare dashboard, delete the old provider's records. The MX goes
-   last: until it is gone, mail still arrives at the old provider, and once it
-   is gone the next mail that lands is the one after the merge.
+1. In the Cloudflare dashboard, delete the old provider's records:
+   - `mta-sts` CNAME — the name the new policy host is created at.
    - `_mta-sts` CNAME — it cannot coexist with the TXT that replaces it.
    - `@` TXT `t-verify=…` — the old provider's domain verification.
    - `@` TXT — `v=spf1 include:spf.tutanota.de -all`
    - `_dmarc` TXT — `v=DMARC1; p=quarantine; adkim=s`
-   - `@` MX — `10 mail.tutanota.de.`
-2. Merge the PR. `tofu-apply` plans and applies unattended while the plan adds
-   records only; thirteen are created and nothing is replaced or destroyed.
-3. Read the zone back:
+   - `@` MX — `10 mail.tutanota.de.` — last. Senders then fall back to the apex
+     A, which is proxied, so mail is deferred rather than bounced: nothing is
+     lost for a few hours, but the window is a deferral, not a handoff.
+2. Merge the PR. `tofu-apply` plans and applies unattended: fourteen creates,
+   nothing replaced or destroyed.
+3. Read the zone back, and assert one answer per MX/TXT name — a second record
+   is the half-deleted state above:
    ```sh
-   for q in 'MX sammohr.dev' 'TXT sammohr.dev' 'TXT _dmarc.sammohr.dev' \
-            'TXT _mta-sts.sammohr.dev' 'TXT _smtp._tls.sammohr.dev' \
-            'CNAME tm1._domainkey.sammohr.dev' 'SRV _imaps._tcp.sammohr.dev'; do
-       printf '== %s\n' "$q"; dig +short "$q" 1.1.1.1
-   done
+   dig +short -t MX sammohr.dev @1.1.1.1
+   dig +short -t TXT sammohr.dev @1.1.1.1
+   dig +short -t TXT _dmarc.sammohr.dev @1.1.1.1
+   dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
+   dig +short -t TXT _smtp._tls.sammohr.dev @1.1.1.1
+   dig +short -t CNAME tm1._domainkey.sammohr.dev @1.1.1.1
+   dig +short -t SRV _imaps._tcp.sammohr.dev @1.1.1.1
+   dig +short -t SRV _caldavs._tcp.sammohr.dev @1.1.1.1
    ```
    Expected: `10 mail.thundermail.com.`, `v=spf1 include:spf.thundermail.com
-   -all`, `v=DMARC1; p=none;`, `v=STSv1; id=18139500144460329770`,
+   -all`, `v=DMARC1; p=none; rua=mailto:postmaster@sammohr.dev`, `v=STSv1; id=18139500144460329770`,
    `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
-   `tm1.sammohr.dev.dkim.thunderhosted.com.`, and `0 1 993
-   mail.thundermail.com.`
-4. Send a message from another account and check it arrives; the first one after
-   the MX swap is the end-to-end proof.
+   `tm1.sammohr.dev.dkim.thunderhosted.com.`, `0 1 993 mail.thundermail.com.`
+   and `0 1 443 mail.thundermail.com.`
+4. Fetch the policy the MTA-STS TXT points at:
+   ```sh
+   curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
+   ```
+   It must say `mx: mail.thundermail.com`. A `mx: mail.tutanota.de` body means
+   the old CNAME survived, and a 404 or a certificate error means the provider
+   is not answering for this domain yet; either way an MTA-STS sender refuses
+   the new MX, so remove the `_mta-sts` TXT and the `mta-sts` CNAME from
+   `tofu/mail.tf` and merge that before MX moves. The provider's policy is
+   `mode: testing`, so this check is the only enforcement signal there is.
+5. Wait for the DKIM keys, which the provider mints for the domain after it is
+   added — until then the selector CNAME points at a name that does not resolve:
+   ```sh
+   dig +short -t TXT tm1._domainkey.sammohr.dev @1.1.1.1
+   ```
+   A `v=DKIM1;…` answer is the key; an empty one means signing is not live yet.
+6. Send a message from another account and read the receiving headers: `spf=pass
+   dkim=pass dmarc=pass`. Delivery alone proves nothing — `p=none` lets a
+   DKIM-less message through.
 
-The DKIM CNAMEs are grey-cloud on purpose (`proxied = false` in the file): a
-proxied selector answers with Cloudflare's addresses and verifies nothing.
+DMARC is `p=none` for the first week. The `rua` in `tofu/mail.tf` is what makes
+that checkable: once the aggregate reports and the `_smtp._tls` reports show no
+legitimate sender failing, change the content to `v=DMARC1; p=quarantine;
+adkim=s` and merge — the plan is an in-place update.
 
-DMARC is `p=none` for the first week. Once the `_dmarc` and `_smtp._tls` reports
-show no legitimate sender failing, change the content to
-`v=DMARC1; p=quarantine; adkim=s` and merge — the plan is an in-place update.
-
-A rollback is a revert of the mail commit: the plan destroys the records, so
-`tofu-apply` stops at "the plan replaces or destroys resources" and
-`gh workflow run tofu-apply.yml` from the owner account is the deliberate
-dispatch. The old provider's records are not in this repository; re-add them in
-the dashboard afterwards.
+A rollback is the same file edited back to the old values (`10
+mail.tutanota.de.`, `include:spf.tutanota.de`, `p=quarantine; adkim=s`, the
+`mta-sts` CNAME to `mta-sts.tutanota.de`, `_mta-sts` back to a CNAME). The three
+content edits apply unattended; the two CNAME/TXT swaps are replacements, so the
+plan stops and `gh workflow run tofu-apply.yml` from the owner account is the
+deliberate dispatch. Reverting the commit instead destroys the records and
+leaves the names empty until that dispatch — the same end state, reached with
+mail down.
