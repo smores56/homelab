@@ -47,7 +47,7 @@ After=syncthing.service
 Wants=network.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:75ef9218d4e6746facc14e152f35fa612e9c5873b179b342e19f5d0d4040a954
+Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:d1b32785d3dd032275d7b9dcf1f58684a0391126cb86ca222ef89cc577ba0f57
 ContainerName=smortress-syncthing-hostcheck
 Network=host
 # Entrypoint= replaces the image's, which is a dispatcher into a supervision tree
