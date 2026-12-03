@@ -111,15 +111,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr systemd
-          # systemd-repart is in the systemd package, under PATH on some images
-          # and only under /usr/lib/systemd on others; the recipe accepts both,
-          # and this fails the job rather than the suite when neither is there.
+          # systemd-repart is under PATH on some images and only under
+          # /usr/lib/systemd on others, and 26.04 ships neither; the recipe
+          # accepts both, and its suite says it skipped when there is no answer.
+          # The recipe itself still runs in publish-sysext.yml and
+          # publish-bootc.yml, on the pinned 24.04 that has the tool.
           command -v systemd-repart >/dev/null ||
-            test -x /usr/lib/systemd/systemd-repart || {
-            dpkg -L systemd | grep systemd-repart || true
-            echo 'systemd-repart is not installed' >&2
-            exit 1
-          }
+            test -x /usr/lib/systemd/systemd-repart ||
+            echo '::warning::systemd-repart is absent from this runner; the sysext build suite will skip'
 
       # The diff is read here and nowhere else: this step selects the suites and
       # labels the folded checks, and every later step gates on its answer.
