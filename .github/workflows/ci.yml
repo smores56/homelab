@@ -57,6 +57,14 @@ jobs:
     # `cloudflare-plan` environment, and refuses a PR that changes CI, so the
     # branch file that runs here can reach no credential that writes.
     uses: ./.github/workflows/tofu-plan-pr.yml
+    # GitHub does not hand a called workflow the environment secrets of the job
+    # that names the environment: without a pass, every `secrets.<name>` in
+    # tofu-plan-pr.yml resolves to the empty string and the job fails on a token
+    # it cannot see, silently, since the call itself is valid. `inherit` passes
+    # the names; the called job's `cloudflare-plan` environment supplies the
+    # values. (Found on 2026-12-03, the first pull request to need a plan since
+    # the call was introduced in d77217d8.)
+    secrets: inherit
     # The sticky plan comment needs to write; the workflow itself asks for the
     # same pair, and a called workflow cannot hold more than its caller grants.
     permissions:
