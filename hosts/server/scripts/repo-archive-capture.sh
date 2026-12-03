@@ -24,6 +24,7 @@ owner=${GITHUB_OWNER:-smores56}
 # installs.
 image=${REPO_ARCHIVE_IMAGE:-}
 podman_bin=${PODMAN_BIN:-podman}
+setpriv_bin=${REPO_ARCHIVE_SETPRIV:-setpriv}
 
 # The container runs as the account that owns the dataset, read from the dataset
 # root below. The unit itself is root -- a rootful podman cannot start from a user
@@ -42,6 +43,21 @@ tool=${REPO_ARCHIVE_PATH:-/usr/libexec/github-backup/github-backup}
 version_file=${REPO_ARCHIVE_VERSION_FILE:-/usr/libexec/github-backup/version}
 shim_dir=${REPO_ARCHIVE_SHIM_DIR:-/usr/libexec/github-backup}
 git_bin=${REPO_ARCHIVE_GIT:-/usr/bin/git}
+
+# The host's git reading a mirror the capture wrote, as the account that owns
+# it: this driver is root for podman, and git treats another account's
+# repository as dubious ownership and refuses it. Dropping to the owner is the
+# answer rather than an exemption -- the mirror is theirs, and an operator who
+# runs this program as that account (the drills do) keeps the same path.
+git_read() { # <dir> <arguments...>
+  local dir=$1
+  shift
+  if ((EUID == uid)); then
+    "$git_bin" -C "$dir" "$@"
+  else
+    "$setpriv_bin" --reuid="$uid" --regid="$gid" --clear-groups -- "$git_bin" -C "$dir" "$@"
+  fi
+}
 askpass=${REPO_ARCHIVE_ASKPASS:-/usr/libexec/github-backup/askpass}
 stat_bin=${REPO_ARCHIVE_STAT:-stat}
 container_path=$shim_dir:${REPO_ARCHIVE_CONTAINER_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
@@ -247,7 +263,7 @@ fi
 # writes nothing to it.
 for dir in "$out"/repositories/*/repository; do
   [[ -d $dir ]] || continue
-  if ! "$git_bin" -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+  if ! git_read "$dir" rev-parse --git-dir >/dev/null 2>&1; then
     echo "repo-archive-capture: $dir is not a git repository; a clone did not finish" >&2
     exit 1
   fi
@@ -261,12 +277,12 @@ entries=''
 for dir in "$out"/repositories/*/repository; do
   [[ -d $dir ]] || continue
   name=$(basename -- "$(dirname -- "$dir")")
-  if head=$("$git_bin" -C "$dir" rev-parse --verify -q HEAD 2>/dev/null); then
+  if head=$(git_read "$dir" rev-parse --verify -q HEAD 2>/dev/null); then
     value="\"$head\""
   else
     value=null
   fi
-  refs=$("$git_bin" -C "$dir" for-each-ref 2>/dev/null | wc -l)
+  refs=$(git_read "$dir" for-each-ref 2>/dev/null | wc -l)
   count=$((count + 1))
   [[ -n $entries ]] && entries+=','
   entries+=$'\n'"    \"$name\": {\"head\": $value, \"refs\": $refs}"

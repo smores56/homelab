@@ -67,6 +67,16 @@ setup() {
     write_recorder
     write_tool_stub
     write_stat_stub
+    cat >"$bin/setpriv" <<'EOF'
+#!/usr/bin/env bash
+while (($#)) && [[ $1 == -* ]]; do
+    case $1 in --reuid | --regid) shift 2 ;; *) shift ;; esac
+done
+[[ ${1:-} == -- ]] && shift
+exec "$@"
+EOF
+    chmod 0755 "$bin/setpriv"
+    export REPO_ARCHIVE_SETPRIV=$bin/setpriv
 }
 
 # The fake container. The driver names two entrypoints -- the image's `cat` for
@@ -351,6 +361,26 @@ capture() {
     assert_contains "$(cat "$podman_log")" "--entrypoint /bin/cat $image $REPO_ARCHIVE_VERSION_FILE"
     assert_equal "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tool"])' "$root/github/manifest.json")" \
         "0.69.1"
+}
+
+# The driver runs as root for podman and the mirrors belong to the dataset's
+# account, so git refuses them as "dubious ownership" and a real run failed on
+# the first mirror it read. The read is the owner's, never an exemption.
+@test "the host git reads each mirror as the dataset's account" {
+    cat >"$bin/git-logger" <<EOF
+#!/usr/bin/env bash
+printf '%s %s\\n' "\$(id -u)" "\$*" >>"$tmp/git.log"
+exec "$REAL_GIT" "\$@"
+EOF
+    chmod 0755 "$bin/git-logger"
+    export REPO_ARCHIVE_GIT=$bin/git-logger
+
+    capture
+    assert_success
+    grep -qxF -- "$(id -u) -C $root/github/repositories/alpha/repository rev-parse --git-dir" \
+        "$tmp/git.log" || fail "the mirror was not read as the account that owns it"
+    assert_contains "$(cat hosts/server/scripts/repo-archive-capture.sh)" \
+        '"$setpriv_bin" --reuid="$uid" --regid="$gid" --clear-groups'
 }
 
 # The tool cannot tell a broken fetch from an empty repository, so the comparison
