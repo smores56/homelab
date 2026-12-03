@@ -80,6 +80,19 @@ else
   bad "the image ships the Wayland clipboard tools fish calls"
 fi
 
+# niri copies the session variables into the D-Bus activation environment by
+# running dbus-update-activation-environment at startup. The base ships
+# dbus-broker alone, so a missing dbus-tools leaves the bus on its launch-time
+# environment and niri logs "import environment shell exited with exit status:
+# 1" -- a warning, not a failure, which is why the package and the binary it
+# must supply are asserted here rather than left to the boot.
+if grep -qE '^ +(.* )?dbus-tools[ ;]' Containerfile &&
+  grep -q 'test -x /usr/bin/dbus-update-activation-environment' Containerfile; then
+  ok "the image ships the D-Bus tool niri's environment import runs"
+else
+  bad "the image ships the D-Bus tool niri's environment import runs"
+fi
+
 if grep -qE '^u[[:space:]]+greeter[[:space:]]' rootfs/usr/lib/sysusers.d/smorespro-greeter.conf 2>/dev/null; then
   ok "the image creates the greeter user greetd validates"
 else

@@ -87,13 +87,21 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # terminal truncates; the package supplies /usr/bin/wl-copy and
 # /usr/bin/wl-paste, which the build asserts below.
 #
+# dbus-tools supplies /usr/bin/dbus-update-activation-environment, which niri
+# runs at startup to copy WAYLAND_DISPLAY, DISPLAY, XDG_CURRENT_DESKTOP,
+# XDG_SESSION_TYPE and NIRI_SOCKET into the session bus's activation
+# environment. The base ships dbus-broker alone, so without it that shell exits
+# 1 and niri logs "import environment shell exited with exit status: 1": the
+# variables reach systemd's user manager, but not services the bus activates.
+# The build asserts the binary below.
+#
 # Brave Origin is not in Fedora: it ships only from Brave's own RPM repository
 # (the official vendor package), so the RUN writes that repo before installing
 # it, then disables it so nothing else in the image silently trusts it. The
 # baseurl keeps a literal $basearch, which dnf5 expands per arch.
 RUN set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
-      niri noctalia xwayland-satellite greetd \
+      niri noctalia xwayland-satellite greetd dbus-tools \
       xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-gnome \
       pipewire wireplumber pipewire-alsa pipewire-pulseaudio pipewire-utils alsa-ucm rtkit \
       mesa-dri-drivers mesa-vulkan-drivers mesa-libEGL mesa-libgbm libglvnd-egl \
@@ -383,6 +391,13 @@ RUN set -eux; \
 RUN set -eux; \
     test -x /usr/bin/wl-copy; \
     test -x /usr/bin/wl-paste
+
+# The activation-environment import niri runs on startup, and the one command
+# it calls: dbus-broker ships the daemon and the launch helper, never the
+# client tools, so a base or packaging change that dropped dbus-tools would
+# leave the bus with the environment it was launched with.
+RUN set -eux; \
+    test -x /usr/bin/dbus-update-activation-environment
 
 # The exact package set this image shipped, so a running host can be compared
 # with its image. Neither the base's packages nor these are version-locked, so
