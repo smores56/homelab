@@ -144,7 +144,11 @@ caddyfile_validated() {
   grep -qE '^ExecStartPre=/usr/bin/caddy validate --config /usr/share/smoresnet/Caddyfile' \
     "$caddy_unit" || return 1
   $doctrine || return 0
-  grep -qF 'caddy validate --config /usr/share/smoresnet/Caddyfile' "$containerfile"
+  # The config is a payload row (SDLC #1244), so the image does not ship the file
+  # the unit validates: the build stages this host's payload and parses the file
+  # out of that, and the runtime validates it again before caddy loads it.
+  grep -qF 'stage.sh --manifest /run/build/sysext/payload.tsv' "$containerfile" || return 1
+  grep -qF 'caddy validate --config "$config" --adapter caddyfile' "$containerfile"
 }
 
 # Exactly one ACME issuer per public name, and each of them refuses HTTP-01: the
@@ -213,7 +217,7 @@ caddyfile_outside_etc() {
   grep -qE '^ExecStartPre=$' "$caddy_unit" || return 1
   grep -qE '^ExecStart=$' "$caddy_unit" || return 1
   $doctrine || return 0
-  grep -qF 'rm -f /etc/caddy/Caddyfile' "$containerfile"
+  grep -qF 'rm -rf /etc/caddy' "$containerfile"
 }
 
 # --- firewalld: the public surface --------------------------------------------
@@ -572,6 +576,66 @@ copyparty_smoke_at_build() {
   [[ $block == *'volume.before'* ]] && [[ $block == *'volume.after'* ]]
 }
 
+# --- the runtime plane (SDLC #1244) -------------------------------------------
+
+# The Caddy runtime is the extension's: its config, the reader and file server
+# that serve it, and the program the updater runs after a merge. The image keeps
+# the boot contract -- firewalld, the tailnet join, the boot counter, sshd and the
+# reader's own program and blob -- and stops shipping these rows with
+# lib/sysext/prune-image.sh, so no file is in two planes at once.
+payload=$repo/hosts/edge/sysext/payload.tsv
+
+payload_ships_the_caddy_runtime() {
+  local row tab=$'\t'
+  for row in \
+    "hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service${tab}/usr/lib/systemd/system/smoresnet-copyparty.service" \
+    "hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service${tab}/usr/lib/systemd/system/smoresnet-recovery.service" \
+    "hosts/edge/rootfs/usr/share/smoresnet/Caddyfile${tab}/usr/share/smoresnet/Caddyfile" \
+    "hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply${tab}/usr/libexec/smoresnet-caddy-apply"; do
+    grep -qxF -- "$row" "$payload" || return 1
+  done
+}
+
+# The blob is the one file the extension must never carry: the DDI is a public
+# release asset, and a secret inside it lands at a /usr path the policy has no
+# rule for, merged as usr_t and readable by anything with files_read_usr_files.
+# The reader's program and its blob stay in the image with the boot contract, and
+# the config is all the extension ships of the recovery plane.
+payload_never_carries_the_recovery_blob() {
+  # The comment above explains the blob by name; only a row ships it.
+  ! grep -qF 'recovery.secret' <(grep -vE '^[[:space:]]*#' -- "$payload") &&
+    [[ -f $root/usr/share/smoresnet/recovery.secret ]]
+}
+
+# A boot needs firewalld, the tailnet join, the counter and sshd before the
+# extension has ever merged; the two units the payload ships cannot be enabled by
+# an image that does not ship them, and the prune step is what removes them.
+image_keeps_the_boot_contract() {
+  local enabled unit
+  # The instructions, not the prose: a comment naming a unit enables nothing, and
+  # a pipe into `grep -q` would die of SIGPIPE under pipefail once the match is
+  # found (the hazard check.sh's own note names).
+  enabled=$(grep -vE '^[[:space:]]*#' "$containerfile")
+  for unit in caddy firewalld tailscaled smoresnet-tailscale-up smoresnet-firewall-zones \
+    smoresnet-boot-counter smoresnet-boot-counter-arm smoresnet-boot-rw; do
+    grep -qE "^[[:space:]]+$unit\.service" <<<"$enabled" || return 1
+  done
+  ! grep -qE "^[[:space:]]+(smoresnet-copyparty|smoresnet-recovery)\.service" <<<"$enabled" ||
+    return 1
+  grep -qF 'prune-image.sh --manifest /run/build/sysext/payload.tsv' "$containerfile"
+}
+
+# A wants symlink at the /usr path the merge installs is how a payload unit starts
+# on the first boot with no extension as well: the link dangles, systemd skips it,
+# and the first merge fills it in.
+payload_units_start_from_tmpfiles() {
+  local fragment=$root/etc/tmpfiles.d/smoresnet-edge.conf unit
+  for unit in smoresnet-copyparty.service smoresnet-recovery.service; do
+    grep -qxF "L /etc/systemd/system/multi-user.target.wants/$unit - - - - /usr/lib/systemd/system/$unit" \
+      "$fragment" || return 1
+  done
+}
+
 # --- run ----------------------------------------------------------------------
 
 # The public route (T13): Caddy asks the reader about every request, sends the one
@@ -670,6 +734,27 @@ check_build 'the base is a stream tag and the build records its digest' base_is_
 check_build 'a pull_request workflow runs this checker on the edge tree' pull_request_runs_this_checker
 check 'the daily platform update ships' platform_update_ships
 check_build 'every path the units name is created before boot' unit_paths_check
+# A boot with no network still needs the Caddy runtime: the reader, the file
+# server and the config all ride the extension, so the image carries this host's
+# payload signed and a local build stages nothing. The shared build signs it
+# before the image (publish-bootc.yml), and the boot path installs it before the
+# units that read the plane start.
+signed_baseline_at_build() {
+  grep -qxF 'COPY build/baseline/ /run/build/baseline/' "$containerfile" || return 1
+  grep -qF 'if [ -s /run/build/baseline/edge.sysext.raw ]' "$containerfile" || return 1
+  grep -qF 'install -D -m 0644 /run/build/baseline/edge.sysext.raw /usr/share/sysext-baseline.raw' \
+    "$containerfile" || return 1
+  grep -qF "inputs.image == 'edge'" "$publish_workflow" || return 1
+  grep -qF 'lib/sysext/baseline.sh --host "$IMAGE"' "$publish_workflow"
+}
+
+check_build 'the extension ships the Caddy runtime' payload_ships_the_caddy_runtime
+check_build 'the image ships the baseline CI signs for it' signed_baseline_at_build
+check_build 'the extension never ships the recovery blob' payload_never_carries_the_recovery_blob
+check_build 'the image keeps the boot contract and drops what the extension ships' \
+  image_keeps_the_boot_contract
+check 'the file server and the reader start from the wants symlinks' \
+  payload_units_start_from_tmpfiles
 
 # The invariant the image cannot state, kept visible so the port is not mistaken
 # for the whole of the provisioned box's proof.

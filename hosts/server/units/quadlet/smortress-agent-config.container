@@ -25,10 +25,14 @@
 # the name, so `smortress-agent-config.service` is still what the deployments and
 # the collectors that Require= it come up behind.
 #
-# No User= and no DropCapability: the seed chowns what it writes to 1000:1000 and
-# creates the datasets' directories with that owner, which is CHOWN and DAC_OVERRIDE
-# inside a read-only root. Running as 1000 instead would make every chown fail and
-# leave podman-created directories root-owned in a dataset owned by 1000.
+# No User=, so the container is root for the chowns, and exactly the capabilities
+# that needs: CHOWN for the chown itself, DAC_OVERRIDE to create and replace files
+# inside dataset directories owned by 1000 at 0750, and FOWNER because
+# `install -o 1000 -m 0750` sets the owner before the mode and `chmod 0600` runs
+# after `chown 1000:1000` -- a chmod on a file owned by someone else is EPERM
+# without it. Nothing else: the seed reads the datasets and writes only what it
+# seeds. Running as 1000 instead would make every chown fail and leave
+# podman-created directories root-owned in a dataset owned by 1000.
 #
 # SecurityLabelDisable is the Restic plane's decision: the two datasets are
 # labelled by the containers that own them (`:z`), and a relabel from here would
@@ -44,7 +48,7 @@ After=smortress-sops-decrypt.service
 Before=agent-local.service agent-general.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:75ef9218d4e6746facc14e152f35fa612e9c5873b179b342e19f5d0d4040a954
+Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:f021e24f1212a8d791a1b653c15791866865ad04a3074760971bb7d82db84254
 ContainerName=smortress-agent-config
 # Entrypoint= replaces the image's, which is a dispatcher into a supervision tree
 # that boots a gateway; this is one script and needs none of it.
@@ -64,6 +68,10 @@ Volume=/run/smortress/secrets:/run/smortress/secrets:ro
 Volume=/usr/share/smortress/agent:/usr/share/smortress/agent:ro
 ReadOnly=true
 NoNewPrivileges=true
+DropCapability=ALL
+AddCapability=CHOWN
+AddCapability=DAC_OVERRIDE
+AddCapability=FOWNER
 SecurityLabelDisable=true
 
 [Service]

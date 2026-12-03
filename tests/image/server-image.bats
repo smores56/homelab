@@ -111,7 +111,7 @@ contains() {
 @test "build-image.sh takes a host and names every Containerfile" {
 	run scripts/build-image.sh --help
 	assert_success
-	assert_output --partial 'scripts/build-image.sh [server|edge|laptop]'
+	assert_output --partial 'scripts/build-image.sh [server|edge|laptop|tang]'
 	run scripts/build-image.sh nosuch
 	assert_failure 2
 	assert_output --partial 'unknown host nosuch'
@@ -176,7 +176,9 @@ contains() {
 	# deletes: a drop-in that resets only ExecStart would leave ExecStartPre
 	# validating a file that is not there.
 	contains 'ExecStartPre=' "$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf"
-	contains "rm -f /etc/caddy/Caddyfile" "$edge_containerfile"
+	# The packaged unit's directory goes whole, so no config of its own can shadow
+	# the one the extension merges (SDLC #1244: the file is a payload row).
+	contains 'rm -rf /etc/caddy' "$edge_containerfile"
 	run test -e "$edge_rootfs/etc/caddy/Caddyfile"
 	assert_failure
 }
@@ -356,7 +358,10 @@ EOF
 	contains 'firewall-offline-cmd --check-config' "$edge_containerfile"
 	contains 'rm -f /etc/firewalld/zones/public.xml /etc/firewalld/zones/tailscale.xml' \
 		"$edge_containerfile"
-	contains 'caddy validate --config /usr/share/smoresnet/Caddyfile' "$edge_containerfile"
+	# The config is a payload row, so the build stages the payload and parses the
+	# file the manifest names instead of a path this image would have to ship.
+	contains 'stage.sh --manifest /run/build/sysext/payload.tsv' "$edge_containerfile"
+	contains 'caddy validate --config "$config" --adapter caddyfile' "$edge_containerfile"
 	contains 'sshd -t -o HostKey="$tmp/hostkey"' "$edge_containerfile"
 }
 

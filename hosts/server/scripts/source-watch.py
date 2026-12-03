@@ -83,6 +83,11 @@ EVENT = struct.Struct("iIII")  # wd, mask, cookie, len
 DEFAULT_EXCLUDE = (
     ".git",
     ".git/*",
+    # A dataset's snapshot directory. Walking it records the archive of the tree
+    # it sits in, and the open directory pins the snapshot's automount so a
+    # `zfs destroy` of that snapshot never stops answering busy.
+    ".zfs",
+    ".zfs/*",
     ".stfolder",
     ".stversions",
     ".stversions/*",

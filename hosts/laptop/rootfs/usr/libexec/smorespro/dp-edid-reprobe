@@ -3,7 +3,7 @@
 #
 # The USB-C dock brings this laptop's DP link up before the monitor answers over
 # AUX, so xe builds a fallback mode list whose preferred mode is 640x480, and
-# niri takes that mode at its first enumeration. Re-plugging the hub re-probed
+# the session takes that mode at its first enumeration. Re-plugging the hub re-probed
 # the connector and the real EDID appeared, so the recovery is the probe, not
 # the re-plug.
 #
@@ -80,5 +80,5 @@ for connector in "${!waiting[@]}"; do
     "$log_prefix" "${connector##*/}" "$window" \
     "$(cat "$connector/status" 2>/dev/null)"
 done
-printf '%s: niri will take the fallback mode; restart greetd to retry\n' "$log_prefix" >&2
+printf '%s: the session will take the fallback mode; restart greetd to retry\n' "$log_prefix" >&2
 exit 1

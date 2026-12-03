@@ -26,6 +26,11 @@ declare -A dataset_mount=(
   ["raw/music"]=/var/srv/music
   ["raw/wallpapers"]=/var/srv/wallpapers
   ["raw/git"]=/var/srv/git
+  # Mail and calendar pages are portable content in standard formats, so they
+  # live in raw; the collector's ledgers and absence history stay in
+  # state/agent-feeds (#1267).
+  ["raw/email"]=/var/srv/email
+  ["raw/calendar"]=/var/srv/calendar
   ["state/apps"]=/var/lib/apps
   ["raw/repo-archive"]=/var/srv/repo-archive
   ["state/immich-postgres"]=/var/lib/immich/postgres
@@ -43,9 +48,10 @@ declare -A dataset_mount=(
   ["state/agent-local"]=/var/lib/agent/local
   ["state/agent-general"]=/var/lib/agent/general
   ["state/agent-model"]=/var/lib/agent/model
-  # The four API feeds (design #1204): the only copy of calendar, finance,
-  # brave and mail, and their absence history cannot be rebuilt from a
-  # provider's current window, so they are state rather than a cache.
+  # The four API feeds (design #1204, #1267): finance and Brave pages live here
+  # with the ledgers and absence history for all four; mail and calendar pages
+  # are the raw datasets beside it. Absence history cannot be rebuilt from a
+  # provider's current window, so it is state rather than a cache.
   ["state/agent-feeds"]=/var/lib/agent/feeds
 )
 
@@ -66,7 +72,7 @@ dataset_parents=(raw state)
 #: Creation order. Associative arrays have no order, and a deterministic
 #: init-zpool plan is what --print-plan and its test compare.
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
-  raw/repo-archive state/apps state/immich-postgres state/immich-dumps
+  raw/email raw/calendar raw/repo-archive state/apps state/immich-postgres state/immich-dumps
   state/immich-media
   state/syncthing-config state/opdshelf state/navidrome
   state/agent-local state/agent-general state/agent-model state/agent-feeds)
@@ -121,6 +127,8 @@ declare -A dataset_mutability=(
   ["raw/photos"]=user-mutable
   ["raw/books"]=user-mutable
   ["raw/git"]=user-mutable
+  ["raw/email"]=user-mutable
+  ["raw/calendar"]=user-mutable
 )
 : "${dataset_mutability_default:=immutable}"
 
@@ -245,9 +253,11 @@ declare -A unit_datasets=(
   # not (see dataset_unrestored).
   ["agent-local"]="state/agent-local"
   ["agent-general"]="state/agent-general"
-  # The feed is the only copy of the four API sources, so it is a recovery
-  # point of its own rather than riding on a gateway's state.
-  ["feeds"]="state/agent-feeds"
+  # The feed's state is its ledgers and absence history; mail and calendar
+  # pages are the raw datasets beside it. The four API sources are still the
+  # only copy of what they hold, so the feed is a recovery point of its own
+  # rather than riding on a gateway's state.
+  ["feeds"]="raw/email raw/calendar state/agent-feeds"
 )
 units=(files photos books music wallpapers git apps repo-archive feeds agent-local agent-general)
 

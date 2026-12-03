@@ -68,6 +68,9 @@ contains() {
     # sudoers gate live in lib/ (SDLC #1024).
     contains 'lib/containers/cosign.pub' "$bootc"
     contains '- "lib/**"' "$workflow"
+    # The updater the boot unit runs, and the library it sources.
+    contains '- "scripts/sysext-update.sh"' "$workflow"
+    contains '- "scripts/lib/**"' "$workflow"
 }
 
 # The repository CI pushes to is the laptop's own fact, like every other host's.

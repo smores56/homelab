@@ -1613,9 +1613,11 @@ would diverge the container from the pin.
 
 What an agent reads, per source, is written once in
 [`docs/agent-data-plane.md`](../../docs/agent-data-plane.md): the libraries at
-`/srv/photos` and `/srv/music`, and the four API sources as feeds under
-`/opt/data/feeds` in the personal agent. The host side of every feed is
-`/var/lib/agent/feeds`.
+`/srv/photos` and `/srv/music`; finance and Brave as feeds under
+`/opt/data/feeds`; and mail and calendar as pages under `/opt/data/email` and
+`/opt/data/calendar`, with their ledgers still under `/opt/data/feeds`. The host
+side of the ledgers is `/var/lib/agent/feeds`; the pages are the `/srv/email` and
+`/srv/calendar` datasets.
 
 A feed is current when its own `state.json` is fresh: it is written last and
 replaced whole, so its presence is the promise that the pages beside it are all
@@ -1827,10 +1829,14 @@ payload rows read back by the stager: one row per name, `<name>` and a tab and
 whole start procedure — every `unit` row is verified before any of them runs and
 the `quadlet` rows are not, since that name is the generator's output and
 `systemd-analyze` answers `Unit ... not found` for it — then the ones
-`systemctl is-enabled` reports enabled are started, `quadlet` rows included.
+`systemctl is-enabled` reports enabled are started, `quadlet` rows included. A
+template unit file (`foo@.service`) is never listed: nothing starts one by its own
+name, and `systemctl start` on it answers `missing the instance name`, so only an
+instance starts it.
 Read this file, not the manifest, when a unit the extension ships does not come up:
-a name that is not listed was never shipped, and a name that is listed but
-inactive is a start that failed with its reason in the updater's journal.
+a name that is not listed was never shipped -- or is a template, which is started
+through an instance -- and a name that is listed but inactive is a start that
+failed with its reason in the updater's journal.
 
 A listed unit that is enabled and inactive does not need a reboot.
 `smortress-sysext-boot.service` is the boot half of the same updater: it runs it
@@ -1912,6 +1918,50 @@ of the timer path on this host is still unproven; §5.15's merge is what has bee
 observed, so the first run of the timer is the step that turns this section from a
 procedure into a record. Watch it with the three commands at the top.
 
+### 5.18 Move mail and calendar pages into their raw datasets (#1267)
+
+The image and the sysext ship the split: the collectors write mail pages to
+`/srv/email` and calendar pages to `/srv/calendar`, and keep only ledgers in
+`/var/lib/agent/feeds`. The existing pages must move before the new units start,
+or the first pass refuses every ledger whose page file is not in the page tree.
+
+Run this once, after the image/sysext that ships the new units is published and
+before the sysext updater restarts the collectors:
+
+```sh
+repo=/srv/git/github.com/smores56/homelab-platform
+git -C "$repo" pull --ff-only
+sudo systemctl stop smortress-agent-mail-stream.service
+sudo systemctl stop smortress-agent-collect-calendar.timer
+sudo "$repo/hosts/server/scripts/migrate-agent-pages.sh"          # plan
+sudo "$repo/hosts/server/scripts/migrate-agent-pages.sh" --apply  # move
+sudo systemctl start smortress-sysext-update.service              # new units
+sudo systemctl restart agent-local.service                        # new mounts
+sudo systemctl start smortress-agent-mail-stream.service
+sudo systemctl start smortress-agent-collect-calendar.timer
+```
+
+The plan names the counts. A destination that already holds different bytes is
+refused, and nothing is overwritten; a second run is a no-op. The state files
+(`state.json`, `recent.jsonl`, the per-folder ledgers) never move. If the move is
+aborted, run the same command again: it finishes the remaining pages.
+
+Verify:
+
+```sh
+sudo find /srv/email -name '*.eml' | wc -l
+sudo find /srv/calendar -name '*.ics' | wc -l
+sudo jq -r '.run_at' /var/lib/agent/feeds/mail/state.json
+sudo journalctl -u smortress-agent-mail-stream -b --no-pager | tail -20
+```
+
+The first pass reconciles the ledgers against the moved pages and writes nothing
+for a page both already hold. Rolling back is the reverse move: stop the
+collectors, `mv` `/srv/email/<folder>` back to
+`/var/lib/agent/feeds/mail/<folder>` and `/srv/calendar/events` back to
+`/var/lib/agent/feeds/calendar/events`, then point the units back in the
+preceding deployment.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
@@ -1932,9 +1982,9 @@ for unit in files photos books music wallpapers git apps repo-archive feeds agen
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
-# operator's trees and the tenant's own.
-sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,repo-archive,feeds,agent-local,agent-general}
-sudo chown -R smores:smores "$drill"/{wallpapers,git}
+# operator's trees, the tenant's own, and the capture archive.
+sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,feeds,agent-local,agent-general}
+sudo chown -R smores:smores "$drill"/{wallpapers,git,repo-archive}
 sudo chown -R apps:apps "$drill/apps"
 sudo chcon -R -t container_file_t "$drill"
 ```
@@ -2081,7 +2131,9 @@ with the kit's password remains the fallback when the edge itself is gone.
 hours before the R2 run, and writes `smores56`'s repositories, issues, pull
 requests, releases, discussions, wikis and gists into `/var/srv/repo-archive/github`.
 The dataset is the `repo-archive` restore unit, so its history is already in the
-Restic plane. A capture runs as uid 1000, reads the PAT from the unit credential
+Restic plane. A capture runs as the dataset's owner -- `smores`, the account
+`hosts/server/scripts/storage-layout.sh` names and `init-zpool` applies -- reads
+the PAT from the unit credential
 `github-token`, and never writes the token into the archive: `git` is given the
 clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
 
@@ -2122,11 +2174,13 @@ their work, and each keeps the previous manifest:
   that hit the dataset's quota looks like.
 - `is not a mountpoint` — the dataset is not mounted. Nothing was written; see 6.1
   for the pool, and never run the unit by hand with the dataset unmounted.
-- `is not writable by uid N` — the unit runs as an account that does not own the
-  dataset. The mount table lists a dataset whether or not a user can reach it, so
-  this is the first check that notices. `raw/repo-archive` belongs to `smores`,
-  the account Ignition creates; uid 1000 on this image is `core`, a different
-  account with no permission on it.
+- `is not writable by its owner uid N` — the dataset's owner lost the write bit,
+  so nothing under it can be written. The mount table lists a dataset whether or
+  not a user can reach it, so this is the first check that notices.
+- `is owned by root` — the dataset root is root-owned, which `init-zpool` only
+  leaves when it did not apply the table's owner (`raw/repo-archive` is
+  `smores:smores`). The capture runs as the dataset's owner and refuses root,
+  because every write would then leave the dataset root-owned.
 
 **The first capture is the large one.** It clones every repository and fetches
 every large file, and the dataset is bounded at 50G

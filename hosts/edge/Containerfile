@@ -11,12 +11,15 @@
 # nothing in the repository pins the base, so the built image is the only
 # durable statement of what it was built on.
 #
-# What this image is: Caddy on 443 for the three public names, firewalld with the
-# emptied public zone, sshd hardened and reachable on the tailnet only, and the
-# tailnet join. Everything it ships is configuration under /usr and one sshd
-# drop-in; no secret, signing key, age identity or auth key may ever enter it. The
-# auth key and the Caddy environment file are the operator's, at paths the units
-# name and bootc deliberately does not reconcile.
+# What this image is: the boot contract. firewalld with the emptied public zone,
+# sshd hardened and reachable on the tailnet only, the tailnet join, the boot
+# counter and the recovery reader -- everything a healthy boot needs before the
+# runtime extension has merged. The Caddy runtime itself (its config and the two
+# units that serve it) rides that extension (SDLC #1244), so a route change is a
+# signed merge and not a reboot. Everything it ships is configuration under /usr
+# and one sshd drop-in; no secret, signing key, age identity, auth key or recovery
+# blob may ever enter it. The auth key and the Caddy environment file are the
+# operator's, at paths the units name and bootc deliberately does not reconcile.
 
 ARG BASE_IMAGE
 
@@ -54,8 +57,8 @@ LABEL org.opencontainers.image.title="smoresnet edge image" \
 # copyparty is the recovery view's file server (#1134, T12): Fedora packages it
 # (1.20.x on f43+), so the version and its patch path are the RPM's and the
 # image rebuild, not a second tarball pin. The package ships no systemd unit, so
-# this image carries smoresnet-copyparty.service beside it -- that unit's
-# comments hold the flag contract that makes the volume read-only.
+# the extension carries one beside it (hosts/edge/sysext/payload.tsv, SDLC #1244)
+# -- that unit's comments hold the flag contract that makes the volume read-only.
 #
 # greenboot is the second package, and it is the answer to a question this
 # repository used to own: boot_success/boot_counter, the health checks that run
@@ -78,12 +81,14 @@ RUN set -eux; \
     install -m 0644 /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg /usr/share/smoresnet/boot-counter.cfg; \
     rm -f /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg
 
-# The whole rootfs: the Caddyfile and the firewalld zones under /usr/share, the
-# firewall helpers under /usr/libexec, the units under /usr/lib/systemd/system and
-# the one sshd drop-in under /etc/ssh. `COPY <dir>/ /` keeps every path the tree
-# names, so the tree is the whole delivery -- the same shape as the server image's
-# rootfs, and the reason the publish workflow's path filter has to cover
-# everything this Containerfile reads.
+# The whole rootfs: the firewalld zones and the boot counter snippet under
+# /usr/share, the firewall helpers under /usr/libexec, the units under
+# /usr/lib/systemd/system and the one sshd drop-in under /etc/ssh. `COPY <dir>/ /`
+# keeps every path the tree names, so the tree is the whole delivery -- the same
+# shape as the server image's rootfs, and the reason the publish workflow's path
+# filter has to cover everything this Containerfile reads. Rows the payload
+# manifest names are authored in this same tree and pruned back out below: the
+# extension is where they ship.
 COPY hosts/edge/rootfs/ /
 # The platform plane is rendered, not copied: one authored body per role lives in
 # lib/systemd/units/ with {{token}} where a host differs, and this host's values
@@ -116,6 +121,20 @@ COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
 # the boot. There is no receiver, no poll, no queue, and no edge boot gate.
 COPY scripts/deploy-page.sh /usr/libexec/deploy-page
 COPY scripts/sysext-update.sh /usr/libexec/sysext-update
+# The signed copy of this host's payload, so a first boot with no network still
+# has its Caddy runtime: the reader, the file server and the config all ride the
+# extension now (SDLC #1244), and greenboot judges the boot that starts them. CI
+# stages the DDI in build/baseline (publish-bootc.yml) and the boot path installs
+# it before anything that reads the plane starts. A local build has no signing
+# key and stages nothing, so the image ships no baseline and the first-boot unit
+# fetches one.
+COPY build/baseline/ /run/build/baseline/
+RUN set -eux; \
+    if [ -s /run/build/baseline/edge.sysext.raw ]; then \
+      install -D -m 0644 /run/build/baseline/edge.sysext.raw /usr/share/sysext-baseline.raw; \
+      test -s /usr/share/sysext-baseline.raw; \
+    fi; \
+    rm -rf /run/build/baseline
 # The verity trust anchor for the runtime extension: systemd-sysext verifies the
 # DDI's signature against this directory at merge time, so a merge the key did
 # not sign fails instead of landing. The public half of the pair
@@ -143,10 +162,10 @@ RUN set -eux; \
     chmod 0755 /usr/libexec/boot-counter /usr/libexec/smoresnet-recovery; \
     chmod 0755 /etc/greenboot/check/required.d/10-health.sh; \
     chmod 0644 /etc/greenboot/assertions.d/10-health.sh; \
-    chmod 0644 /usr/share/smoresnet/Caddyfile /usr/share/smoresnet/firewalld/zones/public.xml /usr/share/smoresnet/firewalld/zones/tailscale.xml; \
+    chmod 0644 /usr/share/smoresnet/firewalld/zones/public.xml /usr/share/smoresnet/firewalld/zones/tailscale.xml; \
     chmod 0644 /etc/ssh/sshd_config.d/05-edge-hardening.conf; \
     chmod 0644 /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf; \
-    rm -f /etc/caddy/Caddyfile; \
+    rm -rf /etc/caddy; \
     systemctl enable \
       caddy.service \
       firewalld.service \
@@ -159,8 +178,6 @@ RUN set -eux; \
       smoresnet-sysext-boot.service \
       smoresnet-sysext-first-boot.service \
       smoresnet-firewall-zones.service \
-      smoresnet-copyparty.service \
-      smoresnet-recovery.service \
       smoresnet-firewall-public.service \
       smoresnet-firewall-prejoin.service \
       smoresnet-firewall-tailscale.service \
@@ -183,18 +200,28 @@ RUN set -eux; \
     firewall-offline-cmd --check-config; \
     rm -f /etc/firewalld/zones/public.xml /etc/firewalld/zones/tailscale.xml
 
-# The Caddyfile is parsed here, not on the box: `caddy validate` loads the config
-# without provisioning certificates, and the three operator values it substitutes
-# are supplied as placeholders so a syntax error fails this build rather than
-# crash-looping caddy.service on a public box. HOME and the XDG paths point at
-# /tmp because caddy validates as a user whose home is created at first boot.
+# The config is parsed here, not on the box: `caddy validate` loads the file
+# without provisioning certificates, and the operator values it substitutes are
+# supplied as placeholders so a syntax error fails this build rather than a
+# public box. The image no longer ships the file -- it is a payload row (SDLC
+# #1244) -- so the build stages this host's payload exactly as CI does and parses
+# the file out of that: the manifest names it, and this file does not. HOME and
+# the XDG paths point at /tmp because caddy validates as a user whose home is
+# created at first boot.
+COPY hosts/edge/sysext/payload.tsv lib/sysext/stage.sh lib/sysext/prune-image.sh \
+     /run/build/sysext/
 RUN set -eux; \
+    /run/build/sysext/stage.sh --manifest /run/build/sysext/payload.tsv \
+      --out /run/build/payload; \
+    config=$(awk -F'\t' '$2 ~ /^\/usr\/share\/smoresnet\/[^/]+$/ && $2 !~ /firewalld/ { print "/run/build/payload" $2 }' \
+      /run/build/sysext/payload.tsv); \
+    test -n "$config" || { echo "the payload carries no configuration under /usr/share/smoresnet" >&2; exit 1; }; \
     EDGE_ACME_EMAIL=acme@example.invalid \
     IMMICH_UPSTREAM=https://immich.example.invalid \
     OPDS_UPSTREAM=https://opds.example.invalid \
     TERMINAL_UPSTREAM=https://terminal.example.invalid \
     HOME=/tmp XDG_CONFIG_HOME=/tmp/caddy-config XDG_DATA_HOME=/tmp/caddy-data \
-      caddy validate --config /usr/share/smoresnet/Caddyfile --adapter caddyfile
+      caddy validate --config "$config" --adapter caddyfile
 
 # sshd's policy is the only route into this box, so a drop-in it refuses to parse
 # would take the host off the network with no recovery but the provider's VNC
@@ -217,6 +244,17 @@ RUN set -eux; \
     done; \
     rm -rf "$tmp"
 
+# The Caddy runtime leaves the image (SDLC #1244). The extension merges above
+# /usr, so a file in both is the extension silently winning while the /etc symlink
+# the tmpfiles fragment writes below outlives a rollback that removes what it
+# points at: the image has to stop shipping what the payload ships. This one step
+# reads the payload manifest the layer above already staged and takes those rows
+# back out. It names no file itself -- the table is the only list -- which is what
+# keeps lib/sysext/check-boundary.sh's rule intact.
+RUN set -eux; \
+    /run/build/sysext/prune-image.sh --manifest /run/build/sysext/payload.tsv --root /; \
+    rm -rf /run/build
+
 # Fail the build if the base is not a stream tag, or if the rootfs did not arrive
 # whole. Each assertion is a property the edge's checks and the deploy gate
 # predicate on, and every one of them is cheap here and expensive on a box whose
@@ -231,9 +269,9 @@ RUN set -eux; \
     test -n "${BASE_DIGEST}" || { echo "BASE_DIGEST is empty: the image would not record the base it was built on" >&2; exit 1; }; \
     test -f /usr/bin/caddy || { echo "caddy is missing: the edge has nothing to serve with" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/caddy.service || { echo "the caddy package no longer ships caddy.service; 10-smoresnet.conf has no unit to modify" >&2; exit 1; }; \
-    test -f /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy drop-in is missing: Caddy would read a Caddyfile this image does not ship" >&2; exit 1; }; \
-    grep -qF -- '--config /usr/share/smoresnet/Caddyfile' /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy unit does not pass --config for the image's Caddyfile" >&2; exit 1; }; \
-    test ! -e /etc/caddy/Caddyfile || { echo "/etc/caddy/Caddyfile exists: bootc keeps a host's /etc, so it would shadow the image's config on a running box" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy drop-in is missing: Caddy would serve the packaged config instead of the extension's" >&2; exit 1; }; \
+    grep -qF -- '--config /usr/share/smoresnet/' /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy unit does not pass --config for the configuration the extension ships" >&2; exit 1; }; \
+    test ! -e /etc/caddy || { echo "/etc/caddy exists: bootc keeps a host's /etc, so a packaged config there would shadow the one the extension merges" >&2; exit 1; }; \
     test -x /usr/libexec/smoresnet-firewall-zones || { echo "the zones helper is not executable: smoresnet-firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
     test -r /usr/libexec/lib/log.sh || { echo "the output helpers are missing: the daily update prints through them" >&2; exit 1; }; \
@@ -271,15 +309,8 @@ RUN set -eux; \
     test -f /usr/lib/recovery/python/recovery/server.py || { echo "the reader package is missing" >&2; exit 1; }; \
     PYTHONPATH=/usr/lib/recovery/python python3 -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/smoresnet/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
     test -x /usr/bin/copyparty || { echo "copyparty is missing: the recovery view would have no file server" >&2; exit 1; }; \
-    test -f /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit is missing: the package ships none, so nothing would serve the view" >&2; exit 1; }; \
-    grep -qE '^ExecStart=.* -v /run/recovery/view::r( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit does not mount the view read-only: ':r' is the whole authorisation and Caddy forwards the client's credentials" >&2; exit 1; }; \
-    grep -qE '^ExecStart=.* --no-bauth( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit would read the Authorization header Caddy forwards as one of its own passwords" >&2; exit 1; }; \
-    grep -qE '^ExecStart=.* --no-thumb( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit would write thumbnails into the read-only FUSE view" >&2; exit 1; }; \
-    grep -qE '^ExecStart=.* --no-html( |$)' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit would render the corpus's own HTML inline and same-origin: script in a served file could read every other file the login reaches" >&2; exit 1; }; \
-    grep -qxF 'LimitCORE=0' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit would write a crash's memory, and with it the decrypted view, to a core file" >&2; exit 1; }; \
-    ! grep -qE '^ExecStart=.*[[:space:]]-e2' /usr/lib/systemd/system/smoresnet-copyparty.service || { echo "the copyparty unit enables an indexer: its database would be written into the read-only view and every listing would pay to build it" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/smoresnet-copyparty.service || { echo "the file server is not enabled: the view would have nothing serving it after a boot" >&2; exit 1; }; \
     test -f /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
+    test "$(grep -cE '^L /etc/systemd/system/multi-user.target.wants/smoresnet-' /etc/tmpfiles.d/smoresnet-edge.conf)" -eq 2 || { echo "the fragment does not write the wants symlinks of both units the extension ships: nothing would start them after the merge" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create Caddy's storage directory as Caddy's own account: every ACME order would fail" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/smoresnet 0700 root root -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create /var/lib/smoresnet: the tailnet identity and its marker have no directory" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \
@@ -299,7 +330,7 @@ RUN set -eux; \
     grep -qxF 'ReadWritePaths=/var/lib/caddy' /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy unit no longer names its storage directory: the path would leave hosts/edge/unit-paths.tsv, and with it the check that something creates it" >&2; exit 1; }
 
 # The file server's runtime proof (T13): the greps above hold the unit's flag line
-# and the parser holds the Caddyfile; this holds what the flags are for. The view
+# and the parser holds the config; this holds what the flags are for. The view
 # is a FUSE mount whose entries are symlinks out of it, so the scratch volume is
 # exactly that shape -- one entry, a symlink to a real directory outside the
 # volume -- and the assertions are the request surface the browsers and DAV

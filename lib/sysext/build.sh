@@ -67,7 +67,15 @@ esac
 [[ -d $source/usr ]] || die "source is not a /usr tree: $source"
 [[ -s $key ]] || die "missing key: $key"
 [[ -s $cert ]] || die "missing certificate: $cert"
-command -v systemd-repart >/dev/null || die 'systemd-repart is missing'
+# Debian ships systemd's tools under /usr/lib/systemd as well as PATH, and an
+# image that keeps only the former still has the recipe's one dependency.
+if command -v systemd-repart >/dev/null; then
+  repart=$(command -v systemd-repart)
+elif [[ -x /usr/lib/systemd/systemd-repart ]]; then
+  repart=/usr/lib/systemd/systemd-repart
+else
+  die 'systemd-repart is missing'
+fi
 command -v mkfs.erofs >/dev/null || die 'mkfs.erofs is missing; install erofs-utils'
 
 facts=$repo/lib/hosts.d/$host.env
@@ -98,6 +106,6 @@ fi
 "$repo/lib/sysext/label.sh" "${label_args[@]}"
 
 raw=$out/$host.sysext.raw
-systemd-repart --make-ddi=sysext --copy-source="$stage" \
+"$repart" --make-ddi=sysext --copy-source="$stage" \
   --private-key="$key" --certificate="$cert" "$raw"
 sha256sum "$raw"

@@ -13,6 +13,10 @@
 #     it marks a boot good. Those are the boot contract; they cannot live in a
 #     plane the updater replaces at runtime.
 #
+# The image's comment lines are prose, not instructions: they explain a file the
+# payload owns without installing it, so only an instruction line that names the
+# row is a duplicate.
+#
 #   lib/sysext/check-boundary.sh --manifest hosts/server/sysext/payload.tsv \
 #     --image hosts/server/Containerfile \
 #     --boundary hosts/server/rootfs/usr/share/smortress/deploy-units.txt
@@ -63,7 +67,12 @@ status=0
 while IFS=$'\t' read -r source dest; do
   case $source in '' | '#'*) continue ;; esac
   name=$(basename -- "${dest%/}")
-  if grep -qwF -- "$name" "$image"; then
+  # The image's instructions, not its prose: a comment installs nothing, and a
+  # host's build explains the config it no longer ships by naming it. A name on
+  # an instruction line is still refused -- that is a file in both planes.
+  # A process substitution, not a pipe: a `grep -q` that matches early closes the
+  # pipe, and pipefail would read the producer's SIGPIPE as "not found".
+  if grep -qwF -- "$name" <(grep -vE '^[[:space:]]*#' -- "$image"); then
     printf 'sysext-boundary: %s is in the payload and in %s: drop it from the image first\n' \
       "$name" "$image" >&2
     status=1

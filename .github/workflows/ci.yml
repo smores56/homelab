@@ -57,6 +57,14 @@ jobs:
     # `cloudflare-plan` environment, and refuses a PR that changes CI, so the
     # branch file that runs here can reach no credential that writes.
     uses: ./.github/workflows/tofu-plan-pr.yml
+    # GitHub does not hand a called workflow the environment secrets of the job
+    # that names the environment: without a pass, every `secrets.<name>` in
+    # tofu-plan-pr.yml resolves to the empty string and the job fails on a token
+    # it cannot see, silently, since the call itself is valid. `inherit` passes
+    # the names; the called job's `cloudflare-plan` environment supplies the
+    # values. (Found on 2026-12-03, the first pull request to need a plan since
+    # the call was introduced in d77217d8.)
+    secrets: inherit
     # The sticky plan comment needs to write; the workflow itself asks for the
     # same pair, and a called workflow cannot hold more than its caller grants.
     permissions:
@@ -105,12 +113,27 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The suites are written for 3.14 -- the except clauses use its parenless
+      # form -- and both the bats run and pytest execute repo Python, so the
+      # interpreter is on PATH for the whole job, not only when pytest is selected.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
       - name: install the sysext tools
         # systemd-repart for the recipe, setfiles/matchpathcon/getfattr for the
         # payload labeler (lib/sysext/label.sh).
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr
+          sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr systemd
+          # systemd-repart is under PATH on some images and only under
+          # /usr/lib/systemd on others, and 26.04 ships neither; the recipe
+          # accepts both, and its suite says it skipped when there is no answer.
+          # The recipe itself still runs in publish-sysext.yml and
+          # publish-bootc.yml, on the pinned 24.04 that has the tool.
+          command -v systemd-repart >/dev/null ||
+            test -x /usr/lib/systemd/systemd-repart ||
+            echo '::warning::systemd-repart is absent from this runner; the sysext build suite will skip'
 
       # The diff is read here and nowhere else: this step selects the suites and
       # labels the folded checks, and every later step gates on its answer.
@@ -254,11 +277,6 @@ jobs:
           mapfile -t suites <"$RUNNER_TEMP/suites"
           bats --jobs "$(nproc)" --no-parallelize-within-files "${suites[@]}"
 
-      # The suites are written for 3.14. The runner's system python is older.
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.select.outputs.pytest == 'true'
-        with:
-          python-version: "3.14"
       - name: install pytest and the pinned requirements
         # Most suites beside lib/python and the other apps are stdlib-only; the
         # exporter's import the versions apps/tuta_calendar/image/requirements.lock
@@ -270,11 +288,23 @@ jobs:
           python -m pip install --disable-pip-version-check \
             -r apps/tuta_calendar/image/requirements.lock \
             -r lib/python/recovery/requirements.lock
-      # One command, from the root: pyproject.toml's testpaths decide what runs,
-      # so a suite beside a package is collected without a path list here.
+      # One invocation per tests directory. The root run cannot work: two apps
+      # ship a tests/test_proxy.py, and pytest maps both to `tests.test_proxy`
+      # unless the whole tree is one package. Per directory keeps every suite
+      # and lets a colocated helper import its sibling by bare name.
       - name: pytest
         if: steps.select.outputs.pytest == 'true'
-        run: pytest -q
+        run: |
+          set -euo pipefail
+          mapfile -t suites < <(find lib/python apps -type d -name tests | sort)
+          status=0
+          # `python -m pytest`, not `pytest`: the interpreter setup-python put
+          # on PATH is the one the toolchain targets (3.14, whose grammar the
+          # tree's except clauses use), and the console script can be another.
+          for suite in "${suites[@]}"; do
+            python -m pytest -q "$suite" || status=1
+          done
+          exit "$status"
 
       # scripts/sops-policy.py is canonical here: the checker renders
       # .sops.yaml from it and runs the keyless policy check, so this needs no

@@ -15,14 +15,16 @@ once, by its collector, into a feed. Every mount below is read-only except
 | files | `/srv/files` | the Syncthing tree: `todos/` and `notes/` writable, `vault/` read-only |
 | photos | `/srv/photos` | the photo library, its own Restic unit |
 | music | `/srv/music` | the music library, its own Restic unit |
-| calendar | `/opt/data/feeds/calendar/` | `events/<uid>.ics` — one VEVENT per file, no expansion — and `state.json` |
+| calendar | `/opt/data/calendar/` | `events/<uid>.ics` — one VEVENT per file, no expansion; its ledger is under `/opt/data/feeds/calendar/` |
 | finance | `/opt/data/feeds/finance/` | one page per record — `accounts/<id>.json`, `transactions/<account>/<id>.json`, `connections/<id>.json` — and `state.json` |
 | brave | `/opt/data/feeds/brave/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json` |
-| mail | `/opt/data/feeds/mail/` | one directory per provider folder of `<uid>.eml` pages, `state.json`, `recent.jsonl` |
+| mail | `/opt/data/email/` | one directory per provider folder of `<uid>.eml` pages; its ledger and `recent.jsonl` are under `/opt/data/feeds/mail/` |
 
-Every path a feed file names is relative to the feed it is in, never the
-collector's own mount: `/var/lib/agent/feeds` is the dataset behind
-`/opt/data/feeds`, and a reader joins a page path to the tree it has.
+Every path a page file names is relative to its page tree, never the collector's
+own mount: `/var/srv/email` is the dataset behind `/opt/data/email`, `/var/srv/calendar`
+behind `/opt/data/calendar`, and the mail and calendar ledgers stay in
+`/var/lib/agent/feeds` behind `/opt/data/feeds`. A reader joins a page path to the
+tree it has.
 
 These four feeds are the only copy of their source: a page a collector stops
 enumerating keeps its bytes and is marked absent in the feed's `state.json` with a
@@ -85,15 +87,15 @@ newest first, and the file to grep for "what arrived today":
 {"date": "2026-12-01T03:58:11Z", "from": "Someone <someone@example.test>", "mailbox": "Archive", "path": "Archive/cur/73521.eml", "size": 8412, "subject": "the thing", "to": "me@example.test"}
 ```
 
-`mailbox` is the provider's folder name, `path` is relative to `feeds/mail/`,
-`date` is ISO 8601 UTC read from the message's own `Date` header (empty for a
-message that dates itself nowhere; then the capture time orders it), and the
-window is the newest 5000 messages across every folder: a message absent from
-this file is outside the window, not gone from the mailbox. The file is written
-by every pass from the ledgers the pass already loaded, so a steady pass reads no
-page to write it. It covers the folders the provider listed on that pass: a
-folder the mailbox document records absent keeps its pages and contributes
-nothing to the index until the provider lists it again.
+`mailbox` is the provider's folder name, `path` is relative to
+`/opt/data/email/`, `date` is ISO 8601 UTC read from the message's own `Date`
+header (empty for a message that dates itself nowhere; then the capture time
+orders it), and the window is the newest 5000 messages across every folder: a
+message absent from this file is outside the window, not gone from the mailbox.
+The file is written by every pass from the ledgers the pass already loaded, so a
+steady pass reads no page to write it. It covers the folders the provider listed
+on that pass: a folder the mailbox document records absent keeps its pages and
+contributes nothing to the index until the provider lists it again.
 
 ## `folder_key`: a directory name is not always the provider's folder name
 
@@ -104,7 +106,7 @@ containing any of `/`, `:`, `%` is percent-encoded whole behind a leading `%`,
 which no plain folder name can start with. A flat name keeps the directory it
 always had:
 
-| provider folder | directory under `feeds/mail/` |
+| provider folder | directory under `email/` |
 | --- | --- |
 | `Archive` | `Archive` |
 | `Archive/2024` | `%Archive%2F2024` |

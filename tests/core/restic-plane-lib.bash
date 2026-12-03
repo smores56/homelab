@@ -67,8 +67,9 @@ case $cmd in
     # A slow upload is the only way to prove which deadline a run was given.
     [[ -n ${STUB_BACKUP_SLEEP:-} ]] && sleep "$STUB_BACKUP_SLEEP"
     [[ -n ${STUB_BACKUP_ID:-} ]] &&
-      printf '{"message_type":"summary","snapshot_id":"%s","tree_id":"%s"}\n' \
-        "$STUB_BACKUP_ID" "${STUB_BACKUP_TREE:-tree1}"
+      printf '{"message_type":"summary","snapshot_id":"%s","tree_id":"%s","files_new":%s,"files_changed":0,"files_unmodified":0,"total_files_processed":%s,"error_count":%s}\n' \
+        "$STUB_BACKUP_ID" "${STUB_BACKUP_TREE:-tree1}" "${STUB_BACKUP_FILES:-0}" \
+        "${STUB_BACKUP_FILES:-0}" "${STUB_BACKUP_ERRORS:-0}"
     exit "${STUB_BACKUP_EXIT:-0}"
     ;;
   tag)
@@ -294,6 +295,17 @@ mount_for() {
 
 # assert_logged <pattern> <file>: the run wrote a line matching it.
 assert_logged() { grep -q -- "$1" "$2" || fail "$2 has no line matching: $1"; }
+
+# seed_staged_tree <dataset key> [<backend>]: one file in the dataset's staging
+# mount, so the run has something to archive and the empty-snapshot guard has a
+# non-empty dataset to judge. The zfs stub creates the directory at snapshot time
+# and leaves what it finds there.
+seed_staged_tree() {
+    local path
+    path=$(mount_for "$1")/.zfs/snapshot/${2:-ssd}
+    install -d -m 0755 "$path"
+    printf 'original\n' >"$path/IMG_0001.jpg"
+}
 
 # refute_logged <pattern> <file...>: nothing in the run's logs matches it.
 refute_logged() {

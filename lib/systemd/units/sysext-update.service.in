@@ -7,30 +7,45 @@ Wants=network-online.target
 # again.
 Conflicts=shutdown.target
 Before=shutdown.target
+{{#if PLANE_PAGE}}
 OnFailure={{UNIT_PREFIX}}-page@%n.service
+{{/if}}
 
 [Service]
 Type=oneshot
-# The release is public, so the fetch needs no secret; the page does, and it is
-# the same document the image's own update uses.
+# The release is public, so the fetch needs no secret. The page does, and a host
+# that pages nothing renders no page lines at all: an empty fact is not a value,
+# and a check nobody declared is what the notify check refuses.
 Environment=SYSEXT_NAME={{SYSEXT_NAME}}
 Environment=SYSEXT_REPO={{SYSEXT_REPO}}
+# A payload can carry a config a running service has already read -- the edge's
+# Caddyfile is the one (SDLC #1244) -- and a merge replaces it under a live
+# process. The host names the program that validates, loads and proves its own
+# plane; the other hosts name none, so this line is theirs alone.
+{{#if SYSEXT_APPLY}}
+Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}
+{{/if}}
+{{#if PLANE_PAGE}}
 Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
 Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}
-ReadOnlyPaths=-{{PLANE_PING_READ_ONLY}}
 ExecStartPost=-/usr/libexec/deploy-page --ok %n
+{{/if}}
 ExecStart=/usr/libexec/sysext-update
 TimeoutStartSec=1800
 UMask=0077
 User=root
-# No ProtectSystem: systemd-sysext mounts the merged /usr itself, and a read-only
-# /usr in this namespace is what would refuse that mount.
-ProtectHome=yes
-PrivateTmp=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
+# No directive here that creates a mount namespace -- PrivateTmp, ProtectHome,
+# ProtectKernelTunables/Modules/ControlGroups, ReadOnlyPaths and ReadWritePaths
+# all do. The merge is a mount, so it lands in the namespace of the process that
+# runs it: a private one discards it when this unit exits, and /usr keeps serving
+# the previous extension while the run reports the digest it installed
+# (2026-12-03: the timer merged and `systemd-sysext status` still named the boot
+# merge). ProtectSystem fails a step earlier for the same reason: a read-only
+# /usr refuses the mount outright.
+# The extensions directory, created by systemd before the run: the fetch installs
+# into it and the merge reads it, and StateDirectory is the one directive that
+# both makes it and stays out of a mount namespace (with DynamicUser it would not;
+# this unit is root).
+StateDirectory=extensions
 LockPersonality=yes
 RestrictSUIDSGID=yes
-ReadWritePaths=/var/lib/extensions
-ReadWritePaths=/var/tmp

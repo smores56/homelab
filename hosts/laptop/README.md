@@ -1,7 +1,7 @@
 # The laptop image (`hosts/laptop`)
 
 The bootc image for the smorespro laptop: Fedora's minimal `fedora-bootc` base
-plus a niri session with the Noctalia shell. Built, signed, and published to
+plus an Umbriel session with the Noctalia shell. Built, signed, and published to
 `ghcr.io/smores56/homelab-platform/laptop` by `.github/workflows/publish-laptop-image.yml`.
 
 This host tree was its own repository, `smorespro-image`, until SDLC #1011
@@ -26,8 +26,9 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 ## Rules
 
-- The image is self-contained. The fallback niri config
-  (`rootfs/etc/niri/config.kdl`) starts only what this Containerfile installs,
+- The image is self-contained. The fallback Umbriel config
+  (`sysext/usr/share/umbriel/config.toml`, behind the `/etc/umbriel/config.toml` symlink)
+  starts only what this Containerfile installs,
   so a host that has never seen `dotfiles` still gets a usable session;
   `dotfiles` layers an interactive environment on top, and nothing here reads
   it.
@@ -130,20 +131,17 @@ from Fedora 45 updates at the same moment; the image's
 `/usr/share/smorespro/package-manifest` are how a given build is identified
 after the fact.
 
-Three exceptions, all absent from Fedora:
+Two exceptions, both absent from Fedora:
 
-- Brave Origin ships only from Brave's official `brave-browser` RPM repository,
-  which the Containerfile writes into `/etc/yum.repos.d/`, installs from, and
-  re-disables so nothing else in the image trusts it.
 - NymVPN publishes no RPM (`.deb`, AUR, AppImage, Flatpak and a shell installer
   only), so the Containerfile vendors the pinned release tarball: the daemon and
   the CLI, checked against the per-architecture sha256 in `pins.env`.
   `scripts/refresh-pins.sh` is what moves that pin.
 - Zellij publishes no RPM, and the release that carries `zellij remote` is not
-  out yet: `smores56/zellij-build` builds the pinned upstream commit and
-  publishes the GNU tarball, the only build with the desktop terminal
-  (`zellij terminal`). The build tag, the version and the tarball sha256 are
-  the shared pins in `lib/pins.env`, and `scripts/build-image.sh` passes them
-  to the build.
+  out yet: `smores56/zellij-build` builds the pinned upstream commit plus the
+  CLI session-switch patch and publishes the GNU tarball, the only build with
+  the desktop terminal (`zellij terminal`). The build tag, the version and the
+  tarball sha256 are the shared pins in `lib/pins.env`, and
+  `scripts/build-image.sh` passes them to the build.
 
 dolphin (file manager), ImageMagick and jq come from Fedora.

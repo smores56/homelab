@@ -7,10 +7,10 @@
 # inside the image at merge time against the trust store the image ships, and the
 # merge is the only thing that puts files under /usr.
 #
-# Nothing probes the plane afterwards. A merge either verifies or it fails, and a
-# failure pages: a boot whose extension did not land is unprepared, which is the
-# safe failure, while a half-swapped one is not. The previous image stays beside
-# the new one so the operator has the rollback in hand.
+# Nothing here probes the plane afterwards. A merge either verifies or it fails,
+# and a failure pages: a boot whose extension did not land is unprepared, which is
+# the safe failure, while a half-swapped one is not. The previous image stays
+# beside the new one so the operator has the rollback in hand.
 #
 #   sysext-update            the timer: fetch, install, merge, then apply
 #   sysext-update --boot     the boot unit: merge what is on disk, then apply
@@ -19,7 +19,10 @@
 # of the install: a file that is already the published one is the steady state,
 # not a reason to leave the plane unapplied. `daemon-reload` makes a unit visible
 # and starts nothing, so the units the extension ships and the image's tmpfiles
-# enabled are still started here on a night when the digest did not move.
+# enabled are still started here on a night when the digest did not move. A host
+# whose payload carries a config a running service has already read names the
+# program that applies it (SYSEXT_APPLY_HOOK) and it runs after that pass, on a
+# night the merge replaced the image.
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -34,6 +37,11 @@ dir=${SYSEXT_DIR:-/var/lib/extensions}
 asset=$name.sysext.raw
 installed=$dir/$asset
 base=https://github.com/$repo/releases/download/sysext-$name-latest
+# The signed copy of this host's payload the image ships. A host that boots with
+# no extension has a day to wait for the timer and may have no network at all, so
+# the boot path installs this one before anything that reads the plane starts;
+# the timer replaces it with the release on its first night.
+baseline=${SYSEXT_BASELINE:-/usr/share/sysext-baseline.raw}
 
 boot=0
 for arg in "$@"; do
@@ -50,6 +58,44 @@ done
 # fetch path learns it from the release it installed; the boot path never fetches,
 # so it names the file it refreshed instead.
 merged=''
+# Whether this run's merge replaced what is under /usr. Only that is a reason to
+# have a host apply a config a running service read before it.
+replaced=0
+
+# systemd-sysext searches /etc/extensions, /run/extensions,
+# /usr/local/lib/extensions and /usr/lib/extensions before /var/lib/extensions,
+# and the first match wins. A leftover copy in one of them is merged instead of
+# the file this updater manages, which looks exactly like a merge that took none
+# of the published changes -- so refuse rather than fetch, merge and report a
+# success the host is not running.
+# The list is systemd's, in its order; the knob exists so the suite can point it
+# at a fixture instead of the host it runs on.
+read -r -a shadow_dirs <<<"${SYSEXT_SHADOW_DIRS:-/etc/extensions /run/extensions /usr/local/lib/extensions /usr/lib/extensions}"
+for shadow in "${shadow_dirs[@]}"; do
+  if [[ -f $shadow/$asset ]]; then
+    warn "$shadow/$asset shadows $installed; remove it and re-run: systemd-sysext merges the earlier directory first"
+    exit 1
+  fi
+done
+
+# The device backing the merge is bound to the file's inode when it is created.
+# Replacing the file under a live merge leaves that device on a deleted inode and
+# a later `refresh` can reuse it, so the host keeps serving the previous
+# extension while reporting the new digest. Unmerging after the install and
+# merging again rebuilds the device from the path.
+merge_now() {
+  # `refresh` is systemd's own unmerge-and-merge-again, and --always-refresh=yes
+  # is what stops it from answering "no change was found" and reusing the device
+  # the previous merge is bound to -- the state that kept this host serving the
+  # extension it had before the one it had just installed.
+  #
+  # The default image policy is
+  # `root=verity+signed+encrypted+unprotected+absent`, and `unprotected` is the
+  # hole: an image whose signature could not be validated is still allowed, so
+  # the trust anchor would gate nothing. Naming the policy without `unprotected`
+  # makes the merge fail rather than take an image this host cannot vouch for.
+  systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed
+}
 
 if ((boot)); then
   # The boot path fetches nothing: this unit is ordered before timers.target, so a
@@ -57,7 +103,29 @@ if ((boot)); then
   # network. The file on disk was checked against the published sha256 when it was
   # installed, and the merge still verifies its signature against the image's
   # trust store -- that is the check this path needs.
-  systemd-sysext refresh --image-policy=root=verity+signed
+  #
+  # A host with no file at all installs the baseline the image ships, which took
+  # the same checks at image build: a first boot without the network still has
+  # its plane before the session or the timers start. No `.prev`: there is
+  # nothing it replaces, and the timer's first install creates one. Written
+  # beside the live file and renamed, as the fetch path does.
+  baseline_installed=0
+  if [[ ! -f $installed && -s $baseline ]]; then
+    install -d -m 0755 "$dir"
+    install -m 0644 -- "$baseline" "$installed.new"
+    mv -f -- "$installed.new" "$installed"
+    baseline_installed=1
+    say "installed the image's baseline $baseline"
+  fi
+  if ! merge_now; then
+    # A baseline this host cannot merge would fail every boot and, by existing,
+    # keep the first-boot unit from fetching the release. Take it back so the
+    # next boot has no file and the network path is open again.
+    if ((baseline_installed)); then
+      rm -f -- "$installed"
+    fi
+    exit 1
+  fi
   merged="boot: refreshed $installed"
 else
   work=$(mktemp -d "${TMPDIR:-/var/tmp}/sysext.XXXXXX")
@@ -85,12 +153,8 @@ else
     install -m 0644 -- "$work/$asset" "$installed.new"
     mv -f -- "$installed.new" "$installed"
 
-    # The default image policy is
-    # `root=verity+signed+encrypted+unprotected+absent`, and `unprotected` is the
-    # hole: an image whose signature could not be validated is still allowed, so
-    # the trust anchor would gate nothing. Naming the policy without `unprotected`
-    # makes the merge fail rather than take an image this host cannot vouch for.
-    systemd-sysext refresh --image-policy=root=verity+signed
+    merge_now
+    replaced=1
   fi
   merged="merged $want"
 fi
@@ -138,7 +202,14 @@ if [[ -r $units_file ]]; then
     # The bound is on this check, not on the analyzer's own work, so a stuck one
     # cannot hold the update past its unit's TimeoutStartSec. Anything it prints
     # goes to this service's stderr, which is the journal.
-    timeout 60 systemd-analyze verify "$unit" || {
+    #
+    # --recursive-errors=no: the analyzer looks dependencies up on its own path
+    # list, which does not include /run/systemd/generator, so a unit that
+    # Requires= a Quadlet's generated unit answered "Unit ... not found" and the
+    # whole pass refused to start anything. What this check owns is the file the
+    # extension ships -- a bad key, a bad ExecStart -- and systemd resolves the
+    # rest when it starts the unit.
+    timeout 60 systemd-analyze verify --recursive-errors=no "$unit" || {
       warn "$unit does not verify"
       unverified=$((unverified + 1))
     }
@@ -151,8 +222,28 @@ if [[ -r $units_file ]]; then
 
   while read -r unit; do
     case $unit in '' | '#'*) continue ;; esac
+    # A template is started only through an instance, and `systemctl start` on its
+    # own name fails with "missing the instance name" -- which counted as a failed
+    # start and paged the boot unit (2026-12-03, extension af338d0a). The stager no
+    # longer lists one; this is the pass refusing a list that still does.
+    case $unit in *@.*)
+      say "$unit is a template, which only an instance starts; not started"
+      continue
+      ;;
+    esac
     systemctl is-enabled --quiet "$unit" || continue
     systemctl is-active --quiet "$unit" && continue
+    # A oneshot a timer drives is the timer's to start. Starting it here would run
+    # the whole job on every extension update -- the repo capture is a seven-minute
+    # clone, the Restic verify a network sweep -- and this pass's bound would then
+    # count a run that succeeded as a failed start and page for it (2026-12-03, the
+    # first unattended merge exited 1 while the capture finished). The timer itself
+    # is in the list and is started below.
+    triggered=$(systemctl show -p TriggeredBy --value "$unit" 2>/dev/null || true)
+    if [[ -n ${triggered// /} ]]; then
+      say "$unit is started by $triggered; not started"
+      continue
+    fi
     # The bound is on this wait, not on the unit: a client that gives up leaves
     # the job running, and the timer it belongs to is no worse off.
     if timeout 120 systemctl start "$unit"; then
@@ -165,6 +256,25 @@ if [[ -r $units_file ]]; then
   say "units: $started started, $failed failed"
 else
   say "no unit manifest at $units_file; nothing to start"
+fi
+
+# A merge replaces files under /usr while the host runs, and starting the units
+# is not enough for a payload that carries a config something already loaded:
+# nothing re-reads a file. The host names the program that applies its own plane
+# (SYSEXT_APPLY_HOOK, from its facts through the rendered unit), and it runs only
+# when this run's merge replaced the image -- a night that published nothing
+# would restart a working service for no reason. The boot path runs none: its
+# merge lands before the units that read the plane start, and its probe would
+# answer before the network is up. A failure is counted like a failed start, so
+# the nonzero exit is what pages and nothing is rolled back.
+apply_hook=${SYSEXT_APPLY_HOOK:-}
+if ((replaced)) && [[ -n $apply_hook ]]; then
+  if timeout 300 "$apply_hook"; then
+    say "applied $apply_hook"
+  else
+    warn "$apply_hook failed"
+    failed=$((failed + 1))
+  fi
 fi
 
 say "$merged"

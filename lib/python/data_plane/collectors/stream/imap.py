@@ -740,11 +740,10 @@ def recent_index(
 ) -> bytes:
     """``recent.jsonl``: the window, one line per message, newest first.
 
-    ``path`` is relative to the feed root, the way a ledger names its pages, and
+    ``path`` is relative to the page root, the way a ledger names its pages, and
     not the writer's own mount: a reader joins it to the tree it has -- the
-    gateway's ``/opt/data/feeds/mail`` or the workspace's
-    ``/workspace/feeds/mail`` -- and a host path baked in here would name a tree
-    the agent cannot open.
+    gateway's ``/opt/data/email`` or a host's ``/srv/email`` -- and a host path
+    baked in here would name a tree the agent cannot open.
     """
 
     lines = []
@@ -797,6 +796,7 @@ def collect_mailbox(
     captured_at: str,
     progress: Callable[[str], None] | None = None,
     *,
+    state_root: str | Path | None = None,
     allow_empty_folders: frozenset[str] = frozenset(),
     allow_missing_folders: frozenset[str] = frozenset(),
 ) -> FeedRun:
@@ -818,6 +818,8 @@ def collect_mailbox(
     """
 
     folders = [validate_folder(name) for name in mailbox.folders()]
+    pages_root = Path(root)
+    state_root = pages_root if state_root is None else Path(state_root)
     if not folders:
         raise PublishError("the mailbox has no folder to collect")
     if len(folders) != len(set(folders)):
@@ -833,7 +835,7 @@ def collect_mailbox(
             "document and its index"
         )
 
-    vanished = sorted(_committed_feeds(root) - {folder_key(name) for name in folders})
+    vanished = sorted(_committed_feeds(state_root) - {folder_key(name) for name in folders})
     permitted = {folder_key(validate_folder(name)) for name in allow_missing_folders}
     refused = [key for key in vanished if key not in permitted]
     if refused:
@@ -864,7 +866,11 @@ def collect_mailbox(
         if progress is not None:
             progress(f"{heading}: collecting")
             folder_progress = partial(_announce, progress, heading)
-        state = FeedState(folder_feed(root, folder), source_id=SOURCE_ID)
+        state = FeedState(
+            folder_feed(pages_root, folder),
+            state_root=folder_feed(state_root, folder),
+            source_id=SOURCE_ID,
+        )
         try:
             report = collect_folder(
                 mailbox,
@@ -892,12 +898,12 @@ def collect_mailbox(
     # run it names is a pass whose index landed first.
     recent = _mailbox_recent(reports)
     write_atomic(
-        Path(root) / RECENT_INDEX,
-        recent_index(root, recent, _prior_headers(root)),
+        state_root / RECENT_INDEX,
+        recent_index(pages_root, recent, _prior_headers(state_root)),
     )
     write_ledger(
-        Path(root) / FEED_STATE_NAME,
-        mailbox_ledger(captured_at, reports, absent, _read_mailbox_ledger(root)),
+        state_root / FEED_STATE_NAME,
+        mailbox_ledger(captured_at, reports, absent, _read_mailbox_ledger(state_root)),
     )
 
     return FeedRun(
@@ -1192,6 +1198,7 @@ class StreamCollector:
         self,
         *,
         root: str | Path,
+        state_root: str | Path | None = None,
         host: str,
         port: int,
         user: str,
@@ -1203,6 +1210,7 @@ class StreamCollector:
         allow_missing_folders: frozenset[str] = frozenset(),
     ) -> None:
         self._root = Path(root)
+        self._state_root = self._root if state_root is None else Path(state_root)
         self._host = host
         self._port = port
         self._user = user
@@ -1263,6 +1271,7 @@ class StreamCollector:
                 self._root,
                 _captured_at(),
                 self._progress,
+                state_root=self._state_root,
                 allow_empty_folders=self._allow_empty_folders,
                 allow_missing_folders=self._allow_missing_folders,
             )
@@ -1275,7 +1284,8 @@ class StreamCollector:
             "written": run.written,
             "deleted": run.deleted,
             "detail": dict(run.details),
-            "feed": str(self._root),
+            "feed": str(self._state_root),
+            "pages": str(self._root),
         }
         print(json.dumps(payload, sort_keys=True), flush=True)
         return list(run.details.get("folders", {}))
@@ -1428,7 +1438,16 @@ def _parser() -> argparse.ArgumentParser:
         "--root",
         required=True,
         metavar="DIR",
-        help="the feed tree to write, one directory per folder (feeds/mail)",
+        help=(
+            "the feed tree that holds state.json and the per-folder ledgers "
+            "(feeds/mail); pages go here unless --pages-root is set"
+        ),
+    )
+    parser.add_argument(
+        "--pages-root",
+        default=None,
+        metavar="DIR",
+        help="the page tree (Maildir); defaults to --root",
     )
     parser.add_argument(
         "--events-debounce",
@@ -1493,7 +1512,8 @@ def main(argv: Iterable[str] | None = None) -> int:
         return 2
 
     collector = StreamCollector(
-        root=args.root,
+        root=args.pages_root or args.root,
+        state_root=args.root,
         host=args.host,
         port=args.port,
         user=args.user,

@@ -162,8 +162,11 @@ def failures() -> list[tuple[str, str]]:
     files = tracked()
     for rel in files:
         path = ROOT / rel
-        if not path.exists():
-            # A deleted-but-not-yet-committed file has nothing to check.
+        if not path.exists() or path.is_symlink():
+            # A deleted-but-not-yet-committed file has nothing to check, and a
+            # tracked symlink is a runtime path (into the image's /usr), not
+            # repository text: on a host that has the package installed it
+            # resolves to content this repository does not own.
             continue
         try:
             text = path.read_text(encoding="utf-8", errors="replace")

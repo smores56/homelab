@@ -42,6 +42,10 @@ on:
     # image is silently stale instead of absent.
     paths:
       - "hosts/edge/**"
+      # The signed baseline CI stages for this host's payload (publish-bootc.yml):
+      # not a tracked path, but a COPY source, so it is part of what this image is
+      # built from.
+      - "build/baseline/**"
       - "lib/pins.env"
       # The edge's own facts: its published repository, and later the
       # platform plane's parameters, which the image renders at build time.

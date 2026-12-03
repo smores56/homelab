@@ -67,7 +67,7 @@ rm -f -- "$probe"
 while IFS= read -r -d '' path; do
   rel=${path#"$root"/}
   want=$(matchpathcon -f "$file_contexts" "/$rel" | cut -f2)
-  [[ $want != '<<none>>' ]] ||
+  [[ $want != '<<none>>' && $want != *unlabeled_t* ]] ||
     die "the policy leaves this path unlabeled: $rel"
   setfattr -n security.selinux -v "$want" -- "$path" ||
     die "cannot label $rel as $want"

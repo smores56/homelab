@@ -234,6 +234,23 @@ reap_pending() {
   done <<<"$ids"
 }
 
+# staged_tree_has_entries: whether any dataset this attempt mounted actually has
+# files in it. The staging snapshots are still mounted while the attempt is in
+# flight -- cleanup runs after the result is decided -- so an empty dataset is the
+# only tree that may legitimately archive no file at all. Files, not entries:
+# restic's summary counts files, and the tenant tree holds one empty directory per
+# app before anything writes, so an entry-only check called every such capture an
+# empty snapshot.
+staged_tree_has_entries() {
+  local path
+  for path in "${snapshot_paths[@]}"; do
+    if [[ -n $(with_deadline 60 find "$path" -type f -print -quit 2>/dev/null) ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 attempt_locked() {
   local rc=0 sid="" reason=""
   # restic's own `--json` records are filtered into this per-attempt scratch
@@ -362,6 +379,38 @@ attempt_locked() {
   fi
   if [[ -z $sid ]]; then
     fail_attempt no-snapshot-id 0
+    return 1
+  fi
+
+  # An exit 0 is not an account of the run. The summary is: `error_count` counts
+  # what restic could not read, and the file counts say whether the snapshot
+  # records anything at all.
+  #
+  # This is the 2026-12 empty-snapshot failure (extension d13fb9ed). Restic was
+  # running as root with DAC_OVERRIDE dropped, so every dataset root at 0750 was
+  # unreadable to it; the scan resolved its paths, archived nothing, reported
+  # `error_count: 1` and the run still produced an id an operator could restore
+  # an empty tree from. A snapshot in either state is not a recovery point: it
+  # fails with its own reason and its id goes on the reap list instead of the
+  # verified tag.
+  summary_errors=$(jq -r 'select(.message_type == "summary") | .error_count // 0' \
+    "$attempt_log" 2>/dev/null | tail -n1) || summary_errors=0
+  summary_files=$(jq -r 'select(.message_type == "summary") |
+      (.files_new // 0) + (.files_changed // 0) + (.files_unmodified // 0)' \
+    "$attempt_log" 2>/dev/null | tail -n1) || summary_files=0
+  # A summary this cannot read is a failure, never a pass: restic always writes
+  # both counts, so a missing one is a record this driver does not understand.
+  [[ $summary_errors =~ ^[0-9]+$ ]] || summary_errors=1
+  [[ $summary_files =~ ^[0-9]+$ ]] || summary_files=0
+  if ((summary_errors != 0)); then
+    # restic's own message names the file it could not read; the exit status did
+    # not, because there was none.
+    tail -n 20 "$attempt_err" >&2 || true
+    fail_attempt summary-errors 0 "$sid"
+    return 1
+  fi
+  if ((summary_files == 0)) && staged_tree_has_entries; then
+    fail_attempt empty-snapshot 0 "$sid"
     return 1
   fi
 

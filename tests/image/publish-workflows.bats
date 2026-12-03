@@ -21,7 +21,7 @@ checker=scripts/check/publish-inputs.sh
 # The other pipeline: three hosts' callers over one definition, so the bootc
 # build, the push, the signature and the environment exist once.
 bootc=.github/workflows/publish-bootc.yml
-callers=(.github/workflows/publish-server-image.yml .github/workflows/publish-edge-image.yml .github/workflows/publish-laptop-image.yml)
+callers=(.github/workflows/publish-server-image.yml .github/workflows/publish-edge-image.yml .github/workflows/publish-laptop-image.yml .github/workflows/publish-tang-image.yml)
 
 # contains <text> <file>: a failure names the line that went missing instead of a
 # bare status, because these assertions read files rather than run commands.
@@ -117,6 +117,7 @@ inputs_of() {
     assert_equal "$(inputs_of .github/workflows/publish-server-image.yml)" "image validate_pins"
     assert_equal "$(inputs_of .github/workflows/publish-edge-image.yml)" "image"
     assert_equal "$(inputs_of .github/workflows/publish-laptop-image.yml)" "image"
+    assert_equal "$(inputs_of .github/workflows/publish-tang-image.yml)" "image"
     for caller in "${callers[@]}"; do
         contains 'uses: ./.github/workflows/publish-bootc.yml' "$caller"
         contains 'secrets: inherit' "$caller"
@@ -127,6 +128,7 @@ inputs_of() {
     contains 'validate_pins: true' .github/workflows/publish-server-image.yml
     contains 'image: edge' .github/workflows/publish-edge-image.yml
     contains 'image: laptop' .github/workflows/publish-laptop-image.yml
+    contains 'image: tang' .github/workflows/publish-tang-image.yml
 }
 
 @test "each bootc caller republishes when the shared definition changes" {
@@ -160,12 +162,24 @@ inputs_of() {
     assert_output --partial 'IMAGE: ${{ inputs.image }}'
 }
 
+@test "the tang image builds on an arm64 runner and checks its own tree" {
+    # The base is arm64 by tag, so an x86 runner builds every layer under qemu.
+    # The runner is derived from the image inside the one definition, not from a
+    # second copy of it.
+    contains "runs-on: \${{ inputs.image == 'tang' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}" "$bootc"
+    contains "if: inputs.image == 'tang'" "$bootc"
+    contains './hosts/tang/check.sh' "$bootc"
+    # Its base comes from its own pins file and its repository from the host facts.
+    contains 'tang) . hosts/tang/pins.env; base=$BASE_IMAGE ;;' "$bootc"
+    contains 'tang) . lib/hosts.d/tang.env ;;' "$bootc"
+}
+
 @test "the reusable workflow whitelists the image name before anything uses it" {
     # The `case` is the only place the input becomes a file, a path or an
-    # argument: the four steps that read it all take it from env, and nothing
+    # argument: the five steps that read it all take it from env, and nothing
     # outside the whitelist reaches them.
-    assert_equal "$(grep -cF 'IMAGE: ${{ inputs.image }}' "$bootc")" 5
-    contains 'server | edge | laptop) ;;' "$bootc"
+    assert_equal "$(grep -cF 'IMAGE: ${{ inputs.image }}' "$bootc")" 6
+    contains 'server | edge | laptop | tang) ;;' "$bootc"
     contains '::error::unknown image %s' "$bootc"
     # One environment-bearing job, and it is the publisher, under the one
     # environment that holds the key. Deriving the name from the input would

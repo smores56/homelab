@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build a derived bootc image locally. Never pushes and never signs.
 #
-#   scripts/build-image.sh [server|edge|laptop]     # server is the default
+#   scripts/build-image.sh [server|edge|laptop|tang]     # server is the default
 #
 # One program builds every artifact and the host argument selects which: the
 # build context is always the repository root, because the signature policy, its
@@ -21,14 +21,14 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 
 host=server
 case ${1:-} in
-  server | edge | laptop) host=$1 ;;
+  server | edge | laptop | tang) host=$1 ;;
   -h | --help)
     sed -n '2,5p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
   '') ;;
   *)
-    printf 'build-image: unknown host %s (want server, edge or laptop)\n' "$1" >&2
+    printf 'build-image: unknown host %s (want server, edge, laptop or tang)\n' "$1" >&2
     exit 2
     ;;
 esac
@@ -40,7 +40,7 @@ esac
 # sourced second so it wins wherever both name a variable.
 case $host in
   server | edge) pins_file=$repo/lib/pins.env ;;
-  laptop) pins_file=$repo/hosts/laptop/pins.env ;;
+  laptop | tang) pins_file=$repo/hosts/$host/pins.env ;;
 esac
 pins_name=${pins_file#"$repo"/}
 if [[ $host == laptop ]]; then
@@ -103,10 +103,29 @@ case $host in
     extra_tags=("$target_repo:latest")
     next="the laptop's bootc switch takes :latest, which the publish workflow moves"
     ;;
+  tang)
+    base_var=BASE_IMAGE
+    target_repo=$IMAGE_REPO
+    containerfile=hosts/tang/Containerfile
+    # The one vendored tarball: Tailscale has no Fedora package and its vendor
+    # repository keeps only the newest build. Nothing else is downloaded.
+    pins=(TAILSCALE_VERSION TAILSCALE_SHA256_ARM64)
+    # The Pi is arm64 and the base is arm64 by tag, so the build is pinned to the
+    # platform instead of the runner's: on an x86 builder this is qemu, on the
+    # arm64 runner the publish workflow uses it is native.
+    platform=linux/arm64
+    extra_tags=("$target_repo:latest")
+    next="the runbook stages the update and a person reboots the Pi"
+    ;;
 esac
 base_image=${!base_var}
 # The build context is the repository root, never a host tree.
 context=$repo
+# The baseline extension CI builds lands here for the Containerfile to copy
+# (publish-bootc.yml). A local build has no signing key, so the directory exists
+# and is empty: the image ships no baseline and the first boot fetches one.
+install -d "$context/build/baseline"
+: >"$context/build/baseline/.keep"
 
 engine=${ENGINE:-podman}
 if ! command -v "$engine" >/dev/null 2>&1; then
@@ -133,6 +152,12 @@ esac
 # tagged reference would build the session on a base nobody chose.
 if [[ $host == laptop && ! $base_image =~ ^quay\.io/fedora/fedora-bootc:[0-9]+$ ]]; then
   echo "build-image: BASE_IMAGE is not a fedora-bootc release tag: $base_image" >&2
+  exit 1
+fi
+# The Pi's base is Fedora IoT, and the arch is part of the tag: a tag without it
+# resolves to the x86 image and builds something this board cannot boot.
+if [[ $host == tang && ! $base_image =~ ^quay\.io/fedora/fedora-iot:[0-9]+-aarch64$ ]]; then
+  echo "build-image: BASE_IMAGE is not a fedora-iot aarch64 release tag: $base_image" >&2
   exit 1
 fi
 # A caller that already resolved the digest (the publish workflows do, so the run
@@ -173,12 +198,17 @@ build_args=()
 for var in "${pins[@]}"; do
   build_args+=(--build-arg "$var=${!var}")
 done
+platform_args=()
+if [[ -n ${platform:-} ]]; then
+  platform_args=(--platform "$platform")
+fi
 tag_args=(-t "$image")
 for extra in "${extra_tags[@]}"; do
   tag_args+=(-t "$extra")
 done
 
 "$engine" build \
+  "${platform_args[@]}" \
   --build-arg "BASE_IMAGE=$base_image" \
   --build-arg "BASE_DIGEST=$BASE_DIGEST" \
   "${build_args[@]}" \

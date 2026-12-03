@@ -28,6 +28,7 @@ on:
     branches: [main]
     paths:
       - "apps/agent_egress/**"
+      - "apps/agent_media/**"
       # No matrix row names agent_proxy: its proxy.py is a COPY source of
       # images/agent-runtime, so this path rebuilds that image, not a row.
       - "apps/agent_proxy/**"
@@ -69,6 +70,8 @@ jobs:
         include:
           - name: agent-egress
             dockerfile: apps/agent_egress/image/Containerfile
+          - name: agent-media
+            dockerfile: apps/agent_media/image/Containerfile
           - name: agent-runtime
             dockerfile: images/agent-runtime/Containerfile
           - name: nanobot

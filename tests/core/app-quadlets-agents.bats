@@ -439,9 +439,17 @@ unset _model_context
     grep -qxF 'Volume=/var/lib/agent/general:/var/lib/agent/general:rw' "$seed_quadlet" &&
     grep -qxF 'Volume=/run/smortress/secrets:/run/smortress/secrets:ro' "$seed_quadlet" &&
     grep -qxF 'ReadOnly=true' "$seed_quadlet" &&
-    # No User= and no DropCapability: the seed chowns to 1000:1000.
-    ! grep -q '^User=' "$seed_quadlet" &&
-    ! grep -q '^DropCapability=' "$seed_quadlet"
+    # No User=: the seed chowns to 1000:1000.
+    ! grep -q '^User=' "$seed_quadlet"
+}
+
+# Everything dropped, then exactly what a chown, a chmod after it and a write into
+# someone else's directory need. Anything more is a capability the seed does not
+# use; anything less fails the seed on a dataset it does not own.
+@test "the seed quadlet keeps only the capabilities its chowns need" {
+  assert_equal "$(grep '^DropCapability=' "$seed_quadlet")" 'DropCapability=ALL'
+  assert_equal "$(grep '^AddCapability=' "$seed_quadlet" | sort | paste -sd' ')" \
+    'AddCapability=CHOWN AddCapability=DAC_OVERRIDE AddCapability=FOWNER'
 }
 
 @test "the runtime image ships the seeder and the extension ships its quadlet" {
