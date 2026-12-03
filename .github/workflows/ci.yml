@@ -288,8 +288,11 @@ jobs:
           set -euo pipefail
           mapfile -t suites < <(find lib/python apps -type d -name tests | sort)
           status=0
+          # `python -m pytest`, not `pytest`: the interpreter setup-python put
+          # on PATH is the one the toolchain targets (3.14, whose grammar the
+          # tree's except clauses use), and the console script can be another.
           for suite in "${suites[@]}"; do
-            pytest -q "$suite" || status=1
+            python -m pytest -q "$suite" || status=1
           done
           exit "$status"
 
