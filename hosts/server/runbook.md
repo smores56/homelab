@@ -1821,10 +1821,13 @@ reviewed mismatch here is a merge that refuses the image rather than a plane tha
 lands on the wrong host.
 
 `/usr/share/smortress/sysext-units.txt` is the extension's own unit list, the
-payload rows read back by the stager: one name per line, and a Quadlet listed as
-the unit its generator writes (`foo.container` is `foo.service`). The updater reads it
-twice, and that is the whole start procedure — every name is verified before any
-of them runs, then the ones `systemctl is-enabled` reports enabled are started.
+payload rows read back by the stager: one row per name, `<name>` and a tab and
+`unit` or `quadlet`, and a Quadlet listed as the unit its generator writes
+(`foo.container` is `foo.service`). The updater reads it twice, and that is the
+whole start procedure — every `unit` row is verified before any of them runs and
+the `quadlet` rows are not, since that name is the generator's output and
+`systemd-analyze` answers `Unit ... not found` for it — then the ones
+`systemctl is-enabled` reports enabled are started, `quadlet` rows included.
 Read this file, not the manifest, when a unit the extension ships does not come up:
 a name that is not listed was never shipped, and a name that is listed but
 inactive is a start that failed with its reason in the updater's journal.

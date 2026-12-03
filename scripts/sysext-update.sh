@@ -114,17 +114,16 @@ if [[ -r $units_file ]]; then
   # The merge is already in place, so this validates and pages -- the nonzero
   # exit runs OnFailure and `.prev` stays beside the installed image -- rather
   # than rolling anything back.
-  while read -r unit; do
+  while IFS=$'\t' read -r unit kind; do
     case $unit in '' | '#'*) continue ;; esac
-    # A Quadlet is not a unit: systemd-analyze parses unit files, and the unit
-    # the generator derives from one of these exists only after a generator run.
-    # The repo's Quadlet suites are what check those shapes.
-    case $unit in
-      *.container | *.volume | *.network | *.pod | *.kube | *.image | *.build)
-        say "$unit is a Quadlet, which systemd-analyze does not parse; skipped (tests/core/app-quadlets-*.bats is its suite)"
-        continue
-        ;;
-    esac
+    # A Quadlet's unit is generated, not a file: systemd-analyze parses unit
+    # files, and the name the stager lists for a Quadlet exists only after a
+    # generator run. Verifying it aborts the pass with "Unit ... not found"
+    # before anything starts, which is why the row carries the kind.
+    if [[ $kind == quadlet ]]; then
+      say "$unit is generated from a Quadlet, which systemd-analyze does not parse; not verified"
+      continue
+    fi
     # The bound is on this check, not on the analyzer's own work, so a stuck one
     # cannot hold the update past its unit's TimeoutStartSec. Anything it prints
     # goes to this service's stderr, which is the journal.
@@ -139,7 +138,7 @@ if [[ -r $units_file ]]; then
     exit 1
   fi
 
-  while read -r unit; do
+  while IFS=$'\t' read -r unit _kind; do
     case $unit in '' | '#'*) continue ;; esac
     systemctl is-enabled --quiet "$unit" || continue
     systemctl is-active --quiet "$unit" && continue

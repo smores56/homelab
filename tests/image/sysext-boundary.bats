@@ -78,7 +78,9 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 
 # `daemon-reload` makes a new unit visible and starts nothing, so the updater
 # starts what the extension ships and the image enabled. The staged tree names
-# those units, and a payload row is the only place the list comes from.
+# those units, and a payload row is the only place the list comes from. A row is
+# the name, a tab and its kind: the kind is what keeps the updater from handing a
+# generated name to `systemd-analyze verify` (SDLC #1246).
 @test "the stager writes the payload's units to the merged manifest" {
     local unit=$BATS_TEST_TMPDIR/unit
     printf '[Unit]\nDescription=sysext unit manifest test\n' >"$unit"
@@ -95,13 +97,14 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
-    assert_output $'aaa.service\nzzz.timer'
+    assert_output $'aaa.service\tunit\nzzz.timer\tunit'
 }
 
 # A Quadlet is not a unit and nothing starts it: the generator reads the file and
 # writes the unit, so that name is the one the updater has to start after a merge
 # (SDLC #1241). Podman's naming is the whole rule, and a file it generates nothing
-# for is not listed.
+# for is not listed. Its row's kind is `quadlet`, which is how the updater knows
+# the name has no unit file behind it.
 @test "the stager names the unit a quadlet generates" {
     local quadlet=$BATS_TEST_TMPDIR/quadlet
     printf '[Container]\nImage=scratch\n' >"$quadlet"
@@ -116,7 +119,7 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
-    assert_output $'work-network.service\nwork.service\nwork-volume.service'
+    assert_output $'work-network.service\tquadlet\nwork.service\tquadlet\nwork-volume.service\tquadlet'
 }
 
 @test "an extension that ships no unit writes an empty manifest" {

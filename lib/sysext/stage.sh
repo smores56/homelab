@@ -18,7 +18,10 @@
 # to know which names to start; deriving that list from the payload rows is what
 # keeps it from being a second table to maintain. A Quadlet row names the unit the
 # generator will write for it, not the file: the file is not a unit and nothing
-# starts it.
+# starts it. Each row therefore carries the kind as well -- `<name>\t<unit|quadlet>`
+# -- because a generated unit has no file for `systemd-analyze verify` to read and
+# the updater cannot tell the two apart from the name alone: `foo.service` is a
+# unit file in one row and a Quadlet's output in the next.
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -70,7 +73,7 @@ fi
 
 units=/usr/lib/systemd/system
 quadlets=/usr/share/containers/systemd
-shipped=()
+shipped=() # "<name>\t<unit|quadlet>", one row per name the updater starts
 # generated_unit <quadlet file name>: the unit the generator writes for it.
 #
 # A Quadlet is a unit by another name, and the updater starts units. Podman's
@@ -99,12 +102,13 @@ while IFS=$'\t' read -r source dest; do
   install -D -m "$(stat -c %a -- "$path")" "$path" "$out$dest"
   # A direct child of the unit directory is a unit; a drop-in below it is not.
   if [[ $dest == "$units"/* && ${dest#"$units"/} != */* ]]; then
-    shipped+=("${dest#"$units"/}")
+    shipped+=("${dest#"$units"/}"$'\t'unit)
   # A direct child of the Quadlet directory is a generated unit, so the name the
-  # updater starts is the one the generator will write, not the file's.
+  # updater starts is the one the generator will write, not the file's, and the
+  # kind is what tells it not to hand that name to systemd-analyze.
   elif [[ $dest == "$quadlets"/* && ${dest#"$quadlets"/} != */* ]] &&
     unit=$(generated_unit "${dest##*/}"); then
-    shipped+=("$unit")
+    shipped+=("$unit"$'\t'quadlet)
   fi
 done <"$manifest"
 
