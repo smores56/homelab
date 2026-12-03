@@ -6,6 +6,7 @@
 all	tests/tags.sh tests/helpers.bash .githooks/*
 none	.gitignore CODEOWNERS
 ci-guard	tests/ci-guard.bats scripts/check/ci-owner-guard.sh tests/tags.sh tests/tags.tsv
+core/agent-pages-migration	tests/core/agent-pages-migration.bats tests/helpers.bash hosts/server/scripts/migrate-agent-pages.sh
 core/app-quadlets-images	tests/core/app-quadlets-images.bats tests/core/app-quadlets-lib.bash tests/helpers.bash hosts/server/units/quadlet/* hosts/server/units/systemd/* hosts/server/* scripts/quadlet-images.sh hosts/server/scripts/storage-layout.sh
 core/app-quadlets-mirror	tests/core/app-quadlets-mirror.bats tests/core/app-quadlets-lib.bash tests/helpers.bash hosts/server/units/quadlet/* hosts/server/units/systemd/* hosts/server/* scripts/quadlet-images.sh hosts/server/scripts/storage-layout.sh
 core/app-quadlets-readiness	tests/core/app-quadlets-readiness.bats tests/core/app-quadlets-lib.bash tests/helpers.bash hosts/server/units/quadlet/* hosts/server/units/systemd/* hosts/server/* scripts/quadlet-images.sh hosts/server/scripts/storage-layout.sh

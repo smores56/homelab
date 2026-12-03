@@ -50,7 +50,7 @@ collector_schedules=(
 # is the quarantine copy its first stage writes.
 collector_shapes=(
   "brave|none|||brave --database /quarantine/History --device smortress --profile default --feed /feeds/brave|/var/lib/agent/local/quarantine/brave-profile/Default/History|/var/lib/agent/local/quarantine/brave:/quarantine:ro"
-  "calendar|systemd-agent-collect||smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|calendar --entities /entities --feed /feeds/calendar|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro"
+  "calendar|systemd-agent-collect||smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|calendar --entities /entities --feed /feeds/calendar --pages /pages|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro --volume /srv/calendar:/pages:z"
   "finance|systemd-agent-collect|simplefin-access-url|smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance||"
 )
 
