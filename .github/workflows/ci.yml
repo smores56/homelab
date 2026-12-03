@@ -105,6 +105,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The suites are written for 3.14 -- the except clauses use its parenless
+      # form -- and both the bats run and pytest execute repo Python, so the
+      # interpreter is on PATH for the whole job, not only when pytest is selected.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
       - name: install the sysext tools
         # systemd-repart for the recipe, setfiles/matchpathcon/getfattr for the
         # payload labeler (lib/sysext/label.sh).
@@ -262,11 +269,6 @@ jobs:
           mapfile -t suites <"$RUNNER_TEMP/suites"
           bats --jobs "$(nproc)" --no-parallelize-within-files "${suites[@]}"
 
-      # The suites are written for 3.14. The runner's system python is older.
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.select.outputs.pytest == 'true'
-        with:
-          python-version: "3.14"
       - name: install pytest and the pinned requirements
         # Most suites beside lib/python and the other apps are stdlib-only; the
         # exporter's import the versions apps/tuta_calendar/image/requirements.lock
