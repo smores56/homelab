@@ -95,7 +95,12 @@ def _parser() -> argparse.ArgumentParser:
     calendar.add_argument(
         "--feed",
         required=True,
-        help="the feed directory to write: events/<id>.ics plus state.json",
+        help="the feed directory that holds state.json",
+    )
+    calendar.add_argument(
+        "--pages",
+        default=None,
+        help="the page tree for events/<id>.ics; defaults to --feed",
     )
 
     finance = subparsers.add_parser("finance", help="a SimpleFIN AccountSet document")
@@ -174,7 +179,13 @@ def _fetched_accountset(access: AccessUrl, args: argparse.Namespace) -> Mapping:
 def _writer(args: argparse.Namespace) -> FeedState:
     """The feed this source commits into: the tree the agent reads, and no replica beside it."""
 
-    return FeedState(args.feed, source_id=_SOURCE_IDS[args.source], dry_run=args.dry_run)
+    pages = getattr(args, "pages", None) or args.feed
+    return FeedState(
+        pages,
+        state_root=args.feed,
+        source_id=_SOURCE_IDS[args.source],
+        dry_run=args.dry_run,
+    )
 
 
 def run(args: argparse.Namespace) -> int:
