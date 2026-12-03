@@ -47,14 +47,15 @@ ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-mail-stream 
   --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
   --env PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint python3 \
-  ghcr.io/smores56/homelab-platform/agent-runtime@sha256:410d6fafc4e0889da674fd949ede0a4dd11780ce56e6ad2c63a8bd14cbdb5df0 \
+  ghcr.io/smores56/homelab-platform/agent-runtime@sha256:f021e24f1212a8d791a1b653c15791866865ad04a3074760971bb7d82db84254 \
   -m data_plane.collectors.stream --root /feeds/mail --pages-root /pages \
   --host smortress-agent-tmail --port 1143 --user tuta \
   --password-file /run/secrets/tmail-bridge-password --ca-file /bridge/cert.pem
-# There is no second ExecStart and no publisher: the feed the stream commits is
-# the tree the agent reads (SDLC #1209). One directory per folder under
-# `/feeds/mail`, a page per message under `cur/`, and one `state.json` per folder
-# written last -- the agent mounts this dataset read-only at `/opt/data/feeds`.
+# There is no second ExecStart and no publisher: the pages the stream commits
+# are the raw email tree (/pages) and its ledger is under /feeds/mail. One
+# directory per folder under /pages, a page per message under `cur/`, and one
+# `state.json` per folder written last -- the agent mounts the pages at
+# /opt/data/email and the ledgers at /opt/data/feeds, read-only.
 # No network: nothing here leaves the host.
 # The process retries every socket error itself with exponential backoff, so a
 # restart here means the process died: a bug, or a refusal that exited non-zero.

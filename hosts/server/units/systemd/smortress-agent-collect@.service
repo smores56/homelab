@@ -60,7 +60,7 @@ Restart=no
 # (seen on systemd 262, 2026-11-28). The unbraced form splits at whitespace, and
 # the empty defaults depend on the same rule -- an unbraced empty variable
 # disappears, where a braced one becomes an empty argument.
-Environment=AGENT_COLLECT_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:410d6fafc4e0889da674fd949ede0a4dd11780ce56e6ad2c63a8bd14cbdb5df0
+Environment=AGENT_COLLECT_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:f021e24f1212a8d791a1b653c15791866865ad04a3074760971bb7d82db84254
 # Every stage runs the package out of the image (images/agent-runtime puts it
 # under /usr/lib/data-plane) and nothing from the host, so no stage may mount a
 # copy of the tree: the running bytes and the reviewed bytes are one image. The
