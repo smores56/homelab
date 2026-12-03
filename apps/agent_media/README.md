@@ -22,10 +22,13 @@ and `agent-deletes-only-empty-containers` decision nodes.
 
 ## What exists today
 
-The scaffold: one listener and `GET /healthz`. The tools arrive one commit at a
-time behind the explicit enabled-tools list, and a tool that is not registered
-is not reachable by guessing at a path. Every other route is a 404 with a JSON
-body.
+The transport: `POST /mcp` answers the MCP handshake over JSON-RPC 2.0
+(`initialize`, `ping`, `notifications/initialized`) and an empty `tools/list`.
+Tools arrive one commit at a time behind the explicit enabled-tools list, and a
+tool that is not registered is refused as an unknown tool, never as an empty
+success. `GET /healthz` is the probe; every other route is a 404 or a 405 with a
+JSON body. The stream half of streamable HTTP is not offered: the sidecar never
+sends a server-initiated message, so `GET /mcp` is a 405.
 
 ## Run
 
