@@ -390,3 +390,51 @@ Applied from the smortress checkout; what a wrong apply takes down is on this bo
 - `recovery.sammohr.dev` is password-only and has no Access gate: write denial is
   the control. If that denial weakens, add an Access application back as a reviewed
   change, never as a dashboard edit.
+
+## Mail for the apex
+
+`sammohr.dev` takes its mail from Thundermail, and `tofu/mail.tf` is the whole
+delivery path: MX, SPF, DKIM selectors, MTA-STS, TLS reports, DMARC and the SRV
+autoconfig set. The records were dashboard edits under the provider this
+replaced, so the cutover is one deletion pass in the dashboard and one merge —
+the apply is additive and a create over a name that already exists fails record
+by record.
+
+1. In the Cloudflare dashboard, delete the old provider's records. The MX goes
+   last: until it is gone, mail still arrives at the old provider, and once it
+   is gone the next mail that lands is the one after the merge.
+   - `_mta-sts` CNAME — it cannot coexist with the TXT that replaces it.
+   - `@` TXT `t-verify=…` — the old provider's domain verification.
+   - `@` TXT — `v=spf1 include:spf.tutanota.de -all`
+   - `_dmarc` TXT — `v=DMARC1; p=quarantine; adkim=s`
+   - `@` MX — `10 mail.tutanota.de.`
+2. Merge the PR. `tofu-apply` plans and applies unattended while the plan adds
+   records only; thirteen are created and nothing is replaced or destroyed.
+3. Read the zone back:
+   ```sh
+   for q in 'MX sammohr.dev' 'TXT sammohr.dev' 'TXT _dmarc.sammohr.dev' \
+            'TXT _mta-sts.sammohr.dev' 'TXT _smtp._tls.sammohr.dev' \
+            'CNAME tm1._domainkey.sammohr.dev' 'SRV _imaps._tcp.sammohr.dev'; do
+       printf '== %s\n' "$q"; dig +short "$q" 1.1.1.1
+   done
+   ```
+   Expected: `10 mail.thundermail.com.`, `v=spf1 include:spf.thundermail.com
+   -all`, `v=DMARC1; p=none;`, `v=STSv1; id=18139500144460329770`,
+   `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
+   `tm1.sammohr.dev.dkim.thunderhosted.com.`, and `0 1 993
+   mail.thundermail.com.`
+4. Send a message from another account and check it arrives; the first one after
+   the MX swap is the end-to-end proof.
+
+The DKIM CNAMEs are grey-cloud on purpose (`proxied = false` in the file): a
+proxied selector answers with Cloudflare's addresses and verifies nothing.
+
+DMARC is `p=none` for the first week. Once the `_dmarc` and `_smtp._tls` reports
+show no legitimate sender failing, change the content to
+`v=DMARC1; p=quarantine; adkim=s` and merge — the plan is an in-place update.
+
+A rollback is a revert of the mail commit: the plan destroys the records, so
+`tofu-apply` stops at "the plan replaces or destroys resources" and
+`gh workflow run tofu-apply.yml` from the owner account is the deliberate
+dispatch. The old provider's records are not in this repository; re-add them in
+the dashboard afterwards.

@@ -402,3 +402,82 @@ apply_code() { grep -Ev '^[[:space:]]*#' "$apply_workflow"; }
     grep -q "github.event_name != 'workflow_dispatch'" <<<"$code" ||
         fail "the destructive-plan stop is not limited to an owner dispatch"
 }
+
+# --- mail for the apex -------------------------------------------------------
+# Thundermail receives every address at sammohr.dev, so this set is the whole
+# delivery path and a missing record bounces or signs nothing. The provider owns
+# the values: the strings asserted here are the ones it printed at setup, and
+# only a provider change moves them. The one dashboard default that silently
+# breaks mail — a proxied DKIM CNAME — is the reason `proxied` is asserted.
+# The block is whitespace-collapsed before matching so `tofu fmt`'s alignment is
+# not what these tests measure.
+
+mail_block() {
+    extract "cloudflare_dns_record.mail_$1" | sed 's/[[:space:]]\{1,\}/ /g'
+}
+mail_has() { grep -qF -- "$2" <<<"$(mail_block "$1")"; }
+mail_lacks() { ! grep -qF -- "$2" <<<"$(mail_block "$1")"; }
+
+@test "the apex MX points at Thundermail" {
+    mail_has mx 'type = "MX"'
+    mail_has mx 'content = local.mail_target'
+    mail_has mx 'priority = 10'
+}
+
+@test "the SPF record names Thundermail and closes the domain" {
+    mail_has spf 'v=spf1 include:spf.thundermail.com -all'
+}
+
+@test "DMARC is declared and relaxed for the cutover" {
+    mail_has dmarc 'v=DMARC1; p=none;'
+}
+
+@test "MTA-STS publishes the provider's policy id" {
+    mail_has mta_sts 'v=STSv1; id=18139500144460329770'
+}
+
+@test "TLS reports go to postmaster at the apex" {
+    mail_has tls_rpt 'v=TLSRPTv1; rua=mailto:postmaster@${var.domain}'
+}
+
+@test "the three DKIM selectors are CNAMEs under domainkey" {
+    mail_has dkim 'for_each = toset(local.mail_dkim_selectors)'
+    mail_has dkim 'name = "${each.value}._domainkey.${var.domain}"'
+    mail_has dkim 'content = "${each.value}.${var.domain}.dkim.thunderhosted.com"'
+    mail_has dkim 'proxied = false'
+}
+
+@test "the DKIM selector list is the provider's three" {
+    has 'mail_dkim_selectors = \["tm1", "tm2", "tm3"\]'
+}
+
+@test "no record is proxied, so no DKIM selector answers with Cloudflare's addresses" {
+    hasnt 'proxied[[:space:]]*=[[:space:]]*true'
+}
+
+@test "no record type that cannot be proxied sets it anyway" {
+    local type
+    for type in mx spf dmarc mta_sts tls_rpt srv; do
+        mail_lacks "$type" 'proxied' ||
+            fail "the $type record sets proxied"
+    done
+}
+
+@test "the SRV set covers every autoconfig service on its own port" {
+    local want
+    for want in \
+        '_jmap[[:space:]]*=[[:space:]]*443' \
+        '_caldav[[:space:]]*=[[:space:]]*443' \
+        '_carddav[[:space:]]*=[[:space:]]*443' \
+        '_imaps[[:space:]]*=[[:space:]]*993' \
+        '_submission[[:space:]]*=[[:space:]]*587'; do
+        has "$want" || fail "the SRV map does not carry $want"
+    done
+}
+
+@test "the SRV records prefer Thundermail with the lowest priority" {
+    mail_has srv 'priority = 0'
+    mail_has srv 'weight = 1'
+    mail_has srv 'target = local.mail_target'
+    mail_has srv 'port = each.value'
+}
