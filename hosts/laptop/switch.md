@@ -15,7 +15,7 @@ so running step 2 there edits the server's trust. Check the host first:
 
 - The user `smores` exists, with a password. greetd autologins as that user;
   if it is missing, greetd exits and VT1 stays black.
-- `dotfiles` is not required. The image ships the niri session it
+- `dotfiles` is not required. The image ships the Umbriel session it
   advertises: Noctalia, zellij, Brave Origin and Dolphin come from the
   Containerfile, and no machine unit reads a dotfiles checkout.
 - Network works: WiFi or a USB tether. The switch pulls the image.
@@ -180,7 +180,7 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
 - A session on 640x480 means the dock's EDID did not read at boot;
   `systemctl status smorespro-dp-edid-reprobe` and `journalctl -u smorespro-dp-edid-reprobe -b` say
   whether the re-probe gave up. Writing `detect` into the connector's status
-  refreshes the kernel's mode list but sends no hotplug event, so a running niri
+  refreshes the kernel's mode list but sends no hotplug event, so a running session
   stays on 640x480: restart the session (`sudo systemctl restart greetd`, which
   pulls the probe again) or re-plug the hub.
 - `systemctl status greetd` and `journalctl -u greetd -b` name the cause; the
@@ -189,7 +189,7 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
   `configured default session user 'greeter' not found`; fix it with
   `sudo useradd --system --home-dir /var/lib/greetd --no-create-home --shell /sbin/nologin greeter`,
   then `sudo systemctl reset-failed greetd && sudo systemctl start greetd`.
-- `niri-session` run by hand from the TTY starts the session for debugging.
+- `start-umbriel` run by hand from the TTY starts the session for debugging.
 - `bootc rollback` returns to the previous deployment; the pinned Fedora
   deployment is also selectable in the GRUB menu. Every upgrade can move the
   base: the laptop image tracks the `fedora-bootc:45` tag rather than a digest,

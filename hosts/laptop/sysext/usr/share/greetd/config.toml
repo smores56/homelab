@@ -1,4 +1,4 @@
-# greetd autologin into niri. The disk passphrase is the only password asked
+# greetd autologin into Umbriel. The disk passphrase is the only password asked
 # at power-on: the initial session starts without authentication, so the next
 # prompt is Noctalia's lock screen after idle or an explicit lock.
 #
@@ -9,10 +9,10 @@ vt = 1
 
 [initial_session]
 user = "smores"
-command = "niri-session"
+command = "start-umbriel"
 
-# After a logout (niri exits), show a greeter instead of restarting the session
+# After a logout (Umbriel exits), show a greeter instead of restarting the session
 # forever. This path does ask for a password, by design.
 [default_session]
 user = "greeter"
-command = "agreety --cmd niri-session"
+command = "agreety --cmd start-umbriel"

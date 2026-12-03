@@ -1,11 +1,11 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
 #
-# display: the DP EDID re-probe that keeps niri off 640x480.
+# display: the DP EDID re-probe that keeps the session off 640x480.
 
-# The dock's DP link can be up before its EDID reads, which leaves niri on
+# The dock's DP link can be up before its EDID reads, which leaves the session on
 # 640x480 until the hub is re-plugged. The unit has to finish before greetd
-# starts niri, and has to be a oneshot or that ordering is empty.
+# starts the session, and has to be a oneshot or that ordering is empty.
 unit=rootfs/usr/lib/systemd/system/smorespro-dp-edid-reprobe.service
 dropin=rootfs/usr/lib/systemd/system/greetd.service.d/10-dp-edid-reprobe.conf
 if grep -qx 'ExecStart=/usr/libexec/smorespro/dp-edid-reprobe' "$unit" 2>/dev/null &&
