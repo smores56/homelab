@@ -1,16 +1,1 @@
-// The laptop's fallback configuration, for a host that has no user-specific
-// niri config. It is self-contained: every command below ships in this image,
-// so the session works without a dotfiles checkout.
-spawn-at-startup "noctalia"
-
-binds {
-    // Each of these is installed by the Containerfile: zellij, brave-origin,
-    // dolphin, and the noctalia shipped alongside niri.
-    Mod+T { spawn "zellij" "terminal" "-c" "main"; }
-    Mod+Return { spawn "zellij" "terminal" "-c" "main"; }
-    Mod+B { spawn "brave-origin"; }
-    Mod+D { spawn "dolphin"; }
-    Mod+Space { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
-    Mod+L { spawn "noctalia" "msg" "session" "lock"; }
-    Mod+Shift+E { quit; }
-}
+/usr/share/niri/config.kdl

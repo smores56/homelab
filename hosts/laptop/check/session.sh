@@ -4,16 +4,31 @@
 # session: what the fallback desktop starts, the packages it calls, and the
 # greeter that opens it.
 
-if grep -q 'spawn-at-startup "noctalia"' rootfs/etc/niri/config.kdl 2>/dev/null; then
+# The reader's path is /etc/niri/config.kdl and /etc/greetd/config.toml, and the
+# files behind them are the extension's: an edit to either is a sysext release,
+# not an image change. A regular file here would put the config back in the image
+# and the payload row would ship a second copy of it.
+if [[ -L rootfs/etc/niri/config.kdl ]] &&
+  [[ $(readlink rootfs/etc/niri/config.kdl) == /usr/share/niri/config.kdl ]] &&
+  [[ -L rootfs/etc/greetd/config.toml ]] &&
+  [[ $(readlink rootfs/etc/greetd/config.toml) == /usr/share/greetd/config.toml ]] &&
+  [[ -f sysext/usr/share/niri/config.kdl ]] &&
+  [[ -f sysext/usr/share/greetd/config.toml ]]; then
+  ok "the session config is the extension's, behind the paths the readers use"
+else
+  bad "the session config is the extension's, behind the paths the readers use"
+fi
+
+if grep -q 'spawn-at-startup "noctalia"' sysext/usr/share/niri/config.kdl 2>/dev/null; then
   ok "the fallback niri config starts Noctalia"
 else
   bad "the fallback niri config starts Noctalia"
 fi
 
-if grep -q 'spawn "zellij" "terminal" "-c" "main"' rootfs/etc/niri/config.kdl 2>/dev/null &&
-  grep -q 'spawn "brave-origin"' rootfs/etc/niri/config.kdl &&
-  grep -q 'spawn "dolphin"' rootfs/etc/niri/config.kdl &&
-  ! grep -q 'wezterm' rootfs/etc/niri/config.kdl; then
+if grep -q 'spawn "zellij" "terminal" "-c" "main"' sysext/usr/share/niri/config.kdl 2>/dev/null &&
+  grep -q 'spawn "brave-origin"' sysext/usr/share/niri/config.kdl &&
+  grep -q 'spawn "dolphin"' sysext/usr/share/niri/config.kdl &&
+  ! grep -q 'wezterm' sysext/usr/share/niri/config.kdl; then
   ok "the fallback session opens the image's apps"
 else
   bad "the fallback session opens the image's apps"
@@ -73,8 +88,8 @@ else
   bad "the image creates the greeter user greetd validates"
 fi
 
-if grep -q '^\[initial_session\]' rootfs/etc/greetd/config.toml 2>/dev/null &&
-  grep -q '^user = "smores"' rootfs/etc/greetd/config.toml; then
+if grep -q '^\[initial_session\]' sysext/usr/share/greetd/config.toml 2>/dev/null &&
+  grep -q '^user = "smores"' sysext/usr/share/greetd/config.toml; then
   ok "greetd autologins through initial_session"
 else
   bad "greetd autologins through initial_session"

@@ -27,7 +27,8 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 ## Rules
 
 - The image is self-contained. The fallback niri config
-  (`rootfs/etc/niri/config.kdl`) starts only what this Containerfile installs,
+  (`sysext/usr/share/niri/config.kdl`, behind the `/etc/niri/config.kdl` symlink)
+  starts only what this Containerfile installs,
   so a host that has never seen `dotfiles` still gets a usable session;
   `dotfiles` layers an interactive environment on top, and nothing here reads
   it.
