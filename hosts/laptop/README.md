@@ -1,7 +1,7 @@
 # The laptop image (`hosts/laptop`)
 
 The bootc image for the smorespro laptop: Fedora's minimal `fedora-bootc` base
-plus a niri session with the Noctalia shell. Built, signed, and published to
+plus an Umbriel session with the Noctalia shell. Built, signed, and published to
 `ghcr.io/smores56/homelab-platform/laptop` by `.github/workflows/publish-laptop-image.yml`.
 
 This host tree was its own repository, `smorespro-image`, until SDLC #1011
@@ -26,8 +26,8 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 ## Rules
 
-- The image is self-contained. The fallback niri config
-  (`sysext/usr/share/niri/config.kdl`, behind the `/etc/niri/config.kdl` symlink)
+- The image is self-contained. The fallback Umbriel config
+  (`sysext/usr/share/umbriel/config.toml`, behind the `/etc/umbriel/config.toml` symlink)
   starts only what this Containerfile installs,
   so a host that has never seen `dotfiles` still gets a usable session;
   `dotfiles` layers an interactive environment on top, and nothing here reads

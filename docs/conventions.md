@@ -23,7 +23,7 @@ desktop session.
   everything it advertises, and passes its gate.
 - The machine ships what it advertises. The terminal is zellij from the image,
   pinned by sha256 and started by a machine-owned user unit; the laptop image
-  ships a complete niri session whose fallback config names only applications
+  ships a complete Umbriel session whose fallback config names only applications
   that image installs.
 - `dotfiles` layers the human environment on top: shell, editor, window manager,
   ssh-agent, fonts, wallpapers, tokens and keys produced for the user, and the
