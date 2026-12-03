@@ -1,156 +1,2330 @@
-# `lib/sysext`
+# Server runbook
 
-One recipe builds every host's runtime system extension. The extension is the
-runtime contract: workload units, Quadlets, user units, programs and their
-configs under `/usr`; the boot contract stays in the bootc image and `/etc` is
-never overlaid.
+The steps for `smortress`, in the order an operator runs them: install, GitHub
+secrets, rotation, the deploy state, the applications, recovery, access and
+decommission. Run one procedure to completion before the next, and record the
+date and who ran it.
 
-## Payload
+## 1. Install the server from the image
 
-`lib/sysext/stage.sh --host server --out build/sysext` copies `hosts/<host>/sysext/payload.tsv`
-into a `/usr` tree. The table is `<source from the repository root> <path in the
-payload>`, tab-separated; a destination ending in `/` keeps the source's
-basename. Nothing is authored twice for the extension.
+### 1.1 Preflight
 
-`lib/sysext/check-boundary.sh` is the line: it refuses a row whose name the
-image also installs (the extension merges above the image, so the sysext would
-silently win while the image's `/etc` symlink outlives a rollback) and a row
-whose name is in the host's `deploy-units.txt` (greenboot requires it before it
-marks a boot good, so it cannot live in the plane a deploy swaps).
-
-The image stops shipping a row with `lib/sysext/prune-image.sh
---manifest <path> --root <dir>`, one step that deletes each row's destination
-under the image root and names no unit itself: the table is the only list, so
-the Containerfile never mentions a pruned name and the boundary check keeps its
-meaning. A destination outside `/usr` is refused, and a row the image never had
-is tolerated. Because the image cannot `systemctl enable` a unit it no longer
-ships, every payload unit with an `[Install]` section is started by a tmpfiles
-`L` line in the host's rootfs, pointing at the `/usr` path the merge installs. A
-Quadlet needs no such line: the generator reads the file, writes the unit and
-writes the wants symlink from the file's own `[Install]` section.
-
-### `sysext-units.txt`
-
-The staged tree also carries `/usr/share/smortress/sysext-units.txt`: the units
-the payload ships, one row per name, sorted, ASCII, no header, tab-separated as
-`<name>\t<unit|quadlet>`. The kind is there because the name alone does not say
-what a reader is looking at: `foo.service` is a unit file in one row and the
-output of podman's generator in the next, and only the first can be handed to
-`systemd-analyze verify`. The name is the basename of every row whose destination
-is a direct child of `/usr/lib/systemd/system/` — a drop-in below that directory
-is a file, not a unit, and is not listed — and its kind is `unit`. A row under
-`/usr/share/containers/systemd/` is a Quadlet: the name listed is the unit
-podman's generator writes for it (`foo.container` is `foo.service`, and every
-other kind inserts itself, so `foo.network` is `foo-network.service`), and its
-kind is `quadlet`. The file is written on every stage: empty when the payload
-ships no unit, and absent from an extension built before the manifest existed,
-which a reader must treat as "no units to start".
-
-The list has no second source: it is the payload rows, read back. The updater
-starts what it names after a merge, because `daemon-reload` makes a new unit
-visible without starting it; nothing else has to know which units moved out of
-the image.
-
-## Build
+**The install wipes the target disk.** A line that does not print what its comment
+says it must stops the install.
 
 ```sh
-lib/sysext/build.sh --host server --source hosts/server/sysext \
-  --out /tmp/sysext --key verity-key.pem --cert verity-cert.pem
+tang_url=$(cat hosts/server/ignition/operator/tang-url 2>/dev/null \
+  || printf '%s\n' http://10.0.0.193:7654)          # P1: Tang serves the bound key
+curl -sS -m5 -o /tmp/tang-adv.json "$tang_url/adv"
+served=$(jose fmt -j /tmp/tang-adv.json -g payload -y -o - \
+  | jose jwk thp -i - -a S256 | head -n1)
+printf 'served: %s\npinned: %s\n' "$served" "$(cat hosts/server/ignition/operator/tang-thumbprint)"
+rm -f /tmp/tang-adv.json                            # both thumbprints must be identical
+ls -l /dev/tpmrm0                                   # P2: TPM2 present and healthy
+cat /sys/class/tpm/tpm0/tpm_version_major
+export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt    # P3: the kit decrypts (expect $6$)
+sops --decrypt --extract '["smores"]["password_hash"]' secrets/boot.json | cut -c1-3
+disk=$(cat hosts/server/ignition/operator/disk)                  # P4: the disk is the 980
+lsblk -dno MODEL,SIZE,TRAN "$disk"
+lsblk -bno SIZE "$disk"
+lsblk -rno MOUNTPOINTS "$disk" | grep -c .
+grep -qE '@sha256:[0-9a-f]{64}$' hosts/server/ignition/operator/derived-image && echo digest-pinned
+cosign verify --key lib/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
+  && echo signature-verified                        # P5: the image is signed
+ip -o link show | awk '$2 != "lo:" {print $2, $9}'  # P6: from the live media
+ip -4 route get 10.0.0.193                          # wired UP, route, 200
+curl -sS -m5 -o /dev/null -w '%{http_code}\n' http://10.0.0.193:7654/adv
 ```
 
-`--source` is a `/usr` tree (it must contain `usr/`). The recipe stages a copy,
-adds `usr/lib/extension-release.d/extension-release.<host>` from
-`lib/hosts.d/<host>.env` (`SYSEXT_ID`, `SYSEXT_VERSION_ID`), and runs
-`systemd-repart --make-ddi=sysext`. The result is `<host>.sysext.raw` plus its
-SHA-256.
+P4 expects a `/dev/disk/by-id/nvme-…` path, a MODEL containing `980`, `931.5G`,
+`nvme`, `1000204886016` bytes and `0` mounts. P6 expects a wired link `UP`, a
+route and an answer of `200`. **A smaller disk cannot be grown into this layout
+in place**: a ZFS vdev cannot shrink, so `p5` is recreated, not resized.
 
-`systemd-repart` needs `mkfs.erofs` (`erofs-utils`) and systemd 254 or later.
+Have the kit at hand: both 980 LUKS passphrases, the cosign key and password, the
+admin age identity and the smortress SSH host key (`docs/recovery-kit.md`).
+The console is the only way to enter a LUKS passphrase.
 
-`lib/sysext/label.sh` runs between staging and packing. systemd merges files
-verbatim and never relabels them, and a merged *directory* takes the
-extension's label over the host's, so a payload built without the host's policy
-does not merely arrive unlabeled: it downgrades `/usr/lib` and every other
-directory it touches, and a confined domain loses `search` hours after boot,
-where no test looks. The labels are therefore read from the target's own
-`file_contexts` with `setfiles` (no SELinux-enabled kernel needed) and every
-shipped inode is then checked against the label that policy assigns it; the
-recipe fails rather than publish a payload the policy does not cover.
+### 1.2 Sign and publish the image
 
-The staging tree is created under `--out`, not on `/tmp`: the labeler writes
-`security.selinux`, which a container's own overlay refuses but the caller's
-filesystem stores. That is also why the publish job runs in a Fedora container
-with `selinux-policy-targeted` installed.
-
-## Publish
-
-`.github/workflows/publish-sysext.yml` is called per host with `host` and
-`source`. It builds and signs with the `SYSEXT_VERITY_KEY` /
-`SYSEXT_VERITY_CERT` environment secrets in the `server-image` environment and
-publishes:
-
-- release tag `sysext-<host>-latest` (prerelease, updated with `--clobber`)
-- asset `<host>.sysext.raw` and `<host>.sysext.raw.sha256`
-
-The verity signature is inside the DDI, so the fetch is transport only; the
-host's merge verifies authorship.
-
-## Apply
+Once per signing key. The private key and password go into the recovery kit; only
+the public key is committed.
 
 ```sh
-sudo install -m 0644 server.sysext.raw /var/lib/extensions/server.sysext.raw
+install -d -m 0700 "$HOME/.config/smortress"
+export COSIGN_PASSWORD="$(openssl rand -base64 32)"
+cosign generate-key-pair --output-key-prefix "$HOME/.config/smortress/cosign"
+install -m 0644 "$HOME/.config/smortress/cosign.pub" lib/containers/cosign.pub
+gh api -X PUT "repos/smores56/homelab-platform/environments/server-image" \
+  --input - <<<'{}' >/dev/null
+gh secret set COSIGN_PRIVATE_KEY --env server-image <"$HOME/.config/smortress/cosign.key"
+printf '%s' "$COSIGN_PASSWORD" | gh secret set COSIGN_PASSWORD --env server-image
+gh secret list --env server-image        # COSIGN_PASSWORD, COSIGN_PRIVATE_KEY
+```
+
+```sh
+gh workflow run publish-server-image.yml
+gh run watch "$(gh run list --workflow publish-server-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+read -r digest   # the sha256:... value from the run summary
+printf '%s\n' "ghcr.io/smores56/homelab-platform/server@${digest}" \
+  >hosts/server/ignition/operator/derived-image
+```
+
+**Replacing `lib/containers/cosign.pub` without re-signing the running digest
+first makes `bootc` reject the next switch.**
+
+### 1.3 Stage the operator values
+
+`hosts/server/ignition/operator/` is gitignored. No secret enters Ignition or the installer
+media: the recovery passphrases are not staged for the renderer at all.
+
+```sh
+install -d -m 0700 hosts/server/ignition/operator /tmp/smortress-kit
+install -m 0644 "$HOME/.ssh/id_ed25519.pub" hosts/server/ignition/operator/ssh_authorized_keys
+( umask 077
+  openssl rand -base64 48 >/tmp/smortress-kit/root-recovery-passphrase
+  openssl rand -base64 48 >/tmp/smortress-kit/data-recovery-passphrase
+)
+curl -sf "$(cat hosts/server/ignition/operator/tang-url 2>/dev/null \
+  || printf '%s\n' http://10.0.0.193:7654)/adv" >/tmp/tang-adv.json
+jose fmt -j /tmp/tang-adv.json -g payload -y -o - \
+  | jose jwk thp -i - -a S256 | head -n1 >hosts/server/ignition/operator/tang-thumbprint
+chmod 0600 hosts/server/ignition/operator/tang-thumbprint
+rm -f /tmp/tang-adv.json
+read -r disk     # the /dev/disk/by-id path of the 931.5G 980
+printf '%s\n' "$disk" >hosts/server/ignition/operator/disk
+```
+
+```sh
+shred -u /tmp/smortress-kit/root-recovery-passphrase \
+  /tmp/smortress-kit/data-recovery-passphrase
+rmdir /tmp/smortress-kit
+```
+
+The account hash (`["smores"]["password_hash"]` in `secrets/boot.json`) is not an
+operator file: it ships as ciphertext, minted by 3.3.
+
+### 1.4 Render Ignition and install
+
+```sh
+export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
+scripts/render-ignition.sh --check    # prints: render-ignition: butane accepted
+scripts/render-ignition.sh            # prints the install command to run
+stat -c '%a %n' hosts/server/ignition/smortress.ign
+jq -r '.storage.luks | map(.name) | join(",")' hosts/server/ignition/smortress.ign
+jq -r '.storage.luks | map(has("keyFile")) | join(",")' hosts/server/ignition/smortress.ign
+jq -r '.storage.luks | map(.clevis.threshold) | join(",")' hosts/server/ignition/smortress.ign
+```
+
+Expect `root`, `false`, `2`: **a `true`, a second device name or another threshold
+means a secret or a weaker binding entered the config — stop, do not install.** The
+file carries the account password hash: keep it `0600` and remove it afterwards.
+
+Write the live media (Fedora CoreOS `live` at the `VERSION_ID` of
+`lib/pins.env`'s tag), verify the read-back hash, then install:
+
+```sh
+iso=$(ls "$HOME"/Downloads/fedora-coreos-*-live.x86_64.iso | tail -n1)
+expected=$(grep -oE '[0-9a-f]{64}' "${iso}.sha256" | head -n1)
+test "$expected" = "$(sha256sum "$iso" | cut -d' ' -f1)" && echo iso-matches-published-sha256
+read -r media    # the /dev/disk/by-id/usb- path of the stick, never the 980
+case "$media" in /dev/disk/by-id/usb-*) ;; *) echo "not a usb by-id path" >&2; exit 1 ;; esac
+sudo dd if="$iso" of="$media" bs=4M status=progress oflag=direct
+sudo head -c "$(stat -c %s "$iso")" "$media" | sha256sum
+sudo coreos-installer install "$(cat hosts/server/ignition/operator/disk)" \
+  --ignition-file hosts/server/ignition/smortress.ign \
+  --append-karg ip=dhcp --append-karg rd.neednet=1
+sudo systemctl reboot
+```
+
+```sh
+lsblk -o NAME,SIZE,PARTLABEL "$(cat hosts/server/ignition/operator/disk)"
+sudo blkid /dev/disk/by-partlabel/luks-root 2>/dev/null; echo "blkid exit $?"
+```
+
+Expect `p1` `BIOS-BOOT`, `p2` `EFI-SYSTEM`, `p3` `boot` and `p4`, and `blkid
+exit 2`: no `luks-root` label and no `p5`.
+
+### 1.5 The first boot: prove the transition
+
+```sh
+sudo rpm-ostree status                     # derived digest, signed reference
+sudo journalctl -u ucore-unsigned-autorebase.service \
+  -u ucore-signed-autorebase.service --no-pager
+sudo bootc status
+sudo bootc switch --enforce-container-sigpolicy "$(cat hosts/server/ignition/operator/derived-image)"
+ls /etc/ucore-autorebase                   # signed, unverified
+systemctl is-enabled ucore-unsigned-autorebase.service ucore-signed-autorebase.service || true
+scripts/verify-image.sh "$(cat hosts/server/ignition/operator/derived-image)"   # from another machine
+```
+
+Expect both markers and `disabled` twice. `scripts/verify-image.sh` must print
+`verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
+tag.
+
+### 1.6 Add the offline recovery passphrases
+
+**Do not reboot before this procedure finishes: root has no passphrase keyslot
+yet, and this is the only way in when Tang is unreachable and the TPM is gone.**
+The Clevis slot's key is recovered from the running host and destroyed immediately.
+
+```sh
+slot=$(sudo clevis luks list -d /dev/disk/by-partlabel/root | awk -F: 'NR==1 {print $1}')
+test -n "$slot"
+sudo sh -c "clevis luks pass -d /dev/disk/by-partlabel/root -s $slot >/run/root-clevis.key && chmod 0400 /run/root-clevis.key"
+sudo test -s /run/root-clevis.key
+sudo cryptsetup luksAddKey --key-file /run/root-clevis.key /dev/disk/by-partlabel/root
+sudo shred -u /run/root-clevis.key
+sudo cryptsetup luksAddKey --key-file /etc/luks/data /dev/disk/by-partlabel/luks-data
+```
+
+```sh
+sudo cryptsetup open --test-passphrase /dev/disk/by-partlabel/root
+sudo cryptsetup open --test-passphrase /dev/disk/by-partlabel/luks-data
+sudo cryptsetup luksDump /dev/disk/by-partlabel/root \
+  | grep -cE '^[[:space:]]*[0-9]+: luks2'          # 2: Clevis plus passphrase
+sudo cryptsetup luksDump /dev/disk/by-partlabel/luks-data \
+  | grep -cE '^[[:space:]]*[0-9]+: luks2'          # 2: key file plus passphrase
+```
+
+Then prove console recovery: power off, unplug the wired NIC so the sss threshold
+cannot be met, and boot. systemd asks for the root passphrase, and the data LUKS
+opens from `/etc/luks/data` without a second prompt (`cryptsetup status data` →
+`active`, the pool → `ONLINE`). Repeat the read-back after every kernel update:
+
+```sh
+sudo lsinitrd /boot/ostree/*/initramfs-*.img | grep -E '/etc/luks|/etc/crypttab' || true
+```
+
+### 1.7 Stage the age identity and prove the decrypt unit
+
+```sh
+sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
+sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
+  /var/lib/homelab/age/keys.txt
+sudo systemctl restart smortress-sops-decrypt.service
+sudo cat /run/smortress/secrets/canary.yaml     # canary: sops-decrypt-ok
+```
+
+The file must be the unwrapped `AGE-SECRET-KEY-…` identity, not the kit container:
+`stat -c '%a %U'` prints `600 root`.
+
+### 1.8 Configure and open the HDD
+
+```sh
+ls -l /dev/disk/by-id/ata-*
+read -r hdd
+printf '%s\n' "$hdd" >/tmp/hdd-device
+sudo install -m 0644 -o root -g root /tmp/hdd-device /etc/smortress/hdd-device
+openssl rand -base64 48 \
+  | sudo install -m 0600 -o root -g root /dev/stdin /var/lib/homelab/keys/hdd.key
+sudo cryptsetup luksAddKey "$(cat /etc/smortress/hdd-device)" \
+  /var/lib/homelab/keys/hdd.key
+sudo systemctl start smortress-cryptsetup-hdd.service
+ls -l /dev/mapper/luks-hdd
+```
+
+The `luksAddKey` prompt accepts the existing HDD passphrase from the kit. Then
+remove the HDD and reboot once: boot completes, the unit logs the absence, and the
+restic freshness alert is the only failure.
+
+### 1.9 Prove the boundaries
+
+```sh
+sudo tailscale up --ssh --hostname smortress
+sudo firewall-cmd --zone=bootstrap --list-all   # must show no interfaces
+sudo touch /var/lib/homelab/tailscale-enrolled
+sudo /usr/libexec/access-lockdown
+sudo firewall-cmd --get-active-zones            # default drop, tailscale0 only
+sudo zfs unmount smortress/raw/photos
+sudo systemctl restart smortress-zfs-ready@raw-photos.service # fails: nothing is mounted at /srv/photos
+sudo zfs mount smortress/raw/photos
+sudo systemctl restart smortress-zfs-ready@raw-photos.service
+```
+
+While `photos` is unmounted `smortress-zfs-ready@raw-books` and unrelated backups stay up. From a
+LAN host that is not on Tailscale, `ssh smores@<lan-ip>` and every application port
+must fail. Then update the kit, run its drill with only kit material, and repeat
+the media write through this point on a scratch disk before the production wipe.
+
+**The `05-` sshd drop-in sorting before uCore's `90-` is a lockout guard**: sshd
+keeps the earlier value for a re-read directive, so the tailnet route has to work
+first or the host answers only from the console.
+
+### 1.10 Failure paths
+
+Stop and read the state; do not continue and do not improvise a workaround.
+
+- **P1 fails.** dracut will not reach Tang either: fix the network or Tang,
+  re-derive the thumbprint, re-run P1. A host installed anyway is a reinstall.
+- **P2 fails.** Threshold 2 can never be met: fix the board, reinstall.
+- **P4 or P5 fails.** Rewrite `disk` and re-render, or restore the signing key from
+  the kit and re-publish before pinning a digest.
+- **The render shows `keyFile` or a second LUKS device.** Fix
+  `hosts/server/ignition/smortress.bu`, re-run `bats tests/image/ignition-boundary.bats`.
+- **No `p4`, or `blkid` exits 0 on `luks-root`.** Re-run the install; `wipefs -a`
+  the target from the live media first if it fails again.
+- **No `/etc/ucore-autorebase/unverified` marker** (or, one stage later, no
+  `signed`): the stage never ran, usually for want of a network at first boot.
+
+  ```sh
+  sudo journalctl -b -u ucore-unsigned-autorebase.service --no-pager
+  sudo systemctl restart ucore-unsigned-autorebase.service
+  ```
+
+  ```sh
+  sudo cryptsetup luksDump /dev/disk/by-partlabel/root | sed -n '/^Keyslots:/,/^Tokens:/p'
+  sudo clevis luks list -d /dev/disk/by-partlabel/root
+  ```
+
+- **No data mapper.** A missing `/dev/disk/by-partlabel/luks-data` is the
+  installer:
+
+  ```sh
+  sudo journalctl -b -u smortress-data-init.service --no-pager
+  sudo systemctl restart smortress-data-init.service smortress-zpool.service
+  ```
+
+- **`clevis luks pass` fails.** It needs Tang *and* the TPM, and without it the
+  host has no offline recovery:
+
+  ```sh
+  curl -sS -m5 -o /dev/null -w '%{http_code}\n' http://10.0.0.193:7654/adv
+  sudo systemd-cryptenroll --tpm2-device=list
+  ```
+
+- **A wrong passphrase at `open --test-passphrase`.** Re-copy from the kit; if it
+  still fails, add the value again while Tang and the TPM are healthy.
+
+### 1.11 Roll back what an install did
+
+Nothing written yet is nothing to roll back (`rm hosts/server/ignition/smortress.ign`). An
+install written but not booted is a second media write with the previous signed
+digest in `derived-image`; the disk is wiped either way. After the autorebase the
+OS deployment is revertible and the disk is not:
+
+
+```sh
+sudo bootc rollback
+sudo systemctl reboot
+sudo rpm-ostree status
+sudo zpool export smortress   # before reinstalling over a host that still boots
+```
+
+### 1.12 Move a running host to a newer build
+
+```sh
+sudo bootc switch --enforce-container-sigpolicy \
+  "ghcr.io/smores56/homelab-platform/server@sha256:<digest from the run summary>"
+sudo systemctl reboot
+```
+
+A host may follow CI's moving `:latest` tag instead, and then `bootc upgrade` is
+the update:
+
+```sh
+sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab-platform/server:latest
+sudo systemctl reboot
+```
+
+**A hand switch by tag stages whatever the tag points at**, verified only by the
+signature policy: nothing compares the image the tag moved to with the one the host
+ran. **`bootc rollback` reverts the deployment only** — `/var`, the ZFS datasets
+and a database migration are not restored.
+
+## 2. GitHub: identity, environments, and tokens
+
+### 2.1 The `cloudflare` environment secret
+
+```sh
+read -rsp 'Cloudflare API token: ' CLOUDFLARE_API_TOKEN
+gh secret set CLOUDFLARE_API_TOKEN --env cloudflare --repo smores56/homelab-platform
+unset CLOUDFLARE_API_TOKEN
+gh api repos/smores56/homelab-platform/environments/cloudflare/secrets --jq '.secrets[].name'
+```
+
+The state backend's R2 pair is two more secrets in the same environment:
+`R2_STATE_ACCESS_KEY_ID` and `R2_STATE_SECRET_ACCESS_KEY`.
+
+### 2.2 The plan-only credentials
+
+`cloudflare-plan` holds read-only credentials only. Three pairs:
+
+- `CLOUDFLARE_PLAN_API_TOKEN`, minted in Zero Trust → My Profile → API Tokens with
+  exactly three permissions and no others: **Zone:Read**, **DNS:Read** and
+  **Workers R2 Storage:Read** on the account. No `Edit`, no `Zone Settings`, no
+  token or tunnel permission.
+- `R2_STATE_READONLY_ACCESS_KEY_ID` / `R2_STATE_READONLY_SECRET_ACCESS_KEY`, an R2
+  token scoped to object read on `homelab-tofu-state`.
+- `TAILSCALE_PLAN_OAUTH_CLIENT_ID` / `TAILSCALE_PLAN_OAUTH_CLIENT_SECRET`, the
+  plan's own OAuth client, minted in the admin console under Trust credentials →
+  OAuth client with exactly four scopes and no tags: `policy_file:read`,
+  `devices:core:read`, `devices:posture_attributes:read` and `services:read`.
+
+```sh
+read -rsp 'plan OAuth client ID: ' PLAN_CLIENT_ID
+printf '%s' "$PLAN_CLIENT_ID" | gh secret set TAILSCALE_PLAN_OAUTH_CLIENT_ID --env cloudflare-plan --repo smores56/homelab-platform
+read -rsp 'plan OAuth client secret: ' PLAN_CLIENT_SECRET
+printf '%s' "$PLAN_CLIENT_SECRET" | gh secret set TAILSCALE_PLAN_OAUTH_CLIENT_SECRET --env cloudflare-plan --repo smores56/homelab-platform
+gh api repos/smores56/homelab-platform/environments/cloudflare-plan/secrets --jq '.secrets[].name'
+```
+
+Delete `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` from
+`cloudflare-plan` if they are still there; the write pair stays in `cloudflare`.
+
+### 2.3 Environments and their branch policies
+
+Every workflow secret lives in an Environment, and the ones holding write or
+signing credentials allow `main` only.
+
+```sh
+OWNER=$(cat ~/.config/smores56-agent/owner-token)
+GH_TOKEN="$OWNER" gh api -X PUT \
+  repos/smores56/homelab-platform/environments/server-image --input - <<'JSON'
+{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
+JSON
+GH_TOKEN="$OWNER" gh api -X POST \
+  repos/smores56/homelab-platform/environments/server-image/deployment-branch-policies \
+  -f name=main -f type=branch
+for p in main 'smores/*' 'refs/pull/*/merge'; do
+  GH_TOKEN="$OWNER" gh api -X POST \
+    repos/smores56/homelab-platform/environments/cloudflare-plan/deployment-branch-policies \
+    -f name="$p" -f type=branch
+done
+for e in cloudflare cloudflare-plan server-image; do
+  printf '%-16s ' "$e"
+  GH_TOKEN="$OWNER" gh api \
+    "repos/smores56/homelab-platform/environments/$e/deployment-branch-policies" \
+    --jq '[.branch_policies[].name] | join(",")'
+done
+# expect: cloudflare main / cloudflare-plan main,smores/*,refs/pull/*/merge / server-image main
+```
+
+### 2.4 The machine user and its scoped token
+
+The general shell agents act on GitHub as a dedicated machine account, never as
+`smores56`, with a ceiling of Write: push branches, open pull requests, edit
+issues, and nothing else.
+
+1. Create the account in a browser, with an address that is not the owner's and not
+   a `+` alias; enable TOTP 2FA, store the recovery codes, add no SSH key, OAuth
+   app, security key or organisation.
+2. Create the classic PAT as the machine user, scope `repo` only. Without
+   `workflow` the token cannot create or update `.github/workflows/**`.
+3. Make it a Write collaborator everywhere and accept the invitations as the
+   machine user. Archived repositories refuse the change.
+
+   ```sh
+   OWNER=$(cat ~/.config/smores56-agent/owner-token)
+   MACHINE=$(cat ~/.config/smores56-agent/token)
+   while read -r r; do
+     out=$(GH_TOKEN="$OWNER" gh api -X PUT \
+       "repos/smores56/$r/collaborators/smores56-agent" -f permission=push 2>&1) || {
+         printf 'skip %s: %s\n' "$r" "$(printf '%s' "$out" | tr '\n' ' ')"; continue; }
+     printf 'invited %s\n' "$r"
+   done < <(gh repo list smores56 --limit 400 --json name --jq '.[].name')
+   GH_TOKEN="$MACHINE" gh api user/repository_invitations --paginate \
+     --jq '.[] | [.id, .repository.full_name] | @tsv' |
+   while IFS=$'	' read -r id repo; do
+     GH_TOKEN="$MACHINE" gh api -X PATCH "user/repository_invitations/$id" >/dev/null &&
+       printf 'accepted %s\n' "$repo"
+   done
+   ```
+
+   ```sh
+   while read -r r; do
+     role=$(GH_TOKEN="$OWNER" gh api \
+       "repos/smores56/$r/collaborators/smores56-agent/permission" --jq .role_name)
+     perms=$(GH_TOKEN="$MACHINE" gh api "repos/smores56/$r" \
+       --jq '[.permissions.admin,.permissions.maintain,.permissions.push] | @tsv')
+     printf '%-24s %-6s %s\n' "$r" "$role" "$perms"
+   done < <(gh repo list smores56 --limit 400 --json name,isArchived \
+     --jq '.[] | select(.isArchived|not) | .name')
+   ```
+
+### 2.5 Prove the ceiling
+
+A plain `git push` authenticates as the owner even when the URL carries
+`x-access-token`, so the proof must run through a clean environment:
+
+```sh
+TOKEN_FILE="$HOME/.config/smores56-agent/token"
+printf '#!/bin/sh\ncat "%s"\n' "$TOKEN_FILE" >/tmp/askpass-machine.sh
+chmod 700 /tmp/askpass-machine.sh
+gitm() {
+  env -i PATH=/usr/bin:/bin HOME=/tmp/empty-home GIT_CONFIG_NOSYSTEM=1 \
+    GIT_CONFIG_GLOBAL=/dev/null GIT_ASKPASS=/tmp/askpass-machine.sh \
+    GIT_TERMINAL_PROMPT=0 git -c credential.helper= \
+    -c user.name='smores56 agent' \
+    -c user.email='smores56-agent@users.noreply.github.com' "$@"
+}
+gitm clone --depth 1 https://x-access-token@github.com/smores56/homelab-platform.git
+cd homelab-platform && git commit --allow-empty -m 'authority probe'
+gitm push origin HEAD:refs/heads/probe      # succeeds
+gitm push origin HEAD:main                  # rejected: repository rule violations
+gitm push --force origin HEAD:main          # the same message
+gitm push origin :main                      # refusing to delete the current branch
+```
+
+A push touching `.github/workflows/**` is refused earlier, by the missing
+`workflow` scope; Administration endpoints answer `404`. Close the probe PR,
+delete the branch, then revoke the transient owner token and remove both local
+copies:
+
+```sh
+rm -f ~/.config/smores56-agent/owner-token ~/.config/smores56-agent/token
+```
+
+Rotating the machine PAT is: revoke it as the machine user, create a replacement
+with scope `repo` only, and replace the `agent-github-token.yaml` ciphertext.
+
+## 3. Secrets and rotation
+
+A container that already mounts a rotated file keeps the old value until it
+restarts.
+
+### 3.1 Rotate a Cloudflare-derived secret
+
+The R2 pair is authored only in the Cloudflare bundle, then derived:
+
+```sh
+sops secrets/cloudflare.json          # restic-backup-rw-*
+scripts/cloudflare-derive.sh
+scripts/secrets-operator.sh stage r2-credentials.yaml
+scripts/secrets-operator.sh verify
+```
+
+### 3.2 Add an output the index does not name
+
+An output the index already names is `edit` and `stage`, nothing else. A new one
+is an index line plus its key in a bundle, in one commit.
+
+```sh
+python3 scripts/secrets-index.py list | grep notifications     # bundle and consumer
+scripts/secrets-operator.sh edit notifications.yaml      # notifications.smortress-deploy
+scripts/secrets-operator.sh stage notifications.yaml
+scripts/secrets-operator.sh verify                       # policy, index and bundles agree
+python3 scripts/secrets-check.py --shadow      # manifest matches the index
+```
+
+Only a secret whose *manifest line* changes needs the image and a reboot. A hand
+edit of `/etc/smortress/secrets.manifest` is neither needed nor kept: bootc merges
+`/etc` once per deployment, so the image's `/usr/share` copy is the author and the
+seed rewrites the read copy on every boot.
+
+### 3.3 Rotate the smores account password
+
+```sh
+read -rsp 'smores account password: ' password; echo
+printf '%s\n' "$password" | openssl passwd -6 -stdin   # the hash to paste
+unset password
+scripts/secrets-operator.sh edit smores-password-hash.yaml     # smores.password_hash
+scripts/secrets-operator.sh stage smores-password-hash.yaml
+scripts/secrets-operator.sh verify
+```
+
+Commit the bundle, put the password in the recovery kit, then apply it and prove
+it at the console — never over the SSH session the old password protects:
+
+```sh
+sudo systemctl restart smortress-password.service
+sudo journalctl -b -u smortress-password.service --no-pager
+sudo getent shadow smores | cut -d: -f2 | cut -c1-3   # must print $6$
+```
+
+The journal must contain `re-applied the smores password field from ciphertext`.
+
+### 3.4 Rotate an application secret
+
+Rotate the ciphertext and stage it, then change the password in PostgreSQL from the
+staged copy before restarting the containers that read it:
+
+```sh
+scripts/secrets-operator.sh edit immich-db-password.yaml   # immich.db_password: openssl rand -hex 32
+scripts/secrets-operator.sh stage immich-db-password.yaml
+sudo podman exec -i immich-postgres psql -U immich -d immich \
+  -c "ALTER USER immich WITH PASSWORD '$(sudo sops --decrypt --extract '["immich"]["db_password"]' /var/lib/smortress/secrets/apps.json)'"
+sudo systemctl restart smortress-quadlet-secrets.service immich-postgres.service immich-server.service
+git commit -am 'chore(core): rotate the Immich database password'
+git push
+```
+
+### 3.5 Rotate the agent's credentials
+
+nanobot reads its WebUI password from `channels.websocket.tokenIssueSecret`, which
+`smortress-agent-config.service` rewrites into
+`/var/lib/agent/{local,general}/config.json` at every start from the decrypted
+`agent-ui-*-password` secret. The hosted provider key never enters either agent:
+it is `agent-hosted-key`, mounted by `agent-proxy.service` alone. A rotation
+therefore reaches nothing until the writer restarts first and the containers that
+read the values restart after:
+
+```sh
+scripts/secrets-operator.sh edit agent-hosted-key.yaml             # agent.hosted_key: the provider's key, not ours
+scripts/secrets-operator.sh edit agent-ui-personal-password.yaml   # ui.personal_password
+scripts/secrets-operator.sh edit agent-ui-general-password.yaml    # ui.general_password
+scripts/secrets-operator.sh edit tinyfish-api-key.yaml             # tinyfish.api_key: the search account's key
+scripts/secrets-operator.sh stage agent-hosted-key.yaml            # all four are in agents.json
+sudo systemctl restart smortress-quadlet-secrets.service smortress-agent-config.service
+sudo systemctl restart agent-local.service agent-general.service
+sudo systemctl restart agent-proxy.service   # when the rotation is the hosted key
+sudo systemctl restart tinyfish-proxy.service agent-general.service   # when it is the search key
+git commit -am 'chore(agent): rotate the agent credentials'
+git push
+```
+
+Restarting the agent is the step that is easy to skip: it read the old config
+when it started, so the WebUI keeps accepting the old password until it restarts.
+The password is written into the dataset config, so the agent process itself can
+read it; the boundary that matters is the mount and the network, not the login
+gate.
+
+**The WebUI passwords sit inside a restorable dataset**, so they are in the Restic
+snapshots and in R2; they gate only their own deployment. The provider key is in
+no dataset at all.
+
+
+### 3.6 Change the SOPS policy
+
+`scripts/sops-policy.py` is canonical in this repository. `scripts/check/sops-drift.sh`
+renders `.sops.yaml` from it and runs the keyless policy check, so CI fails when
+the committed config or any ciphertext's recipient block drifts. Dotfiles keeps a
+byte-identical vendored copy and compares toward this repository in its own test,
+so the dependency runs one way: a human checkout may audit the machine, never the
+reverse. Change the policy here, copy it to dotfiles, then render and rekey:
+
+```sh
+python3 scripts/sops-policy.py render --profile platform >.sops.yaml
+scripts/secrets-operator.sh rekey --rotate
+scripts/secrets-operator.sh verify
+```
+
+## 4. Deploy
+
+### 4.1 Create the fleet check
+
+One check covers the public edge and the tailnet names: `scripts/verify-fleet.sh`
+iterates both classes and prints one verdict, and
+`.github/workflows/verify-fleet.yml` runs it daily. It reads its ping URL from the
+`deploy-notify` Environment; give that environment the `main`-only branch policy
+2.3 gives `server-image`. It joins the tailnet as `tag:probe` through a **trust
+credential** (Settings › Trust credentials › OIDC), so the job holds no secret:
+the credential's claims must accept this repository (subject
+`repo:smores56/homelab-platform:environment:deploy-notify`), it carries
+`tag:probe`, and its client id and audience are set as environment *variables*:
+
+```sh
+gh variable set TS_OIDC_CLIENT_ID --env deploy-notify --repo smores56/homelab-platform
+gh variable set TS_OIDC_AUDIENCE --env deploy-notify --repo smores56/homelab-platform
+```
+
+A join that fails with "provide either an auth key, OAuth secret and tags, or
+federated identity" means those two variables are unset — the job then pages
+`edge-fleet` rather than passing quietly. Create the check in the project with a `1 day` period
+and a `6 hour` grace, then copy its ping URL in:
+
+```sh
+OWNER=$(cat ~/.config/smores56-agent/owner-token)
+printf 'edge-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
+  gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab-platform
+```
+
+Run it once so the check has an answer, and read the job's own output: it prints
+one `ok`/`FAIL`/`note` line per probe, then one verdict.
+
+```sh
+GH_TOKEN="$OWNER" gh workflow run verify-fleet.yml --repo smores56/homelab-platform
+GH_TOKEN="$OWNER" gh run watch --repo smores56/homelab-platform
+```
+
+The script needs a tailnet node for the names class and DNS plus TLS for the edge
+class, so it is also the operator's tool during an outage; `--dry-run` prints the
+plan without contacting anything:
+
+```sh
+scripts/verify-fleet.sh --dry-run                     # the nine entries and the CAA row
+scripts/verify-fleet.sh                               # one verdict
+FLEET_CERT_MIN_DAYS=100000 scripts/verify-fleet.sh     # every certificate leg, red
+CAA_ZONE=example.com scripts/verify-caa.sh            # a zone with no CAA, a notice
+```
+
+`verify-caa.sh` prints a `note` and exits 0 until the zone's `CAA` records exist;
+its exit status folds into the fleet verdict.
+
+### 4.2 T5: the owner's first run
+
+One sitting, in this order — step 1 can block everything after it.
+
+1. **Apply the CAA records**: `tofu -chdir=tofu apply -no-color` from a clean
+   checkout of `main`.
+2. **Read the zone back**: `dig +short CAA sammohr.dev` must print **both**
+   `0 issue "letsencrypt.org"` and `0 issuewild "letsencrypt.org"` **plus**
+   Cloudflare's appended set (`pki.goog`, `sectigo.com`, DigiCert, `ssl.com`).
+   Anything short of the two declared values: `git revert` the commit and
+   re-apply; never edit the zone by hand.
+3. **Force the renewal** on the VPS. **`rm -rf` on the wrong path takes every
+   name's certificate with it**: list first, copy the path into the delete.
+
+   ```sh
+   ssh root@smoresnet
+   ls -d /var/lib/caddy/.local/share/caddy/certificates/*/photos.sammohr.dev
+   rm -rf /var/lib/caddy/.local/share/caddy/certificates/*/photos.sammohr.dev
+   systemctl restart caddy
+   openssl s_client -connect photos.sammohr.dev:443 -servername photos.sammohr.dev \
+     </dev/null 2>/dev/null | openssl x509 -noout -subject -dates
+   ```
+
+   `subject` must be `photos.sammohr.dev` and `notAfter` the new window. If
+   finalize fails with `urn:ietf:params:acme:error:unauthorized - authorizations
+   for these identifiers not found`, stop Caddy, move
+   `/var/lib/caddy/.local/share/caddy/acme` aside, start Caddy so it registers a
+   fresh account, and let it obtain. The issuer must be `acme-v02`, not
+   `acme-staging-v02`.
+4. **Kanbei's Universal SSL re-validation**: SSL/TLS → Edge Certificates must show
+   `kanbei.sammohr.dev` (and the zone's wildcard) active, not pending or expired.
+5. **Create the Healthchecks check and `NOTIFICATIONS`**: `1 day` period, `6 hour`
+   grace, then the `gh secret set` above.
+6. **One green dispatch**: `gh workflow run verify-fleet.yml`, then read the
+   `ok`/`note` lines.
+7. **One deliberate failure**: from a scratch branch, point one probe in
+   `scripts/verify-fleet.sh` at a host that cannot answer, run
+   `gh workflow run verify-fleet.yml --ref <branch>`, and watch the run go
+   red and the page arrive. Delete the branch.
+
+### 4.3 Create the deploy plane's check
+
+One dead-man check covers the deploy plane: a clean converge pings it, and a run
+of either deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
+`notifications` in `secrets/boot.json`, which the decrypt unit writes to
+`/run/smortress/secrets/notifications.yaml`, and `deploy-page` reads that key
+from there. Give the check a period and grace that outlast
+one converge tick, and seed the secret the way 3.2 seeds any other:
+
+```sh
+sops secrets/boot.json                     # notifications: smortress-deploy: <ping url>
+scripts/secrets-operator.sh stage notifications.yaml
+sudo systemctl restart smortress-sops-decrypt.service
+sudo grep -q '^smortress-deploy:' /run/smortress/secrets/notifications.yaml && echo seeded
+```
+
+The test proves the file is there and non-empty, and nothing in that sequence
+prints the URL. Then prove the page once: stop the tenant's one app, wait for the
+next tick, read the page, and put the app back.
+
+```sh
+unit=$(sudo jq -r '.apps | to_entries[0].value.unitName' /var/lib/homelab/apps/plan.json)
+# The manager is reached as the tenant; `--machine=` is the path that fails (#1097).
+tenant_ctl() { sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user "$@"; }
+tenant_ctl stop "${unit%.container}.service"
+journalctl -u smortress-apps -n 5 --no-pager   # within five minutes
+tenant_ctl start "${unit%.container}.service"
+```
+
+The journal line names the app and the port it could not reach
+(`<app> is not accepting connections on 127.0.0.1:<port>`), and the page carries
+the failed unit with the tail of its status.
+
+**Use that `runuser` form, not `systemctl --user --machine=apps@.host`.** The
+machine route also reaches the manager, and it is a second bus route (machined)
+with its own failure mode; the converge and its probe both reach the tenant as the
+tenant, with its own runtime directory as the bus address, so the command you run
+by hand is the one the deploy runs.
+
+**Do not capture that call's stdout.** A command substitution gives the child a
+pipe, sd-bus reads a pipe as its cue to run the verb through
+`systemd-run --pipe`, and a system service may not: the call fails with
+`Failed to set unit properties: Bad message` or `Transport endpoint is not
+connected` while the tenant manager is healthy. The scripts journal or redirect
+what they need; a hand run wants a terminal and `--no-pager`, not a variable.
+
+### 4.4 The operator's view of the deploy state
+
+Two planes, two records: `bootc status` is the image a host runs, and
+`/var/lib/homelab/apps/commit` is the tenant revision the last converge landed.
+The marker records convergence, never health: an app that started and then died
+leaves the marker where it is, and the tick's probe is what notices.
+
+`deploy-apps status` is read-only and takes no lock, so it answers while a sync is
+mid-converge: it prints the recorded commit and every app in the installed plan,
+and names each app whose loopback port refuses a connection.
+
+```sh
+deploy-apps status
+sudo bootc status
+journalctl -u smortress-apps -u smortress-platform-update --no-pager -n 50
+```
+
+The converge journal names the commit it landed, every app it wrote, and the app
+it could not reach; `podman auto-update` prints the container it restarted for a
+tag whose digest moved. The platform plane writes nothing of its own: `bootc
+switch` journals into its unit.
+
+Run repository commands only from the operator checkout
+(`/var/home/smores/homelab-platform`): `/srv/git/…` is the agent workspace, and
+the two can be at different commits. `/srv/git` is also the `raw/git` dataset:
+`hosts/server/scripts/init-zpool.sh` creates it, owns it as `smores:smores`, and
+re-applies its ACL at every boot, so no repository or script takes ownership of
+it. `dotfiles` creates the root only on a host whose machine layer does not.
+
+### 4.5 The two timers
+
+`smortress-platform-update.timer` fires at 03:00 America/New_York and starts
+`smortress-platform-update.service`, whose `ExecStart` resolves the published
+tag and then switches to its digest (`skopeo inspect`, then `bootc switch
+--enforce-container-sigpolicy --apply repo@sha256:…`). The resolve is what makes
+the pull daily: `bootc switch` compares the image specification, so switching to
+the tag a host already tracks would be a no-op. The timer is not
+`Persistent=`, so a host that was off is not owed a switch on the way up: the next
+window is the retry. Nothing on the host polls GitHub; the published tag is the
+reference. The edge runs the same shape at 03:30 against its own reference
+(`hosts/edge/runbook.md`).
+
+To move the box before its window, start that unit; it is the only lever:
+
+```sh
+sudo systemctl start smortress-platform-update.service
+```
+
+`bootc upgrade` is not that lever. The deployment this host runs is a *digest*
+(`server@sha256:…`), so `upgrade` re-resolves the same digest and answers "No
+update available" however fresh the published tag is; `bootc switch` to the tag
+is a no-op for the mirror-image reason. The unit resolves the tag first and
+switches to the digest, which is why it is written that way.
+
+`smortress-apps.timer` fires every five minutes (`OnBootSec=5min`,
+`OnUnitActiveSec=5min`) and starts `smortress-apps.service`, which runs
+`/usr/libexec/deploy-apps sync`. The converge compares the tenant's `main` with
+the commit this host last landed, and on a match it moves images, probes,
+pings the check and does nothing else; 4.8 is what a differing commit does.
+
+```sh
+systemctl list-timers smortress-platform-update.timer smortress-apps.timer
+systemctl status smortress-platform-update.service smortress-apps.service
+journalctl -u smortress-platform-update.service -u smortress-apps.service -b --no-pager
+```
+
+The converge takes the one lock (`/run/smortress-deploy/deploy.lock`), so a
+hand-started run waits behind a tick rather than racing it. The switch is the only
+half that reboots: `bootc switch --apply` restarts or reboots into the new
+deployment -- that is what bootc's `--apply` is -- so the 03:00 window boots the
+new image, greenboot judges that boot, and the next converge runs inside the boot
+that verdict kept. The platform unit's `-b` journal line therefore belongs to the
+boot after the switch: read it without `-b` for the run that switched.
+
+`TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. A
+switch that fails pages: both update units carry `OnFailure=` to the page unit,
+which reads `/run/smortress/secrets/notifications.yaml`, so a host whose secret
+was never seeded says so in the journal instead of paging nowhere.
+
+The update does not judge its own boot. The next boot is judged by greenboot, and
+what a green and a red verdict look like is 4.6 and 4.10.
+
+### 4.6 The boot verdict and the rollback
+
+Two nets, and greenboot owns both. The check in userspace is
+`/etc/greenboot/check/required.d/10-health.sh`, which sources this host's
+assertions from `/etc/greenboot/assertions.d/10-health.sh`: it waits up to 300 s
+for the pool to read `ONLINE` and for every unit in
+`/usr/share/smortress/deploy-units.txt` to be active, and the healthcheck's
+drop-in raises the unit's timeout to 600 s so a slow boot is not a failed one.
+The counter is the net under a boot that never reaches userspace at all.
+
+- **Green**: the healthcheck exits 0, greenboot marks the deployment good and
+  clears the counter, and `smortress-boot-counter-arm.service` puts
+  `boot_success=1 boot_counter=3` back — `Requires=` on the healthcheck is what
+  keeps the arm out of a red boot. `greenboot-set-rollback-trigger.service`
+  records the staged deployment when ostree finalizes it, so a deployment the
+  bootloader dropped is not made permanent.
+- **Red**: the healthcheck exits non-zero, and its journal carries the report
+  lines the check writes — `10-health: <unit>: not active`,
+  `10-health: zpool: <health>`, and the closing
+  `10-health: this deployment is not serving; greenboot will roll it back`.
+  greenboot then records its verdict and reboots; `boot_success` is not 1, so on
+  the boot that follows GRUB's counter spends an attempt, and when the attempts
+  are gone GRUB selects the rollback entry and greenboot runs
+  `bootc rollback --apply`, putting the previous deployment back. A switch that
+  fails on its own pages through the deploy units' `OnFailure=`; a boot verdict is
+  greenboot's, and the unit's exit status is what it reads.
+
+```sh
+journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager
+systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service  # success / 0
+sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3, no default
+sudo bootc status --json | jq -r '.status.booted.image.imageDigest'
+```
+
+A refusal is not a state you clear on the host: a red boot is a deployment to fix
+by publishing a new image, and the rollback only puts the previous one back.
+4.10 is the rehearsal that proves both nets on a host you can reboot.
+
+### 4.7 A restored or rebuilt host
+
+There is no deploy record to seed. `bootc status` is the image the host runs, and
+`/var/lib/homelab/apps/commit` is the tenant revision: it sits on `/var`, outside
+every recovery group because it is rebuildable. A host without one converges on
+its first tick, and a host holding a marker for a commit the tenant has moved past
+converges on the same tick.
+
+```sh
+sudo bootc status --json | jq -r '.status.booted.image.imageDigest'
+sudo systemctl start smortress-apps      # the first converge after a restore
+deploy-apps status
+```
+
+**Do not hand-edit the marker**: the converge writes it, last, once every unit and
+secret in the plan is installed.
+
+### 4.8 The apps converge
+
+A merge to `homelab-apps` `main` is the normal path, and nobody runs the converge
+by hand inside it: the five-minute tick resolves that repository's tip and
+converges only when the tip is not the commit `/var/lib/homelab/apps/commit`
+records. One run writes every `.container` and `.network` from the rendered tree
+into the tenant's unit directory, installs the plan at
+`/var/lib/homelab/apps/plan.json`, creates or replaces each planned Podman
+secret, restarts `smortress-apps-ingress-reconcile`, reloads the tenant manager,
+runs `enable --now` and then `restart` for every planned app, stops and deletes a
+unit the plan no longer defines, removes the secrets that left the plan, runs
+`podman auto-update`, and writes the marker last. Convergence is total: any tree
+change restarts every planned app once. The contract is in `docs/apps-tenant.md`.
+
+```sh
+sudo systemctl start smortress-apps      # a oneshot, queued behind the timer
+deploy-apps status
+journalctl -u smortress-apps -n 50 --no-pager
+systemctl status smortress-apps-user.service smortress-quadlet-secrets.service
+```
+
+A run that fails partway leaves the marker where it was, so the next tick
+converges from the same commit. Recovery is fix-forward: revert the tenant commit
+and the next tick converges to it. The converge reboots nothing.
+
+Images float. `image` is `repo:tag` and every rendered unit carries
+`AutoUpdate=registry`, so `podman auto-update` restarts only the app whose tag
+digest moved, and rolls the previous image back when the new one fails to start.
+A registry that is unreachable costs the tick, not the converge.
+
+The probe is the run's verdict: it connects to each planned app's loopback port,
+names every app that refuses, and fails the unit, which pages through
+`OnFailure=`. The marker records convergence, never health: an app that dies an
+hour later changes nothing on the host, and the next tick's probe is what
+reports it.
+
+The converge reaches the tenant manager **as the tenant**, through `runuser` and
+`XDG_RUNTIME_DIR=/run/user/<uid>`. It does not use `systemctl --user
+--machine=apps@.host`: that path asks PID1 to start a transient unit, and after a
+rootless podman pull this host refuses it with `Failed to set unit properties: Bad
+message`, then `Transport endpoint is not connected` (#1097). A control call the
+manager does not answer fails the run with the previous revision still serving,
+and a port that never answers fails it without a second page. Diagnose:
+
+```sh
+uid=$(id -u apps)
+systemctl status "user@$uid.service"
+ls -ld "/run/user/$uid" "/run/user/$uid/systemd/private"
+journalctl -u smortress-apps -n 50 --no-pager | grep -iE 'tenant manager|reset|transport'
+sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$uid" systemctl --user is-system-running
+```
+
+That call runs from the operator's shell. Prove the same call is allowed from a
+system service with the converge's sandbox before relying on a deploy:
+
+```sh
+sudo systemd-run --quiet --wait --collect --unit=apps-tenant-probe \
+  -p User=root -p UMask=0077 -p ProtectSystem=strict -p ProtectHome=read-only \
+  -p PrivateTmp=yes -p NoNewPrivileges=no \
+  -p ReadWritePaths=/var/home/apps -p ReadWritePaths=/run/user \
+  -- /bin/bash -c 'runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS \
+    "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user is-system-running'
+```
+
+`running` is the proof; anything else is the fault to fix before a deploy. If
+that last call answers `running`, the manager is reachable and the next tick uses
+the same path; if it does not, fix the manager or its runtime directory first.
+`sudo systemctl start smortress-apps` is the same tenant call, not a transport
+workaround, and it is only for an operator-initiated converge.
+
+### 4.9 Serve routes
+
+`smortress-tailscale-serve.service` declares every route at boot. **Repair an
+empty Serve table by starting the unit, never by retyping a `tailscale serve`
+command.** HTTPS certificates for the tailnet are an admin-console toggle.
+
+```sh
+sudo systemctl start smortress-tailscale-serve.service
+tailscale serve status
+```
+
+Expect one host route on 443 to `http://127.0.0.1:2283` (Immich, plus
+`/wallpapers/`), and the `svc:` names. Nothing here is Funnel. The wallpaper route is a `Path` target rather than a
+`Proxy`:
+
+```sh
+curl -fsS https://smortress.<tailnet>.ts.net/wallpapers/ | head
+systemctl status smortress-zfs-ready@raw-wallpapers.service   # an empty listing means not mounted
+```
+
+The Syncthing GUI is reachable only through the `svc:sync` Service: a loopback
+proxy answers on `127.0.0.1:8385` and forwards with the Host rewritten, and
+`smortress-syncthing-hostcheck.service` writes the GUI's own host check back on at
+every boot.
+
+```sh
+sudo systemctl status smortress-syncthing-hostcheck.service
+sudo curl -fsS -H 'Host: evil.example' -o /dev/null -w '%{http_code}\n' \
+  http://127.0.0.1:8384/rest/noauth/health          # 403: the check is on
+curl -fsS -o /dev/null -w '%{http_code}\n' https://sync.<tailnet>.ts.net/rest/noauth/health
+tailscale serve status                              # no :10000 entry
+```
+
+A route that still answers on `10000` is a stale handler:
+`sudo systemctl start smortress-tailscale-serve.service` retires it, or do it by
+hand with `tailscale serve --https=10000 off`.
+
+A dead proxy or a failed enforcement is a GUI nobody can open. This hand recovery
+is a stopgap, because a reboot re-runs the enforcement and the Serve producer:
+
+```sh
+key=$(sudo sed -n 's:.*<apikey>\(.*\)</apikey>.*:\1:p' /var/lib/syncthing/config/config.xml)
+sudo curl -fsS -X PATCH -H "X-API-Key: $key" -H 'Content-Type: application/json' \
+  -d '{"insecureSkipHostcheck": true}' http://127.0.0.1:8384/rest/config/gui
+sudo tailscale serve --bg --https=10000 http://127.0.0.1:8384
+```
+
+The GUI has no password of its own: the tailnet-only route is its whole access
+control.
+
+### 4.10 Daily deploy and greenboot rollback drill
+
+Two halves: what an operator reads after any deploy (read-only, no reboot), and a
+rollback rehearsal that needs a spare host or a maintenance window. The first half
+runs every day; the second runs after anything that touches greenboot, the
+counter or the update units.
+
+#### Observation — safe, after every deploy
+
+```sh
+systemctl list-timers smortress-platform-update.timer smortress-apps.timer
+# NEXT 03:00 for the platform, NEXT within five minutes for the converge, LAST
+# the last real run
+sudo journalctl -u smortress-platform-update.service -u smortress-apps.service --no-pager
+# one `bootc switch` per platform run, one converge per apps run, and no
+# `Failed with result 'exit-code'`; no `-b`, because a platform run that
+# switched is journaled in the boot it left
+sudo bootc status
+# booted: the deployment the host runs; staged: empty until a window pulls again
+deploy-apps status
+# the recorded commit, one line per planned app, and a probe failure if one
+# refuses its port
+sudo grub2-editenv /boot/grub2/grubenv list
+# boot_success=1 boot_counter=3 and no `default` line — the counter at rest
+```
+
+The platform unit's `-b` output is empty after a 03:00 run that switched and
+rebooted: its lines belong to the boot it left, so read it without `-b` for the
+last window. The converge has no window of its own — it runs inside whichever
+boot is current — so its `-b` output is every tick of this boot.
+
+**The green verdict** is `systemctl show -p Result -p ExecMainStatus
+greenboot-healthcheck.service` reading `Result=success` and `ExecMainStatus=0`
+for this boot, with `smortress-boot-counter-arm.service` active in the same boot
+(that unit `Requires=` the healthcheck, so it cannot have run on a red one):
+
+```sh
+systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service
+journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager
+```
+
+**The red verdict** is `Result=exit-code` with the check's own report lines in
+the journal (`10-health: <unit>: not active`, `10-health: zpool: <health>`, then
+`10-health: this deployment is not serving; greenboot will roll it back`), no arm
+in that boot, and `boot_counter` left to be spent; greenboot records the verdict
+and reboots, and after the attempts the rollback entry is what boots.
+
+#### The first converge after the image lands
+
+The first sync rewrites every installed unit and restarts every app once, so read
+more than the exit status:
+
+```sh
+sudo journalctl -u smortress-apps --no-pager -n 60
+# `deploy-apps: converged <n> apps at homelab-apps <commit>`, and no probe line
+deploy-apps status
+curl -fsS https://smortress.<tailnet>.ts.net/apps/<name>/ | head
+```
+
+#### Rollback rehearsal — spare host or maintenance window
+
+**This reboots the host at least once and, if it works, twice**: run it on a spare
+host, or inside a maintenance window on smortress. There is no `--dry-run` for a
+boot: the mechanism is the bootloader's, and the only honest rehearsal is a boot
+the check is meant to fail.
+
+The mechanism, in order: greenboot's healthcheck exits non-zero → `boot_success`
+is not 1, so the counter is not cleared and `smortress-boot-counter-arm.service`
+never runs → greenboot records the verdict and reboots → GRUB's snippet in
+`/boot/grub2/custom.cfg` spends one `boot_counter` per boot → when the attempts
+are gone, GRUB selects the rollback entry and greenboot runs
+`bootc rollback --apply`, returning the previous deployment.
+
+**Force the condition** by giving greenboot's check a second assertion file: the
+shared check refuses to run when `/etc/greenboot/assertions.d/` does not hold
+exactly one file, so it fails deterministically without waiting out the 300 s
+budget.
+
+```sh
+sudo install -m 0644 /dev/null /etc/greenboot/assertions.d/99-drill.sh   # the failure
+sudo /etc/greenboot/check/required.d/10-health.sh; echo "exit $?"       # 1: 2 assertion files
+sudo rm /etc/greenboot/assertions.d/99-drill.sh                         # BEFORE the reboot
+```
+
+Run the check script, not `systemctl restart greenboot-healthcheck.service`: the
+script is the check and nothing else, while the unit's failure path is greenboot's
+own, and a rehearsal must not hand it a red boot by accident.
+
+That is the userspace half: the check fails on demand and the arm unit is
+`Requires=`-ed out. Removing the file **before** the reboot matters, and so does
+knowing that a rollback reverts `/usr`, not `/etc`: an extra assertion file left
+behind fails greenboot on every later boot too, and no rollback clears it. On a
+spare host, leave the file in place and reboot: it fails the boot, so nothing
+else has to.
+
+```sh
+sudo install -m 0644 /dev/null /etc/greenboot/assertions.d/99-drill.sh
+sudo grub2-editenv /boot/grub2/grubenv set boot_success=0      # what a red boot leaves
+sudo reboot
+```
+
+After that reboot, before removing the drill file:
+
+```sh
+journalctl -b -u greenboot-healthcheck.service --no-pager      # the red verdict
+sudo grub2-editenv /boot/grub2/grubenv list                    # boot_counter spent, no boot_success
+sudo bootc status                                              # booted: the previous deployment
+```
+
+A slower variant that proves the same net without a drill file is masking one
+unit from `/usr/share/smortress/deploy-units.txt` (`sudo systemctl mask
+smortress-password.service`) and rebooting; unmask it before the host is left
+alone. Either way, the rehearsal is done only when a green boot has put
+`boot_success=1 boot_counter=3` back (the observation step above) — that is the
+arm unit proving it ran, which is the half a red boot cannot show.
+
+### 4.11 Notifications
+
+One plane, declared in `lib/notify/checks.tsv` and gated by
+`scripts/check/notify.sh`: every ping goes through `scripts/lib/notify.sh`, and a
+check's name is its key in the `notifications` document, its row in that file, and
+its name in the account. A pinger that dies fails the pull request instead of
+aging red in the dashboard — the failure that left `backrest-watchdog` and `apps`
+red for hours (`#1220`).
+
+| check | period / grace | answered by | pushover |
+| --- | --- | --- | --- |
+| `smortress-deploy` | 5m / 15m | the converge tick, and `deploy-page` on a failed unit | high |
+| `smortress-restic` | 1h / 45m | `smortress-restic-verify.timer` at `*:40` | high |
+| `edge-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
+| `edge-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
+
+All four checks live in one project (the assert reads that project with one
+key), and they are declared with exactly the slugs, periods and graces in the
+table above — `scripts/notify-sync.sh --assert` compares them.
+
+Two Pushover integrations, created once in the project with **no checks
+selected** so they apply to all four, then toggled per check: `pushover` (priority
+1, which bypasses quiet hours) and `pushover-emergency` (priority 2, retry 300s,
+expire 3600s, repeating until acknowledged). Emergency is only on `edge-boot`:
+it is the one condition that is actionable and does not clear itself. Email stays
+enabled on all four — an alert whose only transport is the phone has no second way
+to arrive — and Account Settings › Email Reports › hourly "any check down" is the
+backstop for when the phone channel is the thing that broke.
+
+Two operator values, and one command that proves them:
+
+```sh
+# the document a host stages: the same one-line-per-check file CI carries
+printf 'edge-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
+  gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab-platform
+# a READ-ONLY project key: the assert can read every check and change none
+GH_TOKEN="$OWNER" gh secret set HEALTHCHECKS_READ_KEY --env deploy-notify \
+  --repo smores56/homelab-platform
+scripts/notify-sync.sh --assert     # HEALTHCHECKS_API_KEY in the environment
+```
+
+`--assert` fails on a declared check the account lacks, and on a period or grace
+that drifted; a check in the account that the declaration does not name is a
+`note` (delete it, or add the row) and fails only under `--strict`. The daily
+workflow runs it beside the fleet probe, and an assert failure pings
+`edge-fleet`'s `/fail` so the assertion pages rather than only reddening a run.
+
+Rotating anything here is one edit plus one stage: the check urls are
+`notifications` in `secrets/boot.json` (§3.2), the edge's copy is staged by hand
+and must carry `edge-boot:` (§ its own runbook), and the account is compared by
+`--assert`. Prove the plane once a host is deployed: stop a planned app and read
+the push inside five minutes (§4.3 does exactly that), then force a restic
+verdict red and read the second.
+
+## 5. Applications and agents
+
+### 5.1 Publish and sign the application images
+
+The host's default-reject policy accepts an application image only when it is
+signed by the smortress cosign key and pushed under
+`ghcr.io/smores56/homelab-platform`.
+
+```sh
+gh workflow run publish-app-images.yml --repo smores56/homelab-platform
+gh run watch --repo smores56/homelab-platform
+skopeo inspect --no-tags --format '{{.Digest}}' \
+  docker://ghcr.io/smores56/homelab-platform/immich-server@sha256:c716dc20f957aafd89fa9d284a2ec63e25c9e2d8d8e87c6197d540a3dce237db
+```
+
+The images this repository builds itself are one workflow over a matrix
+(`publish-images.yml`), so a dispatch publishes all five and each row prints the
+pin row for `scripts/quadlet-images.sh`:
+
+```sh
+gh workflow run publish-images.yml --repo smores56/homelab-platform
+gh run watch --repo smores56/homelab-platform
+```
+
+A green run prints every mirrored reference. **Make each GHCR package public and
+confirm the unauthenticated inspect answers before the platform image that names
+it is deployed**: a private package is a failed pull on the first boot.
+
+**Immich stays on v3.0.3 until the cutover restore has passed**: its database was
+written by that version, and a major bump is its own window, never a step inside a
+data migration.
+
+### 5.2 Deploy the image that ships the Quadlets
+
+Both planes are image changes, so switch the host and reboot (1.12), then read the
+generator and the containers:
+
+```sh
+journalctl -b | grep -i quadlet-generator
+systemctl list-units --all 'immich-*' 'opdshelf*' 'syncthing*' 'navidrome*'
+sudo podman ps --format '{{.Names}}	{{.Status}}'
+```
+
+Read the generator's own errors first: a container whose network file is missing
+is dropped with `requested Quadlet unit <name>.network was not found`.
+`immich-server`, `immich-postgres`, `immich-valkey`,
+`immich-machine-learning`, `opdshelf`, `syncthing` and `navidrome` should all be
+`Up`.
+
+`/etc/containers/systemd` is mutable and survives a `bootc` update, and Quadlet
+reads it before `/usr/share/containers/systemd`; the image ships every Quadlet in
+`/usr/share`. Never leave a whole `.container` in `/etc` for a name the image
+ships: the generator reads `/etc` first, so a stale copy shadows the image's unit
+without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
+Restic status until its first backup:
+
+```sh
+sudo systemctl start smortress-restic-backup@r2.service smortress-restic-verify.service
+```
+
+The Immich dump runs at 21:00 UTC so a same-day dump lands inside the 00:00 R2 run
+with three hours of margin. **A failed dump leaves the previous one in place**, so
+a red dump unit means R2 carries a stale database; the dump is root-only and is in
+no other copy.
+
+### 5.3 Navidrome's first boot and the one-time path cleanup
+
+The publish run above must show `navidrome` at its digest and green before the
+reboot that ships the unit, or the first pull fails under the default-reject
+policy. The first visit to `https://navidrome.<tailnet>.ts.net/` shows Navidrome's
+"Create Admin" screen: create the one admin user here. `/ping` proves the process
+is up:
+
+```sh
+curl -fsS https://navidrome.<tailnet>.ts.net/ping
+```
+
+`state/navidrome` changed the `music` unit's path list, so the first backup after
+this deploy reads the whole library again and starts a new `host,paths` family.
+Until the first new-family snapshot is `verified` in each backend,
+`smortress-restic-verify.service` reports `music` stale: that is the expected red
+window, not a fault.
+
+Retire the old path family per §6.1a, which covers every unit: `music` is one of
+the `units` it walks (`hosts/server/scripts/storage-layout.sh`).
+
+**There is no routine `unlock`**: an exit 11 is a retried failure, and a stale lock
+goes by hand only after the holder is confirmed gone, never from a timer.
+
+### 5.4 Verify the applications and the closed LAN
+
+```sh
+curl -fsS -o /dev/null -w '%{http_code}\n' https://immich.<tailnet>.ts.net/api/server/ping
+curl -fsS -o /dev/null -w '%{http_code}\n' https://opds.<tailnet>.ts.net/healthz
+curl -fsS -o /dev/null -w '%{http_code}\n' https://sync.<tailnet>.ts.net/rest/noauth/health
+```
+
+All three answer 200 from a tailnet device. From a machine on the LAN that is
+**not** on the tailnet, both of these must time out: a connection means the
+default zone is no longer `drop` or a Quadlet published an address it should not
+have.
+
+```sh
+curl --max-time 3 http://10.0.0.125:22000
+ssh -o ConnectTimeout=3 smores@10.0.0.125
+```
+
+The e-readers accept **EPUB only and absolute hrefs**: a PDF, CBZ or CBR in the
+catalog is dropped without a message, so a book that is present in the tree can
+still be invisible to the reader.
+
+### 5.5 Validate the units and check the listeners
+
+```sh
+systemd-analyze verify hosts/server/units/systemd/smortress-nvidia-cdi.service
+sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 \
+  | grep -E 'agent-(config|model|local|general|proxy)\.(service|network)'
+systemctl cat agent-proxy.service | head -40
+```
+
+```sh
+sudo systemctl stop agent-local agent-model
+sudo systemctl stop agent-local-network.service
+sudo podman network rm systemd-agent-local
+sudo systemctl start agent-local-network.service agent-model.service agent-local.service
+```
+
+```sh
+sudo systemctl start smortress-zfs-ready@state-agent-model.service smortress-zfs-ready@state-agent-local.service \
+  smortress-zfs-ready@state-agent-general.service smortress-nvidia-cdi.service
+sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
+sudo systemctl start smortress-agent-config.service
+sudo systemctl start agent-proxy.service tinyfish-proxy.service agent-model.service agent-general.service agent-local.service
+nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
+sudo podman logs smortress-agent-local 2>&1 | grep -E 'WebSocket server listening|Health endpoint'
+```
+
+Five containers answer `Up`: the model server, the model proxy, the TinyFish
+MCP proxy and the two agents. Each
+agent is one process serving the agent loop and its WebUI, plus a health listener
+on loopback (`127.0.0.1:18790`, deliberately unpublished); there is no separate
+web UI container any more. The datasets must be `1000:1000 0750` and
+`config.json` `0600` before the agents start. A `Permission denied` under
+`/opt/data` means a restore left the tree root-owned: `chown -R 1000:1000` it,
+never widen the mode.
+
+A template change does not reach an already-seeded deployment, because the config
+is copied in once and never rewritten. The WebUI password is the exception: the
+seed unit refreshes that one field at every boot. `200` on the proxy's
+`/v1/models` is the only proof the hosted provider key works; `401` means the
+ciphertext still holds the seeded random value.
+
+```sh
+sudo rm /var/lib/agent/local/config.json
+sudo systemctl restart smortress-agent-config.service agent-local.service
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18003/v1/models
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/
+sudo podman exec smortress-agent-local curl -fsS http://127.0.0.1:18790/health
+```
+
+The personal side must have no egress, checked inside its own namespace: the route
+and the failed connection are the proof, not a DNS lookup. `/proc/net/route` rather
+than `ip route`, because neither agent image ships iproute2.
+
+```sh
+sudo podman exec smortress-agent-local python3 -c \
+  'import socket; socket.create_connection(("1.1.1.1", 443), 3)' ; echo "exit=$?"
+sudo podman exec smortress-agent-local python3 -c \
+  'import socket; print(socket.create_connection(("smortress-agent-model", 8080), 3))'
+```
+
+**`agent-local.network` cannot be `Internal=true`**: netavark forwards no published
+port on an internal network and firewalld never trusts one, so the container
+listens, the unit is green, and the host cannot connect.
+
+### 5.6 Check the agent Serve routes
+
+The two agent WebUIs are Services, not paths: `svc:assistant` fronts the personal
+deployment on `127.0.0.1:18008` and `svc:agent` the general one on
+`127.0.0.1:18007`. **There is no handler for `127.0.0.1:18003` and there must
+never be one**: a tailnet path to the proxy would let any device spend the
+provider key. The TinyFish MCP proxy on `127.0.0.1:18009` is in the same class
+and has no route either. The retired `/apps/agent-local` and
+`/apps/agent-general` handlers are pruned by `smortress-tailscale-serve` on its
+next run.
+
+The WebUI answers on the Service; the health listener is not published, so it is
+probed from inside the container. `/webui/bootstrap` is the gate: `401` without a
+password, `200` with one.
+
+```sh
+curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
+curl -fsS -o /dev/null -w '%{http_code}\n' https://agent.<tailnet>.ts.net/
+curl -sS -o /dev/null -w '%{http_code}\n' \
+  https://agent.<tailnet>.ts.net/webui/bootstrap   # 401 without a session
+sudo podman exec smortress-agent-general curl -fsS http://127.0.0.1:18790/health
+curl -fsS http://127.0.0.1:18009/healthz
+```
+
+Both agents search through a TinyFish MCP tool served by
+`smortress-tinyfish-proxy`; each agent names the proxy and never the provider, and
+the proxy is the only holder of the key. The proxy is attached to both
+`agent-general.network` and `agent-local.network`: it keeps the egress route on
+the general side, and the sealed personal agent reaches it on its own bridge
+without a default route. nanobot 0.4.2 has one switch for its built-in web tools,
+so `tools.web.enable` is false on both and the MCP server provides both `search`
+and `fetch_content`. The MCP connection is asynchronous: the
+startup line `Registered N tools` is printed before it, so the proof is
+`MCP connected servers: ['tinyfish']` and the tool `mcp_tinyfish_search` in a
+turn. The configs whitelist the whole Podman bridge pool (`10.89.0.0/16`) in
+`tools.ssrf_whitelist`; without it nanobot's SSRF guard refuses the private
+address. Do not pin a single bridge /24: the allocator hands them out, and a
+bridge created earlier can take the pinned range before its owner's network
+exists. A turn that searches logs a
+call to it:
+
+```sh
+sudo podman logs smortress-agent-general --since 5m 2>&1 | grep -E 'Registered .*tools|mcp_tinyfish|Tool call'
+sudo podman logs smortress-tinyfish-proxy --since 5m 2>&1 | tail -5
+```
+
+**The search key is a bundle addition, so stage it before the image lands.**
+`tinyfish-api-key.yaml` is named by the image's manifest; a host whose staged
+`agents.json` predates the key fails `smortress-sops-decrypt` on the new boot,
+and every unit that requires it (both agents, the proxy) stays down. Stage with
+`scripts/secrets-operator.sh stage tinyfish-api-key.yaml` (or install the
+ciphertext into `/var/lib/smortress/secrets/agents.json`) **before** the update,
+then restart `smortress-sops-decrypt`. The recovery on a host that already booted
+red is the same install, then restart decrypt, quadlet-secrets and agent-config,
+then start the units.
+
+### 5.7 Collector sign-ins
+
+Each collector needs one credential this repository cannot invent, entered in the
+application's own UI: the SimpleFIN access URL, the TutaBridge session and its
+local IMAP password, the Tuta calendar session, and the Brave Sync seed. **The
+SimpleFIN access URL embeds the account credentials**: never paste it into a shell
+that logs.
+
+**Every collector is personal-only**: the general deployment holds no personal
+source, and no collector may run there. `uidvalidity changed` or `folders
+disappeared` is a refusal and not a deletion — the collector exits non-zero and a
+human reconciles it.
+
+**A fresh `tmail init` regenerates the bridge password**, and the value travels
+three hops: `stage` rewrites the ciphertext, `sops-decrypt` re-renders `/run`, and
+`smortress-quadlet-secrets` copies it into the Podman secret. Until that last restart
+the old password stays in the secret: LOGIN fails, and the restarts park the unit
+in `start-limit-hit`.
+
+**The bridge volume and the mail feed restore from one snapshot or neither**:
+the bridge always reports `UIDVALIDITY 1`, so a feed restored without its session
+volume gives every message a new UID.
+
+A `grep accessToken` hit in the calendar store's `session.gpg` means the seal is
+not encrypted, so treat the store as compromised. `HTTP 474`, `412` and `401` from
+the exporter are its own refusals: raise `CLIENT_VERSION`, re-dump, or sign in
+again.
+
+**The Brave Sync seed is the chain's key inside a restorable dataset**: a profile
+restored to another host makes that host a chain member, and a leaked copy is
+revoked on the chain, not by rotating a password.
+
+### 5.8 Verify the browser UIs
+
+Each deployment is one process: `nanobot gateway` serves the agent loop, the WebUI
+and a loopback health listener. There is no separate UI container, no workspace and no legacy
+rollback UI.
+
+```sh
+sudo systemctl start agent-local.service agent-general.service
+sudo journalctl -u agent-local.service -n 60 --no-pager \
+  | grep -E 'WebSocket server listening|Health endpoint'
+for port in 18008 18007; do
+  curl -sS -o /dev/null -w "$port / -> %{http_code}\n" http://127.0.0.1:$port/
+  curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$port/webui/bootstrap
+done
+```
+
+`/` answers `200` with the sign-in shell; `/webui/bootstrap` must answer `401`,
+which is the gate. The health listener is checked from inside the container:
+
+```sh
+sudo podman exec smortress-agent-local curl -fsS http://127.0.0.1:18790/health
+``` A `200` there means no
+password reached the process, so read the seeded config (which must be `0600`):
+
+```sh
+sudo stat -c '%u:%g %a' /var/lib/agent/local/config.json
+sudo sed -n 's/.*"tokenIssueSecret": "\(.*\)".*/secret present/p' /var/lib/agent/local/config.json
+sudo podman exec smortress-agent-local python3 -c \
+  'import socket; socket.create_connection(("1.1.1.1", 443), 3)'; echo "exit=$?"
+```
+
+From a tailnet device open `https://assistant.<tailnet>.ts.net/` (the personal
+deployment, on the pinned local model) and `https://agent.<tailnet>.ts.net/` (the
+general deployment), signing in with each deployment's own password:
+
+```sh
+sops -d --extract '["ui"]["personal_password"]' secrets/agents.json
+sops -d --extract '["ui"]["general_password"]' secrets/agents.json
+```
+
+The egress probe above exits non-zero on the personal side. The general side has
+egress and reaches the hosted model only through `smortress-agent-proxy`.
+
+Each deployment's instance workspace is `/opt/data/workspace`, deliberately: it
+keeps sessions, memory and skills out of the trees the agent also edits. The data
+plane is a topic's *project folder*, chosen in the WebUI: `/srv/files` with
+**Full Access** on the personal side, `/srv/git` on the general side. Never make a
+Syncthing or repository tree the instance workspace -- nanobot initializes a git
+repository and a memory directory in it.
+
+### 5.9 Fetch the pinned model
+
+The model is in no backup: it is a blob a checksum re-derives. Fetch it once into
+`state/agent-model`, which the pool unit must have created and mounted.
+
+```sh
+sudo chown 1000:1000 /var/lib/agent/model
+sudo curl -fL --retry 3 --continue-at - -o /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
+  'https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/resolve/main/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf?download=true'
+echo '36e99f1f56ca33cb356f19d7e3822938f65af1cde978ad13170238928d4c955f  /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part' \
+  | sudo sha256sum -c -
+sudo mv /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
+        /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
+sudo chown 1000:1000 /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
+```
+
+The size and the checksum are the pin (`16525559776` bytes). **The name must be
+exactly this**: `hosts/server/units/quadlet/agent-model.container` starts the server with
+`-m /models/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf`, so a different file name is an
+image change. The Uncensored build is the same base with a merged refusal-removal
+LoRA: same byte count, same AD quant layout, same llama.cpp layout, so the llama.cpp
+pin and the memory arithmetic in the unit do not move.
+
+### 5.10 Run the agent runtime drill
+
+```sh
+scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
+sudo systemctl stop smortress-agent-collect-finance.timer \
+  smortress-agent-collect-calendar.timer smortress-agent-collect-brave.path \
+  smortress-agent-collect-brave.timer
+sudo systemctl stop smortress-agent-mail-stream.service agent-tmail.service \
+  agent-brave.service syncthing.service
+sudo systemctl stop agent-local.service agent-general.service agent-proxy.service
+sudo scripts/agent-runtime-drill.sh mounts
+sudo scripts/agent-runtime-drill.sh credentials
+sudo scripts/agent-runtime-drill.sh restore agent-local --backend all
+sudo scripts/agent-runtime-drill.sh restore agent-general --backend all
+```
+
+`present and listable` or `readable` on any line is the finding: a container that
+can read `/run/smortress/secrets/restic-password.yaml`,
+`/run/smortress/secrets/r2-credentials.yaml` or `/var/lib/homelab/age/keys.txt` can
+destroy every recovery point. A target inside a mounted dataset is refused, so
+drill on `/var/lib/restic/hdd/drill`, never under `/var/tmp`. A good run ends
+`0 failed`; start the writers again as 5.5 gives, and remove the leftover tree:
+
+```sh
+sudo rm -rf /var/lib/restic/ssd/drill/ssd-agent-*
+```
+
+### 5.11 Reseed a deployment's config
+
+The config is seeded once and never reconciled, so a template change needs the
+copy removed; the seed unit recreates it and refreshes the WebUI password from the
+secret in the same pass. Nothing in the seeded document is migrated in place.
+
+```sh
+sudo rm /var/lib/agent/local/config.json
+sudo systemctl restart smortress-agent-config.service agent-local.service
+sudo python3 -c 'import json; c=json.load(open("/var/lib/agent/local/config.json")); print(c["agents"]["defaults"]["provider"], c["agents"]["defaults"]["model"])'
+sudo journalctl -u agent-local.service -n 20 --no-pager
+```
+
+The printed pair must be the template's `custom` provider and its model; a missing
+`tokenIssueSecret` means the seed did not run, and every login will be refused.
+
+The first boot after the Hermes swap is also the cutover. The seed removes the
+dead `.env` and `webui.env` (it cannot delete what already sits in a Restic
+snapshot, but nothing stages it any more), and the retired containers leave
+stopped stubs and one named volume behind:
+
+```sh
+sudo podman rm -f smortress-agent-webui-general smortress-agent-webui-personal \
+  smortress-agent-workspace-personal
+sudo podman volume rm agent-workspace-state
+sudo podman image prune -f
+```
+
+### 5.12 Refresh an image pin
+
+`scripts/quadlet-images.sh` pins every built application image by digest, and the
+unit files repeat that digest. A pin is stale when the image was built before a
+change to the code it contains: the stale `agent-runtime@sha256:dd5dc354…` shipped
+with units that expected a different import path, and every collector died while
+the table and the units still agreed with each other.
+
+`scripts/check/pin-provenance.sh --check` proves each built pin. It resolves the
+digest's `org.opencontainers.image.revision`, requires that commit to be an
+ancestor of the tree, requires no commit since to have touched the image's
+Containerfile, COPY/ADD sources or `.dockerignore`, and for `agent-runtime` runs
+the pinned digest with each consuming unit's own `PYTHONPATH` and imports every
+`-m` module the units run. Exit 0 current, 1 stale, 2 infrastructure.
+
+The `validate` job of `publish-bootc.yml`, which `publish-server-image.yml`
+calls, runs it before the build, so a stale pin publishes no server artifact, and
+the 03:00 switch keeps pulling the tag the last successful publish left behind.
+The `pins-watch-server` workflow runs it after `publish-images` and weekly, and
+opens or updates one issue, **Image pins are behind main**, with the output and
+the command.
+
+To refresh:
+
+```sh
+git fetch origin && git switch -c smores/refresh-image-pin origin/main
+scripts/check/pin-provenance.sh --offline
+scripts/check/pin-provenance.sh --write \
+  --commit "$(gh run list --workflow publish-images.yml --limit 1 --json headSha --jq '.[0].headSha')"
+git diff                        # the table row and every unit that repeats it
+git commit -am 'chore(pins): move <name> to the build of <sha>'
+scripts/check/pin-provenance.sh --offline
+```
+
+The full check runs the pinned image and is the `validate` job's; a laptop
+whose container policy rejects the public image reports exit 2 there, not a
+stale pin. `--offline` is the local copy check.
+
+`--write` accepts only the image tagged `sha-<commit12>` whose revision label is
+that commit and whose cosign `.sig` lookaside tag exists. The commit must be one
+`publish-images` built; the last run's head is the one that exists, so the command
+names that, not `origin/main`. It refuses an unsigned
+digest, a revision that is not the commit, and a row that is already current. It
+never touches an upstream row: those pins are a choice, and the freezes are the
+comments in `scripts/quadlet-images.sh`.
+
+When the change is to the image's own code rather than only the pin, sequence it:
+land the input change and let `publish-images` publish, then run `--write` and land
+the pin. A PR that moves the units and the code before the new image exists fails
+the import probe by design, and the server `validate` job holds the OS image until
+the pin moves. The image pin is the only update path: the WebUI's own update
+control cannot write `/opt/nanobot` (root-owned), and an update that succeeded
+would diverge the container from the pin.
+
+### 5.13 Read the agent's data plane
+
+What an agent reads, per source, is written once in
+[`docs/agent-data-plane.md`](../../docs/agent-data-plane.md): the libraries at
+`/srv/photos` and `/srv/music`, and the four API sources as feeds under
+`/opt/data/feeds` in the personal agent. The host side of every feed is
+`/var/lib/agent/feeds`.
+
+A feed is current when its own `state.json` is fresh: it is written last and
+replaced whole, so its presence is the promise that the pages beside it are all
+there. Mail's is the mailbox document, and `ok: false` or a folder whose `run_at`
+is newer than the top-level one is a pass that did not finish the mailbox:
+
+```sh
+sudo jq -r '.run_at, .ok, (.folders | keys | join(","))' /var/lib/agent/feeds/mail/state.json
+sudo head -c 200 /var/lib/agent/feeds/mail/recent.jsonl; echo
+sudo jq -r '[.run_at, .counts.objects, .watermark] | @json' /var/lib/agent/feeds/mail/INBOX/state.json
+```
+
+Read it from where the agent reads it, and prove it read-only at the same time: a
+write must fail, and a missing file means the collector never wrote the feed
+rather than that the mailbox is empty.
+
+```sh
+sudo podman exec smortress-agent-local python3 -c \
+  "import json; print(json.load(open('/opt/data/feeds/mail/state.json'))['run_at'])"
+sudo podman exec smortress-agent-local python3 -c \
+  "open('/opt/data/feeds/mail/probe', 'w')"; echo "exit=$?"   # non-zero: read-only
+```
+
+`/opt/data/watch/changes.jsonl` covers edits to `/srv/files` and never a feed: a
+silent watcher says nothing about a collector, which is why every feed carries its
+own `state.json`.
+### 5.14 Split Immich's media location (#1213)
+
+Immich's media location moves from `/srv/photos` (the whole tree) to
+`/var/lib/immich/media` (derived only), with `/srv/photos` mounted at
+`/data/library`. Immich rewrites its own database paths on the first boot with
+`IMMICH_MEDIA_LOCATION=/data`. Do not run `immich-admin change-media-location`:
+it does not update the saved value, and the next boot would rewrite every path a
+second time.
+
+The storage template must be enabled before the window: it is what moves an
+upload from the media dataset into the raw library, and without it every new
+original stays under `state/immich-media/upload`. Enable it in Administration >
+Settings > Storage Template with `{{y}}/{{y}}-{{MM}}-{{dd}}/{{filename}}`
+(Immich's default) and run the Storage Template Migration job once, so uploads
+already staged become library files. The preflight and `--verify` both refuse a
+disabled template. A restore of a pre-window `immich-postgres` snapshot brings
+back the disabled setting, so enable the template again after a restore.
+
+Hold the deploy before the unit change reaches `main`, because the poll applies
+an image whenever it lands:
+
+```sh
+sudo systemctl stop smortress-platform-update.timer
+```
+
+Take a rollback point and stop the application:
+
+```sh
+# The instance is the destination, not the unit: %i is ssd, hdd or r2, and one
+# run covers every recovery group, apps among them.
+sudo systemctl start smortress-restic-backup@ssd.service   # and wait for its verified tag
+sudo systemctl stop immich-server.service immich-machine-learning.service \
+  immich-postgres.service immich-valkey.service
+```
+
+Confirm the saved media location is the old root; the script refuses otherwise,
+because Immich would skip its rewrite:
+
+```sh
+sudo podman exec smortress-immich-postgres psql -U immich -d immich -tAc \
+  "select value->>'location' from system_metadata where key='MediaLocation'"   # /data/library
+```
+
+Run the plan, then the move:
+
+```sh
+sudo hosts/server/scripts/immich-media-split.sh --dry-run
+sudo hosts/server/scripts/immich-media-split.sh --apply
+```
+
+Release the deploy and let the new image boot; Immich writes its `.immich`
+markers, rewrites the paths and logs `Media location changed
+(from=/data/library, to=/data)`. Then verify:
+
+```sh
+sudo journalctl -u immich-server.service -b | grep 'Media location changed'
+sudo hosts/server/scripts/immich-media-split.sh --verify
+sudo podman exec smortress-immich-postgres psql -U immich -d immich -tAc \
+  "select (select count(*) from asset), (select count(*) from album), (select count(*) from person)"
+sudo systemctl start smortress-platform-update.timer
+```
+
+Expect 17,630 assets, 37 albums and 583 people, no derived directory under
+`/srv/photos`, and a new upload under `/srv/photos/admin/<YYYY>/<YYYY-MM-DD>/`.
+`--verify` fails when the boot did not rewrite the saved media location or when a
+path lost its `library/` level (`/data/admin/...`, the signature of a second
+rewrite). It also reports rows whose `originalPath` already named a derived tree
+before the split: the first window had 211 (`127 encoded-video`, `84 upload`),
+all of which were under `/data/library/` in the pre-window dump, so the split
+moved their bytes without inventing them (SDLC #1219).
+If the boot fails, restore the pre-window `immich-postgres` snapshot and
+`immich.dump`, move `admin/*` back under `library/`, move the media trees back
+into `/srv/photos`, and start the previous image.
+
+### 5.15 Prove the sysext merge (T1 spike)
+
+The spike answers one question before any unit moves: does a signed system
+extension merge into `/usr`, and does `daemon-reload` make its unit visible
+without touching the host `/etc`? It is throwaway: one unit, one release file,
+one self-signed key.
+
+The workstation is bootc, so `erofs-utils` goes into a transient overlay for
+the spike; the production build is CI (T2).
+
+```sh
+sudo dnf install --transient erofs-utils
+scripts/sysext-spike.sh build --out /tmp/sysext-spike
+scp /tmp/sysext-spike/spike.sysext.raw smortress:/tmp/
+```
+
+Use an empty `--out` directory: the script reuses the key and certificate it
+finds there.
+
+On smortress, as root, install the DDI and merge it. `--image-policy=root=verity`
+checks the verity hash; the signature trust store is T2.
+
+```sh
+sudo install -d -m 0755 /var/lib/extensions
+sudo install -m 0644 /tmp/spike.sysext.raw /var/lib/extensions/spike.sysext.raw
+sudo systemd-sysext refresh --image-policy=root=verity
+sudo systemctl daemon-reload
+sudo systemctl start sysext-spike.service
+systemctl is-active sysext-spike.service
+sudo systemd-sysusers; echo "sysusers=$?"
+getent passwd apps
+sudo systemctl restart smortress-password; echo "password=$?"
+sudo journalctl -u smortress-password -b --no-pager | tail -10
+```
+
+Expected: `Merged extensions into '/usr'`; `sysext-spike.service` is `active`;
+`systemd-sysusers` exits 0; `apps` resolves. The sysext does not overlay `/etc`,
+so the password unit's failure must be its own input
+(`smores-password-hash.yaml` missing or not sha512crypt), never
+`Permission denied`. Record both exit codes and the journal line.
+
+`device-mapper: ... Required key not available` is the untrusted signature
+partition: `root=verity` still sets up verity and ignores the signature, and the
+signed trust store is T2.
+
+Roll back the spike:
+
+```sh
+sudo rm -f /var/lib/extensions/spike.sysext.raw
 sudo systemd-sysext refresh
 sudo systemctl daemon-reload
 ```
 
-Two units run those steps for the host, and they are the same program in two
-modes:
+`systemd-sysext.service` does not reload PID 1; the explicit `daemon-reload`
+after `refresh` is the step that makes the unit visible. That is the point this
+spike proves.
 
-- `<prefix>-sysext-update.timer` runs `scripts/sysext-update.sh`, which fetches
-  the release, checks the published sha256, installs the image atomically beside
-  the previous one and merges it when the digest moved. A night the digest did
-  not move prints `already at <digest>` — the operator's signal that nothing was
-  published — and still runs the apply pass below.
-- `<prefix>-sysext-boot.service` runs it with `--boot`, which fetches nothing: it
-  merges what the timer put on disk (`systemd-sysext refresh` with the same
-  `--image-policy=root=verity+signed`) and runs the same pass. It is ordered
-  `After=systemd-sysext.service systemd-tmpfiles-setup.service` and
-  `Before=timers.target multi-user.target shutdown.target`, so the wants symlinks
-  tmpfiles wrote are honoured in the boot that writes them: a `daemon-reload`
-  after `timers.target` has been reached pulls no newly enabled timer in, and
-  nothing this unit starts can be needed before it has run. `DefaultDependencies=no`
-  is part of that ordering: the defaults put a service after `basic.target`, and
-  `basic.target` is only reached once the units it wants — `timers.target` among
-  them — have started, so the `Before=` would be a cycle.
+### 5.16 Stage the sysext verity key
 
-`systemd-sysext` merges the extension over `/usr` at boot and on `refresh`; it
-does not reload PID 1, so the explicit `daemon-reload` is what makes new units
-and Quadlets visible. Before anything is started, every unit named in the merged
-`sysext-units.txt` is checked with `systemd-analyze verify` (`timeout 60`, its
-output going to the updater's journal); a unit that does not verify means none
-of them is started. That is validate-and-page, like a start that fails: the run
-exits nonzero, which is what runs `OnFailure=`, and nothing is rolled back —
-the merge and the `.prev` image stay where the run left them. The check is
-against the host as merged, so it also answers for `ExecStart=` paths and
-dependencies: a program neither the image nor the extension ships, or an
-ordering cycle, is a failure rather than a unit that dies on its first start.
+`publish-sysext.yml` signs with `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in
+the `server-image` environment. Generate the pair once, stage both, and keep the
+private half in the recovery kit:
 
-A row whose kind is `quadlet` is skipped with a line saying so: `systemd-analyze`
-parses unit files, and the unit a generator derives from a Quadlet does not exist
-until a generator run, so asking it about that name answers `Unit ... not found`
-and stops the whole pass before anything starts. Quadlet validity is the repo's
-own `tests/core/app-quadlets-*.bats` suites' job — `app-quadlets-generator.bats`
-runs podman's generator over every Quadlet the tree ships — not the host's. The
-row is still started below, because a generated unit is a unit.
+```sh
+openssl req -x509 -newkey rsa:4096 -keyout sysext-key.pem -out sysext-cert.pem \
+  -days 3650 -nodes -subj '/CN=homelab-platform sysext'
+gh secret set SYSEXT_VERITY_KEY --env server-image < sysext-key.pem
+gh secret set SYSEXT_VERITY_CERT --env server-image < sysext-cert.pem
+```
 
-A reload makes them visible and starts nothing, so the apply pass starts, after
-the reload, every unit named in the merged `sysext-units.txt` that
-`systemctl is-enabled --quiet` reports enabled
-(the wants symlink the image's tmpfiles wrote, or the one the generator wrote from
-a Quadlet's `[Install]`; a generated unit reports `generated`, which is enabled)
-and `is-active --quiet` reports
-not running, each bounded by `timeout 120`. A start that fails is written to the
-journal and the run exits nonzero — that is what pages — while the merge and the
-`.prev` image stay exactly as they were: the updater validates and pages, it
-does not roll back. The public certificate for `ImagePolicy=root=verity+signed`
-ships in the image (T3); T1 proved the merge with `root=verity` and the T2
-recipe.
+The certificate's public half ships in the image's verity trust store (T3);
+rotating it is a bootc change, not a sysext change.
+
+### 5.17 Operate the runtime extension
+
+Everything this host may change without a reboot rides one signed image under
+`/var/lib/extensions`: the workload units, the Quadlets, the programs they run and
+their configs. The line, the artifact list and the trust rule are
+`docs/conventions.md`; the recipe, the labels and the publish job are
+`lib/sysext/README.md`; §5.15 proved the merge and the reload, §5.16 staged the
+key, and §4.6/§4.10 remain the boot verdict and its drill. What follows is the
+plane's own operator surface.
+
+```sh
+sudo systemd-sysext status
+systemctl list-timers smortress-sysext-update.timer
+sudo journalctl -u smortress-sysext-update -b --no-pager | tail -30
+```
+
+`status` names each merged file under `EXTENSIONS` and the moment it merged under
+`SINCE`; a `-` under `/usr` is a host running the image alone, which is what a
+host looks like before its first landing — `smortress-sysext-first-boot.service`
+pulls that landing in on the first boot that finds no local file, and the timer is
+the steady state afterwards. The release file states what the merged image was
+built for (the host id and the Fedora release its `os-release` has to match):
+
+```sh
+cat /usr/lib/extension-release.d/extension-release.server
+```
+
+`systemd-sysext` merges an extension only for the release it declares, so a
+reviewed mismatch here is a merge that refuses the image rather than a plane that
+lands on the wrong host.
+
+`/usr/share/smortress/sysext-units.txt` is the extension's own unit list, the
+payload rows read back by the stager: one row per name, `<name>` and a tab and
+`unit` or `quadlet`, and a Quadlet listed as the unit its generator writes
+(`foo.container` is `foo.service`). The updater reads it twice, and that is the
+whole start procedure — every `unit` row is verified before any of them runs and
+the `quadlet` rows are not, since that name is the generator's output and
+`systemd-analyze` answers `Unit ... not found` for it — then the ones
+`systemctl is-enabled` reports enabled are started, `quadlet` rows included.
+Read this file, not the manifest, when a unit the extension ships does not come up:
+a name that is not listed was never shipped, and a name that is listed but
+inactive is a start that failed with its reason in the updater's journal.
+
+A listed unit that is enabled and inactive does not need a reboot.
+`smortress-sysext-boot.service` is the boot half of the same updater: it runs it
+with `--boot`, which merges the extension the timer already installed
+(`systemd-sysext refresh`, same image policy) and then reloads, verifies and
+starts exactly as the timer's run does — and it is ordered after
+`systemd-sysext.service` and `systemd-tmpfiles-setup.service` and before
+`timers.target` and `multi-user.target`. The ordering is the point: a
+`daemon-reload` after `timers.target` has been reached pulls no newly enabled
+timer in, so a unit the merge enables has to be started by something that runs
+before the target does. The boot path fetches nothing — that is the timer's job —
+so a boot with no network still starts the plane the host already has. The
+timer's own run does the same pass inside its window, which is why nothing waits
+for the next reboot: the run that merges is the run that starts.
+
+Prove a merged unit runs. `FragmentPath` is the fastest answer, because the image
+no longer ships these names — `lib/sysext/prune-image.sh` took them out — so a
+merged path with an `active` state can only have come from the extension:
+
+```sh
+systemctl show -p FragmentPath smortress-restic-backup-hdd.timer
+systemctl is-active smortress-restic-backup-hdd.timer
+sudo journalctl -u smortress-restic-backup-hdd.timer -n 20 --no-pager
+```
+
+Rolling back is two files and three commands, and it is the operator's: the
+updater validates and pages, it never rolls back, because the plane has no runtime
+probe and a half-swapped host is worse than a host whose timer went red.
+
+```sh
+sudo cp -a /var/lib/extensions/server.sysext.raw.prev /var/lib/extensions/server.sysext.raw
+sudo systemd-sysext refresh --image-policy=root=verity+signed
+sudo systemctl daemon-reload
+```
+
+`.prev` is one generation deep: the next landing copies the live file over it, so
+a rollback target that matters is copied out of `/var/lib/extensions` before the
+timer runs again. `bootc rollback` does not cover this: `/usr` comes from the image
+and the extension merges above it, so the bootc deployment and the extension are
+reverted separately. Neither covers `/var` or the datasets.
+
+A verify failure is not a rollback either. `does not verify` in the updater's
+journal means the merged tree asks for something this host cannot run — an
+`ExecStart=` path nothing ships, an ordering cycle, a name the image and the
+extension both own — so the run starts none of the listed units, exits nonzero
+into the `OnFailure=` page, and leaves the merge and `.prev` exactly as they are.
+Read the failure and decide: the live plane is what a host has to run, and `.prev`
+is the rollback for a plane that merged and then misbehaved, not for one that
+never started. A start that fails is the same shape — named in the journal,
+counted, nonzero exit, no revert.
+
+To add a row, four edits and the checkers that hold them:
+
+1. Add `<source from the repository root>` and `<destination under /usr>`,
+   tab-separated, to `hosts/server/sysext/payload.tsv`. A destination ending in
+   `/` keeps the source's basename.
+2. Take the name out of `hosts/server/Containerfile`: the whole-directory copies
+   are pruned by `lib/sysext/prune-image.sh` from the same table, but a name the
+   Containerfile still mentions is refused by `lib/sysext/check-boundary.sh`, and
+   so is a name in `deploy-units.txt` — a unit greenboot requires cannot ride a
+   plane the updater replaces.
+3. If it is a unit with an `[Install]` section, add the tmpfiles `L` line under
+   `hosts/server/rootfs/etc/tmpfiles.d/smortress.conf` pointing at the `/usr` path
+   the merge installs. The image cannot enable a unit it does not ship; the link is
+   allowed to dangle until the first merge, which systemd reads as a unit to skip,
+   and the run that merges starts it — a reboot is not the step that makes a new
+   row live.
+   A Quadlet needs no line — its generator writes the symlink from the file's own
+   `[Install]`.
+4. Add the source path to the sysext workflow's `paths:` list.
+   `scripts/check/publish-scope.sh --check` asserts that the filter matches the
+   runtime set the manifest derives, and it keeps failing until it does: a path in
+   the set its filter does not claim is an extension left stale, and a path claimed
+   that changes neither plane is an image rebuilt and a reboot spent for nothing.
+
+`bats tests/image/sysext-boundary.bats` holds the boundary, and
+`hosts/server/check.sh` holds the symlink and the timer's home. The first landing
+of the timer path on this host is still unproven; §5.15's merge is what has been
+observed, so the first run of the timer is the step that turns this section from a
+procedure into a record. Watch it with the three commands at the top.
+
+## 6. Recover
+
+### 6.1 Restore an application by hand
+
+Stop every writer of the unit's datasets first, including
+`smortress-immich-dump.timer`.
+
+```sh
+sudo systemctl stop smortress-immich-dump.timer
+sudo systemctl stop immich-server.service immich-machine-learning.service immich-postgres.service \
+  immich-valkey.service opdshelf.service syncthing.service navidrome.service
+# Every restic command here runs the pinned image: the host has no restic of its
+# own. The three restic units set the same reference, and a repin updates all of
+# them and this line together.
+restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+drill=/var/lib/restic/ssd/drill
+for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general; do
+  sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd "$unit" --target "$drill/$unit"
+done
+# The owner is the table's per dataset: uid 1000 for everything except the
+# operator's trees and the tenant's own.
+sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,repo-archive,feeds,agent-local,agent-general}
+sudo chown -R smores:smores "$drill"/{wallpapers,git}
+sudo chown -R apps:apps "$drill/apps"
+sudo chcon -R -t container_file_t "$drill"
+```
+
+**A restored tree is root-owned and unlabelled, and both lines are required**: the
+`chown` and `chcon` are what make it a tree the application can write and Podman
+may mount. Start the units again as 5.5 gives, then the dump timer.
+
+**Never restore over a live dataset** while an application is writing it, and
+never start a restored Syncthing with its folders live: pause every peer first and
+only then designate a primary, or the cluster syncs into a tree whose identity was
+just restored. A physically restored Immich cluster carries the password that was
+current when the snapshot was taken, so set it from the decrypted secret or rotate
+the ciphertext, or the server cannot log in.
+
+The drill prints each restored path with the live mountpoint it belongs to. For
+`books` the tree is `$drill/books/books` and `$drill/books/lib/opdshelf`, so copy
+each printed first column over its second; copy the dataset, not `$drill/lib`,
+which is a folder inside the drill rather than the host's library tree.
+
+### 6.1a Retire the old snapshot path family
+
+A snapshot records raw datasets at `/<group>` and service state at
+`/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
+(`/var/srv/photos` -> `/photos`, `/var/lib/immich/postgres` ->
+`/lib/immich/postgres`). An `apps` snapshot taken before #1216 records the
+tenant tree at `/apps`, which the table no longer maps: restore it by hand into
+`/var/lib/apps` as `apps:apps` 0700. Before 2026-11-30 a snapshot recorded
+`<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
+coexist and every reader selects the newest `verified` one. After the first
+new-family snapshot is `verified` for a unit in a backend, drop exactly the old
+family:
+
+There is no restic on the host: every command runs the pinned image, so the
+block below names that image itself. A repin updates this line with the three
+units' `RESTIC_IMAGE`.
+
+```sh
+sudo bash -c '
+  source /usr/libexec/restic-plane-common
+  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+  export RESTIC_IMAGE
+  for backend in ssd hdd r2; do
+    load_backend_env "$backend"
+    repo=$(repo_for "$backend")
+    for unit in "${units[@]}"; do
+      ids=$(restic_run 600 "$repo" 0 snapshots --json --no-lock --host smortress \
+        --tag "unit:$unit,verified" \
+        | jq -r --arg b "$backend" \
+            ".[] | select((.paths|length) > 0)
+             | select([.paths[] | endswith(\"/.zfs/snapshot/\" + \$b)] | all)
+             | .id")
+      [[ -z $ids ]] || restic_with_lock 600 "$repo" forget $ids
+    done
+  done'
+```
+
+A `forget` takes an exclusive lock, so wait for a running backup to finish; the
+block above already waits two minutes for one through `restic_with_lock`, and
+`restic_run 600 "$repo" 0 forget --dry-run --no-lock $ids` previews the same set
+without taking it.
+
+`state_init` keeps an existing status file, so the first verify after the deploy
+falls back to the new stage set and reports every unit stale until its next
+successful run. Run `smortress-restic-backup@{ssd,hdd,r2}` once after deploying
+(or let the timers take it) before reading that red as a fault; `agent-local` is
+the slowest and uses its long first-upload bound.
+
+### 6.1b Prove a restore keeps the feeds absence markers
+
+`feeds` is its own restore unit (`state/agent-feeds`), not part of a gateway's
+state: it is the only copy of the calendar, finance, Brave and mail sources, and
+`hosts/server/scripts/storage-layout.sh` says why. Those sources supply no
+tombstone, so a feed keeps a page the provider stopped listing and records when
+and why. A restore that drops `absent_since` or `absence_reason`, or leaves a
+folder's ledger disagreeing with the mailbox document, is not a restore of the
+feed. Restore the unit and let the drill read the marks:
+
+```sh
+# The pinned image the three restic units name; a repin updates both.
+restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+drill=/var/lib/restic/ssd/drill
+sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd feeds --target "$drill/feeds"
+sudo /usr/libexec/smortress-restic-feeds-drill "$drill/feeds/lib/agent/feeds"
+```
+
+The first command restores the verified `feeds` snapshot into a scratch tree and
+prints the live mountpoint it belongs to; the second exits non-zero unless both
+halves hold. (a) At least one page the provider stopped listing in `calendar`,
+`finance` or `brave` is still `present: true` with an `absent_since` and one of
+the three reasons — `provider-window`, `provider-supplies-no-tombstone`,
+`provider-retention-expiry` — and its bytes still match the ledger's `sha256` and
+`size`. (b) For one mail folder, the folder's ledger and `feeds/mail/state.json`
+agree on `objects` and `uid` (and `uidvalidity`); the folder is the first the
+mailbox document lists unless `--folder <name>` names another, and a name with
+`/`, `:` or `%` is read from its `folder_key` directory. One ledger speaks only
+for its folder, and the mailbox document is what speaks for the mailbox, so the
+drill requires the two to agree rather than trusting either alone.
+
+A good run prints the carried page and the agreeing folder and ends with
+`the restored feeds tree keeps its absence markers`; anything else names the
+page or field that disagreed. The drill proves the marks survived, not that the
+provider state is current: `feeds/mail/state.json` names the last finished pass
+and the folders the provider no longer lists.
+
+### 6.2 The boot counter
+
+The counter comes from the hook `grub.cfg` does read:
+`smortress-boot-counter.service` installs greenboot's snippet as
+`/boot/grub2/custom.cfg`, which `41_custom.cfg` sources. Prove it on the host:
+
+```sh
+sudo bootupctl status                              # No components are adoptable.
+sudo grep -c 'boot_counter' /boot/grub2/custom.cfg # 1
+systemctl is-enabled greenboot-set-rollback-trigger  # enabled
+sudo journalctl -b -u smortress-boot-counter.service --no-pager -n 5
+# "the boot counter is already installed at /boot/grub2/custom.cfg"
+sudo grub2-editenv /boot/grub2/grubenv list        # boot_success=1, boot_counter=3, no default
+```
+
+**Do not enable `kernel.panic`**: a panic that reboots is only survivable while the
+counter is installed. `/usr/share/smortress/deploy-units.txt` is what "serving"
+means for this host. A boot that never reaches userspace spends one of the three
+attempts; **a host whose counter was never installed has neither rollback** and is
+a console recovery from the pre-reboot snapshot.
+
+```sh
+journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager -n 20
+# greenboot's verdict for this boot, and the arm that leaves boot_counter=3 at rest
+```
+
+4.10 is the rehearsal: what forces a red boot, and what the counter reads
+before and after a green one.
+
+**The public recovery reader is not on this host any more**: it, its file server
+and its encrypted R2 credential run on the edge, so reading the snapshots needs
+nothing from smortress. `docs/recovery.md` is the design and the at-rest
+guarantees, and `hosts/edge/runbook.md` is the procedure on the box. Plain restic
+with the kit's password remains the fallback when the edge itself is gone.
+
+### 6.3 Capture and restore the GitHub archive
+
+`smortress-repo-archive.timer` starts the capture every Saturday at 21:00, three
+hours before the R2 run, and writes `smores56`'s repositories, issues, pull
+requests, releases, discussions, wikis and gists into `/var/srv/repo-archive/github`.
+The dataset is the `repo-archive` restore unit, so its history is already in the
+Restic plane. A capture runs as uid 1000, reads the PAT from the unit credential
+`github-token`, and never writes the token into the archive: `git` is given the
+clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
+
+Run it outside the schedule and read the result:
+
+```sh
+sudo systemctl start smortress-repo-archive.service
+sudo journalctl -u smortress-repo-archive.service --no-pager -n 40
+jq '{captured_at, tool, repo_count}' /var/srv/repo-archive/github/manifest.json
+ls /var/srv/repo-archive/github/repositories | head
+```
+
+`manifest.json` is written whole by a rename after the capture passes its checks,
+so `captured_at` is when the archive last advanced *and was accepted*. A run that
+fails after the capture leaves the mirrors updated and the manifest at the previous
+capture: the manifest is the last good record, not a log. Each entry carries the
+mirror's `head` and `refs`; a repository with no commits has `"head": null` and is
+not a failure. `--incremental` fetches issues and pull requests from a
+repository-level checkpoint, so an edit that does not bump the repository's own
+timestamps can wait for the next run that does.
+
+**A red unit is the point, not a surprise.** Four failures are the checks doing
+their work, and each keeps the previous manifest:
+
+- `the tool skipped a resource` — the tool could not capture it: a repository it
+  cannot reach, or a resource set it abandoned. A repository made private or
+  emptied upstream stops appearing; a *renamed* one does not — the old directory
+  keeps its head and the new name is added beside it, so the archive grows a
+  duplicate until it is removed by hand.
+- `is not a git repository` — a clone did not finish, and the tool cannot fetch
+  into the wreck either: it exits rather than repairing it. Remove that one
+  directory under `github/repositories/<name>/` and re-run.
+- `refusing to replace the previous manifest` (a repository lost its head, or the
+  count fell) — a fetch broke, or a directory under `repositories/` was removed.
+  The archive holds the last good capture until a run passes.
+- `a git command failed during the capture` — the tool printed a failed `git` and
+  kept going; the line it printed is repeated in the journal. This is what a fetch
+  that hit the dataset's quota looks like.
+- `is not a mountpoint` — the dataset is not mounted. Nothing was written; see 6.1
+  for the pool, and never run the unit by hand with the dataset unmounted.
+- `is not writable by uid N` — the unit runs as an account that does not own the
+  dataset. The mount table lists a dataset whether or not a user can reach it, so
+  this is the first check that notices. `raw/repo-archive` belongs to `smores`,
+  the account Ignition creates; uid 1000 on this image is `core`, a different
+  account with no permission on it.
+
+**The first capture is the large one.** It clones every repository and fetches
+every large file, and the dataset is bounded at 50G
+(`hosts/server/scripts/storage-layout.sh`). Watch the first run and correct the
+quota from `zfs list smortress/raw/repo-archive` once it is done: the next run
+fetches deltas, so the first is also the widest R2 upload this unit will cause.
+
+Restore it like any other unit (6.1 gives the drill), then let `git` prove the
+result rather than trusting the copy:
+
+```sh
+# The pinned image the three restic units name; a repin updates both.
+restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+drill=/var/lib/restic/ssd/drill
+sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
+mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository
+sudo git -C "$mirror" fsck --connectivity-only
+sudo git -C "$mirror" log --oneline -1
+sudo git -C "$mirror" for-each-ref | wc -l
+```
+
+A mirror that restores is a repository: `fsck` proves the objects, `log` proves a
+usable history, and the ref count is what `manifest.json` recorded for it. If
+`grep -r` ever finds the PAT under `/var/srv/repo-archive`, the shim did not run
+and that is a fault to report, not a rotation to do.
+
+## 7. Tailnet and access
+
+### 7.1 The web terminal
+
+`https://terminal.<tailnet>.ts.net/` is zellij's own web client.
+`smortress-zellij-web.service` is a machine-owned user unit: the image ships
+`/usr/bin/zellij`, enables the unit globally, and lingers the owner so the user
+manager starts at boot with no login. Serve terminates TLS for `svc:terminal`.
+This needs no bootstrap step and no `dotfiles` checkout.
+
+The owner's `main` session is not this unit's: a zellij session ends with its
+last pane or with a quit, and creating it only when the web server started left
+a box with nothing for a remote session manager to list — the pane shows
+sessions that exist, so an empty box has nothing to attach to.
+`smortress-zellij-main.timer` runs `zellij attach main --create-background` every
+30 seconds whether or not anything is attached, so `main` exists from boot and
+comes back after it is closed. Both units carry the same `Environment=PATH=`,
+because a session server inherits the environment of whatever created it and its
+panes exec the shell the owner's config names; a run of the timer on a live
+session is one IPC status query and exits. To make a deliberate
+`zellij kill-session main` stick instead of being undone a minute later,
+`systemctl --user stop smortress-zellij-main.timer` first.
+
+The global enable reaches every lingered account, and 127.0.0.1:8082 is
+arbitrated by whoever binds first, so the unit pins `ConditionUser=smores`.
+Without that pin the agent-runner accounts, which are lingered too, can win the
+race: their server holds the port, the owner's copy dies on "Address already in
+use" until `start-limit-hit`, and the terminal answers with *their* session tree
+and token DB. The symptom is a login that refuses every owner token with
+"Unauthorized or revoked login token", because the store follows `HOME`.
+
+```sh
+# active for the owner, in the owner's slice -- not uid 970/971/972
+ss -ltnpe | grep 8082
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  systemctl --user status smortress-zellij-web.service
+```
+
+**One read-write login token, printed once, is the whole credential: store it in
+the password manager, never in this repository.** The token store follows `HOME`,
+so the command must run as the owner with the owner's home — `-H` is what makes it
+work from a root shell.
+
+```sh
+sudo -u smores -H /usr/bin/zellij web --create-token --token-name operator
+sudo -u smores -H /usr/bin/zellij web --list-tokens
+```
+
+A token does not expire, so rotation is a revoke and a mint:
+
+```sh
+sudo -u smores -H /usr/bin/zellij web --revoke-token operator
+```
+
+The host-local proof is the server, its owner, the session list and the
+Service, in that order. `zellij web --status` is not the probe: it exits 0
+whether the server is running or not.
+
+```sh
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  systemctl --user is-active smortress-zellij-web.service
+curl -fsS http://127.0.0.1:8082/info/version
+sudo -u smores -H /usr/bin/zellij list-sessions    # main
+tailscale serve status --json | jq '.Services["svc:terminal:443"]'
+```
+
+**The same terminal answers the public internet as `terminal.sammohr.dev`**, and
+the edge is the only hop between them: its Caddy terminates TLS for the name and
+proxies `svc:terminal` over the tailnet, granted by `tag:vps` in the policy. There
+is no rate limit in front of `/command/login` (stock Caddy has no such module),
+and zellij sets its session cookie without `Secure` because it terminates no TLS
+itself, so the name's HSTS at the edge is what keeps an http:// path from
+existing. Anyone holding the token can read and write every WebSharing session and
+spawn a new shell as the owner: treat it as an SSH key for this host, rotate it
+when a device is lost, and prefer `--create-read-only-token` for a viewer.
+
+From a tailnet device, the login page, the token login and attaching to `main` are
+the rest of the proof. **A web pane is its own tty**, so sudo there gets its own
+30-minute ticket (`timestamp_type=tty`), and **the token has no expiry, rate
+limit or lockout**: treat the token as the whole boundary. Escalation inside a
+web pane has no forwarded agent to ask for the tap unless §7.2's stable socket
+has a live session behind it.
+
+### 7.2 Sudo: one touch on the forwarded agent
+
+`ssh -A smortress` forwards the client's agent, which holds the touch-required
+`sk-ssh-ed25519` credential; `/etc/pam.d/sudo` asks the client for one tap, and the
+account password sits behind it. **`Defaults env_keep += "SSH_AUTH_SOCK"`
+(`lib/sudoers/11-agent-socket`) is what lets `pam_rssh` find the agent at all**:
+sudo drops the variable before the PAM stack runs, and without the keep every
+escalation silently falls back to the password.
+
+**A credential minted with `-O no-touch-required` signs exactly like one without
+it** — the public half records no touch policy and `pam_rssh` never reads the
+user-presence bit — so covering the sensor is the only proof the tap is required,
+and `IdentitiesOnly=yes` is what keeps the login credential from passing the
+refusal line for the wrong reason. An empty `sudo_authorized_keys` in the image is
+`PAM_AUTH_ERR`, so the password is the way in until the lines land.
+
+#### The web terminal's panes
+
+A pane the machine-owned web terminal starts has no `ssh -A` session behind it,
+so it carries no agent and sudo there falls straight to the password.
+`smortress-ssh-agent-sock.path` closes that: it watches `~/.ssh/agent` and, after
+every change, repoints `$XDG_RUNTIME_DIR/agent-forwarded` at the newest socket
+that answers `ssh-add -l`. Asking is the only reliable probe: sshd leaves dead
+socket files behind, and one of those can be the newest entry. The zellij
+service ships `Environment=SSH_AUTH_SOCK=%t/agent-forwarded`, panes inherit it,
+so a web pane gets the tap **while any `ssh -A` session is live**. With none
+live the link is removed, `pam_rssh` returns `PAM_AUTHINFO_UNAVAIL` and the
+password is the fallback — the behaviour with no link at all.
+
+```sh
+ls -l /run/user/$(id -u)/agent-forwarded            # -> the live socket, or absent
+SSH_AUTH_SOCK=/run/user/$(id -u)/agent-forwarded ssh-add -l
+```
+
+**That also hands a web pane whatever the newest session forwarded**: the same
+exposure `ssh -A` creates, narrowed to touch-required keys, and reachable by
+anyone holding the terminal token. It is a deliberate trade, not a side effect.
+
+## 8. Decommission evidence
+
+### 8.1 Retire the Cloudflare SSH route
+
+SSH is tailnet-only, so the Cloudflare route is deleted and not replaced.
+
+```sh
+./scripts/tofu-cloudflare.sh plan -no-color     # expect: 5 to destroy, 0 to add, 0 to change
+gh workflow run tofu-apply.yml                  # dispatch applies the destroys (it IS the approval)
+./scripts/tofu-cloudflare.sh state list | grep ssh || echo "no ssh objects in state"
+```
+
+**A replace or a destroy anywhere else means the state and the config disagree:
+stop and compare.** The two tunnel objects were never in `tofu/` state, so the
+account is the only place to prove they are gone:
+
+```sh
+account=$(awk -F'"' '/^account_id/ { print $2 }' tofu/terraform.tfvars)
+export CLOUDFLARE_API_TOKEN=$(sops -d --extract '["platform-zone-rw-api-token"]' secrets/cloudflare.json)
+curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  "https://api.cloudflare.com/client/v4/accounts/$account/cfd_tunnel?is_deleted=false" |
+  jq -r '.result[] | "\(.id)  \(.name)  \(.status)"'
+# expect: no output — the account holds no live tunnel, so nothing is left to join
+curl -sS -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  "https://api.cloudflare.com/client/v4/accounts/$account/cfd_tunnel/<tunnel-id>"  # only for an id listed above
+```
+
+An empty listing, an empty Access → Applications list and a `tofu` plan with no
+destroy left are the three proofs.
+
+### 8.2 Remove the reader's Access gate
+
+```sh
+./scripts/tofu-cloudflare.sh plan -no-color     # expect: destroys only, or no changes once applied
+gh workflow run tofu-apply.yml                  # dispatch applies the destroys (it IS the approval)
+curl -sS -o /dev/null -D - https://recovery.sammohr.dev/ | head -3
+```
+
+The probe must show the reader's own Basic challenge -- `401` with
+`WWW-Authenticate: Basic realm="Smores recovery"` -- never a redirect to
+`*.cloudflareaccess.com`: an Access redirect means something recreated an
+application on the name. `scripts/verify-fleet.sh` asserts the same thing from
+outside.
+
+### 8.3 Remove the stale `~/.cloudflared` caches
+
+**Clean every operator machine and root account**: a connector left behind keeps
+retrying a tunnel that no longer exists.
+
+```sh
+rm -rf ~/.cloudflared                      # per operator machine and per root account
+ls ~/.cloudflared 2>/dev/null || echo "no connector cache"
+systemctl --user list-units 'cloudflared*'  # a unit left behind keeps retrying
+```

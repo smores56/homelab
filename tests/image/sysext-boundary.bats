@@ -97,7 +97,11 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
-    assert_output $'aaa.service\tunit\nzzz.timer\tunit'
+    assert_output $'aaa.service\nzzz.timer'
+    # The generated subset is additive: an updater that predates it must still
+    # read the bare list, so the two are separate files, not a kind column.
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
+    assert_output ''
 }
 
 # A Quadlet is not a unit and nothing starts it: the generator reads the file and
@@ -119,7 +123,9 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
-    assert_output $'work-network.service\tquadlet\nwork.service\tquadlet\nwork-volume.service\tquadlet'
+    assert_output $'work-network.service\nwork.service\nwork-volume.service'
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
+    assert_output $'work-network.service\nwork.service\nwork-volume.service'
 }
 
 @test "an extension that ships no unit writes an empty manifest" {
@@ -129,5 +135,7 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     assert_success
     assert [ -f "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt" ]
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    assert_output ''
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
     assert_output ''
 }

@@ -90,16 +90,19 @@ EOF
     # The merged manifest inside the extension; a test that names no units
     # leaves it absent, which is what a host whose extension ships none sees.
     export SYSEXT_UNITS_FILE=$BATS_TEST_TMPDIR/units.txt
+    export SYSEXT_QUADLETS_FILE=$BATS_TEST_TMPDIR/quadlets.txt
 }
 
-# ships <unit>...: the extension's manifest lists these units. A row is the
-# name, a tab and the kind; `ships_quadlets` is the other kind.
+# ships <unit>...: the extension's manifest lists these units. The generated
+# subset is a second file, so an updater that predates it still reads the bare
+# list; `ships_quadlets` names units in both.
 ships() {
-    printf '%s\tunit\n' "$@" >"$SYSEXT_UNITS_FILE"
+    printf '%s\n' "$@" >"$SYSEXT_UNITS_FILE"
 }
 
 ships_quadlets() {
-    printf '%s\tquadlet\n' "$@" >"$SYSEXT_UNITS_FILE"
+    printf '%s\n' "$@" >"$SYSEXT_UNITS_FILE"
+    printf '%s\n' "$@" >"$SYSEXT_QUADLETS_FILE"
 }
 
 # state <enabled|active|fail|verifyfail> <unit>...: what the stubbed systemd
