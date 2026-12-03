@@ -128,6 +128,25 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     assert_output $'work-network.service\nwork.service\nwork-volume.service'
 }
 
+# A template has no [Install] and only an instance starts it: `systemctl start
+# foo@.service` refuses its own name with "missing the instance name", which the
+# updater counted as a failed start and paged the boot unit for (2026-12-03,
+# extension af338d0a). The file ships; the name is not something to start.
+@test "the stager ships a template without naming it as a unit to start" {
+    local unit=$BATS_TEST_TMPDIR/unit
+    printf '[Unit]\nDescription=sysext template test\n' >"$unit"
+    {
+        printf '%s\t/usr/lib/systemd/system/foo@.service\n' "$unit"
+        printf '%s\t/usr/lib/systemd/system/foo.timer\n' "$unit"
+    } >"$BATS_TEST_TMPDIR/payload.tsv"
+
+    run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
+    assert_success
+    assert [ -f "$BATS_TEST_TMPDIR/out/usr/lib/systemd/system/foo@.service" ]
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    assert_output 'foo.timer'
+}
+
 @test "an extension that ships no unit writes an empty manifest" {
     : >"$BATS_TEST_TMPDIR/payload.tsv"
 

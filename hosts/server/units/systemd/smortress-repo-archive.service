@@ -20,11 +20,19 @@ Type=oneshot
 # owned by root.
 #
 # The token is root-only on disk and systemd copies it in with LoadCredential,
-# which leaves the copy 0400 root. The container's uid is the one that has to
-# read it, so the unit hands that one file over before the run starts; the
-# credential directory itself stays root-only.
+# which leaves the copy 0400 root in a directory systemd mounts read-only for
+# this unit: a `chown` of that copy is refused with `Read-only file system` and
+# the unit never starts (2026-12-03, extension af338d0a). The copy is therefore
+# made into a runtime directory this unit owns, owned by the container's uid from
+# the start -- no ownership of a credential file is ever changed. The directory
+# is 0711 so that uid can enter it while every child stays root-only.
 LoadCredential=github-token:/run/smortress/secrets/agent-github-token.yaml
-ExecStartPre=chown 1000:1000 %d/github-token
+RuntimeDirectory=smortress-repo-archive
+RuntimeDirectoryMode=0711
+ExecStartPre=install -m 0400 -o 1000 -g 1000 %d/github-token %t/smortress-repo-archive/github-token
+# The driver mounts the file this names, read-only, and tells the container's
+# askpass helper where it is.
+Environment=REPO_ARCHIVE_TOKEN_FILE=%t/smortress-repo-archive/github-token
 # The engine is the pinned runtime image, named once: the capture reads it as
 # REPO_ARCHIVE_IMAGE and runs its tool inside it. Never a tag -- the host has no
 # registry credential and the runtime policy accepts only our signature.

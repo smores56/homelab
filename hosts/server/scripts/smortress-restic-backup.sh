@@ -237,11 +237,14 @@ reap_pending() {
 # staged_tree_has_entries: whether any dataset this attempt mounted actually has
 # files in it. The staging snapshots are still mounted while the attempt is in
 # flight -- cleanup runs after the result is decided -- so an empty dataset is the
-# only tree that may legitimately archive no file at all.
+# only tree that may legitimately archive no file at all. Files, not entries:
+# restic's summary counts files, and the tenant tree holds one empty directory per
+# app before anything writes, so an entry-only check called every such capture an
+# empty snapshot.
 staged_tree_has_entries() {
   local path
   for path in "${snapshot_paths[@]}"; do
-    if [[ -n $(with_deadline 60 find "$path" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; then
+    if [[ -n $(with_deadline 60 find "$path" -type f -print -quit 2>/dev/null) ]]; then
       return 0
     fi
   done

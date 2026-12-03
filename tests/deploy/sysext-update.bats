@@ -364,6 +364,26 @@ EOF
     assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
 }
 
+# The live 2026-12-03 finding (extension af338d0a): the list named the restic
+# template, the start pass handed that name to `systemctl start`, and systemd
+# answered `Unit name smortress-restic-backup@.service is missing the instance
+# name` -- a counted failure that exited the boot unit nonzero into its page. A
+# template is started only through an instance, so the pass refuses the name; the
+# file is still verified, because that check is about the unit file it ships.
+@test "a template the list still names is verified and never started" {
+    publish two
+    ships 'smortress-restic-backup@.service'
+    state enabled 'smortress-restic-backup@.service'
+
+    run "$updater"
+    assert_success
+    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-restic-backup@.service' "$log"
+    refute grep -q 'systemctl is-enabled' "$log"
+    refute grep -q 'systemctl start' "$log"
+    assert_output --partial 'smortress-restic-backup@.service is a template'
+    assert_output --partial 'units: 0 started, 0 failed'
+}
+
 @test "a Quadlet row is skipped by kind, not by name, and still started" {
     publish two
     ships_quadlets immich-server.service
