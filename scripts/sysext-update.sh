@@ -7,10 +7,10 @@
 # inside the image at merge time against the trust store the image ships, and the
 # merge is the only thing that puts files under /usr.
 #
-# Nothing probes the plane afterwards. A merge either verifies or it fails, and a
-# failure pages: a boot whose extension did not land is unprepared, which is the
-# safe failure, while a half-swapped one is not. The previous image stays beside
-# the new one so the operator has the rollback in hand.
+# Nothing here probes the plane afterwards. A merge either verifies or it fails,
+# and a failure pages: a boot whose extension did not land is unprepared, which is
+# the safe failure, while a half-swapped one is not. The previous image stays
+# beside the new one so the operator has the rollback in hand.
 #
 #   sysext-update            the timer: fetch, install, merge, then apply
 #   sysext-update --boot     the boot unit: merge what is on disk, then apply
@@ -19,7 +19,10 @@
 # of the install: a file that is already the published one is the steady state,
 # not a reason to leave the plane unapplied. `daemon-reload` makes a unit visible
 # and starts nothing, so the units the extension ships and the image's tmpfiles
-# enabled are still started here on a night when the digest did not move.
+# enabled are still started here on a night when the digest did not move. A host
+# whose payload carries a config a running service has already read names the
+# program that applies it (SYSEXT_APPLY_HOOK) and it runs after that pass, on a
+# night the merge replaced the image.
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -55,6 +58,9 @@ done
 # fetch path learns it from the release it installed; the boot path never fetches,
 # so it names the file it refreshed instead.
 merged=''
+# Whether this run's merge replaced what is under /usr. Only that is a reason to
+# have a host apply a config a running service read before it.
+replaced=0
 
 # systemd-sysext searches /etc/extensions, /run/extensions,
 # /usr/local/lib/extensions and /usr/lib/extensions before /var/lib/extensions,
@@ -148,6 +154,7 @@ else
     mv -f -- "$installed.new" "$installed"
 
     merge_now
+    replaced=1
   fi
   merged="merged $want"
 fi
@@ -238,6 +245,25 @@ if [[ -r $units_file ]]; then
   say "units: $started started, $failed failed"
 else
   say "no unit manifest at $units_file; nothing to start"
+fi
+
+# A merge replaces files under /usr while the host runs, and starting the units
+# is not enough for a payload that carries a config something already loaded:
+# nothing re-reads a file. The host names the program that applies its own plane
+# (SYSEXT_APPLY_HOOK, from its facts through the rendered unit), and it runs only
+# when this run's merge replaced the image -- a night that published nothing
+# would restart a working service for no reason. The boot path runs none: its
+# merge lands before the units that read the plane start, and its probe would
+# answer before the network is up. A failure is counted like a failed start, so
+# the nonzero exit is what pages and nothing is rolled back.
+apply_hook=${SYSEXT_APPLY_HOOK:-}
+if ((replaced)) && [[ -n $apply_hook ]]; then
+  if timeout 300 "$apply_hook"; then
+    say "applied $apply_hook"
+  else
+    warn "$apply_hook failed"
+    failed=$((failed + 1))
+  fi
 fi
 
 say "$merged"

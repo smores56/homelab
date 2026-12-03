@@ -539,3 +539,87 @@ EOF
     refute grep -q 'sysext-boot' hosts/server/sysext/payload.tsv \
         hosts/edge/sysext/payload.tsv hosts/laptop/sysext/payload.tsv
 }
+
+# The edge's Caddyfile and its two units ride the extension (SDLC #1244), so a
+# merge replaces a file caddy.service is running: the reload, the verify and the
+# start of a unit are not enough, because nothing re-reads a config. A host names
+# the program that applies its payload in its own facts, and the shared updater
+# runs it on a night the merge replaced the image -- never on a night that
+# published nothing, which would restart a working service for no reason.
+hook() { # <rc>: an apply program that records its run and answers <rc>
+    hook_bin=$BATS_TEST_TMPDIR/apply
+    cat >"$hook_bin" <<EOF
+#!/usr/bin/env bash
+printf 'apply\n' >>"\$STUB_LOG"
+exit $1
+EOF
+    chmod +x "$hook_bin"
+    export SYSEXT_APPLY_HOOK=$hook_bin
+}
+
+@test "a merge runs the host's apply program after the units are started" {
+    publish two
+    ships smortress-prune.timer
+    state enabled smortress-prune.timer
+    hook 0
+
+    run "$updater"
+    assert_success
+    grep -qxF 'apply' "$log"
+    assert [ "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" \
+        -lt "$(grep -nxF 'apply' "$log" | cut -d: -f1)" ]
+    assert_output --partial 'applied'
+}
+
+@test "a night that publishes nothing applies nothing" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    hook 0
+
+    run "$updater"
+    assert_success
+    assert_output --partial 'already at'
+    refute grep -qxF 'apply' "$log"
+}
+
+@test "a failing apply program is counted and pages" {
+    publish two
+    hook 1
+
+    run "$updater"
+    assert_failure
+    grep -qxF 'apply' "$log"
+    assert_output --partial 'failed'
+}
+
+# The boot path merges before the units that read the plane have started and its
+# probe would answer before the network is up: a config the merge landed is read
+# by the services starting behind it, so no apply runs here.
+@test "the boot path applies nothing" {
+    hook 0
+
+    run "$updater" --boot
+    assert_success
+    refute grep -qxF 'apply' "$log"
+}
+
+# The hook is the host's, not the updater's: the edge names one because its
+# payload carries a config a running service reads, and the other hosts name
+# none. The template carries it in the block the fact gates.
+@test "only the host whose payload carries a live config names an apply program" {
+    run grep -qxF 'SYSEXT_APPLY=1' lib/hosts.d/edge.env
+    assert_success
+    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/smoresnet-caddy-apply' lib/hosts.d/edge.env
+    assert_success
+    for host in server laptop; do
+        run grep -qxF 'SYSEXT_APPLY=0' "lib/hosts.d/$host.env"
+        assert_success
+        refute grep -q '^SYSEXT_APPLY_HOOK=' "lib/hosts.d/$host.env"
+    done
+    run grep -qF '{{#if SYSEXT_APPLY}}' lib/systemd/units/sysext-update.service.in
+    assert_success
+    run grep -qF 'Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}' \
+        lib/systemd/units/sysext-update.service.in
+    assert_success
+}
