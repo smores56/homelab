@@ -51,13 +51,44 @@ done
 # so it names the file it refreshed instead.
 merged=''
 
+# systemd-sysext searches /etc/extensions, /run/extensions,
+# /usr/local/lib/extensions and /usr/lib/extensions before /var/lib/extensions,
+# and the first match wins. A leftover copy in one of them is merged instead of
+# the file this updater manages, which looks exactly like a merge that took none
+# of the published changes -- so refuse rather than fetch, merge and report a
+# success the host is not running.
+# The list is systemd's, in its order; the knob exists so the suite can point it
+# at a fixture instead of the host it runs on.
+read -r -a shadow_dirs <<<"${SYSEXT_SHADOW_DIRS:-/etc/extensions /run/extensions /usr/local/lib/extensions /usr/lib/extensions}"
+for shadow in "${shadow_dirs[@]}"; do
+  if [[ -f $shadow/$asset ]]; then
+    warn "$shadow/$asset shadows $installed; remove it and re-run: systemd-sysext merges the earlier directory first"
+    exit 1
+  fi
+done
+
+# The device backing the merge is bound to the file's inode when it is created.
+# Replacing the file under a live merge leaves that device on a deleted inode and
+# a later `refresh` can reuse it, so the host keeps serving the previous
+# extension while reporting the new digest. Unmerging after the install and
+# merging again rebuilds the device from the path.
+merge_now() {
+  systemd-sysext unmerge >/dev/null 2>&1 || true
+  # The default image policy is
+  # `root=verity+signed+encrypted+unprotected+absent`, and `unprotected` is the
+  # hole: an image whose signature could not be validated is still allowed, so
+  # the trust anchor would gate nothing. Naming the policy without `unprotected`
+  # makes the merge fail rather than take an image this host cannot vouch for.
+  systemd-sysext merge --image-policy=root=verity+signed
+}
+
 if ((boot)); then
   # The boot path fetches nothing: this unit is ordered before timers.target, so a
   # release download here would hold every timer the extension ships behind the
   # network. The file on disk was checked against the published sha256 when it was
   # installed, and the merge still verifies its signature against the image's
   # trust store -- that is the check this path needs.
-  systemd-sysext refresh --image-policy=root=verity+signed
+  merge_now
   merged="boot: refreshed $installed"
 else
   work=$(mktemp -d "${TMPDIR:-/var/tmp}/sysext.XXXXXX")
@@ -85,12 +116,7 @@ else
     install -m 0644 -- "$work/$asset" "$installed.new"
     mv -f -- "$installed.new" "$installed"
 
-    # The default image policy is
-    # `root=verity+signed+encrypted+unprotected+absent`, and `unprotected` is the
-    # hole: an image whose signature could not be validated is still allowed, so
-    # the trust anchor would gate nothing. Naming the policy without `unprotected`
-    # makes the merge fail rather than take an image this host cannot vouch for.
-    systemd-sysext refresh --image-policy=root=verity+signed
+    merge_now
   fi
   merged="merged $want"
 fi
