@@ -119,3 +119,19 @@ fixture() {
 	assert_failure 2
 	assert_output --partial 'is not a unit-name prefix'
 }
+
+# systemd-sysext merges into the mount namespace of the process that runs it.
+# Any sandbox option that gives a unit a namespace of its own therefore discards
+# the merge when the unit exits, while the updater goes on to report the digest it
+# installed: the host serves the previous extension and every check inside the
+# unit passed (2026-12-03, `systemd-sysext status` still naming the boot merge).
+# These are the directives that create one; the units carry none of them.
+@test "the sysext units merge in the host's mount namespace" {
+	python3 lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
+		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/units"
+	for unit in smoresnet-sysext-update.service smoresnet-sysext-boot.service; do
+		run grep -E '^(PrivateTmp|PrivateDevices|PrivateMounts|PrivateUsers|Protect[A-Z][A-Za-z]*|ReadWritePaths|ReadOnlyPaths|InaccessiblePaths|BindPaths|BindReadOnlyPaths|TemporaryFileSystem|RootDirectory|RootImage|MountFlags)=' \
+			"$BATS_TEST_TMPDIR/units/$unit"
+		assert_failure || fail "$unit runs in a private mount namespace, so its merge is discarded"
+	done
+}

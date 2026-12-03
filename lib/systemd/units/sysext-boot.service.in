@@ -41,14 +41,10 @@ ExecStart=/usr/libexec/sysext-update --boot
 TimeoutStartSec=1800
 UMask=0077
 User=root
-# No ProtectSystem: systemd-sysext mounts the merged /usr itself, and a read-only
-# /usr in this namespace is what would refuse that mount. No ReadWritePaths
-# either: this path installs nothing, so it writes nothing.
-ProtectHome=yes
-PrivateTmp=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
+# No directive here that creates a mount namespace: the merge this path runs is
+# a mount, and a private namespace discards it when the unit exits. See
+# sysext-update.service.in for the whole reason; this path writes nothing, so
+# there is no ReadWritePaths to drop either.
 LockPersonality=yes
 RestrictSUIDSGID=yes
 

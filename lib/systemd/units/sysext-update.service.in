@@ -17,20 +17,18 @@ Environment=SYSEXT_NAME={{SYSEXT_NAME}}
 Environment=SYSEXT_REPO={{SYSEXT_REPO}}
 Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
 Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}
-ReadOnlyPaths=-{{PLANE_PING_READ_ONLY}}
 ExecStartPost=-/usr/libexec/deploy-page --ok %n
 ExecStart=/usr/libexec/sysext-update
 TimeoutStartSec=1800
 UMask=0077
 User=root
-# No ProtectSystem: systemd-sysext mounts the merged /usr itself, and a read-only
-# /usr in this namespace is what would refuse that mount.
-ProtectHome=yes
-PrivateTmp=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
+# No directive here that creates a mount namespace -- PrivateTmp, ProtectHome,
+# ProtectKernelTunables/Modules/ControlGroups, ReadOnlyPaths and ReadWritePaths
+# all do. The merge is a mount, so it lands in the namespace of the process that
+# runs it: a private one discards it when this unit exits, and /usr keeps serving
+# the previous extension while the run reports the digest it installed
+# (2026-12-03: the timer merged and `systemd-sysext status` still named the boot
+# merge). ProtectSystem fails a step earlier for the same reason: a read-only
+# /usr refuses the mount outright.
 LockPersonality=yes
 RestrictSUIDSGID=yes
-ReadWritePaths=/var/lib/extensions
-ReadWritePaths=/var/tmp
