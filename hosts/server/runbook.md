@@ -1936,9 +1936,9 @@ for unit in files photos books music wallpapers git apps repo-archive feeds agen
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
-# operator's trees and the tenant's own.
-sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,repo-archive,feeds,agent-local,agent-general}
-sudo chown -R smores:smores "$drill"/{wallpapers,git}
+# operator's trees, the tenant's own, and the capture archive.
+sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,feeds,agent-local,agent-general}
+sudo chown -R smores:smores "$drill"/{wallpapers,git,repo-archive}
 sudo chown -R apps:apps "$drill/apps"
 sudo chcon -R -t container_file_t "$drill"
 ```
@@ -2085,7 +2085,9 @@ with the kit's password remains the fallback when the edge itself is gone.
 hours before the R2 run, and writes `smores56`'s repositories, issues, pull
 requests, releases, discussions, wikis and gists into `/var/srv/repo-archive/github`.
 The dataset is the `repo-archive` restore unit, so its history is already in the
-Restic plane. A capture runs as uid 1000, reads the PAT from the unit credential
+Restic plane. A capture runs as the dataset's owner -- `smores`, the account
+`hosts/server/scripts/storage-layout.sh` names and `init-zpool` applies -- reads
+the PAT from the unit credential
 `github-token`, and never writes the token into the archive: `git` is given the
 clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
 
@@ -2126,11 +2128,13 @@ their work, and each keeps the previous manifest:
   that hit the dataset's quota looks like.
 - `is not a mountpoint` — the dataset is not mounted. Nothing was written; see 6.1
   for the pool, and never run the unit by hand with the dataset unmounted.
-- `is not writable by uid N` — the unit runs as an account that does not own the
-  dataset. The mount table lists a dataset whether or not a user can reach it, so
-  this is the first check that notices. `raw/repo-archive` belongs to `smores`,
-  the account Ignition creates; uid 1000 on this image is `core`, a different
-  account with no permission on it.
+- `is not writable by its owner uid N` — the dataset's owner lost the write bit,
+  so nothing under it can be written. The mount table lists a dataset whether or
+  not a user can reach it, so this is the first check that notices.
+- `is owned by root` — the dataset root is root-owned, which `init-zpool` only
+  leaves when it did not apply the table's owner (`raw/repo-archive` is
+  `smores:smores`). The capture runs as the dataset's owner and refuses root,
+  because every write would then leave the dataset root-owned.
 
 **The first capture is the large one.** It clones every repository and fetches
 every large file, and the dataset is bounded at 50G

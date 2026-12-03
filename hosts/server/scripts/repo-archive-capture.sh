@@ -25,13 +25,13 @@ owner=${GITHUB_OWNER:-smores56}
 image=${REPO_ARCHIVE_IMAGE:-}
 podman_bin=${PODMAN_BIN:-podman}
 
-# The account that owns the dataset, which is the uid the container runs as. The
-# unit itself is root -- a rootful podman cannot start from a user service, and a
-# rootless one would need a subuid range and a runtime directory this image does
-# not ship -- so the uid travels with the container, and every write under the
-# dataset happens as this account rather than as root.
-uid=${REPO_ARCHIVE_UID:-1000}
-gid=${REPO_ARCHIVE_GID:-1000}
+# The container runs as the account that owns the dataset, read from the dataset
+# root below. The unit itself is root -- a rootful podman cannot start from a user
+# service, and a rootless one would need a subuid range and a runtime directory
+# this image does not ship -- so the account travels with the container, and every
+# write under the dataset happens as its owner rather than as root. The storage
+# table names that account (raw/repo-archive is smores:smores) and init-zpool
+# applies it to the mount; a second name here is the copy that drifts.
 
 # Paths inside the container: the image installs the tool, its version file and
 # the git shim under /usr/libexec/github-backup. The shim directory is what PATH
@@ -46,11 +46,13 @@ askpass=${REPO_ARCHIVE_ASKPASS:-/usr/libexec/github-backup/askpass}
 stat_bin=${REPO_ARCHIVE_STAT:-stat}
 container_path=$shim_dir:${REPO_ARCHIVE_CONTAINER_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
 
-# The credential systemd hands the unit. It is /run/credentials/<unit>/ unless
-# the unit copied it out of there: that directory is mounted read-only, so the
-# copy inside it cannot be chowned to the container's uid (2026-12-03, extension
-# af338d0a), and a unit that needs the other uid copies it into one it owns.
-token_file=${REPO_ARCHIVE_TOKEN_FILE:-${CREDENTIALS_DIRECTORY:-}/github-token}
+# The credential systemd hands the unit, at the only path the unit can name it:
+# that directory is mounted read-only, so the copy inside it cannot be chowned to
+# the container's account (2026-12-03, extension af338d0a). A unit that needs the
+# other account names a copy in a runtime directory it owns, and this driver
+# writes it below, as that account.
+cred_file=${CREDENTIALS_DIRECTORY:-}/github-token
+token_file=${REPO_ARCHIVE_TOKEN_FILE:-$cred_file}
 # The container finds the token as $CREDENTIALS_DIRECTORY/github-token, which is
 # how the askpass helper reads it, so the directory it is handed is this file's.
 token_dir=$(dirname -- "$token_file")
@@ -63,15 +65,9 @@ hand_to_owner() { # <path>
   ((EUID != 0)) || chown "$uid:$gid" -- "$1"
 }
 
-# Whether that account may write the dataset, from the three numbers that decide
-# it. The driver is root, and root's own `test -w` passes on any account's
-# dataset, so the answer is read rather than asked.
-writable_by_uid() { # <owner uid> <group gid> <mode>
-  [[ $1 == "$uid" ]] && ((8#$3 & 0200)) && return 0
-  [[ $2 == "$gid" ]] && ((8#$3 & 0020)) && return 0
-  ((8#$3 & 0002))
-}
-
+# Whether that account may write the dataset is the owner's write bit, and the
+# answer is read rather than asked: the driver is root, and root's own `test -w`
+# passes on any account's dataset.
 # Exact field-5 match, like zfs-ready: a directory that merely exists at the
 # mountpoint is how the archive would be written into the root filesystem while
 # the dataset is unmounted, and Restic would then back up the wrong tree.
@@ -93,6 +89,31 @@ if ! is_mountpoint "$root"; then
   echo "repo-archive-capture: $root is not a mountpoint; refusing to capture into the root filesystem" >&2
   exit 1
 fi
+if ! read -r root_uid root_gid root_mode < <("$stat_bin" -c '%u %g %a' -- "$root") ||
+  [[ -z ${root_mode:-} ]]; then
+  echo "repo-archive-capture: cannot read the ownership of $root" >&2
+  exit 1
+fi
+# A mount entry says the kernel has the dataset mounted, not that the capture may
+# use it, and the account that may use it is the dataset's owner. Root is refused
+# because a root-owned dataset means something upstream went wrong, and running as
+# root would leave every write under it root-owned.
+if ((root_uid == 0)); then
+  echo "repo-archive-capture: $root is owned by root; the capture runs as the dataset's owner and nothing under it may be root's" >&2
+  exit 1
+fi
+uid=$root_uid
+gid=$root_gid
+if ! ((8#$root_mode & 0200)); then
+  echo "repo-archive-capture: $root is not writable by its owner uid $uid, the account the capture runs as" >&2
+  exit 1
+fi
+
+# The copy the unit names is written here so it is owned by the account that will
+# read it: the credential's own directory is read-only and cannot be chowned.
+if [[ $token_file != "$cred_file" ]]; then
+  install -m 0400 -o "$uid" -g "$gid" -- "$cred_file" "$token_file"
+fi
 if [[ ! -r $token_file ]]; then
   echo "repo-archive-capture: $token_file is unreadable; the unit's LoadCredential did not run" >&2
   exit 1
@@ -100,20 +121,6 @@ fi
 IFS= read -r token <"$token_file" || true
 if [[ -z ${token:-} ]]; then
   echo "repo-archive-capture: $token_file is empty" >&2
-  exit 1
-fi
-
-# A mount entry says the kernel has the dataset mounted, not that the capture
-# may use it: an owner of some other account leaves the path listable and
-# unusable, and the first write would fail with a message about the dataset's
-# parent.
-if ! read -r root_uid root_gid root_mode < <("$stat_bin" -c '%u %g %a' -- "$root") ||
-  [[ -z ${root_mode:-} ]]; then
-  echo "repo-archive-capture: cannot read the ownership of $root" >&2
-  exit 1
-fi
-if ! writable_by_uid "$root_uid" "$root_gid" "$root_mode"; then
-  echo "repo-archive-capture: $root is not writable by uid $uid, the account the capture runs as, so the dataset does not belong to that account" >&2
   exit 1
 fi
 

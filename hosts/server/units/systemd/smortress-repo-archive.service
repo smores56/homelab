@@ -14,22 +14,20 @@ Type=oneshot
 # Root, because the capture runs its tool in a container and podman here is
 # rootful: a user service cannot reach /var/lib/containers, and a rootless podman
 # would need a subuid range and a runtime directory this image does not ship. The
-# account that owns the archive is still the storage table's -- the container is
-# started with --user 1000:1000, uid 1000 being the account the base image
-# creates and every Quadlet here runs as -- so nothing under the dataset ends up
+# account the container runs as is the dataset's owner, which the driver reads
+# from the dataset mount -- the storage table names it and init-zpool applies it,
+# so the unit names no uid of its own -- and nothing under the dataset ends up
 # owned by root.
 #
 # The token is root-only on disk and systemd copies it in with LoadCredential,
 # which leaves the copy 0400 root in a directory systemd mounts read-only for
-# this unit: a `chown` of that copy is refused with `Read-only file system` and
-# the unit never starts (2026-12-03, extension af338d0a). The copy is therefore
-# made into a runtime directory this unit owns, owned by the container's uid from
-# the start -- no ownership of a credential file is ever changed. The directory
-# is 0711 so that uid can enter it while every child stays root-only.
+# this unit (2026-12-03, extension af338d0a). The driver therefore writes the
+# copy this unit names into the runtime directory, as the dataset's owner, before
+# the container mounts it. The directory is 0711 so that account can enter it
+# while every child stays root-only.
 LoadCredential=github-token:/run/smortress/secrets/agent-github-token.yaml
 RuntimeDirectory=smortress-repo-archive
 RuntimeDirectoryMode=0711
-ExecStartPre=install -m 0400 -o 1000 -g 1000 %d/github-token %t/smortress-repo-archive/github-token
 # The driver mounts the file this names, read-only, and tells the container's
 # askpass helper where it is.
 Environment=REPO_ARCHIVE_TOKEN_FILE=%t/smortress-repo-archive/github-token
