@@ -107,6 +107,7 @@ systemctl daemon-reload
 # merge this host verified stays in place, `.prev` stays beside it for the
 # rollback, and the nonzero exit is what runs OnFailure and pages the operator.
 units_file=${SYSEXT_UNITS_FILE:-/usr/share/smortress/sysext-units.txt}
+quadlets_file=${SYSEXT_QUADLETS_FILE:-/usr/share/smortress/sysext-quadlets.txt}
 started=0 failed=0 unverified=0
 if [[ -r $units_file ]]; then
   # Every listed unit answers for itself before any of them runs: a unit that
@@ -114,13 +115,23 @@ if [[ -r $units_file ]]; then
   # The merge is already in place, so this validates and pages -- the nonzero
   # exit runs OnFailure and `.prev` stays beside the installed image -- rather
   # than rolling anything back.
-  while IFS=$'\t' read -r unit kind; do
+  # The generated subset carries no unit file to read, so names in it are not
+  # handed to the analyzer. It is its own file so that an updater from before
+  # the split (which reads sysext-units.txt as one column) still works.
+  declare -A generated=()
+  if [[ -r $quadlets_file ]]; then
+    while read -r name; do
+      case $name in '' | '#'*) continue ;; esac
+      generated["$name"]=1
+    done <"$quadlets_file"
+  fi
+  while read -r unit; do
     case $unit in '' | '#'*) continue ;; esac
     # A Quadlet's unit is generated, not a file: systemd-analyze parses unit
     # files, and the name the stager lists for a Quadlet exists only after a
     # generator run. Verifying it aborts the pass with "Unit ... not found"
     # before anything starts, which is why the row carries the kind.
-    if [[ $kind == quadlet ]]; then
+    if [[ -n ${generated["$unit"]:-} ]]; then
       say "$unit is generated from a Quadlet, which systemd-analyze does not parse; not verified"
       continue
     fi
@@ -138,7 +149,7 @@ if [[ -r $units_file ]]; then
     exit 1
   fi
 
-  while IFS=$'\t' read -r unit _kind; do
+  while read -r unit; do
     case $unit in '' | '#'*) continue ;; esac
     systemctl is-enabled --quiet "$unit" || continue
     systemctl is-active --quiet "$unit" && continue

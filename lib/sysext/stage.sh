@@ -73,7 +73,8 @@ fi
 
 units=/usr/lib/systemd/system
 quadlets=/usr/share/containers/systemd
-shipped=() # "<name>\t<unit|quadlet>", one row per name the updater starts
+shipped=()   # every name the updater starts, bare
+generated=() # the subset that is a Quadlet's output, which systemd-analyze cannot read
 # generated_unit <quadlet file name>: the unit the generator writes for it.
 #
 # A Quadlet is a unit by another name, and the updater starts units. Podman's
@@ -102,19 +103,31 @@ while IFS=$'\t' read -r source dest; do
   install -D -m "$(stat -c %a -- "$path")" "$path" "$out$dest"
   # A direct child of the unit directory is a unit; a drop-in below it is not.
   if [[ $dest == "$units"/* && ${dest#"$units"/} != */* ]]; then
-    shipped+=("${dest#"$units"/}"$'\t'unit)
+    shipped+=("${dest#"$units"/}")
   # A direct child of the Quadlet directory is a generated unit, so the name the
   # updater starts is the one the generator will write, not the file's, and the
   # kind is what tells it not to hand that name to systemd-analyze.
   elif [[ $dest == "$quadlets"/* && ${dest#"$quadlets"/} != */* ]] &&
     unit=$(generated_unit "${dest##*/}"); then
-    shipped+=("$unit"$'\t'quadlet)
+    shipped+=("$unit")
+    generated+=("$unit")
   fi
 done <"$manifest"
 
 install -d "$out/usr/share/smortress"
+# Two files, not one with a kind column: `sysext-units.txt` is read by the
+# updater that shipped before the kinds existed, which assigns the whole line to
+# one variable. A tab would make that version verify "name<TAB>quadlet" and
+# start nothing, so the bare list stays exactly what it was and the generated
+# subset is a second, additive file -- absent from an older extension, which a
+# reader treats as "no generated units".
 if ((${#shipped[@]})); then
   printf '%s\n' "${shipped[@]}" | sort >"$out/usr/share/smortress/sysext-units.txt"
 else
   : >"$out/usr/share/smortress/sysext-units.txt"
+fi
+if ((${#generated[@]})); then
+  printf '%s\n' "${generated[@]}" | sort >"$out/usr/share/smortress/sysext-quadlets.txt"
+else
+  : >"$out/usr/share/smortress/sysext-quadlets.txt"
 fi
