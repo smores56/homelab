@@ -22,13 +22,20 @@ and `agent-deletes-only-empty-containers` decision nodes.
 
 ## What exists today
 
-The transport: `POST /mcp` answers the MCP handshake over JSON-RPC 2.0
-(`initialize`, `ping`, `notifications/initialized`) and an empty `tools/list`.
-Tools arrive one commit at a time behind the explicit enabled-tools list, and a
-tool that is not registered is refused as an unknown tool, never as an empty
-success. `GET /healthz` is the probe; every other route is a 404 or a 405 with a
-JSON body. The stream half of streamable HTTP is not offered: the sidecar never
-sends a server-initiated message, so `GET /mcp` is a 405.
+The transport and the Immich album tools. `POST /mcp` answers the MCP handshake
+over JSON-RPC 2.0 (`initialize`, `ping`, `notifications/initialized`), lists the
+enabled tools and calls them. A tool that is not enabled is refused as an
+unknown tool, never as an empty success, and a tool that runs and fails is a
+result with `isError` the model can read.
+
+The album tools are `immich_album_list|create|rename|delete`,
+`immich_album_add_asset|remove_asset` and `immich_asset_search`. Album delete
+removes the album and keeps its assets; asset removal takes the asset out of
+the album and leaves it in the library.
+
+`GET /healthz` is the probe; every other route is a 404 or a 405 with a JSON
+body. The stream half of streamable HTTP is not offered: the sidecar never sends
+a server-initiated message, so `GET /mcp` is a 405.
 
 ## Run
 
@@ -41,6 +48,14 @@ address: the Quadlet publishes a loopback port, and a process bound to loopback
 inside its own namespace would never see the DNATed traffic. `AGENT_MEDIA_PORT`
 defaults to `18010` and a value that is not a TCP port is a startup error, not
 a fallback.
+
+`AGENT_MEDIA_ENABLED_TOOLS` is the explicit list (comma-separated); it is empty
+by default, so a deployment that has not been reviewed for a tool cannot call
+it. A name that is not registered is a startup error. `AGENT_MEDIA_IMMICH_URL`
+defaults to `http://smortress-immich-server:2283` and
+`AGENT_MEDIA_IMMICH_KEY_FILE` to `/run/secrets/agent-immich-api-key`; the key is
+read per call, so a rotation needs no restart, and a missing key is a tool error
+rather than a startup failure.
 
 ## Tests
 

@@ -1,15 +1,18 @@
 """The MCP endpoint: JSON-RPC 2.0 over HTTP POST.
 
 The transport is the request/response half of streamable HTTP: one JSON-RPC
-message per POST, answered with ``application/json``. The parameters below are
-the ones this server refuses to answer by silence; a tool that is not enabled
+message per POST, answered with ``application/json``. A tool that is not enabled
 is a JSON-RPC error like any other unknown method, so a caller cannot tell a
-disabled tool from a missing one.
+disabled tool from a missing one. A tool that runs and fails is a result with
+``isError``, not a protocol error: the model reads the provider's refusal and
+can choose another action.
 """
 
 from __future__ import annotations
 
 import json
+
+from . import tools
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "agent-media"
@@ -40,7 +43,7 @@ def _initialize():
     }
 
 
-def handle(payload):
+def handle(payload, registry=None):
     """Answer one POST body: ``(http status, response body or None)``."""
     try:
         message = json.loads(payload)
@@ -62,10 +65,33 @@ def handle(payload):
     if method == "ping":
         return 200, _dumps(_result(request_id, {}))
     if method == "tools/list":
-        return 200, _dumps(_result(request_id, {"tools": []}))
+        listed = [] if registry is None else registry.listed()
+        return 200, _dumps(_result(request_id, {"tools": listed}))
     if method == "tools/call":
-        return 200, _dumps(_error(request_id, INVALID_PARAMS, "unknown tool"))
+        return _call_tool(request_id, message.get("params"), registry)
     return 200, _dumps(_error(request_id, METHOD_NOT_FOUND, f"unknown method: {method}"))
+
+
+def _call_tool(request_id, params, registry):
+    if not isinstance(params, dict) or not isinstance(params.get("name"), str):
+        return 200, _dumps(_error(request_id, INVALID_PARAMS, "tools/call needs a tool name"))
+    name = params["name"]
+    arguments = params.get("arguments") or {}
+    if not isinstance(arguments, dict):
+        return 200, _dumps(_error(request_id, INVALID_PARAMS, "arguments must be an object"))
+    try:
+        if registry is None:
+            raise tools.UnknownTool(name)
+        text = registry.call(name, arguments)
+    except tools.UnknownTool:
+        return 200, _dumps(_error(request_id, INVALID_PARAMS, f"unknown tool: {name}"))
+    except (tools.ToolError, tools.ImmichError) as exc:
+        return 200, _dumps(_result(request_id, _tool_result(str(exc), is_error=True)))
+    return 200, _dumps(_result(request_id, _tool_result(text)))
+
+
+def _tool_result(text, is_error=False):
+    return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
 _NOTIFICATION_STATUS = 202

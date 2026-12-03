@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """The sidecar's scaffold: one listener and a health probe.
 
-Two routes exist before the tools do, so the Quadlet, the networks and the
-secret mounts can be reviewed and deployed against a process that starts, binds
-and answers:
+Two routes exist:
 
 * ``GET /healthz`` names no credential and no tool, so a probe cannot become a
   way to learn what the sidecar holds.
 * ``POST /mcp`` is the MCP streamable-HTTP transport, answered with JSON. It
-  serves the handshake and an empty tool list until a tool registers; a tool is
-  not reachable by guessing at a path.
+  serves the handshake and the enabled tools; a tool is not reachable by
+  guessing at a path.
 
 Everything else is a 404 with a JSON body.
 
@@ -30,7 +28,8 @@ import threading
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import mcp
+from . import mcp, tools
+from .immich import Immich
 
 LOG = logging.getLogger("agent-media")
 
@@ -39,14 +38,23 @@ DEFAULT_PORT = 18010
 HEALTH_PATH = "/healthz"
 MCP_PATH = "/mcp"
 MAX_BODY_BYTES = 1 << 20
+DEFAULT_IMMICH_URL = "http://smortress-immich-server:2283"
+DEFAULT_IMMICH_KEY_FILE = "/run/secrets/agent-immich-api-key"
 
 
 @dataclass(frozen=True)
 class Settings:
-    """Where the sidecar listens. Credentials arrive as mounts, not as settings."""
+    """Where the sidecar listens and which tools it may serve.
+
+    The credential paths are settings, not values: the secrets arrive as mounts,
+    and the key file is read per call so a rotation needs no restart.
+    """
 
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
+    immich_url: str = DEFAULT_IMMICH_URL
+    immich_key_file: str = DEFAULT_IMMICH_KEY_FILE
+    enabled_tools: tuple = ()
 
     @classmethod
     def from_env(cls, env=None):
@@ -58,11 +66,23 @@ class Settings:
             raise ValueError(f"AGENT_MEDIA_PORT is not an integer: {raw_port!r}") from None
         if not 0 < port < 65536:
             raise ValueError(f"AGENT_MEDIA_PORT is not a TCP port: {raw_port!r}")
-        return cls(host=source.get("AGENT_MEDIA_HOST", DEFAULT_HOST), port=port)
+        enabled = tuple(
+            name.strip()
+            for name in source.get("AGENT_MEDIA_ENABLED_TOOLS", "").split(",")
+            if name.strip()
+        )
+        return cls(
+            host=source.get("AGENT_MEDIA_HOST", DEFAULT_HOST),
+            port=port,
+            immich_url=source.get("AGENT_MEDIA_IMMICH_URL", DEFAULT_IMMICH_URL),
+            immich_key_file=source.get("AGENT_MEDIA_IMMICH_KEY_FILE", DEFAULT_IMMICH_KEY_FILE),
+            enabled_tools=enabled,
+        )
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "agent-media/0.1"
+    registry = None
 
     def do_GET(self):
         self._respond()
@@ -108,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(413, _error(413, "request body too large"))
             return
         data = self.rfile.read(length) if length else b""
-        status, payload = mcp.handle(data)
+        status, payload = mcp.handle(data, self.registry)
         self._send(status, payload)
 
     def _json(self, status, body, headers=()):
@@ -138,7 +158,11 @@ def _error(code, message):
 def make_server(settings=None):
     """A bound server, so a caller can learn the port before it serves."""
     settings = Settings() if settings is None else settings
-    httpd = ThreadingHTTPServer((settings.host, settings.port), Handler)
+    registry = tools.build_registry(
+        settings.enabled_tools, Immich(settings.immich_url, settings.immich_key_file)
+    )
+    handler = type("ConfiguredHandler", (Handler,), {"registry": registry})
+    httpd = ThreadingHTTPServer((settings.host, settings.port), handler)
     httpd.daemon_threads = True
     return httpd
 
@@ -147,11 +171,10 @@ def main():
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="agent-media: %(message)s")
     try:
         settings = Settings.from_env()
+        httpd = make_server(settings)
     except ValueError as exc:
         LOG.error("%s", exc)
         return 2
-
-    httpd = make_server(settings)
     LOG.info("listening on %s:%d", *httpd.server_address)
 
     def stop(signum, _frame):
