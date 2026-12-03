@@ -131,11 +131,8 @@ from Fedora 45 updates at the same moment; the image's
 `/usr/share/smorespro/package-manifest` are how a given build is identified
 after the fact.
 
-Three exceptions, all absent from Fedora:
+Two exceptions, both absent from Fedora:
 
-- Brave Origin ships only from Brave's official `brave-browser` RPM repository,
-  which the Containerfile writes into `/etc/yum.repos.d/`, installs from, and
-  re-disables so nothing else in the image trusts it.
 - NymVPN publishes no RPM (`.deb`, AUR, AppImage, Flatpak and a shell installer
   only), so the Containerfile vendors the pinned release tarball: the daemon and
   the CLI, checked against the per-architecture sha256 in `pins.env`.

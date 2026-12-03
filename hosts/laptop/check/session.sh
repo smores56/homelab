@@ -26,7 +26,7 @@ else
 fi
 
 if grep -q 'spawn "zellij" "terminal" "-c" "main"' sysext/usr/share/niri/config.kdl 2>/dev/null &&
-  grep -q 'spawn "brave-origin"' sysext/usr/share/niri/config.kdl &&
+  grep -q 'spawn "flatpak" "run" "net.waterfox.waterfox"' sysext/usr/share/niri/config.kdl &&
   grep -q 'spawn "dolphin"' sysext/usr/share/niri/config.kdl &&
   ! grep -q 'wezterm' sysext/usr/share/niri/config.kdl; then
   ok "the fallback session opens the image's apps"
@@ -34,13 +34,11 @@ else
   bad "the fallback session opens the image's apps"
 fi
 
-if grep -q 'install brave-origin' Containerfile &&
-  grep -q 'gpgcheck=1' Containerfile &&
-  grep -q "sed -i 's/^enabled=1\$/enabled=0/'" Containerfile &&
+if ! grep -qE 'brave|yum.repos.d/brave' Containerfile &&
   grep -qE ' dolphin ImageMagick jq' Containerfile; then
-  ok "Brave Origin comes from the vendor repo, disabled after install"
+  ok "no browser repo enters the image"
 else
-  bad "Brave Origin must come from the vendor repo, disabled after install"
+  bad "the image must carry no browser vendor repo"
 fi
 
 if ! grep -qE 'tuned-ppd|playerctl|brightnessctl|grim|slurp|gvfs-mtp|iwlwifi-mvm-firmware|rsync|alsa-utils|foot|tuigreet' Containerfile; then

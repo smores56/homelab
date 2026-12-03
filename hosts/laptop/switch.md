@@ -152,13 +152,13 @@ Then, in the session:
 | WiFi | connects on its own; `nmcli device status` |
 | Bluetooth | Noctalia's control center toggles it; `bluetoothctl` |
 | Audio | `wpctl status`; volume keys work; a browser tab plays, with its own stream in Noctalia's mixer |
-| Video decode | `chrome://gpu` in Brave lists VA-API; an x265 video plays instead of showing a black frame |
+| Video decode | Waterfox's `about:support` lists the hardware decoder; an x265 video plays instead of showing a black frame |
 | Brightness | brightness keys work |
 | Fingerprint | `fprintd-enroll` then lock and unlock |
 | sudo gate | `sudo -k; sudo true` opens on a touch alone; with the key unplugged it asks for the account password instead |
 | Suspend/resume | close the lid, reopen |
 | External display | boot with the dock plugged in: the monitor comes up at its own mode, not 640x480; a mid-session plug is ordinary hotplug, not this boot probe |
-| Flatpak | launch a flatpak app (Brave and Dolphin are image packages, not flatpaks); check its file chooser |
+| Flatpak | launch a flatpak app (Waterfox is one, Dolphin is not); check its file chooser |
 | Screen share | start a call or `xdg-desktop-portal` test flow |
 | Polkit | a privileged app shows Noctalia's auth prompt |
 | Lock/idle | wait 10 minutes, or `noctalia msg session lock` |

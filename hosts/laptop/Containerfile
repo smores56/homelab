@@ -110,9 +110,6 @@ RUN set -eux; \
       dolphin ImageMagick jq libnotify \
       git tailscale firewalld \
       syncthing wl-clipboard; \
-    printf '[brave-browser]\nname=Brave Browser\nenabled=1\ngpgcheck=1\ngpgkey=https://brave-browser-rpm-release.s3.brave.com/brave-core.asc\nbaseurl=https://brave-browser-rpm-release.s3.brave.com/$basearch\n' > /etc/yum.repos.d/brave-browser.repo; \
-    dnf5 -y --setopt=install_weak_deps=False install brave-origin; \
-    sed -i 's/^enabled=1$/enabled=0/' /etc/yum.repos.d/brave-browser.repo; \
     dnf5 clean all; \
     printf '[Daemon]\nTheme=bgrt\n' > /etc/plymouth/plymouthd.conf; \
     for kdir in /usr/lib/modules/*/; do \
