@@ -8,3 +8,11 @@ root = true
 indent_style = space
 indent_size = 2
 switch_case_indent = true
+
+# A host's installed helpers lose the `.sh` suffix the units would otherwise have
+# to know about (hosts/edge/rootfs/usr/libexec/), and they are shell all the same:
+# the section is what keeps the formatter on the same two spaces as every script.
+[hosts/*/rootfs/usr/libexec/*]
+indent_style = space
+indent_size = 2
+switch_case_indent = true

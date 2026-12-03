@@ -66,6 +66,22 @@ recipe=lib/sysext/build.sh
     assert_success
 }
 
+# Every host with a payload publishes through its own caller, and the caller is
+# the one that names the host: the shared definition cannot (SDLC #1234, #1244).
+@test "every host with a payload has a caller that names it" {
+    local host
+    for host in server edge laptop; do
+        run test -s ".github/workflows/publish-$host-sysext.yml"
+        assert_success
+        grep -qF "host: $host" ".github/workflows/publish-$host-sysext.yml"
+        grep -qF "hosts/$host/sysext/**" ".github/workflows/publish-$host-sysext.yml"
+        grep -qF 'uses: ./.github/workflows/publish-sysext.yml' \
+            ".github/workflows/publish-$host-sysext.yml"
+    done
+    run scripts/check/publish-scope.sh --check
+    assert_success
+}
+
 @test "the recipe runs the sysext DDI mode and stages the host release file" {
     grep -qF -- '--make-ddi=sysext' "$recipe"
     grep -qF 'extension-release.d/extension-release.$host' "$recipe"

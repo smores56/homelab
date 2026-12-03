@@ -35,7 +35,7 @@ mkdir -p -- "$state_dir"
 printf 'version=%s\ncommand=sudo systemctl reboot\n' "$staged" >"$marker.new"
 mv -f -- "$marker.new" "$marker"
 
-# Noctalia owns org.freedesktop.Notifications and starts from niri's
+# Noctalia owns org.freedesktop.Notifications and starts from Umbriel's
 # spawn-at-startup, so this unit can run before anything owns the name. Wait for
 # it, bounded: a session with no daemon has to end in a journal line, never in a
 # unit that waits forever.

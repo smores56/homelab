@@ -66,7 +66,7 @@ readonly calendar_timer=hosts/server/units/systemd/smortress-agent-collect-calen
   assert_equal "$(grep -cE '^ExecStartPre=' "$calendar_frag")" 1
   assert_equal "$(grep -cE '^ExecStart=' "$calendar_frag")" 0
   assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$collector_template")" 1
-  grep -qF -- 'AGENT_COLLECT_ARGS=calendar --entities /entities --feed /feeds/calendar' "$calendar_frag"
+  grep -qF -- 'AGENT_COLLECT_ARGS=calendar --entities /entities --feed /feeds/calendar --pages /pages' "$calendar_frag"
 }
 
 @test "the calendar instance reaches only the collector network" {
@@ -81,6 +81,8 @@ readonly calendar_timer=hosts/server/units/systemd/smortress-agent-collect-calen
   # The feed is the only copy: nothing here mounts the replica or a second
   # output directory, and the feed the template mounts is the target.
   grep -qF -- '--feed /feeds/calendar' "$calendar_frag"
+  grep -qF -- '--pages /pages' "$calendar_frag"
+  grep -qF -- '--volume /srv/calendar:/pages:z' "$calendar_frag"
   run grep -qF -- '/replica' "$calendar_frag"
   assert_failure
   run grep -qF -- 'sources/calendar' "$calendar_frag"

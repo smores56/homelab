@@ -55,12 +55,9 @@ setup() {
     mkdir -p "$tmp/shim"
     ln -s "$repo_root/$shim_src/git.sh" "$tmp/shim/git"
 
-    # The container runs as the account that owns the dataset. Production is uid
-    # 1000 (the unit hands the credential to it); a suite that hardcoded the
-    # number would only pass on a host whose account happens to be that one.
-    export REPO_ARCHIVE_UID REPO_ARCHIVE_GID
-    REPO_ARCHIVE_UID=$(id -u)
-    REPO_ARCHIVE_GID=$(id -g)
+    # The container runs as the account that owns the dataset, which the driver
+    # reads from the dataset itself; the suite's root belongs to the user running
+    # it, so no number is exported for the driver to trust.
 
     export REPO_ARCHIVE_IMAGE=$image
     export PODMAN_BIN=$bin/podman PODMAN_LOG=$podman_log
@@ -69,6 +66,17 @@ setup() {
     write_container
     write_recorder
     write_tool_stub
+    write_stat_stub
+    cat >"$bin/setpriv" <<'EOF'
+#!/usr/bin/env bash
+while (($#)) && [[ $1 == -* ]]; do
+    case $1 in --reuid | --regid) shift 2 ;; *) shift ;; esac
+done
+[[ ${1:-} == -- ]] && shift
+exec "$@"
+EOF
+    chmod 0755 "$bin/setpriv"
+    export REPO_ARCHIVE_SETPRIV=$bin/setpriv
 }
 
 # The fake container. The driver names two entrypoints -- the image's `cat` for
@@ -97,6 +105,14 @@ REC
 # resolves, echoes the tokenised URL the real tool logs, and builds the tree the
 # real one builds -- repositories/<name>/repository as the mirror, with the API
 # surface beside it. STUB_MODE picks the failure the test is about.
+write_stat_stub() {
+    cat >"$bin/stat" <<'STAT'
+#!/usr/bin/env bash
+printf '%s\n' "$STUB_STAT"
+STAT
+    chmod 0755 "$bin/stat"
+}
+
 write_tool_stub() {
     cat >"$REPO_ARCHIVE_PATH" <<'TOOL'
 #!/usr/bin/env bash
@@ -231,6 +247,9 @@ capture() {
     assert_contains "$log" "--tmpfs /tmp:rw,size=1g"
     assert_contains "$log" "--volume $root:$root:rw"
     assert_contains "$log" "--volume $creds/github-token:$creds/github-token:ro"
+    # The askpass helper resolves the token inside the container from this
+    # directory, which is the token file's own.
+    assert_contains "$log" "-e CREDENTIALS_DIRECTORY=$creds"
     assert_contains "$log" "--entrypoint $REPO_ARCHIVE_PATH $image"
     # The credential's path, never its value: the tool reads the file the mount
     # puts at the same path inside.
@@ -344,6 +363,26 @@ capture() {
         "0.69.1"
 }
 
+# The driver runs as root for podman and the mirrors belong to the dataset's
+# account, so git refuses them as "dubious ownership" and a real run failed on
+# the first mirror it read. The read is the owner's, never an exemption.
+@test "the host git reads each mirror as the dataset's account" {
+    cat >"$bin/git-logger" <<EOF
+#!/usr/bin/env bash
+printf '%s %s\\n' "\$(id -u)" "\$*" >>"$tmp/git.log"
+exec "$REAL_GIT" "\$@"
+EOF
+    chmod 0755 "$bin/git-logger"
+    export REPO_ARCHIVE_GIT=$bin/git-logger
+
+    capture
+    assert_success
+    grep -qxF -- "$(id -u) -C $root/github/repositories/alpha/repository rev-parse --git-dir" \
+        "$tmp/git.log" || fail "the mirror was not read as the account that owns it"
+    assert_contains "$(cat hosts/server/scripts/repo-archive-capture.sh)" \
+        '"$setpriv_bin" --reuid="$uid" --regid="$gid" --clear-groups'
+}
+
 # The tool cannot tell a broken fetch from an empty repository, so the comparison
 # with the last good manifest is the only thing between a silent regression and a
 # green unit.
@@ -410,37 +449,87 @@ capture() {
 # The failure that reached the host: the mount table lists a dataset whether or
 # not this account can reach it, so a unit running as the wrong one got as far as
 # the first write. The guard names the cause instead of the symptom.
-@test "the capture refuses a dataset this uid cannot write" {
+@test "the capture refuses a dataset its owner cannot write" {
     chmod 0555 "$root"
     capture
     assert_failure
-    assert_contains "$output" "is not writable by uid"
+    assert_contains "$output" "is not writable by its owner"
     chmod 0755 "$root"
 }
 
-@test "the capture refuses a dataset that belongs to another account" {
-    REPO_ARCHIVE_UID=4242 capture
+# Running as the dataset's owner means root is never the answer: root owns the
+# mount only when something else went wrong, and every write would then leave the
+# dataset root-owned.
+@test "the capture refuses a dataset owned by root" {
+    export REPO_ARCHIVE_STAT=$bin/stat STUB_STAT='0 0 750'
+    capture
     assert_failure
-    assert_contains "$output" "is not writable by uid 4242"
+    assert_contains "$output" "is owned by root"
 }
 
 # Rootful podman cannot start from a user service, so the unit runs as no user at
-# all and the container carries the uid instead. A number is only right if it is
-# the account the storage table names, which is what shipped wrong before: uid
-# 1000 is the base image's `core`, and `smores` is the account Ignition creates.
-@test "the capture writes the dataset as the account the storage table names" {
+# all and the container carries the uid instead. That uid is the dataset's owner,
+# read from the dataset root: the storage table names it (raw/repo-archive is
+# smores:smores) and init-zpool applies that to the mount, so naming it a second
+# time is the drift that shipped -- uid 1000 is the base image's `core`, not the
+# account Ignition creates.
+@test "the capture derives its account from the dataset and names none of its own" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    owner=$(dataset_owner_for raw/repo-archive)
+    assert_equal "$(dataset_owner_for raw/repo-archive)" "smores:smores"
     unit=hosts/server/units/systemd/smortress-repo-archive.service
-    [[ $owner == *:* ]] || fail "the layout names no account for raw/repo-archive"
+    script=hosts/server/scripts/repo-archive-capture.sh
     refute grep -qE '^(User|Group)=' "$unit"
-    assert_contains "$(cat "$unit")" "ExecStartPre=chown 1000:1000 %d/github-token"
-    assert_contains "$(cat hosts/server/scripts/repo-archive-capture.sh)" 'uid=${REPO_ARCHIVE_UID:-1000}'
-    # Where the account exists, the number the unit and the driver name is it.
-    if id -u "${owner%%:*}" >/dev/null 2>&1; then
-        assert_equal "$(id -u "${owner%%:*}")" 1000
-    fi
+    refute grep -qE '1000|--user' "$unit"
+    refute grep -qE 'REPO_ARCHIVE_(UID|GID)' "$script"
+    assert_contains "$(cat "$unit")" "RuntimeDirectory=smortress-repo-archive"
+    assert_contains "$(cat "$unit")" \
+        "Environment=REPO_ARCHIVE_TOKEN_FILE=%t/smortress-repo-archive/github-token"
+    # The driver reads the owner out of the dataset and runs the container as it.
+    assert_contains "$(cat "$script")" 'root_uid'
+}
+
+@test "the capture runs the container as the dataset's owner" {
+    export REPO_ARCHIVE_STAT=$bin/stat STUB_STAT='4242 4343 750'
+    capture
+    assert_success
+    assert_contains "$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")" \
+        "--user 4242:4343"
+}
+
+# The credential handoff is the other half: `/run/credentials/<unit>/` is mounted
+# read-only on this host, so `chown` of the copy there failed the unit with
+# `Read-only file system` (2026-12-03, extension af338d0a). The driver writes the
+# copy the unit names, as the account it derived, before the container mounts it.
+@test "the capture writes the unit's credential copy as the dataset's owner" {
+    run_dir=$tmp/run
+    install -d -m 0711 "$run_dir"
+    export REPO_ARCHIVE_TOKEN_FILE=$run_dir/github-token
+    capture
+    assert_success
+    [[ -f $run_dir/github-token ]] || fail "the credential copy was not written"
+    assert_equal "$(stat -c '%a' "$run_dir/github-token")" 400
+    assert_equal "$(cat "$run_dir/github-token")" "$token"
+    assert_contains "$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")" \
+        "--volume $run_dir/github-token:$run_dir/github-token:ro"
+}
+
+# The token the unit copied out of the read-only credential store is the one that
+# has to reach the container, at the path it names, with the credential directory
+# the askpass helper resolves it from.
+@test "a token the unit copied out of the credential store is the one mounted" {
+    local hand=$tmp/hand
+    install -d -m 0711 "$hand"
+    install -m 0400 "$creds/github-token" "$hand/github-token"
+    export REPO_ARCHIVE_TOKEN_FILE=$hand/github-token
+
+    capture
+    assert_success
+    log=$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")
+    assert_contains "$log" "--volume $hand/github-token:$hand/github-token:ro"
+    assert_contains "$log" "-e CREDENTIALS_DIRECTORY=$hand"
+    assert_contains "$(cat "$STUB_ARGV")" "file://$hand/github-token"
+    refute grep -qF "$token" "$podman_log"
 }
 
 # A capture of the public half of an account is not a backup, and the tool reports

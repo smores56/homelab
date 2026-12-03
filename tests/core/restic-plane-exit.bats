@@ -102,3 +102,48 @@ setup() { rp_setup; }
     assert_equal "$(grep -c ' check ' "$log/restic")" "$checks_first"
     assert grep -qF 'ssd: maintenance not due' <<<"$out"
 }
+
+# --- 1c. exit 0 is not proof: the summary decides ------------------------
+# The 2026-12 empty-snapshot failure (extension d13fb9ed): restic exited 0 with a
+# snapshot id while its summary said error_count 1, because every dataset root at
+# 0750 was unreadable to the dropped-capability root it ran as. The plane tagged
+# that empty snapshot verified, so a restore would have produced nothing.
+
+@test "a summary that reports errors fails the run and is never tagged" {
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="errors1" STUB_BACKUP_ERRORS=1 STUB_BACKUP_FILES=3
+    drive "$driver" ssd --unit photos --no-maintenance
+    assert_not_equal "$rc" 0
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" failure
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" summary-errors
+    assert_equal "$(restic_state_json ssd-photos '.pending_reap[0]')" errors1
+    refute_logged '^tag ' "$log/restic"
+}
+
+@test "a snapshot that archived no file from a non-empty dataset is not verified" {
+    seed_staged_tree raw/photos
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="empty1" STUB_BACKUP_FILES=0
+    drive "$driver" ssd --unit photos --no-maintenance
+    assert_not_equal "$rc" 0
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" empty-snapshot
+    assert_equal "$(restic_state_json ssd-photos '.pending_reap[0]')" empty1
+    refute_logged '^tag ' "$log/restic"
+}
+
+# The other half: the guard fails a run that lost its data, not a dataset that has
+# none. Every staged tree empty and no file archived is a snapshot of empty trees.
+@test "a genuinely empty dataset still archives and is verified" {
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="emptyok" STUB_BACKUP_FILES=0
+    drive "$driver" ssd --unit photos --no-maintenance
+    assert_equal "$rc" 0
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" success
+    assert_logged 'tag --add verified emptyok' "$log/restic"
+}
+
+@test "a summary with files and no error stays green" {
+    seed_staged_tree raw/photos
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="clean1" STUB_BACKUP_FILES=42
+    drive "$driver" ssd --unit photos --no-maintenance
+    assert_equal "$rc" 0
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" success
+    assert_logged 'tag --add verified clean1' "$log/restic"
+}

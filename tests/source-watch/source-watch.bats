@@ -269,11 +269,16 @@ PY
   start_watcher "$BATS_TEST_TMPDIR/roots.json" "$BATS_TEST_TMPDIR/feed"
   mkdir "$BATS_TEST_TMPDIR/vault/later"
   mkdir -p "$BATS_TEST_TMPDIR/vault/later/.git/objects"
+  # A dataset's .zfs directory holds its snapshots. Walking it records the
+  # archive of the tree it sits in, and the open directory holds the snapshot's
+  # automount, so a `zfs destroy` of that snapshot never stops answering busy.
+  mkdir -p "$BATS_TEST_TMPDIR/vault/.zfs/snapshot/hdd"
   sleep 0.3
   printf 'x\n' >"$BATS_TEST_TMPDIR/vault/sub/.stversions/old.md"
   printf 'x\n' >"$BATS_TEST_TMPDIR/vault/tmp/scratch.md"
   printf 'x\n' >"$BATS_TEST_TMPDIR/vault/.syncthing.keep.tmp"
   printf 'x\n' >"$BATS_TEST_TMPDIR/vault/later/.git/objects/obj"
+  printf 'x\n' >"$BATS_TEST_TMPDIR/vault/.zfs/snapshot/hdd/old.md"
   printf 'x\n' >"$BATS_TEST_TMPDIR/vault/~\$lock.docx"
   printf 'y\n' >"$BATS_TEST_TMPDIR/vault/later/kept.md"
   wait_records "$BATS_TEST_TMPDIR/feed/changes.jsonl" 3
@@ -289,7 +294,7 @@ root = sys.argv[2]
 paths = [os.path.relpath(r["path"], root) for r in map(json.loads, open(sys.argv[1]))]
 assert "later/kept.md" in paths, paths
 for noise in ("sub/.stversions/old.md", "tmp/scratch.md", ".syncthing.keep.tmp",
-              "later/.git/objects/obj", "~$lock.docx"):
+              "later/.git/objects/obj", "~$lock.docx", ".zfs/snapshot/hdd/old.md"):
     assert noise not in paths, (noise, paths)
 print("quiet")
 PY

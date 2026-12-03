@@ -156,7 +156,12 @@ class FeedStats:
 
 
 class FeedState:
-    """One feed directory: a page per object, and one ledger written last.
+    """One feed: a page per object under its page root, and one ledger written last.
+
+    The page tree and the ledger normally share a root. A host that keeps the
+    provider's bytes in a raw dataset and the bookkeeping in a state dataset
+    passes ``state_root`` to split them: pages are staged, read and swept under
+    ``root``, while ``state.json`` and the pass lock stay under ``state_root``.
 
     A pass puts the objects it enumerated. A page whose bytes the feed already
     holds is left alone; a changed one is staged beside its destination, so a
@@ -189,6 +194,7 @@ class FeedState:
         self,
         root: str | Path,
         *,
+        state_root: str | Path | None = None,
         source_id: str = "",
         read_only: bool = False,
         dry_run: bool = False,
@@ -198,6 +204,7 @@ class FeedState:
         if not isinstance(source_id, str):
             raise ValidationError("source id must be a string")
         self._root = Path(root)
+        self._state_root = self._root if state_root is None else Path(state_root)
         self._source_id = source_id
         self._read_only = read_only
         self._dry_run = dry_run
@@ -224,7 +231,13 @@ class FeedState:
 
     @property
     def path(self) -> Path:
-        return self._root / FEED_STATE_NAME
+        return self._state_root / FEED_STATE_NAME
+
+    @property
+    def state_root(self) -> Path:
+        """The tree that holds ``state.json`` and the pass lock."""
+
+        return self._state_root
 
     @property
     def source_id(self) -> str:
@@ -580,7 +593,8 @@ class FeedState:
         """Refuse a second pass on one feed instead of interleaving two page sets."""
 
         self._root.mkdir(parents=True, exist_ok=True)
-        path = self._root / LOCK_NAME
+        self._state_root.mkdir(parents=True, exist_ok=True)
+        path = self._state_root / LOCK_NAME
         if path.is_symlink():
             raise PublishError(f"{path} is a symlink; refusing to follow it")
         try:

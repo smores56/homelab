@@ -316,3 +316,22 @@ def test_the_watermark_is_read_back_as_the_last_pass_stored_it(tmp_path):
 
     with feed(tmp_path, read_only=True) as reader:
         assert reader.watermark == {"uidvalidity": 7, "uid": 41}
+
+
+def test_pages_and_ledger_can_live_in_separate_trees(tmp_path):
+    pages = tmp_path / "pages"
+    state_root = tmp_path / "state"
+
+    with FeedState(pages, state_root=state_root, source_id=SOURCE) as state:
+        state.put("INBOX/cur/a", b"one", {"folder": "INBOX"})
+        state.commit(complete=True, captured_at=STAMP)
+
+    assert (pages / "INBOX/cur/a").read_bytes() == b"one"
+    assert (state_root / "state.json").is_file()
+    assert (state_root / ".pass.lock").exists()
+    assert not (pages / "state.json").exists()
+
+    with FeedState(pages, state_root=state_root, source_id=SOURCE, read_only=True) as reader:
+        assert reader.read("INBOX/cur/a") == b"one"
+        assert reader.root == pages
+        assert reader.state_root == state_root

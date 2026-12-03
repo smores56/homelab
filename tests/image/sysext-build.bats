@@ -29,6 +29,9 @@ build=lib/sysext/build.sh
 @test "the recipe builds a signed sysext for a host" {
     command -v mkfs.erofs >/dev/null ||
         skip "mkfs.erofs (erofs-utils) is absent; CI installs it"
+    { command -v systemd-repart >/dev/null ||
+        [[ -x /usr/lib/systemd/systemd-repart ]]; } ||
+        skip "systemd-repart is absent; CI installs systemd"
     local src=$BATS_TEST_TMPDIR/src
     install -d "$src/usr/lib/systemd/system"
     cat >"$src/usr/lib/systemd/system/sysext-test.service" <<'EOF'

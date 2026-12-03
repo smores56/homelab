@@ -56,6 +56,19 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     assert_output --partial 'the boot path cannot ride the extension'
 }
 
+# A comment explains the config the payload owns without installing it: the edge
+# names its Caddyfile in prose about the build and keeps the file out of the
+# image (SDLC #1244). Only an instruction is a duplicate.
+@test "the boundary reads the image's instructions, not its comments" {
+    printf '# the Caddyfile is the extension\047s now\nFROM scratch\n' \
+        >"$BATS_TEST_TMPDIR/image"
+    printf 'hosts/edge/rootfs/usr/share/smoresnet/Caddyfile\t/usr/share/smoresnet/Caddyfile\n' \
+        >"$BATS_TEST_TMPDIR/payload.tsv"
+
+    run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$BATS_TEST_TMPDIR/image"
+    assert_success
+}
+
 @test "the boundary accepts a name in neither" {
     printf 'hosts/server/units/systemd/smortress-fresh.service\t/usr/lib/systemd/system/smortress-fresh.service\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
@@ -123,9 +136,28 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
-    assert_output $'work-network.service\nwork.service\nwork-volume.service'
+    assert_output $'work-network.service\nwork-volume.service\nwork.service'
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
-    assert_output $'work-network.service\nwork.service\nwork-volume.service'
+    assert_output $'work-network.service\nwork-volume.service\nwork.service'
+}
+
+# A template has no [Install] and only an instance starts it: `systemctl start
+# foo@.service` refuses its own name with "missing the instance name", which the
+# updater counted as a failed start and paged the boot unit for (2026-12-03,
+# extension af338d0a). The file ships; the name is not something to start.
+@test "the stager ships a template without naming it as a unit to start" {
+    local unit=$BATS_TEST_TMPDIR/unit
+    printf '[Unit]\nDescription=sysext template test\n' >"$unit"
+    {
+        printf '%s\t/usr/lib/systemd/system/foo@.service\n' "$unit"
+        printf '%s\t/usr/lib/systemd/system/foo.timer\n' "$unit"
+    } >"$BATS_TEST_TMPDIR/payload.tsv"
+
+    run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
+    assert_success
+    assert [ -f "$BATS_TEST_TMPDIR/out/usr/lib/systemd/system/foo@.service" ]
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    assert_output 'foo.timer'
 }
 
 @test "an extension that ships no unit writes an empty manifest" {
@@ -138,4 +170,22 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     assert_output ''
     run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
     assert_output ''
+}
+
+# The edge's Caddy runtime (SDLC #1244): the boundary holds with the config and
+# the two units as rows, the image names none of them, and the staged payload
+# starts exactly the two units -- the apply program is a program, not a unit --
+# and carries no recovery blob.
+@test "the edge's manifest holds the boundary and stages its units" {
+    run "$boundary" --manifest hosts/edge/sysext/payload.tsv \
+        --image hosts/edge/Containerfile
+    assert_success
+
+    run "$stage" --host edge --out "$BATS_TEST_TMPDIR/edge"
+    assert_success
+    run cat "$BATS_TEST_TMPDIR/edge/usr/share/smortress/sysext-units.txt"
+    assert_output $'smoresnet-copyparty.service\nsmoresnet-recovery.service'
+    assert [ -f "$BATS_TEST_TMPDIR/edge/usr/share/smoresnet/Caddyfile" ]
+    assert [ -x "$BATS_TEST_TMPDIR/edge/usr/libexec/smoresnet-caddy-apply" ]
+    assert [ ! -e "$BATS_TEST_TMPDIR/edge/usr/share/smoresnet/recovery.secret" ]
 }

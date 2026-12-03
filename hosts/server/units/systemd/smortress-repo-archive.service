@@ -14,21 +14,27 @@ Type=oneshot
 # Root, because the capture runs its tool in a container and podman here is
 # rootful: a user service cannot reach /var/lib/containers, and a rootless podman
 # would need a subuid range and a runtime directory this image does not ship. The
-# account that owns the archive is still the storage table's -- the container is
-# started with --user 1000:1000, uid 1000 being the account the base image
-# creates and every Quadlet here runs as -- so nothing under the dataset ends up
+# account the container runs as is the dataset's owner, which the driver reads
+# from the dataset mount -- the storage table names it and init-zpool applies it,
+# so the unit names no uid of its own -- and nothing under the dataset ends up
 # owned by root.
 #
 # The token is root-only on disk and systemd copies it in with LoadCredential,
-# which leaves the copy 0400 root. The container's uid is the one that has to
-# read it, so the unit hands that one file over before the run starts; the
-# credential directory itself stays root-only.
+# which leaves the copy 0400 root in a directory systemd mounts read-only for
+# this unit (2026-12-03, extension af338d0a). The driver therefore writes the
+# copy this unit names into the runtime directory, as the dataset's owner, before
+# the container mounts it. The directory is 0711 so that account can enter it
+# while every child stays root-only.
 LoadCredential=github-token:/run/smortress/secrets/agent-github-token.yaml
-ExecStartPre=chown 1000:1000 %d/github-token
+RuntimeDirectory=smortress-repo-archive
+RuntimeDirectoryMode=0711
+# The driver mounts the file this names, read-only, and tells the container's
+# askpass helper where it is.
+Environment=REPO_ARCHIVE_TOKEN_FILE=%t/smortress-repo-archive/github-token
 # The engine is the pinned runtime image, named once: the capture reads it as
 # REPO_ARCHIVE_IMAGE and runs its tool inside it. Never a tag -- the host has no
 # registry credential and the runtime policy accepts only our signature.
-Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:75ef9218d4e6746facc14e152f35fa612e9c5873b179b342e19f5d0d4040a954
+Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:f021e24f1212a8d791a1b653c15791866865ad04a3074760971bb7d82db84254
 ExecStart=/usr/libexec/repo-archive-capture
 # The sandbox this unit used to carry is the container's now: one `podman run`
 # with a read-only root, no capabilities, no new privileges, a host network and

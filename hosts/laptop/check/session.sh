@@ -4,28 +4,41 @@
 # session: what the fallback desktop starts, the packages it calls, and the
 # greeter that opens it.
 
-if grep -q 'spawn-at-startup "noctalia"' rootfs/etc/niri/config.kdl 2>/dev/null; then
-  ok "the fallback niri config starts Noctalia"
+# The reader's path is /etc/umbriel/config.toml and /etc/greetd/config.toml, and
+# the files behind them are the extension's: an edit to either is a sysext
+# release, not an image change. A regular file here would put the config back in
+# the image and the payload row would ship a second copy of it.
+if [[ -L rootfs/etc/umbriel/config.toml ]] &&
+  [[ $(readlink rootfs/etc/umbriel/config.toml) == /usr/share/umbriel/config.toml ]] &&
+  [[ -L rootfs/etc/greetd/config.toml ]] &&
+  [[ $(readlink rootfs/etc/greetd/config.toml) == /usr/share/greetd/config.toml ]] &&
+  [[ -f sysext/usr/share/umbriel/config.toml ]] &&
+  [[ -f sysext/usr/share/greetd/config.toml ]]; then
+  ok "the session config is the extension's, behind the paths the readers use"
 else
-  bad "the fallback niri config starts Noctalia"
+  bad "the session config is the extension's, behind the paths the readers use"
 fi
 
-if grep -q 'spawn "zellij" "terminal" "-c" "main"' rootfs/etc/niri/config.kdl 2>/dev/null &&
-  grep -q 'spawn "brave-origin"' rootfs/etc/niri/config.kdl &&
-  grep -q 'spawn "dolphin"' rootfs/etc/niri/config.kdl &&
-  ! grep -q 'wezterm' rootfs/etc/niri/config.kdl; then
+if grep -q '^autostart = \["noctalia"\]' sysext/usr/share/umbriel/config.toml 2>/dev/null; then
+  ok "the fallback Umbriel config starts Noctalia"
+else
+  bad "the fallback Umbriel config starts Noctalia"
+fi
+
+if grep -qF 'spawn zellij terminal -c main' sysext/usr/share/umbriel/config.toml 2>/dev/null &&
+  grep -qF 'spawn flatpak run net.waterfox.waterfox' sysext/usr/share/umbriel/config.toml &&
+  grep -qF 'spawn dolphin' sysext/usr/share/umbriel/config.toml &&
+  ! grep -q 'wezterm' sysext/usr/share/umbriel/config.toml; then
   ok "the fallback session opens the image's apps"
 else
   bad "the fallback session opens the image's apps"
 fi
 
-if grep -q 'install brave-origin' Containerfile &&
-  grep -q 'gpgcheck=1' Containerfile &&
-  grep -q "sed -i 's/^enabled=1\$/enabled=0/'" Containerfile &&
+if ! grep -qE 'yum.repos.d/brave' Containerfile &&
   grep -qE ' dolphin ImageMagick jq' Containerfile; then
-  ok "Brave Origin comes from the vendor repo, disabled after install"
+  ok "no browser repo enters the image"
 else
-  bad "Brave Origin must come from the vendor repo, disabled after install"
+  bad "the image must carry no browser vendor repo"
 fi
 
 if ! grep -qE 'tuned-ppd|playerctl|brightnessctl|grim|slurp|gvfs-mtp|iwlwifi-mvm-firmware|rsync|alsa-utils|foot|tuigreet' Containerfile; then
@@ -43,6 +56,20 @@ if grep -qE '^ +pipewire .*pipewire-pulseaudio' Containerfile &&
   ok "the image ships the PulseAudio server the session's clients expect"
 else
   bad "the image ships the PulseAudio server the session's clients expect"
+fi
+
+# Waterfox is a Flatpak, and the sandbox needs three things from the host for
+# speech synthesis: the client library the freedesktop runtime does not ship,
+# the espeak-ng module behind the daemon, and a socket the user manager starts
+# at login. The package enables only its system unit, so the global enable is
+# part of the fix rather than a detail of the package's scriptlets.
+if grep -qE '^ +(.* )?speech-dispatcher speech-dispatcher-espeak-ng' Containerfile &&
+  grep -q 'systemctl --global enable .*speech-dispatcher.socket' Containerfile &&
+  grep -q 'test -f /usr/lib64/libspeechd.so.2' Containerfile &&
+  grep -q 'test -x /usr/lib64/speech-dispatcher-modules/sd_espeak-ng' Containerfile; then
+  ok "the image gives the Flatpak browser a speech-dispatcher to talk to"
+else
+  bad "the image gives the Flatpak browser a speech-dispatcher to talk to"
 fi
 
 # Intel Xe has no VA-API driver in mesa: iHD is a separate package. Without it
@@ -67,26 +94,50 @@ else
   bad "the image ships the Wayland clipboard tools fish calls"
 fi
 
+# The compositor and its portal are Terra packages, not Fedora ones, and niri
+# must be gone so the removed session cannot come back through an install line.
+if grep -qE '^ +(.* )?umbriel-nightly[ ;]' Containerfile &&
+  ! grep -qE '^ +niri[ ;]' Containerfile &&
+  grep -q 'test -x /usr/bin/umbriel' Containerfile &&
+  grep -q 'test -f /usr/share/xdg-desktop-portal/umbriel-portals.conf' Containerfile; then
+  ok "the image installs the compositor and its portal, and no niri"
+else
+  bad "the image installs the compositor and its portal, and no niri"
+fi
+
+# start-umbriel copies the session variables into the D-Bus activation
+# environment with dbus-update-activation-environment. The base ships
+# dbus-broker alone, so a missing dbus-tools leaves the bus on its launch-time
+# environment -- a warning, not a failure, which is why the package and the
+# binary it must supply are asserted here rather than left to the boot.
+if grep -qE '^ +(.* )?dbus-tools[ ;]' Containerfile &&
+  grep -q 'test -x /usr/bin/dbus-update-activation-environment' Containerfile; then
+  ok "the image ships the D-Bus tool start-umbriel's environment import runs"
+else
+  bad "the image ships the D-Bus tool start-umbriel's environment import runs"
+fi
+
 if grep -qE '^u[[:space:]]+greeter[[:space:]]' rootfs/usr/lib/sysusers.d/smorespro-greeter.conf 2>/dev/null; then
   ok "the image creates the greeter user greetd validates"
 else
   bad "the image creates the greeter user greetd validates"
 fi
 
-if grep -q '^\[initial_session\]' rootfs/etc/greetd/config.toml 2>/dev/null &&
-  grep -q '^user = "smores"' rootfs/etc/greetd/config.toml; then
+if grep -q '^\[initial_session\]' sysext/usr/share/greetd/config.toml 2>/dev/null &&
+  grep -q '^user = "smores"' sysext/usr/share/greetd/config.toml &&
+  grep -q '^command = "start-umbriel"' sysext/usr/share/greetd/config.toml; then
   ok "greetd autologins through initial_session"
 else
   bad "greetd autologins through initial_session"
 fi
 
-# plymouth-quit decides whether the console shows between the splash and niri:
-# the vendor unit restores the VT to text for the second greetd spends spawning
-# niri. The override resets the inherited ExecStart first, or systemd keeps both
-# and the daemon is told to quit twice.
+# plymouth-quit decides whether the console shows between the splash and
+# Umbriel: the vendor unit restores the VT to text for the second greetd spends
+# spawning the session. The override resets the inherited ExecStart first, or
+# systemd keeps both and the daemon is told to quit twice.
 splash=rootfs/usr/lib/systemd/system/plymouth-quit.service.d/10-retain-splash.conf
 if [[ $(directives "$splash" 2>/dev/null) == $'[Service]\nExecStart=\nExecStart=-/usr/bin/plymouth quit --retain-splash' ]]; then
-  ok "plymouth-quit keeps the splash frame until niri paints"
+  ok "plymouth-quit keeps the splash frame until Umbriel paints"
 else
-  bad "plymouth-quit keeps the splash frame until niri paints"
+  bad "plymouth-quit keeps the splash frame until Umbriel paints"
 fi

@@ -121,6 +121,11 @@ esac
 base_image=${!base_var}
 # The build context is the repository root, never a host tree.
 context=$repo
+# The baseline extension CI builds lands here for the Containerfile to copy
+# (publish-bootc.yml). A local build has no signing key, so the directory exists
+# and is empty: the image ships no baseline and the first boot fetches one.
+install -d "$context/build/baseline"
+: >"$context/build/baseline/.keep"
 
 engine=${ENGINE:-podman}
 if ! command -v "$engine" >/dev/null 2>&1; then

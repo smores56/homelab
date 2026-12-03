@@ -52,11 +52,64 @@ fixture() {
 	assert grep -qF 'docker://ghcr.io/smores56/homelab-platform/edge:latest' "$out/smoresnet-platform-update.service"
 }
 
+# The laptop renders only the sysext templates from the shared set, so the
+# property is keyed on the facts alone: no PLANE, no units -- whatever the rest of
+# the file says.
 @test "a host with no plane renders nothing" {
-	run python3 lib/systemd/render-units.py --facts lib/hosts.d/laptop.env \
+	sed '/^PLANE=/d' lib/hosts.d/laptop.env >"$BATS_TEST_TMPDIR/no-plane.env"
+	run python3 lib/systemd/render-units.py --facts "$BATS_TEST_TMPDIR/no-plane.env" \
 		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/none"
 	assert_success
 	assert [ -z "$(ls -A "$BATS_TEST_TMPDIR/none" 2>/dev/null)" ]
+}
+
+# A host that pages nothing has no page lines to render: the laptop runs the
+# sysext updater with no deploy-page and no declared check, and an empty fact is
+# neither a value nor a check.
+@test "a host that pages nothing renders the sysext units without the page" {
+	mkdir -p "$BATS_TEST_TMPDIR/sysext"
+	cp lib/systemd/units/sysext-*.in "$BATS_TEST_TMPDIR/sysext/"
+	run python3 lib/systemd/render-units.py --facts lib/hosts.d/laptop.env \
+		--templates "$BATS_TEST_TMPDIR/sysext" --out "$BATS_TEST_TMPDIR/pageless"
+	assert_success
+	unit=$BATS_TEST_TMPDIR/pageless/smorespro-sysext-update.service
+	assert [ -f "$unit" ]
+	# Every rendered unit, not just the one that carries the page today: the
+	# boot unit kept an unconditional OnFailure= once, and a laptop's hook then
+	# named a unit it does not ship.
+	for rendered in "$BATS_TEST_TMPDIR/pageless"/*; do
+		refute grep -qE 'DEPLOY_PING|OnFailure=|deploy-page' "$rendered"
+	done
+}
+
+# A block key the facts do not carry is the same mistake as a token they miss:
+# a typo must not silently delete the page hook of a host that pages.
+@test "a block whose key the facts do not carry fails the render" {
+	tmp=$(fixture)
+	sed -i '/^PLANE_PAGE=/d' "$tmp/edge.env"
+	run python3 "$tmp/render-units.py" --facts "$tmp/edge.env" \
+		--templates "$tmp/units" --out "$tmp/out"
+	assert_failure 2
+	assert_output --partial 'no PLANE_PAGE in the host'
+}
+
+@test "a block key that is neither 0 nor 1 fails the render" {
+	tmp=$(fixture)
+	sed -i 's|^PLANE_PAGE=.*|PLANE_PAGE=yes|' "$tmp/edge.env"
+	run python3 "$tmp/render-units.py" --facts "$tmp/edge.env" \
+		--templates "$tmp/units" --out "$tmp/out"
+	assert_failure 2
+	assert_output --partial 'a block key is 0 or 1'
+}
+
+# And a host that does page keeps the hook, on the check its facts name.
+@test "a host that pages keeps the page hook" {
+	python3 lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
+		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/paged"
+	unit=$BATS_TEST_TMPDIR/paged/smoresnet-sysext-update.service
+	assert grep -qxF 'OnFailure=smoresnet-page@%n.service' "$unit"
+	assert grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' "$unit"
+	assert grep -qxF 'ExecStartPost=-/usr/libexec/deploy-page --ok %n' "$unit"
 }
 
 @test "the renderer refuses a value the facts do not supply" {
@@ -118,4 +171,20 @@ fixture() {
 		--templates "$tmp/units" --out "$tmp/out"
 	assert_failure 2
 	assert_output --partial 'is not a unit-name prefix'
+}
+
+# systemd-sysext merges into the mount namespace of the process that runs it.
+# Any sandbox option that gives a unit a namespace of its own therefore discards
+# the merge when the unit exits, while the updater goes on to report the digest it
+# installed: the host serves the previous extension and every check inside the
+# unit passed (2026-12-03, `systemd-sysext status` still naming the boot merge).
+# These are the directives that create one; the units carry none of them.
+@test "the sysext units merge in the host's mount namespace" {
+	python3 lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
+		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/units"
+	for unit in smoresnet-sysext-update.service smoresnet-sysext-boot.service; do
+		run grep -E '^(PrivateTmp|PrivateDevices|PrivateMounts|PrivateUsers|Protect[A-Z][A-Za-z]*|ReadWritePaths|ReadOnlyPaths|InaccessiblePaths|BindPaths|BindReadOnlyPaths|TemporaryFileSystem|RootDirectory|RootImage|MountFlags)=' \
+			"$BATS_TEST_TMPDIR/units/$unit"
+		assert_failure || fail "$unit runs in a private mount namespace, so its merge is discarded"
+	done
 }

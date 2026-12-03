@@ -2,6 +2,8 @@
   "exclude": [
     ".git",
     ".git/*",
+    ".zfs",
+    ".zfs/*",
     ".stfolder",
     ".stversions",
     ".stversions/*",

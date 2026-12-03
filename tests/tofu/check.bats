@@ -402,3 +402,118 @@ apply_code() { grep -Ev '^[[:space:]]*#' "$apply_workflow"; }
     grep -q "github.event_name != 'workflow_dispatch'" <<<"$code" ||
         fail "the destructive-plan stop is not limited to an owner dispatch"
 }
+
+# --- mail for the apex -------------------------------------------------------
+# Thundermail receives every address at sammohr.dev, so this set is the whole
+# delivery path. What a plan cannot state is that the names are the ones a
+# client queries, that no second record answers at them (two apex TXTs are a
+# permerror, and two v=DMARC1 records are no policy at all), and that the
+# provider the DKIM and MTA-STS CNAMEs delegate to is the one the runbook
+# verifies. A provider datum that is internally consistent but unreachable is
+# green here, which is why the runbook, not this file, fetches it.
+# Blocks are whitespace-collapsed so `tofu fmt`'s alignment is not measured.
+
+mail_block() {
+    extract "cloudflare_dns_record.mail_$1" | sed 's/[[:space:]]\{1,\}/ /g'
+}
+# A renamed resource must fail the assertion, not pass it on an empty block.
+mail_present() {
+    local block
+    block=$(mail_block "$1")
+    if [ -z "$block" ]; then
+        printf 'no cloudflare_dns_record.mail_%s in tofu/*.tf\n' "$1" >&2
+        return 1
+    fi
+    printf '%s\n' "$block"
+}
+mail_has() { mail_present "$1" | grep -qF -- "$2"; }
+mail_lacks() { ! mail_present "$1" | grep -qF -- "$2"; }
+
+@test "the apex MX points at Thundermail" {
+    mail_has mx 'name = var.domain'
+    mail_has mx 'type = "MX"'
+    mail_has mx 'content = local.mail_target'
+    mail_has mx 'priority = 10'
+}
+
+@test "the SPF record names Thundermail and closes the domain" {
+    mail_has spf 'name = var.domain'
+    mail_has spf 'type = "TXT"'
+    mail_has spf 'v=spf1 include:spf.thundermail.com -all'
+}
+
+# Two records of either type break mail without failing a plan: a second MX at
+# the same priority splits delivery, and a second v=spf1 is a permerror.
+@test "the config declares exactly one MX and one SPF record" {
+    eq "$(count '^[[:space:]]*type[[:space:]]*=[[:space:]]*"MX"')" 1
+    eq "$(count 'v=spf1')" 1
+}
+
+@test "DMARC is declared once, relaxed, and reports to postmaster" {
+    mail_has dmarc 'name = "_dmarc.${var.domain}"'
+    mail_has dmarc 'type = "TXT"'
+    mail_has dmarc 'v=DMARC1; p=none; rua=mailto:postmaster@${var.domain}'
+    eq "$(count 'v=DMARC1')" 1
+}
+
+# MTA-STS is absent on purpose: the provider's policy host answers with their
+# wildcard certificate, so no sender can fetch a policy (tofu/mail.tf explains
+# the fallback and the condition for restoring the pair). The assertion keeps a
+# later re-add from landing the pointer without the document.
+@test "no MTA-STS records are published until the provider serves a policy" {
+    hasnt '_mta-sts[.:]'
+    hasnt 'name[[:space:]]*=[[:space:]]*"mta-sts\.'
+}
+
+@test "TLS reports go to postmaster at the apex" {
+    mail_has tls_rpt 'name = "_smtp._tls.${var.domain}"'
+    mail_has tls_rpt 'v=TLSRPTv1; rua=mailto:postmaster@${var.domain}'
+}
+
+@test "the three DKIM selectors are CNAMEs under domainkey" {
+    mail_has dkim 'for_each = toset(local.mail_dkim_selectors)'
+    mail_has dkim 'name = "${each.value}._domainkey.${var.domain}"'
+    mail_has dkim 'content = "${each.value}.${var.domain}.dkim.thunderhosted.com"'
+    mail_has dkim 'proxied = false'
+}
+
+@test "the DKIM selector list is the provider's three" {
+    has 'mail_dkim_selectors = \["tm1", "tm2", "tm3"\]'
+}
+
+@test "no record is proxied, so no DKIM selector answers with Cloudflare's addresses" {
+    hasnt 'proxied[[:space:]]*=[[:space:]]*true'
+}
+
+@test "no record type that cannot be proxied sets it anyway" {
+    local type
+    for type in mx spf dmarc tls_rpt srv; do
+        mail_lacks "$type" 'proxied' ||
+            fail "the $type record sets proxied"
+    done
+}
+
+@test "the SRV set covers every autoconfig service on its own port" {
+    local want
+    for want in \
+        '_jmap[[:space:]]*=[[:space:]]*443' \
+        '_caldavs[[:space:]]*=[[:space:]]*443' \
+        '_carddavs[[:space:]]*=[[:space:]]*443' \
+        '_imaps[[:space:]]*=[[:space:]]*993' \
+        '_submission[[:space:]]*=[[:space:]]*587'; do
+        has "$want" || fail "the SRV map does not carry $want"
+    done
+    # The unsuffixed names are the services RFC 6764 defines without TLS; a map
+    # entry without the `s` autoconfigures nothing for a TLS client.
+    hasnt '_caldav[[:space:]]*='
+    hasnt '_carddav[[:space:]]*='
+}
+
+@test "the SRV records are services under the domain and prefer Thundermail" {
+    mail_has srv 'name = "${each.key}._tcp.${var.domain}"'
+    mail_has srv 'type = "SRV"'
+    mail_has srv 'priority = 0'
+    mail_has srv 'weight = 1'
+    mail_has srv 'target = local.mail_target'
+    mail_has srv 'port = each.value'
+}

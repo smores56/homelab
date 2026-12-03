@@ -1,7 +1,8 @@
 # Cloudflare zone and tailnet policy, as code
 
-This directory is the whole Cloudflare account's edge config: DNS records and the
-tailnet policy. The Access applications and the host and cluster tunnels are
+This directory is the whole Cloudflare account's edge config: the edge's DNS
+records, the zone's CAA policy, the apex mail path (`mail.tf`) and the tailnet
+policy. The Access applications and the host and cluster tunnels are
 retired (SDLC #833). `hosts/edge/runbook.md` explains the shape; this file only
 says how a change travels. SSH is deliberately absent: it is tailnet-only
 (design #767), so no record, no tunnel ingress, no Access application and no

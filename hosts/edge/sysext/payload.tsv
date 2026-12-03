@@ -1,4 +1,4 @@
-# What this host's runtime extension ships (SDLC #1234).
+# What this host's runtime extension ships (SDLC #1234, #1244).
 #
 # One row per file: <source from the repository root> <path in the payload>,
 # tab-separated. lib/sysext/stage.sh copies the rows into a /usr tree,
@@ -6,5 +6,34 @@
 # greenboot requires, and .github/workflows/publish-sysext.yml publishes the
 # result.
 #
-# Empty until this host's own tasks name what moves: the payload is a decision
-# per host, not a default.
+# The Caddy runtime is the edge's payload (SDLC #1244): the Caddyfile and the two
+# units that serve it, not the box's boot contract. A route change is then a
+# signed extension and a merge, not an image rebuild, a reboot and greenboot's
+# judgement of a boot that changed nothing but a config line.
+#
+# What stays in the image, and why:
+#
+#   * firewalld and its zones: the public surface is decided before anything
+#     may be published on it.
+#   * the tailnet join and its enrollment: the tailnet is the only route in, so a
+#     host that could not join one before the extension merged would need a
+#     console.
+#   * the boot counter, greenboot and the boot-rw unit: greenboot judges the boot
+#     that a switch reboots into, which is before any merge.
+#   * sshd and its hardening drop-in: it is the way in from that tailnet.
+#   * the recovery reader, its program and its public blob (recovery.secret): the
+#     reader unlocks the view that the file server serves, so the two start
+#     together, and the blob is content of the image's /usr -- the extension is a
+#     public release asset and never carries it.
+#
+# The two units cannot be `systemctl enable`d by an image that no longer ships
+# them, so the image's tmpfiles fragment writes their wants symlinks at boot
+# (hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf); a dangling link is a
+# unit systemd skips, which is not a failed boot. The program the updater runs
+# after a merge rides here too: it validates and loads the file it just installed
+# (hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply, named by
+# lib/hosts.d/edge.env).
+hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service	/usr/lib/systemd/system/smoresnet-copyparty.service
+hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service	/usr/lib/systemd/system/smoresnet-recovery.service
+hosts/edge/rootfs/usr/share/smoresnet/Caddyfile	/usr/share/smoresnet/Caddyfile
+hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply	/usr/libexec/smoresnet-caddy-apply

@@ -9,12 +9,20 @@ it reads on the host, with {{token}} where a host differs, and --facts names the
 values for one host. Rendering happens inside the image build, so no rendered
 copy is committed and the two images cannot hold two versions of one directive.
 
-Only {{token}} is substituted. The unit text is copied otherwise byte for byte,
-which matters for ExecStart: the daily update resolves a tag to a digest with
-`$${digest}`, and a renderer that expanded shell syntax would rewrite it.
+Only {{token}} is substituted, and a `{{#if KEY}}` block is kept or dropped. The
+unit text is copied otherwise byte for byte, which matters for ExecStart: the
+daily update resolves a tag to a digest with `$${digest}`, and a renderer that
+expanded shell syntax would rewrite it.
 
 A facts file with no PLANE=1 describes a host that runs no platform plane; this
 program then renders nothing and exits 0.
+
+One shape the facts cannot spell as a value is a block a host does not have at
+all: `{{#if KEY}} ... {{/if}}` is kept when the host sets KEY=1 and dropped when
+it sets KEY=0. The key itself must be there: the laptop renders the sysext units
+out of this same set and pages nothing, and a block key the facts miss is the
+same mistake as a token they miss -- refusing it keeps a typo from silently
+deleting the page hook of a host that pages. Nesting is not supported.
 """
 
 import argparse
@@ -34,6 +42,9 @@ PREFIX = re.compile(r"[a-z][a-z0-9]*")
 # --format argument is a Go template that itself reads `{{.Digest}}`, which is
 # unit text and has to survive this program untouched.
 GO_TEMPLATE = re.compile(r"\{\{\.[A-Za-z0-9_.]*\}\}")
+# A block is not a token: the body is unit text, rendered as usual once the
+# block is kept, so every token inside it still needs a fact.
+CONDITIONAL = re.compile(r"\{\{#if ([A-Z][A-Z0-9_]*)\}\}(.*?)\{\{/if\}\}", re.DOTALL)
 
 
 def die(message: str) -> None:
@@ -74,6 +85,17 @@ def read_facts(path: pathlib.Path) -> dict[str, str]:
 
 def render(template: pathlib.Path, facts: dict[str, str]) -> str:
     text = template.read_text()
+
+    def conditional(match: re.Match) -> str:
+        key = match.group(1)
+        if key not in facts:
+            die(f"{template.name}: no {key} in the host's facts")
+        value = facts[key]
+        if value not in ("0", "1"):
+            die(f"{template.name}: {key} is {value!r}; a block key is 0 or 1")
+        return match.group(2) if value == "1" else ""
+
+    text = CONDITIONAL.sub(conditional, text)
 
     def substitute(match: re.Match[str]) -> str:
         key = match.group(1)

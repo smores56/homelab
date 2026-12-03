@@ -286,6 +286,45 @@ sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3
 Greenboot's verdict is the only one, and a refused image is fixed by publishing a
 new one: there is nothing to unblock on the box.
 
+### The Caddy runtime rides the extension
+
+The Caddy configuration and the two units that serve it are this host's payload
+(`hosts/edge/sysext/payload.tsv`, SDLC #1244), published by
+`.github/workflows/publish-edge-sysext.yml` and applied by
+`smoresnet-sysext-update.timer` at 04:00. The image keeps the boot contract:
+firewalld, the tailnet join, the boot counter, sshd, and the recovery reader with
+its blob. So a route change is a signed merge, not an image rebuild and a reboot.
+
+**A boot with no extension yet still has its plane.** The image ships the signed
+copy of this host's payload CI built (the baseline), and
+`smoresnet-sysext-boot.service` installs and merges it before `multi-user.target`
+— so greenboot judges a boot that is serving, not an image waiting for 04:00. A
+release older than the image is never put back: the boot path keeps the extension
+already on disk.
+
+**A night that replaced the image ends with three steps.** The merge puts the new
+config under `/usr` while Caddy is running, so the updater runs
+`/usr/libexec/smoresnet-caddy-apply` after it starts what the extension ships:
+`caddy validate` parses the merged file with `/etc/caddy/edge.env`, the unit is
+restarted to load it (the file sets `admin off`, so a reload would change
+nothing), and `photos`, `opds` and `recovery` are asked for the answer each one
+owns. A step that fails is counted and the run exits nonzero into
+`OnFailure=smoresnet-page@%n.service`; nothing is rolled back and `.prev` stays
+beside the installed extension.
+
+```sh
+systemctl list-timers smoresnet-sysext-update.timer
+journalctl -b -u smoresnet-sysext-update.service --no-pager -n 60
+systemd-sysext status
+sudo /usr/libexec/smoresnet-caddy-apply        # the same three steps, by hand
+```
+
+`caddy validate` failing leaves the running configuration in place — the box
+keeps serving what it served — and a name that does not answer is the merge
+having changed something it should not have. Fix it by publishing a new
+extension, or put `.prev` back and `systemd-sysext refresh`; no step here
+reboots the host.
+
 ### Daily deploy and greenboot rollback drill (edge)
 
 The server's drill (`hosts/server/runbook.md`, "4.10 Daily deploy and greenboot
@@ -351,3 +390,72 @@ Applied from the smortress checkout; what a wrong apply takes down is on this bo
 - `recovery.sammohr.dev` is password-only and has no Access gate: write denial is
   the control. If that denial weakens, add an Access application back as a reviewed
   change, never as a dashboard edit.
+
+## Mail for the apex
+
+`sammohr.dev` takes its mail from Thundermail, and `tofu/mail.tf` is the whole
+delivery path: MX, SPF, DKIM selectors, TLS reports, DMARC and the SRV
+autoconfig set. The records were dashboard edits under the provider this
+replaced. Cloudflare answers a second MX or TXT at a name it already has, so a
+deletion this misses does not fail the apply: it splits inbound mail, voids SPF
+and voids DMARC while the plan is green. Delete first, then apply, then read the
+zone back.
+
+1. In the Cloudflare dashboard, delete the old provider's records:
+   - `@` TXT `t-verify=…` — the old provider's domain verification.
+   - `@` TXT — `v=spf1 include:spf.tutanota.de -all`
+   - `_dmarc` TXT — `v=DMARC1; p=quarantine; adkim=s`
+   - `@` MX — `10 mail.tutanota.de.` — last. Senders then fall back to the apex
+     A, which is proxied, so mail is deferred rather than bounced: nothing is
+     lost for a few hours, but the window is a deferral, not a handoff.
+2. Merge the PR. `tofu-apply` plans and applies unattended while the plan only
+   adds records, and stops on anything else.
+3. Read the zone back, and assert one answer per MX/TXT name — a second record
+   is the half-deleted state above:
+   ```sh
+   dig +short -t MX sammohr.dev @1.1.1.1
+   dig +short -t TXT sammohr.dev @1.1.1.1
+   dig +short -t TXT _dmarc.sammohr.dev @1.1.1.1
+   dig +short -t TXT _smtp._tls.sammohr.dev @1.1.1.1
+   dig +short -t CNAME tm1._domainkey.sammohr.dev @1.1.1.1
+   dig +short -t SRV _imaps._tcp.sammohr.dev @1.1.1.1
+   dig +short -t SRV _caldavs._tcp.sammohr.dev @1.1.1.1
+   ```
+   Expected: `10 mail.thundermail.com.`, `v=spf1 include:spf.thundermail.com
+   -all`, `v=DMARC1; p=none; rua=mailto:postmaster@sammohr.dev`,
+   `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
+   `tm1.sammohr.dev.dkim.thunderhosted.com.`, `0 1 993 mail.thundermail.com.`
+   and `0 1 443 mail.thundermail.com.`
+4. MTA-STS is not published. The provider's `_mta-sts` TXT names
+   `mta-sts.<domain>` as its policy host, and that name answers with their
+   wildcard `*.thundermail.com` certificate, so no sender can fetch a policy and
+   each falls back to opportunistic TLS (RFC 8461 §4.1). Check whether that has
+   changed before restoring anything:
+   ```sh
+   curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
+   ```
+   Only when it returns a policy whose `mx` is `mail.thundermail.com` is the
+   pair worth its keep: add the `_mta-sts` TXT with the id the provider prints
+   and the `mta-sts` CNAME to their host, and merge.
+5. Wait for the DKIM keys, which the provider mints for the domain after it is
+   added — until then the selector CNAME points at a name that does not resolve:
+   ```sh
+   dig +short -t TXT tm1._domainkey.sammohr.dev @1.1.1.1
+   ```
+   A `v=DKIM1;…` answer is the key; an empty one means signing is not live yet.
+6. Send a message from another account and read the receiving headers: `spf=pass
+   dkim=pass dmarc=pass`. Delivery alone proves nothing — `p=none` lets a
+   DKIM-less message through.
+
+DMARC is `p=none` for the first week. The `rua` in `tofu/mail.tf` is what makes
+that checkable: once the aggregate reports and the `_smtp._tls` reports show no
+legitimate sender failing, change the content to `v=DMARC1; p=quarantine;
+adkim=s` and merge — the plan is an in-place update.
+
+A rollback is the same file edited back to the old values (`10
+mail.tutanota.de.`, `include:spf.tutanota.de`, `p=quarantine; adkim=s`). The
+content edits apply unattended; a record type change is a replacement, so the
+plan stops and `gh workflow run tofu-apply.yml` from the owner account is the
+deliberate dispatch. Reverting the commit instead destroys the records and
+leaves the names empty until that dispatch — the same end state, reached with
+mail down.

@@ -21,7 +21,8 @@
 # starts it. Each row therefore carries the kind as well -- `<name>\t<unit|quadlet>`
 # -- because a generated unit has no file for `systemd-analyze verify` to read and
 # the updater cannot tell the two apart from the name alone: `foo.service` is a
-# unit file in one row and a Quadlet's output in the next.
+# unit file in one row and a Quadlet's output in the next. A template unit file
+# (`foo@.service`) ships and is not listed: nothing starts one by its own name.
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -103,7 +104,14 @@ while IFS=$'\t' read -r source dest; do
   install -D -m "$(stat -c %a -- "$path")" "$path" "$out$dest"
   # A direct child of the unit directory is a unit; a drop-in below it is not.
   if [[ $dest == "$units"/* && ${dest#"$units"/} != */* ]]; then
-    shipped+=("${dest#"$units"/}")
+    name=${dest#"$units"/}
+    # A template has no [Install] and is started only through an instance:
+    # `systemctl start foo@.service` refuses its own name with "missing the
+    # instance name", which the updater counted as a failed start and paged for
+    # (2026-12-03, extension af338d0a). The file still ships; nothing starts it.
+    if [[ $name != *@.* ]]; then
+      shipped+=("$name")
+    fi
   # A direct child of the Quadlet directory is a generated unit, so the name the
   # updater starts is the one the generator will write, not the file's, and the
   # kind is what tells it not to hand that name to systemd-analyze.
@@ -122,12 +130,12 @@ install -d "$out/usr/share/smortress"
 # subset is a second, additive file -- absent from an older extension, which a
 # reader treats as "no generated units".
 if ((${#shipped[@]})); then
-  printf '%s\n' "${shipped[@]}" | sort >"$out/usr/share/smortress/sysext-units.txt"
+  printf '%s\n' "${shipped[@]}" | LC_ALL=C sort >"$out/usr/share/smortress/sysext-units.txt"
 else
   : >"$out/usr/share/smortress/sysext-units.txt"
 fi
 if ((${#generated[@]})); then
-  printf '%s\n' "${generated[@]}" | sort >"$out/usr/share/smortress/sysext-quadlets.txt"
+  printf '%s\n' "${generated[@]}" | LC_ALL=C sort >"$out/usr/share/smortress/sysext-quadlets.txt"
 else
   : >"$out/usr/share/smortress/sysext-quadlets.txt"
 fi

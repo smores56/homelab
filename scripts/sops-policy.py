@@ -92,6 +92,11 @@ def render(profile: str) -> str:
 
 
 def age_recipients(path: Path) -> list[str]:
+    # A tracked symlink is not ciphertext: git stores the link, not the file it
+    # names, and an image's /etc link points at /usr/share, which exists only
+    # after a merge. Reading through it would fail the whole scan.
+    if path.is_symlink() or not path.is_file():
+        return []
     text = path.read_text(encoding="utf-8", errors="replace")
     found = re.findall(r'"recipient"\s*:\s*"(age1[^"]+)"', text)
     if found:

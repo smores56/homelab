@@ -12,7 +12,7 @@ Description=Tell the person at the keyboard that a bootc update is staged
 # default.target, not graphical-session.target: greetd's autologin opens a PAM
 # session, so the user manager exists from the start of the session, and the
 # script waits for the notification daemon instead of ordering after a target
-# niri need not activate. The marker it writes is the interface a prompt reads.
+# Umbriel need not activate. The marker it writes is the interface a prompt reads.
 Wants=dbus.socket
 After=dbus.socket
 

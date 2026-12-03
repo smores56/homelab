@@ -1,5 +1,5 @@
-# Derived bootc image for smorespro: Fedora's minimal bootc base plus a niri
-# session. Built by scripts/build-image.sh laptop and published by
+# Derived bootc image for smorespro: Fedora's minimal bootc base plus an
+# Umbriel session. Built by scripts/build-image.sh laptop and published by
 # .github/workflows/publish-laptop-image.yml, with the repository root as the
 # build context: the signature policy, the public key and the sudoers gate this
 # image shares with the other hosts live in lib/, which no host tree contains.
@@ -8,9 +8,10 @@
 # The base is the moving fedora-bootc release tag, resolved to a digest at build
 # time. Everything added here is a distribution package from that base's Fedora
 # repositories, the configuration under rootfs/, or one of three documented
-# exceptions: Brave Origin from Brave's RPM repository, NymVPN's release
-# tarball, and the GNU Zellij build; none of them has an RPM. No signing key,
-# secret or per-machine state enters the image.
+# exceptions: NymVPN's release tarball, the GNU Zellij build, and Terra's
+# nightly Umbriel and portal; none of them is a Fedora package, and only
+# Terra's pair is an RPM. No image signing key, secret or per-machine state
+# enters the image.
 
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
@@ -33,7 +34,7 @@ ARG ZELLIJ_BUILD_TAG
 ARG ZELLIJ_DESKTOP_SHA256
 
 LABEL org.opencontainers.image.title="smorespro image" \
-      org.opencontainers.image.description="Fedora bootc base with a niri session for the smorespro laptop" \
+      org.opencontainers.image.description="Fedora bootc base with an Umbriel session for the smorespro laptop" \
       org.opencontainers.image.source="https://github.com/smores56/homelab-platform" \
       org.opencontainers.image.base.name="${BASE_IMAGE}" \
       org.opencontainers.image.base.digest="${BASE_DIGEST}" \
@@ -75,6 +76,15 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # fallback is a log line rather than an error. The package's scriptlet presets
 # pipewire-pulse.socket for every user, so nothing goes in rootfs/.
 #
+# speech-dispatcher is the host half of speech synthesis. Waterfox's Flatpak
+# dlopens libspeechd.so.2, which the freedesktop runtime does not ship, and
+# connects to $XDG_RUNTIME_DIR/speech-dispatcher, a directory its metadata
+# mounts; the client library arrives with the daemon (speech-dispatcher-libs),
+# and the espeak-ng engine is a package of its own. The socket needs the explicit
+# --global enable below: the package's scriptlet enables only the system daemon,
+# and a Flatpak browser cannot start a host unit. speech-dispatcher-utils is
+# spd-say, the one command that proves the setup speaks without a browser.
+#
 # libva-intel-media-driver is iHD, and mesa ships no VA-API driver for Xe.
 # Without it vaInitialize fails and Chromium loses the platform decoder
 # entirely: an HEVC stream shows a black frame instead of an error (AV1 still
@@ -87,15 +97,35 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # terminal truncates; the package supplies /usr/bin/wl-copy and
 # /usr/bin/wl-paste, which the build asserts below.
 #
-# Brave Origin is not in Fedora: it ships only from Brave's own RPM repository
-# (the official vendor package), so the RUN writes that repo before installing
-# it, then disables it so nothing else in the image silently trusts it. The
-# baseurl keeps a literal $basearch, which dnf5 expands per arch.
+# dbus-tools supplies /usr/bin/dbus-update-activation-environment, which
+# start-umbriel calls to copy WAYLAND_DISPLAY, DISPLAY, XDG_CURRENT_DESKTOP,
+# XDG_SESSION_TYPE and UMBRIEL_SOCKET into the session bus's activation
+# environment. The base ships dbus-broker alone, so without it the wrapper
+# cannot import the environment the bus-activated services need. The build
+# asserts the binary below.
+#
+# Umbriel ships no Fedora package. Terra's nightly is the documented Fedora
+# source for the compositor and its portal, and its RPM repository stays enabled
+# because a nightly needs updates. The repo file and the key that verifies it
+# both come from Terra's own source: terra.repo points gpgkey at a file only
+# terra-gpg-keys installs, so the key has to be in place before the transaction
+# that installs it, or dnf5 cannot read the repository at all.
+RUN set -eux; \
+    releasever="$(rpm -E %fedora)"; \
+    curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 60 \
+      -o /etc/yum.repos.d/terra.repo \
+      "https://raw.githubusercontent.com/terrapkg/packages/f${releasever}/anda/terra/release/terra.repo"; \
+    curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 60 \
+      -o "/etc/pki/rpm-gpg/RPM-GPG-KEY-terra${releasever}" \
+      "https://raw.githubusercontent.com/terrapkg/packages/f${releasever}/anda/terra/gpg-keys/RPM-GPG-KEY-terra${releasever}"; \
+    dnf5 -y --setopt=install_weak_deps=False install terra-release terra-gpg-keys
+
 RUN set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
-      niri noctalia xwayland-satellite greetd \
+      umbriel-nightly noctalia greetd dbus-tools xorg-x11-server-Xwayland \
       xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-gnome \
       pipewire wireplumber pipewire-alsa pipewire-pulseaudio pipewire-utils alsa-ucm rtkit \
+      speech-dispatcher speech-dispatcher-espeak-ng speech-dispatcher-utils \
       mesa-dri-drivers mesa-vulkan-drivers mesa-libEGL mesa-libgbm libglvnd-egl \
       libva-intel-media-driver \
       default-fonts-core-sans glibc-langpack-en dconf gsettings-desktop-schemas \
@@ -110,9 +140,6 @@ RUN set -eux; \
       dolphin ImageMagick jq libnotify \
       git tailscale firewalld \
       syncthing wl-clipboard; \
-    printf '[brave-browser]\nname=Brave Browser\nenabled=1\ngpgcheck=1\ngpgkey=https://brave-browser-rpm-release.s3.brave.com/brave-core.asc\nbaseurl=https://brave-browser-rpm-release.s3.brave.com/$basearch\n' > /etc/yum.repos.d/brave-browser.repo; \
-    dnf5 -y --setopt=install_weak_deps=False install brave-origin; \
-    sed -i 's/^enabled=1$/enabled=0/' /etc/yum.repos.d/brave-browser.repo; \
     dnf5 clean all; \
     printf '[Daemon]\nTheme=bgrt\n' > /etc/plymouth/plymouthd.conf; \
     for kdir in /usr/lib/modules/*/; do \
@@ -164,6 +191,34 @@ RUN set -eux; \
 # PAM stacks with the FIDO2 mapping both read, and the NymVPN daemon's unit and
 # polkit action.
 COPY hosts/laptop/rootfs/ /
+
+# The runtime extension (SDLC #1243): the session config lives under /usr/share
+# and arrives as a signed DDI, so changing it is not a change to this image. The
+# merge verifies the DDI's verity signature against the trust anchor shipped
+# here, and the platform templates render this host's updater -- only the sysext
+# ones, because the laptop runs no daily platform update (bootc updates stay
+# stage-only, below).
+COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/smortress-sysext.pem
+COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in /run/build/units/
+COPY lib/hosts.d/laptop.env /run/build/
+RUN python3 /run/build/units/render-units.py --facts /run/build/laptop.env \
+    --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
+# The updater program, and the copy of this host's payload CI signs. A local build
+# has no signing key and stages nothing, so the image ships no baseline and the
+# first-boot unit fetches one; CI stages the DDI in build/baseline
+# (publish-bootc.yml) and the first boot installs it before the session starts.
+# The updater sources log.sh from this directory; without it the program exits at
+# its first source line, which is every boot and every night.
+COPY scripts/lib/ /usr/libexec/lib/
+COPY scripts/sysext-update.sh /usr/libexec/sysext-update
+COPY build/baseline/ /run/build/baseline/
+RUN set -eux; \
+    chmod 0755 /usr/libexec/sysext-update; \
+    if [ -s /run/build/baseline/laptop.sysext.raw ]; then \
+      install -D -m 0644 /run/build/baseline/laptop.sysext.raw /usr/share/sysext-baseline.raw; \
+      test -s /usr/share/sysext-baseline.raw; \
+    fi; \
+    rm -rf /run/build/baseline
 
 # The containers signature policy is one contract with one per-host table, and
 # this image is where the two meet: lib/containers/policy.json is the half no
@@ -229,17 +284,41 @@ RUN set -eux; \
       smorespro-tailscale-operator.service \
       systemd-resolved.service \
       smorespro-nym-vpnd.service \
+      smorespro-sysext-update.timer \
+      smorespro-sysext-boot.service \
+      smorespro-sysext-first-boot.service \
       bootc-fetch-apply-updates.timer; \
     systemctl mask rpm-ostreed-automatic.timer; \
     systemctl set-default graphical.target
+
+# The parts of the extension wiring the enable above cannot prove about itself:
+# the boot unit is enabled and ordered before the targets it fills, the merge has
+# a trust anchor, and the renderer was handed only the sysext templates -- a full
+# render would add the daily platform update this host deliberately does not run.
+RUN set -eux; \
+    test -e /etc/systemd/system/multi-user.target.wants/smorespro-sysext-boot.service; \
+    grep -qxF 'Before=timers.target multi-user.target shutdown.target' \
+      /usr/lib/systemd/system/smorespro-sysext-boot.service; \
+    grep -qxF 'ExecStart=/usr/libexec/sysext-update --boot' \
+      /usr/lib/systemd/system/smorespro-sysext-boot.service; \
+    test -x /usr/libexec/sysext-update; \
+    test -r /usr/libexec/lib/log.sh; \
+    test -e /usr/lib/verity.d/smortress-sysext.pem; \
+    test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
+    test ! -e /usr/lib/systemd/system/smorespro-platform-update.service
 
 # Syncthing is a user service, so it is enabled globally rather than through the
 # system-unit list: a bootc build has no logged-in user to preset it for, and a
 # host without the symlink would never start it at login. The package is Fedora's
 # (2.1.7, the version the smortress container runs), so it needs no third-party
 # repository and no pin.
+#
+# speech-dispatcher.socket is the same kind of unit for a different reason: its
+# package scriptlet enables only the system daemon, and a Flatpak browser cannot
+# start a host unit, so the socket has to exist from the user manager's first
+# start.
 RUN set -eux; \
-    systemctl --global enable syncthing.service
+    systemctl --global enable syncthing.service speech-dispatcher.socket
 
 # The reminder is the other half of a stage-only laptop: nothing reboots it, so
 # the person at the keyboard has to be told a staged deployment is waiting. It is
@@ -279,6 +358,15 @@ RUN set -eux; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/smorespro.pub"' /etc/containers/policy.json >/dev/null; \
     test -s /etc/pki/containers/smorespro.pub
+
+# The hidden boot menu is a seed for /boot/grub2/custom.cfg, and the generated
+# grub.cfg sources that file only because bootupd's 41_custom drop-in says so.
+# bootupd rewrites the config only on install and adoption, so a base that
+# dropped or renamed the drop-in would leave the seed inert with the menu back
+# and nothing else failing. Prove the drop-in the seed rides on is there.
+RUN set -eux; \
+    grep -qF 'source $prefix/custom.cfg' \
+      /usr/lib/bootupd/grub2-static/configs.d/41_custom.cfg
 
 # The unlock path and the escalation gate are both pam_u2f, and the lock screen
 # also dlopens libfido2 through systemd-cryptenroll, so a base refresh that
@@ -322,6 +410,16 @@ RUN set -eux; \
     test -f /usr/lib/systemd/user/pipewire-pulse.socket; \
     test -L /etc/systemd/user/sockets.target.wants/pipewire-pulse.socket
 
+# Speech synthesis: the Flatpak browser loads the client library the freedesktop
+# runtime does not ship and talks to this host's daemon socket, so the library,
+# the engine module and the socket's enable are all load-bearing. spd-say is the
+# check that speaks without a browser.
+RUN set -eux; \
+    test -f /usr/lib64/libspeechd.so.2; \
+    test -x /usr/lib64/speech-dispatcher-modules/sd_espeak-ng; \
+    test -x /usr/bin/spd-say; \
+    test -L /etc/systemd/user/sockets.target.wants/speech-dispatcher.socket
+
 # VA-API: the iHD driver and the libva the clients dlopen it through. Both are
 # silent when missing: Chromium logs one warning and drops hardware decode.
 RUN set -eux; \
@@ -333,12 +431,30 @@ RUN set -eux; \
     test -x /usr/bin/zellij; \
     test ! -e /usr/bin/kitty
 
+# The compositor, its session wrapper and its portal: the image advertises an
+# Umbriel session, and the portal is not a dependency of the compositor. niri's
+# binaries must be gone, so the removed session cannot silently come back.
+RUN set -eux; \
+    test -x /usr/bin/umbriel; \
+    test -x /usr/bin/start-umbriel; \
+    test -f /usr/share/xdg-desktop-portal/umbriel-portals.conf; \
+    test -x /usr/bin/Xwayland; \
+    test ! -e /usr/bin/niri; \
+    test ! -e /usr/bin/niri-session
+
 # Clipboard: fish's clipboard functions exec wl-copy and wl-paste by name. A
 # missing package would make Ctrl+V return no data and Ctrl+X fall back to
 # OSC 52, which the terminal caps; assert both binaries the functions call.
 RUN set -eux; \
     test -x /usr/bin/wl-copy; \
     test -x /usr/bin/wl-paste
+
+# The activation-environment import start-umbriel performs, and the one command
+# it calls: dbus-broker ships the daemon and the launch helper, never the
+# client tools, so a base or packaging change that dropped dbus-tools would
+# leave the bus with the environment it was launched with.
+RUN set -eux; \
+    test -x /usr/bin/dbus-update-activation-environment
 
 # The exact package set this image shipped, so a running host can be compared
 # with its image. Neither the base's packages nor these are version-locked, so

@@ -50,7 +50,7 @@ StartLimitIntervalSec=300
 StartLimitBurst=5
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:75ef9218d4e6746facc14e152f35fa612e9c5873b179b342e19f5d0d4040a954
+Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:f021e24f1212a8d791a1b653c15791866865ad04a3074760971bb7d82db84254
 ContainerName=smortress-source-watch
 # Entrypoint= replaces the image's, which is a dispatcher into a supervision tree
 # that boots a gateway and would ignore a program it does not know. This is one
