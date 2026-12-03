@@ -28,6 +28,8 @@ on:
     branches: [main]
     paths:
       - "apps/agent_egress/**"
+      # No matrix row names agent_proxy: its proxy.py is a COPY source of
+      # images/agent-runtime, so this path rebuilds that image, not a row.
       - "apps/agent_proxy/**"
       - "apps/brave_ingest/**"
       - "apps/tuta_calendar/**"
