@@ -184,6 +184,15 @@ if [[ -r $units_file ]]; then
 
   while read -r unit; do
     case $unit in '' | '#'*) continue ;; esac
+    # A template is started only through an instance, and `systemctl start` on its
+    # own name fails with "missing the instance name" -- which counted as a failed
+    # start and paged the boot unit (2026-12-03, extension af338d0a). The stager no
+    # longer lists one; this is the pass refusing a list that still does.
+    case $unit in *@.*)
+      say "$unit is a template, which only an instance starts; not started"
+      continue
+      ;;
+    esac
     systemctl is-enabled --quiet "$unit" || continue
     systemctl is-active --quiet "$unit" && continue
     # The bound is on this wait, not on the unit: a client that gives up leaves

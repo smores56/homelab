@@ -46,7 +46,14 @@ askpass=${REPO_ARCHIVE_ASKPASS:-/usr/libexec/github-backup/askpass}
 stat_bin=${REPO_ARCHIVE_STAT:-stat}
 container_path=$shim_dir:${REPO_ARCHIVE_CONTAINER_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
 
-token_file=${CREDENTIALS_DIRECTORY:-}/github-token
+# The credential systemd hands the unit. It is /run/credentials/<unit>/ unless
+# the unit copied it out of there: that directory is mounted read-only, so the
+# copy inside it cannot be chowned to the container's uid (2026-12-03, extension
+# af338d0a), and a unit that needs the other uid copies it into one it owns.
+token_file=${REPO_ARCHIVE_TOKEN_FILE:-${CREDENTIALS_DIRECTORY:-}/github-token}
+# The container finds the token as $CREDENTIALS_DIRECTORY/github-token, which is
+# how the askpass helper reads it, so the directory it is handed is this file's.
+token_dir=$(dirname -- "$token_file")
 
 # A path this root driver creates inside the dataset belongs to the account that
 # owns it: a root 0700 directory is one the container's uid cannot enter, and a
@@ -138,7 +145,7 @@ container=(
   --tmpfs /tmp:rw,size=1g
   --volume "$root:$root:rw"
   --volume "$token_file:$token_file:ro"
-  -e CREDENTIALS_DIRECTORY
+  -e CREDENTIALS_DIRECTORY="$token_dir"
   # The image has no passwd entry for the uid it runs as, and a read-only root
   # leaves /tmp as the only place a cache (git-lfs's, python's) can go.
   -e HOME=/tmp

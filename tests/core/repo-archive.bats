@@ -231,6 +231,9 @@ capture() {
     assert_contains "$log" "--tmpfs /tmp:rw,size=1g"
     assert_contains "$log" "--volume $root:$root:rw"
     assert_contains "$log" "--volume $creds/github-token:$creds/github-token:ro"
+    # The askpass helper resolves the token inside the container from this
+    # directory, which is the token file's own.
+    assert_contains "$log" "-e CREDENTIALS_DIRECTORY=$creds"
     assert_contains "$log" "--entrypoint $REPO_ARCHIVE_PATH $image"
     # The credential's path, never its value: the tool reads the file the mount
     # puts at the same path inside.
@@ -428,6 +431,12 @@ capture() {
 # all and the container carries the uid instead. A number is only right if it is
 # the account the storage table names, which is what shipped wrong before: uid
 # 1000 is the base image's `core`, and `smores` is the account Ignition creates.
+#
+# The credential handoff is the other half: `/run/credentials/<unit>/` is mounted
+# read-only on this host, so `chown` of the copy there failed the unit with
+# `Read-only file system` (2026-12-03, extension af338d0a). The unit copies the
+# token into a runtime directory it owns and gives that copy the container's uid
+# when it creates it, which is the same contract without touching a credential.
 @test "the capture writes the dataset as the account the storage table names" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
@@ -435,12 +444,35 @@ capture() {
     unit=hosts/server/units/systemd/smortress-repo-archive.service
     [[ $owner == *:* ]] || fail "the layout names no account for raw/repo-archive"
     refute grep -qE '^(User|Group)=' "$unit"
-    assert_contains "$(cat "$unit")" "ExecStartPre=chown 1000:1000 %d/github-token"
+    refute grep -q 'chown .*%d/github-token' "$unit"
+    assert_contains "$(cat "$unit")" "RuntimeDirectory=smortress-repo-archive"
+    assert_contains "$(cat "$unit")" \
+        "ExecStartPre=install -m 0400 -o 1000 -g 1000 %d/github-token %t/smortress-repo-archive/github-token"
+    assert_contains "$(cat "$unit")" \
+        "Environment=REPO_ARCHIVE_TOKEN_FILE=%t/smortress-repo-archive/github-token"
     assert_contains "$(cat hosts/server/scripts/repo-archive-capture.sh)" 'uid=${REPO_ARCHIVE_UID:-1000}'
     # Where the account exists, the number the unit and the driver name is it.
     if id -u "${owner%%:*}" >/dev/null 2>&1; then
         assert_equal "$(id -u "${owner%%:*}")" 1000
     fi
+}
+
+# The token the unit copied out of the read-only credential store is the one that
+# has to reach the container, at the path it names, with the credential directory
+# the askpass helper resolves it from.
+@test "a token the unit copied out of the credential store is the one mounted" {
+    local hand=$tmp/hand
+    install -d -m 0711 "$hand"
+    install -m 0400 "$creds/github-token" "$hand/github-token"
+    export REPO_ARCHIVE_TOKEN_FILE=$hand/github-token
+
+    capture
+    assert_success
+    log=$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")
+    assert_contains "$log" "--volume $hand/github-token:$hand/github-token:ro"
+    assert_contains "$log" "-e CREDENTIALS_DIRECTORY=$hand"
+    assert_contains "$(cat "$STUB_ARGV")" "file://$hand/github-token"
+    refute grep -qF "$token" "$podman_log"
 }
 
 # A capture of the public half of an account is not a backup, and the tool reports

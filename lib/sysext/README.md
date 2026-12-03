@@ -1827,10 +1827,14 @@ payload rows read back by the stager: one row per name, `<name>` and a tab and
 whole start procedure — every `unit` row is verified before any of them runs and
 the `quadlet` rows are not, since that name is the generator's output and
 `systemd-analyze` answers `Unit ... not found` for it — then the ones
-`systemctl is-enabled` reports enabled are started, `quadlet` rows included.
+`systemctl is-enabled` reports enabled are started, `quadlet` rows included. A
+template unit file (`foo@.service`) is never listed: nothing starts one by its own
+name, and `systemctl start` on it answers `missing the instance name`, so only an
+instance starts it.
 Read this file, not the manifest, when a unit the extension ships does not come up:
-a name that is not listed was never shipped, and a name that is listed but
-inactive is a start that failed with its reason in the updater's journal.
+a name that is not listed was never shipped -- or is a template, which is started
+through an instance -- and a name that is listed but inactive is a start that
+failed with its reason in the updater's journal.
 
 A listed unit that is enabled and inactive does not need a reboot.
 `smortress-sysext-boot.service` is the boot half of the same updater: it runs it
