@@ -689,14 +689,14 @@ every_unit() {
     assert_equal "$status" 2
 }
 
-# The feeds dataset is the only copy of four API sources, so it is its own
-# restore unit rather than riding on a gateway's state (design #1204, task
-# #1211). The snapshot records the service-state path, under /lib.
+# Mail and calendar pages are raw datasets; the collector's ledgers stay in
+# the feeds dataset. The unit restores all three to one point in time
+# (design #1204, #1267).
 @test "feeds is the feeds dataset's own restore unit" {
-    assert_equal "$(unit_paths feeds)" /lib/agent/feeds
+    assert_equal "$(unit_paths feeds)" $'/email\n/calendar\n/lib/agent/feeds'
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(unit_keys feeds)" state/agent-feeds
+    assert_equal "$(unit_keys feeds)" $'raw/email\nraw/calendar\nstate/agent-feeds'
 }
 
 # A unit is only in the plane if the driver waits for its dataset and a timer
@@ -706,6 +706,10 @@ every_unit() {
     for key in After Wants; do
         assert_contains "$(unit_directive "$service" "$key")" \
             'smortress-zfs-ready@state-agent-feeds.service'
+        assert_contains "$(unit_directive "$service" "$key")" \
+            'smortress-zfs-ready@raw-email.service'
+        assert_contains "$(unit_directive "$service" "$key")" \
+            'smortress-zfs-ready@raw-calendar.service'
     done
     for backend in ssd hdd r2; do
         timer=hosts/server/units/systemd/smortress-restic-backup-$backend.timer
