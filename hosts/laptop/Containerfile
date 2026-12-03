@@ -344,6 +344,15 @@ RUN set -eux; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/smorespro.pub"' /etc/containers/policy.json >/dev/null; \
     test -s /etc/pki/containers/smorespro.pub
 
+# The hidden boot menu is a seed for /boot/grub2/custom.cfg, and the generated
+# grub.cfg sources that file only because bootupd's 41_custom drop-in says so.
+# bootupd rewrites the config only on install and adoption, so a base that
+# dropped or renamed the drop-in would leave the seed inert with the menu back
+# and nothing else failing. Prove the drop-in the seed rides on is there.
+RUN set -eux; \
+    grep -qF 'source $prefix/custom.cfg' \
+      /usr/lib/bootupd/grub2-static/configs.d/41_custom.cfg
+
 # The unlock path and the escalation gate are both pam_u2f, and the lock screen
 # also dlopens libfido2 through systemd-cryptenroll, so a base refresh that
 # dropped pam_u2f.so or libfido2 would fail at the lock screen rather than at
