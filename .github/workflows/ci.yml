@@ -65,7 +65,11 @@ jobs:
 
   check:
     name: check
-    runs-on: ubuntu-latest
+    # Pinned, as every publish workflow is: `ubuntu-latest` rolled to 26.04 on
+    # 2026-12-03 and the suite reads the runner's own tools -- no systemd-repart,
+    # a different `sort` collation and matchpathcon text. A suite that judges the
+    # tree must not change with the image beneath it.
+    runs-on: ubuntu-24.04
     # The required check. always() so a failed plan is still reported by this
     # job: a skipped required check leaves the pull request waiting.
     if: always()
