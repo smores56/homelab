@@ -6,8 +6,8 @@
 # greenboot requires, and .github/workflows/publish-sysext.yml publishes the
 # result.
 #
-# The session config: the image ships /etc/niri/config.kdl and
+# The session config: the image ships /etc/umbriel/config.toml and
 # /etc/greetd/config.toml as symlinks to these, so a change here is a sysext
 # release and never a new image.
-hosts/laptop/sysext/usr/share/niri/config.kdl	/usr/share/niri/config.kdl
+hosts/laptop/sysext/usr/share/umbriel/config.toml	/usr/share/umbriel/config.toml
 hosts/laptop/sysext/usr/share/greetd/config.toml	/usr/share/greetd/config.toml
