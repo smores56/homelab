@@ -1,0 +1,11 @@
+{
+    "ghcr.io/smores56/homelab-platform": [
+        {
+            "type": "sigstoreSigned",
+            "keyPath": "/etc/pki/containers/tang.pub",
+            "signedIdentity": {
+                "type": "matchRepository"
+            }
+        }
+    ]
+}

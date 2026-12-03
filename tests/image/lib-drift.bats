@@ -22,14 +22,15 @@ checker=scripts/check/lib-drift.sh
 # against, and the Containerfiles that state which lib files each host installs.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server" "$dir/hosts/edge" "$dir/hosts/laptop"
+    mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server" "$dir/hosts/edge" "$dir/hosts/laptop" "$dir/hosts/tang"
     cp -a lib/. "$dir/lib/"
     cp scripts/check/lib-drift.sh scripts/check/lib.sh "$dir/scripts/check/"
     cp hosts/server/Containerfile "$dir/hosts/server/"
     cp hosts/edge/Containerfile "$dir/hosts/edge/"
     cp hosts/laptop/Containerfile "$dir/hosts/laptop/"
+    cp hosts/tang/Containerfile "$dir/hosts/tang/"
     mkdir -p "$dir/hosts/server/rootfs/etc" "$dir/hosts/edge/rootfs/etc" \
-        "$dir/hosts/laptop/rootfs/etc"
+        "$dir/hosts/laptop/rootfs/etc" "$dir/hosts/tang/rootfs/etc"
 }
 
 @test "the drift comparison passes on the tree as committed" {

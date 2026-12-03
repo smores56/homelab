@@ -1,0 +1,41 @@
+# Builds, pushes, signs and verifies the tang bootc image (hosts/tang), the
+# Raspberry Pi that serves Tang to smortress.
+#
+# The build, push, sign and verify are publish-bootc.yml's, shared with the
+# server, the edge and the laptop. This file is the trigger: a `workflow_call`
+# definition cannot own one, and the paths below are this host's -- a change to
+# another host's tree is not a change to this image.
+name: publish-tang-image
+
+on:
+  push:
+    branches: [main]
+    # Everything the Containerfile COPYs and the pins it reads. The build context
+    # is the repository root because the signature policy, its registry table and
+    # the public key this host trusts its own updates with live in lib/.
+    paths:
+      - "hosts/tang/**"
+      - "lib/**"
+      - "scripts/build-image.sh"
+      - ".github/workflows/publish-tang-image.yml"
+      # The definition this caller runs: without it a fix to the shared build,
+      # sign or verify triggers no publish, and the last image built from an
+      # older definition stays current.
+      - ".github/workflows/publish-bootc.yml"
+      # The action that signs every digest: a fix there must republish.
+      - ".github/actions/sign-image/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    # The signing key lives in the environment, and only main is a release: a
+    # dispatch from a branch must not publish or move `latest`.
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/publish-bootc.yml
+    with:
+      image: tang
+    secrets: inherit

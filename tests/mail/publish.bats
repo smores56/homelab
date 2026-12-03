@@ -231,9 +231,10 @@ PY
     assert_output ""
 }
 
-@test "the unit mounts the feed dataset read-write and roots the stream in feeds/mail" {
+@test "the unit mounts the feed and page datasets and roots the stream in both" {
     grep -qF -- '--volume /var/lib/agent/feeds:/feeds:z' "$unit" &&
-        grep -qF -- '-m data_plane.collectors.stream --root /feeds/mail' "$unit" &&
+        grep -qF -- '--volume /srv/email:/pages:z' "$unit" &&
+        grep -qF -- '-m data_plane.collectors.stream --root /feeds/mail --pages-root /pages' "$unit" &&
         assert_equal "$(grep -cE '^ExecStart=' "$unit")" 1 &&
         ! grep -qF 'sources/mail' "$unit"
 }

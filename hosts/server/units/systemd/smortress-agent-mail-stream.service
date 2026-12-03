@@ -4,11 +4,12 @@
 # after a sweep interval has elapsed. A one-shot run would either poll the whole
 # mailbox or miss the event that woke it.
 #
-# The collector talks only to the bridge on the collectors' network and writes
-# only the feeds dataset. It cannot reach a deployment, the gateway or the model:
-# this unit's single network is agent-collect.network. Both datasets matter:
-# state/agent-local holds the bridge certificate it mounts, state/agent-feeds is
-# the feed it writes.
+# The collector talks only to the bridge on the collectors' network. It writes
+# the mail feed's state under state/agent-feeds and its pages under raw/email;
+# it cannot reach a deployment, the gateway or the model: this unit's single
+# network is agent-collect.network. Both datasets matter: state/agent-local
+# holds the bridge certificate it mounts, and the two mounts below are the
+# feed's ledger and its page tree.
 #
 # `agent-tmail.service` is the Quadlet-generated name, not the container name:
 # `agent-tmail.container` generates that unit and it is what creates the bridge
@@ -42,17 +43,19 @@ ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-mail-stream 
   --secret tmail-bridge-password,type=mount,uid=1000,gid=1000,mode=0400 \
   --volume /var/lib/agent/local/quarantine/tmail/config/tutabridge/cert.pem:/bridge/cert.pem:ro \
   --volume /var/lib/agent/feeds:/feeds:z \
+  --volume /srv/email:/pages:z \
   --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
   --env PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint python3 \
   ghcr.io/smores56/homelab-platform/agent-runtime@sha256:f021e24f1212a8d791a1b653c15791866865ad04a3074760971bb7d82db84254 \
-  -m data_plane.collectors.stream --root /feeds/mail \
+  -m data_plane.collectors.stream --root /feeds/mail --pages-root /pages \
   --host smortress-agent-tmail --port 1143 --user tuta \
   --password-file /run/secrets/tmail-bridge-password --ca-file /bridge/cert.pem
-# There is no second ExecStart and no publisher: the feed the stream commits is
-# the tree the agent reads (SDLC #1209). One directory per folder under
-# `/feeds/mail`, a page per message under `cur/`, and one `state.json` per folder
-# written last -- the agent mounts this dataset read-only at `/opt/data/feeds`.
+# There is no second ExecStart and no publisher: the pages the stream commits
+# are the raw email tree (/pages) and its ledger is under /feeds/mail. One
+# directory per folder under /pages, a page per message under `cur/`, and one
+# `state.json` per folder written last -- the agent mounts the pages at
+# /opt/data/email and the ledgers at /opt/data/feeds, read-only.
 # No network: nothing here leaves the host.
 # The process retries every socket error itself with exponential backoff, so a
 # restart here means the process died: a bug, or a refusal that exited non-zero.

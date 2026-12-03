@@ -1613,9 +1613,11 @@ would diverge the container from the pin.
 
 What an agent reads, per source, is written once in
 [`docs/agent-data-plane.md`](../../docs/agent-data-plane.md): the libraries at
-`/srv/photos` and `/srv/music`, and the four API sources as feeds under
-`/opt/data/feeds` in the personal agent. The host side of every feed is
-`/var/lib/agent/feeds`.
+`/srv/photos` and `/srv/music`; finance and Brave as feeds under
+`/opt/data/feeds`; and mail and calendar as pages under `/opt/data/email` and
+`/opt/data/calendar`, with their ledgers still under `/opt/data/feeds`. The host
+side of the ledgers is `/var/lib/agent/feeds`; the pages are the `/srv/email` and
+`/srv/calendar` datasets.
 
 A feed is current when its own `state.json` is fresh: it is written last and
 replaced whole, so its presence is the promise that the pages beside it are all
@@ -1915,6 +1917,50 @@ To add a row, four edits and the checkers that hold them:
 of the timer path on this host is still unproven; §5.15's merge is what has been
 observed, so the first run of the timer is the step that turns this section from a
 procedure into a record. Watch it with the three commands at the top.
+
+### 5.18 Move mail and calendar pages into their raw datasets (#1267)
+
+The image and the sysext ship the split: the collectors write mail pages to
+`/srv/email` and calendar pages to `/srv/calendar`, and keep only ledgers in
+`/var/lib/agent/feeds`. The existing pages must move before the new units start,
+or the first pass refuses every ledger whose page file is not in the page tree.
+
+Run this once, after the image/sysext that ships the new units is published and
+before the sysext updater restarts the collectors:
+
+```sh
+repo=/srv/git/github.com/smores56/homelab-platform
+git -C "$repo" pull --ff-only
+sudo systemctl stop smortress-agent-mail-stream.service
+sudo systemctl stop smortress-agent-collect-calendar.timer
+sudo "$repo/hosts/server/scripts/migrate-agent-pages.sh"          # plan
+sudo "$repo/hosts/server/scripts/migrate-agent-pages.sh" --apply  # move
+sudo systemctl start smortress-sysext-update.service              # new units
+sudo systemctl restart agent-local.service                        # new mounts
+sudo systemctl start smortress-agent-mail-stream.service
+sudo systemctl start smortress-agent-collect-calendar.timer
+```
+
+The plan names the counts. A destination that already holds different bytes is
+refused, and nothing is overwritten; a second run is a no-op. The state files
+(`state.json`, `recent.jsonl`, the per-folder ledgers) never move. If the move is
+aborted, run the same command again: it finishes the remaining pages.
+
+Verify:
+
+```sh
+sudo find /srv/email -name '*.eml' | wc -l
+sudo find /srv/calendar -name '*.ics' | wc -l
+sudo jq -r '.run_at' /var/lib/agent/feeds/mail/state.json
+sudo journalctl -u smortress-agent-mail-stream -b --no-pager | tail -20
+```
+
+The first pass reconciles the ledgers against the moved pages and writes nothing
+for a page both already hold. Rolling back is the reverse move: stop the
+collectors, `mv` `/srv/email/<folder>` back to
+`/var/lib/agent/feeds/mail/<folder>` and `/srv/calendar/events` back to
+`/var/lib/agent/feeds/calendar/events`, then point the units back in the
+preceding deployment.
 
 ## 6. Recover
 

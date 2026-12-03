@@ -29,18 +29,19 @@
 # uid this container runs as, and the tree already carries container_file_t, so
 # no relabel and no ACL grant are involved.
 #
-# The libraries and the API feeds are the rest of the data plane (design #1204).
-# /srv/photos and /srv/music are mounted where they already live, read-only:
-# they are Restic-backed trees, and a shell that could edit one is a mount that
-# contradicts every backup policy it has. /var/lib/agent/feeds is the only copy
-# of the four API sources -- calendar, finance, Brave history and mail -- and the
-# agent reads it, never writes it: a nested read-only bind under /opt/data, so
-# the deeper mount wins at the kernel. Nothing here mounts a replica path,
-# because the collected tree this replaces no longer exists.
+# The libraries and the API sources are the rest of the data plane (design
+# #1204, #1267). /srv/photos and /srv/music are mounted where they already live,
+# read-only: they are Restic-backed trees, and a shell that could edit one is a
+# mount that contradicts every backup policy it has. /var/lib/agent/feeds holds
+# finance and Brave pages plus every source's ledger; mail and calendar pages are
+# the /srv/email and /srv/calendar datasets below. All four are read-only to the
+# agent: a nested read-only bind under /opt/data, so the deeper mount wins at the
+# kernel. Nothing here mounts a replica path, because the collected tree this
+# replaces no longer exists.
 [Unit]
 Description=nanobot personal agent (local model, no egress)
-Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-agent-config.service
-After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-agent-config.service agent-model.service
+Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@raw-email.service smortress-zfs-ready@raw-calendar.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-agent-config.service
+After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@raw-email.service smortress-zfs-ready@raw-calendar.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-agent-config.service agent-model.service
 Wants=network-online.target agent-model.service
 
 [Container]
@@ -70,8 +71,14 @@ Volume=/srv/files/vault:/srv/files/vault:ro
 Volume=/srv/photos:/srv/photos:ro
 Volume=/srv/music:/srv/music:ro
 # The API feeds: one read-only copy per source, written by the collectors under
-# /var/lib/agent/feeds and never by this container.
+# /var/lib/agent/feeds and never by this container. Mail and calendar keep only
+# their ledgers here; their pages are the two raw datasets below.
 Volume=/var/lib/agent/feeds:/opt/data/feeds:ro
+# Mail and calendar pages, read-only at the kernel: the collectors write them,
+# and an agent that could edit one would be writing into a Restic-backed raw
+# dataset.
+Volume=/srv/email:/opt/data/email:ro
+Volume=/srv/calendar:/opt/data/calendar:ro
 PublishPort=127.0.0.1:18008:8765
 ReadOnly=false
 NoNewPrivileges=true

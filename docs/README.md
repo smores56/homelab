@@ -21,3 +21,4 @@ Operator steps live beside the code they operate:
 | `hosts/server/runbook.md` | smortress: install, secrets, deploy, applications, recovery. |
 | `hosts/laptop/runbook.md` | smorespro: disk unlock, sudo, the tailnet widget, Syncthing, a staged update. |
 | `hosts/edge/runbook.md` | smoresnet: Ignition, install, bootstrap, release. |
+| `hosts/tang/runbook.md` | smorespi: the Tang server's key copy, cutover, rollback and staged update. |
