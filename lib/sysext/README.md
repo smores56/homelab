@@ -32,15 +32,19 @@ writes the wants symlink from the file's own `[Install]` section.
 ### `sysext-units.txt`
 
 The staged tree also carries `/usr/share/smortress/sysext-units.txt`: the units
-the payload ships, one name per line, sorted, ASCII, no header. A name is the
-basename of every row whose destination is a direct child of
-`/usr/lib/systemd/system/` — a drop-in below that directory is a file, not a
-unit, and is not listed. A row under `/usr/share/containers/systemd/` is a
-Quadlet, and the name listed is the unit podman's generator writes for it:
-`foo.container` is `foo.service`, and every other kind inserts itself
-(`foo.network` is `foo-network.service`). The file is written on every stage:
-empty when the payload ships no unit, and absent from an extension built before
-the manifest existed, which a reader must treat as "no units to start".
+the payload ships, one row per name, sorted, ASCII, no header, tab-separated as
+`<name>\t<unit|quadlet>`. The kind is there because the name alone does not say
+what a reader is looking at: `foo.service` is a unit file in one row and the
+output of podman's generator in the next, and only the first can be handed to
+`systemd-analyze verify`. The name is the basename of every row whose destination
+is a direct child of `/usr/lib/systemd/system/` — a drop-in below that directory
+is a file, not a unit, and is not listed — and its kind is `unit`. A row under
+`/usr/share/containers/systemd/` is a Quadlet: the name listed is the unit
+podman's generator writes for it (`foo.container` is `foo.service`, and every
+other kind inserts itself, so `foo.network` is `foo-network.service`), and its
+kind is `quadlet`. The file is written on every stage: empty when the payload
+ships no unit, and absent from an extension built before the manifest existed,
+which a reader must treat as "no units to start".
 
 The list has no second source: it is the payload rows, read back. The updater
 starts what it names after a merge, because `daemon-reload` makes a new unit
@@ -130,11 +134,13 @@ against the host as merged, so it also answers for `ExecStart=` paths and
 dependencies: a program neither the image nor the extension ships, or an
 ordering cycle, is a failure rather than a unit that dies on its first start.
 
-A row whose name is a Quadlet (`.container`, and its `.volume`, `.network`,
-`.pod`, `.kube`, `.image`, `.build` siblings) is skipped with a line saying so.
-`systemd-analyze` parses unit files, and the unit a generator derives from a
-Quadlet does not exist until a generator run, so Quadlet validity is the repo's
-own `tests/core/app-quadlets-*.bats` suites' job, not the host's.
+A row whose kind is `quadlet` is skipped with a line saying so: `systemd-analyze`
+parses unit files, and the unit a generator derives from a Quadlet does not exist
+until a generator run, so asking it about that name answers `Unit ... not found`
+and stops the whole pass before anything starts. Quadlet validity is the repo's
+own `tests/core/app-quadlets-*.bats` suites' job — `app-quadlets-generator.bats`
+runs podman's generator over every Quadlet the tree ships — not the host's. The
+row is still started below, because a generated unit is a unit.
 
 A reload makes them visible and starts nothing, so the apply pass starts, after
 the reload, every unit named in the merged `sysext-units.txt` that

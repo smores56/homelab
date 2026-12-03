@@ -50,8 +50,10 @@ ContainerName=smortress-agent-config
 # that boots a gateway; this is one script and needs none of it.
 Entrypoint=/usr/libexec/agent-config-seed
 # The seeded config holds the WebUI password: it is created under this umask and
-# installed with an explicit owner and mode.
-Umask=0077
+# installed with an explicit owner and mode. podman's `--umask` and not the
+# `Umask=` key, which the image's generator (5.6) rejects for every Quadlet on the
+# host; [Service] would set podman's own umask and leave the container on 0022.
+PodmanArgs=--umask 0077
 # The two datasets the seed writes, both at the mountpoint the script names.
 Volume=/var/lib/agent/local:/var/lib/agent/local:rw
 Volume=/var/lib/agent/general:/var/lib/agent/general:rw

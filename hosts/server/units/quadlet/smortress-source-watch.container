@@ -58,8 +58,15 @@ ContainerName=smortress-source-watch
 Entrypoint=/usr/libexec/source-watch
 Exec=--roots /usr/share/smortress/agent/watch-roots.json --feed /var/lib/agent/local/watch/changes.jsonl
 User=1000:1000
-# The feed is the file the agent reads, and it is written as this umask.
-Umask=0077
+# The feed is the file the agent reads, and it is written as this umask. It is
+# podman's `--umask` and not the `Umask=` key: podman's [Container] group only
+# learned that key in 6.0 and the image ships 5.6, whose generator stops on it
+# (`unsupported key 'Umask' in group 'Container'`) and, one unknown key being
+# fatal, writes no Quadlet unit on the host at all. [Service] is not the answer
+# either: systemd spells its key `UMask=`, and it would set the umask of the
+# podman process, not of the container, which `podman run` starts under its own
+# default of 0022 -- the feed would be created 0644.
+PodmanArgs=--umask 0077
 # No `:z` on either: see the label note above.
 Volume=/var/lib/agent/local/watch:/var/lib/agent/local/watch:rw
 Volume=/srv/files:/srv/files:ro

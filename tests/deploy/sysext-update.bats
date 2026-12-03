@@ -92,9 +92,14 @@ EOF
     export SYSEXT_UNITS_FILE=$BATS_TEST_TMPDIR/units.txt
 }
 
-# ships <unit>...: the extension's manifest lists these units.
+# ships <unit>...: the extension's manifest lists these units. A row is the
+# name, a tab and the kind; `ships_quadlets` is the other kind.
 ships() {
-    printf '%s\n' "$@" >"$SYSEXT_UNITS_FILE"
+    printf '%s\tunit\n' "$@" >"$SYSEXT_UNITS_FILE"
+}
+
+ships_quadlets() {
+    printf '%s\tquadlet\n' "$@" >"$SYSEXT_UNITS_FILE"
 }
 
 # state <enabled|active|fail|verifyfail> <unit>...: what the stubbed systemd
@@ -302,15 +307,17 @@ publish() {
     assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
 }
 
-@test "a Quadlet row is skipped with the reason instead of being verified" {
+@test "a Quadlet row is skipped by kind, not by name, and still started" {
     publish two
-    ships smortress-immich.container
+    ships_quadlets immich-server.service
+    state enabled immich-server.service
 
     run "$updater"
     assert_success
-    assert_output --partial 'smortress-immich.container is a Quadlet'
+    assert_output --partial 'immich-server.service is generated from a Quadlet'
     refute grep -q 'systemd-analyze' "$log"
-    assert_output --partial 'units: 0 started, 0 failed'
+    grep -qxF 'systemctl start immich-server.service' "$log"
+    assert_output --partial 'units: 1 started, 0 failed'
 }
 
 # The boot unit (SDLC #1246) exists to apply what is already on disk: it is
