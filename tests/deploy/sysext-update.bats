@@ -21,7 +21,7 @@ updater=scripts/sysext-update.sh
 setup() {
     stub=$BATS_TEST_TMPDIR/stub
     install -d "$stub" "$BATS_TEST_TMPDIR/ext" "$BATS_TEST_TMPDIR/release"
-    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,verifyfail}
+    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,verifyfail,triggered}
     log=$BATS_TEST_TMPDIR/calls
     : >"$log"
     # curl serves the release directory by path, so a test says what was
@@ -61,6 +61,19 @@ EOF
 printf 'systemctl %s\n' "${*}" >>"$STUB_LOG"
 verb=$1
 shift
+if [[ $verb == show ]]; then
+    prop='' unit=''
+    while (($#)); do
+        case $1 in
+            -p) prop=$2; shift 2 ;;
+            --value) shift ;;
+            *) unit=$1; shift ;;
+        esac
+    done
+    [[ $prop == TriggeredBy && -f $STUB_UNIT_STATE/triggered/$unit ]] &&
+        cat "$STUB_UNIT_STATE/triggered/$unit"
+    exit 0
+fi
 while (($#)) && [[ $1 == -* ]]; do
     shift
 done
@@ -106,6 +119,13 @@ ships() {
 ships_quadlets() {
     printf '%s\n' "$@" >"$SYSEXT_UNITS_FILE"
     printf '%s\n' "$@" >"$SYSEXT_QUADLETS_FILE"
+}
+
+# triggered <unit> <timer>...: a timer starts this job.
+triggered() {
+    local unit=$1
+    shift
+    printf '%s\n' "$*" >"$STUB_UNIT_STATE/triggered/$unit"
 }
 
 # state <enabled|active|fail|verifyfail> <unit>...: what the stubbed systemd
@@ -468,6 +488,22 @@ EOF
     STUB_MERGE_RC=1 run "$updater" --boot
     assert_failure
     assert [ ! -e "$SYSEXT_DIR/server.sysext.raw" ]
+}
+
+# The plane starts timers, and the timers start their jobs. Starting a job the
+# timer owns here would run it on every update -- the capture is a seven-minute
+# clone -- and the pass's two-minute bound then counted a run that finished as a
+# failed start: the first unattended merge exited 1 while the capture succeeded.
+@test "a timer-driven job is the timer's to start" {
+    ships smortress-prune.timer smortress-prune.service
+    state enabled smortress-prune.timer smortress-prune.service
+    triggered smortress-prune.service smortress-prune.timer
+
+    run "$updater" --boot
+    assert_success
+    grep -qxF 'systemctl start smortress-prune.timer' "$log"
+    refute grep -qxF 'systemctl start smortress-prune.service' "$log"
+    assert_output --partial 'smortress-prune.service is started by smortress-prune.timer'
 }
 
 # The boot path pages the same way the timer's does: the merge verified, a listed

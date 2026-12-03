@@ -233,6 +233,17 @@ if [[ -r $units_file ]]; then
     esac
     systemctl is-enabled --quiet "$unit" || continue
     systemctl is-active --quiet "$unit" && continue
+    # A oneshot a timer drives is the timer's to start. Starting it here would run
+    # the whole job on every extension update -- the repo capture is a seven-minute
+    # clone, the Restic verify a network sweep -- and this pass's bound would then
+    # count a run that succeeded as a failed start and page for it (2026-12-03, the
+    # first unattended merge exited 1 while the capture finished). The timer itself
+    # is in the list and is started below.
+    triggered=$(systemctl show -p TriggeredBy --value "$unit" 2>/dev/null || true)
+    if [[ -n ${triggered// /} ]]; then
+      say "$unit is started by $triggered; not started"
+      continue
+    fi
     # The bound is on this wait, not on the unit: a client that gives up leaves
     # the job running, and the timer it belongs to is no worse off.
     if timeout 120 systemctl start "$unit"; then
