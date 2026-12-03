@@ -164,6 +164,7 @@ COPY hosts/server/units/quadlet/immich.network hosts/server/units/quadlet/immich
      hosts/server/units/quadlet/agent-brave.network hosts/server/units/quadlet/agent-brave.container \
      hosts/server/units/quadlet/agent-egress-proxy.container \
      hosts/server/units/quadlet/agent-egress-dns.container \
+     hosts/server/units/quadlet/agent-media.container \
      /usr/share/containers/systemd/
 COPY secrets/boot.json secrets/apps.json secrets/agents.json /etc/smortress/secrets/
 COPY secrets/index.json /usr/share/smortress/secrets.index.json

@@ -1,0 +1,45 @@
+# The agent-media MCP sidecar: the process that will hold the Immich API key and
+# the mail app password and serve typed tools to the sealed personal agent.
+#
+# Three networks, one authority each: agent-local.network faces the agent (and
+# has no default route), immich.network reaches the library API, and
+# agent-collect.network is the egress side for the mail and calendar hosts. It
+# never joins agent-general.network, so the sidecar's credentials cannot be
+# spent through the deployment that holds hosted-model authority.
+#
+# The credentials arrive as Secret= mounts in the change that provisions them.
+# This change carries the container, its networks and the image pin first, so
+# the boundary is reviewable and deployable before a provider account exists.
+#
+# The listen address is the container's wildcard address, not a host listener:
+# no port is published, and the agent reaches this container by name over
+# agent-local.network. Nothing is written at runtime, so the root is read-only
+# and every capability drops.
+[Unit]
+Description=agent-media MCP sidecar (Immich, mail and calendar tools)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/smores56/homelab-platform/agent-media@sha256:f9d54b5e105bdb5661c47a25e7a2c3c82582e31670818be718db63c3d155a033
+ContainerName=smortress-agent-media
+Network=agent-local.network
+Network=immich.network
+Network=agent-collect.network
+User=1000:1000
+Environment=AGENT_MEDIA_HOST=0.0.0.0
+Environment=AGENT_MEDIA_PORT=18010
+Environment=TZ=UTC
+ReadOnly=true
+Tmpfs=/tmp
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

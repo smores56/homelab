@@ -45,6 +45,7 @@ readonly app_quadlets=(
   hosts/server/units/quadlet/tinyfish-proxy.container
   hosts/server/units/quadlet/agent-tmail.container
   hosts/server/units/quadlet/agent-brave.container
+  hosts/server/units/quadlet/agent-media.container
 )
 
 readonly image_interpreters=(/bin/sh /bin/bash /usr/bin/python3 /usr/bin/env /usr/bin/sh)
