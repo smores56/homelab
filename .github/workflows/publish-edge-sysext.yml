@@ -1,0 +1,67 @@
+# Publishes the edge's runtime system extension when its content changes
+# (SDLC #1234, T10 / #1244).
+#
+# The boot contract and the runtime plane have one trigger each, in one file
+# each: a change that cannot change what boots must not rebuild and reboot the
+# OS, which is the whole of what this split is for. The bootc image's trigger is
+# publish-edge-image.yml; this file is the extension's.
+#
+# The payload is the Caddy runtime (SDLC #1244): the config, the reader and the
+# file server that serve it, and the program the updater runs after a merge. A
+# route change is then a signed merge at 04:00, not an image rebuild and a
+# reboot, and the post-merge apply validates, loads and proves it.
+#
+# scripts/check/publish-scope.sh is what decides: it derives both sets from the
+# tree -- the image's from its Containerfile's COPY sources and the build's own
+# inputs, the extension's from hosts/edge/sysext/payload.tsv and the recipe that
+# builds it -- and fails when a filter here disagrees with it. The list below is
+# the manifest's left column and the recipe, so a payload row without a line
+# here is a runtime change that publishes nothing.
+#
+# The build, the signature and the release are publish-sysext.yml's, shared with
+# every host that has a payload. This file is the trigger: a `workflow_call`
+# definition cannot own one, and the payload is per host.
+name: publish-edge-sysext
+
+on:
+  push:
+    branches: [main]
+    paths:
+      # The manifest itself, and whatever else the host's sysext tree grows.
+      - "hosts/edge/sysext/**"
+      # The recipe: stage.sh assembles the payload, build.sh makes and signs the
+      # DDI, label.sh takes the target's labels, and prune-image.sh is the image's
+      # half of the same line (so it republishes both artifacts).
+      - "lib/sysext/**"
+      # The facts stage.sh renders extension-release.edge from, and the one the
+      # updater's post-merge hook is named by.
+      - "lib/hosts.d/edge.env"
+      # The payload's own sources, one line per manifest row: the config and the
+      # units that serve it, authored in the image's rootfs and pruned back out of
+      # it. These are exactly hosts/edge/sysext/payload.tsv's left column, and
+      # scripts/check/publish-scope.sh fails when the two disagree.
+      - "hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service"
+      - "hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service"
+      - "hosts/edge/rootfs/usr/share/smoresnet/Caddyfile"
+      - "hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply"
+      # The definition this caller runs. Without it a fix to the shared build,
+      # sign or release step triggers no publish at all, and the last DDI that
+      # happened to be built from an older definition stays current.
+      - ".github/workflows/publish-sysext.yml"
+      - ".github/workflows/publish-edge-sysext.yml"
+  workflow_dispatch:
+
+permissions:
+  # The definition's publish job writes the release asset; the token it uses is
+  # the caller's, so this is the ceiling it needs. The definition owns the
+  # per-host concurrency group, because it is the one that names the release.
+  contents: write
+
+jobs:
+  publish:
+    # The build, sign and release are publish-sysext.yml's: what is left here is
+    # this host's trigger and its one input.
+    uses: ./.github/workflows/publish-sysext.yml
+    with:
+      host: edge
+    secrets: inherit

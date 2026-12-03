@@ -286,6 +286,45 @@ sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3
 Greenboot's verdict is the only one, and a refused image is fixed by publishing a
 new one: there is nothing to unblock on the box.
 
+### The Caddy runtime rides the extension
+
+The Caddy configuration and the two units that serve it are this host's payload
+(`hosts/edge/sysext/payload.tsv`, SDLC #1244), published by
+`.github/workflows/publish-edge-sysext.yml` and applied by
+`smoresnet-sysext-update.timer` at 04:00. The image keeps the boot contract:
+firewalld, the tailnet join, the boot counter, sshd, and the recovery reader with
+its blob. So a route change is a signed merge, not an image rebuild and a reboot.
+
+**A boot with no extension yet still has its plane.** The image ships the signed
+copy of this host's payload CI built (the baseline), and
+`smoresnet-sysext-boot.service` installs and merges it before `multi-user.target`
+— so greenboot judges a boot that is serving, not an image waiting for 04:00. A
+release older than the image is never put back: the boot path keeps the extension
+already on disk.
+
+**A night that replaced the image ends with three steps.** The merge puts the new
+config under `/usr` while Caddy is running, so the updater runs
+`/usr/libexec/smoresnet-caddy-apply` after it starts what the extension ships:
+`caddy validate` parses the merged file with `/etc/caddy/edge.env`, the unit is
+restarted to load it (the file sets `admin off`, so a reload would change
+nothing), and `photos`, `opds` and `recovery` are asked for the answer each one
+owns. A step that fails is counted and the run exits nonzero into
+`OnFailure=smoresnet-page@%n.service`; nothing is rolled back and `.prev` stays
+beside the installed extension.
+
+```sh
+systemctl list-timers smoresnet-sysext-update.timer
+journalctl -b -u smoresnet-sysext-update.service --no-pager -n 60
+systemd-sysext status
+sudo /usr/libexec/smoresnet-caddy-apply        # the same three steps, by hand
+```
+
+`caddy validate` failing leaves the running configuration in place — the box
+keeps serving what it served — and a name that does not answer is the merge
+having changed something it should not have. Fix it by publishing a new
+extension, or put `.prev` back and `systemd-sysext refresh`; no step here
+reboots the host.
+
 ### Daily deploy and greenboot rollback drill (edge)
 
 The server's drill (`hosts/server/runbook.md`, "4.10 Daily deploy and greenboot
