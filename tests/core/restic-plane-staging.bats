@@ -168,6 +168,29 @@ setup() { rp_setup; }
     done
 }
 
+# The stage binds are dataset roots owned by their service account at 0750, and a
+# root whose DAC_OVERRIDE is dropped is subject to that mode: every scan then
+# fails `open /lib/agent/general: permission denied` and the plane records an
+# empty snapshot (extension d13fb9ed). The one capability is part of every run --
+# the local and r2 shapes, and the staged backup that consumes the dataset mounts
+# along with the unstaged calls around it.
+@test "every run adds back the one capability the read needs" {
+    backup_exit_0
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="r2cap"
+    drive "$driver" r2 --unit photos --no-maintenance
+    assert_equal "$rc" 0
+    assert_logged ' backup --host' "$log/podman"
+    runs=$(grep -c '^run ' "$log/podman")
+    ((runs > 0)) || fail "the runs started no container"
+    for flag in '--cap-drop=all' '--cap-add=DAC_OVERRIDE'; do
+        missing=$(grep '^run ' "$log/podman" | grep -vcF -- "$flag" || true)
+        assert_equal "$missing" 0
+    done
+    # DAC_OVERRIDE covers the open and the directory search together, so the read
+    # path needs nothing beside it.
+    refute_logged 'DAC_READ_SEARCH' "$log/podman"
+}
+
 @test "a local repository is bound read-write and gets no network" {
     backup_exit_0
     assert_logged "--volume $repos/ssd:$repos/ssd:rw" "$log/podman"

@@ -159,6 +159,22 @@ run_check() {
     assert_success
 }
 
+@test "the container reads the config as its owner, with no capability" {
+    # config.xml is 0700 core:core (Syncthing's PUID=1000). A root without
+    # DAC_OVERRIDE is subject to that mode, which is how this unit failed on a host
+    # whose check was off; owning the file costs no capability at all.
+    run grep -x 'User=1000:1000' "$quadlet"
+    assert_success
+    run grep -x 'DropCapability=ALL' "$quadlet"
+    assert_success
+    run grep -x 'ReadOnly=true' "$quadlet"
+    assert_success
+    run grep -x 'Volume=/var/lib/syncthing/config:/var/lib/syncthing/config:ro' "$quadlet"
+    assert_success
+    run grep -q '^AddCapability=' "$quadlet"
+    assert_failure
+}
+
 @test "the unit's timeout is above the wait the script budgets" {
     # The script waits SYNCTHING_ATTEMPTS x SYNCTHING_PAUSE (60 x 5 s here). The
     # oneshot default is 90 s, which would kill the unit mid-wait and take the

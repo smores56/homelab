@@ -25,10 +25,14 @@
 # the name, so `smortress-agent-config.service` is still what the deployments and
 # the collectors that Require= it come up behind.
 #
-# No User= and no DropCapability: the seed chowns what it writes to 1000:1000 and
-# creates the datasets' directories with that owner, which is CHOWN and DAC_OVERRIDE
-# inside a read-only root. Running as 1000 instead would make every chown fail and
-# leave podman-created directories root-owned in a dataset owned by 1000.
+# No User=, so the container is root for the chowns, and exactly the capabilities
+# that needs: CHOWN for the chown itself, DAC_OVERRIDE to create and replace files
+# inside dataset directories owned by 1000 at 0750, and FOWNER because
+# `install -o 1000 -m 0750` sets the owner before the mode and `chmod 0600` runs
+# after `chown 1000:1000` -- a chmod on a file owned by someone else is EPERM
+# without it. Nothing else: the seed reads the datasets and writes only what it
+# seeds. Running as 1000 instead would make every chown fail and leave
+# podman-created directories root-owned in a dataset owned by 1000.
 #
 # SecurityLabelDisable is the Restic plane's decision: the two datasets are
 # labelled by the containers that own them (`:z`), and a relabel from here would
@@ -64,6 +68,10 @@ Volume=/run/smortress/secrets:/run/smortress/secrets:ro
 Volume=/usr/share/smortress/agent:/usr/share/smortress/agent:ro
 ReadOnly=true
 NoNewPrivileges=true
+DropCapability=ALL
+AddCapability=CHOWN
+AddCapability=DAC_OVERRIDE
+AddCapability=FOWNER
 SecurityLabelDisable=true
 
 [Service]

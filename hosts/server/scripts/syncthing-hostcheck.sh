@@ -9,7 +9,8 @@
 # the syncthing-config dataset), so a restored config, a rebuilt host or an
 # operator's experiment would leave the GUI trusting any Host again.
 #
-# Root only for the key: config.xml is 0700 core:core. The key is never printed.
+# Root only for the key: config.xml is 0700 core:core, so the container runs as the
+# uid that owns it and needs no capability for the read. The key is never printed.
 # Idempotent: PATCHing false when it is already false changes nothing, and the
 # read-back is what decides the exit status, so a GUI that ignored the PATCH fails
 # this unit instead of leaving the route up on a false assumption.

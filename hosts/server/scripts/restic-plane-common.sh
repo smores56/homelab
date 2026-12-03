@@ -357,6 +357,16 @@ stage_path_valid() { # key
 # own would relabel every file in them twice per run. The boundary is the mounts
 # (the staging trees, the cache, the repository, the password file), plus
 # --cap-drop=all, no-new-privileges, a read-only root and a private /tmp.
+#
+# One capability is added back to that boundary, because without it the boundary
+# breaks the read rather than protecting it: the stage binds are dataset roots
+# owned by their service account at 0750, and a uid 0 whose DAC_OVERRIDE is
+# dropped is subject to the mode like any other user. Every scan then dies on
+# `open /lib/agent/general: permission denied`, restic exits 3 with
+# `error_count: 1`, and the plane records an empty snapshot (extension
+# d13fb9ed). DAC_OVERRIDE is the one capability the read path needs -- it covers
+# the directory search and the file open together -- so DAC_READ_SEARCH is not
+# added beside it.
 
 # The one piece of state shared between calls: the mount set the next staged call
 # consumes. A backup appends a bind per dataset and then its backup call consumes
@@ -413,6 +423,7 @@ container_args() {
     --read-only
     --security-opt label=disable
     --cap-drop=all
+    --cap-add=DAC_OVERRIDE
     --security-opt no-new-privileges
     --tmpfs /tmp:rw,size=1g
   )
