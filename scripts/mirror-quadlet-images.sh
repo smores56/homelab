@@ -34,7 +34,10 @@ fi
 # rejecting the image with "A signature was required, but no signature exists".
 sign_and_prove() {
   local ref=$1 digest=${1##*@}
-  "$cosign_bin" sign --key env://COSIGN_PRIVATE_KEY --yes "$ref"
+  # The same flag set the publish workflows use: the legacy `.sig` tag, never
+  # the OCI 1.1 referrer bundle a newer cosign writes by default.
+  "$cosign_bin" sign --key env://COSIGN_PRIVATE_KEY --yes \
+    --new-bundle-format=false --use-signing-config=false "$ref"
   "$skopeo_bin" inspect --raw --authfile "$authfile" \
     "docker://${ref%@*}:${digest/:/-}.sig" >/dev/null
   "$cosign_bin" verify --key lib/containers/cosign.pub "$ref"

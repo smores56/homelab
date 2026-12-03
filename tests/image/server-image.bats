@@ -37,6 +37,7 @@ edge_workflow=.github/workflows/publish-edge-image.yml
 # signature and the environment are shared with the server since the two hosts
 # differ only in their trigger and their facts.
 bootc_publish=.github/workflows/publish-bootc.yml
+sign_action=.github/actions/sign-image/action.yml
 edge_rootfs=hosts/edge/rootfs
 
 # contains <text> <file>: a failure names the line that went missing instead of a
@@ -155,9 +156,10 @@ contains() {
 	# repository, so the shared workflow names it rather than deriving an
 	# `edge-image` that would hold none.
 	contains 'environment: server-image' "$bootc_publish"
-	contains 'cosign sign --key env://COSIGN_PRIVATE_KEY --yes "$image@$digest"' "$bootc_publish"
-	contains ':${digest/:/-}.sig' "$bootc_publish"
-	contains 'cosign verify --key lib/containers/cosign.pub' "$bootc_publish"
+	contains 'uses: ./.github/actions/sign-image' "$bootc_publish"
+	contains 'cosign sign --key env://COSIGN_PRIVATE_KEY --yes \' "$sign_action"
+	contains ':${digest/:/-}.sig' "$sign_action"
+	contains 'cosign verify --key lib/containers/cosign.pub' "$sign_action"
 }
 
 # The Caddyfile is image content and the unit is told so. The rule it encodes is

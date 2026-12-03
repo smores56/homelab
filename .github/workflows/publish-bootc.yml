@@ -179,10 +179,9 @@ jobs:
         env:
           IMAGE: ${{ inputs.image }}
         run: scripts/build-image.sh "$IMAGE"
-      - name: push, sign and verify the pushed digest
+      - name: push the digest tag
+        id: push
         env:
-          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
           IMAGE: ${{ inputs.image }}
@@ -204,32 +203,40 @@ jobs:
           podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" "$image"
           digest=$(cat "$RUNNER_TEMP/digest")
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-          # bootc/containers-image reads the legacy lookaside tag, not the OCI 1.1
-          # referrer bundle cosign >=3 writes by default. Sign legacy, then prove
-          # the `.sig` tag exists, because `cosign verify` alone reads the bundle
-          # and would pass while the host rejects the image.
-          cosign sign --key env://COSIGN_PRIVATE_KEY --yes "$image@$digest"
-          # The lookaside tag is <repo>:<sha256-hex>.sig, not repo:tag:<hex>.sig.
-          skopeo inspect --raw "docker://${IMAGE_REPO}:${digest/:/-}.sig" >/dev/null
-          cosign verify --key lib/containers/cosign.pub "$image@$digest"
+          echo "repo=${IMAGE_REPO}" >>"$GITHUB_OUTPUT"
+          echo "digest=${digest}" >>"$GITHUB_OUTPUT"
+      - name: sign and verify the pushed digest
+        uses: ./.github/actions/sign-image
+        with:
+          ref: ${{ steps.push.outputs.repo }}@${{ steps.push.outputs.digest }}
+          repo: ${{ steps.push.outputs.repo }}
+          private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          password: ${{ secrets.COSIGN_PASSWORD }}
+      - name: move latest and summarize
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          IMAGE: ${{ inputs.image }}
+          IMAGE_REPO: ${{ steps.push.outputs.repo }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          authfile="$RUNNER_TEMP/auth.json"
+          digest=$DIGEST
           # `latest` is each host's own handle for a manual update: the server's
           # operator runs `bootc switch` and `bootc upgrade` against it, the edge
-          # adopts it once and re-resolves it every night, and both hosts' polls
-          # stay digest-only. So it moves only after the digest is signed and
+          # adopts it once and re-resolves it every night, and every host's poll
+          # stays digest-only. It moves only after the digest is signed and
           # verified, and only from main, so a dispatch from a branch can never
           # point a host at a build that would not have been released.
           #
           # Builds are serialised in push order, so the newest push is the last to
-          # run. Comparing against main's head instead skipped the tag whenever a
-          # merge landed mid-build: four fixes in one hour produced four images
-          # and moved `latest` once, leaving a host on an image that predated the
-          # fix. The one way to walk the tag backwards is a rerun of an older
-          # push, so a rerun does not move it.
-          # A rerun is the one way to walk the tag backwards, so only the first
-          # attempt moves it -- except for the laptop, whose `bootc upgrade`
-          # follows the tag and has no digest poll: a rerun there is the repair
-          # for a publish that failed after signing, and the host would otherwise
-          # never see the image.
+          # run; comparing with main's head skipped the tag on a mid-build merge
+          # and left a host on an image older than the fix. A rerun is the one way
+          # to walk the tag backwards, so only the first attempt moves it -- except
+          # for the laptop, whose `bootc upgrade` follows the tag and has no digest
+          # poll: a rerun there is the repair for a publish that failed after
+          # signing, and the host would otherwise never see the image.
           moved_latest=false
           if [[ $GITHUB_REF != refs/heads/main ]]; then
             echo "::notice::not moving :latest; this run is $GITHUB_REF, not main"

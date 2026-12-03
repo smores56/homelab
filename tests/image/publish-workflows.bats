@@ -90,9 +90,10 @@ YAML
     contains '-f "$DOCKERFILE" \' "$reusable"
     contains '-t "$image:$tag" "$CONTEXT"' "$reusable"
     contains 'image="ghcr.io/smores56/homelab-platform/$NAME"' "$reusable"
-    # The name is the value that becomes a registry path, and each of the four
+    # The name is the value that becomes a registry path, and each of the three
     # steps that reads it -- plus the validator -- takes it from the environment.
-    assert_equal "$(grep -cF 'NAME: ${{ inputs.name }}' "$reusable")" 5
+    # The sign step names none: the action takes the finished ref and repo.
+    assert_equal "$(grep -cF 'NAME: ${{ inputs.name }}' "$reusable")" 4
 }
 
 @test "the publishing job does not exist until the inputs are validated" {
@@ -163,7 +164,7 @@ inputs_of() {
     # The `case` is the only place the input becomes a file, a path or an
     # argument: the four steps that read it all take it from env, and nothing
     # outside the whitelist reaches them.
-    assert_equal "$(grep -cF 'IMAGE: ${{ inputs.image }}' "$bootc")" 4
+    assert_equal "$(grep -cF 'IMAGE: ${{ inputs.image }}' "$bootc")" 5
     contains 'server | edge | laptop) ;;' "$bootc"
     contains '::error::unknown image %s' "$bootc"
     # One environment-bearing job, and it is the publisher, under the one
@@ -279,4 +280,18 @@ inputs_of() {
         PIN_PREFIX=images/nosuch/Containerfile bash "$checker"
     assert_failure
     assert_output --partial "dockerfile 'images/nosuch/Containerfile' is not a file"
+}
+
+@test "every publish path signs through the one action and one bundle format" {
+    # bootc, apps and the mirror must not restate the flag set: a cosign major
+    # bump flips the default to the referrer bundle, and a host that only reads
+    # the legacy .sig tag would then reject every image.
+    for path in "$bootc" "$reusable"; do
+        contains 'uses: ./.github/actions/sign-image' "$path"
+    done
+    contains '--new-bundle-format=false' .github/actions/sign-image/action.yml
+    contains '--new-bundle-format=false' scripts/mirror-quadlet-images.sh
+    # The workflows themselves never sign inline again.
+    run grep -l 'cosign sign' "$bootc" "$reusable" .github/workflows/publish-app-images.yml
+    assert_failure
 }

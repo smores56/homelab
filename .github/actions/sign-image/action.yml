@@ -1,0 +1,42 @@
+name: sign and verify a pushed digest
+description: >-
+  Signs one image digest with the platform key and proves the signature
+  containers/image reads. The flag set lives here, not in each workflow: cosign
+  2.6 writes the legacy `.sig` lookaside tag containers/image reads, a major
+  bump flips that default to the OCI 1.1 referrer bundle, and a host would then
+  reject every image with "a signature was required, but no signature exists".
+
+inputs:
+  ref:
+    description: "repository@sha256:digest, the exact ref to sign"
+    required: true
+  repo:
+    description: "repository without a tag, for the .sig lookaside assert"
+    required: true
+  private_key:
+    description: "the signing key (COSIGN_PRIVATE_KEY)"
+    required: true
+  password:
+    description: "COSIGN_PASSWORD"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: sign, prove the lookaside, verify
+      shell: bash
+      env:
+        COSIGN_PRIVATE_KEY: ${{ inputs.private_key }}
+        COSIGN_PASSWORD: ${{ inputs.password }}
+        REF: ${{ inputs.ref }}
+        REPO: ${{ inputs.repo }}
+      run: |
+        set -euo pipefail
+        # The lookaside tag is <repo>:<sha256-hex>.sig, not repo:tag:<hex>.sig.
+        cosign sign --key env://COSIGN_PRIVATE_KEY --yes \
+          --new-bundle-format=false --use-signing-config=false "$REF"
+        digest=${REF##*@}
+        skopeo inspect --raw "docker://${REPO}:${digest/:/-}.sig" >/dev/null
+        # `cosign verify` alone reads the bundle and would pass while the host
+        # rejects the image, so the lookaside assert above is the real proof.
+        cosign verify --key lib/containers/cosign.pub "$REF"
