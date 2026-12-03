@@ -134,7 +134,7 @@ def load_preferences(path: str | Path) -> dict[str, Any]:
         document = json.loads(target.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         raise SeedError(f"{target} is unreadable") from None
     except json.JSONDecodeError:
         raise SeedError(f"{target} is not JSON") from None

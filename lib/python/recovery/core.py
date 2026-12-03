@@ -62,7 +62,7 @@ def parse_basic(header: str | None) -> tuple[str, str] | None:
         return None
     try:
         decoded = base64.b64decode(value, validate=True).decode("utf-8")
-    except (ValueError, UnicodeDecodeError, binascii.Error):
+    except ValueError, UnicodeDecodeError, binascii.Error:
         return None
     username, separator, password = decoded.partition(":")
     if not separator:
@@ -141,7 +141,7 @@ class Reader:
         try:
             if unlock and not self.is_unlocked():
                 self.unlock()
-        except (ResticError, OSError):
+        except ResticError, OSError:
             return AuthResult.UNAVAILABLE
         return AuthResult.OK
 
