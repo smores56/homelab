@@ -45,9 +45,10 @@ so running step 2 there edits the server's trust. Check the host first:
 
 ## 1. Keep a way back
 
-Pin the current deployment. This survives the switch and is still selectable at
-boot -- the menu is hidden, so hold SHIFT (or press ESC) at power-on -- so a
-broken image is one reboot away from a working system.
+Pin the current deployment. This survives the switch and is kept out of the
+garbage collector's reach, but it is not selectable at boot: the menu is hidden
+with a zero timeout, so a deployment that does not boot is recovered from a live
+medium, not from a keypress.
 
 ```sh
 sudo ostree admin pin booted   # not `0`: a staged update can hold index 0
@@ -192,8 +193,8 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
   then `sudo systemctl reset-failed greetd && sudo systemctl start greetd`.
 - `start-umbriel` run by hand from the TTY starts the session for debugging.
 - `bootc rollback` returns to the previous deployment; the pinned Fedora
-  deployment is also selectable at boot (hold SHIFT or press ESC at power-on;
-  the menu is hidden). Every upgrade can move the
+  deployment is kept for it, but the menu is hidden with a zero timeout, so a
+  deployment that does not boot needs a live medium. Every upgrade can move the
   base: the laptop image tracks the `fedora-bootc:45` tag rather than a digest,
   because quay collects the manifests behind that tag within hours and a pinned
   digest fails the build outright. The price is that a new image may carry a

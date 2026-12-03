@@ -13,7 +13,7 @@ seed=rootfs/usr/share/smorespro/grub/custom.cfg
 if grep -qxF 'C /boot/grub2/custom.cfg 0644 - - - /usr/share/smorespro/grub/custom.cfg' \
   rootfs/usr/lib/tmpfiles.d/smorespro.conf &&
   grep -qxF 'set timeout_style=hidden' "$seed" &&
-  grep -qxF 'set timeout=2' "$seed" &&
+  grep -qxF 'set timeout=0' "$seed" &&
   grep -qF 'usr/lib/bootupd/grub2-static/configs.d/41_custom.cfg' Containerfile; then
   ok "the hidden boot menu rides on bootupd's 41_custom and is seeded only when absent"
 else
