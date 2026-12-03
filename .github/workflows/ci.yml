@@ -278,11 +278,20 @@ jobs:
           python -m pip install --disable-pip-version-check \
             -r apps/tuta_calendar/image/requirements.lock \
             -r lib/python/recovery/requirements.lock
-      # One command, from the root: pyproject.toml's testpaths decide what runs,
-      # so a suite beside a package is collected without a path list here.
+      # One invocation per tests directory. The root run cannot work: two apps
+      # ship a tests/test_proxy.py, and pytest maps both to `tests.test_proxy`
+      # unless the whole tree is one package. Per directory keeps every suite
+      # and lets a colocated helper import its sibling by bare name.
       - name: pytest
         if: steps.select.outputs.pytest == 'true'
-        run: pytest -q
+        run: |
+          set -euo pipefail
+          mapfile -t suites < <(find lib/python apps -type d -name tests | sort)
+          status=0
+          for suite in "${suites[@]}"; do
+            pytest -q "$suite" || status=1
+          done
+          exit "$status"
 
       # scripts/sops-policy.py is canonical here: the checker renders
       # .sops.yaml from it and runs the keyless policy check, so this needs no
