@@ -43,8 +43,9 @@ UMask=0077
 User=root
 # No directive here that creates a mount namespace: the merge this path runs is
 # a mount, and a private namespace discards it when the unit exits. See
-# sysext-update.service.in for the whole reason; this path writes nothing, so
-# there is no ReadWritePaths to drop either.
+# sysext-update.service.in for the whole reason. The baseline this path installs
+# writes into the extensions directory, so StateDirectory names it here too.
+StateDirectory=extensions
 LockPersonality=yes
 RestrictSUIDSGID=yes
 

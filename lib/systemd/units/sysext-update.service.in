@@ -30,5 +30,10 @@ User=root
 # (2026-12-03: the timer merged and `systemd-sysext status` still named the boot
 # merge). ProtectSystem fails a step earlier for the same reason: a read-only
 # /usr refuses the mount outright.
+# The extensions directory, created by systemd before the run: the fetch installs
+# into it and the merge reads it, and StateDirectory is the one directive that
+# both makes it and stays out of a mount namespace (with DynamicUser it would not;
+# this unit is root).
+StateDirectory=extensions
 LockPersonality=yes
 RestrictSUIDSGID=yes
