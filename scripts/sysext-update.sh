@@ -138,7 +138,14 @@ if [[ -r $units_file ]]; then
     # The bound is on this check, not on the analyzer's own work, so a stuck one
     # cannot hold the update past its unit's TimeoutStartSec. Anything it prints
     # goes to this service's stderr, which is the journal.
-    timeout 60 systemd-analyze verify "$unit" || {
+    #
+    # --recursive-errors=no: the analyzer looks dependencies up on its own path
+    # list, which does not include /run/systemd/generator, so a unit that
+    # Requires= a Quadlet's generated unit answered "Unit ... not found" and the
+    # whole pass refused to start anything. What this check owns is the file the
+    # extension ships -- a bad key, a bad ExecStart -- and systemd resolves the
+    # rest when it starts the unit.
+    timeout 60 systemd-analyze verify --recursive-errors=no "$unit" || {
       warn "$unit does not verify"
       unverified=$((unverified + 1))
     }

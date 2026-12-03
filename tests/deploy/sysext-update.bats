@@ -147,7 +147,7 @@ publish() {
     assert_output --partial 'already at'
     refute grep -q 'systemd-sysext' "$log"
     grep -qxF 'systemctl daemon-reload' "$log"
-    grep -qxF 'systemd-analyze verify smortress-restic-backup-hdd.timer' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-restic-backup-hdd.timer' "$log"
     grep -qxF 'systemctl start smortress-restic-backup-hdd.timer' "$log"
     assert_output --partial 'units: 1 started, 0 failed'
 }
@@ -281,9 +281,32 @@ publish() {
 
     run "$updater"
     assert_success
-    grep -qxF 'systemd-analyze verify smortress-prune.timer' "$log"
-    assert [ "$(grep -nxF 'systemd-analyze verify smortress-prune.timer' "$log" | cut -d: -f1)" \
+    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-prune.timer' "$log"
+    assert [ "$(grep -nxF 'systemd-analyze verify --recursive-errors=no smortress-prune.timer' "$log" | cut -d: -f1)" \
         -lt "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" ]
+}
+
+# A unit the extension ships may Require= a Quadlet's generated unit, and the
+# analyzer cannot see /run/systemd/generator; without the flag that made the
+# whole pass refuse to start anything, which is what a live host did.
+@test "a dependency only a generator can resolve does not fail the check" {
+    local analyze=$BATS_TEST_TMPDIR/analyze
+    publish two
+    ships smortress-immich-dump.service
+    state enabled smortress-immich-dump.service
+
+    cat >"$analyze" <<'EOF'
+#!/usr/bin/env bash
+[[ " $* " == *" --recursive-errors=no "* ]] && exit 0
+printf 'Unit immich-postgres.service not found.\n' >&2
+exit 1
+EOF
+    chmod +x "$analyze"
+    mv "$analyze" "$stub/systemd-analyze"
+
+    run "$updater"
+    assert_success
+    assert_output --partial 'units: 1 started, 0 failed'
 }
 
 @test "a unit that does not verify pages and starts none of the listed units" {
@@ -299,8 +322,8 @@ publish() {
     # `a` verifies, `b` does not: the check is on the whole list before the
     # first start, so `a` is not started on the strength of its own result.
     assert_failure
-    grep -qxF 'systemd-analyze verify smortress-a.timer' "$log"
-    grep -qxF 'systemd-analyze verify smortress-b.timer' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-a.timer' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-b.timer' "$log"
     refute grep -q 'systemctl start' "$log"
     assert_output --partial 'smortress-b.timer does not verify'
     assert_output --partial 'starting none of them'
@@ -340,7 +363,7 @@ publish() {
     refute grep -qF 'server.sysext.raw' "$log"
     grep -qxF 'systemd-sysext refresh --image-policy=root=verity+signed' "$log"
     grep -qxF 'systemctl daemon-reload' "$log"
-    grep -qxF 'systemd-analyze verify smortress-prune.timer' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-prune.timer' "$log"
     grep -qxF 'systemctl start smortress-prune.timer' "$log"
     assert [ "$(grep -nxF 'systemd-sysext refresh --image-policy=root=verity+signed' "$log" | cut -d: -f1)" \
         -lt "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" ]
