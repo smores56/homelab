@@ -77,9 +77,10 @@ check "nothing rewrites a base pin" test -z \
 check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/smortress.pub' hosts/server/Containerfile
 check "Containerfile masks Podman auto-update" has 'podman-auto-update.timer' hosts/server/Containerfile
 check "Containerfile enables the platform update timer" has 'smortress-platform-update.timer' hosts/server/Containerfile
-# The terminal is a build of the commit that carries `zellij remote`, not a
-# release, so the pin a human reviews is the tag naming that commit.
-if [[ $ZELLIJ_BUILD_TAG =~ ^zellij-[0-9a-f]{7}$ ]]; then
+# The terminal is a build of the commit that carries `zellij remote` plus the
+# session-switch patch, not a release, so the pin a human reviews is the tag
+# naming that commit and patch version.
+if [[ $ZELLIJ_BUILD_TAG =~ ^zellij-[0-9a-f]{7}-p[1-9][0-9]*$ ]]; then
   ok "the terminal pin names the zellij build commit"
 else
   bad "the terminal pin names the zellij build commit" "ZELLIJ_BUILD_TAG=${ZELLIJ_BUILD_TAG:-none}"

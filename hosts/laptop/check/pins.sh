@@ -77,7 +77,7 @@ else
 fi
 
 build_tag=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "$ZELLIJ_BUILD_TAG"' _ "$repo/lib/pins.env" 2>/dev/null)
-if [[ $build_tag =~ ^zellij-[0-9a-f]{7}$ ]]; then
+if [[ $build_tag =~ ^zellij-[0-9a-f]{7}-p[1-9][0-9]*$ ]]; then
   ok "ZELLIJ_BUILD_TAG names the zellij build commit"
 else
   bad "ZELLIJ_BUILD_TAG names the zellij build commit" "ZELLIJ_BUILD_TAG=${build_tag:-none}"
