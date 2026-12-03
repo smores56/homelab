@@ -25,6 +25,7 @@ readonly agent_general=hosts/server/units/quadlet/agent-general.container
 readonly agent_model=hosts/server/units/quadlet/agent-model.container
 readonly agent_proxy=hosts/server/units/quadlet/agent-proxy.container
 readonly tinyfish_proxy=hosts/server/units/quadlet/tinyfish-proxy.container
+readonly agent_media=hosts/server/units/quadlet/agent-media.container
 
 # `Internal=true` cannot be the personal side's answer: netavark skips port
 # forwarding entirely for internal networks, so the gateway and the web UI would
@@ -280,6 +281,37 @@ unset _q
   key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
     sort | paste -sd' ')
   assert_equal "$key_mentioning" "$tinyfish_proxy"
+}
+
+# The sidecar (SDLC #1266) is the agent's capability boundary: it faces the
+# sealed personal agent on its own bridge, reaches Immich on Immich's network
+# and the mail and calendar hosts on the collectors' egress network. It is
+# deliberately absent from the general network, which holds hosted-model
+# authority.
+@test "the agent-media sidecar joins the local, Immich and collector networks" {
+  grep -qxF 'Network=agent-local.network' "$agent_media" &&
+    grep -qxF 'Network=immich.network' "$agent_media" &&
+    grep -qxF 'Network=agent-collect.network' "$agent_media"
+}
+
+@test "the agent-media sidecar cannot reach the general deployment" {
+  ! grep -qxF 'Network=agent-general.network' "$agent_media"
+}
+
+# Same boundary as the proxy: one process holds the credentials, the agent names
+# a local container, and nothing in the sidecar is written at runtime.
+@test "the agent-media sidecar runs unprivileged with a read-only root" {
+  grep -q '^User=1000:1000$' "$agent_media" &&
+    grep -q '^ReadOnly=true$' "$agent_media" &&
+    grep -q '^Tmpfs=/tmp$' "$agent_media" &&
+    grep -q '^NoNewPrivileges=true$' "$agent_media" &&
+    grep -q '^DropCapability=ALL$' "$agent_media"
+}
+
+# No published port is the point: the agent dials the container name on its own
+# bridge, so the sidecar has no host listener to keep off the tailnet.
+@test "the agent-media sidecar publishes no port" {
+  ! grep -q '^PublishPort=' "$agent_media"
 }
 
 # The proxy resolves to agent-general.network; nanobot's SSRF guard refuses a
