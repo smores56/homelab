@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """The sidecar's scaffold: one listener and a health probe.
 
-The scaffold exists before the tools so the Quadlet, the networks and the
+Two routes exist before the tools do, so the Quadlet, the networks and the
 secret mounts can be reviewed and deployed against a process that starts, binds
-and answers. It serves exactly one route:
+and answers:
 
-* ``GET /healthz`` is the only thing here. It names no credential and no tool,
-  so a probe cannot become a way to learn what the sidecar holds.
+* ``GET /healthz`` names no credential and no tool, so a probe cannot become a
+  way to learn what the sidecar holds.
+* ``POST /mcp`` is the MCP streamable-HTTP transport, answered with JSON. It
+  serves the handshake and an empty tool list until a tool registers; a tool is
+  not reachable by guessing at a path.
 
-Everything else is a 404 with a JSON body, and an MCP tool is not reachable by
-guessing at a path: a tool arrives with the commit that registers it, in the
-explicit enabled-tools list the design names.
+Everything else is a 404 with a JSON body.
 
 The listener binds the container's wildcard address, not loopback: the Quadlet
 publishes a loopback port and a process bound to loopback inside its own
@@ -29,11 +30,15 @@ import threading
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import mcp
+
 LOG = logging.getLogger("agent-media")
 
 DEFAULT_HOST = "0.0.0.0"
 DEFAULT_PORT = 18010
 HEALTH_PATH = "/healthz"
+MCP_PATH = "/mcp"
+MAX_BODY_BYTES = 1 << 20
 
 
 @dataclass(frozen=True)
@@ -66,6 +71,9 @@ class Handler(BaseHTTPRequestHandler):
         self._respond()
 
     def do_POST(self):
+        if self.path == MCP_PATH:
+            self._mcp()
+            return
         self._respond()
 
     def do_PUT(self):
@@ -78,24 +86,45 @@ class Handler(BaseHTTPRequestHandler):
         self._respond()
 
     def _respond(self):
-        if self.path != HEALTH_PATH:
-            self._json(404, _error(404, "not found"))
+        if self.path == HEALTH_PATH:
+            if self.command not in ("GET", "HEAD"):
+                self._json(405, _error(405, "method not allowed"), headers=(("Allow", "GET"),))
+                return
+            self._json(200, {"status": "ok"})
             return
-        if self.command not in ("GET", "HEAD"):
-            self._json(405, _error(405, "method not allowed"), headers=(("Allow", "GET"),))
+        if self.path == MCP_PATH:
+            # The stream half of streamable HTTP is not offered: the sidecar never
+            # sends a server-initiated message, so there is nothing to stream.
+            self._json(405, _error(405, "method not allowed"), headers=(("Allow", "POST"),))
             return
-        self._json(200, {"status": "ok"})
+        self._json(404, _error(404, "not found"))
+
+    def _mcp(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if length > MAX_BODY_BYTES:
+            self._json(413, _error(413, "request body too large"))
+            return
+        data = self.rfile.read(length) if length else b""
+        status, payload = mcp.handle(data)
+        self._send(status, payload)
 
     def _json(self, status, body, headers=()):
-        payload = json.dumps(body).encode("utf-8")
+        self._send(status, json.dumps(body).encode("utf-8"), headers)
+
+    def _send(self, status, payload, headers=()):
+        payload = b"" if payload is None else payload
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        if payload:
+            self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
         for name, value in headers:
             self.send_header(name, value)
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
-        if self.command != "HEAD":
+        if payload and self.command != "HEAD":
             self.wfile.write(payload)
 
     def log_request(self, code="-", size="-"):

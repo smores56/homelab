@@ -9,38 +9,11 @@ by guessing at its path.
 
 from __future__ import annotations
 
-import http.client
-import json
-import threading
 import unittest
 
+from sidecar_fixture import Sidecar
+
 from apps.agent_media import server
-
-
-class Sidecar:
-    """The real server on a random loopback port, stopped after one test."""
-
-    def __init__(self, settings=None):
-        self.settings = settings or server.Settings(host="127.0.0.1", port=0)
-        self.httpd = server.make_server(self.settings)
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
-        self.thread.start()
-        self.port = self.httpd.server_address[1]
-
-    def close(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
-        self.thread.join(timeout=5)
-
-    def request(self, method, path, body=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        try:
-            conn.request(method, path, body=body)
-            response = conn.getresponse()
-            payload = response.read()
-            return response.status, dict(response.getheaders()), json.loads(payload or b"{}")
-        finally:
-            conn.close()
 
 
 class HealthTest(unittest.TestCase):
@@ -57,7 +30,7 @@ class HealthTest(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
 
     def test_health_is_the_only_route(self):
-        for path in ("/", "/mcp", "/tools", "/healthz/"):
+        for path in ("/", "/tools", "/healthz/", "/mcp/"):
             with self.subTest(path=path):
                 status, _headers, body = self.sidecar.request("GET", path)
                 self.assertEqual(status, 404)
