@@ -291,6 +291,9 @@ inputs_of() {
     done
     contains '--new-bundle-format=false' .github/actions/sign-image/action.yml
     contains '--new-bundle-format=false' scripts/mirror-quadlet-images.sh
+    # The bootc publish logs in to a RUNNER_TEMP config; an export does not
+    # cross steps, so the action is told where it is.
+    contains 'docker_config: ${{ runner.temp }}/docker-config' "$bootc"
     # The workflows themselves never sign inline again.
     run grep -l 'cosign sign' "$bootc" "$reusable" .github/workflows/publish-app-images.yml
     assert_failure

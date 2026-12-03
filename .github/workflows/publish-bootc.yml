@@ -212,6 +212,7 @@ jobs:
           repo: ${{ steps.push.outputs.repo }}
           private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
           password: ${{ secrets.COSIGN_PASSWORD }}
+          docker_config: ${{ runner.temp }}/docker-config
       - name: move latest and summarize
         env:
           GH_TOKEN: ${{ github.token }}

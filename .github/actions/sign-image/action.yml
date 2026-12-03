@@ -19,6 +19,12 @@ inputs:
   password:
     description: "COSIGN_PASSWORD"
     required: true
+  docker_config:
+    description: >-
+      Optional directory holding the registry auth config the caller logged in
+      to. Omitted, cosign reads the runner's default (~/.docker).
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -30,8 +36,12 @@ runs:
         COSIGN_PASSWORD: ${{ inputs.password }}
         REF: ${{ inputs.ref }}
         REPO: ${{ inputs.repo }}
+        AUTH_DIR: ${{ inputs.docker_config }}
       run: |
         set -euo pipefail
+        # The bootc publish logs in to a RUNNER_TEMP config, and an export does
+        # not cross steps; without this the signature push is anonymous.
+        if [[ -n ${AUTH_DIR:-} ]]; then export DOCKER_CONFIG=$AUTH_DIR; fi
         # The lookaside tag is <repo>:<sha256-hex>.sig, not repo:tag:<hex>.sig.
         cosign sign --key env://COSIGN_PRIVATE_KEY --yes \
           --new-bundle-format=false --use-signing-config=false "$REF"
