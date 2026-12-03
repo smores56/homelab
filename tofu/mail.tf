@@ -112,7 +112,12 @@ resource "cloudflare_dns_record" "mail_srv" {
   zone_id = data.cloudflare_zone.this.zone_id
   name    = "${each.key}._tcp.${var.domain}"
   type    = "SRV"
-  ttl     = local.mail_ttl
+  # The provider reads the priority back at both levels: `data.priority` is the
+  # SRV rdata and this one is the record's own field. Without it the plan
+  # rewrites all five on every run (`priority = 0 -> null`), which is how the
+  # first merge left five in-place updates queued.
+  priority = 0
+  ttl      = local.mail_ttl
   data = {
     priority = 0
     weight   = 1
