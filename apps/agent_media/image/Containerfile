@@ -1,0 +1,28 @@
+# The agent-media MCP sidecar's image: the only process that holds the Immich
+# API key and the mail app password.
+#
+# The agent talks to this process instead of to Immich, IMAP, ManageSieve and
+# CalDAV, so the credentials are mounted here and nowhere else. The scaffold is
+# stdlib-only on purpose: a rebuild has to produce the same bytes as the
+# reviewed one, so the image grows a wheel only when a tool needs one, in the
+# change that needs it.
+#
+# The base is pinned by digest, not tagged. A tag would move under the next
+# build, and the digest this repository signs, pins in scripts/quadlet-images.sh
+# and points a Quadlet at would then name different bytes than the ones that
+# were reviewed. This is the shared python:3.13-slim digest; bump it
+# deliberately, in one change, everywhere it is pinned.
+FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
+
+WORKDIR /app
+COPY apps/agent_media/ /app/apps/agent_media/
+
+# A numeric uid with no passwd entry: nothing in this image is written at
+# runtime, and the secrets arrive as read-only mounts at start.
+USER 1000:1000
+
+ENTRYPOINT ["python3", "-m", "apps.agent_media"]

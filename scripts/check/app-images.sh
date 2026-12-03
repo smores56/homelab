@@ -27,6 +27,7 @@ pins=scripts/quadlet-images.sh
 # name|owner|Containerfile
 declared=(
   'agent-egress|apps/agent_egress|apps/agent_egress/image/Containerfile'
+  'agent-media|apps/agent_media|apps/agent_media/image/Containerfile'
   'agent-runtime|standalone|images/agent-runtime/Containerfile'
   'nanobot|standalone|images/nanobot/Containerfile'
   'brave|apps/brave_ingest|apps/brave_ingest/image/Containerfile'
