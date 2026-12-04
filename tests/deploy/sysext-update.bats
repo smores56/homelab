@@ -21,7 +21,7 @@ updater=scripts/sysext-update.sh
 setup() {
     stub=$BATS_TEST_TMPDIR/stub
     install -d "$stub" "$BATS_TEST_TMPDIR/ext" "$BATS_TEST_TMPDIR/release"
-    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,verifyfail,triggered}
+    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,verifyfail,triggered,requiredby}
     log=$BATS_TEST_TMPDIR/calls
     : >"$log"
     # curl serves the release directory by path, so a test says what was
@@ -52,7 +52,13 @@ EOF
     cat >"$stub/systemd-sysext" <<'EOF'
 #!/usr/bin/env bash
 printf 'systemd-sysext %s\n' "${*}" >>"$STUB_LOG"
-exit "${STUB_MERGE_RC:-0}"
+rc=${STUB_MERGE_RC:-0}
+# The merge replaces /usr: a test sets the manifest the refresh lands at the
+# same path the pass read before it.
+if ((rc == 0)) && [[ -n ${STUB_MERGE_DIGESTS:-} ]]; then
+    cp -- "$STUB_MERGE_DIGESTS" "$SYSEXT_QUADLET_DIGESTS_FILE"
+fi
+exit "$rc"
 EOF
     # systemd state is a directory per answer: a file named for the unit is that
     # answer. Nothing else is enabled, running, or broken.
@@ -72,6 +78,8 @@ if [[ $verb == show ]]; then
     done
     [[ $prop == TriggeredBy && -f $STUB_UNIT_STATE/triggered/$unit ]] &&
         cat "$STUB_UNIT_STATE/triggered/$unit"
+    [[ $prop == RequiredBy && -f $STUB_UNIT_STATE/requiredby/$unit ]] &&
+        cat "$STUB_UNIT_STATE/requiredby/$unit"
     exit 0
 fi
 while (($#)) && [[ $1 == -* ]]; do
@@ -80,12 +88,29 @@ done
 case $verb in
     is-enabled) [[ -e $STUB_UNIT_STATE/enabled/${1:-} ]] ;;
     is-active) [[ -e $STUB_UNIT_STATE/active/${1:-} ]] ;;
-    start) [[ ! -e $STUB_UNIT_STATE/fail/${1:-} ]] ;;
+    start)
+        for unit; do
+            if [[ -e $STUB_UNIT_STATE/fail/$unit ]]; then exit 1; fi
+        done
+        exit 0
+        ;;
+    restart)
+        for unit; do
+            if [[ -e $STUB_UNIT_STATE/fail/$unit ]]; then exit 1; fi
+        done
+        exit 0
+        ;;
     *) exit 0 ;;
 esac
 EOF
     # systemd-analyze parses a unit the way PID 1 would; a file named for the
     # unit is a unit that does not verify, and nothing else does.
+    cat >"$stub/podman" <<'EOF'
+#!/usr/bin/env bash
+printf 'podman %s\n' "${*}" >>"$STUB_LOG"
+[[ ${1:-} == network && ${2:-} == rm ]] && exit "${STUB_NETWORK_RM_RC:-0}"
+exit 0
+EOF
     cat >"$stub/systemd-analyze" <<'EOF'
 #!/usr/bin/env bash
 printf 'systemd-analyze %s\n' "${*}" >>"$STUB_LOG"
@@ -95,6 +120,7 @@ for unit; do [[ -e $STUB_UNIT_STATE/verifyfail/$unit ]] && exit 1; done
 exit 0
 EOF
     chmod +x "$stub"/*
+    unset STUB_MERGE_DIGESTS STUB_NETWORK_RM_RC
     export STUB_LOG=$log STUB_RELEASE=$BATS_TEST_TMPDIR/release
     export STUB_UNIT_STATE=$BATS_TEST_TMPDIR/state
     export PATH=$stub:$PATH
@@ -104,6 +130,7 @@ EOF
     # leaves it absent, which is what a host whose extension ships none sees.
     export SYSEXT_UNITS_FILE=$BATS_TEST_TMPDIR/units.txt
     export SYSEXT_QUADLETS_FILE=$BATS_TEST_TMPDIR/quadlets.txt
+    export SYSEXT_QUADLET_DIGESTS_FILE=$BATS_TEST_TMPDIR/digests.txt
     # No image baseline unless a test stages one: a build with no signing key
     # ships none, and the boot path then falls back to what is on disk.
     export SYSEXT_BASELINE=$BATS_TEST_TMPDIR/baseline.raw
@@ -119,6 +146,14 @@ ships() {
 ships_quadlets() {
     printf '%s\n' "$@" >"$SYSEXT_UNITS_FILE"
     printf '%s\n' "$@" >"$SYSEXT_QUADLETS_FILE"
+}
+
+# required_by <unit> <dependent>...: units that Requires= this one, the reverse
+# dependency the manifest cannot see.
+required_by() {
+    local unit=$1
+    shift
+    printf '%s\n' "$*" >"$STUB_UNIT_STATE/requiredby/$unit"
 }
 
 # triggered <unit> <timer>...: a timer starts this job.
@@ -140,6 +175,21 @@ publish() {
     printf 'extension %s\n' "$1" >"$BATS_TEST_TMPDIR/release/server.sysext.raw"
     (cd "$BATS_TEST_TMPDIR/release" &&
         sha256sum server.sysext.raw >server.sysext.raw.sha256)
+}
+
+# digests <path> <sha>...: the manifest the installed extension carries, as
+# path/hash pairs. The merge swaps the file at the same path for the release's.
+digests() {
+    while (($#)); do
+        printf '%s\t%s\n' "$1" "$2"
+        shift 2
+    done >"$SYSEXT_QUADLET_DIGESTS_FILE"
+}
+
+# merged <manifest>: what the refresh lands at the digest path, the way a merge
+# replaces /usr.
+merged() {
+    export STUB_MERGE_DIGESTS=$1
 }
 
 @test "a host already at the published digest merges nothing" {
@@ -658,4 +708,253 @@ EOF
     run grep -qF 'Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}' \
         lib/systemd/units/sysext-update.service.in
     assert_success
+}
+
+# A changed Quadlet definition is invisible to the start pass, which starts
+# inactive units only: a merged definition on a running container would be a
+# silent no-op. The digest the stager wrote is the release's baseline; the pass
+# copies it before the refresh and recreates exactly the units whose files moved.
+@test "a changed Quadlet restarts only the units whose files changed" {
+    publish two
+    local new=$BATS_TEST_TMPDIR/new-digests
+    printf '%s\tnew\n%s\tsame\n' \
+        /usr/share/containers/systemd/immich-server.container \
+        /usr/share/containers/systemd/immich-valkey.container >"$new"
+    digests /usr/share/containers/systemd/immich-server.container old \
+        /usr/share/containers/systemd/immich-valkey.container same
+    merged "$new"
+    ships_quadlets immich-server.service immich-valkey.service
+    state enabled immich-server.service immich-valkey.service
+    state active immich-server.service immich-valkey.service
+
+    run "$updater"
+    assert_success
+    assert_output --partial 'restarted units (1)'
+    grep -qxF 'systemctl restart immich-server.service' "$log"
+    refute grep -q 'systemctl restart immich-valkey.service' "$log"
+    # The reload has to make the new definition visible before the restart.
+    assert [ "$(grep -nxF 'systemctl daemon-reload' "$log" | cut -d: -f1)" \
+        -lt "$(grep -nxF 'systemctl restart immich-server.service' "$log" | cut -d: -f1)" ]
+}
+
+# A changed .network is only half the change: every container on it has an
+# endpoint attached, and netavark refuses a teardown under them. One transaction
+# lets systemd stop the containers before the network and start them after it,
+# so the release's own files say which containers ride along.
+@test "a changed network takes its containers with it in one transaction" {
+    publish two
+    local dir=$BATS_TEST_TMPDIR/quadlets
+    install -d "$dir"
+    printf '[Container]\nNetwork=immich.network\n' >"$dir/immich-server.container"
+    printf '[Container]\nNetwork=immich.network:ip=10.89.73.9\n' >"$dir/immich-valkey.container"
+    printf '[Container]\nNetwork=other.network\n' >"$dir/other.container"
+    local new=$BATS_TEST_TMPDIR/new-digests
+    printf '%s\tnew\n%s\tsame\n%s\tsame\n%s\tsame\n' \
+        "$dir/immich.network" "$dir/immich-server.container" \
+        "$dir/immich-valkey.container" "$dir/other.container" >"$new"
+    digests "$dir/immich.network" old "$dir/immich-server.container" same \
+        "$dir/immich-valkey.container" same "$dir/other.container" same
+    merged "$new"
+    ships_quadlets immich-network.service immich-server.service \
+        immich-valkey.service other.service
+    state enabled immich-server.service immich-valkey.service other.service
+    state active immich-network.service immich-server.service \
+        immich-valkey.service other.service
+
+    run "$updater"
+    assert_success
+    assert_output --partial 'recreated units (3)'
+    grep -qxF 'systemctl stop immich-server.service immich-valkey.service immich-network.service' "$log"
+    grep -qxF 'podman network rm --ignore systemd-immich' "$log"
+    grep -qxF 'systemctl start immich-network.service immich-server.service immich-valkey.service' "$log"
+    refute grep -q 'systemctl restart' "$log"
+    refute grep -q 'systemctl stop .*other.service' "$log"
+}
+
+# A changed definition for a unit that is not running is the start pass's: a
+# restart here would start something the host never had running.
+@test "a changed Quadlet that is not running is left to the start pass" {
+    publish two
+    local new=$BATS_TEST_TMPDIR/new-digests
+    printf '%s\tnew\n' /usr/share/containers/systemd/immich-server.container >"$new"
+    digests /usr/share/containers/systemd/immich-server.container old
+    merged "$new"
+    ships_quadlets immich-server.service
+    state enabled immich-server.service
+
+    run "$updater"
+    assert_success
+    refute grep -q 'systemctl restart' "$log"
+    grep -qxF 'systemctl start immich-server.service' "$log"
+}
+
+# A night that published nothing merged nothing, so no definition moved and
+# nothing runs again.
+@test "a night that publishes nothing restarts no Quadlet" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    digests /usr/share/containers/systemd/immich-server.container same
+    ships_quadlets immich-server.service
+    state enabled immich-server.service
+    state active immich-server.service
+
+    run "$updater"
+    assert_success
+    assert_output --partial 'already at'
+    refute grep -q 'systemctl restart' "$log"
+}
+
+# At boot nothing is running yet: the start pass is the apply, so the boot path
+# never recreates a unit.
+@test "the boot path restarts no Quadlet" {
+    digests /usr/share/containers/systemd/immich-server.container new
+    ships_quadlets immich-server.service
+    state enabled immich-server.service
+
+    run "$updater" --boot
+    assert_success
+    refute grep -q 'systemctl restart' "$log"
+}
+
+# A restart that fails leaves the verified merge in place and pages: the plane is
+# what the release published, and the operator has the previous image in hand.
+@test "a restart that fails is counted and pages" {
+    publish two
+    local new=$BATS_TEST_TMPDIR/new-digests
+    printf '%s\tnew\n' /usr/share/containers/systemd/immich-server.container >"$new"
+    digests /usr/share/containers/systemd/immich-server.container old
+    merged "$new"
+    ships_quadlets immich-server.service
+    state enabled immich-server.service
+    state active immich-server.service
+    state fail immich-server.service
+
+    run "$updater"
+    assert_failure
+    assert_output --partial 'immich-server.service'
+    assert_output --partial 'Quadlet'
+}
+
+# The stager names the unit a row generates (lib/sysext/stage.sh); the pass maps
+# a changed row back to that name. Staging a payload and handing its manifest to
+# the updater keeps the two rules from drifting apart.
+@test "the unit a changed row maps to is the one the stager named" {
+    publish two
+    local authored=$BATS_TEST_TMPDIR/authored
+    install -d "$authored"
+    printf '[Container]\nImage=scratch\n' >"$authored/work.container"
+    printf '[Container]\nImage=scratch\n' >"$authored/work.volume"
+    {
+        printf '%s\t/usr/share/containers/systemd/work.container\n' "$authored/work.container"
+        printf '%s\t/usr/share/containers/systemd/work.volume\n' "$authored/work.volume"
+    } >"$BATS_TEST_TMPDIR/payload.tsv"
+    local out=$BATS_TEST_TMPDIR/staged
+    run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$out"
+    assert_success
+    local new=$BATS_TEST_TMPDIR/new-digests
+    cp -- "$out/usr/share/smortress/sysext-quadlet-digests.txt" "$new"
+    local csum
+    csum=$(grep -F '/work.container' "$new" | cut -f2)
+    digests /usr/share/containers/systemd/work.container "$csum" \
+        /usr/share/containers/systemd/work.volume old
+    merged "$new"
+    ships_quadlets work.service work-volume.service
+    state enabled work.service work-volume.service
+    state active work.service work-volume.service
+
+    run "$updater"
+    assert_success
+    local expected
+    expected=$(grep -x 'work-volume.service' "$out/usr/share/smortress/sysext-quadlets.txt")
+    assert [ -n "$expected" ]
+    grep -qxF "systemctl restart $expected" "$log"
+    refute grep -q 'systemctl restart .*work.service' "$log"
+}
+
+# A unit that Requires= a changed one stops with it and a restart does not bring
+# it back: systemd's reverse dependency is the authority, and it sees units the
+# image ships that no manifest row names.
+@test "a changed unit takes the units that require it into the transaction" {
+    publish two
+    local new=$BATS_TEST_TMPDIR/new-digests
+    printf '%s\tnew\n%s\tsame\n' \
+        /usr/share/containers/systemd/smortress-agent-config.container \
+        /usr/share/containers/systemd/immich-server.container >"$new"
+    digests /usr/share/containers/systemd/smortress-agent-config.container old \
+        /usr/share/containers/systemd/immich-server.container same
+    merged "$new"
+    ships_quadlets smortress-agent-config.service immich-server.service
+    state enabled smortress-agent-config.service agent-local.service
+    state active smortress-agent-config.service agent-local.service
+    required_by smortress-agent-config.service agent-local.service
+
+    run "$updater"
+    assert_success
+    assert_output --partial 'restarted units (2)'
+    grep -qxF 'systemctl restart agent-local.service smortress-agent-config.service' "$log"
+}
+
+# A changed network's containers are often the image's, so they are not in the
+# manifest at all; the generator still makes them Require= the network unit.
+@test "a changed network takes the image's containers from systemd" {
+    publish two
+    local new=$BATS_TEST_TMPDIR/new-digests
+    printf '%s\tnew\n' /usr/share/containers/systemd/immich.network >"$new"
+    digests /usr/share/containers/systemd/immich.network old
+    merged "$new"
+    ships_quadlets immich-network.service
+    state enabled immich-network.service immich-server.service
+    state active immich-network.service immich-server.service
+    required_by immich-network.service immich-server.service
+
+    run "$updater"
+    assert_success
+    assert_output --partial 'recreated units (2)'
+    grep -qxF 'systemctl stop immich-server.service immich-network.service' "$log"
+    grep -qxF 'podman network rm --ignore systemd-immich' "$log"
+    grep -qxF 'systemctl start immich-network.service immich-server.service' "$log"
+}
+
+# An extension from before the manifest existed has no comparable state: the
+# first run after this ships must not restart every running container.
+@test "a release that lands before any baseline restarts nothing" {
+    publish two
+    local new=$BATS_TEST_TMPDIR/new-digests
+    printf '%s\tnew\n' /usr/share/containers/systemd/immich-server.container >"$new"
+    merged "$new"
+    ships_quadlets immich-server.service
+    state enabled immich-server.service
+    state active immich-server.service
+
+    run "$updater"
+    assert_success
+    assert_output --partial 'no Quadlet baseline'
+    refute grep -q 'systemctl restart' "$log"
+}
+
+# A network the host cannot remove leaves the containers restarted on the old
+# one and pages: the merge stays, the operator restarts the container pipeline by
+# hand.
+@test "a changed network that cannot be removed is counted and pages" {
+    publish two
+    local dir=$BATS_TEST_TMPDIR/quadlets
+    install -d "$dir"
+    printf '[Container]\nNetwork=immich.network\n' >"$dir/immich-server.container"
+    local new=$BATS_TEST_TMPDIR/new-digests
+    printf '%s\tnew\n%s\tsame\n' "$dir/immich.network" \
+        "$dir/immich-server.container" >"$new"
+    digests "$dir/immich.network" old "$dir/immich-server.container" same
+    merged "$new"
+    ships_quadlets immich-network.service immich-server.service
+    state enabled immich-server.service
+    state active immich-network.service immich-server.service
+    export STUB_NETWORK_RM_RC=1
+
+    run "$updater"
+    assert_failure
+    grep -qxF 'podman network rm --ignore systemd-immich' "$log"
+    # The containers come back even though the network could not be recreated.
+    grep -qxF 'systemctl start immich-network.service immich-server.service' "$log"
+    assert_output --partial 'could not be recreated'
 }
