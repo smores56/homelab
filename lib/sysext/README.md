@@ -1173,7 +1173,7 @@ signed by the smortress cosign key and pushed under
 gh workflow run publish-app-images.yml --repo smores56/homelab-platform
 gh run watch --repo smores56/homelab-platform
 skopeo inspect --no-tags --format '{{.Digest}}' \
-  docker://ghcr.io/smores56/homelab-platform/immich-server@sha256:c716dc20f957aafd89fa9d284a2ec63e25c9e2d8d8e87c6197d540a3dce237db
+  docker://ghcr.io/smores56/homelab-platform/immich-server:latest
 ```
 
 The images this repository builds itself are one workflow over a matrix
@@ -1930,10 +1930,9 @@ Stop every writer of the unit's datasets first, including
 sudo systemctl stop immich-dump.timer
 sudo systemctl stop immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service opdshelf.service syncthing.service navidrome.service
-# Every restic command here runs the pinned image: the host has no restic of its
-# own. The three restic units set the same reference, and a repin updates all of
-# them and this line together.
-restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+# Every restic command here runs the signed mirror: the host has no restic of its
+# own. The three restic units name the same `:latest`, which the mirror moves.
+restic_image=ghcr.io/smores56/homelab-platform/restic:latest
 drill=/var/lib/restic/ssd/drill
 for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
@@ -1975,14 +1974,14 @@ coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old
 family:
 
-There is no restic on the host: every command runs the pinned image, so the
-block below names that image itself. A repin updates this line with the three
-units' `RESTIC_IMAGE`.
+There is no restic on the host: every command runs the signed mirror, so the
+block below names that image itself -- the same `:latest` the three restic units
+set as `RESTIC_IMAGE`.
 
 ```sh
 sudo bash -c '
   source /usr/libexec/restic-plane-common
-  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest
   export RESTIC_IMAGE
   for backend in ssd hdd r2; do
     load_backend_env "$backend"
@@ -2021,8 +2020,8 @@ folder's ledger disagreeing with the mailbox document, is not a restore of the
 feed. Restore the unit and let the drill read the marks:
 
 ```sh
-# The pinned image the three restic units name; a repin updates both.
-restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+# The image the three restic units name; the mirror moves the tag.
+restic_image=ghcr.io/smores56/homelab-platform/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
 sudo /usr/libexec/restic-feeds-drill "$drill/feeds/lib/agent/feeds"
@@ -2145,8 +2144,8 @@ Restore it like any other unit (6.1 gives the drill), then let `git` prove the
 result rather than trusting the copy:
 
 ```sh
-# The pinned image the three restic units name; a repin updates both.
-restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+# The image the three restic units name; the mirror moves the tag.
+restic_image=ghcr.io/smores56/homelab-platform/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
 mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository

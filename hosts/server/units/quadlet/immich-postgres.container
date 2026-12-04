@@ -13,7 +13,8 @@ After=network-online.target zfs-ready@state-immich-postgres.service sops-decrypt
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/immich-postgres@sha256:79b95b795f0911e95ffa4d092a2162c4d81a984d5629bc8f786afe0bc0657671
+Image=ghcr.io/smores56/homelab-platform/immich-postgres:latest
+AutoUpdate=registry
 ContainerName=immich-postgres
 Network=immich.network
 User=1000:1000

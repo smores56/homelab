@@ -50,9 +50,11 @@ Wants=agent-waterfox-seed.service
 After=zfs-ready@state-agent-local.service agent-config.service agent-waterfox-network.service agent-waterfox-seed.service
 
 [Container]
-# The digest of the `publish-images` run for apps/waterfox_ingest/image/Containerfile; a rebuild
-# prints a new row in scripts/quadlet-images.sh and this line moves with it.
-Image=ghcr.io/smores56/homelab-platform/waterfox@sha256:f928fe45aa1145c5f0160859f255c064710231bdcbb1cfda864cdba31087b58e
+# The build of apps/waterfox_ingest/image/Containerfile, floated: publish-images
+# moves `latest` and the host's auto-update picks it up behind the pre-update
+# snapshot.
+Image=ghcr.io/smores56/homelab-platform/waterfox:latest
+AutoUpdate=registry
 ContainerName=agent-waterfox
 # The address is pinned, not merely joined: Podman's IPAM hands out the lowest
 # free address, so an unpinned browser that starts before the proxy takes

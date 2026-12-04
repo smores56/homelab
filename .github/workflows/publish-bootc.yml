@@ -31,11 +31,6 @@ on:
         description: "server, edge, laptop, or tang"
         required: true
         type: string
-      validate_pins:
-        description: "prove every built pin contains the tree"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -55,20 +50,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Two checkouts, not one whose depth is an expression: `fetch-depth` is a
-      # number, and the expression language reads `0` as false, so
-      # `inputs.validate_pins && 0 || 1` yields 1 in both branches -- a shallow
-      # clone under a proof that needs the pinned revision's history. The
-      # conditions below say the same thing in a form a reader cannot get wrong.
+      # One shallow checkout: nothing here reads history. The application images
+      # float on their `latest` tags (SDLC #1282), so there is no pinned revision a
+      # build would have to be an ancestor of.
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        if: ${{ inputs.validate_pins }}
-        with:
-          # The pin proof compares the pinned revision against this commit, so the
-          # history between them has to be here.
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        if: ${{ !inputs.validate_pins }}
         with:
           persist-credentials: false
       - name: refuse an image this workflow does not build
@@ -85,17 +70,6 @@ jobs:
               exit 1
               ;;
           esac
-      - name: install skopeo and jq
-        if: inputs.validate_pins
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends skopeo jq
-      - name: prove every built pin contains the tree
-        if: inputs.validate_pins
-        # A failure here publishes no artifact for this tip, so the deploy poll
-        # holds instead of rebooting onto units the pinned image cannot satisfy.
-        # The script's exit 2 is infrastructure and also stops the build.
-        run: scripts/check/pin-provenance.sh --check --commit "$GITHUB_SHA"
 
   publish:
     name: build, push, sign, verify

@@ -116,7 +116,7 @@ inputs_of() {
 }
 
 @test "the bootc callers pass only the definition's inputs" {
-    assert_equal "$(inputs_of .github/workflows/publish-server-image.yml)" "image validate_pins"
+    assert_equal "$(inputs_of .github/workflows/publish-server-image.yml)" "image"
     assert_equal "$(inputs_of .github/workflows/publish-edge-image.yml)" "image"
     assert_equal "$(inputs_of .github/workflows/publish-laptop-image.yml)" "image"
     assert_equal "$(inputs_of .github/workflows/publish-tang-image.yml)" "image"
@@ -127,7 +127,6 @@ inputs_of() {
     # The whitelisted values, one per caller: the definition's `case` is the only
     # thing that reads them, and these two are the only values it accepts.
     contains 'image: server' .github/workflows/publish-server-image.yml
-    contains 'validate_pins: true' .github/workflows/publish-server-image.yml
     contains 'image: edge' .github/workflows/publish-edge-image.yml
     contains 'image: laptop' .github/workflows/publish-laptop-image.yml
     contains 'image: tang' .github/workflows/publish-tang-image.yml
@@ -191,26 +190,12 @@ inputs_of() {
     assert_equal "$(grep -cF "format('{0}-image'" "$bootc")" 0
 }
 
-@test "validate_pins is what gates the pin proof" {
-    # Two steps read the flag -- the tools the proof needs and the proof itself --
-    # and the history its checkout fetches follows the same flag, so the edge's
-    # publish does not pay for either.
-    assert_equal "$(grep -cF 'if: inputs.validate_pins' "$bootc")" 2
-    assert_equal "$(grep -cF 'if: ${{ inputs.validate_pins }}' "$bootc")" 1
-    contains 'run: scripts/check/pin-provenance.sh --check --commit "$GITHUB_SHA"' "$bootc"
-    # The proof is the step the `if:` immediately above it owns: a flag that only
-    # reached the tools would run the proof unconditionally.
-    distance=$(awk '/if: inputs.validate_pins/ { gate = NR } /pin-provenance\.sh/ { print NR - gate }' "$bootc")
-    assert [ "$distance" -le 6 ]
-}
-
-@test "no checkout depth is an expression, and the pin proof fetches history" {
-    # `fetch-depth` is a count, and the expression language reads 0 as false, so
-    # `inputs.validate_pins && 0 || 1` yielded 1 in both branches: the proof ran
-    # on a shallow clone and could not find the pinned revision. Depth is a
-    # literal here, which is what a dispatch proved the hard way.
-    assert_equal "$(grep -cF 'fetch-depth: ${{' "$bootc")" 0
-    assert_equal "$(grep -cF 'fetch-depth: 0' "$bootc")" 1
+@test "no bootc build proves a pin" {
+    # Application images float on `latest` (SDLC #1282), so no build is held to a
+    # pinned revision and nothing here proves provenance: one shallow checkout per
+    # job, and no `fetch-depth` for a proof that no longer exists.
+    assert_equal "$(grep -cF 'fetch-depth' "$bootc")" 0
+    refute grep -qF 'pin-provenance' "$bootc"
 }
 
 @test "the plan is the tree's list of application images" {

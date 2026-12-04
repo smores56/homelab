@@ -88,6 +88,8 @@ jobs:
         brave/publish:pyproject.toml,\
         tofu/check:.github/workflows/tofu-*.yml,tofu/check:.github/workflows/ci.yml,\
         tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md,\
+        core/pin-provenance:scripts/quadlet-images.sh,\
+        core/pin-provenance:tests/helpers.bash,\
         core/app-quadlets-webui:tests/core/app-quadlets-webui.bats,\
         core/app-quadlets-webui:tests/core/app-quadlets-lib.bash,\
         core/app-quadlets-webui:tests/helpers.bash,\

@@ -88,9 +88,7 @@ permissions:
 jobs:
   publish:
     # The build, push, sign and verify are publish-bootc.yml's, shared with the
-    # server: what is left here is this host's trigger and its image name. The
-    # edge proves no pin -- its programs arrive from the stream tag it tracks, not
-    # from a pinned application image -- so validate_pins stays unset.
+    # server: what is left here is this host's trigger and its image name.
     uses: ./.github/workflows/publish-bootc.yml
     with:
       image: edge

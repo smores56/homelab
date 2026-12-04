@@ -18,7 +18,8 @@ After=network-online.target agent-waterfox-network.service agent-collect-network
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-egress@sha256:f5060f127d6062f880e0f0a75297b08d36e713712ae974290f9268479acd8147
+Image=ghcr.io/smores56/homelab-platform/agent-egress:latest
+AutoUpdate=registry
 ContainerName=agent-egress-proxy
 Network=agent-waterfox.network:ip=10.89.74.2
 Network=agent-collect.network

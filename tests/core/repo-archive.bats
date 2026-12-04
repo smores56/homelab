@@ -424,7 +424,8 @@ EOF
     unit=hosts/server/units/systemd/repo-archive.service
     assert_contains "$(cat "$unit")" "ExecStart=/usr/libexec/repo-archive-capture"
     assert_contains "$(cat "$unit")" "LoadCredential=github-token:/run/homelab/secrets/agent-github-token.yaml"
-    assert_contains "$(cat "$unit")" "Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:"
+    assert_contains "$(cat "$unit")" \
+        "Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime:latest"
 }
 
 # The capture rides the extension (SDLC #1240): its program and both units are

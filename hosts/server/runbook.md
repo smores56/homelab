@@ -880,7 +880,7 @@ the two can be at different commits. `/srv/git` is also the `raw/git` dataset:
 re-applies its ACL at every boot, so no repository or script takes ownership of
 it. `dotfiles` creates the root only on a host whose machine layer does not.
 
-### 4.5 The two timers
+### 4.5 The update timers
 
 `platform-update.timer` fires at 03:00 America/New_York and starts
 `platform-update.service`, whose whole `ExecStart` is `bootc upgrade --apply`. The
@@ -926,6 +926,14 @@ sudo bootc status               # the deployment now names server:latest
       is ticked, the fallback is the digest-resolved switch this runbook used to
       describe.
 
+`state-snapshot.timer` fires at 02:30 America/New_York, after the 21:00 Immich
+dump and the midnight R2 backup and before the 03:00 bootc window. It takes the
+pre-update snapshot of every `state/*` dataset, holds it for three nights,
+records what each container was running, and then runs `podman auto-update` --
+so it is the only schedule an application image moves on, and a bad image is a
+rollback to that snapshot (5.12). It is not `Persistent=` either: a host that was
+off is not owed an update, and a missed run must not fire during a restore drill.
+
 `apps.timer` fires every five minutes (`OnBootSec=5min`,
 `OnUnitActiveSec=5min`) and starts `apps.service`, which runs
 `/usr/libexec/deploy-apps sync`. The converge compares the tenant's `main` with
@@ -933,9 +941,9 @@ the commit this host last landed, and on a match it moves images, probes,
 pings the check and does nothing else; 4.8 is what a differing commit does.
 
 ```sh
-systemctl list-timers platform-update.timer apps.timer
-systemctl status platform-update.service apps.service
-journalctl -u platform-update.service -u apps.service -b --no-pager
+systemctl list-timers platform-update.timer state-snapshot.timer apps.timer
+systemctl status platform-update.service state-snapshot.service apps.service
+journalctl -u platform-update.service -u state-snapshot.service -u apps.service -b --no-pager
 ```
 
 The converge takes the one lock (`/run/deploy/deploy.lock`), so a
@@ -1323,25 +1331,32 @@ signed by the smortress cosign key and pushed under
 gh workflow run publish-app-images.yml --repo smores56/homelab-platform
 gh run watch --repo smores56/homelab-platform
 skopeo inspect --no-tags --format '{{.Digest}}' \
-  docker://ghcr.io/smores56/homelab-platform/immich-server@sha256:c716dc20f957aafd89fa9d284a2ec63e25c9e2d8d8e87c6197d540a3dce237db
+  docker://ghcr.io/smores56/homelab-platform/immich-server:latest
 ```
 
+The copy is by tag and the workflow also runs daily: the row's upstream reference
+is the hold, and our `:latest` moves when that hold moves, so an upstream release
+reaches the host without a commit here. The mirror signs the digest it landed and
+refuses the push if the tag moved while it signed, which is what makes "the tag
+resolves to what I signed" the proof.
+
 The images this repository builds itself are one workflow over a matrix
-(`publish-images.yml`), so a dispatch publishes all five and each row prints the
-pin row for `scripts/quadlet-images.sh`:
+(`publish-images.yml`), so a dispatch publishes all five:
 
 ```sh
 gh workflow run publish-images.yml --repo smores56/homelab-platform
 gh run watch --repo smores56/homelab-platform
 ```
 
-A green run prints every mirrored reference. **Make each GHCR package public and
-confirm the unauthenticated inspect answers before the platform image that names
-it is deployed**: a private package is a failed pull on the first boot.
+A green run prints every mirrored reference and each built image's image row for
+`scripts/quadlet-images.sh`. **Make each GHCR package public and confirm the
+unauthenticated inspect answers before the platform image that names it is
+deployed**: a private package is a failed pull on the first boot.
 
 **Immich stays on v3.0.3 until the cutover restore has passed**: its database was
 written by that version, and a major bump is its own window, never a step inside a
-data migration.
+data migration. That is a hold in the table, not a digest in the Quadlet: the row
+names the version and the comment above it says why (5.12).
 
 ### 5.2 Deploy a Quadlet change
 
@@ -1756,60 +1771,71 @@ sudo podman volume rm agent-workspace-state
 sudo podman image prune -f
 ```
 
-### 5.12 Refresh an image pin
+### 5.12 Roll back an app update
 
-`scripts/quadlet-images.sh` pins every built application image by digest, and the
-unit files repeat that digest. A pin is stale when the image was built before a
-change to the code it contains: the stale `agent-runtime@sha256:dd5dc354…` shipped
-with units that expected a different import path, and every collector died while
-the table and the units still agreed with each other.
-
-`scripts/check/pin-provenance.sh --check` proves each built pin. It resolves the
-digest's `org.opencontainers.image.revision`, requires that commit to be an
-ancestor of the tree, requires no commit since to have touched the image's
-Containerfile, COPY/ADD sources or `.dockerignore`, and for `agent-runtime` runs
-the pinned digest with each consuming unit's own `PYTHONPATH` and imports every
-`-m` module the units run. Exit 0 current, 1 stale, 2 infrastructure.
-
-The `validate` job of `publish-bootc.yml`, which `publish-server-image.yml`
-calls, runs it before the build, so a stale pin publishes no server artifact, and
-the 03:00 switch keeps pulling the tag the last successful publish left behind.
-The `pins-watch-server` workflow runs it after `publish-images` and weekly, and
-opens or updates one issue, **Image pins are behind main**, with the output and
-the command.
-
-To refresh:
+Every application image floats (SDLC #1282): each Quadlet names
+`ghcr.io/smores56/homelab-platform/<name>:latest` with `AutoUpdate=registry`, and
+the mirror moves that tag when the image row's upstream hold moves. The nightly
+`state-snapshot.timer` is the restore point: at 02:30 America/New_York it takes
+`zfs snapshot -r tank/state@preupdate-<YYYYmmdd>`, holds every snapshot with
+`autoupdate`, releases and destroys nights older than three, records what each
+container was running in `/var/lib/homelab/app-update/<YYYYmmdd>.tsv`, and only
+then runs `podman auto-update`.
 
 ```sh
-git fetch origin && git switch -c smores/refresh-image-pin origin/main
-scripts/check/pin-provenance.sh --offline
-scripts/check/pin-provenance.sh --write \
-  --commit "$(gh run list --workflow publish-images.yml --limit 1 --json headSha --jq '.[0].headSha')"
-git diff                        # the table row and every unit that repeats it
-git commit -am 'chore(pins): move <name> to the build of <sha>'
-scripts/check/pin-provenance.sh --offline
+systemctl list-timers state-snapshot.timer
+journalctl -u state-snapshot.service -b --no-pager
+ls /var/lib/homelab/app-update/
+cat /var/lib/homelab/app-update/$(date +%Y%m%d).tsv   # name  image  digest
+zfs list -t snapshot -o name,creation -r tank/state | grep preupdate
 ```
 
-The full check runs the pinned image and is the `validate` job's; a laptop
-whose container policy rejects the public image reports exit 2 there, not a
-stale pin. `--offline` is the local copy check.
+**A bad image is a rollback, not a restore drill.** Stop the unit, roll the state
+datasets back to that night, and start the image the record names:
 
-`--write` accepts only `latest` when its revision label is that commit and its
-cosign `.sig` lookaside tag exists -- the images publish one tag, so the digest
-`latest` names is the build of the newest run. The commit must be one
-`publish-images` built; the last run's head is the one there, so the command
-names that, not `origin/main`. It refuses an unsigned
-digest, a revision that is not the commit, and a row that is already current. It
-never touches an upstream row: those pins are a choice, and the freezes are the
-comments in `scripts/quadlet-images.sh`.
+```sh
+# The unit the update restarted, from `podman auto-update`'s journal line.
+sudo systemctl stop immich-server.service
 
-When the change is to the image's own code rather than only the pin, sequence it:
-land the input change and let `publish-images` publish, then run `--write` and land
-the pin. A PR that moves the units and the code before the new image exists fails
-the import probe by design, and the server `validate` job holds the OS image until
-the pin moves. The image pin is the only update path: the WebUI's own update
-control cannot write `/opt/nanobot` (root-owned), and an update that succeeded
-would diverge the container from the pin.
+# One night, every state dataset: the snapshot name is the same on all of them.
+sudo zfs rollback -r tank/state@preupdate-20261204
+
+# What ran before the update, and the digest it resolved to.
+grep 'immich-server' /var/lib/homelab/app-update/20261204.tsv
+sudo podman images --digests | grep immich-server
+
+# Start the recorded digest, not the moved tag: the Quadlet's `:latest` now names
+# the image that failed.
+sudo podman run -d --name immich-server-prev \
+  ghcr.io/smores56/homelab-platform/immich-server@<recorded-digest>
+```
+
+`zfs rollback -r` destroys the intermediate pre-update snapshots on those
+datasets, so a second rollback needs the next night's snapshot. The snapshot the
+run took is held: `zfs destroy` refuses it until `zfs release autoupdate
+tank/state@preupdate-<date>` frees it, which is what stops a hand-run prune from
+taking the restore point out from under a rollback. `state-snapshot.sh` only ever
+releases its own tag on snapshots older than the three it keeps.
+
+A rollback that works is then a fix, not a state to live in: correct the hold or
+the upstream in `scripts/quadlet-images.sh`, let the mirror publish, and let the
+next night's update move the tag. If the image must stay where it is, put the
+version in the row beside the reason -- that is what a hold is for:
+
+```sh
+# scripts/quadlet-images.sh
+# Tuta raises the minimum client version it accepts (runbook, "Collector sign-ins").
+'agent-tmail|docker.io/spartanz51/tutabridge:0.2.0-rc.2'
+```
+
+The mirror copies the row's reference when it is next dispatched (or on its daily
+tick), so the host's `:latest` becomes that tagged build and auto-update stops
+moving it until the row changes. The Quadlet never changes: `:latest` there means
+"whatever the mirror signed last", not "the newest upstream build".
+
+A failed update leaves the night's snapshot held and the previous images running:
+the unit exits non-zero into its `OnFailure=` page, and nothing prunes the
+snapshot that a rollback would need.
 
 ### 5.13 Read the agent's data plane
 
@@ -2214,10 +2240,9 @@ Stop every writer of the unit's datasets first, including
 sudo systemctl stop immich-dump.timer
 sudo systemctl stop immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service opdshelf.service syncthing.service navidrome.service
-# Every restic command here runs the pinned image: the host has no restic of its
-# own. The three restic units set the same reference, and a repin updates all of
-# them and this line together.
-restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+# Every restic command here runs the signed mirror: the host has no restic of its
+# own. The three restic units name the same `:latest`, which the mirror moves.
+restic_image=ghcr.io/smores56/homelab-platform/restic:latest
 drill=/var/lib/restic/ssd/drill
 for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general agent-media; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
@@ -2269,14 +2294,14 @@ coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old
 family:
 
-There is no restic on the host: every command runs the pinned image, so the
-block below names that image itself. A repin updates this line with the three
-units' `RESTIC_IMAGE`.
+There is no restic on the host: every command runs the signed mirror, so the
+block below names that image itself -- the same `:latest` the three units set as
+`RESTIC_IMAGE`, which the mirror moves on its daily tick.
 
 ```sh
 sudo bash -c '
   source /usr/libexec/restic-plane-common
-  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest
   export RESTIC_IMAGE
   for backend in ssd hdd r2; do
     load_backend_env "$backend"
@@ -2316,8 +2341,8 @@ document or with the page bytes in `raw/email`, is not a restore of the feed.
 Restore the unit and let the drill read the marks:
 
 ```sh
-# The pinned image the three restic units name; a repin updates both.
-restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+# The image the three restic units name; the mirror moves the tag.
+restic_image=ghcr.io/smores56/homelab-platform/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
 sudo /usr/libexec/restic-feeds-drill "$drill/feeds"
@@ -2449,8 +2474,8 @@ Restore it like any other unit (6.1 gives the drill), then let `git` prove the
 result rather than trusting the copy:
 
 ```sh
-# The pinned image the three restic units name; a repin updates both.
-restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+# The image the three restic units name; the mirror moves the tag.
+restic_image=ghcr.io/smores56/homelab-platform/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
 mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository

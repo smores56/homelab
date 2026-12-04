@@ -117,7 +117,10 @@ else
   ok "no rendered Ignition or operator value is tracked"
 fi
 
-# Quadlets: digest-pinned images, loopback-only publication, dependency wiring.
+# Quadlets: floating signed-mirror images, loopback-only publication, dependency
+# wiring. The image is `:latest` in our namespace and `AutoUpdate=registry` is
+# what moves it (SDLC #1282): the digest that used to sit here cannot move, so a
+# published image never reached the host without a commit.
 shopt -s nullglob
 quadlets=(hosts/server/units/quadlet/*.container)
 if ((${#quadlets[@]} == 0)); then
@@ -126,10 +129,10 @@ fi
 for q in "${quadlets[@]}"; do
   while IFS= read -r line; do
     ref=${line#Image=}
-    if [[ $ref =~ @sha256:[0-9a-f]{64}$ ]]; then
-      ok "$q image is digest-pinned"
+    if [[ $ref =~ ^ghcr\.io/smores56/homelab-platform/[a-z0-9][a-z0-9-]*:latest$ ]]; then
+      ok "$q image floats at :latest"
     else
-      bad "$q image is digest-pinned: $ref"
+      bad "$q image floats at :latest: $ref"
     fi
   done < <(grep -E '^Image=' "$q" || true)
   while IFS= read -r line; do

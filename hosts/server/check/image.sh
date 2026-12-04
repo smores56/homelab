@@ -71,7 +71,14 @@ check "the publish workflow resolves a base digest" \
 check "nothing rewrites a base pin" test -z \
   "$(grep -F 'sed -i' scripts/refresh-pins.sh | grep -vF 'NYM_VERSION')"
 check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/homelab.pub' hosts/server/Containerfile
-check "Containerfile masks Podman auto-update" has 'podman-auto-update.timer' hosts/server/Containerfile
+# Podman's own timer is neither masked nor enabled any more (SDLC #1282): the
+# pre-update snapshot is what makes an automatic image move safe, and it runs
+# `podman auto-update` itself, so it is the only schedule an app image moves on.
+check "Containerfile leaves Podman's auto-update timer alone" \
+  lacks 'podman-auto-update.timer' hosts/server/Containerfile
+check "the pre-update snapshot timer is started from tmpfiles" \
+  has 'state-snapshot.timer - - - - /usr/lib/systemd/system/state-snapshot.timer' \
+  hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "Containerfile enables the platform update timer" has 'platform-update.timer' hosts/server/Containerfile
 # The terminal is a build of the commit that carries `zellij remote` plus the
 # session-switch patch, not a release, so the pin a human reviews is the tag
@@ -416,3 +423,46 @@ check "no pam_userdb assert remains" lacks 'pam_userdb' hosts/server/Containerfi
 check "no gdbmtool assert remains" lacks 'gdbmtool' hosts/server/Containerfile
 check "tmpfiles no longer creates a sudo usersfile directory" \
   lacks '/var/lib/homelab/sudo' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+
+# Every application image this host runs floats on one tag (SDLC #1282). The
+# Quadlets name `ghcr.io/smores56/homelab-platform/<name>:latest` and so do the
+# units that run podman themselves, through `Environment=<NAME>_IMAGE=`. A digest
+# here is the pin this host retired: it cannot move, so the update path would be a
+# commit and a deploy again, and the restore point would be a rule with nothing
+# to protect.
+#
+# The regex is the rule, not a description of today's tree: another registry, a
+# version tag and a digest all fail the same assertion, which is what keeps
+# `docs/apps-tenant.md`'s `podman auto-update` convergence from silently covering
+# only the images that happened to be written the new way.
+app_image_refs_float() { # <file>...
+  local file ref bad=0
+  for file in "$@"; do
+    while IFS= read -r ref; do
+      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab-platform/[a-z0-9][a-z0-9-]*:latest$ ]]; then
+        printf '%s: %s is not our namespace at :latest\n' "$file" "$ref" >&2
+        bad=1
+      fi
+    done < <(sed -n 's/^Image=//p; s/^Environment=[A-Z][A-Z0-9_]*_IMAGE=//p' "$file")
+  done
+  ((! bad))
+}
+check "every application image the host runs floats at :latest" \
+  app_image_refs_float hosts/server/units/quadlet/*.container \
+  hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf
+float_fixture=$(mktemp -d)
+printf '[Container]\nImage=ghcr.io/smores56/homelab-platform/immich-server@sha256:%s\n' \
+  "$(printf 'a%.0s' {1..64})" >"$float_fixture/pinned.container"
+if app_image_refs_float "$float_fixture/pinned.container"; then
+  bad "a digest-pinned application image is refused"
+else
+  ok "a digest-pinned application image is refused"
+fi
+printf 'Environment=RESTIC_IMAGE=docker.io/restic/restic:0.19.1\n' \
+  >"$float_fixture/upstream.service"
+if app_image_refs_float "$float_fixture/upstream.service"; then
+  bad "an upstream application reference is refused"
+else
+  ok "an upstream application reference is refused"
+fi
+rm -rf "$float_fixture"

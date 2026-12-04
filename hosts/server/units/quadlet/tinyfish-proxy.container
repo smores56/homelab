@@ -26,7 +26,8 @@ After=network-online.target sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/tinyfish-proxy@sha256:6bf0945bbdeb4009b108d762927bab41fdba3ae4dde8e666a3c82eaedbe0346c
+Image=ghcr.io/smores56/homelab-platform/tinyfish-proxy:latest
+AutoUpdate=registry
 ContainerName=tinyfish-proxy
 Network=agent-general.network
 Network=agent-local.network

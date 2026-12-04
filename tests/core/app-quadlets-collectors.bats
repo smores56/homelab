@@ -179,15 +179,17 @@ collector_stages() { # instance -> number of stages the merged unit runs
   [[ -f $template ]]
 }
 
-@test "the collector template is the only collector unit that names the runtime digest" {
+@test "the collector template is the only collector unit that names the runtime image" {
   # `hosts/server/units/systemd/agent-collect*` covers the template, the three
-  # fragments and the three timers: the digest belongs to the template alone, and
-  # every stage in every fragment spells `$AGENT_COLLECT_IMAGE` instead.
-  assert_equal "$(grep -rlF 'agent-runtime@sha256' hosts/server/units/systemd/agent-collect*)" \
-    "$template"
+  # fragments and the three timers: the reference belongs to the template alone,
+  # and every stage in every fragment spells `$AGENT_COLLECT_IMAGE` instead. No
+  # digest appears anywhere: the reference floats and the mirror moves it.
+  assert_equal "$(grep -rlF 'agent-runtime@sha256' hosts/server/units/systemd/agent-collect* || true)" ""
+  assert_equal "$(grep -rlF 'ghcr.io/smores56/homelab-platform/agent-runtime:latest' \
+    hosts/server/units/systemd/agent-collect*)" "$template"
 }
 
-@test "the template's runtime image is the digest the table pins" {
+@test "the template's runtime image is the reference the table names" {
   local image
   image=$(sed -n 's/^Environment=AGENT_COLLECT_IMAGE=//p' "$template")
   image_is_pinned_in_the_table "$image"
@@ -272,13 +274,13 @@ stage_blocks() { # file
 }
 
 @test "every collector stage names exactly one image" {
-  # One image per stage is what makes the digest reviewable: a stage naming two
+  # One image per stage is what makes the reference reviewable: a stage naming two
   # images, or none at all, would run code no table lists.
   local file stages images
   for file in "$template" hosts/server/units/systemd/agent-collect@*.service.d/*.conf; do
     stages=$(grep -cE '^ExecStart(Pre)?=' "$file" || true)
     images=$(stage_blocks "$file" |
-      grep -oE '\$AGENT_COLLECT_IMAGE([[:space:]]|$)|ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}' | wc -l)
+      grep -oE '\$AGENT_COLLECT_IMAGE([[:space:]]|$)|ghcr\.io/[a-z0-9./-]+:latest' | wc -l)
     if [[ $stages != "$images" ]]; then
       printf '%s: %s stages, %s images\n' "$file" "$stages" "$images" >&2
       return 1

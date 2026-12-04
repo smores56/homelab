@@ -9,7 +9,8 @@ After=network-online.target zfs-ready@raw-photos.service zfs-ready@state-immich-
 Wants=network-online.target immich-postgres.service immich-valkey.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/immich-server@sha256:c716dc20f957aafd89fa9d284a2ec63e25c9e2d8d8e87c6197d540a3dce237db
+Image=ghcr.io/smores56/homelab-platform/immich-server:latest
+AutoUpdate=registry
 ContainerName=immich-server
 Network=immich.network
 User=1000:1000

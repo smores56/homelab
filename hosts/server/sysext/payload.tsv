@@ -109,3 +109,13 @@ hosts/server/units/systemd/tailscale-serve.service	/usr/lib/systemd/system/tails
 hosts/server/scripts/repo-archive-capture.sh	/usr/libexec/repo-archive-capture
 hosts/server/units/systemd/repo-archive.service	/usr/lib/systemd/system/repo-archive.service
 hosts/server/units/systemd/repo-archive.timer	/usr/lib/systemd/system/repo-archive.timer
+
+# The application image update (SDLC #1282). The snapshot and the `podman
+# auto-update` behind it are a workload job, not boot contract: a night without
+# an update leaves yesterday's images running, not a host that failed to boot. Its
+# timer starts from a tmpfiles link like the plane's, and it is the only schedule
+# an application image moves on -- Podman's own timer is neither enabled nor
+# masked.
+hosts/server/scripts/state-snapshot.sh	/usr/libexec/state-snapshot
+hosts/server/units/systemd/state-snapshot.service	/usr/lib/systemd/system/state-snapshot.service
+hosts/server/units/systemd/state-snapshot.timer	/usr/lib/systemd/system/state-snapshot.timer

@@ -36,7 +36,7 @@ UMask=0077
 # verifies, not the bridge's volume: the session, GPG key and password stay
 # unreadable here. The password is a Podman secret mounted at uid 1000 mode 0400,
 # and only this process is told its path.
-ExecStart=/usr/bin/podman run --rm --replace --name agent-mail-stream \
+ExecStart=/usr/bin/podman run --rm --pull=always --replace --name agent-mail-stream \
   --network systemd-agent-collect \
   --read-only --cap-drop=all --security-opt no-new-privileges \
   --tmpfs /tmp:rw,size=16m --user 1000:1000 \
@@ -50,7 +50,7 @@ ExecStart=/usr/bin/podman run --rm --replace --name agent-mail-stream \
   --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
   --env PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint python3 \
-  ghcr.io/smores56/homelab-platform/agent-runtime@sha256:fe5f3397c3e213d0beb95b4cb15a6ec0193cf9abb2f76429a9128955e691f53e \
+  ghcr.io/smores56/homelab-platform/agent-runtime:latest \
   -m data_plane.collectors.stream --root /feeds/mail --pages-root /pages \
   --host agent-tmail --port 1143 --user tuta \
   --password-file /run/secrets/tmail-bridge-password --ca-file /bridge/cert.pem

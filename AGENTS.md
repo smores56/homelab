@@ -45,7 +45,8 @@
   (`hosts/server/sysext/payload.tsv`). `/etc` is never overlaid, so runtime
   config lives under `/usr/share` and an image-shipped symlink is how `/etc`
   points at it. `scripts/check/publish-scope.sh` decides which side a path is,
-  and the two publish triggers follow it. Stateful Quadlets never auto-update.
+  and the two publish triggers follow it. A hold names its reason beside the pin
+  it keeps; everything else floats on `:latest` behind the pre-update snapshot.
 - Data lives on ZFS recovery datasets under `/var/srv` and `/var/lib`, each with
   a readiness unit that proves the mount. Backup is the host Restic plane —
   three repositories, one job per restore unit per destination

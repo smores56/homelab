@@ -34,7 +34,8 @@ After=network-online.target zfs-ready@state-agent-local.service agent-config.ser
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-tmail@sha256:044415d323d3c876c4275cc4cd0bdcbef303218bf5b1356b06aa31e0b6c92ba7
+Image=ghcr.io/smores56/homelab-platform/agent-tmail:latest
+AutoUpdate=registry
 ContainerName=agent-tmail
 Network=agent-collect.network
 User=1000:1000

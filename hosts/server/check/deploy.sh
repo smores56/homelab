@@ -237,8 +237,12 @@ check "the agent path unit is enabled globally" \
 # shellcheck source=quadlet-images.sh disable=SC1091
 source scripts/quadlet-images.sh
 # A table entry is used either as a Quadlet's Image= or as an argument of a
-# hand-written unit that runs podman itself (the collectors), and both must name
-# the signed mirror at the pinned digest rather than a tag.
+# hand-written unit that runs podman itself (the collectors), and both name the
+# signed mirror at its floating tag, never a digest (SDLC #1282). The mirror moves
+# `:latest` in our namespace when the row's upstream hold moves, and the run that
+# picks it up is `AutoUpdate=registry` in the Quadlet or `--pull=always` on the
+# podman command line -- without one of those the tag is resolved once and a
+# published image never reaches this host.
 #
 # A hand-written unit names its image one of two ways: on its own continuation
 # line of a `podman run`, or once, in an `Environment=<NAME>_IMAGE=...` the
@@ -247,19 +251,43 @@ source scripts/quadlet-images.sh
 # comment that mentions the reference is not a run, and a variable is not a
 # digest nobody defined. The search reads the tree's units, not the image's
 # installed tree, so a unit the payload ships (SDLC #1241) is read the same way:
-# its source file is still where the pin is named.
+# its source file is still where the reference is named.
 for name in $(app_image_names); do
   ref=$(app_image_ref "$name")
-  pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\\./\\\\./g')[[:space:]]+\\\\$"
-  defined="^Environment=[A-Z][A-Z0-9_]*_IMAGE=$(printf '%s' "$ref" | sed 's/\\./\\\\./g')\$"
+  pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\./\\./g')[[:space:]]+\\\\$"
+  defined="^Environment=[A-Z][A-Z0-9_]*_IMAGE=$(printf '%s' "$ref" | sed 's/\./\\./g')$"
   if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container ||
     grep -qE "$pattern" hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf ||
     grep -qE "$defined" hosts/server/units/systemd/*.service; then
-    ok "$name runs the signed mirror at its pinned digest"
+    ok "$name runs the signed mirror at :latest"
   else
-    bad "$name runs the signed mirror at its pinned digest"
+    bad "$name runs the signed mirror at :latest"
   fi
 done
+# The other half: a Quadlet that names a floating tag and does not ask Podman to
+# re-resolve it starts whatever the last deploy left locally and never an update.
+quadlet_autoupdates() { # quadlet
+  grep -qxF 'AutoUpdate=registry' "$1"
+}
+for quadlet in hosts/server/units/quadlet/*.container; do
+  if ! grep -qE '^Image=ghcr\.io/smores56/homelab-platform/' "$quadlet"; then
+    bad "$quadlet names our namespace's image"
+    continue
+  fi
+  if quadlet_autoupdates "$quadlet"; then
+    ok "$quadlet re-resolves its tag"
+  else
+    bad "$quadlet re-resolves its tag"
+  fi
+done
+autoupdate_fixture=$(mktemp -d)
+printf '[Container]\nImage=ghcr.io/smores56/homelab-platform/x:latest\n' >"$autoupdate_fixture/x.container"
+if quadlet_autoupdates "$autoupdate_fixture/x.container"; then
+  bad "a Quadlet without AutoUpdate=registry is refused"
+else
+  ok "a Quadlet without AutoUpdate=registry is refused"
+fi
+rm -rf "$autoupdate_fixture"
 # Agent deployments (#711). The hosted proxy is the one program that holds a
 # provider credential, so the checks that matter are that it is the program its
 # own image ships, that its upstream cannot be moved at runtime, and that the GPU

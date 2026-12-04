@@ -139,6 +139,9 @@ on:
       - "!hosts/server/scripts/repo-archive-capture.sh"
       - "!hosts/server/units/systemd/repo-archive.service"
       - "!hosts/server/units/systemd/repo-archive.timer"
+      - "!hosts/server/scripts/state-snapshot.sh"
+      - "!hosts/server/units/systemd/state-snapshot.service"
+      - "!hosts/server/units/systemd/state-snapshot.timer"
   workflow_dispatch:
 
 permissions:
@@ -152,8 +155,4 @@ jobs:
     uses: ./.github/workflows/publish-bootc.yml
     with:
       image: server
-      # The server's pins are the ones a deploy poll acts on: an image whose
-      # pinned programs cannot satisfy the tree stops publishing instead of
-      # rebooting the host onto units nothing provides.
-      validate_pins: true
     secrets: inherit

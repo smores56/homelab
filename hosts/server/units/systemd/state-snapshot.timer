@@ -1,0 +1,17 @@
+[Unit]
+Description=Snapshot the state datasets before the nightly app image update
+Documentation=https://github.com/smores56/homelab-platform
+
+[Timer]
+# 02:30 in the host's zone: after the 21:00 Immich dump and the midnight R2
+# backup, and before the 03:00 platform update, so the restore point is taken
+# while nothing else is writing and a rollback never competes with a reboot.
+OnCalendar=*-*-* 02:30:00
+AccuracySec=1m
+# Not persistent: a host that was off is not owed an update on the way up, and a
+# missed snapshot must never fire in the middle of a restore drill.
+Persistent=false
+Unit=state-snapshot.service
+
+[Install]
+WantedBy=timers.target

@@ -1,13 +1,18 @@
-# Mirrors and signs the pinned application images into our GHCR namespace.
+# Mirrors and signs the application images into our GHCR namespace.
 #
 # The host runs a default-reject signature policy and trusts only
 # ghcr.io/smores56/homelab-platform signed by lib/containers/cosign.pub, so an
-# application image that is not in that namespace cannot start. The digests are
-# preserved, so what lands is byte-identical to upstream.
+# application image that is not in that namespace cannot start. `--all` keeps the
+# multi-arch index intact, so what lands is byte-identical to upstream.
 #
-# Push happens on a pin change; the dispatch exists for re-signing after a key
-# rotation. The signing key is an environment secret; a pull_request run never
-# sees it.
+# The copy is by tag (SDLC #1282): the table row's upstream reference is the hold,
+# and our `:latest` moves when upstream's tag moves, which is what the host's
+# `AutoUpdate=registry` then picks up with no commit here. That is why this runs
+# on a daily schedule as well as on a table change -- an upstream tag that moved
+# is otherwise noticed only when someone edits a file.
+#
+# The dispatch exists for re-signing after a key rotation. The signing key is an
+# environment secret; a pull_request run never sees it.
 name: publish-app-images
 
 on:
@@ -17,6 +22,11 @@ on:
       - "scripts/quadlet-images.sh"
       - "scripts/mirror-quadlet-images.sh"
       - ".github/workflows/publish-app-images.yml"
+  # Daily, so upstream movement is noticed without a commit here. The mirror's
+  # own proof is what decides whether the moved tag is safe to hand the host: it
+  # signs what landed and refuses the push if the tag moved while signing.
+  schedule:
+    - cron: "47 7 * * *"
   workflow_dispatch:
 
 permissions:
@@ -51,7 +61,7 @@ jobs:
           test -s lib/containers/cosign.pub
           cosign public-key --key env://COSIGN_PRIVATE_KEY >"$RUNNER_TEMP/cosign.pub"
           diff -u lib/containers/cosign.pub "$RUNNER_TEMP/cosign.pub"
-      - name: mirror, sign and verify every pinned image
+      - name: mirror, sign and verify every application image
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}

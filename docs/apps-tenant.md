@@ -267,10 +267,15 @@ designed for it.
 7. **Move images, mark, probe.** `podman auto-update` pulls every floated tag —
    `image` is `repo:tag`, each rendered unit carries `AutoUpdate=registry`, and
    only the app whose tag digest moved is restarted, with the previous image
-   rolled back when the new one fails to start. The commit marker is written
-   **last**, so a run that dies anywhere earlier leaves the previous commit
-   recorded and the next tick converges again. Finally the run connects to every
-   planned app's loopback port on `127.0.0.1`.
+   rolled back when the new one fails to start. A tenant image that starts and
+   then misbehaves is a revert of the tenant commit, never a host change: the
+   tenant's definition is the reviewed artifact. The host's own application
+   images follow the same float, and their restore point is the nightly
+   pre-update snapshot of `state/*` (`hosts/server/runbook.md`, "Roll back an app
+   update"). The commit marker is
+   written **last**, so a run that dies anywhere earlier leaves the previous
+   commit recorded and the next tick converges again. Finally the run connects to
+   every planned app's loopback port on `127.0.0.1`.
 
 **The marker records convergence, never health.** A container that starts and then
 dies leaves the marker where it is and the probe is what reports it, and recovery

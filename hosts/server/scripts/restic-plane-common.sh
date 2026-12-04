@@ -343,10 +343,12 @@ stage_path_valid() { # key
   ! stage_path_reserved "$path"
 }
 
-# The engine is the pinned image, always. hosts/server/Containerfile still
+# The engine is the signed mirror, always. hosts/server/Containerfile still
 # installs /usr/bin/restic on the host -- a later slice removes it -- but nothing
 # in this plane runs it: every command is `podman run` of RESTIC_IMAGE, and a
-# plane with no image fails instead of falling back to it. The container is also
+# plane with no image fails instead of falling back to it. `--pull=always`
+# re-resolves the long-lived `:latest` tag on every run, so a rebuild of the
+# image is what the next backup executes. The container is also
 # the sandbox the bwrap root used to be -- each dataset's staging tree is
 # bind-mounted at the path the snapshot must record (/photos,
 # /lib/immich/postgres), so a snapshot still names the stage path instead of the
@@ -418,6 +420,7 @@ container_args() {
   # shellcheck disable=SC2054  # the comma in --tmpfs is podman's own flag syntax
   args=(
     run --rm
+    --pull=always
     --name "$name"
     --cidfile "$cidfile"
     --read-only
@@ -454,9 +457,10 @@ container_args() {
   fi
 }
 
-# The image is pinned by digest in the units (RESTIC_IMAGE); a plane with no
-# image, or a host with no podman, fails the run instead of falling back to a tag
-# or to the host binary this engine never starts.
+# The image is `:latest` in the units (RESTIC_IMAGE), and `--pull=always` in the
+# flag set below is what makes the tag move; a plane with no image, or a host
+# with no podman, fails the run instead of falling back to the host binary this
+# engine never starts.
 restic_engine_ready() {
   [[ -n $restic_image ]] && command -v "$podman_bin" >/dev/null 2>&1
 }

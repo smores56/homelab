@@ -9,10 +9,11 @@
 #
 # The table below is the declaration the tree is held to: `name|owner|Containerfile`.
 # The name is the GHCR package, the publish matrix row, and the left half of the
-# pin row in scripts/quadlet-images.sh; the owner is the application package, or
+# image row in scripts/quadlet-images.sh; the owner is the application package, or
 # `standalone` for an image nobody's source owns. Adding an image means adding a
-# row, a matrix row and (when it is pinned) a pin row; a context on disk that no
-# row declares fails here instead of publishing under a name nobody reviewed.
+# row, a matrix row and (when a Quadlet runs it) an image row; a context on disk
+# that no row declares fails here instead of publishing under a name nobody
+# reviewed.
 set -uo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -22,7 +23,7 @@ cd -- "$repo" || exit 1
 . "$repo/scripts/check/lib.sh"
 
 plan=scripts/publish-plan.sh
-pins=scripts/quadlet-images.sh
+images=scripts/quadlet-images.sh
 
 # name|owner|Containerfile
 declared=(
@@ -142,22 +143,23 @@ for name in "${!matrix_context[@]}"; do
   fi
 done
 
-# --- 4. a built pin row names the context it was built from ------------------
+# --- 4. a built image row names the context it was built from ----------------
 
-# `name|built:<Containerfile>|sha256:...` is what `publish-image.yml` prints
-# for an image this repository builds itself; the path in it is the one the
-# matrix built and the one a rebuild will print again.
+# `name|built:<Containerfile>` is the row for an image this repository builds
+# itself; the path in it is the one the matrix builds, so a row that names
+# another context is an image the mirror would never publish where a Quadlet
+# looks for it.
 built_rows() {
-  sed -n "s/^[[:space:]]*'\([^|']*\)|built:\([^|']*\)|.*/\1|\2/p" "$pins"
+  sed -n "s/^[[:space:]]*'\([^|']*\)|built:\([^|']*\)'.*/\1|\2/p" "$images"
 }
 
 while IFS='|' read -r name context; do
   [[ -n $name ]] || continue
   want=${context_of_name[$name]:-}
   if [[ $context == "$want" && -n $want ]]; then
-    ok "the pin row for '$name' names $context"
+    ok "the image row for '$name' names $context"
   else
-    fail "the pin row for '$name' names $context" \
+    fail "the image row for '$name' names $context" \
       "the table declares '${want:-no such image}' for that name"
   fi
 done < <(built_rows)

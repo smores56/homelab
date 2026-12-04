@@ -112,8 +112,18 @@ unset _port route_port
     grep -q '<interface name="tailscale0"/>' "$zone"
 }
 
-@test "no application image auto-updates" {
-  ! grep -qE '^(AutoUpdate=|Pull=always)' "${app_quadlets[@]}"
+@test "every application image re-resolves its tag" {
+  # SDLC #1282: a stateful Quadlet floats like every other one. What makes that
+  # safe is the pre-update snapshot (`state-snapshot.service`), not a pin here:
+  # without `AutoUpdate=registry` the host would run whatever the last deploy
+  # left locally and never see a published image at all.
+  local q
+  for q in "${app_quadlets[@]}"; do
+    if ! grep -qxF 'AutoUpdate=registry' "$q"; then
+      printf '%s does not re-resolve its tag\n' "$q" >&2
+      return 1
+    fi
+  done
 }
 
 # A quadlet is a generated unit: [Install] is the only thing that starts it, and

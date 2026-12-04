@@ -1,0 +1,29 @@
+[Unit]
+Description=Snapshot the state datasets, then update the application images
+Documentation=https://github.com/smores56/homelab-platform
+# The pool unit creates and mounts every state dataset, and the datapath of an
+# application image update is exactly those mounts: a snapshot taken before they
+# are mounted is a snapshot of a directory on the root filesystem.
+Requires=zpool.service
+After=zpool.service network-online.target systemd-tmpfiles-setup.service
+Wants=network-online.target
+# A failed run is a night with no update and no restore point, and the journal is
+# the only other place that shows up.
+OnFailure=deploy-page@%n.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/state-snapshot
+# The bound is the net under a wedged registry: the timer's window closes before
+# the platform update's 03:00 reboot, so a run that reaches this one is cut rather
+# than left to compete with a boot.
+TimeoutStartSec=1500
+UMask=0077
+User=root
+# `podman auto-update` restarts Quadlet units through PID 1 and writes the
+# container store, and the script writes the record directory: neither is inside
+# a sandbox this unit could name, so the isolation it does have is the process's
+# own (root, umask 0077, a shutdown conflict) plus the container policy every
+# pull is checked against.
