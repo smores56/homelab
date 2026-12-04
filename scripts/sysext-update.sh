@@ -23,6 +23,17 @@
 # whose payload carries a config a running service has already read names the
 # program that applies it (SYSEXT_APPLY_HOOK) and it runs after that pass, on a
 # night the merge replaced the image.
+#
+# A changed Quadlet is not the start pass's to apply: it starts inactive units
+# only, so a merged definition on a running container would be a silent no-op.
+# The stager's digest manifest is the release's baseline (SDLC #1286); a timer
+# run copies the installed one before the refresh and recreates exactly the
+# units whose files moved, plus every unit systemd says requires a changed one
+# (a restart stops its dependents and does not bring them back). A changed
+# `.network` is stopped with its containers, removed and recreated: its
+# generated unit is a oneshot with RemainAfterExit, so a start while it is active
+# never re-runs the create. The boot path restarts nothing, because nothing is
+# running before its start pass.
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -36,6 +47,9 @@ repo=${SYSEXT_REPO:?SYSEXT_REPO is unset}
 dir=${SYSEXT_DIR:-/var/lib/extensions}
 asset=$name.sysext.raw
 installed=$dir/$asset
+# The release's Quadlet baseline (SDLC #1286): the stager writes it beside the
+# unit lists, and the merge replaces the copy this run has to diff against.
+quadlet_digests_file=${SYSEXT_QUADLET_DIGESTS_FILE:-/usr/share/smortress/sysext-quadlet-digests.txt}
 base=https://github.com/$repo/releases/download/sysext-$name-latest
 # The signed copy of this host's payload the image ships. A host that boots with
 # no extension has a day to wait for the timer and may have no network at all, so
@@ -150,6 +164,11 @@ else
     if [[ -f $installed ]]; then
       cp -a -- "$installed" "$installed.prev"
     fi
+    # The merge replaces /usr, so the manifest this run diffs against has to be
+    # read before it; after the refresh the live file is the release's own.
+    if [[ -f $quadlet_digests_file ]]; then
+      cp -- "$quadlet_digests_file" "$work/digests.before"
+    fi
     # Written beside the live file and renamed over it: an interrupted fetch must
     # not leave a truncated image where the next merge reads it.
     install -m 0644 -- "$work/$asset" "$installed.new"
@@ -175,6 +194,20 @@ systemctl daemon-reload
 units_file=${SYSEXT_UNITS_FILE:-/usr/share/smortress/sysext-units.txt}
 quadlets_file=${SYSEXT_QUADLETS_FILE:-/usr/share/smortress/sysext-quadlets.txt}
 started=0 failed=0 unverified=0
+
+# generated_unit <quadlet file name>: the unit the generator writes for it. The
+# same rule names the rows in lib/sysext/stage.sh, which is the only place a
+# manifest row becomes a unit; this pass maps a changed row back to that name.
+# A kind added there has to be added here.
+generated_unit() {
+  local stem=${1%.*} kind=${1##*.}
+  case $kind in
+    container) printf '%s.service\n' "$stem" ;;
+    build | image | kube | network | pod | volume) printf '%s-%s.service\n' "$stem" "$kind" ;;
+    *) return 1 ;;
+  esac
+}
+
 if [[ -r $units_file ]]; then
   # Every listed unit answers for itself before any of them runs: a unit that
   # does not verify is a reason to start none, not a reason to start the rest.
@@ -220,6 +253,128 @@ if [[ -r $units_file ]]; then
     warn "$unverified listed units do not verify; starting none of them"
     say "$merged"
     exit 1
+  fi
+
+  # A merge that replaced the plane can have changed a definition, and the start
+  # pass starts inactive units only: a merged definition on a running container
+  # would otherwise be a silent no-op until the next boot. `$work/digests.before`
+  # is the manifest read before the refresh, so the diff is the old release
+  # against the new, never the live file against itself. An absent baseline is
+  # not "everything changed": an extension from before the manifest existed has
+  # no comparable state, so the first run after this ships restarts nothing.
+  #
+  # The transaction is wider than the changed rows. systemd stops every unit that
+  # Requires= a unit it stops and does not restart it, so a changed config seeder
+  # would leave the agent fleet down; and a changed `.network`'s containers may
+  # be image-shipped and absent from the manifest. `RequiredBy` is the authority
+  # for both, and the release's own files add the manifest rows that name a
+  # changed network. A unit that is not running is the start pass's.
+  restart_units=()
+  if ((replaced)) && [[ ! -f $work/digests.before ]]; then
+    say "no Quadlet baseline to diff; restarting nothing"
+  elif ((replaced)) && [[ ! -r $quadlet_digests_file ]]; then
+    say "the release carries no Quadlet digest; restarting nothing"
+  elif ((replaced)); then
+    declare -A before=() unit_of=() changed=() take=() net_of=()
+    while IFS=$'\t' read -r path sum; do
+      case $path in '' | '#'*) continue ;; esac
+      before["$path"]=$sum
+    done <"$work/digests.before"
+    while IFS=$'\t' read -r path sum; do
+      case $path in '' | '#'*) continue ;; esac
+      unit=$(generated_unit "${path##*/}") || continue
+      unit_of["$path"]=$unit
+      [[ ${before["$path"]:-} == "$sum" ]] && continue
+      changed["$path"]=1
+      take["$unit"]=1
+      case $path in
+        *.network)
+          netname=${path##*/}
+          net_of["$unit"]="systemd-${netname%.network}"
+          ;;
+      esac
+    done <"$quadlet_digests_file"
+    for path in "${!changed[@]}"; do
+      case $path in *.network) ;; *) continue ;; esac
+      network=${path##*/}
+      for other in "${!unit_of[@]}"; do
+        [[ $other == "$path" || ! -r $other ]] && continue
+        while IFS= read -r line; do
+          case $line in Network=*) ;; *) continue ;; esac
+          value=${line#Network=}
+          value=${value%%:*}
+          if [[ $value == "$network" || $value == "${network%.network}" ]]; then
+            take["${unit_of[$other]}"]=1
+            break
+          fi
+        done <"$other"
+      done
+    done
+    # The reverse dependency closure: a unit that Requires= a stopped one stops
+    # with it, and a restart does not bring it back.
+    queue=("${!take[@]}")
+    while ((${#queue[@]})); do
+      unit=${queue[0]}
+      queue=("${queue[@]:1}")
+      value=$(timeout 30 systemctl show -p RequiredBy --value "$unit" 2>/dev/null || true)
+      read -r -a dependents <<<"$value"
+      for dep in "${dependents[@]}"; do
+        case $dep in '' | *.target | *.slice | *.timer | *.socket | *.path | *.mount | *.automount) continue ;; esac
+        [[ -n ${take["$dep"]:-} ]] && continue
+        take["$dep"]=1
+        queue+=("$dep")
+      done
+    done
+    for unit in "${!take[@]}"; do
+      systemctl is-active --quiet "$unit" || continue
+      restart_units+=("$unit")
+    done
+    if ((${#restart_units[@]})); then
+      mapfile -t restart_units < <(printf '%s\n' "${restart_units[@]}" | LC_ALL=C sort)
+      # A changed network cannot be applied by restarting its unit: the generated
+      # one is a oneshot with no ExecStop, so a restart only re-runs `podman
+      # network create --ignore` and the live network keeps its old definition.
+      # Stop the containers first (netavark refuses a network in use), remove the
+      # network, then start the network and the containers in one transaction so
+      # systemd's ordering creates the network before them.
+      network_units=()
+      other_units=()
+      for unit in "${restart_units[@]}"; do
+        if [[ -n ${net_of["$unit"]:-} ]]; then
+          network_units+=("$unit")
+        else
+          other_units+=("$unit")
+        fi
+      done
+      if ((${#network_units[@]})); then
+        recreated=1
+        # Stop the network with its containers: the generated unit is a oneshot
+        # with RemainAfterExit=yes and no ExecStop, so starting it while it is
+        # still active is a no-op and its create never re-runs. A file with
+        # NetworkDeleteOnStop=true removes the network on stop; the rm below
+        # covers the rest and --ignore makes the two paths agree.
+        stop_units=("${network_units[@]}")
+        if ((${#other_units[@]})); then
+          stop_units=("${other_units[@]}" "${network_units[@]}")
+        fi
+        timeout 600 systemctl stop "${stop_units[@]}" || recreated=0
+        for unit in "${network_units[@]}"; do
+          timeout 120 podman network rm --ignore "${net_of["$unit"]}" || recreated=0
+        done
+        timeout 600 systemctl start "${network_units[@]}" "${other_units[@]}" || recreated=0
+        if ((recreated)); then
+          say "recreated units (${#restart_units[@]}): ${restart_units[*]}"
+        else
+          warn "a changed network could not be recreated: ${restart_units[*]}"
+          failed=$((failed + 1))
+        fi
+      elif timeout 600 systemctl restart "${restart_units[@]}"; then
+        say "restarted units (${#restart_units[@]}): ${restart_units[*]}"
+      else
+        warn "a changed Quadlet did not restart: ${restart_units[*]}"
+        failed=$((failed + 1))
+      fi
+    fi
   fi
 
   while read -r unit; do
