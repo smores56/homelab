@@ -622,14 +622,16 @@ restic_run() {
     run+=("${stage_binds[@]}")
     stage_binds=()
   fi
-  # A restore writes each node's recorded owner back onto the target, and the
-  # shared cap-drop turns that lchown into EPERM: restic then exits 1 having
-  # written the bytes (seen restoring the feeds unit on 2026-12-04, 74925 of
-  # 74962 paths written). CHOWN buys exactly that call. A restore run's only
-  # writable mount is the drill's target, so every other call keeps the
-  # boundary below unchanged.
+  # A restore writes each node's owner, mode and timestamps back onto the
+  # target, and the shared cap-drop turns those calls into EPERM: restic then
+  # exits 1 having written the bytes (seen restoring the feeds unit on
+  # 2026-12-04, 74925 of 74962 paths written). CHOWN is the lchown, and FOWNER
+  # is the utimensat and chmod on a file this uid no longer owns -- the same
+  # pair the agent Quadlets carry for the trees they write. A restore run's only
+  # writable mount is the drill's target, so every other call keeps the boundary
+  # below unchanged.
   if [[ ${1-} == restore ]]; then
-    run+=(--cap-add=CHOWN)
+    run+=(--cap-add=CHOWN --cap-add=FOWNER)
   fi
   record_handle "$name" "$cidfile" "$tmp"
   restic_exec "$deadline" "$cidfile" run "$repo" "$@" || rc=$?

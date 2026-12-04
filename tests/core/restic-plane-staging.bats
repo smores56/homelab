@@ -190,7 +190,7 @@ setup() { rp_setup; }
     # path needs nothing beside it. CHOWN is the restore's alone: a backup never
     # changes an owner, and granting it here would widen every run for it.
     refute_logged 'DAC_READ_SEARCH' "$log/podman"
-    refute_logged 'CHOWN' "$log/podman"
+    refute_logged 'CHOWN\|FOWNER' "$log/podman"
 }
 
 @test "a local repository is bound read-write and gets no network" {
