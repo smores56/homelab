@@ -48,7 +48,7 @@ declare -A dataset_mount=(
   ["state/agent-local"]=/var/lib/agent/local
   ["state/agent-general"]=/var/lib/agent/general
   ["state/agent-model"]=/var/lib/agent/model
-  # The four API feeds (design #1204, #1267): finance and Brave pages live here
+  # The four API feeds (design #1204, #1267): finance and browsing pages live here
   # with the ledgers and absence history for all four; mail and calendar pages
   # are the raw datasets beside it. Absence history cannot be rebuilt from a
   # provider's current window, so it is state rather than a cache.

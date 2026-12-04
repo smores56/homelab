@@ -1,8 +1,8 @@
 # The names the browsing collector is allowed to resolve.
 #
-# It answers only for hostnames the policy grants the `brave` label and refuses
+# It answers only for hostnames the policy grants the `waterfox` label and refuses
 # everything else, which is the second gate behind the internal network: even a
-# client that ignored the proxy could not turn `sync-v2.brave.com` into an address
+# client that ignored the proxy could not turn `*.sync.services.mozilla.com` into an address
 # unless this responder agreed. Upstream forwarding goes out on the collectors'
 # network, which is why the container is dual-homed.
 #
@@ -10,17 +10,17 @@
 # nothing else; the image is read-only and the process never writes a file.
 [Unit]
 Description=Allowlist DNS for the browsing collector
-Requires=agent-brave-network.service agent-collect-network.service
-After=network-online.target agent-brave-network.service agent-collect-network.service
+Requires=agent-waterfox-network.service agent-collect-network.service
+After=network-online.target agent-waterfox-network.service agent-collect-network.service
 Wants=network-online.target
 
 [Container]
 Image=ghcr.io/smores56/homelab-platform/agent-egress@sha256:3009bc93379b2d1881336319523c7ed28d4929e72056f59aa799cb9fa4a4aab9
 ContainerName=smortress-agent-egress-dns
-Network=agent-brave.network:ip=10.89.73.3
+Network=agent-waterfox.network:ip=10.89.74.3
 Network=agent-collect.network
 User=0:0
-Exec=resolver --policy /etc/smortress/agent/egress-policy.json --source brave --listen 0.0.0.0:53
+Exec=resolver --policy /etc/smortress/agent/egress-policy.json --source waterfox --listen 0.0.0.0:53
 Volume=/usr/share/smortress/agent/egress-policy.json:/etc/smortress/agent/egress-policy.json:ro
 ReadOnly=true
 Tmpfs=/tmp:rw,size=8m

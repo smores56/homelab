@@ -19,15 +19,15 @@ from apps.agent_egress.proxy import Proxy
 from apps.agent_egress.resolver import Resolver
 
 #: The worked example, and only an example: the document is not keyed to it.
-BRAVE = {"version": 1, "sources": {"brave": {"allow": ["sync-v2.brave.com:443"]}}}
+WATERFOX = {"version": 1, "sources": {"waterfox": {"allow": ["sync.services.mozilla.com:443"]}}}
 
 
 def policy_of(document: object) -> Policy:
     return Policy.from_document(document)
 
 
-def brave_policy() -> Policy:
-    return policy_of(BRAVE)
+def waterfox_policy() -> Policy:
+    return policy_of(WATERFOX)
 
 
 def plain_http_policy() -> Policy:
@@ -35,7 +35,11 @@ def plain_http_policy() -> Policy:
     return policy_of(
         {
             "version": 1,
-            "sources": {"brave": {"allow": ["sync-v2.brave.com:80", "sync-v2.brave.com:443"]}},
+            "sources": {
+                "waterfox": {
+                    "allow": ["sync.services.mozilla.com:80", "sync.services.mozilla.com:443"]
+                }
+            },
         }
     )
 

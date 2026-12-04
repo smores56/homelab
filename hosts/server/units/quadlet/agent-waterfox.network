@@ -1,0 +1,20 @@
+# The browsing collector's only network, and the reason its reach is one suffix.
+#
+# `Internal=true` means no default route and no NAT: a container here can reach
+# its peers on this bridge and nothing else -- not the collectors' network, not
+# the LAN, not the internet. Two peers answer: the allowlist proxy and the
+# allowlist DNS responder, both dual-homed onto agent-collect.network for their
+# own upstream.
+#
+# The subnet is explicit because the proxy and the resolver are addressed by
+# prefs written before the browser starts, and a name would have to be resolved
+# by the very resolver that exists to refuse names it does not know. It is one
+# block above the retired `agent-brave.network` bridge (10.89.73.0/24), which
+# this file replaces: reusing its subnet would collide with the old network until
+# an operator removed it, and Podman refuses two bridges on one subnet.
+[Unit]
+Description=Smortress agent-waterfox network (no egress; proxy and resolver only)
+
+[Network]
+Subnet=10.89.74.0/24
+Internal=true

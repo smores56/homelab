@@ -10,7 +10,7 @@ port because a bridge network has no per-tap constant to derive it from:
     {
       "version": 1,
       "sources": {
-        "brave": {"allow": ["sync-v2.brave.com:443"]}
+        "waterfox": {"allow": ["*.sync.services.mozilla.com:443"]}
       }
     }
 

@@ -108,13 +108,13 @@ app_images=(
   # responder, the only two peers a browsing collector may reach. Built here
   # because the policy and the checks that enforce it are ours.
   'agent-egress|built:apps/agent_egress/image/Containerfile|sha256:3009bc93379b2d1881336319523c7ed28d4929e72056f59aa799cb9fa4a4aab9'
-  # The browsing collector's provider half: a real Brave from Brave's own release
-  # `.deb`, which is the only way to get a browser that speaks the Sync protocol.
+  # The browsing collector's provider half: a real Waterfox from the maintainer's
+  # OBS build, which is the only way to get a browser that speaks Firefox Sync.
   # Built and signed here because the artifact is pinned by version and hash in the
   # Containerfile rather than mirrored. The digest is the publish-images run for
   # that Containerfile; a rebuild prints a new row, and the Quadlet's `Image=` is
   # the other half and moves with it.
-  'brave|built:apps/brave_ingest/image/Containerfile|sha256:13f4a20a77a8457a59edb024a80e83aa8922b1372e1521f67f2d738b9dee6a1d'
+  'waterfox|built:apps/waterfox_ingest/image/Containerfile|sha256:af89762eb1bd4d1114aa2a3f53f30b217d681a48debb5c26b81ac571a7e1325f'
 )
 
 # app_image_ref NAME -> the only reference a Quadlet may contain.

@@ -78,7 +78,7 @@ class SeedTests(unittest.TestCase):
         prefs = (self.root / "profile" / "user.js").read_text(encoding="utf-8")
         self.assertIn('user_pref("services.sync.engine.history", true);', prefs)
         self.assertIn('user_pref("services.sync.engine.passwords", false);', prefs)
-        self.assertIn('user_pref("network.proxy.http", "10.89.73.2");', prefs)
+        self.assertIn('user_pref("network.proxy.http", "10.89.74.2");', prefs)
 
     def test_the_profile_is_private_to_the_browser_user(self) -> None:
         self.seed({"profile": None, "profile/places.sqlite": b"places"})

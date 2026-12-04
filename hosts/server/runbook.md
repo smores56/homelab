@@ -1399,9 +1399,9 @@ then start the units.
 
 Each collector needs one credential this repository cannot invent, entered in the
 application's own UI: the SimpleFIN access URL, the TutaBridge session and its
-local IMAP password, the Tuta calendar session, and the Brave Sync seed. **The
-SimpleFIN access URL embeds the account credentials**: never paste it into a shell
-that logs.
+local IMAP password, the Tuta calendar session, and -- once, from a signed-in
+desktop profile -- the Waterfox/Sync profile archive. **The SimpleFIN access URL
+embeds the account credentials**: never paste it into a shell that logs.
 
 **Every collector is personal-only**: the general deployment holds no personal
 source, and no collector may run there. `uidvalidity changed` or `folders
@@ -1423,9 +1423,60 @@ not encrypted, so treat the store as compromised. `HTTP 474`, `412` and `401` fr
 the exporter are its own refusals: raise `CLIENT_VERSION`, re-dump, or sign in
 again.
 
-**The Brave Sync seed is the chain's key inside a restorable dataset**: a profile
-restored to another host makes that host a chain member, and a leaked copy is
-revoked on the chain, not by rotating a password.
+**The browsing profile is the Mozilla account's session inside a restorable
+dataset**: a profile restored to another host makes that host a synced device, and
+a leaked copy is revoked from the account's connected-devices list, not by rotating
+a password. A signed-out browser cannot join unattended (the join needs a human
+code), so the host is seeded once from the desktop:
+
+```sh
+# On the desktop, with Waterfox signed out of nothing: its profile is the session.
+tar -C ~ -czf waterfox-seed.tar.gz \
+  --transform 's,^\.waterfox/[^/]*\.default-release,profile,' \
+  .waterfox/*.default-release/places.sqlite \
+  .waterfox/*.default-release/{signedInUser.json,logins.json,key4.db,cert9.db}
+# Neither key4.db nor cert9.db may be left behind: NSS opens them as one database,
+# and without cert9 the login manager cannot decrypt the session, so the browser
+# starts signed out and nothing is ever collected.
+
+# On the host, as the only copy of the session: root-only, then hand it over.
+sudo install -m 0600 -o root -g root waterfox-seed.tar.gz \
+  /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
+rm -f waterfox-seed.tar.gz
+sudo systemctl start smortress-agent-waterfox-seed.service
+sudo systemctl start agent-waterfox.service
+```
+
+The one-shot unpacks the archive into the profile volume, writes the reviewed
+`user.js` and a `.seeded` marker, and **deletes the archive** on success; a run
+that refuses (missing member, an existing profile) exits 3 and leaves the archive
+where it is. `journalctl -u smortress-agent-waterfox-seed` names which. A volume
+that must be re-seeded is only ever a deleted one: the marker is what stops a
+restart from overwriting a live database.
+
+**The first synced visit is the proof**: `sudo journalctl -u
+'smortress-agent-collect@waterfox'` shows the snapshot and the pass, and
+`/opt/data/feeds/browsing/state.json` moves its `captured_at` and `watermark`. If
+that never moves, the browser is signed out (see the seed note above), Sync is not
+enabled for history in `user.js`, or the egress grant is not the account's node --
+`sudo journalctl -u smortress-agent-egress-proxy` records the refused name.
+
+**The retired Brave collector's data is deleted only after that proof**, and by
+hand, because it is the irreversible half. The feed, the profile and the bridge are
+one unit of work:
+
+```sh
+# The account session is the browser's, and a copy of it is a copy of the login.
+sudo rm -rf /var/lib/agent/local/quarantine/brave-profile \
+  /var/lib/agent/local/quarantine/brave
+sudo rm -rf /var/lib/agent/feeds/brave
+sudo podman network rm systemd-agent-brave   # the old bridge, once nothing is on it
+```
+
+`brave.sync_seed` is still in the `agents.json` ciphertext: dropping the key needs
+the admin age identity, so run `sops unset secrets/agents.json '["brave"]'` from
+the operator store and commit it -- nothing decrypts or serves it in the meantime,
+because the index and the manifest no longer name an output for it.
 
 ### 5.8 Verify the browser UIs
 
@@ -1505,10 +1556,10 @@ pin and the memory arithmetic in the unit do not move.
 ```sh
 scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
 sudo systemctl stop smortress-agent-collect-finance.timer \
-  smortress-agent-collect-calendar.timer smortress-agent-collect-brave.path \
-  smortress-agent-collect-brave.timer
+  smortress-agent-collect-calendar.timer smortress-agent-collect-waterfox.path \
+  smortress-agent-collect-waterfox.timer
 sudo systemctl stop smortress-agent-mail-stream.service agent-tmail.service \
-  agent-brave.service syncthing.service
+  agent-waterfox.service syncthing.service
 sudo systemctl stop agent-local.service agent-general.service agent-proxy.service
 sudo scripts/agent-runtime-drill.sh mounts
 sudo scripts/agent-runtime-drill.sh credentials
@@ -1613,7 +1664,7 @@ would diverge the container from the pin.
 
 What an agent reads, per source, is written once in
 [`docs/agent-data-plane.md`](../../docs/agent-data-plane.md): the libraries at
-`/srv/photos` and `/srv/music`; finance and Brave as feeds under
+`/srv/photos` and `/srv/music`; finance and browsing as feeds under
 `/opt/data/feeds`; and mail and calendar as pages under `/opt/data/email` and
 `/opt/data/calendar`, with their ledgers still under `/opt/data/feeds`. The host
 side of the ledgers is `/var/lib/agent/feeds`; the pages are the `/srv/email` and
@@ -2061,7 +2112,7 @@ the slowest and uses its long first-upload bound.
 
 `feeds` is its own restore unit (`raw/email raw/calendar state/agent-feeds`),
 not part of a gateway's state: it is the only copy of the calendar, finance,
-Brave and mail sources, and `hosts/server/scripts/storage-layout.sh` says why.
+browsing and mail sources, and `hosts/server/scripts/storage-layout.sh` says why.
 Those sources supply no tombstone, so a feed keeps a page the provider stopped
 listing and records when and why. A restore that drops `absent_since` or
 `absence_reason`, or leaves a folder's ledger disagreeing with the mailbox
@@ -2081,7 +2132,7 @@ prints the live mountpoint each of the unit's three datasets belongs to: the
 drill reads the mail pages at `$drill/feeds/email`, the calendar pages at
 `$drill/feeds/calendar`, and the ledgers at `$drill/feeds/lib/agent/feeds`. The
 second exits non-zero unless all three agree. (a) At least one page the provider
-stopped listing in `calendar`, `finance` or `brave` is still `present: true`
+stopped listing in `calendar`, `finance` or `browsing` is still `present: true`
 with an `absent_since` and one of the three reasons — `provider-window`,
 `provider-supplies-no-tombstone`, `provider-retention-expiry` — and its bytes
 still match the ledger's `sha256` and `size`. (b) For one mail folder, the

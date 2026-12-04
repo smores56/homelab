@@ -1399,9 +1399,9 @@ then start the units.
 
 Each collector needs one credential this repository cannot invent, entered in the
 application's own UI: the SimpleFIN access URL, the TutaBridge session and its
-local IMAP password, the Tuta calendar session, and the Brave Sync seed. **The
-SimpleFIN access URL embeds the account credentials**: never paste it into a shell
-that logs.
+local IMAP password, the Tuta calendar session, and -- once, from a signed-in
+desktop profile -- the Waterfox/Sync profile archive. **The SimpleFIN access URL
+embeds the account credentials**: never paste it into a shell that logs.
 
 **Every collector is personal-only**: the general deployment holds no personal
 source, and no collector may run there. `uidvalidity changed` or `folders
@@ -1423,9 +1423,11 @@ not encrypted, so treat the store as compromised. `HTTP 474`, `412` and `401` fr
 the exporter are its own refusals: raise `CLIENT_VERSION`, re-dump, or sign in
 again.
 
-**The Brave Sync seed is the chain's key inside a restorable dataset**: a profile
-restored to another host makes that host a chain member, and a leaked copy is
-revoked on the chain, not by rotating a password.
+**The browsing profile is the Mozilla account's session inside a restorable
+dataset**: a profile restored to another host makes that host a synced device, and
+a leaked copy is revoked from the account's connected-devices list, not by rotating
+a password. The host is seeded once from the desktop's signed-in profile; step 5.7
+of `hosts/server/runbook.md` has the archive and the one-shot.
 
 ### 5.8 Verify the browser UIs
 
@@ -1505,10 +1507,10 @@ pin and the memory arithmetic in the unit do not move.
 ```sh
 scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
 sudo systemctl stop smortress-agent-collect-finance.timer \
-  smortress-agent-collect-calendar.timer smortress-agent-collect-brave.path \
-  smortress-agent-collect-brave.timer
+  smortress-agent-collect-calendar.timer smortress-agent-collect-waterfox.path \
+  smortress-agent-collect-waterfox.timer
 sudo systemctl stop smortress-agent-mail-stream.service agent-tmail.service \
-  agent-brave.service syncthing.service
+  agent-waterfox.service syncthing.service
 sudo systemctl stop agent-local.service agent-general.service agent-proxy.service
 sudo scripts/agent-runtime-drill.sh mounts
 sudo scripts/agent-runtime-drill.sh credentials
@@ -2010,7 +2012,7 @@ the slowest and uses its long first-upload bound.
 ### 6.1b Prove a restore keeps the feeds absence markers
 
 `feeds` is its own restore unit (`state/agent-feeds`), not part of a gateway's
-state: it is the only copy of the calendar, finance, Brave and mail sources, and
+state: it is the only copy of the calendar, finance, browsing and mail sources, and
 `hosts/server/scripts/storage-layout.sh` says why. Those sources supply no
 tombstone, so a feed keeps a page the provider stopped listing and records when
 and why. A restore that drops `absent_since` or `absence_reason`, or leaves a
@@ -2028,7 +2030,7 @@ sudo /usr/libexec/smortress-restic-feeds-drill "$drill/feeds/lib/agent/feeds"
 The first command restores the verified `feeds` snapshot into a scratch tree and
 prints the live mountpoint it belongs to; the second exits non-zero unless both
 halves hold. (a) At least one page the provider stopped listing in `calendar`,
-`finance` or `brave` is still `present: true` with an `absent_since` and one of
+`finance` or `browsing` is still `present: true` with an `absent_since` and one of
 the three reasons — `provider-window`, `provider-supplies-no-tombstone`,
 `provider-retention-expiry` — and its bytes still match the ledger's `sha256` and
 `size`. (b) For one mail folder, the folder's ledger and `feeds/mail/state.json`

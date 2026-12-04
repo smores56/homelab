@@ -161,7 +161,7 @@ COPY hosts/server/units/quadlet/immich.network hosts/server/units/quadlet/immich
      hosts/server/units/quadlet/agent-general.container hosts/server/units/quadlet/agent-proxy.container \
      hosts/server/units/quadlet/tinyfish-proxy.container \
      hosts/server/units/quadlet/agent-collect.network hosts/server/units/quadlet/agent-tmail.container \
-     hosts/server/units/quadlet/agent-brave.network hosts/server/units/quadlet/agent-brave.container \
+     hosts/server/units/quadlet/agent-waterfox.network hosts/server/units/quadlet/agent-waterfox.container \
      hosts/server/units/quadlet/agent-egress-proxy.container \
      hosts/server/units/quadlet/agent-egress-dns.container \
      hosts/server/units/quadlet/agent-media.container \
@@ -382,9 +382,9 @@ RUN set -eux; \
       smortress-agent-collect-finance.timer \
       smortress-agent-collect-calendar.timer \
       smortress-agent-mail-stream.service \
-      smortress-agent-brave-seed.service \
-      smortress-agent-collect-brave.path \
-      smortress-agent-collect-brave.timer \
+      smortress-agent-waterfox-seed.service \
+      smortress-agent-collect-waterfox.path \
+      smortress-agent-collect-waterfox.timer \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount; \
     systemctl enable 'zfs-scrub-weekly@smortress.timer'; \
