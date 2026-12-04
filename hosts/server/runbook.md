@@ -2037,7 +2037,8 @@ include :personal "agent-rules";
 created together; `:optional` keeps a missing `managed` from breaking
 evaluation. Activate `main` in the same panel.
 
-Verify from the host, with the sidecar's own tools after it is running (5.20):
+Verify from the host, with the sidecar's own tools once the image that ships it
+has deployed (§5.2) and the Quadlet is running:
 
 ```sh
 # The enabled tools reach the sidecar as smortress-agent-media over agent-local.network.

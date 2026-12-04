@@ -298,6 +298,19 @@ if grep -qE 'environ\[.*(UPSTREAM|HOST)|os\.environ\.get\("TINYFISH_PROXY_UPSTRE
 else
   ok "the tinyfish proxy's upstream is not configurable at runtime"
 fi
+check "the personal config names the media sidecar" \
+  jq -e '.tools.mcp_servers["agent-media"].url == "http://smortress-agent-media:18010/mcp"' \
+  hosts/server/rootfs/usr/share/smortress/agent/local-config.json
+if jq -e '.tools.mcp_servers["agent-media"]' \
+  hosts/server/rootfs/usr/share/smortress/agent/general-config.json >/dev/null 2>&1; then
+  bad "the general config never names the media sidecar"
+else
+  ok "the general config never names the media sidecar"
+fi
+check "the sidecar's config and Quadlet name the same tools" \
+  [ "$(jq -r '.tools.mcp_servers["agent-media"].enabled_tools | join(",")' \
+    hosts/server/rootfs/usr/share/smortress/agent/local-config.json)" = \
+  "$(sed -n 's/^Environment=AGENT_MEDIA_ENABLED_TOOLS=//p' hosts/server/units/quadlet/agent-media.container)" ]
 for template in local-config.json general-config.json; do
   check "the $template names the tinyfish proxy, not the provider" \
     grep -qF 'http://smortress-tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/smortress/agent/$template"

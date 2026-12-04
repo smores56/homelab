@@ -20,7 +20,8 @@ a route to it. The design is SDLC #1266.
 
 ## What exists today
 
-The transport and the Immich album tools. `POST /mcp` answers the MCP handshake
+The transport, the Immich album tools, the mail folder tools, the Sieve script
+tools and the calendar tools. `POST /mcp` answers the MCP handshake
 over JSON-RPC 2.0 (`initialize`, `ping`, `notifications/initialized`), lists the
 enabled tools and calls them. A tool that is not enabled is refused as an
 unknown tool, never as an empty success, and a tool that runs and fails is a
