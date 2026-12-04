@@ -168,14 +168,14 @@ contains() {
 # and no deploy could change a route. `--config` on the unit is what makes the
 # /usr/share copy the one Caddy reads.
 @test "the edge Caddyfile ships outside /etc and the unit passes --config" {
-	run test -s "$edge_rootfs/usr/share/smoresnet/Caddyfile"
+	run test -s "$edge_rootfs/usr/share/homelab/Caddyfile"
 	assert_success
-	contains '--config /usr/share/smoresnet/Caddyfile' \
-		"$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf"
+	contains '--config /usr/share/homelab/Caddyfile' \
+		"$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf"
 	# The packaged unit's own lines name /etc/caddy/Caddyfile, which the build
 	# deletes: a drop-in that resets only ExecStart would leave ExecStartPre
 	# validating a file that is not there.
-	contains 'ExecStartPre=' "$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf"
+	contains 'ExecStartPre=' "$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf"
 	# The packaged unit's directory goes whole, so no config of its own can shadow
 	# the one the extension merges (SDLC #1244: the file is a payload row).
 	contains 'rm -rf /etc/caddy' "$edge_containerfile"
@@ -187,8 +187,8 @@ contains() {
 # plaintext repository credential. The route must be the loopback reader, not
 # another tailnet proxy.
 @test "the edge serves the reader locally and holds no repository credential" {
-	contains 'forward_auth 127.0.0.1:9898' "$edge_rootfs/usr/share/smoresnet/Caddyfile"
-	if grep -qF 'RECOVERY_UPSTREAM' "$edge_rootfs/usr/share/smoresnet/Caddyfile"; then
+	contains 'forward_auth 127.0.0.1:9898' "$edge_rootfs/usr/share/homelab/Caddyfile"
+	if grep -qF 'RECOVERY_UPSTREAM' "$edge_rootfs/usr/share/homelab/Caddyfile"; then
 		fail "the edge Caddyfile still proxies to a tailnet recovery reader"
 	fi
 	hits=$(grep -rInE 'RESTIC_PASSWORD|R2_(ACCESS|SECRET)_ACCESS_KEY|AWS_(ACCESS|SECRET)_ACCESS_KEY|restic-password|r2-credentials' \
@@ -205,7 +205,7 @@ contains() {
 # whole of what the edge accepts, and ICMP is stated by inversion because that is
 # the only way firewalld can name an accepted ICMP type.
 @test "the edge public zone is emptied and carries only 443, 41641 and ICMP echo" {
-	zone=$edge_rootfs/usr/share/smoresnet/firewalld/zones/public.xml
+	zone=$edge_rootfs/usr/share/homelab/firewalld/zones/public.xml
 	run test -s "$zone"
 	assert_success
 	if grep -q '<service' "$zone"; then
@@ -219,7 +219,7 @@ contains() {
 	# boot unit's; a static <interface> here would be a guess that silently
 	# publishes nothing (or the wrong interface).
 	if grep -q '<interface' "$zone"; then
-		fail "the public zone names an interface: its binding is smoresnet-firewall-public.service"
+		fail "the public zone names an interface: its binding is firewall-public.service"
 	fi
 }
 
@@ -227,7 +227,7 @@ contains() {
 # zone with the receiver (#1018): nothing reaches in, so nothing but the operator's
 # shell may be open on the only route in.
 @test "the edge tailscale zone binds tailscale0 and opens 22 only" {
-	zone=$edge_rootfs/usr/share/smoresnet/firewalld/zones/tailscale.xml
+	zone=$edge_rootfs/usr/share/homelab/firewalld/zones/tailscale.xml
 	run test -s "$zone"
 	assert_success
 	contains '<interface name="tailscale0"/>' "$zone"
@@ -247,25 +247,25 @@ contains() {
 # for an interface that a box with no auth key never creates.
 @test "the edge firewall is reasserted by units, before firewalld and after tailscaled" {
 	contains 'Before=firewalld.service' \
-		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-zones.service"
-	contains 'ExecStart=/usr/libexec/smoresnet-firewall-zones' \
-		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-zones.service"
-	contains '/etc/firewalld/zones/' "$edge_rootfs/usr/libexec/smoresnet-firewall-zones"
-	contains 'DefaultZone=drop' "$edge_rootfs/usr/libexec/smoresnet-firewall-zones"
+		"$edge_rootfs/usr/lib/systemd/system/firewall-zones.service"
+	contains 'ExecStart=/usr/libexec/firewall-zones' \
+		"$edge_rootfs/usr/lib/systemd/system/firewall-zones.service"
+	contains '/etc/firewalld/zones/' "$edge_rootfs/usr/libexec/firewall-zones"
+	contains 'DefaultZone=drop' "$edge_rootfs/usr/libexec/firewall-zones"
 	# NetworkManager re-asserts the zone it reads from the connection profile, so
 	# the public binding has to be written there as well as on the interface: a
 	# firewalld-only binding is undone by the next activation, which is how
 	# smortress's first bring-up lost SSH.
-	contains 'connection.zone public' "$edge_rootfs/usr/libexec/smoresnet-firewall-bind"
-	contains 'nmcli device reapply' "$edge_rootfs/usr/libexec/smoresnet-firewall-bind"
-	contains 'After=firewalld.service tailscaled.service smoresnet-tailscale-up.service' \
-		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-tailscale.service"
+	contains 'connection.zone public' "$edge_rootfs/usr/libexec/firewall-bind"
+	contains 'nmcli device reapply' "$edge_rootfs/usr/libexec/firewall-bind"
+	contains 'After=firewalld.service tailscaled.service tailscale-up.service' \
+		"$edge_rootfs/usr/lib/systemd/system/firewall-tailscale.service"
 	contains 'ConditionPathExists=/var/lib/homelab/tailscale-enrolled' \
-		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-tailscale.service"
-	contains 'ExecStart=/usr/libexec/smoresnet-firewall-bind tailscale' \
-		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-tailscale.service"
-	for unit in smoresnet-firewall-zones smoresnet-firewall-public smoresnet-firewall-tailscale \
-		smoresnet-tailscale-up; do
+		"$edge_rootfs/usr/lib/systemd/system/firewall-tailscale.service"
+	contains 'ExecStart=/usr/libexec/firewall-bind tailscale' \
+		"$edge_rootfs/usr/lib/systemd/system/firewall-tailscale.service"
+	for unit in firewall-zones firewall-public firewall-tailscale \
+		tailscale-up; do
 		contains "$unit.service" "$edge_containerfile"
 	done
 }
@@ -300,7 +300,9 @@ contains() {
 # turns Tailscale SSH off in the same command so a restored node state cannot
 # resurrect it.
 @test "the edge joins the tailnet from a credential with Tailscale SSH off" {
-	unit=$edge_rootfs/usr/lib/systemd/system/smoresnet-tailscale-up.service
+	local out=$BATS_TEST_TMPDIR/join
+	render_plane edge "$out"
+	unit=$out/tailscale-up.service
 	contains 'LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey' "$unit"
 	contains '--auth-key=file:${CREDENTIALS_DIRECTORY}/tailscale-authkey' "$unit"
 	contains '--ssh=false' "$unit"
@@ -318,15 +320,15 @@ contains() {
 # 203/EXEC at boot rather than at review time -- the failure the server's rootfs
 # programs are checked for.
 @test "the edge rootfs programs are committed executable" {
-	for program in "$edge_rootfs/usr/libexec/smoresnet-firewall-zones" \
-		"$edge_rootfs/usr/libexec/smoresnet-firewall-bind" \
-		"$edge_rootfs/usr/libexec/smoresnet-firewall-prejoin"; do
+	for program in "$edge_rootfs/usr/libexec/firewall-zones" \
+		"$edge_rootfs/usr/libexec/firewall-bind" \
+		"$edge_rootfs/usr/libexec/firewall-prejoin"; do
 		mode=$(git ls-files -s "$program" | cut -d' ' -f1)
 		[[ $mode == 100755 ]] || fail "$program is committed as ${mode:-untracked}, not 100755"
 	done
-	contains 'chmod 0755 /usr/libexec/smoresnet-firewall-zones /usr/libexec/smoresnet-firewall-bind' \
+	contains 'chmod 0755 /usr/libexec/firewall-zones /usr/libexec/firewall-bind' \
 		"$edge_containerfile"
-	contains 'chmod 0755 /usr/libexec/smoresnet-firewall-prejoin' "$edge_containerfile"
+	contains 'chmod 0755 /usr/libexec/firewall-prejoin' "$edge_containerfile"
 	contains 'chmod 0755 /usr/libexec/deploy-page' "$edge_containerfile"
 }
 

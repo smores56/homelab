@@ -77,8 +77,8 @@ RUN set -eux; \
 # from bootupd's directory, because a regeneration that did inject it would run
 # the counter twice in one boot and spend two of the three attempts.
 RUN set -eux; \
-    install -d -m 0755 /usr/share/smoresnet; \
-    install -m 0644 /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg /usr/share/smoresnet/boot-counter.cfg; \
+    install -d -m 0755 /usr/share/homelab; \
+    install -m 0644 /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg /usr/share/homelab/boot-counter.cfg; \
     rm -f /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg
 
 # The whole rootfs: the firewalld zones and the boot counter snippet under
@@ -95,8 +95,8 @@ COPY hosts/edge/rootfs/ /
 # in lib/hosts.d/. Only {{token}} is substituted, so the unit text -- including
 # the `$${digest}` an ExecStart resolves -- carries through byte for byte.
 COPY lib/systemd/render-units.py lib/systemd/units/ /run/build/units/
-COPY lib/hosts.d/edge.env /run/build/
-RUN python3 /run/build/units/render-units.py --facts /run/build/edge.env \
+COPY lib/hosts.d/edge.env /run/build/host.env
+RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 
 # greenboot's required check is one program shared with the server
@@ -156,15 +156,15 @@ RUN set -eux; \
 COPY lib/python/recovery /usr/lib/recovery/python/recovery
 
 RUN set -eux; \
-    chmod 0755 /usr/libexec/smoresnet-firewall-zones /usr/libexec/smoresnet-firewall-bind; \
-    chmod 0755 /usr/libexec/smoresnet-firewall-prejoin; \
+    chmod 0755 /usr/libexec/firewall-zones /usr/libexec/firewall-bind; \
+    chmod 0755 /usr/libexec/firewall-prejoin; \
     chmod 0755 /usr/libexec/deploy-page; \
-    chmod 0755 /usr/libexec/boot-counter /usr/libexec/smoresnet-recovery; \
+    chmod 0755 /usr/libexec/boot-counter /usr/libexec/recovery; \
     chmod 0755 /etc/greenboot/check/required.d/10-health.sh; \
     chmod 0644 /etc/greenboot/assertions.d/10-health.sh; \
-    chmod 0644 /usr/share/smoresnet/firewalld/zones/public.xml /usr/share/smoresnet/firewalld/zones/tailscale.xml; \
+    chmod 0644 /usr/share/homelab/firewalld/zones/public.xml /usr/share/homelab/firewalld/zones/tailscale.xml; \
     chmod 0644 /etc/ssh/sshd_config.d/05-edge-hardening.conf; \
-    chmod 0644 /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf; \
+    chmod 0644 /usr/lib/systemd/system/caddy.service.d/10-homelab.conf; \
     rm -rf /etc/caddy; \
     systemctl enable \
       caddy.service \
@@ -177,11 +177,11 @@ RUN set -eux; \
       sysext-update.timer \
       sysext-boot.service \
       sysext-first-boot.service \
-      smoresnet-firewall-zones.service \
-      smoresnet-firewall-public.service \
-      smoresnet-firewall-prejoin.service \
-      smoresnet-firewall-tailscale.service \
-      smoresnet-tailscale-up.service \
+      firewall-zones.service \
+      firewall-public.service \
+      firewall-prejoin.service \
+      firewall-tailscale.service \
+      tailscale-up.service \
       tailscaled.service; \
     # The base has two updaters: rpm-ostree's own and the vendor bootc timer.
     # One updater only: platform-update.timer, in its 03:30 window.
@@ -190,12 +190,12 @@ RUN set -eux; \
 # firewalld has to parse the shipped zones before this image can boot, and the one
 # thing that proves it is firewalld's own validator: the zones are staged into
 # /etc only for the check and then removed, because a zone file the image leaves
-# in /etc is one bootc will never update again -- smoresnet-firewall-zones.service
+# in /etc is one bootc will never update again -- firewall-zones.service
 # is what puts them there on every boot, from /usr/share.
 RUN set -eux; \
     install -d -m 0755 /etc/firewalld/zones; \
-    install -m 0644 /usr/share/smoresnet/firewalld/zones/public.xml /etc/firewalld/zones/public.xml; \
-    install -m 0644 /usr/share/smoresnet/firewalld/zones/tailscale.xml /etc/firewalld/zones/tailscale.xml; \
+    install -m 0644 /usr/share/homelab/firewalld/zones/public.xml /etc/firewalld/zones/public.xml; \
+    install -m 0644 /usr/share/homelab/firewalld/zones/tailscale.xml /etc/firewalld/zones/tailscale.xml; \
     firewall-offline-cmd --set-default-zone=drop; \
     firewall-offline-cmd --check-config; \
     rm -f /etc/firewalld/zones/public.xml /etc/firewalld/zones/tailscale.xml
@@ -213,9 +213,9 @@ COPY hosts/edge/sysext/payload.tsv lib/sysext/stage.sh lib/sysext/prune-image.sh
 RUN set -eux; \
     /run/build/sysext/stage.sh --manifest /run/build/sysext/payload.tsv \
       --out /run/build/payload; \
-    config=$(awk -F'\t' '$2 ~ /^\/usr\/share\/smoresnet\/[^/]+$/ && $2 !~ /firewalld/ { print "/run/build/payload" $2 }' \
+    config=$(awk -F'\t' '$2 ~ /^\/usr\/share\/homelab\/[^/]+$/ && $2 !~ /firewalld/ { print "/run/build/payload" $2 }' \
       /run/build/sysext/payload.tsv); \
-    test -n "$config" || { echo "the payload carries no configuration under /usr/share/smoresnet" >&2; exit 1; }; \
+    test -n "$config" || { echo "the payload carries no configuration under /usr/share/homelab" >&2; exit 1; }; \
     EDGE_ACME_EMAIL=acme@example.invalid \
     IMMICH_UPSTREAM=https://immich.example.invalid \
     OPDS_UPSTREAM=https://opds.example.invalid \
@@ -268,24 +268,24 @@ RUN set -eux; \
     esac; \
     test -n "${BASE_DIGEST}" || { echo "BASE_DIGEST is empty: the image would not record the base it was built on" >&2; exit 1; }; \
     test -f /usr/bin/caddy || { echo "caddy is missing: the edge has nothing to serve with" >&2; exit 1; }; \
-    test -f /usr/lib/systemd/system/caddy.service || { echo "the caddy package no longer ships caddy.service; 10-smoresnet.conf has no unit to modify" >&2; exit 1; }; \
-    test -f /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy drop-in is missing: Caddy would serve the packaged config instead of the extension's" >&2; exit 1; }; \
-    grep -qF -- '--config /usr/share/smoresnet/' /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy unit does not pass --config for the configuration the extension ships" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/caddy.service || { echo "the caddy package no longer ships caddy.service; 10-homelab.conf has no unit to modify" >&2; exit 1; }; \
+    test -f /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy drop-in is missing: Caddy would serve the packaged config instead of the extension's" >&2; exit 1; }; \
+    grep -qF -- '--config /usr/share/homelab/' /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy unit does not pass --config for the configuration the extension ships" >&2; exit 1; }; \
     test ! -e /etc/caddy || { echo "/etc/caddy exists: bootc keeps a host's /etc, so a packaged config there would shadow the one the extension merges" >&2; exit 1; }; \
-    test -x /usr/libexec/smoresnet-firewall-zones || { echo "the zones helper is not executable: smoresnet-firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
+    test -x /usr/libexec/firewall-zones || { echo "the zones helper is not executable: firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
     test -r /usr/libexec/lib/log.sh || { echo "the output helpers are missing: the daily update prints through them" >&2; exit 1; }; \
     test -r /usr/libexec/lib/notify.sh || { echo "the notify helper is missing: the failure page would exit before it paged" >&2; exit 1; }; \
-    test -x /usr/libexec/smoresnet-firewall-bind || { echo "the bind helper is not executable: the firewall units would fail 203/EXEC" >&2; exit 1; }; \
-    test -f /usr/share/smoresnet/firewalld/zones/public.xml || { echo "the public zone is missing" >&2; exit 1; }; \
-    ! grep -q '<service' /usr/share/smoresnet/firewalld/zones/public.xml || { echo "the public zone carries a service list; stock public ships ssh, which would publish sshd on the internet" >&2; exit 1; }; \
-    grep -q '<port port="443" protocol="tcp"/>' /usr/share/smoresnet/firewalld/zones/public.xml; \
-    grep -q '<port port="41641" protocol="udp"/>' /usr/share/smoresnet/firewalld/zones/public.xml; \
-    grep -q '<icmp-block name="echo-request"/>' /usr/share/smoresnet/firewalld/zones/public.xml; \
-    grep -q '<interface name="tailscale0"/>' /usr/share/smoresnet/firewalld/zones/tailscale.xml; \
+    test -x /usr/libexec/firewall-bind || { echo "the bind helper is not executable: the firewall units would fail 203/EXEC" >&2; exit 1; }; \
+    test -f /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone is missing" >&2; exit 1; }; \
+    ! grep -q '<service' /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone carries a service list; stock public ships ssh, which would publish sshd on the internet" >&2; exit 1; }; \
+    grep -q '<port port="443" protocol="tcp"/>' /usr/share/homelab/firewalld/zones/public.xml; \
+    grep -q '<port port="41641" protocol="udp"/>' /usr/share/homelab/firewalld/zones/public.xml; \
+    grep -q '<icmp-block name="echo-request"/>' /usr/share/homelab/firewalld/zones/public.xml; \
+    grep -q '<interface name="tailscale0"/>' /usr/share/homelab/firewalld/zones/tailscale.xml; \
     ! grep -rlE '^[[:space:]]*PasswordAuthentication[[:space:]]+yes' /etc/ssh/sshd_config.d | grep -qv '90-enable-localhost-passwords.conf' || { echo "a password-auth sshd drop-in shipped: the edge is keys only" >&2; exit 1; }; \
-    grep -qF -- '--ssh=false' /usr/lib/systemd/system/smoresnet-tailscale-up.service || { echo "the join unit does not turn Tailscale SSH off" >&2; exit 1; }; \
-    grep -qF -- 'LoadCredential=tailscale-authkey' /usr/lib/systemd/system/smoresnet-tailscale-up.service || { echo "the join unit does not read its key from a credential" >&2; exit 1; }; \
+    grep -qF -- '--ssh=false' /usr/lib/systemd/system/tailscale-up.service || { echo "the join unit does not turn Tailscale SSH off" >&2; exit 1; }; \
+    grep -qF -- 'LoadCredential=tailscale-authkey' /usr/lib/systemd/system/tailscale-up.service || { echo "the join unit does not read its key from a credential" >&2; exit 1; }; \
     test ! -e /etc/homelab/tailscale-authkey || { echo "an auth key is in the image: it is the operator's, and never image content" >&2; exit 1; }; \
     test ! -e /etc/homelab/webhook-secret.yaml || { echo "a webhook secret is in the image: no listener authenticates against one any more" >&2; exit 1; }; \
     test ! -e /etc/caddy/edge.env || { echo "the Caddy environment file is in the image: its upstreams are the operator's" >&2; exit 1; }; \
@@ -299,25 +299,25 @@ RUN set -eux; \
     test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' /usr/lib/systemd/system/deploy-page@.service || { echo "the page names no check key: it would page the server's check or nothing" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the file the edge runbook stages" >&2; exit 1; }; \
-    test ! -e /usr/lib/systemd/system/smoresnet-deploy-poll.timer || { echo "the poll timer is back: the edge would have two deploy triggers" >&2; exit 1; }; \
-    test -x /usr/libexec/smoresnet-firewall-prejoin || { echo "the pre-join firewall helper is missing: a host that cannot join the tailnet would have no way in at all" >&2; exit 1; }; \
-    grep -qxF 'ExecStart=/usr/libexec/smoresnet-firewall-prejoin' /usr/lib/systemd/system/smoresnet-firewall-prejoin.service || { echo "the pre-join unit does not run the installed helper" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/smoresnet-firewall-prejoin.service || { echo "the pre-join unit is not enabled: the public ssh window would never be decided" >&2; exit 1; }; \
+    test ! -e /usr/lib/systemd/system/deploy-poll.timer || { echo "the poll timer is back: the edge would have two deploy triggers" >&2; exit 1; }; \
+    test -x /usr/libexec/firewall-prejoin || { echo "the pre-join firewall helper is missing: a host that cannot join the tailnet would have no way in at all" >&2; exit 1; }; \
+    grep -qxF 'ExecStart=/usr/libexec/firewall-prejoin' /usr/lib/systemd/system/firewall-prejoin.service || { echo "the pre-join unit does not run the installed helper" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/firewall-prejoin.service || { echo "the pre-join unit is not enabled: the public ssh window would never be decided" >&2; exit 1; }; \
     test -x /usr/bin/restic || { echo "restic is missing: the reader cannot mount the repository" >&2; exit 1; }; \
     test -L /usr/bin/fusermount || { echo "the fusermount shim is missing: restic mount would fail exec" >&2; exit 1; }; \
-    test -x /usr/libexec/smoresnet-recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
+    test -x /usr/libexec/recovery || { echo "the reader entrypoint is missing or not executable" >&2; exit 1; }; \
     test -f /usr/lib/recovery/python/recovery/server.py || { echo "the reader package is missing" >&2; exit 1; }; \
-    PYTHONPATH=/usr/lib/recovery/python python3 -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/smoresnet/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
+    PYTHONPATH=/usr/lib/recovery/python python3 -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/homelab/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
     test -x /usr/bin/copyparty || { echo "copyparty is missing: the recovery view would have no file server" >&2; exit 1; }; \
     test -f /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
-    test "$(grep -cE '^L /etc/systemd/system/multi-user.target.wants/smoresnet-' /etc/tmpfiles.d/homelab.conf)" -eq 2 || { echo "the fragment does not write the wants symlinks of both units the extension ships: nothing would start them after the merge" >&2; exit 1; }; \
+    test "$(grep -cE '^L /etc/systemd/system/multi-user.target.wants/(copyparty|recovery)\.service' /etc/tmpfiles.d/homelab.conf)" -eq 2 || { echo "the fragment does not write the wants symlinks of both units the extension ships: nothing would start them after the merge" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create Caddy's storage directory as Caddy's own account: every ACME order would fail" >&2; exit 1; }; \
     grep -qxF 'd /var/lib/homelab 0700 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create /var/lib/homelab: the tailnet identity and its marker have no directory" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \
     test -x /usr/libexec/boot-counter || { echo "the boot counter installer is missing or not executable: the counter would never reach the grub.cfg that reads it" >&2; exit 1; }; \
     test ! -e /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg || { echo "greenboot's snippet is still in bootupd's directory: a regeneration would install the counter twice and spend two attempts in one boot" >&2; exit 1; }; \
-    test -f /usr/share/smoresnet/boot-counter.cfg || { echo "the boot counter snippet is missing: the installer has nothing to put where grub.cfg reads it" >&2; exit 1; }; \
-    grep -q 'boot_counter' /usr/share/smoresnet/boot-counter.cfg || { echo "the shipped boot counter snippet does not read boot_counter: the counter would never move" >&2; exit 1; }; \
+    test -f /usr/share/homelab/boot-counter.cfg || { echo "the boot counter snippet is missing: the installer has nothing to put where grub.cfg reads it" >&2; exit 1; }; \
+    grep -q 'boot_counter' /usr/share/homelab/boot-counter.cfg || { echo "the shipped boot counter snippet does not read boot_counter: the counter would never move" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/boot-counter.service || { echo "the boot counter installer is not enabled: nothing would put the counter where grub.cfg reads it" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/boot-rw.service || { echo "/boot is left read-only: greenboot cannot write grubenv and the counter never arms" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/boot-counter-arm.service || { echo "the counter arm unit is not enabled: a boot that never reaches userspace would have no counter to spend" >&2; exit 1; }; \
@@ -327,7 +327,7 @@ RUN set -eux; \
     test -e /etc/systemd/system/timers.target.wants/platform-update.timer || { echo "the daily platform timer is not enabled: this host would never update itself" >&2; exit 1; }; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer || { echo "the vendor bootc update timer is not masked: it would upgrade outside the 03:30 window" >&2; exit 1; }; \
     test -L /etc/systemd/system/rpm-ostreed-automatic.timer || { echo "rpm-ostree's own updater is not masked: it stages images outside the 03:30 window and would be a second answer to which image runs" >&2; exit 1; }; \
-    grep -qxF 'ReadWritePaths=/var/lib/caddy' /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf || { echo "the caddy unit no longer names its storage directory: the path would leave hosts/edge/unit-paths.tsv, and with it the check that something creates it" >&2; exit 1; }
+    grep -qxF 'ReadWritePaths=/var/lib/caddy' /usr/lib/systemd/system/caddy.service.d/10-homelab.conf || { echo "the caddy unit no longer names its storage directory: the path would leave hosts/edge/unit-paths.tsv, and with it the check that something creates it" >&2; exit 1; }
 
 # The file server's runtime proof (T13): the greps above hold the unit's flag line
 # and the parser holds the config; this holds what the flags are for. The view

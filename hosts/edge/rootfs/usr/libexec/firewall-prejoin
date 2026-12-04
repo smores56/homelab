@@ -14,7 +14,7 @@
 # the reviewed one, a reboot re-decides from the marker, and the state is visible
 # in `firewall-cmd --zone=public --list-all` rather than in git as a difference.
 #
-# Run by smoresnet-firewall-prejoin.service after the public binding and after
+# Run by firewall-prejoin.service after the public binding and after
 # the join unit has had its turn.
 set -euo pipefail
 
@@ -22,7 +22,7 @@ self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 _smolib=$self_dir/lib/log.sh
 [[ -r $_smolib ]] || _smolib=/usr/libexec/lib/log.sh
 [[ -r $_smolib ]] || {
-  printf 'smoresnet-firewall-prejoin: no output library at %s\n' "$_smolib" >&2
+  printf 'firewall-prejoin: no output library at %s\n' "$_smolib" >&2
   exit 1
 }
 # shellcheck source=/dev/null

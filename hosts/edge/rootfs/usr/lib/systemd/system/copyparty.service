@@ -11,7 +11,7 @@
 # the install's version and which would publish the tree to every local user.
 [Unit]
 Description=Smores recovery file server
-After=network-online.target smoresnet-recovery.service
+After=network-online.target recovery.service
 StartLimitIntervalSec=0
 
 [Service]

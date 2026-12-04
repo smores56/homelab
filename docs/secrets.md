@@ -31,7 +31,7 @@ while the two disagree.
 | `canary.yaml` | `secrets/boot.json` key `canary`, document | `root:root` `0400` | `hosts/server/units/quadlet/pattern.container` |
 | `restic-password.yaml` | `secrets/boot.json` key `restic.password`, value | `root:root` `0400` | `hosts/server/scripts/restic-plane-common.sh` |
 | `r2-credentials.yaml` | `secrets/boot.json` key `r2`, document | `root:root` `0400` | `hosts/server/scripts/restic-plane-common.sh` |
-| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `hosts/server/units/systemd/tailscale-up.service` |
+| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `lib/systemd/units/tailscale-up.service.in` |
 | `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, value | `root:root` `0400` | `scripts/render-ignition.sh` |
 | `notifications.yaml` | `secrets/boot.json` key `notifications`, document | `root:root` `0400` | `scripts/lib/notify.sh` |
 | `immich-db-password.yaml` | `secrets/apps.json` key `immich.db_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
@@ -58,7 +58,7 @@ Every row the list below does not name rotates with `edit + stage`.
   it from `restic-backup-rw-*`, then stage.
 - `tailscale.yaml`: mint a single-use pre-authorized key in the Tailscale
   console, then edit + stage. The document keeps the key under `authkey:`
-  because `hosts/server/units/systemd/tailscale-up.service` greps that
+  because `lib/systemd/units/tailscale-up.service.in` greps that
   field.
 - `smores-password-hash.yaml`: sha512crypt, since `chpasswd -e` takes the bare
   hash; read at install by `scripts/render-ignition.sh` and at every boot by
@@ -104,7 +104,7 @@ sinks, never sources: this file is where a value is authored.
 | `homelab-tofu-state-rw-*` (access-key id + secret) | `secrets/cloudflare.json`, and `cloudflare` as `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | the operator; the `cloudflare` environment | re-issue the R2 token, sops edit, `gh secret set` |
 | `homelab-tofu-state-ro-*` | `secrets/cloudflare.json`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
 | `restic-backup-rw-*` | `secrets/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `scripts/cloudflare-derive.sh` | re-issue, sops edit, re-derive `r2` |
-| `restic-backup-ro-*` | `secrets/cloudflare.json`; sealed into the edge's public blob at `hosts/edge/rootfs/usr/share/smoresnet/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`docs/recovery.md`), rebuild and deploy |
+| `restic-backup-ro-*` | `secrets/cloudflare.json`; sealed into the edge's public blob at `hosts/edge/rootfs/usr/share/homelab/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`docs/recovery.md`), rebuild and deploy |
 
 ## Identities and keys
 

@@ -40,10 +40,10 @@ on:
       # units that serve it, authored in the image's rootfs and pruned back out of
       # it. These are exactly hosts/edge/sysext/payload.tsv's left column, and
       # scripts/check/publish-scope.sh fails when the two disagree.
-      - "hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service"
-      - "hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service"
-      - "hosts/edge/rootfs/usr/share/smoresnet/Caddyfile"
-      - "hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply"
+      - "hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service"
+      - "hosts/edge/rootfs/usr/lib/systemd/system/recovery.service"
+      - "hosts/edge/rootfs/usr/share/homelab/Caddyfile"
+      - "hosts/edge/rootfs/usr/libexec/caddy-apply"
       # The definition this caller runs. Without it a fix to the shared build,
       # sign or release step triggers no publish at all, and the last DDI that
       # happened to be built from an older definition stays current.

@@ -21,12 +21,12 @@
 Description=Hold the public ssh window open until the tailnet join succeeds
 Requires=firewalld.service
 Wants=network-online.target
-After=firewalld.service network-online.target smoresnet-firewall-public.service smoresnet-tailscale-up.service
+After=firewalld.service network-online.target firewall-public.service tailscale-up.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/smoresnet-firewall-prejoin
+ExecStart=/usr/libexec/firewall-prejoin
 
 [Install]
 WantedBy=multi-user.target

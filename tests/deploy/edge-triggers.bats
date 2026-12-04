@@ -79,11 +79,11 @@ EOF
 }
 
 @test "the edge has no poll, queue, drain, or boot-gate unit" {
-	refute test -e "$units/smoresnet-deploy-poll.service"
-	refute test -e "$units/smoresnet-deploy-poll.timer"
-	refute test -e "$units/smoresnet-deploy.path"
-	refute test -e "$units/smoresnet-deploy.service"
-	refute test -e "$units/smoresnet-edge-boot-gate.service"
+	refute test -e "$units/deploy-poll.service"
+	refute test -e "$units/deploy-poll.timer"
+	refute test -e "$units/deploy.path"
+	refute test -e "$units/deploy.service"
+	refute test -e "$units/edge-boot-gate.service"
 	refute test -e "$rootfs/usr/libexec/deploy-poll"
 	refute test -e "$rootfs/usr/libexec/deploy-drain-edge"
 	refute test -e "$rootfs/usr/libexec/edge-boot-gate"
@@ -96,9 +96,9 @@ EOF
 # this box, so neither can come back without a failing assertion.
 
 @test "no inbound deploy unit ships" {
-	refute test -e "$units/smoresnet-deploy-forward.service"
-	refute test -e "$units/smoresnet-deploy-listener.service"
-	refute grep -qE '^[[:space:]]+smoresnet-deploy-(forward|listener)' "$containerfile"
+	refute test -e "$units/deploy-forward.service"
+	refute test -e "$units/deploy-listener.service"
+	refute grep -qE '^[[:space:]]+deploy-(forward|listener)' "$containerfile"
 }
 
 @test "the image ships no receiver" {
@@ -128,12 +128,12 @@ EOF
 # 5 states the window; the unit is its implementation.
 
 @test "the pre-join window ships, runs the helper, and is decided by the marker" {
-	local unit=$units/smoresnet-firewall-prejoin.service
-	local helper=$rootfs/usr/libexec/smoresnet-firewall-prejoin
-	[[ -f $unit ]] || fail 'smoresnet-firewall-prejoin.service is missing'
-	[[ -x $helper ]] || fail 'smoresnet-firewall-prejoin is missing or not executable'
-	assert grep -qxF 'ExecStart=/usr/libexec/smoresnet-firewall-prejoin' "$unit"
-	assert grep -qxF '      smoresnet-firewall-prejoin.service \' "$containerfile"
+	local unit=$units/firewall-prejoin.service
+	local helper=$rootfs/usr/libexec/firewall-prejoin
+	[[ -f $unit ]] || fail 'firewall-prejoin.service is missing'
+	[[ -x $helper ]] || fail 'firewall-prejoin is missing or not executable'
+	assert grep -qxF 'ExecStart=/usr/libexec/firewall-prejoin' "$unit"
+	assert grep -qxF '      firewall-prejoin.service \' "$containerfile"
 	# The marker is the helper's own decision, so the unit carries no condition:
 	# both states have work to do, and only one of them is "do nothing".
 	refute grep -qE '^ConditionPathExists' "$unit"
@@ -141,7 +141,7 @@ EOF
 }
 
 @test "the pre-join helper opens ssh on the public zone and closes it after" {
-	local helper=$rootfs/usr/libexec/smoresnet-firewall-prejoin
+	local helper=$rootfs/usr/libexec/firewall-prejoin
 	assert grep -qF -- '--add-service=ssh' "$helper"
 	assert grep -qF -- '--remove-service=ssh' "$helper"
 	# Runtime rules only: the shipped zone is the reviewed answer, and a second
@@ -153,8 +153,8 @@ EOF
 @test "the pre-join window is the only place 22 reaches the public zone" {
 	# The shipped zones are unchanged: ssh is in the tailscale zone and nowhere
 	# else, so the runtime rule is the whole of the difference.
-	local public=$rootfs/usr/share/smoresnet/firewalld/zones/public.xml
-	local tailnet=$rootfs/usr/share/smoresnet/firewalld/zones/tailscale.xml
+	local public=$rootfs/usr/share/homelab/firewalld/zones/public.xml
+	local tailnet=$rootfs/usr/share/homelab/firewalld/zones/tailscale.xml
 	refute grep -qE '<service name="ssh"/>|<port port="22"' "$public"
 	assert grep -qxF '  <port port="22" protocol="tcp"/>' "$tailnet"
 }

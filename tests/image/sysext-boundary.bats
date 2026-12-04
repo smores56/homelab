@@ -62,7 +62,7 @@ required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 @test "the boundary reads the image's instructions, not its comments" {
     printf '# the Caddyfile is the extension\047s now\nFROM scratch\n' \
         >"$BATS_TEST_TMPDIR/image"
-    printf 'hosts/edge/rootfs/usr/share/smoresnet/Caddyfile\t/usr/share/smoresnet/Caddyfile\n' \
+    printf 'hosts/edge/rootfs/usr/share/homelab/Caddyfile\t/usr/share/homelab/Caddyfile\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$BATS_TEST_TMPDIR/image"
@@ -184,8 +184,8 @@ required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
     run "$stage" --host edge --out "$BATS_TEST_TMPDIR/edge"
     assert_success
     run cat "$BATS_TEST_TMPDIR/edge/usr/share/homelab/sysext-units.txt"
-    assert_output $'smoresnet-copyparty.service\nsmoresnet-recovery.service'
-    assert [ -f "$BATS_TEST_TMPDIR/edge/usr/share/smoresnet/Caddyfile" ]
-    assert [ -x "$BATS_TEST_TMPDIR/edge/usr/libexec/smoresnet-caddy-apply" ]
-    assert [ ! -e "$BATS_TEST_TMPDIR/edge/usr/share/smoresnet/recovery.secret" ]
+    assert_output $'copyparty.service\nrecovery.service'
+    assert [ -f "$BATS_TEST_TMPDIR/edge/usr/share/homelab/Caddyfile" ]
+    assert [ -x "$BATS_TEST_TMPDIR/edge/usr/libexec/caddy-apply" ]
+    assert [ ! -e "$BATS_TEST_TMPDIR/edge/usr/share/homelab/recovery.secret" ]
 }

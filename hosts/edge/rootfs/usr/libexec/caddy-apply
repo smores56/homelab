@@ -27,13 +27,13 @@
 # The knobs exist for tests/deploy/edge-caddy-apply.bats; the unit supplies none.
 set -euo pipefail
 
-say() { printf 'smoresnet-caddy-apply: %s\n' "$*"; }
-warn() { printf 'smoresnet-caddy-apply: %s\n' "$*" >&2; }
+say() { printf 'caddy-apply: %s\n' "$*"; }
+warn() { printf 'caddy-apply: %s\n' "$*" >&2; }
 
 caddy=${CADDY_BIN:-/usr/bin/caddy}
 systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 curl_bin=${CURL_BIN:-curl}
-config=${CADDY_CONFIG:-/usr/share/smoresnet/Caddyfile}
+config=${CADDY_CONFIG:-/usr/share/homelab/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/edge.env}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
 names=(photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev)

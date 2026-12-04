@@ -31,9 +31,9 @@
 # (hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf); a dangling link is a
 # unit systemd skips, which is not a failed boot. The program the updater runs
 # after a merge rides here too: it validates and loads the file it just installed
-# (hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply, named by
+# (hosts/edge/rootfs/usr/libexec/caddy-apply, named by
 # lib/hosts.d/edge.env).
-hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service	/usr/lib/systemd/system/smoresnet-copyparty.service
-hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service	/usr/lib/systemd/system/smoresnet-recovery.service
-hosts/edge/rootfs/usr/share/smoresnet/Caddyfile	/usr/share/smoresnet/Caddyfile
-hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply	/usr/libexec/smoresnet-caddy-apply
+hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service	/usr/lib/systemd/system/copyparty.service
+hosts/edge/rootfs/usr/lib/systemd/system/recovery.service	/usr/lib/systemd/system/recovery.service
+hosts/edge/rootfs/usr/share/homelab/Caddyfile	/usr/share/homelab/Caddyfile
+hosts/edge/rootfs/usr/libexec/caddy-apply	/usr/libexec/caddy-apply

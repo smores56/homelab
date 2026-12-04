@@ -13,7 +13,7 @@
 #   bats tests/deploy/edge-caddy-apply.bats
 load ../helpers
 
-apply=hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply
+apply=hosts/edge/rootfs/usr/libexec/caddy-apply
 payload=hosts/edge/sysext/payload.tsv
 
 setup() {
@@ -172,11 +172,11 @@ all_names_answer() {
 # The program is the extension's, and the host's facts are how the shared updater
 # is told to run it: a row without the fact is a merge that loads nothing.
 @test "the extension ships the program and the host names it" {
-    run grep -qF "hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply" "$payload"
+    run grep -qF "hosts/edge/rootfs/usr/libexec/caddy-apply" "$payload"
     assert_success
     run grep -qxF 'SYSEXT_APPLY=1' lib/hosts.d/edge.env
     assert_success
-    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/smoresnet-caddy-apply' lib/hosts.d/edge.env
+    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/caddy-apply' lib/hosts.d/edge.env
     assert_success
     # The proof is a program the merge installs, so it has to be executable in
     # the tree: a payload row keeps the source's mode.

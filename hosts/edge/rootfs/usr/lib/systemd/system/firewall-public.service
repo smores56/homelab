@@ -13,12 +13,12 @@
 Description=Bind the public interface to the firewalld public zone
 Requires=firewalld.service
 Wants=network-online.target
-After=firewalld.service network-online.target smoresnet-firewall-zones.service
+After=firewalld.service network-online.target firewall-zones.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/smoresnet-firewall-bind public
+ExecStart=/usr/libexec/firewall-bind public
 
 [Install]
 WantedBy=multi-user.target

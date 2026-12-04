@@ -250,7 +250,7 @@ check "the Ignition key source is gone" test ! -e hosts/server/ignition/smortres
 check "the state directory keeps its traversal mode" \
   has 'd /var/lib/homelab 0711 root root -' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the enrollment unit creates the state directory at the same mode" \
-  has 'install -d -m 0711 /var/lib/homelab' hosts/server/units/systemd/tailscale-up.service
+  has 'install -d -m 0711 /var/lib/homelab' "$plane_units/tailscale-up.service"
 # git grep searches tracked files in the working tree, so the exclusion is only the check's own pattern and
 # the sudo key file: the sudo credentials' public halves are committed there by
 # design, and the sk-only rule above is what keeps them touch-required.
@@ -269,7 +269,7 @@ esac
 # unit only fixes the first boot; the preference lives in tailscaled's state and
 # a separate unit re-asserts it every boot, which is why it must be enabled and
 # must not run before there is a state to write to.
-tailscale_up=hosts/server/units/systemd/tailscale-up.service
+tailscale_up=$plane_units/tailscale-up.service
 tailscale_off=hosts/server/units/systemd/tailscale-ssh-off.service
 check "enrollment no longer asks for Tailscale SSH" has 'tailscale up --hostname=smortress' "$tailscale_up"
 if grep -vE '^[[:space:]]*#' "$tailscale_up" | grep -qE -- '--ssh([= ]|$)'; then

@@ -51,7 +51,7 @@ exists. One missing `ReadWritePaths` target is a unit that dies in namespace set
 with `226/NAMESPACE`:
 
 ```sh
-systemd-tmpfiles --cat-config | grep -E '/var/lib/(caddy|homelab/deploy|smoresnet)'
+systemd-tmpfiles --cat-config | grep -E '/var/lib/(caddy|homelab)'
 ```
 
 **A reinstall destroys the node identity**: mint a fresh single-use preauthorized
@@ -68,7 +68,7 @@ presents a new one.
 
 The first session is the only one on the public side: sshd accepts the key from the
 Ignition document and nothing else, and firewalld publishes 22 until
-`smoresnet-tailscale-up.service` has joined the tailnet.
+`tailscale-up.service` has joined the tailnet.
 
 ```sh
 # The script needs no sibling file: the libraries it sources are the image's own,
@@ -118,7 +118,7 @@ so while the record is proxied or points elsewhere the order fails and Caddy kee
 retrying. A new box or an `edge_ipv4` change is followed by a wait, not a config
 edit. A 502 on `recovery` while `photos` works is the reader or the file server
 on this box, never the tailnet: both are loopback services on this host, and
-`systemctl status smoresnet-recovery.service smoresnet-copyparty.service` names
+`systemctl status recovery.service copyparty.service` names
 which one stopped.
 
 **10 TB/month is a null-route, not a throttle**: over the allowance RackNerd
@@ -136,8 +136,8 @@ design, including why the pieces are shaped this way, is
 
 | Unit | Port | Job |
 | --- | --- | --- |
-| `smoresnet-recovery.service` | `127.0.0.1:9898` | decrypt the blob, unlock, `GET /auth`, `GET /health`, `POST /lock` |
-| `smoresnet-copyparty.service` | `127.0.0.1:3923` | list, stream, archive and speak WebDAV over the view, read-only |
+| `recovery.service` | `127.0.0.1:9898` | decrypt the blob, unlock, `GET /auth`, `GET /health`, `POST /lock` |
+| `copyparty.service` | `127.0.0.1:3923` | list, stream, archive and speak WebDAV over the view, read-only |
 
 Both run as `User=caddy`, because a non-root FUSE mount is visible only to the
 mounting user: the same user is what makes the view readable without
@@ -148,7 +148,7 @@ the file server -- and `hosts/edge/check.sh` refuses a unit that regains one.
 The file server keeps its full sandbox: it mounts nothing.
 
 The reader's only credential is
-`/usr/share/smoresnet/recovery.secret`, the public ciphertext blob in the image;
+`/usr/share/homelab/recovery.secret`, the public ciphertext blob in the image;
 `/etc/homelab/recovery.secret` overrides it when an operator has put one there.
 No file on this box holds the family password: it arrives with each request and
 is used to derive the blob's key, and only a hash of the request header is kept. `/var/cache/recovery`
@@ -161,8 +161,8 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9898/health   # 200
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3923/   # 404 until the first unlock builds the view
 curl -sI https://recovery.sammohr.dev | head -3
 # HTTP/2 401 and WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"
-systemctl status smoresnet-recovery.service smoresnet-copyparty.service
-journalctl -b -u smoresnet-recovery.service -u smoresnet-copyparty.service -n 30 --no-pager
+systemctl status recovery.service copyparty.service
+journalctl -b -u recovery.service -u copyparty.service -n 30 --no-pager
 ```
 
 After a login, the view exists on this host and the operator can read it without
@@ -304,7 +304,7 @@ already on disk.
 
 **A night that replaced the image ends with three steps.** The merge puts the new
 config under `/usr` while Caddy is running, so the updater runs
-`/usr/libexec/smoresnet-caddy-apply` after it starts what the extension ships:
+`/usr/libexec/caddy-apply` after it starts what the extension ships:
 `caddy validate` parses the merged file with `/etc/caddy/edge.env`, the unit is
 restarted to load it (the file sets `admin off`, so a reload would change
 nothing), and `photos`, `opds` and `recovery` are asked for the answer each one
@@ -316,7 +316,7 @@ beside the installed extension.
 systemctl list-timers sysext-update.timer
 journalctl -b -u sysext-update.service --no-pager -n 60
 systemd-sysext status
-sudo /usr/libexec/smoresnet-caddy-apply        # the same three steps, by hand
+sudo /usr/libexec/caddy-apply                   # the same three steps, by hand
 ```
 
 `caddy validate` failing leaves the running configuration in place — the box
@@ -384,7 +384,7 @@ sudo rm -f /etc/tmpfiles.d/smoresnet-edge.conf
 ```
 
 **Move the marker; do not recreate it.** It is what tells
-`smoresnet-tailscale-up.service` the box is already on the tailnet, and a missing
+`tailscale-up.service` the box is already on the tailnet, and a missing
 marker sends it back through `tailscale up` with whatever key
 `/etc/homelab/tailscale-authkey` still holds. `/etc/tmpfiles.d/smoresnet-edge.conf`
 is the previous image's fragment, and bootc keeps an `/etc` file the image drops: left

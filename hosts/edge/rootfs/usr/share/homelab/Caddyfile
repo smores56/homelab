@@ -2,7 +2,7 @@
 # bootstrap's copy unchanged apart from the admin comment below.
 #
 # It ships under /usr/share rather than /etc/caddy, and caddy.service is told so
-# through /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf: bootc merges
+# through /usr/lib/systemd/system/caddy.service.d/10-homelab.conf: bootc merges
 # a host's /etc once and keeps what it finds there, so a Caddyfile under /etc
 # would be frozen at the install's version and a route change would never reach
 # a running box. /usr is the image's, so a deploy that bumps the image bumps this

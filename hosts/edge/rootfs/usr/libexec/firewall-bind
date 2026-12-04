@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Bind the edge's interfaces to the zones that admit their traffic.
 #
-#   smoresnet-firewall-bind public      # the internet-facing interface
-#   smoresnet-firewall-bind tailscale   # tailscale0, once the tailnet is up
+#   firewall-bind public      # the internet-facing interface
+#   firewall-bind tailscale   # tailscale0, once the tailnet is up
 #
 # Two subcommands because the two bindings happen at points in boot that cannot be
 # ordered against each other: the public side exists as soon as the NIC does, and
@@ -40,7 +40,7 @@ case $mode in
     done < <(nmcli -t -f DEVICE,TYPE device status)
     # The reload re-reads the permanent zone files, tailscale0's binding
     # included, so it does not matter whether this unit or
-    # smoresnet-firewall-tailscale.service ran first: whichever order, the
+    # firewall-tailscale.service ran first: whichever order, the
     # tailnet binding is either re-applied here or added there afterwards.
     firewall-cmd --reload
     # An interface with no NetworkManager profile (a NIC NM has not imported, or

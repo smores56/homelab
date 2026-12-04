@@ -26,7 +26,7 @@ _smolib=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/log.sh
 # shellcheck source=/dev/null
 source "$_smolib"
 
-snippet=${BOOT_COUNTER_SNIPPET:-/usr/share/smoresnet/boot-counter.cfg}
+snippet=${BOOT_COUNTER_SNIPPET:-/usr/share/homelab/boot-counter.cfg}
 boot_dir=${BOOT_COUNTER_BOOT_DIR:-/boot}
 target=$boot_dir/grub2/custom.cfg
 mount_bin=${MOUNT_BIN:-mount}

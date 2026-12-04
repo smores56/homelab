@@ -89,7 +89,7 @@ ssh_keygen_bin=${SSH_KEYGEN_BIN:-ssh-keygen}
 secrets_dir=${DEPLOY_SECRETS_DIR:-/etc/homelab}
 state_dir=${EDGE_STATE_DIR:-/var/lib/homelab}
 caddy_dir=${EDGE_CADDY_DIR:-/etc/caddy}
-caddy_config=${EDGE_CADDY_CONFIG:-/usr/share/smoresnet/Caddyfile}
+caddy_config=${EDGE_CADDY_CONFIG:-/usr/share/homelab/Caddyfile}
 # caddy.service runs as User=caddy and reads the environment file it is given, so
 # that file is root:caddy and nothing else may read it.
 caddy_group=${EDGE_CADDY_GROUP:-caddy}
@@ -414,7 +414,7 @@ tailnet_node_id() {
 
 pin_node_id() {
   tailnet_node_id ||
-    die "the tailnet is not up (${tailnet_state:-no answer from $tailscale_bin}); smoresnet-tailscale-up.service writes /var/lib/homelab/tailscale-enrolled only after 'tailscale up' succeeds -- read journalctl -u smoresnet-tailscale-up.service, then re-run"
+    die "the tailnet is not up (${tailnet_state:-no answer from $tailscale_bin}); tailscale-up.service writes /var/lib/homelab/tailscale-enrolled only after 'tailscale up' succeeds -- read journalctl -u tailscale-up.service, then re-run"
   install -d -m 0700 "$state_dir" || die "cannot create $state_dir"
   printf '%s\n' "$tailnet_id" | atomic_write "$node_id_file" || die "cannot write $node_id_file"
   say "pinned tailnet node $tailnet_id in $node_id_file"
@@ -448,9 +448,9 @@ write_secrets
 # that runs `tailscale up` with it. The key stays on the box because the unit
 # re-runs on every boot until it has enrolled, and the operator rotates it by
 # re-running this step rather than by leaving a reusable credential behind.
-"$systemctl_bin" start smoresnet-tailscale-up.service ||
-  die "cannot start smoresnet-tailscale-up.service"
-say "started smoresnet-tailscale-up.service"
+"$systemctl_bin" start tailscale-up.service ||
+  die "cannot start tailscale-up.service"
+say "started tailscale-up.service"
 install_host_key
 pin_node_id
 

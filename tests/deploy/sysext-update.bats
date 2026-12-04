@@ -723,7 +723,7 @@ EOF
 @test "only the host whose payload carries a live config names an apply program" {
     run grep -qxF 'SYSEXT_APPLY=1' lib/hosts.d/edge.env
     assert_success
-    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/smoresnet-caddy-apply' lib/hosts.d/edge.env
+    run grep -qxF 'SYSEXT_APPLY_HOOK=/usr/libexec/caddy-apply' lib/hosts.d/edge.env
     assert_success
     for host in server laptop; do
         run grep -qxF 'SYSEXT_APPLY=0' "lib/hosts.d/$host.env"

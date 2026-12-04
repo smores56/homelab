@@ -106,42 +106,42 @@ mutations() {
         case $description in '#'*) continue ;; esac
         register "a mutation is refused: $description" mutation_fails "$fragment" "$path" "$op" "$arg"
     done <<'EOF'
-the unit stops validating the Caddyfile|the Caddyfile validates at build and before every start|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ExecStartPre=/usr/bin/caddy validate#d
-the photos name is renamed|Caddy serves photos.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^photos\.sammohr\.dev#photos.example.dev#
-the opds name is renamed|Caddy serves opds.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^opds\.sammohr\.dev#opds.example.dev#
-the terminal name is renamed|Caddy serves terminal.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^terminal\.sammohr\.dev#terminal.example.dev#
-the terminal proxies the host instead of its Service|Caddy proxies the terminal to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$TERMINAL_UPSTREAM[^}]*\}#reverse_proxy https://smortress.example#
-the terminal name loses HSTS|the terminal name carries HSTS and noindex|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#Strict-Transport-Security#d
-the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
-Immich proxies the host instead of its Service|Caddy proxies Immich to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$IMMICH_UPSTREAM\}#reverse_proxy https://smortress.example#
-OPDShelf proxies the host instead of its Service|Caddy proxies OPDShelf to the Service upstream|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy \{\$OPDS_UPSTREAM\}#reverse_proxy https://smortress.example#
-the recovery reader leaves loopback|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#forward_auth 127.0.0.1:9898#forward_auth 127.0.0.1:9999#
-the recovery view is proxied to the reader instead of the file server|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy 127\.0\.0\.1:3923#reverse_proxy 127.0.0.1:9898#
-the lock endpoint stops reaching the reader|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|s#reverse_proxy 127\.0\.0\.1:9898#reverse_proxy 127.0.0.1:9999#
-Caddy reads the view with file_server again|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|file_server
-the /raw handler comes back|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|handle /raw/* {
-the /tar handler comes back|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|handle /tar/* {
-the recovery name is indexable again|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#X-Robots-Tag noindex#d
-the HTTP-01 challenge comes back|Caddy never answers the HTTP-01 challenge|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#disable_http_challenge#d
-the admin API comes back|Caddy has no admin API|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#admin off#d
-a fifth public name is added|Caddy serves exactly the four public names|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|fourth.sammohr.dev {
-a site proxies 443|no site proxies 443|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|:443 {
-a site answers plain HTTP|no site answers plain HTTP|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|append|http://photos.sammohr.dev {
-Caddy redirects from 80 again|Caddy never binds port 80|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#auto_https disable_redirects#d
+the unit stops validating the Caddyfile|the Caddyfile validates at build and before every start|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf|sed|\#^ExecStartPre=/usr/bin/caddy validate#d
+the photos name is renamed|Caddy serves photos.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^photos\.sammohr\.dev#photos.example.dev#
+the opds name is renamed|Caddy serves opds.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^opds\.sammohr\.dev#opds.example.dev#
+the terminal name is renamed|Caddy serves terminal.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^terminal\.sammohr\.dev#terminal.example.dev#
+the terminal proxies the host instead of its Service|Caddy proxies the terminal to the Service upstream|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy \{\$TERMINAL_UPSTREAM[^}]*\}#reverse_proxy https://smortress.example#
+the terminal name loses HSTS|the terminal name carries HSTS and noindex|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#Strict-Transport-Security#d
+the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
+Immich proxies the host instead of its Service|Caddy proxies Immich to the Service upstream|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy \{\$IMMICH_UPSTREAM\}#reverse_proxy https://smortress.example#
+OPDShelf proxies the host instead of its Service|Caddy proxies OPDShelf to the Service upstream|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy \{\$OPDS_UPSTREAM\}#reverse_proxy https://smortress.example#
+the recovery reader leaves loopback|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#forward_auth 127.0.0.1:9898#forward_auth 127.0.0.1:9999#
+the recovery view is proxied to the reader instead of the file server|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy 127\.0\.0\.1:3923#reverse_proxy 127.0.0.1:9898#
+the lock endpoint stops reaching the reader|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy 127\.0\.0\.1:9898#reverse_proxy 127.0.0.1:9999#
+Caddy reads the view with file_server again|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|file_server
+the /raw handler comes back|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|handle /raw/* {
+the /tar handler comes back|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|handle /tar/* {
+the recovery name is indexable again|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#X-Robots-Tag noindex#d
+the HTTP-01 challenge comes back|Caddy never answers the HTTP-01 challenge|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#disable_http_challenge#d
+the admin API comes back|Caddy has no admin API|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#admin off#d
+a fifth public name is added|Caddy serves exactly the four public names|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|fourth.sammohr.dev {
+a site proxies 443|no site proxies 443|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|:443 {
+a site answers plain HTTP|no site answers plain HTTP|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|http://photos.sammohr.dev {
+Caddy redirects from 80 again|Caddy never binds port 80|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#auto_https disable_redirects#d
 the operator env file ships in the image|the Caddy environment file is the operator's, at /etc/caddy/edge.env|hosts/edge/rootfs/etc/caddy/edge.env|touch|
-the unit stops reading the env file|the Caddy environment file is the operator's, at /etc/caddy/edge.env|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^EnvironmentFile=/etc/caddy/edge.env#d
+the unit stops reading the env file|the Caddy environment file is the operator's, at /etc/caddy/edge.env|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf|sed|\#^EnvironmentFile=/etc/caddy/edge.env#d
 a Caddyfile is shipped under /etc|the Caddyfile ships outside /etc|hosts/edge/rootfs/etc/caddy/Caddyfile|touch|
-the default zone becomes public|the default firewalld zone is drop|hosts/edge/rootfs/usr/libexec/smoresnet-firewall-zones|sed|s#DefaultZone=drop#DefaultZone=public#g
-the public zone gains the stock ssh service|the public zone carries no service|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|append|<service name="ssh"/>
-the public zone opens 80|443 is the only public service|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|append|<port port="80" protocol="tcp"/>
-41641 is opened over tcp|41641/udp is open for a direct WireGuard path|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|sed|s#port="41641" protocol="udp"#port="41641" protocol="tcp"#
-the public zone opens 22|22 is never accepted from a public interface|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|append|<port port="22" protocol="tcp"/>
-tailscale0 is no longer bound|the tailnet interface is the only interface accepted|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/tailscale.xml|sed|\#<interface name="tailscale0"/>#d
-ICMP echo is blocked again|the public zone accepts ICMP echo, by block inversion|hosts/edge/rootfs/usr/share/smoresnet/firewalld/zones/public.xml|sed|\#<icmp-block name="echo-request"/>#d
+the default zone becomes public|the default firewalld zone is drop|hosts/edge/rootfs/usr/libexec/firewall-zones|sed|s#DefaultZone=drop#DefaultZone=public#g
+the public zone gains the stock ssh service|the public zone carries no service|hosts/edge/rootfs/usr/share/homelab/firewalld/zones/public.xml|append|<service name="ssh"/>
+the public zone opens 80|443 is the only public service|hosts/edge/rootfs/usr/share/homelab/firewalld/zones/public.xml|append|<port port="80" protocol="tcp"/>
+41641 is opened over tcp|41641/udp is open for a direct WireGuard path|hosts/edge/rootfs/usr/share/homelab/firewalld/zones/public.xml|sed|s#port="41641" protocol="udp"#port="41641" protocol="tcp"#
+the public zone opens 22|22 is never accepted from a public interface|hosts/edge/rootfs/usr/share/homelab/firewalld/zones/public.xml|append|<port port="22" protocol="tcp"/>
+tailscale0 is no longer bound|the tailnet interface is the only interface accepted|hosts/edge/rootfs/usr/share/homelab/firewalld/zones/tailscale.xml|sed|\#<interface name="tailscale0"/>#d
+ICMP echo is blocked again|the public zone accepts ICMP echo, by block inversion|hosts/edge/rootfs/usr/share/homelab/firewalld/zones/public.xml|sed|\#<icmp-block name="echo-request"/>#d
 the build stops parsing the zones|the shipped zones are parsed by firewalld at build|hosts/edge/Containerfile|sed|\#firewall-offline-cmd --check-config#d
 sshd accepts a password|sshd refuses passwords|hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|sed|s#^PasswordAuthentication no#PasswordAuthentication yes#
 root logs in with a password|sshd refuses a root password login|hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|sed|s#^PermitRootLogin prohibit-password#PermitRootLogin yes#
-a firewall unit is no longer enabled|every unit the edge needs is enabled|hosts/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-firewall-public\.service#d
+a firewall unit is no longer enabled|every unit the edge needs is enabled|hosts/edge/Containerfile|sed|\#^[[:space:]]*firewall-public\.service#d
 an auth key enters the image|no secret, key or operator file is in the image|hosts/edge/rootfs/etc/ssh/sshd_config.d/05-edge-hardening.conf|append|tskey-auth-k123CNTRL-0123456789abcdef
 the base becomes :latest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
 the base becomes a pinned digest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
@@ -152,23 +152,23 @@ the edge switches the server image|the daily platform update ships|lib/hosts.d/e
 the vendor update timer is not masked|the daily platform update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
 the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^d /var/lib/caddy #d
 a unit names a path nothing creates|every path the units name is created before boot|lib/systemd/units/platform-update.service.in|append|ReadWritePaths=/var/lib/nothere
-the caddy unit stops naming its storage directory|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
-the recovery view is mounted writable|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#/run/recovery/view::r#/run/recovery/view::rw#
-copyparty reads the forwarded credentials|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# --no-bauth##
-copyparty indexes the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# -v /run/recovery/view::r# -e2dsa -v /run/recovery/view::r#
-copyparty writes thumbnails into the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# --no-thumb##
-copyparty keeps its history inside the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#--hist /var/lib/copyparty/hist#--hist /run/recovery/view/.hist#
-the file server renders the corpus HTML inline|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s# --no-html##
-the gate forwards the family password to the file server|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/smoresnet/Caddyfile|sed|\#header_up -Authorization#d
-the reader gets a private mount namespace again|the reader mounts the view where the file server can see it|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service|append|ProtectSystem=strict
+the caddy unit stops naming its storage directory|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
+the recovery view is mounted writable|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s#/run/recovery/view::r#/run/recovery/view::rw#
+copyparty reads the forwarded credentials|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s# --no-bauth##
+copyparty indexes the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s# -v /run/recovery/view::r# -e2dsa -v /run/recovery/view::r#
+copyparty writes thumbnails into the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s# --no-thumb##
+copyparty keeps its history inside the view|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s#--hist /var/lib/copyparty/hist#--hist /run/recovery/view/.hist#
+the file server renders the corpus HTML inline|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s# --no-html##
+the gate forwards the family password to the file server|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#header_up -Authorization#d
+the reader gets a private mount namespace again|the reader mounts the view where the file server can see it|hosts/edge/rootfs/usr/lib/systemd/system/recovery.service|append|ProtectSystem=strict
 a line falls out of a RUN chain|the Containerfile RUN chains are intact|hosts/edge/Containerfile|append|    echo orphaned
-the file server leaves loopback|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#-i 127.0.0.1#-i 0.0.0.0#
+the file server leaves loopback|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s#-i 127.0.0.1#-i 0.0.0.0#
 the build stops staging the payload to parse it|the Caddyfile validates at build and before every start|hosts/edge/Containerfile|sed|\#stage.sh --manifest /run/build/sysext/payload.tsv#d
 the image ships no baseline CI could fill|the image ships the baseline CI signs for it|hosts/edge/Containerfile|sed|\#^COPY build/baseline/ /run/build/baseline/#d
-the extension stops shipping the caddy runtime|the extension ships the Caddy runtime|hosts/edge/sysext/payload.tsv|sed|s#^hosts/edge/rootfs/usr/share/smoresnet/Caddyfile.*##
-the extension ships the recovery blob|the extension never ships the recovery blob|hosts/edge/sysext/payload.tsv|append|hosts/edge/rootfs/usr/share/smoresnet/recovery.secret /usr/share/smoresnet/recovery.secret
-the image enables a unit the extension ships|the image keeps the boot contract and drops what the extension ships|hosts/edge/Containerfile|sed|s#^      smoresnet-firewall-zones\.service#      smoresnet-copyparty.service \\\n      smoresnet-firewall-zones.service#
-the wants symlink is not written|the file server and the reader start from the wants symlinks|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^L[[:space:]]+/etc/systemd/system/multi-user.target.wants/smoresnet-recovery.service#d
+the extension stops shipping the caddy runtime|the extension ships the Caddy runtime|hosts/edge/sysext/payload.tsv|sed|s#^hosts/edge/rootfs/usr/share/homelab/Caddyfile.*##
+the extension ships the recovery blob|the extension never ships the recovery blob|hosts/edge/sysext/payload.tsv|append|hosts/edge/rootfs/usr/share/homelab/recovery.secret /usr/share/homelab/recovery.secret
+the image enables a unit the extension ships|the image keeps the boot contract and drops what the extension ships|hosts/edge/Containerfile|sed|s#^      firewall-zones\.service#      copyparty.service \\\n      firewall-zones.service#
+the wants symlink is not written|the file server and the reader start from the wants symlinks|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^L[[:space:]]+/etc/systemd/system/multi-user.target.wants/recovery.service#d
 the build stops proving the file server serves the view|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|\#copyparty-smoke#d
 the smoke step mounts the view writable|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|s#::r"#::rw"#
 the smoke step stops disabling thumbnails|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|s#--no-thumb ##

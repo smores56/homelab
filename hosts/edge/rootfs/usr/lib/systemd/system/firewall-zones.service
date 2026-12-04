@@ -14,7 +14,7 @@ Before=firewalld.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/smoresnet-firewall-zones
+ExecStart=/usr/libexec/firewall-zones
 
 [Install]
 WantedBy=firewalld.service

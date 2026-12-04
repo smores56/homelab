@@ -78,7 +78,7 @@ setup() {
     export DEPLOY_SECRETS_DIR=$work/etc/homelab
     export EDGE_STATE_DIR=$work/var/lib/homelab
     export EDGE_CADDY_DIR=$work/etc/caddy
-    export EDGE_CADDY_CONFIG=$work/usr/share/smoresnet/Caddyfile
+    export EDGE_CADDY_CONFIG=$work/usr/share/homelab/Caddyfile
     export EDGE_SSH_DIR=$work/etc/ssh
     export EDGE_CADDY_GROUP EDGE_CADDY_USER EDGE_CADDY_HOME
     EDGE_CADDY_GROUP=$(id -gn)
@@ -327,7 +327,7 @@ wrote_nothing() {
 
 @test "the join unit is started only after the key it reads exists" {
     run_ok "$(standard_document)" --host-key "$kit_key"
-    assert grep -qx 'start smoresnet-tailscale-up.service auth=yes' "$log/systemctl-calls"
+    assert grep -qx 'start tailscale-up.service auth=yes' "$log/systemctl-calls"
 }
 
 # --- the kit host key -----------------------------------------------------
