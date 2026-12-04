@@ -1,0 +1,52 @@
+# Unit names a layer above this one already owns.
+#
+# The laptop runs this platform and a `dotfiles` desktop session, and every host
+# runs its base image's units. A bare unit name is the one shape that can collide
+# between the layers -- `ssh-agent.service` is a `dotfiles` user unit, so a
+# platform unit of that name would start whichever layer wrote last and the name
+# would not say which. scripts/check/names.sh refuses any unit this tree installs
+# under one of these names.
+#
+# A row is `<unit-name>`, or `<unit-name> TAB hosts/<role>` when that host tree
+# replaces the name on purpose: `tailscaled.service` on `hosts/tang` is the
+# daemon's own unit because the vendored tarball's assumes paths the image does
+# not have, so the name is the replacement, not the debt. The marker is not an
+# allowance: the name the row carries is refused in every other tree, and a row
+# with no second column is refused everywhere. A template is refused too, because
+# it renders into every host, so no marker covers one.
+#
+# This list is static by design, and stays that way: the check that reads it may
+# not read a `dotfiles` checkout or a base image, because the machine is
+# self-contained (docs/conventions.md, "The boundary") -- a build or a boot must
+# never depend on the human layer. The names here are the ones a bare platform
+# name would shadow today, written once, and `homelab-platform` CI needs nothing
+# but this file to hold them.
+ssh-agent.service
+wallpapers.service
+wallpapers.timer
+yubikey-touch-detector.service
+agents-mcp.service
+agents-session.service
+
+# Upstream units whose names this tree already relies on. The edge extends
+# `caddy.service` and requires `tailscaled.service` and `firewalld.service`, three
+# trees extend `systemd-sysext.service`, the server extends
+# `greenboot-healthcheck.service`, and the laptop extends
+# `bootc-fetch-apply-updates.service`, `greetd.service` and
+# `plymouth-quit.service` and reads `ostree-finalize-staged.service`. A drop-in
+# beside one of them is the platform saying what it adds to that unit; a platform
+# unit of the same name would replace it, and the reader would have two bodies for
+# one name.
+firewalld.service
+systemd-sysext.service
+caddy.service
+greetd.service
+greenboot-healthcheck.service
+bootc-fetch-apply-updates.service
+plymouth-quit.service
+ostree-finalize-staged.service
+
+# The one name a host tree replaces on purpose, and the tree that does it: the
+# tang image's tarball ships no unit that fits it, so the host states the daemon's
+# flags itself. Every other tree is still refused.
+tailscaled.service	hosts/tang

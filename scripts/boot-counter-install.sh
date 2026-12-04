@@ -43,7 +43,7 @@ if cmp -s -- "$snippet" "$target" 2>/dev/null; then
   exit 0
 fi
 
-# /boot arrives read-only. smoresnet-boot-rw.service remounts it before this
+# /boot arrives read-only. boot-rw.service remounts it before this
 # unit, and this is the belt to its braces for a boot where it did not run: an
 # unwritable /boot is a counter greenboot cannot arm, never a failed boot.
 if ! : >"$boot_dir/.counter-write-probe" 2>/dev/null; then

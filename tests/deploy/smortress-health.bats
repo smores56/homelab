@@ -18,7 +18,7 @@ load ../helpers
 check=lib/greenboot/required.d/10-health.sh
 assertions=lib/greenboot/assertions.d/server/10-health.sh
 drop_in=hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
-counter_unit=$BATS_TEST_TMPDIR/plane/smortress-boot-counter.service
+counter_unit=$BATS_TEST_TMPDIR/plane/boot-counter.service
 containerfile=hosts/server/Containerfile
 
 setup() {
@@ -107,7 +107,7 @@ STUB
 # greenboot-set-rollback-trigger.service, and the unit still hangs off
 # ostree-finalize-staged.service as a RequiredBy= link. Since 0.16 it records the
 # staged deployment id rather than arming boot_counter, so the counter is re-armed
-# at rest by smortress-boot-counter-arm.service; what the link still buys is
+# at rest by boot-counter-arm.service; what the link still buys is
 # greenboot making a bootloader fallback permanent. The enablement is that link,
 # and the image asserts it.
 @test "the image enables greenboot's rollback trigger, which records the staged deployment" {

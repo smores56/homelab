@@ -456,7 +456,7 @@ plane_render=
 # would hide the case the flag exists for, an image that lost a unit. Rendering
 # is for the repository tree, which holds the templates and not the unit text.
 if $doctrine && [[ $root == "$repo/hosts/edge/rootfs" ]] &&
-  [[ ! -f $plane_units/smoresnet-platform-update.service ]]; then
+  [[ ! -f $plane_units/platform-update.service ]]; then
   plane_render=$(mktemp -d)
   if python3 "$repo/lib/systemd/render-units.py" \
     --facts "$repo/lib/hosts.d/edge.env" \
@@ -466,8 +466,8 @@ if $doctrine && [[ $root == "$repo/hosts/edge/rootfs" ]] &&
     bad "the platform plane renders"
   fi
 fi
-update_service=$plane_units/smoresnet-platform-update.service
-update_timer=$plane_units/smoresnet-platform-update.timer
+update_service=$plane_units/platform-update.service
+update_timer=$plane_units/platform-update.timer
 
 platform_update_ships() {
   # The ExecStart carries both quote characters, so the pattern comes from a
@@ -475,7 +475,7 @@ platform_update_ships() {
   grep -qxF -f - "$update_service" <<'UNIT' || return 1
 ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/edge:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/edge@$${digest}"'
 UNIT
-  grep -qxF 'OnFailure=smoresnet-page@%n.service' "$update_service" || return 1
+  grep -qxF 'OnFailure=deploy-page@%n.service' "$update_service" || return 1
   if $doctrine; then
     # The build asserts the unit's ExecStart too, and an assert that drifts from
     # the unit only fails in the publish job: the tree check names the same
@@ -489,7 +489,7 @@ UNIT
   grep -qxF 'Persistent=false' "$update_timer" || return 1
   grep -qxF 'WantedBy=timers.target' "$update_timer" || return 1
   $doctrine || return 0
-  grep -qE '^[[:space:]]+smoresnet-platform-update\.timer \\$' "$containerfile" &&
+  grep -qE '^[[:space:]]+platform-update\.timer \\$' "$containerfile" &&
     grep -qE 'systemctl mask .*bootc-fetch-apply-updates\.timer' "$containerfile"
 }
 
@@ -617,7 +617,7 @@ image_keeps_the_boot_contract() {
   # found (the hazard check.sh's own note names).
   enabled=$(grep -vE '^[[:space:]]*#' "$containerfile")
   for unit in caddy firewalld tailscaled smoresnet-tailscale-up smoresnet-firewall-zones \
-    smoresnet-boot-counter smoresnet-boot-counter-arm smoresnet-boot-rw; do
+    boot-counter boot-counter-arm boot-rw; do
     grep -qE "^[[:space:]]+$unit\.service" <<<"$enabled" || return 1
   done
   ! grep -qE "^[[:space:]]+(smoresnet-copyparty|smoresnet-recovery)\.service" <<<"$enabled" ||

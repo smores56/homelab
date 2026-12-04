@@ -113,11 +113,10 @@ else
 fi
 
 # --- 3. units ---------------------------------------------------------------
-# Every unit carries its host's prefix; a name systemd derives from a path
-# cannot, and carries a Description= instead. A drop-in of an upstream unit
-# takes that unit's name, so only a drop-in of a unit this tree installs is
-# judged here.
-declare -A host_prefix=([server]=smortress- [edge]=smoresnet- [laptop]=smorespro- [tang]=tang-)
+# A unit is a file a host installs, so every one lives under its host root: the
+# tree keeps one place to look for what a boot runs. The name is
+# scripts/check/names.sh's business -- it holds every unit to the four naming
+# buckets and allowlists the identity prefixes that predate the rule.
 unit_bad=()
 units=0
 for path in "${tracked[@]}"; do
@@ -126,37 +125,16 @@ for path in "${tracked[@]}"; do
     *) continue ;;
   esac
   units=$((units + 1))
-  host=''
   case $path in
-    hosts/*/*) host=${path#hosts/} && host=${host%%/*} ;;
+    hosts/*/*) continue ;;
   esac
-  want=${host_prefix[$host]:-}
-  if [[ -z $want ]]; then
-    unit_bad+=("$path: not under a host root (hosts/<host>/)")
-    continue
-  fi
-  stem=${path##*/}
-  stem=${stem%.*}
-  stem=${stem%%@*}
-  if [[ $stem == "$want"* ]]; then
-    continue
-  fi
-  other=''
-  for prefix in "${host_prefix[@]}"; do
-    [[ $stem == "$prefix"* ]] && other=$prefix
-  done
-  if [[ -n $other ]]; then
-    unit_bad+=("$path: carries $other, and $host units carry $want")
-    continue
-  fi
-  grep -qE '^Description=' "$path" ||
-    unit_bad+=("$path: no $want prefix and no Description= for a path-derived name")
+  unit_bad+=("$path: not under a host root (hosts/<host>/)")
 done
 if ((${#unit_bad[@]})); then
-  fail "$units units carry their host prefix or a Description= (${#unit_bad[@]} do not)"
+  fail "$units units live under a host root (${#unit_bad[@]} do not)"
   printf '     %s\n' "${unit_bad[@]}" >&2
 else
-  ok "$units units carry their host prefix or a Description="
+  ok "$units units live under a host root"
 fi
 
 # --- 4. images --------------------------------------------------------------

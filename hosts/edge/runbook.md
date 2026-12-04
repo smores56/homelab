@@ -200,8 +200,8 @@ gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
 ```
 
 **The box pulls it at 03:30, not at the dispatch.**
-`smoresnet-platform-update.timer` fires at 03:30 and starts
-`smoresnet-platform-update.service`, whose `ExecStart` resolves the published
+`platform-update.timer` fires at 03:30 and starts
+`platform-update.service`, whose `ExecStart` resolves the published
 tag and switches to its digest (`skopeo inspect`, then `bootc switch
 --enforce-container-sigpolicy --apply repo@sha256:…`); switching to the tag
 itself would be a no-op on a box already tracking it. Nothing on the box polls GitHub or
@@ -212,7 +212,7 @@ is -- so 03:30 is when the box moves, and greenboot judges that boot.
 To move the box before its window, start that unit; it is the only lever:
 
 ```sh
-sudo systemctl start smoresnet-platform-update.service
+sudo systemctl start platform-update.service
 ```
 
 `bootc upgrade` is not that lever: the deployment is a digest
@@ -221,8 +221,8 @@ update available" while the tag has moved, and `bootc switch` to the tag is a
 no-op for the mirror-image reason.
 
 ```sh
-systemctl list-timers smoresnet-platform-update.timer
-journalctl -u smoresnet-platform-update.service --no-pager -n 50
+systemctl list-timers platform-update.timer
+journalctl -u platform-update.service --no-pager -n 50
 sudo bootc status
 sudo grub2-editenv /boot/grub2/grubenv list
 # boot_success=1, boot_counter=3, no default — the counter at rest
@@ -235,9 +235,9 @@ record, `bootc status` reads it back, and greenboot's verdict is what makes it
 permanent.
 
 **A switch that fails pages.** The unit carries
-`OnFailure=smoresnet-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
+`OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
 page names the failed unit and carries the tail of its status. The page unit is
-rendered into the image from `lib/systemd/units/page@.service.in`, the same body
+rendered into the image from `lib/systemd/units/deploy-page@.service.in`, the same body
 the server runs, with this host's values from `lib/hosts.d/edge.env`. Its
 dead-man URL is the operator's, staged on the box once and read from
 `/etc/smoresnet/notifications.yaml`:
@@ -254,10 +254,10 @@ Without that file the page is a journal line instead of a page, which is the
 failure mode to know before trusting the box to shout.
 
 **greenboot owns the boot counter and re-arms it at rest**: the image ships
-greenboot and `smoresnet-boot-counter.service` puts its snippet at
+greenboot and `boot-counter.service` puts its snippet at
 `/boot/grub2/custom.cfg` — the hook `grub.cfg` actually reads. On a boot that
 passes its healthcheck greenboot unsets `boot_counter` and sets `boot_success=1`;
-`smoresnet-boot-counter-arm.service` then puts `boot_success=1 boot_counter=3`
+`boot-counter-arm.service` then puts `boot_success=1 boot_counter=3`
 back, so a boot whose PID1 never reaches userspace still has an attempt to spend.
 On a boot that fails its check, greenboot records the verdict and reboots, and
 GRUB's snippet in `custom.cfg` spends one attempt per boot and selects the
@@ -279,7 +279,7 @@ Prove it on a host that has just booted:
 
 ```sh
 systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service   # success / 0
-journalctl -b -u greenboot-healthcheck.service -u smoresnet-boot-counter-arm.service
+journalctl -b -u greenboot-healthcheck.service -u boot-counter-arm.service
 sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3
 ```
 
@@ -291,13 +291,13 @@ new one: there is nothing to unblock on the box.
 The Caddy configuration and the two units that serve it are this host's payload
 (`hosts/edge/sysext/payload.tsv`, SDLC #1244), published by
 `.github/workflows/publish-edge-sysext.yml` and applied by
-`smoresnet-sysext-update.timer` at 04:00. The image keeps the boot contract:
+`sysext-update.timer` at 04:00. The image keeps the boot contract:
 firewalld, the tailnet join, the boot counter, sshd, and the recovery reader with
 its blob. So a route change is a signed merge, not an image rebuild and a reboot.
 
 **A boot with no extension yet still has its plane.** The image ships the signed
 copy of this host's payload CI built (the baseline), and
-`smoresnet-sysext-boot.service` installs and merges it before `multi-user.target`
+`sysext-boot.service` installs and merges it before `multi-user.target`
 — so greenboot judges a boot that is serving, not an image waiting for 04:00. A
 release older than the image is never put back: the boot path keeps the extension
 already on disk.
@@ -309,12 +309,12 @@ config under `/usr` while Caddy is running, so the updater runs
 restarted to load it (the file sets `admin off`, so a reload would change
 nothing), and `photos`, `opds` and `recovery` are asked for the answer each one
 owns. A step that fails is counted and the run exits nonzero into
-`OnFailure=smoresnet-page@%n.service`; nothing is rolled back and `.prev` stays
+`OnFailure=deploy-page@%n.service`; nothing is rolled back and `.prev` stays
 beside the installed extension.
 
 ```sh
-systemctl list-timers smoresnet-sysext-update.timer
-journalctl -b -u smoresnet-sysext-update.service --no-pager -n 60
+systemctl list-timers sysext-update.timer
+journalctl -b -u sysext-update.service --no-pager -n 60
 systemd-sysext status
 sudo /usr/libexec/smoresnet-caddy-apply        # the same three steps, by hand
 ```
@@ -335,8 +335,8 @@ maintenance window rather than a spare box — there is one edge.
 last boot was judged green:
 
 ```sh
-systemctl list-timers smoresnet-platform-update.timer      # NEXT 03:30, LAST the last run
-journalctl -b -u smoresnet-platform-update.service --no-pager
+systemctl list-timers platform-update.timer      # NEXT 03:30, LAST the last run
+journalctl -b -u platform-update.service --no-pager
 # one `bootc switch` per window, no `Failed with result 'exit-code'`
 sudo bootc status                                          # booted: what runs now
 sudo grub2-editenv /boot/grub2/grubenv list                # boot_success=1, boot_counter=3
@@ -345,7 +345,7 @@ systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service   # suc
 
 **Rollback rehearsal — maintenance window only.** The mechanism is the same as
 the server's: the healthcheck fails → `boot_success` is not 1 and
-`smoresnet-boot-counter-arm.service` never runs → greenboot records the verdict
+`boot-counter-arm.service` never runs → greenboot records the verdict
 and reboots → GRUB spends one `boot_counter` per boot → when they are gone the
 rollback entry boots. Force it with a second assertion file, which the shared
 check refuses (`/etc/greenboot/assertions.d/` must hold exactly one):

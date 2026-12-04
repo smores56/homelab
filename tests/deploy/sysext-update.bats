@@ -542,7 +542,7 @@ EOF
     grep -qxF 'DefaultDependencies=no' "$unit"
     grep -qxF 'After=systemd-sysext.service systemd-tmpfiles-setup.service' "$unit"
     grep -qxF 'Before=timers.target multi-user.target shutdown.target' "$unit"
-    grep -qxF 'OnFailure={{UNIT_PREFIX}}-page@%n.service' "$unit"
+    grep -qxF 'OnFailure=deploy-page@%n.service' "$unit"
     grep -qxF 'ExecStart=/usr/libexec/sysext-update --boot' "$unit"
     grep -qxF 'Type=oneshot' "$unit"
     grep -qxF 'RemainAfterExit=yes' "$unit"
@@ -555,12 +555,11 @@ EOF
 # image ships the unit, so `systemctl enable` is the whole wiring and the build
 # asserts the symlink it wrote.
 @test "every host that runs a plane enables the boot unit and asserts the symlink" {
-    local host prefix
+    local host
     for host in server edge laptop; do
-        prefix=$(sed -n 's/^UNIT_PREFIX=//p' "lib/hosts.d/$host.env")
-        run grep -qE "^ *$prefix-sysext-boot\.service( |\\\\)" "hosts/$host/Containerfile"
+        run grep -qE "^ *sysext-boot\.service( |\\\\)" "hosts/$host/Containerfile"
         assert_success
-        run grep -qF "test -e /etc/systemd/system/multi-user.target.wants/$prefix-sysext-boot.service" \
+        run grep -qF 'test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service' \
             "hosts/$host/Containerfile"
         assert_success
     done

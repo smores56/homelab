@@ -95,7 +95,7 @@ check "quadlets live where the generator scans" has '/usr/share/containers/syste
 check "the placeholder is installed nowhere in the image" \
   lacks 'pattern.container' hosts/server/Containerfile
 for unit in smortress-quadlet-secrets.service smortress-tailscale-serve.service \
-  smortress-boot-counter-arm.service; do
+  boot-counter-arm.service; do
   # A unit the payload ships is started by the tmpfiles symlink deploy.sh asserts:
   # the image cannot enable a unit it no longer has (SDLC #1239, #1241).
   if payload_ships "/usr/lib/systemd/system/$unit"; then
@@ -109,14 +109,14 @@ done
 # that decide whether the new deployment stays are asserted here: the daily
 # update and the arm unit that leaves greenboot's counter at rest, plus the list
 # of units greenboot's required check reads.
-arm_unit=$plane_units/smortress-boot-counter-arm.service
+arm_unit=$plane_units/boot-counter-arm.service
 check "the counter arm unit exists" test -s "$arm_unit"
 check "the counter arm runs after greenboot's healthcheck" \
   grep -qE '^After=.*greenboot-healthcheck\.service' "$arm_unit"
 check "the counter arm needs a green healthcheck" \
   grep -qE '^Requires=.*greenboot-healthcheck\.service' "$arm_unit"
 check "the counter arm runs after a writable /boot" \
-  grep -qE '^After=.*smortress-boot-rw\.service' "$arm_unit"
+  grep -qE '^After=.*boot-rw\.service' "$arm_unit"
 check "the counter arm sets the success flag and the counter" \
   grep -qxF 'ExecStart=/usr/bin/grub2-editenv /boot/grub2/grubenv set boot_success=1 boot_counter=3' "$arm_unit"
 check "the counter arm clears the GRUB default" \
@@ -197,7 +197,7 @@ check "the resolver searches /usr/libexec" has '/usr/libexec' scripts/deploy-app
 
 # The units the image starts at boot: the counter arm unit and the daily update
 # timer.
-for unit in smortress-boot-counter-arm.service smortress-platform-update.timer; do
+for unit in boot-counter-arm.service platform-update.timer; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # The converge tick is a timer and a timer-triggered oneshot: enabling the timer
@@ -212,7 +212,7 @@ check "the converge timer starts the converge unit" \
 check "the converge unit is not ordered into the boot" \
   lacks 'boot-complete.target' hosts/server/units/systemd/smortress-apps.service
 check "the converge unit pages on failure" \
-  grep -qxF 'OnFailure=smortress-page@%n.service' hosts/server/units/systemd/smortress-apps.service
+  grep -qxF 'OnFailure=deploy-page@%n.service' hosts/server/units/systemd/smortress-apps.service
 
 # The notify document is one `check: url` line per pinger: the helper reads a
 # key, so a `value` entry would hand it a bare url and the key it needs would be
@@ -410,8 +410,8 @@ declare -A unlisted_why=(
   ["smortress-nvidia-cdi.service"]='ConditionPathExists on /usr/bin/nvidia-ctk: on a host with no NVIDIA tooling the unit is skipped, not failed'
   ["smortress-selinux-nvidia-map.service"]='ConditionPathExists on the model CIL module: without SELinux or that module it is skipped, not failed'
   ["smortress-selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
-  ["smortress-sysext-first-boot.service"]='ConditionPathExists on the extension image: a host that has one is skipped at boot, and a host that does not is one merge away from the runtime plane, so either state is healthy'
-  ["smortress-sysext-boot.service"]='applies the extension already on disk before timers.target, and pages through OnFailure when it cannot: an extension-plane fault belongs to the operator, and a rolled-back image would not have merged it either'
+  ["sysext-first-boot.service"]='ConditionPathExists on the extension image: a host that has one is skipped at boot, and a host that does not is one merge away from the runtime plane, so either state is healthy'
+  ["sysext-boot.service"]='applies the extension already on disk before timers.target, and pages through OnFailure when it cannot: an extension-plane fault belongs to the operator, and a rolled-back image would not have merged it either'
   ["smortress-agent-mail-stream.service"]='ConditionPathExists on the Tuta bridge cert: without the cert it is skipped, not failed, until the bridge is provisioned'
   ["smortress-syncthing-gui-proxy.service"]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
   # The boot counter's two units are boot plumbing, not serving signals: a host
@@ -419,9 +419,9 @@ declare -A unlisted_why=(
   # rolling the image back would not create a writable mount or a GRUB snippet.
   # The deployments that reach this host are the ones a missing counter would
   # fail to protect, and that is a reason to fix /boot, not to boot an old image.
-  ["smortress-boot-rw.service"]='remounts /boot writable before greenboot writes grubenv: a failed remount is reported by the counter unit, and rolling back would not create the mount'
-  ["smortress-boot-counter.service"]='installs greenboot GRUB snippet as /boot/grub2/custom.cfg: boot plumbing, and a rolled-back image would not have a different /boot'
-  ["smortress-boot-counter-arm.service"]='re-arms greenboot GRUB counter after a green boot: boot plumbing, and a rolled-back image would not have a different /boot'
+  ["boot-rw.service"]='remounts /boot writable before greenboot writes grubenv: a failed remount is reported by the counter unit, and rolling back would not create the mount'
+  ["boot-counter.service"]='installs greenboot GRUB snippet as /boot/grub2/custom.cfg: boot plumbing, and a rolled-back image would not have a different /boot'
+  ["boot-counter-arm.service"]='re-arms greenboot GRUB counter after a green boot: boot plumbing, and a rolled-back image would not have a different /boot'
   # The two Restic repository mounts are enabled and long-running, and `nofail` is
   # what makes them the opposite of a serving signal: an absent or unpowered backup
   # disk is a red destination, not a failed host. The hourly verifier pings the
@@ -510,7 +510,7 @@ for unit in "${!unlisted_why[@]}"; do
   fi
 done
 # The counter itself is greenboot's snippet installed as /boot/grub2/custom.cfg
-# (smortress-boot-counter.service): its content is the package's, so the image
+# (boot-counter.service): its content is the package's, so the image
 # asserts what it must contain at build time (hosts/server/Containerfile) instead
 # of keeping a copy in this tree to assert against.
 check "a hung PID 1 reboots" \

@@ -40,7 +40,7 @@
   test (`hosts/server/rootfs/usr/share/smortress/deploy-units.txt`). Everything
   else the host's payload manifest declares — workload units, Quadlets, user
   units, programs, configs under `/usr` — ships in its signed `systemd-sysext`
-  plane and lands live: `<prefix>-sysext-update.timer` fetches it, merges it,
+  plane and lands live: `sysext-update.timer` fetches it, merges it,
   reloads PID 1, verifies what it brought and pages on a failure
   (`hosts/server/sysext/payload.tsv`). `/etc` is never overlaid, so runtime
   config lives under `/usr/share` and an image-shipped symlink is how `/etc`
@@ -59,7 +59,7 @@
   Cloudflare OpenTofu (`tofu/`) owns the zone, and the VPS runs this
   repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).
 - `apps/` holds the source and unit tests of what ships. Deploys are pull-only
-  and timer-triggered: the `smortress-platform-update.timer` unit itself runs
+  and timer-triggered: the `platform-update.timer` unit itself runs
   `bootc switch` for the platform plane, and `scripts/deploy-apps.sh` converges
   the unprivileged `homelab-apps` tenant every five minutes
   (`docs/apps-tenant.md`). greenboot owns the boot verdict.

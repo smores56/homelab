@@ -219,15 +219,15 @@ with `/lock`, a reader restart or a reboot.
 
 ## Deploy, verify, rollback
 
-The daily `smoresnet-platform-update.timer` (03:30) is the only deploy path: it
+The daily `platform-update.timer` (03:30) is the only deploy path: it
 resolves the published `edge:latest` tag to a digest with `skopeo inspect` and
 runs `bootc switch --enforce-container-sigpolicy --apply` on that digest, so the
 reader, the file server, the Caddyfile and the blob move together with the image.
 Nothing on the box polls GitHub.
 
 ```sh
-sudo systemctl start smoresnet-platform-update.service   # one window, now
-journalctl -u smoresnet-platform-update.service -n 50 --no-pager
+sudo systemctl start platform-update.service   # one window, now
+journalctl -u platform-update.service -n 50 --no-pager
 sudo bootc status
 sudo bootc rollback --apply                              # back to the previous deployment
 ```

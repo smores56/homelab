@@ -284,9 +284,9 @@ RUN set -eux; \
       smorespro-tailscale-operator.service \
       systemd-resolved.service \
       smorespro-nym-vpnd.service \
-      smorespro-sysext-update.timer \
-      smorespro-sysext-boot.service \
-      smorespro-sysext-first-boot.service \
+      sysext-update.timer \
+      sysext-boot.service \
+      sysext-first-boot.service \
       bootc-fetch-apply-updates.timer; \
     systemctl mask rpm-ostreed-automatic.timer; \
     systemctl set-default graphical.target
@@ -296,16 +296,16 @@ RUN set -eux; \
 # a trust anchor, and the renderer was handed only the sysext templates -- a full
 # render would add the daily platform update this host deliberately does not run.
 RUN set -eux; \
-    test -e /etc/systemd/system/multi-user.target.wants/smorespro-sysext-boot.service; \
+    test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service; \
     grep -qxF 'Before=timers.target multi-user.target shutdown.target' \
-      /usr/lib/systemd/system/smorespro-sysext-boot.service; \
+      /usr/lib/systemd/system/sysext-boot.service; \
     grep -qxF 'ExecStart=/usr/libexec/sysext-update --boot' \
-      /usr/lib/systemd/system/smorespro-sysext-boot.service; \
+      /usr/lib/systemd/system/sysext-boot.service; \
     test -x /usr/libexec/sysext-update; \
     test -r /usr/libexec/lib/log.sh; \
     test -e /usr/lib/verity.d/smortress-sysext.pem; \
     test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
-    test ! -e /usr/lib/systemd/system/smorespro-platform-update.service
+    test ! -e /usr/lib/systemd/system/platform-update.service
 
 # Syncthing is a user service, so it is enabled globally rather than through the
 # system-unit list: a bootc build has no logged-in user to preset it for, and a

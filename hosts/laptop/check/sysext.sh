@@ -26,7 +26,7 @@ fi
 # Only the sysext templates: a full render would add the daily platform update,
 # and this host stages bootc updates instead of applying them.
 if ! grep -qF 'lib/systemd/units/ /run/build/units/' Containerfile &&
-  grep -qF 'test ! -e /usr/lib/systemd/system/smorespro-platform-update.service' Containerfile; then
+  grep -qF 'test ! -e /usr/lib/systemd/system/platform-update.service' Containerfile; then
   ok "the laptop renders the sysext units and no platform update"
 else
   bad "the laptop renders the sysext units and no platform update"
@@ -66,7 +66,7 @@ fi
 
 # An image that shipped a baseline and did not install the updater would merge
 # nothing: the boot unit is what reads it.
-if grep -qE '^ *smorespro-sysext-boot\.service( |\\)' Containerfile &&
+if grep -qE '^ *sysext-boot\.service( |\\)' Containerfile &&
   grep -qxF 'COPY scripts/sysext-update.sh /usr/libexec/sysext-update' Containerfile; then
   ok "the image ships and enables the updater that applies the plane"
 else

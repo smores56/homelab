@@ -181,7 +181,7 @@ mutation_fails() {
 # rather than the path so the failure says what was re-authored.
 @test "a host that keeps a rendered plane unit fails the comparison" {
     mutation_fails 'no host keeps a copy of boot-rw.service' \
-        bash -c 'mkdir -p hosts/server/units/systemd && cp lib/systemd/units/boot-rw.service.in hosts/server/units/systemd/smortress-boot-rw.service'
+        bash -c 'mkdir -p hosts/server/units/systemd && cp lib/systemd/units/boot-rw.service.in hosts/server/units/systemd/boot-rw.service'
 }
 
 # A host name inside a template is the drift the facts file exists to prevent:
@@ -202,7 +202,7 @@ mutation_fails() {
 # naming the host rather than shipping a unit with a placeholder in it.
 @test "a facts file that stops supplying a value fails the comparison" {
     mutation_fails 'lib/systemd renders server' \
-        sed -i '/^UNIT_PREFIX=/d' lib/hosts.d/server.env
+        sed -i '/^PLANE_ONCALENDAR=/d' lib/hosts.d/server.env
 }
 
 @test "a Containerfile that stops rendering the plane fails the comparison" {

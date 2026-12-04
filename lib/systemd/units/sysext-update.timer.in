@@ -9,7 +9,7 @@ Description=Daily runtime system extension schedule
 OnCalendar={{SYSEXT_ONCALENDAR}}
 AccuracySec=1min
 Persistent=false
-Unit={{UNIT_PREFIX}}-sysext-update.service
+Unit=sysext-update.service
 
 [Install]
 WantedBy=timers.target

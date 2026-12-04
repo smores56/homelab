@@ -4,7 +4,7 @@
 # window that makes a fresh box reachable.
 #
 # #1018 deleted the receiver, listener and Serve forward; #1010 kept the absence.
-# Since #1115 the edge has one trigger: smoresnet-platform-update.timer at 03:30,
+# Since #1115 the edge has one trigger: platform-update.timer at 03:30,
 # which runs the shared deploy-update platform role. The poll, queue, drain and
 # edge boot gate are gone.
 #
@@ -20,8 +20,8 @@ containerfile=hosts/edge/Containerfile
 	# this asserts on
 	local out=$BATS_TEST_TMPDIR/plane
 	render_plane edge "$out"
-	local service=$out/smoresnet-platform-update.service
-	local timer=$out/smoresnet-platform-update.timer
+	local service=$out/platform-update.service
+	local timer=$out/platform-update.timer
 	[[ -f $service ]] || fail "$service is missing"
 	[[ -f $timer ]] || fail "$timer is missing"
 	want=$(
@@ -30,10 +30,10 @@ ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://gh
 EOF
 	)
 	assert grep -qxF "$want" "$service"
-	assert grep -qxF 'OnFailure=smoresnet-page@%n.service' "$service"
+	assert grep -qxF 'OnFailure=deploy-page@%n.service' "$service"
 	assert grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$timer"
-	assert grep -qxF 'Unit=smoresnet-platform-update.service' "$timer"
-	assert grep -qE '^[[:space:]]+smoresnet-platform-update\.timer \\$' "$containerfile"
+	assert grep -qxF 'Unit=platform-update.service' "$timer"
+	assert grep -qE '^[[:space:]]+platform-update\.timer \\$' "$containerfile"
 }
 
 # The OnFailure target used to name a unit the edge image never shipped: the page
@@ -43,8 +43,8 @@ EOF
 @test "the edge renders the page unit its update unit fails into" {
 	out=$BATS_TEST_TMPDIR/units
 	render_plane edge "$out"
-	local page=$out/'smoresnet-page@.service'
-	[[ -f $page ]] || fail "$page is not rendered: OnFailure=smoresnet-page@%n.service names nothing"
+	local page=$out/'deploy-page@.service'
+	[[ -f $page ]] || fail "$page is not rendered: OnFailure=deploy-page@%n.service names nothing"
 	assert grep -qxF 'ExecStart=/usr/libexec/deploy-page %i' "$page"
 	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$page"
 	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$page"
@@ -57,7 +57,7 @@ EOF
 @test "the page reads the key the edge runbook stages" {
 	out=$BATS_TEST_TMPDIR/key
 	render_plane edge "$out"
-	local page=$out/'smoresnet-page@.service'
+	local page=$out/'deploy-page@.service'
 	local key
 	key=$(sed -n 's/^Environment=DEPLOY_PING_KEY=//p' "$page")
 	[[ -n $key ]] || fail "the page names no check key"
@@ -71,7 +71,7 @@ EOF
 @test "a night with nothing to switch still answers the check" {
 	out=$BATS_TEST_TMPDIR/quiet
 	render_plane edge "$out"
-	local service=$out/smoresnet-platform-update.service
+	local service=$out/platform-update.service
 	assert grep -qxF 'ExecStartPost=-/usr/libexec/deploy-page --ok %n' "$service"
 	assert grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' "$service"
 	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$service"

@@ -146,7 +146,7 @@ an auth key enters the image|no secret, key or operator file is in the image|hos
 the base becomes :latest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
 the base becomes a pinned digest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
 no pull_request workflow runs the image area|a pull_request workflow runs this checker on the edge tree|.github/workflows/ci.yml|sed|\#^  pull_request:$#d
-the platform timer is no longer enabled|the daily platform update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*smoresnet-platform-update\.timer#d
+the platform timer is no longer enabled|the daily platform update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*platform-update\.timer#d
 the platform timer goes back to a quarter-hour poll|the daily platform update ships|lib/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
 the edge switches the server image|the daily platform update ships|lib/hosts.d/edge.env|sed|s#homelab-platform/edge#homelab-platform/server#
 the vendor update timer is not masked|the daily platform update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##

@@ -15,7 +15,7 @@ else
   ok "base image is neither :latest nor digest-pinned"
 fi
 if [[ -n ${IMAGE_REPO:-} ]]; then ok "image repository is set"; else bad "image repository is set"; fi
-update_unit=$plane_units/smortress-platform-update.service
+update_unit=$plane_units/platform-update.service
 # One repository string in two places: the host's facts and the daily update's
 # switch. A rename that misses one leaves a host that resolves an image in a
 # repository it then cannot switch to.
@@ -76,7 +76,7 @@ check "nothing rewrites a base pin" test -z \
   "$(grep -F 'sed -i' scripts/refresh-pins.sh | grep -vF 'NYM_VERSION')"
 check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/smortress.pub' hosts/server/Containerfile
 check "Containerfile masks Podman auto-update" has 'podman-auto-update.timer' hosts/server/Containerfile
-check "Containerfile enables the platform update timer" has 'smortress-platform-update.timer' hosts/server/Containerfile
+check "Containerfile enables the platform update timer" has 'platform-update.timer' hosts/server/Containerfile
 # The terminal is a build of the commit that carries `zellij remote` plus the
 # session-switch patch, not a release, so the pin a human reviews is the tag
 # naming that commit and patch version.

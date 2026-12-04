@@ -319,7 +319,7 @@ RUN set -eux; \
 # renamed greenboot-grub2-set-counter.service to
 # greenboot-set-rollback-trigger.service, and the new unit records the staged
 # deployment id instead of arming boot_counter. Nothing in greenboot leaves a
-# counter at rest any more, so smortress-boot-counter-arm.service does: it runs
+# counter at rest any more, so boot-counter-arm.service does: it runs
 # after a green healthcheck has cleared the counter and re-arms
 # boot_success=1 boot_counter=3, keeping a boot that never reaches userspace from
 # having nothing to spend.
@@ -327,9 +327,9 @@ RUN set -eux; \
     systemctl enable \
       greenboot-healthcheck.service \
       greenboot-set-rollback-trigger.service \
-      smortress-boot-counter.service \
-      smortress-boot-rw.service \
-      smortress-boot-counter-arm.service \
+      boot-counter.service \
+      boot-rw.service \
+      boot-counter-arm.service \
       zfs.target \
       zfs-import-scan.service \
       zfs-mount.service \
@@ -374,10 +374,10 @@ RUN set -eux; \
       smortress-apps-egress.service \
       smortress-apps-ingress-reconcile.service \
       smortress-syncthing-gui-proxy.service \
-      smortress-platform-update.timer \
-      smortress-sysext-update.timer \
-      smortress-sysext-boot.service \
-      smortress-sysext-first-boot.service \
+      platform-update.timer \
+      sysext-update.timer \
+      sysext-boot.service \
+      sysext-first-boot.service \
       smortress-apps.timer \
       smortress-agent-collect-finance.timer \
       smortress-agent-collect-calendar.timer \
@@ -437,22 +437,22 @@ RUN set -eux; \
     command -v python3 >/dev/null || { echo "the image has no python3 for the apps schema" >&2; exit 1; }; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/smortress.pub"' /etc/containers/policy.json >/dev/null; \
-    test -e /etc/systemd/system/timers.target.wants/smortress-platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
-    test -e /usr/lib/systemd/system/smortress-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/smortress-sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
-    grep -qxF 'Before=timers.target multi-user.target shutdown.target' /usr/lib/systemd/system/smortress-sysext-boot.service || { echo "the boot apply unit is not ordered before timers.target: a unit enabled by the merge would sit inactive for the whole boot" >&2; exit 1; }; \
-    grep -qxF 'Environment=DEPLOY_PING_KEY=smortress-deploy' /usr/lib/systemd/system/smortress-page@.service || { echo "the page names no check key: the document would be read as a single url" >&2; exit 1; }; \
-    grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/smortress/secrets/notifications.yaml' /usr/lib/systemd/system/smortress-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
+    test -e /etc/systemd/system/timers.target.wants/platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
+    test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
+    grep -qxF 'Before=timers.target multi-user.target shutdown.target' /usr/lib/systemd/system/sysext-boot.service || { echo "the boot apply unit is not ordered before timers.target: a unit enabled by the merge would sit inactive for the whole boot" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_KEY=smortress-deploy' /usr/lib/systemd/system/deploy-page@.service || { echo "the page names no check key: the document would be read as a single url" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/smortress/secrets/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/smortress-apps.timer || { echo "the apps converge timer is not enabled: a tenant change would never land" >&2; exit 1; }; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer || { echo "the vendor update timer is not masked: the host would upgrade outside its window" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \
     test -x /usr/libexec/boot-counter || { echo "the boot counter installer is missing or not executable: the counter would never reach the grub.cfg that reads it" >&2; exit 1; }; \
-    grep -qxF 'Environment=BOOT_COUNTER_SNIPPET=/usr/share/smortress/boot-counter.cfg' /usr/lib/systemd/system/smortress-boot-counter.service || { echo "the counter unit does not name this image's snippet path: the shared installer would look for the edge's and fail, leaving the host with no counter" >&2; exit 1; }; \
+    grep -qxF 'Environment=BOOT_COUNTER_SNIPPET=/usr/share/smortress/boot-counter.cfg' /usr/lib/systemd/system/boot-counter.service || { echo "the counter unit does not name this image's snippet path: the shared installer would look for the edge's and fail, leaving the host with no counter" >&2; exit 1; }; \
     test -f /usr/share/smortress/boot-counter.cfg || { echo "the boot counter snippet is missing: the installer has nothing to put where grub.cfg reads it" >&2; exit 1; }; \
     test ! -e /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg || { echo "greenboot's snippet is still in bootupd's directory: a regeneration would install the counter twice" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/smortress-boot-counter.service || { echo "the boot counter installer is not enabled: nothing would put the counter where grub.cfg reads it" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/smortress-boot-rw.service || { echo "/boot is left read-only: greenboot cannot write grubenv and the counter never arms" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/smortress-boot-counter-arm.service || { echo "the counter arm unit is not enabled: a boot that never reaches userspace would have no counter to spend" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/boot-counter.service || { echo "the boot counter installer is not enabled: nothing would put the counter where grub.cfg reads it" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/boot-rw.service || { echo "/boot is left read-only: greenboot cannot write grubenv and the counter never arms" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/boot-counter-arm.service || { echo "the counter arm unit is not enabled: a boot that never reaches userspace would have no counter to spend" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/greenboot-healthcheck.service || { echo "greenboot's healthcheck is not enabled: a deployment that boots but is broken would never be rolled back" >&2; exit 1; }; \
 
     test -e /etc/systemd/system/ostree-finalize-staged.service.requires/greenboot-set-rollback-trigger.service || { echo "greenboot's rollback trigger is not enabled: nothing records the staged deployment when it is finalized, so a deployment the bootloader dropped would not be made permanent" >&2; exit 1; }; \

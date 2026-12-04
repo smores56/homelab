@@ -97,7 +97,7 @@ while IFS= read -r file; do deploy_files+=("$file"); done < <(
     lib/systemd/units/boot-counter-arm.service.in lib/systemd/units/boot-counter.service.in \
     lib/systemd/units/boot-rw.service.in \
     hosts/server/units/systemd/smortress-apps.service hosts/server/units/systemd/smortress-apps.timer \
-    lib/systemd/units/page@.service.in lib/hosts.d/server.env \
+    lib/systemd/units/deploy-page@.service.in lib/hosts.d/server.env \
     secrets/boot.json
 )
 present=()

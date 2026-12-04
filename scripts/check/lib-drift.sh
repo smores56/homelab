@@ -122,16 +122,15 @@ done
 
 # A rendered unit under a host tree is a second body for a role authored in lib/,
 # which is what the two trees did before the plane was rendered. The two tree
-# paths are that host's layout; the roles and the prefix come from the templates
-# and the host's own facts, so a new role needs no edit here.
+# paths are that host's layout; the roles come from the templates, so a new role
+# needs no edit here.
 for layout in 'server:hosts/server/units/systemd' \
   'edge:hosts/edge/rootfs/usr/lib/systemd/system'; do
   host=${layout%%:*}
   dir=${layout#*:}
-  prefix=$(sed -n 's/^UNIT_PREFIX=//p' "$lib/hosts.d/$host.env" | tr -d '"')
   for template in "$lib"/systemd/units/*.in; do
     role=$(basename "$template" .in)
-    copy=$dir/$prefix-$role
+    copy=$dir/$role
     if [[ -e $repo/$copy ]]; then
       fail "no host keeps a copy of $role" "$copy is rendered; author it in lib/systemd/units/"
     else
@@ -281,12 +280,13 @@ for host in server edge; do
     else
       fail "lib/systemd renders every role for $host" "$rendered of $templates templates"
     fi
-    # The name is the prefix plus the role: a render that stopped carrying the
-    # prefix would leave the runbooks and the checkers naming nothing.
-    if compgen -G "$out/*-platform-update.service" >/dev/null; then
-      ok "$host's units keep their host prefix"
+    # The name is the template's own basename: a render that prefixed the roles
+    # again would leave every runbook and checker naming a unit that is not there
+    # (decision:units-are-named-by-type-with-no-prefix).
+    if [[ -f $out/platform-update.service ]]; then
+      ok "$host's units take the template names"
     else
-      fail "$host's units keep their host prefix" 'no prefixed platform-update.service'
+      fail "$host's units take the template names" 'no rendered platform-update.service'
     fi
   fi
   rm -rf "$out"

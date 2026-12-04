@@ -8,7 +8,7 @@
 # path a documented step produces.
 #
 # The class is the one no other gate sees. On 2026-12-01 the edge named
-# OnFailure=smoresnet-page@%n.service and the image shipped no such unit, so a
+# OnFailure=deploy-page@%n.service and the image shipped no such unit, so a
 # failed nightly switch paged nobody for as long as it stood; both checkers
 # grepped the string, and systemd-analyze verify exits 0 on a dangling target.
 #
@@ -63,7 +63,7 @@ mutation_fails() {
 # The defect that opened this work: a failure hook that lands on nothing.
 @test "a failure hook with no shipped target fails the graph" {
     mutation_fails 'does not ship' \
-        rm 'lib/systemd/units/page@.service.in'
+        rm 'lib/systemd/units/deploy-page@.service.in'
 }
 
 @test "a helper the image does not install fails the graph" {
@@ -73,7 +73,7 @@ mutation_fails() {
 
 @test "a timer the image never enables fails the graph" {
     mutation_fails 'never enables it' \
-        sed -i 's|smoresnet-platform-update.timer|nothing.timer|' hosts/edge/Containerfile
+        sed -i 's|platform-update.timer|nothing.timer|' hosts/edge/Containerfile
 }
 
 @test "a staged secret the runbook no longer names fails the graph" {

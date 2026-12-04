@@ -751,7 +751,7 @@ and names each app whose loopback port refuses a connection.
 ```sh
 deploy-apps status
 sudo bootc status
-journalctl -u smortress-apps -u smortress-platform-update --no-pager -n 50
+journalctl -u smortress-apps -u platform-update --no-pager -n 50
 ```
 
 The converge journal names the commit it landed, every app it wrote, and the app
@@ -768,8 +768,8 @@ it. `dotfiles` creates the root only on a host whose machine layer does not.
 
 ### 4.5 The two timers
 
-`smortress-platform-update.timer` fires at 03:00 America/New_York and starts
-`smortress-platform-update.service`, whose `ExecStart` resolves the published
+`platform-update.timer` fires at 03:00 America/New_York and starts
+`platform-update.service`, whose `ExecStart` resolves the published
 tag and then switches to its digest (`skopeo inspect`, then `bootc switch
 --enforce-container-sigpolicy --apply repo@sha256:…`). The resolve is what makes
 the pull daily: `bootc switch` compares the image specification, so switching to
@@ -782,7 +782,7 @@ reference. The edge runs the same shape at 03:30 against its own reference
 To move the box before its window, start that unit; it is the only lever:
 
 ```sh
-sudo systemctl start smortress-platform-update.service
+sudo systemctl start platform-update.service
 ```
 
 `bootc upgrade` is not that lever. The deployment this host runs is a *digest*
@@ -798,9 +798,9 @@ the commit this host last landed, and on a match it moves images, probes,
 pings the check and does nothing else; 4.8 is what a differing commit does.
 
 ```sh
-systemctl list-timers smortress-platform-update.timer smortress-apps.timer
-systemctl status smortress-platform-update.service smortress-apps.service
-journalctl -u smortress-platform-update.service -u smortress-apps.service -b --no-pager
+systemctl list-timers platform-update.timer smortress-apps.timer
+systemctl status platform-update.service smortress-apps.service
+journalctl -u platform-update.service -u smortress-apps.service -b --no-pager
 ```
 
 The converge takes the one lock (`/run/smortress-deploy/deploy.lock`), so a
@@ -830,7 +830,7 @@ drop-in raises the unit's timeout to 600 s so a slow boot is not a failed one.
 The counter is the net under a boot that never reaches userspace at all.
 
 - **Green**: the healthcheck exits 0, greenboot marks the deployment good and
-  clears the counter, and `smortress-boot-counter-arm.service` puts
+  clears the counter, and `boot-counter-arm.service` puts
   `boot_success=1 boot_counter=3` back — `Requires=` on the healthcheck is what
   keeps the arm out of a red boot. `greenboot-set-rollback-trigger.service`
   records the staged deployment when ostree finalizes it, so a deployment the
@@ -847,7 +847,7 @@ The counter is the net under a boot that never reaches userspace at all.
   greenboot's, and the unit's exit status is what it reads.
 
 ```sh
-journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager
+journalctl -b -u greenboot-healthcheck.service -u boot-counter-arm.service --no-pager
 systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service  # success / 0
 sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3, no default
 sudo bootc status --json | jq -r '.status.booted.image.imageDigest'
@@ -1004,10 +1004,10 @@ counter or the update units.
 #### Observation — safe, after every deploy
 
 ```sh
-systemctl list-timers smortress-platform-update.timer smortress-apps.timer
+systemctl list-timers platform-update.timer smortress-apps.timer
 # NEXT 03:00 for the platform, NEXT within five minutes for the converge, LAST
 # the last real run
-sudo journalctl -u smortress-platform-update.service -u smortress-apps.service --no-pager
+sudo journalctl -u platform-update.service -u smortress-apps.service --no-pager
 # one `bootc switch` per platform run, one converge per apps run, and no
 # `Failed with result 'exit-code'`; no `-b`, because a platform run that
 # switched is journaled in the boot it left
@@ -1027,12 +1027,12 @@ boot is current — so its `-b` output is every tick of this boot.
 
 **The green verdict** is `systemctl show -p Result -p ExecMainStatus
 greenboot-healthcheck.service` reading `Result=success` and `ExecMainStatus=0`
-for this boot, with `smortress-boot-counter-arm.service` active in the same boot
+for this boot, with `boot-counter-arm.service` active in the same boot
 (that unit `Requires=` the healthcheck, so it cannot have run on a red one):
 
 ```sh
 systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service
-journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager
+journalctl -b -u greenboot-healthcheck.service -u boot-counter-arm.service --no-pager
 ```
 
 **The red verdict** is `Result=exit-code` with the check's own report lines in
@@ -1061,7 +1061,7 @@ boot: the mechanism is the bootloader's, and the only honest rehearsal is a boot
 the check is meant to fail.
 
 The mechanism, in order: greenboot's healthcheck exits non-zero → `boot_success`
-is not 1, so the counter is not cleared and `smortress-boot-counter-arm.service`
+is not 1, so the counter is not cleared and `boot-counter-arm.service`
 never runs → greenboot records the verdict and reboots → GRUB's snippet in
 `/boot/grub2/custom.cfg` spends one `boot_counter` per boot → when the attempts
 are gone, GRUB selects the rollback entry and greenboot runs
@@ -1666,7 +1666,7 @@ Hold the deploy before the unit change reaches `main`, because the poll applies
 an image whenever it lands:
 
 ```sh
-sudo systemctl stop smortress-platform-update.timer
+sudo systemctl stop platform-update.timer
 ```
 
 Take a rollback point and stop the application:
@@ -1703,7 +1703,7 @@ sudo journalctl -u immich-server.service -b | grep 'Media location changed'
 sudo hosts/server/scripts/immich-media-split.sh --verify
 sudo podman exec smortress-immich-postgres psql -U immich -d immich -tAc \
   "select (select count(*) from asset), (select count(*) from album), (select count(*) from person)"
-sudo systemctl start smortress-platform-update.timer
+sudo systemctl start platform-update.timer
 ```
 
 Expect 17,630 assets, 37 albums and 583 people, no derived directory under
@@ -1803,13 +1803,13 @@ plane's own operator surface.
 
 ```sh
 sudo systemd-sysext status
-systemctl list-timers smortress-sysext-update.timer
-sudo journalctl -u smortress-sysext-update -b --no-pager | tail -30
+systemctl list-timers sysext-update.timer
+sudo journalctl -u sysext-update -b --no-pager | tail -30
 ```
 
 `status` names each merged file under `EXTENSIONS` and the moment it merged under
 `SINCE`; a `-` under `/usr` is a host running the image alone, which is what a
-host looks like before its first landing — `smortress-sysext-first-boot.service`
+host looks like before its first landing — `sysext-first-boot.service`
 pulls that landing in on the first boot that finds no local file, and the timer is
 the steady state afterwards. The release file states what the merged image was
 built for (the host id and the Fedora release its `os-release` has to match):
@@ -1839,7 +1839,7 @@ through an instance -- and a name that is listed but inactive is a start that
 failed with its reason in the updater's journal.
 
 A listed unit that is enabled and inactive does not need a reboot.
-`smortress-sysext-boot.service` is the boot half of the same updater: it runs it
+`sysext-boot.service` is the boot half of the same updater: it runs it
 with `--boot`, which merges the extension the timer already installed
 (`systemd-sysext refresh`, same image policy) and then reloads, verifies and
 starts exactly as the timer's run does — and it is ordered after
@@ -1927,7 +1927,7 @@ or the first pass refuses every ledger whose page file is not in the page tree.
 
 The units are the image's: `Containerfile` copies `hosts/server/units/` and the
 quadlets, and no row of `hosts/server/sysext/payload.tsv` names them. So
-`smortress-platform-update.service` is what lands them, and it reboots; a sysext
+`platform-update.service` is what lands them, and it reboots; a sysext
 run updates none of them. Deploy first, then run this before the collectors'
 next pass:
 
@@ -2101,14 +2101,14 @@ and the folders the provider no longer lists.
 ### 6.2 The boot counter
 
 The counter comes from the hook `grub.cfg` does read:
-`smortress-boot-counter.service` installs greenboot's snippet as
+`boot-counter.service` installs greenboot's snippet as
 `/boot/grub2/custom.cfg`, which `41_custom.cfg` sources. Prove it on the host:
 
 ```sh
 sudo bootupctl status                              # No components are adoptable.
 sudo grep -c 'boot_counter' /boot/grub2/custom.cfg # 1
 systemctl is-enabled greenboot-set-rollback-trigger  # enabled
-sudo journalctl -b -u smortress-boot-counter.service --no-pager -n 5
+sudo journalctl -b -u boot-counter.service --no-pager -n 5
 # "the boot counter is already installed at /boot/grub2/custom.cfg"
 sudo grub2-editenv /boot/grub2/grubenv list        # boot_success=1, boot_counter=3, no default
 ```
@@ -2120,7 +2120,7 @@ attempts; **a host whose counter was never installed has neither rollback** and 
 a console recovery from the pre-reboot snapshot.
 
 ```sh
-journalctl -b -u greenboot-healthcheck.service -u smortress-boot-counter-arm.service --no-pager -n 20
+journalctl -b -u greenboot-healthcheck.service -u boot-counter-arm.service --no-pager -n 20
 # greenboot's verdict for this boot, and the arm that leaves boot_counter=3 at rest
 ```
 

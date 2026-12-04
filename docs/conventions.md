@@ -48,6 +48,44 @@ other file and directory.
   `apps/<snake>/image/` may declare the image name, and every image has an
   owner.
 
+A name is decided by who reads it, and there are four buckets. A token from one
+belongs only where that bucket says, so a reader can answer "may this appear
+here?" from the list alone (`decision:names-are-nominal-only-outside-the-fleet`).
+
+- **Identity** — `smortress`, `smoresnet`, `smorespro`, `smorespi`. Nominal, and
+  used only where something outside the fleet addresses the machine: its
+  hostname, tailnet node, public DNS name, SSH alias, healthchecks check name,
+  ignition hostname and runbook prose. Never in an image path, a unit, a program,
+  a container, a dataset or a repository.
+- **Role** — `server`, `edge`, `laptop`, `tang`. Used only for the artefact that
+  must differ per host: `hosts/<role>/`, the bootc image repository, the sysext
+  asset and its release, the extension-release name, `lib/hosts.d/<role>.env`,
+  `hosts.d`, `policy.d/<role>.json`, the greenboot assertion directory and the
+  per-host OpenTofu values.
+- **Type** — everything inside an image: units, programs, Quadlet filenames,
+  container names, datasets, checks, documents. Kebab, and carrying no fleet
+  token, because the machine is already the namespace.
+- **`homelab`** — the state and trust anchors every host shares and no host owns
+  (`/usr/share/homelab`, `/run/homelab`, `/var/lib/homelab`, `/etc/homelab`, and
+  the anchors named after it), so a reader sees one fleet namespace and no host
+  name in an image (`decision:shared-state-and-anchors-live-under-homelab`).
+
+Two rules make a bare unit name safe:
+
+- A unit that ships on more than one host comes from `lib/systemd/units/*.in`,
+  rendered by `lib/systemd/render-units.py` under the template's own basename,
+  with the differences in `lib/hosts.d/<role>.env`. A host-only unit is an
+  authored file with no template: a template with one consumer is friction, and
+  one body per name is what keeps two copies from drifting.
+- A unit name may not shadow an upstream unit or a `dotfiles` user unit. The
+  laptop runs both layers, and which of the two a shadowed name starts is not
+  something the name says.
+
+`scripts/check/names.sh` holds the four buckets over the tree. The names that
+predate the rule are listed in `scripts/check/names.allowlist`, which may only
+shrink: each row names the task that removes it, and an entry whose name is gone
+fails the check.
+
 ## Layout
 
 One shared-library root, one root per host, one root per application.
@@ -88,16 +126,15 @@ docs/           flat topic pages
 - The platform plane is the one exception, and it is a parameterised body rather
   than a shared tree: one authored unit per role in `lib/systemd/units/*.in`,
   that host's values in `lib/hosts.d/<host>.env`, and
-  `lib/systemd/render-units.py` writing the prefixed unit into the image at
-  build time. Nothing rendered is committed, and a host tree holding one is
-  `scripts/check/lib-drift.sh` failing. Unit names keep their host prefix, so
-  the runbooks, the enablement and `journalctl -u` read what they always read.
-- Every unit carries its host prefix (`smortress-`, `smoresnet-`,
-  `smorespro-`), except the names systemd derives from a path, which carry a
-  `Description=` instead. Quadlets are the second exception: their filenames
-  stay unprefixed kebab (`agent-brave.container`) because the generator derives
-  the unit name from the path, and `ContainerName=` inside the file carries the
-  host prefix (`ContainerName=smortress-agent-brave`).
+  `lib/systemd/render-units.py` writing each template under its own basename
+  into the image at build time. Nothing rendered is committed, and a host tree
+  holding one is `scripts/check/lib-drift.sh` failing. The unit name is the
+  behaviour, so the runbooks, the enablement and `journalctl -u` read the same
+  on every host.
+- Units, programs and Quadlet filenames are named by type, with no fleet token
+  (see [Naming](#naming)); `ContainerName=` follows the filename. A unit whose
+  name systemd derives from a path keeps that name and carries a `Description=`
+  instead, because a `var-lib-restic-hdd.mount` cannot be renamed.
 - Checkers have two homes by scope: repo-wide assertions under
   `scripts/check/<subject>`, and image assertions under
   `hosts/<host>/check.sh` plus its `check/` sections.
@@ -131,12 +168,12 @@ symlink outlives a rollback that removes what it points at.
 
 A change lands through its own artifact, never by an operator's hand:
 
-- A boot change is a merge: `smortress-platform-update.timer` resolves the
+- A boot change is a merge: `platform-update.timer` resolves the
   published digest at 03:00 and `bootc switch --apply` reboots into it, and
   greenboot judges that boot (`hosts/server/runbook.md` §4.5, §4.6).
 - A runtime change is one signed DDI per host, built by that host's
   `.github/workflows/publish-<host>-sysext.yml` through `publish-sysext.yml`, and
-  applied by `<prefix>-sysext-update.timer` at 04:00: fetch, verify,
+  applied by `sysext-update.timer` at 04:00: fetch, verify,
   `systemd-sysext refresh`, `daemon-reload`, then start what the extension's own
   unit list names. No reboot. A host image also carries a signed baseline of its
   payload for a first boot with no network.

@@ -6,7 +6,7 @@ Description=Apply the runtime system extension to a host that has none
 # merge on every boot would fight it for nothing.
 ConditionPathExists=!/var/lib/extensions/{{SYSEXT_NAME}}.sysext.raw
 After=network-online.target
-Wants={{UNIT_PREFIX}}-sysext-update.service
+Wants=sysext-update.service
 
 [Service]
 Type=oneshot

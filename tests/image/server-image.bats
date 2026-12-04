@@ -333,7 +333,7 @@ contains() {
 # The daily update is enabled like every other unit in the image, and it reads the
 # shared state library and the output helpers the Containerfile copies in.
 @test "the edge image enables the daily platform update and ships what it reads" {
-	contains '      smoresnet-platform-update.timer \' "$edge_containerfile"
+	contains '      platform-update.timer \' "$edge_containerfile"
 	contains 'COPY scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
 	contains 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
 	want=$(
@@ -343,9 +343,9 @@ EOF
 	)
 	local out=$BATS_TEST_TMPDIR/units
 	render_plane edge "$out"
-	contains "$want" "$out/smoresnet-platform-update.service"
+	contains "$want" "$out/platform-update.service"
 	# The counter is re-armed at rest by a unit the image enables.
-	contains '      smoresnet-boot-counter-arm.service \' "$edge_containerfile"
+	contains '      boot-counter-arm.service \' "$edge_containerfile"
 }
 
 @test "the edge Containerfile copies the whole rootfs and gates the build on it" {

@@ -9,11 +9,11 @@
 # enables, and a secret path some step actually produces.
 #
 # The class this exists for is the one no other gate sees. On 2026-12-01 the
-# edge's smoresnet-platform-update.service named OnFailure=smoresnet-page@%n.service
-# and the image shipped no such unit, so a failed nightly switch on the internet-
-# facing host paged nobody; the runbook described the page, both checkers grepped
-# the OnFailure= string, and systemd-analyze verify exits 0 on a dangling
-# OnFailure= because the target is expanded at failure time.
+# edge's platform-update.service named OnFailure=deploy-page@%n.service and the
+# image shipped no such unit, so a failed nightly switch on the internet-facing
+# host paged nobody; the runbook described the page, both checkers grepped the
+# OnFailure= string, and systemd-analyze verify exits 0 on a dangling OnFailure=
+# because the target is expanded at failure time.
 #
 # Exit 0 when every reference resolves; otherwise one `FAIL <what>: <why>` line
 # per problem and `N checks, N problems`, in the style of hosts/server/check.sh.
@@ -38,8 +38,9 @@ containerfile_of() {
 # resolve_target <target> <unit>: the unit a failure hook instantiates.
 #
 # %n is the full unit name and %N the same without its suffix, so a template
-# hook on a `.service` expands to `page@foo.service.service`. The instantiated
-# name is satisfied by its template, which is what has to be shipped.
+# hook on a `.service` expands to `deploy-page@foo.service.service`. The
+# instantiated name is satisfied by its template, which is what has to be
+# shipped.
 resolve_target() {
   local target=${1//%n/$2}
   target=${target//%N/${2%.*}}
@@ -118,12 +119,11 @@ for host in server edge; do
   done
   # A switch that stops paging is the defect this check exists for, so the hook
   # is required rather than merely resolved wherever it appears.
-  prefix=$(sed -n 's/^UNIT_PREFIX=//p' "$facts" | tr -d '"')
-  if grep -q '^OnFailure=' "$out/$prefix-platform-update.service" 2>/dev/null; then
+  if grep -q '^OnFailure=' "$out/platform-update.service" 2>/dev/null; then
     ok "the daily switch on $host pages on failure"
   else
     fail "the daily switch on $host pages on failure" \
-      "$prefix-platform-update.service carries no OnFailure="
+      'platform-update.service carries no OnFailure='
   fi
 
   # Every helper a unit runs is installed by the image that runs it. A path from

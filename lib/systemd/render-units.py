@@ -8,6 +8,11 @@ The plane exists once. Each template under --templates carries the unit text as
 it reads on the host, with {{token}} where a host differs, and --facts names the
 values for one host. Rendering happens inside the image build, so no rendered
 copy is committed and the two images cannot hold two versions of one directive.
+A rendered unit takes the template's own basename: the machine is the namespace,
+so the same behaviour reads the same name on every host. A target that already
+exists is refused rather than replaced: --out is the image's own
+/usr/lib/systemd/system, so a template named after a base-image unit would
+otherwise replace that unit silently.
 
 Only {{token}} is substituted, and a `{{#if KEY}}` block is kept or dropped. The
 unit text is copied otherwise byte for byte, which matters for ExecStart: the
@@ -32,12 +37,11 @@ import sys
 
 TOKEN = re.compile(r"\{\{([A-Za-z][A-Za-z0-9_]*)\}\}")
 KEY = re.compile(r"[A-Z][A-Z0-9_]*")
-# A value is emitted into unit text, into a single-quoted `sh -c` and (for the
-# prefix) into a filename. Anything outside this set is refused rather than
-# escaped: the facts are one line of data, and a quote or a semicolon in one is
-# a mistake in the fact, not something the renderer should try to survive.
+# A value is emitted into unit text and into a single-quoted `sh -c`. Anything
+# outside this set is refused rather than escaped: the facts are one line of
+# data, and a quote or a semicolon in one is a mistake in the fact, not something
+# the renderer should try to survive.
 VALUE = re.compile(r"[A-Za-z0-9._:/@%+,=* -]+")
-PREFIX = re.compile(r"[a-z][a-z0-9]*")
 # Only identifier-shaped placeholders are the renderer's business. skopeo's
 # --format argument is a Go template that itself reads `{{.Digest}}`, which is
 # unit text and has to survive this program untouched.
@@ -105,7 +109,7 @@ def render(template: pathlib.Path, facts: dict[str, str]) -> str:
 
     rendered = TOKEN.sub(substitute, text)
     # A Go template (`{{.Digest}}`) is unit text and stays. Any other brace pair
-    # is a token this renderer did not substitute -- a typo such as `{{UNIT-PREFIX}}`
+    # is a token this renderer did not substitute -- a typo such as `{{PLANE-PING}}`
     # would otherwise ship verbatim and leave a unit naming a unit that is not there.
     if "{{" in GO_TEMPLATE.sub("", rendered) or "}}" in GO_TEMPLATE.sub("", rendered):
         die(f"{template.name}: a placeholder survived the render")
@@ -135,11 +139,6 @@ def main() -> int:
     if facts.get("PLANE") != "1":
         return 0
 
-    prefix = facts.get("UNIT_PREFIX")
-    if not prefix:
-        die(f"{args.facts}: PLANE=1 but no UNIT_PREFIX names the units")
-    if not PREFIX.fullmatch(prefix):
-        die(f"{args.facts}: UNIT_PREFIX {prefix!r} is not a unit-name prefix")
     if not args.templates.is_dir():
         die(f"{args.templates}: not a directory")
 
@@ -149,8 +148,12 @@ def main() -> int:
 
     args.out.mkdir(parents=True, exist_ok=True)
     for template in templates:
-        name = f"{prefix}-{template.name.removesuffix('.in')}"
-        target = args.out / name
+        target = args.out / template.name.removesuffix(".in")
+        # --out is the image's own /usr/lib/systemd/system, so a template named
+        # after a base-image unit would replace that unit with no record of it:
+        # the image would start this body and the name would not say so.
+        if target.exists():
+            die(f"{template.name}: {target} already exists; the renderer replaces nothing")
         target.write_text(render(template, facts))
         target.chmod(0o644)
     return 0

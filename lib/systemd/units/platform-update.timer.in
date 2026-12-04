@@ -8,7 +8,7 @@ Description=Daily platform update schedule
 OnCalendar={{PLANE_ONCALENDAR}}
 AccuracySec=1min
 Persistent=false
-Unit={{UNIT_PREFIX}}-platform-update.service
+Unit=platform-update.service
 
 [Install]
 WantedBy=timers.target
