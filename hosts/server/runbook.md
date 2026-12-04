@@ -1090,6 +1090,18 @@ sudo systemctl start tailscale-serve.service
 tailscale serve status
 ```
 
+The CLI is the base image's (SDLC #1299, T14): the reconciler runs
+`/usr/libexec/tailscale-cli`, which execs `/usr/bin/tailscale`, the same stream
+binary as the `tailscaled` it talks to. So the CLI and the daemon move together
+with the stream, and a CLI that does not answer is a stream fault, not a Serve
+one — check the pair and the subcommand before reading any route:
+
+```sh
+tailscale version 2>&1 | head -1
+tailscaled --version 2>&1 | head -1   # the same version line: one stream, one CLI
+tailscale serve --help >/dev/null && echo 'the CLI answers'
+```
+
 Expect one host route on 443 to `http://127.0.0.1:2283` (Immich, plus
 `/wallpapers/`), and the `svc:` names. Nothing here is Funnel. The wallpaper route is a `Path` target rather than a
 `Proxy`:
