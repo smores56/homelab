@@ -262,3 +262,73 @@ uptime -s           # the session that started before the window
 
 `sudo bootc rollback` reverts a deployment that booted badly; it does not revert
 `/var`.
+
+## 7. The compositor's extension
+
+Umbriel and its portal ride the runtime system extension, not the image
+(SDLC #1265), so the compositor updates without an image build or a reboot. The
+image ships the login contract (greetd, `start-session`) and the Fedora
+dependency closure; the extension ships the compositor, the portal, the user
+units and the fallback config. The design is in `README.md`.
+
+### Prove it is merged and current
+
+```sh
+systemd-sysext status
+#   laptop        /var/lib/extensions/laptop.sysext.raw
+#                 /usr/bin/start-umbriel  (the host fact SYSEXT_REQUIRED)
+rpm -qa | grep -E 'umbriel|portal-umbriel'
+#   the pair is not an RPM install: it lives in the DDI, so this prints nothing
+journalctl -u smorespro-sysext-update.service -b   # the last nightly run
+```
+
+A nightly merge replaces `/usr` under the running session and does not touch it:
+the session keeps the compositor it started with. Log out and in to run the new
+one, or `sudo systemctl restart greetd` from a TTY.
+
+### The boot fetched it, or the boot gave a shell
+
+`smorespro-sysext-first-boot.service` is conditioned on `/usr/bin/start-umbriel`:
+a boot whose merged tree lacks it runs `/usr/libexec/sysext-update` before
+greetd, bounded to five minutes. A boot before the extension has ever landed is
+the normal case for a fresh install; a boot after a bad DDI is the failure case.
+Either way a fetch that cannot finish gives `start-session`'s fallback, a login
+shell as `smores`, and the 04:00 timer retries.
+
+```sh
+systemctl status smorespro-sysext-first-boot.service   # active=ran, failed=fetch failed
+journalctl -u smorespro-sysext-first-boot.service -b
+systemctl status smorespro-sysext-update.timer         # the retry
+```
+
+### Roll back a bad extension
+
+The updater keeps the previous image beside the live one. No reboot and no
+deployment is involved.
+
+```sh
+ls -l /var/lib/extensions/laptop.sysext.raw*
+# with the SAME policy the updater uses: the default accepts an image whose
+# signature could not be validated, which would gate nothing
+sudo cp /var/lib/extensions/laptop.sysext.raw.prev /var/lib/extensions/laptop.sysext.raw
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed
+sudo systemctl restart greetd     # or log out and in
+```
+
+If the DDI fails to merge at boot, nothing is installed and the shell starts;
+run the two commands above and log in again. `bootc rollback` is for the image,
+never for the extension: `/var/lib/extensions` is shared by every deployment.
+
+### After a Fedora release upgrade
+
+The DDI names `ID=fedora`, `VERSION_ID=45` and `ARCHITECTURE`, and systemd matches
+those as exact strings, so the old release's extension does not merge on the new
+one. The first boot of a new Fedora release reaches the shell until the scheduled
+publish has built that release's extension and the timer has installed it; that
+is expected, not a failure. Check `systemd-sysext status` -- an extension that is
+present but skipped is this case.
+
+```sh
+systemd-sysext status               # present but not merged
+journalctl -u smorespro-sysext-update.timer -b
+```
