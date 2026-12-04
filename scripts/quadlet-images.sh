@@ -103,7 +103,7 @@ app_images=(
   # the Immich API key and the Thundermail app password. Its Quadlet joins the local,
   # Immich and collector networks; the digest is the publish-images run for
   # the Containerfile at that path.
-  'agent-media|built:apps/agent_media/image/Containerfile|sha256:e076b84cb22efd328b0d1b508302d564c8b125e51c7596bef60c17b89cabab48'
+  'agent-media|built:apps/agent_media/image/Containerfile|sha256:61b9126e4e88419d23ac230ca9481dab70d0cca6d98659c46b955a04afa4ae98'
   # The collector egress gate (apps/agent_egress): an allowlist proxy and its DNS
   # responder, the only two peers a browsing collector may reach. Built here
   # because the policy and the checks that enforce it are ours.
