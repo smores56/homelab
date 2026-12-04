@@ -1,5 +1,5 @@
 # The agent-media MCP sidecar's image: the only process that holds the Immich
-# API key and the mail app password.
+# API key and the Thundermail app password.
 #
 # The agent talks to this process instead of to Immich, IMAP, ManageSieve and
 # CalDAV, so the credentials are mounted here and nowhere else. The scaffold is

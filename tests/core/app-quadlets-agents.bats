@@ -319,7 +319,7 @@ unset _q
 # hand it the value the whole arrangement exists to keep away.
 @test "the agent-media sidecar mounts the two credentials read-only" {
   local secret
-  for secret in agent-immich-api-key agent-mail-app-password; do
+  for secret in agent-immich-api-key agent-thundermail-app-password; do
     grep -qxF "Secret=$secret,type=mount,target=/run/secrets/$secret,uid=1000,gid=1000,mode=0400" \
       "$agent_media"
   done
