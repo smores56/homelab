@@ -40,7 +40,7 @@ M
 
 boot_decrypt() {
     SMORTRESS_AGE_KEY=$SOPS_AGE_KEY_FILE SMORTRESS_SECRETS_SRC=$src SMORTRESS_SECRETS_DST=$dst \
-        SMORTRESS_SECRETS_MANIFEST=$manifest hosts/server/scripts/sops-decrypt.sh
+        HOMELAB_SECRETS_MANIFEST=$manifest hosts/server/scripts/sops-decrypt.sh
 }
 
 # --- the seven-column manifest ------------------------------------------------
@@ -68,7 +68,7 @@ boot_decrypt() {
     sops --config "$tmp/.sops.yaml" --encrypt --age "$recipient" --input-type yaml --output-type yaml "$tmp/old.yaml" >"$legacy/src/old.yaml"
     printf 'old.yaml %s %s 0400 value\n' "$uid" "$gid" >"$legacy/manifest"
     run env SMORTRESS_AGE_KEY="$SOPS_AGE_KEY_FILE" SMORTRESS_SECRETS_SRC="$legacy/src" \
-        SMORTRESS_SECRETS_DST="$legacy/dst" SMORTRESS_SECRETS_MANIFEST="$legacy/manifest" \
+        SMORTRESS_SECRETS_DST="$legacy/dst" HOMELAB_SECRETS_MANIFEST="$legacy/manifest" \
         hosts/server/scripts/sops-decrypt.sh
     assert_success
     assert_equal "$(cat "$legacy/dst/old.yaml")" old

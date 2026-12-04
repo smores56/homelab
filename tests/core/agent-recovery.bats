@@ -388,7 +388,7 @@ plane_findings() { # tree work
                 ZFS_BIN="$work/bin/zfs" \
                 ZFS_READY_BIN="$work/bin/zfs-ready" CURL_BIN="$work/bin/zfs-ready" \
                 RESTIC_BASE="$work/repos" RESTIC_STATE_ROOT="$work/state-$backend" \
-                RESTIC_CACHE_DIR="$work/cache" SMORTRESS_SECRETS_DIR="$work/secrets" \
+                RESTIC_CACHE_DIR="$work/cache" HOMELAB_SECRETS_DIR="$work/secrets" \
                 RESTIC_MOUNTINFO="$work/mountinfo" \
                 RESTIC_ATTEMPTS=1 RESTIC_RETRY_SLEEP_LOCAL=0 RESTIC_RETRY_SLEEP_R2=0 \
                 RESTIC_LOCK_WAIT=5 RESTIC_DEADLINE_LOCAL=20 RESTIC_DEADLINE_R2=20 \

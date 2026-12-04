@@ -53,7 +53,7 @@ egress_gate_reaches_upstream_on_the_collectors_network() { # gate
 }
 
 egress_gate_reads_the_policy_read_only() { # gate
-  grep -qF 'egress-policy.json:/etc/smortress/agent/egress-policy.json:ro' "$(egress_gate "$1")"
+  grep -qF 'egress-policy.json:/etc/homelab/agent/egress-policy.json:ro' "$(egress_gate "$1")"
 }
 
 quadlet_runs_a_pinned_image() { # quadlet

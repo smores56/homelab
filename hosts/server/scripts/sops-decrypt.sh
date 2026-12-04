@@ -16,7 +16,7 @@ set -euo pipefail
 
 src=${SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets}
 dst=${SMORTRESS_SECRETS_DST:-/run/homelab/secrets}
-manifest=${SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest}
+manifest=${HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest}
 age_key=${SMORTRESS_AGE_KEY:-/var/lib/homelab/age/keys.txt}
 sops_bin=${SOPS_BIN:-sops}
 

@@ -16,7 +16,7 @@
 /etc/caddy/edge.env	T6 the edge units, programs and paths drop the prefix
 /etc/firewalld/zones/tang.xml	T13 the tang tree drops the prefix and adopts the rendered plane
 /etc/smoresnet	T12 the sweep drops the maintenance steps' old names
-/etc/smortress	T5 the server payload units, Quadlets and programs drop the prefix
+/etc/smortress	T12 the sweep drops the maintenance steps' old names
 /etc/systemd/system/multi-user.target.wants/smoresnet-	T6 the edge units, programs and paths drop the prefix
 /etc/systemd/system/multi-user.target.wants/smoresnet-copyparty.service	T6 the edge units, programs and paths drop the prefix
 /etc/systemd/system/multi-user.target.wants/smoresnet-firewall-prejoin.service	T6 the edge units, programs and paths drop the prefix

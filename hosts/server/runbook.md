@@ -215,10 +215,10 @@ The file must be the unwrapped `AGE-SECRET-KEY-…` identity, not the kit contai
 ls -l /dev/disk/by-id/ata-*
 read -r hdd
 printf '%s\n' "$hdd" >/tmp/hdd-device
-sudo install -m 0644 -o root -g root /tmp/hdd-device /etc/smortress/hdd-device
+sudo install -m 0644 -o root -g root /tmp/hdd-device /etc/homelab/hdd-device
 openssl rand -base64 48 \
   | sudo install -m 0600 -o root -g root /dev/stdin /var/lib/homelab/keys/hdd.key
-sudo cryptsetup luksAddKey "$(cat /etc/smortress/hdd-device)" \
+sudo cryptsetup luksAddKey "$(cat /etc/homelab/hdd-device)" \
   /var/lib/homelab/keys/hdd.key
 sudo systemctl start cryptsetup-hdd.service
 ls -l /dev/mapper/luks-hdd
@@ -335,11 +335,12 @@ and a database migration are not restored.
 ### 1.13 Move the shared state into the homelab namespace
 
 The paths the fleet shares are named `homelab` now (`/run/homelab`,
-`/var/lib/homelab`, `/usr/share/homelab`, `/etc/pki/containers/homelab.pub`), and
-one cosign key serves every host. `/run` is tmpfs, so the decrypt target needs no
-step; the ciphertext store and the retired set are state, and the image reads them
-at the new path from its first boot. Move them in the same window as the switch,
-then prove the decrypt:
+`/var/lib/homelab`, `/usr/share/homelab`, `/etc/homelab`, and
+`/etc/pki/containers/homelab.pub`), and one cosign key serves every host. `/run` is
+tmpfs, so the decrypt target needs no step; the ciphertext store, the retired set and
+the operator's files under `/etc` are state, and the image reads them at the new path
+from its first boot. Move them in the same window as the switch, then prove the
+decrypt:
 
 ```sh
 sudo systemctl stop sops-decrypt.service
@@ -347,15 +348,20 @@ sudo install -d -m 0700 /var/lib/homelab/secrets
 sudo mv /var/lib/smortress/secrets/. /var/lib/homelab/secrets/
 sudo mv /var/lib/smortress/secrets.retired /var/lib/homelab/secrets.retired 2>/dev/null || true
 sudo rmdir /var/lib/smortress                 # fails if a file was left behind: read `ls -A`
+sudo install -d -m 0700 /etc/homelab
+sudo mv /etc/smortress/. /etc/homelab/        # secrets/*.json, secrets.manifest, hdd-device, agent/
+sudo rmdir /etc/smortress                     # fails if a file was left behind: read `ls -A`
 sudo rm -f /etc/tmpfiles.d/smortress.conf
 sudo systemctl start sops-decrypt.service
 sudo cat /run/homelab/secrets/canary.yaml     # canary: sops-decrypt-ok
 ```
 
-`/etc/tmpfiles.d/smortress.conf` is the previous image's fragment, and bootc keeps an
-`/etc` file the image drops: left in place it makes the old decrypt directory again at
-every boot. `/usr/share/homelab` is image content, so the switch replaces it and no
-step is needed for it.
+**`hdd-device` moves with the rest of `/etc/smortress`.** `open-hdd.sh` reads
+`/etc/homelab/hdd-device`, and a device file left behind leaves the HDD closed at
+every boot. `/etc/tmpfiles.d/smortress.conf` is the previous image's fragment, and
+bootc keeps an `/etc` file the image drops: left in place it makes the old decrypt
+directory again at every boot. `/usr/share/homelab` is image content, so the switch
+replaces it and no step is needed for it.
 
 ## 2. GitHub: identity, environments, and tokens
 
@@ -533,7 +539,7 @@ python3 scripts/secrets-check.py --shadow      # manifest matches the index
 ```
 
 Only a secret whose *manifest line* changes needs the image and a reboot. A hand
-edit of `/etc/smortress/secrets.manifest` is neither needed nor kept: bootc merges
+edit of `/etc/homelab/secrets.manifest` is neither needed nor kept: bootc merges
 `/etc` once per deployment, so the image's `/usr/share` copy is the author and the
 seed rewrites the read copy on every boot.
 

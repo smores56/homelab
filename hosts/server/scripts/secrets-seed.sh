@@ -24,11 +24,11 @@
 # is retired, never deleted, and `--rollback` puts it back.
 set -euo pipefail
 
-baked=${SMORTRESS_SECRETS_BAKED:-/etc/smortress/secrets}
+baked=${SMORTRESS_SECRETS_BAKED:-/etc/homelab/secrets}
 dst=${SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets}
 baked_index=${SMORTRESS_SECRETS_IMAGE_INDEX:-/usr/share/homelab/secrets.index.json}
 baked_manifest=${SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/homelab/secrets.manifest}
-manifest=${SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest}
+manifest=${HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest}
 retired=${SMORTRESS_SECRETS_RETIRED:-/var/lib/homelab/secrets.retired}
 index_bin=${SMORTRESS_INDEX_BIN:-/usr/libexec/secrets-index}
 

@@ -207,7 +207,9 @@ for path in "${tracked[@]}"; do
       gsub(/\$\{XDG_[A-Z_]+:-[^}]*\}?/, "", line)
       if (line ~ /^[[:space:]]*(#|\/\/)/) next
       if (line ~ /(^|[.\/~])dotfiles([^a-zA-Z0-9_-]|$)/) print FNR "\tdotfiles\t" line
-      else if (line ~ /\$\{?HOME/) print FNR "\thome\t" line
+      # A word boundary, not a prefix: `HOMELAB_SECRETS_DIR` starts with HOME
+      # and expands nothing of a home directory.
+      else if (line ~ /\$\{?HOME([^A-Za-z0-9_]|$)/) print FNR "\thome\t" line
     }
   ' "$path")
 done

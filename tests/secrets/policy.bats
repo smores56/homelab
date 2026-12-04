@@ -314,7 +314,7 @@ corpus_copy() {
 corpus_decrypts() {
     corpus_copy
     run env SMORTRESS_AGE_KEY="$SOPS_AGE_KEY_FILE" SMORTRESS_SECRETS_SRC="$src" \
-        SMORTRESS_SECRETS_DST="$run_dir" SMORTRESS_SECRETS_MANIFEST="$copied" \
+        SMORTRESS_SECRETS_DST="$run_dir" HOMELAB_SECRETS_MANIFEST="$copied" \
         hosts/server/scripts/sops-decrypt.sh
     assert_success
     for name in restic-password.yaml r2-credentials.yaml immich-db-password.yaml; do

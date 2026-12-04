@@ -109,7 +109,7 @@ STUB
     export RESTIC_BIN=$restic_real
     export PODMAN_BIN=$fixture/bin/podman RESTIC_IMAGE=example.invalid/restic/restic@sha256:test
     export RESTIC_HOST=smortress STUB_CURL_EXIT=0
-    export SMORTRESS_SECRETS_DIR=$secrets RESTIC_PASSWORD_FILE=$secrets/restic-password.yaml
+    export HOMELAB_SECRETS_DIR=$secrets RESTIC_PASSWORD_FILE=$secrets/restic-password.yaml
     export RESTIC_CACHE_DIR=$BATS_FILE_TMPDIR/cache
     # The host's own retry and deadline knobs are not under test, here or below.
     export RESTIC_ATTEMPTS=1 RESTIC_RETRY_SLEEP_LOCAL=0
@@ -182,7 +182,7 @@ STUB
 
     export STORAGE_MOUNT_ROOT=$work/mounts RESTIC_BASE=$work/restic
     export RESTIC_STATE_ROOT=$state RESTIC_CACHE_DIR=$work/cache
-    export SMORTRESS_SECRETS_DIR=$secrets RESTIC_MOUNTINFO=$work/mountinfo
+    export HOMELAB_SECRETS_DIR=$secrets RESTIC_MOUNTINFO=$work/mountinfo
     export RESTIC_PASSWORD_FILE=$secrets/restic-password.yaml
     export RESTIC_CHECK_URL=https://healthcheck.invalid/ping/abc
     printf 'smortress-restic: %s\n' "$RESTIC_CHECK_URL" >"$work/notifications.yaml"

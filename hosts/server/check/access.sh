@@ -339,7 +339,7 @@ check "the boot decrypt seeds the host copy first" \
 # so a rollback to an image that only read /etc still finds a manifest.
 check "the manifest ships at the bootc-owned path" \
   test -s hosts/server/rootfs/usr/share/homelab/secrets.manifest
-check "no manifest ships under /etc" no_file_exists hosts/server/rootfs/etc/smortress/secrets.manifest
+check "no manifest ships under /etc" no_file_exists hosts/server/rootfs/etc/homelab/secrets.manifest
 check "the build makes the manifest world-readable" \
   has 'chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest' \
   hosts/server/Containerfile
@@ -347,10 +347,10 @@ check "the seed reads the bootc-owned manifest" \
   has 'SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/homelab/secrets.manifest' \
   hosts/server/scripts/secrets-seed.sh
 check "the seed refreshes the manifest the decrypt reads" \
-  has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' \
+  has 'HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest' \
   hosts/server/scripts/secrets-seed.sh
 check "the boot decrypt still reads the /etc copy" \
-  has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' hosts/server/scripts/sops-decrypt.sh
+  has 'HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest' hosts/server/scripts/sops-decrypt.sh
 
 # The two machine credentials are single-consumer (docs/secrets.md): a bare value,
 # root-only on disk, because the unit that reads one loads it as a systemd

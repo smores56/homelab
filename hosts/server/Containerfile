@@ -166,7 +166,7 @@ COPY hosts/server/units/quadlet/immich.network hosts/server/units/quadlet/immich
      hosts/server/units/quadlet/agent-egress-dns.container \
      hosts/server/units/quadlet/agent-media.container \
      /usr/share/containers/systemd/
-COPY secrets/boot.json secrets/apps.json secrets/agents.json /etc/smortress/secrets/
+COPY secrets/boot.json secrets/apps.json secrets/agents.json /etc/homelab/secrets/
 COPY secrets/index.json /usr/share/homelab/secrets.index.json
 COPY lib/containers/cosign.pub /etc/pki/containers/homelab.pub
 # The verity trust anchor for the runtime extension: systemd-sysext verifies the
@@ -236,7 +236,7 @@ RUN set -eux; \
       /usr/libexec/boot-counter; \
     chmod 0644 /usr/share/homelab/secrets.index.json; \
     chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest; \
-    chmod 0600 /etc/smortress/secrets/*.json; \
+    chmod 0600 /etc/homelab/secrets/*.json; \
     chmod 0644 /etc/pam.d/sudo /etc/ssh/authorized_keys.d/smores; \
     chmod 0600 /etc/ssh/sudo_authorized_keys; \
     chmod 0440 /etc/sudoers.d/10-human-gate /etc/sudoers.d/11-agent-socket /etc/sudoers.d/20-sops-env; \

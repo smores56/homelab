@@ -104,7 +104,7 @@ drill() {
         RESTIC_BASE="$tmp/restic"
         RESTIC_STATE_ROOT="$tmp/state"
         RESTIC_CACHE_DIR="$tmp/cache"
-        SMORTRESS_SECRETS_DIR="$tmp/secrets"
+        HOMELAB_SECRETS_DIR="$tmp/secrets"
         RESTIC_DRILL_ROOT="$tmp/drill_root"
         FAKE_LOG="$tmp/log" FAKE_PAYLOAD="$tmp/payload.tar"
         FAKE_DF_BLOCKS="$df_blocks"

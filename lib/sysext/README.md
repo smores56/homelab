@@ -215,10 +215,10 @@ The file must be the unwrapped `AGE-SECRET-KEY-…` identity, not the kit contai
 ls -l /dev/disk/by-id/ata-*
 read -r hdd
 printf '%s\n' "$hdd" >/tmp/hdd-device
-sudo install -m 0644 -o root -g root /tmp/hdd-device /etc/smortress/hdd-device
+sudo install -m 0644 -o root -g root /tmp/hdd-device /etc/homelab/hdd-device
 openssl rand -base64 48 \
   | sudo install -m 0600 -o root -g root /dev/stdin /var/lib/homelab/keys/hdd.key
-sudo cryptsetup luksAddKey "$(cat /etc/smortress/hdd-device)" \
+sudo cryptsetup luksAddKey "$(cat /etc/homelab/hdd-device)" \
   /var/lib/homelab/keys/hdd.key
 sudo systemctl start cryptsetup-hdd.service
 ls -l /dev/mapper/luks-hdd
@@ -508,7 +508,7 @@ python3 scripts/secrets-check.py --shadow      # manifest matches the index
 ```
 
 Only a secret whose *manifest line* changes needs the image and a reboot. A hand
-edit of `/etc/smortress/secrets.manifest` is neither needed nor kept: bootc merges
+edit of `/etc/homelab/secrets.manifest` is neither needed nor kept: bootc merges
 `/etc` once per deployment, so the image's `/usr/share` copy is the author and the
 seed rewrites the read copy on every boot.
 

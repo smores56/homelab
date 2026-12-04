@@ -84,7 +84,7 @@ bundle_round_trip() {
     cp "$work/secrets/boot.json" "$work/src/boot.json"
     python3 scripts/secrets-index.py render-manifest --index "$work/secrets/index.bundles.json" --out "$work/manifest"
     run env SMORTRESS_AGE_KEY="$SOPS_AGE_KEY_FILE" SMORTRESS_SECRETS_SRC="$work/src" \
-        SMORTRESS_SECRETS_DST="$work/run" SMORTRESS_SECRETS_MANIFEST="$work/manifest" \
+        SMORTRESS_SECRETS_DST="$work/run" HOMELAB_SECRETS_MANIFEST="$work/manifest" \
         hosts/server/scripts/sops-decrypt.sh
     assert_success
 }

@@ -266,7 +266,7 @@ rp_setup() {
     # one via CacheDirectory, so the harness supplies its own instead of relying
     # on /var/cache being writable (it is not on a CI runner).
     export RESTIC_CACHE_DIR=$work/cache
-    export SMORTRESS_SECRETS_DIR=$fx/secrets RESTIC_MOUNTINFO=$work/mountinfo
+    export HOMELAB_SECRETS_DIR=$fx/secrets RESTIC_MOUNTINFO=$work/mountinfo
     export STORAGE_MOUNT_ROOT=$work
     export RP_MOUNTS="$mounts" RP_UNIT_KEYS="$unit_keys" RP_STAGES="$stages"
     export RESTIC_ATTEMPTS=1 RESTIC_RETRY_SLEEP_LOCAL=0 RESTIC_RETRY_SLEEP_R2=0
@@ -523,7 +523,7 @@ canary.yaml           $me $mg 0600
 restic-password.yaml  $me $mg 0600 value
 EOF
     export SMORTRESS_SECRETS_SRC=$dec/src SMORTRESS_SECRETS_DST=$dec/dst \
-        SMORTRESS_SECRETS_MANIFEST=$dec/manifest SMORTRESS_AGE_KEY=$dec/age
+        HOMELAB_SECRETS_MANIFEST=$dec/manifest SMORTRESS_AGE_KEY=$dec/age
 }
 decrypt_listed_set() {
     sops_fixture
@@ -558,7 +558,7 @@ seed_fixture() {
     printf 'password: baked\n' >"$seed/baked/restic-password.yaml"
     export SMORTRESS_SECRETS_BAKED=$seed/baked SMORTRESS_SECRETS_SRC=$seed/host \
         SMORTRESS_SECRETS_IMAGE_MANIFEST=$seed/image.manifest \
-        SMORTRESS_SECRETS_MANIFEST=$seed/host.manifest
+        HOMELAB_SECRETS_MANIFEST=$seed/host.manifest
 }
 seed_run() { drive "$seeder"; }
 seeded_host() {
@@ -616,7 +616,7 @@ EOF
     export SMORTRESS_SECRETS_BAKED=$refresh/hosts/server/secrets \
         SMORTRESS_SECRETS_SRC=$refresh/host \
         SMORTRESS_SECRETS_IMAGE_MANIFEST=$refresh/hosts/server/secrets.manifest \
-        SMORTRESS_SECRETS_MANIFEST=$refresh/host/secrets.manifest
+        HOMELAB_SECRETS_MANIFEST=$refresh/host/secrets.manifest
 }
 refresh_seeded() {
     refresh_fixture
@@ -625,7 +625,7 @@ refresh_seeded() {
 refresh_decrypted() {
     refresh_seeded
     drive SMORTRESS_SECRETS_SRC="$refresh/host" SMORTRESS_SECRETS_DST="$refresh/run" \
-        SMORTRESS_SECRETS_MANIFEST="$refresh/host/secrets.manifest" \
+        HOMELAB_SECRETS_MANIFEST="$refresh/host/secrets.manifest" \
         SMORTRESS_AGE_KEY="$dec/age" "$decrypt"
 }
 # A second boot of the same image is a no-op, not a rewrite: the inode survives.

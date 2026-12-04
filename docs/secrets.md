@@ -143,8 +143,8 @@ bundles the committed manifest names.
 ## Rules an operator cannot infer
 
 - The manifest and the bundle set land together: an output the manifest does not name is never extracted, and a bundle `secrets/index.json` does not name fails the decrypt's set comparison, takes every consumer down and rolls the deployment back.
-- `/etc/smortress/secrets.manifest` is a copy — do not hand-edit it. Adding a secret is one commit: an index entry, its key in a bundle, and the consumer that reads it.
-- The ciphertext the image carries under `/etc/smortress/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
+- `/etc/homelab/secrets.manifest` is a copy — do not hand-edit it. Adding a secret is one commit: an index entry, its key in a bundle, and the consumer that reads it.
+- The ciphertext the image carries under `/etc/homelab/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
 - `boot.json["r2"]` is generated. A hand edit survives until the next `scripts/cloudflare-derive.sh` run.
 - Nothing about the agent's GitHub write path is a GitHub App, and no `github-*` logical host may come back: the dispatcher's systemd credentials are the only path.
 - An interactive session acts as `smores56`, the ruleset bypass actor. Only a general job gets the machine user, and the dispatcher, not the model, chooses the mount.
