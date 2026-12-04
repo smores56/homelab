@@ -91,6 +91,20 @@ for q in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.net
     check "image installs hosts/server/units/quadlet/$unit" has "hosts/server/units/quadlet/$unit" hosts/server/Containerfile
   fi
 done
+# crun 1.31 stopped creating the mount point of a mounted secret when the
+# container root filesystem is read-only (podman #30301), so every delivery that
+# mounts one names the secrets directory as a tmpfs first: a Quadlet with
+# `Tmpfs=`, a unit or drop-in with `--tmpfs`. The pairing spans a drop-in and its
+# template for the collectors, so the rule is per file that names the secret.
+missing_tmpfs=()
+while IFS= read -r file; do
+  grep -qE 'Tmpfs=/run/secrets|--tmpfs /run/secrets' "$file" || missing_tmpfs+=("$file")
+done < <(grep -rlF 'type=mount' hosts/server/units 2>/dev/null)
+if ((${#missing_tmpfs[@]})); then
+  bad "a mounted secret has a /run/secrets tmpfs in ${missing_tmpfs[*]} (podman #30301: crun cannot create the mount point on a read-only rootfs)"
+else
+  ok "a mounted secret has a /run/secrets tmpfs in every delivery"
+fi
 check "quadlets live where the generator scans" has '/usr/share/containers/systemd/' hosts/server/Containerfile
 check "the placeholder is installed nowhere in the image" \
   lacks 'pattern.container' hosts/server/Containerfile
