@@ -12,4 +12,4 @@ lands and ``hosts/server/runbook.md``, "Collector sign-ins", is the operator's
 half: exporting the profile, staging it, and proving a new visit arrives.
 """
 
-__all__ = ["snapshot"]
+__all__ = ["seed", "snapshot"]
