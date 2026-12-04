@@ -128,8 +128,8 @@ a fifth public name is added|Caddy serves exactly the four public names|hosts/ed
 a site proxies 443|no site proxies 443|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|:443 {
 a site answers plain HTTP|no site answers plain HTTP|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|http://photos.sammohr.dev {
 Caddy redirects from 80 again|Caddy never binds port 80|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#auto_https disable_redirects#d
-the operator env file ships in the image|the Caddy environment file is the operator's, at /etc/caddy/edge.env|hosts/edge/rootfs/etc/caddy/edge.env|touch|
-the unit stops reading the env file|the Caddy environment file is the operator's, at /etc/caddy/edge.env|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf|sed|\#^EnvironmentFile=/etc/caddy/edge.env#d
+the operator env file ships in the image|the Caddy environment file is the operator's, at /etc/caddy/site.env|hosts/edge/rootfs/etc/caddy/site.env|touch|
+the unit stops reading the env file|the Caddy environment file is the operator's, at /etc/caddy/site.env|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf|sed|\#^EnvironmentFile=/etc/caddy/site.env#d
 a Caddyfile is shipped under /etc|the Caddyfile ships outside /etc|hosts/edge/rootfs/etc/caddy/Caddyfile|touch|
 the default zone becomes public|the default firewalld zone is drop|hosts/edge/rootfs/usr/libexec/firewall-zones|sed|s#DefaultZone=drop#DefaultZone=public#g
 the public zone gains the stock ssh service|the public zone carries no service|hosts/edge/rootfs/usr/share/homelab/firewalld/zones/public.xml|append|<service name="ssh"/>

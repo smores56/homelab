@@ -347,30 +347,30 @@ merged() {
 
 @test "a unit the extension ships and the image enabled is started after the reload" {
     publish two
-    ships smortress-prune.timer
-    state enabled smortress-prune.timer
+    ships prune.timer
+    state enabled prune.timer
 
     run "$updater"
     assert_success
-    grep -qxF 'systemctl is-enabled --quiet smortress-prune.timer' "$log"
-    grep -qxF 'systemctl is-active --quiet smortress-prune.timer' "$log"
-    grep -qxF 'systemctl start smortress-prune.timer' "$log"
+    grep -qxF 'systemctl is-enabled --quiet prune.timer' "$log"
+    grep -qxF 'systemctl is-active --quiet prune.timer' "$log"
+    grep -qxF 'systemctl start prune.timer' "$log"
     # The unit has to be visible before it is started, so the reload comes first.
     assert [ "$(grep -nxF 'systemctl daemon-reload' "$log" | cut -d: -f1)" \
-        -lt "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" ]
+        -lt "$(grep -nxF 'systemctl start prune.timer' "$log" | cut -d: -f1)" ]
     assert_output --partial 'units: 1 started, 0 failed'
 }
 
 @test "an active unit is not restarted and a unit the image did not enable is not started" {
     publish two
-    ships smortress-dump.timer smortress-fresh.service
-    state enabled smortress-dump.timer
-    state active smortress-dump.timer
+    ships dump.timer fresh.service
+    state enabled dump.timer
+    state active dump.timer
 
     run "$updater"
     assert_success
-    grep -qxF 'systemctl is-enabled --quiet smortress-fresh.service' "$log"
-    refute grep -q 'systemctl is-active --quiet smortress-fresh.service' "$log"
+    grep -qxF 'systemctl is-enabled --quiet fresh.service' "$log"
+    refute grep -q 'systemctl is-active --quiet fresh.service' "$log"
     refute grep -q 'systemctl start' "$log"
     assert_output --partial 'units: 0 started, 0 failed'
 }
@@ -380,16 +380,16 @@ merged() {
     install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
         "$SYSEXT_DIR/server.sysext.raw"
     publish two
-    ships smortress-broken.timer smortress-fine.timer
-    state enabled smortress-broken.timer smortress-fine.timer
-    state fail smortress-broken.timer
+    ships broken.timer fine.timer
+    state enabled broken.timer fine.timer
+    state fail broken.timer
 
     run "$updater"
     # The merge verified, so the run fails to page and rolls nothing back: the
     # plane is in place and the operator has the previous image in hand.
     assert_failure
-    assert_output --partial 'smortress-broken.timer'
-    grep -qxF 'systemctl start smortress-fine.timer' "$log"
+    assert_output --partial 'broken.timer'
+    grep -qxF 'systemctl start fine.timer' "$log"
     assert [ -s "$SYSEXT_DIR/server.sysext.raw" ]
     assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
     assert_output --partial 'units: 1 started, 1 failed'
@@ -406,9 +406,9 @@ merged() {
         "$SYSEXT_DIR/server.sysext.raw"
     publish two
     ships legacy.service
-    ships_next smortress-prune.timer
+    ships_next prune.timer
     state active legacy.service
-    state enabled smortress-prune.timer
+    state enabled prune.timer
 
     run "$updater"
     assert_success
@@ -421,7 +421,7 @@ merged() {
     assert [ "$(grep -nxF 'systemctl stop legacy.service' "$log" | cut -d: -f1)" \
         -lt "$(grep -nxF 'systemctl daemon-reload' "$log" | cut -d: -f1)" ]
     # The start pass is unchanged: the surviving unit is still started.
-    grep -qxF 'systemctl start smortress-prune.timer' "$log"
+    grep -qxF 'systemctl start prune.timer' "$log"
 }
 
 @test "a unit both payloads ship is not stopped" {
@@ -429,15 +429,15 @@ merged() {
     install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
         "$SYSEXT_DIR/server.sysext.raw"
     publish two
-    ships legacy.service smortress-prune.timer
-    ships_next legacy.service smortress-prune.timer
+    ships legacy.service prune.timer
+    ships_next legacy.service prune.timer
     state active legacy.service
-    state enabled smortress-prune.timer
+    state enabled prune.timer
 
     run "$updater"
     assert_success
     refute grep -q 'systemctl stop' "$log"
-    grep -qxF 'systemctl start smortress-prune.timer' "$log"
+    grep -qxF 'systemctl start prune.timer' "$log"
 }
 
 # A stop that fails counts like a failed start: the merge is in place, `.prev`
@@ -448,7 +448,7 @@ merged() {
         "$SYSEXT_DIR/server.sysext.raw"
     publish two
     ships legacy.service
-    ships_next smortress-prune.timer
+    ships_next prune.timer
     state active legacy.service
     state stopfail legacy.service
 
@@ -462,14 +462,14 @@ merged() {
 
 @test "a listed unit is verified before the reload starts it" {
     publish two
-    ships smortress-prune.timer
-    state enabled smortress-prune.timer
+    ships prune.timer
+    state enabled prune.timer
 
     run "$updater"
     assert_success
-    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-prune.timer' "$log"
-    assert [ "$(grep -nxF 'systemd-analyze verify --recursive-errors=no smortress-prune.timer' "$log" | cut -d: -f1)" \
-        -lt "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" ]
+    grep -qxF 'systemd-analyze verify --recursive-errors=no prune.timer' "$log"
+    assert [ "$(grep -nxF 'systemd-analyze verify --recursive-errors=no prune.timer' "$log" | cut -d: -f1)" \
+        -lt "$(grep -nxF 'systemctl start prune.timer' "$log" | cut -d: -f1)" ]
 }
 
 # A unit the extension ships may Require= a Quadlet's generated unit, and the
@@ -500,18 +500,18 @@ EOF
     install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
         "$SYSEXT_DIR/server.sysext.raw"
     publish two
-    ships smortress-a.timer smortress-b.timer
-    state enabled smortress-a.timer smortress-b.timer
-    state verifyfail smortress-b.timer
+    ships a.timer b.timer
+    state enabled a.timer b.timer
+    state verifyfail b.timer
 
     run "$updater"
     # `a` verifies, `b` does not: the check is on the whole list before the
     # first start, so `a` is not started on the strength of its own result.
     assert_failure
-    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-a.timer' "$log"
-    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-b.timer' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no a.timer' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no b.timer' "$log"
     refute grep -q 'systemctl start' "$log"
-    assert_output --partial 'smortress-b.timer does not verify'
+    assert_output --partial 'b.timer does not verify'
     assert_output --partial 'starting none of them'
     # Validated and paged, not rolled back: the merge and the previous image
     # stay exactly where the run left them.
@@ -557,8 +557,8 @@ EOF
 # the extension ships behind the network, and a boot must not need the network to
 # start the plane it has.
 @test "the boot path refreshes what is on disk and downloads nothing" {
-    ships smortress-prune.timer
-    state enabled smortress-prune.timer
+    ships prune.timer
+    state enabled prune.timer
 
     run "$updater" --boot
     assert_success
@@ -569,10 +569,10 @@ EOF
     refute grep -qF 'server.sysext.raw' "$log"
     grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log"
     grep -qxF 'systemctl daemon-reload' "$log"
-    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-prune.timer' "$log"
-    grep -qxF 'systemctl start smortress-prune.timer' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no prune.timer' "$log"
+    grep -qxF 'systemctl start prune.timer' "$log"
     assert [ "$(grep -nxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log" | cut -d: -f1)" \
-        -lt "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" ]
+        -lt "$(grep -nxF 'systemctl start prune.timer' "$log" | cut -d: -f1)" ]
     assert_output --partial 'units: 1 started, 0 failed'
 }
 
@@ -629,28 +629,28 @@ EOF
 # clone -- and the pass's two-minute bound then counted a run that finished as a
 # failed start: the first unattended merge exited 1 while the capture succeeded.
 @test "a timer-driven job is the timer's to start" {
-    ships smortress-prune.timer smortress-prune.service
-    state enabled smortress-prune.timer smortress-prune.service
-    triggered smortress-prune.service smortress-prune.timer
+    ships prune.timer prune.service
+    state enabled prune.timer prune.service
+    triggered prune.service prune.timer
 
     run "$updater" --boot
     assert_success
-    grep -qxF 'systemctl start smortress-prune.timer' "$log"
-    refute grep -qxF 'systemctl start smortress-prune.service' "$log"
-    assert_output --partial 'smortress-prune.service is started by smortress-prune.timer'
+    grep -qxF 'systemctl start prune.timer' "$log"
+    refute grep -qxF 'systemctl start prune.service' "$log"
+    assert_output --partial 'prune.service is started by prune.timer'
 }
 
 # The boot path pages the same way the timer's does: the merge verified, a listed
 # unit does not, so the run exits nonzero into OnFailure and starts nothing.
 @test "a boot refresh whose units do not verify pages and starts nothing" {
-    ships smortress-a.timer smortress-b.timer
-    state enabled smortress-a.timer smortress-b.timer
-    state verifyfail smortress-b.timer
+    ships a.timer b.timer
+    state enabled a.timer b.timer
+    state verifyfail b.timer
 
     run "$updater" --boot
     assert_failure
     refute grep -q 'systemctl start' "$log"
-    assert_output --partial 'smortress-b.timer does not verify'
+    assert_output --partial 'b.timer does not verify'
     assert_output --partial 'starting none of them'
     # Validated and paged, not rolled back: a boot path installs nothing, so there
     # is nothing to revert either.
@@ -728,14 +728,14 @@ EOF
 
 @test "a merge runs the host's apply program after the units are started" {
     publish two
-    ships smortress-prune.timer
-    state enabled smortress-prune.timer
+    ships prune.timer
+    state enabled prune.timer
     hook 0
 
     run "$updater"
     assert_success
     grep -qxF 'apply' "$log"
-    assert [ "$(grep -nxF 'systemctl start smortress-prune.timer' "$log" | cut -d: -f1)" \
+    assert [ "$(grep -nxF 'systemctl start prune.timer' "$log" | cut -d: -f1)" \
         -lt "$(grep -nxF 'apply' "$log" | cut -d: -f1)" ]
     assert_output --partial 'applied'
 }
@@ -962,20 +962,20 @@ EOF
     publish two
     local new=$BATS_TEST_TMPDIR/new-digests
     printf '%s\tnew\n%s\tsame\n' \
-        /usr/share/containers/systemd/smortress-agent-config.container \
+        /usr/share/containers/systemd/agent-config.container \
         /usr/share/containers/systemd/immich-server.container >"$new"
-    digests /usr/share/containers/systemd/smortress-agent-config.container old \
+    digests /usr/share/containers/systemd/agent-config.container old \
         /usr/share/containers/systemd/immich-server.container same
     merged "$new"
-    ships_quadlets smortress-agent-config.service immich-server.service
-    state enabled smortress-agent-config.service agent-local.service
-    state active smortress-agent-config.service agent-local.service
-    required_by smortress-agent-config.service agent-local.service
+    ships_quadlets agent-config.service immich-server.service
+    state enabled agent-config.service agent-local.service
+    state active agent-config.service agent-local.service
+    required_by agent-config.service agent-local.service
 
     run "$updater"
     assert_success
     assert_output --partial 'restarted units (2)'
-    grep -qxF 'systemctl restart agent-local.service smortress-agent-config.service' "$log"
+    grep -qxF 'systemctl restart agent-config.service agent-local.service' "$log"
 }
 
 # A changed network's containers are often the image's, so they are not in the

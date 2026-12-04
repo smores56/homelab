@@ -34,7 +34,7 @@ caddy=${CADDY_BIN:-/usr/bin/caddy}
 systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/usr/share/homelab/Caddyfile}
-env_file=${CADDY_ENV_FILE:-/etc/caddy/edge.env}
+env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
 names=(photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev)
 

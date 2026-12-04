@@ -97,6 +97,30 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
     assert_output --partial 'the allowlist is sorted'
 }
 
+# The list itself is gone: no name predates the rule, so the tree ships no file
+# and a missing file is zero legacy names rather than a check that skipped the
+# question. The row mechanism stays for a later rename to ratchet with.
+@test "the tree ships no allowlist and passes without one" {
+    run git ls-files scripts/check/names.allowlist
+    assert_output ''
+    run bash "$checker"
+    assert_success
+    assert_output --partial 'no scripts/check/names.allowlist'
+}
+
+# And no file is not no rule: the legacy name a tree carries is still the one
+# the rules judge.
+@test "a tree with no allowlist still fails the legacy name it carries" {
+    dir=$BATS_TEST_TMPDIR/no-list
+    fixture "$dir"
+    rm "$dir/scripts/check/names.allowlist"
+    track "$dir" no-list
+    run_check "$dir"
+    assert_failure
+    assert_output --partial 'carries a host identity'
+    assert_output --partial 'smortress-legacy.service'
+}
+
 # A unit exists on one host, so an identity token in its name is characters of a
 # fact the reader already has.
 @test "a new unit carrying an identity name fails" {
@@ -259,6 +283,53 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
     assert_failure
     assert_output --partial 'prefixed by a role'
     assert_output --partial '/usr/share/server-apps'
+}
+
+# The role bucket owns the artefact that must differ per host, and the sysext
+# asset is one: the image, the previous copy the updater keeps as its rollback,
+# the release it downloads and the CI baseline carry the role on purpose. The
+# name beside them is still judged -- only those exact shapes are the bucket.
+@test "the sysext asset, its previous copy, its release and the baseline are role locations" {
+    dir=$BATS_TEST_TMPDIR/role-asset
+    fixture "$dir"
+    mkdir -p "$dir/scripts"
+    cat >"$dir/scripts/sysext.sh" <<'EOF'
+install -m 0644 raw /var/lib/extensions/server.sysext.raw
+cp /var/lib/extensions/server.sysext.raw /var/lib/extensions/server.sysext.raw.prev
+install -D -m 0644 raw /run/build/baseline/edge.sysext.raw
+install -d /var/lib/extensions/sysext-laptop-latest
+EOF
+    track "$dir" role-asset
+    run_check "$dir"
+    assert_success
+    assert_output --partial 'checks, 0 problems'
+    printf 'install -m 0644 raw /var/lib/extensions/server-apps.sysext.raw\n' \
+        >"$dir/scripts/sysext.sh"
+    track "$dir" role-asset-sibling
+    run_check "$dir"
+    assert_failure
+    assert_output --partial 'prefixed by a role'
+    assert_output --partial '/var/lib/extensions/server-apps.sysext.raw'
+}
+
+# A migration step is an instruction about the state a previous image left, so
+# the names it quotes are history: the marker exempts the fence that follows it,
+# and the same step written without one is a live name and fails.
+@test "a marked migration block is not judged, and the same block unmarked is" {
+    dir=$BATS_TEST_TMPDIR/legacy
+    fixture "$dir"
+    printf '<!-- names:legacy -->\n```sh\nsudo mv /etc/smortress/. /etc/homelab/\n```\n' \
+        >"$dir/migrate.md"
+    track "$dir" marked
+    run_check "$dir"
+    assert_success
+    assert_output --partial 'inside a marked migration block'
+    printf 'The old tree moves:\n\n```sh\nsudo mv /etc/smortress/. /etc/homelab/\n```\n' \
+        >"$dir/migrate.md"
+    track "$dir" unmarked
+    run_check "$dir"
+    assert_failure
+    assert_output --partial '/etc/smortress'
 }
 
 # A directory directive is a path every program on the host reads, so the

@@ -121,8 +121,8 @@ check "Containerfile sets the default firewall zone to drop" has '--set-default-
 # No Cloudflare SSH route (design #767 T6). SSH is tailnet-only, so the connector
 # unit, its release pin, its build step, its token and the tofu objects that
 # fronted it must not come back: each assertion here fails on a re-introduction.
-check "no tunnel connector unit ships" test ! -e hosts/server/units/systemd/smortress-cloudflared.service
-check "the image enables no tunnel connector" lacks 'smortress-cloudflared' hosts/server/Containerfile
+check "no tunnel connector unit ships" test ! -e hosts/server/units/systemd/cloudflared.service
+check "the image enables no tunnel connector" lacks 'cloudflared' hosts/server/Containerfile
 check "no release pin installs a tunnel connector" lacks 'CLOUDFLARED' lib/pins.env
 check "the build fetches no tunnel connector" lacks 'cloudflared' hosts/server/Containerfile
 check "the build script passes no tunnel connector pin" lacks 'CLOUDFLARED' scripts/build-image.sh
@@ -247,7 +247,7 @@ check "the build refuses a FIDO handle in the key file" \
 # Nothing delivers a key through Ignition any more. The operator's rollback key
 # in smortress.bu is a different path and stays.
 check "ignition no longer writes an authorised-keys file" lacks 'path: /var/lib/homelab/.ssh' hosts/server/ignition/smortress.bu
-check "the Ignition key source is gone" test ! -e hosts/server/ignition/smortress-authorized-keys
+check "the Ignition key source is gone" test ! -e hosts/server/ignition/authorized-keys
 # /var/lib/homelab keeps 0711 for its other tenants (the age identity, app and
 # Tailscale state); no key path lives under it now.
 check "the state directory keeps its traversal mode" \

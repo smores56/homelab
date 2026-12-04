@@ -79,11 +79,11 @@ first makes `bootc` reject the next switch.**
 media: the recovery passphrases are not staged for the renderer at all.
 
 ```sh
-install -d -m 0700 hosts/server/ignition/operator /tmp/smortress-kit
+install -d -m 0700 hosts/server/ignition/operator /tmp/homelab-kit
 install -m 0644 "$HOME/.ssh/id_ed25519.pub" hosts/server/ignition/operator/ssh_authorized_keys
 ( umask 077
-  openssl rand -base64 48 >/tmp/smortress-kit/root-recovery-passphrase
-  openssl rand -base64 48 >/tmp/smortress-kit/data-recovery-passphrase
+  openssl rand -base64 48 >/tmp/homelab-kit/root-recovery-passphrase
+  openssl rand -base64 48 >/tmp/homelab-kit/data-recovery-passphrase
 )
 curl -sf "$(cat hosts/server/ignition/operator/tang-url 2>/dev/null \
   || printf '%s\n' http://10.0.0.193:7654)/adv" >/tmp/tang-adv.json
@@ -96,9 +96,9 @@ printf '%s\n' "$disk" >hosts/server/ignition/operator/disk
 ```
 
 ```sh
-shred -u /tmp/smortress-kit/root-recovery-passphrase \
-  /tmp/smortress-kit/data-recovery-passphrase
-rmdir /tmp/smortress-kit
+shred -u /tmp/homelab-kit/root-recovery-passphrase \
+  /tmp/homelab-kit/data-recovery-passphrase
+rmdir /tmp/homelab-kit
 ```
 
 The account hash (`["smores"]["password_hash"]` in `secrets/boot.json`) is not an
@@ -344,6 +344,7 @@ the operator's files under `/etc` are state, and the image reads them at the new
 from its first boot. Move them in the same window as the switch, then prove the
 decrypt:
 
+<!-- names:legacy -->
 ```sh
 sudo systemctl stop sops-decrypt.service
 sudo install -d -m 0700 /var/lib/homelab/secrets
@@ -358,12 +359,23 @@ sudo systemctl start sops-decrypt.service
 sudo cat /run/homelab/secrets/canary.yaml     # canary: sops-decrypt-ok
 ```
 
-**`hdd-device` moves with the rest of `/etc/smortress`.** `open-hdd.sh` reads
+**`hdd-device` moves with the rest of the old `/etc` tree.** `open-hdd.sh` reads
 `/etc/homelab/hdd-device`, and a device file left behind leaves the HDD closed at
-every boot. `/etc/tmpfiles.d/smortress.conf` is the previous image's fragment, and
+every boot. The previous image's tmpfiles fragment is not the new image's, and
 bootc keeps an `/etc` file the image drops: left in place it makes the old decrypt
 directory again at every boot. `/usr/share/homelab` is image content, so the switch
 replaces it and no step is needed for it.
+
+**The units the previous image enabled are still linked in `/etc`.** A
+deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
+holds one dangling symlink per unit the new image no longer ships -- a renamed
+unit under `multi-user.target.wants/`, a retired timer under
+`timers.target.wants/`. systemd skips a dangling symlink, so nothing fails and
+nothing starts twice, and the operator may sweep them in the same window:
+
+```sh
+sudo find /etc/systemd/system -xtype l -delete
+```
 
 **The SELinux module is loaded under the `homelab` name now.** The policy ships at
 `/usr/share/selinux/homelab/homelab.cil`, and `semodule -i` names a module after the
@@ -390,6 +402,7 @@ imports only `tank` and refuses to create over a labelled device, so a host that
 skipped the import fails the pool unit and the greenboot check instead of coming
 up on an empty pool.
 
+<!-- names:legacy -->
 ```sh
 # Quiesce the writers: zpool export refuses a busy dataset by name.
 sudo systemctl stop apps.service apps.timer repo-archive.timer immich-dump.timer \
@@ -411,14 +424,16 @@ sudo zfs list -H -o name -r tank        # every dataset the table names
 Then boot the image that names the pool: `sudo bootc upgrade --apply` (§1.12),
 and after the reboot prove the pool and the scrub timer the new image enables:
 
+<!-- names:legacy -->
 ```sh
 zpool list -H -o name                   # tank
 sudo systemctl list-timers 'zfs-scrub-weekly@*'   # zfs-scrub-weekly@tank.timer
 sudo systemctl restart zfs-scrub-weekly@tank.timer
 ```
 
-The `zfs-scrub-weekly@smortress.timer` symlink the previous image enabled is left
-in `/etc`, dangling, and systemd skips it; one timer is all the new image enables.
+The previous image's scrub symlink, whose instance name carried the pool's old
+name, is left in `/etc`, dangling (§1.13); systemd skips it and one timer is all
+the new image enables.
 `zpool status tank` and the greenboot verdict (`10-health: zpool: ONLINE`) are the
 proof the pool came back under its new name.
 
@@ -442,7 +457,7 @@ sudo rmdir "$drill/pre-tank" "$drill/pre-tank-state"
 
 Record the date, the `zpool status tank` pool line, the file counts and the
 compared path here when the drill is run. If the rename itself has to be undone
-before the new image boots, export `tank` and import it back as `smortress`; after
+before the new image boots, export `tank` and import it back under its old name; after
 the new image boots, the way back is the pre-rename snapshot, which is what the
 drill above proves.
 
@@ -1624,7 +1639,7 @@ restart from overwriting a live database.
 `/opt/data/feeds/browsing/state.json` moves its `captured_at` and `watermark`. If
 that never moves, the browser is signed out (see the seed note above), Sync is not
 enabled for history in `user.js`, or the egress grant is not the account's node --
-`sudo journalctl -u smortress-agent-egress-proxy` records the refused name.
+`sudo journalctl -u agent-egress-proxy` records the refused name.
 
 **The retired Brave collector's data is deleted only after that proof**, and by
 hand, because it is the irreversible half. The feed, the profile and the bridge are
@@ -1765,8 +1780,8 @@ snapshot, but nothing stages it any more), and the retired containers leave
 stopped stubs and one named volume behind:
 
 ```sh
-sudo podman rm -f smortress-agent-webui-general smortress-agent-webui-personal \
-  smortress-agent-workspace-personal
+sudo podman rm -f agent-webui-general agent-webui-personal \
+  agent-workspace-personal
 sudo podman volume rm agent-workspace-state
 sudo podman image prune -f
 ```

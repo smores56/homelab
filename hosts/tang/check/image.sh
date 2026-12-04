@@ -71,12 +71,12 @@ fi
 
 # --- firewalld -----------------------------------------------------------------
 
-tang_zone=rootfs/etc/firewalld/zones/tang.xml
+lan_zone=rootfs/etc/firewalld/zones/lan.xml
 tail_zone=rootfs/etc/firewalld/zones/tailscale.xml
-if grep -qF '<port port="7654" protocol="tcp"/>' "$tang_zone" 2>/dev/null &&
-  [[ $(grep -cF 'address="10.0.0.125/32"' "$tang_zone") -ge 1 ]] &&
-  [[ $(grep -cF 'address="10.0.0.135/32"' "$tang_zone") -ge 1 ]] &&
-  grep -qF '<service name="ssh"/>' "$tang_zone"; then
+if grep -qF '<port port="7654" protocol="tcp"/>' "$lan_zone" 2>/dev/null &&
+  [[ $(grep -cF 'address="10.0.0.125/32"' "$lan_zone") -ge 1 ]] &&
+  [[ $(grep -cF 'address="10.0.0.135/32"' "$lan_zone") -ge 1 ]] &&
+  grep -qF '<service name="ssh"/>' "$lan_zone"; then
   ok "the LAN zone opens 7654 to the two smortress addresses and ssh to the LAN"
 else
   bad "the LAN zone opens 7654 to the two smortress addresses and ssh to the LAN"

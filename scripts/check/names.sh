@@ -46,11 +46,24 @@
 # trying to lose, and the check that name belongs to already fails the day the
 # artifact comes back.
 #
-# The names that predate the rule live in scripts/check/names.allowlist, one
-# `<name> TAB <task>` per line. It may only shrink: a row is the rename a later
-# task owes, and a row whose name is gone from the tree fails here, so the list
-# cannot outlive the debt. That ratchet is also why a half-renamed tree cannot
-# land -- the rename it skipped leaves a name the tree no longer has.
+# A runbook's maintenance step is an instruction about the state a *previous*
+# image left on a host, so the names it quotes are history rather than a live
+# name. A line `<!-- names:legacy -->` exempts the fenced block that follows it --
+# the marker is markdown's because a unit file has no history, only what this
+# image starts -- and a live instruction outside a marked block is still judged.
+# See docs/conventions.md.
+#
+# The role bucket owns the artefact that must differ per host, and the sysext
+# asset and its release are it: `<role>.sysext.raw`, the `.prev` copy the updater
+# keeps and `sysext-<role>-latest`, wherever the path puts them, are role
+# locations rather than a name inside an image.
+#
+# No name predating the rule is left, so the list that held them,
+# scripts/check/names.allowlist, is gone: a missing file is zero legacy names,
+# and a tree that ships one again fails here. The row mechanism stays -- one
+# `<name> TAB <task>` per line, which may only shrink, because a row whose name
+# is gone fails too -- so a later rename ratchets the same way instead of paying
+# for a second list, and a file that comes back is already holdable.
 #
 # The checker's own files are exempt from its rule: a suite has to be able to
 # write the violation it asserts, and this file, the allowlist and the shadow
@@ -93,6 +106,9 @@ role_name_re="^($role_alts)-"
 role_part_re="^($role_alts)([^a-z0-9]|\$)"
 path_re='/(usr/share|usr/libexec|usr/lib/systemd|etc|run|var/lib)/[A-Za-z0-9._/@%+~-]*'
 unit_re='\.(service|timer|socket|target|path|mount|automount|slice|swap|device)$'
+# The role bucket's artefacts: the sysext asset, the copy the updater keeps as
+# its rollback and the release the host downloads it from.
+role_artifact_re="(^|/)($role_alts)\.sysext\.raw(\.prev)?\$|^sysext-($role_alts)-latest\$"
 
 identity_of() { # <host>: the identity token its tree must not put in a name
   case $1 in
@@ -192,7 +208,8 @@ named_names() {
 
 # --- the allowlist -------------------------------------------------------------
 # A row is a name and the task that removes it, so a stale row can say who owed
-# the rename; the file is sorted so a merge that keeps both sides is visible.
+# the rename; the file is sorted so a merge that keeps both sides is visible. The
+# tree ships no file today, so the block is only entered when one comes back.
 declare -A allow_task=()
 declare -A seen=()
 rows=()
@@ -208,19 +225,23 @@ if [[ -f $allowlist ]]; then
     allow_task[$name]=$task
   done <"$allowlist"
 fi
-if ((${#rows[@]})); then
-  fail 'every allowlist row is a name and the task that removes it' "${#rows[@]} are not"
-  printf '     %s\n' "${rows[@]}" >&2
+if [[ ! -f $allowlist ]]; then
+  ok "no $allowlist: no name predates the rule"
 else
-  ok 'every allowlist row is a name and the task that removes it'
-fi
+  if ((${#rows[@]})); then
+    fail 'every allowlist row is a name and the task that removes it' "${#rows[@]} are not"
+    printf '     %s\n' "${rows[@]}" >&2
+  else
+    ok 'every allowlist row is a name and the task that removes it'
+  fi
 
-order=$(awk -F'\t' '$0 !~ /^[[:space:]]*#/ && $0 != "" { print $1 }' "$allowlist" 2>/dev/null)
-if [[ $(printf '%s\n' "$order" | LC_ALL=C sort -u) == "${order%$'\n'}" ]]; then
-  ok "the allowlist is sorted with one row per name"
-else
-  fail "the allowlist is sorted with one row per name" \
-    "the rows that are out of order or repeated are: $(printf '%s\n' "$order" | LC_ALL=C sort | uniq -d | paste -sd' ')"
+  order=$(awk -F'\t' '$0 !~ /^[[:space:]]*#/ && $0 != "" { print $1 }' "$allowlist")
+  if [[ $(printf '%s\n' "$order" | LC_ALL=C sort -u) == "${order%$'\n'}" ]]; then
+    ok "the allowlist is sorted with one row per name"
+  else
+    fail "the allowlist is sorted with one row per name" \
+      "the rows that are out of order or repeated are: $(printf '%s\n' "$order" | LC_ALL=C sort | uniq -d | paste -sd' ')"
+  fi
 fi
 
 # judge <list> <name> <where>: an allowlisted name is recorded as still present;
@@ -273,7 +294,7 @@ done < <(unit_names)
 if ((${#prefixed[@]})); then
   mapfile -t detail < <(summarize prefixed)
   fail 'no unit or template name carries a host identity' \
-    "${#detail[@]} are not in $allowlist"
+    "${#detail[@]} are not allowlisted"
   printf '     %s\n' "${detail[@]}" >&2
 else
   ok "$units unit and template names carry no host identity"
@@ -348,6 +369,34 @@ mapfile -t literals_found < <(git grep -nE "($alts)|/($role_alts)([^a-z0-9]|\$)"
         }
       }
     }' | sort -u)
+
+# A marker exempts the block it introduces: an operator instruction about the
+# state a previous image left behind is history, and the names it quotes are not
+# the image's. Only a document carries a marker -- a unit has no history, only
+# what this image starts.
+declare -A legacy_block=()
+for path in "${sources[@]}"; do
+  case $path in *.md) ;; *) continue ;; esac
+  while IFS= read -r lineno; do
+    legacy_block["$path:$lineno"]=1
+  done < <(awk '
+    /^[[:space:]]*<!--[[:space:]]*names:legacy[[:space:]]*-->[[:space:]]*$/ { legacy = 1; next }
+    legacy && /^[[:space:]]*(```|~~~)/ { legacy = 0; fenced = 1; next }
+    legacy { next }
+    fenced && /^[[:space:]]*(```|~~~)/ { fenced = 0; next }
+    fenced { print FNR }
+  ' "./$path")
+done
+if ((${#legacy_block[@]})); then
+  kept=()
+  for entry in "${literals_found[@]}"; do
+    IFS=$'\t' read -r kind name where <<<"$entry"
+    [[ -n ${legacy_block[$where]:-} ]] || kept+=("$entry")
+  done
+  if ((${#kept[@]})); then literals_found=("${kept[@]}"); else literals_found=(); fi
+  ok "${#legacy_block[@]} lines inside a marked migration block are not judged"
+fi
+
 literals=()
 for entry in "${literals_found[@]}"; do
   IFS=$'\t' read -r kind name where <<<"$entry"
@@ -357,7 +406,7 @@ done
 if ((${#literals[@]})); then
   mapfile -t detail < <(summarize literals)
   fail 'no path under an image root carries a host identity' \
-    "${#detail[@]} names are not in $allowlist"
+    "${#detail[@]} names are not allowlisted"
   printf '     %s\n' "${detail[@]}" >&2
 else
   ok 'no path under an image root carries a host identity'
@@ -374,17 +423,19 @@ roled=0
 while IFS=$'\t' read -r name where; do
   roled=$((roled + 1))
   [[ $name =~ $role_name_re ]] || continue
+  [[ $name =~ $role_artifact_re ]] && continue
   judge roles_named "$name" "$where"
 done < <(named_names)
 for entry in "${literals_found[@]}"; do
   IFS=$'\t' read -r kind name where <<<"$entry"
   [[ $kind == role ]] || continue
+  [[ $name =~ $role_artifact_re ]] && continue
   judge roles_named "$name" "$where"
 done
 if ((${#roles_named[@]})); then
   mapfile -t detail < <(summarize roles_named)
   fail 'no name or path is prefixed by a role' \
-    "${#detail[@]} names are not in $allowlist"
+    "${#detail[@]} names are not allowlisted"
   printf '     %s\n' "${detail[@]}" >&2
 else
   ok "$roled unit, template and container names carry no role prefix"
@@ -403,7 +454,7 @@ done < <(container_names)
 if ((${#containers[@]})); then
   mapfile -t detail < <(summarize containers)
   fail 'no container carries a host identity in its name' \
-    "${#detail[@]} names are not in $allowlist"
+    "${#detail[@]} names are not allowlisted"
   printf '     %s\n' "${detail[@]}" >&2
 else
   ok "$quadlets Quadlet container names carry no host identity"
@@ -564,7 +615,7 @@ done < <(git grep -nE \
 if ((${#dirs[@]})); then
   mapfile -t detail < <(summarize dirs)
   fail 'no directory a unit asks systemd for carries a host identity' \
-    "${#detail[@]} names are not in $allowlist"
+    "${#detail[@]} names are not allowlisted"
   printf '     %s\n' "${detail[@]}" >&2
 else
   ok "$scanned directory values and specifier paths carry no host identity"
@@ -583,7 +634,7 @@ if ((${#gone[@]})); then
   fail "every allowlist row is still in the tree" \
     "${#gone[@]} are gone: delete the row, the task named in it has run"
   printf '     %s\n' "${gone[@]}" >&2
-else
+elif [[ -f $allowlist ]]; then
   ok "the allowlist's $((${#allow_task[@]})) names are all still in the tree"
 fi
 

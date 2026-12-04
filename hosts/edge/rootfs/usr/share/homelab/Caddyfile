@@ -7,7 +7,7 @@
 # would be frozen at the install's version and a route change would never reach
 # a running box. /usr is the image's, so a deploy that bumps the image bumps this
 # file. The four environment values it substitutes are the operator's, in
-# /etc/caddy/edge.env (0640 root:caddy, written by edge-bootstrap), and the unit
+# /etc/caddy/site.env (0640 root:caddy, written by edge-bootstrap), and the unit
 # that runs this file is skipped while that file is absent.
 {
 	# One ACME address for both names; Let's Encrypt uses it for expiry notices
@@ -108,7 +108,7 @@ terminal.sammohr.dev {
 	header Strict-Transport-Security "max-age=31536000"
 	header X-Robots-Tag noindex
 	header Cache-Control "private, no-store"
-	# The default is what an edge.env written before this name existed falls back
+	# The default is what an env file written before this name existed falls back
 	# to: the image ships this file but the operator's env file is rewritten by
 	# edge-bootstrap.sh, and without a default a deploy that lands first leaves the
 	# placeholder empty, which is a Caddyfile that refuses to load and takes the

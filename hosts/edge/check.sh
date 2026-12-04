@@ -198,10 +198,10 @@ no_port_80() {
 # invariant is that it is absent. The ACME address and the two Service names are derived from the
 # tailnet domain, so they are the operator's and can never be image content.
 operator_env_file() {
-  grep -qE '^EnvironmentFile=/etc/caddy/edge.env$' "$caddy_unit" || return 1
-  [[ ! -e $root/etc/caddy/edge.env ]] || return 1
+  grep -qE '^EnvironmentFile=/etc/caddy/site.env$' "$caddy_unit" || return 1
+  [[ ! -e $root/etc/caddy/site.env ]] || return 1
   $doctrine || return 0
-  grep -qF 'test ! -e /etc/caddy/edge.env' "$containerfile"
+  grep -qF 'test ! -e /etc/caddy/site.env' "$containerfile"
 }
 
 # The Caddyfile is image content under /usr, and the unit is told so with --config.
@@ -369,7 +369,7 @@ unit_limits_spelled_right() {
 # a systemd credential from a path bootc deliberately does not reconcile.
 no_secret_in_the_image() {
   local path
-  for path in etc/homelab/tailscale-authkey etc/caddy/edge.env etc/sops/age/keys.txt; do
+  for path in etc/homelab/tailscale-authkey etc/caddy/site.env etc/sops/age/keys.txt; do
     if [[ -e $root/$path ]]; then return 1; fi
   done
   if grep -rqIE 'tskey-|BEGIN [A-Z ]*PRIVATE KEY|AGE-SECRET-KEY|^sops:' "$root"; then return 1; fi
@@ -722,7 +722,7 @@ check 'Caddy serves exactly the four public names' exactly_four_names
 check 'no site proxies 443' no_site_proxies_443
 check 'no site answers plain HTTP' no_plain_http_site
 check 'Caddy never binds port 80' no_port_80
-check "the Caddy environment file is the operator's, at /etc/caddy/edge.env" operator_env_file
+check "the Caddy environment file is the operator's, at /etc/caddy/site.env" operator_env_file
 check 'the Caddyfile ships outside /etc' caddyfile_outside_etc
 check 'the default firewalld zone is drop' default_zone_drop
 check 'the public zone carries no service' public_zone_carries_no_service

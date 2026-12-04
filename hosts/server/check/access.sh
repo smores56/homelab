@@ -47,10 +47,10 @@ check "the sudo key file is installed 0600" has 'chmod 0600 /etc/ssh/sudo_author
 check "the one local policy module is the model map" \
   test "$(find hosts/server/rootfs/usr/share/selinux -name '*.cil' -printf '%f\n')" = homelab.cil
 check "no policy loader unit ships" \
-  test ! -e hosts/server/units/systemd/smortress-selinux-sudo-rssh.service
+  test ! -e hosts/server/units/systemd/selinux-sudo-rssh.service
 check "no policy loader script ships" \
   test ! -e scripts/selinux-sudo-rssh-load.sh
-check "the image wires no policy loader" lacks 'smortress-selinux-sudo-rssh' hosts/server/Containerfile
+check "the image wires no policy loader" lacks 'selinux-sudo-rssh' hosts/server/Containerfile
 
 # The retired TOTP stack may not leave a trace: the skill moved to a touch, and a
 # leftover usersfile, enrollment script or package reference would be state

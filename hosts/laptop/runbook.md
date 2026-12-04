@@ -294,7 +294,7 @@ systemd-sysext status
 #                 /usr/bin/start-umbriel  (the host fact SYSEXT_REQUIRED)
 rpm -qa | grep -E 'umbriel|portal-umbriel'
 #   the pair is not an RPM install: it lives in the DDI, so this prints nothing
-journalctl -u smorespro-sysext-update.service -b   # the last nightly run
+journalctl -u sysext-update.service -b   # the last nightly run
 ```
 
 A nightly merge replaces `/usr` under the running session and does not touch it:
@@ -303,7 +303,7 @@ one, or `sudo systemctl restart greetd` from a TTY.
 
 ### The boot fetched it, or the boot gave a shell
 
-`smorespro-sysext-first-boot.service` is conditioned on `/usr/bin/start-umbriel`:
+`sysext-first-boot.service` is conditioned on `/usr/bin/start-umbriel`:
 a boot whose merged tree lacks it runs `/usr/libexec/sysext-update` before
 greetd, bounded to five minutes. A boot before the extension has ever landed is
 the normal case for a fresh install; a boot after a bad DDI is the failure case.
@@ -311,11 +311,11 @@ Either way a fetch that cannot finish gives `start-session`'s fallback, a login
 shell as `smores`, and the 04:00 timer retries.
 
 ```sh
-systemctl status smorespro-sysext-first-boot.service
+systemctl status sysext-first-boot.service
 #   inactive (dead) is success for a oneshot; failed means the fetch or the
 #   capability check gave up, and greetd started the shell
-journalctl -u smorespro-sysext-first-boot.service -b
-systemctl status smorespro-sysext-update.timer         # the retry
+journalctl -u sysext-first-boot.service -b
+systemctl status sysext-update.timer         # the retry
 ```
 
 ### Roll back a bad extension
@@ -339,7 +339,7 @@ next publish regardless.
 
 ```sh
 sudo rm /var/lib/extensions/laptop.sysext.raw
-sudo systemctl restart smorespro-sysext-first-boot.service
+sudo systemctl restart sysext-first-boot.service
 ```
 
 A DDI that fails to merge at boot is installed and not merged -- the shell is
@@ -360,5 +360,5 @@ skipped is this case.
 
 ```sh
 systemd-sysext status                    # present but not merged
-journalctl -u smorespro-sysext-update.service -b   # the nightly run, not the timer
+journalctl -u sysext-update.service -b   # the nightly run, not the timer
 ```

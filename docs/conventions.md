@@ -81,10 +81,24 @@ Two rules make a bare unit name safe:
   laptop runs both layers, and which of the two a shadowed name starts is not
   something the name says.
 
-`scripts/check/names.sh` holds the four buckets over the tree. The names that
-predate the rule are listed in `scripts/check/names.allowlist`, which may only
-shrink: each row names the task that removes it, and an entry whose name is gone
-fails the check.
+`scripts/check/names.sh` holds the four buckets over the tree. No name that
+predates the rule is left, so `scripts/check/names.allowlist` is gone: a missing
+file is zero legacy names, and the row mechanism it held stays for a later rename
+to ratchet with.
+
+Two shapes are deliberately outside the rules:
+
+- **A runbook's migration step is history.** The commands an operator runs to move
+  a host off the previous image quote the names that image used, and those are
+  instructions about old state rather than a live name. A line
+  `<!-- names:legacy -->` exempts the fenced block that follows it, and only that
+  block: a step written as prose outside one is still judged. Mark the block,
+  never the file.
+- **The role bucket owns the sysext asset.** `<role>.sysext.raw`, the
+  `<role>.sysext.raw.prev` copy the updater keeps as its rollback, the
+  `sysext-<role>-latest` release it downloads from and the CI baseline at
+  `build/baseline/<role>.sysext.raw` are the artefact that must differ per host,
+  so their role prefix is the bucket and not a name inside an image.
 
 ## Layout
 

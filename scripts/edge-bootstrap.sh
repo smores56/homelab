@@ -95,7 +95,7 @@ caddy_config=${EDGE_CADDY_CONFIG:-/usr/share/homelab/Caddyfile}
 caddy_group=${EDGE_CADDY_GROUP:-caddy}
 caddy_user=${EDGE_CADDY_USER:-caddy}
 ssh_dir=${EDGE_SSH_DIR:-/etc/ssh}
-edge_env=$caddy_dir/edge.env
+site_env=$caddy_dir/site.env
 authkey_file=$secrets_dir/tailscale-authkey
 node_id_file=$state_dir/tailnet-node-id
 # `tailscale up` lands seconds after the join unit starts, not with it, so the
@@ -291,16 +291,16 @@ caddy_validate() {
   (
     export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM TERMINAL_UPSTREAM
     "$caddy_bin" validate --config "$caddy_config" --adapter caddyfile >/dev/null
-  ) || die "$caddy_bin refused $caddy_config with these values; $edge_env is unchanged"
+  ) || die "$caddy_bin refused $caddy_config with these values; $site_env is unchanged"
 }
 
-write_edge_env() {
+write_site_env() {
   local tmp
   # The directory has to be traversable by the caddy user, which the environment
   # file's own 0640 root:caddy does not make it: a 0750 root:root directory locks
   # the service out of the file it is told to read.
   install -d -m 0755 "$caddy_dir" || die "cannot create $caddy_dir"
-  tmp=$(mktemp "$caddy_dir/.edge.env.XXXXXX") || die "cannot create a temporary file in $caddy_dir"
+  tmp=$(mktemp "$caddy_dir/.site.env.XXXXXX") || die "cannot create a temporary file in $caddy_dir"
   {
     printf 'SMORTRESS_FQDN=%s\n' "$SMORTRESS_FQDN"
     printf 'EDGE_ACME_EMAIL=%s\n' "$EDGE_ACME_EMAIL"
@@ -316,10 +316,10 @@ write_edge_env() {
     die "cannot give $tmp to group $caddy_group"
   }
   chmod 0640 "$tmp"
-  mv -f -- "$tmp" "$edge_env" || die "cannot install $edge_env"
+  mv -f -- "$tmp" "$site_env" || die "cannot install $site_env"
 }
 
-# state.json is what `smortress-deploy status` and the runbook read for the
+# state.json is what `scripts/deploy-apps.sh status` and the runbook read for the
 # commit and the digests, and neither can derive them from a box whose record is
 # empty. This is what records them, once; the apps commit the daily role compares
 # is its own record, written by the first apply.
@@ -425,7 +425,7 @@ validate_document
 check_secrets
 
 caddy_validate
-write_edge_env
+write_site_env
 # Caddy runs as User=caddy and keeps its account key and certificates under
 # /var/lib/caddy. The image creates that directory at boot
 # (/etc/tmpfiles.d/homelab.conf, 0750 caddy:caddy), and this repeats it at
@@ -440,7 +440,7 @@ install -d -o "$caddy_user" -g "$caddy_group" -m 0750 "$caddy_home" ||
 # is what brings it up; on a box already serving, the restart is also how a
 # changed upstream or name reaches Caddy, since `admin off` leaves no reload.
 "$systemctl_bin" restart caddy || die "cannot restart caddy"
-say "wrote $edge_env (0640 root:$caddy_group) and restarted caddy"
+say "wrote $site_env (0640 root:$caddy_group) and restarted caddy"
 
 write_secrets
 # The join unit reads the key as a systemd credential, not from the command line,
@@ -455,7 +455,7 @@ install_host_key
 pin_node_id
 
 say "bootstrap complete; this box now holds"
-note "  $edge_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the three Service upstreams"
+note "  $site_env  SMORTRESS_FQDN, EDGE_ACME_EMAIL and the three Service upstreams"
 note "  $secrets_dir  the tailscale auth key"
 if [[ -n $host_key ]]; then
   note "  $ssh_dir/ssh_host_ed25519_key  the host key you named, installed for sshd"

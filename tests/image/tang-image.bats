@@ -49,7 +49,7 @@ the socket adds a listener instead of replacing it|the socket resets ListenStrea
 the port goes back to 80|the socket resets ListenStream before moving Tang to 7654|hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/10-port.conf|s#ListenStream=7654#ListenStream=80#
 the per-connection instance loses its acl|the socket and the per-connection instance allow loopback and both smortress addresses|hosts/tang/rootfs/etc/systemd/system/tangd@.service.d/20-allow.conf|/^IPAddressAllow=/d
 the acl drops an address|the socket and the per-connection instance allow loopback and both smortress addresses|hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/20-allow.conf|s# 10.0.0.135/32##
-the lan zone opens tang to everyone|the LAN zone opens 7654 to the two smortress addresses and ssh to the LAN|hosts/tang/rootfs/etc/firewalld/zones/tang.xml|s#<source address="10.0.0.125/32"/>#<source address="10.0.0.0/24"/>#
+the lan zone opens tang to everyone|the LAN zone opens 7654 to the two smortress addresses and ssh to the LAN|hosts/tang/rootfs/etc/firewalld/zones/lan.xml|s#<source address="10.0.0.125/32"/>#<source address="10.0.0.0/24"/>#
 the tailnet zone publishes tang|the tailnet zone is ssh only and is the only interface anyone declares|hosts/tang/rootfs/etc/firewalld/zones/tailscale.xml|s#<service name="ssh"/>#<service name="ssh"/><port port="7654" protocol="tcp"/>#
 the join advertises a tag|the join renders smorespi, the operator's key and the enrollment marker|lib/hosts.d/tang.env|s#^TS_TAGS=$#TS_TAGS=tag:vps#
 the bind unit stops waiting for the join|the bind unit runs the helper for the tailscale zone after the join|lib/systemd/units/firewall-tailscale.service.in|s#tailscale-up.service$#tailscaled.service#

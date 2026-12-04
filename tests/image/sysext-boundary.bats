@@ -70,7 +70,7 @@ required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 }
 
 @test "the boundary accepts a name in neither" {
-    printf 'hosts/server/units/systemd/smortress-fresh.service\t/usr/lib/systemd/system/smortress-fresh.service\n' \
+    printf 'hosts/server/units/systemd/fresh.service\t/usr/lib/systemd/system/fresh.service\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$image" \

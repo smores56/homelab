@@ -253,7 +253,7 @@ cp "$repo/lib/ssh/authorized-keys.d/smores" \
 # fixture key rather than the operator's public one.
 if $synthetic; then
   cp "$repo/tests/fixtures/cosign.pub" "$files_dir/lib/containers/cosign.pub"
-  printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOnlyForButaneValidation smortress-fixture' \
+  printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOnlyForButaneValidation homelab-fixture' \
     >"$files_dir/hosts/server/ignition/operator/ssh_authorized_keys"
 else
   cp "$repo/lib/containers/cosign.pub" "$files_dir/lib/containers/cosign.pub"

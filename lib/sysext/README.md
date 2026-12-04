@@ -79,11 +79,11 @@ first makes `bootc` reject the next switch.**
 media: the recovery passphrases are not staged for the renderer at all.
 
 ```sh
-install -d -m 0700 hosts/server/ignition/operator /tmp/smortress-kit
+install -d -m 0700 hosts/server/ignition/operator /tmp/homelab-kit
 install -m 0644 "$HOME/.ssh/id_ed25519.pub" hosts/server/ignition/operator/ssh_authorized_keys
 ( umask 077
-  openssl rand -base64 48 >/tmp/smortress-kit/root-recovery-passphrase
-  openssl rand -base64 48 >/tmp/smortress-kit/data-recovery-passphrase
+  openssl rand -base64 48 >/tmp/homelab-kit/root-recovery-passphrase
+  openssl rand -base64 48 >/tmp/homelab-kit/data-recovery-passphrase
 )
 curl -sf "$(cat hosts/server/ignition/operator/tang-url 2>/dev/null \
   || printf '%s\n' http://10.0.0.193:7654)/adv" >/tmp/tang-adv.json
@@ -96,9 +96,9 @@ printf '%s\n' "$disk" >hosts/server/ignition/operator/disk
 ```
 
 ```sh
-shred -u /tmp/smortress-kit/root-recovery-passphrase \
-  /tmp/smortress-kit/data-recovery-passphrase
-rmdir /tmp/smortress-kit
+shred -u /tmp/homelab-kit/root-recovery-passphrase \
+  /tmp/homelab-kit/data-recovery-passphrase
+rmdir /tmp/homelab-kit
 ```
 
 The account hash (`["smores"]["password_hash"]` in `secrets/boot.json`) is not an
@@ -1551,8 +1551,8 @@ snapshot, but nothing stages it any more), and the retired containers leave
 stopped stubs and one named volume behind:
 
 ```sh
-sudo podman rm -f smortress-agent-webui-general smortress-agent-webui-personal \
-  smortress-agent-workspace-personal
+sudo podman rm -f agent-webui-general agent-webui-personal \
+  agent-workspace-personal
 sudo podman volume rm agent-workspace-state
 sudo podman image prune -f
 ```

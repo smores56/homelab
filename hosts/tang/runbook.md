@@ -81,7 +81,7 @@ podman run --rm --privileged -v /dev:/dev -v "$PWD:/work" -w /work \
 ## 4. First boot
 
 The Ignition document carries the hostname, the `smores` user with the PIV 9a
-public keys, the `SmoresNet` WiFi keyfile with `zone=tang`, and sshd enabled.
+public keys, the `SmoresNet` WiFi keyfile with `zone=lan`, and sshd enabled.
 `hosts/tang/ignition/tang.bu` is the template; the PSK and the account hash are
 the operator's, are substituted on the machine that writes the card, and are
 never committed.
@@ -153,6 +153,7 @@ and never image content, so they move by hand: the key and the thumbprint live u
 updater's state under `/var/lib/homelab/update`. Move them in the switch window,
 before the first boot that runs the new units:
 
+<!-- names:legacy -->
 ```sh
 sudo install -d -m 0755 /etc/homelab /var/lib/homelab
 sudo mv /etc/tang/. /etc/homelab/           # tailscale-authkey, expected-thumbprint
@@ -168,6 +169,30 @@ tailscale status
 `/etc/homelab/expected-thumbprint`: a move that misses it turns a healthy Tang into a
 failed boot. The Tang keys themselves are not in any of these directories -- they stay
 in `/var/db/tang`, where `tangd` reads them.
+
+**The WiFi profile's zone is `lan` now.** firewalld names a zone after the file
+the image ships, so the profile the ignition wrote has to be re-pointed in the
+same window: a profile bound to a zone the image no longer ships lands `wlan0`
+in Fedora's default zone, and Tang is unreachable at the first unattended boot.
+
+<!-- names:legacy -->
+```sh
+# the saved profile said zone=tang, which this image no longer has
+sudo nmcli connection modify SmoresNet connection.zone lan
+sudo nmcli connection up SmoresNet
+sudo firewall-cmd --get-active-zones       # wlan0 under lan
+```
+
+**The units the previous image enabled are still linked in `/etc`.** A
+deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
+holds one dangling symlink per unit the new image no longer ships -- a renamed
+unit under `multi-user.target.wants/`, a retired timer under
+`timers.target.wants/`. systemd skips a dangling symlink, so nothing fails and
+nothing starts twice, and the operator may sweep them in the same window:
+
+```sh
+sudo find /etc/systemd/system -xtype l -delete
+```
 
 ## 7. The cutover
 

@@ -146,7 +146,7 @@ published beside the DDI: an unchanged pair builds nothing. A moved pair runs
 a library the image lacks fails the publish instead of the login.
 
 **Acquisition.** A boot whose merged tree does not carry `/usr/bin/start-umbriel`
-fetches the extension before greetd starts: `smorespro-sysext-first-boot.service`
+fetches the extension before greetd starts: `sysext-first-boot.service`
 is conditioned on that capability, runs `/usr/libexec/sysext-update` under a
 five-minute bound, and greetd is ordered behind it. The DDI lands on persistent
 `/var`, so every later boot merges it with no network at all and the condition

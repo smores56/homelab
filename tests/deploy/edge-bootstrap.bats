@@ -155,7 +155,7 @@ group_of() { stat -c %G "$1"; }
 
 wrote_nothing() {
     assert [ ! -e "$DEPLOY_SECRETS_DIR" ]
-    assert [ ! -e "$EDGE_CADDY_DIR/edge.env" ]
+    assert [ ! -e "$EDGE_CADDY_DIR/site.env" ]
     assert [ ! -e "$EDGE_SSH_DIR" ]
     assert_equal "$(cat "$log/systemctl-calls")" ""
 }
@@ -185,35 +185,35 @@ wrote_nothing() {
 
 # --- the Caddy environment file -------------------------------------------
 
-@test "edge.env carries the three upstreams derived from the tailnet domain" {
+@test "site.env carries the three upstreams derived from the tailnet domain" {
     run_ok "$(standard_document)" --host-key "$kit_key"
-    assert_equal "$(sed -n 's/^IMMICH_UPSTREAM=//p' "$EDGE_CADDY_DIR/edge.env")" \
+    assert_equal "$(sed -n 's/^IMMICH_UPSTREAM=//p' "$EDGE_CADDY_DIR/site.env")" \
         https://immich.stonecat-jazz.ts.net
-    assert_equal "$(sed -n 's/^OPDS_UPSTREAM=//p' "$EDGE_CADDY_DIR/edge.env")" \
+    assert_equal "$(sed -n 's/^OPDS_UPSTREAM=//p' "$EDGE_CADDY_DIR/site.env")" \
         https://opds.stonecat-jazz.ts.net
-    assert_equal "$(sed -n 's/^TERMINAL_UPSTREAM=//p' "$EDGE_CADDY_DIR/edge.env")" \
+    assert_equal "$(sed -n 's/^TERMINAL_UPSTREAM=//p' "$EDGE_CADDY_DIR/site.env")" \
         https://terminal.stonecat-jazz.ts.net
-    assert_equal "$(sed -n 's/^SMORTRESS_FQDN=//p' "$EDGE_CADDY_DIR/edge.env")" \
+    assert_equal "$(sed -n 's/^SMORTRESS_FQDN=//p' "$EDGE_CADDY_DIR/site.env")" \
         smortress.stonecat-jazz.ts.net
-    assert_equal "$(sed -n 's/^EDGE_ACME_EMAIL=//p' "$EDGE_CADDY_DIR/edge.env")" \
+    assert_equal "$(sed -n 's/^EDGE_ACME_EMAIL=//p' "$EDGE_CADDY_DIR/site.env")" \
         ops@example.com
 }
 
 # caddy.service runs as User=caddy and reads the file through EnvironmentFile,
 # so the mode and the group are the difference between a proxy that starts and one
 # that cannot read its own configuration.
-@test "edge.env is 0640 root:caddy" {
+@test "site.env is 0640 root:caddy" {
     assert grep -qF 'EDGE_CADDY_GROUP:-caddy' "$script"
     run_ok "$(standard_document)" --host-key "$kit_key"
-    assert_equal "$(mode_of "$EDGE_CADDY_DIR/edge.env")" 640
-    assert_equal "$(group_of "$EDGE_CADDY_DIR/edge.env")" "$EDGE_CADDY_GROUP"
+    assert_equal "$(mode_of "$EDGE_CADDY_DIR/site.env")" 640
+    assert_equal "$(group_of "$EDGE_CADDY_DIR/site.env")" "$EDGE_CADDY_GROUP"
 }
 
 @test "caddy validates the new values before the file they live in is replaced" {
     STUB_CADDY_EXIT=1 bootstrap "$(standard_document)" --host-key "$kit_key"
     assert_not_equal "$rc" 0
     assert_contains "$out" "refused $EDGE_CADDY_CONFIG"
-    assert [ ! -e "$EDGE_CADDY_DIR/edge.env" ]
+    assert [ ! -e "$EDGE_CADDY_DIR/site.env" ]
     run grep -q '^restart caddy ' "$log/systemctl-calls"
     assert_failure
 }

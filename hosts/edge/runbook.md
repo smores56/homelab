@@ -329,7 +329,7 @@ already on disk.
 **A night that replaced the image ends with three steps.** The merge puts the new
 config under `/usr` while Caddy is running, so the updater runs
 `/usr/libexec/caddy-apply` after it starts what the extension ships:
-`caddy validate` parses the merged file with `/etc/caddy/edge.env`, the unit is
+`caddy validate` parses the merged file with `/etc/caddy/site.env`, the unit is
 restarted to load it (the file sets `admin off`, so a reload would change
 nothing), and `photos`, `opds` and `recovery` are asked for the answer each one
 owns. A step that fails is counted and the run exits nonzero into
@@ -398,6 +398,7 @@ The shared paths are named `homelab` now: the operator's files live under
 the new names and reads nothing else, so move the directory in the same window as
 the switch, before the first boot that starts the new units:
 
+<!-- names:legacy -->
 ```sh
 sudo install -d -m 0700 /etc/homelab /var/lib/homelab
 sudo mv /etc/smoresnet/. /etc/homelab/      # notifications.yaml, tailscale-authkey, recovery.secret
@@ -410,9 +411,31 @@ sudo rm -f /etc/tmpfiles.d/smoresnet-edge.conf
 **Move the marker; do not recreate it.** It is what tells
 `tailscale-up.service` the box is already on the tailnet, and a missing
 marker sends it back through `tailscale up` with whatever key
-`/etc/homelab/tailscale-authkey` still holds. `/etc/tmpfiles.d/smoresnet-edge.conf`
-is the previous image's fragment, and bootc keeps an `/etc` file the image drops: left
-in place it makes the old state directory again at every boot.
+`/etc/homelab/tailscale-authkey` still holds. The previous image's tmpfiles
+fragment is not the new image's, and bootc keeps an `/etc` file the image drops:
+left in place it makes the old state directory again at every boot.
+
+**The Caddy environment file is `site.env` now.** The unit is conditioned on
+`/etc/caddy/site.env`, so a box whose bootstrap wrote the old name starts no
+Caddy at all and its three public names stop answering. Move the file in the
+same window, or re-run `scripts/edge-bootstrap.sh`, which writes the new name:
+
+<!-- names:legacy -->
+```sh
+sudo mv /etc/caddy/edge.env /etc/caddy/site.env
+sudo systemctl restart caddy
+```
+
+**The units the previous image enabled are still linked in `/etc`.** A
+deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
+holds one dangling symlink per unit the new image no longer ships -- a renamed
+unit under `multi-user.target.wants/`, a retired timer under
+`timers.target.wants/`. systemd skips a dangling symlink, so nothing fails and
+nothing starts twice, and the operator may sweep them in the same window:
+
+```sh
+sudo find /etc/systemd/system -xtype l -delete
+```
 
 Prove the two files the units read are where they now look:
 

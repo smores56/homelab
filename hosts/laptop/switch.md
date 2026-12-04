@@ -193,7 +193,7 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
   is no greeter and no second login, so the usual ones are a missing `smores`
   user, a PAM failure, or `start-session` having exec'd the login shell because
   the compositor's extension is not merged. `systemd-sysext status` and
-  `journalctl -u smorespro-sysext-first-boot.service -b` say which; the recovery
+  `journalctl -u sysext-first-boot.service -b` say which; the recovery
   is `runbook.md` section 7.
 - `start-umbriel` run by hand from the TTY starts the session for debugging.
 - `bootc rollback` returns to the previous deployment; the pinned Fedora

@@ -246,7 +246,7 @@ check "the health list requires the pool" grep -qxF 'zpool.service' "$units_file
 # seeded by hand after the first landing, so a failed run there must page rather
 # than roll the host back onto an image that cannot deploy.
 if grep -vE '^[[:space:]]*#' "$units_file" |
-  grep -qE '^smortress-(platform|apps)-update\.(service|timer)[[:space:]]*$'; then
+  grep -qE '^(platform|apps)-update\.(service|timer)[[:space:]]*$'; then
   bad "the health list requires no update unit (their secret is seeded after the first deploy)"
 else
   ok "the health list requires no update unit (their secret is seeded after the first deploy)"

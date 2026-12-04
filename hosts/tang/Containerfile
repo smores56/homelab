@@ -114,8 +114,8 @@ RUN set -eux; \
 RUN set -eux; \
     test "$(grep -c '^ListenStream=7654$' /etc/systemd/system/tangd.socket.d/10-port.conf)" = 1; \
     grep -qxF 'ListenStream=' /etc/systemd/system/tangd.socket.d/10-port.conf; \
-    test -f /etc/firewalld/zones/tang.xml; \
-    grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/tang.xml; \
+    test -f /etc/firewalld/zones/lan.xml; \
+    grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/lan.xml; \
     ! grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/tailscale.xml; \
     test -x /usr/bin/tailscaled; \
     test ! -e /etc/homelab/tailscale-authkey; \
