@@ -4,7 +4,7 @@ A signed-out browser cannot join Firefox Sync unattended, so the profile is
 seeded once from the desktop's own sign-in and then kept alive by the browser:
 the archive carries a quiesced ``places.sqlite`` (so the feed starts with the
 history that is already on the machine) and the Firefox Accounts files the
-desktop wrote (``signedInUser.json``, ``logins.json``, ``key4.db``). This module
+desktop wrote (``signedInUser.json``, ``logins.json``, ``key4.db``, ``cert9.db``). This module
 unpacks it into the profile volume exactly once, writes the reviewed preferences
 to ``user.js`` and leaves a marker; a profile that already has one is refused, so
 a restart never overwrites a live browser's database.
@@ -39,6 +39,10 @@ UNIT = "agent-waterfox-seed"
 
 #: The archive's one top-level directory and the marker that makes the seed once.
 PROFILE = "profile"
+#: The files Firefox Accounts needs together. NSS opens key4.db and cert9.db in
+#: one database: without cert9 the login manager cannot decrypt the session and
+#: the browser starts signed out, so a partial set is refused instead of seeded.
+CREDENTIALS = ("signedInUser.json", "logins.json", "key4.db", "cert9.db")
 MARKER = ".seeded"
 PREF_FILE = "user.js"
 OWNER_UID = 1000
@@ -109,6 +113,11 @@ def _members(archive: Path) -> list[tarfile.TarInfo]:
             raise SeedError(f"{name!r} is a link; the seed carries regular files only")
         if member.ischr() or member.isblk() or member.isfifo() or member.isdev():
             raise SeedError(f"{name!r} is not a regular file or directory")
+    names = {member.name for member in members}
+    present = {name for name in CREDENTIALS if f"{PROFILE}/{name}" in names}
+    if present and len(present) != len(CREDENTIALS):
+        missing = ", ".join(sorted(set(CREDENTIALS) - present))
+        raise SeedError(f"the credential set is incomplete: {missing} is missing")
     return members
 
 

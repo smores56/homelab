@@ -62,13 +62,14 @@ class SeedTests(unittest.TestCase):
                 "profile/signedInUser.json": b"{}",
                 "profile/logins.json": b"{}",
                 "profile/key4.db": b"key4",
+                "profile/cert9.db": b"cert9",
             }
         )
         profile = self.root / "profile"
         self.assertTrue((profile / "places.sqlite").is_file())
         self.assertTrue((profile / "key4.db").is_file())
         self.assertTrue((self.root / ".seeded").is_file())
-        self.assertEqual(details["files"], 5)  # four copies plus user.js
+        self.assertEqual(details["files"], 6)  # five copies plus user.js
         # The unit deletes the archive after a successful run; the module never does.
         self.assertTrue(self.archive.exists())
 
@@ -120,6 +121,23 @@ class SeedTests(unittest.TestCase):
             tar.addfile(link)
         with self.assertRaisesRegex(seeder.SeedError, "link"):
             seeder.seed(path, self.root, uid=os.getuid(), gid=os.getgid())
+        self.assertFalse((self.root / "profile").exists())
+
+    def test_a_credential_set_without_cert9_is_refused(self) -> None:
+        # NSS opens key4.db and cert9.db together; without cert9 the login
+        # manager cannot decrypt the FxA entry and the browser starts signed out.
+        an_archive(
+            self.archive,
+            {
+                "profile": None,
+                "profile/places.sqlite": b"places",
+                "profile/signedInUser.json": b"{}",
+                "profile/logins.json": b"{}",
+                "profile/key4.db": b"key4",
+            },
+        )
+        with self.assertRaisesRegex(seeder.SeedError, "cert9.db"):
+            seeder.seed(self.archive, self.root, uid=os.getuid(), gid=os.getgid())
         self.assertFalse((self.root / "profile").exists())
 
     def test_an_archive_without_a_profile_directory_is_refused(self) -> None:
