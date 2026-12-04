@@ -150,6 +150,10 @@ run_check() {
     assert_success
     run grep -E '^After=.*\bsyncthing\.service\b' "$quadlet"
     assert_success
+    # The container is a payload unit, so it starts from the update pass and not
+    # from the boot transaction: After alone would let it run before the GUI.
+    run grep -E '^Wants=.*\bsyncthing\.service\b' "$quadlet"
+    assert_success
     # The key it reads is in config.xml on the syncthing-config dataset, so the
     # dataset is required: an unmounted directory is not a GUI that is starting.
     run grep -E '^Requires=.*smortress-zfs-ready@state-syncthing-config\.service' "$quadlet"

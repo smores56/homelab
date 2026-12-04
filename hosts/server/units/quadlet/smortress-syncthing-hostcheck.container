@@ -44,7 +44,7 @@ Description=Turn the Syncthing GUI's host check back on
 Requires=smortress-zfs-ready@state-syncthing-config.service
 After=network.target smortress-zfs-ready@state-syncthing-config.service
 After=syncthing.service
-Wants=network.target
+Wants=network.target syncthing.service
 
 [Container]
 Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:329e98bf94d94cf3c7abd9cde92abbaee07686816f0fca7ee7b13dfa76eaac81
