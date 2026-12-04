@@ -39,6 +39,9 @@ Environment=AGENT_MEDIA_ENABLED_TOOLS=immich_album_list,immich_album_create,immi
 Secret=agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,uid=1000,gid=1000,mode=0400
 Secret=agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400
 ReadOnly=true
+# crun 1.31 stopped creating a mounted secret's mount point on a read-only
+# rootfs, so the directory the secret lands in is a tmpfs (podman #30301).
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
 Tmpfs=/tmp
 NoNewPrivileges=true
 DropCapability=ALL

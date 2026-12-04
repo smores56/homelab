@@ -38,6 +38,9 @@ Environment=TINYFISH_PROXY_PORT=18009
 Environment=TZ=UTC
 PublishPort=127.0.0.1:18009:18009
 ReadOnly=true
+# crun 1.31 stopped creating a mounted secret's mount point on a read-only
+# rootfs, so the directory the secret lands in is a tmpfs (podman #30301).
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
 NoNewPrivileges=true
 DropCapability=ALL
 
