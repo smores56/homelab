@@ -314,6 +314,18 @@ unset _q
   ! grep -q '^PublishPort=' "$agent_media"
 }
 
+# The two credentials are the sidecar's alone. The agent reaches it by container
+# name over agent-local.network, so a Secret= line in the agent's own unit would
+# hand it the value the whole arrangement exists to keep away.
+@test "the agent-media sidecar mounts the two credentials read-only" {
+  local secret
+  for secret in agent-immich-api-key agent-mail-app-password; do
+    grep -qxF "Secret=$secret,type=mount,target=/run/secrets/$secret,uid=1000,gid=1000,mode=0400" \
+      "$agent_media"
+  done
+  ! grep -q '^Secret=' hosts/server/units/quadlet/agent-local.container
+}
+
 # The proxy resolves to agent-general.network; nanobot's SSRF guard refuses a
 # private address unless the config names its range. The network file pins the
 # subnet, so the whitelist cannot drift when netavark picks the next /24.

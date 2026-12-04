@@ -16,7 +16,7 @@ podman_bin=${PODMAN_BIN:-podman}
 # One line on purpose: the application Quadlet suite (tests/core/app-quadlets-*.bats)
 # reads the names from the `readonly names=(` line to prove every declared secret has
 # a decrypted source.
-readonly names=(immich-db-password opdshelf-admin-password agent-hosted-key tinyfish-api-key simplefin-access-url tmail-bridge-password brave-sync-seed)
+readonly names=(immich-db-password opdshelf-admin-password agent-immich-api-key agent-mail-app-password agent-hosted-key tinyfish-api-key simplefin-access-url tmail-bridge-password brave-sync-seed)
 
 for name in "${names[@]}"; do
   src=$secrets_dir/$name.yaml

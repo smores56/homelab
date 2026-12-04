@@ -51,7 +51,20 @@ a fallback.
 
 `AGENT_MEDIA_ENABLED_TOOLS` is the explicit list (comma-separated); it is empty
 by default, so a deployment that has not been reviewed for a tool cannot call
-it. A name that is not registered is a startup error. `AGENT_MEDIA_IMMICH_URL`
+it. A name that is not registered is a startup error. The server's Quadlet
+enables the seven album tools; an edited list reaches the process on restart, and
+the change is reviewed here rather than in the agent's config.
+
+The two providers:
+
+- Immich is `http://smortress-immich-server:2283` on `immich.network`.
+- Thundermail is the mail and calendar host: IMAPS and submission on
+  `mail.thundermail.com` (993/587), ManageSieve on 4190 with STARTTLS, and
+  CalDAV at `https://mail.thundermail.com/dav/cal/`. The account is the
+  provider's primary, `smores@thundermail.com`: a `sammohr.dev` alias is
+  delivered mail, not a login.
+
+`AGENT_MEDIA_IMMICH_URL`
 defaults to `http://smortress-immich-server:2283` and
 `AGENT_MEDIA_IMMICH_KEY_FILE` to `/run/secrets/agent-immich-api-key`; the key is
 read per call, so a rotation needs no restart, and a missing key is a tool error

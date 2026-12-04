@@ -7,9 +7,10 @@
 # never joins agent-general.network, so the sidecar's credentials cannot be
 # spent through the deployment that holds hosted-model authority.
 #
-# The credentials arrive as Secret= mounts in the change that provisions them.
-# This change carries the container, its networks and the image pin first, so
-# the boundary is reviewable and deployable before a provider account exists.
+# The Immich key and the mail app password arrive as Secret= mounts and are
+# read from /run/secrets at call time, so a rotation reaches the next request
+# and a container start never needs the value. They are the sidecar's alone: the
+# agent names this container and never holds either credential.
 #
 # The listen address is the container's wildcard address, not a host listener:
 # no port is published, and the agent reaches this container by name over
@@ -17,7 +18,8 @@
 # and every capability drops.
 [Unit]
 Description=agent-media MCP sidecar (Immich, mail and calendar tools)
-After=network-online.target
+Requires=smortress-sops-decrypt.service smortress-quadlet-secrets.service
+After=network-online.target smortress-sops-decrypt.service smortress-quadlet-secrets.service
 Wants=network-online.target
 
 [Container]
@@ -30,6 +32,12 @@ User=1000:1000
 Environment=AGENT_MEDIA_HOST=0.0.0.0
 Environment=AGENT_MEDIA_PORT=18010
 Environment=TZ=UTC
+# Empty by default would answer every call as an unknown tool; this deployment
+# has reviewed the seven album tools, and nothing else is reachable until a
+# later change adds a name here.
+Environment=AGENT_MEDIA_ENABLED_TOOLS=immich_album_list,immich_album_create,immich_album_rename,immich_album_delete,immich_album_add_asset,immich_album_remove_asset,immich_asset_search
+Secret=agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,uid=1000,gid=1000,mode=0400
+Secret=agent-mail-app-password,type=mount,target=/run/secrets/agent-mail-app-password,uid=1000,gid=1000,mode=0400
 ReadOnly=true
 Tmpfs=/tmp
 NoNewPrivileges=true
