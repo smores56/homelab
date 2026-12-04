@@ -1,4 +1,4 @@
-# The browsing collector's provider half: a real Waterfox, headless, one profile.
+# The browsing collector's provider half: a real Waterfox, one profile.
 #
 # Waterfox speaks Mozilla's Firefox Sync, and the only unattended way to keep a
 # profile in the account is to run the browser: the profile is seeded once with
@@ -9,18 +9,25 @@
 # (ffsclient) reverse-engineers an undocumented anti-bot challenge -- a worse
 # dependency than a browser this image pins by version and hash.
 #
+# **Not `--headless`.** BrowserGlue only initializes the Sync service from the
+# `browser-first-window-ready` observer, and headless never fires it: the browser
+# runs, opens Places and sits signed in, but Sync never starts (measured on
+# 6.7.9, 2026-12-04). A virtual framebuffer gives it a window without a display;
+# `waterfox-sync.sh` starts Xvfb and becomes the browser.
+#
 # The browser is a **release artifact**, not a distribution package, for the same
 # reason the Brave image's is: the OBS package is downloaded once at build time
 # and checked against the sha256 below, so the bytes that ship are the bytes
 # reviewed. `apt-get install ./…deb` resolves the package's own dependency list
 # (GTK, NSS, fontconfig, X libraries and the rest) instead of restating it here.
 #
-# The build proves the artifact can start: `--headless --screenshot` fails the
-# image, not the first boot, when a runtime library the deb forgot to declare is
-# missing. The sandbox is disabled for that smoke run and for the collector (the
-# unit spells the same two variables): the sealed host grants no user namespaces,
-# and the browser's compensation is the network -- one internal bridge, one
-# allowlist proxy, one resolver, no capabilities and a read-only root.
+# The build proves the artifact can start: a screenshot under the same virtual
+# framebuffer the unit uses fails the image, not the first boot, when a runtime
+# library the deb forgot to declare is missing. The sandbox is disabled for that
+# smoke run and for the collector (the unit spells the same two variables): the
+# sealed host grants no user namespaces, and the browser's compensation is the
+# network -- one internal bridge, one allowlist proxy, one resolver, no
+# capabilities and a read-only root.
 #
 # The base is pinned by digest, not tagged: a tag would move under the next build
 # and the digest this repository signs, pins in `scripts/quadlet-images.sh` and
@@ -41,7 +48,7 @@ ARG WATERFOX_DEB_URL=https://download.opensuse.org/repositories/isv:/BrowserWork
 # is not shipped beside a network client nobody asked for.
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates curl; \
+    apt-get install -y --no-install-recommends ca-certificates curl xvfb; \
     curl -fsSLo /tmp/waterfox.deb \
       "${WATERFOX_DEB_URL}/waterfox_${WATERFOX_VERSION}_amd64.deb"; \
     echo "${WATERFOX_SHA256}  /tmp/waterfox.deb" | sha256sum -c -; \
@@ -50,6 +57,11 @@ RUN set -eux; \
     apt-get purge -y curl; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt /var/cache/debconf; \
     waterfox --version
+
+# Start the virtual display Sync needs, then become the browser: BrowserGlue
+# only initializes Sync from the first-window-ready observer, which headless
+# never fires. The Quadlet supplies the arguments; the script supplies DISPLAY.
+COPY --chmod=0755 apps/waterfox_ingest/image/waterfox-sync.sh /usr/local/bin/waterfox-sync
 
 # Waterfox writes its profile under `$HOME/.waterfox` unless `-profile` replaces
 # it, and the Quadlet passes `-profile /data/profile`. HOME is the volume so a
@@ -64,14 +76,12 @@ RUN set -eux; \
 WORKDIR /data
 USER 1000:1000
 
-# The artifact starts: a headless screenshot needs GTK, fontconfig and the X
+# The artifact starts: a screenshot under Xvfb needs GTK, fontconfig and the X
 # libraries, so a package that dropped one fails here rather than on the host.
 RUN set -eux; \
     MOZ_DISABLE_CONTENT_SANDBOX=1 MOZ_DISABLE_GPU_SANDBOX=1 \
-      waterfox --headless --screenshot /tmp/smoke.png about:blank; \
+      /usr/local/bin/waterfox-sync waterfox --screenshot /tmp/smoke.png about:blank; \
     test -s /tmp/smoke.png; \
-    rm -rf /tmp/smoke.png /data/.waterfox /data/.cache
+    rm -rf /tmp/smoke.png /data/.waterfox /data/.cache /tmp/.X11-unix /tmp/.X99-lock
 
-# The arguments live in the Quadlet's `Exec=`, not here: the proxy and DNS
-# addresses are the egress gate's, and the unit is where the tests assert them.
-ENTRYPOINT ["waterfox"]
+ENTRYPOINT ["/usr/local/bin/waterfox-sync", "waterfox"]
