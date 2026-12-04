@@ -388,7 +388,11 @@ else
   ok "the runtime image ships no test suite"
 fi
 check "the browser unit ships with the egress gate it depends on" \
-  has 'hosts/server/units/quadlet/agent-waterfox.container' hosts/server/Containerfile
+  payload_ships '/usr/share/containers/systemd/agent-waterfox.container'
+check "the browser's egress proxy ships with it" \
+  payload_ships '/usr/share/containers/systemd/agent-egress-proxy.container'
+check "the browser's DNS gate ships with it" \
+  payload_ships '/usr/share/containers/systemd/agent-egress-dns.container'
 check "Syncthing's sync port is permitted on the tailscale zone" \
   has '<port port="22000" protocol="tcp"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 check "Syncthing's QUIC port is permitted on the tailscale zone" \

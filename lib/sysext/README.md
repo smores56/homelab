@@ -1196,10 +1196,13 @@ it is deployed**: a private package is a failed pull on the first boot.
 written by that version, and a major bump is its own window, never a step inside a
 data migration.
 
-### 5.2 Deploy the image that ships the Quadlets
+### 5.2 Deploy a Quadlet change
 
-Both planes are image changes, so switch the host and reboot (1.12), then read the
-generator and the containers:
+The application Quadlets are payload rows (SDLC #1286): the image ships none, so
+a change is an extension release and the 04:00 timer merges it, or the operator
+runs the updater by hand. Nothing here is a `bootc switch`, and the live apply
+recreates the units whose files changed. Read the generator and the containers
+after the merge:
 
 ```sh
 journalctl -b | grep -i quadlet-generator
@@ -1214,10 +1217,10 @@ is dropped with `requested Quadlet unit <name>.network was not found`.
 `Up`.
 
 `/etc/containers/systemd` is mutable and survives a `bootc` update, and Quadlet
-reads it before `/usr/share/containers/systemd`; the image ships every Quadlet in
-`/usr/share`. Never leave a whole `.container` in `/etc` for a name the image
-ships: the generator reads `/etc` first, so a stale copy shadows the image's unit
-without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
+reads it before `/usr/share/containers/systemd`; the extension ships every
+application Quadlet in `/usr/share`. Never leave a whole `.container` in `/etc`
+for a name the extension ships: the generator reads `/etc` first, so a stale copy
+shadows the payload's unit without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
 Restic status until its first backup:
 
 ```sh

@@ -41,13 +41,8 @@ on:
       # one of them must not reach this trigger: the exclusions after the
       # positives are that table, and the checker fails if one goes missing.
       - "hosts/server/units/systemd/**"
-      # The Quadlets, one COPY line each; `pattern.container` is the template
-      # nothing installs, and publishing on it would be a publish with no change.
-      - "hosts/server/units/quadlet/**"
-      - "!hosts/server/units/quadlet/pattern.container"
-      - "!hosts/server/units/quadlet/smortress-agent-config.container"
-      - "!hosts/server/units/quadlet/smortress-source-watch.container"
-      - "!hosts/server/units/quadlet/smortress-syncthing-hostcheck.container"
+      # The Quadlets are the extension's now (SDLC #1286): the image ships none,
+      # so a Quadlet change rebuilds nothing here.
       - "!hosts/server/units/systemd/smortress-restic-backup@.service"
       - "!hosts/server/units/systemd/smortress-restic-backup-hdd.timer"
       - "!hosts/server/units/systemd/smortress-restic-backup-r2.timer"

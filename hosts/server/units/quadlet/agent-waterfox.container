@@ -44,6 +44,9 @@
 [Unit]
 Description=Headless Waterfox for the browsing collector (Firefox Sync member)
 Requires=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-waterfox-network.service
+# The seed runs before the browser and is not in the boot transaction now that
+# both are payload units, so the container pulls it in itself (SDLC #1286).
+Wants=smortress-agent-waterfox-seed.service
 After=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-waterfox-network.service smortress-agent-waterfox-seed.service
 
 [Container]

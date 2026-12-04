@@ -39,7 +39,7 @@ sysext_workflow=.github/workflows/publish-server-sysext.yml
 boot	hosts/server/Containerfile
 boot	hosts/server/rootfs/etc/pam.d/sudo
 boot	hosts/server/units/systemd/smortress-sops-decrypt.service
-boot	hosts/server/units/quadlet/syncthing.container
+runtime	hosts/server/units/quadlet/syncthing.container
 boot	secrets/boot.json
 boot	scripts/sysext-update.sh
 boot	scripts/build-image.sh

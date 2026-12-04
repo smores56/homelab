@@ -213,7 +213,9 @@ unset _q
 @test "the rule is loaded before the model server starts" {
   local map_unit=hosts/server/units/systemd/smortress-selinux-nvidia-map.service
   grep -qxF 'Before=agent-model.service' "$map_unit" &&
-    grep -qF 'semodule -i /usr/share/selinux/smortress/agent-nvidia-map.cil' "$map_unit"
+    grep -qF 'semodule -i /usr/share/selinux/smortress/agent-nvidia-map.cil' "$map_unit" &&
+    grep -qE '^(Wants|Requires)=.*smortress-selinux-nvidia-map\.service' "$agent_model" &&
+    grep -qE '^After=.*smortress-selinux-nvidia-map\.service' "$agent_model"
 }
 
 @test "the CDI spec is generated before the model container starts" {
