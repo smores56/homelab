@@ -28,7 +28,7 @@ import threading
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import mail, mcp, tools
+from . import mail, mcp, sieve, tools
 from .audit import Audit
 from .immich import Immich
 
@@ -46,6 +46,10 @@ DEFAULT_MAIL_HOST = mail.DEFAULT_HOST
 DEFAULT_MAIL_PORT = mail.DEFAULT_PORT
 DEFAULT_MAIL_USER = mail.DEFAULT_USER
 DEFAULT_MAIL_KEY_FILE = mail.DEFAULT_KEY_FILE
+DEFAULT_SIEVE_HOST = sieve.DEFAULT_HOST
+DEFAULT_SIEVE_PORT = sieve.DEFAULT_PORT
+DEFAULT_SIEVE_USER = sieve.DEFAULT_USER
+DEFAULT_SIEVE_KEY_FILE = sieve.DEFAULT_KEY_FILE
 
 
 @dataclass(frozen=True)
@@ -65,6 +69,10 @@ class Settings:
     mail_port: int = DEFAULT_MAIL_PORT
     mail_user: str = DEFAULT_MAIL_USER
     mail_key_file: str = DEFAULT_MAIL_KEY_FILE
+    sieve_host: str = DEFAULT_SIEVE_HOST
+    sieve_port: int = DEFAULT_SIEVE_PORT
+    sieve_user: str = DEFAULT_SIEVE_USER
+    sieve_key_file: str = DEFAULT_SIEVE_KEY_FILE
     enabled_tools: tuple = ()
 
     @classmethod
@@ -86,6 +94,15 @@ class Settings:
             ) from None
         if not 0 < mail_port < 65536:
             raise ValueError(f"AGENT_MEDIA_MAIL_PORT is not a TCP port: {raw_mail_port!r}")
+        raw_sieve_port = source.get("AGENT_MEDIA_SIEVE_PORT", str(DEFAULT_SIEVE_PORT))
+        try:
+            sieve_port = int(raw_sieve_port)
+        except ValueError:
+            raise ValueError(
+                f"AGENT_MEDIA_SIEVE_PORT is not an integer: {raw_sieve_port!r}"
+            ) from None
+        if not 0 < sieve_port < 65536:
+            raise ValueError(f"AGENT_MEDIA_SIEVE_PORT is not a TCP port: {raw_sieve_port!r}")
         enabled = tuple(
             name.strip()
             for name in source.get("AGENT_MEDIA_ENABLED_TOOLS", "").split(",")
@@ -101,6 +118,10 @@ class Settings:
             mail_port=mail_port,
             mail_user=source.get("AGENT_MEDIA_MAIL_USER", DEFAULT_MAIL_USER),
             mail_key_file=source.get("AGENT_MEDIA_MAIL_KEY_FILE", DEFAULT_MAIL_KEY_FILE),
+            sieve_host=source.get("AGENT_MEDIA_SIEVE_HOST", DEFAULT_SIEVE_HOST),
+            sieve_port=sieve_port,
+            sieve_user=source.get("AGENT_MEDIA_SIEVE_USER", DEFAULT_SIEVE_USER),
+            sieve_key_file=source.get("AGENT_MEDIA_SIEVE_KEY_FILE", DEFAULT_SIEVE_KEY_FILE),
             enabled_tools=enabled,
         )
 
@@ -188,6 +209,12 @@ def build_clients(settings):
             port=settings.mail_port,
             user=settings.mail_user,
             key_file=settings.mail_key_file,
+        ),
+        sieve=sieve.Sieve(
+            host=settings.sieve_host,
+            port=settings.sieve_port,
+            user=settings.sieve_user,
+            key_file=settings.sieve_key_file,
         ),
     )
 

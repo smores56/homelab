@@ -152,7 +152,9 @@ class MailToolsTest(unittest.TestCase):
             key_file,
             connector=lambda _host, _port: imap,
         )
-        clients = tools.Clients(immich=Immich("http://127.0.0.1:1", key_file), mail=mail)
+        clients = tools.Clients(
+            immich=Immich("http://127.0.0.1:1", key_file), mail=mail, sieve=object()
+        )
         sidecar = Sidecar(
             server.Settings(
                 host="127.0.0.1",

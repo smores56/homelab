@@ -39,6 +39,17 @@ refused while the folder holds messages or sub-folders. Folder names are ASCII:
 carrying the modified UTF-7 spelling for a non-ASCII mailbox is a later task.
 Every mutating call is audited as described under the state directory.
 
+The Sieve tools are `sieve_script_list|get|put`, over ManageSieve on
+`mail.thundermail.com:4190`, which is TLS from the first byte (no STARTTLS) with
+SASL PLAIN on the same app password. `main` is the active script and includes
+`managed` (`:optional`), `human-rules` and `agent-rules`; the agent writes only
+`main` and `agent-rules`, and a write to either of the other two is refused by
+name. `managed` is Stalwart's own script, generated from the account's managed
+rules and reserved by the server; the operator provisions the other three once.
+Every upload is compiled with `CHECKSCRIPT` first and an empty upload is
+refused, so a syntax error or an empty body never reaches the server copy. A
+`main` write is trusted to keep its includes: the agent owns that script.
+
 `GET /healthz` is the probe; every other route is a 404 or a 405 with a JSON
 body. The stream half of streamable HTTP is not offered: the sidecar never sends
 a server-initiated message, so `GET /mcp` is a 405.
@@ -83,6 +94,11 @@ The mail settings are `AGENT_MEDIA_MAIL_HOST` (`mail.thundermail.com`),
 (`/run/secrets/agent-thundermail-app-password`). The password is read per call;
 a missing file is a tool error, so a revoked password turns the tools off
 without touching any other client.
+
+The Sieve settings are `AGENT_MEDIA_SIEVE_HOST`
+(`mail.thundermail.com`), `AGENT_MEDIA_SIEVE_PORT` (4190),
+`AGENT_MEDIA_SIEVE_USER` and `AGENT_MEDIA_SIEVE_KEY_FILE`, which default to the
+same account and app password as mail.
 
 `AGENT_MEDIA_IMMICH_URL`
 defaults to `http://smortress-immich-server:2283` and
