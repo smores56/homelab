@@ -27,7 +27,7 @@ setup() {
     # tree is not a mount, and the script must not need one to prove its own
     # behaviour.
     printf '%s\n' '36 25 0:32 / / rw,relatime - ext4 /dev/sda1 rw' \
-        "77 25 0:50 / $mnt rw,relatime shared:9 - zfs smortress/raw/files rw,xattr,posixacl" \
+        "77 25 0:50 / $mnt rw,relatime shared:9 - zfs tank/raw/files rw,xattr,posixacl" \
         >"$tmp/mountinfo"
     printf '%s\n' '36 25 0:32 / / rw,relatime - ext4 /dev/sda1 rw' >"$tmp/mountinfo-root"
 

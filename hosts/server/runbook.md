@@ -236,9 +236,9 @@ sudo firewall-cmd --zone=bootstrap --list-all   # must show no interfaces
 sudo touch /var/lib/homelab/tailscale-enrolled
 sudo /usr/libexec/access-lockdown
 sudo firewall-cmd --get-active-zones            # default drop, tailscale0 only
-sudo zfs unmount smortress/raw/photos
+sudo zfs unmount tank/raw/photos
 sudo systemctl restart zfs-ready@raw-photos.service # fails: nothing is mounted at /srv/photos
-sudo zfs mount smortress/raw/photos
+sudo zfs mount tank/raw/photos
 sudo systemctl restart zfs-ready@raw-photos.service
 ```
 
@@ -308,7 +308,7 @@ OS deployment is revertible and the disk is not:
 sudo bootc rollback
 sudo systemctl reboot
 sudo rpm-ostree status
-sudo zpool export smortress   # before reinstalling over a host that still boots
+sudo zpool export tank   # before reinstalling over a host that still boots
 ```
 
 ### 1.12 Move a running host to a newer build
@@ -375,6 +375,76 @@ loads `homelab` on every boot, so the old name is the operator's to drop:
 ```sh
 sudo semodule -l | grep -q '^agent-nvidia-map' && sudo semodule -r agent-nvidia-map
 ```
+
+### 1.14 Rename the ZFS pool to `tank`
+
+The pool is named `tank` now. Datasets, mountpoints and every snapshot path stay
+exactly as they are, so nothing below the pool changes: `raw/*` and `state/*` keep
+their names and `/var/srv` and `/var/lib` keep their trees. The pool is the
+storage table's (`hosts/server/scripts/storage-layout.sh`), and the image's scrub
+instance and the boot check are the only other places that spell it.
+
+Do the rename on the **current** image, in one window with nothing holding a
+dataset, and boot the image whose table says `tank` afterwards. `init-zpool`
+imports only `tank` and refuses to create over a labelled device, so a host that
+skipped the import fails the pool unit and the greenboot check instead of coming
+up on an empty pool.
+
+```sh
+# Quiesce the writers: zpool export refuses a busy dataset by name.
+sudo systemctl stop apps.service apps.timer repo-archive.timer immich-dump.timer \
+  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer
+
+# The restore point. A recursive snapshot renames with the pool, so this is
+# tank@pre-tank, tank/raw/photos@pre-tank, ... after the import.
+sudo zfs snapshot -r smortress@pre-tank
+
+# The rename. cachefile=none means the import has to scan the data device.
+sudo zpool export smortress
+sudo zpool import -d /dev/mapper smortress tank
+
+zpool status tank                       # one vdev, ONLINE, no errors
+zpool list -H -o name,health            # tank  ONLINE
+sudo zfs list -H -o name -r tank        # every dataset the table names
+```
+
+Then boot the image that names the pool: `sudo bootc upgrade --apply` (§1.12),
+and after the reboot prove the pool and the scrub timer the new image enables:
+
+```sh
+zpool list -H -o name                   # tank
+sudo systemctl list-timers 'zfs-scrub-weekly@*'   # zfs-scrub-weekly@tank.timer
+sudo systemctl restart zfs-scrub-weekly@tank.timer
+```
+
+The `zfs-scrub-weekly@smortress.timer` symlink the previous image enabled is left
+in `/etc`, dangling, and systemd skips it; one timer is all the new image enables.
+`zpool status tank` and the greenboot verdict (`10-health: zpool: ONLINE`) are the
+proof the pool came back under its new name.
+
+**Drill the restore point before trusting it.** A snapshot nobody has restored is
+a hope, not a rollback. Clone one raw and one state dataset out of `pre-tank`,
+read them, and compare one file against the live tree:
+
+```sh
+drill=/var/lib/restic/ssd/drill
+sudo install -d -m 0755 "$drill"
+sudo zfs clone -o mountpoint="$drill/pre-tank" tank/raw/photos@pre-tank
+sudo zfs clone -o mountpoint="$drill/pre-tank-state" tank/state/immich-postgres@pre-tank
+sudo find "$drill/pre-tank" -type f | wc -l          # not zero
+sudo test -s "$drill/pre-tank-state/PG_VERSION"      # a cluster, not an empty directory
+live=$(sudo find /srv/photos -type f | head -n1)
+sudo cmp "$live" "$drill/pre-tank/${live#/srv/photos/}"   # byte-identical, and silent
+sudo zfs unmount "$drill/pre-tank" "$drill/pre-tank-state"
+sudo zfs destroy tank/raw/photos-pre-tank tank/state/immich-postgres-pre-tank
+sudo rmdir "$drill/pre-tank" "$drill/pre-tank-state"
+```
+
+Record the date, the `zpool status tank` pool line, the file counts and the
+compared path here when the drill is run. If the rename itself has to be undone
+before the new image boots, export `tank` and import it back as `smortress`; after
+the new image boots, the way back is the pre-rename snapshot, which is what the
+drill above proves.
 
 ## 2. GitHub: identity, environments, and tokens
 
@@ -2259,7 +2329,7 @@ their work, and each keeps the previous manifest:
 **The first capture is the large one.** It clones every repository and fetches
 every large file, and the dataset is bounded at 50G
 (`hosts/server/scripts/storage-layout.sh`). Watch the first run and correct the
-quota from `zfs list smortress/raw/repo-archive` once it is done: the next run
+quota from `zfs list tank/raw/repo-archive` once it is done: the next run
 fetches deltas, so the first is also the widest R2 upload this unit will cause.
 
 Restore it like any other unit (6.1 gives the drill), then let `git` prove the

@@ -29,7 +29,7 @@ setup() {
     podman_log=$tmp/podman.log
     mkdir -p "$creds" "$root" "$bin"
     printf '%s\n' "$token" >"$creds/github-token"
-    printf '1 0 8:1 / %s rw - zfs smortress/raw/repo-archive rw\n' "$root" >"$mountinfo"
+    printf '1 0 8:1 / %s rw - zfs tank/raw/repo-archive rw\n' "$root" >"$mountinfo"
 
     # A capture-sized bare repo needs no network: the stub tool makes its mirrors
     # with git itself, the way the real tool does.

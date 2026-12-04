@@ -32,7 +32,7 @@ needs `pg_restore`.
 | SOPS admin age identity | decrypts the versioned secret files; passphrase-encrypted copy per machine | existing |
 | YubiKey restore bundle (FIDO2 credential records) | FIDO2 credential handles; PIV keys cannot be exported and are unaffected | existing |
 | New 980 root LUKS passphrase | offline unlock of the new OS disk (Tang + TPM2 is the unattended path) | T2 |
-| New 980 data LUKS passphrase | offline unlock of the data pool | T2 |
+| New 980 data LUKS passphrase | offline unlock of the data pool (`tank`) | T2 |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 |
 | sysext verity private key + certificate | re-signs a runtime extension by hand, and the public half is the only thing a host's merge trusts; the pair is CI's `SYSEXT_VERITY_KEY`/`SYSEXT_VERITY_CERT` | T11 |
 | Restic password — new repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |

@@ -338,10 +338,10 @@ STUB
 case $1 in
   list) exit 1 ;;
   snapshot)
-    key=${2#smortress/}
-    key=${key%@*}
     # shellcheck source=/dev/null
     source "$STORAGE_LAYOUT"
+    key=${2#"$pool"/}
+    key=${key%@*}
     install -d -m 0755 "$(mountpoint_for "$key")/.zfs/snapshot/${2##*@}"
     ;;
 esac

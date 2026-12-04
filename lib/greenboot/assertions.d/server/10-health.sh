@@ -19,7 +19,7 @@ assertions() {
   # The pool is the data plane: when it is not ONLINE, every app, every backup
   # and every restore is failing at once, whatever the units report.
   while :; do
-    health=$(zpool list -H -o health smortress 2>/dev/null) || health=
+    health=$(zpool list -H -o health tank 2>/dev/null) || health=
     [[ $health == ONLINE ]] && break
     if expired; then
       report zpool "${health:-unreadable}"

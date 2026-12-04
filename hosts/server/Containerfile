@@ -387,7 +387,7 @@ RUN set -eux; \
       agent-collect-brave.timer \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount; \
-    systemctl enable 'zfs-scrub-weekly@smortress.timer'; \
+    systemctl enable 'zfs-scrub-weekly@tank.timer'; \
     systemctl mask \
       podman-auto-update.timer \
       rpm-ostreed-automatic.timer \

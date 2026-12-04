@@ -13,7 +13,7 @@
 #
 # shellcheck disable=SC2034  # sourced library: consumers use a subset
 
-pool=smortress
+pool=tank
 
 #: Dataset key -> mountpoint. The key is `raw/<group>` or `state/<app>`, and
 #: it is what a readiness unit and a snapshot path are named from. /srv is the

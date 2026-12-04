@@ -236,9 +236,9 @@ sudo firewall-cmd --zone=bootstrap --list-all   # must show no interfaces
 sudo touch /var/lib/homelab/tailscale-enrolled
 sudo /usr/libexec/access-lockdown
 sudo firewall-cmd --get-active-zones            # default drop, tailscale0 only
-sudo zfs unmount smortress/raw/photos
+sudo zfs unmount tank/raw/photos
 sudo systemctl restart zfs-ready@raw-photos.service # fails: nothing is mounted at /srv/photos
-sudo zfs mount smortress/raw/photos
+sudo zfs mount tank/raw/photos
 sudo systemctl restart zfs-ready@raw-photos.service
 ```
 
@@ -308,7 +308,7 @@ OS deployment is revertible and the disk is not:
 sudo bootc rollback
 sudo systemctl reboot
 sudo rpm-ostree status
-sudo zpool export smortress   # before reinstalling over a host that still boots
+sudo zpool export tank   # before reinstalling over a host that still boots
 ```
 
 ### 1.12 Move a running host to a newer build
@@ -2133,7 +2133,7 @@ their work, and each keeps the previous manifest:
 **The first capture is the large one.** It clones every repository and fetches
 every large file, and the dataset is bounded at 50G
 (`hosts/server/scripts/storage-layout.sh`). Watch the first run and correct the
-quota from `zfs list smortress/raw/repo-archive` once it is done: the next run
+quota from `zfs list tank/raw/repo-archive` once it is done: the next run
 fetches deltas, so the first is also the widest R2 upload this unit will cause.
 
 Restore it like any other unit (6.1 gives the drill), then let `git` prove the

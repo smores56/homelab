@@ -20,12 +20,12 @@ setup() { rp_setup; }
 @test "a stale staging snapshot is destroyed before the new one and does not block the run" {
     run_with_stale_staging
     assert_equal "$rc" 0
-    destroy_line=$(grep -n '^destroy smortress/raw/photos@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
-    snapshot_line=$(grep -n '^snapshot smortress/raw/photos@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
+    destroy_line=$(grep -n '^destroy tank/raw/photos@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
+    snapshot_line=$(grep -n '^snapshot tank/raw/photos@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
     [[ -n $destroy_line && -n $snapshot_line ]] ||
         fail "expected both a destroy and a snapshot: $(cat "$log/zfs")"
     assert_equal "$((destroy_line < snapshot_line))" 1
-    refute_logged 'destroy smortress/raw/photos@hdd\|destroy smortress/raw/books@ssd' "$log/zfs"
+    refute_logged 'destroy tank/raw/photos@hdd\|destroy tank/raw/books@ssd' "$log/zfs"
 }
 
 # The 2026-11-22 hdd/photos failure recorded "snapshot-reconcile" and nothing
@@ -35,7 +35,7 @@ setup() { rp_setup; }
     assert_not_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" snapshot-reconcile
     assert_contains "$out" "$busy"
-    assert_equal "$(grep -c '^destroy smortress/raw/photos@ssd' "$log/zfs" || true)" 2
+    assert_equal "$(grep -c '^destroy tank/raw/photos@ssd' "$log/zfs" || true)" 2
 }
 
 # The staging snapshot this run created will not destroy either, but that is the

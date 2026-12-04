@@ -193,6 +193,11 @@ for key in "${dataset_order[@]}"; do
   check "image enables zfs-ready@$instance" has "zfs-ready@$instance.service" hosts/server/Containerfile
 done
 check "decrypt unit is ordered after local-fs" has 'After=local-fs.target' hosts/server/units/systemd/sops-decrypt.service
+# The pool name is the table's, and the image and the boot check each spell it a
+# second time: a rename that misses one leaves a scrub timer on a pool that no
+# longer exists and a boot check that passes a pool nobody probed.
+check "the image scrubs the table's pool" has "zfs-scrub-weekly@$pool.timer" hosts/server/Containerfile
+check "the boot check reads the table's pool" has "zpool list -H -o health $pool" lib/greenboot/assertions.d/server/10-health.sh
 check "zpool unit follows the data cryptsetup unit" has 'After=systemd-cryptsetup@data.service' hosts/server/units/systemd/zpool.service
 check "zpool unit requires the data formatting oneshot" has 'Requires=data-init.service' hosts/server/units/systemd/zpool.service
 check "the data formatting oneshot runs before the pool" has 'Before=zpool.service' hosts/server/units/systemd/data-init.service
