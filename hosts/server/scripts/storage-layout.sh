@@ -53,6 +53,10 @@ declare -A dataset_mount=(
   # are the raw datasets beside it. Absence history cannot be rebuilt from a
   # provider's current window, so it is state rather than a cache.
   ["state/agent-feeds"]=/var/lib/agent/feeds
+  # The sidecar's audit log and Sieve mirror (SDLC #1266). The mirror is the
+  # only copy this system keeps of a script, and the audit is append-only, so
+  # both are state and one restore unit; nothing else on the host mounts it.
+  ["state/agent-media"]=/var/lib/agent/media
 )
 
 #: Tests run this exact table against a scratch tree. Nothing on the host sets
@@ -75,7 +79,8 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
   raw/email raw/calendar raw/repo-archive state/apps state/immich-postgres state/immich-dumps
   state/immich-media
   state/syncthing-config state/opdshelf state/navidrome
-  state/agent-local state/agent-general state/agent-model state/agent-feeds)
+  state/agent-local state/agent-general state/agent-model state/agent-feeds
+  state/agent-media)
 
 #: Dataset quotas. Until the core datasets carry a refreservation, a bounded set
 #: of writers is what stands between a full pool and a full disk. The tenant is
@@ -258,8 +263,12 @@ declare -A unit_datasets=(
   # only copy of what they hold, so the feed is a recovery point of its own
   # rather than riding on a gateway's state.
   ["feeds"]="raw/email raw/calendar state/agent-feeds"
+  # The sidecar's dataset is its own recovery point: the Sieve mirror is the only
+  # copy of a script this system keeps, and the audit log is append-only.
+  ["agent-media"]="state/agent-media"
 )
-units=(files photos books music wallpapers git apps repo-archive feeds agent-local agent-general)
+units=(files photos books music wallpapers git apps repo-archive feeds agent-media agent-local
+  agent-general)
 
 #: Datasets deliberately in no unit. state/agent-model holds one 15.4 GiB GGUF
 #: blob that hosts/server/runbook.md, "Fetch the pinned model" re-downloads and verifies by

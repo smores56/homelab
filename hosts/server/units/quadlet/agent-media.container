@@ -14,12 +14,13 @@
 #
 # The listen address is the container's wildcard address, not a host listener:
 # no port is published, and the agent reaches this container by name over
-# agent-local.network. Nothing is written at runtime, so the root is read-only
-# and every capability drops.
+# agent-local.network. The root is read-only and every capability drops; the one
+# writable path is the agent-media dataset, which holds the audit log and the
+# Sieve mirror, and no other container mounts it.
 [Unit]
 Description=agent-media MCP sidecar (Immich, mail and calendar tools)
-Requires=smortress-sops-decrypt.service smortress-quadlet-secrets.service
-After=network-online.target smortress-sops-decrypt.service smortress-quadlet-secrets.service
+Requires=smortress-zfs-ready@state-agent-media.service smortress-sops-decrypt.service smortress-quadlet-secrets.service
+After=network-online.target smortress-zfs-ready@state-agent-media.service smortress-sops-decrypt.service smortress-quadlet-secrets.service
 Wants=network-online.target
 
 [Container]
@@ -35,6 +36,7 @@ Environment=TZ=UTC
 # Empty by default would answer every call as an unknown tool; this deployment
 # has reviewed the seven album tools, and nothing else is reachable until a
 # later change adds a name here.
+Volume=/var/lib/agent/media:/var/lib/agent/media:rw,z
 Environment=AGENT_MEDIA_ENABLED_TOOLS=immich_album_list,immich_album_create,immich_album_rename,immich_album_delete,immich_album_add_asset,immich_album_remove_asset,immich_asset_search
 Secret=agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,uid=1000,gid=1000,mode=0400
 Secret=agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400
