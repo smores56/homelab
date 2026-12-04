@@ -131,13 +131,15 @@ RUN set -eux; \
 # localpkg_gpgcheck verifies a local RPM against the rpmdb's keys, and the base
 # imports none of the Fedora ones -- dnf5 reads them from the repository's
 # gpgkey file when it installs from a repo, which a local file has no repo to
-# name. Without the import every Fedora package fails the check.
+# name. Without the import every Fedora package fails the check. The key file is
+# the one the base's own repositories name, out of fedora-gpg-keys' /usr/share
+# tree; /etc/pki/rpm-gpg is empty there.
 RUN set -eux; \
     pkgs=$(grep -vE '^[[:space:]]*(#|$)' /run/build/packages.txt); \
     install -d /tmp/deps; \
     dnf5 -y --setopt=install_weak_deps=False download --arch="$(uname -m)" --resolve --destdir=/tmp/deps $pkgs; \
     for pkg in $pkgs; do rm -f /tmp/deps/"$pkg"-*.rpm; done; \
-    rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-*; \
+    rpm --import "/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$(rpm -E %fedora)-$(uname -m)"; \
     dnf5 -y --setopt=install_weak_deps=False --setopt=localpkg_gpgcheck=True --disablerepo='*' install /tmp/deps/*.rpm; \
     rm -rf /tmp/deps; \
     dnf5 -y remove terra-release terra-gpg-keys; \
