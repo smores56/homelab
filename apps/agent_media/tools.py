@@ -20,6 +20,7 @@ from typing import Any
 from .audit import AuditError
 from .immich import Immich, ImmichError
 from .mail import Mail, MailError
+from .sieve import READ_ONLY_SCRIPTS, WRITABLE_SCRIPTS, Sieve, SieveError
 
 
 class ToolError(Exception):
@@ -36,6 +37,7 @@ class Clients:
 
     immich: Immich
     mail: Mail
+    sieve: Sieve
 
 
 @dataclass(frozen=True)
@@ -331,7 +333,82 @@ MAIL_TOOLS = (
 )
 
 
-ALL_TOOLS = ALBUM_TOOLS + MAIL_TOOLS
+def _script_name(arguments, key):
+    name = _string(arguments, key)
+    if not name.isascii() or any(character in name for character in "\r\n\x00"):
+        raise ToolError(f"{key} is not a script name: {name!r}")
+    return name
+
+
+def _agent_writable(name):
+    if name in WRITABLE_SCRIPTS:
+        return
+    if name in READ_ONLY_SCRIPTS:
+        raise ToolError(f"refusing to write {name}: it is read-only for the agent")
+    raise ToolError(
+        f"refusing to write {name}: the agent writes only {', '.join(WRITABLE_SCRIPTS)}"
+    )
+
+
+def _sieve_script_list(_arguments, clients):
+    with clients.sieve.session() as session:
+        return _json(session.listscripts())
+
+
+def _sieve_script_get(arguments, clients):
+    name = _script_name(arguments, "name")
+    with clients.sieve.session() as session:
+        return _json({"name": name, "script": session.getscript(name)})
+
+
+def _sieve_script_put(arguments, clients):
+    name = _script_name(arguments, "name")
+    _agent_writable(name)
+    script = arguments.get("script")
+    if not isinstance(script, str):
+        raise ToolError("script is required and must be a string")
+    if not script.strip():
+        raise ToolError("script must not be empty: an empty upload would erase the script")
+    with clients.sieve.session() as session:
+        session.checkscript(script)
+        session.putscript(name, script)
+    return _json({"written": name, "bytes": len(script.encode("utf-8"))})
+
+
+SCRIPT_NAME = {"name": {"type": "string", "description": "Sieve script name."}}
+
+SIEVE_TOOLS = (
+    Tool(
+        "sieve_script_list",
+        "List the Sieve scripts and which one is active.",
+        _schema({}),
+        _sieve_script_list,
+    ),
+    Tool(
+        "sieve_script_get",
+        "Read one Sieve script.",
+        _schema(SCRIPT_NAME, ("name",)),
+        _sieve_script_get,
+    ),
+    Tool(
+        "sieve_script_put",
+        "Compile and upload a Sieve script. Only main and agent-rules are writable; "
+        "main is expected to keep the includes of managed, human-rules and agent-rules.",
+        _schema(
+            {
+                **SCRIPT_NAME,
+                "script": {"type": "string", "description": "Sieve source."},
+            },
+            ("name", "script"),
+        ),
+        _sieve_script_put,
+        mutates=True,
+        target=("name",),
+    ),
+)
+
+
+ALL_TOOLS = ALBUM_TOOLS + MAIL_TOOLS + SIEVE_TOOLS
 
 
 def build_registry(enabled, clients, audit):
@@ -345,6 +422,8 @@ __all__ = [
     "ImmichError",
     "MAIL_TOOLS",
     "MailError",
+    "SIEVE_TOOLS",
+    "SieveError",
     "Registry",
     "Tool",
     "ToolError",

@@ -198,7 +198,7 @@ class RegistryAuditTest(unittest.TestCase):
 
 
 def _clients(client=None):
-    return tools.Clients(immich=client or _Client(), mail=object())
+    return tools.Clients(immich=client or _Client(), mail=object(), sieve=object())
 
 
 class _Client:
