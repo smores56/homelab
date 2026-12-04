@@ -1920,13 +1920,16 @@ procedure into a record. Watch it with the three commands at the top.
 
 ### 5.18 Move mail and calendar pages into their raw datasets (#1267)
 
-The image and the sysext ship the split: the collectors write mail pages to
-`/srv/email` and calendar pages to `/srv/calendar`, and keep only ledgers in
+The image ships the split: the collectors write mail pages to `/srv/email` and
+calendar pages to `/srv/calendar`, and keep only ledgers in
 `/var/lib/agent/feeds`. The existing pages must move before the new units start,
 or the first pass refuses every ledger whose page file is not in the page tree.
 
-Run this once, after the image/sysext that ships the new units is published and
-before the sysext updater restarts the collectors:
+The units are the image's: `Containerfile` copies `hosts/server/units/` and the
+quadlets, and no row of `hosts/server/sysext/payload.tsv` names them. So
+`smortress-platform-update.service` is what lands them, and it reboots; a sysext
+run updates none of them. Deploy first, then run this before the collectors'
+next pass:
 
 ```sh
 repo=/srv/git/github.com/smores56/homelab-platform
@@ -1935,7 +1938,6 @@ sudo systemctl stop smortress-agent-mail-stream.service
 sudo systemctl stop smortress-agent-collect-calendar.timer
 sudo "$repo/hosts/server/scripts/migrate-agent-pages.sh"          # plan
 sudo "$repo/hosts/server/scripts/migrate-agent-pages.sh" --apply  # move
-sudo systemctl start smortress-sysext-update.service              # new units
 sudo systemctl restart agent-local.service                        # new mounts
 sudo systemctl start smortress-agent-mail-stream.service
 sudo systemctl start smortress-agent-collect-calendar.timer
