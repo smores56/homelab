@@ -32,7 +32,6 @@ on:
       # No matrix row names agent_proxy: its proxy.py is a COPY source of
       # images/agent-runtime, so this path rebuilds that image, not a row.
       - "apps/agent_proxy/**"
-      - "apps/brave_ingest/**"
       - "apps/waterfox_ingest/**"
       - "apps/tuta_calendar/**"
       - "apps/tinyfish_proxy/**"
@@ -77,8 +76,6 @@ jobs:
             dockerfile: images/agent-runtime/Containerfile
           - name: nanobot
             dockerfile: images/nanobot/Containerfile
-          - name: brave
-            dockerfile: apps/brave_ingest/image/Containerfile
           - name: waterfox
             dockerfile: apps/waterfox_ingest/image/Containerfile
           - name: tuta-calendar

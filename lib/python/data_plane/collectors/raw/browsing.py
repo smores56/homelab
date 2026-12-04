@@ -4,7 +4,7 @@ Firefox-family browsers keep history in ``places.sqlite``: one row in
 ``moz_places`` per URL and one row in ``moz_historyvisits`` per visit. Waterfox
 6.7.9 writes schema version 86, and its visit time is PRTime -- microseconds
 since the Unix epoch, not Chromium's 1601 base -- so the conversion here is the
-one constant this module must not inherit from the Brave collector.
+one constant this module must not inherit from a Chromium-based collector.
 
 What the copy holds is what the feed carries. Firefox Sync uploads at most the
 last 20 visits of a page and expires untouched records on the server, so a synced

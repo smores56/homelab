@@ -26,8 +26,6 @@ from pathlib import Path
 
 from ...errors import DataPlaneError, ValidationError
 from ..state import FeedState
-from .brave import SOURCE_ID as BRAVE_SOURCE
-from .brave import collect_brave_db
 from .browsing import SOURCE_ID as BROWSING_SOURCE
 from .browsing import collect_browsing_db
 from .calendar import SOURCE_ID as CALENDAR_SOURCE
@@ -50,7 +48,6 @@ _WINDOW_CAP_DAYS = 45
 _SOURCE_IDS = {
     "calendar": CALENDAR_SOURCE,
     "finance": FINANCE_SOURCE,
-    "brave": BRAVE_SOURCE,
     "browsing": BROWSING_SOURCE,
 }
 
@@ -134,15 +131,6 @@ def _parser() -> argparse.ArgumentParser:
         help="the feed directory to write: accounts/, transactions/ and state.json",
     )
 
-    brave = subparsers.add_parser("brave", help="a Brave History copy")
-    brave.add_argument("--database", required=True)
-    brave.add_argument("--device", required=True)
-    brave.add_argument("--profile", required=True)
-    brave.add_argument(
-        "--feed",
-        required=True,
-        help="the feed directory to write: history.jsonl plus state.json",
-    )
     browsing = subparsers.add_parser("browsing", help="a Waterfox places.sqlite copy")
     browsing.add_argument("--database", required=True)
     browsing.add_argument(
@@ -241,14 +229,6 @@ def _collect(args: argparse.Namespace, state: FeedState, captured_at: str) -> Fe
             include_pending=args.include_pending,
             window_days=args.window_days,
             now=args.now,
-        )
-    elif args.source == "brave":
-        report = collect_brave_db(
-            args.database,
-            state,
-            device=args.device,
-            profile=args.profile,
-            captured_at=captured_at,
         )
     elif args.source == "browsing":
         report = collect_browsing_db(

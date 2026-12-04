@@ -12,7 +12,7 @@ The one policy here is the answer to "where did it go?", and it is the ledger's
   and a tombstone is evidence of deletion the provider supplied. Maildir
   expunges and explicit ``deleted`` flags are that evidence.
 * Retention expiry, a bounded 90-day finance window, a user deleting history in
-  Brave, and an SDK that simply stops listing an event are *not* evidence. Those
+  the browser, and an SDK that simply stops listing an event are *not* evidence. Those
   pages keep their bytes and are marked absent with one of the three reasons, so
   a Restic retention window can never quietly erase the last copy of something
   the provider stopped mentioning.

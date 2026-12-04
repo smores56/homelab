@@ -45,7 +45,6 @@ while the two disagree.
 | `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `tmail-bridge-password.yaml` | `secrets/agents.json` key `tmail.bridge_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `brave-sync-seed.yaml` | `secrets/agents.json` key `brave.sync_seed`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `tinyfish-api-key.yaml` | `secrets/agents.json` key `tinyfish.api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 <!-- END GENERATED: secrets table -->
 
@@ -89,7 +88,6 @@ Every row the list below does not name rotates with `edit + stage`.
   The index marks it `staged`: the decrypt lands it and no host reader exists
   until its consumer does.
 - `simplefin-access-url.yaml`: re-issue the access URL at SimpleFIN.
-- `brave-sync-seed.yaml`: start a new sync chain in Brave.
 
 ## The operator store
 

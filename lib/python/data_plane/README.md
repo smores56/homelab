@@ -18,7 +18,7 @@ carry their own `fidelity_fields`, and nothing outside that cluster imported it.
 | --- | --- |
 | `model` | Source contracts, per-field authority, capabilities, fidelity limits |
 | `collectors.state` | The feed a collector writes -- a page per object, `state.json` last -- and the absence ledger it carries (`lib/python/data_plane/collectors/state.py`) |
-| `collectors.raw` | Raw calendar, finance and Brave collectors; the report and commit one pass returns (`lib/python/data_plane/collectors/raw/feed.py`) |
+| `collectors.raw` | Raw calendar, finance and browsing collectors; the report and commit one pass returns (`lib/python/data_plane/collectors/raw/feed.py`) |
 | `collectors.stream` | Push-based collectors: an IMAP event updates the mail state in place (`lib/python/data_plane/collectors/stream/`) |
 | `derived.hledger` | The finance feed as one hledger journal: the operator's mapping, the provider's own sign, an atomic no-churn write (`lib/python/data_plane/derived/hledger.py`) |
 

@@ -9,7 +9,6 @@ not understand.
 """
 
 from ..state import ABSENCE_REASON, ABSENT_SINCE
-from .brave import collect_brave_db
 from .browsing import collect_browsing_db
 from .calendar import collect_calendar
 from .feed import (
@@ -31,7 +30,6 @@ __all__ = [
     "FeedRun",
     "canonical_json",
     "write_feed",
-    "collect_brave_db",
     "collect_browsing_db",
     "collect_calendar",
     "collect_simplefin",
