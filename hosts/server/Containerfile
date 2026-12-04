@@ -364,6 +364,7 @@ RUN set -eux; \
       smortress-zfs-ready@state-agent-general.service \
       smortress-zfs-ready@state-agent-model.service \
       smortress-zfs-ready@state-agent-feeds.service \
+      smortress-zfs-ready@state-agent-media.service \
       smortress-quadlet-secrets.service \
       smortress-nvidia-cdi.service \
       smortress-selinux-nvidia-map.service \

@@ -37,7 +37,9 @@ unit_class() { # path -> general|personal|aux|ambiguous
     local name=${1##*/} general=0 personal=0
     [[ $name == *general* ]] && general=1
     case $name in
-        *local* | *personal* | *collect* | *mail* | *waterfox*) personal=1 ;;
+        # The media sidecar is the personal deployment's: it holds the Immich key
+        # and the mail password and serves agent-local only, never agent-general.
+        *local* | *personal* | *collect* | *mail* | *waterfox* | *media*) personal=1 ;;
     esac
     if ((general && personal)); then
         printf 'ambiguous\n'
@@ -61,8 +63,8 @@ agent_units() {
 
 # Datasets on each side of the authority split. Anything else is either app
 # state no agent mounts or the model blob, which is in no group at all.
-personal_datasets=(state/agent-local raw/files raw/photos raw/music raw/wallpapers
-    raw/repo-archive state/syncthing-config state/immich-postgres
+personal_datasets=(state/agent-local state/agent-media raw/files raw/photos raw/music
+    raw/wallpapers raw/repo-archive state/syncthing-config state/immich-postgres
     state/immich-dumps state/opdshelf)
 general_datasets=(state/agent-general raw/git raw/books)
 

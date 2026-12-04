@@ -468,6 +468,7 @@ declare -A unlisted_why=(
   ["smortress-zfs-ready@state-agent-general.service"]='mount probe for state/agent-general: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@state-agent-model.service"]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
   ["smortress-zfs-ready@state-agent-feeds.service"]='mount probe for state/agent-feeds: a storage-plane fault must not roll the platform digest back'
+  ["smortress-zfs-ready@state-agent-media.service"]='mount probe for state/agent-media: a storage-plane fault must not roll the platform digest back'
 )
 # Judge a candidate whatever kind of unit it is. A `.service` carries a `Type`; a
 # `.mount` or a `.socket` carries none and is long-running by definition, which is

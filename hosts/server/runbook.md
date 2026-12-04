@@ -2015,6 +2015,42 @@ collectors, `mv` `/srv/email/<folder>` back to
 `/var/lib/agent/feeds/calendar/events`, then point the units back in the
 preceding deployment.
 
+### 5.19 Provision the agent's Sieve scripts (#1266)
+
+The sidecar writes only `main` and `agent-rules`; `human-rules` is the owner's
+and `managed` is Stalwart's own (it is reserved: `PUTSCRIPT` of that name is
+refused, and the server generates it from the account's managed rules). Provision
+the other three once, in the Stalwart admin UI under the account's Sieve scripts:
+
+- `human-rules`: the owner's rules, empty (`keep;`) until there are any.
+- `agent-rules`: the agent's rules, empty (`keep;`).
+- `main`: the active script, and the only one that runs:
+
+```
+require ["include", "fileinto", "reject"];
+include :personal :optional "managed";
+include :personal "human-rules";
+include :personal "agent-rules";
+```
+
+`include` only works if every included name exists, which is why the three are
+created together; `:optional` keeps a missing `managed` from breaking
+evaluation. Activate `main` in the same panel.
+
+Verify from the host, with the sidecar's own tools after it is running (5.20):
+
+```sh
+# The enabled tools reach the sidecar as smortress-agent-media over agent-local.network.
+curl -sS -X POST http://smortress-agent-media:18010/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sieve_script_list","arguments":{}}}'
+# expect every provisioned name with only main active
+sudo ls -l /var/lib/agent/media/sieve /var/lib/agent/media/audit.jsonl
+```
+
+`main` is trusted to keep its includes: the agent owns that script, and a
+rewrite that drops them turns the owner's rules off without an error.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
@@ -2031,12 +2067,12 @@ sudo systemctl stop immich-server.service immich-machine-learning.service immich
 # them and this line together.
 restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general; do
+for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general agent-media; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
 # operator's trees, the tenant's own, and the capture archive.
-sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,feeds,agent-local,agent-general}
+sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,feeds,agent-local,agent-general,agent-media}
 sudo chown -R smores:smores "$drill"/{wallpapers,git,repo-archive}
 sudo chown -R apps:apps "$drill/apps"
 sudo chcon -R -t container_file_t "$drill"
@@ -2054,6 +2090,14 @@ only then designate a primary, or the cluster syncs into a tree whose identity w
 just restored. A physically restored Immich cluster carries the password that was
 current when the snapshot was taken, so set it from the decrypted secret or rotate
 the ciphertext, or the server cannot log in.
+
+**The sidecar's dataset is a copy, not the source.** After restoring
+`agent-media`, the Sieve scripts in `sieve/` must be pushed back to the provider
+— the mirror exists so a deleted or overwritten script can be re-uploaded, and
+the provider does not converge on its own. Use the operator's Sieve panel (5.19)
+or `PUTSCRIPT` with the restored bodies, and leave `active` alone unless the
+restore is meant to change which script runs. `audit.jsonl` is evidence: restore
+it, never edit it.
 
 The drill prints each restored path with the live mountpoint it belongs to. For
 `books` the tree is `$drill/books/books` and `$drill/books/lib/opdshelf`, so copy
