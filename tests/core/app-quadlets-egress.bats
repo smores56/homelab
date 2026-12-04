@@ -255,11 +255,13 @@ unset _flag
     "$waterfox_seed"
 }
 
-# chown(2) to the browser's uid needs CAP_CHOWN even for container root, and the
-# archive is root-only, so running the one-shot as 1000 is not an alternative:
-# dropping every capability and adding none is a seed that dies on the last step.
-@test "the seeder may chown the extracted profile and nothing else" {
-  grep -qF -- '--cap-drop=all --cap-add=CHOWN' "$waterfox_seed"
+# Root with every capability dropped cannot create the staging directory in the
+# 0700 volume (no DAC_OVERRIDE) and cannot hand the files to 1000 (no CHOWN), so
+# the one-shot runs as the user the volume and the archive belong to, and adds no
+# capability back.
+@test "the seeder runs as the browser's user and adds no capability" {
+  grep -qF -- '--cap-drop=all --security-opt no-new-privileges --user 1000:1000' "$waterfox_seed" &&
+    ! grep -qF -- '--cap-add=' "$waterfox_seed"
 }
 
 @test "the seeder is a local one-shot with no address" {
