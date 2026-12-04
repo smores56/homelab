@@ -2057,34 +2057,40 @@ the slowest and uses its long first-upload bound.
 
 ### 6.1b Prove a restore keeps the feeds absence markers
 
-`feeds` is its own restore unit (`state/agent-feeds`), not part of a gateway's
-state: it is the only copy of the calendar, finance, Brave and mail sources, and
-`hosts/server/scripts/storage-layout.sh` says why. Those sources supply no
-tombstone, so a feed keeps a page the provider stopped listing and records when
-and why. A restore that drops `absent_since` or `absence_reason`, or leaves a
-folder's ledger disagreeing with the mailbox document, is not a restore of the
-feed. Restore the unit and let the drill read the marks:
+`feeds` is its own restore unit (`raw/email raw/calendar state/agent-feeds`),
+not part of a gateway's state: it is the only copy of the calendar, finance,
+Brave and mail sources, and `hosts/server/scripts/storage-layout.sh` says why.
+Those sources supply no tombstone, so a feed keeps a page the provider stopped
+listing and records when and why. A restore that drops `absent_since` or
+`absence_reason`, or leaves a folder's ledger disagreeing with the mailbox
+document or with the page bytes in `raw/email`, is not a restore of the feed.
+Restore the unit and let the drill read the marks:
 
 ```sh
 # The pinned image the three restic units name; a repin updates both.
 restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd feeds --target "$drill/feeds"
-sudo /usr/libexec/smortress-restic-feeds-drill "$drill/feeds/lib/agent/feeds"
+sudo /usr/libexec/smortress-restic-feeds-drill "$drill/feeds"
 ```
 
 The first command restores the verified `feeds` snapshot into a scratch tree and
-prints the live mountpoint it belongs to; the second exits non-zero unless both
-halves hold. (a) At least one page the provider stopped listing in `calendar`,
-`finance` or `brave` is still `present: true` with an `absent_since` and one of
-the three reasons — `provider-window`, `provider-supplies-no-tombstone`,
-`provider-retention-expiry` — and its bytes still match the ledger's `sha256` and
-`size`. (b) For one mail folder, the folder's ledger and `feeds/mail/state.json`
-agree on `objects` and `uid` (and `uidvalidity`); the folder is the first the
-mailbox document lists unless `--folder <name>` names another, and a name with
-`/`, `:` or `%` is read from its `folder_key` directory. One ledger speaks only
-for its folder, and the mailbox document is what speaks for the mailbox, so the
-drill requires the two to agree rather than trusting either alone.
+prints the live mountpoint each of the unit's three datasets belongs to: the
+drill reads the mail pages at `$drill/feeds/email`, the calendar pages at
+`$drill/feeds/calendar`, and the ledgers at `$drill/feeds/lib/agent/feeds`. The
+second exits non-zero unless all three agree. (a) At least one page the provider
+stopped listing in `calendar`, `finance` or `brave` is still `present: true`
+with an `absent_since` and one of the three reasons — `provider-window`,
+`provider-supplies-no-tombstone`, `provider-retention-expiry` — and its bytes
+still match the ledger's `sha256` and `size`. (b) For one mail folder, the
+folder's ledger and `feeds/mail/state.json` agree on `objects` and `uid` (and
+`uidvalidity`); the folder is the first the mailbox document lists unless
+`--folder <name>` names another, and a name with `/`, `:` or `%` is read from its
+`folder_key` directory. One ledger speaks only for its folder, and the mailbox
+document is what speaks for the mailbox, so the drill requires the two to agree
+rather than trusting either alone. (c) That folder's first recorded page — its
+keys are relative to the folder — resolves under
+`$drill/feeds/email/<folder_key>/` with the bytes the folder ledger stored.
 
 A good run prints the carried page and the agreeing folder and ends with
 `the restored feeds tree keeps its absence markers`; anything else names the
