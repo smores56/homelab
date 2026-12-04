@@ -21,7 +21,7 @@ on:
     paths:
       # The host tree and every source this image copies from it: the session
       # rootfs, the plane templates the renderer installs, the policy tables and
-      # anchors, the sudoers gate, and the baseline CI stages for its payload.
+      # anchors, the sudoers gate, and the package list the compositor sysext carries.
       - "hosts/laptop/Containerfile"
       - "hosts/laptop/rootfs/**"
       - "lib/containers/sysext-verity.pem"
@@ -33,9 +33,9 @@ on:
       - "lib/systemd/units/platform-update.service.in"
       - "lib/systemd/units/platform-update.timer.in"
       - "lib/hosts.d/laptop.env"
+      - "hosts/laptop/sysext/packages.txt"
       - "scripts/lib/**"
       - "scripts/sysext-update.sh"
-      - "build/baseline/**"
       - "lib/containers/policy.json"
       - "lib/containers/render-policy.sh"
       - "lib/containers/policy.d/laptop.json"
@@ -45,8 +45,7 @@ on:
       - "lib/sudoers/20-sops-env"
       # The build's own inputs: the builder's exclusions, the pins (the shared
       # file, and this host's own where it keeps one), the two programs that build
-      # and render, the programs that stage the baseline, and the definitions that
-      # build and sign.
+      # and render, and the definitions that build and sign.
       - ".containerignore"
       - "lib/pins.env"
       - "scripts/build-image.sh"
@@ -55,15 +54,9 @@ on:
       - ".github/actions/sign-image/action.yml"
       - ".github/workflows/publish-laptop-image.yml"
       - "hosts/laptop/pins.env"
-      - "lib/sysext/baseline.sh"
-      - "lib/sysext/check-boundary.sh"
-      - "lib/sysext/stage.sh"
-      - "lib/sysext/build.sh"
-      - "lib/sysext/label.sh"
       # The payload's rows, pruned back out of the image after the directory COPY
       # reads them: they are the extension's, and its trigger publishes them.
       - "!hosts/laptop/sysext/usr/share/umbriel/config.toml"
-      - "!hosts/laptop/sysext/usr/share/greetd/config.toml"
   workflow_dispatch:
 
 permissions:

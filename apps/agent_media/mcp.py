@@ -47,7 +47,7 @@ def handle(payload, registry=None):
     """Answer one POST body: ``(http status, response body or None)``."""
     try:
         message = json.loads(payload)
-    except json.JSONDecodeError, UnicodeDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return 400, _dumps(_error(None, PARSE_ERROR, "parse error"))
     if not isinstance(message, dict):
         return 400, _dumps(_error(None, INVALID_REQUEST, "a single request object is required"))
@@ -85,7 +85,13 @@ def _call_tool(request_id, params, registry):
         text = registry.call(name, arguments)
     except tools.UnknownTool:
         return 200, _dumps(_error(request_id, INVALID_PARAMS, f"unknown tool: {name}"))
-    except (tools.ToolError, tools.ImmichError) as exc:
+    except (
+        tools.ToolError,
+        tools.CalDAVError,
+        tools.ImmichError,
+        tools.MailError,
+        tools.SieveError,
+    ) as exc:
         return 200, _dumps(_result(request_id, _tool_result(str(exc), is_error=True)))
     return 200, _dumps(_result(request_id, _tool_result(text)))
 

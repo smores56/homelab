@@ -152,6 +152,7 @@ Then, in the session:
 | Check | Command / action |
 | --- | --- |
 | Power-on prompts | LUKS is the only one; no greeter, no keyring prompt |
+| Session | the compositor starts; the first boot fetches its extension before greetd (`systemd-sysext status` lists `laptop`) |
 | Terminal | Mod+T or Mod+Return opens a Zellij window whose pane runs fish |
 | Passwordless keyring | see below, once |
 | WiFi | connects on its own; `nmcli device status` |
@@ -188,12 +189,12 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
   refreshes the kernel's mode list but sends no hotplug event, so a running session
   stays on 640x480: restart the session (`sudo systemctl restart greetd`, which
   pulls the probe again) or re-plug the hub.
-- `systemctl status greetd` and `journalctl -u greetd -b` name the cause; the
-  usual ones are a missing `smores` user, a missing `greeter` user, or a PAM
-  failure. Images before the greeter sysusers entry hit
-  `configured default session user 'greeter' not found`; fix it with
-  `sudo useradd --system --home-dir /var/lib/greetd --no-create-home --shell /sbin/nologin greeter`,
-  then `sudo systemctl reset-failed greetd && sudo systemctl start greetd`.
+- `systemctl status greetd` and `journalctl -u greetd -b` name the cause. There
+  is no greeter and no second login, so the usual ones are a missing `smores`
+  user, a PAM failure, or `start-session` having exec'd the login shell because
+  the compositor's extension is not merged. `systemd-sysext status` and
+  `journalctl -u smorespro-sysext-first-boot.service -b` say which; the recovery
+  is `runbook.md` section 7.
 - `start-umbriel` run by hand from the TTY starts the session for debugging.
 - `bootc rollback` returns to the previous deployment; the pinned Fedora
   deployment is kept for it, but the menu is hidden with a zero timeout, so a

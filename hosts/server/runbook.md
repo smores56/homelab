@@ -1331,10 +1331,13 @@ it is deployed**: a private package is a failed pull on the first boot.
 written by that version, and a major bump is its own window, never a step inside a
 data migration.
 
-### 5.2 Deploy the image that ships the Quadlets
+### 5.2 Deploy a Quadlet change
 
-Both planes are image changes, so switch the host and reboot (1.12), then read the
-generator and the containers:
+The application Quadlets are payload rows (SDLC #1286): the image ships none, so
+a change is an extension release and the 04:00 timer merges it, or the operator
+runs the updater by hand. Nothing here is a `bootc switch`, and the live apply
+recreates the units whose files changed. Read the generator and the containers
+after the merge:
 
 ```sh
 journalctl -b | grep -i quadlet-generator
@@ -1349,10 +1352,10 @@ is dropped with `requested Quadlet unit <name>.network was not found`.
 `Up`.
 
 `/etc/containers/systemd` is mutable and survives a `bootc` update, and Quadlet
-reads it before `/usr/share/containers/systemd`; the image ships every Quadlet in
-`/usr/share`. Never leave a whole `.container` in `/etc` for a name the image
-ships: the generator reads `/etc` first, so a stale copy shadows the image's unit
-without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
+reads it before `/usr/share/containers/systemd`; the extension ships every
+application Quadlet in `/usr/share`. Never leave a whole `.container` in `/etc`
+for a name the extension ships: the generator reads `/etc` first, so a stale copy
+shadows the payload's unit without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. The new `syncthing` recovery group has no
 Restic status until its first backup:
 
 ```sh
@@ -1534,9 +1537,9 @@ then start the units.
 
 Each collector needs one credential this repository cannot invent, entered in the
 application's own UI: the SimpleFIN access URL, the TutaBridge session and its
-local IMAP password, the Tuta calendar session, and the Brave Sync seed. **The
-SimpleFIN access URL embeds the account credentials**: never paste it into a shell
-that logs.
+local IMAP password, the Tuta calendar session, and -- once, from a signed-in
+desktop profile -- the Waterfox/Sync profile archive. **The SimpleFIN access URL
+embeds the account credentials**: never paste it into a shell that logs.
 
 **Every collector is personal-only**: the general deployment holds no personal
 source, and no collector may run there. `uidvalidity changed` or `folders
@@ -1558,9 +1561,60 @@ not encrypted, so treat the store as compromised. `HTTP 474`, `412` and `401` fr
 the exporter are its own refusals: raise `CLIENT_VERSION`, re-dump, or sign in
 again.
 
-**The Brave Sync seed is the chain's key inside a restorable dataset**: a profile
-restored to another host makes that host a chain member, and a leaked copy is
-revoked on the chain, not by rotating a password.
+**The browsing profile is the Mozilla account's session inside a restorable
+dataset**: a profile restored to another host makes that host a synced device, and
+a leaked copy is revoked from the account's connected-devices list, not by rotating
+a password. A signed-out browser cannot join unattended (the join needs a human
+code), so the host is seeded once from the desktop:
+
+```sh
+# On the desktop, with Waterfox signed out of nothing: its profile is the session.
+tar -C ~ -czf waterfox-seed.tar.gz \
+  --transform 's,^\.waterfox/[^/]*\.default-release,profile,' \
+  .waterfox/*.default-release/places.sqlite \
+  .waterfox/*.default-release/{signedInUser.json,logins.json,key4.db,cert9.db}
+# Neither key4.db nor cert9.db may be left behind: NSS opens them as one database,
+# and without cert9 the login manager cannot decrypt the session, so the browser
+# starts signed out and nothing is ever collected.
+
+# On the host, as the only copy of the session: root-only, then hand it over.
+sudo install -m 0600 -o root -g root waterfox-seed.tar.gz \
+  /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
+rm -f waterfox-seed.tar.gz
+sudo systemctl start agent-waterfox-seed.service
+sudo systemctl start agent-waterfox.service
+```
+
+The one-shot unpacks the archive into the profile volume, writes the reviewed
+`user.js` and a `.seeded` marker, and **deletes the archive** on success; a run
+that refuses (missing member, an existing profile) exits 3 and leaves the archive
+where it is. `journalctl -u agent-waterfox-seed` names which. A volume
+that must be re-seeded is only ever a deleted one: the marker is what stops a
+restart from overwriting a live database.
+
+**The first synced visit is the proof**: `sudo journalctl -u
+'agent-collect@waterfox'` shows the snapshot and the pass, and
+`/opt/data/feeds/browsing/state.json` moves its `captured_at` and `watermark`. If
+that never moves, the browser is signed out (see the seed note above), Sync is not
+enabled for history in `user.js`, or the egress grant is not the account's node --
+`sudo journalctl -u smortress-agent-egress-proxy` records the refused name.
+
+**The retired Brave collector's data is deleted only after that proof**, and by
+hand, because it is the irreversible half. The feed, the profile and the bridge are
+one unit of work:
+
+```sh
+# The account session is the browser's, and a copy of it is a copy of the login.
+sudo rm -rf /var/lib/agent/local/quarantine/brave-profile \
+  /var/lib/agent/local/quarantine/brave
+sudo rm -rf /var/lib/agent/feeds/brave
+sudo podman network rm systemd-agent-brave   # the old bridge, once nothing is on it
+```
+
+`brave.sync_seed` is still in the `agents.json` ciphertext: dropping the key needs
+the admin age identity, so run `sops unset secrets/agents.json '["brave"]'` from
+the operator store and commit it -- nothing decrypts or serves it in the meantime,
+because the index and the manifest no longer name an output for it.
 
 ### 5.8 Verify the browser UIs
 
@@ -1640,10 +1694,10 @@ pin and the memory arithmetic in the unit do not move.
 ```sh
 scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
 sudo systemctl stop agent-collect-finance.timer \
-  agent-collect-calendar.timer agent-collect-brave.path \
-  agent-collect-brave.timer
+  agent-collect-calendar.timer agent-collect-waterfox.path \
+  agent-collect-waterfox.timer
 sudo systemctl stop agent-mail-stream.service agent-tmail.service \
-  agent-brave.service syncthing.service
+  agent-waterfox.service syncthing.service
 sudo systemctl stop agent-local.service agent-general.service agent-proxy.service
 sudo scripts/agent-runtime-drill.sh mounts
 sudo scripts/agent-runtime-drill.sh credentials
@@ -1749,7 +1803,7 @@ would diverge the container from the pin.
 
 What an agent reads, per source, is written once in
 [`docs/agent-data-plane.md`](../../docs/agent-data-plane.md): the libraries at
-`/srv/photos` and `/srv/music`; finance and Brave as feeds under
+`/srv/photos` and `/srv/music`; finance and browsing as feeds under
 `/opt/data/feeds`; and mail and calendar as pages under `/opt/data/email` and
 `/opt/data/calendar`, with their ledgers still under `/opt/data/feeds`. The host
 side of the ledgers is `/var/lib/agent/feeds`; the pages are the `/srv/email` and
@@ -2100,6 +2154,43 @@ collectors, `mv` `/srv/email/<folder>` back to
 `/var/lib/agent/feeds/calendar/events`, then point the units back in the
 preceding deployment.
 
+### 5.19 Provision the agent's Sieve scripts (#1266)
+
+The sidecar writes only `main` and `agent-rules`; `human-rules` is the owner's
+and `managed` is Stalwart's own (it is reserved: `PUTSCRIPT` of that name is
+refused, and the server generates it from the account's managed rules). Provision
+the other three once, in the Stalwart admin UI under the account's Sieve scripts:
+
+- `human-rules`: the owner's rules, empty (`keep;`) until there are any.
+- `agent-rules`: the agent's rules, empty (`keep;`).
+- `main`: the active script, and the only one that runs:
+
+```
+require ["include", "fileinto", "reject"];
+include :personal :optional "managed";
+include :personal "human-rules";
+include :personal "agent-rules";
+```
+
+`include` only works if every included name exists, which is why the three are
+created together; `:optional` keeps a missing `managed` from breaking
+evaluation. Activate `main` in the same panel.
+
+Verify from the host, with the sidecar's own tools once the image that ships it
+has deployed (§5.2) and the Quadlet is running:
+
+```sh
+# The enabled tools reach the sidecar as agent-media over agent-local.network.
+curl -sS -X POST http://agent-media:18010/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sieve_script_list","arguments":{}}}'
+# expect every provisioned name with only main active
+sudo ls -l /var/lib/agent/media/sieve /var/lib/agent/media/audit.jsonl
+```
+
+`main` is trusted to keep its includes: the agent owns that script, and a
+rewrite that drops them turns the owner's rules off without an error.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
@@ -2116,20 +2207,22 @@ sudo systemctl stop immich-server.service immich-machine-learning.service immich
 # them and this line together.
 restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general; do
+for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general agent-media; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
 # operator's trees, the tenant's own, and the capture archive.
-sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,feeds,agent-local,agent-general}
+sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,feeds,agent-local,agent-general,agent-media}
 sudo chown -R smores:smores "$drill"/{wallpapers,git,repo-archive}
 sudo chown -R apps:apps "$drill/apps"
 sudo chcon -R -t container_file_t "$drill"
 ```
 
-**A restored tree is root-owned and unlabelled, and both lines are required**: the
-`chown` and `chcon` are what make it a tree the application can write and Podman
-may mount. Start the units again as 5.5 gives, then the dump timer.
+**A restored tree keeps the snapshot's ownership and has no label**, and the
+`chcon` is the line that is always required: the drill restores with
+`--exclude-xattr security.selinux`, so Podman would refuse the bind without it,
+and the `chown` lines re-apply the dataset's owner where a snapshot predates the
+per-file ownership. Start the units again as 5.5 gives, then the dump timer.
 
 **Never restore over a live dataset** while an application is writing it, and
 never start a restored Syncthing with its folders live: pause every peer first and
@@ -2137,6 +2230,14 @@ only then designate a primary, or the cluster syncs into a tree whose identity w
 just restored. A physically restored Immich cluster carries the password that was
 current when the snapshot was taken, so set it from the decrypted secret or rotate
 the ciphertext, or the server cannot log in.
+
+**The sidecar's dataset is a copy, not the source.** After restoring
+`agent-media`, the Sieve scripts in `sieve/` must be pushed back to the provider
+— the mirror exists so a deleted or overwritten script can be re-uploaded, and
+the provider does not converge on its own. Use the operator's Sieve panel (5.19)
+or `PUTSCRIPT` with the restored bodies, and leave `active` alone unless the
+restore is meant to change which script runs. `audit.jsonl` is evidence: restore
+it, never edit it.
 
 The drill prints each restored path with the live mountpoint it belongs to. For
 `books` the tree is `$drill/books/books` and `$drill/books/lib/opdshelf`, so copy
@@ -2195,7 +2296,7 @@ the slowest and uses its long first-upload bound.
 
 `feeds` is its own restore unit (`raw/email raw/calendar state/agent-feeds`),
 not part of a gateway's state: it is the only copy of the calendar, finance,
-Brave and mail sources, and `hosts/server/scripts/storage-layout.sh` says why.
+browsing and mail sources, and `hosts/server/scripts/storage-layout.sh` says why.
 Those sources supply no tombstone, so a feed keeps a page the provider stopped
 listing and records when and why. A restore that drops `absent_since` or
 `absence_reason`, or leaves a folder's ledger disagreeing with the mailbox
@@ -2215,7 +2316,7 @@ prints the live mountpoint each of the unit's three datasets belongs to: the
 drill reads the mail pages at `$drill/feeds/email`, the calendar pages at
 `$drill/feeds/calendar`, and the ledgers at `$drill/feeds/lib/agent/feeds`. The
 second exits non-zero unless all three agree. (a) At least one page the provider
-stopped listing in `calendar`, `finance` or `brave` is still `present: true`
+stopped listing in `calendar`, `finance` or `browsing` is still `present: true`
 with an `absent_since` and one of the three reasons — `provider-window`,
 `provider-supplies-no-tombstone`, `provider-retention-expiry` — and its bytes
 still match the ledger's `sha256` and `size`. (b) For one mail folder, the

@@ -53,6 +53,17 @@ class SettingsTest(unittest.TestCase):
         )
         self.assertEqual((settings.host, settings.port), ("127.0.0.1", 18011))
 
+    def test_the_environment_names_the_sieve_endpoint(self):
+        settings = server.Settings.from_env(
+            {"AGENT_MEDIA_SIEVE_HOST": "sieve.invalid", "AGENT_MEDIA_SIEVE_PORT": "14190"}
+        )
+        self.assertEqual((settings.sieve_host, settings.sieve_port), ("sieve.invalid", 14190))
+
+    def test_a_bad_sieve_port_is_refused(self):
+        for raw in ("", "sieve", "0", "70000"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                server.Settings.from_env({"AGENT_MEDIA_SIEVE_PORT": raw})
+
     def test_a_bad_port_is_refused(self):
         for raw in ("", "http", "0", "70000"):
             with self.subTest(raw=raw), self.assertRaises(ValueError):

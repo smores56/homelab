@@ -20,9 +20,9 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from history_fixture import VISIT_TIME, create_history, live_history, url_count
+from history_fixture import VISIT_TIME, create_history, live_history, place_count
 
-from apps.brave_ingest import snapshot as snapper
+from apps.waterfox_ingest import snapshot as snapper
 
 
 class SnapshotTests(unittest.TestCase):
@@ -30,9 +30,9 @@ class SnapshotTests(unittest.TestCase):
         self._work = tempfile.TemporaryDirectory()
         self.addCleanup(self._work.cleanup)
         self.root = Path(self._work.name)
-        self.live = self.root / "profile" / "Default" / "History"
+        self.live = self.root / "profile" / "places.sqlite"
         self.live.parent.mkdir(parents=True)
-        self.target = self.root / "quarantine" / "History"
+        self.target = self.root / "quarantine" / "places.sqlite"
 
     def test_a_live_database_is_copied_with_its_rows(self) -> None:
         writer, _ = live_history(self.live, rows=2)
@@ -40,8 +40,8 @@ class SnapshotTests(unittest.TestCase):
 
         snapper.snapshot_database(self.live, self.target)
 
-        self.assertEqual(url_count(self.target), 2)
-        self.assertEqual(sorted(p.name for p in self.target.parent.iterdir()), ["History"])
+        self.assertEqual(place_count(self.target), 2)
+        self.assertEqual(sorted(p.name for p in self.target.parent.iterdir()), ["places.sqlite"])
 
     def test_the_copy_has_no_sidecar_beside_it(self) -> None:
         writer, _ = live_history(self.live, rows=1)
@@ -74,25 +74,25 @@ class SnapshotTests(unittest.TestCase):
         try:
             for index in (1, 2):
                 connection.execute(
-                    "INSERT INTO urls (id, url, title, last_visit_time) VALUES (?, ?, ?, ?)",
+                    "INSERT INTO moz_places (id, url, title, last_visit_date) VALUES (?, ?, ?, ?)",
                     (10 + index, f"https://example.com/{index}", "later", VISIT_TIME),
                 )
                 connection.execute(
-                    "INSERT INTO visits (id, url, visit_time) VALUES (?, ?, ?)",
+                    "INSERT INTO moz_historyvisits (id, place_id, visit_date) VALUES (?, ?, ?)",
                     (10 + index, 10 + index, VISIT_TIME + index),
                 )
             connection.commit()
         finally:
             connection.close()
         snapper.snapshot_database(self.live, self.target)
-        self.assertEqual(url_count(self.target), 3)
+        self.assertEqual(place_count(self.target), 3)
 
     def test_the_fallback_folds_a_log_into_one_file(self) -> None:
         # A database with a hot log beside it, which is the state the fallback
         # exists for: the fixture is a copy of a live WAL database, so its rows are
         # in the log rather than in the main file.
         writer, _ = live_history(self.live, rows=2)
-        fixture = self.root / "restored" / "History"
+        fixture = self.root / "restored" / "places.sqlite"
         fixture.parent.mkdir(parents=True)
         shutil.copy2(self.live, fixture)
         for suffix in ("-wal", "-shm"):
@@ -104,8 +104,8 @@ class SnapshotTests(unittest.TestCase):
 
         snapper.snapshot_database(fixture, self.target, backup=refuse)
 
-        self.assertEqual(url_count(self.target), 2)
-        self.assertEqual(sorted(p.name for p in self.target.parent.iterdir()), ["History"])
+        self.assertEqual(place_count(self.target), 2)
+        self.assertEqual(sorted(p.name for p in self.target.parent.iterdir()), ["places.sqlite"])
         self.assertEqual(
             sqlite3.connect(str(self.target)).execute("PRAGMA journal_mode").fetchone()[0],
             "delete",
@@ -113,7 +113,7 @@ class SnapshotTests(unittest.TestCase):
 
     def test_a_stalled_backup_falls_back_to_the_copy(self) -> None:
         # `sqlite3.Connection.backup()` retries a locked source forever, sleeping
-        # between attempts and ignoring `timeout`; the browser holding ``History``
+        # between attempts and ignoring `timeout`; the browser holding ``places.sqlite``
         # is exactly that case. Unbounded, this is a oneshot that never returns and
         # cannot act on SIGTERM, so the deadline turns it into the fallback below.
         writer, _ = live_history(self.live, rows=2)
@@ -129,8 +129,8 @@ class SnapshotTests(unittest.TestCase):
         elapsed = time.monotonic() - started
 
         self.assertLess(elapsed, 5)
-        self.assertEqual(url_count(self.target), 2)
-        self.assertEqual(sorted(p.name for p in self.target.parent.iterdir()), ["History"])
+        self.assertEqual(place_count(self.target), 2)
+        self.assertEqual(sorted(p.name for p in self.target.parent.iterdir()), ["places.sqlite"])
         self.assertFalse(Path(str(self.target) + ".partial").exists())
 
     def test_a_finished_backup_is_used_rather_than_the_copy(self) -> None:
@@ -159,7 +159,7 @@ class SnapshotTests(unittest.TestCase):
         connection = sqlite3.connect(f"file:{self.target}?mode=ro", uri=True)
         try:
             self.assertEqual(connection.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
-            row = connection.execute("SELECT MAX(visit_time) FROM visits").fetchone()
+            row = connection.execute("SELECT MAX(visit_date) FROM moz_historyvisits").fetchone()
         finally:
             connection.close()
         self.assertEqual(row[0], VISIT_TIME + 2)
@@ -170,7 +170,7 @@ class SnapshotRefusalTests(unittest.TestCase):
         self._work = tempfile.TemporaryDirectory()
         self.addCleanup(self._work.cleanup)
         self.root = Path(self._work.name)
-        self.target = self.root / "quarantine" / "History"
+        self.target = self.root / "quarantine" / "places.sqlite"
 
     def run_main(self, database: Path) -> tuple[int, str]:
         output = io.StringIO()
@@ -179,13 +179,13 @@ class SnapshotRefusalTests(unittest.TestCase):
         return code, output.getvalue()
 
     def test_a_missing_database_is_refused(self) -> None:
-        code, output = self.run_main(self.root / "History")
+        code, output = self.run_main(self.root / "places.sqlite")
         self.assertEqual(code, snapper.EXIT_REFUSED)
         self.assertIn("missing", output)
         self.assertFalse(self.target.exists())
 
     def test_a_symlinked_database_is_refused(self) -> None:
-        real = self.root / "History"
+        real = self.root / "places.sqlite"
         create_history(real)
         link = self.root / "link"
         link.symlink_to(real)
@@ -195,11 +195,11 @@ class SnapshotRefusalTests(unittest.TestCase):
         self.assertFalse(self.target.exists())
 
     def test_a_successful_snapshot_logs_counts_and_no_url(self) -> None:
-        real = self.root / "History"
+        real = self.root / "places.sqlite"
         create_history(real, visits=2)
         code, output = self.run_main(real)
         self.assertEqual(code, 0)
-        self.assertIn('"urls": 2', output)
+        self.assertIn('"moz_places": 2', output)
         self.assertNotIn("example.com", output)
 
 

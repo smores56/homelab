@@ -1,1 +1,16 @@
-/usr/share/greetd/config.toml
+# greetd autologin into Umbriel. The disk unlock is the only authentication:
+# both sessions are the same autologin as smores, so an explicit logout restarts
+# the session rather than asking for a second password. There is no greeter.
+#
+# The user must exist before this runs; the laptop's runbook covers both the
+# in-place switch and a fresh install.
+[terminal]
+vt = 1
+
+[initial_session]
+user = "smores"
+command = "start-session"
+
+[default_session]
+user = "smores"
+command = "start-session"

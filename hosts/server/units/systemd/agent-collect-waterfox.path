@@ -1,0 +1,25 @@
+# Collect a browsing pass whenever the profile's Places database changes.
+#
+# The replica is a copy of the browser's own database, so the only sensible trigger
+# is the database changing: `PathModified` on the file, not a fixed schedule. The
+# wait is systemd's, which is what debounces a series of writes into one pass.
+#
+# All three names are watched because Waterfox keeps Places in WAL mode: a commit
+# is a write to `places.sqlite-wal` and the main file may not change until a
+# checkpoint folds it back, so watching only the database would miss most of a
+# session's traffic. `-shm` is the index beside the log and moves with it. The
+# rollback-journal spelling is watched too: a profile restored from an older copy
+# carries `places.sqlite-journal` instead, and a watch on a name nothing creates
+# costs nothing.
+[Unit]
+Description=Collect Waterfox history when the profile's Places database changes
+
+[Path]
+PathModified=/var/lib/agent/local/quarantine/waterfox-profile/profile/places.sqlite
+PathModified=/var/lib/agent/local/quarantine/waterfox-profile/profile/places.sqlite-wal
+PathModified=/var/lib/agent/local/quarantine/waterfox-profile/profile/places.sqlite-shm
+PathModified=/var/lib/agent/local/quarantine/waterfox-profile/profile/places.sqlite-journal
+Unit=agent-collect@waterfox.service
+
+[Install]
+WantedBy=paths.target

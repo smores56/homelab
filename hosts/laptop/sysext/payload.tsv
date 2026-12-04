@@ -6,8 +6,12 @@
 # greenboot requires, and .github/workflows/publish-sysext.yml publishes the
 # result.
 #
-# The session config: the image ships /etc/umbriel/config.toml and
-# /etc/greetd/config.toml as symlinks to these, so a change here is a sysext
-# release and never a new image.
+# The Umbriel config: the image ships /etc/umbriel/config.toml as a symlink to
+# it, so a change here is a sysext release and never a new image. The greetd
+# config is the image's login contract and is not a payload row.
+#
+# The compositor and its portal are the other kind of row (SDLC #1265): their
+# package names live in packages.txt, the publish resolves Terra's current signed
+# pair and extracts it with lib/sysext/rpm-payload.sh, and these rows are layered
+# over that tree afterwards -- so the config above wins over the RPM's own copy.
 hosts/laptop/sysext/usr/share/umbriel/config.toml	/usr/share/umbriel/config.toml
-hosts/laptop/sysext/usr/share/greetd/config.toml	/usr/share/greetd/config.toml

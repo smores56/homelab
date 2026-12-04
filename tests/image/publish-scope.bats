@@ -42,7 +42,7 @@ hosts=(server edge laptop tang)
 boot	hosts/server/Containerfile
 boot	hosts/server/rootfs/etc/pam.d/sudo
 boot	hosts/server/units/systemd/sops-decrypt.service
-boot	hosts/server/units/quadlet/syncthing.container
+runtime	hosts/server/units/quadlet/syncthing.container
 boot	secrets/boot.json
 boot	scripts/sysext-update.sh
 boot	scripts/build-image.sh
@@ -56,7 +56,7 @@ both	lib/sysext/prune-image.sh
 neither	hosts/server/check/deploy.sh
 neither	hosts/server/scripts/immich-media-split.sh
 neither	scripts/check/action-pins.sh
-neither	lib/python/data_plane/collectors/raw/brave.py
+neither	lib/python/data_plane/collectors/raw/browsing.py
 neither	apps/agent_proxy/proxy.py
 neither	secrets/cloudflare.json
 neither	tests/image/publish-scope.bats

@@ -56,7 +56,7 @@ class Resolver:
         resolve: Callable[[str], list[str]] | None = None,
         emit: Sink = log,
     ):
-        self.allowlist = policy_data.hostnames(source)
+        self.policy = policy_data
         self.source = source
         self._resolve = resolve or self._resolve_upstream
         self._emit = emit
@@ -75,7 +75,7 @@ class Resolver:
                 policy.build_dns_response(ident, question, qtype, [], rcode=RCODE_REFUSED), peer
             )
             return
-        if qname not in self.allowlist:
+        if not self.policy.permits_name(self.source, qname):
             self._emit(
                 "refuse", source=self.source, qname=qname, qtype=qtype, reason="not_allowlisted"
             )

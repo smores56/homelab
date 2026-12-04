@@ -4,7 +4,8 @@ Two deployments read their datasets through the mounts below: the personal agent
 (`agent-local`) sees them under `/opt/data` and `/srv/…`, and the general agent
 (`agent-general`) mounts only `/srv/git` and `/srv/books`. Nothing is copied into
 the agent's own tree. A source that is a file is mounted where it already lives; a
-source that has no file — Tuta mail and calendar, SimpleFIN, Brave — is written
+source that has no file — Tuta mail and calendar, SimpleFIN, the browsing
+history — is written
 once, by its collector, into a feed. Every mount below is read-only except
 `todos/` and `notes/`, which are the only two directories an agent writes.
 
@@ -17,7 +18,7 @@ once, by its collector, into a feed. Every mount below is read-only except
 | music | `/srv/music` | the music library, its own Restic unit |
 | calendar | `/opt/data/calendar/` | `events/<uid>.ics` — one VEVENT per file, no expansion; its ledger is under `/opt/data/feeds/calendar/` |
 | finance | `/opt/data/feeds/finance/` | one page per record — `accounts/<id>.json`, `transactions/<account>/<id>.json`, `connections/<id>.json` — and `state.json` |
-| brave | `/opt/data/feeds/brave/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json` |
+| browsing | `/opt/data/feeds/browsing/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json`; Waterfox, synced from the Mozilla account |
 | mail | `/opt/data/email/` | one directory per provider folder of `<uid>.eml` pages; its ledger and `recent.jsonl` are under `/opt/data/feeds/mail/` |
 
 Every path a page file names is relative to its page tree, never the collector's
@@ -26,7 +27,7 @@ behind `/opt/data/calendar`, and the mail and calendar ledgers stay in
 `/var/lib/agent/feeds` behind `/opt/data/feeds`. A reader joins a page path to the
 tree it has.
 
-These four feeds are the only copy of their source: a page a collector stops
+These feeds are the only copy of their source: a page a collector stops
 enumerating keeps its bytes and is marked absent in the feed's `state.json` with a
 reason, so "the provider did not mention it" is never read as "it is gone". No
 `/opt/data/sources/` tree exists beside them: the views that used to sit there were
@@ -41,7 +42,7 @@ promise that the pages beside it are all there and its mtime is when the last
 pass finished. Poll that file to tell "nothing changed" from "the collector has
 been failing"; each one records the run time, the object counts and the
 provider's own watermark (mail `UIDVALIDITY` and highest UID, the calendar sync
-cursor, the finance window, the Brave rowid). There is no changelog: a delta is
+cursor, the finance window, the browsing rowid). There is no changelog: a delta is
 the feed read twice.
 
 `/opt/data/watch/changes.jsonl` is not that channel and never covers a feed. It

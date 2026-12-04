@@ -2,21 +2,22 @@
 # shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals, and the single-quoted literals these greps match
 #
 # session: what the fallback desktop starts, the packages it calls, and the
-# greeter that opens it.
+# image-owned login contract.
 
-# The reader's path is /etc/umbriel/config.toml and /etc/greetd/config.toml, and
-# the files behind them are the extension's: an edit to either is a sysext
-# release, not an image change. A regular file here would put the config back in
-# the image and the payload row would ship a second copy of it.
+# The Umbriel config is the extension's, behind /etc/umbriel. greetd's config is
+# the image's: it is the login contract, and a path the extension owned would
+# make login depend on the plane it falls back from. The wrapper is image-owned
+# for the same reason.
 if [[ -L rootfs/etc/umbriel/config.toml ]] &&
   [[ $(readlink rootfs/etc/umbriel/config.toml) == /usr/share/umbriel/config.toml ]] &&
-  [[ -L rootfs/etc/greetd/config.toml ]] &&
-  [[ $(readlink rootfs/etc/greetd/config.toml) == /usr/share/greetd/config.toml ]] &&
   [[ -f sysext/usr/share/umbriel/config.toml ]] &&
-  [[ -f sysext/usr/share/greetd/config.toml ]]; then
-  ok "the session config is the extension's, behind the paths the readers use"
+  [[ -f rootfs/etc/greetd/config.toml ]] &&
+  [[ ! -L rootfs/etc/greetd/config.toml ]] &&
+  [[ ! -e sysext/usr/share/greetd/config.toml ]] &&
+  [[ -x rootfs/usr/bin/start-session ]]; then
+  ok "the Umbriel config is the extension's; the login contract is the image's"
 else
-  bad "the session config is the extension's, behind the paths the readers use"
+  bad "the Umbriel config is the extension's; the login contract is the image's"
 fi
 
 if grep -q '^autostart = \["noctalia"\]' sysext/usr/share/umbriel/config.toml 2>/dev/null; then
@@ -94,15 +95,19 @@ else
   bad "the image ships the Wayland clipboard tools fish calls"
 fi
 
-# The compositor and its portal are Terra packages, not Fedora ones, and niri
-# must be gone so the removed session cannot come back through an install line.
-if grep -qE '^ +(.* )?umbriel-nightly[ ;]' Containerfile &&
-  ! grep -qE '^ +niri[ ;]' Containerfile &&
-  grep -q 'test -x /usr/bin/umbriel' Containerfile &&
-  grep -q 'test -f /usr/share/xdg-desktop-portal/umbriel-portals.conf' Containerfile; then
-  ok "the image installs the compositor and its portal, and no niri"
+# The image resolves the pair's dependency closure and installs no compositor
+# or portal file; the pair itself rides the sysext. The names live in the
+# package table, never on a Containerfile line, so check-boundary sees no
+# collision.
+if grep -qxF 'umbriel-nightly' sysext/packages.txt &&
+  grep -qxF 'xdg-desktop-portal-umbriel-nightly' sysext/packages.txt &&
+  grep -qF 'COPY hosts/laptop/sysext/packages.txt' Containerfile &&
+  ! grep -qE '^ +(.* )?umbriel-nightly[ ;]' Containerfile &&
+  ! grep -q 'test -x /usr/bin/umbriel' Containerfile &&
+  ! grep -qE '^ +niri[ ;]' Containerfile; then
+  ok "the image resolves the pair's closure; the sysext carries the pair"
 else
-  bad "the image installs the compositor and its portal, and no niri"
+  bad "the image resolves the pair's closure; the sysext carries the pair"
 fi
 
 # start-umbriel copies the session variables into the D-Bus activation
@@ -117,18 +122,22 @@ else
   bad "the image ships the D-Bus tool start-umbriel's environment import runs"
 fi
 
-if grep -qE '^u[[:space:]]+greeter[[:space:]]' rootfs/usr/lib/sysusers.d/greeter.conf 2>/dev/null; then
-  ok "the image creates the greeter user greetd validates"
+# The disk unlock is the authentication. Both greetd sessions are the autologin
+# as smores, so there is no greeter user and no second password.
+if [[ ! -e rootfs/usr/lib/sysusers.d/greeter.conf ]] &&
+  ! grep -q 'agreety' rootfs/etc/greetd/config.toml; then
+  ok "no greeter user: the disk unlock is the only authentication"
 else
-  bad "the image creates the greeter user greetd validates"
+  bad "no greeter user: the disk unlock is the only authentication"
 fi
 
-if grep -q '^\[initial_session\]' sysext/usr/share/greetd/config.toml 2>/dev/null &&
-  grep -q '^user = "smores"' sysext/usr/share/greetd/config.toml &&
-  grep -q '^command = "start-umbriel"' sysext/usr/share/greetd/config.toml; then
-  ok "greetd autologins through initial_session"
+if grep -q '^\[initial_session\]' rootfs/etc/greetd/config.toml &&
+  grep -q '^\[default_session\]' rootfs/etc/greetd/config.toml &&
+  [[ $(grep -c '^user = "smores"' rootfs/etc/greetd/config.toml) == 2 ]] &&
+  [[ $(grep -c '^command = "start-session"' rootfs/etc/greetd/config.toml) == 2 ]]; then
+  ok "both greetd sessions are the autologin; no greeter"
 else
-  bad "greetd autologins through initial_session"
+  bad "both greetd sessions are the autologin; no greeter"
 fi
 
 # plymouth-quit decides whether the console shows between the splash and

@@ -1,0 +1,8 @@
+# The pair the laptop's runtime sysext carries (SDLC #1265). Two callers read it:
+# the image build downloads these with dnf5 --resolve to install their Fedora
+# dependency closure, then deletes the pair's own RPMs, and the sysext publish
+# resolves the current signed NEVRAs and extracts the pair into the payload. The
+# names live here, never on a Containerfile instruction line, so the boundary
+# check sees no collision with the payload rows.
+umbriel-nightly
+xdg-desktop-portal-umbriel-nightly

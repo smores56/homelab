@@ -173,6 +173,28 @@ default_target() {
     fi
 }
 
+# A restore writes each node's owner, mode and timestamps back onto the target.
+# The engine drops every capability but the read's, so its lchown and utimensat
+# fail with EPERM and restic exits 1 having written the bytes: the default
+# method could not restore a unit whose content its service account owns
+# (feeds, 2026-12-04).
+@test "a restore run adds the capabilities that write metadata back" {
+    drill ssd books
+    assert_equal "$rc" 0
+    for cap in CHOWN FOWNER; do
+        assert grep -qF -- "--cap-add=$cap" "$tmp/podman-log"
+    done
+}
+
+@test "dump needs neither capability and gets neither" {
+    method=dump
+    drill ssd books
+    assert_equal "$rc" 0
+    for cap in CHOWN FOWNER; do
+        refute grep -qF -- "--cap-add=$cap" "$tmp/podman-log"
+    done
+}
+
 # dump walks one recorded path per call, so a two-path unit is two containers in
 # a row. Each call owns its cidfile and scratch directory: when they were
 # shared, the first call removed the directory the second still pointed at and a

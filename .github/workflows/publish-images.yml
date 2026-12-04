@@ -41,7 +41,7 @@ on:
       - "apps/agent_media/**"
       - "images/agent-runtime/Containerfile"
       # agent-runtime is the one image whose sources live outside its own tree:
-      # the data-plane package's module trees (never its tests), the Brave
+      # the data-plane package's module trees (never its tests), the Waterfox
       # ingest's seed, the agent proxy, and the programs the host tree hands it
       # (SDLC #1240, #1241).
       - "lib/python/data_plane/__init__.py"
@@ -49,9 +49,10 @@ on:
       - "lib/python/data_plane/errors.py"
       - "lib/python/data_plane/collectors/**"
       - "lib/python/data_plane/derived/**"
-      - "apps/brave_ingest/__init__.py"
-      - "apps/brave_ingest/seed.py"
-      - "apps/brave_ingest/snapshot.py"
+      - "apps/waterfox_ingest/__init__.py"
+      - "apps/waterfox_ingest/seed.py"
+      - "apps/waterfox_ingest/snapshot.py"
+      - "apps/waterfox_ingest/image/waterfox-sync.sh"
       - "apps/agent_proxy/proxy.py"
       - "hosts/server/scripts/github-backup/git.sh"
       - "hosts/server/scripts/github-backup/askpass.sh"
@@ -61,7 +62,7 @@ on:
       - "images/agent-runtime/todo.cfg"
       - "images/agent-runtime/todo"
       - "images/nanobot/Containerfile"
-      - "apps/brave_ingest/image/Containerfile"
+      - "apps/waterfox_ingest/image/Containerfile"
       - "apps/tuta_calendar/image/Containerfile"
       - "apps/tuta_calendar/image/requirements.lock"
       - "apps/tuta_calendar/**"

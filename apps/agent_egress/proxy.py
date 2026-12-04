@@ -72,7 +72,7 @@ class Proxy:
     ):
         # Resolved once, at startup: a label the document does not name is a
         # deployment mistake, and refusing here is what keeps it out of service.
-        self.allowlist = policy_data.allowlist(source)
+        self.policy = policy_data
         self.source = source
         self._dial_upstream = dial or self._dial
         self._emit = emit
@@ -125,7 +125,7 @@ class Proxy:
 
     def _connect(self, conn: socket.socket, target: str, rest: bytes, started: float) -> None:
         host, port = policy.parse_authority(target, default_port=443)
-        if (host, port) not in self.allowlist:
+        if not self.policy.permits(self.source, host, port):
             self._emit(
                 "deny",
                 source=self.source,
@@ -178,7 +178,7 @@ class Proxy:
         started: float,
     ) -> None:
         host, port, path = policy.parse_absolute_form(target)
-        if (host, port) not in self.allowlist:
+        if not self.policy.permits(self.source, host, port):
             self._emit(
                 "deny",
                 source=self.source,

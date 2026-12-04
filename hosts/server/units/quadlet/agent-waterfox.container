@@ -1,0 +1,85 @@
+# The browsing collector's provider half: one headless Waterfox, one profile, one
+# route off this host.
+#
+# Waterfox speaks Mozilla's Firefox Sync, and the only unattended way to keep a
+# profile in the account is to run the browser. The profile this container runs is
+# therefore seeded rather than joined: `agent-waterfox-seed.service`
+# unpacks the desktop's own signed-in profile into the volume before this unit
+# starts, and from then on the browser pulls and applies the account's history by
+# itself. The seed is resident on the volume for as long as this container runs,
+# which is why the volume is a quarantine path and a copy of it is a copy of the
+# account's session (hosts/server/runbook.md, "Collector sign-ins").
+#
+# The ONLY egress is the allowlist proxy. `agent-waterfox.network` is
+# `Internal=true`: no default route, no NAT, and exactly two peers --
+# `agent-egress-proxy` at 10.89.74.2:3128 and `agent-egress-dns` at 10.89.74.3:53.
+# The browser has no command-line proxy flag (that is Chromium's); the prefs that
+# name the proxy are in the `user.js` the seeder wrote, and `--dns` names the
+# responder that refuses every other name. A browser that ignored both would dial
+# an address the network cannot route, so the reach is a property of the network
+# plus a reviewed policy document, not of this command line.
+#
+# **Not `--headless`.** BrowserGlue initializes Sync only from the
+# `browser-first-window-ready` observer, and headless never fires it: the browser
+# runs, opens Places and sits signed in, but Sync never starts (measured on
+# Waterfox 6.7.9, 2026-12-04). The image's entrypoint starts Xvfb and becomes the
+# browser, so there is a window no panel shows.
+#
+# The profile volume is the account membership: it holds the seed, the sync
+# engine's device id and whatever Sync has delivered. Deleting it does not just
+# lose the collected history, it removes this host from the account until the seed
+# is planted again -- and a re-seed of the *same* archive is a new device id,
+# which the next generation reflects. It is `:z` because the container writes it.
+#
+# The content sandbox is off for the same reason the image's smoke test turns it
+# off: the sealed host grants no user namespaces, and Waterfox cannot build the
+# sandbox it would need. The compensation is that the browser is the least
+# privileged thing here: read-only root, tmpfs `/tmp`, no capabilities, one
+# volume, and one hostname suffix it can reach.
+#
+# Memory is bounded because the browser grows into whatever it is given and this
+# is a 16 GiB host shared with the model server. 143 is a clean exit: `podman stop`
+# and a host shutdown both send SIGTERM, and `Restart=always` must not read that
+# as a crash and start a fresh browser during the shutdown window.
+[Unit]
+Description=Headless Waterfox for the browsing collector (Firefox Sync member)
+Requires=zfs-ready@state-agent-local.service agent-config.service agent-waterfox-network.service
+# The seed runs before the browser and is not in the boot transaction now that
+# both are payload units, so the container pulls it in itself (SDLC #1286).
+Wants=agent-waterfox-seed.service
+After=zfs-ready@state-agent-local.service agent-config.service agent-waterfox-network.service agent-waterfox-seed.service
+
+[Container]
+# The digest of the `publish-images` run for apps/waterfox_ingest/image/Containerfile; a rebuild
+# prints a new row in scripts/quadlet-images.sh and this line moves with it.
+Image=ghcr.io/smores56/homelab-platform/waterfox@sha256:f928fe45aa1145c5f0160859f255c064710231bdcbb1cfda864cdba31087b58e
+ContainerName=agent-waterfox
+# The address is pinned, not merely joined: Podman's IPAM hands out the lowest
+# free address, so an unpinned browser that starts before the proxy takes
+# 10.89.74.2 and the proxy then dies with "IPAM error: requested ip address
+# 10.89.74.2 is already allocated" until its restart limit trips.
+Network=agent-waterfox.network:ip=10.89.74.4
+User=1000:1000
+Volume=/var/lib/agent/local/quarantine/waterfox-profile:/data:z
+# Nothing outside `/data` and `/tmp` is written: the profile, the caches and the
+# sync engine's state all live under the one volume, and `HOME` is that volume.
+ReadOnly=true
+Tmpfs=/tmp:rw,size=256m
+# The two addresses are the egress gate's static peers, spelled as addresses
+# because a name would have to be resolved by the responder that refuses names.
+PodmanArgs=--dns=10.89.74.3 --memory=640m --memory-swap=800m
+# The sandbox needs user namespaces the sealed host does not grant; see the header.
+Environment=MOZ_DISABLE_CONTENT_SANDBOX=1 MOZ_DISABLE_GPU_SANDBOX=1
+# The image's entrypoint is `waterfox-sync waterfox`, so these are the browser's
+# own flags: the seeded profile, no remote-control handshake with a browser that
+# is not there, and no start page to fetch.
+Exec=-profile /data/profile -no-remote about:blank
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target

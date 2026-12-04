@@ -108,7 +108,7 @@ command -v "$sha_bin" >/dev/null 2>&1 || die "$sha_bin is not on PATH"
 # two API feeds keep theirs under the feed tree beside their ledger.
 feed=''
 page=''
-for name in calendar finance brave; do
+for name in calendar finance browsing; do
   ledger=$state_root/$name/state.json
   [[ -f $ledger ]] || continue
   page=$(

@@ -124,7 +124,7 @@ rows=(
   'agent-media|apps/agent_media/image/Containerfile'
   'agent-runtime|images/agent-runtime/Containerfile'
   'nanobot|images/nanobot/Containerfile'
-  'brave|apps/brave_ingest/image/Containerfile'
+  'waterfox|apps/waterfox_ingest/image/Containerfile'
   'tuta-calendar|apps/tuta_calendar/image/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy/image/Containerfile'
 )

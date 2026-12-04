@@ -52,6 +52,10 @@ can_label() {
 
 @test "the labeler refuses a specification the payload can outrun" {
     command -v setfiles >/dev/null || skip "setfiles (policycoreutils) is absent"
+    # Without a filesystem that keeps security.selinux the labeler stops before
+    # it reaches the path the specification misses, and the refusal this test
+    # names never happens: on such a host it is the other message.
+    can_label || skip "the filesystem refuses security.selinux"
     payload "$BATS_TEST_TMPDIR/payload"
     printf '/usr/libexec(/.*)?\tsystem_u:object_r:bin_t:s0\n' \
         >"$BATS_TEST_TMPDIR/fc"

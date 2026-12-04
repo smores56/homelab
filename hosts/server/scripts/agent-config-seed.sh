@@ -73,6 +73,26 @@ tools.setdefault("mcp_servers", {})["tinyfish"] = {
     "enabled_tools": ["search", "fetch_content"],
     "tool_timeout": 60,
 }
+# The media sidecar is the personal deployment's alone: it holds the Immich key
+# and the mail password, and the general deployment must never reach it. The
+# list is the sidecar's enabled-tools list, reviewed in the Quadlet.
+if state == "local":
+    tools.setdefault("mcp_servers", {})["agent-media"] = {
+        "type": "streamableHttp",
+        "url": "http://agent-media:18010/mcp",
+        "enabled_tools": [
+            "immich_album_list", "immich_album_create", "immich_album_rename",
+            "immich_album_delete", "immich_album_add_asset",
+            "immich_album_remove_asset", "immich_asset_search",
+            "mail_folder_list", "mail_folder_create", "mail_folder_rename",
+            "mail_folder_delete",
+            "sieve_script_list", "sieve_script_get", "sieve_script_put",
+            "calendar_list", "calendar_create", "calendar_rename",
+            "calendar_delete", "calendar_event_list", "calendar_event_create",
+            "calendar_event_update", "calendar_event_delete",
+        ],
+        "tool_timeout": 60,
+    }
 whitelist = tools.get("ssrf_whitelist")
 if not isinstance(whitelist, list):
     whitelist = []
@@ -126,7 +146,7 @@ for spec in personal:local general:general; do
   # land root-owned inside a dataset owned by uid 1000 at 0750.
   #
   # `sources/` is not created: nothing publishes a view into it any more -- the
-  # mail stream (SDLC #1209) and the finance, brave and calendar collectors write
+  # mail stream (SDLC #1209) and the finance, browsing and calendar collectors write
   # their feeds under /var/lib/agent/feeds -- and the watcher no longer watches
   # it. A feed's own `state.json` is its change channel (design #1204,
   # docs/agent-data-plane.md).
@@ -156,12 +176,15 @@ for spec in personal:local general:general; do
     # every run: the session is the account's access, the dump is disposable.
     install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/tuta-calendar"
     install -d -o 1000 -g 1000 -m 0750 "$home/quarantine/calendar"
-    # The browsing profile and the one copy of its History the collector reads.
-    # 0700 for the profile because the Sync seed is planted in it and that seed is
-    # the chain's key; 0750 for the snapshot because it is browsing history and is
-    # replaced on every pass (lib/python/data_plane/collectors/raw/brave.py).
-    install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/brave-profile"
-    install -d -o 1000 -g 1000 -m 0750 "$home/quarantine/brave"
+    # The browsing profile and the one copy of its Places database the collector
+    # reads. 0700 for the profile because the seeded session is planted in it and
+    # that session is the account's access; 0750 for the snapshot because it is
+    # browsing history and is replaced on every pass
+    # (lib/python/data_plane/collectors/raw/browsing.py). The seed one-shot fills
+    # the profile; this only makes the volume exist so Podman never creates it
+    # root-owned.
+    install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/waterfox-profile"
+    install -d -o 1000 -g 1000 -m 0750 "$home/quarantine/waterfox"
   fi
 
   echo "agent-config-seed: $state is seeded (config, watch, quarantine, index)"

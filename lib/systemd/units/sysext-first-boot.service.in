@@ -1,16 +1,73 @@
 [Unit]
-Description=Apply the runtime system extension to a host that has none
-# A host that has never merged an extension has no runtime plane at all, and the
-# daily window is up to a day away. This pulls the same service in at boot; a
-# host that already has one skips it, because the timer is the steady state and a
-# merge on every boot would fight it for nothing.
-ConditionPathExists=!/var/lib/extensions/{{SYSEXT_NAME}}.sysext.raw
+Description=Fetch and merge the runtime system extension a boot cannot do without
+# A host whose merged tree lacks what it runs from the extension has no plane at
+# all, and the daily window is up to a day away. This pulls the same release the
+# timer would; a host that already has the capability skips it, because the timer
+# is the steady state and a merge on every boot would fight it for nothing.
+#
+# The condition names the capability (SYSEXT_REQUIRED, a host fact) rather than
+# the extension file this unit installs: a session host names the file that
+# session runs (`/usr/bin/start-umbriel` on the laptop), and a host whose plane
+# *is* the extension names the extension itself. What a boot cannot do without
+# is the capability, so that is what the condition asks.
+ConditionPathExists=!{{SYSEXT_REQUIRED}}
 After=network-online.target
 Wants=sysext-update.service
+Wants=network-online.target
+# The boot's other merge goes first: sysext-boot applies what is already on disk,
+# and two `systemd-sysext refresh` runs against one extensions directory race for
+# the inode the merge device is bound to. This unit may replace the file, so it
+# is the second of the two.
+After=sysext-boot.service
+# The session this boot exists for is ordered after the fetch: greetd must not
+# start a login before the extension that login runs has merged. A boot that
+# cannot fetch still reaches a login -- the bound below fails this unit and
+# greetd starts the wrapper, which gives the shell -- and that is the safe
+# failure, not a black screen.
+Before=greetd.service
 
 [Service]
 Type=oneshot
-ExecStart=/bin/true
+# The fetch path, not the boot path: this unit is the one moment a host
+# downloads instead of merging what it already has, and the timer's program is
+# what does it. Bounded, because greetd is waiting behind this unit -- the update
+# service's own 30 minutes is for a nightly with no one at the keyboard. No
+# directive here that creates a mount namespace: the merge is a mount, and a
+# private namespace discards it when the unit exits.
+ExecStart=/usr/bin/timeout --kill-after=30 300 /usr/libexec/sysext-update
+# Above the timeout's own kill-after, so a run the bound stops is this unit's
+# failure and not systemd killing it mid-merge without a reason in the journal.
+TimeoutStartSec=360
+# "Fetched" is not "merged": a DDI that this release cannot use, or a merge the
+# policy refused, leaves the capability absent while the run itself exits clean.
+# The unit is green only when what greetd is about to start is actually there, so
+# a boot that gives the shell is a failed unit in the journal and a page where the
+# host pages.
+ExecStartPost=/usr/bin/test -e {{SYSEXT_REQUIRED}}
+Environment=SYSEXT_NAME={{SYSEXT_NAME}}
+Environment=SYSEXT_REPO={{SYSEXT_REPO}}
+# A payload can carry a config a running service has already read -- the edge's
+# Caddyfile is the one (SDLC #1244) -- and this fetch is a merge like the timer's,
+# so the host's apply program runs here too.
+{{#if SYSEXT_APPLY}}
+Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}
+{{/if}}
+{{#if PLANE_PAGE}}
+# A boot this unit could not prepare pages like any other failed run of the plane.
+OnFailure=deploy-page@%n.service
+# The success the update service reports on its own run: a boot this unit
+# prepared is the same news, and without it the check the edge answers would go
+# unanswered for a day after a fresh install.
+Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
+Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}
+ExecStartPost=-/usr/libexec/deploy-page --ok %n
+{{/if}}
+UMask=0077
+User=root
+# The extensions directory: the fetch installs into it and the merge reads it.
+StateDirectory=extensions
+LockPersonality=yes
+RestrictSUIDSGID=yes
 
 [Install]
 WantedBy=multi-user.target

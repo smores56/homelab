@@ -39,6 +39,35 @@
 hosts/server/units/quadlet/source-watch.container	/usr/share/containers/systemd/source-watch.container
 hosts/server/units/quadlet/syncthing-hostcheck.container	/usr/share/containers/systemd/syncthing-hostcheck.container
 hosts/server/units/quadlet/agent-config.container	/usr/share/containers/systemd/agent-config.container
+# The application plane follows (SDLC #1286): every Quadlet the server runs is
+# a payload row, and the image ships none. The generator reads the merged
+# /usr/share/containers/systemd after boot, writes each [Install] symlink
+# itself, and the updater restarts the units whose files changed. A Quadlet fix
+# is therefore a release of this plane, not a `bootc switch` and a reboot.
+hosts/server/units/quadlet/immich.network	/usr/share/containers/systemd/immich.network
+hosts/server/units/quadlet/immich-postgres.container	/usr/share/containers/systemd/immich-postgres.container
+hosts/server/units/quadlet/immich-valkey.container	/usr/share/containers/systemd/immich-valkey.container
+hosts/server/units/quadlet/immich-machine-learning.container	/usr/share/containers/systemd/immich-machine-learning.container
+hosts/server/units/quadlet/immich-server.container	/usr/share/containers/systemd/immich-server.container
+hosts/server/units/quadlet/opdshelf.container	/usr/share/containers/systemd/opdshelf.container
+hosts/server/units/quadlet/opdshelf.network	/usr/share/containers/systemd/opdshelf.network
+hosts/server/units/quadlet/syncthing.container	/usr/share/containers/systemd/syncthing.container
+hosts/server/units/quadlet/navidrome.container	/usr/share/containers/systemd/navidrome.container
+hosts/server/units/quadlet/navidrome.network	/usr/share/containers/systemd/navidrome.network
+hosts/server/units/quadlet/agent-local.network	/usr/share/containers/systemd/agent-local.network
+hosts/server/units/quadlet/agent-general.network	/usr/share/containers/systemd/agent-general.network
+hosts/server/units/quadlet/agent-model.container	/usr/share/containers/systemd/agent-model.container
+hosts/server/units/quadlet/agent-local.container	/usr/share/containers/systemd/agent-local.container
+hosts/server/units/quadlet/agent-general.container	/usr/share/containers/systemd/agent-general.container
+hosts/server/units/quadlet/agent-proxy.container	/usr/share/containers/systemd/agent-proxy.container
+hosts/server/units/quadlet/tinyfish-proxy.container	/usr/share/containers/systemd/tinyfish-proxy.container
+hosts/server/units/quadlet/agent-collect.network	/usr/share/containers/systemd/agent-collect.network
+hosts/server/units/quadlet/agent-tmail.container	/usr/share/containers/systemd/agent-tmail.container
+hosts/server/units/quadlet/agent-waterfox.network	/usr/share/containers/systemd/agent-waterfox.network
+hosts/server/units/quadlet/agent-waterfox.container	/usr/share/containers/systemd/agent-waterfox.container
+hosts/server/units/quadlet/agent-egress-proxy.container	/usr/share/containers/systemd/agent-egress-proxy.container
+hosts/server/units/quadlet/agent-egress-dns.container	/usr/share/containers/systemd/agent-egress-dns.container
+hosts/server/units/quadlet/agent-media.container	/usr/share/containers/systemd/agent-media.container
 hosts/server/scripts/restic-plane-common.sh	/usr/libexec/restic-plane-common
 hosts/server/scripts/restic-backup.sh	/usr/libexec/restic-backup
 hosts/server/scripts/restic-verify.sh	/usr/libexec/restic-verify

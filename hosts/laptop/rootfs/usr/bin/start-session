@@ -1,0 +1,9 @@
+#!/bin/sh
+# The image-owned login wrapper: the merged compositor when the runtime
+# extension provides it, otherwise a login shell. The disk unlock is the only
+# authentication, so a missing extension never adds a password prompt.
+if [ -x /usr/bin/start-umbriel ]; then
+	exec /usr/bin/start-umbriel "$@"
+fi
+printf 'umbriel is not installed; starting a login shell\n' >&2
+exec /bin/sh -l

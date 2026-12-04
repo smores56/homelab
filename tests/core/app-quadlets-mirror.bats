@@ -49,6 +49,6 @@ for _u in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.ne
   if [[ $_unit == pattern.container ]]; then
     continue
   fi
-  registered "image installs $_unit" image_installs "$_unit"
+  registered "the extension ships $_unit" image_installs "$_unit"
 done
 unset _u _unit

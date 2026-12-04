@@ -73,25 +73,37 @@ else
   ok "no wildcard listener address in units or rootfs"
 fi
 
-# Applications (T5). The image ships the Quadlets and the units that make them
-# work, and every application image must be our signed mirror at the pinned
-# digest: the default-reject policy has no other path to a running container.
-# The list is derived, not written out: a network file left out of the delivery
-# makes the generator drop the container that requests it, which is how
-# opdshelf.network reached the first T5 boot missing. The delivery is this image's
-# COPY or a payload row (SDLC #1241), never both: a Quadlet the extension ships is
-# read by the generator after the merge and started from its own [Install].
+# Applications (T5). Every Quadlet the server runs is a payload row (SDLC
+# #1286): the image ships none, the generator reads the merged
+# /usr/share/containers/systemd after boot, and a fix is a release of the
+# extension rather than a `bootc switch` and a reboot. Every application image
+# must be our signed mirror at the pinned digest: the default-reject policy has
+# no other path to a running container. The list is derived, not written out: a
+# network file left out of the delivery makes the generator drop the container
+# that requests it, which is how opdshelf.network reached the first T5 boot
+# missing.
 shopt -s nullglob
 for q in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.network; do
   unit=${q#hosts/server/units/quadlet/}
   [[ $unit == pattern.container ]] && continue
-  if payload_ships "/usr/share/containers/systemd/$unit"; then
-    ok "the extension ships hosts/server/units/quadlet/$unit"
-  else
-    check "image installs hosts/server/units/quadlet/$unit" has "hosts/server/units/quadlet/$unit" hosts/server/Containerfile
-  fi
+  check "the extension ships hosts/server/units/quadlet/$unit" \
+    payload_ships "/usr/share/containers/systemd/$unit"
 done
-check "quadlets live where the generator scans" has '/usr/share/containers/systemd/' hosts/server/Containerfile
+# crun 1.31 stopped creating the mount point of a mounted secret when the
+# container root filesystem is read-only (podman #30301), so every delivery that
+# mounts one names the secrets directory as a tmpfs first: a Quadlet with
+# `Tmpfs=`, a unit or drop-in with `--tmpfs`. The pairing spans a drop-in and its
+# template for the collectors, so the rule is per file that names the secret.
+missing_tmpfs=()
+while IFS= read -r file; do
+  grep -qE 'Tmpfs=/run/secrets|--tmpfs /run/secrets' "$file" || missing_tmpfs+=("$file")
+done < <(grep -rlF 'type=mount' hosts/server/units 2>/dev/null)
+if ((${#missing_tmpfs[@]})); then
+  bad "a mounted secret has a /run/secrets tmpfs in ${missing_tmpfs[*]} (podman #30301: crun cannot create the mount point on a read-only rootfs)"
+else
+  ok "a mounted secret has a /run/secrets tmpfs in every delivery"
+fi
+check "the image copies no quadlet" lacks 'hosts/server/units/quadlet/' hosts/server/Containerfile
 check "the placeholder is installed nowhere in the image" \
   lacks 'pattern.container' hosts/server/Containerfile
 for unit in quadlet-secrets.service tailscale-serve.service \
@@ -353,7 +365,7 @@ fi
 declare -A self_skipping=(
   ["tailscale-up.service"]='enrolls the tailnet once: its negated enrollment marker makes it inactive after the first boot, when the work is done'
   ["access-bootstrap.service"]='holds SSH open on the wired LAN until enrollment: the same marker makes it inactive on every later boot'
-  ["agent-brave-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
+  ["agent-waterfox-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
 )
 # The same staleness rule as unlisted_why: a name here that the image no longer
 # enables is an exemption that outlived its unit and reads like a decision.
@@ -454,6 +466,7 @@ declare -A unlisted_why=(
   ["zfs-ready@state-agent-general.service"]='mount probe for state/agent-general: a storage-plane fault must not roll the platform digest back'
   ["zfs-ready@state-agent-model.service"]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
   ["zfs-ready@state-agent-feeds.service"]='mount probe for state/agent-feeds: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-agent-media.service"]='mount probe for state/agent-media: a storage-plane fault must not roll the platform digest back'
 )
 # Judge a candidate whatever kind of unit it is. A `.service` carries a `Type`; a
 # `.mount` or a `.socket` carries none and is long-running by definition, which is

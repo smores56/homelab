@@ -1,7 +1,7 @@
 """The policy document: what a document may say, and what is refused at startup.
 
 Every refusal is asserted here because a proxy that started on a document it only
-half understood is an open proxy. The literal `sync-v2.brave.com:443` appears only
+half understood is an open proxy. The literal `sync.services.mozilla.com:443` appears only
 as the worked example; the tests below also show a second label with a different
 host and port, so nothing is keyed to it.
 """
@@ -25,26 +25,38 @@ def a_policy(**sources: list[str]) -> dict:
 
 class DocumentTest(unittest.TestCase):
     def test_the_worked_example_is_read_as_a_host_and_a_port(self) -> None:
-        policy = Policy.from_document(a_policy(brave=["sync-v2.brave.com:443"]))
-        self.assertEqual(policy.source_names, ("brave",))
-        self.assertEqual(policy.allowlist("brave"), frozenset({("sync-v2.brave.com", 443)}))
-        self.assertEqual(policy.hostnames("brave"), frozenset({"sync-v2.brave.com"}))
-        self.assertTrue(policy.permits("brave", "sync-v2.brave.com", 443))
-        self.assertFalse(policy.permits("brave", "sync-v2.brave.com", 80))
+        policy = Policy.from_document(a_policy(waterfox=["sync.services.mozilla.com:443"]))
+        self.assertEqual(policy.source_names, ("waterfox",))
+        self.assertEqual(
+            policy.allowlist("waterfox"), frozenset({("sync.services.mozilla.com", 443)})
+        )
+        self.assertTrue(policy.permits("waterfox", "sync.services.mozilla.com", 443))
+        self.assertFalse(policy.permits("waterfox", "sync.services.mozilla.com", 80))
+
+    def test_a_reviewed_suffix_grant_matches_subdomains_only(self) -> None:
+        policy = Policy.from_document(a_policy(waterfox=["*.sync.services.mozilla.com:443"]))
+        self.assertEqual(
+            policy.allowlist("waterfox"),
+            frozenset({("*.sync.services.mozilla.com", 443)}),
+        )
+        self.assertTrue(policy.permits("waterfox", "db42.sync.services.mozilla.com", 443))
+        self.assertFalse(policy.permits("waterfox", "sync.services.mozilla.com", 443))
+        self.assertFalse(policy.permits("waterfox", "notsync.services.mozilla.com", 443))
+        self.assertFalse(policy.permits("waterfox", "db42.sync.services.mozilla.com", 80))
 
     def test_a_second_label_carries_its_own_hosts_and_ports(self) -> None:
         policy = Policy.from_document(
             a_policy(
-                brave=["sync-v2.brave.com:443"],
+                waterfox=["sync.services.mozilla.com:443"],
                 search=["api.search.example.com:443", "api.search.example.com:80"],
             )
         )
-        self.assertEqual(policy.source_names, ("brave", "search"))
+        self.assertEqual(policy.source_names, ("search", "waterfox"))
         self.assertEqual(
             policy.allowlist("search"),
             frozenset({("api.search.example.com", 443), ("api.search.example.com", 80)}),
         )
-        self.assertFalse(policy.permits("search", "sync-v2.brave.com", 443))
+        self.assertFalse(policy.permits("search", "sync.services.mozilla.com", 443))
 
     def test_malformed_json_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -64,7 +76,7 @@ class DocumentTest(unittest.TestCase):
                 Policy.from_document(document)
 
     def test_an_unknown_version_is_refused(self) -> None:
-        document = a_policy(brave=["sync-v2.brave.com:443"])
+        document = a_policy(waterfox=["sync.services.mozilla.com:443"])
         document["version"] = 2
         with self.assertRaisesRegex(PolicyError, "unsupported policy version"):
             Policy.from_document(document)
@@ -73,7 +85,7 @@ class DocumentTest(unittest.TestCase):
             Policy.from_document(document)
 
     def test_an_unknown_document_key_is_refused(self) -> None:
-        document = a_policy(brave=["sync-v2.brave.com:443"])
+        document = a_policy(waterfox=["sync.services.mozilla.com:443"])
         document["constants"] = {"proxyPort": 3128}
         with self.assertRaisesRegex(PolicyError, "unknown keys"):
             Policy.from_document(document)
@@ -89,64 +101,77 @@ class DocumentTest(unittest.TestCase):
 
     def test_a_source_with_an_empty_allowlist_is_refused(self) -> None:
         with self.assertRaisesRegex(PolicyError, "empty allowlist"):
-            Policy.from_document(a_policy(brave=[]))
+            Policy.from_document(a_policy(waterfox=[]))
 
     def test_a_source_without_an_allow_key_is_refused(self) -> None:
         with self.assertRaisesRegex(PolicyError, "empty allowlist"):
-            Policy.from_document({"version": 1, "sources": {"brave": {}}})
+            Policy.from_document({"version": 1, "sources": {"waterfox": {}}})
 
     def test_an_unknown_source_key_is_refused(self) -> None:
-        document = a_policy(brave=["sync-v2.brave.com:443"])
-        document["sources"]["brave"]["gateway"] = "10.77.10.1"
+        document = a_policy(waterfox=["sync.services.mozilla.com:443"])
+        document["sources"]["waterfox"]["gateway"] = "10.77.10.1"
         with self.assertRaisesRegex(PolicyError, "unknown keys"):
             Policy.from_document(document)
 
     def test_a_source_that_is_not_an_object_is_refused(self) -> None:
         with self.assertRaisesRegex(PolicyError, "not an object"):
-            Policy.from_document({"version": 1, "sources": {"brave": ["sync-v2.brave.com:443"]}})
+            Policy.from_document(
+                {"version": 1, "sources": {"waterfox": ["sync.services.mozilla.com:443"]}}
+            )
 
     def test_a_source_label_is_a_plain_name(self) -> None:
-        for name in ("Brave", "../brave", "brave/../../etc", "", "a b"):
+        for name in ("Waterfox", "../waterfox", "waterfox/../../etc", "", "a b"):
             with self.assertRaisesRegex(PolicyError, "not a source label"):
                 Policy.from_document(
-                    {"version": 1, "sources": {name: {"allow": ["sync-v2.brave.com:443"]}}}
+                    {"version": 1, "sources": {name: {"allow": ["sync.services.mozilla.com:443"]}}}
                 )
 
     def test_a_grant_must_carry_its_port(self) -> None:
-        for grant in ("sync-v2.brave.com", "sync-v2.brave.com:", ":443", "sync-v2.brave.com:https"):
+        for grant in (
+            "sync.services.mozilla.com",
+            "sync.services.mozilla.com:",
+            ":443",
+            "sync.services.mozilla.com:https",
+        ):
             with self.assertRaisesRegex(PolicyError, "host:port|non-numeric port"):
-                Policy.from_document(a_policy(brave=[grant]))
+                Policy.from_document(a_policy(waterfox=[grant]))
 
     def test_a_grant_must_be_a_real_dns_name_on_a_real_port(self) -> None:
         for grant in (
             "127.0.0.1:443",
-            "https://sync-v2.brave.com:443",
-            "user@sync-v2.brave.com:443",
+            "https://sync.services.mozilla.com:443",
+            "user@sync.services.mozilla.com:443",
             "[::1]:443",
-            "sync-v2.brave.com:0",
-            "sync-v2.brave.com:70000",
-            "*.brave.com:443",
+            "sync.services.mozilla.com:0",
+            "sync.services.mozilla.com:70000",
+            "*mozilla.com:443",
+            "*..mozilla.com:443",
+            "**.mozilla.com:443",
+            "*.127.0.0.1:443",
+            "*.:443",
         ):
             with self.assertRaises(PolicyError):
-                Policy.from_document(a_policy(brave=[grant]))
+                Policy.from_document(a_policy(waterfox=[grant]))
 
     def test_a_repeated_grant_is_refused(self) -> None:
         with self.assertRaisesRegex(PolicyError, "repeats a grant"):
-            Policy.from_document(a_policy(brave=["sync-v2.brave.com:443", "SYNC-v2.brave.com:443"]))
+            Policy.from_document(
+                a_policy(
+                    waterfox=["sync.services.mozilla.com:443", "SYNC.SERVICES.MOZILLA.COM:443"]
+                )
+            )
 
     def test_an_unknown_source_raises(self) -> None:
-        policy = Policy.from_document(a_policy(brave=["sync-v2.brave.com:443"]))
+        policy = Policy.from_document(a_policy(waterfox=["sync.services.mozilla.com:443"]))
         with self.assertRaisesRegex(PolicyError, "unknown source"):
             policy.allowlist("nope")
         with self.assertRaisesRegex(PolicyError, "unknown source"):
-            policy.hostnames("nope")
-        with self.assertRaisesRegex(PolicyError, "unknown source"):
-            policy.permits("nope", "sync-v2.brave.com", 443)
+            policy.permits("nope", "sync.services.mozilla.com", 443)
 
     def test_the_policy_is_immutable(self) -> None:
-        policy = Policy.from_document(a_policy(brave=["sync-v2.brave.com:443"]))
+        policy = Policy.from_document(a_policy(waterfox=["sync.services.mozilla.com:443"]))
         with self.assertRaises(AttributeError):
-            policy.allowlist("brave").add(("evil.example.com", 443))  # type: ignore[union-attr]
+            policy.allowlist("waterfox").add(("evil.example.com", 443))  # type: ignore[union-attr]
 
 
 class StartupTest(unittest.TestCase):
@@ -156,15 +181,18 @@ class StartupTest(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write("[]")
             self.assertEqual(
-                proxy_main(["--policy", path, "--source", "brave", "--listen", "127.0.0.1:0"]), 1
+                proxy_main(["--policy", path, "--source", "waterfox", "--listen", "127.0.0.1:0"]), 1
             )
             self.assertEqual(
-                resolver_main(["--policy", path, "--source", "brave", "--listen", "127.0.0.1:0"]), 1
+                resolver_main(
+                    ["--policy", path, "--source", "waterfox", "--listen", "127.0.0.1:0"]
+                ),
+                1,
             )
 
     def test_the_proxy_refuses_a_source_the_document_does_not_name(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            path = fixtures.write_policy(tmp, a_policy(brave=["sync-v2.brave.com:443"]))
+            path = fixtures.write_policy(tmp, a_policy(waterfox=["sync.services.mozilla.com:443"]))
             self.assertEqual(
                 proxy_main(["--policy", path, "--source", "nope", "--listen", "127.0.0.1:0"]), 1
             )

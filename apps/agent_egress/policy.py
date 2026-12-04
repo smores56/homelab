@@ -10,7 +10,13 @@ port because a bridge network has no per-tap constant to derive it from:
     {
       "version": 1,
       "sources": {
-        "brave": {"allow": ["sync-v2.brave.com:443"]}
+        "waterfox": {
+          "allow": [
+            "oauth.accounts.firefox.com:443",
+            "token.services.mozilla.com:443",
+            "*.sync.services.mozilla.com:443"
+          ]
+        }
       }
     }
 
@@ -18,6 +24,11 @@ Every refusal here is a startup refusal: a malformed document, an unknown key, a
 version this build does not speak, a source with no grants, or a grant that is
 not `host:port` with a real DNS name. A proxy that started on a document it only
 half understood would be an open proxy with extra steps.
+
+A grant whose host begins with `*.` is a suffix grant: it admits any subdomain,
+and only a subdomain, of that name. The form exists for services whose per-request
+hostname is chosen by the provider (Firefox Sync answers with a per-account node),
+so every suffix in the document is a reviewed enlargement of that source's reach.
 
 Ported from smores56/nix-config, `modules/lib/ingest/policy.py`, and adapted: the
 tap index, guest CID, host address, batch framing, age recipients and heartbeat
@@ -34,7 +45,8 @@ from collections.abc import Iterable, Mapping
 
 POLICY_VERSION = 1
 
-# Exact, lowercase DNS names only: no wildcard, no port, no scheme, no trailing dot.
+# Lowercase DNS names only, or one leading `*.` for a reviewed suffix: no port, no
+# scheme, no trailing dot.
 HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$")
 # A source label names a listener and appears in every log line, so it stays short
 # and boring: no path separators, no whitespace, nothing that could pass for a host.
@@ -135,8 +147,15 @@ def parse_bind(text: object) -> tuple[str, int]:
     return host, port
 
 
+SUFFIX_PREFIX = "*."
+
+
 def parse_grant(text: object) -> Grant:
-    """Parse one allow entry: `host:port`, with the port always written out."""
+    """Parse one allow entry: `host:port`, with the port always written out.
+
+    The host may carry one leading `*.`, which keeps the pattern in the grant; a
+    caller asks `Policy.permits` rather than comparing the tuple itself.
+    """
     if not isinstance(text, str):
         raise PolicyError("allow entry is not a string")
     entry = text.strip()
@@ -148,7 +167,16 @@ def parse_grant(text: object) -> Grant:
     port = int(port_text)
     if not 1 <= port <= 65535:
         raise PolicyError(f"allow entry port is out of range: {text!r}")
+    if host.lower().startswith(SUFFIX_PREFIX):
+        return SUFFIX_PREFIX + normalize_host(host[len(SUFFIX_PREFIX) :]), port
     return normalize_host(host), port
+
+
+def _matches(grant_host: str, host: str) -> bool:
+    """A grant's host matches exactly, or as the parent of a `*.` suffix grant."""
+    if grant_host.startswith(SUFFIX_PREFIX):
+        return host.endswith(grant_host[len(SUFFIX_PREFIX) - 1 :])
+    return host == grant_host
 
 
 def parse_client_hello_sni(data: bytes) -> str:
@@ -299,9 +327,6 @@ class Policy:
 
     def __init__(self, sources: Mapping[str, Iterable[Grant]]):
         self._grants = {name: frozenset(grants) for name, grants in sources.items()}
-        self._hosts = {
-            name: frozenset(host for host, _port in grants) for name, grants in self._grants.items()
-        }
 
     @classmethod
     def from_document(cls, document: object) -> Policy:
@@ -354,9 +379,12 @@ class Policy:
         except KeyError as exc:
             raise PolicyError(f"unknown source: {source!r}") from exc
 
-    def hostnames(self, source: str) -> frozenset[str]:
-        self.allowlist(source)
-        return self._hosts[source]
+    def permits_name(self, source: str, host: str) -> bool:
+        """Whether the label admits this name on any port, suffix grants included."""
+        return any(_matches(grant_host, host) for grant_host, _port in self.allowlist(source))
 
     def permits(self, source: str, host: str, port: int) -> bool:
-        return (host, port) in self.allowlist(source)
+        return any(
+            grant_port == port and _matches(grant_host, host)
+            for grant_host, grant_port in self.allowlist(source)
+        )

@@ -79,7 +79,7 @@ app_images=(
   # `/usr/lib/data-plane/python`, the path the collector units name.
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
-  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:f021e24f1212a8d791a1b653c15791866865ad04a3074760971bb7d82db84254'
+  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:fe5f3397c3e213d0beb95b4cb15a6ec0193cf9abb2f76429a9128955e691f53e'
   # nanobot, the agent runtime both deployments run. Built here,
   # not mirrored: the pinned wheel and its tokenizer cache are baked in so the
   # sealed personal deployment never fetches at start. The digest is the
@@ -103,18 +103,18 @@ app_images=(
   # the Immich API key and the Thundermail app password. Its Quadlet joins the local,
   # Immich and collector networks; the digest is the publish-images run for
   # the Containerfile at that path.
-  'agent-media|built:apps/agent_media/image/Containerfile|sha256:b6e717ad5469929d865f3480e18556342b0f30da96c75f6915bdc5f7ce90166d'
+  'agent-media|built:apps/agent_media/image/Containerfile|sha256:61b9126e4e88419d23ac230ca9481dab70d0cca6d98659c46b955a04afa4ae98'
   # The collector egress gate (apps/agent_egress): an allowlist proxy and its DNS
   # responder, the only two peers a browsing collector may reach. Built here
   # because the policy and the checks that enforce it are ours.
-  'agent-egress|built:apps/agent_egress/image/Containerfile|sha256:f862acefaabd2bb1d82e186140198b402f38c8a64cb554d959a54e7ac91cda80'
-  # The browsing collector's provider half: a real Brave from Brave's own release
-  # `.deb`, which is the only way to get a browser that speaks the Sync protocol.
+  'agent-egress|built:apps/agent_egress/image/Containerfile|sha256:f5060f127d6062f880e0f0a75297b08d36e713712ae974290f9268479acd8147'
+  # The browsing collector's provider half: a real Waterfox from the maintainer's
+  # OBS build, which is the only way to get a browser that speaks Firefox Sync.
   # Built and signed here because the artifact is pinned by version and hash in the
   # Containerfile rather than mirrored. The digest is the publish-images run for
   # that Containerfile; a rebuild prints a new row, and the Quadlet's `Image=` is
   # the other half and moves with it.
-  'brave|built:apps/brave_ingest/image/Containerfile|sha256:13f4a20a77a8457a59edb024a80e83aa8922b1372e1521f67f2d738b9dee6a1d'
+  'waterfox|built:apps/waterfox_ingest/image/Containerfile|sha256:f928fe45aa1145c5f0160859f255c064710231bdcbb1cfda864cdba31087b58e'
 )
 
 # app_image_ref NAME -> the only reference a Quadlet may contain.

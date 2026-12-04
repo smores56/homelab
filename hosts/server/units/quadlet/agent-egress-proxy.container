@@ -1,26 +1,28 @@
-# The only way out of agent-brave.network.
+# The only way out of agent-waterfox.network.
 #
 # It is dual-homed: it answers on the internal bridge and reaches upstream on the
 # collectors' network. A request is tunnelled only for a hostname the policy
-# grants the `brave` label, and CONNECT is additionally gated on the TLS SNI in
+# grants the `waterfox` label, and CONNECT is additionally gated on the TLS SNI in
 # the first ClientHello, so a permitted CONNECT cannot be steered at another name.
 #
 # The policy is a file in the booted image, mounted read-only: what a collector
 # may reach is a reviewed fact of the image, not something a container can edit.
-# Nothing is published; the only client is the address the Brave container is told
+# The browser's grants are its own prefs plus the token server they hand it to:
+# the OAuth refresh, the Sync token exchange, and the per-account storage node.
+# Nothing is published; the only client is the address the Waterfox container is told
 # to use.
 [Unit]
 Description=Egress proxy for the browsing collector
-Requires=agent-brave-network.service agent-collect-network.service
-After=network-online.target agent-brave-network.service agent-collect-network.service
+Requires=agent-waterfox-network.service agent-collect-network.service
+After=network-online.target agent-waterfox-network.service agent-collect-network.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-egress@sha256:f862acefaabd2bb1d82e186140198b402f38c8a64cb554d959a54e7ac91cda80
+Image=ghcr.io/smores56/homelab-platform/agent-egress@sha256:f5060f127d6062f880e0f0a75297b08d36e713712ae974290f9268479acd8147
 ContainerName=agent-egress-proxy
-Network=agent-brave.network:ip=10.89.73.2
+Network=agent-waterfox.network:ip=10.89.74.2
 Network=agent-collect.network
-Exec=proxy --policy /etc/homelab/agent/egress-policy.json --source brave --listen 0.0.0.0:3128
+Exec=proxy --policy /etc/homelab/agent/egress-policy.json --source waterfox --listen 0.0.0.0:3128
 Volume=/usr/share/homelab/agent/egress-policy.json:/etc/homelab/agent/egress-policy.json:ro
 ReadOnly=true
 Tmpfs=/tmp:rw,size=8m

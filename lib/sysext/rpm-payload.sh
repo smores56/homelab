@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Extract a signed RPM's /usr tree into a sysext payload directory.
+#
+#   lib/sysext/rpm-payload.sh --rpm <file> --sha256 <hex> --out <dir> [--exclude <path>]...
+#   lib/sysext/rpm-payload.sh --url <url> --sha256 <hex> --out <dir> [--exclude <path>]...
+#
+# A sysext merges /usr and /opt only, so a package's /etc, /var or /run files
+# are dropped rather than silently lost at merge time. The sha256 and the RPM
+# signature are checked before anything is extracted, and rpm2cpio/cpio is the
+# extractor because it preserves modes and symlinks; `install -D`, which the
+# repository-row stager uses, would dereference them.
+#
+# The caller composes the rest of the payload (the repository's fallback config
+# overlays an RPM's own copy) and the DDI build labels the resulting tree.
+set -euo pipefail
+
+usage() {
+  printf 'usage: %s (--rpm <file> | --url <url>) --sha256 <hex> --out <dir> [--exclude <path>]...\n' \
+    "${0##*/}" >&2
+}
+
+die() {
+  printf 'sysext-rpm-payload: %s\n' "$*" >&2
+  exit 2
+}
+
+rpm='' url='' sha='' out=''
+excludes=()
+while (($#)); do
+  case $1 in
+    --rpm)
+      rpm=${2:-}
+      shift 2
+      ;;
+    --url)
+      url=${2:-}
+      shift 2
+      ;;
+    --sha256)
+      sha=${2:-}
+      shift 2
+      ;;
+    --out)
+      out=${2:-}
+      shift 2
+      ;;
+    --exclude)
+      excludes+=("${2:-}")
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+[[ -n $sha && -n $out ]] || {
+  usage
+  exit 2
+}
+[[ -n $rpm || -n $url ]] || {
+  usage
+  exit 2
+}
+[[ -z $rpm || -z $url ]] || die '--rpm and --url are one at a time'
+[[ $sha =~ ^[0-9a-f]{64}$ ]] || die "not a sha256: $sha"
+out=${out%/}
+for exclude in "${excludes[@]}"; do
+  [[ $exclude == /usr/* ]] || die "exclude is not under /usr: $exclude"
+done
+for tool in sha256sum rpmkeys rpm2cpio cpio; do
+  command -v "$tool" >/dev/null || die "missing $tool"
+done
+[[ -z $url ]] || command -v curl >/dev/null || die 'missing curl'
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/rpm-payload.XXXXXX")
+trap 'find "$work" -mindepth 1 -delete; rmdir "$work"' EXIT
+
+if [[ -z $rpm ]]; then
+  rpm=$work/pkg.rpm
+  curl -fsSL --retry 3 --connect-timeout 10 --max-time 600 -o "$rpm" "$url"
+fi
+[[ -r $rpm ]] || die "cannot read $rpm"
+actual=$(sha256sum -- "$rpm" | cut -d' ' -f1)
+[[ $actual == "$sha" ]] || die "sha256 mismatch: wanted $sha, got $actual"
+
+# rpmkeys reports "digests signatures OK" only when a trusted key verified the
+# signature; "digests OK" is an unsigned package, and a missing key says so.
+signature=$(rpmkeys --checksig "$rpm" 2>&1 || true)
+[[ $signature == *'signatures OK'* ]] || die "not signed (or no trusted key): $signature"
+
+root=$work/root
+install -d "$root"
+(
+  cd "$root"
+  rpm2cpio "$rpm" | cpio -idm --no-absolute-filenames --quiet
+)
+[[ -d $root/usr ]] || die "no /usr tree in $rpm"
+
+install -d "$out"
+[[ ! -e $out/usr ]] || die "the output already carries a /usr tree: $out/usr"
+cp -a -- "$root/usr" "$out/usr"
+for exclude in "${excludes[@]}"; do
+  rm -rf -- "$out$exclude"
+done
+
+printf 'sysext-rpm-payload: %s -> %s (%s entries)\n' \
+  "$(basename -- "$rpm")" "$out" "$(find "$out/usr" -mindepth 1 | wc -l)"

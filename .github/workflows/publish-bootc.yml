@@ -119,14 +119,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends podman skopeo
       - name: build the baseline extension this image ships
-        # A first boot with no network still needs its plane (SDLC #1243, #1244):
-        # the laptop's session config and the edge's Caddy runtime both ride the
-        # extension, so the image carries this host's payload signed and the boot
-        # path installs it before the session or the units start. The pair is the
-        # one the release is signed with, and the labels come from the release
-        # this host runs, as publish-sysext.yml does -- a DDI built without the
-        # target's policy downgrades /usr rather than shipping unlabeled files.
-        if: inputs.image == 'laptop' || inputs.image == 'edge'
+        # The edge's first boot has no session to wait behind a fetch, so its
+        # image carries its payload signed and the boot path installs it before
+        # the units start (SDLC #1244). The laptop's acquisition is the boot
+        # fetch itself (SDLC #1265): its extension is the compositor, greetd is
+        # ordered behind that fetch, and an image copy would be a second DDI
+        # build path for a machine whose session already falls back to a shell.
+        # The labels come from the release this host runs, as publish-sysext.yml
+        # does -- a DDI built without the target's policy downgrades /usr rather
+        # than shipping unlabeled files.
+        if: inputs.image == 'edge'
         env:
           IMAGE: ${{ inputs.image }}
           SYSEXT_VERITY_KEY: ${{ secrets.SYSEXT_VERITY_KEY }}

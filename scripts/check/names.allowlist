@@ -23,7 +23,9 @@
 /etc/tmpfiles.d/smoresnet-edge.conf	T12 the sweep drops the maintenance steps' old names
 /etc/tmpfiles.d/smortress.conf	T12 the sweep drops the maintenance steps' old names
 /run/build/baseline/edge.sysext.raw	T12 the sweep decides the rows no rename removes
-/run/build/baseline/laptop.sysext.raw	T12 the sweep decides the rows no rename removes
+/var/lib/extensions/edge.sysext.raw	T12 the sweep decides the rows no rename removes
+/var/lib/extensions/laptop.sysext.raw	T12 the sweep decides the rows no rename removes
+/var/lib/extensions/laptop.sysext.raw.prev	T12 the sweep decides the rows no rename removes
 /var/lib/extensions/server.sysext.raw	T12 the sweep drops the maintenance steps' old names
 /var/lib/extensions/server.sysext.raw.prev	T12 the sweep drops the maintenance steps' old names
 /var/lib/smoresnet	T12 the sweep drops the maintenance steps' old names

@@ -1,18 +1,17 @@
-"""Raw browsing history: one Brave ``History`` copy becomes the browsing feed.
+"""Raw browsing history: one Waterfox ``places.sqlite`` copy becomes the browsing feed.
 
-Chromium takes an exclusive lock on ``History`` and keeps most recent writes in
-its WAL, so the database that is collected is always a *copy* taken while no
-Brave process holds the profile -- at login before launch, and on idle or
-shutdown. This module never opens the live file: it refuses a ``-wal`` or
-``-journal`` sibling, because their presence means the copy is incomplete, and it
-refuses a symlink for the same reason it refuses one anywhere else.
+Firefox-family browsers keep history in ``places.sqlite``: one row in
+``moz_places`` per URL and one row in ``moz_historyvisits`` per visit. Waterfox
+6.7.9 writes schema version 86, and its visit time is PRTime -- microseconds
+since the Unix epoch, not Chromium's 1601 base -- so the conversion here is the
+one constant this module must not inherit from a Chromium-based collector.
 
-What lands is the readable history, not a table dump: ``history.jsonl`` holds one
-JSON object per visit, newest first, and ``state.json`` names that page, carries
-the run and records the rowid high-water mark the pass reached. The feed is the
-only copy an agent reads, so nothing is windowed or capped -- a visit the browser
-still holds is a visit the feed has -- and the bound that used to make the view
-small is gone with the view.
+What the copy holds is what the feed carries. Firefox Sync uploads at most the
+last 20 visits of a page and expires untouched records on the server, so a synced
+profile is not a complete local log; that bound is the provider's and is recorded
+as a fidelity limit, not silently windowed here. ``history.jsonl`` holds one JSON
+object per visit, newest first, and ``state.json`` names that page, carries the
+run and records the ``moz_historyvisits`` high-water mark the pass reached.
 
 ``PRAGMA integrity_check`` must answer ``ok`` before anything is written, and a
 database naming no user tables publishes nothing. Retention expiry, a user
@@ -24,7 +23,6 @@ tombstoned.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -41,14 +39,12 @@ from .feed import (
     write_feed,
 )
 
-SOURCE_ID = "brave.history"
+SOURCE_ID = "browsing.history"
 
 #: The feed is one page of history rows and the ledger beside it.
 HISTORY_PAGE = "history.jsonl"
 
-#: Chromium stores a visit time as microseconds since 1601-01-01 UTC, and the
-#: difference to the Unix epoch is a constant no timezone can affect.
-CHROMIUM_OFFSET = 11_644_473_600
+#: PRTime: microseconds since 1970-01-01 UTC, which is the Unix epoch.
 MICROS = 1_000_000
 
 FIDELITY_LIMITS: tuple[FidelityLimit, ...] = (
@@ -57,12 +53,16 @@ FIDELITY_LIMITS: tuple[FidelityLimit, ...] = (
         reason="retention expiry, user deletion and profile recreation are indistinguishable",
     ),
     FidelityLimit(
-        field="device.smoreswork",
-        reason="the work Mac is outside agent collection; its history is a declared gap",
+        field="sync.visits",
+        reason="Firefox Sync uploads at most the 20 most recent visits of a page",
     ),
     FidelityLimit(
-        field="sync.state",
-        reason="the headless Brave Sync profile and its seed are removed, so no sync history exists",
+        field="sync.ttl",
+        reason="the server expires a history record untouched for about 60 days",
+    ),
+    FidelityLimit(
+        field="device.unlisted",
+        reason="a device with history sync off is invisible to the account",
     ),
     FidelityLimit(
         field="database.raw",
@@ -70,7 +70,7 @@ FIDELITY_LIMITS: tuple[FidelityLimit, ...] = (
     ),
 )
 
-_LIVE_SUFFIXES = ("-wal", "-journal")
+_LIVE_SUFFIXES = ("-wal", "-shm", "-journal")
 
 
 def _refuse_live_or_partial(path: Path) -> None:
@@ -94,11 +94,11 @@ def _count(connection: sqlite3.Connection, table: str) -> int:
 def _decode_text(value: bytes) -> str | bytes:
     """Hand back TEXT that is not UTF-8 as the bytes it is.
 
-    Chromium stores binary values in TEXT-affinity columns (``meta.value`` for
-    several keys), and sqlite3 decodes every TEXT value before the collector can
-    look at it, so the default factory aborts the whole pass with ``Could not
-    decode to UTF-8``. A value that decodes stays a string; one that does not
-    stays bytes, and the row is still read.
+    Places stores binary values in TEXT-affinity columns (``moz_meta`` among
+    them), and sqlite3 decodes every TEXT value before the collector can look at
+    it, so the default factory aborts the whole pass with ``Could not decode to
+    UTF-8``. A value that decodes stays a string; one that does not stays bytes,
+    and the row is still read.
     """
 
     try:
@@ -121,12 +121,10 @@ def iso(moment: datetime) -> str:
 
 
 def visit_moment(micros: int) -> datetime:
-    """The instant a ``visits.visit_time`` value names."""
+    """The instant a ``moz_historyvisits.visit_date`` value names."""
 
     seconds, remainder = divmod(int(micros), MICROS)
-    return datetime.fromtimestamp(seconds - CHROMIUM_OFFSET, UTC) + timedelta(
-        microseconds=remainder
-    )
+    return datetime.fromtimestamp(seconds, UTC) + timedelta(microseconds=remainder)
 
 
 def host_of(url: str) -> str:
@@ -148,8 +146,8 @@ def host_of(url: str) -> str:
 def _text(raw: bytes) -> str:
     """Decode a TEXT column without losing the row.
 
-    Chromium writes non-UTF-8 bytes into TEXT-affinity columns, and one such
-    title must not abort the whole feed.
+    Places writes non-UTF-8 bytes into TEXT-affinity columns, and one such title
+    must not abort the whole feed.
     """
 
     return raw.decode("utf-8", "replace")
@@ -160,14 +158,14 @@ def _history_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
 
     try:
         rows = connection.execute(
-            "SELECT v.visit_time, u.url, u.title, u.visit_count"
-            " FROM visits AS v JOIN urls AS u ON u.id = v.url"
-            " ORDER BY v.visit_time DESC, v.id DESC"
+            "SELECT v.visit_date, p.url, p.title, p.visit_count"
+            " FROM moz_historyvisits AS v JOIN moz_places AS p ON p.id = v.place_id"
+            " ORDER BY v.visit_date DESC, v.id DESC"
         ).fetchall()
     except (sqlite3.Error, TypeError, ValueError) as exc:
-        # A column of the wrong type is a copy this reader does not understand,
-        # which is a refusal rather than a traceback in the journal.
-        raise PublishError(f"visits could not be read: {exc}") from exc
+        # A missing table or a column of the wrong type is a copy this reader does
+        # not understand, which is a refusal rather than a traceback in the journal.
+        raise PublishError(f"history could not be read: {exc}") from exc
     return [
         {
             "ts": iso(visit_moment(row[0])),
@@ -180,20 +178,16 @@ def _history_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
     ]
 
 
-def collect_brave_db(
+def collect_browsing_db(
     database: str | Path,
     feed: FeedState,
     *,
-    device: str,
-    profile: str,
     captured_at: str,
 ) -> FeedRun:
-    """Enumerate one Brave history copy into ``feed`` and commit the pass."""
+    """Enumerate one ``places.sqlite`` copy into ``feed`` and commit the pass."""
 
     path = Path(database)
     _refuse_live_or_partial(path)
-    if not device.strip() or not profile.strip():
-        raise PublishError("a history pass needs a device and a profile")
 
     digest = file_sha256(path)
     try:
@@ -212,7 +206,7 @@ def collect_brave_db(
         if not tables:
             raise PublishError(f"{path.name} has no user tables")
         rows = _history_rows(connection)
-        high_water = connection.execute("SELECT MAX(id) FROM visits").fetchone()
+        high_water = connection.execute("SELECT MAX(id) FROM moz_historyvisits").fetchone()
         counts = {table: _count(connection, table) for table in tables}
     finally:
         connection.close()
@@ -223,10 +217,12 @@ def collect_brave_db(
         {
             "source_id": SOURCE_ID,
             "kind": "history",
-            "device": device,
-            "profile": profile,
+            # The provider is a browser signed into one Mozilla account, so the
+            # pass sees every synced device, not one host's profile.
+            "browser": "waterfox",
+            "origin": "mozilla-sync",
             "visits": len(rows),
-            "urls": counts.get("urls", 0),
+            "urls": counts.get("moz_places", 0),
             "tables": counts,
             "db_sha256": digest,
             "captured_at": captured_at,
@@ -240,34 +236,15 @@ def collect_brave_db(
         absence_reason=ABSENCE_RETENTION,
         captured_at=captured_at,
         details={
-            "device": device,
-            "profile": profile,
+            "browser": "waterfox",
+            "origin": "mozilla-sync",
             "visits": len(rows),
-            "urls": counts.get("urls", 0),
+            "urls": counts.get("moz_places", 0),
             "tables": counts,
             "db_sha256": digest,
         },
-        # The provider's position: the highest ``visits`` rowid this pass read,
-        # stored verbatim. Chromium renumbers nothing, so a reader can tell which
-        # rows are new since the pass that recorded it.
+        # The provider's position: the highest ``moz_historyvisits`` rowid this
+        # pass read, stored verbatim. Places renumbers nothing, so a reader can
+        # tell which visits are new since the pass that recorded it.
         watermark={"visits_rowid": None if high_water is None else int(high_water[0] or 0)},
     )
-
-
-def fidelity_fields() -> Iterable[str]:
-    return (
-        "urls",
-        "visits",
-        "visit_source",
-        "downloads",
-        "keyword_search_terms",
-    )
-
-
-def declared_columns(report_details: Mapping[str, Any]) -> Iterable[str]:
-    """The tables a pass actually carried, for a fidelity declaration."""
-
-    tables = report_details.get("tables")
-    if not isinstance(tables, Mapping):
-        return ()
-    return (f"table.{name}" for name in sorted(tables))

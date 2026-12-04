@@ -147,25 +147,9 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/user-password.sh \
      scripts/sysext-update.sh \
      /run/build/libexec/
-# Application Quadlets. The generator scans /usr/share/containers/systemd at
-# boot, and a quadlet is a generated unit, so nothing here is enabled with
-# systemctl: the [Install] section is what starts it.
-COPY hosts/server/units/quadlet/immich.network hosts/server/units/quadlet/immich-postgres.container \
-     hosts/server/units/quadlet/immich-valkey.container \
-     hosts/server/units/quadlet/immich-machine-learning.container \
-     hosts/server/units/quadlet/immich-server.container hosts/server/units/quadlet/opdshelf.container \
-     hosts/server/units/quadlet/opdshelf.network hosts/server/units/quadlet/syncthing.container \
-     hosts/server/units/quadlet/navidrome.container hosts/server/units/quadlet/navidrome.network \
-     hosts/server/units/quadlet/agent-local.network hosts/server/units/quadlet/agent-general.network \
-     hosts/server/units/quadlet/agent-model.container hosts/server/units/quadlet/agent-local.container \
-     hosts/server/units/quadlet/agent-general.container hosts/server/units/quadlet/agent-proxy.container \
-     hosts/server/units/quadlet/tinyfish-proxy.container \
-     hosts/server/units/quadlet/agent-collect.network hosts/server/units/quadlet/agent-tmail.container \
-     hosts/server/units/quadlet/agent-brave.network hosts/server/units/quadlet/agent-brave.container \
-     hosts/server/units/quadlet/agent-egress-proxy.container \
-     hosts/server/units/quadlet/agent-egress-dns.container \
-     hosts/server/units/quadlet/agent-media.container \
-     /usr/share/containers/systemd/
+# Application Quadlets ride the runtime extension (SDLC #1286). The generator
+# scans /usr/share/containers/systemd after the merge, so the image ships none:
+# a Quadlet fix is a payload release, not a `bootc switch` and a reboot.
 COPY secrets/boot.json secrets/apps.json secrets/agents.json /etc/homelab/secrets/
 COPY secrets/index.json /usr/share/homelab/secrets.index.json
 COPY lib/containers/cosign.pub /etc/pki/containers/homelab.pub
@@ -213,8 +197,8 @@ COPY lib/greenboot/assertions.d/server/10-health.sh \
 # the collectors, the source watcher, the Syncthing GUI host check and the agent
 # config seeder -- are not here. They are built into `agent-runtime` by
 # images/agent-runtime/Containerfile and pinned by scripts/quadlet-images.sh, so a
-# change to them rebuilds that container image instead of this one. The Quadlets
-# that run them (the watcher and the seeder) ride the runtime extension besides
+# change to them rebuilds that container image instead of this one. Every Quadlet
+# that runs them rides the runtime extension besides
 # (hosts/server/sysext/payload.tsv, SDLC #1241).
 COPY scripts/apps-schema.py /usr/libexec/apps-schema
 COPY scripts/secrets-index.py /usr/libexec/secrets-index
@@ -364,6 +348,7 @@ RUN set -eux; \
       zfs-ready@state-agent-general.service \
       zfs-ready@state-agent-model.service \
       zfs-ready@state-agent-feeds.service \
+      zfs-ready@state-agent-media.service \
       quadlet-secrets.service \
       nvidia-cdi.service \
       selinux-nvidia-map.service \
@@ -382,9 +367,9 @@ RUN set -eux; \
       agent-collect-finance.timer \
       agent-collect-calendar.timer \
       agent-mail-stream.service \
-      agent-brave-seed.service \
-      agent-collect-brave.path \
-      agent-collect-brave.timer \
+      agent-waterfox-seed.service \
+      agent-collect-waterfox.path \
+      agent-collect-waterfox.timer \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount; \
     systemctl enable 'zfs-scrub-weekly@tank.timer'; \

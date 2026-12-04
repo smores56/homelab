@@ -34,8 +34,10 @@
 [Unit]
 Description=llama.cpp model server for the agent-local deployment
 Requires=zfs-ready@state-agent-model.service nvidia-cdi.service
-After=network-online.target zfs-ready@state-agent-model.service nvidia-cdi.service
-Wants=network-online.target
+After=network-online.target zfs-ready@state-agent-model.service nvidia-cdi.service selinux-nvidia-map.service
+# The SELinux rule is an image unit, and the model container is a payload unit:
+# nothing else pulls the rule in before the container starts (SDLC #1286).
+Wants=network-online.target selinux-nvidia-map.service
 
 [Container]
 # b12602 of scripts/quadlet-images.sh: the first llama.cpp build with the merged

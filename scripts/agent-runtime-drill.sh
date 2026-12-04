@@ -377,11 +377,11 @@ collector_containers=(
   agent-mail-stream
   agent-calendar-dump
   agent-collect-calendar
-  agent-brave-snapshot
-  agent-collect-brave
-  agent-brave-seed
+  agent-waterfox-snapshot
+  agent-collect-waterfox
+  agent-waterfox-seed
   agent-tmail
-  agent-brave
+  agent-waterfox
   agent-egress-proxy
   agent-egress-dns
 )

@@ -14,16 +14,17 @@
 #
 # The listen address is the container's wildcard address, not a host listener:
 # no port is published, and the agent reaches this container by name over
-# agent-local.network. Nothing is written at runtime, so the root is read-only
-# and every capability drops.
+# agent-local.network. The root is read-only and every capability drops; the one
+# writable path is the agent-media dataset, which holds the audit log and the
+# Sieve mirror, and no other container mounts it.
 [Unit]
 Description=agent-media MCP sidecar (Immich, mail and calendar tools)
-Requires=sops-decrypt.service quadlet-secrets.service
-After=network-online.target sops-decrypt.service quadlet-secrets.service
+Requires=zfs-ready@state-agent-media.service sops-decrypt.service quadlet-secrets.service
+After=network-online.target zfs-ready@state-agent-media.service sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-media@sha256:b6e717ad5469929d865f3480e18556342b0f30da96c75f6915bdc5f7ce90166d
+Image=ghcr.io/smores56/homelab-platform/agent-media@sha256:61b9126e4e88419d23ac230ca9481dab70d0cca6d98659c46b955a04afa4ae98
 ContainerName=agent-media
 Network=agent-local.network
 Network=immich.network
@@ -33,12 +34,16 @@ Environment=AGENT_MEDIA_HOST=0.0.0.0
 Environment=AGENT_MEDIA_PORT=18010
 Environment=TZ=UTC
 # Empty by default would answer every call as an unknown tool; this deployment
-# has reviewed the seven album tools, and nothing else is reachable until a
-# later change adds a name here.
-Environment=AGENT_MEDIA_ENABLED_TOOLS=immich_album_list,immich_album_create,immich_album_rename,immich_album_delete,immich_album_add_asset,immich_album_remove_asset,immich_asset_search
+# has reviewed every tool, and the local agent's config names the same list, so
+# a name added to one without the other is caught by the agent suite.
+Volume=/var/lib/agent/media:/var/lib/agent/media:rw,z
+Environment=AGENT_MEDIA_ENABLED_TOOLS=immich_album_list,immich_album_create,immich_album_rename,immich_album_delete,immich_album_add_asset,immich_album_remove_asset,immich_asset_search,mail_folder_list,mail_folder_create,mail_folder_rename,mail_folder_delete,sieve_script_list,sieve_script_get,sieve_script_put,calendar_list,calendar_create,calendar_rename,calendar_delete,calendar_event_list,calendar_event_create,calendar_event_update,calendar_event_delete
 Secret=agent-immich-api-key,type=mount,target=/run/secrets/agent-immich-api-key,uid=1000,gid=1000,mode=0400
 Secret=agent-thundermail-app-password,type=mount,target=/run/secrets/agent-thundermail-app-password,uid=1000,gid=1000,mode=0400
 ReadOnly=true
+# crun 1.31 stopped creating a mounted secret's mount point on a read-only
+# rootfs, so the directory the secret lands in is a tmpfs (podman #30301).
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
 Tmpfs=/tmp
 NoNewPrivileges=true
 DropCapability=ALL

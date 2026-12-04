@@ -30,7 +30,7 @@ declared=(
   'agent-media|apps/agent_media|apps/agent_media/image/Containerfile'
   'agent-runtime|standalone|images/agent-runtime/Containerfile'
   'nanobot|standalone|images/nanobot/Containerfile'
-  'brave|apps/brave_ingest|apps/brave_ingest/image/Containerfile'
+  'waterfox|apps/waterfox_ingest|apps/waterfox_ingest/image/Containerfile'
   'tuta-calendar|apps/tuta_calendar|apps/tuta_calendar/image/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy|apps/tinyfish_proxy/image/Containerfile'
 )
