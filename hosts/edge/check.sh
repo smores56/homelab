@@ -762,6 +762,22 @@ check_build 'the image keeps the boot contract and drops what the extension ship
 check 'the file server and the reader start from the wants symlinks' \
   payload_units_start_from_tmpfiles
 
+# --- the publish trigger (SDLC #1234, T9) ------------------------------------
+
+# The trigger is derived, not trusted: scripts/check/publish-scope.sh reads this
+# host's Containerfile, the payload table that prunes rows back out and the
+# definitions that build and sign, and fails when the workflow's `paths:` list
+# disagrees with the result in either direction. The derivation reads git's
+# index, so a fixture copy of the tree -- what the mutation suite builds -- is not
+# a checkout it can speak for, and reports a skip instead of a verdict.
+publish_scope_check() { "$repo/scripts/check/publish-scope.sh" --host edge --check >/dev/null; }
+publish_checkout=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || true)
+if [[ $publish_checkout == "$repo" ]]; then
+  check_build 'the publish filter is the boot set the tree derives' publish_scope_check
+else
+  note "the publish filter is the boot set the tree derives (no checkout at $repo: the derivation reads git)"
+fi
+
 # The invariant the image cannot state, kept visible so the port is not mistaken
 # for the whole of the provisioned box's proof.
 note 'unattended upgrades are on (runtime: bootc updates the image, T7/T10; nothing in an image to assert)'

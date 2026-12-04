@@ -103,28 +103,45 @@ jobs:
           NAME: ${{ inputs.name }}
           DOCKERFILE: ${{ inputs.dockerfile }}
           CONTEXT: ${{ inputs.context }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           image="ghcr.io/smores56/homelab-platform/$NAME"
-          tag="sha-${GITHUB_SHA::12}"
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          # One tag, and it is the one a host reads: every Quadlet pins this
+          # image by digest and runs it with `AutoUpdate=registry`, so `latest`
+          # is what a host picks up. There is no per-run tag: the digest is the
+          # immutable handle, GHCR history keeps it, and the revision label on
+          # the image records the commit it was built from.
+          #
+          # The build runs on every run, including a dispatch from a branch --
+          # it is the proof that the tree compiles and the Containerfile is
+          # sound. Only a release publishes, because `latest` is what the fleet
+          # auto-updates from and a branch build must never move it.
           docker build \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             -f "$DOCKERFILE" \
-            -t "$image:$tag" "$CONTEXT"
-          docker push "$image:$tag"
-          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$tag" | cut -d@ -f2)
+            -t "$image:latest" "$CONTEXT"
+          if [[ $REF != refs/heads/main ]]; then
+            echo "::notice::not publishing; this run is $REF, not main"
+            exit 0
+          fi
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push "$image:latest"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:latest" | cut -d@ -f2)
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest in RepoDigests"; exit 1; }
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
-          echo "tag=$tag" >>"$GITHUB_OUTPUT"
       - name: sign and verify
+        # The signature is the release: a run that published nothing has no
+        # digest to sign, and nothing a host could pull.
+        if: steps.build.outputs.digest != ''
         uses: ./.github/actions/sign-image
         with:
           ref: ${{ format('ghcr.io/smores56/homelab-platform/{0}@{1}', inputs.name, steps.build.outputs.digest) }}
           private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
           password: ${{ secrets.COSIGN_PASSWORD }}
       - name: prove a policy-checked, anonymous pull
+        if: steps.build.outputs.digest != ''
         env:
           NAME: ${{ inputs.name }}
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -162,14 +179,23 @@ jobs:
         env:
           NAME: ${{ inputs.name }}
           PIN_PREFIX: ${{ inputs.pin_prefix }}
-          TAG: ${{ steps.build.outputs.tag }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
+          if [[ -z ${DIGEST:-} ]]; then
+            {
+              echo "### $NAME image"
+              echo
+              echo "Built, not published: this run is not a release, so \`latest\` did not move"
+              echo "and nothing was signed."
+            } >>"$GITHUB_STEP_SUMMARY"
+            echo "not published: built only"
+            exit 0
+          fi
           {
             echo "### $NAME image"
             echo
-            echo "\`ghcr.io/smores56/homelab-platform/$NAME:$TAG\`"
+            echo "\`ghcr.io/smores56/homelab-platform/$NAME:latest\`"
             echo
             echo "\`ghcr.io/smores56/homelab-platform/$NAME@$DIGEST\`"
             echo
@@ -180,3 +206,4 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
           echo "pin: $NAME|built:$PIN_PREFIX|$DIGEST"
+          echo "digest: ghcr.io/smores56/homelab-platform/$NAME@$DIGEST"

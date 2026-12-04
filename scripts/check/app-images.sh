@@ -21,7 +21,7 @@ cd -- "$repo" || exit 1
 # shellcheck source=scripts/check/lib.sh
 . "$repo/scripts/check/lib.sh"
 
-workflow=.github/workflows/publish-images.yml
+plan=scripts/publish-plan.sh
 pins=scripts/quadlet-images.sh
 
 # name|owner|Containerfile
@@ -107,13 +107,14 @@ while IFS= read -r context; do
   fi
 done < <(git ls-files 'images/*/Containerfile' 'apps/*/image/Containerfile' | sort)
 
-# --- 3. the publish matrix builds each declared image from that context ------
+# --- 3. the publish plan builds each declared image from that context --------
 
+# The pipeline's rows are scripts/publish-plan.sh's declaration -- a matrix
+# computed at run time cannot also be written in the caller -- so this reads them
+# from there and holds them to the ownership table above. One declaration, two
+# independent readers.
 matrix_rows() {
-  awk '
-    /^[[:space:]]*- name:/ { name = $3; next }
-    /^[[:space:]]*dockerfile:/ && name != "" { print name "|" $2; name = "" }
-  ' "$workflow"
+  "$plan" --all | sed 's/\t/|/'
 }
 
 declare -A matrix_context=()
@@ -126,17 +127,18 @@ for name in "${!context_of_name[@]}"; do
   want=${context_of_name[$name]}
   got=${matrix_context[$name]:-}
   if [[ $got == "$want" ]]; then
-    ok "publish-images builds '$name' from $want"
+    ok "the publish plan builds '$name' from $want"
   else
-    fail "publish-images builds '$name' from $want" "matrix says '${got:-nothing}'"
+    fail "the publish plan builds '$name' from $want" "the plan says '${got:-nothing}'"
   fi
 done
 
 for name in "${!matrix_context[@]}"; do
   if [[ -n ${context_of_name[$name]:-} ]]; then
-    ok "publish-images' '$name' row is declared"
+    ok "the publish plan's '$name' row is declared"
   else
-    fail "publish-images' '$name' row is declared" 'add its row to the table above'
+    fail "the publish plan's '$name' row is declared" \
+      'add its name, owner and Containerfile to the table above'
   fi
 done
 

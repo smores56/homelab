@@ -1658,9 +1658,10 @@ The full check runs the pinned image and is the `validate` job's; a laptop
 whose container policy rejects the public image reports exit 2 there, not a
 stale pin. `--offline` is the local copy check.
 
-`--write` accepts only the image tagged `sha-<commit12>` whose revision label is
-that commit and whose cosign `.sig` lookaside tag exists. The commit must be one
-`publish-images` built; the last run's head is the one that exists, so the command
+`--write` accepts only `latest` when its revision label is that commit and its
+cosign `.sig` lookaside tag exists -- the images publish one tag, so the digest
+`latest` names is the build of the newest run. The commit must be one
+`publish-images` built; the last run's head is the one there, so the command
 names that, not `origin/main`. It refuses an unsigned
 digest, a revision that is not the commit, and a row that is already current. It
 never touches an upstream row: those pins are a choice, and the freezes are the

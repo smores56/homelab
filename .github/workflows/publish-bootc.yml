@@ -13,10 +13,10 @@
 # guards drift from the server's: the argument lived in one file and a pointer
 # to it in the other.
 #
-# The caller owns the trigger: publish-server-image.yml, publish-edge-image.yml
-# and publish-laptop-image.yml keep their own `paths:` filters, because what a
-# change to a tree rebuilds is a per-host fact. This definition never sees a
-# pull_request.
+# The caller owns the trigger: publish-server-image.yml, publish-edge-image.yml,
+# publish-laptop-image.yml and publish-tang-image.yml keep their own `paths:`
+# filters, because what a change to a tree rebuilds is a per-host fact. This
+# definition never sees a pull_request.
 #
 # The image name is turned into a path, a file to source and an argument to the
 # build only after the `validate` job's `case` has whitelisted it, and it reaches
@@ -239,12 +239,14 @@ jobs:
         env:
           IMAGE: ${{ inputs.image }}
         run: scripts/build-image.sh "$IMAGE"
-      - name: push the digest tag
+      - name: push latest
         id: push
         env:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
           IMAGE: ${{ inputs.image }}
+          REF: ${{ github.ref }}
+          ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           case "$IMAGE" in
@@ -253,80 +255,60 @@ jobs:
             laptop) . lib/hosts.d/laptop.env ;;
             tang) . lib/hosts.d/tang.env ;;
           esac
-          tag="sha-${GITHUB_SHA::12}"
-          image="${IMAGE_REPO}:${tag}"
+          # One tag. `latest` is each host's handle for an update: the server's
+          # operator runs `bootc switch` and `bootc upgrade` against it, the edge
+          # adopts it once and follows it every night, the laptop's `bootc switch`
+          # takes it, and the Pi's window stages it. There is no per-run tag: GHCR
+          # history keeps the digest, and the image label records the revision.
+          #
+          # The tag moves only from main, and only on the first attempt -- a
+          # rerun is the one way to walk it backwards -- except for the laptop,
+          # whose `bootc upgrade` follows the tag and has no digest poll: a rerun
+          # there is the repair for a publish that failed after signing, and the
+          # host would otherwise never see the image. A run that may not publish
+          # builds and stops: nothing is signed, so nothing can be pulled.
+          if [[ $REF != refs/heads/main ]]; then
+            echo "::notice::not publishing; this run is $REF, not main"
+            exit 0
+          fi
+          if [[ $ATTEMPT != 1 && $IMAGE != laptop ]]; then
+            echo "::notice::not publishing; attempt $ATTEMPT is a rerun"
+            exit 0
+          fi
           authfile="$RUNNER_TEMP/auth.json"
           export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
           mkdir -p "$DOCKER_CONFIG"
           printf '%s' "$GH_TOKEN" | podman login --authfile "$authfile" \
             ghcr.io -u "$ACTOR" --password-stdin
           cp "$authfile" "$DOCKER_CONFIG/config.json"
-          podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" "$image"
+          podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" \
+            "${IMAGE_REPO}:latest"
           digest=$(cat "$RUNNER_TEMP/digest")
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
           {
             echo "repo=${IMAGE_REPO}"
-            echo "tag=${tag}"
             echo "digest=${digest}"
           } >>"$GITHUB_OUTPUT"
       - name: sign and verify the pushed digest
+        # A run that did not publish has no digest to sign, and the signature is
+        # the release: nothing is signed for a build nobody can pull.
+        if: steps.push.outputs.digest != ''
         uses: ./.github/actions/sign-image
         with:
           ref: ${{ steps.push.outputs.repo }}@${{ steps.push.outputs.digest }}
           private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
           password: ${{ secrets.COSIGN_PASSWORD }}
           docker_config: ${{ runner.temp }}/docker-config
-      - name: move latest and summarize
+      - name: verify latest, and summarize
         env:
-          GH_TOKEN: ${{ github.token }}
-          ACTOR: ${{ github.actor }}
           IMAGE: ${{ inputs.image }}
           IMAGE_REPO: ${{ steps.push.outputs.repo }}
-          TAG: ${{ steps.push.outputs.tag }}
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
-          authfile="$RUNNER_TEMP/auth.json"
-          image="${IMAGE_REPO}:${TAG}"
-          digest=$DIGEST
-          # `latest` is each host's own handle for a manual update: the server's
-          # operator runs `bootc switch` and `bootc upgrade` against it, the edge
-          # adopts it once and re-resolves it every night, and every host's poll
-          # stays digest-only. It moves only after the digest is signed and
-          # verified, and only from main, so a dispatch from a branch can never
-          # point a host at a build that would not have been released.
-          #
-          # Builds are serialised in push order, so the newest push is the last to
-          # run; comparing with main's head skipped the tag on a mid-build merge
-          # and left a host on an image older than the fix. A rerun is the one way
-          # to walk the tag backwards, so only the first attempt moves it -- except
-          # for the laptop, whose `bootc upgrade` follows the tag and has no digest
-          # poll: a rerun there is the repair for a publish that failed after
-          # signing, and the host would otherwise never see the image.
-          moved_latest=false
-          if [[ $GITHUB_REF != refs/heads/main ]]; then
-            echo "::notice::not moving :latest; this run is $GITHUB_REF, not main"
-          elif [[ $GITHUB_RUN_ATTEMPT != 1 && $IMAGE != laptop ]]; then
-            echo "::notice::not moving :latest; attempt $GITHUB_RUN_ATTEMPT is a rerun"
-          else
-            # Copy the signed manifest by digest instead of re-pushing by tag:
-            # --all copies the exact manifest, so the resulting digest cannot
-            # drift from the one that was verified.
-            skopeo copy --all --authfile "$authfile" \
-              "docker://${IMAGE_REPO}@${digest}" "docker://${IMAGE_REPO}:latest"
-            latest_digest=$(skopeo inspect --format '{{.Digest}}' \
-              "docker://${IMAGE_REPO}:latest")
-            if [[ $latest_digest != "$digest" ]]; then
-              echo "::error::latest resolves to $latest_digest, not $digest"
-              exit 1
-            fi
-            moved_latest=true
-          fi
-          # The summary is the operator's copy of the pin, so the host's own
-          # wording is part of it: every host deployment tracks `:latest`, so the
-          # server names the file that tag is written to, the edge its first
-          # install, and the digest is what the tag resolved to rather than
-          # something a host is pinned to.
+          # The summary is the operator's copy of the reference a host tracks, so
+          # the host's own wording is part of it: every host deployment follows
+          # `:latest`, and the digest beside it is what that tag names.
           case "$IMAGE" in
             server)
               title='Derived server image'
@@ -349,18 +331,35 @@ jobs:
               hint="The Pi follows \`:latest\`; \`hosts/tang/runbook.md\` stages the update and a person reboots it."
               ;;
           esac
+          if [[ -z ${DIGEST:-} ]]; then
+            {
+              echo "### $title"
+              echo
+              echo "Built, not published: this run is not a release, so \`:latest\` did"
+              echo "not move and nothing was signed."
+            } >>"$GITHUB_STEP_SUMMARY"
+            echo "not published: built only"
+            exit 0
+          fi
+          # The push moved the tag; this proves the tag resolves to the manifest
+          # that was signed, rather than to one a concurrent run pushed in
+          # between. Publishing is serialised per image by this definition's
+          # concurrency group, so the only way it differs is a bug here.
+          latest_digest=$(skopeo inspect --format '{{.Digest}}' \
+            "docker://${IMAGE_REPO}:latest")
+          if [[ $latest_digest != "$DIGEST" ]]; then
+            echo "::error::latest resolves to $latest_digest, not $DIGEST"
+            exit 1
+          fi
           {
             echo "### $title"
             echo
-            echo "- \`$image\`"
-            echo "- \`${IMAGE_REPO}@${digest}\`"
-            if [[ $moved_latest == true ]]; then
-              echo "- \`${IMAGE_REPO}:latest\` ($handle)"
-            fi
+            echo "- \`${IMAGE_REPO}:latest\` ($handle)"
+            echo "- \`${IMAGE_REPO}@${DIGEST}\`"
             echo
             echo "$hint"
           } >>"$GITHUB_STEP_SUMMARY"
           # The operator's copy is the reference a host tracks, and the digest
           # beside it is what that tag resolved to in this run.
           echo "pin: ${IMAGE_REPO}:latest"
-          echo "digest: ${IMAGE_REPO}@${digest}"
+          echo "digest: ${IMAGE_REPO}@${DIGEST}"

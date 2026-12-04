@@ -75,7 +75,7 @@ rm -rf "$stage_fixture"
 # path is -- it derives both sets from this tree's Containerfile and payload
 # manifest -- so this section asks it rather than re-deriving the globs here, and
 # the whole tree is held to both workflows' filters in one pass.
-if out=$(scripts/check/publish-scope.sh --check 2>&1); then
+if out=$(scripts/check/publish-scope.sh --host server --check 2>&1); then
   ok "the publish filters are the tree's boot contract and runtime plane"
 else
   bad "the publish filters are the tree's boot contract and runtime plane"
@@ -112,7 +112,7 @@ while IFS=$'\t' read -r scope file; do
     boot | both) ;;
     *) unpublished+="$file " ;;
   esac
-done < <(scripts/check/publish-scope.sh "${present[@]}" 2>/dev/null || true)
+done < <(scripts/check/publish-scope.sh --host server "${present[@]}" 2>/dev/null || true)
 if [[ -n $unpublished ]]; then
   bad "every file the deploy plane ships is boot contract: $unpublished"
 else

@@ -101,7 +101,7 @@ contains() {
 	refute grep -qE '^(EDGE_)?IMAGE_REPO=' lib/pins.env
 	contains 'lib/hosts.d/$host.env' scripts/build-image.sh
 	contains 'lib/hosts.d/edge.env' "$bootc_publish"
-	contains '- "lib/hosts.d/**"' "$edge_workflow"
+	contains '- "lib/hosts.d/edge.env"' "$edge_workflow"
 }
 
 # build-image.sh takes the host as its argument, so one script builds every
@@ -148,7 +148,7 @@ contains() {
 @test "the edge publish workflow triggers on its tree and signs the digest" {
 	run test -s "$edge_workflow"
 	assert_success
-	contains '- "hosts/edge/**"' "$edge_workflow"
+	contains '- "hosts/edge/rootfs/**"' "$edge_workflow"
 	contains '- "lib/pins.env"' "$edge_workflow"
 	contains 'image: edge' "$edge_workflow"
 	contains 'run: scripts/build-image.sh "$IMAGE"' "$bootc_publish"
@@ -383,10 +383,18 @@ contains() {
 	((${#filters[@]} > 0)) || fail "no paths: filters found in $edge_workflow"
 	while read -r instruction src _; do
 		[[ $instruction == COPY ]] || continue
+		# A directory source is named in the filter with the `/**` the COPY's own
+		# trailing slash gives it, and this file's two directory sources are
+		# written without one: the assertion is the coverage, so both spellings
+		# of the same tree are tried.
+		candidates=("$src")
+		[[ -d $src ]] && candidates+=("$src/**")
 		covered=false
-		for filter in "${filters[@]}"; do
-			# shellcheck disable=SC2254 # the filter is a glob by design
-			case $src in $filter) covered=true ;; esac
+		for candidate in "${candidates[@]}"; do
+			for filter in "${filters[@]}"; do
+				# shellcheck disable=SC2254 # the filter is a glob by design
+				case $candidate in $filter) covered=true ;; esac
+			done
 		done
 		$covered || fail "COPY $src is not matched by a path filter in $edge_workflow"
 	done < <(grep '^COPY ' "$edge_containerfile")

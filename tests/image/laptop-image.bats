@@ -52,7 +52,9 @@ contains() {
 # build arguments; this asserts the workflow still runs at all, and that a change
 # to the program republishes what it built.
 @test "the laptop publish workflow covers the tree it builds" {
-    contains '- "hosts/laptop/**"' "$workflow"
+    # The filter is the derived boot set (T9): the session rootfs, not the
+    # whole host tree -- hosts/laptop/sysext is the extension's.
+    contains '- "hosts/laptop/rootfs/**"' "$workflow"
     contains 'uses: ./.github/workflows/publish-bootc.yml' "$workflow"
     contains 'image: laptop' "$workflow"
     # Only main publishes and moves `latest`: a branch dispatch must not sign
@@ -67,7 +69,8 @@ contains() {
     # The build context is the repository root: the key, the policy and the
     # sudoers gate live in lib/ (SDLC #1024).
     contains 'lib/containers/cosign.pub' "$bootc"
-    contains '- "lib/**"' "$workflow"
+    contains '- "lib/containers/policy.d/laptop.json"' "$workflow"
+    contains '- "lib/sudoers/10-human-gate"' "$workflow"
     # The updater the boot unit runs, and the library it sources.
     contains '- "scripts/sysext-update.sh"' "$workflow"
     contains '- "scripts/lib/**"' "$workflow"

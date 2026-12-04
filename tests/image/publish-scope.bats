@@ -18,6 +18,9 @@ load ../helpers
 checker=scripts/check/publish-scope.sh
 image_workflow=.github/workflows/publish-server-image.yml
 sysext_workflow=.github/workflows/publish-server-sysext.yml
+# Every host artifact answers to a caller of its own, so the split is an
+# assertion per host and not one for the server.
+hosts=(server edge laptop tang)
 
 @test "both filters are the sets the tree derives" {
 	run "$checker" --check
@@ -87,13 +90,17 @@ EOF
 
 @test "a filter that stops naming a source the image is built from is refused" {
 	# The other direction, which is an image that stays silently stale instead of
-	# absent: the entry is removed and packing nothing happens.
-	fixture=$BATS_TEST_TMPDIR/image.yml
-	grep -vF '      - "lib/pins.env"' "$image_workflow" >"$fixture"
-	run "$checker" --check --image-workflow "$fixture"
-	assert_failure
-	assert_output --partial 'lib/pins.env is boot contract'
-	assert_output --partial 'does not trigger on it: the image stays stale'
+	# absent: the entry is removed and packing nothing happens. Every host's
+	# filter is held to it, because the failure is per host and silent.
+	for host in "${hosts[@]}"; do
+		fixture=$BATS_TEST_TMPDIR/image-$host.yml
+		grep -vF '      - "lib/pins.env"' ".github/workflows/publish-$host-image.yml" >"$fixture"
+		grep -qF -- '- "lib/pins.env"' "$fixture" && fail "$host still names lib/pins.env"
+		run "$checker" --check --host "$host" --image-workflow "$fixture"
+		assert_failure
+		assert_output --partial 'lib/pins.env is boot contract'
+		assert_output --partial 'does not trigger on it: the image stays stale'
+	done
 }
 
 @test "a filter that claims the other artifact's path is refused" {
@@ -173,4 +180,64 @@ EOF
 	assert grep -qF 'uses: ./.github/workflows/publish-bootc.yml' "$image_workflow"
 	assert grep -qF 'uses: ./.github/workflows/publish-sysext.yml' "$sysext_workflow"
 	assert grep -qF 'host: server' "$sysext_workflow"
+}
+
+# --- every host (SDLC #1234, T9) ---------------------------------------------
+
+@test "each host's filter is the boot set its tree derives" {
+	# The four hosts share one publish definition and differ only in what their
+	# Containerfile copies, so one checker runs four derivations: the edge used to
+	# claim `lib/**` whole, which is the OS rebuild and reboot for code the image
+	# never reads, and the laptop and tang filters had the same shape.
+	for host in "${hosts[@]}"; do
+		run "$checker" --check --host "$host"
+		assert_success
+		assert_regex "${lines[-1]}" \
+			'^publish-scope: [0-9]+ boot, [0-9]+ runtime, [0-9]+ both, [0-9]+ neither \([0-9]+ tracked paths\)$'
+	done
+	# The Pi ships no extension, so its runtime set is empty rather than absent:
+	# nothing there can be the runtime plane's, and the summary says so.
+	run "$checker" --check --host tang
+	assert_success
+	assert_output --partial ', 0 runtime, 0 both, '
+}
+
+@test "each host's filter is what --sets prints, entry for entry" {
+	# --check proves the filter covers every tracked path the derivation names;
+	# this proves the two are one list, so the filter can be regenerated from
+	# --sets after a COPY moves instead of being edited until the counts match.
+	for host in "${hosts[@]}"; do
+		"$checker" --sets --host "$host" | awk -F'\t' '$1 == "boot" { print $2 }' |
+			LC_ALL=C sort >"$BATS_TEST_TMPDIR/derived"
+		sed -n '/^    paths:/,/^  workflow_dispatch:/p' \
+			".github/workflows/publish-$host-image.yml" |
+			sed -n 's/^ *- "\(.*\)"$/\1/p' | LC_ALL=C sort >"$BATS_TEST_TMPDIR/declared"
+		run diff -u "$BATS_TEST_TMPDIR/derived" "$BATS_TEST_TMPDIR/declared"
+		assert_success
+	done
+}
+
+@test "a host filter that claims a tree no COPY reads is refused" {
+	# The blanket `lib/**` this task removes: it published the OS for the
+	# data-plane library, the sysext recipe and the docs beside it, none of which
+	# a host Containerfile copies.
+	for host in edge laptop tang; do
+		fixture=$BATS_TEST_TMPDIR/$host-lib.yml
+		sed 's|^      - "scripts/build-image.sh"$|      - "scripts/build-image.sh"\n      - "lib/**"|' \
+			".github/workflows/publish-$host-image.yml" >"$fixture"
+		grep -qF '      - "lib/**"' "$fixture" || fail "the fixture did not gain the entry"
+		run "$checker" --check --host "$host" --image-workflow "$fixture"
+		assert_failure
+		assert_output --partial 'cannot change either artifact'
+		assert_output --partial 'triggers on it'
+	done
+}
+
+@test "an unknown host is refused rather than derived" {
+	# The host selects the Containerfile, the manifest and the facts, so a typo
+	# has to stop before it reads another host's tree and calls the result this
+	# one's.
+	run "$checker" --check --host nas
+	assert_failure 2
+	assert_output --partial 'publish-scope: unknown host: nas'
 }

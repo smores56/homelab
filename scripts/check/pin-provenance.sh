@@ -249,16 +249,19 @@ write_name() {
     ((status == 2)) && return 2
   fi
 
+  # One tag per image: `latest` is the only name the pipeline pushes, so the
+  # digest it resolves to is the newest build, and its revision label is the
+  # commit that build came from.
   new_digest=$(timeout 120 skopeo inspect --format '{{.Digest}}' \
-    "docker://${app_repo}/${name}:sha-${commit:0:12}") ||
-    die "$name: the registry has no build of ${commit:0:12}"
+    "docker://${app_repo}/${name}:latest") ||
+    die "$name: the registry has no latest build"
   [[ $new_digest =~ ^sha256:[0-9a-f]{64}$ ]] ||
     die "$name: the registry returned no digest: $new_digest"
   new_rev=$(timeout 120 skopeo inspect --config "docker://${app_repo}/${name}@${new_digest}" |
     jq -r '.config.Labels["org.opencontainers.image.revision"] // empty') ||
     die "$name: cannot read the config for $new_digest"
   [[ $new_rev == "$commit" ]] ||
-    die "$name: the build of ${commit:0:12} says revision $new_rev, not $commit"
+    die "$name: latest is the build of $new_rev, not $commit"
   sig_tag=${new_digest/:/-}.sig
   timeout 60 skopeo inspect "docker://${app_repo}/${name}:${sig_tag}" >/dev/null 2>&1 ||
     die "$name: $new_digest has no ${sig_tag} signature"

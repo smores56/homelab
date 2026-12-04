@@ -10,20 +10,44 @@ name: publish-tang-image
 on:
   push:
     branches: [main]
-    # Everything the Containerfile COPYs and the pins it reads. The build context
-    # is the repository root because the signature policy, its registry table and
-    # the public key this host trusts its own updates with live in lib/.
+    # Every path this image is built from, and nothing else. The set is derived,
+    # not written. scripts/check/publish-scope.sh reads the COPY sources of
+    # hosts/tang/Containerfile -- the rootfs, the plane templates the renderer
+    # installs, the greenboot assertion, the policy tables and anchors -- and adds
+    # the pins, the programs that build it and the definitions that build and
+    # sign. `--check --host tang` holds this list to that derivation in both
+    # directions, and hosts/tang/check.sh runs it. The Pi ships no extension, so
+    # no path here is the runtime plane's.
     paths:
-      - "hosts/tang/**"
-      - "lib/**"
+      # The host tree and every source this image copies from it: the rootfs, the
+      # plane templates the renderer installs, the greenboot assertion, the policy
+      # tables and anchors.
+      - "hosts/tang/Containerfile"
+      - "hosts/tang/rootfs/**"
+      - "lib/systemd/render-units.py"
+      - "lib/systemd/units/platform-update.service.in"
+      - "lib/systemd/units/platform-update.timer.in"
+      - "lib/systemd/units/tailscale-up.service.in"
+      - "lib/systemd/units/firewall-tailscale.service.in"
+      - "lib/hosts.d/tang.env"
+      - "lib/greenboot/assertions.d/tang/10-health.sh"
+      - "lib/containers/policy.json"
+      - "lib/containers/render-policy.sh"
+      - "lib/containers/policy.d/tang.json"
+      - "lib/containers/cosign.pub"
+      - "lib/containers/registries.d/ghcr.io-homelab.yaml"
+      # The build's own inputs: the builder's exclusions, the pins (the shared
+      # file, and this host's own where it keeps one), the two programs that build
+      # and render, the programs that stage the baseline, and the definitions that
+      # build and sign.
+      - ".containerignore"
+      - "lib/pins.env"
       - "scripts/build-image.sh"
-      - ".github/workflows/publish-tang-image.yml"
-      # The definition this caller runs: without it a fix to the shared build,
-      # sign or verify triggers no publish, and the last image built from an
-      # older definition stays current.
+      - "scripts/render-ignition.sh"
       - ".github/workflows/publish-bootc.yml"
-      # The action that signs every digest: a fix there must republish.
-      - ".github/actions/sign-image/**"
+      - ".github/actions/sign-image/action.yml"
+      - ".github/workflows/publish-tang-image.yml"
+      - "hosts/tang/pins.env"
   workflow_dispatch:
 
 permissions:
