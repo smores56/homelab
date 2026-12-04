@@ -1,32 +1,41 @@
 [Unit]
-Description=Daily platform update
-# The switch pulls the published reference, so the unit needs the network; it
-# needs no decrypted secret, because the registry reference and the signature
-# policy are public.
+Description=Update the host image
+# The deployment tracks <IMAGE_REPO>:latest, so this run is the whole update
+# rule: bootc pulls whatever the publisher signed last, stages it, and does
+# nothing at all when the tag has not moved. The pull needs the network and
+# nothing decrypted -- the registry reference and the trust anchors are public.
 After=network-online.target systemd-tmpfiles-setup.service
-OnFailure={{UNIT_PREFIX}}-page@%n.service
 Wants=network-online.target
 Conflicts=shutdown.target
 Before=shutdown.target
+{{#if PLANE_PAGE}}
+OnFailure=deploy-page@%n.service
+{{/if}}
 
 [Service]
 Type=oneshot
-# The boot that follows a switch answers this host's check (boot-counter-arm),
-# but a night whose digest has not moved stages nothing and may not reboot, and
-# a dead-man check with no ping for two nights would page for a quiet week. So
-# the update answers it too: a staged switch and a green boot are two ways to be
-# fine, and either one is enough.
+{{#if PLANE_PAGE}}
+# The boot that follows an applied update answers this host's check
+# (boot-counter-arm), but a night whose tag has not moved stages nothing and may
+# not reboot, and a dead-man check with no ping for two nights would page for a
+# quiet week. So the update answers it too: a staged update and a green boot are
+# two ways to be fine, and either one is enough.
 Environment=DEPLOY_PING_SECRET={{PLANE_PING_SECRET}}
 Environment=DEPLOY_PING_KEY={{PLANE_PING_KEY}}
 # `-` so a host that has not staged its document yet fails the page with the
 # script's own warning instead of the unit failing with 226/NAMESPACE.
 ReadOnlyPaths=-{{PLANE_PING_READ_ONLY}}
 ExecStartPost=-/usr/libexec/deploy-page --ok %n
-ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://{{IMAGE_REPO}}:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "{{IMAGE_REPO}}@$${digest}"'
-# The tag is resolved first: `bootc switch` compares the image *specification*,
-# so switching to the tag a host already tracks is a no-op, and the daily pull
-# would silently stop. The switch then targets the digest, which the signature
-# policy verifies. The bound is the net under a wedged registry.
+{{/if}}
+# bootc pulls through /etc/containers/policy.json, whose default is reject: an
+# unsigned build of the repository fails this pull instead of booting, so the
+# signature is checked on every run and no flag has to ask for it.
+#
+# PLANE_UPGRADE_ARGS is the host's: ` --apply` on the servers, where the reboot
+# belongs to the window and bootc takes it only when the run staged something;
+# empty on the laptop and tang, where the staged deployment waits for a person.
+ExecStart=/usr/bin/bootc upgrade{{PLANE_UPGRADE_ARGS}}
+# The bound is the net under a wedged registry.
 TimeoutStartSec=8000
 UMask=0077
 User=root
@@ -34,14 +43,14 @@ User=root
 # stages a pull; ProtectSystem=strict leaves /run read-only, so PID 1 creates
 # that one directory writable instead of opening all of /run. ostree opens its
 # runtime auth file at /run/ostree/auth.json on every pull, and without it the
-# switch fails with "Function not implemented". Preserve=yes so a hand-run
+# run fails with "Function not implemented". Preserve=yes so a hand-run
 # command's lock inode survives this oneshot's cleanup.
 RuntimeDirectory=bootc
 RuntimeDirectory=ostree
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 
-# The switch is the first mutation, and it needs /sysroot itself: bootc remounts
+# The upgrade is the first mutation, and it needs /sysroot itself: bootc remounts
 # /sysroot writable before it writes anything, which ProtectSystem=strict would
 # otherwise refuse.
 ProtectSystem=strict

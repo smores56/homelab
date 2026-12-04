@@ -282,7 +282,7 @@ plaintext_problem() {
 # recipient of this corpus, staged by the operator in $SOPS_AGE_KEY_FILE. A
 # fresh checkout and CI have none. The variable is the guard and not a probe --
 # `sops --decrypt` with no identity blocks on a prompt instead of failing.
-manifest=$repo_root/hosts/server/rootfs/usr/share/smortress/secrets.manifest
+manifest=$repo_root/hosts/server/rootfs/usr/share/homelab/secrets.manifest
 
 # corpus_copy: the ciphertext the manifest's bundle column names, copied into
 # $BATS_TEST_TMPDIR beside a copy of the manifest. The decrypt's first check is
@@ -314,7 +314,7 @@ corpus_copy() {
 corpus_decrypts() {
     corpus_copy
     run env SMORTRESS_AGE_KEY="$SOPS_AGE_KEY_FILE" SMORTRESS_SECRETS_SRC="$src" \
-        SMORTRESS_SECRETS_DST="$run_dir" SMORTRESS_SECRETS_MANIFEST="$copied" \
+        SMORTRESS_SECRETS_DST="$run_dir" HOMELAB_SECRETS_MANIFEST="$copied" \
         hosts/server/scripts/sops-decrypt.sh
     assert_success
     for name in restic-password.yaml r2-credentials.yaml immich-db-password.yaml; do

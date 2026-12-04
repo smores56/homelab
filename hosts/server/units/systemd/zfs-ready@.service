@@ -1,0 +1,12 @@
+[Unit]
+Description=Verify the dataset behind %i is mounted at its storage-table mountpoint
+After=zfs-mount.service zpool.service
+Wants=zpool.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/zfs-ready %i
+
+[Install]
+WantedBy=multi-user.target

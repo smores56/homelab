@@ -29,24 +29,37 @@ LABEL org.opencontainers.image.title="smorespi tang image" \
       org.opencontainers.image.base.digest="${BASE_DIGEST}" \
       org.opencontainers.image.vendor="smores56"
 
-# tang from Fedora, and jq for the policy assertion below. The package installs
-# tangd.socket/tangd@.service and the /var/db/tang directory; it deliberately
-# does not generate keys, so the socket starts serving an empty directory until
-# runbook.md copies the two JWKs in. SELinux is enforcing and dnf labels what it
-# installs; the keys are relabelled at copy time by restorecon.
+# tang from Fedora, jq for the policy assertion below and python3 for the
+# renderer that turns lib/systemd/units/platform-update*.in into this host's
+# update pair. tang installs tangd.socket/tangd@.service and the /var/db/tang
+# directory; it deliberately does not generate keys, so the socket starts serving
+# an empty directory until runbook.md copies the two JWKs in. SELinux is enforcing
+# and dnf labels what it installs; the keys are relabelled at copy time by
+# restorecon.
 RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install tang jq; \
+    dnf5 -y --setopt=install_weak_deps=False install tang jq python3; \
     dnf5 clean all; \
     rm -rf /var/cache/dnf /var/cache/libdnf5; \
     install -d -o tang -g tang -m 0750 /var/db/tang; \
     test -z "$(find /var/db/tang -name '*.jwk' -print -quit)"
 
 # The whole rootfs: the socket drop-ins that move Tang to 7654 and allow only
-# smortress, the firewalld zones, the sshd policy, the hostname, and the units
-# for Tailscale and the staged update. `COPY <dir>/ /` keeps every path the tree
-# names, so the tree is the whole delivery -- and the publish filter has to
-# cover all of it.
+# smortress, the firewalld zones, the sshd policy, the hostname, the program that
+# binds tailscale0 to its zone and the daemon's own unit. `COPY <dir>/ /` keeps
+# every path the tree names, so the tree is the whole delivery -- and the publish
+# filter has to cover all of it.
 COPY hosts/tang/rootfs/ /
+# The platform plane's units, rendered from the shared templates rather than
+# authored here: this host runs no sysext plane and no page, and everything else
+# is base-image or its own tree's, so the Containerfile hands the renderer the
+# tailnet join, the bind unit and the update pair, and lib/hosts.d/tang.env
+# states the identity, the key, the window, its persistence and its jitter. The
+# update body is stage-only -- it takes no argument, so `bootc upgrade` stages and
+# waits for a person's reboot.
+COPY lib/systemd/render-units.py lib/systemd/units/platform-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in /run/build/units/
+COPY lib/hosts.d/tang.env /run/build/host.env
+RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
+    --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 # greenboot's host assertion, from lib/ because a host tree holds no copy of
 # what lib/ authors (scripts/check/lib-drift.sh fails one that does). The check
 # passes before the keys are copied and proves the advert carries the staged
@@ -55,20 +68,20 @@ COPY lib/greenboot/assertions.d/tang/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 
 # The containers signature policy: lib/containers/policy.json is the half no
-# host may vary (reject by default) and lib/containers/policy.d/smorespi.json is
+# host may vary (reject by default) and lib/containers/policy.d/tang.json is
 # this host's registry trust, which is the platform repository under the
 # repository's single cosign key. Rendering here is what makes the table and the
 # key path in the image one statement; the same composition is asserted from the
 # tree by scripts/check/lib-drift.sh.
 COPY lib/containers/policy.json lib/containers/render-policy.sh /tmp/containers/
-COPY lib/containers/policy.d/smorespi.json /tmp/containers/policy.d/
-COPY lib/containers/cosign.pub /etc/pki/containers/tang.pub
-COPY lib/containers/registries.d/ghcr.io-smortress.yaml /etc/containers/registries.d/
+COPY lib/containers/policy.d/tang.json /tmp/containers/policy.d/
+COPY lib/containers/cosign.pub /etc/pki/containers/homelab.pub
+COPY lib/containers/registries.d/ghcr.io-homelab.yaml /etc/containers/registries.d/
 RUN set -eux; \
-    /tmp/containers/render-policy.sh smorespi >/etc/containers/policy.json; \
-    chmod 0644 /etc/containers/policy.json /etc/pki/containers/tang.pub; \
+    /tmp/containers/render-policy.sh tang >/etc/containers/policy.json; \
+    chmod 0644 /etc/containers/policy.json /etc/pki/containers/homelab.pub; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
-    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/tang.pub"' /etc/containers/policy.json >/dev/null; \
+    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     rm -rf /tmp/containers
 
 # Tailscale's release tarball, hash-pinned: Fedora has no package and the vendor
@@ -88,26 +101,32 @@ RUN set -eux; \
 
 # The default answer to "what does the operator run next" is in the runbook; the
 # image enables only what a boot needs. The vendor's two automatic updaters are
-# masked: this host follows tang-update.timer, which stages a new deployment and
-# never reboots on its own -- a Tang server must not disappear on a timer while
-# smortress is also rebooting.
+# masked: this host follows platform-update.timer, which stages a new deployment
+# and never reboots on its own -- a Tang server must not disappear on a timer
+# while smortress is also rebooting.
 RUN set -eux; \
-    systemctl enable tangd.socket tailscaled.service tang-tailscale-up.service \
-      tang-firewall-tailscale.service tang-update.timer firewalld.service; \
+    systemctl enable tangd.socket tailscaled.service tailscale-up.service \
+      firewall-tailscale.service platform-update.timer firewalld.service; \
     systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; \
-    install -d -m 0755 /var/lib/tang-update
+    install -d -m 0755 /var/lib/homelab/update
 
 # Fail the build on the invariants the runbook and the k4 checks depend on.
 RUN set -eux; \
     test "$(grep -c '^ListenStream=7654$' /etc/systemd/system/tangd.socket.d/10-port.conf)" = 1; \
     grep -qxF 'ListenStream=' /etc/systemd/system/tangd.socket.d/10-port.conf; \
-    test -f /etc/firewalld/zones/tang.xml; \
-    grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/tang.xml; \
+    test -f /etc/firewalld/zones/lan.xml; \
+    grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/lan.xml; \
     ! grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/tailscale.xml; \
     test -x /usr/bin/tailscaled; \
-    test ! -e /etc/tang/tailscale-authkey; \
+    test ! -e /etc/homelab/tailscale-authkey; \
     test -z "$(find /var/db/tang -name '*.jwk' -print -quit)"; \
-    test -e /etc/systemd/system/timers.target.wants/tang-update.timer; \
+    test -e /etc/systemd/system/timers.target.wants/platform-update.timer; \
+    test -e /usr/lib/systemd/system/platform-update.service || { echo "the rendered update unit is missing" >&2; exit 1; }; \
+    grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service || { echo "the rendered update unit does not stage a deployment" >&2; exit 1; }; \
+    ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)' /usr/lib/systemd/system/platform-update.service || { echo "the rendered update unit reboots this box: a Tang server must not vanish on a timer" >&2; exit 1; }; \
+    grep -qxF 'LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey' /usr/lib/systemd/system/tailscale-up.service || { echo "the rendered join unit does not read its key from a credential" >&2; exit 1; }; \
+    ! grep -qE '^ExecStart(=|Pre=|Post=).*(--advertise-tags|--operator)' /usr/lib/systemd/system/tailscale-up.service || { echo "the rendered join unit advertises a tag or an operator this host does not have" >&2; exit 1; }; \
+    test ! -e /usr/lib/systemd/system/deploy-page@.service || { echo "the plane's page unit is in this image: this host ships no page program" >&2; exit 1; }; \
     test ! -e /etc/systemd/system/timers.target.wants/bootc-fetch-apply-updates.timer; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null
 

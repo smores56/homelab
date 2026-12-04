@@ -15,7 +15,7 @@ what the converge does when it lands a tenant revision.
   id was the older model and it failed silently — sysusers allocates the next
   free uid when the demand cannot be met, and every numeric reference (a dataset
   owner, a `user@<uid>` drop-in) then points at somebody else or at nothing.
-  `smortress-apps-user.service` gives the account a subuid/subgid range
+  `apps-user.service` gives the account a subuid/subgid range
   (`start:count`) and refuses one that overlaps another account. Root never
   writes inside the tenant's home: the tenant owns that tree, and a root
   `install`/`chown` there would follow a symlink the tenant planted.
@@ -32,7 +32,7 @@ what the converge does when it lands a tenant revision.
 ## The plan
 
 `render --root <checkout> --out <dir>` writes one `<name>.container` per app,
-`smortress-apps.network` when any app has `egress = "none"`, and `plan.json`.
+`apps.network` when any app has `egress = "none"`, and `plan.json`.
 The converge installs `plan.json` as `/var/lib/homelab/apps/plan.json`; every
 consumer re-reads it rather than trusting an environment variable:
 
@@ -97,7 +97,7 @@ path is the machine user's PAT through the shell, measured above.
   with the inherit flag and a project quota no larger than 50G. `--check`
   reports drift for a deploy check.
 - **Egress.** `egress = "internet"` renders pasta, and a tenant-wide nftables
-  rule (`smortress-apps-egress.service`) drops the `apps` account's traffic to
+  rule (`apps-egress.service`) drops the `apps` account's traffic to
   IPv4 LAN, link-local, loopback, CGNAT/Tailscale and the metadata address.
   The rule names the account, not its number: nft resolves the name at load
   time, so the policy follows whatever uid systemd-sysusers allocated instead
@@ -117,7 +117,7 @@ path is the machine user's PAT through the shell, measured above.
   so `tailscale-serve` puts each app on `/apps/<name>` at 443 and
   removes a path the plan no longer names. Serve proxies to the app's
   `loopbackPort` on the host, and that listener belongs to
-  `smortress-apps-ingress@<name>`, a root unit: `hosts/server/scripts/serve-apps-ingress.sh` binds
+  `apps-ingress@<name>`, a root unit: `hosts/server/scripts/serve-apps-ingress.sh` binds
   `127.0.0.1:<loopbackPort>` and forwards over a unix socket into the
   container's network namespace, where it connects to `127.0.0.1:<port>`.
 
@@ -130,7 +130,7 @@ path is the machine user's PAT through the shell, measured above.
   it joined, the unit exits, and systemd restarts it against the new pid.
 
   The instance **set** is reconciled from the plan at boot by
-  `smortress-apps-ingress-reconcile.service` (`hosts/server/scripts/reconcile-apps-ingress.sh`):
+  `apps-ingress-reconcile.service` (`hosts/server/scripts/reconcile-apps-ingress.sh`):
   it starts one instance per app the plan names and stops the instances of a
   name the plan dropped. The template is static, so the converge is the only
   other thing that starts an instance, and without this reconcile a reboot
@@ -140,11 +140,11 @@ path is the machine user's PAT through the shell, measured above.
 
 ## Boot order
 
-    sysusers -> smortress-apps-deny -> smortress-apps-egress
-             -> smortress-apps-user
-             -> smortress-zfs-ready@state-apps -> smortress-apps-quota
+    sysusers -> apps-deny -> apps-egress
+             -> apps-user
+             -> zfs-ready@state-apps -> apps-quota
              -> systemd-logind -> user@<uid> (lingering) -> tenant units
-             -> smortress-apps-ingress-reconcile (one ingress per planned app)
+             -> apps-ingress-reconcile (one ingress per planned app)
 
 The reconcile is ordered after `systemd-logind` rather than after the tenant
 manager, which a system unit cannot name: the helper it starts waits up to a
@@ -152,10 +152,10 @@ minute for its container to appear, so the manager's own start is the wait,
 not a race.
 
 The egress boundary is fail-closed, and what makes it so is a table, not only an
-ordering. `smortress-apps-deny.service` loads a placeholder ruleset first: the
-same table the allow-list uses, `inet smortress_apps_egress`, holding one chain
+ordering. `apps-deny.service` loads a placeholder ruleset first: the
+same table the allow-list uses, `inet apps_egress`, holding one chain
 on the `output` hook at `priority filter` with one rule, `meta skuid apps drop`.
-`smortress-apps-egress.service` then replaces it with the allow-list. A boot
+`apps-egress.service` then replaces it with the allow-list. A boot
 where that replacement loads ends with the allow-list in force; a boot where it
 does not — the unit fails, the vendor file is unreadable, the ruleset does not
 parse — ends with the placeholder still armed, so the tenant is dropped rather
@@ -163,7 +163,7 @@ than left with no table at all and therefore unfiltered.
 
 The replacement is atomic in the sense that matters: `nft -f` applies a file as a
 single transaction, and the allow-list opens with
-`destroy table inet smortress_apps_egress` before it redefines that table, so the
+`destroy table inet apps_egress` before it redefines that table, so the
 kernel moves from the blanket drop to the allow-list with no window in which
 neither is in force, and a file that fails to parse leaves the drop exactly as it
 was. The `destroy` is not optional for a second reason: a table block without it
@@ -172,7 +172,7 @@ placeholder's drop above the allow rules and deny the tenant everything.
 
 Both units are ordered `After=systemd-sysusers.service` because both rulesets
 name the account, which nft resolves when it loads the file, and the placeholder
-unit is `Before=smortress-apps-egress.service` so the allow-list can never land
+unit is `Before=apps-egress.service` so the allow-list can never land
 first and be overwritten by the placeholder. They carry `DefaultDependencies=no`,
 so nothing else would order them there; the pool unit carries the same sysusers
 ordering for the same reason, since it chowns `/var/lib/apps` to the account name.
@@ -183,7 +183,7 @@ and every tenant unit it starts — cannot come up before provisioning, the
 placeholder (later replaced by the allow-list) and the quotas are in place. It
 cannot be expressed as `Requires=` on the tenant's units: those are user units,
 and a user manager cannot resolve a system unit, so
-`Requires=smortress-apps-user.service` in one fails the unit with "Unit … not
+`Requires=apps-user.service` in one fails the unit with "Unit … not
 found" instead of ordering it. The old
 `user@<uid>.service.d` drop-in had the propagation (restarting a prerequisite
 stopped the tenant) but its numeric name meant it would silently stop applying
@@ -204,7 +204,7 @@ Podman (image layers, container storage) is bounded by nothing yet.
 ## What the deploy adds
 
 The tenant's image policy is root-owned at
-`/usr/share/smortress/apps-policy.json` and named by every rendered unit with
+`/usr/share/homelab/apps-policy.json` and named by every rendered unit with
 `PodmanArgs=--signature-policy=…`. It is `insecureAcceptAnything`: the flag names
 *which* policy applies, and this one enforces nothing, so no tenant image is
 signature-checked. What bounds a tenant image is the schema's tag rule (`image`
@@ -224,11 +224,11 @@ designed for it.
 `/usr/libexec/deploy-apps`, with `sync` to converge the host to the tenant's
 `main` and `status` to report what the host holds.
 
-**The tick is five minutes.** `smortress-apps.timer` fires `OnBootSec=5min` and
-`OnUnitActiveSec=5min` and starts `smortress-apps.service`, which runs
+**The tick is five minutes.** `apps.timer` fires `OnBootSec=5min` and
+`OnUnitActiveSec=5min` and starts `apps.service`, which runs
 `/usr/libexec/deploy-apps sync`. One run, in this order:
 
-1. **Lock, then sweep.** The run takes `/run/smortress-deploy/deploy.lock`, the
+1. **Lock, then sweep.** The run takes `/run/deploy/deploy.lock`, the
    one lock a manual run and the timer share, so a hand-started converge queues
    behind a tick rather than racing one. It then removes every work directory
    under `/var/lib/homelab/deploy/work` older than an hour: those hold the
@@ -260,17 +260,22 @@ designed for it.
    differential restart needs a record of what was restarted, and a record that
    can lag a crash is the thing this program exists without.
 6. **Remove what left the plan.** A unit the plan no longer defines is stopped and
-   deleted, `smortress-apps-ingress-reconcile` is restarted so the `/apps/<name>`
+   deleted, `apps-ingress-reconcile` is restarted so the `/apps/<name>`
    instances match the plan, and a Podman secret that left it is removed. Only a
    file whose first line is `# Rendered from apps/` is deleted: anything else in
    that directory is the operator's.
 7. **Move images, mark, probe.** `podman auto-update` pulls every floated tag —
    `image` is `repo:tag`, each rendered unit carries `AutoUpdate=registry`, and
    only the app whose tag digest moved is restarted, with the previous image
-   rolled back when the new one fails to start. The commit marker is written
-   **last**, so a run that dies anywhere earlier leaves the previous commit
-   recorded and the next tick converges again. Finally the run connects to every
-   planned app's loopback port on `127.0.0.1`.
+   rolled back when the new one fails to start. A tenant image that starts and
+   then misbehaves is a revert of the tenant commit, never a host change: the
+   tenant's definition is the reviewed artifact. The host's own application
+   images follow the same float, and their restore point is the nightly
+   pre-update snapshot of `state/*` (`hosts/server/runbook.md`, "Roll back an app
+   update"). The commit marker is
+   written **last**, so a run that dies anywhere earlier leaves the previous
+   commit recorded and the next tick converges again. Finally the run connects to
+   every planned app's loopback port on `127.0.0.1`.
 
 **The marker records convergence, never health.** A container that starts and then
 dies leaves the marker where it is and the probe is what reports it, and recovery
@@ -279,13 +284,13 @@ converge reverts nothing — a run that dies mid-install leaves the previous com
 recorded, so the next tick rewrites the same tree rather than trusting it.
 
 **A failed run pages.** The probe names every app it could not reach, the run exits
-non-zero, and `smortress-apps.service` carries
-`OnFailure=smortress-page@%n.service`: `deploy-page` reads the dead-man URL from
-`/run/smortress/secrets/notifications.yaml` and posts the failed unit with the
+non-zero, and `apps.service` carries
+`OnFailure=deploy-page@%n.service`: `deploy-page` reads the dead-man URL from
+`/run/homelab/secrets/notifications.yaml` and posts the failed unit with the
 tail of its status. A registry that is unreachable costs the tick, not the
 converge — the image moves on the next one.
 
-**Quota is a boot input, not a converge step.** `smortress-apps-quota.service`
+**Quota is a boot input, not a converge step.** `apps-quota.service`
 applies the dataset quota and one project quota per planned app before the
 tenant's manager exists, and an unreadable plan fails that unit; the converge
 installs the plan and leaves the quotas to the unit that owns them.
@@ -314,7 +319,7 @@ a command substitution.
 **Serving means the loopback port.** An app that is `active` but never bound its
 port is a failure, and the probe is what tells the two apart. That is also why no
 unit that reads the plan is on greenboot's list
-(`/usr/share/smortress/deploy-units.txt`), and why the converge rather than the
+(`/usr/share/homelab/deploy-units.txt`), and why the converge rather than the
 boot check is what refuses a revision: an app down an hour after the boot is an
 apps revision, and a platform rollback for one would make the rollback mean the
 wrong thing.
@@ -323,9 +328,9 @@ wrong thing.
 does the rest. What an operator runs by hand:
 
 ```sh
-sudo systemctl start smortress-apps     # a oneshot, queued behind the timer
+sudo systemctl start apps     # a oneshot, queued behind the timer
 deploy-apps status                      # the commit, the apps, the probe
-journalctl -u smortress-apps
+journalctl -u apps
 ```
 
 `status` takes no lock and writes nothing, so it answers while a sync is

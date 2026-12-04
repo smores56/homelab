@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Keep the data LUKS out of the initramfs.
 #
-# The data entry is written by smortress-data-init.service, without an initramfs
+# The data entry is written by data-init.service, without an initramfs
 # attach flag. An install from before that unit had Ignition write it with
 # `x-initrd.attach`, which tells Dracut to attach the device in the initramfs —
 # and to copy its key file there, i.e. onto the unencrypted /boot. The device

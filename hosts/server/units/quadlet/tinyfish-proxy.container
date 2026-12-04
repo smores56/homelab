@@ -2,7 +2,7 @@
 # only thing on this host that may dial agent.tinyfish.ai.
 #
 # The general agent's MCP entry names this container by name
-# (`http://smortress-tinyfish-proxy:18009/mcp`) with no Authorization header, and
+# (`http://tinyfish-proxy:18009/mcp`) with no Authorization header, and
 # this proxy adds the Bearer key on the way out. A prompt-injected agent can use
 # the search tool, but cannot read the key: it is a Podman secret mounted from
 # SOPS ciphertext at /run/secrets/tinyfish-api-key, uid 1000 mode 0400.
@@ -21,13 +21,14 @@
 # tailnet path to it would let any device spend the search account.
 [Unit]
 Description=TinyFish MCP proxy (holds the search-key boundary)
-Requires=smortress-sops-decrypt.service smortress-quadlet-secrets.service
-After=network-online.target smortress-sops-decrypt.service smortress-quadlet-secrets.service
+Requires=sops-decrypt.service quadlet-secrets.service
+After=network-online.target sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/tinyfish-proxy@sha256:6bf0945bbdeb4009b108d762927bab41fdba3ae4dde8e666a3c82eaedbe0346c
-ContainerName=smortress-tinyfish-proxy
+Image=ghcr.io/smores56/homelab-platform/tinyfish-proxy:latest
+AutoUpdate=registry
+ContainerName=tinyfish-proxy
 Network=agent-general.network
 Network=agent-local.network
 User=1000:1000

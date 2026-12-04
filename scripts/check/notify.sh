@@ -147,7 +147,7 @@ done < <(tracked | xargs -r grep -nHE "$retired" 2>/dev/null | sed -E "s#^$repo/
 # --- the document is declared everywhere a secret is declared ---------------
 before=$problems
 for file in scripts/secrets-bundles.json secrets/index.json \
-  hosts/server/rootfs/usr/share/smortress/secrets.manifest docs/secrets.md; do
+  hosts/server/rootfs/usr/share/homelab/secrets.manifest docs/secrets.md; do
   if [[ ! -e $repo/$file ]]; then
     fail "the document is declared" "$file does not exist"
   elif ! grep -qF -- "$document" "$repo/$file"; then

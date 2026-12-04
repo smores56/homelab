@@ -107,8 +107,8 @@ RUN set -eux; \
 # from bootupd's directory, because a regeneration that did inject it would run
 # the counter twice in one boot and spend two of the three attempts.
 RUN set -eux; \
-    install -d -m 0755 /usr/share/smortress; \
-    install -m 0644 /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg /usr/share/smortress/boot-counter.cfg; \
+    install -d -m 0755 /usr/share/homelab; \
+    install -m 0644 /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg /usr/share/homelab/boot-counter.cfg; \
     rm -f /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg
 
 # Runtime helpers, units and ciphertext. The rootfs holds no signature material
@@ -125,18 +125,18 @@ COPY --from=sudo-build /src/pam_rssh/target/release/libpam_rssh.so /usr/lib64/se
 COPY hosts/server/units/systemd/ /usr/lib/systemd/system/
 # The platform plane is rendered, not copied: one authored body per role lives in
 # lib/systemd/units/ with {{token}} where a host differs, and this host's values
-# in lib/hosts.d/. Only {{token}} is substituted, so the unit text -- including
-# the `$${digest}` an ExecStart resolves -- carries through byte for byte.
+# in lib/hosts.d/. Only {{token}} and the two block forms are substituted, so the
+# rest of the unit text carries through byte for byte.
 COPY lib/systemd/render-units.py lib/systemd/units/ /run/build/units/
-COPY lib/hosts.d/server.env /run/build/
-RUN python3 /run/build/units/render-units.py --facts /run/build/server.env \
+COPY lib/hosts.d/server.env /run/build/host.env
+RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
 COPY scripts/lib/ /usr/libexec/lib/
 COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
 COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh hosts/server/scripts/sops-decrypt.sh \
-     hosts/server/scripts/smortress-secrets-seed.sh hosts/server/scripts/init-zpool.sh \
+     hosts/server/scripts/secrets-seed.sh hosts/server/scripts/init-zpool.sh \
      hosts/server/scripts/init-data-luks.sh \
      hosts/server/scripts/open-hdd.sh scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      hosts/server/scripts/fix-crypttab.sh \
@@ -144,33 +144,33 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
      hosts/server/scripts/reconcile-apps-ingress.sh \
      scripts/deploy-apps.sh scripts/deploy-page.sh \
-     hosts/server/scripts/smortress-password.sh \
+     hosts/server/scripts/user-password.sh \
      scripts/sysext-update.sh \
-     /usr/libexec/smortress-src/
+     /run/build/libexec/
 # Application Quadlets ride the runtime extension (SDLC #1286). The generator
 # scans /usr/share/containers/systemd after the merge, so the image ships none:
 # a Quadlet fix is a payload release, not a `bootc switch` and a reboot.
-COPY secrets/boot.json secrets/apps.json secrets/agents.json /etc/smortress/secrets/
-COPY secrets/index.json /usr/share/smortress/secrets.index.json
-COPY lib/containers/cosign.pub /etc/pki/containers/smortress.pub
+COPY secrets/boot.json secrets/apps.json secrets/agents.json /etc/homelab/secrets/
+COPY secrets/index.json /usr/share/homelab/secrets.index.json
+COPY lib/containers/cosign.pub /etc/pki/containers/homelab.pub
 # The verity trust anchor for the runtime extension: systemd-sysext verifies the
 # DDI's signature against this directory at merge time, so a merge the key did
 # not sign fails instead of landing. The public half of the pair
 # publish-sysext.yml signs with; rotating it is a bootc change, not a sysext one.
-COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/smortress-sysext.pem
+COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem
 
 # The containers signature policy is one contract with one per-host table, and
 # this image is where the two meet: lib/containers/policy.json is the half no
-# host may vary and policy.d/smortress.json is this host's registry trust. It is
+# host may vary and policy.d/server.json is this host's registry trust. It is
 # rendered here so the image ships the document and never a second copy of it;
 # the same renderer is what the Ignition render and the publish job call.
 COPY lib/containers/policy.json lib/containers/render-policy.sh /tmp/containers/
-COPY lib/containers/policy.d/smortress.json /tmp/containers/policy.d/
-COPY lib/containers/registries.d/ghcr.io-smortress.yaml \
-     /etc/containers/registries.d/ghcr.io-smortress.yaml
+COPY lib/containers/policy.d/server.json /tmp/containers/policy.d/
+COPY lib/containers/registries.d/ghcr.io-homelab.yaml \
+     /etc/containers/registries.d/ghcr.io-homelab.yaml
 RUN set -eux; \
     mkdir -p /etc/containers; \
-    /tmp/containers/render-policy.sh smortress >/etc/containers/policy.json; \
+    /tmp/containers/render-policy.sh server >/etc/containers/policy.json; \
     chmod 0644 /etc/containers/policy.json; \
     rm -rf /tmp/containers
 
@@ -191,7 +191,7 @@ COPY lib/greenboot/assertions.d/server/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 
 # The hosted-model proxy is a python program, not a shell helper, so it keeps its
-# name and needs its own mode: the smortress-src loop below only strips `.sh`.
+# name and needs its own mode: the libexec loop below only strips `.sh`.
 #
 # The agent runtime's own programs -- the hosted-model proxy, the source facades,
 # the collectors, the source watcher, the Syncthing GUI host check and the agent
@@ -214,13 +214,13 @@ COPY scripts/secrets-index.py /usr/libexec/secrets-index
 # smores is in wheel, so the gate still governs every escalation. The NOPASSWD
 # guard further down runs after this and refuses the build if it comes back.
 RUN set -eux; \
-    for f in /usr/libexec/smortress-src/*.sh; do install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"; done; \
-    rm -rf /usr/libexec/smortress-src; \
+    for f in /run/build/libexec/*.sh; do install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"; done; \
+    rm -rf /run/build/libexec; \
     chmod 0755 /usr/libexec/apps-schema /usr/libexec/secrets-index \
       /usr/libexec/boot-counter; \
-    chmod 0644 /usr/share/smortress/secrets.index.json; \
-    chmod 0644 /etc/pki/containers/smortress.pub /usr/share/smortress/secrets.manifest; \
-    chmod 0600 /etc/smortress/secrets/*.json; \
+    chmod 0644 /usr/share/homelab/secrets.index.json; \
+    chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest; \
+    chmod 0600 /etc/homelab/secrets/*.json; \
     chmod 0644 /etc/pam.d/sudo /etc/ssh/authorized_keys.d/smores; \
     chmod 0600 /etc/ssh/sudo_authorized_keys; \
     chmod 0440 /etc/sudoers.d/10-human-gate /etc/sudoers.d/11-agent-socket /etc/sudoers.d/20-sops-env; \
@@ -297,13 +297,16 @@ RUN set -eux; \
 
 # bootc images enable units with systemctl at build time. rpm-ostree and zincati
 # automatic updates are masked: a deployment change lands in a maintenance
-# window through bootc, and stateful Podman images are never auto-updated.
+# window through bootc. Podman's own auto-update timer is *not* masked, but it
+# is not enabled either -- `state-snapshot.timer` runs `podman auto-update` after
+# the pre-update snapshot, so it is the only schedule an application image moves
+# on (SDLC #1282).
 #
 # greenboot 0.16 (the Rust rewrite, first shipped in Fedora 45's uCore stream)
 # renamed greenboot-grub2-set-counter.service to
 # greenboot-set-rollback-trigger.service, and the new unit records the staged
 # deployment id instead of arming boot_counter. Nothing in greenboot leaves a
-# counter at rest any more, so smortress-boot-counter-arm.service does: it runs
+# counter at rest any more, so boot-counter-arm.service does: it runs
 # after a green healthcheck has cleared the counter and re-arms
 # boot_success=1 boot_counter=3, keeping a boot that never reaches userspace from
 # having nothing to spend.
@@ -311,70 +314,69 @@ RUN set -eux; \
     systemctl enable \
       greenboot-healthcheck.service \
       greenboot-set-rollback-trigger.service \
-      smortress-boot-counter.service \
-      smortress-boot-rw.service \
-      smortress-boot-counter-arm.service \
+      boot-counter.service \
+      boot-rw.service \
+      boot-counter-arm.service \
       zfs.target \
       zfs-import-scan.service \
       zfs-mount.service \
       zfs-zed.service \
-      smortress-data-init.service \
-      smortress-zpool.service \
-      smortress-cryptsetup-hdd.service \
-      smortress-access-bootstrap.service \
-      smortress-crypttab-fix.service \
+      data-init.service \
+      zpool.service \
+      cryptsetup-hdd.service \
+      access-bootstrap.service \
+      crypttab-fix.service \
       firewalld.service \
-      smortress-tailscale-up.service \
-      smortress-tailscale-ssh-off.service \
-      smortress-sops-decrypt.service \
-      smortress-password.service \
+      tailscale-up.service \
+      tailscale-ssh-off.service \
+      sops-decrypt.service \
+      user-password.service \
       tailscaled.service \
-      smortress-zfs-ready@raw-files.service \
-      smortress-zfs-ready@raw-photos.service \
-      smortress-zfs-ready@raw-books.service \
-      smortress-zfs-ready@raw-music.service \
-      smortress-zfs-ready@raw-wallpapers.service \
-      smortress-zfs-ready@raw-git.service \
-      smortress-zfs-ready@raw-email.service \
-      smortress-zfs-ready@raw-calendar.service \
-      smortress-zfs-ready@state-apps.service \
-      smortress-zfs-ready@raw-repo-archive.service \
-      smortress-zfs-ready@state-immich-postgres.service \
-      smortress-zfs-ready@state-immich-dumps.service smortress-zfs-ready@state-immich-media.service \
-      smortress-zfs-ready@state-syncthing-config.service \
-      smortress-zfs-ready@state-opdshelf.service \
-      smortress-zfs-ready@state-navidrome.service \
-      smortress-zfs-ready@state-agent-local.service \
-      smortress-zfs-ready@state-agent-general.service \
-      smortress-zfs-ready@state-agent-model.service \
-      smortress-zfs-ready@state-agent-feeds.service \
-      smortress-zfs-ready@state-agent-media.service \
-      smortress-quadlet-secrets.service \
-      smortress-nvidia-cdi.service \
-      smortress-selinux-nvidia-map.service \
-      smortress-selinux-caddy-proxy.service \
-      smortress-apps-user.service \
-      smortress-apps-quota.service \
-      smortress-apps-deny.service \
-      smortress-apps-egress.service \
-      smortress-apps-ingress-reconcile.service \
-      smortress-syncthing-gui-proxy.service \
-      smortress-platform-update.timer \
-      smortress-sysext-update.timer \
-      smortress-sysext-boot.service \
-      smortress-sysext-first-boot.service \
-      smortress-apps.timer \
-      smortress-agent-collect-finance.timer \
-      smortress-agent-collect-calendar.timer \
-      smortress-agent-mail-stream.service \
-      smortress-agent-waterfox-seed.service \
-      smortress-agent-collect-waterfox.path \
-      smortress-agent-collect-waterfox.timer \
+      zfs-ready@raw-files.service \
+      zfs-ready@raw-photos.service \
+      zfs-ready@raw-books.service \
+      zfs-ready@raw-music.service \
+      zfs-ready@raw-wallpapers.service \
+      zfs-ready@raw-git.service \
+      zfs-ready@raw-email.service \
+      zfs-ready@raw-calendar.service \
+      zfs-ready@state-apps.service \
+      zfs-ready@raw-repo-archive.service \
+      zfs-ready@state-immich-postgres.service \
+      zfs-ready@state-immich-dumps.service zfs-ready@state-immich-media.service \
+      zfs-ready@state-syncthing-config.service \
+      zfs-ready@state-opdshelf.service \
+      zfs-ready@state-navidrome.service \
+      zfs-ready@state-agent-local.service \
+      zfs-ready@state-agent-general.service \
+      zfs-ready@state-agent-model.service \
+      zfs-ready@state-agent-feeds.service \
+      zfs-ready@state-agent-media.service \
+      quadlet-secrets.service \
+      nvidia-cdi.service \
+      selinux-nvidia-map.service \
+      selinux-caddy-proxy.service \
+      apps-user.service \
+      apps-quota.service \
+      apps-deny.service \
+      apps-egress.service \
+      apps-ingress-reconcile.service \
+      syncthing-gui-proxy.service \
+      platform-update.timer \
+      sysext-update.timer \
+      sysext-boot.service \
+      sysext-first-boot.service \
+      apps.timer \
+      agent-collect-finance.timer \
+      agent-collect-calendar.timer \
+      agent-mail-stream.service \
+      agent-waterfox-seed.service \
+      agent-collect-waterfox.path \
+      agent-collect-waterfox.timer \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount; \
-    systemctl enable 'zfs-scrub-weekly@smortress.timer'; \
+    systemctl enable 'zfs-scrub-weekly@tank.timer'; \
     systemctl mask \
-      podman-auto-update.timer \
       rpm-ostreed-automatic.timer \
       zincati.service \
       bootc-fetch-apply-updates.timer
@@ -391,13 +393,13 @@ RUN set -eux; \
 # reads the running user's own ~/.ssh/agent and writes into that user's runtime
 # dir, so a manager that has nothing forwarded publishes nothing.
 RUN set -eux; \
-    systemctl --global enable smortress-zellij-web.service; \
-    systemctl --global enable smortress-zellij-main.timer; \
-    systemctl --global enable smortress-ssh-agent-sock.path; \
+    systemctl --global enable zellij-web.service; \
+    systemctl --global enable zellij-main.timer; \
+    systemctl --global enable ssh-agent-sock.path; \
     test -x /usr/bin/zellij; \
-    test -e /etc/systemd/user/default.target.wants/smortress-zellij-web.service; \
-    test -e /etc/systemd/user/timers.target.wants/smortress-zellij-main.timer; \
-    test -e /etc/systemd/user/default.target.wants/smortress-ssh-agent-sock.path
+    test -e /etc/systemd/user/default.target.wants/zellij-web.service; \
+    test -e /etc/systemd/user/timers.target.wants/zellij-main.timer; \
+    test -e /etc/systemd/user/default.target.wants/ssh-agent-sock.path
 
 # Only tailscale0 carries SSH and application traffic; everything else lands
 # in the drop zone. The zone file binds tailscale0 and lists the permitted
@@ -421,23 +423,23 @@ RUN set -eux; \
     test -n "${BASE_DIGEST}" || { echo "BASE_DIGEST is empty: the image would not record the base it was built on" >&2; exit 1; }; \
     command -v python3 >/dev/null || { echo "the image has no python3 for the apps schema" >&2; exit 1; }; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
-    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/smortress.pub"' /etc/containers/policy.json >/dev/null; \
-    test -e /etc/systemd/system/timers.target.wants/smortress-platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
-    test -e /usr/lib/systemd/system/smortress-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/smortress-sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
-    grep -qxF 'Before=timers.target multi-user.target shutdown.target' /usr/lib/systemd/system/smortress-sysext-boot.service || { echo "the boot apply unit is not ordered before timers.target: a unit enabled by the merge would sit inactive for the whole boot" >&2; exit 1; }; \
-    grep -qxF 'Environment=DEPLOY_PING_KEY=smortress-deploy' /usr/lib/systemd/system/smortress-page@.service || { echo "the page names no check key: the document would be read as a single url" >&2; exit 1; }; \
-    grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/smortress/secrets/notifications.yaml' /usr/lib/systemd/system/smortress-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
-    test -e /etc/systemd/system/timers.target.wants/smortress-apps.timer || { echo "the apps converge timer is not enabled: a tenant change would never land" >&2; exit 1; }; \
+    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
+    test -e /etc/systemd/system/timers.target.wants/platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
+    test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
+    grep -qxF 'Before=timers.target multi-user.target shutdown.target' /usr/lib/systemd/system/sysext-boot.service || { echo "the boot apply unit is not ordered before timers.target: a unit enabled by the merge would sit inactive for the whole boot" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_KEY=smortress-deploy' /usr/lib/systemd/system/deploy-page@.service || { echo "the page names no check key: the document would be read as a single url" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/homelab/secrets/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
+    test -e /etc/systemd/system/timers.target.wants/apps.timer || { echo "the apps converge timer is not enabled: a tenant change would never land" >&2; exit 1; }; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer || { echo "the vendor update timer is not masked: the host would upgrade outside its window" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \
     test -x /usr/libexec/boot-counter || { echo "the boot counter installer is missing or not executable: the counter would never reach the grub.cfg that reads it" >&2; exit 1; }; \
-    grep -qxF 'Environment=BOOT_COUNTER_SNIPPET=/usr/share/smortress/boot-counter.cfg' /usr/lib/systemd/system/smortress-boot-counter.service || { echo "the counter unit does not name this image's snippet path: the shared installer would look for the edge's and fail, leaving the host with no counter" >&2; exit 1; }; \
-    test -f /usr/share/smortress/boot-counter.cfg || { echo "the boot counter snippet is missing: the installer has nothing to put where grub.cfg reads it" >&2; exit 1; }; \
+    grep -qxF 'Environment=BOOT_COUNTER_SNIPPET=/usr/share/homelab/boot-counter.cfg' /usr/lib/systemd/system/boot-counter.service || { echo "the counter unit does not name this image's snippet path: the shared installer would look for the edge's and fail, leaving the host with no counter" >&2; exit 1; }; \
+    test -f /usr/share/homelab/boot-counter.cfg || { echo "the boot counter snippet is missing: the installer has nothing to put where grub.cfg reads it" >&2; exit 1; }; \
     test ! -e /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg || { echo "greenboot's snippet is still in bootupd's directory: a regeneration would install the counter twice" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/smortress-boot-counter.service || { echo "the boot counter installer is not enabled: nothing would put the counter where grub.cfg reads it" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/smortress-boot-rw.service || { echo "/boot is left read-only: greenboot cannot write grubenv and the counter never arms" >&2; exit 1; }; \
-    test -e /etc/systemd/system/multi-user.target.wants/smortress-boot-counter-arm.service || { echo "the counter arm unit is not enabled: a boot that never reaches userspace would have no counter to spend" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/boot-counter.service || { echo "the boot counter installer is not enabled: nothing would put the counter where grub.cfg reads it" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/boot-rw.service || { echo "/boot is left read-only: greenboot cannot write grubenv and the counter never arms" >&2; exit 1; }; \
+    test -e /etc/systemd/system/multi-user.target.wants/boot-counter-arm.service || { echo "the counter arm unit is not enabled: a boot that never reaches userspace would have no counter to spend" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/greenboot-healthcheck.service || { echo "greenboot's healthcheck is not enabled: a deployment that boots but is broken would never be rolled back" >&2; exit 1; }; \
 
     test -e /etc/systemd/system/ostree-finalize-staged.service.requires/greenboot-set-rollback-trigger.service || { echo "greenboot's rollback trigger is not enabled: nothing records the staged deployment when it is finalized, so a deployment the bootloader dropped would not be made permanent" >&2; exit 1; }; \
@@ -452,5 +454,5 @@ RUN set -eux; \
     test -e /etc/ssh/sudo_authorized_keys || { echo "the sudo key file is missing: libpam_rssh.so reads it on every prompt (design #767)" >&2; exit 1; }; \
     ! test -f /usr/lib64/security/pam_oath.so || { echo "pam_oath.so is still in the image: sudo's TOTP is retired (design #767)" >&2; exit 1; }; \
     ! grep -rhvE '^[[:space:]]*#' /etc/sudoers /etc/sudoers.d | grep -q 'NOPASSWD' || { echo "a sudoers line grants NOPASSWD: it would bypass pam_authenticate and void the whole stack (design #767)" >&2; exit 1; }; \
-    caddy validate --config /usr/share/smortress/syncthing-gui.Caddyfile --adapter caddyfile >/dev/null || { echo "the shipped Syncthing GUI proxy Caddyfile does not parse: svc:sync would lose its route (design #897)" >&2; exit 1; }; \
+    caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile --adapter caddyfile >/dev/null || { echo "the shipped Syncthing GUI proxy Caddyfile does not parse: svc:sync would lose its route (design #897)" >&2; exit 1; }; \
     test -x /usr/bin/semanage || { echo "semanage is missing from the base: the GUI proxy's port label would never be written and Caddy would be denied the bind on every boot (design #897)" >&2; exit 1; }

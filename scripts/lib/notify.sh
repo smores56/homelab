@@ -25,7 +25,7 @@ fi
 # Resolved at call time, never at source time: a caller that exports its
 # document path after sourcing must still be honoured.
 notify_document() {
-  printf '%s\n' "${DEPLOY_PING_SECRET:-/run/smortress/secrets/notifications.yaml}"
+  printf '%s\n' "${DEPLOY_PING_SECRET:-/run/homelab/secrets/notifications.yaml}"
 }
 
 # The document is a flat `key: url` map. A key that is absent, or present with an

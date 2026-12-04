@@ -8,13 +8,14 @@
 # though the rest of the root filesystem is read-only.
 [Unit]
 Description=Immich PostgreSQL 17 cluster (photos recovery group)
-Requires=smortress-zfs-ready@state-immich-postgres.service smortress-sops-decrypt.service smortress-quadlet-secrets.service
-After=network-online.target smortress-zfs-ready@state-immich-postgres.service smortress-sops-decrypt.service smortress-quadlet-secrets.service
+Requires=zfs-ready@state-immich-postgres.service sops-decrypt.service quadlet-secrets.service
+After=network-online.target zfs-ready@state-immich-postgres.service sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/immich-postgres@sha256:79b95b795f0911e95ffa4d092a2162c4d81a984d5629bc8f786afe0bc0657671
-ContainerName=smortress-immich-postgres
+Image=ghcr.io/smores56/homelab-platform/immich-postgres:latest
+AutoUpdate=registry
+ContainerName=immich-postgres
 Network=immich.network
 User=1000:1000
 Secret=immich-db-password,type=mount,target=/run/secrets/immich-db-password,uid=1000,gid=1000,mode=0400

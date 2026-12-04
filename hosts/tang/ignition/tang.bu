@@ -22,7 +22,7 @@ passwd:
         - __SMORES_PIV_9A_KEY__
 storage:
   files:
-    # The WiFi profile carries zone=tang, which is what binds wlan0 to the zone
+    # The WiFi profile carries zone=lan, which is what binds wlan0 to the zone
     # that opens 7654 to the two smortress addresses and ssh to the LAN. A
     # profile without the zone lands the interface in Fedora's default zone and
     # Tang is unreachable at the next unattended boot.
@@ -36,7 +36,7 @@ storage:
           type=wifi
           autoconnect=true
           interface-name=wlan0
-          zone=tang
+          zone=lan
 
           [wifi]
           mode=infrastructure

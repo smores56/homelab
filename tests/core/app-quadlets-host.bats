@@ -20,7 +20,7 @@ setup() { aq_setup; }
 #    host's registry table (lib/containers, SDLC #1024), and the table is where a
 #    registry would be added: the contract carries no docker map at all.
 policy_does_not_trust_upstream() { # registry
-  ! grep -q "\"$1\"" lib/containers/policy.d/smortress.json
+  ! grep -q "\"$1\"" lib/containers/policy.d/server.json
 }
 
 _registries=' '

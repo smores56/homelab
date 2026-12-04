@@ -29,8 +29,8 @@ calendar_hour() { # timer
 # the day boundary: 21:00 -> 00:00 is three hours, 01:00 -> 00:00 is twenty-three.
 dump_precedes_the_r2_job() {
   local dump_hour r2_hour gap
-  dump_hour=$(calendar_hour hosts/server/units/systemd/smortress-immich-dump.timer)
-  r2_hour=$(calendar_hour hosts/server/units/systemd/smortress-restic-backup-r2.timer)
+  dump_hour=$(calendar_hour hosts/server/units/systemd/immich-dump.timer)
+  r2_hour=$(calendar_hour hosts/server/units/systemd/restic-backup-r2.timer)
   if [[ -z $dump_hour || -z $r2_hour ]]; then
     printf 'dump=%s r2=%s\n' "$dump_hour" "$r2_hour" >&2
     return 1
@@ -42,8 +42,8 @@ dump_precedes_the_r2_job() {
   fi
 }
 
-_dump_at=$(calendar_hour hosts/server/units/systemd/smortress-immich-dump.timer)
-_r2_at=$(calendar_hour hosts/server/units/systemd/smortress-restic-backup-r2.timer)
+_dump_at=$(calendar_hour hosts/server/units/systemd/immich-dump.timer)
+_r2_at=$(calendar_hour hosts/server/units/systemd/restic-backup-r2.timer)
 if [[ -n $_dump_at && -n $_r2_at ]]; then
   registered "immich dump (${_dump_at}:00) precedes the R2 job (${_r2_at}:00) by $(((10#$_r2_at - 10#$_dump_at + 24) % 24))h" \
     dump_precedes_the_r2_job
@@ -53,13 +53,13 @@ fi
 unset _dump_at _r2_at
 
 @test "immich dump requires its dataset" {
-  grep -q 'Requires=.*smortress-zfs-ready@raw-photos.service' hosts/server/units/systemd/smortress-immich-dump.service
+  grep -q 'Requires=.*zfs-ready@raw-photos.service' hosts/server/units/systemd/immich-dump.service
 }
 
 # 6b. The dump is the whole database, and OPDShelf must not share Immich's
 #    bridge; Syncthing must let its entrypoint do the privilege drop.
 @test "immich dump is root-only" {
-  grep -q '^UMask=0077' hosts/server/units/systemd/smortress-immich-dump.service
+  grep -q '^UMask=0077' hosts/server/units/systemd/immich-dump.service
 }
 
 @test "opdshelf has its own network" {
@@ -106,16 +106,16 @@ unset _dump_at _r2_at
 instances=$( (source hosts/server/scripts/storage-layout.sh; printf '%s\n' "${dataset_order[@]}") | tr / -)
 
 image_enables_readiness_instance() { # instance
-  grep -q "smortress-zfs-ready@$1.service" hosts/server/Containerfile
+  grep -q "zfs-ready@$1.service" hosts/server/Containerfile
 }
 
 backup_driver_waits_for_readiness_instance() { # instance
-  grep -q "smortress-zfs-ready@$1.service" hosts/server/units/systemd/smortress-restic-backup@.service
+  grep -q "zfs-ready@$1.service" hosts/server/units/systemd/restic-backup@.service
 }
 
 for _instance in $instances; do
-  registered "image enables smortress-zfs-ready@$_instance" image_enables_readiness_instance "$_instance"
-  registered "backup driver is ordered after smortress-zfs-ready@$_instance" \
+  registered "image enables zfs-ready@$_instance" image_enables_readiness_instance "$_instance"
+  registered "backup driver is ordered after zfs-ready@$_instance" \
     backup_driver_waits_for_readiness_instance "$_instance"
 done
 unset _instance
@@ -127,5 +127,5 @@ unset _instance
   grep -q '^Environment=IMMICH_MEDIA_LOCATION=/data$' hosts/server/units/quadlet/immich-server.container &&
     grep -q '^Volume=/var/lib/immich/media:/data:z$' hosts/server/units/quadlet/immich-server.container &&
     grep -q '^Volume=/srv/photos:/data/library:z$' hosts/server/units/quadlet/immich-server.container &&
-    grep -q '^Requires=.*smortress-zfs-ready@state-immich-media.service' hosts/server/units/quadlet/immich-server.container
+    grep -q '^Requires=.*zfs-ready@state-immich-media.service' hosts/server/units/quadlet/immich-server.container
 }

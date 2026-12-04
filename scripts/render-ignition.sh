@@ -9,15 +9,14 @@
 # --no-account renders the edge's document (design #939): no console account, no
 # sops, and no `--check` fixture fallback, because that document is committed to
 # a public repository and a synthetic hash in it would be published rather than
-# caught. Its image reference comes from EDGE_REF and must be a resolved
-# digest; the output is mode 0644 and its sha512 is what the install passes as
-# --ignition-hash.
+# caught. Its image reference comes from EDGE_REF, the published tag; the output
+# is mode 0644 and its sha512 is what the install passes as --ignition-hash.
 #
 # Every value the smortress template needs comes from a file under
 # hosts/server/ignition/operator/ (gitignored) except the public cosign key, the Tang URL
 # default and the smores account password hash. The hash is image ciphertext
 # (secrets/boot.json, key smores.password_hash): the same value is re-applied at boot
-# by hosts/server/units/systemd/smortress-password.service, so a reinstall must not need an
+# by hosts/server/units/systemd/user-password.service, so a reinstall must not need an
 # operator file. Nothing here reads a private key and nothing here reads a
 # recovery passphrase: no secret enters Ignition or the installer media (design
 # #701), and the operator adds both LUKS passphrases after the install
@@ -54,7 +53,8 @@ usage: render-ignition.sh [--check] [--synthetic] [--stock] [--no-account] [--ou
                autorebase units. Plain FCOS media MUST keep them.
   --no-account render hosts/edge/ignition/edge.bu: the public, committed edge document.
                No console account, no sops, no fixture fallback, and the image
-               reference must come from EDGE_REF as a resolved digest.
+               reference must come from EDGE_REF (<registry>/<repo>:<tag> or
+               <registry>/<repo>@sha256:<digest>).
   --output     output path (default: hosts/server/ignition/smortress.ign, or
                hosts/edge/ignition/edge.json with --no-account)
 EOF
@@ -151,7 +151,7 @@ if $no_account; then
     die "lib/containers/cosign.pub is missing; the document installs it as the key its policy trusts"
   derived_image=${EDGE_REF:-}
   [[ -n $derived_image ]] ||
-    die "--no-account needs EDGE_REF=<registry>/<repo>@sha256:<digest>: the published edge digest, pinned after the signature verifies"
+    die "--no-account needs EDGE_REF=<registry>/<repo>:<tag>: the published edge reference, \`:latest\` after the signature verifies"
   if grep -qF '@SMORES_PASSWORD_HASH@' "$template"; then
     die "$template carries an account hash placeholder; the edge document has no account, and the only values that could fill it are a sops decrypt or a fixture"
   fi
@@ -204,11 +204,21 @@ else
   require_file "$repo/hosts/server/ignition/operator/ssh_authorized_keys"
 fi
 
-[[ $derived_image =~ ^[a-z0-9][a-z0-9./-]*@sha256:[0-9a-f]{64}$ ]] ||
-  die "derived image must be <registry>/<repo>@sha256:<digest>: $derived_image"
+# The host tracks the published tag, so a tag renders as readily as a digest: the
+# autorebase units name whatever this is, and `bootc upgrade` follows it from the
+# first boot on (decision:hosts-track-the-latest-tag-and-bootc-decides-the-reboot).
+# A bare repository resolves to nothing, and a malformed reference is the install
+# line of a host that then has no deployment to boot.
+[[ $derived_image =~ ^[a-z0-9][a-z0-9./-]*(:[A-Za-z0-9][A-Za-z0-9._-]*|@sha256:[0-9a-f]{64})$ ]] ||
+  die "derived image must be <registry>/<repo>:<tag> or <registry>/<repo>@sha256:<digest>: $derived_image"
+# strip_ref <ref>: the repository a reference names, without its tag or digest.
+strip_ref() {
+  local ref=${1%@sha256:*}
+  printf '%s\n' "${ref%:*}"
+}
 # The base is a tag, so the reference is compared by repository: a derived image
 # that names the uCore repository is the base itself, not a published build.
-if ! $stock && [[ ${derived_image%@*} == "${UCORE_IMAGE%%:*}" ]]; then
+if ! $stock && [[ $(strip_ref "$derived_image") == "$(strip_ref "$UCORE_IMAGE")" ]]; then
   die "derived image is the uCore base itself; publish the derived image first, or use --stock on uCore installer media"
 fi
 # The remaining references are the smortress install's: the edge has no disk,
@@ -234,16 +244,16 @@ fi
 files_dir=$tmp/files
 mkdir -p "$files_dir/lib/containers/registries.d" "$files_dir/lib/ssh/authorized-keys.d" \
   "$files_dir/hosts/server/ignition/operator"
-"$repo/lib/containers/render-policy.sh" smortress >"$files_dir/lib/containers/policy.json"
-cp "$repo/lib/containers/registries.d/ghcr.io-smortress.yaml" \
-  "$files_dir/lib/containers/registries.d/ghcr.io-smortress.yaml"
+"$repo/lib/containers/render-policy.sh" server >"$files_dir/lib/containers/policy.json"
+cp "$repo/lib/containers/registries.d/ghcr.io-homelab.yaml" \
+  "$files_dir/lib/containers/registries.d/ghcr.io-homelab.yaml"
 cp "$repo/lib/ssh/authorized-keys.d/smores" \
   "$files_dir/lib/ssh/authorized-keys.d/smores"
 # A synthetic render must not be mistakable for a real one, so it carries the
 # fixture key rather than the operator's public one.
 if $synthetic; then
   cp "$repo/tests/fixtures/cosign.pub" "$files_dir/lib/containers/cosign.pub"
-  printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOnlyForButaneValidation smortress-fixture' \
+  printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOnlyForButaneValidation homelab-fixture' \
     >"$files_dir/hosts/server/ignition/operator/ssh_authorized_keys"
 else
   cp "$repo/lib/containers/cosign.pub" "$files_dir/lib/containers/cosign.pub"

@@ -8,10 +8,20 @@
 # where they come from or who uses them.
 # shellcheck disable=SC2154,SC2034
 
-driver=hosts/server/scripts/smortress-restic-backup.sh
-init=hosts/server/scripts/smortress-restic-init.sh
+driver=hosts/server/scripts/restic-backup.sh
+# The five drivers, named rather than globbed: `restic-*.sh` also matches
+# restic-plane-common.sh, which is the shared engine and unlocks a stuck lock on
+# purpose (rc 11), so a scan for a routine unlock would read its recovery path.
+plane_scripts=(
+    hosts/server/scripts/restic-backup.sh
+    hosts/server/scripts/restic-verify.sh
+    hosts/server/scripts/restic-init.sh
+    hosts/server/scripts/restic-restore-drill.sh
+    hosts/server/scripts/restic-feeds-drill.sh
+)
+init=hosts/server/scripts/restic-init.sh
 decrypt=hosts/server/scripts/sops-decrypt.sh
-seeder=hosts/server/scripts/smortress-secrets-seed.sh
+seeder=hosts/server/scripts/secrets-seed.sh
 
 # bats sources this file, and runs setup_file, inside a function, so the storage
 # table's `declare -A` arrays are local to it and gone by the test body. The
@@ -266,7 +276,7 @@ rp_setup() {
     # one via CacheDirectory, so the harness supplies its own instead of relying
     # on /var/cache being writable (it is not on a CI runner).
     export RESTIC_CACHE_DIR=$work/cache
-    export SMORTRESS_SECRETS_DIR=$fx/secrets RESTIC_MOUNTINFO=$work/mountinfo
+    export HOMELAB_SECRETS_DIR=$fx/secrets RESTIC_MOUNTINFO=$work/mountinfo
     export STORAGE_MOUNT_ROOT=$work
     export RP_MOUNTS="$mounts" RP_UNIT_KEYS="$unit_keys" RP_STAGES="$stages"
     export RESTIC_ATTEMPTS=1 RESTIC_RETRY_SLEEP_LOCAL=0 RESTIC_RETRY_SLEEP_R2=0
@@ -382,7 +392,7 @@ run_with_stale_staging() {
 # else, because zfs's stderr went to /dev/null at every destroy site.
 run_with_busy_stale_snapshot() {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="complete3" STUB_ZFS_LIST_EXIT=0 STUB_ZFS_DESTROY_EXIT=1
-    busy="cannot destroy 'smortress/raw/photos@ssd': dataset is busy"
+    busy="cannot destroy 'tank/raw/photos@ssd': dataset is busy"
     export STUB_ZFS_STDERR=$busy
     drive "$driver" ssd --unit photos --no-maintenance
 }
@@ -390,7 +400,7 @@ run_with_busy_stale_snapshot() {
 # end-of-run cleanup: the backup itself succeeded.
 run_with_failing_cleanup() {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="complete4" STUB_ZFS_LIST_EXIT=1 STUB_ZFS_DESTROY_FAIL_LATE=1
-    busy="cannot destroy 'smortress/raw/photos@ssd': dataset is busy"
+    busy="cannot destroy 'tank/raw/photos@ssd': dataset is busy"
     export STUB_ZFS_STDERR=$busy
     drive "$driver" ssd --unit photos --no-maintenance
 }
@@ -523,7 +533,7 @@ canary.yaml           $me $mg 0600
 restic-password.yaml  $me $mg 0600 value
 EOF
     export SMORTRESS_SECRETS_SRC=$dec/src SMORTRESS_SECRETS_DST=$dec/dst \
-        SMORTRESS_SECRETS_MANIFEST=$dec/manifest SMORTRESS_AGE_KEY=$dec/age
+        HOMELAB_SECRETS_MANIFEST=$dec/manifest SMORTRESS_AGE_KEY=$dec/age
 }
 decrypt_listed_set() {
     sops_fixture
@@ -558,7 +568,7 @@ seed_fixture() {
     printf 'password: baked\n' >"$seed/baked/restic-password.yaml"
     export SMORTRESS_SECRETS_BAKED=$seed/baked SMORTRESS_SECRETS_SRC=$seed/host \
         SMORTRESS_SECRETS_IMAGE_MANIFEST=$seed/image.manifest \
-        SMORTRESS_SECRETS_MANIFEST=$seed/host.manifest
+        HOMELAB_SECRETS_MANIFEST=$seed/host.manifest
 }
 seed_run() { drive "$seeder"; }
 seeded_host() {
@@ -616,7 +626,7 @@ EOF
     export SMORTRESS_SECRETS_BAKED=$refresh/hosts/server/secrets \
         SMORTRESS_SECRETS_SRC=$refresh/host \
         SMORTRESS_SECRETS_IMAGE_MANIFEST=$refresh/hosts/server/secrets.manifest \
-        SMORTRESS_SECRETS_MANIFEST=$refresh/host/secrets.manifest
+        HOMELAB_SECRETS_MANIFEST=$refresh/host/secrets.manifest
 }
 refresh_seeded() {
     refresh_fixture
@@ -625,7 +635,7 @@ refresh_seeded() {
 refresh_decrypted() {
     refresh_seeded
     drive SMORTRESS_SECRETS_SRC="$refresh/host" SMORTRESS_SECRETS_DST="$refresh/run" \
-        SMORTRESS_SECRETS_MANIFEST="$refresh/host/secrets.manifest" \
+        HOMELAB_SECRETS_MANIFEST="$refresh/host/secrets.manifest" \
         SMORTRESS_AGE_KEY="$dec/age" "$decrypt"
 }
 # A second boot of the same image is a no-op, not a rewrite: the inode survives.
@@ -644,8 +654,8 @@ refresh_without_image_manifest() {
     drive "$seeder"
 }
 ordered_after_zfs_ready() { # instance
-    grep -q "smortress-zfs-ready@$1.service" "$backup_service" ||
-        fail "$backup_service does not order after smortress-zfs-ready@$1.service"
+    grep -q "zfs-ready@$1.service" "$backup_service" ||
+        fail "$backup_service does not order after zfs-ready@$1.service"
 }
 # A unit the image ships is enabled by the image; a unit the extension ships
 # (SDLC #1239) is started by the tmpfiles symlink the image writes instead,
@@ -657,7 +667,7 @@ unit_is_started() { # unit
         target=$(sed -n 's/^WantedBy=//p' "hosts/server/units/systemd/$unit" | head -n1)
         [[ -n $target ]] || return 0
         grep -qxF "L /etc/systemd/system/$target.wants/$unit - - - - $dest" \
-            hosts/server/rootfs/etc/tmpfiles.d/smortress.conf ||
+            hosts/server/rootfs/etc/tmpfiles.d/homelab.conf ||
             fail "the payload ships $unit but no tmpfiles symlink starts it"
         return 0
     fi

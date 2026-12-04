@@ -7,8 +7,8 @@
 # the platform templates, and the boot fetch that installs the extension before
 # greetd when the merged tree does not carry the compositor.
 
-if grep -qxF 'COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/smortress-sysext.pem' Containerfile &&
-  grep -qxF 'COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in /run/build/units/' Containerfile; then
+if grep -qxF 'COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem' Containerfile &&
+  grep -qxF 'COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/' Containerfile; then
   ok "the image ships the merge's trust anchor and renders the sysext units"
 else
   bad "the image ships the merge's trust anchor and renders the sysext units"
@@ -24,13 +24,16 @@ else
   bad "the boot merge names the signed-only policy"
 fi
 
-# Only the sysext templates: a full render would add the daily platform update,
-# and this host stages bootc updates instead of applying them.
+# This host's template set, stated by the one COPY line: the sysext units it runs
+# and the platform update pair it stages. A full render would add the page and the
+# tailnet join, which are not this host's -- and the update it does render takes
+# no argument, so a stage never becomes a reboot.
 if ! grep -qF 'lib/systemd/units/ /run/build/units/' Containerfile &&
-  grep -qF 'test ! -e /usr/lib/systemd/system/smorespro-platform-update.service' Containerfile; then
-  ok "the laptop renders the sysext units and no platform update"
+  grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service" Containerfile &&
+  grep -qF "grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)'" Containerfile; then
+  ok "the laptop renders its own template set and its update only stages"
 else
-  bad "the laptop renders the sysext units and no platform update"
+  bad "the laptop renders its own template set and its update only stages"
 fi
 
 # The acquisition (SDLC #1265): the compositor rides the extension, so the boot
@@ -76,7 +79,7 @@ fi
 
 # An image that did not install the updater could not merge the extension the
 # boot fetch installs: the boot unit is what reads it.
-if grep -qE '^ *smorespro-sysext-boot\.service( |\\)' Containerfile &&
+if grep -qE '^ *sysext-boot\.service( |\\)' Containerfile &&
   grep -qxF 'COPY scripts/sysext-update.sh /usr/libexec/sysext-update' Containerfile; then
   ok "the image ships and enables the updater that applies the plane"
 else

@@ -4,8 +4,9 @@ This is the operator runbook for moving an installed Fedora Atomic host to the
 laptop image published as `ghcr.io/smores56/homelab-platform/laptop`, and for getting
 back. It is the only document that recommends touching `bootc` on the laptop.
 
-It is for the laptop only: smortress ships `smortress.pub` and its own policy,
-so running step 2 there edits the server's trust. Check the host first:
+It is for the laptop only: every host installs the one fleet key as
+`/etc/pki/containers/homelab.pub` and trusts its own repository under it, so
+running step 2 on another host edits that host's trust. Check the host first:
 
 ```sh
 [ "$(hostname)" = smorespro ] || { echo "wrong host: $(hostname)"; exit 1; }
@@ -55,7 +56,7 @@ sudo ostree admin pin booted   # not `0`: a staged update can hold index 0
 rpm-ostree status              # the booted deployment is now pinned
 ```
 
-## 2. Verify the artifact, then switch to its digest
+## 2. Verify the artifact, then switch to the published tag
 
 `bootc switch` always pulls under the running host's
 `/etc/containers/policy.json`. A plain Fedora Atomic host has none, so
@@ -66,7 +67,7 @@ rejected. Open the running policy first:
 ```sh
 # Only when this host already runs the old image and has a policy file.
 sudo cp /etc/containers/policy.json /etc/containers/policy.json.pre-rename
-sudo jq --arg k /etc/pki/containers/smorespro.pub \
+sudo jq --arg k /etc/pki/containers/homelab.pub \
   '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"] = [{"type":"sigstoreSigned","keyPath":$k,"signedIdentity":{"type":"matchRepository"}}]' \
   /etc/containers/policy.json >/tmp/policy.json
 sudo mv /tmp/policy.json /etc/containers/policy.json
@@ -79,40 +80,41 @@ exists". The new image ships this file, but the switch's pull uses the running
 host's copy.
 
 ```sh
-sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-smortress.yaml \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-smortress.yaml
+sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-homelab.yaml \
+  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-homelab.yaml
 ```
 
 Then verify the pull before switching: the policy below is the one the image
-ships, and the switch targets the exact digest that was verified. From the
-first boot onward the image's own policy enforces every upgrade.
+ships, and the switch names the published tag under that policy, so the image it
+pulls is the one that was just verified. The deployment tracks the tag from the
+first boot onward, and the image's own policy enforces every upgrade after it.
 
 ```sh
 # Stage the shipped policy against the committed key and pull in a scratch dir.
 tmp=$(mktemp -d)
 mkdir -p "$tmp/registries.d"
 # The policy is two halves, exactly as lib/containers/render-policy.sh renders
-# them: policy.json is the base every host shares, policy.d/smorespro.json is
+# them: policy.json is the base every host shares, policy.d/laptop.json is
 # this host's registry map.
 curl -fsSLo "$tmp/cosign.pub" \
   https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/cosign.pub
 curl -fsSLo "$tmp/policy.json" \
   https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/policy.json
-curl -fsSLo "$tmp/policy.d.smorespro.json" \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/policy.d/smorespro.json
-jq --slurpfile table "$tmp/policy.d.smorespro.json" \
+curl -fsSLo "$tmp/policy.d.laptop.json" \
+  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/policy.d/laptop.json
+jq --slurpfile table "$tmp/policy.d.laptop.json" \
   '.transports = ({docker: $table[0]} + .transports)' \
   "$tmp/policy.json" >"$tmp/policy.rendered.json"
 jq --arg k "$tmp/cosign.pub" \
   '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath=$k' \
   "$tmp/policy.rendered.json" >"$tmp/policy.local.json"
 curl -fsSLo "$tmp/registries.d/laptop.yaml" \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-smortress.yaml
+  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-homelab.yaml
 # As root: bootc pulls with root's auth, and a private package needs it.
 sudo skopeo copy --policy "$tmp/policy.local.json" --registries.d "$tmp/registries.d" \
   docker://ghcr.io/smores56/homelab-platform/laptop:latest "dir:$tmp/out"
-digest=$(sudo skopeo inspect --format '{{.Digest}}' docker://ghcr.io/smores56/homelab-platform/laptop:latest)
-echo "verified digest: $digest"
+sudo skopeo inspect --format '{{.Digest}}' docker://ghcr.io/smores56/homelab-platform/laptop:latest
+# note the digest: it is what the tag named when you verified it
 ```
 
 A failure here means the signature or the key does not match; stop.
@@ -123,7 +125,8 @@ the rollback target.
 
 ```sh
 sudo rpm-ostree reset
-sudo bootc switch "ghcr.io/smores56/homelab-platform/laptop@$digest"
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/laptop:latest
 sudo systemctl reboot
 ```
 
@@ -131,7 +134,7 @@ If `bootc switch` reports that this host is not bootc-managed, the equivalent
 ostree-native command is:
 
 ```sh
-sudo rpm-ostree rebase "ostree-unverified-image:registry:ghcr.io/smores56/homelab-platform/laptop@$digest"
+sudo rpm-ostree rebase "ostree-unverified-image:registry:ghcr.io/smores56/homelab-platform/laptop:latest"
 ```
 
 The reset drops the layered packages from the booted deployment; the pinned
@@ -141,7 +144,7 @@ three-way merges, `/var` and the LUKS/btrfs layout are untouched.
 ## 3. First boot checklist
 
 ```sh
-bootc status                      # booted image is the verified digest
+bootc status                      # booted image names laptop:latest
 ```
 
 Then, in the session:
@@ -166,7 +169,7 @@ Then, in the session:
 | Polkit | a privileged app shows Noctalia's auth prompt |
 | Lock/idle | wait 10 minutes, or `noctalia msg session lock` |
 | Tailscale | `sudo tailscale up --operator=smores` on a fresh node; if it is already joined, `sudo tailscale set --operator=smores` (no prefs reset); then `tailscale status` |
-| NymVPN | `sudo nym-vpnc status` answers, `systemctl status smorespro-nym-vpnd` is active; the daemon logs to `/var/log/nym-vpnd/nym-vpnd.log`, not the journal. A "DNS intercepted" warning with the tunnel down is worth a look at `resolvectl status` |
+| NymVPN | `sudo nym-vpnc status` answers, `systemctl status nym-vpnd` is active; the daemon logs to `/var/log/nym-vpnd/nym-vpnd.log`, not the journal. A "DNS intercepted" warning with the tunnel down is worth a look at `resolvectl status` |
 | Firmware | `fwupdmgr get-updates` |
 
 Keyring, once, before any app stores a secret. Autologin gives no PAM
@@ -181,7 +184,7 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
 
 - `Ctrl+Alt+F2` reaches a TTY (logind's autovt) even when VT1 is black.
 - A session on 640x480 means the dock's EDID did not read at boot;
-  `systemctl status smorespro-dp-edid-reprobe` and `journalctl -u smorespro-dp-edid-reprobe -b` say
+  `systemctl status dp-edid-reprobe` and `journalctl -u dp-edid-reprobe -b` say
   whether the re-probe gave up. Writing `detect` into the connector's status
   refreshes the kernel's mode list but sends no hotplug event, so a running session
   stays on 640x480: restart the session (`sudo systemctl restart greetd`, which
@@ -190,7 +193,7 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
   is no greeter and no second login, so the usual ones are a missing `smores`
   user, a PAM failure, or `start-session` having exec'd the login shell because
   the compositor's extension is not merged. `systemd-sysext status` and
-  `journalctl -u smorespro-sysext-first-boot.service -b` say which; the recovery
+  `journalctl -u sysext-first-boot.service -b` say which; the recovery
   is `runbook.md` section 7.
 - `start-umbriel` run by hand from the TTY starts the session for debugging.
 - `bootc rollback` returns to the previous deployment; the pinned Fedora

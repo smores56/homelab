@@ -113,8 +113,8 @@ jobs:
           # A failed assertion pages too: the check it names is the one whose
           # period or existence is now in doubt.
           if [[ $PROBE_OUTCOME == success && $ASSERT_OUTCOME == success ]]; then
-            notify_ping edge-fleet success --require
+            notify_ping smoresnet-fleet success --require
           else
-            notify_ping edge-fleet fail --require
+            notify_ping smoresnet-fleet fail --require
           fi
           echo "pinged Healthchecks: $PROBE_OUTCOME"

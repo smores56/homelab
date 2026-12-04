@@ -150,17 +150,17 @@ registered() { # description command...
 # not exist and never pulls in the unit that creates it.
 @test "egress none joins the internal network" {
     rendered
-    contains "$out/alpha.container" 'Network=smortress-apps.network'
+    contains "$out/alpha.container" 'Network=apps.network'
 }
 
 @test "the network keeps its planned name" {
     rendered
-    contains "$out/smortress-apps.network" 'NetworkName=smortress-apps'
+    contains "$out/apps.network" 'NetworkName=apps'
 }
 
 @test "the internal network has no route out" {
     rendered
-    contains "$out/smortress-apps.network" 'Internal=true'
+    contains "$out/apps.network" 'Internal=true'
 }
 
 @test "the only bind is the app data directory, relabelled" {
@@ -213,7 +213,7 @@ registered() { # description command...
 
 @test "the unit names the root-owned tenant policy" {
     rendered
-    contains "$out/alpha.container" 'PodmanArgs=--signature-policy=/usr/share/smortress/apps-policy.json'
+    contains "$out/alpha.container" 'PodmanArgs=--signature-policy=/usr/share/homelab/apps-policy.json'
 }
 
 @test "nothing binds every address" {
@@ -389,7 +389,7 @@ done
     render "$tree" "$nonet" >/dev/null 2>&1
     sed -i 's/^egress = "none"$/egress = "internet"/' "$tree/apps/alpha/app.toml"
     render "$tree" "$nonet" >/dev/null 2>&1
-    [[ ! -f $nonet/smortress-apps.network ]]
+    [[ ! -f $nonet/apps.network ]]
 }
 
 # --- ownership of the output directory -----------------------------------
@@ -419,7 +419,7 @@ done
     render "$tree" "$stale" >/dev/null 2>&1
     rm -rf "$tree/apps/beta"
     render "$tree" "$stale" >/dev/null 2>&1
-    if [[ -f $stale/beta.container || ! -f $stale/smortress-apps.network ]]; then
+    if [[ -f $stale/beta.container || ! -f $stale/apps.network ]]; then
         ls "$stale" >&2
         return 1
     fi

@@ -14,8 +14,8 @@
 load ../helpers
 
 watcher=hosts/server/scripts/source-watch.py
-quadlet=hosts/server/units/quadlet/smortress-source-watch.container
-roots_config=hosts/server/rootfs/usr/share/smortress/agent/watch-roots.json
+quadlet=hosts/server/units/quadlet/source-watch.container
+roots_config=hosts/server/rootfs/usr/share/homelab/agent/watch-roots.json
 
 # A watcher started by a test must not outlive it: bats waits on a background
 # job's stdout, so the process is detached from the harness's fds and killed
@@ -111,9 +111,9 @@ PY
   assert_success
   # The feed directory is inside the state dataset, so the unit has to wait for
   # it as well as for the roots; config seeding creates the directory itself.
-  run grep -F 'smortress-zfs-ready@state-agent-local.service' "$quadlet"
+  run grep -F 'zfs-ready@state-agent-local.service' "$quadlet"
   assert_success
-  run grep -F 'smortress-agent-config.service' "$quadlet"
+  run grep -F 'agent-config.service' "$quadlet"
   assert_success
   # One write path, and it is mounted on its own rather than the dataset it lives
   # in: the rest of that dataset is config.json and the WebUI password.
@@ -146,10 +146,10 @@ PY
   assert_failure
   # Nor does the image ship or enable the Quadlet: the payload row is its only
   # delivery, and the generator writes the wants symlink from its [Install].
-  run grep -qF 'smortress-source-watch' hosts/server/Containerfile
+  run grep -qF 'source-watch' hosts/server/Containerfile
   assert_failure
   run awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv
-  assert_output --partial '/usr/share/containers/systemd/smortress-source-watch.container'
+  assert_output --partial '/usr/share/containers/systemd/source-watch.container'
   [[ -x $watcher ]]
 }
 

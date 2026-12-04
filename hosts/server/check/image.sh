@@ -15,39 +15,35 @@ else
   ok "base image is neither :latest nor digest-pinned"
 fi
 if [[ -n ${IMAGE_REPO:-} ]]; then ok "image repository is set"; else bad "image repository is set"; fi
-update_unit=$plane_units/smortress-platform-update.service
-# One repository string in two places: the host's facts and the daily update's
-# switch. A rename that misses one leaves a host that resolves an image in a
-# repository it then cannot switch to.
-image_repo_agrees() { # <facts.env> <update script>
-  local facts=$1 program=$2 repo
-  repo=$(sed -nE 's/^IMAGE_REPO=//p' "$facts" | head -n 1)
-  repo=${repo%\"}
-  repo=${repo#\"}
-  repo=${repo%\'}
-  repo=${repo#\'}
-  [[ -n $repo ]] || return 1
-  grep -qF -- "$repo" "$program"
+update_unit=$plane_units/platform-update.service
+# The deployment tracks the published tag, so the update names no repository and
+# resolves no digest: `bootc upgrade` pulls the reference the host already boots,
+# and `--apply` reboots only when the run staged something. A `skopeo inspect` or
+# a `bootc switch` here is the digest-pinned pipeline this host retired
+# (decision:hosts-track-the-latest-tag-and-bootc-decides-the-reboot).
+update_upgrades_the_deployment() { # <unit>
+  grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' "$1" &&
+    ! grep -qE 'skopeo|bootc switch' "$1"
 }
-check "the image repository agrees across the host facts and the update" \
-  image_repo_agrees lib/hosts.d/server.env "$update_unit"
+check "the daily update upgrades the deployment it boots" \
+  update_upgrades_the_deployment "$update_unit"
+# The same assertion on a drifted copy: a check that only ever sees the tree it
+# was written for cannot fail for the reason it exists.
+update_fixture=$(mktemp -d)
+printf '%s\n' "ExecStart=/bin/sh -c 'digest=\$(skopeo inspect --format \"{{.Digest}}\" docker://ghcr.io/x/server:latest)'" \
+  >"$update_fixture/platform-update.service"
+if update_upgrades_the_deployment "$update_fixture/platform-update.service"; then
+  bad "a digest-resolving update is refused"
+else
+  ok "a digest-resolving update is refused"
+fi
+rm -rf "$update_fixture"
 # bootc's first act in a mutation is to remount /sysroot writable; with
 # ProtectSystem=strict that remount is the failure unless the unit re-opens
 # /sysroot itself. `/sysroot/ostree` alone produced "Initializing storage:
 # Read-only file system" on every deploy.
 check "the daily update lets bootc remount /sysroot" \
   grep -qxF 'ReadWritePaths=/sysroot' "$update_unit"
-# The same assertion on a drifted copy: a check that only ever sees the tree it
-# was written for cannot fail for the reason it exists.
-repo_fixture=$(mktemp -d)
-sed -E 's|^IMAGE_REPO=.*$|IMAGE_REPO=ghcr.io/example/other/server|' lib/hosts.d/server.env \
-  >"$repo_fixture/server.env"
-if image_repo_agrees "$repo_fixture/server.env" "$update_unit"; then
-  bad "a drifted image repository is refused"
-else
-  ok "a drifted image repository is refused"
-fi
-rm -rf "$repo_fixture"
 for pin in SOPS_SHA256 AGE_SHA256 RESTIC_SHA256 BUTANE_SHA256 COSIGN_SHA256 ZELLIJ_SHA256; do
   if [[ ${!pin} =~ ^[0-9a-f]{64}$ ]]; then ok "$pin format"; else bad "$pin format"; fi
 done
@@ -74,9 +70,16 @@ check "the publish workflow resolves a base digest" \
 # release, and a write that touched a base pin is the rot the doctrine forbids.
 check "nothing rewrites a base pin" test -z \
   "$(grep -F 'sed -i' scripts/refresh-pins.sh | grep -vF 'NYM_VERSION')"
-check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/smortress.pub' hosts/server/Containerfile
-check "Containerfile masks Podman auto-update" has 'podman-auto-update.timer' hosts/server/Containerfile
-check "Containerfile enables the platform update timer" has 'smortress-platform-update.timer' hosts/server/Containerfile
+check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/homelab.pub' hosts/server/Containerfile
+# Podman's own timer is neither masked nor enabled any more (SDLC #1282): the
+# pre-update snapshot is what makes an automatic image move safe, and it runs
+# `podman auto-update` itself, so it is the only schedule an app image moves on.
+check "Containerfile leaves Podman's auto-update timer alone" \
+  lacks 'podman-auto-update.timer' hosts/server/Containerfile
+check "the pre-update snapshot timer is started from tmpfiles" \
+  has 'state-snapshot.timer - - - - /usr/lib/systemd/system/state-snapshot.timer' \
+  hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+check "Containerfile enables the platform update timer" has 'platform-update.timer' hosts/server/Containerfile
 # The terminal is a build of the commit that carries `zellij remote` plus the
 # session-switch patch, not a release, so the pin a human reviews is the tag
 # naming that commit and patch version.
@@ -89,17 +92,17 @@ check "the terminal pin is the reviewed zellij version" has 'ZELLIJ_VERSION=0.47
 check "Containerfile installs zellij at /usr/bin" \
   has 'install -m 0755 /tmp/zellij /usr/bin/zellij' hosts/server/Containerfile
 check "Containerfile enables the terminal globally" \
-  has 'systemctl --global enable smortress-zellij-web.service' hosts/server/Containerfile
+  has 'systemctl --global enable zellij-web.service' hosts/server/Containerfile
 check "Containerfile enables the session timer globally" \
-  has 'systemctl --global enable smortress-zellij-main.timer' hosts/server/Containerfile
+  has 'systemctl --global enable zellij-main.timer' hosts/server/Containerfile
 # One session, two creators: the timer makes `main` and the web server makes one
 # when a browser asks for it, so both hand the session server an environment. A
 # pane execs the shell the owner's config names, resolved through PATH, and only
 # the shims directory has it -- a disagreement here is a blank pane and no error.
 session_path=$(grep -h '^Environment=PATH=' \
-  hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-main.service)
+  hosts/server/rootfs/usr/lib/systemd/user/zellij-main.service)
 terminal_path=$(grep -h '^Environment=PATH=' \
-  hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-web.service)
+  hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service)
 if [[ -n $session_path && $session_path == "$terminal_path" ]]; then
   ok "both zellij units give a session the same PATH"
 else
@@ -111,21 +114,21 @@ fi
 # cgroup and exits, so a oneshot that stops it with the default KillMode kills
 # the server it just made -- every run, silently, with the session gone again.
 check "the session unit leaves the server it creates running" \
-  has 'KillMode=process' hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-main.service
+  has 'KillMode=process' hosts/server/rootfs/usr/lib/systemd/user/zellij-main.service
 check "Containerfile masks the vendor bootc update timer" has 'bootc-fetch-apply-updates.timer' hosts/server/Containerfile
 check "Containerfile sets the default firewall zone to drop" has '--set-default-zone=drop' hosts/server/Containerfile
 
 # No Cloudflare SSH route (design #767 T6). SSH is tailnet-only, so the connector
 # unit, its release pin, its build step, its token and the tofu objects that
 # fronted it must not come back: each assertion here fails on a re-introduction.
-check "no tunnel connector unit ships" test ! -e hosts/server/units/systemd/smortress-cloudflared.service
-check "the image enables no tunnel connector" lacks 'smortress-cloudflared' hosts/server/Containerfile
+check "no tunnel connector unit ships" test ! -e hosts/server/units/systemd/cloudflared.service
+check "the image enables no tunnel connector" lacks 'cloudflared' hosts/server/Containerfile
 check "no release pin installs a tunnel connector" lacks 'CLOUDFLARED' lib/pins.env
 check "the build fetches no tunnel connector" lacks 'cloudflared' hosts/server/Containerfile
 check "the build script passes no tunnel connector pin" lacks 'CLOUDFLARED' scripts/build-image.sh
 check "no tunnel ciphertext ships" test ! -e secrets/cloudflared-tunnel.yaml
 check "the decrypt manifest lists no tunnel ciphertext" \
-  test -z "$(grep -E '^cloudflared-tunnel\.yaml[[:space:]]' hosts/server/rootfs/usr/share/smortress/secrets.manifest)"
+  test -z "$(grep -E '^cloudflared-tunnel\.yaml[[:space:]]' hosts/server/rootfs/usr/share/homelab/secrets.manifest)"
 check "no tofu object plans an ssh tunnel" lacks 'ssh_tunnel' tofu
 check "no tofu object routes an ssh hostname" \
   test -z "$(grep -rE 'uri[[:space:]]*=[[:space:]]*"ssh\.\$\{var\.domain\}"' tofu)"
@@ -244,13 +247,13 @@ check "the build refuses a FIDO handle in the key file" \
 # Nothing delivers a key through Ignition any more. The operator's rollback key
 # in smortress.bu is a different path and stays.
 check "ignition no longer writes an authorised-keys file" lacks 'path: /var/lib/homelab/.ssh' hosts/server/ignition/smortress.bu
-check "the Ignition key source is gone" test ! -e hosts/server/ignition/smortress-authorized-keys
+check "the Ignition key source is gone" test ! -e hosts/server/ignition/authorized-keys
 # /var/lib/homelab keeps 0711 for its other tenants (the age identity, app and
 # Tailscale state); no key path lives under it now.
 check "the state directory keeps its traversal mode" \
-  has 'd /var/lib/homelab 0711 root root -' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+  has 'd /var/lib/homelab 0711 root root -' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the enrollment unit creates the state directory at the same mode" \
-  has 'install -d -m 0711 /var/lib/homelab' hosts/server/units/systemd/smortress-tailscale-up.service
+  has 'install -d -m 0711 /var/lib/homelab' "$plane_units/tailscale-up.service"
 # git grep searches tracked files in the working tree, so the exclusion is only the check's own pattern and
 # the sudo key file: the sudo credentials' public halves are committed there by
 # design, and the sk-only rule above is what keeps them touch-required.
@@ -269,8 +272,8 @@ esac
 # unit only fixes the first boot; the preference lives in tailscaled's state and
 # a separate unit re-asserts it every boot, which is why it must be enabled and
 # must not run before there is a state to write to.
-tailscale_up=hosts/server/units/systemd/smortress-tailscale-up.service
-tailscale_off=hosts/server/units/systemd/smortress-tailscale-ssh-off.service
+tailscale_up=$plane_units/tailscale-up.service
+tailscale_off=hosts/server/units/systemd/tailscale-ssh-off.service
 check "enrollment no longer asks for Tailscale SSH" has 'tailscale up --hostname=smortress' "$tailscale_up"
 if grep -vE '^[[:space:]]*#' "$tailscale_up" | grep -qE -- '--ssh([= ]|$)'; then
   bad "enrollment never passes --ssh"
@@ -292,12 +295,12 @@ else
 fi
 check "a unit re-asserts the preference at boot" has 'ExecStart=/usr/bin/tailscale set --ssh=false' "$tailscale_off"
 check "the preference is re-asserted after tailscaled starts" grep -qE '^Requires=tailscaled\.service' "$tailscale_off"
-check "the preference is re-asserted after enrollment" grep -qE '^After=.*smortress-tailscale-up\.service' "$tailscale_off"
+check "the preference is re-asserted after enrollment" grep -qE '^After=.*tailscale-up\.service' "$tailscale_off"
 # Before `tailscale up` writes its state there is no preference to set, and the
 # enrollment unit's own exec is what creates it.
 check "the preference is not set before there is a state file" \
   has 'ConditionPathExists=/var/lib/tailscale/tailscaled.state' "$tailscale_off"
-check "image enables the preference unit" has 'smortress-tailscale-ssh-off.service' hosts/server/Containerfile
+check "image enables the preference unit" has 'tailscale-ssh-off.service' hosts/server/Containerfile
 if grep -qE '^ExecStart=.*tailscale (up|set).*--ssh(=true)?([[:space:]]|$)' "$tailscale_off"; then
   bad "the preference unit only ever disables Tailscale SSH"
 else
@@ -419,4 +422,47 @@ check "the build fails if the OATH module is present" has '! test -f /usr/lib64/
 check "no pam_userdb assert remains" lacks 'pam_userdb' hosts/server/Containerfile
 check "no gdbmtool assert remains" lacks 'gdbmtool' hosts/server/Containerfile
 check "tmpfiles no longer creates a sudo usersfile directory" \
-  lacks '/var/lib/homelab/sudo' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+  lacks '/var/lib/homelab/sudo' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+
+# Every application image this host runs floats on one tag (SDLC #1282). The
+# Quadlets name `ghcr.io/smores56/homelab-platform/<name>:latest` and so do the
+# units that run podman themselves, through `Environment=<NAME>_IMAGE=`. A digest
+# here is the pin this host retired: it cannot move, so the update path would be a
+# commit and a deploy again, and the restore point would be a rule with nothing
+# to protect.
+#
+# The regex is the rule, not a description of today's tree: another registry, a
+# version tag and a digest all fail the same assertion, which is what keeps
+# `docs/apps-tenant.md`'s `podman auto-update` convergence from silently covering
+# only the images that happened to be written the new way.
+app_image_refs_float() { # <file>...
+  local file ref bad=0
+  for file in "$@"; do
+    while IFS= read -r ref; do
+      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab-platform/[a-z0-9][a-z0-9-]*:latest$ ]]; then
+        printf '%s: %s is not our namespace at :latest\n' "$file" "$ref" >&2
+        bad=1
+      fi
+    done < <(sed -n 's/^Image=//p; s/^Environment=[A-Z][A-Z0-9_]*_IMAGE=//p' "$file")
+  done
+  ((! bad))
+}
+check "every application image the host runs floats at :latest" \
+  app_image_refs_float hosts/server/units/quadlet/*.container \
+  hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf
+float_fixture=$(mktemp -d)
+printf '[Container]\nImage=ghcr.io/smores56/homelab-platform/immich-server@sha256:%s\n' \
+  "$(printf 'a%.0s' {1..64})" >"$float_fixture/pinned.container"
+if app_image_refs_float "$float_fixture/pinned.container"; then
+  bad "a digest-pinned application image is refused"
+else
+  ok "a digest-pinned application image is refused"
+fi
+printf 'Environment=RESTIC_IMAGE=docker.io/restic/restic:0.19.1\n' \
+  >"$float_fixture/upstream.service"
+if app_image_refs_float "$float_fixture/upstream.service"; then
+  bad "an upstream application reference is refused"
+else
+  ok "an upstream application reference is refused"
+fi
+rm -rf "$float_fixture"

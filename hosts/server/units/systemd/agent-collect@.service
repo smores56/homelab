@@ -1,0 +1,98 @@
+# One collector pass, as an instance: `agent-collect@calendar.service`
+# is the calendar pass, `@finance` the SimpleFIN one. What used to be thirteen units
+# repeating the same image reference and the same `podman run` triad is this
+# template plus a drop-in per collector and the timers that already named them
+# (SDLC #1021).
+#
+# What lives here, once: the pinned runtime image, the container's Python
+# environment, the flag set every stage runs under, and the one stage every
+# collector has -- the stage that reads a local artifact and commits it to the
+# source's feed. What stays per collector, in
+# `agent-collect@<name>.service.d/`: the description, the dataset it
+# reads, its subcommand, the extra ordering it needs, the credential it holds and
+# the stages it runs before and after the collection.
+#
+# `%i` is the collector name twice over: it is the container name
+# (`agent-collect-%i`) and the systemd instance. A collector whose name
+# is not also its systemd instance does not exist, and the drop-in cannot disagree
+# with the template about it because it never gets to say.
+#
+# Three stages rather than three units, where a collector has three: a stage that
+# has to run first is `ExecStartPre=` in its drop-in, a stage after the
+# collection is an `ExecStart=` line there. systemd appends a drop-in's ExecStart
+# lines after this file's, and `Type=oneshot` runs the whole list in order and
+# stops at the first failure -- which is exactly what the copied units did, so a
+# refusal at any stage still publishes nothing and still fails the unit.
+#
+# The unit holds no `ConditionPathExists`, no `TimeoutStartSec` and no source
+# dataset: each is a fact about one collector (a snapshot that may not be taken
+# yet, a provider request that may not answer), so each lives in the drop-in that
+# knows it, along with the comment that says why.
+[Unit]
+Description=Collect %i into its feed
+# Every collector reads its quarantine or its derived index from state/agent-local,
+# writes state/agent-feeds and runs the code the agent-runtime image ships, so both
+# dataset readiness units and the agent config come before all of them. Any
+# further ordering -- the source dataset, the collectors' network, the sealed
+# session -- is per instance, in the drop-in.
+Requires=zfs-ready@state-agent-local.service zfs-ready@state-agent-feeds.service agent-config.service
+After=zfs-ready@state-agent-local.service zfs-ready@state-agent-feeds.service agent-config.service
+
+[Service]
+Type=oneshot
+UMask=0077
+# A refusal exits 3 and publishes nothing. That is a failed unit on purpose: the
+# timer is the only signal that the feed stopped advancing, and a red unit is
+# better than a state that looks like the user deleted everything. Nothing
+# retries here; the next tick does.
+# retries here; the next tick does.
+Restart=no
+# The runtime image, `:latest` in this namespace, which is the reference the
+# mirror keeps current. It is written once, here: every stage in every drop-in
+# names `$AGENT_COLLECT_IMAGE` and never a digest, so the mirror's publish moves
+# every collector at once and no collector can run a different runtime than its
+# neighbour.
+#
+# Every one of these values is named **unbraced**, `$AGENT_COLLECT_HARDENING` and
+# not `${AGENT_COLLECT_HARDENING}`: systemd expands `${...}` to a single word
+# whatever the value holds, so a flag list arrives at podman as one argument and
+# the collector answers `unknown flag: --read-only --cap-drop` on every tick
+# (seen on systemd 262, 2026-11-28). The unbraced form splits at whitespace, and
+# the empty defaults depend on the same rule -- an unbraced empty variable
+# disappears, where a braced one becomes an empty argument.
+Environment=AGENT_COLLECT_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime:latest
+# Every stage runs the package out of the image (images/agent-runtime puts it
+# under /usr/lib/data-plane) and nothing from the host, so no stage may mount a
+# copy of the tree: the running bytes and the reviewed bytes are one image. The
+# package root is `/usr/lib/data-plane/python` *and* `/usr/lib/data-plane`; naming
+# only the second imports nothing, which is how both collectors shipped once.
+Environment="AGENT_COLLECT_ENV=--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane --env PYTHONDONTWRITEBYTECODE=1"
+# What any stage may do: a read-only root, no capability, no new privilege, no
+# ambient user, and a tmpfs for the one scratch path Python wants. `--replace`
+# clears a container a killed run left behind, so a stale name cannot wedge the
+# next pass, and `--pull=always` re-resolves the long-lived tag on every stage, so
+# a mirror publish is what the next tick runs. A stage adds to this (its own tmpfs
+# size, a mount, a credential); it never removes from it.
+Environment="AGENT_COLLECT_HARDENING=--pull=always --read-only --cap-drop=all --security-opt no-new-privileges --user 1000:1000"
+# The defaults are the local-file collector: no address, no source tree, no extra
+# flag, no arguments beyond the subcommand. A collector that reaches a provider
+# or reads a dataset overrides the keys it needs in its drop-in.
+Environment=AGENT_COLLECT_NETWORK=none
+Environment=AGENT_COLLECT_SOURCE=
+Environment=AGENT_COLLECT_FLAGS=
+Environment=AGENT_COLLECT_ARGS=
+# The collection: the artifact a collector was handed -- a snapshot, a dump --
+# becomes one page set in the source's feed. The feed is the only writable mount a
+# collection stage ever gets, and the source is read-only wherever it comes from,
+# so nothing here can edit what it reads.
+ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-%i \
+  --network $AGENT_COLLECT_NETWORK \
+  $AGENT_COLLECT_HARDENING \
+  --tmpfs /tmp:rw,size=16m \
+  $AGENT_COLLECT_FLAGS \
+  $AGENT_COLLECT_SOURCE \
+  --volume /var/lib/agent/feeds:/feeds:z \
+  $AGENT_COLLECT_ENV \
+  --entrypoint python3 \
+  $AGENT_COLLECT_IMAGE \
+  -m data_plane.collectors.raw $AGENT_COLLECT_ARGS

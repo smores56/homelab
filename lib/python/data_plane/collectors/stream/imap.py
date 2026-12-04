@@ -987,7 +987,7 @@ def pinned_tls_context(ca_file: str | Path) -> ssl.SSLContext:
     TutaBridge hardcodes its certificate's subject alternative names to
     ``localhost`` and ``127.0.0.1`` (``crates/bridge/src/tls.rs`` in
     ``spartanz51/tutabridge``), so no DNS name this container could dial can
-    pass a hostname check -- ``smortress-agent-tmail`` included. The pin
+    pass a hostname check -- ``agent-tmail`` included. The pin
     replaces that check: only a peer presenting that exact certificate
     verifies, which is the guarantee the bridge's own healthcheck relies on and
     the one the LOGIN credential needs on the collectors' network.

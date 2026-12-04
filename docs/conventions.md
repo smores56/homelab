@@ -48,6 +48,58 @@ other file and directory.
   `apps/<snake>/image/` may declare the image name, and every image has an
   owner.
 
+A name is decided by who reads it, and there are four buckets. A token from one
+belongs only where that bucket says, so a reader can answer "may this appear
+here?" from the list alone (`decision:names-are-nominal-only-outside-the-fleet`).
+
+- **Identity** — `smortress`, `smoresnet`, `smorespro`, `smorespi`. Nominal, and
+  used only where something outside the fleet addresses the machine: its
+  hostname, tailnet node, public DNS name, SSH alias, healthchecks check name,
+  ignition hostname and runbook prose. Never in an image path, a unit, a program,
+  a container, a dataset or a repository.
+- **Role** — `server`, `edge`, `laptop`, `tang`. Used only for the artefact that
+  must differ per host: `hosts/<role>/`, the bootc image repository, the sysext
+  asset and its release, the extension-release name, `lib/hosts.d/<role>.env`,
+  `hosts.d`, `policy.d/<role>.json`, the greenboot assertion directory and the
+  per-host OpenTofu values.
+- **Type** — everything inside an image: units, programs, Quadlet filenames,
+  container names, datasets, checks, documents. Kebab, and carrying no fleet
+  token, because the machine is already the namespace.
+- **`homelab`** — the state and trust anchors every host shares and no host owns
+  (`/usr/share/homelab`, `/run/homelab`, `/var/lib/homelab`, `/etc/homelab`, and
+  the anchors named after it), so a reader sees one fleet namespace and no host
+  name in an image (`decision:shared-state-and-anchors-live-under-homelab`).
+
+Two rules make a bare unit name safe:
+
+- A unit that ships on more than one host comes from `lib/systemd/units/*.in`,
+  rendered by `lib/systemd/render-units.py` under the template's own basename,
+  with the differences in `lib/hosts.d/<role>.env`. A host-only unit is an
+  authored file with no template: a template with one consumer is friction, and
+  one body per name is what keeps two copies from drifting.
+- A unit name may not shadow an upstream unit or a `dotfiles` user unit. The
+  laptop runs both layers, and which of the two a shadowed name starts is not
+  something the name says.
+
+`scripts/check/names.sh` holds the four buckets over the tree. No name that
+predates the rule is left, so `scripts/check/names.allowlist` is gone: a missing
+file is zero legacy names, and the row mechanism it held stays for a later rename
+to ratchet with.
+
+Two shapes are deliberately outside the rules:
+
+- **A runbook's migration step is history.** The commands an operator runs to move
+  a host off the previous image quote the names that image used, and those are
+  instructions about old state rather than a live name. A line
+  `<!-- names:legacy -->` exempts the fenced block that follows it, and only that
+  block: a step written as prose outside one is still judged. Mark the block,
+  never the file.
+- **The role bucket owns the sysext asset.** `<role>.sysext.raw`, the
+  `<role>.sysext.raw.prev` copy the updater keeps as its rollback, the
+  `sysext-<role>-latest` release it downloads from and the CI baseline at
+  `build/baseline/<role>.sysext.raw` are the artefact that must differ per host,
+  so their role prefix is the bucket and not a name inside an image.
+
 ## Layout
 
 One shared-library root, one root per host, one root per application.
@@ -88,16 +140,15 @@ docs/           flat topic pages
 - The platform plane is the one exception, and it is a parameterised body rather
   than a shared tree: one authored unit per role in `lib/systemd/units/*.in`,
   that host's values in `lib/hosts.d/<host>.env`, and
-  `lib/systemd/render-units.py` writing the prefixed unit into the image at
-  build time. Nothing rendered is committed, and a host tree holding one is
-  `scripts/check/lib-drift.sh` failing. Unit names keep their host prefix, so
-  the runbooks, the enablement and `journalctl -u` read what they always read.
-- Every unit carries its host prefix (`smortress-`, `smoresnet-`,
-  `smorespro-`), except the names systemd derives from a path, which carry a
-  `Description=` instead. Quadlets are the second exception: their filenames
-  stay unprefixed kebab (`agent-waterfox.container`) because the generator derives
-  the unit name from the path, and `ContainerName=` inside the file carries the
-  host prefix (`ContainerName=smortress-agent-waterfox`).
+  `lib/systemd/render-units.py` writing each template under its own basename
+  into the image at build time. Nothing rendered is committed, and a host tree
+  holding one is `scripts/check/lib-drift.sh` failing. The unit name is the
+  behaviour, so the runbooks, the enablement and `journalctl -u` read the same
+  on every host.
+- Units, programs and Quadlet filenames are named by type, with no fleet token
+  (see [Naming](#naming)); `ContainerName=` follows the filename. A unit whose
+  name systemd derives from a path keeps that name and carries a `Description=`
+  instead, because a `var-lib-restic-hdd.mount` cannot be renamed.
 - Checkers have two homes by scope: repo-wide assertions under
   `scripts/check/<subject>`, and image assertions under
   `hosts/<host>/check.sh` plus its `check/` sections.
@@ -122,7 +173,7 @@ Two signed artifacts, one line: the boot contract and the runtime plane.
   publishes nothing.
 
 The objective test is the boot verdict rather than a judgement call: a unit in
-`hosts/server/rootfs/usr/share/smortress/deploy-units.txt` has to stay active for
+`hosts/server/rootfs/usr/share/homelab/deploy-units.txt` has to stay active for
 greenboot to mark a boot good, so it stays in the image, and
 `lib/sysext/check-boundary.sh` refuses a payload row the image also installs or
 that greenboot requires. A name in both planes is a shadowing bug -- the
@@ -131,15 +182,33 @@ symlink outlives a rollback that removes what it points at.
 
 A change lands through its own artifact, never by an operator's hand:
 
-- A boot change is a merge: `smortress-platform-update.timer` resolves the
-  published digest at 03:00 and `bootc switch --apply` reboots into it, and
-  greenboot judges that boot (`hosts/server/runbook.md` §4.5, §4.6).
+- A boot change is a merge: `platform-update.timer` runs `bootc upgrade` in the
+  host's window, and every image tracks `<IMAGE_REPO>:latest`, so the run stages
+  whatever the publisher signed last and does nothing at all when the tag has not
+  moved. `--apply` reboots into what the run staged, and only then -- the server
+  and the edge. The laptop and the tang host pass no argument: they stage, and the
+  person reboots, because neither may vanish on a timer (a laptop mid-session, a
+  Tang server while smortress reboots). `bootc upgrade --check` is the read-only
+  probe on every host: it pulls metadata, changes no deployment, and answers
+  whether the tag has moved. greenboot judges the boot that follows
+  (`hosts/server/runbook.md` §4.5, §4.6), and the signature is checked on every
+  pull: `/etc/containers/policy.json` rejects by default.
 - A runtime change is one signed DDI per host, built by that host's
   `.github/workflows/publish-<host>-sysext.yml` through `publish-sysext.yml`, and
-  applied by `<prefix>-sysext-update.timer` at 04:00: fetch, verify,
+  applied by `sysext-update.timer` at 04:00: fetch, verify,
   `systemd-sysext refresh`, `daemon-reload`, then start what the extension's own
   unit list names. No reboot. A host image also carries a signed baseline of its
   payload for a first boot with no network.
+- An application image is its own artifact's move. Every Quadlet names
+  `ghcr.io/smores56/homelab-platform/<name>:latest` with `AutoUpdate=registry`,
+  and `scripts/mirror-quadlet-images.sh` moves that tag when the image row's
+  upstream hold moves; a unit that runs podman itself passes `--pull=always`
+  instead. What makes an unattended move safe is the restore point in front of
+  it: `state-snapshot.timer` snapshots every `state/*` dataset at 02:30, holds
+  three nights and then runs `podman auto-update` (`hosts/server/runbook.md`,
+  "Roll back an app update"). A hold names its reason beside the pin it keeps in
+  `scripts/quadlet-images.sh` -- Immich's major version and the Tuta client's
+  minimum are the two -- and everything else floats.
 - `/etc` is never overlaid, by extension or by a converge.
   `systemd-confext` was rejected on evidence, not taste: an upper directory rooted
   in `/var` is `var_lib_t`, so the confined boot writers are refused
@@ -154,10 +223,10 @@ Four artifacts keep the runtime plane honest, one owner each:
   `lib/sysext/stage.sh`. The image stops shipping a row with
   `lib/sysext/prune-image.sh`, which reads the same table, so no Containerfile
   line names a pruned unit and the boundary check keeps its meaning.
-- `/usr/share/smortress/sysext-units.txt` is the staged units read back, written
+- `/usr/share/homelab/sysext-units.txt` is the staged units read back, written
   on every stage. The image cannot `systemctl enable` a unit it no longer ships,
   so each payload unit with an `[Install]` section gets its wants symlink from a
-  tmpfiles `L` line in `hosts/server/rootfs/etc/tmpfiles.d/smortress.conf`, and a
+  tmpfiles `L` line in `hosts/server/rootfs/etc/tmpfiles.d/homelab.conf`, and a
   dangling link until the first merge is a unit systemd skips, not a failed boot;
   a Quadlet's symlink is its own generator's.
 - `scripts/sysext-update.sh` validates and pages, and never rolls back. A listed

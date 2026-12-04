@@ -21,7 +21,7 @@ secret_is_created_from_a_decrypted_file() { # secret
 }
 
 secret_has_a_decrypt_manifest_entry() { # secret
-  grep -qE "^${1//./\\.}\.yaml[[:space:]]" hosts/server/rootfs/usr/share/smortress/secrets.manifest
+  grep -qE "^${1//./\\.}\.yaml[[:space:]]" hosts/server/rootfs/usr/share/homelab/secrets.manifest
 }
 
 declared=$(grep -h '^Secret=' "${app_quadlets[@]}" | cut -d= -f2 | cut -d, -f1 | sort -u)

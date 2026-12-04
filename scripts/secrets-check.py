@@ -21,9 +21,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX = ROOT / "secrets" / "index.json"
-MANIFEST = ROOT / "hosts" / "server" / "rootfs" / "usr" / "share" / "smortress" / "secrets.manifest"
+MANIFEST = ROOT / "hosts" / "server" / "rootfs" / "usr" / "share" / "homelab" / "secrets.manifest"
 SECRETS = ROOT / "secrets"
-RUN_REF = re.compile(r"/run/smortress/secrets/([A-Za-z0-9._-]+\.yaml)")
+RUN_REF = re.compile(r"/run/homelab/secrets/([A-Za-z0-9._-]+\.yaml)")
 UNIT_REF = re.compile(r"^Secret=([A-Za-z0-9._-]+)(?:,|$)", re.MULTILINE)
 KEY = re.compile(r"^([A-Za-z0-9_.-]+):", re.MULTILINE)
 

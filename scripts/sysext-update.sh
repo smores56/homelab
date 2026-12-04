@@ -24,6 +24,11 @@
 # program that applies it (SYSEXT_APPLY_HOOK) and it runs after that pass, on a
 # night the merge replaced the image.
 #
+# A merge deletes unit files under a live PID 1, so a renamed or dropped unit is
+# stopped by the same run that drops it: the payload's lists are read before the
+# merge, and a name the new payload no longer ships is stopped before the reload
+# that forgets the old files. A stop that fails pages like a failed start.
+#
 # A changed Quadlet is not the start pass's to apply: it starts inactive units
 # only, so a merged definition on a running container would be a silent no-op.
 # The stager's digest manifest is the release's baseline (SDLC #1286); a timer
@@ -49,7 +54,7 @@ asset=$name.sysext.raw
 installed=$dir/$asset
 # The release's Quadlet baseline (SDLC #1286): the stager writes it beside the
 # unit lists, and the merge replaces the copy this run has to diff against.
-quadlet_digests_file=${SYSEXT_QUADLET_DIGESTS_FILE:-/usr/share/smortress/sysext-quadlet-digests.txt}
+quadlet_digests_file=${SYSEXT_QUADLET_DIGESTS_FILE:-/usr/share/homelab/sysext-quadlet-digests.txt}
 base=https://github.com/$repo/releases/download/sysext-$name-latest
 # The signed copy of this host's payload the image ships. A host that boots with
 # no extension has a day to wait for the timer and may have no network at all, so
@@ -75,6 +80,12 @@ merged=''
 # Whether this run's merge replaced what is under /usr. Only that is a reason to
 # have a host apply a config a running service read before it.
 replaced=0
+# What the payload merged before this run shipped. Read before the merge, because
+# the merge is what deletes these names; empty until a merge is under way, which
+# is also what the boot path leaves them as -- it merges before the units run and
+# has no previous payload to diff.
+previous_units=()
+previous_quadlets=()
 
 # systemd-sysext searches /etc/extensions, /run/extensions,
 # /usr/local/lib/extensions and /usr/lib/extensions before /var/lib/extensions,
@@ -91,6 +102,24 @@ for shadow in "${shadow_dirs[@]}"; do
     exit 1
   fi
 done
+
+# The lists the payload ships. Both are resolved here, before anything merges:
+# the merge is what replaces the files they point at.
+units_file=${SYSEXT_UNITS_FILE:-/usr/share/homelab/sysext-units.txt}
+quadlets_file=${SYSEXT_QUADLETS_FILE:-/usr/share/homelab/sysext-quadlets.txt}
+
+# read_list <array> <file>: the names a manifest lists, into the named array. A
+# missing manifest is a payload from before the file existed and lists nothing.
+read_list() {
+  local -n into=$1
+  local file=$2 name
+  into=()
+  [[ -r $file ]] || return 0
+  while read -r name; do
+    case $name in '' | '#'*) continue ;; esac
+    into+=("$name")
+  done <"$file"
+}
 
 # The device backing the merge is bound to the file's inode when it is created.
 # Replacing the file under a live merge leaves that device on a deleted inode and
@@ -174,10 +203,67 @@ else
     install -m 0644 -- "$work/$asset" "$installed.new"
     mv -f -- "$installed.new" "$installed"
 
+    # Read before the merge: it replaces /usr, so the lists of the payload it
+    # deletes are gone the moment it lands.
+    read_list previous_units "$units_file"
+    read_list previous_quadlets "$quadlets_file"
+
     merge_now
     replaced=1
   fi
   merged="merged $want"
+fi
+
+# A merge deletes unit files under a live PID 1, and an active timer whose file
+# vanished keeps firing into a service that no longer exists. Every name the
+# previous payload listed and this one does not is stopped here, before the
+# reload that forgets the old files: a rename lands without an alias window.
+#
+# A name both payloads list is not the merge's to stop, a template is stopped
+# only through its instances and so goes with its file, and a stop that fails is
+# counted like a failed start: the merge is in place, `.prev` stays beside it,
+# and the nonzero exit runs OnFailure.
+started=0 failed=0 unverified=0
+if ((replaced)); then
+  # The new payload's lists, read through the paths the merge just replaced.
+  current_units=()
+  current_quadlets=()
+  read_list current_units "$units_file"
+  read_list current_quadlets "$quadlets_file"
+  declare -A shipped=()
+  for name in "${current_units[@]}" "${current_quadlets[@]}"; do
+    shipped["$name"]=1
+  done
+  stopped=0
+  for unit in "${previous_units[@]}" "${previous_quadlets[@]}"; do
+    [[ -n ${shipped["$unit"]:-} ]] && continue
+    # `stop` on a template's own name fails the way `start` did (2026-12-03,
+    # extension af338d0a): the instances are what the file's removal takes.
+    case $unit in *@.*)
+      say "$unit is a template, which only an instance stops; not stopped"
+      continue
+      ;;
+    esac
+    systemctl is-active --quiet "$unit" || continue
+    # The bound is on this wait, not on the unit: a client that gives up leaves
+    # the job running and this pass still has the other names to stop.
+    rc=0
+    timeout 60 systemctl stop "$unit" || rc=$?
+    # "Unit ... not loaded": PID 1 has no such unit either, so there is nothing
+    # left to stop and nothing to report.
+    if ((rc == 5)); then
+      continue
+    elif ((rc == 0)); then
+      say "$unit is no longer shipped; stopped"
+      stopped=$((stopped + 1))
+    else
+      warn "$unit is no longer shipped and did not stop"
+      failed=$((failed + 1))
+    fi
+  done
+  if ((stopped > 0)); then
+    say "stopped $stopped units the new payload no longer ships"
+  fi
 fi
 
 # `systemd-sysext refresh` merges and does not reload: units that arrived with
@@ -191,10 +277,6 @@ systemctl daemon-reload
 # whole filter. A start that fails is reported and counted, never reverted: the
 # merge this host verified stays in place, `.prev` stays beside it for the
 # rollback, and the nonzero exit is what runs OnFailure and pages the operator.
-units_file=${SYSEXT_UNITS_FILE:-/usr/share/smortress/sysext-units.txt}
-quadlets_file=${SYSEXT_QUADLETS_FILE:-/usr/share/smortress/sysext-quadlets.txt}
-started=0 failed=0 unverified=0
-
 # generated_unit <quadlet file name>: the unit the generator writes for it. The
 # same rule names the rows in lib/sysext/stage.sh, which is the only place a
 # manifest row becomes a unit; this pass maps a changed row back to that name.
@@ -207,7 +289,6 @@ generated_unit() {
     *) return 1 ;;
   esac
 }
-
 if [[ -r $units_file ]]; then
   # Every listed unit answers for itself before any of them runs: a unit that
   # does not verify is a reason to start none, not a reason to start the rest.

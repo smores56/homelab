@@ -13,10 +13,10 @@ load ../helpers
 # `declare -A` arrays would be local to it and gone by the test body. Every test
 # sources the table itself, which also names the dependency it exercises.
 
-@test "the pool is smortress" {
+@test "the pool is tank" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$pool" smortress
+    assert_equal "$pool" tank
 }
 
 @test "every dataset in the table is in the creation order" {
@@ -258,9 +258,9 @@ EOF
 @test "the pool unit is ordered after the account owner exists" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    run grep -E '^After=.*systemd-sysusers.service' hosts/server/units/systemd/smortress-zpool.service
+    run grep -E '^After=.*systemd-sysusers.service' hosts/server/units/systemd/zpool.service
     assert_success
-    run grep -E '^Wants=.*systemd-sysusers.service' hosts/server/units/systemd/smortress-zpool.service
+    run grep -E '^Wants=.*systemd-sysusers.service' hosts/server/units/systemd/zpool.service
     assert_success
 }
 
@@ -420,13 +420,15 @@ EOF
 }
 
 # The old layout is gone from everything the image ships or the tests read. The
-# retired `apps/data_plane` tests keep their historical wording.
+# retired `apps/data_plane` tests keep their historical wording. Only the old
+# mount root is refused: `tank/` is a dataset name again now that the pool is
+# named `tank`.
 @test "no script, unit, image file, test or doc names /var/tank" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    leftover=$(grep -rl -- '/var/tank\|tank/' \
+    leftover=$(grep -rl -- '/var/tank' \
         scripts hosts/server/units image docs 2>/dev/null || true)
-    leftover+=$(grep -rl --exclude=storage-layout.bats -- '/var/tank\|tank/' \
+    leftover+=$(grep -rl --exclude=storage-layout.bats -- '/var/tank' \
         tests/core tests/apps 2>/dev/null || true)
     assert_equal "$leftover" ""
 }
@@ -497,9 +499,9 @@ SH
     run env STUB_LOG="$BATS_TEST_TMPDIR/log" PATH="$BATS_TEST_TMPDIR/bin:$PATH" \
         ZPOOL_DEVICE="$BATS_TEST_TMPDIR/device" hosts/server/scripts/init-zpool.sh
     assert_success
-    raw_parent=$(grep -n '^zfs create -o mountpoint=none -o canmount=off smortress/raw$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    state_parent=$(grep -n '^zfs create -o mountpoint=none -o canmount=off smortress/state$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    first_child=$(grep -n '^zfs create -o canmount=on .* smortress/raw/files$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
+    raw_parent=$(grep -n '^zfs create -o mountpoint=none -o canmount=off tank/raw$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
+    state_parent=$(grep -n '^zfs create -o mountpoint=none -o canmount=off tank/state$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
+    first_child=$(grep -n '^zfs create -o canmount=on .* tank/raw/files$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
     if [[ -n $raw_parent && -n $state_parent && -n $first_child ]] &&
         ((raw_parent < first_child && state_parent < first_child)); then
         ordered=true

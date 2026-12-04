@@ -13,60 +13,40 @@ name: publish-server-image
 on:
   push:
     branches: [main]
-    # The boot contract, and nothing else: what this image is built from, plus
-    # the programs and definitions that build and sign it. The runtime plane has
-    # its own trigger (publish-server-sysext.yml), because a change that cannot
-    # change what boots must not rebuild and reboot the OS (SDLC #1234, T8).
+    # The boot contract, and nothing else: every path this image is built from.
+    # The set is derived, not written. scripts/check/publish-scope.sh reads the
+    # COPY sources of hosts/server/Containerfile, subtracts the rows
+    # hosts/server/sysext/payload.tsv prunes back out of the image, and adds the
+    # pins, programs and definitions the build reads. `--check --host server`
+    # fails when this list and that derivation disagree in either direction -- an
+    # entry that publishes nothing, or a source left out so the image stays
+    # silently stale -- and hosts/server/check.sh runs it.
     #
-    # The set is derived, not trusted: scripts/check/publish-scope.sh reads the
-    # Containerfile's COPY sources and the build's other inputs, subtracts the
-    # rows hosts/server/sysext/payload.tsv prunes back out of the image, and fails
-    # when this list disagrees with the result in either direction -- an entry
-    # that publishes nothing, or a source left out so the image stays silently
-    # stale. `scripts/check/publish-scope.sh --check` is that assertion, and
-    # hosts/server/check.sh runs it.
-    #
-    # `apps/`, the data-plane libraries and the host trees of the other hosts are
-    # absent because no COPY here reads them: `apps/` builds into agent-runtime,
-    # every other app has its own publish workflow, and the edge and the laptop
-    # have theirs. A CI-only script is absent for the same reason: publishing on
-    # it was a reboot for code that never reaches the host.
+    # The runtime plane has its own trigger (publish-server-sysext.yml), because
+    # a change that cannot change what boots must not rebuild and reboot the OS.
+    # `apps/`, the data-plane libraries and the other hosts' trees are in neither
+    # set: no COPY here reads them.
     paths:
+      # The host tree and every source this image copies from it: the rootfs, the
+      # units, the Quadlets, the programs, the ciphertext, the shared plane and the
+      # policy the build renders.
       - "hosts/server/Containerfile"
-      # The whole rootfs: units, tmpfiles, sysusers, PAM, firewall zones and the
-      # programs under /usr/libexec. One COPY reads all of it.
       - "hosts/server/rootfs/**"
-      # The units the image installs. The manifest's rows are the extension's,
-      # and the build prunes them back out of the directory COPY, so a change to
-      # one of them must not reach this trigger: the exclusions after the
-      # positives are that table, and the checker fails if one goes missing.
+      - "lib/ssh/authorized-keys.d/smores"
       - "hosts/server/units/systemd/**"
-      # The Quadlets are the extension's now (SDLC #1286): the image ships none,
-      # so a Quadlet change rebuilds nothing here.
-      - "!hosts/server/units/systemd/smortress-restic-backup@.service"
-      - "!hosts/server/units/systemd/smortress-restic-backup-hdd.timer"
-      - "!hosts/server/units/systemd/smortress-restic-backup-r2.timer"
-      - "!hosts/server/units/systemd/smortress-restic-backup-ssd.timer"
-      - "!hosts/server/units/systemd/smortress-restic-init.service"
-      - "!hosts/server/units/systemd/smortress-restic-verify.service"
-      - "!hosts/server/units/systemd/smortress-restic-verify.timer"
-      - "!hosts/server/units/systemd/smortress-immich-dump.service"
-      - "!hosts/server/units/systemd/smortress-immich-dump.timer"
-      - "!hosts/server/units/systemd/smortress-tailscale-serve.service"
-      - "!hosts/server/units/systemd/smortress-repo-archive.service"
-      - "!hosts/server/units/systemd/smortress-repo-archive.timer"
-      # The boot path's programs: storage, LUKS, ZFS, the secrets seed and
-      # decrypt, apps provisioning, the access bootstrap and lockdown, the
-      # capture and the counter installer. Each is a COPY line of its own, so a
-      # script the image does not install is not listed -- and the payload's own
-      # scripts are the extension's, listed in publish-server-sysext.yml instead.
+      - "lib/systemd/render-units.py"
+      - "lib/systemd/units/**"
+      - "lib/hosts.d/server.env"
+      - "scripts/lib/**"
+      - "scripts/boot-counter-install.sh"
       - "hosts/server/scripts/storage-layout.sh"
       - "hosts/server/scripts/zfs-ready.sh"
       - "hosts/server/scripts/sops-decrypt.sh"
-      - "hosts/server/scripts/smortress-secrets-seed.sh"
+      - "hosts/server/scripts/secrets-seed.sh"
       - "hosts/server/scripts/init-zpool.sh"
       - "hosts/server/scripts/init-data-luks.sh"
       - "hosts/server/scripts/open-hdd.sh"
+      - "scripts/access-bootstrap.sh"
       - "hosts/server/scripts/access-lockdown.sh"
       - "hosts/server/scripts/fix-crypttab.sh"
       - "hosts/server/scripts/quadlet-secrets.sh"
@@ -74,67 +54,94 @@ on:
       - "hosts/server/scripts/provision-apps-user.sh"
       - "hosts/server/scripts/serve-apps-ingress.sh"
       - "hosts/server/scripts/reconcile-apps-ingress.sh"
-      - "hosts/server/scripts/smortress-password.sh"
-      # The manifest is a build input: prune-image.sh reads it during the build,
-      # so a row added or removed changes which files the image ships. That is
-      # why it sits on both triggers.
-      - "hosts/server/sysext/payload.tsv"
-      # The signature policy, its per-host registry table, the public key, the
-      # verity anchor, the shared sudoers and greenboot files, the shared sudo
-      # programs, the platform plane's templates and the renderer, and the one
-      # key sshd reads: all baked here, and the build renders the policy from
-      # them (SDLC #1024, #1234).
-      - "lib/containers/policy.json"
-      - "lib/containers/render-policy.sh"
-      - "lib/containers/policy.d/smortress.json"
-      - "lib/containers/registries.d/ghcr.io-smortress.yaml"
-      - "lib/containers/cosign.pub"
-      - "lib/containers/sysext-verity.pem"
-      - "lib/greenboot/required.d/10-health.sh"
-      - "lib/greenboot/assertions.d/server/10-health.sh"
-      - "lib/sudoers/**"
-      - "lib/ssh/**"
-      - "lib/systemd/**"
-      - "lib/sysext/prune-image.sh"
-      # The pins the build sources and this host's facts, which the renderer and
-      # the build both read.
-      - "lib/pins.env"
-      - "lib/hosts.d/server.env"
-      # The shared boot-path programs under scripts/: the state library and the
-      # output helpers, the counter installer, the access bootstrap, the converge
-      # and page programs, the schema and index generators, and the extension
-      # updater (the image ships it; the extension it fetches is not this
-      # trigger's).
-      - "scripts/lib/**"
-      - "scripts/boot-counter-install.sh"
-      - "scripts/access-bootstrap.sh"
       - "scripts/deploy-apps.sh"
       - "scripts/deploy-page.sh"
-      - "scripts/apps-schema.py"
-      - "scripts/secrets-index.py"
+      - "hosts/server/scripts/user-password.sh"
       - "scripts/sysext-update.sh"
-      # The ciphertext the image bakes. Every other secret is an operator write
-      # on /var plus a sops-decrypt restart (hosts/server/scripts/sops-decrypt.sh),
-      # so rotating one rebuilds nothing: `secrets/cloudflare.json` is tofu's and
-      # no host file reads it at build time.
       - "secrets/boot.json"
       - "secrets/apps.json"
       - "secrets/agents.json"
       - "secrets/index.json"
-      # The build itself: the context's exclusions (an edit there can drop a
-      # tree the Containerfile copies), the program that resolves the base and
-      # runs the build, and the renderer that produces the install's Ignition
-      # from the same tree.
+      - "lib/containers/cosign.pub"
+      - "lib/containers/sysext-verity.pem"
+      - "lib/containers/policy.json"
+      - "lib/containers/render-policy.sh"
+      - "lib/containers/policy.d/server.json"
+      - "lib/containers/registries.d/ghcr.io-homelab.yaml"
+      - "lib/sudoers/10-human-gate"
+      - "lib/sudoers/11-agent-socket"
+      - "lib/sudoers/20-sops-env"
+      - "lib/greenboot/required.d/10-health.sh"
+      - "lib/greenboot/assertions.d/server/10-health.sh"
+      - "scripts/apps-schema.py"
+      - "scripts/secrets-index.py"
+      - "hosts/server/sysext/payload.tsv"
+      - "lib/sysext/prune-image.sh"
+      # The build's own inputs: the builder's exclusions, the pins (the shared
+      # file, and this host's own where it keeps one), the two programs that build
+      # and render, the programs that stage the baseline, and the definitions that
+      # build and sign.
       - ".containerignore"
+      - "lib/pins.env"
       - "scripts/build-image.sh"
       - "scripts/render-ignition.sh"
-      - ".github/workflows/publish-server-image.yml"
-      # The definition this caller runs. Without it a fix to the shared
-      # build, sign and verify steps triggers no publish at all, and the last
-      # image that happened to be built from an older definition stays current.
       - ".github/workflows/publish-bootc.yml"
-      # The action that signs every digest: a fix there must republish.
-      - ".github/actions/sign-image/**"
+      - ".github/actions/sign-image/action.yml"
+      - ".github/workflows/publish-server-image.yml"
+      # The payload's rows, pruned back out of the image after the directory COPY
+      # reads them: they are the extension's, and its trigger publishes them.
+      - "!hosts/server/units/quadlet/source-watch.container"
+      - "!hosts/server/units/quadlet/syncthing-hostcheck.container"
+      - "!hosts/server/units/quadlet/agent-config.container"
+      - "!hosts/server/units/quadlet/immich.network"
+      - "!hosts/server/units/quadlet/immich-postgres.container"
+      - "!hosts/server/units/quadlet/immich-valkey.container"
+      - "!hosts/server/units/quadlet/immich-machine-learning.container"
+      - "!hosts/server/units/quadlet/immich-server.container"
+      - "!hosts/server/units/quadlet/opdshelf.container"
+      - "!hosts/server/units/quadlet/opdshelf.network"
+      - "!hosts/server/units/quadlet/syncthing.container"
+      - "!hosts/server/units/quadlet/navidrome.container"
+      - "!hosts/server/units/quadlet/navidrome.network"
+      - "!hosts/server/units/quadlet/agent-local.network"
+      - "!hosts/server/units/quadlet/agent-general.network"
+      - "!hosts/server/units/quadlet/agent-model.container"
+      - "!hosts/server/units/quadlet/agent-local.container"
+      - "!hosts/server/units/quadlet/agent-general.container"
+      - "!hosts/server/units/quadlet/agent-proxy.container"
+      - "!hosts/server/units/quadlet/tinyfish-proxy.container"
+      - "!hosts/server/units/quadlet/agent-collect.network"
+      - "!hosts/server/units/quadlet/agent-tmail.container"
+      - "!hosts/server/units/quadlet/agent-waterfox.network"
+      - "!hosts/server/units/quadlet/agent-waterfox.container"
+      - "!hosts/server/units/quadlet/agent-egress-proxy.container"
+      - "!hosts/server/units/quadlet/agent-egress-dns.container"
+      - "!hosts/server/units/quadlet/agent-media.container"
+      - "!hosts/server/scripts/restic-plane-common.sh"
+      - "!hosts/server/scripts/restic-backup.sh"
+      - "!hosts/server/scripts/restic-verify.sh"
+      - "!hosts/server/scripts/restic-init.sh"
+      - "!hosts/server/scripts/restic-restore-drill.sh"
+      - "!hosts/server/scripts/restic-feeds-drill.sh"
+      - "!hosts/server/units/systemd/restic-backup@.service"
+      - "!hosts/server/units/systemd/restic-backup-ssd.timer"
+      - "!hosts/server/units/systemd/restic-backup-hdd.timer"
+      - "!hosts/server/units/systemd/restic-backup-r2.timer"
+      - "!hosts/server/units/systemd/restic-verify.service"
+      - "!hosts/server/units/systemd/restic-verify.timer"
+      - "!hosts/server/units/systemd/restic-init.service"
+      - "!hosts/server/scripts/immich-dump.sh"
+      - "!hosts/server/units/systemd/immich-dump.service"
+      - "!hosts/server/units/systemd/immich-dump.timer"
+      - "!hosts/server/scripts/tailscale-serve.sh"
+      - "!hosts/server/scripts/tailscale-cli.sh"
+      - "!hosts/server/units/systemd/tailscale-serve.service"
+      - "!hosts/server/scripts/repo-archive-capture.sh"
+      - "!hosts/server/units/systemd/repo-archive.service"
+      - "!hosts/server/units/systemd/repo-archive.timer"
+      - "!hosts/server/scripts/state-snapshot.sh"
+      - "!hosts/server/units/systemd/state-snapshot.service"
+      - "!hosts/server/units/systemd/state-snapshot.timer"
   workflow_dispatch:
 
 permissions:
@@ -148,8 +155,4 @@ jobs:
     uses: ./.github/workflows/publish-bootc.yml
     with:
       image: server
-      # The server's pins are the ones a deploy poll acts on: an image whose
-      # pinned programs cannot satisfy the tree stops publishing instead of
-      # rebooting the host onto units nothing provides.
-      validate_pins: true
     secrets: inherit

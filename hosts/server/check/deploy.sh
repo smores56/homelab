@@ -75,7 +75,7 @@ rm -rf "$stage_fixture"
 # path is -- it derives both sets from this tree's Containerfile and payload
 # manifest -- so this section asks it rather than re-deriving the globs here, and
 # the whole tree is held to both workflows' filters in one pass.
-if out=$(scripts/check/publish-scope.sh --check 2>&1); then
+if out=$(scripts/check/publish-scope.sh --host server --check 2>&1); then
   ok "the publish filters are the tree's boot contract and runtime plane"
 else
   bad "the publish filters are the tree's boot contract and runtime plane"
@@ -90,14 +90,14 @@ fi
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh \
-    hosts/server/rootfs/usr/share/smortress/deploy-units.txt \
+    hosts/server/rootfs/usr/share/homelab/deploy-units.txt \
     lib/systemd/units/platform-update.service.in lib/systemd/units/platform-update.timer.in \
     lib/systemd/units/sysext-update.service.in lib/systemd/units/sysext-update.timer.in \
     lib/systemd/units/sysext-boot.service.in \
     lib/systemd/units/boot-counter-arm.service.in lib/systemd/units/boot-counter.service.in \
     lib/systemd/units/boot-rw.service.in \
-    hosts/server/units/systemd/smortress-apps.service hosts/server/units/systemd/smortress-apps.timer \
-    lib/systemd/units/page@.service.in lib/hosts.d/server.env \
+    hosts/server/units/systemd/apps.service hosts/server/units/systemd/apps.timer \
+    lib/systemd/units/deploy-page@.service.in lib/hosts.d/server.env \
     secrets/boot.json
 )
 present=()
@@ -112,7 +112,7 @@ while IFS=$'\t' read -r scope file; do
     boot | both) ;;
     *) unpublished+="$file " ;;
   esac
-done < <(scripts/check/publish-scope.sh "${present[@]}" 2>/dev/null || true)
+done < <(scripts/check/publish-scope.sh --host server "${present[@]}" 2>/dev/null || true)
 if [[ -n $unpublished ]]; then
   bad "every file the deploy plane ships is boot contract: $unpublished"
 else
@@ -188,13 +188,13 @@ else
   ok "pruning never removes the wallpaper route"
 fi
 check "the Serve unit is ordered after the wallpapers dataset is ready" \
-  grep -qE '^After=.*smortress-zfs-ready@raw-wallpapers\.service' hosts/server/units/systemd/smortress-tailscale-serve.service
+  grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' hosts/server/units/systemd/tailscale-serve.service
 
 # The web terminal (#954, #1058) is machine-owned but still a user unit: SELinux
 # refuses a system service an exec into a home file, and every pane is the
 # owner's shell. The image ships the binary and the unit, enables the unit
 # globally, and lingers the owner so the manager starts at boot with no login.
-zellij_unit=hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-web.service
+zellij_unit=hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service
 check "the image ships the terminal as a user unit" test -s "$zellij_unit"
 check "the terminal unit execs the image binary" \
   grep -qx 'ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082' "$zellij_unit"
@@ -203,15 +203,15 @@ check "the terminal pane finds the owner's shell through the shims" \
 check "the terminal unit execs no home path" \
   bash -c '! grep -E "^Exec(Start|StartPost)=" "$1" | grep -qE "%h/|/home/|\$HOME"' _ "$zellij_unit"
 check "the image enables the terminal globally, for every lingered manager" \
-  grep -q 'systemctl --global enable smortress-zellij-web.service' hosts/server/Containerfile
+  grep -q 'systemctl --global enable zellij-web.service' hosts/server/Containerfile
 check "the terminal unit pins the owner" \
   grep -qx 'ConditionUser=smores' "$zellij_unit"
 check "the pinned owner is the one the image lingers" \
   bash -c 'u=$(sed -n "s/^ConditionUser=//p" "$1"); grep -qx "f /var/lib/systemd/linger/$u 0644 root root -" "$2"' \
-  _ "$zellij_unit" hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+  _ "$zellij_unit" hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the image lingers the owner so the terminal starts at boot" \
-  has 'f /var/lib/systemd/linger/smores 0644 root root -' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
-if [[ -e hosts/server/units/systemd/smortress-zellij-web.service ]]; then
+  has 'f /var/lib/systemd/linger/smores 0644 root root -' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+if [[ -e hosts/server/units/systemd/zellij-web.service ]]; then
   bad "the terminal has no system unit"
 else
   ok "the terminal has no system unit"
@@ -219,26 +219,30 @@ fi
 
 # The web terminal's panes have no session of their own to forward an agent, so
 # the touch factor needs a stable name for whatever sshd last published.
-agent_sock=hosts/server/rootfs/usr/libexec/smortress/ssh-agent-sock
+agent_sock=hosts/server/rootfs/usr/libexec/ssh-agent-sock
 check "the agent socket publisher is shipped executable" test -x "$agent_sock"
 check "the agent socket publisher lives under the user runtime dir" \
   grep -q 'XDG_RUNTIME_DIR' "$agent_sock"
 check "the agent socket publisher is handed the directory, not a home path" \
   grep -qx 'Environment=AGENT_DIR=%h/.ssh/agent' \
-  hosts/server/rootfs/usr/lib/systemd/user/smortress-ssh-agent-sock.service
+  hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.service
 check "the terminal pane gets the stable agent path" \
   grep -qx 'Environment=SSH_AUTH_SOCK=%t/agent-forwarded' "$zellij_unit"
 check "the agent path unit watches the directory sshd fills" \
   grep -qx 'PathChanged=%h/.ssh/agent' \
-  hosts/server/rootfs/usr/lib/systemd/user/smortress-ssh-agent-sock.path
+  hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.path
 check "the agent path unit is enabled globally" \
-  grep -q 'systemctl --global enable smortress-ssh-agent-sock.path' hosts/server/Containerfile
+  grep -q 'systemctl --global enable ssh-agent-sock.path' hosts/server/Containerfile
 
 # shellcheck source=quadlet-images.sh disable=SC1091
 source scripts/quadlet-images.sh
 # A table entry is used either as a Quadlet's Image= or as an argument of a
-# hand-written unit that runs podman itself (the collectors), and both must name
-# the signed mirror at the pinned digest rather than a tag.
+# hand-written unit that runs podman itself (the collectors), and both name the
+# signed mirror at its floating tag, never a digest (SDLC #1282). The mirror moves
+# `:latest` in our namespace when the row's upstream hold moves, and the run that
+# picks it up is `AutoUpdate=registry` in the Quadlet or `--pull=always` on the
+# podman command line -- without one of those the tag is resolved once and a
+# published image never reaches this host.
 #
 # A hand-written unit names its image one of two ways: on its own continuation
 # line of a `podman run`, or once, in an `Environment=<NAME>_IMAGE=...` the
@@ -247,19 +251,43 @@ source scripts/quadlet-images.sh
 # comment that mentions the reference is not a run, and a variable is not a
 # digest nobody defined. The search reads the tree's units, not the image's
 # installed tree, so a unit the payload ships (SDLC #1241) is read the same way:
-# its source file is still where the pin is named.
+# its source file is still where the reference is named.
 for name in $(app_image_names); do
   ref=$(app_image_ref "$name")
-  pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\\./\\\\./g')[[:space:]]+\\\\$"
-  defined="^Environment=[A-Z][A-Z0-9_]*_IMAGE=$(printf '%s' "$ref" | sed 's/\\./\\\\./g')\$"
+  pattern="^[[:space:]]+$(printf '%s' "$ref" | sed 's/\./\\./g')[[:space:]]+\\\\$"
+  defined="^Environment=[A-Z][A-Z0-9_]*_IMAGE=$(printf '%s' "$ref" | sed 's/\./\\./g')$"
   if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container ||
     grep -qE "$pattern" hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf ||
     grep -qE "$defined" hosts/server/units/systemd/*.service; then
-    ok "$name runs the signed mirror at its pinned digest"
+    ok "$name runs the signed mirror at :latest"
   else
-    bad "$name runs the signed mirror at its pinned digest"
+    bad "$name runs the signed mirror at :latest"
   fi
 done
+# The other half: a Quadlet that names a floating tag and does not ask Podman to
+# re-resolve it starts whatever the last deploy left locally and never an update.
+quadlet_autoupdates() { # quadlet
+  grep -qxF 'AutoUpdate=registry' "$1"
+}
+for quadlet in hosts/server/units/quadlet/*.container; do
+  if ! grep -qE '^Image=ghcr\.io/smores56/homelab-platform/' "$quadlet"; then
+    bad "$quadlet names our namespace's image"
+    continue
+  fi
+  if quadlet_autoupdates "$quadlet"; then
+    ok "$quadlet re-resolves its tag"
+  else
+    bad "$quadlet re-resolves its tag"
+  fi
+done
+autoupdate_fixture=$(mktemp -d)
+printf '[Container]\nImage=ghcr.io/smores56/homelab-platform/x:latest\n' >"$autoupdate_fixture/x.container"
+if quadlet_autoupdates "$autoupdate_fixture/x.container"; then
+  bad "a Quadlet without AutoUpdate=registry is refused"
+else
+  ok "a Quadlet without AutoUpdate=registry is refused"
+fi
+rm -rf "$autoupdate_fixture"
 # Agent deployments (#711). The hosted proxy is the one program that holds a
 # provider credential, so the checks that matter are that it is the program its
 # own image ships, that its upstream cannot be moved at runtime, and that the GPU
@@ -271,15 +299,15 @@ check "the runtime image makes the agent proxy executable" \
 # `COPY hosts/server/rootfs/ /` is what puts these in the image, so a template that is
 # missing from the tree is missing from the image.
 check "image rootfs carries the agent config templates" \
-  test -s hosts/server/rootfs/usr/share/smortress/agent/local-config.json -a -s hosts/server/rootfs/usr/share/smortress/agent/general-config.json
+  test -s hosts/server/rootfs/usr/share/homelab/agent/local-config.json -a -s hosts/server/rootfs/usr/share/homelab/agent/general-config.json
 for template in local-config.json general-config.json; do
   # The image ships them through `COPY hosts/server/rootfs/ /`, so a template that is not
   # tracked here is not in the image either.
-  check "the agent template $template exists" test -s "hosts/server/rootfs/usr/share/smortress/agent/$template"
+  check "the agent template $template exists" test -s "hosts/server/rootfs/usr/share/homelab/agent/$template"
   # The proxy holds the only hosted credential and the local model authenticates
   # nothing, so a template that names any key but the placeholder is a leak.
   if jq -e '[.providers[]?.apiKey // "none"] | all(. == "none")' \
-    "hosts/server/rootfs/usr/share/smortress/agent/$template" >/dev/null; then
+    "hosts/server/rootfs/usr/share/homelab/agent/$template" >/dev/null; then
     ok "the agent template $template carries no real api key"
   else
     bad "the agent template $template carries no real api key"
@@ -299,29 +327,29 @@ else
   ok "the tinyfish proxy's upstream is not configurable at runtime"
 fi
 check "the personal config names the media sidecar" \
-  jq -e '.tools.mcp_servers["agent-media"].url == "http://smortress-agent-media:18010/mcp"' \
-  hosts/server/rootfs/usr/share/smortress/agent/local-config.json
+  jq -e '.tools.mcp_servers["agent-media"].url == "http://agent-media:18010/mcp"' \
+  hosts/server/rootfs/usr/share/homelab/agent/local-config.json
 if jq -e '.tools.mcp_servers["agent-media"]' \
-  hosts/server/rootfs/usr/share/smortress/agent/general-config.json >/dev/null 2>&1; then
+  hosts/server/rootfs/usr/share/homelab/agent/general-config.json >/dev/null 2>&1; then
   bad "the general config never names the media sidecar"
 else
   ok "the general config never names the media sidecar"
 fi
 check "the sidecar's config and Quadlet name the same tools" \
   [ "$(jq -r '.tools.mcp_servers["agent-media"].enabled_tools | join(",")' \
-    hosts/server/rootfs/usr/share/smortress/agent/local-config.json)" = \
+    hosts/server/rootfs/usr/share/homelab/agent/local-config.json)" = \
   "$(sed -n 's/^Environment=AGENT_MEDIA_ENABLED_TOOLS=//p' hosts/server/units/quadlet/agent-media.container)" ]
 for template in local-config.json general-config.json; do
   check "the $template names the tinyfish proxy, not the provider" \
-    grep -qF 'http://smortress-tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/smortress/agent/$template"
-  if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/smortress/agent/$template"; then
+    grep -qF 'http://tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/homelab/agent/$template"
+  if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/homelab/agent/$template"; then
     bad "the $template never names the tinyfish upstream"
   else
     ok "the $template never names the tinyfish upstream"
   fi
   check "the $template routes web tools through the MCP server" \
     jq -e '.tools.web.enable == false and (.tools.mcp_servers.tinyfish.enabled_tools | index("fetch_content"))' \
-    "hosts/server/rootfs/usr/share/smortress/agent/$template"
+    "hosts/server/rootfs/usr/share/homelab/agent/$template"
 done
 key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
   sort | paste -sd' ')
@@ -340,12 +368,12 @@ else
 fi
 check "the proxy reads its key from a file" has 'DEFAULT_KEY_FILE = "/run/secrets/agent-hosted-key"' apps/agent_proxy/proxy.py
 check "the model container requires the CDI spec unit" \
-  grep -qE '^Requires=.*smortress-nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
+  grep -qE '^Requires=.*nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
 check "the model container is ordered after the CDI spec unit" \
-  grep -qE '^After=.*smortress-nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
+  grep -qE '^After=.*nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
 check "the CDI unit runs the documented command" \
-  has 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' hosts/server/units/systemd/smortress-nvidia-cdi.service
-for unit in smortress-nvidia-cdi.service smortress-selinux-nvidia-map.service; do
+  has 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' hosts/server/units/systemd/nvidia-cdi.service
+for unit in nvidia-cdi.service selinux-nvidia-map.service; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
@@ -353,7 +381,7 @@ probe "agent config seeding is idempotent" grep -qF 'cp -n "$template" "$config"
 # The hledger projection's account mapping is seeded from the image the same way,
 # so the template is what an operator's copy starts from and must ship with it.
 check "image rootfs carries the hledger account mapping" \
-  test -s hosts/server/rootfs/usr/share/smortress/agent/hledger-accounts.json
+  test -s hosts/server/rootfs/usr/share/homelab/agent/hledger-accounts.json
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
 probe "the hledger mapping is seeded once and never overwritten" \
   grep -qF 'cp -n "$template_dir/hledger-accounts.json"' hosts/server/scripts/agent-config-seed.sh
@@ -364,7 +392,7 @@ probe "the hledger mapping is seeded once and never overwritten" \
 check "the runtime image installs the seed script" \
   has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' images/agent-runtime/Containerfile
 check "the seed quadlet runs the installed script" \
-  has 'Entrypoint=/usr/libexec/agent-config-seed' hosts/server/units/quadlet/smortress-agent-config.container
+  has 'Entrypoint=/usr/libexec/agent-config-seed' hosts/server/units/quadlet/agent-config.container
 
 # The collectors and the hosted proxy live in the agent-runtime image
 # (images/agent-runtime/Containerfile, publish-images.yml),
@@ -377,9 +405,9 @@ for path in 'apps/waterfox_ingest' 'apps/agent_proxy' \
 done
 check "the proxy unit mounts no host copy of its program" \
   lacks 'Volume=/usr/libexec/agent-proxy' hosts/server/units/quadlet/agent-proxy.container
-for unit in hosts/server/units/systemd/smortress-agent-waterfox-seed.service \
-  hosts/server/units/systemd/smortress-agent-collect@.service \
-  hosts/server/units/systemd/smortress-agent-collect@waterfox.service.d/10-collect.conf; do
+for unit in hosts/server/units/systemd/agent-waterfox-seed.service \
+  hosts/server/units/systemd/agent-collect@.service \
+  hosts/server/units/systemd/agent-collect@waterfox.service.d/10-collect.conf; do
   check "$unit mounts no host copy of the tree" lacks '--volume /usr/lib/data-plane' "$unit"
 done
 # The programs' own list has to be complete in the image that does carry them: a
@@ -428,11 +456,11 @@ fi
 # manager drop-ins — went stale the moment the id moved, silently.
 check "the tenant id is allocated, not demanded" \
   grep -qx 'u apps - "apps tenant" /var/home/apps /usr/sbin/nologin' \
-  hosts/server/rootfs/etc/sysusers.d/smortress-apps.conf
+  hosts/server/rootfs/etc/sysusers.d/apps.conf
 check "the tenant dataset owner is the account name" test "$(dataset_owner_for state/apps)" = apps:apps
 check "the image ships no per-uid manager drop-in" lacks 'user@1001.service.d' hosts/server/Containerfile
 check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' hosts/server/Containerfile
-for gate in smortress-apps-deny smortress-apps-user smortress-apps-egress smortress-apps-quota; do
+for gate in apps-deny apps-user apps-egress apps-quota; do
   check "$gate finishes before a user manager can start" \
     grep -q '^Before=.*systemd-logind.service' "hosts/server/units/systemd/$gate.service"
 done
@@ -473,6 +501,15 @@ probe "workflow actions are SHA-pinned" scripts/check/action-pins.sh
 probe "PR workflows hold no secrets" scripts/check/pr-secret-boundary.sh
 check "the image installs the converge program" \
   has 'scripts/deploy-apps.sh' hosts/server/Containerfile
+
+# The converge takes its lock in the runtime directory, and that directory is the
+# only path under /run the unit's sandbox opens for writing: a unit and a program
+# naming different ones is a converge that cannot take its first lock. Both are
+# type names -- the host is the namespace, so neither carries one.
+check "the converge locks inside the apps unit's runtime directory" \
+  grep -qx 'RuntimeDirectory=deploy' hosts/server/units/systemd/apps.service
+check "the converge's default run directory is that runtime directory" \
+  has 'run_dir=${DEPLOY_RUN_DIR:-/run/deploy}' scripts/deploy-apps.sh
 
 if ((fail)); then
   echo "server image static checks failed" >&2

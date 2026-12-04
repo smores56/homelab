@@ -28,7 +28,7 @@ image_enables() { # unit basename
 }
 
 @test "the egress policy grants the FxA token exchange and the account's sync node" {
-  python3 - hosts/server/rootfs/usr/share/smortress/agent/egress-policy.json <<'PYJSON'
+  python3 - hosts/server/rootfs/usr/share/homelab/agent/egress-policy.json <<'PYJSON'
 import json, sys
 document = json.load(open(sys.argv[1], encoding="utf-8"))
 # The browser is the only client of this gate, and the hosts are the three its
@@ -64,7 +64,7 @@ egress_gate_reaches_upstream_on_the_collectors_network() { # gate
 }
 
 egress_gate_reads_the_policy_read_only() { # gate
-  grep -qF 'egress-policy.json:/etc/smortress/agent/egress-policy.json:ro' "$(egress_gate "$1")"
+  grep -qF 'egress-policy.json:/etc/homelab/agent/egress-policy.json:ro' "$(egress_gate "$1")"
 }
 
 quadlet_runs_a_pinned_image() { # quadlet
@@ -100,7 +100,7 @@ unset _gate _unit _base
 }
 
 secret_has_a_strict_manifest_entry() { # secret
-  grep -qE "^${1//./\\.}\.yaml[[:space:]]" hosts/server/rootfs/usr/share/smortress/secrets.manifest
+  grep -qE "^${1//./\\.}\.yaml[[:space:]]" hosts/server/rootfs/usr/share/homelab/secrets.manifest
 }
 
 secret_becomes_a_podman_secret() { # secret
@@ -119,10 +119,10 @@ unset _secret
 #     derived from the two gate Quadlets rather than repeated here: moving the
 #     proxy or the resolver has to fail this section too.
 readonly waterfox=hosts/server/units/quadlet/agent-waterfox.container
-readonly waterfox_seed=hosts/server/units/systemd/smortress-agent-waterfox-seed.service
-readonly waterfox_frag=hosts/server/units/systemd/smortress-agent-collect@waterfox.service.d/10-collect.conf
-readonly waterfox_path=hosts/server/units/systemd/smortress-agent-collect-waterfox.path
-readonly waterfox_timer=hosts/server/units/systemd/smortress-agent-collect-waterfox.timer
+readonly waterfox_seed=hosts/server/units/systemd/agent-waterfox-seed.service
+readonly waterfox_frag=hosts/server/units/systemd/agent-collect@waterfox.service.d/10-collect.conf
+readonly waterfox_path=hosts/server/units/systemd/agent-collect-waterfox.path
+readonly waterfox_timer=hosts/server/units/systemd/agent-collect-waterfox.timer
 readonly browsing_profile=/var/lib/agent/local/quarantine/waterfox-profile/profile
 
 egress_proxy_ip() {
@@ -226,8 +226,8 @@ unset _flag
 }
 
 @test "the browser starts after its profile is seeded" {
-  grep -qE '^After=.*smortress-agent-waterfox-seed\.service' "$waterfox" &&
-    grep -qE '^Wants=.*smortress-agent-waterfox-seed\.service' "$waterfox"
+  grep -qE '^After=.*agent-waterfox-seed\.service' "$waterfox" &&
+    grep -qE '^Wants=.*agent-waterfox-seed\.service' "$waterfox"
 }
 
 @test "$waterfox_seed exists" {
@@ -272,14 +272,14 @@ unset _flag
 # The archive carries the account's session, and it is a file the operator staged:
 # nothing here decrypts a SOPS output, so the unit that runs it holds no secret.
 @test "the seed holds no Podman secret" {
-  ! grep -qE -- '--secret|/run/smortress/secrets' "$waterfox_seed"
+  ! grep -qE -- '--secret|/run/homelab/secrets' "$waterfox_seed"
 }
 
 @test "the image enables the seed unit" {
-  grep -qF 'smortress-agent-waterfox-seed.service' hosts/server/Containerfile
+  grep -qF 'agent-waterfox-seed.service' hosts/server/Containerfile
 }
 
-# Since SDLC #1021 the browsing pass is `smortress-agent-collect@waterfox.service`:
+# Since SDLC #1021 the browsing pass is `agent-collect@waterfox.service`:
 # the snapshot is the fragment's `ExecStartPre=` and the collection is the
 # template's one stage. There is no third stage: the feed the collection writes is
 # the readable form, so nothing publishes a view beside it.
@@ -290,11 +290,11 @@ unset _flag
 @test "the browsing instance is the snapshot and the collection" {
   assert_equal "$(grep -cE '^ExecStartPre=' "$waterfox_frag")" 1
   assert_equal "$(grep -cE '^ExecStart=' "$waterfox_frag")" 0
-  assert_equal "$(grep -cE '^ExecStart(Pre)?=' hosts/server/units/systemd/smortress-agent-collect@.service)" 1
+  assert_equal "$(grep -cE '^ExecStart(Pre)?=' hosts/server/units/systemd/agent-collect@.service)" 1
 }
 
 @test "the snapshot is the stage that runs first" {
-  grep -qxF 'ExecStartPre=/usr/bin/podman run --rm --replace --name smortress-agent-waterfox-snapshot \' \
+  grep -qxF 'ExecStartPre=/usr/bin/podman run --rm --replace --name agent-waterfox-snapshot \' \
     "$waterfox_frag" &&
     grep -qF -- '-m apps.waterfox_ingest.snapshot --database /profile/profile/places.sqlite' "$waterfox_frag"
 }
@@ -325,7 +325,7 @@ unset _flag
 @test "no stage has a network" {
   # The fragment inherits the template's `--network $AGENT_COLLECT_NETWORK`, whose
   # default is `none`, and overrides nothing: the one stage it writes names `none`.
-  grep -qxF 'Environment=AGENT_COLLECT_NETWORK=none' hosts/server/units/systemd/smortress-agent-collect@.service
+  grep -qxF 'Environment=AGENT_COLLECT_NETWORK=none' hosts/server/units/systemd/agent-collect@.service
   assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$waterfox_frag")" 1
   assert_equal "$(grep -cE -- '^[[:space:]]*--network none' "$waterfox_frag")" 1
 }
@@ -338,7 +338,7 @@ unset _flag
 }
 
 @test "the collection pass holds no Podman secret" {
-  ! grep -qE -- '--secret' hosts/server/units/systemd/smortress-agent-collect@.service "$waterfox_frag"
+  ! grep -qE -- '--secret' hosts/server/units/systemd/agent-collect@.service "$waterfox_frag"
 }
 
 for _image in $(grep -oE 'ghcr\.io/smores56/homelab-platform/[a-z-]+@sha256:[0-9a-f]{64}' "$waterfox_frag"); do
@@ -346,7 +346,7 @@ for _image in $(grep -oE 'ghcr\.io/smores56/homelab-platform/[a-z-]+@sha256:[0-9
 done
 unset _image
 
-for _unit in smortress-agent-collect-waterfox.path smortress-agent-collect-waterfox.timer; do
+for _unit in agent-collect-waterfox.path agent-collect-waterfox.timer; do
   registered "the image enables $_unit" image_enables "$_unit"
 done
 unset _unit
@@ -356,7 +356,7 @@ unset _unit
 }
 
 @test "the watcher runs the collection pass" {
-  assert_equal "$(sed -n 's/^Unit=//p' "$waterfox_path")" 'smortress-agent-collect@waterfox.service'
+  assert_equal "$(sed -n 's/^Unit=//p' "$waterfox_path")" 'agent-collect@waterfox.service'
 }
 
 @test "the watcher follows the profile's Places database" {
@@ -372,7 +372,7 @@ unset _unit
 }
 
 @test "the reconcile timer runs the collection pass" {
-  assert_equal "$(sed -n 's/^Unit=//p' "$waterfox_timer")" 'smortress-agent-collect@waterfox.service'
+  assert_equal "$(sed -n 's/^Unit=//p' "$waterfox_timer")" 'agent-collect@waterfox.service'
 }
 
 @test "the reconcile timer closes a missed pass on the next boot" {
@@ -413,7 +413,7 @@ unset _module
     if ! grep -qx '\[Install\]' "hosts/server/units/systemd/$unit"; then
       never_starts+=("$unit")
     fi
-  done < <(grep -oE 'smortress-[a-z0-9.-]+\.(service|timer|path)' <<<"$enable_block" | sort -u)
+  done < <(grep -oE '[a-z0-9.-]+\.(service|timer|path)' <<<"$enable_block" | sort -u)
   if ((${#never_starts[@]} != 0)); then
     printf '%s\n' "${never_starts[*]}" >&2
     return 1

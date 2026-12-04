@@ -206,7 +206,7 @@ done
 
 @test "dry-run restore plans the restore-drill helper" {
     run_dry restore agent-local --backend all
-    grep -qF 'smortress-restic-restore-drill' <<<"$out"
+    grep -qF 'restic-restore-drill' <<<"$out"
 }
 
 # One restore writes tens of GiB. The default target belongs on a data disk: a

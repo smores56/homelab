@@ -157,7 +157,7 @@ while IFS=$'\t' read -r source dest; do
   fi
 done <"$manifest"
 
-install -d "$out/usr/share/smortress"
+install -d "$out/usr/share/homelab"
 # Two files, not one with a kind column: `sysext-units.txt` is read by the
 # updater that shipped before the kinds existed, which assigns the whole line to
 # one variable. A tab would make that version verify "name<TAB>quadlet" and
@@ -165,20 +165,20 @@ install -d "$out/usr/share/smortress"
 # subset is a second, additive file -- absent from an older extension, which a
 # reader treats as "no generated units".
 if ((${#shipped[@]})); then
-  printf '%s\n' "${shipped[@]}" | LC_ALL=C sort >"$out/usr/share/smortress/sysext-units.txt"
+  printf '%s\n' "${shipped[@]}" | LC_ALL=C sort >"$out/usr/share/homelab/sysext-units.txt"
 else
-  : >"$out/usr/share/smortress/sysext-units.txt"
+  : >"$out/usr/share/homelab/sysext-units.txt"
 fi
 if ((${#generated[@]})); then
-  printf '%s\n' "${generated[@]}" | LC_ALL=C sort >"$out/usr/share/smortress/sysext-quadlets.txt"
+  printf '%s\n' "${generated[@]}" | LC_ALL=C sort >"$out/usr/share/homelab/sysext-quadlets.txt"
 else
-  : >"$out/usr/share/smortress/sysext-quadlets.txt"
+  : >"$out/usr/share/homelab/sysext-quadlets.txt"
 fi
 # The paths and digests are the release's baseline for the live apply; the third
 # list is separate for the same reason as the second, an older updater reads only
 # the bare one. Written beside the live file and renamed over it: an interrupted
 # stage leaves the previous manifest, not half of one for the next diff to read.
-digest_file=$out/usr/share/smortress/sysext-quadlet-digests.txt
+digest_file=$out/usr/share/homelab/sysext-quadlet-digests.txt
 if ((${#digests[@]})); then
   printf '%s\n' "${digests[@]}" | LC_ALL=C sort >"$digest_file.new"
 else

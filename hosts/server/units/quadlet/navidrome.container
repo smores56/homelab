@@ -17,13 +17,14 @@
 # Navidrome uses to build its absolute URLs.
 [Unit]
 Description=Navidrome music server (music recovery group)
-Requires=smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-navidrome.service
-After=network-online.target smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-navidrome.service
+Requires=zfs-ready@raw-music.service zfs-ready@state-navidrome.service
+After=network-online.target zfs-ready@raw-music.service zfs-ready@state-navidrome.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/navidrome@sha256:38dc2727bfcfd5ede290f8ada114fc90368146f265ae4701ddddbcbe2a44ee52
-ContainerName=smortress-navidrome
+Image=ghcr.io/smores56/homelab-platform/navidrome:latest
+AutoUpdate=registry
+ContainerName=navidrome
 Network=navidrome.network
 User=1000:1000
 Environment=ND_MUSICFOLDER=/music

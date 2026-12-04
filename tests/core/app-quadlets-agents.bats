@@ -81,7 +81,7 @@ gateway_network() { # quadlet
   assert_success
   # Without the mount the shell sees an empty /srv/files and the agent reports a
   # plane that has no data rather than a mount that never happened.
-  run grep -F 'smortress-zfs-ready@raw-files.service' "$agent_local"
+  run grep -F 'zfs-ready@raw-files.service' "$agent_local"
   assert_success
 }
 
@@ -102,11 +102,11 @@ gateway_network() { # quadlet
   assert_success
   # A bind over a mountpoint whose dataset is not up yet is an empty directory:
   # the agent would read a library or a feed that is not there and say nothing.
-  run grep -F 'smortress-zfs-ready@raw-photos.service' "$agent_local"
+  run grep -F 'zfs-ready@raw-photos.service' "$agent_local"
   assert_success
-  run grep -F 'smortress-zfs-ready@raw-music.service' "$agent_local"
+  run grep -F 'zfs-ready@raw-music.service' "$agent_local"
   assert_success
-  run grep -F 'smortress-zfs-ready@state-agent-feeds.service' "$agent_local"
+  run grep -F 'zfs-ready@state-agent-feeds.service' "$agent_local"
   assert_success
 }
 
@@ -154,9 +154,9 @@ volume_host_paths() { # quadlet -> one host path per Volume= line
   assert_success
   # Both datasets must be up first, or the bind mounts an empty directory over
   # the mountpoint and the agent reads a plane that is not there yet.
-  run grep -F 'smortress-zfs-ready@raw-git.service' "$agent_general"
+  run grep -F 'zfs-ready@raw-git.service' "$agent_general"
   assert_success
-  run grep -F 'smortress-zfs-ready@raw-books.service' "$agent_general"
+  run grep -F 'zfs-ready@raw-books.service' "$agent_general"
   assert_success
 }
 
@@ -207,22 +207,22 @@ unset _q
 # before the model server starts.
 @test "the rule that lets the model server map the GPU ships" {
   grep -qF '(allow nvidia_container_t container_file_t (chr_file (map)))' \
-    hosts/server/rootfs/usr/share/selinux/smortress/agent-nvidia-map.cil
+    hosts/server/rootfs/usr/share/selinux/homelab/homelab.cil
 }
 
 @test "the rule is loaded before the model server starts" {
-  local map_unit=hosts/server/units/systemd/smortress-selinux-nvidia-map.service
+  local map_unit=hosts/server/units/systemd/selinux-nvidia-map.service
   grep -qxF 'Before=agent-model.service' "$map_unit" &&
-    grep -qF 'semodule -i /usr/share/selinux/smortress/agent-nvidia-map.cil' "$map_unit" &&
-    grep -qE '^(Wants|Requires)=.*smortress-selinux-nvidia-map\.service' "$agent_model" &&
-    grep -qE '^After=.*smortress-selinux-nvidia-map\.service' "$agent_model"
+    grep -qF 'semodule -i /usr/share/selinux/homelab/homelab.cil' "$map_unit" &&
+    grep -qE '^(Wants|Requires)=.*selinux-nvidia-map\.service' "$agent_model" &&
+    grep -qE '^After=.*selinux-nvidia-map\.service' "$agent_model"
 }
 
 @test "the CDI spec is generated before the model container starts" {
   grep -q 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' \
-    hosts/server/units/systemd/smortress-nvidia-cdi.service &&
-    grep -q '^Before=agent-model.service$' hosts/server/units/systemd/smortress-nvidia-cdi.service &&
-    grep -qE '^(Requires|After)=.*smortress-nvidia-cdi.service' "$agent_model"
+    hosts/server/units/systemd/nvidia-cdi.service &&
+    grep -q '^Before=agent-model.service$' hosts/server/units/systemd/nvidia-cdi.service &&
+    grep -qE '^(Requires|After)=.*nvidia-cdi.service' "$agent_model"
 }
 
 # The provider key is one file, read by one program. Nothing else may name it.
@@ -337,7 +337,7 @@ unset _q
   local state
   for state in general local; do
     jq -e '.tools.ssrf_whitelist | index("10.89.0.0/16")' \
-      "hosts/server/rootfs/usr/share/smortress/agent/$state-config.json" >/dev/null
+      "hosts/server/rootfs/usr/share/homelab/agent/$state-config.json" >/dev/null
   done
   if grep -q '^Subnet=' hosts/server/units/quadlet/agent-local.network hosts/server/units/quadlet/agent-general.network; then
     printf 'a network pins a subnet; the allocator hands out the /24s\n' >&2
@@ -355,9 +355,9 @@ unset _q
 }
 
 @test "the general config searches through the tinyfish proxy" {
-  local config=hosts/server/rootfs/usr/share/smortress/agent/general-config.json
+  local config=hosts/server/rootfs/usr/share/homelab/agent/general-config.json
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
-    http://smortress-tinyfish-proxy:18009/mcp
+    http://tinyfish-proxy:18009/mcp
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" \
     search,fetch_content
   # No header, so no key: the proxy is the only holder.
@@ -365,9 +365,9 @@ unset _q
 }
 
 @test "the personal config searches through the tinyfish proxy too" {
-  local config=hosts/server/rootfs/usr/share/smortress/agent/local-config.json
+  local config=hosts/server/rootfs/usr/share/homelab/agent/local-config.json
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
-    http://smortress-tinyfish-proxy:18009/mcp
+    http://tinyfish-proxy:18009/mcp
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" \
     search,fetch_content
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.headers // {} | length' "$config")" 0
@@ -378,17 +378,17 @@ unset _q
 # tools. The config and the Quadlet carry one reviewed list, so a tool enabled
 # on one side without the other is a drift the suite refuses.
 @test "the personal config names the media sidecar and the general one does not" {
-  local personal=hosts/server/rootfs/usr/share/smortress/agent/local-config.json
-  local general=hosts/server/rootfs/usr/share/smortress/agent/general-config.json
+  local personal=hosts/server/rootfs/usr/share/homelab/agent/local-config.json
+  local general=hosts/server/rootfs/usr/share/homelab/agent/general-config.json
   assert_equal "$(jq -r '.tools.mcp_servers["agent-media"].url' "$personal")" \
-    http://smortress-agent-media:18010/mcp
+    http://agent-media:18010/mcp
   assert_equal "$(jq -r '.tools.mcp_servers["agent-media"].type' "$personal")" streamableHttp
   assert_equal "$(jq -r '.tools.mcp_servers["agent-media"].tool_timeout' "$personal")" 60
   refute jq -e '.tools.mcp_servers["agent-media"]' "$general"
 }
 
 @test "the sidecar's tool list is the same in the config and the Quadlet" {
-  local personal=hosts/server/rootfs/usr/share/smortress/agent/local-config.json
+  local personal=hosts/server/rootfs/usr/share/homelab/agent/local-config.json
   local config_tools quadlet_tools name
   config_tools=$(jq -r '.tools.mcp_servers["agent-media"].enabled_tools | join(",")' "$personal")
   quadlet_tools=$(sed -n 's/^Environment=AGENT_MEDIA_ENABLED_TOOLS=//p' "$agent_media")
@@ -402,7 +402,7 @@ unset _q
 @test "the seed reconciles the media sidecar for the personal deployment only" {
   grep -qF 'if state == "local":' hosts/server/scripts/agent-config-seed.sh &&
     grep -qF 'tools.setdefault("mcp_servers", {})["agent-media"] = {' hosts/server/scripts/agent-config-seed.sh &&
-    grep -qF 'http://smortress-agent-media:18010/mcp' hosts/server/scripts/agent-config-seed.sh
+    grep -qF 'http://agent-media:18010/mcp' hosts/server/scripts/agent-config-seed.sh
 }
 
 @test "the tinyfish image ships the proxy as its entrypoint" {
@@ -421,7 +421,7 @@ each_model_slot_is_pinned() {
   local model_context slot_parallel config_context
   model_context=$(sed -n 's/^Exec=.*-c \([0-9]*\).*/\1/p' "$agent_model")
   slot_parallel=$(sed -n 's/^Exec=.*--parallel \([0-9]*\).*/\1/p' "$agent_model")
-  config_context=$(jq -r '.agents.defaults.contextWindowTokens' hosts/server/rootfs/usr/share/smortress/agent/local-config.json)
+  config_context=$(jq -r '.agents.defaults.contextWindowTokens' hosts/server/rootfs/usr/share/homelab/agent/local-config.json)
   if [[ -z $model_context || -z $slot_parallel || $slot_parallel -le 0 ]] ||
     ((model_context % slot_parallel != 0)) ||
     ((model_context / slot_parallel != config_context)) || ((config_context < 64000)); then
@@ -430,7 +430,7 @@ each_model_slot_is_pinned() {
   fi
 }
 
-_model_context=$(jq -r '.agents.defaults.contextWindowTokens' hosts/server/rootfs/usr/share/smortress/agent/local-config.json)
+_model_context=$(jq -r '.agents.defaults.contextWindowTokens' hosts/server/rootfs/usr/share/homelab/agent/local-config.json)
 registered "each model slot is pinned to $_model_context tokens like the config" each_model_slot_is_pinned
 unset _model_context
 
@@ -440,8 +440,8 @@ unset _model_context
 
 
 @test "the two deployments point at their own model endpoint" {
-  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/usr/share/smortress/agent/general-config.json)"     http://smortress-agent-proxy:18003/v1
-  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/usr/share/smortress/agent/local-config.json)"     http://smortress-agent-model:8080/v1
+  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/usr/share/homelab/agent/general-config.json)"     http://agent-proxy:18003/v1
+  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/usr/share/homelab/agent/local-config.json)"     http://agent-model:8080/v1
 }
 
 # The WebUI is the only way into either deployment, so the password gate is the
@@ -467,26 +467,26 @@ unset _model_context
 # adds concurrency, not authority. The cap is what keeps it inside the llama.cpp
 # slots; the general side pays a hosted provider, so its cap is lower still.
 @test "the personal subagent cap is two" {
-  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents'     hosts/server/rootfs/usr/share/smortress/agent/local-config.json)" 2
+  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents'     hosts/server/rootfs/usr/share/homelab/agent/local-config.json)" 2
 }
 
 @test "the general subagent cap is three" {
-  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents'     hosts/server/rootfs/usr/share/smortress/agent/general-config.json)" 3
+  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents'     hosts/server/rootfs/usr/share/homelab/agent/general-config.json)" 3
 }
 
 # The web tools are the only tools nanobot adds that the sealed personal network
 # cannot serve; leaving them on would report every fetch as a fault.
 @test "the personal config switches the web tools off" {
-  assert_equal "$(jq -r '.tools.web.enable'     hosts/server/rootfs/usr/share/smortress/agent/local-config.json)" false
+  assert_equal "$(jq -r '.tools.web.enable'     hosts/server/rootfs/usr/share/homelab/agent/local-config.json)" false
 }
 
 # nanobot 0.4.2 has one switch for web_search and web_fetch, so the MCP server is
 # the search and fetch path on both sides and the built-in tools are off.
 @test "both configs switch the built-in web tools off" {
   assert_equal "$(jq -r '.tools.web.enable' \
-    hosts/server/rootfs/usr/share/smortress/agent/general-config.json)" false
+    hosts/server/rootfs/usr/share/homelab/agent/general-config.json)" false
   assert_equal "$(jq -r '.tools.web.enable' \
-    hosts/server/rootfs/usr/share/smortress/agent/local-config.json)" false
+    hosts/server/rootfs/usr/share/homelab/agent/local-config.json)" false
 }
 
 # nanobot has no _FILE variant for its WebUI password, so the seed unit writes it
@@ -508,14 +508,14 @@ unset _model_context
 # which is the only reason it exists as its own unit -- and the uid and mount set
 # that let it chown what it writes.
 @test "the seed quadlet orders the datasets before the gateways and runs as root" {
-  grep -qE '^Requires=.*smortress-zfs-ready@state-agent-local\.service.*smortress-zfs-ready@state-agent-general\.service' "$seed_quadlet" &&
-    grep -qE '^After=.*smortress-sops-decrypt\.service' "$seed_quadlet" &&
+  grep -qE '^Requires=.*zfs-ready@state-agent-local\.service.*zfs-ready@state-agent-general\.service' "$seed_quadlet" &&
+    grep -qE '^After=.*sops-decrypt\.service' "$seed_quadlet" &&
     grep -qxF 'Before=agent-local.service agent-general.service' "$seed_quadlet" &&
     grep -qxF 'Type=oneshot' "$seed_quadlet" &&
     grep -qxF 'RemainAfterExit=yes' "$seed_quadlet" &&
     grep -qxF 'Volume=/var/lib/agent/local:/var/lib/agent/local:rw' "$seed_quadlet" &&
     grep -qxF 'Volume=/var/lib/agent/general:/var/lib/agent/general:rw' "$seed_quadlet" &&
-    grep -qxF 'Volume=/run/smortress/secrets:/run/smortress/secrets:ro' "$seed_quadlet" &&
+    grep -qxF 'Volume=/run/homelab/secrets:/run/homelab/secrets:ro' "$seed_quadlet" &&
     grep -qxF 'ReadOnly=true' "$seed_quadlet" &&
     # No User=: the seed chowns to 1000:1000.
     ! grep -q '^User=' "$seed_quadlet"
@@ -535,7 +535,7 @@ unset _model_context
     images/agent-runtime/Containerfile &&
     ! grep -qF 'agent-config' hosts/server/Containerfile
   awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv |
-    grep -qxF -- '/usr/share/containers/systemd/smortress-agent-config.container'
+    grep -qxF -- '/usr/share/containers/systemd/agent-config.container'
 }
 
 # shellcheck disable=SC2016  # the matched text is the seed script's own source line
@@ -682,8 +682,8 @@ unset _q _line _path _seen
 # this is one definition in their template, which every stage then names.
 @test "the collector units name the package root in PYTHONPATH" {
   local u
-  for u in hosts/server/units/systemd/smortress-agent-collect@.service \
-    hosts/server/units/systemd/smortress-agent-mail-stream.service; do
+  for u in hosts/server/units/systemd/agent-collect@.service \
+    hosts/server/units/systemd/agent-mail-stream.service; do
     if ! grep -qF -- '--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane' "$u"; then
       printf '%s\n' "$(grep -F -- '--env PYTHONPATH=' "$u" || true)" >&2
       return 1

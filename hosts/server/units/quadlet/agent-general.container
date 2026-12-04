@@ -3,13 +3,13 @@
 # is reached through the proxy, never directly.
 #
 # The gateway never holds the hosted provider key. Its config names
-# `http://smortress-agent-proxy:18003/v1` with no real key, and the only copy of
+# `http://agent-proxy:18003/v1` with no real key, and the only copy of
 # the provider credential is in agent-proxy
 # (hosts/server/units/quadlet/agent-proxy.container): a prompt-injected agent
 # therefore costs this host's gateway, not the hosted account. That is the whole
 # reason for the extra hop.
 #
-# The WebUI password is not in this unit. smortress-agent-config.service writes
+# The WebUI password is not in this unit. agent-config.service writes
 # it into the seeded config every boot from the decrypted
 # agent-ui-general-password secret, so the password rotates with the secret
 # rather than with the image.
@@ -29,13 +29,14 @@
 # rewrite the label of a tree a Syncthing or a git service also owns.
 [Unit]
 Description=nanobot general agent (hosted model via the proxy)
-Requires=smortress-zfs-ready@state-agent-general.service smortress-zfs-ready@raw-git.service smortress-zfs-ready@raw-books.service smortress-sops-decrypt.service smortress-agent-config.service
-After=network-online.target smortress-zfs-ready@state-agent-general.service smortress-zfs-ready@raw-git.service smortress-zfs-ready@raw-books.service smortress-sops-decrypt.service smortress-agent-config.service agent-proxy.service tinyfish-proxy.service
+Requires=zfs-ready@state-agent-general.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service agent-config.service
+After=network-online.target zfs-ready@state-agent-general.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service agent-config.service agent-proxy.service tinyfish-proxy.service
 Wants=network-online.target agent-proxy.service tinyfish-proxy.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/nanobot@sha256:8e6607d311a0f47c8da50ca7a42904e3b2e99947db91d93898bbde6bca26c92c
-ContainerName=smortress-agent-general
+Image=ghcr.io/smores56/homelab-platform/nanobot:latest
+AutoUpdate=registry
+ContainerName=agent-general
 Network=agent-general.network
 User=1000:1000
 # The WebUI listens on the websocket port inside the container; Serve forwards

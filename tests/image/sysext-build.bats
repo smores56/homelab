@@ -107,7 +107,7 @@ EOF
     local csum nsum
     csum=$(sha256sum "$container" | cut -d' ' -f1)
     nsum=$(sha256sum "$network" | cut -d' ' -f1)
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlet-digests.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlet-digests.txt"
     assert_output "$(printf '/usr/share/containers/systemd/work.container\t%s\n/usr/share/containers/systemd/work.network\t%s' "$csum" "$nsum")"
 }
 
@@ -151,7 +151,7 @@ EOF
     run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --out "$BATS_TEST_TMPDIR/out"
     assert_success
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlet-digests.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlet-digests.txt"
     assert_output ''
 }
 
@@ -162,7 +162,7 @@ EOF
     printf '[Container]\nImage=scratch\n' >"$quadlet"
     printf '%s\t/usr/share/containers/systemd/work.container\n' "$quadlet" \
         >"$BATS_TEST_TMPDIR/payload.tsv"
-    local digests=$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlet-digests.txt
+    local digests=$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlet-digests.txt
     install -d "$(dirname "$digests")"
     printf 'stale\n' >"$digests"
     local before
@@ -183,7 +183,7 @@ EOF
     run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --out "$BATS_TEST_TMPDIR/out"
     assert_success
-    local digests=$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlet-digests.txt
+    local digests=$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlet-digests.txt
     assert [ -f "$digests" ]
     assert_equal "$(wc -c <"$digests")" 0
 }

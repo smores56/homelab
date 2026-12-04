@@ -1,6 +1,8 @@
 # Datasets
 
-`/srv` is the datasource tree and `/var/lib` is the service-state tree.
+`/srv` is the datasource tree and `/var/lib` is the service-state tree. Every
+dataset lives on the one pool, `tank`; the pool name is not part of a dataset's
+identity, so a dataset is always `tank/raw/<group>` or `tank/state/<app>`.
 `hosts/server/scripts/storage-layout.sh` is the single table that names every
 dataset, its mountpoint, owner, mode, quota and restore unit. This page states
 what a dataset may contain and the one property a consumer's mount mode follows.

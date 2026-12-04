@@ -12,12 +12,13 @@ Description=Fetch and merge the runtime system extension a boot cannot do withou
 # is the capability, so that is what the condition asks.
 ConditionPathExists=!{{SYSEXT_REQUIRED}}
 After=network-online.target
+Wants=sysext-update.service
 Wants=network-online.target
 # The boot's other merge goes first: sysext-boot applies what is already on disk,
 # and two `systemd-sysext refresh` runs against one extensions directory race for
 # the inode the merge device is bound to. This unit may replace the file, so it
 # is the second of the two.
-After={{UNIT_PREFIX}}-sysext-boot.service
+After=sysext-boot.service
 # The session this boot exists for is ordered after the fetch: greetd must not
 # start a login before the extension that login runs has merged. A boot that
 # cannot fetch still reaches a login -- the bound below fails this unit and
@@ -25,7 +26,9 @@ After={{UNIT_PREFIX}}-sysext-boot.service
 # failure, not a black screen.
 Before=greetd.service
 {{#if PLANE_PAGE}}
-OnFailure={{UNIT_PREFIX}}-page@%n.service
+# A boot this unit could not prepare pages like any other failed run of the plane.
+# This has to sit in [Unit]: systemd ignores OnFailure in [Service].
+OnFailure=deploy-page@%n.service
 {{/if}}
 
 [Service]

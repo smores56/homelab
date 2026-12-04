@@ -1,0 +1,26 @@
+[Unit]
+Description=Tell the person at the keyboard that platform-update staged an update
+# The rendered platform-update.service runs the plain `bootc upgrade` with no
+# --apply (lib/hosts.d/laptop.env sets PLANE_UPGRADE_ARGS empty), so an update
+# never lands on its own: it sits staged until someone reboots. The vendor
+# bootc-fetch-apply-updates.timer, which would stage and reboot, is masked at
+# build time. This unit is what tells that person, once per session.
+#
+# A user unit, not /etc/profile.d: greetd's initial_session autologin is not a
+# login shell, so no profile script runs for the only user this laptop has. The
+# unit is enabled globally at build time for the same reason syncthing.service
+# is -- a bootc build has no logged-in user to preset it for.
+#
+# default.target, not graphical-session.target: greetd's autologin opens a PAM
+# session, so the user manager exists from the start of the session, and the
+# script waits for the notification daemon instead of ordering after a target
+# Umbriel need not activate. The marker it writes is the interface a prompt reads.
+Wants=dbus.socket
+After=dbus.socket
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/bootc-update-reminder
+
+[Install]
+WantedBy=default.target

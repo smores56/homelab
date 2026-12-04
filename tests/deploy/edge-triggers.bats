@@ -4,7 +4,7 @@
 # window that makes a fresh box reachable.
 #
 # #1018 deleted the receiver, listener and Serve forward; #1010 kept the absence.
-# Since #1115 the edge has one trigger: smoresnet-platform-update.timer at 03:30,
+# Since #1115 the edge has one trigger: platform-update.timer at 03:30,
 # which runs the shared deploy-update platform role. The poll, queue, drain and
 # edge boot gate are gone.
 #
@@ -20,20 +20,16 @@ containerfile=hosts/edge/Containerfile
 	# this asserts on
 	local out=$BATS_TEST_TMPDIR/plane
 	render_plane edge "$out"
-	local service=$out/smoresnet-platform-update.service
-	local timer=$out/smoresnet-platform-update.timer
+	local service=$out/platform-update.service
+	local timer=$out/platform-update.timer
 	[[ -f $service ]] || fail "$service is missing"
 	[[ -f $timer ]] || fail "$timer is missing"
-	want=$(
-		cat <<'EOF'
-ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/edge:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/edge@$${digest}"'
-EOF
-	)
-	assert grep -qxF "$want" "$service"
-	assert grep -qxF 'OnFailure=smoresnet-page@%n.service' "$service"
+	assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' "$service"
+	refute grep -qE 'skopeo|bootc switch' "$service"
+	assert grep -qxF 'OnFailure=deploy-page@%n.service' "$service"
 	assert grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$timer"
-	assert grep -qxF 'Unit=smoresnet-platform-update.service' "$timer"
-	assert grep -qE '^[[:space:]]+smoresnet-platform-update\.timer \\$' "$containerfile"
+	assert grep -qxF 'Unit=platform-update.service' "$timer"
+	assert grep -qE '^[[:space:]]+platform-update\.timer \\$' "$containerfile"
 }
 
 # The OnFailure target used to name a unit the edge image never shipped: the page
@@ -43,12 +39,12 @@ EOF
 @test "the edge renders the page unit its update unit fails into" {
 	out=$BATS_TEST_TMPDIR/units
 	render_plane edge "$out"
-	local page=$out/'smoresnet-page@.service'
-	[[ -f $page ]] || fail "$page is not rendered: OnFailure=smoresnet-page@%n.service names nothing"
+	local page=$out/'deploy-page@.service'
+	[[ -f $page ]] || fail "$page is not rendered: OnFailure=deploy-page@%n.service names nothing"
 	assert grep -qxF 'ExecStart=/usr/libexec/deploy-page %i' "$page"
-	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$page"
-	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$page"
-	assert grep -qF '/etc/smoresnet/notifications.yaml' hosts/edge/runbook.md
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' "$page"
+	assert grep -qxF 'ReadOnlyPaths=-/etc/homelab' "$page"
+	assert grep -qF '/etc/homelab/notifications.yaml' hosts/edge/runbook.md
 }
 
 # A key the runbook does not stage is a silent lost page: the document would
@@ -57,7 +53,7 @@ EOF
 @test "the page reads the key the edge runbook stages" {
 	out=$BATS_TEST_TMPDIR/key
 	render_plane edge "$out"
-	local page=$out/'smoresnet-page@.service'
+	local page=$out/'deploy-page@.service'
 	local key
 	key=$(sed -n 's/^Environment=DEPLOY_PING_KEY=//p' "$page")
 	[[ -n $key ]] || fail "the page names no check key"
@@ -71,19 +67,19 @@ EOF
 @test "a night with nothing to switch still answers the check" {
 	out=$BATS_TEST_TMPDIR/quiet
 	render_plane edge "$out"
-	local service=$out/smoresnet-platform-update.service
+	local service=$out/platform-update.service
 	assert grep -qxF 'ExecStartPost=-/usr/libexec/deploy-page --ok %n' "$service"
-	assert grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' "$service"
-	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$service"
-	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$service"
+	assert grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' "$service"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' "$service"
+	assert grep -qxF 'ReadOnlyPaths=-/etc/homelab' "$service"
 }
 
 @test "the edge has no poll, queue, drain, or boot-gate unit" {
-	refute test -e "$units/smoresnet-deploy-poll.service"
-	refute test -e "$units/smoresnet-deploy-poll.timer"
-	refute test -e "$units/smoresnet-deploy.path"
-	refute test -e "$units/smoresnet-deploy.service"
-	refute test -e "$units/smoresnet-edge-boot-gate.service"
+	refute test -e "$units/deploy-poll.service"
+	refute test -e "$units/deploy-poll.timer"
+	refute test -e "$units/deploy.path"
+	refute test -e "$units/deploy.service"
+	refute test -e "$units/edge-boot-gate.service"
 	refute test -e "$rootfs/usr/libexec/deploy-poll"
 	refute test -e "$rootfs/usr/libexec/deploy-drain-edge"
 	refute test -e "$rootfs/usr/libexec/edge-boot-gate"
@@ -96,9 +92,9 @@ EOF
 # this box, so neither can come back without a failing assertion.
 
 @test "no inbound deploy unit ships" {
-	refute test -e "$units/smoresnet-deploy-forward.service"
-	refute test -e "$units/smoresnet-deploy-listener.service"
-	refute grep -qE '^[[:space:]]+smoresnet-deploy-(forward|listener)' "$containerfile"
+	refute test -e "$units/deploy-forward.service"
+	refute test -e "$units/deploy-listener.service"
+	refute grep -qE '^[[:space:]]+deploy-(forward|listener)' "$containerfile"
 }
 
 @test "the image ships no receiver" {
@@ -128,20 +124,20 @@ EOF
 # 5 states the window; the unit is its implementation.
 
 @test "the pre-join window ships, runs the helper, and is decided by the marker" {
-	local unit=$units/smoresnet-firewall-prejoin.service
-	local helper=$rootfs/usr/libexec/smoresnet-firewall-prejoin
-	[[ -f $unit ]] || fail 'smoresnet-firewall-prejoin.service is missing'
-	[[ -x $helper ]] || fail 'smoresnet-firewall-prejoin is missing or not executable'
-	assert grep -qxF 'ExecStart=/usr/libexec/smoresnet-firewall-prejoin' "$unit"
-	assert grep -qxF '      smoresnet-firewall-prejoin.service \' "$containerfile"
+	local unit=$units/firewall-prejoin.service
+	local helper=$rootfs/usr/libexec/firewall-prejoin
+	[[ -f $unit ]] || fail 'firewall-prejoin.service is missing'
+	[[ -x $helper ]] || fail 'firewall-prejoin is missing or not executable'
+	assert grep -qxF 'ExecStart=/usr/libexec/firewall-prejoin' "$unit"
+	assert grep -qxF '      firewall-prejoin.service \' "$containerfile"
 	# The marker is the helper's own decision, so the unit carries no condition:
 	# both states have work to do, and only one of them is "do nothing".
 	refute grep -qE '^ConditionPathExists' "$unit"
-	assert grep -qF '/var/lib/smoresnet/tailscale-enrolled' "$helper"
+	assert grep -qF '/var/lib/homelab/tailscale-enrolled' "$helper"
 }
 
 @test "the pre-join helper opens ssh on the public zone and closes it after" {
-	local helper=$rootfs/usr/libexec/smoresnet-firewall-prejoin
+	local helper=$rootfs/usr/libexec/firewall-prejoin
 	assert grep -qF -- '--add-service=ssh' "$helper"
 	assert grep -qF -- '--remove-service=ssh' "$helper"
 	# Runtime rules only: the shipped zone is the reviewed answer, and a second
@@ -153,8 +149,8 @@ EOF
 @test "the pre-join window is the only place 22 reaches the public zone" {
 	# The shipped zones are unchanged: ssh is in the tailscale zone and nowhere
 	# else, so the runtime rule is the whole of the difference.
-	local public=$rootfs/usr/share/smoresnet/firewalld/zones/public.xml
-	local tailnet=$rootfs/usr/share/smoresnet/firewalld/zones/tailscale.xml
+	local public=$rootfs/usr/share/homelab/firewalld/zones/public.xml
+	local tailnet=$rootfs/usr/share/homelab/firewalld/zones/tailscale.xml
 	refute grep -qE '<service name="ssh"/>|<port port="22"' "$public"
 	assert grep -qxF '  <port port="22" protocol="tcp"/>' "$tailnet"
 }

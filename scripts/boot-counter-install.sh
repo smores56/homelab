@@ -26,7 +26,7 @@ _smolib=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/log.sh
 # shellcheck source=/dev/null
 source "$_smolib"
 
-snippet=${BOOT_COUNTER_SNIPPET:-/usr/share/smoresnet/boot-counter.cfg}
+snippet=${BOOT_COUNTER_SNIPPET:-/usr/share/homelab/boot-counter.cfg}
 boot_dir=${BOOT_COUNTER_BOOT_DIR:-/boot}
 target=$boot_dir/grub2/custom.cfg
 mount_bin=${MOUNT_BIN:-mount}
@@ -43,7 +43,7 @@ if cmp -s -- "$snippet" "$target" 2>/dev/null; then
   exit 0
 fi
 
-# /boot arrives read-only. smoresnet-boot-rw.service remounts it before this
+# /boot arrives read-only. boot-rw.service remounts it before this
 # unit, and this is the belt to its braces for a boot where it did not run: an
 # unwritable /boot is a counter greenboot cannot arm, never a failed boot.
 if ! : >"$boot_dir/.counter-write-probe" 2>/dev/null; then

@@ -5,21 +5,21 @@
 # differs between hosts is here — the name the verdict carries, the budget, and
 # what is probed — so the shared check has no host in it.
 #
-# "Serving" is the list greenboot's check reads: /usr/share/smortress/deploy-units.txt
+# "Serving" is the list greenboot's check reads: /usr/share/homelab/deploy-units.txt
 # names the units a healthy host keeps active. Reusing it is deliberate -- it is
 # the one definition of this host's job, and a second list would drift from it.
-check_name=10-smortress-health
+check_name=10-server-health
 # The 300 s budget is the one the old post-boot check used for the same wait, and
 # the greenboot-healthcheck drop-in raises the unit's timeout to cover it
 # (hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf).
-budget=${GREENBOOT_SMORTRESS_BUDGET:-300}
-units_file=${GREENBOOT_DEPLOY_UNITS:-/usr/share/smortress/deploy-units.txt}
+budget=${GREENBOOT_SERVER_BUDGET:-300}
+units_file=${GREENBOOT_DEPLOY_UNITS:-/usr/share/homelab/deploy-units.txt}
 
 assertions() {
   # The pool is the data plane: when it is not ONLINE, every app, every backup
   # and every restore is failing at once, whatever the units report.
   while :; do
-    health=$(zpool list -H -o health smortress 2>/dev/null) || health=
+    health=$(zpool list -H -o health tank 2>/dev/null) || health=
     [[ $health == ONLINE ]] && break
     if expired; then
       report zpool "${health:-unreadable}"

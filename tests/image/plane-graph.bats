@@ -8,7 +8,7 @@
 # path a documented step produces.
 #
 # The class is the one no other gate sees. On 2026-12-01 the edge named
-# OnFailure=smoresnet-page@%n.service and the image shipped no such unit, so a
+# OnFailure=deploy-page@%n.service and the image shipped no such unit, so a
 # failed nightly switch paged nobody for as long as it stood; both checkers
 # grepped the string, and systemd-analyze verify exits 0 on a dangling target.
 #
@@ -22,13 +22,13 @@ checker=scripts/check/plane-graph.sh
 # and runbook.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server/rootfs/usr/share/smortress" "$dir/hosts/edge"
+    mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server/rootfs/usr/share/homelab" "$dir/hosts/edge"
     cp -a lib/systemd lib/hosts.d "$dir/lib/"
     cp "$checker" scripts/check/lib.sh "$dir/scripts/check/"
     cp hosts/server/Containerfile "$dir/hosts/server/"
     cp hosts/edge/Containerfile "$dir/hosts/edge/"
-    cp hosts/server/rootfs/usr/share/smortress/secrets.manifest \
-        "$dir/hosts/server/rootfs/usr/share/smortress/"
+    cp hosts/server/rootfs/usr/share/homelab/secrets.manifest \
+        "$dir/hosts/server/rootfs/usr/share/homelab/"
     cp hosts/edge/unit-paths.tsv hosts/edge/runbook.md "$dir/hosts/edge/"
 }
 
@@ -63,7 +63,7 @@ mutation_fails() {
 # The defect that opened this work: a failure hook that lands on nothing.
 @test "a failure hook with no shipped target fails the graph" {
     mutation_fails 'does not ship' \
-        rm 'lib/systemd/units/page@.service.in'
+        rm 'lib/systemd/units/deploy-page@.service.in'
 }
 
 @test "a helper the image does not install fails the graph" {
@@ -73,7 +73,7 @@ mutation_fails() {
 
 @test "a timer the image never enables fails the graph" {
     mutation_fails 'never enables it' \
-        sed -i 's|smoresnet-platform-update.timer|nothing.timer|' hosts/edge/Containerfile
+        sed -i 's|platform-update.timer|nothing.timer|' hosts/edge/Containerfile
 }
 
 @test "a staged secret the runbook no longer names fails the graph" {
@@ -83,5 +83,5 @@ mutation_fails() {
 
 @test "a decrypted secret with no manifest entry fails the graph" {
     mutation_fails 'has a producer' \
-        sed -i '/^notifications.yaml/d' hosts/server/rootfs/usr/share/smortress/secrets.manifest
+        sed -i '/^notifications.yaml/d' hosts/server/rootfs/usr/share/homelab/secrets.manifest
 }

@@ -22,9 +22,11 @@
 # Derived from ucore/examples/ucore-autorebase.butane at
 # 75ec7d8d10bc8af6fe23a284ea108bacd50f3173, exactly as the smortress template is:
 # stage 1 rebases through the unverified registry reference, stage 2 through the
-# signed one once the edge image's own policy and public key are running. There
-# is no uCore installer-media branch here, so no AUTOREBASE markers: `--stock`
-# is refused with `--no-account`.
+# signed one once the edge image's own policy and public key are running. Both
+# name the published tag (EDGE_REF, <repo>/edge:latest), so the box follows it
+# from the first boot on and `bootc upgrade --check` is the read-only probe.
+# There is no uCore installer-media branch here, so no AUTOREBASE markers:
+# `--stock` is refused with `--no-account`.
 #
 # RESIDUAL, stated rather than hidden: the first running deployment is the
 # unverified stage. The sha512 of this document is what controls the first boot,
@@ -60,7 +62,7 @@ storage:
       overwrite: true
       contents:
         inline: smoresnet
-    - path: /etc/pki/containers/smortress.pub
+    - path: /etc/pki/containers/homelab.pub
       mode: 0644
       overwrite: true
       contents:
@@ -70,11 +72,11 @@ storage:
       overwrite: true
       contents:
         local: lib/containers/policy.json
-    - path: /etc/containers/registries.d/ghcr.io-smortress.yaml
+    - path: /etc/containers/registries.d/ghcr.io-homelab.yaml
       mode: 0644
       overwrite: true
       contents:
-        local: lib/containers/registries.d/ghcr.io-smortress.yaml
+        local: lib/containers/registries.d/ghcr.io-homelab.yaml
 
 systemd:
   units:

@@ -34,13 +34,14 @@
 # in this namespace would never see the DNATed traffic that arrives on eth0.
 [Unit]
 Description=Hosted-model proxy for the agent-general deployment
-Requires=smortress-sops-decrypt.service smortress-quadlet-secrets.service
-After=network-online.target smortress-sops-decrypt.service smortress-quadlet-secrets.service
+Requires=sops-decrypt.service quadlet-secrets.service
+After=network-online.target sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:f8327490ec3c4050761a8eae99cfb0f01c7518482aa0509c33ae495359b3bf0d
-ContainerName=smortress-agent-proxy
+Image=ghcr.io/smores56/homelab-platform/agent-runtime:latest
+AutoUpdate=registry
+ContainerName=agent-proxy
 Network=agent-general.network
 User=1000:1000
 Secret=agent-hosted-key,type=mount,target=/run/secrets/agent-hosted-key,uid=1000,gid=1000,mode=0400

@@ -1,7 +1,9 @@
 name: sign and verify a pushed digest
 description: >-
   Signs one image digest with the platform key and proves the signature
-  containers/image reads. The flag set lives here, not in each workflow: cosign
+  containers/image reads. The digest is the handle that is signed, not a tag:
+  every artifact here publishes `latest` alone, so a tag would name whatever
+  moved last. The flag set lives here, not in each workflow: cosign
   2.6 writes the legacy `.sig` lookaside tag containers/image reads, a major
   bump flips that default to the OCI 1.1 referrer bundle, and a host would then
   reject every image with "a signature was required, but no signature exists".

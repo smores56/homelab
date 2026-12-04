@@ -30,7 +30,7 @@ family browser / Cyberduck / Android file manager
 
 ## Caddy
 
-`hosts/edge/rootfs/usr/share/smoresnet/Caddyfile` serves the name from loopback
+`hosts/edge/rootfs/usr/share/homelab/Caddyfile` serves the name from loopback
 and nothing else on it:
 
 - `forward_auth 127.0.0.1:9898` with `uri /auth` on **every** request, so a
@@ -55,9 +55,9 @@ stated requirement. Identity gate aside, the login is the whole boundary: what
 sits behind it is a read-only tree.
 
 The password is never stored. The reader decrypts
-`hosts/edge/rootfs/usr/share/smoresnet/recovery.secret` (public ciphertext,
+`hosts/edge/rootfs/usr/share/homelab/recovery.secret` (public ciphertext,
 shipped in the signed image, 0644) with it and accepts the request only if
-AES-256-GCM authenticates. `/etc/smoresnet/recovery.secret` overrides the image
+AES-256-GCM authenticates. `/etc/homelab/recovery.secret` overrides the image
 copy when an operator has placed one.
 
 - Key derivation: scrypt, `N=2^17`, `r=8`, `p=1` -- about 128 MiB and roughly a
@@ -128,7 +128,7 @@ rather than serving empty folders.
 ## The file server
 
 `copyparty` is the Fedora package, run by the image's own unit
-`hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service` as
+`hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service` as
 `User=caddy` -- the user that mounted the view. A non-root FUSE mount is visible
 only to its mounting user, so the same user is what avoids `allow_other` and the
 bootc-frozen `/etc/fuse.conf`. One unit, one command line, no config file:
@@ -179,7 +179,7 @@ which is not worth a second server on this box.
 
 ## The reader must not have a mount namespace
 
-The reader's unit (`smoresnet-recovery.service`) deliberately carries no
+The reader's unit (`recovery.service`) deliberately carries no
 `ProtectSystem`, `ProtectHome`, `PrivateTmp`, `ReadWritePaths` or
 `ProtectKernel*` option. Each of those makes systemd give the unit a private
 mount namespace, and a mount created inside one is visible to nothing else: the
@@ -205,7 +205,7 @@ regains a namespace option.
 | the decrypted tree | only the FUSE mount under `/run` (tmpfs); gone at reboot | `findmnt /run/recovery/mnt`; `sudo ls /run/recovery/view` |
 | restic's cache | `/var/cache/recovery`: encrypted pack and index copies of the repository, measured | `sudo ls -R /var/cache/recovery` |
 | the file server's state | `/var/lib/copyparty`: four random salt files under `.config` on first start and `hist/<volume>/owner.txt`; no corpus data | `sudo find /var/lib/copyparty -type f` |
-| the reader's journal | method, status, size and client IP per request; no URI and no filename (measured) | `journalctl -u smoresnet-recovery.service -n 20` |
+| the reader's journal | method, status, size and client IP per request; no URI and no filename (measured) | `journalctl -u recovery.service -n 20` |
 | the view | symlinks out of the served volume, never a writable path in it | `sudo find /run/recovery/view -maxdepth 3 -type l` |
 
 The salts are not derived from the corpus, and copyparty writes nothing into the
@@ -219,15 +219,15 @@ with `/lock`, a reader restart or a reboot.
 
 ## Deploy, verify, rollback
 
-The daily `smoresnet-platform-update.timer` (03:30) is the only deploy path: it
-resolves the published `edge:latest` tag to a digest with `skopeo inspect` and
-runs `bootc switch --enforce-container-sigpolicy --apply` on that digest, so the
-reader, the file server, the Caddyfile and the blob move together with the image.
-Nothing on the box polls GitHub.
+The daily `platform-update.timer` (03:30) is the only deploy path: the
+deployment tracks the published `edge:latest` tag, so the timer runs `bootc
+upgrade --apply`, which stages what the tag names and reboots into it only when
+the run staged something -- so the reader, the file server, the Caddyfile and the
+blob move together with the image. Nothing on the box polls GitHub.
 
 ```sh
-sudo systemctl start smoresnet-platform-update.service   # one window, now
-journalctl -u smoresnet-platform-update.service -n 50 --no-pager
+sudo systemctl start platform-update.service   # one window, now
+journalctl -u platform-update.service -n 50 --no-pager
 sudo bootc status
 sudo bootc rollback --apply                              # back to the previous deployment
 ```
@@ -238,8 +238,8 @@ Verify the reader, cheapest first:
 curl -sI https://recovery.sammohr.dev | head -3
 # HTTP/2 401, WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"
 
-systemctl status smoresnet-recovery.service smoresnet-copyparty.service
-journalctl -b -u smoresnet-recovery.service -u smoresnet-copyparty.service -n 30 --no-pager
+systemctl status recovery.service copyparty.service
+journalctl -b -u recovery.service -u copyparty.service -n 30 --no-pager
 
 mount | grep recovery/mnt              # the restic FUSE mount, on the host
 findmnt /run/recovery/mnt              # same answer, without reading prose
@@ -258,7 +258,7 @@ The blob is produced by one program, `python3 -m recovery.blob` from a checkout
 with `secrets/` present: it prompts for the family password (twice), reads the
 restic password from `secrets/boot.json` and the read-only R2 key pair from
 `secrets/cloudflare.json`, and writes
-`hosts/edge/rootfs/usr/share/smoresnet/recovery.secret`. It refuses a weak
+`hosts/edge/rootfs/usr/share/homelab/recovery.secret`. It refuses a weak
 password and never writes the password or the plaintext anywhere.
 
 Run it from the repository root with `lib/python` on the path, the pins in
@@ -268,7 +268,7 @@ files are read through it:
 
 ```sh
 PYTHONPATH=lib/python python3 -m recovery.blob   # prompts twice, writes the blob
-git add hosts/edge/rootfs/usr/share/smoresnet/recovery.secret
+git add hosts/edge/rootfs/usr/share/homelab/recovery.secret
 git commit -m 'chore(edge): rotate the recovery blob'
 # publish the edge, then let the 03:30 window switch, or start it now
 ```
@@ -283,11 +283,11 @@ emergency path is the override plus a restart of the reader, with no rebuild:
 ```sh
 # from the machine that generated it: there is no checkout on the edge, and the
 # shipped blob is the image's own copy, so it rotates nothing
-scp hosts/edge/rootfs/usr/share/smoresnet/recovery.secret smoresnet:/tmp/recovery.secret
-ssh smoresnet 'sudo install -d -m 0755 /etc/smoresnet \
-  && sudo install -m 0644 /tmp/recovery.secret /etc/smoresnet/recovery.secret \
+scp hosts/edge/rootfs/usr/share/homelab/recovery.secret smoresnet:/tmp/recovery.secret
+ssh smoresnet 'sudo install -d -m 0755 /etc/homelab \
+  && sudo install -m 0644 /tmp/recovery.secret /etc/homelab/recovery.secret \
   && rm -f /tmp/recovery.secret \
-  && sudo systemctl restart smoresnet-recovery'
+  && sudo systemctl restart recovery'
 ```
 
 Rotating the family password, the restic password or the R2 read-only token all
@@ -350,12 +350,12 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 
 | Path | What it is |
 | --- | --- |
-| `hosts/edge/rootfs/usr/libexec/smoresnet-recovery` | the reader's entrypoint, image content |
+| `hosts/edge/rootfs/usr/libexec/recovery` | the reader's entrypoint, image content |
 | `lib/python/recovery/` | the `recovery` package: blob, core, snapshots, HTTP surface, tests |
-| `hosts/edge/rootfs/usr/share/smoresnet/recovery.secret` | the public ciphertext blob |
-| `hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service` | the reader unit |
-| `hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service` | the file server unit |
-| `hosts/edge/rootfs/usr/share/smoresnet/Caddyfile` | the name's route: gate, `/lock`, file server |
+| `hosts/edge/rootfs/usr/share/homelab/recovery.secret` | the public ciphertext blob |
+| `hosts/edge/rootfs/usr/lib/systemd/system/recovery.service` | the reader unit |
+| `hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service` | the file server unit |
+| `hosts/edge/rootfs/usr/share/homelab/Caddyfile` | the name's route: gate, `/lock`, file server |
 | `hosts/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
 | `scripts/verify-fleet.sh` | the outside-in probe: the name answers `401` with the challenge |
 

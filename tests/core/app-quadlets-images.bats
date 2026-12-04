@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# Every application image is our namespace at the pinned digest, and the
-# source skopeo copies is the upstream repository at that digest.
+# Every application image is our namespace at `:latest`, and what the mirror
+# copies is that row's upstream hold -- a tag, a digest, or a Containerfile this
+# repository builds itself (SDLC #1282).
 #
 # One file of the suite that was tests/core/app-quadlets.bats, split so bats can
 # run the sections as parallel files (a file is one job). The tables, the
@@ -19,15 +20,17 @@ quadlet_images() { # quadlet
   sed -n 's/^Image=//p' "$1"
 }
 
-# 1. Every application image is our namespace at the pinned digest, and the pin
-#    preserves the upstream digest the mirror verified.
+# 1. Every application image is our namespace at one tag, and the tag is the one
+#    `AutoUpdate=registry` re-resolves. A digest here is the pin this host
+#    retired: it cannot move, so a published image would never reach the host
+#    without a commit.
 declares_one_image() { # quadlet
   local images
   mapfile -t images < <(quadlet_images "$1")
   assert_equal "${#images[@]}" 1
 }
 
-runs_the_pinned_signed_mirror() { # quadlet
+runs_the_latest_signed_mirror() { # quadlet
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
   local images
@@ -38,19 +41,65 @@ runs_the_pinned_signed_mirror() { # quadlet
 
 for _q in "${app_quadlets[@]}"; do
   registered "$_q declares one image" declares_one_image "$_q"
-  registered "$_q runs the pinned signed mirror" runs_the_pinned_signed_mirror "$_q"
+  registered "$_q runs the signed mirror at :latest" runs_the_latest_signed_mirror "$_q"
 done
 unset _q
 
-pin_is_a_digest() { # name
-  # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
-  local digest
-  digest=$(app_image_digest "$1")
-  printf '%s\n' "$digest" >&2
-  [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+# 2. The rule across the whole host tree, not only the list above: every `Image=`
+#    in the Quadlet directory and every `Environment=<NAME>_IMAGE=` in the system
+#    units is `ghcr.io/smores56/homelab-platform/<name>:latest` and nothing else.
+#    `pattern.container` is in the directory and follows the rule too -- it is the
+#    file a new application is copied from, so a placeholder that disagreed with
+#    it would be the template teaching the retired pin.
+floating_refs() { # <file>...
+  local file ref bad=0
+  for file in "$@"; do
+    while IFS= read -r ref; do
+      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab-platform/[a-z0-9][a-z0-9-]*:latest$ ]]; then
+        printf '%s: %s\n' "$file" "$ref" >&2
+        bad=1
+      fi
+    done < <(sed -n 's/^Image=//p; s/^Environment=[A-Z][A-Z0-9_]*_IMAGE=//p' "$file")
+  done
+  ((! bad))
 }
 
+@test "every Quadlet image and every unit image variable floats at :latest" {
+  run floating_refs hosts/server/units/quadlet/*.container \
+    hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf
+  assert_success
+  # The scan has to see both halves, or a green run proves nothing about the units.
+  assert [ -n "$(grep -l '^Image=' hosts/server/units/quadlet/*.container)" ]
+  assert [ -n "$(grep -l '^Environment=[A-Z][A-Z0-9_]*_IMAGE=' hosts/server/units/systemd/*.service)" ]
+}
+
+@test "a digest-pinned image is refused by the same scan" {
+  # The negative fixture: this is the shape the host ran before SDLC #1282, and a
+  # scan that accepted it would pass on the tree it was written to forbid.
+  printf '[Container]\nImage=ghcr.io/smores56/homelab-platform/immich-server@sha256:%s\n' \
+    "$(printf 'a%.0s' {1..64})" >"$BATS_TEST_TMPDIR/pinned.container"
+  run floating_refs "$BATS_TEST_TMPDIR/pinned.container"
+  assert_failure
+  assert_output --partial "immich-server@sha256"
+}
+
+@test "an upstream or version-tagged image is refused by the same scan" {
+  # A reference outside our namespace is the one the default-reject policy will
+  # not pull, and a version tag in our namespace is the hold this host no longer
+  # keeps in a Quadlet.
+  printf 'Environment=RESTIC_IMAGE=docker.io/restic/restic:0.19.1\n' \
+    >"$BATS_TEST_TMPDIR/upstream.service"
+  printf 'Image=ghcr.io/smores56/homelab-platform/navidrome:0.64.2\n' \
+    >>"$BATS_TEST_TMPDIR/upstream.service"
+  run floating_refs "$BATS_TEST_TMPDIR/upstream.service"
+  assert_failure
+  assert_output --partial "docker.io/restic/restic:0.19.1"
+  assert_output --partial "navidrome:0.64.2"
+}
+
+# 3. A built row names the Containerfile this repository builds and signs itself
+#    (publish-images.yml). The bytes are ours, so there is no upstream image for
+#    the mirror to copy -- only the Containerfile has to exist.
 builds_from_an_existing_containerfile() { # name
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
@@ -68,80 +117,55 @@ built_row_has_no_copyable_source() { # name
   [[ $(app_image_source "$1" 2>/dev/null) == "" ]]
 }
 
-upstream_digest_equals_the_pin() { # name
+# 4. An upstream row's source is the reference the mirror copies: the row's own
+#    hold, with `:latest` only when the row names no tag at all.
+upstream_source_is_the_hold() { # name
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
-  local digest upstream
-  digest=$(app_image_digest "$1")
+  local upstream want
   upstream=$(app_image_upstream "$1")
-  assert_equal "${upstream##*@}" "$digest"
+  # Independent of app_image_source: the row's own reference, with `:latest` only
+  # when its last path segment names no tag and no digest.
+  want=docker://$upstream
+  if [[ ${upstream##*/} != *:* && ${upstream##*/} != *@* ]]; then
+    want=$want:latest
+  fi
+  assert_equal "$(app_image_source "$1")" "$want"
 }
 
-pin_is_upstream() { # name
+# A hold that already named our namespace would make the mirror a no-op and the
+# signature check meaningless.
+upstream_is_not_our_namespace() { # name
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
   local upstream
   upstream=$(app_image_upstream "$1")
   printf '%s\n' "$upstream" >&2
-  [[ $upstream != "$(app_image_ref "$1")" ]]
+  [[ $upstream != "$app_repo/"* ]]
 }
 
 for _row in "${app_images[@]}"; do
-  IFS='|' read -r _name _upstream _digest <<<"$_row"
+  IFS='|' read -r _name _upstream <<<"$_row"
   if [[ -z $_name ]]; then
     continue
   fi
-  registered "$_name pin is a digest" pin_is_a_digest "$_name"
-  # A built row names the Containerfile this repository builds and signs itself
-  # (publish-images.yml). The bytes are ours, so there is no upstream digest
-  # to preserve and nothing for the mirror to copy -- only the Containerfile has
-  # to exist, and the digest has to be the one that run printed.
   if [[ $_upstream == built:* ]]; then
     _built=${_upstream#built:}
     registered "$_name builds from $_built" builds_from_an_existing_containerfile "$_name"
     registered "$_name built row has no copyable source" built_row_has_no_copyable_source "$_name"
     continue
   fi
-  if [[ $_upstream == *@sha256:* ]]; then
-    registered "$_name upstream digest equals the pin" upstream_digest_equals_the_pin "$_name"
-  fi
-  # A pin that already names our namespace would make the mirror a no-op and the
-  # signature check meaningless.
-  registered "$_name pin is upstream" pin_is_upstream "$_name"
+  registered "$_name mirror copies its hold" upstream_source_is_the_hold "$_name"
+  registered "$_name hold is upstream" upstream_is_not_our_namespace "$_name"
 done
-unset _row _name _upstream _digest _built
+unset _row _name _upstream _built
 
-# 1b. The reference handed to skopeo is the upstream repository at the pinned
-#     digest and carries no tag: skopeo refuses a name with both ("Docker
-#     references with both a tag and digest are currently not supported"), which
-#     is how the first publish run failed after merge. Built rows are skipped:
-#     their workflow pushes them by digest and nothing copies them.
-skopeo_source_is_repo_at_digest() { # name
-  # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
-  local digest upstream want_repo
-  digest=$(app_image_digest "$1")
-  upstream=$(app_image_upstream "$1")
-  # Independent of app_image_source: strip the digest and then the tag with sed.
-  want_repo=$(printf '%s\n' "$upstream" | sed -E 's/@sha256:[0-9a-f]+$//; s/:[^/:]+$//')
-  assert_equal "$(app_image_source "$1")" "docker://$want_repo@$digest"
-}
-
-for _row in "${app_images[@]}"; do
-  IFS='|' read -r _name _upstream _digest <<<"$_row"
-  if [[ -z $_name || $_upstream == built:* ]]; then
-    continue
-  fi
-  registered "$_name skopeo source is repo@digest" skopeo_source_is_repo_at_digest "$_name"
-done
-unset _row _name _upstream _digest
-
-# 1b'. The refusal is what protects a built row from the mirror: with a
-#      `built:` upstream there is no repository to copy, so a source that
-#      silently stripped the prefix would hand skopeo a name that cannot resolve.
+# 5. The refusal is what protects a built row from the mirror: with a `built:`
+#    upstream there is no repository to copy, so a source that silently stripped
+#    the prefix would hand skopeo a name that cannot resolve.
 built_row_probe() {
   # shellcheck disable=SC2034  # the sourced helpers read this table
-  app_images=("probe|built:images/nanobot/Containerfile|sha256:$(printf 'a%.0s' {1..64})")
+  app_images=("probe|built:images/nanobot/Containerfile")
 }
 
 @test "a built row has no copyable source" {
@@ -159,13 +183,30 @@ built_row_probe() {
   assert_equal "$(app_image_built probe)" images/nanobot/Containerfile
 }
 
-@test "a built row is referenced by our namespace at the pinned digest" {
+@test "a built row is referenced by our namespace at :latest" {
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
   built_row_probe
-  assert_equal "$(app_image_ref probe)" \
-    "ghcr.io/smores56/homelab-platform/probe@sha256:$(printf 'a%.0s' {1..64})"
+  assert_equal "$(app_image_ref probe)" "ghcr.io/smores56/homelab-platform/probe:latest"
 }
+
+@test "an untagged upstream row is copied at :latest" {
+  # shellcheck source=/dev/null
+  source scripts/quadlet-images.sh
+  # shellcheck disable=SC2034  # the sourced helpers read this table
+  app_images=("probe|docker.io/library/nginx")
+  assert_equal "$(app_image_source probe)" "docker://docker.io/library/nginx:latest"
+}
+
+@test "an unknown name is an error, not an empty reference" {
+  # shellcheck source=/dev/null
+  source scripts/quadlet-images.sh
+  run app_image_ref no-such-image
+  assert_failure
+  run app_image_upstream no-such-image
+  assert_failure
+}
+
 @test "the runtime image names repositories safe for git" {
     # SDLC #1009: git refuses a repository owned by another uid, and it compares
     # uids -- a shared group would not clear it. The general deployment edits the

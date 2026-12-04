@@ -3,7 +3,7 @@
 # The age identity and the ciphertext are both root-only on /var, which bootc
 # never reconciles: a rotation is an operator write and a restart of this unit,
 # not an OS image and a reboot. (The image still carries a set to seed a host
-# that has none; see hosts/server/scripts/smortress-secrets-seed.sh.) No plaintext is written
+# that has none; see hosts/server/scripts/secrets-seed.sh.) No plaintext is written
 # outside /run.
 #
 # The manifest is rendered from secrets/index.json by the seed. It has seven
@@ -14,9 +14,9 @@
 # file must be).
 set -euo pipefail
 
-src=${SMORTRESS_SECRETS_SRC:-/var/lib/smortress/secrets}
-dst=${SMORTRESS_SECRETS_DST:-/run/smortress/secrets}
-manifest=${SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest}
+src=${SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets}
+dst=${SMORTRESS_SECRETS_DST:-/run/homelab/secrets}
+manifest=${HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest}
 age_key=${SMORTRESS_AGE_KEY:-/var/lib/homelab/age/keys.txt}
 sops_bin=${SOPS_BIN:-sops}
 

@@ -6,7 +6,7 @@
 # login. Nothing here writes into the tenant's home: that tree belongs to the
 # tenant, and root creating or chowning paths inside it would follow a symlink
 # the tenant planted. The container policy the tenant runs under is root-owned
-# at /usr/share/smortress/apps-policy.json and named by each rendered unit.
+# at /usr/share/homelab/apps-policy.json and named by each rendered unit.
 set -euo pipefail
 
 user=apps

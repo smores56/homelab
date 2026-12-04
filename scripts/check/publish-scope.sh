@@ -1,23 +1,26 @@
 #!/usr/bin/env bash
-# Which pipeline a changed path belongs to (SDLC #1234, T8).
+# Which pipeline a changed path belongs to (SDLC #1234, T8 and T9).
 #
-# Two artifacts are built from this tree and they answer to two triggers: the
+# Every host artifact is built from this tree and answers to its own trigger: the
 # bootc image is the boot contract, and the runtime system extension is what may
 # change under a live host. This file is the one place that decides which path
-# belongs to which; the two workflows' `paths:` filters are held to the sets
-# derived here, so the split is read from the tree instead of guessed at in YAML,
-# and a path that can change neither publishes nothing.
+# belongs to which, for all four hosts; the workflows' `paths:` filters are held
+# to the sets derived here, so a split is read from the tree instead of guessed
+# at in YAML, and a path that can change neither publishes nothing.
 #
-#   boot     what the image is built from: every source its Containerfile copies,
-#            minus the rows the payload manifest prunes back out (the image does
-#            not ship those), plus the pins, programs and definitions the build
-#            reads. The manifest is itself a build input: prune-image.sh reads it
-#            during the build, so a row added or removed changes which files the
-#            image ships.
+#   boot     what the image is built from: every source its Containerfile copies
+#            (a COPY glob such as `lib/systemd/units/sysext-*.in` expands to the
+#            files it names), minus the rows the payload manifest prunes back out
+#            (the image does not ship those), plus the pins, programs and
+#            definitions the build reads. The manifest is itself a build input:
+#            prune-image.sh reads it during the build, so a row added or removed
+#            changes which files the image ships.
 #   runtime  what the extension is built from: the manifest's own source rows,
 #            the sysext recipe in lib/sysext/, the host facts the recipe renders
 #            the release file from, the manifest tree, and the publish
-#            definitions.
+#            definitions. A host with no extension -- tang ships no payload and
+#            has no sysext caller -- has no runtime set at all, and every path
+#            the extension is built from is neither for it.
 #
 # A path in both sets is an input to both builds and republishes both -- today
 # the manifest and prune-image.sh, each compiled into the image and read by the
@@ -105,7 +108,7 @@ while (($#)); do
 done
 
 case $host in
-  server | edge | laptop) ;;
+  server | edge | laptop | tang) ;;
   *) die "unknown host: $host" ;;
 esac
 
@@ -124,9 +127,20 @@ sysext_caller=.github/workflows/publish-$host-sysext.yml
 sysext_shared=.github/workflows/publish-sysext.yml
 containerfile=hosts/$host/Containerfile
 manifest=hosts/$host/sysext/payload.tsv
-for file in "$containerfile" "$manifest" "$image_workflow" "$sysext_workflow" "$sysext_shared"; do
+for file in "$containerfile" "$image_workflow"; do
   [[ -r $file ]] || die "cannot read $file"
 done
+# The extension is a per-host artifact too, and tang has none: no payload, no
+# sysext caller. The absence is read from the tree rather than declared, so the
+# empty runtime set below is the tang tree's answer, not a host name in this
+# file.
+has_extension=false
+if [[ -r $manifest ]]; then
+  for file in "$sysext_workflow" "$sysext_shared"; do
+    [[ -r $file ]] || die "cannot read $file"
+  done
+  has_extension=true
+fi
 
 # copy_sources <containerfile>: every repository path a COPY reads. A stage's
 # paths (`--from=`) belong to another image's filesystem, and the destination is
@@ -156,25 +170,55 @@ payload_sources() {
 }
 
 declare -A payload_source=()
-while IFS= read -r source; do
-  [[ -n $source ]] || continue
-  payload_source[$source]=1
-done < <(payload_sources "$manifest")
+if $has_extension; then
+  while IFS= read -r source; do
+    [[ -n $source ]] || continue
+    payload_source[$source]=1
+  done < <(payload_sources "$manifest")
+fi
 
 # The two sets. The image filter is one entry per COPY source at the precision
 # the COPY has: a directory source becomes `dir/**`, a file source stays itself.
-boot_patterns=("$containerfile")
-while IFS= read -r source; do
-  [[ -n $source ]] || continue
-  # A payload row is pruned back out of the image after the copy, so the image
-  # does not ship it and a change to it is the extension's alone.
-  [[ -n ${payload_source[$source]:-} ]] && continue
-  source=${source%/}
-  if [[ -d $source ]]; then
-    boot_patterns+=("$source/**")
+#
+# expand_source <token>: the repository paths a COPY token names. A token may be
+# a glob (`lib/systemd/units/sysext-*.in`), and the filter is written as the
+# files it expands to: a pattern the filter carries has to be one GitHub reads,
+# and expanding here keeps the comparison to concrete paths. A token with no
+# match is kept as written, so a broken COPY is named rather than dropped.
+expand_source() {
+  local token=$1 match found=false
+  if [[ $token == *[*?[]* ]]; then
+    while IFS= read -r match; do
+      [[ -n $match ]] || continue
+      found=true
+      printf '%s\n' "$match"
+    done < <(compgen -G "$token" || true)
+    $found || printf '%s\n' "$token"
   else
-    boot_patterns+=("$source")
+    printf '%s\n' "$token"
   fi
+}
+
+boot_patterns=("$containerfile")
+while IFS= read -r token; do
+  [[ -n $token ]] || continue
+  # A trailing slash is the COPY's own statement that the source is a directory,
+  # which is what a build-time one -- CI's build/baseline, made after checkout --
+  # can only say here.
+  directory=false
+  [[ $token == */ ]] && directory=true
+  while IFS= read -r source; do
+    [[ -n $source ]] || continue
+    # A payload row is pruned back out of the image after the copy, so the image
+    # does not ship it and a change to it is the extension's alone.
+    [[ -n ${payload_source[$source]:-} ]] && continue
+    source=${source%/}
+    if $directory || [[ -d $source ]]; then
+      boot_patterns+=("$source/**")
+    else
+      boot_patterns+=("$source")
+    fi
+  done < <(expand_source "$token")
 done < <(copy_sources "$containerfile")
 # The build's own inputs: the pins the build sources, the two programs that
 # build and render, and the pair of definitions that build and sign. A fix to
@@ -193,25 +237,56 @@ boot_patterns+=(
   .github/actions/sign-image/**
   "$image_definition"
 )
+# A host that keeps pins of its own -- the laptop's Fedora release and the Pi's
+# IoT tag, plus the build arguments only that host takes -- is built from that
+# file: publishing on lib/pins.env alone would ship the old base.
+if [[ -r hosts/$host/pins.env ]]; then
+  boot_patterns+=("hosts/$host/pins.env")
+fi
+# A Containerfile that copies `build/baseline` ships the signed extension CI
+# builds for it, and that build is lib/sysext/baseline.sh reading this host's
+# payload through the stage and label programs: they are inputs to this image
+# exactly as the files they compile are.
+if grep -qE '^COPY build/' "$containerfile"; then
+  boot_patterns+=(lib/sysext/baseline.sh lib/sysext/check-boundary.sh
+    lib/sysext/stage.sh lib/sysext/build.sh lib/sysext/label.sh)
+fi
 # The exclusions come last, because a manifest row sits under a directory the
 # COPY reads whole and the build prunes it back out: the image does not ship it,
 # so the image must not rebuild for it.
-while IFS= read -r source; do
-  [[ -n $source ]] || continue
-  boot_patterns+=("!$source")
-done < <(payload_sources "$manifest")
+if $has_extension; then
+  while IFS= read -r source; do
+    [[ -n $source ]] || continue
+    boot_patterns+=("!$source")
+  done < <(payload_sources "$manifest")
+fi
 
-runtime_patterns=(
-  "hosts/$host/sysext/**"
-  lib/sysext/**
-  "lib/hosts.d/$host.env"
-  "$sysext_shared"
-  "$sysext_caller"
-)
-while IFS= read -r source; do
-  [[ -n $source ]] || continue
-  runtime_patterns+=("$source")
-done < <(payload_sources "$manifest")
+runtime_patterns=()
+if $has_extension; then
+  runtime_patterns+=(
+    "hosts/$host/sysext/**"
+    lib/sysext/**
+    "lib/hosts.d/$host.env"
+    "$sysext_shared"
+    "$sysext_caller"
+  )
+  while IFS= read -r source; do
+    [[ -n $source ]] || continue
+    runtime_patterns+=("$source")
+  done < <(payload_sources "$manifest")
+fi
+
+# A pattern may arrive twice -- a COPY source and a program that compiles it --
+# and the filter is a list, so the second copy adds nothing: keep the first, in
+# the order the derivation found it, because the exclusions have to stay last.
+declare -a unique_boot=()
+declare -A boot_seen=()
+for pattern in "${boot_patterns[@]}"; do
+  [[ -n ${boot_seen[$pattern]:-} ]] && continue
+  boot_seen[$pattern]=1
+  unique_boot+=("$pattern")
+done
+boot_patterns=("${unique_boot[@]}")
 
 # filter_patterns <workflow>: the `paths:` entries of an `on.push` trigger, with
 # the YAML quoting dropped. Any spelling is accepted (double-quoted, single-
@@ -237,10 +312,12 @@ while IFS= read -r pattern; do
   [[ -n $pattern ]] || continue
   image_filter+=("$pattern")
 done < <(filter_patterns "$image_workflow")
-while IFS= read -r pattern; do
-  [[ -n $pattern ]] || continue
-  sysext_filter+=("$pattern")
-done < <(filter_patterns "$sysext_workflow")
+if $has_extension; then
+  while IFS= read -r pattern; do
+    [[ -n $pattern ]] || continue
+    sysext_filter+=("$pattern")
+  done < <(filter_patterns "$sysext_workflow")
+fi
 
 # A pattern's meaning has to be the one GitHub gives it: `*` does not cross a
 # `/` there and does here, so only `**` may be used as a wildcard.

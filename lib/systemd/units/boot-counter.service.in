@@ -4,8 +4,8 @@ Description=Install greenboot's GRUB snippet as /boot/grub2/custom.cfg
 # greenboot ships in bootupd's configs.d never reaches it. /boot/grub2/custom.cfg
 # is the hook grub.cfg does source, and /usr/libexec/boot-counter is the shared
 # installer that writes it (scripts/boot-counter-install.sh has the argument).
-After=local-fs.target {{UNIT_PREFIX}}-boot-rw.service
-Requires={{UNIT_PREFIX}}-boot-rw.service
+After=local-fs.target boot-rw.service
+Requires=boot-rw.service
 Before=greenboot-healthcheck.service
 Conflicts=shutdown.target
 Before=shutdown.target

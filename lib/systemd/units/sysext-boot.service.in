@@ -25,7 +25,7 @@ After=systemd-sysext.service systemd-tmpfiles-setup.service
 Before=timers.target multi-user.target shutdown.target
 Conflicts=shutdown.target
 {{#if PLANE_PAGE}}
-OnFailure={{UNIT_PREFIX}}-page@%n.service
+OnFailure=deploy-page@%n.service
 {{/if}}
 
 [Service]
@@ -35,7 +35,7 @@ Type=oneshot
 RemainAfterExit=yes
 # The same facts the timer's service supplies: one program, and the release it
 # reads named by the host rather than compiled in. No page secret here -- the
-# page@ the failure hook names carries its own, and this run is early enough that
+# unit the failure hook names carries its own, and this run is early enough that
 # the decrypt unit may not have written the document yet.
 Environment=SYSEXT_NAME={{SYSEXT_NAME}}
 Environment=SYSEXT_REPO={{SYSEXT_REPO}}

@@ -37,7 +37,7 @@ usage() {
   exit 2
 }
 
-run_dir=${DEPLOY_RUN_DIR:-/run/smortress-deploy}
+run_dir=${DEPLOY_RUN_DIR:-/run/deploy}
 lock_wait=${DEPLOY_LOCK_WAIT:-240}
 work_root=${DEPLOY_WORK_DIR:-/var/lib/homelab/deploy/work}
 plan_file=${DEPLOY_PLAN_FILE:-/var/lib/homelab/apps/plan.json}
@@ -45,8 +45,8 @@ marker=${DEPLOY_MARKER:-/var/lib/homelab/apps/commit}
 tip_url=${DEPLOY_APPS_TIP_URL:-https://api.github.com/repos/smores56/homelab-apps/commits/main}
 fetch_timeout=${DEPLOY_FETCH_TIMEOUT:-120}
 tenant_user=${DEPLOY_APPS_USER:-apps}
-ingress_unit=${DEPLOY_INGRESS_UNIT:-smortress-apps-ingress-reconcile}
-quota_unit=${DEPLOY_QUOTA_UNIT:-smortress-apps-quota}
+ingress_unit=${DEPLOY_INGRESS_UNIT:-apps-ingress-reconcile}
+quota_unit=${DEPLOY_QUOTA_UNIT:-apps-quota}
 curl_bin=${DEPLOY_CURL_BIN:-curl}
 tar_bin=${DEPLOY_TAR_BIN:-tar}
 podman_bin=${DEPLOY_PODMAN_BIN:-podman}

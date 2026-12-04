@@ -44,13 +44,13 @@ check "the sudo key file is installed 0600" has 'chmod 0600 /etc/ssh/sudo_author
 # connect is checked as CONNECTTO on the peer socket's label, and `connect` only
 # against the caller's own socket, which sudodomain already allows -- a rule
 # asking for connect grants nothing and looks like a policy that never loaded.
-check "no local sudo policy module ships" \
-  test ! -e hosts/server/rootfs/usr/share/smortress/selinux/smortress_sudo_rssh.cil
+check "the one local policy module is the model map" \
+  test "$(find hosts/server/rootfs/usr/share/selinux -name '*.cil' -printf '%f\n')" = homelab.cil
 check "no policy loader unit ships" \
-  test ! -e hosts/server/units/systemd/smortress-selinux-sudo-rssh.service
+  test ! -e hosts/server/units/systemd/selinux-sudo-rssh.service
 check "no policy loader script ships" \
   test ! -e scripts/selinux-sudo-rssh-load.sh
-check "the image wires no policy loader" lacks 'smortress-selinux-sudo-rssh' hosts/server/Containerfile
+check "the image wires no policy loader" lacks 'selinux-sudo-rssh' hosts/server/Containerfile
 
 # The retired TOTP stack may not leave a trace: the skill moved to a touch, and a
 # leftover usersfile, enrollment script or package reference would be state
@@ -85,17 +85,17 @@ fi
 # nowhere to be, which is what scripts/check/lib-drift.sh holds.
 policy=$(mktemp)
 trap 'rm -f "$policy"' EXIT
-./lib/containers/render-policy.sh smortress >"$policy"
+./lib/containers/render-policy.sh server >"$policy"
 probe "policy rejects by default" jq -e '.default[0].type == "reject"' "$policy"
 # An empty docker scope is the transport default and shadows the global reject
 # for every registry reference, so it must not exist.
 probe "no docker transport-wide accept" jq -e '.transports.docker[""] == null' "$policy"
 check "firewalld is enabled in the image" has "firewalld.service" hosts/server/Containerfile
 probe "policy trusts the smortress key by path" jq -e \
-  '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/smortress.pub"' \
+  '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' \
   "$policy"
 check "signature attachments enabled for our repo" has 'use-sigstore-attachments: true' \
-  lib/containers/registries.d/ghcr.io-smortress.yaml
+  lib/containers/registries.d/ghcr.io-homelab.yaml
 
 if [[ -f lib/containers/cosign.pub ]]; then
   check "operator public key is PEM" has 'BEGIN PUBLIC KEY' lib/containers/cosign.pub
@@ -117,7 +117,10 @@ else
   ok "no rendered Ignition or operator value is tracked"
 fi
 
-# Quadlets: digest-pinned images, loopback-only publication, dependency wiring.
+# Quadlets: floating signed-mirror images, loopback-only publication, dependency
+# wiring. The image is `:latest` in our namespace and `AutoUpdate=registry` is
+# what moves it (SDLC #1282): the digest that used to sit here cannot move, so a
+# published image never reached the host without a commit.
 shopt -s nullglob
 quadlets=(hosts/server/units/quadlet/*.container)
 if ((${#quadlets[@]} == 0)); then
@@ -126,10 +129,10 @@ fi
 for q in "${quadlets[@]}"; do
   while IFS= read -r line; do
     ref=${line#Image=}
-    if [[ $ref =~ @sha256:[0-9a-f]{64}$ ]]; then
-      ok "$q image is digest-pinned"
+    if [[ $ref =~ ^ghcr\.io/smores56/homelab-platform/[a-z0-9][a-z0-9-]*:latest$ ]]; then
+      ok "$q image floats at :latest"
     else
-      bad "$q image is digest-pinned: $ref"
+      bad "$q image floats at :latest: $ref"
     fi
   done < <(grep -E '^Image=' "$q" || true)
   while IFS= read -r line; do
@@ -148,12 +151,12 @@ for q in "${quadlets[@]}"; do
   # A container that mounts a decrypted secret, directly or as a Podman secret,
   # must never start before the decrypt unit; one that uses no secret (the
   # machine learning cache, Syncthing's own config) has nothing to wait for.
-  if grep -qE '^(Secret=|Volume=/run/smortress/secrets)' "$q"; then
-    check "$q requires the decrypt unit" grep -qE '^Requires=.*smortress-sops-decrypt\.service' "$q"
-    check "$q starts after the decrypt unit" grep -qE '^After=.*smortress-sops-decrypt\.service' "$q"
+  if grep -qE '^(Secret=|Volume=/run/homelab/secrets)' "$q"; then
+    check "$q requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' "$q"
+    check "$q starts after the decrypt unit" grep -qE '^After=.*sops-decrypt\.service' "$q"
   fi
   if grep -q '^Secret=' "$q"; then
-    check "$q requires the quadlet-secrets unit" grep -qE '^Requires=.*smortress-quadlet-secrets\.service' "$q"
+    check "$q requires the quadlet-secrets unit" grep -qE '^Requires=.*quadlet-secrets\.service' "$q"
   fi
   # The generator's RequiresMountsFor is satisfied by an empty directory; the
   # readiness instance is what checks /proc/self/mountinfo. Every volume that is
@@ -162,7 +165,7 @@ for q in "${quadlets[@]}"; do
   while IFS= read -r volume; do
     instance=${mount_to_instance[$volume]:-}
     [[ -n $instance ]] || continue
-    check "$q requires smortress-zfs-ready@$instance" grep -qE "^Requires=.*smortress-zfs-ready@$instance\.service" "$q"
+    check "$q requires zfs-ready@$instance" grep -qE "^Requires=.*zfs-ready@$instance\.service" "$q"
   done < <(sed -n 's|^Volume=\([^:]*\).*|\1|p' "$q" | sort -u)
 done
 
@@ -174,32 +177,42 @@ while IFS= read -r finding; do
   bad "$finding"
 done < <(dataset_mount_findings hosts/server/units/quadlet)
 
-check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/server/units/systemd/smortress-zfs-ready@.service'
+check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/server/units/systemd/zfs-ready@.service'
 # /usr/local is a symlink into /var on bootc: a helper installed there does not
 # exist at runtime, which is how the first install failed with 203/EXEC.
 check "no unit runs from /usr/local" lacks '/usr/local/libexec' hosts/server/units/systemd/
 
-# systemd units have no HOME; restic must be told where its cache lives.
-for u in hosts/server/units/systemd/smortress-restic-backup@.service hosts/server/units/systemd/smortress-restic-verify.service hosts/server/units/systemd/smortress-restic-init.service; do
-  check "$u sets RESTIC_CACHE_DIR" has "RESTIC_CACHE_DIR" "$u"
+# systemd units have no HOME; restic must be told where its cache lives. The
+# directive creates the directory and the variable names it, so a rename that
+# moved one left restic writing a cache the sandbox never opened.
+for u in hosts/server/units/systemd/restic-backup@.service hosts/server/units/systemd/restic-verify.service hosts/server/units/systemd/restic-init.service; do
+  check "$u creates the cache directory" has 'CacheDirectory=restic' "$u"
+  check "$u points RESTIC_CACHE_DIR at that cache" has 'Environment=RESTIC_CACHE_DIR=/var/cache/restic' "$u"
 done
+check "the engine's default cache is the units' cache" \
+  has 'cache_dir=${RESTIC_CACHE_DIR:-/var/cache/restic}' hosts/server/scripts/restic-plane-common.sh
 for key in "${dataset_order[@]}"; do
   instance=$(readiness_instance "$key")
-  check "image enables smortress-zfs-ready@$instance" has "smortress-zfs-ready@$instance.service" hosts/server/Containerfile
+  check "image enables zfs-ready@$instance" has "zfs-ready@$instance.service" hosts/server/Containerfile
 done
-check "decrypt unit is ordered after local-fs" has 'After=local-fs.target' hosts/server/units/systemd/smortress-sops-decrypt.service
-check "zpool unit follows the data cryptsetup unit" has 'After=systemd-cryptsetup@data.service' hosts/server/units/systemd/smortress-zpool.service
-check "zpool unit requires the data formatting oneshot" has 'Requires=smortress-data-init.service' hosts/server/units/systemd/smortress-zpool.service
-check "the data formatting oneshot runs before the pool" has 'Before=smortress-zpool.service' hosts/server/units/systemd/smortress-data-init.service
-check "the data formatting oneshot is installed" has 'ExecStart=/usr/libexec/init-data-luks' hosts/server/units/systemd/smortress-data-init.service
-check "the image enables the data formatting oneshot" has 'smortress-data-init.service' hosts/server/Containerfile
+check "decrypt unit is ordered after local-fs" has 'After=local-fs.target' hosts/server/units/systemd/sops-decrypt.service
+# The pool name is the table's, and the image and the boot check each spell it a
+# second time: a rename that misses one leaves a scrub timer on a pool that no
+# longer exists and a boot check that passes a pool nobody probed.
+check "the image scrubs the table's pool" has "zfs-scrub-weekly@$pool.timer" hosts/server/Containerfile
+check "the boot check reads the table's pool" has "zpool list -H -o health $pool" lib/greenboot/assertions.d/server/10-health.sh
+check "zpool unit follows the data cryptsetup unit" has 'After=systemd-cryptsetup@data.service' hosts/server/units/systemd/zpool.service
+check "zpool unit requires the data formatting oneshot" has 'Requires=data-init.service' hosts/server/units/systemd/zpool.service
+check "the data formatting oneshot runs before the pool" has 'Before=zpool.service' hosts/server/units/systemd/data-init.service
+check "the data formatting oneshot is installed" has 'ExecStart=/usr/libexec/init-data-luks' hosts/server/units/systemd/data-init.service
+check "the image enables the data formatting oneshot" has 'data-init.service' hosts/server/Containerfile
 check "the image installs the data formatting helper" has 'hosts/server/scripts/init-data-luks.sh' hosts/server/Containerfile
 check "the data key is generated on the host" has 'head -c 64 /dev/urandom' hosts/server/scripts/init-data-luks.sh
 check "the data key is root-only" has 'chmod 0400 "$keyfile.new"' hosts/server/scripts/init-data-luks.sh
 check "the data partition is formatted by the oneshot" has 'cryptsetup luksFormat' hosts/server/scripts/init-data-luks.sh
 check "the data crypttab entry stays out of the initramfs" lacks 'x-initrd.attach' hosts/server/scripts/init-data-luks.sh
 check "the data crypttab entry cannot block boot" has 'luks,discard,nofail' hosts/server/scripts/init-data-luks.sh
-check "HDD unlock cannot block boot" has 'ExecStart=-/usr/libexec/open-hdd' hosts/server/units/systemd/smortress-cryptsetup-hdd.service
+check "HDD unlock cannot block boot" has 'ExecStart=-/usr/libexec/open-hdd' hosts/server/units/systemd/cryptsetup-hdd.service
 
 # Restic plane (T3). A mount unit that is not installed, a retention filter
 # missing one tag, or a job ordered before its dataset is ready all fail
@@ -215,41 +228,51 @@ check "HDD mount cannot block boot" has 'noexec,nofail' hosts/server/units/syste
 check "HDD mount bounds the device wait" has 'JobTimeoutSec=45' hosts/server/units/systemd/var-lib-restic-hdd.mount
 check "HDD mount bounds the mount command" has 'TimeoutSec=30' hosts/server/units/systemd/var-lib-restic-hdd.mount
 
-backup_after=$(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' 'hosts/server/units/systemd/smortress-restic-backup@.service' | grep '^After=')
+backup_after=$(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' 'hosts/server/units/systemd/restic-backup@.service' | grep '^After=')
 for key in "${dataset_order[@]}"; do
   instance=$(readiness_instance "$key")
-  if [[ $backup_after == *"smortress-zfs-ready@$instance.service"* ]]; then
-    ok "backup driver is ordered after smortress-zfs-ready@$instance"
+  if [[ $backup_after == *"zfs-ready@$instance.service"* ]]; then
+    ok "backup driver is ordered after zfs-ready@$instance"
   else
-    bad "backup driver is ordered after smortress-zfs-ready@$instance"
+    bad "backup driver is ordered after zfs-ready@$instance"
   fi
 done
-check "backup driver requires the decrypt unit" grep -qE '^Requires=.*smortress-sops-decrypt\.service' 'hosts/server/units/systemd/smortress-restic-backup@.service'
-check "verifier requires the decrypt unit" grep -qE '^Requires=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-restic-verify.service
-check "init requires the decrypt unit" grep -qE '^Requires=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-restic-init.service
+check "backup driver requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' 'hosts/server/units/systemd/restic-backup@.service'
+check "verifier requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/restic-verify.service
+check "init requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/restic-init.service
 
+# The five drivers, named rather than globbed: the plane's drivers and its shared
+# engine are all `restic-*.sh` now, and the engine unlocks a stuck lock on purpose
+# (rc 11), which is the recovery this section refuses in a scheduled run.
+restic_drivers=(
+  hosts/server/scripts/restic-backup.sh
+  hosts/server/scripts/restic-verify.sh
+  hosts/server/scripts/restic-init.sh
+  hosts/server/scripts/restic-restore-drill.sh
+  hosts/server/scripts/restic-feeds-drill.sh
+)
 retention_ok=1
 while IFS= read -r retention_line; do
   [[ $retention_line == *--keep-* ]] || continue
   if [[ $retention_line != *'--tag "unit:'* || $retention_line != *',verified'* ]]; then
     retention_ok=0
   fi
-done < <(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' hosts/server/scripts/smortress-restic-backup.sh)
+done < <(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' hosts/server/scripts/restic-backup.sh)
 check "retention requires both unit and verified tags" test "$retention_ok" -eq 1
-check "no wildcard retention bucket" lacks '--keep-last' hosts/server/scripts/smortress-restic-backup.sh
-check "no time-window retention bucket" lacks '--keep-within' hosts/server/scripts/smortress-restic-backup.sh
-if grep -qE '(^|[[:space:]])unlock([[:space:]]|$)' hosts/server/scripts/smortress-restic-*.sh; then
+check "no wildcard retention bucket" lacks '--keep-last' hosts/server/scripts/restic-backup.sh
+check "no time-window retention bucket" lacks '--keep-within' hosts/server/scripts/restic-backup.sh
+if grep -qE '(^|[[:space:]])unlock([[:space:]]|$)' "${restic_drivers[@]}"; then
   bad "no routine restic unlock"
 else
   ok "no routine restic unlock"
 fi
-if grep -qE -- 'forget .*\*|rm -rf[^#]*(/var/lib/restic|/var/lib/homelab/restic)' hosts/server/scripts/smortress-restic-*.sh; then
+if grep -qE -- 'forget .*\*|rm -rf[^#]*(/var/lib/restic|/var/lib/homelab/restic)' "${restic_drivers[@]}"; then
   bad "no bulk deletion of snapshots or repository roots"
 else
   ok "no bulk deletion of snapshots or repository roots"
 fi
-check "failed snapshots are reaped by recorded ID" grep -q 'pending_reap' hosts/server/scripts/smortress-restic-backup.sh
-if grep -qE -- '--password[= ]' hosts/server/scripts/smortress-restic-*.sh; then
+check "failed snapshots are reaped by recorded ID" grep -q 'pending_reap' hosts/server/scripts/restic-backup.sh
+if grep -qE -- '--password[= ]' "${restic_drivers[@]}"; then
   bad "no restic password on a command line"
 else
   ok "no restic password on a command line"
@@ -262,18 +285,18 @@ check "the plane never names the legacy R2 bucket" lacks 'restic-backup' hosts/s
 # the image ships it, or -- once the extension ships it (SDLC #1239) -- the
 # tmpfiles symlink deploy.sh asserts, because the image cannot enable a unit it
 # no longer has. A unit in neither place fails here.
-for unit in smortress-restic-backup-ssd.timer smortress-restic-backup-hdd.timer \
-  smortress-restic-backup-r2.timer smortress-restic-verify.timer \
-  smortress-restic-init.service; do
+for unit in restic-backup-ssd.timer restic-backup-hdd.timer \
+  restic-backup-r2.timer restic-verify.timer \
+  restic-init.service; do
   if payload_ships "/usr/lib/systemd/system/$unit"; then
     ok "the extension ships $unit"
   else
     check "image enables $unit" has "$unit" hosts/server/Containerfile
   fi
 done
-check "R2 timer is daily at midnight" has 'OnCalendar=*-*-* 00:00:00' hosts/server/units/systemd/smortress-restic-backup-r2.timer
-check "local backups run hourly" has 'OnCalendar=*-*-* *:05:00' hosts/server/units/systemd/smortress-restic-backup-ssd.timer
-check "the verifier runs after the hourly driver" has 'OnCalendar=*-*-* *:40:00' hosts/server/units/systemd/smortress-restic-verify.timer
+check "R2 timer is daily at midnight" has 'OnCalendar=*-*-* 00:00:00' hosts/server/units/systemd/restic-backup-r2.timer
+check "local backups run hourly" has 'OnCalendar=*-*-* *:05:00' hosts/server/units/systemd/restic-backup-ssd.timer
+check "the verifier runs after the hourly driver" has 'OnCalendar=*-*-* *:40:00' hosts/server/units/systemd/restic-verify.timer
 
 check "ignition sets both image references" test "$(count '@DERIVED_IMAGE@' hosts/server/ignition/smortress.bu)" -ge 2
 check "ignition uses the unverified first stage" has 'ostree-unverified-registry:@DERIVED_IMAGE@' hosts/server/ignition/smortress.bu
@@ -313,7 +336,7 @@ for cipher in secrets/*.yaml secrets/*.json; do
   check "$name is ciphertext" grep -q 'ENC\[' "$cipher"
   if grep -q 'sops-decrypt-ok' "$cipher"; then bad "$name leaks plaintext"; else ok "$name has no plaintext canary"; fi
   if [[ $name == *.json ]]; then
-    check "$name is a declared bundle" grep -qE "[[:space:]]${name//./\\.}[[:space:]]" hosts/server/rootfs/usr/share/smortress/secrets.manifest
+    check "$name is a declared bundle" grep -qE "[[:space:]]${name//./\\.}[[:space:]]" hosts/server/rootfs/usr/share/homelab/secrets.manifest
   fi
 done
 # The reverse direction matters just as much: the boot decrypt fails closed on
@@ -321,15 +344,15 @@ done
 # sops-decrypt goes down with it.
 while read -r name bundle; do
   check "$name has committed ciphertext" test -s "secrets/$bundle"
-done < <(awk '!/^[[:space:]]*(#|$)/ && NF >= 7 { print $1, $2 }' hosts/server/rootfs/usr/share/smortress/secrets.manifest)
+done < <(awk '!/^[[:space:]]*(#|$)/ && NF >= 7 { print $1, $2 }' hosts/server/rootfs/usr/share/homelab/secrets.manifest)
 
 # The ciphertext moved from the image to /var: a rotation is an operator write and
 # a restart of the decrypt unit, not an OS image and a reboot. The baked set is
 # only the seed for a host that has none yet.
 check "the boot decrypt reads the host ciphertext" \
-  has 'SMORTRESS_SECRETS_SRC:-/var/lib/smortress/secrets' hosts/server/scripts/sops-decrypt.sh
+  has 'SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets' hosts/server/scripts/sops-decrypt.sh
 check "the boot decrypt seeds the host copy first" \
-  has 'ExecStartPre=/usr/libexec/smortress-secrets-seed' hosts/server/units/systemd/smortress-sops-decrypt.service
+  has 'ExecStartPre=/usr/libexec/secrets-seed' hosts/server/units/systemd/sops-decrypt.service
 
 # The manifest is metadata, not a secret, so the image owns it and the seed
 # refreshes the /etc copy on every run. It must NOT ship under /etc: bootc merges
@@ -338,19 +361,19 @@ check "the boot decrypt seeds the host copy first" \
 # seed reads the bootc-owned path, and the /etc path stays the decrypt's default
 # so a rollback to an image that only read /etc still finds a manifest.
 check "the manifest ships at the bootc-owned path" \
-  test -s hosts/server/rootfs/usr/share/smortress/secrets.manifest
-check "no manifest ships under /etc" no_file_exists hosts/server/rootfs/etc/smortress/secrets.manifest
+  test -s hosts/server/rootfs/usr/share/homelab/secrets.manifest
+check "no manifest ships under /etc" no_file_exists hosts/server/rootfs/etc/homelab/secrets.manifest
 check "the build makes the manifest world-readable" \
-  has 'chmod 0644 /etc/pki/containers/smortress.pub /usr/share/smortress/secrets.manifest' \
+  has 'chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest' \
   hosts/server/Containerfile
 check "the seed reads the bootc-owned manifest" \
-  has 'SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/smortress/secrets.manifest' \
-  hosts/server/scripts/smortress-secrets-seed.sh
+  has 'SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/homelab/secrets.manifest' \
+  hosts/server/scripts/secrets-seed.sh
 check "the seed refreshes the manifest the decrypt reads" \
-  has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' \
-  hosts/server/scripts/smortress-secrets-seed.sh
+  has 'HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest' \
+  hosts/server/scripts/secrets-seed.sh
 check "the boot decrypt still reads the /etc copy" \
-  has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' hosts/server/scripts/sops-decrypt.sh
+  has 'HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest' hosts/server/scripts/sops-decrypt.sh
 
 # The two machine credentials are single-consumer (docs/secrets.md): a bare value,
 # root-only on disk, because the unit that reads one loads it as a systemd
@@ -362,5 +385,5 @@ check "the boot decrypt still reads the /etc copy" \
 for name in agent-github-token.yaml sdlc-github-token.yaml; do
   check "$name is a root-only manifest value" \
     grep -qE "^${name//./\\.}[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$" \
-    hosts/server/rootfs/usr/share/smortress/secrets.manifest
+    hosts/server/rootfs/usr/share/homelab/secrets.manifest
 done

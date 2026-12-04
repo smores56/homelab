@@ -9,8 +9,9 @@ After=network-online.target
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/immich-machine-learning@sha256:d76fe88b69282c09a97eac4f82dafa82cfd77bce274bc742591cde974f87dacb
-ContainerName=smortress-immich-machine-learning
+Image=ghcr.io/smores56/homelab-platform/immich-machine-learning:latest
+AutoUpdate=registry
+ContainerName=immich-machine-learning
 Network=immich.network
 User=1000:1000
 Environment=MACHINE_LEARNING_CACHE_FOLDER=/cache

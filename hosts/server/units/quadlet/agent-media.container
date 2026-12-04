@@ -19,13 +19,14 @@
 # Sieve mirror, and no other container mounts it.
 [Unit]
 Description=agent-media MCP sidecar (Immich, mail and calendar tools)
-Requires=smortress-zfs-ready@state-agent-media.service smortress-sops-decrypt.service smortress-quadlet-secrets.service
-After=network-online.target smortress-zfs-ready@state-agent-media.service smortress-sops-decrypt.service smortress-quadlet-secrets.service
+Requires=zfs-ready@state-agent-media.service sops-decrypt.service quadlet-secrets.service
+After=network-online.target zfs-ready@state-agent-media.service sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-media@sha256:442b207274b315465657a755066472238101f2c03d828ee3dbbe8a1274a57996
-ContainerName=smortress-agent-media
+Image=ghcr.io/smores56/homelab-platform/agent-media:latest
+AutoUpdate=registry
+ContainerName=agent-media
 Network=agent-local.network
 Network=immich.network
 Network=agent-collect.network

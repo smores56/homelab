@@ -28,51 +28,57 @@ name: publish-edge-image
 on:
   push:
     branches: [main]
-    # Every path the edge Containerfile reads, and nothing else. The tree it
-    # copies is hosts/edge/rootfs, so the rootfs and every unit in it arrive
-    # under the first entry; the rest is the pins file the build sources, the one
-    # signing key the image is verified against (the repository has a single
-    # key, shared with the server) and the build script itself.
-    #
-    # The set is asserted, not trusted: tests/image/server-image.bats derives the
-    # COPY sources from the Containerfile and fails when one of them is not
-    # covered by a filter here. That is the failure this listing has to prevent --
-    # a tree the Containerfile copies and this filter does not name keeps
-    # publishing the last build that happened to touch something else, so the
-    # image is silently stale instead of absent.
+    # Every path this image is built from, and nothing else. The set is derived,
+    # not written. scripts/check/publish-scope.sh reads the COPY sources of
+    # hosts/edge/Containerfile -- the rootfs, the shared plane the renderer
+    # installs, the greenboot check, the recovery library, the policy tables and
+    # the baseline CI stages for this host's payload -- subtracts the payload rows
+    # the extension ships, and adds the pins, programs and definitions the build
+    # reads. `--check --host edge` holds this list to that derivation in both
+    # directions, and hosts/edge/check.sh runs it.
     paths:
-      - "hosts/edge/**"
-      # The signed baseline CI stages for this host's payload (publish-bootc.yml):
-      # not a tracked path, but a COPY source, so it is part of what this image is
-      # built from.
-      - "build/baseline/**"
-      - "lib/pins.env"
-      # The edge's own facts: its published repository, and later the
-      # platform plane's parameters, which the image renders at build time.
-      - "lib/hosts.d/**"
-      # The daily update sources the deploy state library and the output helpers
-      # the Containerfile copies in (design #939, T7), so a change to either is a
-      # change to what this image runs.
-      - "scripts/deploy-page.sh"
+      # The host tree and every source this image copies from it: the rootfs, the
+      # shared plane the renderer installs, the greenboot check, the recovery
+      # library, the policy tables and anchors, and the baseline CI stages for its
+      # payload.
+      - "hosts/edge/Containerfile"
+      - "hosts/edge/rootfs/**"
+      - "lib/systemd/render-units.py"
+      - "lib/systemd/units/**"
+      - "lib/hosts.d/edge.env"
+      - "lib/greenboot/required.d/10-health.sh"
+      - "lib/greenboot/assertions.d/edge/10-health.sh"
       - "scripts/lib/**"
-      # The boot counter installer both images run (SDLC #939).
       - "scripts/boot-counter-install.sh"
-      # The extension updater is the only source of the edge's runtime plane
-      # (SDLC #1234, T4); a change to it changes what this image runs.
+      - "scripts/deploy-page.sh"
       - "scripts/sysext-update.sh"
-      # The repository has one signing key and the edge is verified against its
-      # public half, and its greenboot check is the shared one with the edge's
-      # assertions beside it (SDLC #1024), so a change under lib/ re-publishes the
-      # edge as well.
-      - "lib/**"
+      - "build/baseline/**"
+      - "lib/containers/sysext-verity.pem"
+      - "lib/python/recovery/**"
+      - "hosts/edge/sysext/payload.tsv"
+      - "lib/sysext/stage.sh"
+      - "lib/sysext/prune-image.sh"
+      # The build's own inputs: the builder's exclusions, the pins (the shared
+      # file, and this host's own where it keeps one), the two programs that build
+      # and render, the programs that stage the baseline, and the definitions that
+      # build and sign.
+      - ".containerignore"
+      - "lib/pins.env"
       - "scripts/build-image.sh"
-      - ".github/workflows/publish-edge-image.yml"
-      # The definition this caller runs. Without it a fix to the shared
-      # build, sign and verify steps triggers no publish at all, and the last
-      # image that happened to be built from an older definition stays current.
+      - "scripts/render-ignition.sh"
       - ".github/workflows/publish-bootc.yml"
-      # The action that signs every digest: a fix there must republish.
-      - ".github/actions/sign-image/**"
+      - ".github/actions/sign-image/action.yml"
+      - ".github/workflows/publish-edge-image.yml"
+      - "lib/sysext/baseline.sh"
+      - "lib/sysext/check-boundary.sh"
+      - "lib/sysext/build.sh"
+      - "lib/sysext/label.sh"
+      # The payload's rows, pruned back out of the image after the directory COPY
+      # reads them: they are the extension's, and its trigger publishes them.
+      - "!hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service"
+      - "!hosts/edge/rootfs/usr/lib/systemd/system/recovery.service"
+      - "!hosts/edge/rootfs/usr/share/homelab/Caddyfile"
+      - "!hosts/edge/rootfs/usr/libexec/caddy-apply"
   workflow_dispatch:
 
 permissions:
@@ -82,9 +88,7 @@ permissions:
 jobs:
   publish:
     # The build, push, sign and verify are publish-bootc.yml's, shared with the
-    # server: what is left here is this host's trigger and its image name. The
-    # edge proves no pin -- its programs arrive from the stream tag it tracks, not
-    # from a pinned application image -- so validate_pins stays unset.
+    # server: what is left here is this host's trigger and its image name.
     uses: ./.github/workflows/publish-bootc.yml
     with:
       image: edge

@@ -9,7 +9,7 @@
 # a reinstall fail where the design says it must not.
 check "the account hash is a manifest value" \
   grep -qE '^smores-password-hash\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$' \
-  hosts/server/rootfs/usr/share/smortress/secrets.manifest
+  hosts/server/rootfs/usr/share/homelab/secrets.manifest
 check "the renderer reads the hash from ciphertext" \
   has 'secrets/boot.json' scripts/render-ignition.sh
 if grep -rIl --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
@@ -18,33 +18,33 @@ if grep -rIl --exclude-dir=check 'hosts/server/ignition/operator/smores-password
 else
   ok "the operator hash file is required nowhere"
 fi
-check "the password unit exists" test -s hosts/server/units/systemd/smortress-password.service
-check "image enables smortress-password.service" has 'smortress-password.service' hosts/server/Containerfile
+check "the password unit exists" test -s hosts/server/units/systemd/user-password.service
+check "image enables user-password.service" has 'user-password.service' hosts/server/Containerfile
 check "the password unit requires the decrypt unit" \
-  grep -qE '^Requires=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
+  grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/user-password.service
 check "the password unit is ordered after the decrypt unit" \
-  grep -qE '^After=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
+  grep -qE '^After=.*sops-decrypt\.service' hosts/server/units/systemd/user-password.service
 check "the password unit is skipped without its ciphertext" \
-  has 'ConditionPathExists=/run/smortress/secrets/smores-password-hash.yaml' \
-  hosts/server/units/systemd/smortress-password.service
+  has 'ConditionPathExists=/run/homelab/secrets/smores-password-hash.yaml' \
+  hosts/server/units/systemd/user-password.service
 # The hash belongs in exactly one place outside /etc/shadow, and never in argv:
 # chpasswd reads it on stdin. A value in the unit file would be readable by every
 # local user, and an argument would be readable from /proc by any of them.
 check "the password unit runs the installed guard" \
-  has 'ExecStart=/usr/libexec/smortress-password' hosts/server/units/systemd/smortress-password.service
-check "the image installs the password guard" has 'hosts/server/scripts/smortress-password.sh' hosts/server/Containerfile
-if grep -vE '^[[:space:]]*#' hosts/server/units/systemd/smortress-password.service | grep -qE 'usermod|chpasswd'; then
+  has 'ExecStart=/usr/libexec/user-password' hosts/server/units/systemd/user-password.service
+check "the image installs the password guard" has 'hosts/server/scripts/user-password.sh' hosts/server/Containerfile
+if grep -vE '^[[:space:]]*#' hosts/server/units/systemd/user-password.service | grep -qE 'usermod|chpasswd'; then
   bad "the password unit carries no usermod of its own"
 else
   ok "the password unit carries no usermod of its own"
 fi
 # shellcheck disable=SC2016  # the matched text is the guard's own line
 check "the guard applies the hash through chpasswd" \
-  has '| chpasswd -e' hosts/server/scripts/smortress-password.sh
-check "the hash never reaches argv" lacks 'usermod -p' hosts/server/scripts/smortress-password.sh
-check "the guard changes only smores" has 'account=smores' hosts/server/scripts/smortress-password.sh
+  has '| chpasswd -e' hosts/server/scripts/user-password.sh
+check "the hash never reaches argv" lacks 'usermod -p' hosts/server/scripts/user-password.sh
+check "the guard changes only smores" has 'account=smores' hosts/server/scripts/user-password.sh
 check "the guard refuses a non-sha512crypt value" \
-  has 'does not hold a sha512crypt hash' hosts/server/scripts/smortress-password.sh
+  has 'does not hold a sha512crypt hash' hosts/server/scripts/user-password.sh
 
 check "firewall binds tailscale0" has '<interface name="tailscale0"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 check "firewall permits ssh only on that zone" has '<service name="ssh"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
@@ -106,8 +106,8 @@ fi
 check "the image copies no quadlet" lacks 'hosts/server/units/quadlet/' hosts/server/Containerfile
 check "the placeholder is installed nowhere in the image" \
   lacks 'pattern.container' hosts/server/Containerfile
-for unit in smortress-quadlet-secrets.service smortress-tailscale-serve.service \
-  smortress-boot-counter-arm.service; do
+for unit in quadlet-secrets.service tailscale-serve.service \
+  boot-counter-arm.service; do
   # A unit the payload ships is started by the tmpfiles symlink deploy.sh asserts:
   # the image cannot enable a unit it no longer has (SDLC #1239, #1241).
   if payload_ships "/usr/lib/systemd/system/$unit"; then
@@ -121,21 +121,21 @@ done
 # that decide whether the new deployment stays are asserted here: the daily
 # update and the arm unit that leaves greenboot's counter at rest, plus the list
 # of units greenboot's required check reads.
-arm_unit=$plane_units/smortress-boot-counter-arm.service
+arm_unit=$plane_units/boot-counter-arm.service
 check "the counter arm unit exists" test -s "$arm_unit"
 check "the counter arm runs after greenboot's healthcheck" \
   grep -qE '^After=.*greenboot-healthcheck\.service' "$arm_unit"
 check "the counter arm needs a green healthcheck" \
   grep -qE '^Requires=.*greenboot-healthcheck\.service' "$arm_unit"
 check "the counter arm runs after a writable /boot" \
-  grep -qE '^After=.*smortress-boot-rw\.service' "$arm_unit"
+  grep -qE '^After=.*boot-rw\.service' "$arm_unit"
 check "the counter arm sets the success flag and the counter" \
   grep -qxF 'ExecStart=/usr/bin/grub2-editenv /boot/grub2/grubenv set boot_success=1 boot_counter=3' "$arm_unit"
 check "the counter arm clears the GRUB default" \
   grep -qxF 'ExecStartPost=/usr/bin/grub2-editenv /boot/grub2/grubenv unset default' "$arm_unit"
 
 # Every program a unit or a script names under /usr/libexec has to be installed by
-# the image, and the set is derived rather than listed: the `smortress-src` loop
+# the image, and the set is derived rather than listed: the build's libexec loop
 # installs only what its COPY line names and strips the `.sh`, so a helper written
 # but never listed is a path the image does not have. A program is installed by one
 # of the three image deliveries -- the rootfs copy, an explicit `/usr/libexec/<name>`
@@ -209,44 +209,44 @@ check "the resolver searches /usr/libexec" has '/usr/libexec' scripts/deploy-app
 
 # The units the image starts at boot: the counter arm unit and the daily update
 # timer.
-for unit in smortress-boot-counter-arm.service smortress-platform-update.timer; do
+for unit in boot-counter-arm.service platform-update.timer; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # The converge tick is a timer and a timer-triggered oneshot: enabling the timer
 # is the whole delivery, because a timer the image does not enable never fires.
 check "the image enables the converge timer" \
-  grep -qE '^[[:space:]]*smortress-apps\.timer([[:space:]]|;)' hosts/server/Containerfile
+  grep -qE '^[[:space:]]*apps\.timer([[:space:]]|;)' hosts/server/Containerfile
 check "the converge timer starts the converge unit" \
-  grep -qxF 'Unit=smortress-apps.service' hosts/server/units/systemd/smortress-apps.timer
+  grep -qxF 'Unit=apps.service' hosts/server/units/systemd/apps.timer
 # Fail-safe: the converge unit may not become a greenboot requirement (asserted
 # where the health list is read). A tenant-side fault must cost a page, never a
 # rollback of a healthy host image.
 check "the converge unit is not ordered into the boot" \
-  lacks 'boot-complete.target' hosts/server/units/systemd/smortress-apps.service
+  lacks 'boot-complete.target' hosts/server/units/systemd/apps.service
 check "the converge unit pages on failure" \
-  grep -qxF 'OnFailure=smortress-page@%n.service' hosts/server/units/systemd/smortress-apps.service
+  grep -qxF 'OnFailure=deploy-page@%n.service' hosts/server/units/systemd/apps.service
 
 # The notify document is one `check: url` line per pinger: the helper reads a
 # key, so a `value` entry would hand it a bare url and the key it needs would be
 # gone.
 check "notifications is a manifest document" \
   grep -qE '^notifications\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+document$' \
-  hosts/server/rootfs/usr/share/smortress/secrets.manifest
+  hosts/server/rootfs/usr/share/homelab/secrets.manifest
 
 # The health list is only meaningful if every line is active on a healthy host:
 # a unit the image does not enable is inactive at every boot, and so is one that
 # skips itself through a negated condition (the enrollment unit, after its
 # marker). Both are a health check that rolls back every deployment.
-units_file=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
+units_file=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 check "the health list's unit file ships in the image" test -s "$units_file"
 check "the unit list is shipped by the rootfs copy" has 'COPY hosts/server/rootfs/ /' hosts/server/Containerfile
-check "the health list requires the decrypt step" grep -qxF 'smortress-sops-decrypt.service' "$units_file"
-check "the health list requires the pool" grep -qxF 'smortress-zpool.service' "$units_file"
+check "the health list requires the decrypt step" grep -qxF 'sops-decrypt.service' "$units_file"
+check "the health list requires the pool" grep -qxF 'zpool.service' "$units_file"
 # The units that hold the deploy secret are the update pair: their ping URL is
 # seeded by hand after the first landing, so a failed run there must page rather
 # than roll the host back onto an image that cannot deploy.
 if grep -vE '^[[:space:]]*#' "$units_file" |
-  grep -qE '^smortress-(platform|apps)-update\.(service|timer)[[:space:]]*$'; then
+  grep -qE '^(platform|apps)-update\.(service|timer)[[:space:]]*$'; then
   bad "the health list requires no update unit (their secret is seeded after the first deploy)"
 else
   ok "the health list requires no update unit (their secret is seeded after the first deploy)"
@@ -254,15 +254,15 @@ fi
 # A unit that reads the tenant's plan must not be judged here: both of them exit 1
 # on an app definition, and `is-failed` on one would roll a healthy host back for
 # an app's fault.
-for unit in smortress-tailscale-serve.service smortress-apps-quota.service \
-  smortress-apps-ingress-reconcile.service; do
+for unit in tailscale-serve.service apps-quota.service \
+  apps-ingress-reconcile.service; do
   check "the health list judges no unit that reads the tenant's plan: $unit" lacks "$unit" "$units_file"
 done
 # The prober is the other half of the same split, and it must fail safe: the
 # oneshot reads `inactive` between runs and the timer may be failed for a
 # tenant's fault, so either one in this list would roll back a healthy host.
-for unit in smortress-apps.service smortress-apps.timer; do
-  check "the health list requires no converge unit: $unit" lacks "$unit" "$units_file"
+for unit in apps.service apps.timer; do
+  check "the health list requires no converge unit: $unit" lacks_line "$unit" "$units_file"
 done
 while IFS= read -r unit; do
   [[ -n $unit ]] || continue
@@ -345,7 +345,7 @@ done < <(image_enabled_units hosts/server/Containerfile)
 # A parser that finds nothing must not pass the loop below vacuously, and one unit
 # the enable block certainly names anchors the rest: a regression in the parser is
 # a broken check, never a new exemption to write.
-if [[ -n ${enabled["smortress-sops-decrypt.service"]:-} ]]; then
+if [[ -n ${enabled["sops-decrypt.service"]:-} ]]; then
   ok "the enable parser finds the units the image enables"
 else
   bad "the enable parser finds the units the image enables"
@@ -363,9 +363,9 @@ fi
 # a directive that is not named here falls through to the list/allowlist decision,
 # so an unknown name fails instead of disappearing.
 declare -A self_skipping=(
-  ["smortress-tailscale-up.service"]='enrolls the tailnet once: its negated enrollment marker makes it inactive after the first boot, when the work is done'
-  ["smortress-access-bootstrap.service"]='holds SSH open on the wired LAN until enrollment: the same marker makes it inactive on every later boot'
-  ["smortress-agent-waterfox-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
+  ["tailscale-up.service"]='enrolls the tailnet once: its negated enrollment marker makes it inactive after the first boot, when the work is done'
+  ["access-bootstrap.service"]='holds SSH open on the wired LAN until enrollment: the same marker makes it inactive on every later boot'
+  ["agent-waterfox-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
 )
 # The same staleness rule as unlisted_why: a name here that the image no longer
 # enables is an exemption that outlived its unit and reads like a decision.
@@ -374,11 +374,11 @@ for unit in "${!self_skipping[@]}"; do
     bad "the self-skipping names are enabled units: $unit (stale exemption: the enable block does not name it, so drop the entry)"
   fi
 done
-# An instance has no file of its own -- `smortress-zfs-ready@raw-files.service` is enabled by
-# `smortress-zfs-ready@.service` -- so classify it from its template rather than skipping the
+# An instance has no file of its own -- `zfs-ready@raw-files.service` is enabled by
+# `zfs-ready@.service` -- so classify it from its template rather than skipping the
 # instance, which would exempt every per-dataset instance from the check. The
 # instance is any `%i`, dots included: a dataset or a variant name can carry one
-# (`smortress-zfs-ready@raw-git.v2.service`), and refusing it would file the instance as a
+# (`zfs-ready@raw-git.v2.service`), and refusing it would file the instance as a
 # distro unit and skip it.
 local_unit_file() { # <unit>
   local unit=$1 template
@@ -417,23 +417,23 @@ local_unit_file() { # <unit>
 # Quadlet the extension ships is not a unit this image enables any more, so its
 # key goes with the move rather than staying here as a decision nothing reads.
 declare -A unlisted_why=(
-  ["smortress-cryptsetup-hdd.service"]='best-effort HDD unlock (ExecStart=-) is green with the backup disk unplugged, so it asserts nothing about the disk'
-  ["smortress-tailscale-ssh-off.service"]='ConditionPathExists on tailscaled.state: a missing state file makes systemd skip it before the first enrollment, and a skip reads inactive'
-  ["smortress-nvidia-cdi.service"]='ConditionPathExists on /usr/bin/nvidia-ctk: on a host with no NVIDIA tooling the unit is skipped, not failed'
-  ["smortress-selinux-nvidia-map.service"]='ConditionPathExists on the model CIL module: without SELinux or that module it is skipped, not failed'
-  ["smortress-selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
-  ["smortress-sysext-first-boot.service"]='ConditionPathExists on the extension image: a host that has one is skipped at boot, and a host that does not is one merge away from the runtime plane, so either state is healthy'
-  ["smortress-sysext-boot.service"]='applies the extension already on disk before timers.target, and pages through OnFailure when it cannot: an extension-plane fault belongs to the operator, and a rolled-back image would not have merged it either'
-  ["smortress-agent-mail-stream.service"]='ConditionPathExists on the Tuta bridge cert: without the cert it is skipped, not failed, until the bridge is provisioned'
-  ["smortress-syncthing-gui-proxy.service"]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
+  ["cryptsetup-hdd.service"]='best-effort HDD unlock (ExecStart=-) is green with the backup disk unplugged, so it asserts nothing about the disk'
+  ["tailscale-ssh-off.service"]='ConditionPathExists on tailscaled.state: a missing state file makes systemd skip it before the first enrollment, and a skip reads inactive'
+  ["nvidia-cdi.service"]='ConditionPathExists on /usr/bin/nvidia-ctk: on a host with no NVIDIA tooling the unit is skipped, not failed'
+  ["selinux-nvidia-map.service"]='ConditionPathExists on the model CIL module: without SELinux or that module it is skipped, not failed'
+  ["selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
+  ["sysext-first-boot.service"]='ConditionPathExists on the extension image: a host that has one is skipped at boot, and a host that does not is one merge away from the runtime plane, so either state is healthy'
+  ["sysext-boot.service"]='applies the extension already on disk before timers.target, and pages through OnFailure when it cannot: an extension-plane fault belongs to the operator, and a rolled-back image would not have merged it either'
+  ["agent-mail-stream.service"]='ConditionPathExists on the Tuta bridge cert: without the cert it is skipped, not failed, until the bridge is provisioned'
+  ["syncthing-gui-proxy.service"]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
   # The boot counter's two units are boot plumbing, not serving signals: a host
   # that cannot write /boot has no counter, and greenboot journals that, but
   # rolling the image back would not create a writable mount or a GRUB snippet.
   # The deployments that reach this host are the ones a missing counter would
   # fail to protect, and that is a reason to fix /boot, not to boot an old image.
-  ["smortress-boot-rw.service"]='remounts /boot writable before greenboot writes grubenv: a failed remount is reported by the counter unit, and rolling back would not create the mount'
-  ["smortress-boot-counter.service"]='installs greenboot GRUB snippet as /boot/grub2/custom.cfg: boot plumbing, and a rolled-back image would not have a different /boot'
-  ["smortress-boot-counter-arm.service"]='re-arms greenboot GRUB counter after a green boot: boot plumbing, and a rolled-back image would not have a different /boot'
+  ["boot-rw.service"]='remounts /boot writable before greenboot writes grubenv: a failed remount is reported by the counter unit, and rolling back would not create the mount'
+  ["boot-counter.service"]='installs greenboot GRUB snippet as /boot/grub2/custom.cfg: boot plumbing, and a rolled-back image would not have a different /boot'
+  ["boot-counter-arm.service"]='re-arms greenboot GRUB counter after a green boot: boot plumbing, and a rolled-back image would not have a different /boot'
   # The two Restic repository mounts are enabled and long-running, and `nofail` is
   # what makes them the opposite of a serving signal: an absent or unpowered backup
   # disk is a red destination, not a failed host. The hourly verifier pings the
@@ -447,26 +447,26 @@ declare -A unlisted_why=(
   # The readiness instances are one mount probe per dataset: a dataset that is
   # not mounted is a storage-plane fault no image rollback can fix, and the tenant
   # apply chain in particular is ordered after state-apps.
-  ["smortress-zfs-ready@raw-files.service"]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-photos.service"]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-books.service"]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-music.service"]='mount probe for raw/music: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-wallpapers.service"]='mount probe for raw/wallpapers: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-git.service"]='mount probe for raw/git: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-email.service"]='mount probe for raw/email: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-calendar.service"]='mount probe for raw/calendar: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-immich-postgres.service"]='mount probe for state/immich-postgres: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-immich-dumps.service"]='mount probe for state/immich-dumps: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-immich-media.service"]='mount probe for state/immich-media: derived media is rebuilt from the originals, so an absent mount must not roll the platform digest back'
-  ["smortress-zfs-ready@state-syncthing-config.service"]='mount probe for state/syncthing-config: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-opdshelf.service"]='mount probe for state/opdshelf: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-navidrome.service"]='mount probe for state/navidrome: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-agent-local.service"]='mount probe for state/agent-local: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-agent-general.service"]='mount probe for state/agent-general: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-agent-model.service"]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-agent-feeds.service"]='mount probe for state/agent-feeds: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-agent-media.service"]='mount probe for state/agent-media: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-files.service"]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-photos.service"]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-books.service"]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-music.service"]='mount probe for raw/music: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-wallpapers.service"]='mount probe for raw/wallpapers: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-git.service"]='mount probe for raw/git: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-email.service"]='mount probe for raw/email: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-calendar.service"]='mount probe for raw/calendar: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-immich-postgres.service"]='mount probe for state/immich-postgres: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-immich-dumps.service"]='mount probe for state/immich-dumps: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-immich-media.service"]='mount probe for state/immich-media: derived media is rebuilt from the originals, so an absent mount must not roll the platform digest back'
+  ["zfs-ready@state-syncthing-config.service"]='mount probe for state/syncthing-config: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-opdshelf.service"]='mount probe for state/opdshelf: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-navidrome.service"]='mount probe for state/navidrome: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-agent-local.service"]='mount probe for state/agent-local: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-agent-general.service"]='mount probe for state/agent-general: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-agent-model.service"]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-agent-feeds.service"]='mount probe for state/agent-feeds: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-agent-media.service"]='mount probe for state/agent-media: a storage-plane fault must not roll the platform digest back'
 )
 # Judge a candidate whatever kind of unit it is. A `.service` carries a `Type`; a
 # `.mount` or a `.socket` carries none and is long-running by definition, which is
@@ -494,9 +494,9 @@ while IFS= read -r unit; do
   # (SDLC #1241): the image enables no unit it does not ship, so it never reaches
   # this loop and a key for it here would be a decision nothing reads.
   case $unit in
-    smortress-apps-quota.service | \
-      smortress-apps-ingress-reconcile.service | \
-      smortress-apps.service) continue ;;
+    apps-quota.service | \
+      apps-ingress-reconcile.service | \
+      apps.service) continue ;;
   esac
   consulted[$unit]=1
   if grep -qxF -- "$unit" "$units_file" || [[ -n ${unlisted_why[$unit]:-} ]]; then
@@ -523,7 +523,7 @@ for unit in "${!unlisted_why[@]}"; do
   fi
 done
 # The counter itself is greenboot's snippet installed as /boot/grub2/custom.cfg
-# (smortress-boot-counter.service): its content is the package's, so the image
+# (boot-counter.service): its content is the package's, so the image
 # asserts what it must contain at build time (hosts/server/Containerfile) instead
 # of keeping a copy in this tree to assert against.
 check "a hung PID 1 reboots" \

@@ -16,13 +16,14 @@ After=network-online.target agent-waterfox-network.service agent-collect-network
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-egress@sha256:f5060f127d6062f880e0f0a75297b08d36e713712ae974290f9268479acd8147
-ContainerName=smortress-agent-egress-dns
+Image=ghcr.io/smores56/homelab-platform/agent-egress:latest
+AutoUpdate=registry
+ContainerName=agent-egress-dns
 Network=agent-waterfox.network:ip=10.89.74.3
 Network=agent-collect.network
 User=0:0
-Exec=resolver --policy /etc/smortress/agent/egress-policy.json --source waterfox --listen 0.0.0.0:53
-Volume=/usr/share/smortress/agent/egress-policy.json:/etc/smortress/agent/egress-policy.json:ro
+Exec=resolver --policy /etc/homelab/agent/egress-policy.json --source waterfox --listen 0.0.0.0:53
+Volume=/usr/share/homelab/agent/egress-policy.json:/etc/homelab/agent/egress-policy.json:ro
 ReadOnly=true
 Tmpfs=/tmp:rw,size=8m
 NoNewPrivileges=true

@@ -67,7 +67,7 @@ done
 # caller, so it holds the same line here rather than only in that workflow.
 args=(--manifest "$repo/hosts/$host/sysext/payload.tsv"
   --image "$repo/hosts/$host/Containerfile")
-boundary=$repo/hosts/$host/rootfs/usr/share/smortress/deploy-units.txt
+boundary=$repo/hosts/$host/rootfs/usr/share/homelab/deploy-units.txt
 [[ -r $boundary ]] && args+=(--boundary "$boundary")
 "$repo/lib/sysext/check-boundary.sh" "${args[@]}"
 

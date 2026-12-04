@@ -96,17 +96,17 @@ image_installs() { # unit basename
     grep -qxF -- "/usr/share/containers/systemd/$1"
 }
 
-readonly tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+readonly tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 
-readonly agent_templates=(hosts/server/rootfs/usr/share/smortress/agent/local-config.json
-  hosts/server/rootfs/usr/share/smortress/agent/general-config.json)
+readonly agent_templates=(hosts/server/rootfs/usr/share/homelab/agent/local-config.json
+  hosts/server/rootfs/usr/share/homelab/agent/general-config.json)
 
 declares_exactly_one_network() { # quadlet
   assert_equal "$(grep -c '^Network=' "$1")" 1
 }
 
 readonly seed_script=hosts/server/scripts/agent-config-seed.sh
-readonly seed_quadlet=hosts/server/units/quadlet/smortress-agent-config.container
+readonly seed_quadlet=hosts/server/units/quadlet/agent-config.container
 
 runtime_image_paths() { # the destinations the runtime image COPYs into place
   awk '/^COPY / { line = $0

@@ -3,7 +3,7 @@
 #
 # Waterfox speaks Mozilla's Firefox Sync, and the only unattended way to keep a
 # profile in the account is to run the browser. The profile this container runs is
-# therefore seeded rather than joined: `smortress-agent-waterfox-seed.service`
+# therefore seeded rather than joined: `agent-waterfox-seed.service`
 # unpacks the desktop's own signed-in profile into the volume before this unit
 # starts, and from then on the browser pulls and applies the account's history by
 # itself. The seed is resident on the volume for as long as this container runs,
@@ -43,17 +43,19 @@
 # as a crash and start a fresh browser during the shutdown window.
 [Unit]
 Description=Headless Waterfox for the browsing collector (Firefox Sync member)
-Requires=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-waterfox-network.service
+Requires=zfs-ready@state-agent-local.service agent-config.service agent-waterfox-network.service
 # The seed runs before the browser and is not in the boot transaction now that
 # both are payload units, so the container pulls it in itself (SDLC #1286).
-Wants=smortress-agent-waterfox-seed.service
-After=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-waterfox-network.service smortress-agent-waterfox-seed.service
+Wants=agent-waterfox-seed.service
+After=zfs-ready@state-agent-local.service agent-config.service agent-waterfox-network.service agent-waterfox-seed.service
 
 [Container]
-# The digest of the `publish-images` run for apps/waterfox_ingest/image/Containerfile; a rebuild
-# prints a new row in scripts/quadlet-images.sh and this line moves with it.
-Image=ghcr.io/smores56/homelab-platform/waterfox@sha256:f928fe45aa1145c5f0160859f255c064710231bdcbb1cfda864cdba31087b58e
-ContainerName=smortress-agent-waterfox
+# The build of apps/waterfox_ingest/image/Containerfile, floated: publish-images
+# moves `latest` and the host's auto-update picks it up behind the pre-update
+# snapshot.
+Image=ghcr.io/smores56/homelab-platform/waterfox:latest
+AutoUpdate=registry
+ContainerName=agent-waterfox
 # The address is pinned, not merely joined: Podman's IPAM hands out the lowest
 # free address, so an unpinned browser that starts before the proxy takes
 # 10.89.74.2 and the proxy then dies with "IPAM error: requested ip address

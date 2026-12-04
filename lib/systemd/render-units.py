@@ -8,43 +8,59 @@ The plane exists once. Each template under --templates carries the unit text as
 it reads on the host, with {{token}} where a host differs, and --facts names the
 values for one host. Rendering happens inside the image build, so no rendered
 copy is committed and the two images cannot hold two versions of one directive.
+A rendered unit takes the template's own basename: the machine is the namespace,
+so the same behaviour reads the same name on every host. A target that already
+exists is refused rather than replaced: --out is the image's own
+/usr/lib/systemd/system, so a template named after a base-image unit would
+otherwise replace that unit silently.
 
 Only {{token}} is substituted, and a `{{#if KEY}}` block is kept or dropped. The
-unit text is copied otherwise byte for byte, which matters for ExecStart: the
-daily update resolves a tag to a digest with `$${digest}`, and a renderer that
-expanded shell syntax would rewrite it.
+unit text is copied otherwise byte for byte: a renderer that expanded shell
+syntax would rewrite whatever an ExecStart hands a shell.
 
 A facts file with no PLANE=1 describes a host that runs no platform plane; this
 program then renders nothing and exits 0.
 
-One shape the facts cannot spell as a value is a block a host does not have at
-all: `{{#if KEY}} ... {{/if}}` is kept when the host sets KEY=1 and dropped when
-it sets KEY=0. The key itself must be there: the laptop renders the sysext units
-out of this same set and pages nothing, and a block key the facts miss is the
-same mistake as a token they miss -- refusing it keeps a typo from silently
-deleting the page hook of a host that pages. Nesting is not supported.
+A host does not have every directive, and a directive it does not have is not an
+empty value. Two block forms say so. `{{#if KEY}} ... {{/if}}` is kept when the
+host sets KEY=1 and dropped when it sets KEY=0, for unit text that is a block of
+lines. `{{#ifset KEY}} ... {{/ifset}}` is kept when KEY carries any non-empty
+value and dropped otherwise, for a directive whose value is the host's (a timer's
+`Persistent=` or `RandomizedDelaySec=`). The key itself must be there in both
+forms: the laptop renders the sysext units out of this same set and pages
+nothing, and a block key the facts miss is the same mistake as a token they miss
+-- refusing it keeps a typo from silently deleting the page hook of a host that
+pages. Nesting is not supported.
+
+A host that runs part of the plane names the part: `PLANE_TEMPLATES` is a
+space-separated list of the template basenames it renders, globs allowed, and a
+template it does not match is written nowhere -- the server runs every unit,
+while the edge and the Pi share the tailnet join, the bind unit and the update
+pair and nothing else. The key is optional: a host that omits it renders every
+template it was given.
 """
 
 import argparse
+import fnmatch
 import pathlib
 import re
 import sys
 
 TOKEN = re.compile(r"\{\{([A-Za-z][A-Za-z0-9_]*)\}\}")
 KEY = re.compile(r"[A-Z][A-Z0-9_]*")
-# A value is emitted into unit text, into a single-quoted `sh -c` and (for the
-# prefix) into a filename. Anything outside this set is refused rather than
-# escaped: the facts are one line of data, and a quote or a semicolon in one is
-# a mistake in the fact, not something the renderer should try to survive.
-VALUE = re.compile(r"[A-Za-z0-9._:/@%+,=* -]+")
-PREFIX = re.compile(r"[a-z][a-z0-9]*")
-# Only identifier-shaped placeholders are the renderer's business. skopeo's
-# --format argument is a Go template that itself reads `{{.Digest}}`, which is
-# unit text and has to survive this program untouched.
-GO_TEMPLATE = re.compile(r"\{\{\.[A-Za-z0-9_.]*\}\}")
+# A value is emitted into unit text and into a single-quoted `sh -c`. Anything
+# outside this set is refused rather than escaped: the facts are one line of
+# data, and a quote or a semicolon in one is a mistake in the fact, not something
+# the renderer should try to survive. An empty value is a value: it is how a host
+# states an argument it does not pass (PLANE_UPGRADE_ARGS on the laptop and tang).
+VALUE = re.compile(r"[A-Za-z0-9._:/@%+,=* -]*")
 # A block is not a token: the body is unit text, rendered as usual once the
 # block is kept, so every token inside it still needs a fact.
 CONDITIONAL = re.compile(r"\{\{#if ([A-Z][A-Z0-9_]*)\}\}(.*?)\{\{/if\}\}", re.DOTALL)
+# The second block form: kept when the fact carries a value, dropped when it is
+# empty, so a host with no jitter renders no RandomizedDelaySec= line at all
+# rather than one with nothing after the `=`.
+SET_BLOCK = re.compile(r"\{\{#ifset ([A-Z][A-Z0-9_]*)\}\}(.*?)\{\{/ifset\}\}", re.DOTALL)
 
 
 def die(message: str) -> None:
@@ -97,6 +113,14 @@ def render(template: pathlib.Path, facts: dict[str, str]) -> str:
 
     text = CONDITIONAL.sub(conditional, text)
 
+    def set_block(match: re.Match) -> str:
+        key = match.group(1)
+        if key not in facts:
+            die(f"{template.name}: no {key} in the host's facts")
+        return match.group(2) if facts[key] else ""
+
+    text = SET_BLOCK.sub(set_block, text)
+
     def substitute(match: re.Match[str]) -> str:
         key = match.group(1)
         if key not in facts:
@@ -104,11 +128,12 @@ def render(template: pathlib.Path, facts: dict[str, str]) -> str:
         return facts[key]
 
     rendered = TOKEN.sub(substitute, text)
-    # A Go template (`{{.Digest}}`) is unit text and stays. Any other brace pair
-    # is a token this renderer did not substitute -- a typo such as `{{UNIT-PREFIX}}`
-    # would otherwise ship verbatim and leave a unit naming a unit that is not there.
-    if "{{" in GO_TEMPLATE.sub("", rendered) or "}}" in GO_TEMPLATE.sub("", rendered):
+    # Any brace pair left is a token this renderer did not substitute -- a typo
+    # such as `{{PLANE-PING}}` would otherwise ship verbatim and leave a unit
+    # naming a unit that is not there.
+    if "{{" in rendered or "}}" in rendered:
         die(f"{template.name}: a placeholder survived the render")
+    return rendered
     return rendered
 
 
@@ -135,22 +160,30 @@ def main() -> int:
     if facts.get("PLANE") != "1":
         return 0
 
-    prefix = facts.get("UNIT_PREFIX")
-    if not prefix:
-        die(f"{args.facts}: PLANE=1 but no UNIT_PREFIX names the units")
-    if not PREFIX.fullmatch(prefix):
-        die(f"{args.facts}: UNIT_PREFIX {prefix!r} is not a unit-name prefix")
     if not args.templates.is_dir():
         die(f"{args.templates}: not a directory")
 
     templates = sorted(args.templates.glob("*.in"))
+    selection = facts.get("PLANE_TEMPLATES")
+    if selection is not None:
+        # The selection is the host's statement of what it runs, so a template it
+        # does not name is not rendered: rendering it anyway would ship a unit the
+        # image has no program for, and the name would say nothing about it.
+        globs = selection.split()
+        templates = [t for t in templates if any(fnmatch.fnmatchcase(t.name, g) for g in globs)]
     if not templates:
-        die(f"{args.templates}: no .in templates to render")
+        if selection is None:
+            die(f"{args.templates}: no .in templates to render")
+        die(f"{args.templates}: PLANE_TEMPLATES names none of its templates")
 
     args.out.mkdir(parents=True, exist_ok=True)
     for template in templates:
-        name = f"{prefix}-{template.name.removesuffix('.in')}"
-        target = args.out / name
+        target = args.out / template.name.removesuffix(".in")
+        # --out is the image's own /usr/lib/systemd/system, so a template named
+        # after a base-image unit would replace that unit with no record of it:
+        # the image would start this body and the name would not say so.
+        if target.exists():
+            die(f"{template.name}: {target} already exists; the renderer replaces nothing")
         target.write_text(render(template, facts))
         target.chmod(0o644)
     return 0

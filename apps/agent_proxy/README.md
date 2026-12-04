@@ -13,7 +13,7 @@ next to it, and a tool that reads a file would be one request away from spending
 it.
 
 So the gateway's model block points at this proxy — `base_url:
-http://smortress-agent-proxy:18003/v1`, no `api_key` — and the proxy adds
+http://agent-proxy:18003/v1`, no `api_key` — and the proxy adds
 `Authorization: Bearer <key>` on the way out. The key is a Podman secret mounted
 from SOPS ciphertext at `/run/secrets/agent-hosted-key`, at uid 1000 mode 0400.
 

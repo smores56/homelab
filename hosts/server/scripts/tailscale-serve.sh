@@ -33,11 +33,9 @@
 # certificate for the name, and the host routes stay declared as the rollback.
 set -euo pipefail
 
-# The CLI is not a host binary any more: /usr/libexec/tailscale-cli is the
-# wrapper that runs the pinned signed mirror, and it reads TAILSCALE_IMAGE, which
-# the unit names and this script never does (SDLC #1241, T7). Both ride the
-# extension. This script still runs on the host and not in the CLI container: jq
-# and the plan verifier are not in the upstream image.
+# The CLI is the base image's, behind /usr/libexec/tailscale-cli, the wrapper
+# that execs /usr/bin/tailscale (SDLC #1299, T14). The wrapper rides the
+# extension; this script stays on the host, where jq and the plan verifier are.
 tailscale_bin=${TAILSCALE_BIN:-/usr/libexec/tailscale-cli}
 schema=${APPS_SCHEMA:-/usr/libexec/apps-schema}
 plan=${APPS_PLAN:-/var/lib/homelab/apps/plan.json}
@@ -152,7 +150,7 @@ fi
 # host runs in front of it (design #897, T1/T2): the GUI's Host check is on, so
 # Serve's unchanged Host is rewritten to the address the GUI trusts. There is no
 # 10000 host route and no `insecureSkipHostcheck`: the Service name is the only way
-# in, and `smortress-syncthing-hostcheck.service` is what keeps the bypass off.
+# in, and `syncthing-hostcheck.service` is what keeps the bypass off.
 if ! "$tailscale_bin" serve --bg --service=svc:sync --https=443 http://127.0.0.1:8385; then
   fail "could not advertise the Syncthing GUI Service on svc:sync https/443"
 fi

@@ -28,8 +28,8 @@ EOF
 {"checks":[
  {"slug":"smortress-deploy","name":"smortress-deploy","timeout":300,"grace":900},
  {"slug":"smortress-restic","name":"smortress-restic","timeout":3600,"grace":2700},
- {"slug":"edge-fleet","name":"edge-fleet","timeout":86400,"grace":21600},
- {"slug":"edge-boot","name":"edge-boot","timeout":86400,"grace":21600}
+ {"slug":"smoresnet-fleet","name":"smoresnet-fleet","timeout":86400,"grace":21600},
+ {"slug":"smoresnet-boot","name":"smoresnet-boot","timeout":86400,"grace":21600}
 ]}
 JSON
 	export HEALTHCHECKS_API_KEY=read-only-key CURL_BIN=$work/bin/curl
@@ -57,7 +57,7 @@ run_assert() {
 
 	run_assert
 	assert_failure
-	assert_output --partial "edge-boot is in the account"
+	assert_output --partial "smoresnet-boot is in the account"
 }
 
 @test "an older API that answers with period is read the same" {

@@ -18,6 +18,8 @@ load ../helpers
 reusable=.github/workflows/publish-image.yml
 matrix=.github/workflows/publish-images.yml
 checker=scripts/check/publish-inputs.sh
+# The planner that decides which rows a push builds (SDLC #1234, T9).
+plan=scripts/publish-plan.sh
 # The other pipeline: three hosts' callers over one definition, so the bootc
 # build, the push, the signature and the environment exist once.
 bootc=.github/workflows/publish-bootc.yml
@@ -88,7 +90,7 @@ YAML
     # The build is the step the paths reach: an unquoted one would word-split,
     # and a leading `-` would be read as another docker option.
     contains '-f "$DOCKERFILE" \' "$reusable"
-    contains '-t "$image:$tag" "$CONTEXT"' "$reusable"
+    contains '-t "$image:latest" "$CONTEXT"' "$reusable"
     contains 'image="ghcr.io/smores56/homelab-platform/$NAME"' "$reusable"
     # The name is the value that becomes a registry path, and each of the three
     # steps that reads it -- plus the validator -- takes it from the environment.
@@ -114,7 +116,7 @@ inputs_of() {
 }
 
 @test "the bootc callers pass only the definition's inputs" {
-    assert_equal "$(inputs_of .github/workflows/publish-server-image.yml)" "image validate_pins"
+    assert_equal "$(inputs_of .github/workflows/publish-server-image.yml)" "image"
     assert_equal "$(inputs_of .github/workflows/publish-edge-image.yml)" "image"
     assert_equal "$(inputs_of .github/workflows/publish-laptop-image.yml)" "image"
     assert_equal "$(inputs_of .github/workflows/publish-tang-image.yml)" "image"
@@ -125,7 +127,6 @@ inputs_of() {
     # The whitelisted values, one per caller: the definition's `case` is the only
     # thing that reads them, and these two are the only values it accepts.
     contains 'image: server' .github/workflows/publish-server-image.yml
-    contains 'validate_pins: true' .github/workflows/publish-server-image.yml
     contains 'image: edge' .github/workflows/publish-edge-image.yml
     contains 'image: laptop' .github/workflows/publish-laptop-image.yml
     contains 'image: tang' .github/workflows/publish-tang-image.yml
@@ -189,47 +190,38 @@ inputs_of() {
     assert_equal "$(grep -cF "format('{0}-image'" "$bootc")" 0
 }
 
-@test "validate_pins is what gates the pin proof" {
-    # Two steps read the flag -- the tools the proof needs and the proof itself --
-    # and the history its checkout fetches follows the same flag, so the edge's
-    # publish does not pay for either.
-    assert_equal "$(grep -cF 'if: inputs.validate_pins' "$bootc")" 2
-    assert_equal "$(grep -cF 'if: ${{ inputs.validate_pins }}' "$bootc")" 1
-    contains 'run: scripts/check/pin-provenance.sh --check --commit "$GITHUB_SHA"' "$bootc"
-    # The proof is the step the `if:` immediately above it owns: a flag that only
-    # reached the tools would run the proof unconditionally.
-    distance=$(awk '/if: inputs.validate_pins/ { gate = NR } /pin-provenance\.sh/ { print NR - gate }' "$bootc")
-    assert [ "$distance" -le 6 ]
+@test "no bootc build proves a pin" {
+    # Application images float on `latest` (SDLC #1282), so no build is held to a
+    # pinned revision and nothing here proves provenance: one shallow checkout per
+    # job, and no `fetch-depth` for a proof that no longer exists.
+    assert_equal "$(grep -cF 'fetch-depth' "$bootc")" 0
+    refute grep -qF 'pin-provenance' "$bootc"
 }
 
-@test "no checkout depth is an expression, and the pin proof fetches history" {
-    # `fetch-depth` is a count, and the expression language reads 0 as false, so
-    # `inputs.validate_pins && 0 || 1` yielded 1 in both branches: the proof ran
-    # on a shallow clone and could not find the pinned revision. Depth is a
-    # literal here, which is what a dispatch proved the hard way.
-    assert_equal "$(grep -cF 'fetch-depth: ${{' "$bootc")" 0
-    assert_equal "$(grep -cF 'fetch-depth: 0' "$bootc")" 1
-}
-
-@test "the matrix is the tree's list of application images" {
+@test "the plan is the tree's list of application images" {
+    # An app-owned context builds from the whole application tree, a standalone
+    # one from its own; the row's name is not derivable from either path, which
+    # is why the plan declares the pair and scripts/check/app-images.sh holds the
+    # declaration to the tree's ownership table.
     rows=()
     while IFS= read -r dockerfile; do
-        # An app-owned context builds from the whole application tree, a
-        # standalone one from its own; the row's name is not derivable from
-        # either path, which is why scripts/check/app-images.sh holds the
-        # name-to-owner declaration and this holds the matrix to the tree.
-        tree=${dockerfile%/Containerfile}
-        tree=${tree%/image}
         rows+=("$dockerfile")
-        contains "            dockerfile: $dockerfile" "$matrix"
-        # The trigger has to name the tree the row builds, or a change to it
-        # republishes everything but the image that changed.
-        contains "      - \"$tree/**\"" "$matrix"
+        run "$plan" --path "$dockerfile"
+        assert_success
+        assert_output --partial "$dockerfile"
     done < <(git ls-files 'images/*/Containerfile' 'apps/*/image/Containerfile' | sort)
-    # Five, and the count is derived from the tree above: a sixth image with no
-    # row would pass every other assertion here.
+    run "$plan" --all
+    assert_success
+    # Two, and both counts come from the tree: a sixth image with no row would
+    # pass every other assertion here.
     assert [ "${#rows[@]}" -gt 0 ]
-    assert_equal "${#rows[@]}" "$(grep -cF '          - name:' "$matrix")"
+    assert_equal "$(cut -f2 <<<"$output" | LC_ALL=C sort)" \
+        "$(printf '%s\n' "${rows[@]}" | LC_ALL=C sort)"
+    # And the caller's matrix is the plan's answer rather than a second list: a
+    # matrix written in the workflow and a matrix computed at run time cannot
+    # both be the rows.
+    contains 'matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}' "$matrix"
+    refute grep -qF '          - name:' "$matrix"
 }
 
 @test "one caller publishes the application images" {
@@ -319,11 +311,154 @@ inputs_of() {
     assert_equal "$status" 1
 }
 
-@test "the bootc summary step gets the tag the push step used" {
-    # The push step owns the tag; the summary step prints the ref a host is meant
-    # to switch to. Splitting the step without passing the tag left `$image`
-    # unbound under set -u, after `latest` had already moved.
-    contains 'echo "tag=${tag}"' "$bootc"
-    contains 'TAG: ${{ steps.push.outputs.tag }}' "$bootc"
-    contains 'image="${IMAGE_REPO}:${TAG}"' "$bootc"
+@test "the bootc summary reports the digest the push published" {
+    # One tag. The push moves `latest` and the `--digestfile` it wrote is the
+    # only other handle, so the summary quotes that digest and names the tag it
+    # moved: the step used to carry a per-run tag through a second output, and
+    # splitting the step without it left `$image` unbound under set -u after
+    # `latest` had already moved.
+    contains 'echo "digest=${digest}"' "$bootc"
+    contains 'DIGEST: ${{ steps.push.outputs.digest }}' "$bootc"
+    contains 'echo "pin: ${IMAGE_REPO}:latest"' "$bootc"
+    contains 'echo "digest: ${IMAGE_REPO}@${DIGEST}"' "$bootc"
+}
+
+@test "no publish tags an image with the commit" {
+    # `sha-<12>` is gone (design #1272): the digest is the immutable handle and
+    # `latest` the only tag, so a run cannot publish a reference no host follows.
+    for workflow in "$reusable" "$bootc"; do
+        run grep -cF 'sha-${GITHUB_SHA' "$workflow"
+        assert_output 0
+        run grep -cF 'sha-' "$workflow"
+        assert_output 0
+    done
+    contains '-t "$image:latest" "$CONTEXT"' "$reusable"
+    contains 'docker push "$image:latest"' "$reusable"
+    contains 'podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" \' "$bootc"
+    contains '"${IMAGE_REPO}:latest"' "$bootc"
+}
+
+@test "only a release moves latest, and nothing is signed otherwise" {
+    # Both publishes gate the push: a dispatch from a branch builds and stops,
+    # and the bootc one also stops on a rerun -- except the laptop's, whose
+    # `bootc upgrade` follows the tag and whose rerun is the repair.
+    for workflow in "$reusable" "$bootc"; do
+        contains 'if [[ $REF != refs/heads/main ]]; then' "$workflow"
+        contains 'not publishing; this run is $REF, not main' "$workflow"
+    done
+    contains 'if [[ $ATTEMPT != 1 && $IMAGE != laptop ]]; then' "$bootc"
+    # The signature follows the push: a run that published nothing has no digest
+    # to sign and no pull to prove.
+    contains "if: steps.build.outputs.digest != ''" "$reusable"
+    contains "if: steps.push.outputs.digest != ''" "$bootc"
+    # The digest the signer proves is the one the push wrote, and the anonymous
+    # pull is that same digest rather than the tag it moved.
+    contains 'ghcr.io/smores56/homelab-platform/$NAME@$DIGEST' "$reusable"
+    contains 'ref: ${{ steps.push.outputs.repo }}@${{ steps.push.outputs.digest }}' "$bootc"
+}
+
+# --- the per-row plan (SDLC #1234, T9) ---------------------------------------
+
+@test "the plan builds exactly one image for a one-app change" {
+    # The union filter is the workflow's, so a run starts for any app tree; the
+    # plan is what makes the run build one image instead of seven.
+    run "$plan" --path apps/agent_egress/collector.py
+    assert_success
+    assert_equal "$output" "agent-egress"$'\t'"apps/agent_egress/image/Containerfile"
+}
+
+@test "the plan maps a source outside the image's own tree to the image that copies it" {
+    # agent-runtime is built from the host tree and from other apps' modules:
+    # the plan reads the Containerfile's COPY list, so the row follows the code.
+    run "$plan" --path apps/agent_proxy/proxy.py
+    assert_success
+    assert_equal "$output" "agent-runtime"$'\t'"images/agent-runtime/Containerfile"
+    run "$plan" --path lib/python/data_plane/collectors/raw/brave.py
+    assert_output --partial 'agent-runtime'
+    # The Brave image is the browser alone: no COPY of the collector, so the
+    # collector's change is not a rebuild of it.
+    refute_output --partial 'brave'
+}
+
+@test "the plan builds nothing for a change no image is built from" {
+    # The paths that used to rebuild everything through the union filter, and
+    # still start a run when every app pipeline changes at once.
+    for path in docs/conventions.md tests/image/publish-workflows.bats \
+        scripts/check/names.sh apps/agent_profile/README.md; do
+        run "$plan" --path "$path"
+        assert_success
+        assert_equal "$output" ""
+    done
+}
+
+@test "a dispatch, and a push with no predecessor, build every row" {
+    want=$("$plan" --all | wc -l)
+    run "$plan" --all
+    assert_success
+    assert_equal "$(wc -l <<<"$output")" "$want"
+    # A branch's first push has no commit to diff against, and the all-zero
+    # `github.event.before` is what names it.
+    run "$plan" --changed 0000000000000000000000000000000000000000 "$(git rev-parse HEAD)"
+    assert_success
+    assert_equal "$(wc -l <<<"$output")" "$want"
+}
+
+@test "an unchanged range and the matrix output" {
+    # The diff is the pushed range, so a range with nothing in it plans no build.
+    run "$plan" --changed "$(git rev-parse HEAD)" "$(git rev-parse HEAD)"
+    assert_success
+    assert_equal "$output" ""
+    # The job reads its strategy.matrix from this, so an empty plan has to be a
+    # matrix with no rows and a count of zero rather than an error.
+    run "$plan" --path docs/conventions.md --github-output
+    assert_success
+    assert_equal "$output" $'matrix={"include":[]}\ncount=0'
+    run "$plan" --path apps/agent_egress/collector.py --matrix
+    assert_equal "$output" \
+        '{"include":[{"name":"agent-egress","dockerfile":"apps/agent_egress/image/Containerfile"}]}'
+}
+
+@test "the trigger and the plan name the same paths" {
+    # Both directions, over the tree. A path the filter claims starts a run that
+    # must build something -- otherwise the run exists to publish nothing. A path
+    # a row is built from must start a run, or that change never reaches the
+    # plan. Neither is visible in the YAML: one is the union of the other.
+    filters=$BATS_TEST_TMPDIR/filters
+    patterns=$BATS_TEST_TMPDIR/patterns
+    sed -n '/^    paths:/,/^  workflow_dispatch:/p' "$matrix" |
+        sed -n 's/^ *- "\(.*\)"$/\1/p' >"$filters"
+    "$plan" --inputs | cut -f2 | LC_ALL=C sort -u >"$patterns"
+    run awk -v filters="$filters" -v patterns="$patterns" '
+        function glob(p,   re, i, c) {
+            re = "^"
+            for (i = 1; i <= length(p); i++) {
+                c = substr(p, i, 1)
+                if (c == "*") re = re ".*"
+                else if (c == "?") re = re "."
+                else if (index("\\^$.[](){}|+", c)) re = re "\\" c
+                else re = re c
+            }
+            return re "$"
+        }
+        FILENAME == filters && $0 != "" {
+            k++
+            filter[k] = $0
+            filter_re[k] = glob($0)
+            next
+        }
+        FILENAME == patterns && $0 != "" {
+            n++
+            pattern_re[n] = glob($0)
+            next
+        }
+        {
+            claimed = 0
+            for (i = 1; i <= k; i++)
+                if (substr(filter[i], 1, 1) != "!" && $0 ~ filter_re[i]) claimed = 1
+            mapped = 0
+            for (i = 1; i <= n; i++) if ($0 ~ pattern_re[i]) mapped = 1
+            if (claimed != mapped) printf " %s (%s)", $0, (claimed ? "trigger only" : "plan only")
+        }
+    ' "$filters" "$patterns" <(git ls-files)
+    assert_output ""
 }

@@ -73,10 +73,10 @@ one_copy 'the sops env drop-in' lib/sudoers/20-sops-env '20-sops-env'
 one_copy 'the human gate drop-in' lib/sudoers/10-human-gate '10-human-gate'
 one_copy 'the agent socket keep' lib/sudoers/11-agent-socket '11-agent-socket'
 one_copy 'the containers policy' lib/containers/policy.json 'containers/policy\.json'
-one_copy 'the registry trust table' lib/containers/policy.d/smortress.json 'policy\.d/smortress\.json'
-one_copy 'the laptop registry trust table' lib/containers/policy.d/smorespro.json 'policy\.d/smorespro\.json'
-one_copy 'the registries.d entry' lib/containers/registries.d/ghcr.io-smortress.yaml \
-  'registries\.d/ghcr\.io-smortress\.yaml'
+one_copy 'the registry trust table' lib/containers/policy.d/server.json 'policy\.d/server\.json'
+one_copy 'the laptop registry trust table' lib/containers/policy.d/laptop.json 'policy\.d/laptop\.json'
+one_copy 'the registries.d entry' lib/containers/registries.d/ghcr.io-homelab.yaml \
+  'registries\.d/ghcr\.io-homelab\.yaml'
 one_copy 'the greenboot required check' lib/greenboot/required.d/10-health.sh \
   'greenboot/required\.d/10-health\.sh'
 # A host that is not in the tree yet is not drift: the pipeline lands before the
@@ -122,16 +122,15 @@ done
 
 # A rendered unit under a host tree is a second body for a role authored in lib/,
 # which is what the two trees did before the plane was rendered. The two tree
-# paths are that host's layout; the roles and the prefix come from the templates
-# and the host's own facts, so a new role needs no edit here.
+# paths are that host's layout; the roles come from the templates, so a new role
+# needs no edit here.
 for layout in 'server:hosts/server/units/systemd' \
   'edge:hosts/edge/rootfs/usr/lib/systemd/system'; do
   host=${layout%%:*}
   dir=${layout#*:}
-  prefix=$(sed -n 's/^UNIT_PREFIX=//p' "$lib/hosts.d/$host.env" | tr -d '"')
   for template in "$lib"/systemd/units/*.in; do
     role=$(basename "$template" .in)
-    copy=$dir/$prefix-$role
+    copy=$dir/$role
     if [[ -e $repo/$copy ]]; then
       fail "no host keeps a copy of $role" "$copy is rendered; author it in lib/systemd/units/"
     else
@@ -169,8 +168,8 @@ installs hosts/server/Containerfile \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
   lib/containers/render-policy.sh \
-  lib/containers/policy.d/smortress.json \
-  lib/containers/registries.d/ghcr.io-smortress.yaml \
+  lib/containers/policy.d/server.json \
+  lib/containers/registries.d/ghcr.io-homelab.yaml \
   lib/sudoers/10-human-gate \
   lib/sudoers/11-agent-socket \
   lib/sudoers/20-sops-env \
@@ -183,18 +182,27 @@ installs hosts/edge/Containerfile \
   lib/greenboot/required.d/10-health.sh \
   lib/greenboot/assertions.d/edge/10-health.sh
 installs hosts/tang/Containerfile \
+  lib/systemd/render-units.py \
+  'lib/systemd/units/platform-update*.in' \
+  'lib/systemd/units/tailscale-up.service.in' \
+  'lib/systemd/units/firewall-tailscale.service.in' \
+  lib/hosts.d/tang.env \
   lib/greenboot/assertions.d/tang/10-health.sh \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
   lib/containers/render-policy.sh \
-  lib/containers/policy.d/smorespi.json \
-  lib/containers/registries.d/ghcr.io-smortress.yaml
+  lib/containers/policy.d/tang.json \
+  lib/containers/registries.d/ghcr.io-homelab.yaml
 installs hosts/laptop/Containerfile \
+  lib/systemd/render-units.py \
+  'lib/systemd/units/sysext-*.in' \
+  'lib/systemd/units/platform-update*.in' \
+  lib/hosts.d/laptop.env \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
   lib/containers/render-policy.sh \
-  lib/containers/policy.d/smorespro.json \
-  lib/containers/registries.d/ghcr.io-smortress.yaml \
+  lib/containers/policy.d/laptop.json \
+  lib/containers/registries.d/ghcr.io-homelab.yaml \
   lib/sudoers/10-human-gate \
   lib/sudoers/20-sops-env
 
@@ -212,45 +220,50 @@ done
 
 # --- 4. per-host differences are data ------------------------------------------
 
-# The policy a host ships is the shared contract plus its own registry table, and
-# the image asserts at build time that the table names its key by the path the
+# The policy a host ships is the shared contract plus its role's registry table,
+# and the image asserts at build time that the table names its key by the path the
 # image installs. Composing them here is what turns a table that no longer merges
 # -- a transport-wide accept, a key at a path nothing installs -- into a failing
 # pull request instead of a rejected pull on a booted host.
-for host in smortress smorespro smorespi; do
-  # Same rule: a table for a host whose tree has not landed yet is skipped here
+#
+# The roles are the tables, so a role added to policy.d/ is covered without an
+# edit. The edge has no table of its own: it is the server image one derivation
+# on, so it ships the server's table and its own Containerfile renders nothing.
+for role in server laptop tang; do
+  # Same rule: a table for a role whose tree has not landed yet is skipped here
   # and checked by the host's own suite once it has.
-  [[ -r $lib/containers/policy.d/$host.json ]] || continue
-  table=$lib/containers/policy.d/$host.json
-  rendered=$("$lib/containers/render-policy.sh" "$host" 2>/dev/null) || rendered=''
+  [[ -r $lib/containers/policy.d/$role.json ]] || continue
+  table=$lib/containers/policy.d/$role.json
+  rendered=$("$lib/containers/render-policy.sh" "$role" 2>/dev/null) || rendered=''
   if [[ -z $rendered ]]; then
-    fail "lib/containers composes $host" "render-policy.sh $host produced nothing"
+    fail "lib/containers composes $role" "render-policy.sh $role produced nothing"
     continue
   fi
-  ok "lib/containers composes $host"
+  ok "lib/containers composes $role"
   if [[ $(jq -r '.default[0].type' <<<"$rendered") == reject ]]; then
-    ok "$host rejects by default"
+    ok "$role rejects by default"
   else
-    fail "$host rejects by default" 'the default rule is not reject'
+    fail "$role rejects by default" 'the default rule is not reject'
   fi
   if [[ $(jq -r '.transports.docker[""] // "absent"' <<<"$rendered") == absent ]]; then
-    ok "$host trusts no repository transport-wide"
+    ok "$role trusts no repository transport-wide"
   else
-    fail "$host trusts no repository transport-wide" \
+    fail "$role trusts no repository transport-wide" \
       'an empty docker scope shadows the default reject for every registry'
   fi
   if [[ $(jq -Sc '.transports.docker' <<<"$rendered") == "$(jq -Sc . "$table")" ]] &&
     [[ $(jq -Sc 'del(.transports.docker)' <<<"$rendered") == "$(jq -Sc . "$lib/containers/policy.json")" ]]; then
-    ok "$host's policy is the shared contract plus its own table"
+    ok "$role's policy is the shared contract plus its own table"
   else
-    fail "$host's policy is the shared contract plus its own table" \
-      "the render is not exactly policy.json plus policy.d/$host.json"
+    fail "$role's policy is the shared contract plus its own table" \
+      "the render is not exactly policy.json plus policy.d/$role.json"
   fi
 done
 
 # The plane: one body per role, and what a host supplies is data. A host name in
-# a template is the drift this split exists to prevent, and a host that renders
-# fewer units than there are templates has silently lost a role.
+# a template is the drift this split exists to prevent, and a host renders the
+# roles it runs -- the set is the statement, and a render that quietly lost one is
+# a unit the image never ships.
 host_tokens=''
 for template in "$lib"/systemd/units/*.in; do
   if grep -qE 'smortress|smoresnet|smorespro' "$template"; then
@@ -263,33 +276,66 @@ else
   fail "the plane templates carry no host" \
     "named by:${host_tokens}; a difference belongs in lib/hosts.d/<host>.env"
 fi
-templates=$(find "$lib/systemd/units" -maxdepth 1 -name '*.in' -type f | wc -l)
-for host in server edge; do
+# host|the COPY fragment that states the set|the globs that are the set. The
+# server copies the whole directory and renders the part its own PLANE_TEMPLATES
+# names -- the bind unit is the edge's and the Pi's, because this host's zone file
+# declares tailscale0 instead of binding it to a zone afterwards. The laptop
+# renders the sysext units it runs plus the update pair it stages, and tang the
+# update pair, the join and the bind unit, because neither runs the other half. A
+# glob here and a COPY line there are the same statement, and the render below is
+# what proves they still name the same units.
+plane_sets=(
+  'server|lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in platform-update*.in sysext-*.in tailscale-up.service.in'
+  'edge|lib/systemd/units/ /run/build/units/|*.in'
+  'laptop|lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/|sysext-*.in platform-update*.in'
+  'tang|lib/systemd/units/platform-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in /run/build/units/|platform-update*.in tailscale-up.service.in firewall-tailscale.service.in'
+)
+for entry in "${plane_sets[@]}"; do
+  host=${entry%%|*}
+  rest=${entry#*|}
+  copy=${rest%%|*}
+  globs=${rest#*|}
   facts=$lib/hosts.d/$host.env
+  containerfile=hosts/$host/Containerfile
   if ! grep -qxF 'PLANE=1' "$facts"; then
     fail "$host runs the plane" "lib/hosts.d/$host.env has no PLANE=1"
     continue
   fi
+  if grep -qF -- "$copy" "$repo/$containerfile"; then
+    ok "$containerfile renders $host's template set"
+  else
+    fail "$containerfile renders $host's template set" \
+      "names no COPY of [$copy]"
+  fi
+  tmpl=$(mktemp -d)
   out=$(mktemp -d)
+  # shellcheck disable=SC2086  # the globs are the set: each expands here on purpose
+  for glob in $globs; do cp $lib/systemd/units/$glob "$tmpl"/ || true; done
+  want=$(find "$tmpl" -maxdepth 1 -name '*.in' -type f -printf '%f\n' |
+    sed 's/\.in$//' | sort | tr '\n' ' ') || true
   if ! python3 "$lib/systemd/render-units.py" --facts "$facts" \
-    --templates "$lib/systemd/units" --out "$out" 2>/dev/null; then
+    --templates "$tmpl" --out "$out" 2>/dev/null; then
     fail "lib/systemd renders $host" "the renderer refused lib/hosts.d/$host.env"
   else
-    rendered=$(find "$out" -maxdepth 1 -type f | wc -l)
-    if [[ $rendered == "$templates" ]]; then
-      ok "lib/systemd renders every role for $host"
+    got=$(find "$out" -maxdepth 1 -type f -printf '%f\n' | sort | tr '\n' ' ') || true
+    # The name is the template's own basename: a render that prefixed the roles
+    # again would leave every runbook and checker naming a unit that is not there
+    # (decision:units-are-named-by-type-with-no-prefix).
+    if [[ $got == "$want" ]]; then
+      ok "$host renders its set under the template names"
     else
-      fail "lib/systemd renders every role for $host" "$rendered of $templates templates"
+      fail "$host renders its set under the template names" \
+        "rendered [${got% }], want [${want% }]"
     fi
-    # The name is the prefix plus the role: a render that stopped carrying the
-    # prefix would leave the runbooks and the checkers naming nothing.
-    if compgen -G "$out/*-platform-update.service" >/dev/null; then
-      ok "$host's units keep their host prefix"
-    else
-      fail "$host's units keep their host prefix" 'no prefixed platform-update.service'
-    fi
+    for unit in platform-update.service platform-update.timer; do
+      if [[ -f $out/$unit ]]; then
+        ok "$host's update ships the rendered $unit"
+      else
+        fail "$host's update ships the rendered $unit" "no $unit in the render"
+      fi
+    done
   fi
-  rm -rf "$out"
+  rm -rf "$tmpl" "$out"
 done
 
 # The greenboot required check is one program and what a host asserts is data. A
@@ -342,7 +388,7 @@ for program in scripts/deploy-apps.sh scripts/deploy-page.sh; do
     ok "hosts/server/Containerfile installs $program"
   else
     fail "hosts/server/Containerfile installs $program" \
-      'the smortress-src COPY line does not name it'
+      'the /run/build/libexec COPY line does not name it'
   fi
 done
 
@@ -367,9 +413,20 @@ stale=(
   'rootfs/etc/containers/registries.d'
   '10-smortress-health.sh'
   '10-edge-health.sh'
+  # The namespace the fleet shares before it was named `homelab`: a reader that
+  # still resolves one of these reads a path the image no longer writes
+  # (decision:shared-state-and-anchors-live-under-homelab).
+  'usr/share/smortress'
+  'run/smortress'
+  'smortress-sysext.pem'
+  'registries.d/ghcr.io-smortress.yaml'
+  'policy.d/smortress.json'
+  'policy.d/smorespro.json'
+  'policy.d/smorespi.json'
 )
 for pattern in "${stale[@]}"; do
-  hit=$(grep -rIlF --exclude-dir=.git --exclude-dir=node_modules --exclude=lib-drift.sh --exclude=lib-drift.bats -- "$pattern" "$repo" 2>/dev/null |
+  hit=$(grep -rIlF --exclude-dir=.git --exclude-dir=node_modules --exclude=lib-drift.sh --exclude=lib-drift.bats \
+    --exclude=names.allowlist -- "$pattern" "$repo" 2>/dev/null |
     sed "s|^$repo/||" | sort | tr '\n' ' ') || true
   if [[ -z ${hit// /} ]]; then
     ok "nothing names the retired path $pattern"

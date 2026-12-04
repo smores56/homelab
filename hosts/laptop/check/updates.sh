@@ -3,76 +3,50 @@
 #
 # updates: stage-only bootc updates and the session reminder that announces one.
 
-# The vendor service stages *and* reboots: `bootc upgrade --apply` an hour after
-# boot and every 8h with jitter, mid-session, into the disk's FIDO2 prompt. This
-# image stage-only: the vendor ExecStart is replaced, `ostree-finalize-staged`
-# applies the staged deployment at a shutdown a person asked for, and a user unit
-# tells that person it is waiting. The live half -- `systemctl cat` on the host
-# showing one ExecStart, `rpm-ostree status` showing a staged deployment, the
-# notification in a fresh session -- is a publish and a reboot, and is written
-# down in runbook.md.
+# The laptop never reboots itself: the rendered platform-update.service runs the
+# plain `bootc upgrade`, so a run stages a deployment and returns, and
+# ostree-finalize-staged applies it at a shutdown a person asked for. A user unit
+# tells that person it is waiting. The live half -- `systemctl list-timers`
+# naming platform-update.timer, `rpm-ostree status` showing a staged deployment,
+# the notification in a fresh session -- is a publish and a reboot, and is
+# written down in runbook.md.
 
-# exec_starts: the ExecStart= list systemd ends up with, replayed from the lines
-# it is given. A value appends to the list, a bare ExecStart= clears it, and a
-# drop-in's lines come after the unit's own -- so this is what `systemctl cat`
-# sets up, not a guess about what a drop-in does.
-exec_starts() {
-  local line
-  local -a list=()
-  while IFS= read -r line; do
-    case $line in
-      ExecStart=) list=() ;;
-      ExecStart=*) list+=("${line#ExecStart=}") ;;
-    esac
-  done
-  ((${#list[@]})) && printf '%s\n' "${list[@]}"
-}
-
-stage_dropin=rootfs/usr/lib/systemd/system/bootc-fetch-apply-updates.service.d/10-stage-only.conf
-if [[ $(directives "$stage_dropin" 2>/dev/null) == $'[Service]\nExecStart=\nExecStart=/usr/bin/bootc upgrade --quiet' ]]; then
-  ok "the stage-only drop-in clears ExecStart before it sets the staging one"
+# The update path is the platform's, not the base's. The unit is rendered from
+# lib/systemd/units/platform-update.service.in, so the tree cannot read it: what
+# the tree states is this host's facts, the build assertion that the render
+# carries them, and the mask that keeps the vendor updater out of the way. The
+# vendor timer is `bootc upgrade --apply` an hour after boot and every 8h with
+# jitter, which is a laptop rebooting mid-session into the disk's FIDO2 prompt.
+facts=$repo/lib/hosts.d/laptop.env
+if grep -qxF 'PLANE_UPGRADE_ARGS=""' "$facts" &&
+  grep -qxF 'PLANE_ONCALENDAR="daily"' "$facts" &&
+  grep -qxF 'PLANE_TIMER_PERSISTENT=true' "$facts" &&
+  grep -qE '^ +platform-update\.timer \\$' Containerfile &&
+  grep -qF 'systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer' Containerfile &&
+  grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service" Containerfile &&
+  grep -qF 'test -e /etc/systemd/system/timers.target.wants/platform-update.timer' Containerfile &&
+  grep -qF 'test -L /etc/systemd/system/bootc-fetch-apply-updates.timer' Containerfile &&
+  [[ ! -e rootfs/usr/lib/systemd/system/bootc-fetch-apply-updates.service.d &&
+    ! -e rootfs/usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d ]]; then
+  ok "the daily window is this host's fact, its render stages, and the vendor updater is masked"
 else
-  bad "the stage-only drop-in clears ExecStart before it sets the staging one" \
-    "without the bare ExecStart= the drop-in appends: $(directives "$stage_dropin" 2>/dev/null | tr '\n' ' ')"
+  bad "the daily window is this host's fact, its render stages, and the vendor updater is masked" \
+    "the enabled timer, the rendered ExecStart and the vendor mask are the update path; one of them is gone"
 fi
 
-# The line the vendor unit ships is the one being replaced, so it is the one the
-# merge replays. A bootc that renames or re-flags its unit fails the build below
-# rather than leaving this fixture polite about a unit nobody runs any more.
-vendor_exec='ExecStart=/usr/bin/bootc upgrade --apply --quiet'
-merged=$(printf '%s\n%s\n' "$vendor_exec" "$(directives "$stage_dropin" 2>/dev/null)" | exec_starts)
-if [[ $merged == '/usr/bin/bootc upgrade --quiet' ]]; then
-  ok "the merged unit has exactly one ExecStart, and it stages rather than applies"
-else
-  bad "the merged unit has exactly one ExecStart, and it stages rather than applies" \
-    "the ExecStart= list systemd would hold: ${merged:-<none>}"
-fi
-
-timer_dropin=rootfs/usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf
-if grep -qxF 'OnBootSec=' "$timer_dropin" 2>/dev/null &&
-  grep -qxF 'OnUnitInactiveSec=' "$timer_dropin" &&
-  [[ $(grep -c '^OnCalendar=' "$timer_dropin") -eq 1 ]] &&
-  grep -qx 'RandomizedDelaySec=0' "$timer_dropin" &&
-  [[ $(grep -rl 'OnCalendar=' rootfs 2>/dev/null | wc -l) -eq 1 ]] &&
-  grep -qE '^ +bootc-fetch-apply-updates\.timer[ ;]' Containerfile; then
-  ok "the laptop's update schedule is its own: the vendor boot+1h and 8h cycle is cleared"
-else
-  bad "the laptop's update schedule is its own: the vendor boot+1h and 8h cycle is cleared" \
-    "the schedule belongs in $timer_dropin alone, and the Containerfile enables the timer"
-fi
-
-reminder_unit=rootfs/usr/lib/systemd/user/smorespro-bootc-update-reminder.service
-reminder_script=rootfs/usr/libexec/smorespro/bootc-update-reminder
+reminder_unit=rootfs/usr/lib/systemd/user/bootc-update-reminder.service
+reminder_script=rootfs/usr/libexec/bootc-update-reminder
 if grep -qx 'Type=oneshot' "$reminder_unit" 2>/dev/null &&
-  grep -qx 'ExecStart=/usr/libexec/smorespro/bootc-update-reminder' "$reminder_unit" &&
+  grep -qx 'ExecStart=/usr/libexec/bootc-update-reminder' "$reminder_unit" &&
+  grep -q 'Description=.*platform-update' "$reminder_unit" &&
   grep -qx 'WantedBy=default.target' "$reminder_unit" &&
   [[ -x $reminder_script ]] &&
-  grep -qE '^ +systemctl --global enable smorespro-bootc-update-reminder\.service;' Containerfile &&
+  grep -qE '^ +systemctl --global enable bootc-update-reminder\.service;' Containerfile &&
   grep -qE '^ +(.* )?libnotify[ ;]' Containerfile &&
   grep -q 'test -x /usr/bin/notify-send' Containerfile; then
-  ok "the reminder is a user unit enabled globally, with the notifier it calls in the image"
+  ok "the reminder names the unit that stages, and is a user unit enabled globally"
 else
-  bad "the reminder is a user unit enabled globally, with the notifier it calls in the image" \
+  bad "the reminder names the unit that stages, and is a user unit enabled globally" \
     "a per-user preset cannot work: a bootc build has no logged-in user, and greetd's autologin session has no login shell for /etc/profile.d"
 fi
 

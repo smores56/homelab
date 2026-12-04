@@ -1,0 +1,61 @@
+[Unit]
+# Enroll this host in the tailnet once, and record that it happened.
+#
+# Tailscale SSH is off (design #748, #767): sshd answers the tailnet itself,
+# through firewalld and the login key, and `tailscale ssh` would instead start the
+# shell outside PAM and, under SELinux, in unconfined_service_t.
+#
+# The key arrives one of two ways, and the host's facts say which. The server
+# decrypts the boot secrets into /run at boot (`sops-decrypt.service`) and hands
+# `tailscale up` a temporary file, never argv. The edge's key is staged by the
+# operator (design #939 section 4) and read as a systemd credential, so it never
+# appears in the unit file, in the command line `ps` would show, or in the
+# environment. Either way ConditionPathExists= is what makes a host with no key
+# yet skip this unit instead of running `tailscale up` with an empty credential.
+#
+# Re-asserting the preference is not this unit's job: it is gated on the
+# enrollment marker and stops running after the first boot, while tailscaled
+# keeps the preference in its state file. The server re-asserts
+# `tailscale set --ssh=false` in tailscale-ssh-off.service for that reason.
+#
+# The marker is written last, so a failed join re-runs on the next boot; it is
+# also the ConditionPathExists=! gate above and what firewall-tailscale.service
+# conditions on.
+Description=Enroll this host in the tailnet
+Requires=firewalld.service tailscaled.service{{#if TS_DECRYPT}} sops-decrypt.service{{/if}}
+Wants=network-online.target
+After=network-online.target firewalld.service tailscaled.service{{#if TS_DECRYPT}} sops-decrypt.service{{/if}}
+ConditionPathExists={{TS_KEY_PATH}}
+ConditionPathExists=!/var/lib/homelab/tailscale-enrolled
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+{{#if TS_CREDENTIAL}}# LoadCredential= reads the key as root and hands the service a 0400 copy under
+# $CREDENTIALS_DIRECTORY. --ssh=false because sshd is this host's own, reached
+# through the tailscale zone: tailscaled's SSH would start the shell outside PAM
+# and outside the login key, and the preference would otherwise be whatever a
+# previous node state carried. --advertise-tags is the tag the preauthorized key
+# was minted for, and a host whose key already carries its tag states none and
+# passes no flag; a re-enrollment with an untagged key would need the fact and a
+# key allowed to apply the tag. --accept-routes stays off: this host is not a
+# subnet router.
+LoadCredential=tailscale-authkey:{{TS_KEY_PATH}}
+ExecStart=/usr/bin/tailscale up --hostname={{TS_HOSTNAME}}{{#ifset TS_TAGS}} --advertise-tags={{TS_TAGS}}{{/ifset}} --accept-routes=false --ssh=false --auth-key=file:${CREDENTIALS_DIRECTORY}/tailscale-authkey
+{{/if}}{{#if TS_DECRYPT}}# The key reaches the command through a temporary file, never argv.
+ExecStart=/bin/sh -c 'umask 077; k=$(mktemp); sed -n "s/^authkey:[[:space:]]*//p" {{TS_KEY_PATH}} >"$k"; /usr/bin/tailscale up --hostname={{TS_HOSTNAME}} --auth-key="file:$k"; rc=$?; rm -f "$k"; exit $rc'
+{{/if}}# The mode matches tmpfiles: what lives under /var/lib/homelab may not be group-
+# or world-accessible, and a unit that named the directory in ReadWritePaths would
+# fail its namespace setup before this line could run.
+ExecStart=/usr/bin/install -d -m {{TS_HOMELAB_MODE}} /var/lib/homelab
+{{#if TS_LOCKDOWN}}# The order below is load-bearing: access-lockdown is what moves the wired NICs
+# out of the `bootstrap` firewalld zone, so until it succeeds sshd still answers
+# the LAN with the shipped key. The marker is the gate above, so a marker written
+# before a failed lockdown would record a host as enrolled with its LAN side still
+# open, and the unit would never run again on its own. Lock the LAN first, then
+# record that it happened.
+ExecStart=/usr/libexec/access-lockdown
+{{/if}}ExecStart=/usr/bin/touch /var/lib/homelab/tailscale-enrolled
+
+[Install]
+WantedBy=multi-user.target

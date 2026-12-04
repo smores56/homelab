@@ -3,12 +3,12 @@
 Every credential this repository or one of its hosts holds, one row each. One
 file is the authoritative set for the host rows: `secrets/index.json` maps an
 output to its bundle, key, owner, mode and consumer, and
-`hosts/server/rootfs/usr/share/smortress/secrets.manifest` is rendered from it
+`hosts/server/rootfs/usr/share/homelab/secrets.manifest` is rendered from it
 (`scripts/secrets-check.py --shadow` is the comparison).
 
 `scripts/secrets-operator.sh edit <output>` runs as the operator, never as root — root
 holds the machine key. `scripts/secrets-operator.sh stage <output>` re-installs the bundle
-at `/var/lib/smortress/secrets`, restarts `smortress-sops-decrypt.service` and names the
+at `/var/lib/homelab/secrets`, restarts `sops-decrypt.service` and names the
 consumers to restart. `scripts/secrets-operator.sh rotate <output>` only re-wraps a bundle
 with a new SOPS data key: it changes no credential. "edit + stage" below means
 those two steps, with a new value from the provider first.
@@ -19,7 +19,7 @@ Each `secrets/*.json` row is ciphertext for five recipients — the machine age
 identity (the unattended reader, staged root-only at
 `/var/lib/homelab/age/keys.txt` from the kit), the admin identity and the three
 YubiKeys. All five decrypt every row below; a decrypted value lands
-`root:root 0400` under `/run/smortress/secrets`.
+`root:root 0400` under `/run/homelab/secrets`.
 
 The table is rendered from `secrets/index.json` by `scripts/secrets-index.py
 table`: edit the index, never the table, and `tests/secrets/policy.bats` fails
@@ -31,7 +31,7 @@ while the two disagree.
 | `canary.yaml` | `secrets/boot.json` key `canary`, document | `root:root` `0400` | `hosts/server/units/quadlet/pattern.container` |
 | `restic-password.yaml` | `secrets/boot.json` key `restic.password`, value | `root:root` `0400` | `hosts/server/scripts/restic-plane-common.sh` |
 | `r2-credentials.yaml` | `secrets/boot.json` key `r2`, document | `root:root` `0400` | `hosts/server/scripts/restic-plane-common.sh` |
-| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `hosts/server/units/systemd/smortress-tailscale-up.service` |
+| `tailscale.yaml` | `secrets/boot.json` key `tailscale`, document | `root:root` `0400` | `lib/systemd/units/tailscale-up.service.in` |
 | `smores-password-hash.yaml` | `secrets/boot.json` key `smores.password_hash`, value | `root:root` `0400` | `scripts/render-ignition.sh` |
 | `notifications.yaml` | `secrets/boot.json` key `notifications`, document | `root:root` `0400` | `scripts/lib/notify.sh` |
 | `immich-db-password.yaml` | `secrets/apps.json` key `immich.db_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
@@ -39,7 +39,7 @@ while the two disagree.
 | `agent-immich-api-key.yaml` | `secrets/apps.json` key `agent.immich_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-thundermail-app-password.yaml` | `secrets/apps.json` key `agent.thundermail_app_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/smortress-repo-archive.service` |
+| `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/repo-archive.service` |
 | `sdlc-github-token.yaml` | `secrets/agents.json` key `agent.sdlc_github_token`, value | `root:root` `0400` | staged: no consumer yet |
 | `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
@@ -57,11 +57,11 @@ Every row the list below does not name rotates with `edit + stage`.
   it from `restic-backup-rw-*`, then stage.
 - `tailscale.yaml`: mint a single-use pre-authorized key in the Tailscale
   console, then edit + stage. The document keeps the key under `authkey:`
-  because `hosts/server/units/systemd/smortress-tailscale-up.service` greps that
+  because `lib/systemd/units/tailscale-up.service.in` greps that
   field.
 - `smores-password-hash.yaml`: sha512crypt, since `chpasswd -e` takes the bare
   hash; read at install by `scripts/render-ignition.sh` and at every boot by
-  `hosts/server/units/systemd/smortress-password.service`. Rotate per
+  `hosts/server/units/systemd/user-password.service`. Rotate per
   `hosts/server/runbook.md`, "3.3 Rotate the smores account password": the
   password itself is a kit item and is not in git.
 - `notifications.yaml`: one `check: url` line per pinger. Edit + stage, then
@@ -75,7 +75,7 @@ Every row the list below does not name rotates with `edit + stage`.
   them. `agent-hosted-key.yaml` reaches `agent-proxy.service` alone through
   `AGENT_PROXY_KEY_FILE`, never a gateway.
 - `agent-github-token.yaml`: revoke the PAT at GitHub, then edit + stage. It is
-  `smortress-repo-archive.service`'s alone: the unit copies it out of the
+  `repo-archive.service`'s alone: the unit copies it out of the
   read-only credential directory into a runtime directory it owns, gives that
   copy the uid the capture's container runs as at creation, and the container
   mounts that one file read-only; the capture hands it to `git` through
@@ -102,14 +102,14 @@ sinks, never sources: this file is where a value is authored.
 | `homelab-tofu-state-rw-*` (access-key id + secret) | `secrets/cloudflare.json`, and `cloudflare` as `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | the operator; the `cloudflare` environment | re-issue the R2 token, sops edit, `gh secret set` |
 | `homelab-tofu-state-ro-*` | `secrets/cloudflare.json`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
 | `restic-backup-rw-*` | `secrets/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `scripts/cloudflare-derive.sh` | re-issue, sops edit, re-derive `r2` |
-| `restic-backup-ro-*` | `secrets/cloudflare.json`; sealed into the edge's public blob at `hosts/edge/rootfs/usr/share/smoresnet/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`docs/recovery.md`), rebuild and deploy |
+| `restic-backup-ro-*` | `secrets/cloudflare.json`; sealed into the edge's public blob at `hosts/edge/rootfs/usr/share/homelab/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`docs/recovery.md`), rebuild and deploy |
 
 ## Identities and keys
 
 | Secret | Where it lives | Who can read it | How it rotates |
 | --- | --- | --- | --- |
 | Admin age identity | a passphrase-wrapped copy per machine, and a kit item; first recipient in `.sops.yaml` | the operator, for every `secrets/*` file | `scripts/secrets-operator.sh rekey --rotate` after the recipient list changes |
-| Machine age identity | `/var/lib/homelab/age/keys.txt`, root-only, staged from the kit | root on the host; the unattended reader of `smortress-sops-decrypt.service` | same |
+| Machine age identity | `/var/lib/homelab/age/keys.txt`, root-only, staged from the kit | root on the host; the unattended reader of `sops-decrypt.service` | same |
 | Three YubiKey age recipients | the physical keys | their holder | `scripts/secrets-operator.sh rekey --rotate` with the new recipients |
 | `smores` account password | the kit only, Bitwarden plus the paper copy; git holds the sha512crypt hash | the operator | `hosts/server/runbook.md`, "3.3 Rotate the smores account password" |
 | `luks-root` passphrase | a key slot on the OS disk, and the kit | the operator; Clevis (Tang + TPM2, threshold 2) is the unattended path | `cryptsetup luksAddKey` the new one, then remove the old slot |
@@ -141,8 +141,8 @@ bundles the committed manifest names.
 ## Rules an operator cannot infer
 
 - The manifest and the bundle set land together: an output the manifest does not name is never extracted, and a bundle `secrets/index.json` does not name fails the decrypt's set comparison, takes every consumer down and rolls the deployment back.
-- `/etc/smortress/secrets.manifest` is a copy — do not hand-edit it. Adding a secret is one commit: an index entry, its key in a bundle, and the consumer that reads it.
-- The ciphertext the image carries under `/etc/smortress/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
+- `/etc/homelab/secrets.manifest` is a copy — do not hand-edit it. Adding a secret is one commit: an index entry, its key in a bundle, and the consumer that reads it.
+- The ciphertext the image carries under `/etc/homelab/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
 - `boot.json["r2"]` is generated. A hand edit survives until the next `scripts/cloudflare-derive.sh` run.
 - Nothing about the agent's GitHub write path is a GitHub App, and no `github-*` logical host may come back: the dispatcher's systemd credentials are the only path.
 - An interactive session acts as `smores56`, the ruleset bypass actor. Only a general job gets the machine user, and the dispatcher, not the model, chooses the mount.

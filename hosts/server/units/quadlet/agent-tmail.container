@@ -29,13 +29,14 @@
 # file, not the volume.
 [Unit]
 Description=TutaBridge: local IMAP for the mail collector
-Requires=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-collect-network.service
-After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-collect-network.service
+Requires=zfs-ready@state-agent-local.service agent-config.service agent-collect-network.service
+After=network-online.target zfs-ready@state-agent-local.service agent-config.service agent-collect-network.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-tmail@sha256:044415d323d3c876c4275cc4cd0bdcbef303218bf5b1356b06aa31e0b6c92ba7
-ContainerName=smortress-agent-tmail
+Image=ghcr.io/smores56/homelab-platform/agent-tmail:latest
+AutoUpdate=registry
+ContainerName=agent-tmail
 Network=agent-collect.network
 User=1000:1000
 Volume=/var/lib/agent/local/quarantine/tmail:/data:z

@@ -66,10 +66,10 @@ requires_readiness() { # quadlet instance
     done
   done <"$q"
   if ((!mounts)); then
-    printf '%s mounts no dataset that needs smortress-zfs-ready@%s\n' "$q" "$instance" >&2
+    printf '%s mounts no dataset that needs zfs-ready@%s\n' "$q" "$instance" >&2
     return 1
   fi
-  grep -qE "^Requires=.*smortress-zfs-ready@$instance.service" "$q"
+  grep -qE "^Requires=.*zfs-ready@$instance.service" "$q"
 }
 
 for _q in "${app_quadlets[@]}"; do
@@ -79,7 +79,7 @@ for _q in "${app_quadlets[@]}"; do
   while IFS= read -r _line; do
     _rest=$_line
     # The instances the file declares, whether or not it mounts their dataset.
-    while [[ $_rest =~ smortress-zfs-ready@([a-z-]*)\.service ]]; do
+    while [[ $_rest =~ zfs-ready@([a-z-]*)\.service ]]; do
       _instance=${BASH_REMATCH[1]}
       _rest=${_rest#*"${BASH_REMATCH[0]}"}
       case $_declared in
@@ -108,14 +108,14 @@ for _q in "${app_quadlets[@]}"; do
       continue
     fi
     _needed="$_needed$_instance "
-    registered "$_q requires smortress-zfs-ready@$_instance" requires_readiness "$_q" "$_instance"
+    registered "$_q requires zfs-ready@$_instance" requires_readiness "$_q" "$_instance"
   done <"$_q"
   # A requirement for a dataset the file does not mount is dead, and the shell
   # suite only spoke up when it found one; the same check covers it here, and a
   # tree with none registers nothing.
   for _instance in $_declared; do
     if [[ $_needed != *" $_instance "* ]]; then
-      registered "$_q requires smortress-zfs-ready@$_instance" requires_readiness "$_q" "$_instance"
+      registered "$_q requires zfs-ready@$_instance" requires_readiness "$_q" "$_instance"
     fi
   done
 done

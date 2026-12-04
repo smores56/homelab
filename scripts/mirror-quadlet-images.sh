@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
-# Copy every pinned application image into ghcr.io/smores56/homelab-platform and
-# sign it with the smortress cosign key.
+# Copy every application image into ghcr.io/smores56/homelab-platform and sign
+# what lands there with the homelab cosign key.
 #
 # The runtime default-reject policy accepts no upstream registry, so this is the
-# only way an application image reaches the host. `--preserve-digests` keeps the
-# manifest digest the pin file already records: the image the host verifies is
-# byte-identical to the upstream one, and `--all` keeps the multi-arch index
-# intact. The signature is ours because it carries our repository identity.
+# only way an application image reaches the host. The copy is by tag, not by
+# digest: the table's upstream reference is the hold, and `:latest` in our
+# namespace is what moves when upstream's tag moves, so the host's
+# `AutoUpdate=registry` and `--pull=always` see an update without a commit here.
+# `--all` keeps the multi-arch index intact. The signature is ours because it
+# carries our repository identity.
+#
+# The proof is "the tag I pushed resolves to the digest I signed": the mirror
+# reads `:latest` back, signs that digest and every platform manifest under it,
+# then reads `:latest` again and refuses the push if the tag moved between the
+# two reads. A moved tag between signing and reading is the one race that would
+# leave the host fetching an unsigned index.
 #
 # Runs in CI (.github/workflows/publish-app-images.yml) where the private key is
 # an environment secret. Never run with a key in argv.
@@ -46,42 +54,45 @@ sign_and_prove() {
 # app_repo and the lookup helpers come from the sourced table.
 # shellcheck disable=SC2154
 while IFS= read -r name; do
-  digest=$(app_image_digest "$name")
   # A built row is published, signed and proved by its own workflow; there is no
-  # upstream image to copy, and its digest would never equal ours.
+  # upstream image to copy and `:latest` is the build's own push.
   if upstream=$(app_image_built "$name"); then
     echo "mirror-quadlet-images: skipping $name, which publish-images.yml builds from $upstream"
     continue
   fi
-  # The source is repo@digest, never tag@digest: skopeo rejects a reference that
-  # carries both.
   src=$(app_image_source "$name")
-  dst=docker://$app_repo/$name
+  dst=docker://$app_repo/$name:latest
 
   echo "mirror-quadlet-images: copying $src"
-  "$skopeo_bin" copy --all --preserve-digests --authfile "$authfile" "$src" "$dst"
+  "$skopeo_bin" copy --all --authfile "$authfile" "$src" "$dst"
 
-  got=$("$skopeo_bin" inspect --no-tags --authfile "$authfile" --format '{{.Digest}}' "$dst")
-  if [[ $got != "$digest" ]]; then
-    echo "mirror-quadlet-images: $name landed as $got, not the pinned $digest" >&2
-    exit 1
-  fi
+  landed=$("$skopeo_bin" inspect --no-tags --authfile "$authfile" --format '{{.Digest}}' "$dst")
 
-  sign_and_prove "$app_repo/$name@$digest"
+  sign_and_prove "$app_repo/$name@$landed"
   index=$(mktemp)
-  "$skopeo_bin" inspect --raw --authfile "$authfile" "docker://$app_repo/$name@$digest" >"$index"
+  trap 'rm -f "$index"' EXIT
+  "$skopeo_bin" inspect --raw --authfile "$authfile" "docker://$app_repo/$name@$landed" >"$index"
   while IFS= read -r platform; do
     sign_and_prove "$app_repo/$name@$platform"
   done < <(app_image_platform_digests <"$index")
   rm -f "$index"
+  trap - EXIT
+
+  # The tag is the contract: a pull of `:latest` resolves to the index that was
+  # just signed, or the host would fetch an index this run never signed.
+  now=$("$skopeo_bin" inspect --no-tags --authfile "$authfile" --format '{{.Digest}}' "$dst")
+  if [[ $now != "$landed" ]]; then
+    echo "mirror-quadlet-images: $name:latest moved from $landed to $now while signing" >&2
+    exit 1
+  fi
   # The host has no registry credential: bootc pulls with an unverified
   # reference and the Quadlets pull with the default-reject policy, both
   # anonymously. A private package would 401 on the first boot after deploy, so
   # the push is not finished until an anonymous read works.
-  if ! "$skopeo_bin" inspect --no-tags --format '{{.Digest}}' "docker://$app_repo/$name@$digest" \
-    >/dev/null 2>&1; then
-    echo "mirror-quadlet-images: $name is not anonymously pullable; make the package public" >&2
+  anon=$("$skopeo_bin" inspect --no-tags --format '{{.Digest}}' "$dst" 2>/dev/null) || anon=''
+  if [[ $anon != "$landed" ]]; then
+    echo "mirror-quadlet-images: $name:latest does not resolve to the signed $landed for an anonymous reader (got ${anon:-nothing}); make the package public" >&2
     exit 1
   fi
-  echo "mirror-quadlet-images: $name is signed and publicly readable at $digest"
+  echo "mirror-quadlet-images: $name is signed and publicly readable at :latest ($landed)"
 done < <(app_image_names)

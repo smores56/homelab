@@ -10,24 +10,53 @@ name: publish-laptop-image
 on:
   push:
     branches: [main]
-    # Everything the Containerfile COPYs, plus the pins it reads. The build
-    # context is the repository root because the signature policy, its registry
-    # table, the public key and the sudoers gate live in lib/ (SDLC #1024).
+    # Every path this image is built from, and nothing else. The set is derived,
+    # not written. scripts/check/publish-scope.sh reads the COPY sources of
+    # hosts/laptop/Containerfile -- the session rootfs, the plane templates the
+    # renderer installs, the policy tables and anchors and the baseline CI stages
+    # for this host's payload -- subtracts the payload rows the extension ships,
+    # and adds the pins (its own and the shared ones) and the definitions that
+    # build and sign. `--check --host laptop` holds this list to that derivation
+    # in both directions, and hosts/laptop/check.sh runs it.
     paths:
-      - "hosts/laptop/**"
-      - "lib/**"
-      - "scripts/build-image.sh"
-      # The updater and the library it sources: the Containerfile copies both,
-      # and a fix to either must republish this image.
+      # The host tree and every source this image copies from it: the session
+      # rootfs, the plane templates the renderer installs, the policy tables and
+      # anchors, the sudoers gate, and the package list the compositor sysext carries.
+      - "hosts/laptop/Containerfile"
+      - "hosts/laptop/rootfs/**"
+      - "lib/containers/sysext-verity.pem"
+      - "lib/systemd/render-units.py"
+      - "lib/systemd/units/sysext-boot.service.in"
+      - "lib/systemd/units/sysext-first-boot.service.in"
+      - "lib/systemd/units/sysext-update.service.in"
+      - "lib/systemd/units/sysext-update.timer.in"
+      - "lib/systemd/units/platform-update.service.in"
+      - "lib/systemd/units/platform-update.timer.in"
+      - "lib/hosts.d/laptop.env"
+      - "hosts/laptop/sysext/packages.txt"
       - "scripts/lib/**"
       - "scripts/sysext-update.sh"
-      - ".github/workflows/publish-laptop-image.yml"
-      # The definition this caller runs: without it a fix to the shared build,
-      # sign or verify triggers no publish, and the last image built from an
-      # older definition stays current.
+      - "lib/containers/policy.json"
+      - "lib/containers/render-policy.sh"
+      - "lib/containers/policy.d/laptop.json"
+      - "lib/containers/registries.d/ghcr.io-homelab.yaml"
+      - "lib/containers/cosign.pub"
+      - "lib/sudoers/10-human-gate"
+      - "lib/sudoers/20-sops-env"
+      # The build's own inputs: the builder's exclusions, the pins (the shared
+      # file, and this host's own where it keeps one), the two programs that build
+      # and render, and the definitions that build and sign.
+      - ".containerignore"
+      - "lib/pins.env"
+      - "scripts/build-image.sh"
+      - "scripts/render-ignition.sh"
       - ".github/workflows/publish-bootc.yml"
-      # The action that signs every digest: a fix there must republish.
-      - ".github/actions/sign-image/**"
+      - ".github/actions/sign-image/action.yml"
+      - ".github/workflows/publish-laptop-image.yml"
+      - "hosts/laptop/pins.env"
+      # The payload's rows, pruned back out of the image after the directory COPY
+      # reads them: they are the extension's, and its trigger publishes them.
+      - "!hosts/laptop/sysext/usr/share/umbriel/config.toml"
   workflow_dispatch:
 
 permissions:

@@ -23,7 +23,7 @@ On this machine:
 ```sh
 homelab=/srv/git/github.com/smores56/homelab-platform
 ssh smorespi -o User=root 'sh -c "cat /etc/os-release; dpkg -l tang | tail -1"'
-ssh smorespi -o User=root 'sha256sum /var/lib/tang/*.jwk'
+ssh smorespi -o User=root 'sha256sum /var/db/tang/*.jwk'
 ssh smorespi -o User=root 'tang-show-keys 7654'
 ```
 
@@ -63,9 +63,9 @@ gh workflow run publish-tang-image.yml
 gh run watch
 ```
 
-The run summary names the signed digest. It builds on an arm64 runner because
-the base is arm64 by tag, and it moves `:latest` only after the digest is
-signed and verified.
+The run summary names the signed digest and the tag it moved. It builds on an
+arm64 runner because the base is arm64 by tag, and it moves `:latest` only after
+the digest is signed and verified -- and `:latest` is what this host tracks.
 
 ## 3. The SD card
 
@@ -81,7 +81,7 @@ podman run --rm --privileged -v /dev:/dev -v "$PWD:/work" -w /work \
 ## 4. First boot
 
 The Ignition document carries the hostname, the `smores` user with the PIV 9a
-public keys, the `SmoresNet` WiFi keyfile with `zone=tang`, and sshd enabled.
+public keys, the `SmoresNet` WiFi keyfile with `zone=lan`, and sshd enabled.
 `hosts/tang/ignition/tang.bu` is the template; the PSK and the account hash are
 the operator's, are substituted on the machine that writes the card, and are
 never committed.
@@ -107,7 +107,7 @@ The image carries none, and the socket serves nothing until they arrive.
 
 ```sh
 # on the old Pi, stream the two files (never print them)
-sudo tar -C /var/lib/tang -cf - . | ssh smores@<new-host> 'sudo tar -C /var/db/tang -xf -'
+sudo tar -C /var/db/tang -cf - . | ssh smores@<new-host> 'sudo tar -C /var/db/tang -xf -'
 # then, on the new host
 sudo chown -R tang:tang /var/db/tang
 sudo chmod 0440 /var/db/tang/*.jwk
@@ -123,8 +123,9 @@ If the thumbprint is the expected one, stage it so greenboot checks it after
 every future boot:
 
 ```sh
-echo '<thumbprint from step 1>' | sudo tee /etc/tang/expected-thumbprint
-sudo chmod 0644 /etc/tang/expected-thumbprint
+sudo install -d -m 0755 /etc/homelab
+echo '<thumbprint from step 1>' | sudo tee /etc/homelab/expected-thumbprint
+sudo chmod 0644 /etc/homelab/expected-thumbprint
 ```
 
 ## 6. The image
@@ -135,10 +136,63 @@ sudo bootc switch --enforce-container-sigpolicy \
 sudo systemctl reboot
 ```
 
+That one line is also the migration for a Pi whose deployment was pinned to a
+digest: after it, `bootc upgrade` follows `:latest` and nothing has to be resolved
+by hand again.
+
 After the reboot: `bootc status` names the new deployment, `systemctl status
 tangd.socket` is active, and `tang-show-keys 7654` is unchanged. The host now
-updates itself: `tang-update.timer` stages a deployment every Sunday at 04:30,
-and nothing reboots on its own.
+updates itself: the platform update timer stages a deployment every Sunday at
+04:30, and nothing reboots on its own.
+
+### Moving the state into the homelab namespace
+
+The paths the fleet shares are named `homelab` now. Tang's files are the operator's
+and never image content, so they move by hand: the key and the thumbprint live under
+`/etc/homelab`, the enrolment marker under `/var/lib/homelab`, and the stage-only
+updater's state under `/var/lib/homelab/update`. Move them in the switch window,
+before the first boot that runs the new units:
+
+<!-- names:legacy -->
+```sh
+sudo install -d -m 0755 /etc/homelab /var/lib/homelab
+sudo mv /etc/tang/. /etc/homelab/           # tailscale-authkey, expected-thumbprint
+sudo rmdir /etc/tang                        # fails if a file was left behind: read `ls -A`
+sudo mv /var/lib/tang/tailscale-enrolled /var/lib/homelab/tailscale-enrolled
+sudo rmdir /var/lib/tang
+sudo mv /var/lib/tang-update /var/lib/homelab/update
+sudo systemctl restart tailscale-up.service firewall-tailscale.service
+tailscale status
+```
+
+**The thumbprint file is what greenboot reads after every boot**, at
+`/etc/homelab/expected-thumbprint`: a move that misses it turns a healthy Tang into a
+failed boot. The Tang keys themselves are not in any of these directories -- they stay
+in `/var/db/tang`, where `tangd` reads them.
+
+**The WiFi profile's zone is `lan` now.** firewalld names a zone after the file
+the image ships, so the profile the ignition wrote has to be re-pointed in the
+same window: a profile bound to a zone the image no longer ships lands `wlan0`
+in Fedora's default zone, and Tang is unreachable at the first unattended boot.
+
+<!-- names:legacy -->
+```sh
+# the saved profile said zone=tang, which this image no longer has
+sudo nmcli connection modify SmoresNet connection.zone lan
+sudo nmcli connection up SmoresNet
+sudo firewall-cmd --get-active-zones       # wlan0 under lan
+```
+
+**The units the previous image enabled are still linked in `/etc`.** A
+deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
+holds one dangling symlink per unit the new image no longer ships -- a renamed
+unit under `multi-user.target.wants/`, a retired timer under
+`timers.target.wants/`. systemd skips a dangling symlink, so nothing fails and
+nothing starts twice, and the operator may sweep them in the same window:
+
+```sh
+sudo find /etc/systemd/system -xtype l -delete
+```
 
 ## 7. The cutover
 
@@ -170,9 +224,9 @@ gone.
 Management only; Tang never listens there.
 
 ```sh
-sudo install -d -m 0755 /etc/tang
-sudo sh -c 'umask 077; cat > /etc/tang/tailscale-authkey'   # paste the key, then Ctrl-D
-sudo systemctl restart tang-tailscale-up.service tang-firewall-tailscale.service
+sudo install -d -m 0755 /etc/homelab
+sudo sh -c 'umask 077; cat > /etc/homelab/tailscale-authkey'   # paste the key, then Ctrl-D
+sudo systemctl restart tailscale-up.service firewall-tailscale.service
 tailscale status
 ```
 
@@ -182,14 +236,19 @@ may be closed; keep it while the tailnet is being proved.
 
 ## 10. Updating
 
-`tang-update.timer` stages; a person reboots:
+This host stages and a person reboots -- the fleet's update rule, stated once in
+`docs/conventions.md` ("Delivery").
 
 ```sh
-sudo systemctl start tang-update.service
+sudo bootc upgrade --check     # read-only: has the tag moved?
+sudo systemctl start platform-update.service
 sudo bootc status             # the staged deployment
 sudo systemctl reboot         # only when smortress is not due to come up
 ```
 
+The signature is checked on that pull: `/etc/containers/policy.json` rejects by
+default, so an unsigned build of the repository never reaches the staged slot.
+
 After the reboot, greenboot runs `etc/greenboot/check/required.d/10-tang.sh`: an
 empty key directory passes, and once keys exist the advert must answer and
-carry `/etc/tang/expected-thumbprint`. A failure rolls the deployment back.
+carry `/etc/homelab/expected-thumbprint`. A failure rolls the deployment back.

@@ -159,6 +159,7 @@ hand_to_owner "$out/repositories"
 # shellcheck disable=SC2054  # the comma in --tmpfs is podman's own flag syntax
 container=(
   run --rm
+  --pull=always
   --read-only
   --security-opt label=disable
   --cap-drop=all
@@ -185,7 +186,7 @@ container=(
 # manifest cannot name the tool for is still a capture, so a missing answer is
 # recorded as unknown rather than failing the run.
 tool_version=unknown
-if pinned=$("$podman_bin" run --rm --read-only --security-opt label=disable \
+if pinned=$("$podman_bin" run --rm --pull=always --read-only --security-opt label=disable \
   --cap-drop=all --security-opt no-new-privileges --network none \
   --entrypoint /bin/cat "$image" "$version_file" 2>/dev/null) &&
   [[ -n $pinned ]]; then

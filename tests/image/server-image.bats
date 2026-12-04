@@ -101,7 +101,7 @@ contains() {
 	refute grep -qE '^(EDGE_)?IMAGE_REPO=' lib/pins.env
 	contains 'lib/hosts.d/$host.env' scripts/build-image.sh
 	contains 'lib/hosts.d/edge.env' "$bootc_publish"
-	contains '- "lib/hosts.d/**"' "$edge_workflow"
+	contains '- "lib/hosts.d/edge.env"' "$edge_workflow"
 }
 
 # build-image.sh takes the host as its argument, so one script builds every
@@ -148,7 +148,7 @@ contains() {
 @test "the edge publish workflow triggers on its tree and signs the digest" {
 	run test -s "$edge_workflow"
 	assert_success
-	contains '- "hosts/edge/**"' "$edge_workflow"
+	contains '- "hosts/edge/rootfs/**"' "$edge_workflow"
 	contains '- "lib/pins.env"' "$edge_workflow"
 	contains 'image: edge' "$edge_workflow"
 	contains 'run: scripts/build-image.sh "$IMAGE"' "$bootc_publish"
@@ -168,14 +168,14 @@ contains() {
 # and no deploy could change a route. `--config` on the unit is what makes the
 # /usr/share copy the one Caddy reads.
 @test "the edge Caddyfile ships outside /etc and the unit passes --config" {
-	run test -s "$edge_rootfs/usr/share/smoresnet/Caddyfile"
+	run test -s "$edge_rootfs/usr/share/homelab/Caddyfile"
 	assert_success
-	contains '--config /usr/share/smoresnet/Caddyfile' \
-		"$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf"
+	contains '--config /usr/share/homelab/Caddyfile' \
+		"$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf"
 	# The packaged unit's own lines name /etc/caddy/Caddyfile, which the build
 	# deletes: a drop-in that resets only ExecStart would leave ExecStartPre
 	# validating a file that is not there.
-	contains 'ExecStartPre=' "$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf"
+	contains 'ExecStartPre=' "$edge_rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf"
 	# The packaged unit's directory goes whole, so no config of its own can shadow
 	# the one the extension merges (SDLC #1244: the file is a payload row).
 	contains 'rm -rf /etc/caddy' "$edge_containerfile"
@@ -187,8 +187,8 @@ contains() {
 # plaintext repository credential. The route must be the loopback reader, not
 # another tailnet proxy.
 @test "the edge serves the reader locally and holds no repository credential" {
-	contains 'forward_auth 127.0.0.1:9898' "$edge_rootfs/usr/share/smoresnet/Caddyfile"
-	if grep -qF 'RECOVERY_UPSTREAM' "$edge_rootfs/usr/share/smoresnet/Caddyfile"; then
+	contains 'forward_auth 127.0.0.1:9898' "$edge_rootfs/usr/share/homelab/Caddyfile"
+	if grep -qF 'RECOVERY_UPSTREAM' "$edge_rootfs/usr/share/homelab/Caddyfile"; then
 		fail "the edge Caddyfile still proxies to a tailnet recovery reader"
 	fi
 	hits=$(grep -rInE 'RESTIC_PASSWORD|R2_(ACCESS|SECRET)_ACCESS_KEY|AWS_(ACCESS|SECRET)_ACCESS_KEY|restic-password|r2-credentials' \
@@ -205,7 +205,7 @@ contains() {
 # whole of what the edge accepts, and ICMP is stated by inversion because that is
 # the only way firewalld can name an accepted ICMP type.
 @test "the edge public zone is emptied and carries only 443, 41641 and ICMP echo" {
-	zone=$edge_rootfs/usr/share/smoresnet/firewalld/zones/public.xml
+	zone=$edge_rootfs/usr/share/homelab/firewalld/zones/public.xml
 	run test -s "$zone"
 	assert_success
 	if grep -q '<service' "$zone"; then
@@ -219,7 +219,7 @@ contains() {
 	# boot unit's; a static <interface> here would be a guess that silently
 	# publishes nothing (or the wrong interface).
 	if grep -q '<interface' "$zone"; then
-		fail "the public zone names an interface: its binding is smoresnet-firewall-public.service"
+		fail "the public zone names an interface: its binding is firewall-public.service"
 	fi
 }
 
@@ -227,7 +227,7 @@ contains() {
 # zone with the receiver (#1018): nothing reaches in, so nothing but the operator's
 # shell may be open on the only route in.
 @test "the edge tailscale zone binds tailscale0 and opens 22 only" {
-	zone=$edge_rootfs/usr/share/smoresnet/firewalld/zones/tailscale.xml
+	zone=$edge_rootfs/usr/share/homelab/firewalld/zones/tailscale.xml
 	run test -s "$zone"
 	assert_success
 	contains '<interface name="tailscale0"/>' "$zone"
@@ -247,25 +247,31 @@ contains() {
 # for an interface that a box with no auth key never creates.
 @test "the edge firewall is reasserted by units, before firewalld and after tailscaled" {
 	contains 'Before=firewalld.service' \
-		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-zones.service"
-	contains 'ExecStart=/usr/libexec/smoresnet-firewall-zones' \
-		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-zones.service"
-	contains '/etc/firewalld/zones/' "$edge_rootfs/usr/libexec/smoresnet-firewall-zones"
-	contains 'DefaultZone=drop' "$edge_rootfs/usr/libexec/smoresnet-firewall-zones"
+		"$edge_rootfs/usr/lib/systemd/system/firewall-zones.service"
+	contains 'ExecStart=/usr/libexec/firewall-zones' \
+		"$edge_rootfs/usr/lib/systemd/system/firewall-zones.service"
+	contains '/etc/firewalld/zones/' "$edge_rootfs/usr/libexec/firewall-zones"
+	contains 'DefaultZone=drop' "$edge_rootfs/usr/libexec/firewall-zones"
 	# NetworkManager re-asserts the zone it reads from the connection profile, so
 	# the public binding has to be written there as well as on the interface: a
 	# firewalld-only binding is undone by the next activation, which is how
 	# smortress's first bring-up lost SSH.
-	contains 'connection.zone public' "$edge_rootfs/usr/libexec/smoresnet-firewall-bind"
-	contains 'nmcli device reapply' "$edge_rootfs/usr/libexec/smoresnet-firewall-bind"
-	contains 'After=firewalld.service tailscaled.service smoresnet-tailscale-up.service' \
-		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-tailscale.service"
-	contains 'ConditionPathExists=/var/lib/smoresnet/tailscale-enrolled' \
-		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-tailscale.service"
-	contains 'ExecStart=/usr/libexec/smoresnet-firewall-bind tailscale' \
-		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-tailscale.service"
-	for unit in smoresnet-firewall-zones smoresnet-firewall-public smoresnet-firewall-tailscale \
-		smoresnet-tailscale-up; do
+	contains 'connection.zone public' "$edge_rootfs/usr/libexec/firewall-bind"
+	contains 'nmcli device reapply' "$edge_rootfs/usr/libexec/firewall-bind"
+	# The bind unit is the plane's (lib/systemd/units/firewall-tailscale.service.in)
+	# because the Pi runs the same one, so the body the edge ships is the rendered
+	# text, not a file under the tree.
+	edge_plane=$BATS_TEST_TMPDIR/edge-plane
+	python3 lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
+		--templates lib/systemd/units --out "$edge_plane"
+	contains 'After=firewalld.service tailscaled.service tailscale-up.service' \
+		"$edge_plane/firewall-tailscale.service"
+	contains 'ConditionPathExists=/var/lib/homelab/tailscale-enrolled' \
+		"$edge_plane/firewall-tailscale.service"
+	contains 'ExecStart=/usr/libexec/firewall-bind tailscale' \
+		"$edge_plane/firewall-tailscale.service"
+	for unit in firewall-zones firewall-public firewall-tailscale \
+		tailscale-up; do
 		contains "$unit.service" "$edge_containerfile"
 	done
 }
@@ -300,52 +306,50 @@ contains() {
 # turns Tailscale SSH off in the same command so a restored node state cannot
 # resurrect it.
 @test "the edge joins the tailnet from a credential with Tailscale SSH off" {
-	unit=$edge_rootfs/usr/lib/systemd/system/smoresnet-tailscale-up.service
-	contains 'LoadCredential=tailscale-authkey:/etc/smoresnet/tailscale-authkey' "$unit"
+	local out=$BATS_TEST_TMPDIR/join
+	render_plane edge "$out"
+	unit=$out/tailscale-up.service
+	contains 'LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey' "$unit"
 	contains '--auth-key=file:${CREDENTIALS_DIRECTORY}/tailscale-authkey' "$unit"
 	contains '--ssh=false' "$unit"
-	contains 'ConditionPathExists=/etc/smoresnet/tailscale-authkey' "$unit"
+	contains 'ConditionPathExists=/etc/homelab/tailscale-authkey' "$unit"
 	# The key is the operator's: the unit reads it, the image must not carry it.
-	run test -e "$edge_rootfs/etc/smoresnet/tailscale-authkey"
+	run test -e "$edge_rootfs/etc/homelab/tailscale-authkey"
 	assert_failure
 	# The marker is what makes the boot after a failed join try again, and what
 	# the tailscale0 binding is conditioned on.
-	contains 'ConditionPathExists=!/var/lib/smoresnet/tailscale-enrolled' "$unit"
-	contains 'touch /var/lib/smoresnet/tailscale-enrolled' "$unit"
+	contains 'ConditionPathExists=!/var/lib/homelab/tailscale-enrolled' "$unit"
+	contains 'touch /var/lib/homelab/tailscale-enrolled' "$unit"
 }
 
 # COPY preserves the mode, so a helper committed 0644 is a unit that fails
 # 203/EXEC at boot rather than at review time -- the failure the server's rootfs
 # programs are checked for.
 @test "the edge rootfs programs are committed executable" {
-	for program in "$edge_rootfs/usr/libexec/smoresnet-firewall-zones" \
-		"$edge_rootfs/usr/libexec/smoresnet-firewall-bind" \
-		"$edge_rootfs/usr/libexec/smoresnet-firewall-prejoin"; do
+	for program in "$edge_rootfs/usr/libexec/firewall-zones" \
+		"$edge_rootfs/usr/libexec/firewall-bind" \
+		"$edge_rootfs/usr/libexec/firewall-prejoin"; do
 		mode=$(git ls-files -s "$program" | cut -d' ' -f1)
 		[[ $mode == 100755 ]] || fail "$program is committed as ${mode:-untracked}, not 100755"
 	done
-	contains 'chmod 0755 /usr/libexec/smoresnet-firewall-zones /usr/libexec/smoresnet-firewall-bind' \
+	contains 'chmod 0755 /usr/libexec/firewall-zones /usr/libexec/firewall-bind' \
 		"$edge_containerfile"
-	contains 'chmod 0755 /usr/libexec/smoresnet-firewall-prejoin' "$edge_containerfile"
+	contains 'chmod 0755 /usr/libexec/firewall-prejoin' "$edge_containerfile"
 	contains 'chmod 0755 /usr/libexec/deploy-page' "$edge_containerfile"
 }
 
 # The daily update is enabled like every other unit in the image, and it reads the
 # shared state library and the output helpers the Containerfile copies in.
 @test "the edge image enables the daily platform update and ships what it reads" {
-	contains '      smoresnet-platform-update.timer \' "$edge_containerfile"
+	contains '      platform-update.timer \' "$edge_containerfile"
 	contains 'COPY scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
 	contains 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
-	want=$(
-		cat <<'EOF'
-ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/edge:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/edge@$${digest}"'
-EOF
-	)
 	local out=$BATS_TEST_TMPDIR/units
 	render_plane edge "$out"
-	contains "$want" "$out/smoresnet-platform-update.service"
+	contains 'ExecStart=/usr/bin/bootc upgrade --apply' "$out/platform-update.service"
+	refute grep -qE 'skopeo|bootc switch' "$out/platform-update.service"
 	# The counter is re-armed at rest by a unit the image enables.
-	contains '      smoresnet-boot-counter-arm.service \' "$edge_containerfile"
+	contains '      boot-counter-arm.service \' "$edge_containerfile"
 }
 
 @test "the edge Containerfile copies the whole rootfs and gates the build on it" {
@@ -379,10 +383,18 @@ EOF
 	((${#filters[@]} > 0)) || fail "no paths: filters found in $edge_workflow"
 	while read -r instruction src _; do
 		[[ $instruction == COPY ]] || continue
+		# A directory source is named in the filter with the `/**` the COPY's own
+		# trailing slash gives it, and this file's two directory sources are
+		# written without one: the assertion is the coverage, so both spellings
+		# of the same tree are tried.
+		candidates=("$src")
+		[[ -d $src ]] && candidates+=("$src/**")
 		covered=false
-		for filter in "${filters[@]}"; do
-			# shellcheck disable=SC2254 # the filter is a glob by design
-			case $src in $filter) covered=true ;; esac
+		for candidate in "${candidates[@]}"; do
+			for filter in "${filters[@]}"; do
+				# shellcheck disable=SC2254 # the filter is a glob by design
+				case $candidate in $filter) covered=true ;; esac
+			done
 		done
 		$covered || fail "COPY $src is not matched by a path filter in $edge_workflow"
 	done < <(grep '^COPY ' "$edge_containerfile")
@@ -398,10 +410,10 @@ EOF
 # the box, not a failed review.
 @test "the server image ships a loopback proxy in front of the Syncthing GUI" {
 	contains 'dnf5 -y --setopt=install_weak_deps=False install caddy' "$server_containerfile"
-	contains 'caddy validate --config /usr/share/smortress/syncthing-gui.Caddyfile' \
+	contains 'caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile' \
 		"$server_containerfile"
-	contains '      smortress-syncthing-gui-proxy.service \' "$server_containerfile"
-	contains '      smortress-selinux-caddy-proxy.service \' "$server_containerfile"
+	contains '      syncthing-gui-proxy.service \' "$server_containerfile"
+	contains '      selinux-caddy-proxy.service \' "$server_containerfile"
 	# The enforcement is the runtime image's: the proxy's Requires= names a unit a
 	# Quadlet of that image generates, and the bootc image ships neither the program
 	# nor the unit it ran (SDLC #1241).
@@ -417,7 +429,7 @@ EOF
 	# 200 to every Serve request before the reverse_proxy runs. `bind` is what
 	# keeps the listener loopback-only; a bind on 0.0.0.0 would publish the GUI
 	# past the firewall.
-	cfg=hosts/server/rootfs/usr/share/smortress/syncthing-gui.Caddyfile
+	cfg=hosts/server/rootfs/usr/share/homelab/syncthing-gui.Caddyfile
 	run test -s "$cfg"
 	assert_success
 	contains 'admin off' "$cfg"
@@ -432,12 +444,12 @@ EOF
 	# The unit runs the package's account, restarts a dead proxy, passes the
 	# shipped config, and grants no capability: 8385 is above 1024 and
 	# loopback-only, so there is nothing for a capability to buy.
-	unit=hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
+	unit=hosts/server/units/systemd/syncthing-gui-proxy.service
 	contains 'User=caddy' "$unit"
 	contains 'Restart=on-failure' "$unit"
-	contains '--config /usr/share/smortress/syncthing-gui.Caddyfile' "$unit"
+	contains '--config /usr/share/homelab/syncthing-gui.Caddyfile' "$unit"
 	# `syncthing.service` is the Quadlet unit of hosts/server/units/quadlet/syncthing.container;
-	# ContainerName=smortress-syncthing names the container, not the unit.
+	# ContainerName=syncthing names the container, not the unit.
 	grep -qE '^After=(\S+ )*syncthing\.service( |$)' "$unit" ||
 		fail "the proxy is not ordered after the GUI's unit"
 	# Both assignments empty: a capability here is a privilege a loopback bind on
@@ -449,7 +461,7 @@ EOF
 	# The port label ships as its own unit and is installed by the directory COPY,
 	# enabled with its siblings: the bind needs a host label no unit file can carry,
 	# so the write is a boot step that runs before the proxy rather than build state.
-	label=hosts/server/units/systemd/smortress-selinux-caddy-proxy.service
+	label=hosts/server/units/systemd/selinux-caddy-proxy.service
 	run test -s "$label"
 	assert_success
 	contains 'COPY hosts/server/units/systemd/ /usr/lib/systemd/system/' "$server_containerfile"
@@ -460,20 +472,20 @@ EOF
 	# The label is written by a binary the base must carry; the image asserts it at
 	# build time rather than finding out at a boot that cannot bind.
 	contains 'test -x /usr/bin/semanage' "$server_containerfile"
-	if grep -qxF 'smortress-selinux-caddy-proxy.service' \
-		hosts/server/rootfs/usr/share/smortress/deploy-units.txt; then
+	if grep -qxF 'selinux-caddy-proxy.service' \
+		hosts/server/rootfs/usr/share/homelab/deploy-units.txt; then
 		fail "the port label is a deploy unit: a label it could not write must not roll an image back"
 	fi
 
 	# Not a deploy unit: a proxy that is down is a broken route, not a host that
 	# rolled back onto an image that deployed cleanly. There is no host route left
 	# to fall back to, which is why the enforcement unit is required by the proxy.
-	if grep -qxF 'smortress-syncthing-gui-proxy.service' \
-		hosts/server/rootfs/usr/share/smortress/deploy-units.txt; then
+	if grep -qxF 'syncthing-gui-proxy.service' \
+		hosts/server/rootfs/usr/share/homelab/deploy-units.txt; then
 		fail "the GUI proxy is a deploy unit: it would roll back a healthy host"
 	fi
-	if grep -qxF 'smortress-syncthing-hostcheck.service' \
-		hosts/server/rootfs/usr/share/smortress/deploy-units.txt; then
+	if grep -qxF 'syncthing-hostcheck.service' \
+		hosts/server/rootfs/usr/share/homelab/deploy-units.txt; then
 		fail "the host-check unit is a deploy unit: a config it cannot read must not roll an image back"
 	fi
 

@@ -237,5 +237,5 @@ done
 }
 
 @test "the unit runs the installed helper for its instance" {
-    grep -q 'ExecStart=/usr/libexec/serve-apps-ingress %i' hosts/server/units/systemd/smortress-apps-ingress@.service
+    grep -q 'ExecStart=/usr/libexec/serve-apps-ingress %i' hosts/server/units/systemd/apps-ingress@.service
 }

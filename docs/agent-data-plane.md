@@ -47,7 +47,7 @@ the feed read twice.
 
 `/opt/data/watch/changes.jsonl` is not that channel and never covers a feed. It
 is inotify over the file trees an agent reads and may also edit (`/srv/files`),
-written by `smortress-source-watch.service`: one record per change, `rescan`
+written by `source-watch.service`: one record per change, `rescan`
 where the watcher may have missed an edit, and a `seq` that never rewinds. Read
 it by name on each turn — a trim replaces the inode — and a feed is current
 because its `state.json` says so, not because this file was silent.

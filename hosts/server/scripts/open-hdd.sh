@@ -5,7 +5,7 @@
 # staleness when the HDD stays unavailable.
 set -euo pipefail
 
-readonly device_file=/etc/smortress/hdd-device
+readonly device_file=/etc/homelab/hdd-device
 readonly key_file=/var/lib/homelab/keys/hdd.key
 readonly mapper=luks-hdd
 

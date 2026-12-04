@@ -12,13 +12,14 @@
 # creates itself.
 [Unit]
 Description=Immich Valkey queue (photos recovery group)
-Requires=smortress-sops-decrypt.service
-After=network-online.target smortress-sops-decrypt.service
+Requires=sops-decrypt.service
+After=network-online.target sops-decrypt.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/immich-valkey@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7
-ContainerName=smortress-immich-valkey
+Image=ghcr.io/smores56/homelab-platform/immich-valkey:latest
+AutoUpdate=registry
+ContainerName=immich-valkey
 Network=immich.network
 User=1000:1000
 Exec=/bin/sh -c 'exec valkey-server --dir /data --appendonly yes --appendfsync everysec --save ""'

@@ -27,7 +27,7 @@ EOF
 # The operator's map of check urls.
 smortress-deploy: https://hc.invalid/ping/deploy
 smortress-restic: "https://hc.invalid/ping/restic"
-edge-boot: 'https://hc.invalid/ping/edge'
+smoresnet-boot: 'https://hc.invalid/ping/edge'
 EOF
 	export DEPLOY_PING_SECRET=$doc
 	export DEPLOY_CURL_BIN=$work/bin/curl
@@ -39,13 +39,13 @@ EOF
 	notify_ping smortress-deploy success
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/deploy"'
 
-	notify_ping edge-boot success
+	notify_ping smoresnet-boot success
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/edge"'
 }
 
 @test "quoted and bare values read the same" {
 	assert_equal "$(notify_url smortress-restic)" "https://hc.invalid/ping/restic"
-	assert_equal "$(notify_url edge-boot)" "https://hc.invalid/ping/edge"
+	assert_equal "$(notify_url smoresnet-boot)" "https://hc.invalid/ping/edge"
 }
 
 @test "fail and start are suffixes on the check's own url" {
@@ -57,10 +57,10 @@ EOF
 }
 
 @test "a body travels as a file, never as argv" {
-	printf 'smortress-apps.service failed\n' >"$work/body"
+	printf 'apps.service failed\n' >"$work/body"
 	notify_ping smortress-deploy fail --body "$work/body"
-	assert_equal "$(head -n 1 -- "$work/curl.body")" "smortress-apps.service failed"
-	refute grep -qF 'smortress-apps.service failed' "$work/curl.args"
+	assert_equal "$(head -n 1 -- "$work/curl.body")" "apps.service failed"
+	refute grep -qF 'apps.service failed' "$work/curl.args"
 }
 
 @test "the url is never on argv" {

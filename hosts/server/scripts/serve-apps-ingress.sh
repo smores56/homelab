@@ -11,7 +11,7 @@
 # and crosses into the container's network namespace over a unix socket, which
 # is a filesystem object and needs no route:
 #
-#   host 127.0.0.1:<loopback>  ->  /run/smortress/apps/<name>/ingress.sock
+#   host 127.0.0.1:<loopback>  ->  /run/homelab/apps/<name>/ingress.sock
 #                                  -> (container netns) 127.0.0.1:<containerPort>
 #
 # Nothing in this path runs as the tenant and nothing listens off loopback. The
@@ -33,7 +33,7 @@ nsenter_bin=${NSENTER:-nsenter}
 podman_bin=${PODMAN:-podman}
 runuser_bin=${RUNUSER:-runuser}
 apps_user=${APPS_USER:-apps}
-runtime_root=${APPS_INGRESS_RUNTIME:-/run/smortress/apps}
+runtime_root=${APPS_INGRESS_RUNTIME:-/run/homelab/apps}
 wait_attempts=${APPS_INGRESS_WAIT:-60}
 socket_attempts=${APPS_INGRESS_SOCKET_WAIT:-50}
 
@@ -87,7 +87,7 @@ sock=$sock_dir/ingress.sock
 
 container_pid() {
   "$runuser_bin" -u "$apps_user" -- env XDG_RUNTIME_DIR="/run/user/$uid" \
-    "$podman_bin" inspect --format '{{.State.Pid}}' "smortress-app-$name" 2>/dev/null
+    "$podman_bin" inspect --format '{{.State.Pid}}' "app-$name" 2>/dev/null
 }
 
 pid=""
@@ -100,7 +100,7 @@ for _ in $(seq 1 "$wait_attempts"); do
   sleep 1
 done
 if [[ -z $pid ]]; then
-  echo "serve-apps-ingress: container smortress-app-$name did not appear" >&2
+  echo "serve-apps-ingress: container app-$name did not appear" >&2
   exit 1
 fi
 

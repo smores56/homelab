@@ -13,7 +13,7 @@
 load ../helpers
 
 script=hosts/server/scripts/syncthing-hostcheck.sh
-quadlet=hosts/server/units/quadlet/smortress-syncthing-hostcheck.container
+quadlet=hosts/server/units/quadlet/syncthing-hostcheck.container
 
 setup() {
     [ -r "$script" ]
@@ -156,7 +156,7 @@ run_check() {
     assert_success
     # The key it reads is in config.xml on the syncthing-config dataset, so the
     # dataset is required: an unmounted directory is not a GUI that is starting.
-    run grep -E '^Requires=.*smortress-zfs-ready@state-syncthing-config\.service' "$quadlet"
+    run grep -E '^Requires=.*zfs-ready@state-syncthing-config\.service' "$quadlet"
     assert_success
     # The GUI listens on the host's loopback, which a container's own netns is not.
     run grep -x 'Network=host' "$quadlet"
@@ -195,18 +195,18 @@ run_check() {
     assert_success
     run grep -qF 'syncthing-hostcheck' hosts/server/Containerfile
     assert_failure
-    run grep -qF 'smortress-syncthing-hostcheck' hosts/server/Containerfile
+    run grep -qF 'syncthing-hostcheck' hosts/server/Containerfile
     assert_failure
     run awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv
-    assert_output --partial '/usr/share/containers/systemd/smortress-syncthing-hostcheck.container'
+    assert_output --partial '/usr/share/containers/systemd/syncthing-hostcheck.container'
 }
 
 @test "the proxy requires the enforcement rather than trusting the bypass" {
-    run grep -x 'Requires=smortress-syncthing-hostcheck.service' \
-        hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
+    run grep -x 'Requires=syncthing-hostcheck.service' \
+        hosts/server/units/systemd/syncthing-gui-proxy.service
     assert_success
-    run grep -E '^After=.*\bsmortress-syncthing-hostcheck\.service\b' \
-        hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
+    run grep -E '^After=.*\bsyncthing-hostcheck\.service\b' \
+        hosts/server/units/systemd/syncthing-gui-proxy.service
     assert_success
 }
 
@@ -214,10 +214,10 @@ run_check() {
     # A confined Caddy may bind only an http_port_t port, and the label lives in the
     # host's policy store rather than in a unit file, so the write is its own boot
     # step: a proxy that starts first is denied at the bind and stays down.
-    run grep -x 'Requires=smortress-selinux-caddy-proxy.service' \
-        hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
+    run grep -x 'Requires=selinux-caddy-proxy.service' \
+        hosts/server/units/systemd/syncthing-gui-proxy.service
     assert_success
-    run grep -E '^After=.*\bsmortress-selinux-caddy-proxy\.service\b' \
-        hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
+    run grep -E '^After=.*\bselinux-caddy-proxy\.service\b' \
+        hosts/server/units/systemd/syncthing-gui-proxy.service
     assert_success
 }

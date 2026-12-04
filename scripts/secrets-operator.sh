@@ -20,7 +20,7 @@ root=$(cd -- "$here/.." && pwd)
 index=${SMORTRESS_SECRETS_INDEX:-$root/secrets/index.json}
 index_bin=$here/secrets-index.py
 sops_bin=${SOPS_BIN:-sops}
-stage_dst=${SMORTRESS_SECRETS_SRC:-/var/lib/smortress/secrets}
+stage_dst=${SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets}
 systemctl_bin=${SMORTRESS_SYSTEMCTL:-systemctl}
 root_cmd=${SMORTRESS_ROOT_CMD-sudo}
 stage_owner=${SMORTRESS_STAGE_OWNER:-root}
@@ -89,8 +89,8 @@ case $command in
     as_root install -m 0600 -o "$stage_owner" -g "$stage_group" "$src" "$stage_dst/$bundle"
     say "staged $bundle into $stage_dst"
     if $restart; then
-      as_root "$systemctl_bin" restart smortress-sops-decrypt.service
-      say "restarted smortress-sops-decrypt.service"
+      as_root "$systemctl_bin" restart sops-decrypt.service
+      say "restarted sops-decrypt.service"
     fi
     say "restart the consumers that read this bundle:"
     consumers "$bundle"

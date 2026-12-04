@@ -14,10 +14,10 @@
 load ../helpers
 
 script=hosts/server/scripts/provision-apps-user.sh
-sysusers=hosts/server/rootfs/etc/sysusers.d/smortress-apps.conf
-unit=hosts/server/units/systemd/smortress-apps-user.service
-nft=hosts/server/rootfs/etc/nftables/smortress-apps.nft
-tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+sysusers=hosts/server/rootfs/etc/sysusers.d/apps.conf
+unit=hosts/server/units/systemd/apps-user.service
+nft=hosts/server/rootfs/etc/nftables/apps-egress.nft
+tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 
 # Everything the provisioner touches is per test: each @test runs in its own
 # process, so the fake account, the subid files and the policy dir live under
@@ -136,7 +136,7 @@ done
 }
 
 @test "the image enables the provisioning unit" {
-    grep -q 'smortress-apps-user.service' hosts/server/Containerfile
+    grep -q 'apps-user.service' hosts/server/Containerfile
 }
 
 # The gate is what orders the prerequisites ahead of the tenant's manager: a
@@ -144,8 +144,8 @@ done
 # finishing first is what keeps an unprovisioned or unfiltered tenant from
 # starting. A user unit cannot carry this as Requires= — a user manager cannot
 # resolve a system unit and fails the unit outright.
-for name in smortress-apps-user.service smortress-apps-egress.service \
-    smortress-apps-quota.service; do
+for name in apps-user.service apps-egress.service \
+    apps-quota.service; do
     register "$name finishes before a user manager can start" before_logind "$name"
 done
 
@@ -192,9 +192,9 @@ done
 
 # The tenant's looser image policy is root-owned and named by the renderer.
 @test "the tenant image policy is shipped and root-owned" {
-    [[ -f hosts/server/rootfs/usr/share/smortress/apps-policy.json ]]
+    [[ -f hosts/server/rootfs/usr/share/homelab/apps-policy.json ]]
     jq -e '.default[0].type == "insecureAcceptAnything"' \
-        hosts/server/rootfs/usr/share/smortress/apps-policy.json >/dev/null 2>&1
+        hosts/server/rootfs/usr/share/homelab/apps-policy.json >/dev/null 2>&1
 }
 
 # A range that already belongs to another account is refused.

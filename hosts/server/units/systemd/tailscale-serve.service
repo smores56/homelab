@@ -1,0 +1,34 @@
+[Unit]
+# Declare the Tailscale Serve routes that front the loopback-published
+# applications: the three core apps on their own root paths, the wallpaper
+# library as static files under /wallpapers on 443, plus one /apps/<name> path on
+# 443 per reachable tenant app from the rendered plan.
+# Serve state lives in tailscaled's state file, which is not a recovery group,
+# so the routes are re-declared at every boot, and a route the plan no longer
+# names is removed. Every route is Funnel-free: tailnet clients only.
+#
+# The wallpapers route has no listener behind it: it is a directory on a dataset,
+# so the run must not declare it before that dataset is proven mounted -- and
+# with Wants rather than Requires, because a missing library may cost that one
+# route, never the three application routes.
+#
+# This unit needs an enrolled tailnet. Without one it fails visibly rather than
+# skipping, because a host whose applications answer on no route is a fault, not
+# a configuration choice.
+Description=Declare Tailscale Serve routes for the applications
+Requires=tailscaled.service
+After=network-online.target tailscaled.service tailscale-up.service zfs-ready@raw-wallpapers.service
+Wants=network-online.target tailscale-up.service zfs-ready@raw-wallpapers.service
+
+[Service]
+# The CLI is the base image's (SDLC #1299, T14): the reconciler runs
+# /usr/libexec/tailscale-cli, which execs /usr/bin/tailscale, the same stream
+# binary and the same path as the tailscaled this unit requires -- so a stream
+# bump moves CLI and daemon together and no pin names either.
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/tailscale-serve
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

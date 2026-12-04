@@ -25,7 +25,7 @@ setup() {
     log=$work/log
     plan=$work/plan.json
     apps=$work/apps
-    dataset=smortress/state/apps
+    dataset=tank/state/apps
     quota_key=${dataset//\//_}
     mkdir -p "$work/state/quota" "$work/state/project" "$apps"
     : >"$log"

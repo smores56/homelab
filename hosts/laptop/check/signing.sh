@@ -13,7 +13,7 @@ else
   bad "cosign.pub is a PEM public key" "$repo/lib/containers/cosign.pub is missing or not PEM"
 fi
 policy=$(mktemp)
-"$repo/lib/containers/render-policy.sh" smorespro >"$policy" 2>/dev/null
+"$repo/lib/containers/render-policy.sh" laptop >"$policy" 2>/dev/null
 
 if [[ -s $policy ]]; then
   if jq -e '.default[0].type == "reject"' "$policy" >/dev/null 2>&1; then
@@ -33,7 +33,7 @@ if [[ -s $policy ]]; then
   else
     bad "policy.json transport values are objects" "each transport maps a repository name to requirements"
   fi
-  if jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/smorespro.pub"' \
+  if jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/homelab.pub"' \
     "$policy" >/dev/null 2>&1; then
     ok "policy.json points at the shipped public key"
   else
@@ -41,11 +41,11 @@ if [[ -s $policy ]]; then
   fi
 else
   bad "lib/containers renders this host's policy.json" \
-    "$repo/lib/containers/render-policy.sh smorespro produced nothing"
+    "$repo/lib/containers/render-policy.sh laptop produced nothing"
 fi
 rm -f "$policy"
 
-registries=$repo/lib/containers/registries.d/ghcr.io-smortress.yaml
+registries=$repo/lib/containers/registries.d/ghcr.io-homelab.yaml
 if grep -q 'use-sigstore-attachments: true' "$registries" 2>/dev/null; then
   ok "registries.d enables sigstore attachments for the image repository"
 else

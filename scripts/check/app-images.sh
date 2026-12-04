@@ -9,10 +9,11 @@
 #
 # The table below is the declaration the tree is held to: `name|owner|Containerfile`.
 # The name is the GHCR package, the publish matrix row, and the left half of the
-# pin row in scripts/quadlet-images.sh; the owner is the application package, or
+# image row in scripts/quadlet-images.sh; the owner is the application package, or
 # `standalone` for an image nobody's source owns. Adding an image means adding a
-# row, a matrix row and (when it is pinned) a pin row; a context on disk that no
-# row declares fails here instead of publishing under a name nobody reviewed.
+# row, a matrix row and (when a Quadlet runs it) an image row; a context on disk
+# that no row declares fails here instead of publishing under a name nobody
+# reviewed.
 set -uo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -21,8 +22,8 @@ cd -- "$repo" || exit 1
 # shellcheck source=scripts/check/lib.sh
 . "$repo/scripts/check/lib.sh"
 
-workflow=.github/workflows/publish-images.yml
-pins=scripts/quadlet-images.sh
+plan=scripts/publish-plan.sh
+images=scripts/quadlet-images.sh
 
 # name|owner|Containerfile
 declared=(
@@ -107,13 +108,14 @@ while IFS= read -r context; do
   fi
 done < <(git ls-files 'images/*/Containerfile' 'apps/*/image/Containerfile' | sort)
 
-# --- 3. the publish matrix builds each declared image from that context ------
+# --- 3. the publish plan builds each declared image from that context --------
 
+# The pipeline's rows are scripts/publish-plan.sh's declaration -- a matrix
+# computed at run time cannot also be written in the caller -- so this reads them
+# from there and holds them to the ownership table above. One declaration, two
+# independent readers.
 matrix_rows() {
-  awk '
-    /^[[:space:]]*- name:/ { name = $3; next }
-    /^[[:space:]]*dockerfile:/ && name != "" { print name "|" $2; name = "" }
-  ' "$workflow"
+  "$plan" --all | sed 's/\t/|/'
 }
 
 declare -A matrix_context=()
@@ -126,36 +128,38 @@ for name in "${!context_of_name[@]}"; do
   want=${context_of_name[$name]}
   got=${matrix_context[$name]:-}
   if [[ $got == "$want" ]]; then
-    ok "publish-images builds '$name' from $want"
+    ok "the publish plan builds '$name' from $want"
   else
-    fail "publish-images builds '$name' from $want" "matrix says '${got:-nothing}'"
+    fail "the publish plan builds '$name' from $want" "the plan says '${got:-nothing}'"
   fi
 done
 
 for name in "${!matrix_context[@]}"; do
   if [[ -n ${context_of_name[$name]:-} ]]; then
-    ok "publish-images' '$name' row is declared"
+    ok "the publish plan's '$name' row is declared"
   else
-    fail "publish-images' '$name' row is declared" 'add its row to the table above'
+    fail "the publish plan's '$name' row is declared" \
+      'add its name, owner and Containerfile to the table above'
   fi
 done
 
-# --- 4. a built pin row names the context it was built from ------------------
+# --- 4. a built image row names the context it was built from ----------------
 
-# `name|built:<Containerfile>|sha256:...` is what `publish-image.yml` prints
-# for an image this repository builds itself; the path in it is the one the
-# matrix built and the one a rebuild will print again.
+# `name|built:<Containerfile>` is the row for an image this repository builds
+# itself; the path in it is the one the matrix builds, so a row that names
+# another context is an image the mirror would never publish where a Quadlet
+# looks for it.
 built_rows() {
-  sed -n "s/^[[:space:]]*'\([^|']*\)|built:\([^|']*\)|.*/\1|\2/p" "$pins"
+  sed -n "s/^[[:space:]]*'\([^|']*\)|built:\([^|']*\)'.*/\1|\2/p" "$images"
 }
 
 while IFS='|' read -r name context; do
   [[ -n $name ]] || continue
   want=${context_of_name[$name]:-}
   if [[ $context == "$want" && -n $want ]]; then
-    ok "the pin row for '$name' names $context"
+    ok "the image row for '$name' names $context"
   else
-    fail "the pin row for '$name' names $context" \
+    fail "the image row for '$name' names $context" \
       "the table declares '${want:-no such image}' for that name"
   fi
 done < <(built_rows)

@@ -124,7 +124,7 @@ fi
 
 # The disk unlock is the authentication. Both greetd sessions are the autologin
 # as smores, so there is no greeter user and no second password.
-if [[ ! -e rootfs/usr/lib/sysusers.d/smorespro-greeter.conf ]] &&
+if [[ ! -e rootfs/usr/lib/sysusers.d/greeter.conf ]] &&
   ! grep -q 'agreety' rootfs/etc/greetd/config.toml; then
   ok "no greeter user: the disk unlock is the only authentication"
 else

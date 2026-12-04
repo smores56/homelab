@@ -66,7 +66,7 @@ fixture() {
 }
 
 @test "the drift comparison selects its own suite" {
-    run sh tests/tags.sh lib/containers/policy.d/smortress.json
+    run sh tests/tags.sh lib/containers/policy.d/server.json
     assert_output --partial 'tests/image/lib-drift.bats'
 }
 
@@ -107,14 +107,14 @@ mutation_fails() {
 
 @test "a registries.d entry in a host rootfs fails the comparison" {
     mutation_fails 'holds no copy of etc/containers/registries.d' \
-        bash -c 'mkdir -p hosts/server/rootfs/etc/containers/registries.d && cp lib/containers/registries.d/ghcr.io-smortress.yaml hosts/server/rootfs/etc/containers/registries.d/'
+        bash -c 'mkdir -p hosts/server/rootfs/etc/containers/registries.d && cp lib/containers/registries.d/ghcr.io-homelab.yaml hosts/server/rootfs/etc/containers/registries.d/'
 }
 
 # The wiring is the half a host can quietly stop doing: drop the COPY and the
 # image builds from whatever the tree still happens to contain.
 @test "a Containerfile that stops copying lib/ fails the comparison" {
     mutation_fails 'installs its lib/ files' \
-        sed -i 's|^COPY lib/containers/policy.d/smorespro.json |COPY nothing-here |' hosts/laptop/Containerfile
+        sed -i 's|^COPY lib/containers/policy.d/laptop.json |COPY nothing-here |' hosts/laptop/Containerfile
 }
 
 @test "a host that installs the server-only agent-socket keep fails the comparison" {
@@ -127,7 +127,7 @@ mutation_fails() {
 # reject for every registry reference.
 @test "a registry table that trusts a whole transport fails the comparison" {
     mutation_fails 'trusts no repository transport-wide' \
-        bash -c 'jq ". + {\"\": [{\"type\": \"insecureAcceptAnything\"}]}" lib/containers/policy.d/smortress.json >t && mv t lib/containers/policy.d/smortress.json'
+        bash -c 'jq ". + {\"\": [{\"type\": \"insecureAcceptAnything\"}]}" lib/containers/policy.d/server.json >t && mv t lib/containers/policy.d/server.json'
 }
 
 @test "a table whose key path nothing installs still composes, and the image check owns it" {
@@ -138,7 +138,7 @@ mutation_fails() {
     rm -rf "$dir"
     fixture "$dir"
     (cd "$dir" && jq '.["ghcr.io/smores56/homelab-platform"][0].keyPath = "/etc/pki/containers/elsewhere.pub"' \
-        lib/containers/policy.d/smortress.json >t && mv t lib/containers/policy.d/smortress.json)
+        lib/containers/policy.d/server.json >t && mv t lib/containers/policy.d/server.json)
     run bash "$dir/scripts/check/lib-drift.sh"
     assert_success
 }
@@ -181,7 +181,7 @@ mutation_fails() {
 # rather than the path so the failure says what was re-authored.
 @test "a host that keeps a rendered plane unit fails the comparison" {
     mutation_fails 'no host keeps a copy of boot-rw.service' \
-        bash -c 'mkdir -p hosts/server/units/systemd && cp lib/systemd/units/boot-rw.service.in hosts/server/units/systemd/smortress-boot-rw.service'
+        bash -c 'mkdir -p hosts/server/units/systemd && cp lib/systemd/units/boot-rw.service.in hosts/server/units/systemd/boot-rw.service'
 }
 
 # A host name inside a template is the drift the facts file exists to prevent:
@@ -202,7 +202,7 @@ mutation_fails() {
 # naming the host rather than shipping a unit with a placeholder in it.
 @test "a facts file that stops supplying a value fails the comparison" {
     mutation_fails 'lib/systemd renders server' \
-        sed -i '/^UNIT_PREFIX=/d' lib/hosts.d/server.env
+        sed -i '/^PLANE_ONCALENDAR=/d' lib/hosts.d/server.env
 }
 
 @test "a Containerfile that stops rendering the plane fails the comparison" {

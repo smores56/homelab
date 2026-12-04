@@ -18,7 +18,7 @@ load ../helpers
 check=lib/greenboot/required.d/10-health.sh
 assertions=lib/greenboot/assertions.d/server/10-health.sh
 drop_in=hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf
-counter_unit=$BATS_TEST_TMPDIR/plane/smortress-boot-counter.service
+counter_unit=$BATS_TEST_TMPDIR/plane/boot-counter.service
 containerfile=hosts/server/Containerfile
 
 setup() {
@@ -29,7 +29,7 @@ setup() {
     mkdir -p "$bin" "$root"
     printf '# a comment\n\nfirewalld.service\ntailscaled.service\n' >"$root/units.txt"
     export GREENBOOT_DEPLOY_UNITS=$root/units.txt
-    export GREENBOOT_SMORTRESS_BUDGET=0
+    export GREENBOOT_SERVER_BUDGET=0
     export GREENBOOT_ASSERTIONS_DIR=$repo_root/lib/greenboot/assertions.d/server
     cat >"$bin/zpool" <<'STUB'
 #!/usr/bin/env bash
@@ -89,7 +89,7 @@ STUB
 
 @test "the budget stays inside the timeout the drop-in gives the unit" {
     local budget limit
-    budget=$(grep -o 'GREENBOOT_SMORTRESS_BUDGET:-[0-9]*' "$assertions" | grep -o '[0-9]*$')
+    budget=$(grep -o 'GREENBOOT_SERVER_BUDGET:-[0-9]*' "$assertions" | grep -o '[0-9]*$')
     limit=$(grep -o 'TimeoutStartSec=[0-9]*' "$drop_in" | grep -o '[0-9]*$')
     [[ -n $budget ]] || fail "the budget is not a literal"
     [[ -n $limit ]] || fail "the drop-in sets no timeout"
@@ -99,7 +99,7 @@ STUB
 @test "the counter unit names the snippet path this image ships" {
     # The installer is shared with the edge, whose snippet lives elsewhere; the
     # first boot of this image proved what happens when this unit stays silent.
-    grep -qxF 'Environment=BOOT_COUNTER_SNIPPET=/usr/share/smortress/boot-counter.cfg' "$counter_unit" ||
+    grep -qxF 'Environment=BOOT_COUNTER_SNIPPET=/usr/share/homelab/boot-counter.cfg' "$counter_unit" ||
         fail "the counter unit does not name this image's snippet"
 }
 
@@ -107,7 +107,7 @@ STUB
 # greenboot-set-rollback-trigger.service, and the unit still hangs off
 # ostree-finalize-staged.service as a RequiredBy= link. Since 0.16 it records the
 # staged deployment id rather than arming boot_counter, so the counter is re-armed
-# at rest by smortress-boot-counter-arm.service; what the link still buys is
+# at rest by boot-counter-arm.service; what the link still buys is
 # greenboot making a bootloader fallback permanent. The enablement is that link,
 # and the image asserts it.
 @test "the image enables greenboot's rollback trigger, which records the staged deployment" {

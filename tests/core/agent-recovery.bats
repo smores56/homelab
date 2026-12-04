@@ -33,8 +33,15 @@ setup() {
 # The two deployments are split by authority, and every agent unit must land in
 # exactly one class. A name that says neither is auxiliary (the model server,
 # the egress proxy, the config seed) and may mount nothing personal.
-unit_class() { # path -> general|personal|aux|ambiguous
+unit_class() { # path -> general|personal|aux|seed|ambiguous
     local name=${1##*/} general=0 personal=0
+    # The seeder has both sides on purpose: it is how each deployment's config and
+    # WebUI password reach their datasets before the agent that reads them starts,
+    # so it is the one unit whose side is both -- named, never pattern-matched.
+    [[ $name == agent-config.container ]] && {
+        printf 'seed\n'
+        return
+    }
     [[ $name == *general* ]] && general=1
     case $name in
         # The media sidecar is the personal deployment's: it holds the Immich key
@@ -53,12 +60,12 @@ unit_class() { # path -> general|personal|aux|ambiguous
 }
 
 # The drop-ins are agent units too: SDLC #1021 moved the collector stages that
-# only one collector runs into `smortress-agent-collect@<name>.service.d/`, so a
+# only one collector runs into `agent-collect@<name>.service.d/`, so a
 # mount that used to sit in a service file now sits in a fragment. An audit that
 # read only `*.service` would stop seeing it and say nothing.
 agent_units() {
-    printf '%s\n' hosts/server/units/quadlet/agent-*.container hosts/server/units/systemd/smortress-agent-*.service \
-        hosts/server/units/systemd/smortress-agent-*.service.d/*.conf
+    printf '%s\n' hosts/server/units/quadlet/agent-*.container hosts/server/units/systemd/agent-*.service \
+        hosts/server/units/systemd/agent-*.service.d/*.conf
 }
 
 # Datasets on each side of the authority split. Anything else is either app
@@ -133,13 +140,13 @@ plan_findings() { # tree
         [[ $got == 'ssd hdd r2' ]] || emit plane-backend-missing "backends: $got"
     )
     for backend in ssd hdd r2; do
-        timer=$tree/hosts/server/units/systemd/smortress-restic-backup-$backend.timer
-        if [[ ! -r $timer ]] || ! grep -qE "^Unit=smortress-restic-backup@$backend\.service$" "$timer"; then
+        timer=$tree/hosts/server/units/systemd/restic-backup-$backend.timer
+        if [[ ! -r $timer ]] || ! grep -qE "^Unit=restic-backup@$backend\.service$" "$timer"; then
             emit plane-backend-missing "$backend has no timer for its driver"
         fi
     done
-    grep -qE '^ExecStart=/usr/libexec/smortress-restic-backup %i$' \
-        "$tree/hosts/server/units/systemd/smortress-restic-backup@.service" ||
+    grep -qE '^ExecStart=/usr/libexec/restic-backup %i$' \
+        "$tree/hosts/server/units/systemd/restic-backup@.service" ||
         emit plane-backend-missing 'the driver template does not take the backend as %i'
 
     # A job that starts before its dataset is mounted records readiness, but the
@@ -152,8 +159,8 @@ plan_findings() { # tree
     }
     for key in state-agent-local state-agent-general; do
         for prefix in After Wants; do
-            [[ $(unit_value "$tree/hosts/server/units/systemd/smortress-restic-backup@.service" "$prefix") == *"smortress-zfs-ready@$key.service"* ]] ||
-                emit plane-readiness-missing "$prefix lacks smortress-zfs-ready@$key"
+            [[ $(unit_value "$tree/hosts/server/units/systemd/restic-backup@.service" "$prefix") == *"zfs-ready@$key.service"* ]] ||
+                emit plane-readiness-missing "$prefix lacks zfs-ready@$key"
         done
     done
 
@@ -163,7 +170,7 @@ plan_findings() { # tree
     forget=$(awk '
     $0 ~ /for g in/ && $0 ~ /units\[@\]/ { on = 1 }
     on { print }
-    on && /^[[:space:]]*done$/ { exit }' "$tree/hosts/server/scripts/smortress-restic-backup.sh")
+    on && /^[[:space:]]*done$/ { exit }' "$tree/hosts/server/scripts/restic-backup.sh")
     if [[ $forget != *'unit:$g,verified'* ]] || [[ $forget == *continue* ]]; then
         emit plane-retention-skipped
     fi
@@ -171,12 +178,13 @@ plan_findings() { # tree
     # The verifier must join every destination with every unit from the same
     # table. A stale copy of the unit list is how a group loses its freshness
     # alarm without any unit changing.
-    local verify=$tree/hosts/server/scripts/smortress-restic-verify.sh
+    local verify=$tree/hosts/server/scripts/restic-verify.sh
     grep -q 'restic-plane-common' "$verify" || emit plane-verify-skipped 'the verifier does not source the plane vocabulary'
     grep -q 'for backend in "${backends\[@\]}"' "$verify" || emit plane-verify-skipped 'the verifier does not iterate backends'
     grep -q 'for unit in "${units\[@\]}"' "$verify" || emit plane-verify-skipped 'the verifier does not iterate units'
 
-    grep -qE 'agent-local|agent-general' "$tree"/hosts/server/scripts/smortress-restic-*.sh &&
+    grep -qE 'agent-local|agent-general' \
+        "$tree"/hosts/server/scripts/restic-{backup,verify,init,restore-drill,feeds-drill}.sh &&
         emit plane-hardcoded-units 'a plane script names a unit instead of reading the table'
 }
 
@@ -251,6 +259,7 @@ mount_findings() { # tree
                     aux)
                         in_set "$key" "${personal_datasets[@]}" && emit agent-mount-cross "$file mounts the personal dataset $key"
                         ;;
+                    seed) ;; # both deployments, by the reasoning in unit_class
                 esac
                 if [[ $key == state/agent-model ]] && ! readonly_of "$opts"; then
                     emit agent-model-writable "$file mounts the model blob writable"
@@ -269,7 +278,7 @@ mount_findings() { # tree
 }
 
 restore_findings() { # tree
-    local tree=$1 drill=$1/hosts/server/scripts/smortress-restic-restore-drill.sh
+    local tree=$1 drill=$1/hosts/server/scripts/restic-restore-drill.sh
     [[ -r $drill ]] || {
         emit agent-restore-in-place 'no restore drill'
         return
@@ -331,10 +340,10 @@ STUB
 case $1 in
   list) exit 1 ;;
   snapshot)
-    key=${2#smortress/}
-    key=${key%@*}
     # shellcheck source=/dev/null
     source "$STORAGE_LAYOUT"
+    key=${2#"$pool"/}
+    key=${key%@*}
     install -d -m 0755 "$(mountpoint_for "$key")/.zfs/snapshot/${2##*@}"
     ;;
 esac
@@ -390,11 +399,11 @@ plane_findings() { # tree work
                 ZFS_BIN="$work/bin/zfs" \
                 ZFS_READY_BIN="$work/bin/zfs-ready" CURL_BIN="$work/bin/zfs-ready" \
                 RESTIC_BASE="$work/repos" RESTIC_STATE_ROOT="$work/state-$backend" \
-                RESTIC_CACHE_DIR="$work/cache" SMORTRESS_SECRETS_DIR="$work/secrets" \
+                RESTIC_CACHE_DIR="$work/cache" HOMELAB_SECRETS_DIR="$work/secrets" \
                 RESTIC_MOUNTINFO="$work/mountinfo" \
                 RESTIC_ATTEMPTS=1 RESTIC_RETRY_SLEEP_LOCAL=0 RESTIC_RETRY_SLEEP_R2=0 \
                 RESTIC_LOCK_WAIT=5 RESTIC_DEADLINE_LOCAL=20 RESTIC_DEADLINE_R2=20 \
-                bash "$tree/hosts/server/scripts/smortress-restic-backup.sh" "$backend" \
+                bash "$tree/hosts/server/scripts/restic-backup.sh" "$backend" \
                 --unit "$unit" --no-maintenance >"$work/last" 2>&1 || rc=$?
             state=$work/state-$backend/state/$backend-$unit.json
             if [[ ! -r $state ]]; then
@@ -430,9 +439,9 @@ fixture_tree() { # name
         cd "$root" || exit 1
         cp --parents \
             hosts/server/scripts/storage-layout.sh hosts/server/scripts/restic-plane-common.sh \
-            hosts/server/scripts/smortress-restic-backup.sh hosts/server/scripts/smortress-restic-verify.sh \
-            hosts/server/scripts/smortress-restic-restore-drill.sh \
-            hosts/server/units/systemd/smortress-restic-* hosts/server/units/systemd/smortress-agent-*.service \
+            hosts/server/scripts/restic-backup.sh hosts/server/scripts/restic-verify.sh \
+            hosts/server/scripts/restic-restore-drill.sh \
+            hosts/server/units/systemd/restic-* hosts/server/units/systemd/agent-*.service \
             hosts/server/units/quadlet/agent-*.container "$target/"
     )
     printf '%s\n' "$target"
@@ -482,13 +491,13 @@ mutate() { # file perl-expression
 
 @test "collector-writes-to-the-general-group is caught as agent-mount-cross" {
     expect_finding collector-writes-to-the-general-group 0 agent-mount-cross \
-        mutate hosts/server/units/systemd/smortress-agent-collect@.service \
+        mutate hosts/server/units/systemd/agent-collect@.service \
         's|/var/lib/agent/feeds:/feeds:z|/var/lib/agent/general/feeds:/feeds:z|'
 }
 
 @test "nameless-unit-mounts-agent-state is caught as agent-mount-unclassified" {
     expect_finding nameless-unit-mounts-agent-state 0 agent-mount-unclassified \
-        sh -c 'mv hosts/server/units/systemd/smortress-agent-collect@.service hosts/server/units/systemd/smortress-agent-sync@.service'
+        sh -c 'mv hosts/server/units/systemd/agent-collect@.service hosts/server/units/systemd/agent-sync@.service'
 }
 
 @test "model-mounted-writable is caught as agent-model-writable" {
@@ -498,23 +507,23 @@ mutate() { # file perl-expression
 
 @test "r2-timer-dropped is caught as plane-backend-missing" {
     expect_finding r2-timer-dropped 0 plane-backend-missing \
-        rm hosts/server/units/systemd/smortress-restic-backup-r2.timer
+        rm hosts/server/units/systemd/restic-backup-r2.timer
 }
 
 @test "readiness-order-dropped is caught as plane-readiness-missing" {
     expect_finding readiness-order-dropped 0 plane-readiness-missing \
-        mutate hosts/server/units/systemd/smortress-restic-backup@.service 's/ smortress-zfs-ready\@state-agent-general\.service//g'
+        mutate hosts/server/units/systemd/restic-backup@.service 's/ zfs-ready\@state-agent-general\.service//g'
 }
 
 @test "retention-skips-an-agent-group is caught as plane-retention-skipped" {
     expect_finding retention-skips-an-agent-group 0 plane-retention-skipped \
-        mutate hosts/server/scripts/smortress-restic-backup.sh \
+        mutate hosts/server/scripts/restic-backup.sh \
         's/(for g in "\$\{units\[@\]\}"; do\n)/$1    [[ $g == agent-general ]] \&\& continue\n/'
 }
 
 @test "drill-restores-over-live-state is caught as agent-restore-in-place" {
     expect_finding drill-restores-over-live-state 0 agent-restore-in-place \
-        mutate hosts/server/scripts/smortress-restic-restore-drill.sh \
+        mutate hosts/server/scripts/restic-restore-drill.sh \
         's|for candidate in /var/lib/restic/hdd /var/lib/restic/ssd; do|for candidate in /var/lib/agent/local /var/lib/restic/ssd; do|'
 }
 

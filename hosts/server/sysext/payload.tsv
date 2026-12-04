@@ -14,7 +14,7 @@
 # platform digest back -- so nothing greenboot requires before it marks a boot
 # good lives here. The image takes these rows back out with
 # lib/sysext/prune-image.sh, and every unit with an [Install] section below is
-# started by a tmpfiles symlink (hosts/server/rootfs/etc/tmpfiles.d/smortress.conf)
+# started by a tmpfiles symlink (hosts/server/rootfs/etc/tmpfiles.d/homelab.conf)
 # pointing at the /usr path in this table: the image cannot enable a unit it no
 # longer ships, and a dangling symlink is how the link gets there before the
 # extension has ever merged. A Quadlet is the exception below: its [Install]
@@ -36,9 +36,9 @@
 # not this one. A Quadlet row is the file the generator reads; its generated unit
 # is what `sysext-units.txt` names, and the generator writes the wants symlink from
 # the file's own [Install] section, so no tmpfiles line is involved.
-hosts/server/units/quadlet/smortress-source-watch.container	/usr/share/containers/systemd/smortress-source-watch.container
-hosts/server/units/quadlet/smortress-syncthing-hostcheck.container	/usr/share/containers/systemd/smortress-syncthing-hostcheck.container
-hosts/server/units/quadlet/smortress-agent-config.container	/usr/share/containers/systemd/smortress-agent-config.container
+hosts/server/units/quadlet/source-watch.container	/usr/share/containers/systemd/source-watch.container
+hosts/server/units/quadlet/syncthing-hostcheck.container	/usr/share/containers/systemd/syncthing-hostcheck.container
+hosts/server/units/quadlet/agent-config.container	/usr/share/containers/systemd/agent-config.container
 # The application plane follows (SDLC #1286): every Quadlet the server runs is
 # a payload row, and the image ships none. The generator reads the merged
 # /usr/share/containers/systemd after boot, writes each [Install] symlink
@@ -69,18 +69,18 @@ hosts/server/units/quadlet/agent-egress-proxy.container	/usr/share/containers/sy
 hosts/server/units/quadlet/agent-egress-dns.container	/usr/share/containers/systemd/agent-egress-dns.container
 hosts/server/units/quadlet/agent-media.container	/usr/share/containers/systemd/agent-media.container
 hosts/server/scripts/restic-plane-common.sh	/usr/libexec/restic-plane-common
-hosts/server/scripts/smortress-restic-backup.sh	/usr/libexec/smortress-restic-backup
-hosts/server/scripts/smortress-restic-verify.sh	/usr/libexec/smortress-restic-verify
-hosts/server/scripts/smortress-restic-init.sh	/usr/libexec/smortress-restic-init
-hosts/server/scripts/smortress-restic-restore-drill.sh	/usr/libexec/smortress-restic-restore-drill
-hosts/server/scripts/smortress-restic-feeds-drill.sh	/usr/libexec/smortress-restic-feeds-drill
-hosts/server/units/systemd/smortress-restic-backup@.service	/usr/lib/systemd/system/smortress-restic-backup@.service
-hosts/server/units/systemd/smortress-restic-backup-ssd.timer	/usr/lib/systemd/system/smortress-restic-backup-ssd.timer
-hosts/server/units/systemd/smortress-restic-backup-hdd.timer	/usr/lib/systemd/system/smortress-restic-backup-hdd.timer
-hosts/server/units/systemd/smortress-restic-backup-r2.timer	/usr/lib/systemd/system/smortress-restic-backup-r2.timer
-hosts/server/units/systemd/smortress-restic-verify.service	/usr/lib/systemd/system/smortress-restic-verify.service
-hosts/server/units/systemd/smortress-restic-verify.timer	/usr/lib/systemd/system/smortress-restic-verify.timer
-hosts/server/units/systemd/smortress-restic-init.service	/usr/lib/systemd/system/smortress-restic-init.service
+hosts/server/scripts/restic-backup.sh	/usr/libexec/restic-backup
+hosts/server/scripts/restic-verify.sh	/usr/libexec/restic-verify
+hosts/server/scripts/restic-init.sh	/usr/libexec/restic-init
+hosts/server/scripts/restic-restore-drill.sh	/usr/libexec/restic-restore-drill
+hosts/server/scripts/restic-feeds-drill.sh	/usr/libexec/restic-feeds-drill
+hosts/server/units/systemd/restic-backup@.service	/usr/lib/systemd/system/restic-backup@.service
+hosts/server/units/systemd/restic-backup-ssd.timer	/usr/lib/systemd/system/restic-backup-ssd.timer
+hosts/server/units/systemd/restic-backup-hdd.timer	/usr/lib/systemd/system/restic-backup-hdd.timer
+hosts/server/units/systemd/restic-backup-r2.timer	/usr/lib/systemd/system/restic-backup-r2.timer
+hosts/server/units/systemd/restic-verify.service	/usr/lib/systemd/system/restic-verify.service
+hosts/server/units/systemd/restic-verify.timer	/usr/lib/systemd/system/restic-verify.timer
+hosts/server/units/systemd/restic-init.service	/usr/lib/systemd/system/restic-init.service
 
 # The Immich dump is the second payload (SDLC #1240, T5 slice 3). It is a
 # workload job, not boot contract: the timer fires at 21:00 and a dump that did
@@ -88,11 +88,11 @@ hosts/server/units/systemd/smortress-restic-init.service	/usr/lib/systemd/system
 # boot. The readiness instances it orders after (raw/photos and the two Immich
 # state datasets) stay in the image with the rest of storage, so nothing here is
 # in deploy-units.txt. Its timer is started by a tmpfiles symlink beside the
-# Restic ones (hosts/server/rootfs/etc/tmpfiles.d/smortress.conf); the service
+# Restic ones (hosts/server/rootfs/etc/tmpfiles.d/homelab.conf); the service
 # has no [Install] section, because the timer is what starts it.
 hosts/server/scripts/immich-dump.sh	/usr/libexec/immich-dump
-hosts/server/units/systemd/smortress-immich-dump.service	/usr/lib/systemd/system/smortress-immich-dump.service
-hosts/server/units/systemd/smortress-immich-dump.timer	/usr/lib/systemd/system/smortress-immich-dump.timer
+hosts/server/units/systemd/immich-dump.service	/usr/lib/systemd/system/immich-dump.service
+hosts/server/units/systemd/immich-dump.timer	/usr/lib/systemd/system/immich-dump.timer
 
 # The tailnet reconciler and the CLI wrapper (SDLC #1241). tailscaled itself,
 # enrollment and the ssh-off step stay in the image: the daemon is boot
@@ -100,12 +100,22 @@ hosts/server/units/systemd/smortress-immich-dump.timer	/usr/lib/systemd/system/s
 # a tmpfiles symlink beside the Restic ones.
 hosts/server/scripts/tailscale-serve.sh	/usr/libexec/tailscale-serve
 hosts/server/scripts/tailscale-cli.sh	/usr/libexec/tailscale-cli
-hosts/server/units/systemd/smortress-tailscale-serve.service	/usr/lib/systemd/system/smortress-tailscale-serve.service
+hosts/server/units/systemd/tailscale-serve.service	/usr/lib/systemd/system/tailscale-serve.service
 
 # The GitHub capture (SDLC #1240). Its program and its units ride the extension
 # for the same reason as the Restic plane's: the tool it drives is content of the
 # pinned runtime image, and a capture fault must page, not roll the platform
 # digest back. The timer is started by a tmpfiles link like the plane's.
 hosts/server/scripts/repo-archive-capture.sh	/usr/libexec/repo-archive-capture
-hosts/server/units/systemd/smortress-repo-archive.service	/usr/lib/systemd/system/smortress-repo-archive.service
-hosts/server/units/systemd/smortress-repo-archive.timer	/usr/lib/systemd/system/smortress-repo-archive.timer
+hosts/server/units/systemd/repo-archive.service	/usr/lib/systemd/system/repo-archive.service
+hosts/server/units/systemd/repo-archive.timer	/usr/lib/systemd/system/repo-archive.timer
+
+# The application image update (SDLC #1282). The snapshot and the `podman
+# auto-update` behind it are a workload job, not boot contract: a night without
+# an update leaves yesterday's images running, not a host that failed to boot. Its
+# timer starts from a tmpfiles link like the plane's, and it is the only schedule
+# an application image moves on -- Podman's own timer is neither enabled nor
+# masked.
+hosts/server/scripts/state-snapshot.sh	/usr/libexec/state-snapshot
+hosts/server/units/systemd/state-snapshot.service	/usr/lib/systemd/system/state-snapshot.service
+hosts/server/units/systemd/state-snapshot.timer	/usr/lib/systemd/system/state-snapshot.timer

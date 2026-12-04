@@ -24,8 +24,8 @@ setup() {
     # the plane is rendered into the image, so this reads the set the build installs
     out=$BATS_TEST_TMPDIR/plane
     render_plane edge "$out"
-    installer_unit=$out/smoresnet-boot-counter.service
-    rw_unit=$out/smoresnet-boot-rw.service
+    installer_unit=$out/boot-counter.service
+    rw_unit=$out/boot-rw.service
     root=$BATS_TEST_TMPDIR/root
     bin=$BATS_TEST_TMPDIR/bin
     rm -rf "$root" "$bin"
@@ -105,11 +105,11 @@ run_installer() {
 # the boot survived. The key comes from the host fact, so the page cannot send
 # the server's check even though the unit is shared.
 @test "a green boot pings the check the edge owns" {
-	arm=$out/smoresnet-boot-counter-arm.service
+	arm=$out/boot-counter-arm.service
 	assert grep -qxF 'ExecStartPost=/usr/libexec/deploy-page --ok %n' "$arm"
-	assert grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' "$arm"
-	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$arm"
-	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$arm"
+	assert grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' "$arm"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' "$arm"
+	assert grep -qxF 'ReadOnlyPaths=-/etc/homelab' "$arm"
 	# The page is the last thing the unit does: the counter is armed first, so a
 	# page that fails cannot cost the boot its counter.
 	assert_equal "$(grep '^ExecStartPost=' "$arm" | tail -n 1)" \
@@ -119,10 +119,10 @@ run_installer() {
 @test "the installer runs before greenboot's healthcheck, which needs it" {
     grep -qxF 'Before=greenboot-healthcheck.service' "$installer_unit" ||
         fail "greenboot could health-check before the counter it writes exists"
-    grep -qxF 'Requires=smoresnet-boot-rw.service' "$installer_unit" ||
+    grep -qxF 'Requires=boot-rw.service' "$installer_unit" ||
         fail "the installer no longer depends on the writable /boot it needs"
     grep -qxF 'ExecStart=/usr/libexec/boot-counter' "$installer_unit" ||
         fail "the unit does not run the installed program"
-    grep -qxF 'Before=greenboot-healthcheck.service smoresnet-boot-counter.service' "$rw_unit" ||
+    grep -qxF 'Before=greenboot-healthcheck.service boot-counter.service' "$rw_unit" ||
         fail "/boot is remounted after the units that write it"
 }

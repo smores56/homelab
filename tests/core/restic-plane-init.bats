@@ -121,19 +121,19 @@ setup() { rp_setup; }
 # shellcheck source=/dev/null
 source hosts/server/scripts/storage-layout.sh
 
-backup_service=hosts/server/units/systemd/smortress-restic-backup@.service
+backup_service=hosts/server/units/systemd/restic-backup@.service
 
 for _key in "${dataset_order[@]}"; do
     _instance=$(readiness_instance "$_key")
-    register "the backup driver is ordered after smortress-zfs-ready@$_instance" \
+    register "the backup driver is ordered after zfs-ready@$_instance" \
         ordered_after_zfs_ready "$_instance"
 done
 unset _key _instance
 
 for _unit in var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
-    smortress-restic-init.service smortress-restic-backup-ssd.timer \
-    smortress-restic-backup-hdd.timer smortress-restic-backup-r2.timer \
-    smortress-restic-verify.timer; do
+    restic-init.service restic-backup-ssd.timer \
+    restic-backup-hdd.timer restic-backup-r2.timer \
+    restic-verify.timer; do
     register "the unit chain starts $_unit" unit_is_started "$_unit"
 done
 unset _unit

@@ -1,58 +1,82 @@
-# Publishes every application image this repository builds itself: one matrix
-# caller over `publish-image.yml` (design #1011).
+# Publishes the application images this repository builds itself, each one only
+# when the tree it is built from changed: one planner over `publish-image.yml`
+# (design #1011, SDLC #1234 T9).
 #
-# The six workflows this replaces differed in nothing but their inputs. A matrix
-# row is those inputs; the contract -- the signing environment, the pinned cosign,
-# the key match, the signature policy, the anonymous pull and the pin row -- is
-# `publish-image.yml`'s, unchanged for every row.
+# The six workflows this replaces differed in nothing but their inputs; a matrix
+# row is those inputs, and the contract -- the signing environment, the pinned
+# cosign, the key match, the signature policy, the anonymous pull and the pin row
+# -- is `publish-image.yml`'s, unchanged for every row.
 #
-# What one caller costs is trigger precision. `on.push.paths` is a property of the
-# workflow, not of a row, so the filter below is the union of the five trees and a
-# change to one image's Containerfile republishes all five. That is the trade the
-# design accepted for one pipeline instead of six; per-image precision would be
-# six workflows again. The paths are otherwise each wrapper's own list, unchanged.
+# What one caller costs is trigger precision: `on.push.paths` is a property of the
+# workflow, not of a row, so the filter below is the union of the seven trees and
+# a change to one of them would republish all seven. The `plan` job closes that
+# gap: it reads the changed paths out of the push, maps each one onto the rows
+# whose build inputs it matches (scripts/publish-plan.sh holds the rows and each
+# Containerfile's COPY sources), and feeds the resulting matrix to the publishing
+# job. A change inside one app's tree builds exactly that app; a change no row is
+# built from builds nothing, and a dispatch builds all of them.
+#
+# The filter below is the union of that mapping, so a run starts only for a path
+# some row is built from -- a docs, tests or CI-only change publishes nothing at
+# all. `tests/image/publish-workflows.bats` holds the filter and the mapping to
+# the tree in both directions.
 #
 # The three images that are not rows are not application images: the server, the
-# edge and the laptop build bootc artifacts through `scripts/build-image.sh` with
-# build arguments, a resolved base digest, a mutable update handle and a legacy
-# `.sig` lookaside assertion, and none of them has an apps pin row to print.
-# They keep their own workflows, and each is required to by GitHub rather than by
-# taste: `on.push.paths` cannot be per matrix row, so the server's `hosts/server/**`
-# and the edge's `hosts/edge/**` cannot share a caller without every app commit
-# rebuilding the OS. The laptop builds from `hosts/laptop` with its own `pins.env`
-# and its own checker, and ships the `smorespro-image` repository's artifact.
+# edge, the laptop and the tang build bootc artifacts through
+# `scripts/build-image.sh` with build arguments, a resolved base digest, a mutable
+# update handle and a legacy `.sig` lookaside assertion, and none of them has an
+# apps pin row to print. They keep their own callers over `publish-bootc.yml`.
 name: publish-images
 
 on:
   push:
     branches: [main]
+    # The union of every row's build inputs: the trees, the sources the images
+    # copy out of them, the context's exclusions, the signing action and the two
+    # definitions. The plan job decides which of them this push actually built.
     paths:
+      - "apps/agent_egress/image/Containerfile"
       - "apps/agent_egress/**"
+      - "apps/agent_media/image/Containerfile"
       - "apps/agent_media/**"
-      # No matrix row names agent_proxy: its proxy.py is a COPY source of
-      # images/agent-runtime, so this path rebuilds that image, not a row.
-      - "apps/agent_proxy/**"
-      - "apps/waterfox_ingest/**"
-      - "apps/tuta_calendar/**"
-      - "apps/tinyfish_proxy/**"
-      - "images/agent-runtime/**"
-      # The action that signs every digest: a fix there must republish.
-      - ".github/actions/sign-image/**"
-      # The programs agent-runtime bakes from the host tree (SDLC #1240,
-      # #1241). They are COPY sources of images/agent-runtime/Containerfile,
-      # so a change here makes the pinned digest stale even though the
-      # Containerfile did not move -- and pin-provenance, which reads that
-      # COPY list, is what fails the OS build when this filter missed one.
+      - "images/agent-runtime/Containerfile"
+      # agent-runtime is the one image whose sources live outside its own tree:
+      # the data-plane package's module trees (never its tests), the Waterfox
+      # ingest's seed, the agent proxy, and the programs the host tree hands it
+      # (SDLC #1240, #1241).
+      - "lib/python/data_plane/__init__.py"
+      - "lib/python/data_plane/model.py"
+      - "lib/python/data_plane/errors.py"
+      - "lib/python/data_plane/collectors/**"
+      - "lib/python/data_plane/derived/**"
+      - "apps/waterfox_ingest/__init__.py"
+      - "apps/waterfox_ingest/seed.py"
+      - "apps/waterfox_ingest/snapshot.py"
+      - "apps/waterfox_ingest/image/waterfox-sync.sh"
+      - "apps/agent_proxy/proxy.py"
+      - "hosts/server/scripts/github-backup/git.sh"
+      - "hosts/server/scripts/github-backup/askpass.sh"
       - "hosts/server/scripts/source-watch.py"
       - "hosts/server/scripts/syncthing-hostcheck.sh"
       - "hosts/server/scripts/agent-config-seed.sh"
-      - "hosts/server/scripts/github-backup/**"
+      - "images/agent-runtime/todo.cfg"
+      - "images/agent-runtime/todo"
+      - "images/nanobot/Containerfile"
+      - "apps/waterfox_ingest/image/Containerfile"
+      - "apps/tuta_calendar/image/Containerfile"
+      - "apps/tuta_calendar/image/requirements.lock"
+      - "apps/tuta_calendar/**"
+      - "apps/tinyfish_proxy/image/Containerfile"
+      - "apps/tinyfish_proxy/proxy.py"
+      # Every row builds with the repository root as its context, so the
+      # builder's exclusions are part of all seven.
       - ".dockerignore"
-      - "images/nanobot/**"
-      - "lib/python/data_plane/**"
-      - "!lib/python/data_plane/**/tests/**"
-      - ".github/workflows/publish-images.yml"
+      # The action that signs every pushed digest, and the definitions every row
+      # is built, signed and proven through: a fix there republishes all of them,
+      # or the last image built the broken way stays current.
+      - ".github/actions/sign-image/action.yml"
       - ".github/workflows/publish-image.yml"
+      - ".github/workflows/publish-images.yml"
   workflow_dispatch:
 
 permissions:
@@ -60,28 +84,58 @@ permissions:
   packages: write
 
 jobs:
+  plan:
+    name: plan the images this change builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Read-only: this job reads the checkout and the tree, and cannot reach the
+    # signing key or the registry.
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          # The plan diffs the pushed range, so the tip before the push has to be
+          # in the clone; a shallow one holds the pushed commit alone.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: map the changed paths onto the images built from them
+        id: plan
+        # Dispatch builds every row: there is no push to diff. A push names the
+        # commit it started from, which is what the plan diffs against.
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ $EVENT == workflow_dispatch ]]; then
+            scripts/publish-plan.sh --all --github-output >>"$GITHUB_OUTPUT"
+          else
+            scripts/publish-plan.sh --changed "$BEFORE" "$SHA" --github-output \
+              >>"$GITHUB_OUTPUT"
+          fi
+          printf 'the plan: %s rows\n' "$(sed -n 's/^count=//p' "$GITHUB_OUTPUT")"
+
   publish:
     name: ${{ matrix.name }}
+    needs: plan
+    # A push that reached the filter but no row's inputs ends here: no job, no
+    # runner, no build, no signature. The guard is the count rather than the
+    # matrix, so an empty plan is a skipped job rather than a matrix with no
+    # values in it.
+    if: needs.plan.outputs.count != '0'
     strategy:
-      # One image failing is not a reason to abandon the other four; each row
-      # signs and reports on its own.
+      # One image failing is not a reason to abandon the others; each row signs
+      # and reports on its own.
       fail-fast: false
-      matrix:
-        include:
-          - name: agent-egress
-            dockerfile: apps/agent_egress/image/Containerfile
-          - name: agent-media
-            dockerfile: apps/agent_media/image/Containerfile
-          - name: agent-runtime
-            dockerfile: images/agent-runtime/Containerfile
-          - name: nanobot
-            dockerfile: images/nanobot/Containerfile
-          - name: waterfox
-            dockerfile: apps/waterfox_ingest/image/Containerfile
-          - name: tuta-calendar
-            dockerfile: apps/tuta_calendar/image/Containerfile
-          - name: tinyfish-proxy
-            dockerfile: apps/tinyfish_proxy/image/Containerfile
+      # The rows this pipeline builds are scripts/publish-plan.sh's declaration,
+      # and this is the subset the change touched. A matrix computed at run time
+      # cannot also be written here: `strategy.matrix` takes one expression.
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     # The pin row's prefix is the Containerfile in every row, so the matrix
     # carries one path instead of two copies of the same string.
     uses: ./.github/workflows/publish-image.yml

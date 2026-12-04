@@ -26,9 +26,11 @@ edge_template=hosts/edge/ignition/edge.bu
 renderer=scripts/render-ignition.sh
 butane=${BUTANE:-butane}
 
-# The edge installs from a published digest; any well-formed one renders the
-# template, and the renderer refuses anything else.
-edge_image="ghcr.io/smores56/homelab-platform/edge@sha256:$(printf '%064d' 0)"
+# The edge installs from the published tag (the deployment tracks it from the
+# first boot on), and a digest still renders for a host pinned to one. A
+# reference with neither is refused.
+edge_image="ghcr.io/smores56/homelab-platform/edge:latest"
+edge_digest="ghcr.io/smores56/homelab-platform/edge@sha256:$(printf '%064d' 0)"
 edge_key=lib/ssh/authorized-keys.d/smores
 
 # render_synthetic: write the rendered config under this test's own directory and
@@ -120,8 +122,8 @@ done
 @test "the edge template installs the policy, the key and registries.d" {
     grep -qF '/etc/containers/policy.json' "$edge_template"
     grep -qF 'lib/containers/cosign.pub' "$edge_template"
-    grep -qF '/etc/containers/registries.d/ghcr.io-smortress.yaml' "$edge_template"
-    grep -qF '/etc/pki/containers/smortress.pub' "$edge_template"
+    grep -qF '/etc/containers/registries.d/ghcr.io-homelab.yaml' "$edge_template"
+    grep -qF '/etc/pki/containers/homelab.pub' "$edge_template"
 }
 
 # The edge is installed by the live ISO onto a BIOS/GRUB disk with no encryption:
@@ -175,11 +177,11 @@ done
 }
 
 @test "the image enables the data formatting oneshot" {
-    grep -qE '^ExecStart=/usr/libexec/init-data-luks$' hosts/server/units/systemd/smortress-data-init.service
+    grep -qE '^ExecStart=/usr/libexec/init-data-luks$' hosts/server/units/systemd/data-init.service
 }
 
 @test "the pool waits for the data formatting oneshot" {
-    grep -qE '^Requires=.*smortress-data-init\.service' hosts/server/units/systemd/smortress-zpool.service
+    grep -qE '^Requires=.*data-init\.service' hosts/server/units/systemd/zpool.service
 }
 
 # The operator steps are part of the promise: a host without them has no
@@ -211,14 +213,17 @@ if command -v "$butane" >/dev/null 2>&1; then
     for secret in synthetic-root-recovery-passphrase synthetic-data-recovery-passphrase; do
         register "the rendered config carries no $secret" rendered_carries_no_secret "$secret"
     done
-    register 'the edge render refuses an unresolved reference' edge_refuses_a_tag
+    register 'the edge render accepts the published tag' edge_accepts_a_tag
+    register 'the edge render accepts a digest' edge_accepts_a_digest
     register 'the edge render needs no sops and substitutes no hash' edge_ignores_sops
 else
     register_skip 'the rendered config carries no passphrase (butane not installed)' \
         'butane is not installed on this host'
     register_skip 'the rendered config carries no inline keyslot (butane not installed)' \
         'butane is not installed on this host'
-    register_skip 'the edge render refuses an unresolved reference (butane not installed)' \
+    register_skip 'the edge render accepts the published tag (butane not installed)' \
+        'butane is not installed on this host'
+    register_skip 'the edge render accepts a digest (butane not installed)' \
         'butane is not installed on this host'
     register_skip 'the edge render needs no sops and substitutes no hash (butane not installed)' \
         'butane is not installed on this host'
@@ -254,13 +259,28 @@ edge_ignores_sops() {
     assert_output --partial 'needs EDGE_REF='
 }
 
-# An unresolved reference is the other half of "refuse a non-resolved ref": a tag
-# renders a document whose rebase the install can never verify against a digest.
-edge_refuses_a_tag() {
-    run env EDGE_REF=ghcr.io/smores56/homelab-platform/edge:latest \
-        "$renderer" --no-account --check
+# The document names the reference it was rendered from, and the rebase units
+# carry it: a tag is what the box follows from its first boot, so a tag renders.
+edge_accepts_a_tag() {
+    local out=$BATS_TEST_TMPDIR/edge-tag.json
+    EDGE_REF=$edge_image BUTANE=$butane "$renderer" --no-account --output "$out" 2>/dev/null || return 1
+    grep -qF 'ostree-image-signed:docker://ghcr.io/smores56/homelab-platform/edge:latest' "$out"
+}
+
+# A host pinned to a digest is the fallback the spike may choose, so the renderer
+# still takes one.
+edge_accepts_a_digest() {
+    local out=$BATS_TEST_TMPDIR/edge-digest.json
+    EDGE_REF=$edge_digest BUTANE=$butane "$renderer" --no-account --output "$out" 2>/dev/null || return 1
+    grep -qF 'ostree-image-signed:docker://ghcr.io/smores56/homelab-platform/edge@sha256:' "$out"
+}
+
+# A bare repository names nothing the registry can pull: install a document from
+# it and the box has no deployment to boot.
+@test "the edge render refuses a reference with no tag or digest" {
+    run env EDGE_REF=ghcr.io/smores56/homelab-platform/edge "$renderer" --no-account --check
     assert_failure
-    assert_output --partial '<registry>/<repo>@sha256:<digest>'
+    assert_output --partial '<registry>/<repo>:<tag>'
 }
 
 @test "the renderer emits one Clevis-only LUKS device with no key file" {
@@ -303,9 +323,9 @@ import base64, gzip, json, subprocess, sys, urllib.parse
 
 # The public files the document writes, and the tracked file each must equal.
 sources = {
-    "/etc/pki/containers/smortress.pub": "lib/containers/cosign.pub",
-    "/etc/containers/registries.d/ghcr.io-smortress.yaml":
-        "lib/containers/registries.d/ghcr.io-smortress.yaml",
+    "/etc/pki/containers/homelab.pub": "lib/containers/cosign.pub",
+    "/etc/containers/registries.d/ghcr.io-homelab.yaml":
+        "lib/containers/registries.d/ghcr.io-homelab.yaml",
 }
 # The one file with no tracked copy: the policy is rendered from the shared
 # contract and this host's registry table, so the document is compared with what
@@ -382,7 +402,7 @@ for entry in files:
         if text != open(sources[path]).read():
             problems.append(f"{path} is not {sources[path]}")
     elif path == policy:
-        rendered = subprocess.run([renderer, "smortress"],
+        rendered = subprocess.run([renderer, "server"],
                                   capture_output=True, text=True)
         if rendered.returncode != 0 or text != rendered.stdout:
             problems.append(f"{policy} is not what {renderer} renders")
@@ -419,8 +439,8 @@ PY
     local committed ref out
     committed=$BATS_TEST_DIRNAME/../../hosts/edge/ignition/edge.json
     [[ -f $committed ]] || fail 'hosts/edge/ignition/edge.json is not committed'
-    ref=$(grep -o 'ghcr.io/smores56/homelab-platform/edge@sha256:[0-9a-f]\{64\}' "$committed" | head -1)
-    [[ -n $ref ]] || fail 'the committed document names no edge digest'
+    ref=$(grep -o 'ghcr.io/smores56/homelab-platform/edge:latest' "$committed" | head -1)
+    [[ -n $ref ]] || fail 'the committed document does not name the published edge tag'
     out=$(mktemp)
     EDGE_REF=$ref BUTANE=$butane "$renderer" --no-account --output "$out" >/dev/null
     run cmp -s "$out" "$committed"
@@ -435,7 +455,7 @@ PY
 # fine, because ignition had copied this document onto the host.
 @test "every policy transport is a repository map, not an array" {
     local rendered=$BATS_TEST_TMPDIR/policy.json
-    "$BATS_TEST_DIRNAME/../../lib/containers/render-policy.sh" smortress >"$rendered"
+    "$BATS_TEST_DIRNAME/../../lib/containers/render-policy.sh" server >"$rendered"
     run jq -e '[.transports[] | type] | all(. == "object")' "$rendered"
     assert_success
 }

@@ -18,7 +18,7 @@ set -euo pipefail
 photos=${PHOTOS_ROOT:-/srv/photos}
 media=${MEDIA_ROOT:-/var/lib/immich/media}
 podman_bin=${PODMAN_BIN:-podman}
-pg_container=${PG_CONTAINER:-smortress-immich-postgres}
+pg_container=${PG_CONTAINER:-immich-postgres}
 immich_unit=${IMMICH_UNIT:-immich-server.service}
 old_location=${OLD_MEDIA_LOCATION:-/data/library}
 new_location=${NEW_MEDIA_LOCATION:-/data}

@@ -79,14 +79,13 @@ if [[ -f $repo/hosts/edge/Containerfile ]]; then doctrine=true; fi
 
 # The paths every assertion below names, so a moved file fails here once instead
 # of at boot on a box whose console is a provider's VNC page.
-caddyfile=$root/usr/share/smoresnet/Caddyfile
-caddy_unit=$root/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf
-zones=$root/usr/share/smoresnet/firewalld/zones
+caddyfile=$root/usr/share/homelab/Caddyfile
+caddy_unit=$root/usr/lib/systemd/system/caddy.service.d/10-homelab.conf
+zones=$root/usr/share/homelab/firewalld/zones
 public_zone=$zones/public.xml
 tailscale_zone=$zones/tailscale.xml
-zones_helper=$root/usr/libexec/smoresnet-firewall-zones
+zones_helper=$root/usr/libexec/firewall-zones
 sshd_dropin=$root/etc/ssh/sshd_config.d/05-edge-hardening.conf
-tailscale_up=$root/usr/lib/systemd/system/smoresnet-tailscale-up.service
 containerfile=$repo/hosts/edge/Containerfile
 pins=$repo/lib/pins.env
 build_script=$repo/scripts/build-image.sh
@@ -141,7 +140,7 @@ fi
 # the unit validates the same file it runs, and the build validates it before it
 # is in an image.
 caddyfile_validated() {
-  grep -qE '^ExecStartPre=/usr/bin/caddy validate --config /usr/share/smoresnet/Caddyfile' \
+  grep -qE '^ExecStartPre=/usr/bin/caddy validate --config /usr/share/homelab/Caddyfile' \
     "$caddy_unit" || return 1
   $doctrine || return 0
   # The config is a payload row (SDLC #1244), so the image does not ship the file
@@ -199,10 +198,10 @@ no_port_80() {
 # invariant is that it is absent. The ACME address and the two Service names are derived from the
 # tailnet domain, so they are the operator's and can never be image content.
 operator_env_file() {
-  grep -qE '^EnvironmentFile=/etc/caddy/edge.env$' "$caddy_unit" || return 1
-  [[ ! -e $root/etc/caddy/edge.env ]] || return 1
+  grep -qE '^EnvironmentFile=/etc/caddy/site.env$' "$caddy_unit" || return 1
+  [[ ! -e $root/etc/caddy/site.env ]] || return 1
   $doctrine || return 0
-  grep -qF 'test ! -e /etc/caddy/edge.env' "$containerfile"
+  grep -qF 'test ! -e /etc/caddy/site.env' "$containerfile"
 }
 
 # The Caddyfile is image content under /usr, and the unit is told so with --config.
@@ -211,7 +210,7 @@ operator_env_file() {
 caddyfile_outside_etc() {
   [[ -f $caddyfile ]] || return 1
   [[ ! -e $root/etc/caddy/Caddyfile ]] || return 1
-  grep -qF -- '--config /usr/share/smoresnet/Caddyfile' "$caddy_unit" || return 1
+  grep -qF -- '--config /usr/share/homelab/Caddyfile' "$caddy_unit" || return 1
   # Both packaged Exec lines are reset, or the unit validates one file and runs
   # another.
   grep -qE '^ExecStartPre=$' "$caddy_unit" || return 1
@@ -313,13 +312,18 @@ sshd_refuses_a_root_password() {
 # asserted.
 units_enabled() {
   local unit
-  for unit in smoresnet-firewall-zones smoresnet-firewall-public \
-    smoresnet-firewall-tailscale smoresnet-tailscale-up; do
+  for unit in firewall-zones firewall-public; do
     [[ -f $root/usr/lib/systemd/system/$unit.service ]] || return 1
   done
+  # The join and the bind unit are rendered (lib/systemd/units/
+  # tailscale-up.service.in, firewall-tailscale.service.in), so they arrive with
+  # the plane rather than with this tree.
+  for unit in tailscale-up firewall-tailscale; do
+    [[ -f $plane_units/$unit.service ]] || return 1
+  done
   $doctrine || return 0
-  for unit in caddy firewalld tailscaled smoresnet-firewall-zones \
-    smoresnet-firewall-public smoresnet-firewall-tailscale smoresnet-tailscale-up; do
+  for unit in caddy firewalld tailscaled firewall-zones \
+    firewall-public firewall-tailscale tailscale-up; do
     grep -qF -- "$unit.service" "$containerfile" || return 1
   done
   return 0
@@ -347,7 +351,7 @@ run_chains_intact() {
 # spelling that caused it is checked out of the reader.
 reader_mounts_on_the_host() {
   ! grep -qE '^(ProtectSystem|ProtectHome|PrivateTmp|PrivateMounts|PrivateDevices|PrivateUsers|ProtectClock|MountFlags|ReadWritePaths|ProtectKernelTunables|ProtectKernelModules|ProtectControlGroups)=' \
-    "$root/usr/lib/systemd/system/smoresnet-recovery.service"
+    "$root/usr/lib/systemd/system/recovery.service"
 }
 
 # systemd keys are case-sensitive and an unknown one is only a journal line:
@@ -355,7 +359,7 @@ reader_mounts_on_the_host() {
 # not -- measured on the live edge. The units are held to the spelling systemd
 # reads, and the image's own grep names it.
 unit_limits_spelled_right() {
-  ! grep -qE '^LimitCore=' "$root"/usr/lib/systemd/system/smoresnet-*.service
+  ! grep -qE '^LimitCore=' "$root"/usr/lib/systemd/system/*.service
 }
 
 # --- the image itself: no secret, and a base that can be rebuilt --------------
@@ -365,11 +369,11 @@ unit_limits_spelled_right() {
 # a systemd credential from a path bootc deliberately does not reconcile.
 no_secret_in_the_image() {
   local path
-  for path in etc/smoresnet/tailscale-authkey etc/caddy/edge.env etc/sops/age/keys.txt; do
+  for path in etc/homelab/tailscale-authkey etc/caddy/site.env etc/sops/age/keys.txt; do
     if [[ -e $root/$path ]]; then return 1; fi
   done
   if grep -rqIE 'tskey-|BEGIN [A-Z ]*PRIVATE KEY|AGE-SECRET-KEY|^sops:' "$root"; then return 1; fi
-  grep -qF 'LoadCredential=tailscale-authkey' "$tailscale_up"
+  grep -qF 'LoadCredential=tailscale-authkey' "$plane_units/tailscale-up.service"
 }
 
 # The base is the moving uCore stream tag: a pinned digest rots the moment upstream
@@ -419,7 +423,7 @@ pull_request_runs_this_checker() {
     filters=$(workflow_filters "$workflow")
     [[ -n $filters ]] || return 0
     covered=1
-    for path in hosts/edge/Containerfile hosts/edge/rootfs/usr/share/smoresnet/Caddyfile lib/pins.env; do
+    for path in hosts/edge/Containerfile hosts/edge/rootfs/usr/share/homelab/Caddyfile lib/pins.env; do
       hit=0
       while IFS= read -r filter; do
         # shellcheck disable=SC2254 # the filter is a glob by design
@@ -456,7 +460,7 @@ plane_render=
 # would hide the case the flag exists for, an image that lost a unit. Rendering
 # is for the repository tree, which holds the templates and not the unit text.
 if $doctrine && [[ $root == "$repo/hosts/edge/rootfs" ]] &&
-  [[ ! -f $plane_units/smoresnet-platform-update.service ]]; then
+  [[ ! -f $plane_units/platform-update.service ]]; then
   plane_render=$(mktemp -d)
   if python3 "$repo/lib/systemd/render-units.py" \
     --facts "$repo/lib/hosts.d/edge.env" \
@@ -466,36 +470,38 @@ if $doctrine && [[ $root == "$repo/hosts/edge/rootfs" ]] &&
     bad "the platform plane renders"
   fi
 fi
-update_service=$plane_units/smoresnet-platform-update.service
-update_timer=$plane_units/smoresnet-platform-update.timer
+update_service=$plane_units/platform-update.service
+update_timer=$plane_units/platform-update.timer
 
 platform_update_ships() {
-  # The ExecStart carries both quote characters, so the pattern comes from a
-  # quoted heredoc rather than a shell string.
-  grep -qxF -f - "$update_service" <<'UNIT' || return 1
-ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/edge:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/edge@$${digest}"'
-UNIT
-  grep -qxF 'OnFailure=smoresnet-page@%n.service' "$update_service" || return 1
+  # One command, and it resolves nothing: the deployment tracks the published
+  # tag, so `bootc upgrade` pulls the reference the host already boots and
+  # `--apply` reboots only when the run staged something. A `skopeo inspect` or a
+  # `bootc switch` here is the digest-pinned pipeline this host retired.
+  grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' "$update_service" || return 1
+  ! grep -qE 'skopeo|bootc switch' "$update_service" || return 1
+  grep -qxF 'OnFailure=deploy-page@%n.service' "$update_service" || return 1
   if $doctrine; then
     # The build asserts the unit's ExecStart too, and an assert that drifts from
     # the unit only fails in the publish job: the tree check names the same
     # pieces the build greps for.
-    grep -qF 'skopeo inspect --format' "$containerfile" || return 1
-    grep -qF 'bootc switch --enforce-container-sigpolicy --apply' "$containerfile" || return 1
+    grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply'" "$containerfile" || return 1
     grep -qF 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
     grep -qF 'chmod 0755 /usr/libexec/deploy-page' "$containerfile" || return 1
   fi
   grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$update_timer" || return 1
-  grep -qxF 'Persistent=false' "$update_timer" || return 1
+  # No persistent= and no delay for this host: the facts state both as empty and
+  # the renderer emits neither line.
+  ! grep -qE '^(Persistent|RandomizedDelaySec)=' "$update_timer" || return 1
   grep -qxF 'WantedBy=timers.target' "$update_timer" || return 1
   $doctrine || return 0
-  grep -qE '^[[:space:]]+smoresnet-platform-update\.timer \\$' "$containerfile" &&
+  grep -qE '^[[:space:]]+platform-update\.timer \\$' "$containerfile" &&
     grep -qE 'systemctl mask .*bootc-fetch-apply-updates\.timer' "$containerfile"
 }
 
 # --- the file server (T12) ----------------------------------------------------
 
-copyparty_service=$root/usr/lib/systemd/system/smoresnet-copyparty.service
+copyparty_service=$root/usr/lib/systemd/system/copyparty.service
 
 # The unit's command line is the whole of the file server's safety: `:r` is the
 # only authorisation it has, `--no-bauth` stops Caddy's forwarded Authorization
@@ -588,10 +594,10 @@ payload=$repo/hosts/edge/sysext/payload.tsv
 payload_ships_the_caddy_runtime() {
   local row tab=$'\t'
   for row in \
-    "hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service${tab}/usr/lib/systemd/system/smoresnet-copyparty.service" \
-    "hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-recovery.service${tab}/usr/lib/systemd/system/smoresnet-recovery.service" \
-    "hosts/edge/rootfs/usr/share/smoresnet/Caddyfile${tab}/usr/share/smoresnet/Caddyfile" \
-    "hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply${tab}/usr/libexec/smoresnet-caddy-apply"; do
+    "hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service${tab}/usr/lib/systemd/system/copyparty.service" \
+    "hosts/edge/rootfs/usr/lib/systemd/system/recovery.service${tab}/usr/lib/systemd/system/recovery.service" \
+    "hosts/edge/rootfs/usr/share/homelab/Caddyfile${tab}/usr/share/homelab/Caddyfile" \
+    "hosts/edge/rootfs/usr/libexec/caddy-apply${tab}/usr/libexec/caddy-apply"; do
     grep -qxF -- "$row" "$payload" || return 1
   done
 }
@@ -604,7 +610,7 @@ payload_ships_the_caddy_runtime() {
 payload_never_carries_the_recovery_blob() {
   # The comment above explains the blob by name; only a row ships it.
   ! grep -qF 'recovery.secret' <(grep -vE '^[[:space:]]*#' -- "$payload") &&
-    [[ -f $root/usr/share/smoresnet/recovery.secret ]]
+    [[ -f $root/usr/share/homelab/recovery.secret ]]
 }
 
 # A boot needs firewalld, the tailnet join, the counter and sshd before the
@@ -616,11 +622,11 @@ image_keeps_the_boot_contract() {
   # a pipe into `grep -q` would die of SIGPIPE under pipefail once the match is
   # found (the hazard check.sh's own note names).
   enabled=$(grep -vE '^[[:space:]]*#' "$containerfile")
-  for unit in caddy firewalld tailscaled smoresnet-tailscale-up smoresnet-firewall-zones \
-    smoresnet-boot-counter smoresnet-boot-counter-arm smoresnet-boot-rw; do
+  for unit in caddy firewalld tailscaled tailscale-up firewall-zones \
+    boot-counter boot-counter-arm boot-rw; do
     grep -qE "^[[:space:]]+$unit\.service" <<<"$enabled" || return 1
   done
-  ! grep -qE "^[[:space:]]+(smoresnet-copyparty|smoresnet-recovery)\.service" <<<"$enabled" ||
+  ! grep -qE "^[[:space:]]+(copyparty|recovery)\.service" <<<"$enabled" ||
     return 1
   grep -qF 'prune-image.sh --manifest /run/build/sysext/payload.tsv' "$containerfile"
 }
@@ -629,8 +635,8 @@ image_keeps_the_boot_contract() {
 # on the first boot with no extension as well: the link dangles, systemd skips it,
 # and the first merge fills it in.
 payload_units_start_from_tmpfiles() {
-  local fragment=$root/etc/tmpfiles.d/smoresnet-edge.conf unit
-  for unit in smoresnet-copyparty.service smoresnet-recovery.service; do
+  local fragment=$root/etc/tmpfiles.d/homelab.conf unit
+  for unit in copyparty.service recovery.service; do
     grep -qxF "L /etc/systemd/system/multi-user.target.wants/$unit - - - - /usr/lib/systemd/system/$unit" \
       "$fragment" || return 1
   done
@@ -646,7 +652,7 @@ payload_units_start_from_tmpfiles() {
 # stream. Any of them back is a second way to the corpus, in a site whose only
 # gate is the one `forward_auth` above it.
 local_recovery() {
-  local file=$root/usr/share/smoresnet/Caddyfile
+  local file=$root/usr/share/homelab/Caddyfile
   grep -qF 'forward_auth 127.0.0.1:9898' "$file" || return 1
   grep -qF 'uri /auth' "$file" || return 1
   grep -qF 'reverse_proxy 127.0.0.1:9898' "$file" || return 1
@@ -668,7 +674,7 @@ local_recovery() {
 # token must also not be indexed.
 terminal_block() {
   awk '/^terminal\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
-    "$root/usr/share/smoresnet/Caddyfile"
+    "$root/usr/share/homelab/Caddyfile"
 }
 
 # The default is load-bearing: the image ships this file and the operator's env
@@ -689,7 +695,7 @@ terminal_name_headers() {
 }
 
 recovery_blob() {
-  local blob=$root/usr/share/smoresnet/recovery.secret
+  local blob=$root/usr/share/homelab/recovery.secret
   test -f "$blob" || return 1
   python3 -c 'import json,sys; b=json.load(open(sys.argv[1])); assert set(b)=={"version","kdf","cipher","ciphertext"}; assert b["version"]==1; assert b["kdf"]["name"]=="scrypt"; assert b["cipher"]["name"]=="aes-256-gcm"' "$blob"
 }
@@ -716,7 +722,7 @@ check 'Caddy serves exactly the four public names' exactly_four_names
 check 'no site proxies 443' no_site_proxies_443
 check 'no site answers plain HTTP' no_plain_http_site
 check 'Caddy never binds port 80' no_port_80
-check "the Caddy environment file is the operator's, at /etc/caddy/edge.env" operator_env_file
+check "the Caddy environment file is the operator's, at /etc/caddy/site.env" operator_env_file
 check 'the Caddyfile ships outside /etc' caddyfile_outside_etc
 check 'the default firewalld zone is drop' default_zone_drop
 check 'the public zone carries no service' public_zone_carries_no_service
@@ -755,6 +761,22 @@ check_build 'the image keeps the boot contract and drops what the extension ship
   image_keeps_the_boot_contract
 check 'the file server and the reader start from the wants symlinks' \
   payload_units_start_from_tmpfiles
+
+# --- the publish trigger (SDLC #1234, T9) ------------------------------------
+
+# The trigger is derived, not trusted: scripts/check/publish-scope.sh reads this
+# host's Containerfile, the payload table that prunes rows back out and the
+# definitions that build and sign, and fails when the workflow's `paths:` list
+# disagrees with the result in either direction. The derivation reads git's
+# index, so a fixture copy of the tree -- what the mutation suite builds -- is not
+# a checkout it can speak for, and reports a skip instead of a verdict.
+publish_scope_check() { "$repo/scripts/check/publish-scope.sh" --host edge --check >/dev/null; }
+publish_checkout=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || true)
+if [[ $publish_checkout == "$repo" ]]; then
+  check_build 'the publish filter is the boot set the tree derives' publish_scope_check
+else
+  note "the publish filter is the boot set the tree derives (no checkout at $repo: the derivation reads git)"
+fi
 
 # The invariant the image cannot state, kept visible so the port is not mistaken
 # for the whole of the provisioned box's proof.

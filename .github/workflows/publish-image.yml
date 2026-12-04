@@ -34,7 +34,7 @@ on:
         required: true
         type: string
       pin_prefix:
-        description: path used in the pin row before the digest
+        description: "path used in the image row's built reference"
         required: true
         type: string
       context:
@@ -103,28 +103,45 @@ jobs:
           NAME: ${{ inputs.name }}
           DOCKERFILE: ${{ inputs.dockerfile }}
           CONTEXT: ${{ inputs.context }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           image="ghcr.io/smores56/homelab-platform/$NAME"
-          tag="sha-${GITHUB_SHA::12}"
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          # One tag, and it is the one a host reads: every Quadlet names this
+          # image as `:latest` with `AutoUpdate=registry`, so `latest` is what a
+          # host picks up behind its pre-update snapshot. There is no per-run tag:
+          # the digest is the immutable handle, GHCR history keeps it, and the
+          # revision label on the image records the commit it was built from.
+          #
+          # The build runs on every run, including a dispatch from a branch --
+          # it is the proof that the tree compiles and the Containerfile is
+          # sound. Only a release publishes, because `latest` is what the fleet
+          # auto-updates from and a branch build must never move it.
           docker build \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             -f "$DOCKERFILE" \
-            -t "$image:$tag" "$CONTEXT"
-          docker push "$image:$tag"
-          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$tag" | cut -d@ -f2)
+            -t "$image:latest" "$CONTEXT"
+          if [[ $REF != refs/heads/main ]]; then
+            echo "::notice::not publishing; this run is $REF, not main"
+            exit 0
+          fi
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push "$image:latest"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:latest" | cut -d@ -f2)
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest in RepoDigests"; exit 1; }
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
-          echo "tag=$tag" >>"$GITHUB_OUTPUT"
       - name: sign and verify
+        # The signature is the release: a run that published nothing has no
+        # digest to sign, and nothing a host could pull.
+        if: steps.build.outputs.digest != ''
         uses: ./.github/actions/sign-image
         with:
           ref: ${{ format('ghcr.io/smores56/homelab-platform/{0}@{1}', inputs.name, steps.build.outputs.digest) }}
           private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
           password: ${{ secrets.COSIGN_PASSWORD }}
       - name: prove a policy-checked, anonymous pull
+        if: steps.build.outputs.digest != ''
         env:
           NAME: ${{ inputs.name }}
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -139,22 +156,32 @@ jobs:
           # skopeo predates the `keyPaths` key that the ublue entry uses
           # ("invalid policy ... Unknown key \"keyPaths\""), and no entry here
           # pulls anything but an application image.
-          sudo install -D -m 0644 lib/containers/cosign.pub /etc/pki/containers/smortress.pub
+          sudo install -D -m 0644 lib/containers/cosign.pub /etc/pki/containers/homelab.pub
           sudo install -D -m 0644 \
-            lib/containers/registries.d/ghcr.io-smortress.yaml \
-            /etc/containers/registries.d/ghcr.io-smortress.yaml
+            lib/containers/registries.d/ghcr.io-homelab.yaml \
+            /etc/containers/registries.d/ghcr.io-homelab.yaml
           # The policy is rendered from the two files in lib/containers, which
           # are the ones the image renders, so this step pulls against what a
           # host would read rather than against a copy of it.
-          lib/containers/render-policy.sh smortress >"$RUNNER_TEMP/policy.json"
+          lib/containers/render-policy.sh server >"$RUNNER_TEMP/policy.json"
           jq '{"default": [{"type": "reject"}],
                "transports": {"docker": {"ghcr.io/smores56/homelab-platform":
                  .transports.docker["ghcr.io/smores56/homelab-platform"]}}}' \
             "$RUNNER_TEMP/policy.json" >"$RUNNER_TEMP/policy.one.json"
           printf '{}' >"$RUNNER_TEMP/empty-auth.json"
+          # The tag is the contract (SDLC #1282): a host names
+          # `ghcr.io/smores56/homelab-platform/<name>:latest`, so the pull that
+          # matters is the one through that tag, and it has to resolve to the
+          # digest this run signed. A tag that moved is an image no host verified.
+          resolved=$(skopeo inspect --no-tags --authfile "$RUNNER_TEMP/empty-auth.json" \
+            --format '{{.Digest}}' "docker://ghcr.io/smores56/homelab-platform/$NAME:latest")
+          [[ $resolved == "$DIGEST" ]] || {
+            echo "::error::$NAME:latest resolves to $resolved, not the signed $DIGEST"
+            exit 1
+          }
           skopeo copy --retry-times 2 --authfile "$RUNNER_TEMP/empty-auth.json" \
             --policy "$RUNNER_TEMP/policy.one.json" \
-            "docker://ghcr.io/smores56/homelab-platform/$NAME@$DIGEST" \
+            "docker://ghcr.io/smores56/homelab-platform/$NAME:latest" \
             "dir:$RUNNER_TEMP/pull"
           rm -rf "$RUNNER_TEMP/pull"
           echo "policy-checked anonymous pull ok: $NAME"
@@ -162,21 +189,31 @@ jobs:
         env:
           NAME: ${{ inputs.name }}
           PIN_PREFIX: ${{ inputs.pin_prefix }}
-          TAG: ${{ steps.build.outputs.tag }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
+          if [[ -z ${DIGEST:-} ]]; then
+            {
+              echo "### $NAME image"
+              echo
+              echo "Built, not published: this run is not a release, so \`latest\` did not move"
+              echo "and nothing was signed."
+            } >>"$GITHUB_STEP_SUMMARY"
+            echo "not published: built only"
+            exit 0
+          fi
           {
             echo "### $NAME image"
             echo
-            echo "\`ghcr.io/smores56/homelab-platform/$NAME:$TAG\`"
+            echo "\`ghcr.io/smores56/homelab-platform/$NAME:latest\`"
             echo
             echo "\`ghcr.io/smores56/homelab-platform/$NAME@$DIGEST\`"
             echo
-            echo "Pin it by adding this row to \`scripts/quadlet-images.sh\`:"
+            echo "The row a Quadlet needs is in \`scripts/quadlet-images.sh\`:"
             echo
             echo '```'
-            echo "  '$NAME|built:$PIN_PREFIX|$DIGEST'"
+            echo "  '$NAME|built:$PIN_PREFIX'"
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
-          echo "pin: $NAME|built:$PIN_PREFIX|$DIGEST"
+          echo "row: $NAME|built:$PIN_PREFIX"
+          echo "digest: ghcr.io/smores56/homelab-platform/$NAME@$DIGEST"

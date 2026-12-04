@@ -15,7 +15,7 @@ prune=lib/sysext/prune-image.sh
 boundary=lib/sysext/check-boundary.sh
 manifest=hosts/server/sysext/payload.tsv
 image=hosts/server/Containerfile
-required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
+required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 
 @test "a manifest row removes the staged file" {
     install -d "$BATS_TEST_TMPDIR/root/usr/libexec" "$BATS_TEST_TMPDIR/root/usr/lib/systemd/system"

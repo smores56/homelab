@@ -226,9 +226,13 @@ over a tree whose identity was just replaced.
 
 Nothing reboots this laptop for you. The image follows
 `ghcr.io/smores56/homelab-platform/laptop:latest` and stages what the tag names; the
-reboot is the update, and it is yours to ask for. The vendor unit would instead
-run `bootc upgrade --apply` an hour after boot and every 8h with jitter, which is
-a laptop that reboots mid-session and stalls at the disk's FIDO2 prompt.
+reboot is the update, and it is yours to ask for. The updater is the rendered
+`platform-update.timer` -> `platform-update.service`, whose `bootc upgrade` takes no
+argument on this host: one daily window, persistent, so a window missed while the
+laptop was off runs at the next resume. The vendor
+`bootc-fetch-apply-updates.timer` is masked at build time -- it would run `bootc
+upgrade --apply` an hour after boot and every 8h with jitter, which is a laptop
+that reboots mid-session and stalls at the disk's FIDO2 prompt.
 
 A staged update is announced at the start of every session and written down at
 
@@ -244,11 +248,22 @@ would do nothing.
 Check what is waiting, then reboot and check what came back:
 
 ```sh
-systemctl cat bootc-fetch-apply-updates.service   # one ExecStart, and no --apply
-rpm-ostree status                                 # a deployment marked "Staged: yes"
+bootc status                        # the deployment names laptop:latest
+sudo bootc upgrade --check          # read-only: has the tag moved?
+systemctl list-timers platform-update.timer   # the window the stage runs in
+systemctl cat platform-update.service         # one ExecStart, and no --apply
+rpm-ostree status                             # a deployment marked "Staged: yes"
 sudo systemctl reboot
-rpm-ostree status                                 # that version is now booted
+rpm-ostree status                             # that version is now booted
 ```
+
+This host stages and a person reboots, which is the one update rule the fleet
+shares: the laptop's rendered `platform-update.service` passes no argument while
+the servers pass `--apply`. A deployment pinned to a digest does not move on its
+own -- `bootc upgrade` re-resolves the digest forever -- so a laptop installed
+before the rule takes
+`sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab-platform/laptop:latest`
+once, step 3 of `hosts/laptop/switch.md`.
 
 "The update landed" and "the laptop did not reboot itself" are two different
 facts, and the second is what this image exists for. After a publish, leave the
@@ -279,7 +294,7 @@ systemd-sysext status
 #                 /usr/bin/start-umbriel  (the host fact SYSEXT_REQUIRED)
 rpm -qa | grep -E 'umbriel|portal-umbriel'
 #   the pair is not an RPM install: it lives in the DDI, so this prints nothing
-journalctl -u smorespro-sysext-update.service -b   # the last nightly run
+journalctl -u sysext-update.service -b   # the last nightly run
 ```
 
 A nightly merge replaces `/usr` under the running session and does not touch it:
@@ -288,7 +303,7 @@ one, or `sudo systemctl restart greetd` from a TTY.
 
 ### The boot fetched it, or the boot gave a shell
 
-`smorespro-sysext-first-boot.service` is conditioned on `/usr/bin/start-umbriel`:
+`sysext-first-boot.service` is conditioned on `/usr/bin/start-umbriel`:
 a boot whose merged tree lacks it runs `/usr/libexec/sysext-update` before
 greetd, bounded to five minutes. A boot before the extension has ever landed is
 the normal case for a fresh install; a boot after a bad DDI is the failure case.
@@ -296,11 +311,11 @@ Either way a fetch that cannot finish gives `start-session`'s fallback, a login
 shell as `smores`, and the 04:00 timer retries.
 
 ```sh
-systemctl status smorespro-sysext-first-boot.service
+systemctl status sysext-first-boot.service
 #   inactive (dead) is success for a oneshot; failed means the fetch or the
 #   capability check gave up, and greetd started the shell
-journalctl -u smorespro-sysext-first-boot.service -b
-systemctl status smorespro-sysext-update.timer         # the retry
+journalctl -u sysext-first-boot.service -b
+systemctl status sysext-update.timer         # the retry
 ```
 
 ### Roll back a bad extension
@@ -324,7 +339,7 @@ next publish regardless.
 
 ```sh
 sudo rm /var/lib/extensions/laptop.sysext.raw
-sudo systemctl restart smorespro-sysext-first-boot.service
+sudo systemctl restart sysext-first-boot.service
 ```
 
 A DDI that fails to merge at boot is installed and not merged -- the shell is
@@ -345,5 +360,5 @@ skipped is this case.
 
 ```sh
 systemd-sysext status                    # present but not merged
-journalctl -u smorespro-sysext-update.service -b   # the nightly run, not the timer
+journalctl -u sysext-update.service -b   # the nightly run, not the timer
 ```

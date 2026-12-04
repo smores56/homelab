@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the boot manifest and bundle list from secrets/index.json.
 
-The seed runs this on the image copy and replaces /etc/smortress/secrets.manifest
+The seed runs this on the image copy and replaces /etc/homelab/secrets.manifest
 from it, so the index is the only host-owned declaration. It is a separate
 program because the boot path must not parse JSON in shell.
 

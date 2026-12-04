@@ -55,7 +55,7 @@ REPOSITORY = (
 ENDPOINT = "https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com"
 USERNAME = "sam@sammohr.dev"
 REGION = "auto"
-BLOB_PATH = Path("hosts/edge/rootfs/usr/share/smoresnet/recovery.secret")
+BLOB_PATH = Path("hosts/edge/rootfs/usr/share/homelab/recovery.secret")
 
 RESTIC_EXTRACT = '["restic"]["password"]'
 R2_ID_EXTRACT = '["restic-backup-ro-access-key-id"]'

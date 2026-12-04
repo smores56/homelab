@@ -7,7 +7,7 @@ Description=Mount /boot writable for the boot counter and greenboot
 # only makes the steady state match the moment the model assumes.
 DefaultDependencies=no
 After=local-fs.target
-Before=greenboot-healthcheck.service {{UNIT_PREFIX}}-boot-counter.service
+Before=greenboot-healthcheck.service boot-counter.service
 Conflicts=shutdown.target
 Before=shutdown.target
 

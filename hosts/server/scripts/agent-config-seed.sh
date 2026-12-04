@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Seed each agent deployment's state dataset from the image, before the agents
-# start. Run by smortress-agent-config.service; never on its own.
+# start. Run by agent-config.service; never on its own.
 #
 # Per deployment (personal -> local, general -> general) this does three things:
 #
@@ -22,8 +22,8 @@
 # directly.
 set -euo pipefail
 
-secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/smortress/secrets}
-template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/usr/share/smortress/agent}
+secrets_dir=${HOMELAB_SECRETS_DIR:-/run/homelab/secrets}
+template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/usr/share/homelab/agent}
 agent_root=${SMORTRESS_AGENT_ROOT:-/var/lib/agent}
 
 die() {
@@ -69,7 +69,7 @@ tools = config.setdefault("tools", {})
 tools["web"] = {"enable": False}
 tools.setdefault("mcp_servers", {})["tinyfish"] = {
     "type": "streamableHttp",
-    "url": "http://smortress-tinyfish-proxy:18009/mcp",
+    "url": "http://tinyfish-proxy:18009/mcp",
     "enabled_tools": ["search", "fetch_content"],
     "tool_timeout": 60,
 }
@@ -79,7 +79,7 @@ tools.setdefault("mcp_servers", {})["tinyfish"] = {
 if state == "local":
     tools.setdefault("mcp_servers", {})["agent-media"] = {
         "type": "streamableHttp",
-        "url": "http://smortress-agent-media:18010/mcp",
+        "url": "http://agent-media:18010/mcp",
         "enabled_tools": [
             "immich_album_list", "immich_album_create", "immich_album_rename",
             "immich_album_delete", "immich_album_add_asset",
@@ -119,10 +119,10 @@ for spec in personal:local general:general; do
   template=$template_dir/$state-config.json
   ui_password=$secrets_dir/agent-ui-$deployment-password.yaml
 
-  # A missing dataset means smortress-zfs-ready@state-agent-<deployment> did not run, and the
+  # A missing dataset means zfs-ready@state-agent-<deployment> did not run, and the
   # copy would land on the root filesystem: an agent that starts against an empty
   # home that looks configured.
-  [[ -d $home ]] || die "$home is missing; smortress-zfs-ready@state-agent-$state.service did not run"
+  [[ -d $home ]] || die "$home is missing; zfs-ready@state-agent-$state.service did not run"
   [[ -s $template ]] || die "the image has no config template for $state"
   [[ -s $ui_password ]] || die "$ui_password is missing; sops-decrypt did not produce it"
 

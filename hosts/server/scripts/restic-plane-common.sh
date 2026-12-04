@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared vocabulary for the smortress Restic plane (SDLC #706, T3).
 #
-# Sourced by smortress-restic-{backup,verify,init,restore-drill}; never run on
+# Sourced by restic-{backup,verify,init,restore-drill}; never run on
 # its own. Every knob is environment-overridable so tests/core/restic-plane.bats
 # can drive this exact code against stubs. Production sets none of them: the
 # defaults are the host paths, and a wrong override is a wrong host path, not a
@@ -22,7 +22,7 @@ backends=(ssd hdd r2)
 
 restic_base=${RESTIC_BASE:-/var/lib/restic}
 state_root=${RESTIC_STATE_ROOT:-/var/lib/homelab/restic}
-secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/smortress/secrets}
+secrets_dir=${HOMELAB_SECRETS_DIR:-/run/homelab/secrets}
 mountinfo=${RESTIC_MOUNTINFO:-/proc/self/mountinfo}
 
 # The engine is the pinned restic container; the image comes from the unit
@@ -39,7 +39,7 @@ r2_secret=$secrets_dir/r2-credentials.yaml
 # restic refuses to guess a cache directory, and a systemd unit has no HOME. The
 # default is declared here, not only in load_backend_env, so a caller that starts
 # the engine without loading a backend is not unbound under `set -u`.
-cache_dir=${RESTIC_CACHE_DIR:-/var/cache/smortress-restic}
+cache_dir=${RESTIC_CACHE_DIR:-/var/cache/restic}
 
 # The R2 bucket and repository path already exist. Only the write key pair is a
 # secret, and it comes from SOPS (r2_access_key_id / r2_secret_access_key).
@@ -343,10 +343,12 @@ stage_path_valid() { # key
   ! stage_path_reserved "$path"
 }
 
-# The engine is the pinned image, always. hosts/server/Containerfile still
+# The engine is the signed mirror, always. hosts/server/Containerfile still
 # installs /usr/bin/restic on the host -- a later slice removes it -- but nothing
 # in this plane runs it: every command is `podman run` of RESTIC_IMAGE, and a
-# plane with no image fails instead of falling back to it. The container is also
+# plane with no image fails instead of falling back to it. `--pull=always`
+# re-resolves the long-lived `:latest` tag on every run, so a rebuild of the
+# image is what the next backup executes. The container is also
 # the sandbox the bwrap root used to be -- each dataset's staging tree is
 # bind-mounted at the path the snapshot must record (/photos,
 # /lib/immich/postgres), so a snapshot still names the stage path instead of the
@@ -418,6 +420,7 @@ container_args() {
   # shellcheck disable=SC2054  # the comma in --tmpfs is podman's own flag syntax
   args=(
     run --rm
+    --pull=always
     --name "$name"
     --cidfile "$cidfile"
     --read-only
@@ -454,9 +457,10 @@ container_args() {
   fi
 }
 
-# The image is pinned by digest in the units (RESTIC_IMAGE); a plane with no
-# image, or a host with no podman, fails the run instead of falling back to a tag
-# or to the host binary this engine never starts.
+# The image is `:latest` in the units (RESTIC_IMAGE), and `--pull=always` in the
+# flag set below is what makes the tag move; a plane with no image, or a host
+# with no podman, fails the run instead of falling back to the host binary this
+# engine never starts.
 restic_engine_ready() {
   [[ -n $restic_image ]] && command -v "$podman_bin" >/dev/null 2>&1
 }
@@ -540,7 +544,7 @@ restic_install_stop_trap() {
   local hook=${1-} previous
   # mktemp, not a path built from $$: the file is written by root in a
   # world-writable /tmp, and a predictable name is a symlink to write through.
-  if ! current_file=$(mktemp "${TMPDIR:-/tmp}/smortress-restic-current.XXXXXX"); then
+  if ! current_file=$(mktemp "${TMPDIR:-/tmp}/restic-current.XXXXXX"); then
     current_file=''
     warn "cannot create the restic handle file; a stop will not reach the container"
   fi
@@ -606,13 +610,13 @@ restic_run() {
     return 125
   fi
   backend=$(backend_for_repo "$repo")
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/smortress-restic.XXXXXX") || {
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/restic.XXXXXX") || {
     warn "cannot create a scratch directory for $repo"
     return 1
   }
   cidfile=$tmp/cid
   # shellcheck disable=SC2154  # unit is the driver's, empty in verify/init/drill
-  name="smortress-restic-$backend-${unit:-driver}-$$-${tmp##*.}"
+  name="restic-$backend-${unit:-driver}-$$-${tmp##*.}"
   if ! container_args run "$backend" "$name" "$cidfile"; then
     rm -rf -- "$tmp"
     warn "cannot prepare a restic container for $repo"

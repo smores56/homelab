@@ -8,7 +8,7 @@ Wants=network-online.target
 Conflicts=shutdown.target
 Before=shutdown.target
 {{#if PLANE_PAGE}}
-OnFailure={{UNIT_PREFIX}}-page@%n.service
+OnFailure=deploy-page@%n.service
 {{/if}}
 
 [Service]

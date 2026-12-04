@@ -29,11 +29,11 @@ EOF
 
 payload() {
     install -d "$1/usr/lib/systemd/system" "$1/usr/lib/systemd/user" \
-        "$1/usr/libexec" "$1/usr/share/smortress"
+        "$1/usr/libexec" "$1/usr/share/homelab"
     echo x >"$1/usr/lib/systemd/system/work.service"
     echo x >"$1/usr/lib/systemd/user/work.service"
     echo x >"$1/usr/libexec/work"
-    echo x >"$1/usr/share/smortress/work.json"
+    echo x >"$1/usr/share/homelab/work.json"
 }
 
 # The labeler needs a filesystem that keeps security.selinux; a mount without
@@ -81,7 +81,7 @@ can_label() {
         'system_u:object_r:systemd_unit_file_t:s0'
     assert_equal "$(getfattr --only-values -n security.selinux "$got/usr/libexec/work")" \
         'system_u:object_r:bin_t:s0'
-    assert_equal "$(getfattr --only-values -n security.selinux "$got/usr/share/smortress/work.json")" \
+    assert_equal "$(getfattr --only-values -n security.selinux "$got/usr/share/homelab/work.json")" \
         'system_u:object_r:usr_t:s0'
     # The directories are the half that a table gets wrong: a merged directory
     # takes the extension's label over the host's.

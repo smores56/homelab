@@ -34,7 +34,7 @@ fi
 if ! find rootfs -name '*.jwk' -print -quit | grep -q . &&
   ! find rootfs -name '*authkey*' -print -quit | grep -q . &&
   grep -qF 'test -z "$(find /var/db/tang -name' Containerfile &&
-  grep -qF 'test ! -e /etc/tang/tailscale-authkey' Containerfile; then
+  grep -qF 'test ! -e /etc/homelab/tailscale-authkey' Containerfile; then
   ok "no Tang key and no auth key is image content, and the build proves it"
 else
   bad "no Tang key and no auth key is image content, and the build proves it"
@@ -71,12 +71,12 @@ fi
 
 # --- firewalld -----------------------------------------------------------------
 
-tang_zone=rootfs/etc/firewalld/zones/tang.xml
+lan_zone=rootfs/etc/firewalld/zones/lan.xml
 tail_zone=rootfs/etc/firewalld/zones/tailscale.xml
-if grep -qF '<port port="7654" protocol="tcp"/>' "$tang_zone" 2>/dev/null &&
-  [[ $(grep -cF 'address="10.0.0.125/32"' "$tang_zone") -ge 1 ]] &&
-  [[ $(grep -cF 'address="10.0.0.135/32"' "$tang_zone") -ge 1 ]] &&
-  grep -qF '<service name="ssh"/>' "$tang_zone"; then
+if grep -qF '<port port="7654" protocol="tcp"/>' "$lan_zone" 2>/dev/null &&
+  [[ $(grep -cF 'address="10.0.0.125/32"' "$lan_zone") -ge 1 ]] &&
+  [[ $(grep -cF 'address="10.0.0.135/32"' "$lan_zone") -ge 1 ]] &&
+  grep -qF '<service name="ssh"/>' "$lan_zone"; then
   ok "the LAN zone opens 7654 to the two smortress addresses and ssh to the LAN"
 else
   bad "the LAN zone opens 7654 to the two smortress addresses and ssh to the LAN"
@@ -92,21 +92,69 @@ else
   bad "the tailnet zone is ssh only and is the only interface anyone declares"
 fi
 
+# --- the rendered plane -------------------------------------------------------
+
+# This host authors no unit for the tailnet, the bind or the update: all three are
+# the plane's, rendered at build time from lib/systemd/units/ and this host's
+# facts, so the check renders the set the Containerfile copies and judges that
+# text. A committed copy is what lib-drift.sh fails; a host whose facts stopped
+# rendering one is what this catches.
+plane=$(mktemp -d)
+templates=$(mktemp -d)
+cp "$repo"/lib/systemd/units/platform-update*.in \
+  "$repo"/lib/systemd/units/tailscale-up.service.in \
+  "$repo"/lib/systemd/units/firewall-tailscale.service.in "$templates"/
+if python3 "$repo/lib/systemd/render-units.py" --facts "$repo/lib/hosts.d/tang.env" \
+  --templates "$templates" --out "$plane" 2>/dev/null; then
+  ok "the plane renders this host's set"
+else
+  bad "the plane renders this host's set"
+fi
+
+# --- the tailnet join ---------------------------------------------------------
+
+# The body is the same one the server and the edge run; what this host's facts
+# decide is the node's name, the operator's credential, no tag (the key is minted
+# for tag:pi) and the marker the bind unit conditions on.
+join=$plane/tailscale-up.service
+if grep -qxF 'ExecStart=/usr/bin/tailscale up --hostname=smorespi --accept-routes=false --ssh=false --auth-key=file:${CREDENTIALS_DIRECTORY}/tailscale-authkey' "$join" 2>/dev/null &&
+  grep -qxF 'LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey' "$join" &&
+  grep -qxF 'ConditionPathExists=!/var/lib/homelab/tailscale-enrolled' "$join" &&
+  grep -qxF 'ExecStart=/usr/bin/touch /var/lib/homelab/tailscale-enrolled' "$join" &&
+  ! grep -qE '^ExecStart(=|Pre=|Post=).*(--advertise-tags|--operator)' "$join"; then
+  ok "the join renders smorespi, the operator's key and the enrollment marker"
+else
+  bad "the join renders smorespi, the operator's key and the enrollment marker"
+fi
+
+# The bind unit is the edge's body and this host's, so the zone it binds and the
+# helper it runs read the same on both.
+bind=$plane/firewall-tailscale.service
+if grep -qxF 'ExecStart=/usr/libexec/firewall-bind tailscale' "$bind" 2>/dev/null &&
+  grep -qxF 'After=firewalld.service tailscaled.service tailscale-up.service' "$bind" &&
+  grep -qxF 'ConditionPathExists=/var/lib/homelab/tailscale-enrolled' "$bind"; then
+  ok "the bind unit runs the helper for the tailscale zone after the join"
+else
+  bad "the bind unit runs the helper for the tailscale zone after the join"
+fi
+
 # --- updates: stage, never reboot ---------------------------------------------
 
-update=rootfs/usr/lib/systemd/system/tang-update.service
-timer=rootfs/usr/lib/systemd/system/tang-update.timer
+update=$plane/platform-update.service
+timer=$plane/platform-update.timer
 if grep -qx 'ExecStart=/usr/bin/bootc upgrade' "$update" 2>/dev/null &&
-  ! grep -qE -- '--apply|--reboot|/usr/bin/reboot|systemctl reboot' "$update" &&
+  ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|--reboot|/usr/bin/reboot|systemctl reboot)' "$update" &&
   grep -q '^OnCalendar=Sun ' "$timer" &&
   grep -qx 'Persistent=true' "$timer" &&
+  grep -qx 'RandomizedDelaySec=15m' "$timer" &&
   grep -qF 'systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer' Containerfile &&
-  grep -q 'tang-update.timer' Containerfile &&
-  grep -q 'tangd.socket tailscaled.service tang-tailscale-up.service' Containerfile; then
+  grep -q 'platform-update.timer' Containerfile &&
+  grep -q 'tangd.socket tailscaled.service tailscale-up.service' Containerfile; then
   ok "the update unit only stages a deployment, and the build enables it while masking both updaters"
 else
   bad "the update unit only stages a deployment, and the build enables it while masking both updaters"
 fi
+rm -rf "$plane" "$templates"
 
 # --- greenboot ----------------------------------------------------------------
 
@@ -114,7 +162,7 @@ gb=$repo/lib/greenboot/assertions.d/tang/10-health.sh
 if [[ -x $gb ]] &&
   grep -qF 'no keys staged yet' "$gb" &&
   grep -qF 'tang-show-keys 7654' "$gb" &&
-  grep -qF '/etc/tang/expected-thumbprint' "$gb"; then
+  grep -qF '/etc/homelab/expected-thumbprint' "$gb"; then
   ok "greenboot passes an empty key directory and checks the advert once keys exist"
 else
   bad "greenboot passes an empty key directory and checks the advert once keys exist"
@@ -122,13 +170,13 @@ fi
 
 # --- the policy the host trusts its own updates with ---------------------------
 
-table="$repo/lib/containers/policy.d/smorespi.json"
-rendered=$("$repo/lib/containers/render-policy.sh" smorespi 2>/dev/null) || rendered=''
-if [[ $(jq -r '."ghcr.io/smores56/homelab-platform"[0].keyPath' "$table" 2>/dev/null) == /etc/pki/containers/tang.pub ]] &&
+table="$repo/lib/containers/policy.d/tang.json"
+rendered=$("$repo/lib/containers/render-policy.sh" tang 2>/dev/null) || rendered=''
+if [[ $(jq -r '."ghcr.io/smores56/homelab-platform"[0].keyPath' "$table" 2>/dev/null) == /etc/pki/containers/homelab.pub ]] &&
   [[ $(jq -r '.default[0].type' <<<"$rendered" 2>/dev/null) == reject ]] &&
   [[ $(jq -r '.transports.docker[""] // "absent"' <<<"$rendered" 2>/dev/null) == absent ]] &&
-  grep -qF 'render-policy.sh smorespi' Containerfile &&
-  grep -qF '/etc/pki/containers/tang.pub' Containerfile; then
+  grep -qF 'render-policy.sh tang' Containerfile &&
+  grep -qF '/etc/pki/containers/homelab.pub' Containerfile; then
   ok "the host rejects by default and trusts only the platform repository under the tang key"
 else
   bad "the host rejects by default and trusts only the platform repository under the tang key"

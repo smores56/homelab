@@ -75,8 +75,7 @@ case $host in
     pins=(SOPS_VERSION SOPS_SHA256 AGE_VERSION AGE_SHA256 RESTIC_VERSION RESTIC_SHA256
       ZELLIJ_BUILD_TAG ZELLIJ_SHA256
       PAM_RSSH_VERSION PAM_RSSH_COMMIT)
-    extra_tags=()
-    next="pin it in hosts/server/ignition/operator/derived-image"
+    next="the host tracks :latest; hosts/server/ignition/operator/derived-image names that tag"
     ;;
   edge)
     base_var=EDGE_IMAGE
@@ -85,8 +84,7 @@ case $host in
     # Caddy and the Python/FUSE packages come from Fedora's repository; restic
     # is the server's hash-pinned release tarball and is the reader's one tool.
     pins=(RESTIC_VERSION RESTIC_SHA256)
-    extra_tags=()
-    next="the edge install path takes it by digest"
+    next="the host tracks :latest, so the edge install names that tag"
     ;;
   laptop)
     base_var=BASE_IMAGE
@@ -97,10 +95,6 @@ case $host in
     # scripts/refresh-pins.sh --write derives from the release's checksums.txt.
     pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 ZELLIJ_VERSION
       ZELLIJ_BUILD_TAG ZELLIJ_DESKTOP_SHA256)
-    # The laptop follows a moving update handle: `bootc switch` on the host
-    # takes whatever `:latest` names, and the publish workflow moves that tag
-    # only after the digest it points at verified.
-    extra_tags=("$target_repo:latest")
     next="the laptop's bootc switch takes :latest, which the publish workflow moves"
     ;;
   tang)
@@ -114,7 +108,6 @@ case $host in
     # platform instead of the runner's: on an x86 builder this is qemu, on the
     # arm64 runner the publish workflow uses it is native.
     platform=linux/arm64
-    extra_tags=("$target_repo:latest")
     next="the runbook stages the update and a person reboots the Pi"
     ;;
 esac
@@ -191,7 +184,10 @@ for var in "${pins[@]}"; do
   }
 done
 
-tag="sha-$(git -C "$repo" rev-parse --short=12 HEAD)"
+# One tag, the one a host follows: publishing moves `latest` and nothing else,
+# so the local build is tagged with it and what the publish job pushes is what
+# this command just built.
+tag=latest
 image="${target_repo}:${tag}"
 
 build_args=()
@@ -203,9 +199,6 @@ if [[ -n ${platform:-} ]]; then
   platform_args=(--platform "$platform")
 fi
 tag_args=(-t "$image")
-for extra in "${extra_tags[@]}"; do
-  tag_args+=(-t "$extra")
-done
 
 "$engine" build \
   "${platform_args[@]}" \

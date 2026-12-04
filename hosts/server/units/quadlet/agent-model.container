@@ -1,4 +1,4 @@
-# The pinned local model server for the personal deployment: llama.cpp on the
+# The local model server for the personal deployment: llama.cpp on the
 # GPU, reachable only from agent-local.network. No PublishPort and no other
 # network: the only client is the local gateway, by container name.
 #
@@ -6,7 +6,7 @@
 # refuses a model whose context window is under 64,000 tokens ("below the
 # minimum 64,000 required by Hermes Agent"), so the server is started well above
 # the model's native 8,192 and the gateway config pins the same number
-# (hosts/server/rootfs/usr/share/smortress/agent/local-config.json). Raising one without the
+# (hosts/server/rootfs/usr/share/homelab/agent/local-config.json). Raising one without the
 # other is how the gateway stops admitting the model.
 #
 # The model file is fetched by hand into the state/agent-model dataset
@@ -23,7 +23,7 @@
 # names the device, and `SecurityLabelType=nvidia_container_t` is the SELinux
 # type the NVIDIA device nodes carry -- with the default container label the
 # process gets NVML "Insufficient Permissions" instead of a GPU. The device name
-# resolves through the CDI spec that smortress-nvidia-cdi.service generates at
+# resolves through the CDI spec that nvidia-cdi.service generates at
 # boot, which is why this unit is ordered after it.
 #
 # `User=1000:1000` follows the platform convention, and the state/agent-* datasets
@@ -33,17 +33,20 @@
 # in hosts/server/runbook.md.
 [Unit]
 Description=llama.cpp model server for the agent-local deployment
-Requires=smortress-zfs-ready@state-agent-model.service smortress-nvidia-cdi.service
-After=network-online.target smortress-zfs-ready@state-agent-model.service smortress-nvidia-cdi.service smortress-selinux-nvidia-map.service
+Requires=zfs-ready@state-agent-model.service nvidia-cdi.service
+After=network-online.target zfs-ready@state-agent-model.service nvidia-cdi.service selinux-nvidia-map.service
 # The SELinux rule is an image unit, and the model container is a payload unit:
 # nothing else pulls the rule in before the container starts (SDLC #1286).
-Wants=network-online.target smortress-selinux-nvidia-map.service
+Wants=network-online.target selinux-nvidia-map.service
 
 [Container]
-# b12602 of scripts/quadlet-images.sh: the first llama.cpp build with the merged
-# Inkling 2 loop architecture (PR #32694). b12464, the previous pin, predates it.
-Image=ghcr.io/smores56/homelab-platform/agent-model@sha256:26f89ebd3bf17a5ecf6caee62bdabfa55abea3058150879f6f07b1fc786baa2d
-ContainerName=smortress-agent-model
+# The llama.cpp server build, floated like every other application image: the
+# upstream tag is what the mirror copies and `AutoUpdate=registry` re-resolves.
+# A pre-update snapshot, not a digest here, is what a bad build rolls back to
+# (hosts/server/runbook.md, "Roll back an app update").
+Image=ghcr.io/smores56/homelab-platform/agent-model:latest
+AutoUpdate=registry
+ContainerName=agent-model
 Network=agent-local.network
 User=1000:1000
 AddDevice=nvidia.com/gpu=all

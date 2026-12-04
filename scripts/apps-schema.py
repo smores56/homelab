@@ -38,7 +38,7 @@ a per-app SELinux MCS level, and carry their own memory, CPU and task limits
 rather than inheriting them from a ``user-<uid>.slice`` drop-in that stops
 applying when sysusers allocates a different id. The tenant's prerequisites are
 not dependencies of these units: a user unit cannot resolve a system unit, so a
-``Requires=smortress-apps-user.service`` here fails the unit outright
+``Requires=apps-user.service`` here fails the unit outright
 ("Unit ... not found"). What gates the tenant is the prerequisites' own
 ``Before=systemd-logind.service``, which is what orders them ahead of the
 lingering user manager that starts these. ``plan.json`` is what the deploy, the
@@ -129,8 +129,8 @@ LOOPBACK_SPAN = 10000
 #: First line of everything this renderer writes, so it can tell its own output
 #: from a foreign unit in the target directory.
 MARKER = "# Rendered from apps/"
-INTERNAL_NETWORK = "smortress-apps"
-APPS_POLICY = "/usr/share/smortress/apps-policy.json"
+INTERNAL_NETWORK = "apps"
+APPS_POLICY = "/usr/share/homelab/apps-policy.json"
 #: Resource limits are properties of each rendered app unit. They used to live in
 #: a drop-in on `user-<uid>.slice`, which stopped applying the moment sysusers
 #: allocated a different id; per app they cannot. MemoryHigh is the ceiling the
@@ -439,7 +439,7 @@ def render_unit(name: str, data: dict[str, Any], loopback: int, level: tuple[int
         # container, and `podman auto-update --rollback` puts the previous image
         # back when the new one does not start.
         "AutoUpdate=registry",
-        f"ContainerName=smortress-app-{name}",
+        f"ContainerName=app-{name}",
         f"Network={quadlet_network(data['egress'])}",
         f"Volume={DATA_ROOT}/{name}:/data:Z",
         "ReadOnly=true",
@@ -485,8 +485,8 @@ def render_network() -> str:
         "Description=apps tenant internal network\n"
         "\n"
         "[Network]\n"
-        # The unit stem would otherwise become `systemd-smortress-apps`, while
-        # every consumer names the network `smortress-apps`.
+        # The unit stem would otherwise become `systemd-apps`, while every
+        # consumer names the network `apps`.
         f"NetworkName={INTERNAL_NETWORK}\n"
         # No route out of the namespace; the app still listens for the ingress
         # proxy, which reaches it from inside this namespace.

@@ -11,21 +11,23 @@ recreate must be a recovery-kit item or must not exist.
 
 ## Render and commit the edge Ignition
 
-Regenerate the document whenever the published edge digest changes, and never with a
-placeholder: the renderer refuses a tag, a missing reference, `--synthetic` and
-`--stock`.
+Regenerate the document whenever its inputs change, and never with a placeholder:
+the renderer refuses a missing or malformed reference, `--synthetic` and `--stock`.
+The reference it renders is the published tag, `.../edge:latest`, because the
+deployment tracks that tag from the first boot on.
 
 ```sh
 gh workflow run publish-edge-image.yml
 gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
-read -r EDGE_REF                     # paste the `pin: ` line: .../edge@sha256:...
+read -r EDGE_REF                     # paste the `pin: ` line: .../edge:latest
 export EDGE_REF
 scripts/render-ignition.sh --no-account --check          # prints: butane accepted
 scripts/render-ignition.sh --no-account                  # writes hosts/edge/ignition/edge.json, 0644
 jq -r '.passwd.users[] | has("passwordHash")' hosts/edge/ignition/edge.json   # expect: false
 jq -r '.storage.files[].path' hosts/edge/ignition/edge.json         # exactly four public paths
+grep -c 'homelab-platform/edge:latest' hosts/edge/ignition/edge.json   # expect: 2, both autorebase units
 sha512sum hosts/edge/ignition/edge.json
-git add hosts/edge/ignition/edge.json && git commit -m 'chore(edge): pin the published edge digest in Ignition'
+git add hosts/edge/ignition/edge.json && git commit -m 'chore(edge): name the published edge tag in Ignition'
 ```
 
 **Never edit the committed JSON by hand**: a change belongs in `hosts/edge/ignition/edge.bu`,
@@ -51,7 +53,7 @@ exists. One missing `ReadWritePaths` target is a unit that dies in namespace set
 with `226/NAMESPACE`:
 
 ```sh
-systemd-tmpfiles --cat-config | grep -E '/var/lib/(caddy|homelab/deploy|smoresnet)'
+systemd-tmpfiles --cat-config | grep -E '/var/lib/(caddy|homelab)'
 ```
 
 **A reinstall destroys the node identity**: mint a fresh single-use preauthorized
@@ -68,7 +70,7 @@ presents a new one.
 
 The first session is the only one on the public side: sshd accepts the key from the
 Ignition document and nothing else, and firewalld publishes 22 until
-`smoresnet-tailscale-up.service` has joined the tailnet.
+`tailscale-up.service` has joined the tailnet.
 
 ```sh
 # The script needs no sibling file: the libraries it sources are the image's own,
@@ -86,7 +88,7 @@ EOF
 **The key is on stdin and never in argv**: an argument is in
 `/proc/<pid>/cmdline` for every user on the box and in the shell's history, and a
 here-document is in neither. `TS_AUTHKEY` is the preauthorized `tag:vps` key, typed
-once; the box keeps it root-only at `/etc/smoresnet/tailscale-authkey`, and the join
+once; the box keeps it root-only at `/etc/homelab/tailscale-authkey`, and the join
 unit re-runs on every boot until the node has enrolled.
 
 **The first boot after an install or a reinstall holds, pages once and writes the
@@ -118,7 +120,7 @@ so while the record is proxied or points elsewhere the order fails and Caddy kee
 retrying. A new box or an `edge_ipv4` change is followed by a wait, not a config
 edit. A 502 on `recovery` while `photos` works is the reader or the file server
 on this box, never the tailnet: both are loopback services on this host, and
-`systemctl status smoresnet-recovery.service smoresnet-copyparty.service` names
+`systemctl status recovery.service copyparty.service` names
 which one stopped.
 
 **10 TB/month is a null-route, not a throttle**: over the allowance RackNerd
@@ -136,8 +138,8 @@ design, including why the pieces are shaped this way, is
 
 | Unit | Port | Job |
 | --- | --- | --- |
-| `smoresnet-recovery.service` | `127.0.0.1:9898` | decrypt the blob, unlock, `GET /auth`, `GET /health`, `POST /lock` |
-| `smoresnet-copyparty.service` | `127.0.0.1:3923` | list, stream, archive and speak WebDAV over the view, read-only |
+| `recovery.service` | `127.0.0.1:9898` | decrypt the blob, unlock, `GET /auth`, `GET /health`, `POST /lock` |
+| `copyparty.service` | `127.0.0.1:3923` | list, stream, archive and speak WebDAV over the view, read-only |
 
 Both run as `User=caddy`, because a non-root FUSE mount is visible only to the
 mounting user: the same user is what makes the view readable without
@@ -148,8 +150,8 @@ the file server -- and `hosts/edge/check.sh` refuses a unit that regains one.
 The file server keeps its full sandbox: it mounts nothing.
 
 The reader's only credential is
-`/usr/share/smoresnet/recovery.secret`, the public ciphertext blob in the image;
-`/etc/smoresnet/recovery.secret` overrides it when an operator has put one there.
+`/usr/share/homelab/recovery.secret`, the public ciphertext blob in the image;
+`/etc/homelab/recovery.secret` overrides it when an operator has put one there.
 No file on this box holds the family password: it arrives with each request and
 is used to derive the blob's key, and only a hash of the request header is kept. `/var/cache/recovery`
 is restic's cache and holds the repository's encrypted pack and index copies only.
@@ -161,8 +163,8 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9898/health   # 200
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3923/   # 404 until the first unlock builds the view
 curl -sI https://recovery.sammohr.dev | head -3
 # HTTP/2 401 and WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"
-systemctl status smoresnet-recovery.service smoresnet-copyparty.service
-journalctl -b -u smoresnet-recovery.service -u smoresnet-copyparty.service -n 30 --no-pager
+systemctl status recovery.service copyparty.service
+journalctl -b -u recovery.service -u copyparty.service -n 30 --no-pager
 ```
 
 After a login, the view exists on this host and the operator can read it without
@@ -200,64 +202,86 @@ gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
 ```
 
 **The box pulls it at 03:30, not at the dispatch.**
-`smoresnet-platform-update.timer` fires at 03:30 and starts
-`smoresnet-platform-update.service`, whose `ExecStart` resolves the published
-tag and switches to its digest (`skopeo inspect`, then `bootc switch
---enforce-container-sigpolicy --apply repo@sha256:…`); switching to the tag
-itself would be a no-op on a box already tracking it. Nothing on the box polls GitHub or
-a release feed; the timer is the only trigger, and the published tag is the
-reference. The switch reboots into the deployment -- that is what bootc's `--apply`
-is -- so 03:30 is when the box moves, and greenboot judges that boot.
+`platform-update.timer` fires at 03:30 and starts `platform-update.service`, whose
+whole `ExecStart` is `bootc upgrade --apply`: the deployment tracks the published
+tag (`edge:latest`), so the pull follows it, stages what it finds, and `--apply`
+reboots into it only when the run staged something. Nothing on the box polls GitHub
+or a release feed; the timer is the only trigger, and the published tag is the
+reference. 03:30 is when the box moves, and greenboot judges that boot.
 
 To move the box before its window, start that unit; it is the only lever:
 
 ```sh
-sudo systemctl start smoresnet-platform-update.service
+sudo systemctl start platform-update.service
 ```
 
-`bootc upgrade` is not that lever: the deployment is a digest
-(`edge@sha256:…`), so `upgrade` re-resolves the same digest and answers "No
-update available" while the tag has moved, and `bootc switch` to the tag is a
-no-op for the mirror-image reason.
+`bootc upgrade --check` is the read-only probe: it pulls metadata, changes no
+deployment, and answers whether the tag has moved.
 
 ```sh
-systemctl list-timers smoresnet-platform-update.timer
-journalctl -u smoresnet-platform-update.service --no-pager -n 50
-sudo bootc status
+sudo bootc upgrade --check      # "No update available" until the tag moves
+systemctl list-timers platform-update.timer
+journalctl -u platform-update.service --no-pager -n 50
+sudo bootc status               # the booted image names a tag, not a digest
 sudo grub2-editenv /boot/grub2/grubenv list
 # boot_success=1, boot_counter=3, no default — the counter at rest
 ```
 
 A dispatch that published nothing new leaves the same tag in place, so the window
-is a no-op: a tag is a pointer, and the timer re-resolves it every night. There is
-no queue, no deferral and no per-request verdict — the boot after the switch is the
-record, `bootc status` reads it back, and greenboot's verdict is what makes it
-permanent.
+is a no-op: the pull finds the deployment it already runs and stages nothing.
+There is no queue, no deferral and no per-request verdict — the boot after the
+update is the record, `bootc status` reads it back, and greenboot's verdict is what
+makes it permanent.
 
-**A switch that fails pages.** The unit carries
-`OnFailure=smoresnet-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
-page names the failed unit and carries the tail of its status. The page unit is
-rendered into the image from `lib/systemd/units/page@.service.in`, the same body
-the server runs, with this host's values from `lib/hosts.d/edge.env`. Its
-dead-man URL is the operator's, staged on the box once and read from
-`/etc/smoresnet/notifications.yaml`:
+**The signature is checked on that pull, every time.** bootc pulls through
+`/etc/containers/policy.json`, whose default rule is `reject`, so an image the
+repository's cosign key did not sign fails the run instead of booting. Nothing
+passes a policy flag: the policy is the check.
+
+### One-time: move the box from a digest-pinned deployment to the tag
+
+A box installed before this rule runs `edge@sha256:…`, and `bootc upgrade` against
+a digest re-resolves the same digest forever. Move it once, by hand:
 
 ```sh
-sudo install -d /etc/smoresnet
-sudo install -d -m 0700 /etc/smoresnet
-sudo sh -c 'umask 077; grep -q "^edge-boot:" /etc/smoresnet/notifications.yaml ||
-  printf "edge-boot: %s\n" "<ping url>" >>/etc/smoresnet/notifications.yaml'
-sudo grep -q '^edge-boot:' /etc/smoresnet/notifications.yaml && echo staged
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/edge:latest
+sudo bootc status               # the deployment now names edge:latest
+```
+
+`bootc switch` uses the running host's policy, and this image ships the one that
+trusts the repository, so the switch verifies the signature it pulls.
+
+- [ ] **Not yet proved on this host (spike):** `bootc upgrade --check` follows
+      `edge:latest` and reports an update after a publish, and an unsigned build
+      of the repository is refused by the policy on the same pull. Until that
+      line is ticked, the fallback is the digest-resolved switch this runbook used
+      to describe.
+
+**An update that fails pages.** The unit carries
+`OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
+page names the failed unit and carries the tail of its status. The page unit is
+rendered into the image from `lib/systemd/units/deploy-page@.service.in`, the same body
+the server runs, with this host's values from `lib/hosts.d/edge.env`. Its
+dead-man URL is the operator's, staged on the box once and read from
+`/etc/homelab/notifications.yaml`:
+
+```sh
+sudo install -d /etc/homelab
+sudo install -d -m 0700 /etc/homelab
+sudo sh -c 'umask 077; grep -q "^smoresnet-boot:" /etc/homelab/notifications.yaml ||
+  printf "smoresnet-boot: %s\n" "<ping url>" >>/etc/homelab/notifications.yaml'
+sudo grep -q '^smoresnet-boot:' /etc/homelab/notifications.yaml && echo staged
 ```
 
 Without that file the page is a journal line instead of a page, which is the
 failure mode to know before trusting the box to shout.
 
 **greenboot owns the boot counter and re-arms it at rest**: the image ships
-greenboot and `smoresnet-boot-counter.service` puts its snippet at
+greenboot and `boot-counter.service` puts its snippet at
 `/boot/grub2/custom.cfg` — the hook `grub.cfg` actually reads. On a boot that
 passes its healthcheck greenboot unsets `boot_counter` and sets `boot_success=1`;
-`smoresnet-boot-counter-arm.service` then puts `boot_success=1 boot_counter=3`
+`boot-counter-arm.service` then puts `boot_success=1 boot_counter=3`
 back, so a boot whose PID1 never reaches userspace still has an attempt to spend.
 On a boot that fails its check, greenboot records the verdict and reboots, and
 GRUB's snippet in `custom.cfg` spends one attempt per boot and selects the
@@ -279,7 +303,7 @@ Prove it on a host that has just booted:
 
 ```sh
 systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service   # success / 0
-journalctl -b -u greenboot-healthcheck.service -u smoresnet-boot-counter-arm.service
+journalctl -b -u greenboot-healthcheck.service -u boot-counter-arm.service
 sudo grub2-editenv /boot/grub2/grubenv list     # boot_success=1, boot_counter=3
 ```
 
@@ -291,32 +315,32 @@ new one: there is nothing to unblock on the box.
 The Caddy configuration and the two units that serve it are this host's payload
 (`hosts/edge/sysext/payload.tsv`, SDLC #1244), published by
 `.github/workflows/publish-edge-sysext.yml` and applied by
-`smoresnet-sysext-update.timer` at 04:00. The image keeps the boot contract:
+`sysext-update.timer` at 04:00. The image keeps the boot contract:
 firewalld, the tailnet join, the boot counter, sshd, and the recovery reader with
 its blob. So a route change is a signed merge, not an image rebuild and a reboot.
 
 **A boot with no extension yet still has its plane.** The image ships the signed
 copy of this host's payload CI built (the baseline), and
-`smoresnet-sysext-boot.service` installs and merges it before `multi-user.target`
+`sysext-boot.service` installs and merges it before `multi-user.target`
 — so greenboot judges a boot that is serving, not an image waiting for 04:00. A
 release older than the image is never put back: the boot path keeps the extension
 already on disk.
 
 **A night that replaced the image ends with three steps.** The merge puts the new
 config under `/usr` while Caddy is running, so the updater runs
-`/usr/libexec/smoresnet-caddy-apply` after it starts what the extension ships:
-`caddy validate` parses the merged file with `/etc/caddy/edge.env`, the unit is
+`/usr/libexec/caddy-apply` after it starts what the extension ships:
+`caddy validate` parses the merged file with `/etc/caddy/site.env`, the unit is
 restarted to load it (the file sets `admin off`, so a reload would change
 nothing), and `photos`, `opds` and `recovery` are asked for the answer each one
 owns. A step that fails is counted and the run exits nonzero into
-`OnFailure=smoresnet-page@%n.service`; nothing is rolled back and `.prev` stays
+`OnFailure=deploy-page@%n.service`; nothing is rolled back and `.prev` stays
 beside the installed extension.
 
 ```sh
-systemctl list-timers smoresnet-sysext-update.timer
-journalctl -b -u smoresnet-sysext-update.service --no-pager -n 60
+systemctl list-timers sysext-update.timer
+journalctl -b -u sysext-update.service --no-pager -n 60
 systemd-sysext status
-sudo /usr/libexec/smoresnet-caddy-apply        # the same three steps, by hand
+sudo /usr/libexec/caddy-apply                   # the same three steps, by hand
 ```
 
 `caddy validate` failing leaves the running configuration in place — the box
@@ -335,8 +359,8 @@ maintenance window rather than a spare box — there is one edge.
 last boot was judged green:
 
 ```sh
-systemctl list-timers smoresnet-platform-update.timer      # NEXT 03:30, LAST the last run
-journalctl -b -u smoresnet-platform-update.service --no-pager
+systemctl list-timers platform-update.timer      # NEXT 03:30, LAST the last run
+journalctl -b -u platform-update.service --no-pager
 # one `bootc switch` per window, no `Failed with result 'exit-code'`
 sudo bootc status                                          # booted: what runs now
 sudo grub2-editenv /boot/grub2/grubenv list                # boot_success=1, boot_counter=3
@@ -345,7 +369,7 @@ systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service   # suc
 
 **Rollback rehearsal — maintenance window only.** The mechanism is the same as
 the server's: the healthcheck fails → `boot_success` is not 1 and
-`smoresnet-boot-counter-arm.service` never runs → greenboot records the verdict
+`boot-counter-arm.service` never runs → greenboot records the verdict
 and reboots → GRUB spends one `boot_counter` per boot → when they are gone the
 rollback entry boots. Force it with a second assertion file, which the shared
 check refuses (`/etc/greenboot/assertions.d/` must hold exactly one):
@@ -366,6 +390,59 @@ commands above — the counter spent, `bootc status` showing the previous
 deployment, and then a green boot after the removal that puts
 `boot_success=1 boot_counter=3` back. A slower equivalent without a drill file is
 `systemctl mask caddy` followed by a reboot, unmasked afterwards.
+
+### Move the box's state into the homelab namespace
+
+The shared paths are named `homelab` now: the operator's files live under
+`/etc/homelab` and the enrolment marker under `/var/lib/homelab`. The image ships
+the new names and reads nothing else, so move the directory in the same window as
+the switch, before the first boot that starts the new units:
+
+<!-- names:legacy -->
+```sh
+sudo install -d -m 0700 /etc/homelab /var/lib/homelab
+sudo mv /etc/smoresnet/. /etc/homelab/      # notifications.yaml, tailscale-authkey, recovery.secret
+sudo rmdir /etc/smoresnet                   # fails if a file was left behind: read `ls -A`
+sudo mv /var/lib/smoresnet/tailscale-enrolled /var/lib/homelab/tailscale-enrolled
+sudo rmdir /var/lib/smoresnet
+sudo rm -f /etc/tmpfiles.d/smoresnet-edge.conf
+```
+
+**Move the marker; do not recreate it.** It is what tells
+`tailscale-up.service` the box is already on the tailnet, and a missing
+marker sends it back through `tailscale up` with whatever key
+`/etc/homelab/tailscale-authkey` still holds. The previous image's tmpfiles
+fragment is not the new image's, and bootc keeps an `/etc` file the image drops:
+left in place it makes the old state directory again at every boot.
+
+**The Caddy environment file is `site.env` now.** The unit is conditioned on
+`/etc/caddy/site.env`, so a box whose bootstrap wrote the old name starts no
+Caddy at all and its three public names stop answering. Move the file in the
+same window, or re-run `scripts/edge-bootstrap.sh`, which writes the new name:
+
+<!-- names:legacy -->
+```sh
+sudo mv /etc/caddy/edge.env /etc/caddy/site.env
+sudo systemctl restart caddy
+```
+
+**The units the previous image enabled are still linked in `/etc`.** A
+deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
+holds one dangling symlink per unit the new image no longer ships -- a renamed
+unit under `multi-user.target.wants/`, a retired timer under
+`timers.target.wants/`. systemd skips a dangling symlink, so nothing fails and
+nothing starts twice, and the operator may sweep them in the same window:
+
+```sh
+sudo find /etc/systemd/system -xtype l -delete
+```
+
+Prove the two files the units read are where they now look:
+
+```sh
+sudo grep -q '^smoresnet-boot:' /etc/homelab/notifications.yaml && echo staged
+sudo test -e /var/lib/homelab/tailscale-enrolled && echo enrolled
+```
 
 ## The zone, when it changes
 

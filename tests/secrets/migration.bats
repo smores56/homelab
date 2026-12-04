@@ -17,7 +17,7 @@ seed_fixture() {
     baked=$BATS_TEST_TMPDIR/baked
     dst=$BATS_TEST_TMPDIR/dst
     retired=$BATS_TEST_TMPDIR/retired
-    manifest=$BATS_TEST_TMPDIR/etc/smortress/secrets.manifest
+    manifest=$BATS_TEST_TMPDIR/etc/homelab/secrets.manifest
     index=$BATS_TEST_TMPDIR/index.json
 
     mkdir -p "$baked" "$dst"
@@ -44,10 +44,10 @@ seed_run() {
     SMORTRESS_SECRETS_BAKED=$baked \
     SMORTRESS_SECRETS_SRC=$dst \
     SMORTRESS_SECRETS_IMAGE_INDEX=$index \
-    SMORTRESS_SECRETS_MANIFEST=$manifest \
+    HOMELAB_SECRETS_MANIFEST=$manifest \
     SMORTRESS_SECRETS_RETIRED=$retired \
     SMORTRESS_INDEX_BIN=$repo_root/scripts/secrets-index.py \
-        hosts/server/scripts/smortress-secrets-seed.sh "$@"
+        hosts/server/scripts/secrets-seed.sh "$@"
 }
 
 # seed_once: the fixture, seeded as a boot would seed it.

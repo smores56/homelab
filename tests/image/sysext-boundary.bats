@@ -15,7 +15,7 @@ stage=lib/sysext/stage.sh
 boundary=lib/sysext/check-boundary.sh
 manifest=hosts/server/sysext/payload.tsv
 image=hosts/server/Containerfile
-required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
+required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 
 @test "the stager refuses a manifest row without a source" {
     printf 'hosts/server/units/systemd/absent.service\t/usr/lib/systemd/system/absent.service\n' \
@@ -38,7 +38,7 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 }
 
 @test "the boundary refuses a name the image also installs" {
-    printf 'hosts/server/units/systemd/smortress-password.service\t/usr/lib/systemd/system/smortress-password.service\n' \
+    printf 'hosts/server/units/systemd/user-password.service\t/usr/lib/systemd/system/user-password.service\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$image"
@@ -62,7 +62,7 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 @test "the boundary reads the image's instructions, not its comments" {
     printf '# the Caddyfile is the extension\047s now\nFROM scratch\n' \
         >"$BATS_TEST_TMPDIR/image"
-    printf 'hosts/edge/rootfs/usr/share/smoresnet/Caddyfile\t/usr/share/smoresnet/Caddyfile\n' \
+    printf 'hosts/edge/rootfs/usr/share/homelab/Caddyfile\t/usr/share/homelab/Caddyfile\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$BATS_TEST_TMPDIR/image"
@@ -70,7 +70,7 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 }
 
 @test "the boundary accepts a name in neither" {
-    printf 'hosts/server/units/systemd/smortress-fresh.service\t/usr/lib/systemd/system/smortress-fresh.service\n' \
+    printf 'hosts/server/units/systemd/fresh.service\t/usr/lib/systemd/system/fresh.service\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$image" \
@@ -109,11 +109,11 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
     assert_output $'aaa.service\nzzz.timer'
     # The generated subset is additive: an updater that predates it must still
     # read the bare list, so the two are separate files, not a kind column.
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlets.txt"
     assert_output ''
 }
 
@@ -135,9 +135,9 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
     assert_output $'work-network.service\nwork-volume.service\nwork.service'
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlets.txt"
     assert_output $'work-network.service\nwork-volume.service\nwork.service'
 }
 
@@ -156,7 +156,7 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
     assert [ -f "$BATS_TEST_TMPDIR/out/usr/lib/systemd/system/foo@.service" ]
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
     assert_output 'foo.timer'
 }
 
@@ -165,10 +165,10 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
-    assert [ -f "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt" ]
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    assert [ -f "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt" ]
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
     assert_output ''
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlets.txt"
     assert_output ''
 }
 
@@ -183,11 +183,11 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 
     run "$stage" --host edge --out "$BATS_TEST_TMPDIR/edge"
     assert_success
-    run cat "$BATS_TEST_TMPDIR/edge/usr/share/smortress/sysext-units.txt"
-    assert_output $'smoresnet-copyparty.service\nsmoresnet-recovery.service'
-    assert [ -f "$BATS_TEST_TMPDIR/edge/usr/share/smoresnet/Caddyfile" ]
-    assert [ -x "$BATS_TEST_TMPDIR/edge/usr/libexec/smoresnet-caddy-apply" ]
-    assert [ ! -e "$BATS_TEST_TMPDIR/edge/usr/share/smoresnet/recovery.secret" ]
+    run cat "$BATS_TEST_TMPDIR/edge/usr/share/homelab/sysext-units.txt"
+    assert_output $'copyparty.service\nrecovery.service'
+    assert [ -f "$BATS_TEST_TMPDIR/edge/usr/share/homelab/Caddyfile" ]
+    assert [ -x "$BATS_TEST_TMPDIR/edge/usr/libexec/caddy-apply" ]
+    assert [ ! -e "$BATS_TEST_TMPDIR/edge/usr/share/homelab/recovery.secret" ]
 }
 
 # A Quadlet is a generated unit by another name, and the generator's output
@@ -267,7 +267,7 @@ IMG
 # and a service the image installs (through a directory COPY here) is shadowed
 # by /run/systemd/generator. The file-name comparison cannot see that.
 @test "the boundary refuses a payload Quadlet whose generated unit the image installs" {
-    printf 'hosts/server/units/quadlet/pattern.container\t/usr/share/containers/systemd/smortress-apps.container\n' \
+    printf 'hosts/server/units/quadlet/pattern.container\t/usr/share/containers/systemd/apps.container\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
@@ -276,7 +276,7 @@ IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image"
     assert_failure
-    assert_output --partial 'smortress-apps.service'
+    assert_output --partial 'apps.service'
 }
 
 # The podman naming rule has three copies (the stager, the updater, this check).
@@ -291,7 +291,7 @@ IMG
             "$BATS_TEST_TMPDIR/authored/work.$ext" "$ext" >"$BATS_TEST_TMPDIR/payload.tsv"
         run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/staged-$ext"
         assert_success
-        staged=$(cat "$BATS_TEST_TMPDIR/staged-$ext/usr/share/smortress/sysext-quadlets.txt")
+        staged=$(cat "$BATS_TEST_TMPDIR/staged-$ext/usr/share/homelab/sysext-quadlets.txt")
 
         printf 'FROM scratch\nCOPY %s /usr/share/containers/systemd/work.%s\n' \
             "$BATS_TEST_TMPDIR/authored/work.$ext" "$ext" >"$BATS_TEST_TMPDIR/image-$ext"

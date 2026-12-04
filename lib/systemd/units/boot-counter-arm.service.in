@@ -4,8 +4,8 @@ Description=Re-arm greenboot's GRUB counter after a green boot
 # would have none to spend. Requires= keeps a red boot out: greenboot then owns
 # the rollback with the counter it arms on failure.
 DefaultDependencies=no
-After=greenboot-healthcheck.service {{UNIT_PREFIX}}-boot-rw.service
-Requires=greenboot-healthcheck.service {{UNIT_PREFIX}}-boot-rw.service
+After=greenboot-healthcheck.service boot-rw.service
+Requires=greenboot-healthcheck.service boot-rw.service
 Conflicts=shutdown.target
 Before=shutdown.target
 

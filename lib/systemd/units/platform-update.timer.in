@@ -1,14 +1,19 @@
 [Unit]
-Description=Daily platform update schedule
+Description=Update the host image on schedule
 
 [Timer]
 # One window, not a poll: the timer is the only trigger, and the reference is the
-# published tag. Persistent=false so a host that was off is not owed a reboot on
-# the way up; the next window is the retry.
+# published tag. The window, its persistence and its jitter are the host's facts:
+# the servers keep a plain window, because a burst of missed runs is what the
+# stagger exists to prevent and the next window is the retry; the laptop and tang
+# set PLANE_TIMER_PERSISTENT, so a run missed while the host was off happens when
+# it comes back. A host with no PLANE_TIMER_DELAY renders no
+# RandomizedDelaySec= line at all rather than an empty one.
 OnCalendar={{PLANE_ONCALENDAR}}
 AccuracySec=1min
-Persistent=false
-Unit={{UNIT_PREFIX}}-platform-update.service
+{{#ifset PLANE_TIMER_PERSISTENT}}Persistent={{PLANE_TIMER_PERSISTENT}}
+{{/ifset}}{{#ifset PLANE_TIMER_DELAY}}RandomizedDelaySec={{PLANE_TIMER_DELAY}}
+{{/ifset}}Unit=platform-update.service
 
 [Install]
 WantedBy=timers.target

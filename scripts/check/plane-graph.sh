@@ -9,11 +9,11 @@
 # enables, and a secret path some step actually produces.
 #
 # The class this exists for is the one no other gate sees. On 2026-12-01 the
-# edge's smoresnet-platform-update.service named OnFailure=smoresnet-page@%n.service
-# and the image shipped no such unit, so a failed nightly switch on the internet-
-# facing host paged nobody; the runbook described the page, both checkers grepped
-# the OnFailure= string, and systemd-analyze verify exits 0 on a dangling
-# OnFailure= because the target is expanded at failure time.
+# edge's platform-update.service named OnFailure=deploy-page@%n.service and the
+# image shipped no such unit, so a failed nightly switch on the internet-facing
+# host paged nobody; the runbook described the page, both checkers grepped the
+# OnFailure= string, and systemd-analyze verify exits 0 on a dangling OnFailure=
+# because the target is expanded at failure time.
 #
 # Exit 0 when every reference resolves; otherwise one `FAIL <what>: <why>` line
 # per problem and `N checks, N problems`, in the style of hosts/server/check.sh.
@@ -38,8 +38,9 @@ containerfile_of() {
 # resolve_target <target> <unit>: the unit a failure hook instantiates.
 #
 # %n is the full unit name and %N the same without its suffix, so a template
-# hook on a `.service` expands to `page@foo.service.service`. The instantiated
-# name is satisfied by its template, which is what has to be shipped.
+# hook on a `.service` expands to `deploy-page@foo.service.service`. The
+# instantiated name is satisfied by its template, which is what has to be
+# shipped.
 resolve_target() {
   local target=${1//%n/$2}
   target=${target//%N/${2%.*}}
@@ -59,10 +60,10 @@ resolve_target() {
 secret_has_producer() {
   local host=$1 path=$2 name
   case $path in
-    /run/smortress/secrets/*)
+    /run/homelab/secrets/*)
       name=${path##*/}
       awk -v want="$name" '$1 == want { found = 1 } END { exit !found }' \
-        "$repo/hosts/server/rootfs/usr/share/smortress/secrets.manifest"
+        "$repo/hosts/server/rootfs/usr/share/homelab/secrets.manifest"
       ;;
     *)
       # No decrypt path on the edge: an operator stages the file, and the runbook
@@ -76,7 +77,7 @@ secret_has_producer() {
 # installed <containerfile> <binary>: the image builds it in.
 #
 # A host names the destination (COPY ... /usr/libexec/x) or copies the script its
-# install loop derives the binary from (the server's smortress-src strips .sh), so
+# install loop derives the binary from (the server's libexec loop strips .sh), so
 # both count. A line that only asserts the path exists does not: that is the
 # check, not the install, and it passes on a path the image no longer installs.
 installed() {
@@ -118,12 +119,11 @@ for host in server edge; do
   done
   # A switch that stops paging is the defect this check exists for, so the hook
   # is required rather than merely resolved wherever it appears.
-  prefix=$(sed -n 's/^UNIT_PREFIX=//p' "$facts" | tr -d '"')
-  if grep -q '^OnFailure=' "$out/$prefix-platform-update.service" 2>/dev/null; then
+  if grep -q '^OnFailure=' "$out/platform-update.service" 2>/dev/null; then
     ok "the daily switch on $host pages on failure"
   else
     fail "the daily switch on $host pages on failure" \
-      "$prefix-platform-update.service carries no OnFailure="
+      'platform-update.service carries no OnFailure='
   fi
 
   # Every helper a unit runs is installed by the image that runs it. A path from
@@ -164,7 +164,7 @@ for host in server edge; do
     else
       fail "$host: $path has a producer" 'no manifest entry, path row or runbook step makes it'
     fi
-  done < <(grep -rhoE '/run/smortress/secrets/[^ "]+|/etc/smoresnet/[^ "]+' "$out" | sort -u)
+  done < <(grep -rhoE '/run/homelab/secrets/[^ "]+|/etc/homelab/[^ "]+' "$out" | sort -u)
 
   rm -rf "$out"
   trap - EXIT

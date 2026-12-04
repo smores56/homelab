@@ -14,7 +14,7 @@
 # smortress is asserted statically, not reproduced here.
 load ../helpers
 
-unit=hosts/server/units/systemd/smortress-agent-mail-stream.service
+unit=hosts/server/units/systemd/agent-mail-stream.service
 
 # The suites import from lib/python/ the way the collector containers do.
 export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"
@@ -240,8 +240,8 @@ PY
 }
 
 @test "the feed waits for the dataset it writes" {
-    grep -qE '^Requires=.*smortress-zfs-ready@state-agent-feeds\.service' "$unit" &&
-        grep -qE '^After=.*smortress-zfs-ready@state-agent-feeds\.service' "$unit"
+    grep -qE '^Requires=.*zfs-ready@state-agent-feeds\.service' "$unit" &&
+        grep -qE '^After=.*zfs-ready@state-agent-feeds\.service' "$unit"
 }
 
 @test "there is no publisher left beside the feed" {

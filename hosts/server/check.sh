@@ -54,6 +54,10 @@ check() {
 }
 has() { grep -rqF -- "$1" "$2"; }
 lacks() { ! grep -rqF -- "$1" "$2"; }
+# A name one list line is: `lacks` is a substring test, and a type name a host
+# also spells as a dataset alias (`apps.service` inside
+# `zfs-ready@state-apps.service`) would read as the unit it is not.
+lacks_line() { ! grep -qxF -- "$1" "$2"; }
 count() { grep -cF -- "$1" "$2" || true; }
 # The runtime extension's payload is the other half of the image's file list
 # (SDLC #1234, #1239): a unit or program there is shipped by lib/sysext/stage.sh
@@ -62,7 +66,7 @@ count() { grep -cF -- "$1" "$2" || true; }
 # and the destination may end in `/` to keep the source's basename, exactly as
 # the stager reads it.
 sysext_manifest=hosts/server/sysext/payload.tsv
-sysext_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+sysext_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 payload_destinations() { # <manifest>
   awk -F'\t' '$1 !~ /^[[:space:]]*(#|$)/ && $2 != "" {
     dest = $2
