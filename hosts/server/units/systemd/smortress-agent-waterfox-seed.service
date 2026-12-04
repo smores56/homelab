@@ -38,16 +38,18 @@ Type=oneshot
 # session readable by every process in the group, and the seeder's own extraction
 # inherits this umask.
 UMask=0077
-# `CHOWN` is the one capability this keeps, and it is not optional: the seeder
-# hands every extracted file to the user the browser runs as (1000), and a
-# container root with `--cap-drop=all` cannot call chown -- measured on the
-# deployed unit, where the extraction ended in `[Errno 1] Operation not
-# permitted` and the journal reported it as a refusal. Running the one-shot as
-# 1000 instead is not available: the archive is root-only by design.
+# It runs as the browser's user, not as root, and that is what keeps the
+# capability set empty. Root with `--cap-drop=all` is weaker than 1000 here:
+# without DAC_OVERRIDE it cannot even create the staging directory inside the
+# 0700 volume, which is how the first two boots failed -- `[Errno 13] Permission
+# denied: '/data/.seed-...'`, reported as a refusal. As 1000 every extracted file
+# is already owned by the user that reads it, so the seeder's chown is a no-op
+# the kernel allows without CAP_CHOWN (measured: chown to your own uid succeeds
+# unprivileged). The archive is staged owned by the same uid for that reason.
 #
 ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-waterfox-seed \
   --network none \
-  --read-only --cap-drop=all --cap-add=CHOWN --security-opt no-new-privileges \
+  --read-only --cap-drop=all --security-opt no-new-privileges --user 1000:1000 \
   --tmpfs /tmp:rw,size=64m \
   --volume /var/lib/agent/local/quarantine/waterfox-seed.tar.gz:/seed/waterfox-seed.tar.gz:ro,z \
   --volume /var/lib/agent/local/quarantine/waterfox-profile:/data:z \

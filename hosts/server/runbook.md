@@ -1454,8 +1454,9 @@ tar -C ~ -czf waterfox-seed.tar.gz \
 # and without cert9 the login manager cannot decrypt the session, so the browser
 # starts signed out and nothing is ever collected.
 
-# On the host, as the only copy of the session: root-only, then hand it over.
-sudo install -m 0600 -o root -g root waterfox-seed.tar.gz \
+# On the host, as the only copy of the session: 0600, owned by the uid the seed
+# and the browser both run as (1000), which is the only uid that may read it.
+sudo install -m 0600 -o core -g core waterfox-seed.tar.gz \
   /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
 rm -f waterfox-seed.tar.gz
 sudo systemctl start smortress-agent-waterfox-seed.service
