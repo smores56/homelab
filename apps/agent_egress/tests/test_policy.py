@@ -51,7 +51,7 @@ class DocumentTest(unittest.TestCase):
                 search=["api.search.example.com:443", "api.search.example.com:80"],
             )
         )
-        self.assertEqual(policy.source_names, ("waterfox", "search"))
+        self.assertEqual(policy.source_names, ("search", "waterfox"))
         self.assertEqual(
             policy.allowlist("search"),
             frozenset({("api.search.example.com", 443), ("api.search.example.com", 80)}),
