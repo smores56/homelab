@@ -29,6 +29,7 @@ WRITABLE_SCRIPTS = ("main", "agent-rules")
 READ_ONLY_SCRIPTS = ("human-rules", "managed")
 
 _QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
+_READY = re.compile(r"^OK\b.*ready for \d+ bytes", re.IGNORECASE)
 _LITERAL = re.compile(r"\{(\d+)\+?\}")
 _STATUS = ("OK", "NO", "BYE")
 
@@ -103,6 +104,20 @@ class SieveSession:
                 return status, lines, line
             lines.append(line)
 
+    def _literal_response(self):
+        """The verdict, past a server's interim "ready for N bytes" acknowledgement.
+
+        Stalwart answers a literal command before reading its octets with an
+        ``OK Ready for N bytes.``; that is not the command's result. A server
+        that reads the literal without acknowledging sends one response and no
+        such line, so this loop is a no-op there.
+        """
+        while True:
+            status, lines, line = self._response()
+            if status == "OK" and _READY.match(line):
+                continue
+            return status, lines, line
+
     def command(self, text, what):
         self._send(text)
         status, lines, line = self._response()
@@ -154,14 +169,14 @@ class SieveSession:
     def checkscript(self, script):
         data = script.encode("utf-8")
         self._send(f"CHECKSCRIPT {{{len(data)}}}\r\n".encode() + data + b"\r\n")
-        status, _lines, answer = self._response()
+        status, _lines, answer = self._literal_response()
         if status != "OK":
             raise SieveError(f"the script does not compile: {answer}")
 
     def putscript(self, name, script):
         data = script.encode("utf-8")
         self._send(f"PUTSCRIPT {quote(name)} {{{len(data)}}}\r\n".encode() + data + b"\r\n")
-        status, _lines, answer = self._response()
+        status, _lines, answer = self._literal_response()
         if status != "OK":
             raise SieveError(f"PUTSCRIPT {name} was refused: {answer}")
 
