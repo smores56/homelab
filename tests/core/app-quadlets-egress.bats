@@ -255,6 +255,13 @@ unset _flag
     "$waterfox_seed"
 }
 
+# chown(2) to the browser's uid needs CAP_CHOWN even for container root, and the
+# archive is root-only, so running the one-shot as 1000 is not an alternative:
+# dropping every capability and adding none is a seed that dies on the last step.
+@test "the seeder may chown the extracted profile and nothing else" {
+  grep -qF -- '--cap-drop=all --cap-add=CHOWN' "$waterfox_seed"
+}
+
 @test "the seeder is a local one-shot with no address" {
   assert_equal "$(grep -cE '^ *--network ' "$waterfox_seed")" 1 &&
     grep -qE '^ *--network none' "$waterfox_seed"

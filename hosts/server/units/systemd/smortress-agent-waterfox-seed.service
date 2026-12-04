@@ -38,9 +38,16 @@ Type=oneshot
 # session readable by every process in the group, and the seeder's own extraction
 # inherits this umask.
 UMask=0077
+# `CHOWN` is the one capability this keeps, and it is not optional: the seeder
+# hands every extracted file to the user the browser runs as (1000), and a
+# container root with `--cap-drop=all` cannot call chown -- measured on the
+# deployed unit, where the extraction ended in `[Errno 1] Operation not
+# permitted` and the journal reported it as a refusal. Running the one-shot as
+# 1000 instead is not available: the archive is root-only by design.
+#
 ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-waterfox-seed \
   --network none \
-  --read-only --cap-drop=all --security-opt no-new-privileges \
+  --read-only --cap-drop=all --cap-add=CHOWN --security-opt no-new-privileges \
   --tmpfs /tmp:rw,size=64m \
   --volume /var/lib/agent/local/quarantine/waterfox-seed.tar.gz:/seed/waterfox-seed.tar.gz:ro,z \
   --volume /var/lib/agent/local/quarantine/waterfox-profile:/data:z \
