@@ -1,0 +1,89 @@
+#!/usr/bin/env bats
+# bats file_tags=image
+# The RPM payload kind (SDLC #1265, T1): a signed RPM becomes a /usr tree a
+# sysext can carry.
+#
+# The recipe is deliberately small: verify the sha256, require a valid RPM
+# signature, extract with rpm2cpio/cpio (modes and symlinks survive), and keep
+# /usr only. The packages it will carry (`umbriel-nightly` and its portal) are
+# pure /usr today, but a package that grew an /etc file must not smuggle it into
+# the merge.
+#
+#   bats tests/image/sysext-rpm-payload.bats
+load ../helpers
+
+payload=lib/sysext/rpm-payload.sh
+
+setup() {
+    stub=$BATS_TEST_TMPDIR/bin
+    install -d "$stub"
+    root=$BATS_TEST_TMPDIR/root
+    install -d "$root/usr/bin" "$root/usr/share/umbriel" "$root/etc"
+    printf '#!/bin/sh\n' >"$root/usr/bin/umbriel"
+    chmod 0755 "$root/usr/bin/umbriel"
+    ln -s umbriel "$root/usr/bin/umbriel-link"
+    printf 'upstream\n' >"$root/usr/share/umbriel/config.toml"
+    printf 'shadow\n' >"$root/etc/umbriel.conf"
+    (cd "$root" && find . -print0 | cpio --null -o -H newc --quiet) \
+        >"$BATS_TEST_TMPDIR/pkg.cpio"
+
+    cat >"$stub/rpm2cpio" <<EOF
+#!/bin/sh
+cat "$BATS_TEST_TMPDIR/pkg.cpio"
+EOF
+    cat >"$stub/rpmkeys" <<'EOF'
+#!/bin/sh
+printf '%s\n' "${STUB_SIG:-digests signatures OK}"
+EOF
+    chmod +x "$stub"/*
+    export PATH=$stub:$PATH
+    export STUB_SIG='digests signatures OK'
+    rpm=$BATS_TEST_TMPDIR/pkg.rpm
+    printf 'fixture rpm bytes\n' >"$rpm"
+    sha=$(sha256sum "$rpm" | cut -d' ' -f1)
+}
+
+@test "extracts /usr only, keeps modes and symlinks, applies exclusions" {
+    run "$payload" --rpm "$rpm" --sha256 "$sha" \
+        --out "$BATS_TEST_TMPDIR/out" \
+        --exclude /usr/share/umbriel/config.toml
+    assert_success
+    assert [ -x "$BATS_TEST_TMPDIR/out/usr/bin/umbriel" ]
+    assert [ -L "$BATS_TEST_TMPDIR/out/usr/bin/umbriel-link" ]
+    assert [ "$(readlink "$BATS_TEST_TMPDIR/out/usr/bin/umbriel-link")" = umbriel ]
+    assert [ ! -e "$BATS_TEST_TMPDIR/out/etc/umbriel.conf" ]
+    assert [ ! -e "$BATS_TEST_TMPDIR/out/usr/share/umbriel/config.toml" ]
+}
+
+@test "refuses a sha256 that does not match the RPM" {
+    run "$payload" --rpm "$rpm" --sha256 "$(printf '0%.0s' {1..64})" \
+        --out "$BATS_TEST_TMPDIR/out"
+    assert_failure 2
+    assert_output --partial 'sha256'
+}
+
+@test "refuses an RPM without a signature" {
+    STUB_SIG='digests OK'
+    run "$payload" --rpm "$rpm" --sha256 "$sha" --out "$BATS_TEST_TMPDIR/out"
+    assert_failure 2
+    assert_output --partial 'not signed'
+}
+
+@test "refuses an exclude outside /usr" {
+    run "$payload" --rpm "$rpm" --sha256 "$sha" --out "$BATS_TEST_TMPDIR/out" \
+        --exclude /etc/umbriel.conf
+    assert_failure 2
+    assert_output --partial 'exclude'
+}
+
+@test "refuses a package with no /usr tree" {
+    (cd "$BATS_TEST_TMPDIR" && install -d empty && cd empty &&
+        find . | cpio -o -H newc --quiet) >"$BATS_TEST_TMPDIR/empty.cpio"
+    cat >"$stub/rpm2cpio" <<EOF
+#!/bin/sh
+cat "$BATS_TEST_TMPDIR/empty.cpio"
+EOF
+    run "$payload" --rpm "$rpm" --sha256 "$sha" --out "$BATS_TEST_TMPDIR/out"
+    assert_failure 2
+    assert_output --partial 'no /usr'
+}

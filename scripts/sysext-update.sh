@@ -131,8 +131,10 @@ else
   work=$(mktemp -d "${TMPDIR:-/var/tmp}/sysext.XXXXXX")
   trap 'find "$work" -mindepth 1 -delete; rmdir "$work"' EXIT
 
-  curl -fsSL --retry 3 --max-time 600 -o "$work/$asset" "$base/$asset"
-  curl -fsSL --retry 3 --max-time 60 -o "$work/$asset.sha256" "$base/$asset.sha256"
+  # The connect timeout is what keeps a boot with no route from spending the
+  # first-boot unit's whole bound on a socket that will never open.
+  curl -fsSL --retry 3 --connect-timeout 10 --max-time 600 -o "$work/$asset" "$base/$asset"
+  curl -fsSL --retry 3 --connect-timeout 10 --max-time 60 -o "$work/$asset.sha256" "$base/$asset.sha256"
   # The digest beside the asset is the host's own check: the release write is a
   # push-path action, and this is the only thing that says the bytes are the ones
   # that were published.

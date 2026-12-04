@@ -23,7 +23,7 @@ After=network-online.target smortress-sops-decrypt.service smortress-quadlet-sec
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-media@sha256:b6e717ad5469929d865f3480e18556342b0f30da96c75f6915bdc5f7ce90166d
+Image=ghcr.io/smores56/homelab-platform/agent-media@sha256:3dfd30deedb0d516ad78b969132126914e7140d9b24ddee9cb9870ba7fead4ff
 ContainerName=smortress-agent-media
 Network=agent-local.network
 Network=immich.network

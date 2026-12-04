@@ -262,3 +262,88 @@ uptime -s           # the session that started before the window
 
 `sudo bootc rollback` reverts a deployment that booted badly; it does not revert
 `/var`.
+
+## 7. The compositor's extension
+
+Umbriel and its portal ride the runtime system extension, not the image
+(SDLC #1265), so the compositor updates without an image build or a reboot. The
+image ships the login contract (greetd, `start-session`) and the Fedora
+dependency closure; the extension ships the compositor, the portal, the user
+units and the fallback config. The design is in `README.md`.
+
+### Prove it is merged and current
+
+```sh
+systemd-sysext status
+#   laptop        /var/lib/extensions/laptop.sysext.raw
+#                 /usr/bin/start-umbriel  (the host fact SYSEXT_REQUIRED)
+rpm -qa | grep -E 'umbriel|portal-umbriel'
+#   the pair is not an RPM install: it lives in the DDI, so this prints nothing
+journalctl -u smorespro-sysext-update.service -b   # the last nightly run
+```
+
+A nightly merge replaces `/usr` under the running session and does not touch it:
+the session keeps the compositor it started with. Log out and in to run the new
+one, or `sudo systemctl restart greetd` from a TTY.
+
+### The boot fetched it, or the boot gave a shell
+
+`smorespro-sysext-first-boot.service` is conditioned on `/usr/bin/start-umbriel`:
+a boot whose merged tree lacks it runs `/usr/libexec/sysext-update` before
+greetd, bounded to five minutes. A boot before the extension has ever landed is
+the normal case for a fresh install; a boot after a bad DDI is the failure case.
+Either way a fetch that cannot finish gives `start-session`'s fallback, a login
+shell as `smores`, and the 04:00 timer retries.
+
+```sh
+systemctl status smorespro-sysext-first-boot.service
+#   inactive (dead) is success for a oneshot; failed means the fetch or the
+#   capability check gave up, and greetd started the shell
+journalctl -u smorespro-sysext-first-boot.service -b
+systemctl status smorespro-sysext-update.timer         # the retry
+```
+
+### Roll back a bad extension
+
+A fetch that replaces an installed image keeps the previous one beside it, as
+`laptop.sysext.raw.prev`. No reboot and no deployment is involved.
+
+```sh
+ls -l /var/lib/extensions/laptop.sysext.raw*
+# with the SAME policy the updater uses: the default accepts an image whose
+# signature could not be validated, which would gate nothing
+sudo cp /var/lib/extensions/laptop.sysext.raw.prev /var/lib/extensions/laptop.sysext.raw
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed
+sudo systemctl restart greetd     # or log out and in
+```
+
+A host that has only ever had one image installed has no `.prev` -- the fetch
+that put it there replaced nothing. There is no earlier image to go back to:
+delete it so the next boot fetches a current one, and the timer installs the
+next publish regardless.
+
+```sh
+sudo rm /var/lib/extensions/laptop.sysext.raw
+sudo systemctl restart smorespro-sysext-first-boot.service
+```
+
+A DDI that fails to merge at boot is installed and not merged -- the shell is
+what starts. `systemd-sysext status` shows it present, and the journal names the
+reason (a signature, a `VERSION_ID`, an `ARCHITECTURE`); copying `.prev` back or
+deleting the file is the way out. `bootc rollback` is for the image, never for
+the extension: `/var/lib/extensions` is shared by every deployment.
+
+### After a Fedora release upgrade
+
+The DDI names `ID=fedora`, `VERSION_ID=45` and `ARCHITECTURE`, and systemd matches
+those as exact strings, so the old release's extension does not merge on the new
+one. The first boot of a new Fedora release reaches the shell until
+`SYSEXT_VERSION_ID` is bumped in `lib/hosts.d/laptop.env`, that push publishes the
+new release's extension, and the timer installs it; that is expected, not a
+failure. Check `systemd-sysext status` -- an extension that is present but
+skipped is this case.
+
+```sh
+systemd-sysext status                    # present but not merged
+journalctl -u smorespro-sysext-update.service -b   # the nightly run, not the timer
+```

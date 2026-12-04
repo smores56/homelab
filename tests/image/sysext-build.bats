@@ -58,3 +58,33 @@ EOF
     assert_success
     assert_output --partial 'verity-sig'
 }
+
+# The pair's RPM is extracted before the manifest rows, and both name
+# /usr/share/umbriel/config.toml: the repository's fallback is what a session must
+# read, so a row has to win over the tree an earlier layer staged (SDLC #1265).
+@test "a manifest row wins over the tree the RPM payload already staged" {
+    local out=$BATS_TEST_TMPDIR/payload
+    install -d "$out/usr/share/umbriel" "$BATS_TEST_TMPDIR/authored"
+    printf 'upstream default\n' >"$out/usr/share/umbriel/config.toml"
+    printf 'the repository fallback\n' >"$BATS_TEST_TMPDIR/authored/config.toml"
+    local manifest=$BATS_TEST_TMPDIR/payload.tsv
+    printf '%s\t/usr/share/umbriel/config.toml\n' \
+        "$BATS_TEST_TMPDIR/authored/config.toml" >"$manifest"
+    run lib/sysext/stage.sh --manifest "$manifest" --out "$out"
+    assert_success
+    assert_equal "$(cat "$out/usr/share/umbriel/config.toml")" 'the repository fallback'
+}
+
+# The publish compares this digest beside the pair, so it has to be stable (the
+# same tree answers the same thing) and per host (one host's row is not another's
+# input). SDLC #1265.
+@test "the payload inputs digest is stable and per host" {
+    local first
+    first=$(lib/sysext/payload-inputs.sh --host laptop)
+    [[ $first =~ ^[0-9a-f]{64}$ ]]
+    assert_equal "$(lib/sysext/payload-inputs.sh --host laptop)" "$first"
+    [ "$first" != "$(lib/sysext/payload-inputs.sh --host edge)" ] ||
+        fail "two hosts answered one digest"
+    run lib/sysext/payload-inputs.sh --host tang
+    assert_failure 2
+}

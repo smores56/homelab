@@ -1,14 +1,15 @@
 # Publishes the laptop's runtime system extension when its content changes
-# (SDLC #1234, #1243).
+# (SDLC #1234, #1243, #1265).
 #
-# The session config lives in the extension and the image carries only symlinks
-# to it, so this is the trigger that makes a config edit land without an image:
-# the bootc image's trigger is publish-laptop-image.yml, and a change under
-# hosts/laptop/sysext/ belongs here.
+# The extension carries the Umbriel compositor, its portal and the session
+# config, and the image carries only the login contract and the pair's
+# dependency closure. Two things move the extension: a change under
+# hosts/laptop/sysext/ (a row, the package table), and a pair Terra rebuilt.
 #
-# The build, the signature and the release are publish-sysext.yml's, shared with
-# every host that has a payload. This file is the trigger: a `workflow_call`
-# definition cannot own one, and the payload is per host.
+# The build, the signature, the release and the unchanged-pair comparison are
+# publish-sysext.yml's, shared with every host that has a payload. This file is
+# the trigger: a `workflow_call` definition cannot own one, and the cadence is
+# the pair's.
 name: publish-laptop-sysext
 
 on:
@@ -18,8 +19,9 @@ on:
       # The manifest and everything it ships: the session config is authored
       # here, so a row and its file move together.
       - "hosts/laptop/sysext/**"
-      # The recipe: stage.sh assembles the payload, build.sh makes and signs the
-      # DDI, label.sh takes the target's labels.
+      # The recipe: stage.sh assembles the payload, terra-pair.sh resolves and
+      # extracts the pair, build.sh makes and signs the DDI, label.sh takes the
+      # target's labels.
       - "lib/sysext/**"
       # The facts stage.sh renders extension-release.laptop from.
       - "lib/hosts.d/laptop.env"
@@ -27,7 +29,18 @@ on:
       # sign or release step triggers no publish.
       - ".github/workflows/publish-sysext.yml"
       - ".github/workflows/publish-laptop-sysext.yml"
+  # Terra rebuilds the pair up to four times a day, so the schedule is its
+  # cadence, half an hour behind it: a night the pair did not move resolves the
+  # same NEVRA and publishes nothing.
+  schedule:
+    - cron: "30 0,6,12,18 * * *"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "resolve and compare, publish nothing"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -37,4 +50,7 @@ jobs:
     uses: ./.github/workflows/publish-sysext.yml
     with:
       host: laptop
+      # A push has no dispatch input, and the shared definition's default is the
+      # honest answer for it: resolve, compare, publish what changed.
+      dry_run: ${{ inputs.dry_run || false }}
     secrets: inherit

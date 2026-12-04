@@ -18,20 +18,22 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, and the NymVPN pin a refresh edits. The shared CI and terminal pins (cosign, Zellij) keep one copy in `lib/pins.env` |
 | `Containerfile` | the derived image: one explicit package set, config copy, unit enables, `bootc container lint` |
 | `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login` and `sudo` PAM stacks, the FIDO2 mapping the `sudo` stack reads, the two bootc update drop-ins, and the session-start reminder |
+| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the Terra pair the extension carries, and `usr/` for the authored files themselves |
 | `scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
 | `scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
-| runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, and the reboot that applies a staged update |
+| runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, the reboot that applies a staged update, and the compositor extension's inspection and rollback |
 | `check.sh` + `check/` | the one driver and its per-subject sections: static checks over the files above; `tests/image/laptop-image.bats` runs the driver in CI whenever the laptop tree changes |
 | `switch.md` | the pre-bootc migration runbook: keep a way back, verify the digest against the shipped policy, switch, first-boot checklist, and the pull-failure escape hatch |
 
 ## Rules
 
-- The image is self-contained. The fallback Umbriel config
-  (`sysext/usr/share/umbriel/config.toml`, behind the `/etc/umbriel/config.toml` symlink)
-  starts only what this Containerfile installs,
-  so a host that has never seen `dotfiles` still gets a usable session;
+- The image is self-contained for the login, not for the desktop. The fallback
+  Umbriel config (`sysext/usr/share/umbriel/config.toml`, behind the
+  `/etc/umbriel/config.toml` symlink) starts only what this Containerfile
+  installs, so a host that has never seen `dotfiles` still gets a usable session;
   `dotfiles` layers an interactive environment on top, and nothing here reads
-  it.
+  it. The compositor and the portal themselves arrive with the extension, and
+  `start-session` falls back to a login shell when it is not there.
 - The base tracks the `fedora-bootc` release tag (`FEDORA_VERSION=45` in
   `pins.env`), not a digest. Quay garbage-collects the manifests behind
   that tag within hours, so a pinned digest rots into `manifest unknown`: three
@@ -60,11 +62,12 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 ## Rebuilds
 
-Nothing rebuilds on a schedule. A build happens when this repository changes,
-and a change to `hosts/laptop/**` is what publishes a new image. The
+Nothing rebuilds the image on a schedule. A build happens when this repository
+changes, and a change to `hosts/laptop/**` is what publishes a new image. The
 base needs no refresh step: the next build picks up whatever
 `fedora-bootc:${FEDORA_VERSION}` resolves to, and the digest it got is on the
-image.
+image. The compositor's extension is the one artifact with a cadence of its own
+(below).
 
 A NymVPN release is the one thing worth moving by hand:
 
@@ -120,6 +123,65 @@ cat ~/.local/state/bootc-update-pending           # what the fresh session was t
 ```
 
 `runbook.md` walks the same thing with a hand at the keyboard.
+
+## The compositor's runtime extension
+
+Umbriel and its portal are a signed system extension, not image content
+(SDLC #1265). The image keeps the login contract (greetd, `start-session`, the
+`/etc/umbriel/config.toml` symlink) and the Fedora dependency closure the pair
+links against; the extension carries `/usr/bin/umbriel`, the portal, the user
+units and the fallback config. A compositor update is therefore two things the
+laptop does on its own -- the scheduled publish and the next fetch -- plus one
+login, with no image build and no reboot.
+
+**Publish.** `.github/workflows/publish-laptop-sysext.yml` runs at 00:30, 06:30,
+12:30 and 18:30 UTC, half an hour behind Terra's own rebuilds, and on demand. The
+shared definition resolves the current signed pair from Terra's repodata (a
+NEVRA URL is pruned, so a pin rots), verifies the RPM signature and sha256,
+extracts `/usr` only, and compares the pair with the `laptop.nevra` line
+published beside the DDI: an unchanged pair builds nothing. A moved pair runs
+`ldd` against the published laptop image before signing, so a nightly that grew
+a library the image lacks fails the publish instead of the login.
+
+**Acquisition.** A boot whose merged tree does not carry `/usr/bin/start-umbriel`
+fetches the extension before greetd starts: `smorespro-sysext-first-boot.service`
+is conditioned on that capability, runs `/usr/libexec/sysext-update` under a
+five-minute bound, and greetd is ordered behind it. The DDI lands on persistent
+`/var`, so every later boot merges it with no network at all and the condition
+is false. A boot that cannot fetch -- no network, or a fetch that overruns the
+bound -- starts `start-session`, which runs `/bin/sh -l` as `smores`, and the
+04:00 timer tries again; nothing needs a hand. There is no baseline copy in the
+image: the fetch is the acquisition.
+
+**Apply.** `SYSEXT_APPLY=0`: nothing in the payload is a file a running service
+has already read. The nightly merge replaces `/usr` under a live session, the
+session keeps the compositor it started with, and the next login runs the new
+one. `systemctl restart greetd` applies it immediately, from a TTY.
+
+**Recovery.** The merge verifies the DDI's verity signature against the trust
+anchor the image ships, so a bad or unsigned DDI does not merge and the shell
+starts. A fetch that replaced an installed image keeps the previous one at
+`/var/lib/extensions/laptop.sysext.raw.prev`; copy it back and refresh:
+
+```sh
+sudo cp /var/lib/extensions/laptop.sysext.raw.prev \
+  /var/lib/extensions/laptop.sysext.raw
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed
+```
+
+then log out and in again (or, from a TTY, `sudo systemctl restart greetd`). A
+host that has only ever had one image installed has no `.prev`: delete the file
+and the next boot's fetch replaces it. No bootc action is involved either way:
+the extension is not a deployment, and `bootc rollback` does not move it.
+`runbook.md` section 7 walks the same steps with a hand at the keyboard.
+
+**The Fedora release gap.** `extension-release.laptop` carries `ID=fedora`,
+`VERSION_ID=45` and `ARCHITECTURE`, and systemd matches all three as exact
+strings. A Fedora release upgrade (or a different architecture) makes the
+installed DDI silently not merge, so the first boot of the new release reaches
+the shell until `SYSEXT_VERSION_ID` is bumped in `lib/hosts.d/laptop.env`, that
+push publishes the new release's extension, and the timer installs it. That gap is the accepted cost of not binding a DDI to a base
+digest; the same gap exists on the way back.
 
 ## Package sources
 

@@ -105,11 +105,14 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # asserts the binary below.
 #
 # Umbriel ships no Fedora package. Terra's nightly is the documented Fedora
-# source for the compositor and its portal, and its RPM repository stays enabled
-# because a nightly needs updates. The repo file and the key that verifies it
-# both come from Terra's own source: terra.repo points gpgkey at a file only
+# source for the compositor and its portal, and it is a build-time source: the
+# image downloads the pair to resolve and install their dependency closure,
+# then removes the pair's RPMs and Terra itself. The runtime sysext carries the
+# compositor and portal files. The repo file and the key that verifies it both
+# come from Terra's own source: terra.repo points gpgkey at a file only
 # terra-gpg-keys installs, so the key has to be in place before the transaction
 # that installs it, or dnf5 cannot read the repository at all.
+COPY hosts/laptop/sysext/packages.txt /run/build/packages.txt
 RUN set -eux; \
     releasever="$(rpm -E %fedora)"; \
     curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 60 \
@@ -120,9 +123,32 @@ RUN set -eux; \
       "https://raw.githubusercontent.com/terrapkg/packages/f${releasever}/anda/terra/gpg-keys/RPM-GPG-KEY-terra${releasever}"; \
     dnf5 -y --setopt=install_weak_deps=False install terra-release terra-gpg-keys
 
+# The pair's dependency closure: dnf5 resolves what the compositor and portal
+# need, the pair's own RPMs are deleted, and the rest install. The image never
+# carries a compositor or portal file; the sysext does. Terra leaves with the
+# transaction.
+#
+# localpkg_gpgcheck verifies a local RPM against the rpmdb's keys, and the base
+# imports none of the Fedora ones -- dnf5 reads them from the repository's
+# gpgkey file when it installs from a repo, which a local file has no repo to
+# name. Without the import every Fedora package fails the check. The key file is
+# the one the base's own repositories name, out of fedora-gpg-keys' /usr/share
+# tree; /etc/pki/rpm-gpg is empty there.
+RUN set -eux; \
+    pkgs=$(grep -vE '^[[:space:]]*(#|$)' /run/build/packages.txt); \
+    install -d /tmp/deps; \
+    dnf5 -y --setopt=install_weak_deps=False download --arch="$(uname -m)" --resolve --destdir=/tmp/deps $pkgs; \
+    for pkg in $pkgs; do rm -f /tmp/deps/"$pkg"-*.rpm; done; \
+    rpm --import "/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$(rpm -E %fedora)-$(uname -m)"; \
+    dnf5 -y --setopt=install_weak_deps=False --setopt=localpkg_gpgcheck=True --disablerepo='*' install /tmp/deps/*.rpm; \
+    rm -rf /tmp/deps; \
+    dnf5 -y remove terra-release terra-gpg-keys; \
+    rm -f /etc/yum.repos.d/terra.repo /etc/pki/rpm-gpg/RPM-GPG-KEY-terra*; \
+    dnf5 clean all
+
 RUN set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
-      umbriel-nightly noctalia greetd dbus-tools xorg-x11-server-Xwayland \
+      noctalia greetd dbus-tools xorg-x11-server-Xwayland \
       xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-gnome \
       pipewire wireplumber pipewire-alsa pipewire-pulseaudio pipewire-utils alsa-ucm rtkit \
       speech-dispatcher speech-dispatcher-espeak-ng speech-dispatcher-utils \
@@ -187,9 +213,9 @@ RUN set -eux; \
     install -m 0755 /tmp/zellij /usr/bin/zellij; \
     rm -f /tmp/zellij /tmp/zellij.tar.gz
 
-# Configuration: greetd autologin, the niri portal override, the login and sudo
-# PAM stacks with the FIDO2 mapping both read, and the NymVPN daemon's unit and
-# polkit action.
+# Configuration: the greetd autologin and the image-owned start-session, the
+# login and sudo PAM stacks with the FIDO2 mapping both read, and the NymVPN
+# daemon's unit and polkit action.
 COPY hosts/laptop/rootfs/ /
 
 # The runtime extension (SDLC #1243): the session config lives under /usr/share
@@ -203,22 +229,16 @@ COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in /run/build/units/
 COPY lib/hosts.d/laptop.env /run/build/
 RUN python3 /run/build/units/render-units.py --facts /run/build/laptop.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
-# The updater program, and the copy of this host's payload CI signs. A local build
-# has no signing key and stages nothing, so the image ships no baseline and the
-# first-boot unit fetches one; CI stages the DDI in build/baseline
-# (publish-bootc.yml) and the first boot installs it before the session starts.
+# The updater program: it fetches the compositor's extension at boot when the
+# merged tree does not carry it (SDLC #1265), and the nightly timer refreshes the
+# one it has. There is no baseline copy here -- the extension is the compositor,
+# a boot without it is what that fetch is for, and greetd is ordered behind the
+# fetch rather than behind a second artifact.
 # The updater sources log.sh from this directory; without it the program exits at
 # its first source line, which is every boot and every night.
 COPY scripts/lib/ /usr/libexec/lib/
 COPY scripts/sysext-update.sh /usr/libexec/sysext-update
-COPY build/baseline/ /run/build/baseline/
-RUN set -eux; \
-    chmod 0755 /usr/libexec/sysext-update; \
-    if [ -s /run/build/baseline/laptop.sysext.raw ]; then \
-      install -D -m 0644 /run/build/baseline/laptop.sysext.raw /usr/share/sysext-baseline.raw; \
-      test -s /usr/share/sysext-baseline.raw; \
-    fi; \
-    rm -rf /run/build/baseline
+RUN chmod 0755 /usr/libexec/sysext-update
 
 # The containers signature policy is one contract with one per-host table, and
 # this image is where the two meet: lib/containers/policy.json is the half no
@@ -431,14 +451,17 @@ RUN set -eux; \
     test -x /usr/bin/zellij; \
     test ! -e /usr/bin/kitty
 
-# The compositor, its session wrapper and its portal: the image advertises an
-# Umbriel session, and the portal is not a dependency of the compositor. niri's
-# binaries must be gone, so the removed session cannot silently come back.
+# The compositor and portal ride the sysext; the image keeps their Fedora
+# dependency closure and the image-owned login. A base that dropped wlroots or
+# xwayland-satellite fails here rather than at the session. The absence of the
+# pair is asserted in hosts/laptop/check/session.sh, not here: check-boundary
+# scans every non-comment Containerfile line by basename and would refuse the
+# payload row that assertion protects.
 RUN set -eux; \
-    test -x /usr/bin/umbriel; \
-    test -x /usr/bin/start-umbriel; \
-    test -f /usr/share/xdg-desktop-portal/umbriel-portals.conf; \
+    test -f /usr/lib64/libwlroots-0.20.so; \
+    test -x /usr/bin/xwayland-satellite; \
     test -x /usr/bin/Xwayland; \
+    test -x /usr/bin/start-session; \
     test ! -e /usr/bin/niri; \
     test ! -e /usr/bin/niri-session
 
