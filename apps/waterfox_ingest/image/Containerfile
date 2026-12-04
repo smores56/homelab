@@ -16,7 +16,7 @@
 # `waterfox-sync.sh` starts Xvfb and becomes the browser.
 #
 # The browser is a **release artifact**, not a distribution package, for the same
-# reason the Brave image's is: the OBS package is downloaded once at build time
+# reason the old Chromium image's was: the OBS package is downloaded once at build time
 # and checked against the sha256 below, so the bytes that ship are the bytes
 # reviewed. `apt-get install ./…deb` resolves the package's own dependency list
 # (GTK, NSS, fontconfig, X libraries and the rest) instead of restating it here.

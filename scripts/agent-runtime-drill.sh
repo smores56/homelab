@@ -377,11 +377,11 @@ collector_containers=(
   smortress-agent-mail-stream
   smortress-agent-calendar-dump
   smortress-agent-collect-calendar
-  smortress-agent-brave-snapshot
-  smortress-agent-collect-brave
-  smortress-agent-brave-seed
+  smortress-agent-waterfox-snapshot
+  smortress-agent-collect-waterfox
+  smortress-agent-waterfox-seed
   smortress-agent-tmail
-  smortress-agent-brave
+  smortress-agent-waterfox
   smortress-agent-egress-proxy
   smortress-agent-egress-dns
 )

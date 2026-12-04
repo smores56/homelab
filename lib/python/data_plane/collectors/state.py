@@ -181,13 +181,13 @@ class FeedState:
       which is deletion evidence the provider supplied -- a Maildir expunge, an
       explicit ``deleted`` flag;
     * retention expiry, a bounded provider window, a user deleting history in
-      Brave, or an SDK that stops listing an event are not evidence. Those pages
+      the browser, or an SDK that stops listing an event are not evidence. Those pages
       keep their bytes and are marked absent with one of the three reasons, so a
       retention window can never erase the last copy of something the provider
       stopped mentioning, and a reader can tell "gone" from "unmentioned".
 
     The watermark is the caller's, and this writer never reads it: UIDVALIDITY for
-    mail, a sync cursor for calendar, a window or a rowid for finance or Brave.
+    mail, a sync cursor for calendar, a window or a rowid for finance or browsing.
     """
 
     def __init__(

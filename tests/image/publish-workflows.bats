@@ -239,16 +239,16 @@ inputs_of() {
 }
 
 @test "the check accepts a name this repository could have written" {
-    run env NAME=brave DOCKERFILE=apps/brave_ingest/image/Containerfile CONTEXT=. \
-        PIN_PREFIX=apps/brave_ingest/image/Containerfile bash "$checker"
+    run env NAME=waterfox DOCKERFILE=apps/waterfox_ingest/image/Containerfile CONTEXT=. \
+        PIN_PREFIX=apps/waterfox_ingest/image/Containerfile bash "$checker"
     assert_success
-    assert_output --partial 'check-publish-inputs: brave from apps/brave_ingest/image/Containerfile'
+    assert_output --partial 'check-publish-inputs: waterfox from apps/waterfox_ingest/image/Containerfile'
 }
 
 @test "a name carrying a command substitution is refused and nothing runs" {
     canary=$BATS_TEST_TMPDIR/canary
-    run env NAME="\$(touch $canary)" DOCKERFILE=apps/brave_ingest/image/Containerfile CONTEXT=. \
-        PIN_PREFIX=apps/brave_ingest/image/Containerfile bash "$checker"
+    run env NAME="\$(touch $canary)" DOCKERFILE=apps/waterfox_ingest/image/Containerfile CONTEXT=. \
+        PIN_PREFIX=apps/waterfox_ingest/image/Containerfile bash "$checker"
     assert_failure
     assert_output --partial "name '\$(touch $canary)' does not match ^[a-z0-9-]+\$"
     refute test -e "$canary"
@@ -257,17 +257,17 @@ inputs_of() {
 @test "a rejected input cannot write a second workflow command" {
     # The failure message carries the offending value, and a workflow command is
     # parsed per line: an unfolded newline would be a command of the caller's.
-    run env NAME=$'evil\n::error::pwned' DOCKERFILE=apps/brave_ingest/image/Containerfile CONTEXT=. \
-        PIN_PREFIX=apps/brave_ingest/image/Containerfile bash "$checker"
+    run env NAME=$'evil\n::error::pwned' DOCKERFILE=apps/waterfox_ingest/image/Containerfile CONTEXT=. \
+        PIN_PREFIX=apps/waterfox_ingest/image/Containerfile bash "$checker"
     assert_failure
     assert_output --partial 'evil ::error::pwned'
     assert_equal "$(grep -c '^::error::' <<<"$output")" 1
 }
 
 @test "a name that is a path, not a name, is refused" {
-    for name in 'smores/brave' '../images/brave' 'Brave' 'brave$(id)' 'brave;id'; do
-        run env NAME="$name" DOCKERFILE=apps/brave_ingest/image/Containerfile CONTEXT=. \
-            PIN_PREFIX=apps/brave_ingest/image/Containerfile bash "$checker"
+    for name in 'smores/waterfox' '../images/waterfox' 'Waterfox' 'waterfox$(id)' 'waterfox;id'; do
+        run env NAME="$name" DOCKERFILE=apps/waterfox_ingest/image/Containerfile CONTEXT=. \
+            PIN_PREFIX=apps/waterfox_ingest/image/Containerfile bash "$checker"
         assert_failure
         assert_output --partial "name '$name' does not match"
     done
@@ -275,8 +275,8 @@ inputs_of() {
 
 @test "an unset or empty input is refused before it is used" {
     for variable in NAME DOCKERFILE CONTEXT PIN_PREFIX; do
-        run env NAME=brave DOCKERFILE=apps/brave_ingest/image/Containerfile CONTEXT=. \
-            PIN_PREFIX=apps/brave_ingest/image/Containerfile "$variable=" bash "$checker"
+        run env NAME=waterfox DOCKERFILE=apps/waterfox_ingest/image/Containerfile CONTEXT=. \
+            PIN_PREFIX=apps/waterfox_ingest/image/Containerfile "$variable=" bash "$checker"
         assert_failure
         assert_output --partial "$variable is unset or empty"
     done
@@ -284,13 +284,13 @@ inputs_of() {
 
 @test "a path input outside the checkout is refused" {
     for dockerfile in '/etc/passwd' '../secrets/boot.json' 'images/$(id)/Containerfile'; do
-        run env NAME=brave DOCKERFILE="$dockerfile" CONTEXT=. \
-            PIN_PREFIX=apps/brave_ingest/image/Containerfile bash "$checker"
+        run env NAME=waterfox DOCKERFILE="$dockerfile" CONTEXT=. \
+            PIN_PREFIX=apps/waterfox_ingest/image/Containerfile bash "$checker"
         assert_failure
-        refute_output --partial 'check-publish-inputs: brave from'
+        refute_output --partial 'check-publish-inputs: waterfox from'
     done
     # And a row whose path does not resolve is a matrix typo, named as one.
-    run env NAME=brave DOCKERFILE=images/nosuch/Containerfile CONTEXT=. \
+    run env NAME=waterfox DOCKERFILE=images/nosuch/Containerfile CONTEXT=. \
         PIN_PREFIX=images/nosuch/Containerfile bash "$checker"
     assert_failure
     assert_output --partial "dockerfile 'images/nosuch/Containerfile' is not a file"

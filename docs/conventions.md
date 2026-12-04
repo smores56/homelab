@@ -95,9 +95,9 @@ docs/           flat topic pages
 - Every unit carries its host prefix (`smortress-`, `smoresnet-`,
   `smorespro-`), except the names systemd derives from a path, which carry a
   `Description=` instead. Quadlets are the second exception: their filenames
-  stay unprefixed kebab (`agent-brave.container`) because the generator derives
+  stay unprefixed kebab (`agent-waterfox.container`) because the generator derives
   the unit name from the path, and `ContainerName=` inside the file carries the
-  host prefix (`ContainerName=smortress-agent-brave`).
+  host prefix (`ContainerName=smortress-agent-waterfox`).
 - Checkers have two homes by scope: repo-wide assertions under
   `scripts/check/<subject>`, and image assertions under
   `hosts/<host>/check.sh` plus its `check/` sections.

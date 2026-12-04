@@ -15,8 +15,8 @@ import agent_egress_fixtures as fixtures
 class ResolveTest(unittest.TestCase):
     def setUp(self) -> None:
         self.resolver, self.log, self.asked, self.sock = fixtures.resolver_of(
-            fixtures.brave_policy(),
-            "brave",
+            fixtures.waterfox_policy(),
+            "waterfox",
             ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"],
         )
         self.peer = ("127.0.0.1", 5353)
@@ -26,14 +26,14 @@ class ResolveTest(unittest.TestCase):
         return self.sock.sent[-1]
 
     def test_an_allowed_name_is_answered(self) -> None:
-        answer = self.ask("sync-v2.brave.com")
+        answer = self.ask("sync.services.mozilla.com")
         self.assertEqual(fixtures.dns_rcode(answer), 0)
         self.assertEqual(fixtures.dns_answer_count(answer), 1)
         self.assertIn(bytes([93, 184, 216, 34]), answer)
-        self.assertEqual(self.asked, ["sync-v2.brave.com"])
+        self.assertEqual(self.asked, ["sync.services.mozilla.com"])
 
     def test_an_allowed_name_answers_aaaa(self) -> None:
-        answer = self.ask("sync-v2.brave.com", qtype=28)
+        answer = self.ask("sync.services.mozilla.com", qtype=28)
         self.assertEqual(fixtures.dns_rcode(answer), 0)
         self.assertEqual(fixtures.dns_answer_count(answer), 1)
 
@@ -45,16 +45,16 @@ class ResolveTest(unittest.TestCase):
         self.assertIn("not_allowlisted", self.log.text())
 
     def test_an_unsupported_qtype_is_refused(self) -> None:
-        answer = self.ask("sync-v2.brave.com", qtype=16)  # TXT
+        answer = self.ask("sync.services.mozilla.com", qtype=16)  # TXT
         self.assertEqual(fixtures.dns_rcode(answer), 5)
         self.assertEqual(self.asked, [])
         self.assertIn("unsupported_type", self.log.text())
 
     def test_a_non_public_answer_is_dropped(self) -> None:
         resolver, _log, _asked, sock = fixtures.resolver_of(
-            fixtures.brave_policy(), "brave", ["127.0.0.1"]
+            fixtures.waterfox_policy(), "waterfox", ["127.0.0.1"]
         )
-        resolver.handle(sock, fixtures.dns_query("sync-v2.brave.com"), self.peer)
+        resolver.handle(sock, fixtures.dns_query("sync.services.mozilla.com"), self.peer)
         self.assertEqual(fixtures.dns_answer_count(sock.sent[-1]), 0)
 
     def test_a_malformed_query_is_dropped(self) -> None:
@@ -68,7 +68,7 @@ class ResolveTest(unittest.TestCase):
                 {
                     "version": 1,
                     "sources": {
-                        "brave": {"allow": ["sync-v2.brave.com:443"]},
+                        "waterfox": {"allow": ["sync.services.mozilla.com:443"]},
                         "search": {"allow": ["api.search.example.com:443"]},
                     },
                 }
@@ -76,7 +76,7 @@ class ResolveTest(unittest.TestCase):
             "search",
             ["198.51.100.7"],
         )
-        resolver.handle(sock, fixtures.dns_query("sync-v2.brave.com"), self.peer)
+        resolver.handle(sock, fixtures.dns_query("sync.services.mozilla.com"), self.peer)
         self.assertEqual(fixtures.dns_rcode(sock.sent[-1]), 5)
         resolver.handle(sock, fixtures.dns_query("api.search.example.com"), self.peer)
         self.assertEqual(fixtures.dns_rcode(sock.sent[-1]), 0)
@@ -100,7 +100,7 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(asked, ["db42.sync.services.mozilla.com"])
 
     def test_the_log_never_carries_a_path_or_a_query(self) -> None:
-        self.ask("sync-v2.brave.com")
+        self.ask("sync.services.mozilla.com")
         self.ask("evil.example.com")
         text = self.log.text()
         for forbidden in ("/", "?", "&"):

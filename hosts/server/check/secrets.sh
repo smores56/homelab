@@ -367,7 +367,7 @@ fi
 declare -A self_skipping=(
   ["smortress-tailscale-up.service"]='enrolls the tailnet once: its negated enrollment marker makes it inactive after the first boot, when the work is done'
   ["smortress-access-bootstrap.service"]='holds SSH open on the wired LAN until enrollment: the same marker makes it inactive on every later boot'
-  ["smortress-agent-brave-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
+  ["smortress-agent-waterfox-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
 )
 # The same staleness rule as unlisted_why: a name here that the image no longer
 # enables is an exemption that outlived its unit and reads like a decision.

@@ -33,7 +33,7 @@
 # #1204, #1267). /srv/photos and /srv/music are mounted where they already live,
 # read-only: they are Restic-backed trees, and a shell that could edit one is a
 # mount that contradicts every backup policy it has. /var/lib/agent/feeds holds
-# finance and Brave pages plus every source's ledger; mail and calendar pages are
+# finance and browsing pages plus every source's ledger; mail and calendar pages are
 # the /srv/email and /srv/calendar datasets below. All four are read-only to the
 # agent: a nested read-only bind under /opt/data, so the deeper mount wins at the
 # kernel. Nothing here mounts a replica path, because the collected tree this

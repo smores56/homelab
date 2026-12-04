@@ -37,7 +37,7 @@ unit_class() { # path -> general|personal|aux|ambiguous
     local name=${1##*/} general=0 personal=0
     [[ $name == *general* ]] && general=1
     case $name in
-        *local* | *personal* | *collect* | *mail* | *brave*) personal=1 ;;
+        *local* | *personal* | *collect* | *mail* | *waterfox*) personal=1 ;;
     esac
     if ((general && personal)); then
         printf 'ambiguous\n'

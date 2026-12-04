@@ -84,6 +84,8 @@ jobs:
     timeout-minutes: 60
     env:
       GATE_TABLE_SHRINK: "deploy/boot-grub-snippet:tests/gate.sh,\
+        brave/publish:lib/python/data_plane/collectors/raw/cli.py,\
+        brave/publish:pyproject.toml,\
         tofu/check:.github/workflows/tofu-*.yml,tofu/check:.github/workflows/ci.yml,\
         tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md,\
         core/app-quadlets-webui:tests/core/app-quadlets-webui.bats,\

@@ -1,0 +1,61 @@
+# Plant the one-time Waterfox profile the browsing collector runs, before the
+# browser reads it.
+#
+# A signed-out browser cannot join Firefox Sync unattended: the join UI needs a
+# human to type a code, and the device then holds a session the host would have to
+# keep. So the profile is seeded once from the desktop's own sign-in -- the
+# Firefox Accounts files that sign-in wrote (`signedInUser.json`, `logins.json`,
+# `key4.db`, `cert9.db`) together with a quiesced `places.sqlite` -- and from then
+# on the browser keeps it alive. `apps/waterfox_ingest/seed.py` unpacks the
+# archive, checks the credential set is complete, writes the reviewed `user.js`
+# and leaves a `.seeded` marker; a profile that already has the marker is refused,
+# so a restart never overwrites a live browser's database.
+#
+# The archive is operator-supplied and root-only, and it is the only copy: the
+# unit runs as root to read it and to hand the volume to uid 1000, and it deletes
+# the archive only after the seed succeeded (hosts/server/runbook.md, "Collector
+# sign-ins"). Nothing decrypts it here, so this unit holds no Podman secret.
+#
+# `--network none` because nothing here dials anything: the archive is a file and
+# the profile is a volume. It runs before `agent-waterfox.service` (the
+# Quadlet-generated name for `agent-waterfox.container`) rather than as its
+# dependency, so a missing or malformed archive is a skipped or failed unit in the
+# journal and not a browser that refuses to start: an unseeded browser still
+# collects nothing and is otherwise harmless, and stopping it would also stop the
+# collection that would show the mistake.
+[Unit]
+Description=Plant the one-time Waterfox profile into the browsing volume
+Requires=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service
+After=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service
+Before=agent-waterfox.service
+# The staged archive is the operator's consent to seed: without it the one-shot is
+# skipped rather than failed, which is every boot after the first.
+ConditionPathExists=/var/lib/agent/local/quarantine/waterfox-seed.tar.gz
+
+[Service]
+Type=oneshot
+# The profile carries the account's session. A group-readable file would be that
+# session readable by every process in the group, and the seeder's own extraction
+# inherits this umask.
+UMask=0077
+ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-waterfox-seed \
+  --network none \
+  --read-only --cap-drop=all --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=64m \
+  --volume /var/lib/agent/local/quarantine/waterfox-seed.tar.gz:/seed/waterfox-seed.tar.gz:ro,z \
+  --volume /var/lib/agent/local/quarantine/waterfox-profile:/data:z \
+  --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
+  --env PYTHONDONTWRITEBYTECODE=1 \
+  --entrypoint python3 \
+  ghcr.io/smores56/homelab-platform/agent-runtime@sha256:e7330e906de2b2a792e4901b3f6dafe191fc0508ae19fa88f1a9d0883821f29b \
+  -m apps.waterfox_ingest.seed --archive /seed/waterfox-seed.tar.gz --profile /data
+# The one copy of the session is gone once it is planted: a volume that exists is
+# the durable copy, and an archive left on disk is the same key in a second place.
+ExecStartPost=/usr/bin/rm -f /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
+# A refusal (missing archive, incomplete credential set, an existing profile) is
+# exit 3 and writes nothing. Restarting would only repeat it; the journal names
+# the reason and hosts/server/runbook.md, "Collector sign-ins", says what to do.
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

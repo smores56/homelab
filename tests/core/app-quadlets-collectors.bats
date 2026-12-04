@@ -37,7 +37,7 @@ drop_in() { # instance -> the fragment that says what this collector is
 # The schedule and the budget are parity facts moved out of the old units, not
 # preferences chosen again, so each is asserted verbatim.
 collector_schedules=(
-  "brave|hosts/server/units/systemd/smortress-agent-collect-brave.timer|*-*-* 00/6:20:00|600"
+  "waterfox|hosts/server/units/systemd/smortress-agent-collect-waterfox.timer|*-*-* 00/6:20:00|600"
   "calendar|hosts/server/units/systemd/smortress-agent-collect-calendar.timer|*-*-* 00/2:40:00|900"
   "finance|hosts/server/units/systemd/smortress-agent-collect-finance.timer|*-*-* 06:30:00|300"
 )
@@ -49,7 +49,7 @@ collector_schedules=(
 # collector that took its own snapshot leaves the source empty, because its source
 # is the quarantine copy its first stage writes.
 collector_shapes=(
-  "brave|none|||brave --database /quarantine/History --device smortress --profile default --feed /feeds/brave|/var/lib/agent/local/quarantine/brave-profile/Default/History|/var/lib/agent/local/quarantine/brave:/quarantine:ro"
+  "waterfox|none|||browsing --database /quarantine/places.sqlite --feed /feeds/browsing|/var/lib/agent/local/quarantine/waterfox-profile/profile/places.sqlite|/var/lib/agent/local/quarantine/waterfox:/quarantine:ro"
   "calendar|systemd-agent-collect||smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|calendar --entities /entities --feed /feeds/calendar --pages /pages|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro --volume /srv/calendar:/pages:z"
   "finance|systemd-agent-collect|simplefin-access-url|smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance||"
 )
@@ -385,9 +385,9 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
 
 @test "the API collectors are two stages: one of their own, and the collection" {
   local name
-  # Brave's own stage is the snapshot, calendar's the dump, and finance's the
-  # hledger projection the collection feeds.
-  for name in brave calendar finance; do
+  # The browsing collector's own stage is the snapshot, calendar's the dump, and
+  # finance's the hledger projection the collection feeds.
+  for name in waterfox calendar finance; do
     assert_equal "$(collector_stages "$name")" 2
   done
 }
@@ -402,7 +402,7 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   enabled=$(sed -n '/systemctl enable \\$/,/;[[:space:]]*\\$/p' hosts/server/Containerfile |
     grep -oE 'smortress-agent-collect[a-z0-9@.-]*' | sort -u)
   expected=$({ printf '%s\n' "${collector_schedules[@]}" | cut -d'|' -f2
-    printf '%s\n' hosts/server/units/systemd/smortress-agent-collect-brave.path
+    printf '%s\n' hosts/server/units/systemd/smortress-agent-collect-waterfox.path
   } | xargs -n1 basename | sort)
   assert_equal "$enabled" "$expected"
 }

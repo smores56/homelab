@@ -79,7 +79,7 @@ load helpers
         assert grep -qF "\`$path" "$document"
     done
     # Each feed is named, not only the directory they share.
-    for feed in calendar finance brave browsing mail; do
+    for feed in calendar finance browsing mail; do
         assert grep -qF "/opt/data/feeds/$feed" "$document"
     done
 }
