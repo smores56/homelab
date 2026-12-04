@@ -20,6 +20,7 @@ from typing import Any
 from .audit import AuditError
 from .immich import Immich, ImmichError
 from .mail import Mail, MailError
+from .mirror import Mirror, MirrorError
 from .sieve import READ_ONLY_SCRIPTS, WRITABLE_SCRIPTS, Sieve, SieveError
 
 
@@ -38,6 +39,15 @@ class Clients:
     immich: Immich
     mail: Mail
     sieve: Sieve
+    mirror: Mirror
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    """A tool's answer, and the audit outcome when it is not a plain success."""
+
+    text: str
+    outcome: str = "ok"
 
 
 @dataclass(frozen=True)
@@ -45,7 +55,7 @@ class Tool:
     name: str
     description: str
     input_schema: dict
-    handler: Callable[[Mapping[str, Any], Clients], str]
+    handler: Callable[[Mapping[str, Any], Clients], str | ToolResult]
     mutates: bool = False
     target: tuple = ()
 
@@ -78,13 +88,14 @@ class Registry:
             raise UnknownTool(name)
         tool = self._tools[name]
         if not tool.mutates:
-            return tool.handler(arguments, self._clients)
+            result = tool.handler(arguments, self._clients)
+            return result.text if isinstance(result, ToolResult) else result
         try:
             sink = self._audit.open()
         except AuditError as exc:
             raise ToolError(str(exc)) from None
         try:
-            text = tool.handler(arguments, self._clients)
+            result = tool.handler(arguments, self._clients)
         except Exception:
             # The mutation did not land; a failed append must not mask why.
             try:
@@ -92,8 +103,12 @@ class Registry:
             except AuditError:
                 pass
             raise
+        if isinstance(result, ToolResult):
+            text, outcome = result.text, result.outcome
+        else:
+            text, outcome = result, "ok"
         try:
-            self._audit.write(sink, tool.name, _target(tool, arguments), "ok")
+            self._audit.write(sink, tool.name, _target(tool, arguments), outcome)
         except AuditError as exc:
             raise ToolError(f"{exc}; the change was applied, so do not retry") from None
         return text
@@ -370,8 +385,27 @@ def _sieve_script_put(arguments, clients):
     if not script.strip():
         raise ToolError("script must not be empty: an empty upload would erase the script")
     with clients.sieve.session() as session:
+        try:
+            clients.mirror.sync(session)
+        except MirrorError as exc:
+            raise ToolError(f"refusing to write {name}: {exc}") from None
         session.checkscript(script)
         session.putscript(name, script)
+        try:
+            clients.mirror.sync(session)
+        except MirrorError as exc:
+            # The script is uploaded; the mirror is repaired by the next mutation.
+            return ToolResult(
+                _json(
+                    {
+                        "written": name,
+                        "bytes": len(script.encode("utf-8")),
+                        "mirror": "stale",
+                        "reason": str(exc),
+                    }
+                ),
+                "partial",
+            )
     return _json({"written": name, "bytes": len(script.encode("utf-8"))})
 
 
@@ -424,6 +458,7 @@ __all__ = [
     "MailError",
     "SIEVE_TOOLS",
     "SieveError",
+    "ToolResult",
     "Registry",
     "Tool",
     "ToolError",
