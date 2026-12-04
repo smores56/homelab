@@ -28,6 +28,8 @@ from ...errors import DataPlaneError, ValidationError
 from ..state import FeedState
 from .brave import SOURCE_ID as BRAVE_SOURCE
 from .brave import collect_brave_db
+from .browsing import SOURCE_ID as BROWSING_SOURCE
+from .browsing import collect_browsing_db
 from .calendar import SOURCE_ID as CALENDAR_SOURCE
 from .calendar import collect_calendar
 from .feed import FeedRun
@@ -49,6 +51,7 @@ _SOURCE_IDS = {
     "calendar": CALENDAR_SOURCE,
     "finance": FINANCE_SOURCE,
     "brave": BRAVE_SOURCE,
+    "browsing": BROWSING_SOURCE,
 }
 
 
@@ -136,6 +139,13 @@ def _parser() -> argparse.ArgumentParser:
     brave.add_argument("--device", required=True)
     brave.add_argument("--profile", required=True)
     brave.add_argument(
+        "--feed",
+        required=True,
+        help="the feed directory to write: history.jsonl plus state.json",
+    )
+    browsing = subparsers.add_parser("browsing", help="a Waterfox places.sqlite copy")
+    browsing.add_argument("--database", required=True)
+    browsing.add_argument(
         "--feed",
         required=True,
         help="the feed directory to write: history.jsonl plus state.json",
@@ -238,6 +248,12 @@ def _collect(args: argparse.Namespace, state: FeedState, captured_at: str) -> Fe
             state,
             device=args.device,
             profile=args.profile,
+            captured_at=captured_at,
+        )
+    elif args.source == "browsing":
+        report = collect_browsing_db(
+            args.database,
+            state,
             captured_at=captured_at,
         )
     else:  # pragma: no cover - argparse rejects an unknown subcommand first
