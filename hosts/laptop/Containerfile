@@ -221,22 +221,16 @@ COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in /run/build/units/
 COPY lib/hosts.d/laptop.env /run/build/
 RUN python3 /run/build/units/render-units.py --facts /run/build/laptop.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
-# The updater program, and the copy of this host's payload CI signs. A local build
-# has no signing key and stages nothing, so the image ships no baseline and the
-# first-boot unit fetches one; CI stages the DDI in build/baseline
-# (publish-bootc.yml) and the first boot installs it before the session starts.
+# The updater program: it fetches the compositor's extension at boot when the
+# merged tree does not carry it (SDLC #1265), and the nightly timer refreshes the
+# one it has. There is no baseline copy here -- the extension is the compositor,
+# a boot without it is what that fetch is for, and greetd is ordered behind the
+# fetch rather than behind a second artifact.
 # The updater sources log.sh from this directory; without it the program exits at
 # its first source line, which is every boot and every night.
 COPY scripts/lib/ /usr/libexec/lib/
 COPY scripts/sysext-update.sh /usr/libexec/sysext-update
-COPY build/baseline/ /run/build/baseline/
-RUN set -eux; \
-    chmod 0755 /usr/libexec/sysext-update; \
-    if [ -s /run/build/baseline/laptop.sysext.raw ]; then \
-      install -D -m 0644 /run/build/baseline/laptop.sysext.raw /usr/share/sysext-baseline.raw; \
-      test -s /usr/share/sysext-baseline.raw; \
-    fi; \
-    rm -rf /run/build/baseline
+RUN chmod 0755 /usr/libexec/sysext-update
 
 # The containers signature policy is one contract with one per-host table, and
 # this image is where the two meet: lib/containers/policy.json is the half no

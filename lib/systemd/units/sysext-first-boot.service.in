@@ -1,16 +1,53 @@
 [Unit]
-Description=Apply the runtime system extension to a host that has none
-# A host that has never merged an extension has no runtime plane at all, and the
-# daily window is up to a day away. This pulls the same service in at boot; a
-# host that already has one skips it, because the timer is the steady state and a
-# merge on every boot would fight it for nothing.
-ConditionPathExists=!/var/lib/extensions/{{SYSEXT_NAME}}.sysext.raw
+Description=Fetch and merge the runtime system extension a boot cannot do without
+# A host whose merged tree lacks what it runs from the extension has no plane at
+# all, and the daily window is up to a day away. This pulls the same release the
+# timer would; a host that already has the capability skips it, because the timer
+# is the steady state and a merge on every boot would fight it for nothing.
+#
+# The condition names the capability (SYSEXT_REQUIRED, a host fact) rather than
+# the extension file: an image that ships a baseline, and a DDI this boot could
+# not merge, are the same boot as one with no file, and what the session behind
+# greetd needs is the capability either way.
+ConditionPathExists=!{{SYSEXT_REQUIRED}}
 After=network-online.target
-Wants={{UNIT_PREFIX}}-sysext-update.service
+Wants=network-online.target
+# The session this boot exists for is ordered after the fetch: greetd must not
+# start a login before the extension that login runs has merged. A boot that
+# cannot fetch still reaches a login -- the bound below fails this unit and
+# greetd starts the wrapper, which gives the shell -- and that is the safe
+# failure, not a black screen.
+Before=greetd.service
+{{#if PLANE_PAGE}}
+OnFailure={{UNIT_PREFIX}}-page@%n.service
+{{/if}}
 
 [Service]
 Type=oneshot
-ExecStart=/bin/true
+# The fetch path, not the boot path: this unit is the one moment a host
+# downloads instead of merging what it already has, and the timer's program is
+# what does it. Bounded, because greetd is waiting behind this unit -- the update
+# service's own 30 minutes is for a nightly with no one at the keyboard. No
+# directive here that creates a mount namespace: the merge is a mount, and a
+# private namespace discards it when the unit exits.
+ExecStart=/usr/bin/timeout --kill-after=30 300 /usr/libexec/sysext-update
+# Above the timeout's own kill-after, so a run the bound stops is this unit's
+# failure and not systemd killing it mid-merge without a reason in the journal.
+TimeoutStartSec=360
+Environment=SYSEXT_NAME={{SYSEXT_NAME}}
+Environment=SYSEXT_REPO={{SYSEXT_REPO}}
+# A payload can carry a config a running service has already read -- the edge's
+# Caddyfile is the one (SDLC #1244) -- and this fetch is a merge like the timer's,
+# so the host's apply program runs here too.
+{{#if SYSEXT_APPLY}}
+Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}
+{{/if}}
+UMask=0077
+User=root
+# The extensions directory: the fetch installs into it and the merge reads it.
+StateDirectory=extensions
+LockPersonality=yes
+RestrictSUIDSGID=yes
 
 [Install]
 WantedBy=multi-user.target

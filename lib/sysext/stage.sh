@@ -13,6 +13,11 @@
 # The manifest is tab-separated: <source path from the repository root> <path in
 # the payload>. A destination ending in `/` keeps the source's basename.
 #
+# A host that carries an RPM payload (hosts/<host>/sysext/packages.txt, extracted
+# by lib/sysext/terra-pair.sh) has that /usr tree in --out already: the rows are
+# layered over it, so the repository's file wins where the two name the same
+# path, and every row is compared byte for byte after it lands.
+#
 # The staged tree also names what it ships as units. `systemctl daemon-reload`
 # after a merge makes a new unit visible and starts nothing, so the updater has
 # to know which names to start; deriving that list from the payload rows is what
@@ -102,6 +107,10 @@ while IFS=$'\t' read -r source dest; do
   [[ $dest == /usr/* ]] || die "the payload holds /usr only: $dest"
   [[ $dest == */ ]] && dest+=$(basename -- "$path")
   install -D -m "$(stat -c %a -- "$path")" "$path" "$out$dest"
+  # The row is the repository's copy, not whatever an earlier layer left there:
+  # the pair's RPM also ships /usr/share/umbriel/config.toml, and a row that did
+  # not win would ship the upstream default (SDLC #1265).
+  cmp -s -- "$path" "$out$dest" || die "the row did not land: $dest"
   # A direct child of the unit directory is a unit; a drop-in below it is not.
   if [[ $dest == "$units"/* && ${dest#"$units"/} != */* ]]; then
     name=${dest#"$units"/}

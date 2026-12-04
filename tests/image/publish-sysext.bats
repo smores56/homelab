@@ -98,3 +98,44 @@ recipe=lib/sysext/build.sh
     # A PEM, and the same one in both images: the trust anchor is one key.
     grep -qF -- 'BEGIN CERTIFICATE' lib/containers/sysext-verity.pem
 }
+
+# A host whose extension carries a third-party nightly declares it by package
+# name; the pair is resolved from Terra's repodata (the NEVRA is pruned, so a pin
+# rots) and an unchanged night builds nothing (SDLC #1265).
+@test "the publish resolves the pair and builds nothing when it is unchanged" {
+    grep -qF "hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host))" "$workflow"
+    grep -qF 'lib/sysext/terra-pair.sh' "$workflow"
+    grep -qF 'gh release download "sysext-$HOST-latest" --pattern "$HOST.nevra"' "$workflow"
+    grep -qF 'cmp -s' "$workflow"
+    grep -qF 'changed=false' "$workflow"
+    # The build is the publish job's, and it does not start for a night the pair
+    # did not move, nor for a dispatch that only resolves.
+    grep -qF "needs.validate.outputs.changed != 'false'" "$workflow"
+    grep -qF '!inputs.dry_run' "$workflow"
+}
+
+@test "the pair is extracted into the payload and the rows are layered over it" {
+    grep -qF 'rpm-payload.sh' lib/sysext/terra-pair.sh
+    grep -qF -- '--payload' lib/sysext/terra-pair.sh
+    grep -qF 'rpmkeys --checksig' lib/sysext/terra-pair.sh
+    grep -qF 'cmp -s -- "$path" "$out$dest"' lib/sysext/stage.sh
+}
+
+@test "the publish proves the pair against the image the host runs" {
+    grep -qF 'ldd "$file"' "$workflow"
+    grep -qF '"$IMAGE_REPO:latest"' "$workflow"
+}
+
+@test "the recipe names the architecture it built for" {
+    grep -qF 'ARCHITECTURE=%s' "$recipe"
+    grep -qF 'x86_64) architecture=x86-64' "$recipe"
+    grep -qF 'aarch64) architecture=arm64' "$recipe"
+}
+
+@test "the laptop caller owns the pair's cadence and a no-op dispatch" {
+    local caller=.github/workflows/publish-laptop-sysext.yml
+    grep -qF 'schedule:' "$caller"
+    grep -qF 'cron: "30 0,6,12,18 * * *"' "$caller"
+    grep -qF 'dry_run:' "$caller"
+    grep -qF 'dry_run: ${{ inputs.dry_run || false }}' "$caller"
+}

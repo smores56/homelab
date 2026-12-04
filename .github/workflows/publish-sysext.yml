@@ -23,6 +23,11 @@ on:
         description: "server, edge or laptop"
         required: true
         type: string
+      dry_run:
+        description: "resolve and compare, publish nothing"
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       host:
@@ -30,6 +35,11 @@ on:
         required: true
         type: choice
         options: [server, edge, laptop]
+      dry_run:
+        description: "resolve and compare, publish nothing"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,9 +52,13 @@ jobs:
   validate:
     name: validate the inputs
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      # Empty for a host with no RPM payload: its payload is the repository's
+      # own files, and there is nothing to resolve or compare.
+      changed: ${{ steps.pair.outputs.changed }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -70,12 +84,57 @@ jobs:
                 --image "hosts/$HOST/Containerfile")
           [[ -r $boundary ]] && args+=(--boundary "$boundary")
           lib/sysext/check-boundary.sh "${args[@]}"
+      - name: resolve Terra's current pair and compare it with the published one
+        id: pair
+        # A host with a package table carries a third-party nightly, whose NEVRA
+        # Terra prunes, so the pair is resolved from its repodata instead of
+        # pinned. It is resolved here, where no secret is in scope, so a dispatch
+        # can prove the comparison -- and the no-op it decides -- without the
+        # ability to publish anything.
+        if: ${{ hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host)) != '' }}
+        env:
+          HOST: ${{ inputs.host }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
+        run: |
+          set -euo pipefail
+          # The release the extension must match is the host's own fact, which is
+          # also the Terra repository the pair comes from.
+          # shellcheck disable=SC1090  # the path is the host input
+          . "lib/hosts.d/$HOST.env"
+          work=$RUNNER_TEMP/pair
+          install -d "$work/published"
+          # cpio is the extractor's one package the release image may not carry,
+          # and rpm2cpio ships with rpm.
+          docker run --rm -e HOST -e "RELEASEVER=$SYSEXT_VERSION_ID" \
+            -e "ARCH=$(uname -m)" -v "$PWD:/repo:ro" -v "$work:/pair" "$RELEASE" \
+            bash -ec '
+              dnf5 -y install -q cpio
+              exec /repo/lib/sysext/terra-pair.sh --releasever "$RELEASEVER" \
+                --arch "$ARCH" --packages "/repo/hosts/$HOST/sysext/packages.txt" \
+                --payload /pair/payload --nevra "/pair/$HOST.nevra"'
+          changed=true
+          # No published line is the first publish; a different one is a night
+          # Terra moved. The DDI itself is not reproducible, so the pair is what
+          # an unchanged night is judged by.
+          if gh release download "sysext-$HOST-latest" --pattern "$HOST.nevra" \
+            --dir "$work/published" 2>/dev/null &&
+            cmp -s "$work/published/$HOST.nevra" "$work/$HOST.nevra"; then
+            changed=false
+            printf '::notice::%s is unchanged at %s; nothing to build\n' \
+              "$HOST" "$(cat "$work/$HOST.nevra")"
+          fi
+          printf 'changed=%s\n' "$changed" >>"$GITHUB_OUTPUT"
 
   publish:
     name: build, sign and publish
     needs: validate
+    # An unchanged pair is a night with nothing to do, and a dry run is the same
+    # decision with the release write held back: the build the publish exists for
+    # never starts, so an unchanged night costs the resolution and no signature.
+    if: ${{ !inputs.dry_run && needs.validate.outputs.changed != 'false' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: server-image
     permissions:
       # The release asset is transport; the verity signature inside the DDI is
@@ -89,6 +148,57 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr
+
+      - name: resolve Terra's current pair into the payload
+        # The same resolution the validate job compared: a host whose payload is
+        # the repository's own files has no package table and nothing to do here.
+        if: ${{ hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host)) != '' }}
+        env:
+          HOST: ${{ inputs.host }}
+          RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1090  # the path is the host input
+          . "lib/hosts.d/$HOST.env"
+          work=$GITHUB_WORKSPACE/build/sysext
+          install -d "$work"
+          # The extraction and the signature check run where the key lives: the
+          # Fedora release image has dnf5, rpm and the keyring path, and cpio is
+          # the one package the extractor needs that it may not carry.
+          docker run --rm -e HOST -e "RELEASEVER=$SYSEXT_VERSION_ID" \
+            -e "ARCH=$(uname -m)" -v "$GITHUB_WORKSPACE:/repo" "$RELEASE" \
+            bash -ec '
+              dnf5 -y install -q cpio
+              exec /repo/lib/sysext/terra-pair.sh --releasever "$RELEASEVER" \
+                --arch "$ARCH" --packages "/repo/hosts/$HOST/sysext/packages.txt" \
+                --payload /repo/build/sysext/payload \
+                --nevra "/repo/build/sysext/$HOST.nevra"'
+          # The container wrote as root, and the recipe that follows is the
+          # runner user's (build.sh is elevated separately, and only for the
+          # labels it sets).
+          sudo chown -R "$(id -u):$(id -g)" "$work"
+
+      - name: prove the pair resolves against the image the host runs
+        # The one check kept (SDLC #1265): a nightly that grew a library the image
+        # lacks would otherwise publish a compositor that cannot start, and the
+        # failure would land at the next login instead of here.
+        if: ${{ hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host)) != '' }}
+        env:
+          HOST: ${{ inputs.host }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1090  # the path is the host input
+          . "lib/hosts.d/$HOST.env"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/build/sysext/payload:/payload:ro" \
+            "$IMAGE_REPO:latest" sh -ec '
+              status=0
+              for file in $(find /payload/usr -type f -perm -u+x); do
+                ldd "$file" 2>/dev/null | grep -q "not found" || continue
+                printf "::error::%s needs a library this image lacks\n" "$file"
+                status=1
+              done
+              exit $status'
 
       - name: take the target policy from the release the host runs
         # The payload carries the target's SELinux labels and those come from the
@@ -155,8 +265,12 @@ jobs:
             sha256sum "$HOST.sysext.raw" >"$HOST.sysext.raw.sha256"
           )
           tag="sysext-$HOST-latest"
+          upload=("$work/$HOST.sysext.raw" "$work/$HOST.sysext.raw.sha256")
+          # The resolved pair, published beside the DDI: the next night compares
+          # against it, so a pair that did not move builds nothing. A host whose
+          # payload is the repository's own files has no such line.
+          if [[ -s $work/$HOST.nevra ]]; then upload+=("$work/$HOST.nevra"); fi
           gh release view "$tag" >/dev/null 2>&1 ||
             gh release create "$tag" --prerelease --title "sysext $HOST" \
               --notes "The signed $HOST runtime system extension."
-          gh release upload "$tag" "$work/$HOST.sysext.raw" \
-            "$work/$HOST.sysext.raw.sha256" --clobber
+          gh release upload "$tag" "${upload[@]}" --clobber

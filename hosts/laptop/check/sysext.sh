@@ -1,10 +1,11 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # the driver's globals and the literal greps
 #
-# sysext: the runtime extension this image carries. The session config lives in
-# the extension, so the image needs the pieces that let the plane land at all: a
-# trust anchor for the merge, the updater rendered from the platform templates,
-# and the signed baseline a boot with no network installs.
+# sysext: the runtime extension this image carries. The compositor, its portal and
+# the session config live in the extension, so the image needs the pieces that let
+# the plane land and stay: a trust anchor for the merge, the updater rendered from
+# the platform templates, and the boot fetch that installs the extension before
+# greetd when the merged tree does not carry the compositor.
 
 if grep -qxF 'COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/smortress-sysext.pem' Containerfile &&
   grep -qxF 'COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in /run/build/units/' Containerfile; then
@@ -32,24 +33,33 @@ else
   bad "the laptop renders the sysext units and no platform update"
 fi
 
-# The baseline is the one artifact a first boot with no network has: CI stages it
-# under build/baseline before the image build, and the image installs it only when
-# it is there (a local build has no key).
-if grep -qxF 'COPY build/baseline/ /run/build/baseline/' Containerfile &&
-  grep -qF 'if [ -s /run/build/baseline/laptop.sysext.raw ]' Containerfile &&
-  grep -qF 'install -D -m 0644 /run/build/baseline/laptop.sysext.raw /usr/share/sysext-baseline.raw' Containerfile; then
-  ok "the image installs the signed baseline it was built with"
+# The acquisition (SDLC #1265): the compositor rides the extension, so the boot
+# whose merged tree lacks it fetches before greetd. The condition is the
+# capability from the host facts, the fetch is bounded, and the login is ordered
+# behind it -- a boot that cannot fetch falls through to start-session's shell.
+if grep -qxF 'SYSEXT_REQUIRED=/usr/bin/start-umbriel' "$repo/lib/hosts.d/laptop.env" &&
+  grep -qxF 'ConditionPathExists=!{{SYSEXT_REQUIRED}}' \
+    "$repo/lib/systemd/units/sysext-first-boot.service.in" &&
+  grep -qxF 'Before=greetd.service' \
+    "$repo/lib/systemd/units/sysext-first-boot.service.in" &&
+  grep -qF 'timeout --kill-after=30 300 /usr/libexec/sysext-update' \
+    "$repo/lib/systemd/units/sysext-first-boot.service.in"; then
+  ok "the boot fetch is gated on the compositor and ordered before greetd"
 else
-  bad "the image installs the signed baseline it was built with"
+  bad "the boot fetch is gated on the compositor and ordered before greetd"
 fi
 
-if grep -qF "inputs.image == 'laptop'" "$bootc_workflow" &&
-  grep -qF 'lib/sysext/baseline.sh --host "$IMAGE"' "$bootc_workflow" &&
-  grep -qF 'SYSEXT_VERITY_KEY: ${{ secrets.SYSEXT_VERITY_KEY }}' "$bootc_workflow"; then
-  ok "the shared build signs this host's baseline before the image"
+# The image ships no baseline: the extension is the compositor, the boot fetch is
+# what a boot without it already does, and a signed copy in the image would be a
+# second DDI build on every image rebuild. The edge keeps its own, because its
+# units have no session to wait behind a fetch.
+if ! grep -qF 'build/baseline' Containerfile &&
+  grep -qF "if: inputs.image == 'edge'" "$bootc_workflow" &&
+  ! grep -qF "inputs.image == 'laptop' || inputs.image == 'edge'" "$bootc_workflow"; then
+  ok "the image ships no baseline and CI signs none for it"
 else
-  bad "the shared build signs this host's baseline before the image" \
-    "publish-bootc.yml must build the DDI for the laptop, so the first boot has a plane before the network"
+  bad "the image ships no baseline and CI signs none for it" \
+    "publish-bootc.yml must build the baseline for the edge alone, and the Containerfile must not COPY one"
 fi
 
 # The release file the DDI carries must match the host's os-release, or every
@@ -64,8 +74,8 @@ else
     "hosts/laptop/pins.env FEDORA_VERSION=$fedora, lib/hosts.d/laptop.env SYSEXT_VERSION_ID=$sysext"
 fi
 
-# An image that shipped a baseline and did not install the updater would merge
-# nothing: the boot unit is what reads it.
+# An image that did not install the updater could not merge the extension the
+# boot fetch installs: the boot unit is what reads it.
 if grep -qE '^ *smorespro-sysext-boot\.service( |\\)' Containerfile &&
   grep -qxF 'COPY scripts/sysext-update.sh /usr/libexec/sysext-update' Containerfile; then
   ok "the image ships and enables the updater that applies the plane"

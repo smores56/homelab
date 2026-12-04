@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Resolve Terra's current signed pair into a sysext payload (SDLC #1265).
+#
+#   lib/sysext/terra-pair.sh --releasever 45 --arch x86_64 \
+#     --packages hosts/laptop/sysext/packages.txt \
+#     --payload <dir> --nevra <file>
+#
+# Terra publishes a nightly snapshot and prunes the NEVRA it superseded, so the
+# pair is resolved from its repodata at build time rather than pinned. The RPM
+# signature is the authenticity check -- the key comes from Terra's own source,
+# the way the image build fetches it -- and the sha256 the extraction re-verifies
+# is the bytes that signature vouched for.
+#
+# Runs where dnf5 and rpm do: the publish workflow runs it inside the Fedora
+# release image the host boots. Extraction is lib/sysext/rpm-payload.sh's, which
+# is what keeps the payload to /usr. The package names are read from the host's
+# own table, so what ships is what the host declares.
+#
+# <nevra> is the resolved set on one line, in the table's order: the publish
+# compares it with the published one and builds nothing when they match.
+set -euo pipefail
+
+repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+
+usage() {
+  printf 'usage: %s --releasever <n> --arch <arch> --packages <file> --payload <dir> --nevra <file>\n' \
+    "${0##*/}" >&2
+}
+
+die() {
+  printf 'sysext-terra-pair: %s\n' "$*" >&2
+  exit 2
+}
+
+releasever='' arch='' packages='' payload='' nevra=''
+while (($#)); do
+  case $1 in
+    --releasever)
+      releasever=${2:-}
+      shift 2
+      ;;
+    --arch)
+      arch=${2:-}
+      shift 2
+      ;;
+    --packages)
+      packages=${2:-}
+      shift 2
+      ;;
+    --payload)
+      payload=${2:-}
+      shift 2
+      ;;
+    --nevra)
+      nevra=${2:-}
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+[[ -n $releasever && -n $arch && -n $packages && -n $payload && -n $nevra ]] || {
+  usage
+  exit 2
+}
+[[ -r $packages ]] || die "no package table: $packages"
+for tool in dnf5 rpm rpmkeys sha256sum curl install; do
+  command -v "$tool" >/dev/null || die "missing $tool"
+done
+
+names=()
+while IFS= read -r name; do
+  case $name in '' | '#'*) continue ;; esac
+  names+=("$name")
+done <"$packages"
+((${#names[@]})) || die "no package in $packages"
+
+# Terra's repository file points gpgkey at a file its own gpg-keys package
+# installs, so the key is fetched before anything can read the repository -- the
+# same two files the image build takes from the same source.
+repository=$(mktemp -d "${TMPDIR:-/tmp}/terra-repo.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/terra-pair.XXXXXX")
+trap 'find "$work" "$repository" -mindepth 1 -delete; rmdir "$work" "$repository"' EXIT
+base=https://raw.githubusercontent.com/terrapkg/packages/f$releasever
+curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 60 \
+  -o "$repository/terra.repo" "$base/anda/terra/release/terra.repo"
+curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 60 \
+  -o "$repository/key" "$base/anda/terra/gpg-keys/RPM-GPG-KEY-terra$releasever"
+install -m 0644 -- "$repository/terra.repo" /etc/yum.repos.d/terra.repo
+install -m 0644 -- "$repository/key" "/etc/pki/rpm-gpg/RPM-GPG-KEY-terra$releasever"
+rpm --import "$repository/key"
+
+# The pair only: the dependency closure is the image's, resolved by its own dnf5
+# from the same pair, so downloading it here would ship a second copy of files
+# the merge must not shadow.
+dnf5 -y --setopt=install_weak_deps=False --releasever "$releasever" \
+  download --arch "$arch" --destdir "$work" "${names[@]}"
+
+install -d "$payload/usr" "$(dirname -- "$nevra")"
+resolved=()
+for name in "${names[@]}"; do
+  shopt -s nullglob
+  rpms=("$work/$name"-[0-9]*.rpm)
+  shopt -u nullglob
+  ((${#rpms[@]} == 1)) || die "expected one $name RPM, found ${#rpms[@]}"
+  rpmfile=${rpms[0]}
+  # "digests signatures OK" and nothing less: an unsigned build is a package
+  # Terra did not sign, and no trusted key says the same thing in words.
+  signature=$(rpmkeys --checksig "$rpmfile" 2>&1 || true)
+  [[ $signature == *'signatures OK'* ]] || die "not signed (or no trusted key): $signature"
+  sha=$(sha256sum -- "$rpmfile" | cut -d' ' -f1)
+  "$repo/lib/sysext/rpm-payload.sh" --rpm "$rpmfile" --sha256 "$sha" \
+    --out "$work/extract/$name"
+  cp -a -- "$work/extract/$name/usr/." "$payload/usr/"
+  resolved+=("$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' "$rpmfile")")
+done
+
+printf '%s\n' "${resolved[*]}" >"$nevra"
+printf 'sysext-terra-pair: %s\n' "$(cat "$nevra")"

@@ -93,8 +93,19 @@ stage=$(mktemp -d "$out/.stage.XXXXXX")
 trap 'find "$stage" -mindepth 1 -delete' EXIT
 install -d "$stage/usr"
 cp -a "$source/usr/." "$stage/usr/"
+# The payload is the pair Terra built for the architecture it was downloaded on,
+# so a DDI built here is for this machine's architecture and says so: the merge
+# matches ARCHITECTURE by exact string, and a sysext with no ARCHITECTURE merges
+# onto any machine, including one whose binaries cannot run.
+case $(uname -m) in
+  x86_64) architecture=x86-64 ;;
+  aarch64) architecture=arm64 ;;
+  *) die "no systemd architecture name for $(uname -m)" ;;
+esac
+
 install -d "$stage/usr/lib/extension-release.d"
-printf 'ID=%s\nVERSION_ID=%s\n' "$SYSEXT_ID" "$SYSEXT_VERSION_ID" \
+printf 'ID=%s\nVERSION_ID=%s\nARCHITECTURE=%s\n' \
+  "$SYSEXT_ID" "$SYSEXT_VERSION_ID" "$architecture" \
   >"$stage/usr/lib/extension-release.d/extension-release.$host"
 # Merged files keep the xattr they were shipped with, so the payload is labeled
 # before it is packed (T3b): a DDI built off-distro is otherwise unlabeled, and
