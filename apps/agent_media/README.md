@@ -55,11 +55,18 @@ it. A name that is not registered is a startup error. The server's Quadlet
 enables the seven album tools; an edited list reaches the process on restart, and
 the change is reviewed here rather than in the agent's config.
 
+`AGENT_MEDIA_STATE_DIR` defaults to `/var/lib/agent/media`. It holds
+`audit.jsonl`, one line per mutating tool call naming the tool, its declared
+targets and the outcome. The sink is opened before the handler runs: a mutation
+is refused when the directory is not writable, and a write that fails after the
+change landed says so instead of inviting a retry. The directory is the
+sidecar's state dataset; nothing else on the host reads it.
+
 The two providers:
 
 - Immich is `http://smortress-immich-server:2283` on `immich.network`.
 - Thundermail is the mail and calendar host: IMAPS and submission on
-  `mail.thundermail.com` (993/587), ManageSieve on 4190 with STARTTLS, and
+  `mail.thundermail.com` (993/587), ManageSieve on 4190 over implicit TLS, and
   CalDAV at `https://mail.thundermail.com/dav/cal/`. The account is the
   provider's primary, `smores@thundermail.com`: a `sammohr.dev` alias is
   delivered mail, not a login.

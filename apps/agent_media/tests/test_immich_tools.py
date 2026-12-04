@@ -40,6 +40,7 @@ class ImmichToolsTest(unittest.TestCase):
         workdir = tempfile.TemporaryDirectory()
         self.addCleanup(workdir.cleanup)
         self.key_file = os.path.join(workdir.name, "agent-immich-api-key")
+        self.state_dir = workdir.name
         with open(self.key_file, "w", encoding="utf-8") as handle:
             handle.write(KEY + "\n")
 
@@ -49,6 +50,7 @@ class ImmichToolsTest(unittest.TestCase):
                 port=0,
                 immich_url=fake.url,
                 immich_key_file=self.key_file,
+                state_dir=workdir.name,
                 enabled_tools=ALL_TOOLS,
             )
         )
@@ -89,6 +91,7 @@ class ImmichToolsTest(unittest.TestCase):
                 port=0,
                 immich_url=self.fake.url,
                 immich_key_file=self.key_file,
+                state_dir=self.state_dir,
                 enabled_tools=("immich_album_list",),
             )
         )
