@@ -113,6 +113,9 @@ jobs:
               exec /repo/lib/sysext/terra-pair.sh --releasever "$RELEASEVER" \
                 --arch "$ARCH" --packages "/repo/hosts/$HOST/sysext/packages.txt" \
                 --payload /pair/payload --nevra "/pair/$HOST.nevra"'
+          # The container wrote as root; the line and the digest below are the
+          # runner user's.
+          sudo chown -R "$(id -u):$(id -g)" "$work"
           # The published line is the pair *and* what the DDI is made of. The
           # pair alone would make a row, a recipe fix, a host-fact edit or a
           # Fedora release bump compare equal and never ship -- the image prunes
@@ -182,14 +185,14 @@ jobs:
                 --arch "$ARCH" --packages "/repo/hosts/$HOST/sysext/packages.txt" \
                 --payload /repo/build/sysext/payload \
                 --nevra "/repo/build/sysext/$HOST.nevra"'
-          # The same line the validate job compared and the next run will
-          # compare: the pair and the inputs the DDI is made of.
-          printf ' inputs=%s\n' "$(lib/sysext/payload-inputs.sh --host "$HOST")" \
-            >>"$work/$HOST.nevra"
           # The container wrote as root, and the recipe that follows is the
           # runner user's (build.sh is elevated separately, and only for the
           # labels it sets).
           sudo chown -R "$(id -u):$(id -g)" "$work"
+          # The same line the validate job compared and the next run will
+          # compare: the pair and the inputs the DDI is made of.
+          printf ' inputs=%s\n' "$(lib/sysext/payload-inputs.sh --host "$HOST")" \
+            >>"$work/$HOST.nevra"
 
       - name: prove the pair resolves against the image the host runs
         # The one check kept (SDLC #1265): a nightly that grew a library the image
