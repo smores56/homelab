@@ -1644,15 +1644,15 @@ tar -tzf /tmp/wf-seed/waterfox-seed.tar.gz    # five profile/ members, nothing e
 # and the browser both run as (1000), which is the only uid that may read it.
 sudo install -m 0600 -o core -g core waterfox-seed.tar.gz \
   /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
-sudo systemctl start smortress-agent-waterfox-seed.service
-sudo journalctl -u smortress-agent-waterfox-seed -o cat -n 5   # expect "seeded"
+sudo systemctl start agent-waterfox-seed.service
+sudo journalctl -u agent-waterfox-seed -o cat -n 5   # expect "seeded"
 sudo systemctl start agent-waterfox.service
 ```
 
 The one-shot unpacks the archive into the profile volume, writes the reviewed
 `user.js` and a `.seeded` marker, and **deletes the archive** on success; a run
 that refuses (missing member, an existing profile) exits 3 and leaves the archive
-where it is. `journalctl -u smortress-agent-waterfox-seed` names which. **Delete
+where it is. `journalctl -u agent-waterfox-seed` names which. **Delete
 the desktop copy only after that `seeded` line**, never before: the archive is the
 account's session, and a refused seed with the archive already gone cannot be
 retried without signing in again. A volume that must be re-seeded is only ever a
