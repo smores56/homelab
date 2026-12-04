@@ -31,6 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import mail, mcp, sieve, tools
 from .audit import Audit
 from .immich import Immich
+from .mirror import Mirror
 
 LOG = logging.getLogger("agent-media")
 
@@ -216,6 +217,7 @@ def build_clients(settings):
             user=settings.sieve_user,
             key_file=settings.sieve_key_file,
         ),
+        mirror=Mirror(settings.state_dir),
     )
 
 

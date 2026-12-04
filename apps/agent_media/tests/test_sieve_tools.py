@@ -22,6 +22,7 @@ from sidecar_fixture import Sidecar
 
 from apps.agent_media import server, tools
 from apps.agent_media.immich import Immich
+from apps.agent_media.mirror import Mirror
 from apps.agent_media.sieve import Sieve, strings
 
 TOOLS = ("sieve_script_list", "sieve_script_get", "sieve_script_put")
@@ -45,8 +46,11 @@ class FakeSieveServer:
         quoted_get=False,
         bye_on=(),
         literal_no=False,
+        fail_getscript_after=None,
     ):
         self.password = password
+        self.fail_getscript_after = fail_getscript_after
+        self.getscript_calls = 0
         self.quoted_get = quoted_get
         self.bye_on = bye_on
         self.literal_no = literal_no
@@ -100,6 +104,13 @@ class FakeSieveServer:
                     writer.write(f'"{name}"{suffix}\r\n'.encode())
                 writer.write(b'OK "done"\r\n')
             elif command == "GETSCRIPT":
+                self.getscript_calls += 1
+                if (
+                    self.fail_getscript_after is not None
+                    and self.getscript_calls > self.fail_getscript_after
+                ):
+                    writer.write(b'NO "mirror test: not now"\r\n')
+                    continue
                 script = self.scripts.get(strings(line)[0])
                 if script is None:
                     writer.write(b'NO "no such script"\r\n')
@@ -160,7 +171,10 @@ class SieveToolsTest(unittest.TestCase):
             connector=lambda _host, _port: socket.create_connection(("127.0.0.1", fake.port), 5),
         )
         clients = tools.Clients(
-            immich=Immich("http://127.0.0.1:1", key_file), mail=object(), sieve=sieve
+            immich=Immich("http://127.0.0.1:1", key_file),
+            mail=object(),
+            sieve=sieve,
+            mirror=Mirror(os.path.join(self.workdir, "media")),
         )
         sidecar = Sidecar(
             server.Settings(
@@ -195,6 +209,10 @@ class SieveToolsTest(unittest.TestCase):
         path = os.path.join(self.workdir, "media", "audit.jsonl")
         with open(path, encoding="utf-8") as handle:
             return [json.loads(line) for line in handle if line.strip()]
+
+    def mirrored(self):
+        directory = os.path.join(self.workdir, "media", "sieve")
+        return sorted(os.listdir(directory))
 
     def test_list_names_the_scripts_and_the_active_one(self):
         result = self.call("sieve_script_list")
@@ -352,6 +370,85 @@ class SieveToolsTest(unittest.TestCase):
         result = self.call("sieve_script_get", {"name": "absent"})
         self.assertTrue(result["isError"])
         self.assertIn("no such script", result["content"][0]["text"])
+
+    def test_put_mirrors_the_scripts_before_and_after(self):
+        result = self.call(
+            "sieve_script_put", {"name": "agent-rules", "script": 'fileinto "News";\n'}
+        )
+        self.assertFalse(result["isError"])
+        self.assertEqual(
+            self.mirrored(),
+            ["active", "agent-rules.sieve", "human-rules.sieve", "main.sieve", "managed.sieve"],
+        )
+        with open(os.path.join(self.workdir, "media", "sieve", "active"), encoding="utf-8") as h:
+            self.assertEqual(h.read(), "main\n")
+        with open(
+            os.path.join(self.workdir, "media", "sieve", "agent-rules.sieve"), encoding="utf-8"
+        ) as h:
+            self.assertEqual(h.read(), 'fileinto "News";\n')
+        order = [command.split(" ")[0] for command in self.server.commands]
+        self.assertEqual(order.count("AUTHENTICATE"), 1)
+        self.assertEqual(order.count("LISTSCRIPTS"), 2)
+        self.assertLess(order.index("LISTSCRIPTS"), order.index("PUTSCRIPT"))
+        self.assertLess(order.index("PUTSCRIPT"), len(order) - 1 - order[::-1].index("LISTSCRIPTS"))
+
+    def test_the_mirror_drops_a_script_that_left_the_server(self):
+        directory = os.path.join(self.workdir, "media", "sieve")
+        os.makedirs(directory)
+        with open(os.path.join(directory, "gone.sieve"), "w", encoding="utf-8") as handle:
+            handle.write("keep;\n")
+        self.call("sieve_script_put", {"name": "agent-rules", "script": "keep;\n"})
+        self.assertNotIn("gone.sieve", self.mirrored())
+
+    def test_an_unwritable_mirror_refuses_the_write(self):
+        os.makedirs(os.path.join(self.workdir, "media"), exist_ok=True)
+        with open(os.path.join(self.workdir, "media", "sieve"), "w", encoding="utf-8") as handle:
+            handle.write("not a directory\n")
+        result = self.call("sieve_script_put", {"name": "agent-rules", "script": "keep;\n"})
+        self.assertTrue(result["isError"])
+        self.assertIn("refusing to write agent-rules", result["content"][0]["text"])
+        self.assertFalse(any(command.startswith("PUTSCRIPT") for command in self.server.commands))
+
+    def test_a_failed_post_sync_is_partial_and_the_next_write_repairs_it(self):
+        fake = FakeSieveServer(fail_getscript_after=4)
+        self.addCleanup(fake.close)
+        sidecar = self.start(fake, self.key_file)
+
+        result = self.call(
+            "sieve_script_put", {"name": "agent-rules", "script": "keep;\n"}, sidecar=sidecar
+        )
+
+        self.assertFalse(result["isError"])
+        payload = json.loads(result["content"][0]["text"])
+        self.assertEqual(payload["mirror"], "stale")
+        self.assertEqual(fake.scripts["agent-rules"], "keep;\n")
+        (line,) = self.audit()
+        self.assertEqual(line["outcome"], "partial")
+
+        fake.fail_getscript_after = None
+        repaired = self.call(
+            "sieve_script_put", {"name": "main", "script": "keep;\n"}, sidecar=sidecar
+        )
+        self.assertFalse(repaired["isError"])
+        self.assertEqual(self.audit()[-1]["outcome"], "ok")
+        with open(
+            os.path.join(self.workdir, "media", "sieve", "main.sieve"), encoding="utf-8"
+        ) as h:
+            self.assertEqual(h.read(), "keep;\n")
+
+    def test_a_failed_pre_sync_read_refuses_the_write(self):
+        fake = FakeSieveServer(fail_getscript_after=1)
+        self.addCleanup(fake.close)
+        sidecar = self.start(fake, self.key_file)
+
+        result = self.call(
+            "sieve_script_put", {"name": "agent-rules", "script": "keep;\n"}, sidecar=sidecar
+        )
+
+        self.assertTrue(result["isError"])
+        self.assertIn("refusing to write agent-rules", result["content"][0]["text"])
+        self.assertFalse(any(command.startswith("PUTSCRIPT") for command in fake.commands))
+        self.assertEqual(self.audit()[0]["outcome"], "failed")
 
     def test_a_dropped_connection_is_a_tool_error(self):
         fake = ClosingServer()

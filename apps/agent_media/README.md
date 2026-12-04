@@ -48,7 +48,10 @@ name. `managed` is Stalwart's own script, generated from the account's managed
 rules and reserved by the server; the operator provisions the other three once.
 Every upload is compiled with `CHECKSCRIPT` first and an empty upload is
 refused, so a syntax error or an empty body never reaches the server copy. A
-`main` write is trusted to keep its includes: the agent owns that script.
+`main` write is trusted to keep its includes: the agent owns that script. Every
+upload refreshes the `sieve/` mirror before and after it: a pre-sync failure
+refuses the write, and a post-sync failure is reported as `partial` and repaired
+by the next mutation.
 
 `GET /healthz` is the probe; every other route is a 404 or a 405 with a JSON
 body. The stream half of streamable HTTP is not offered: the sidecar never sends
@@ -74,7 +77,9 @@ the change is reviewed here rather than in the agent's config.
 
 `AGENT_MEDIA_STATE_DIR` defaults to `/var/lib/agent/media`. It holds
 `audit.jsonl`, one line per mutating tool call naming the tool, its declared
-targets and the outcome. The sink is opened before the handler runs: a mutation
+targets and the outcome (`ok`, `failed`, or `partial` when the change landed
+but its mirror could not be refreshed), and `sieve/` with a copy of every
+Sieve script and an `active` file naming the active one. The sink is opened before the handler runs: a mutation
 is refused when the directory is not writable, and a write that fails after the
 change landed says so instead of inviting a retry. The directory is the
 sidecar's state dataset; nothing else on the host reads it.
