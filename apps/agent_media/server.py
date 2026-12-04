@@ -28,7 +28,7 @@ import threading
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import mail, mcp, sieve, tools
+from . import caldav, mail, mcp, sieve, tools
 from .audit import Audit
 from .immich import Immich
 from .mirror import Mirror
@@ -51,6 +51,9 @@ DEFAULT_SIEVE_HOST = sieve.DEFAULT_HOST
 DEFAULT_SIEVE_PORT = sieve.DEFAULT_PORT
 DEFAULT_SIEVE_USER = sieve.DEFAULT_USER
 DEFAULT_SIEVE_KEY_FILE = sieve.DEFAULT_KEY_FILE
+DEFAULT_CALDAV_URL = caldav.DEFAULT_URL
+DEFAULT_CALDAV_USER = caldav.DEFAULT_USER
+DEFAULT_CALDAV_KEY_FILE = caldav.DEFAULT_KEY_FILE
 
 
 @dataclass(frozen=True)
@@ -74,6 +77,9 @@ class Settings:
     sieve_port: int = DEFAULT_SIEVE_PORT
     sieve_user: str = DEFAULT_SIEVE_USER
     sieve_key_file: str = DEFAULT_SIEVE_KEY_FILE
+    caldav_url: str = DEFAULT_CALDAV_URL
+    caldav_user: str = DEFAULT_CALDAV_USER
+    caldav_key_file: str = DEFAULT_CALDAV_KEY_FILE
     enabled_tools: tuple = ()
 
     @classmethod
@@ -123,6 +129,9 @@ class Settings:
             sieve_port=sieve_port,
             sieve_user=source.get("AGENT_MEDIA_SIEVE_USER", DEFAULT_SIEVE_USER),
             sieve_key_file=source.get("AGENT_MEDIA_SIEVE_KEY_FILE", DEFAULT_SIEVE_KEY_FILE),
+            caldav_url=source.get("AGENT_MEDIA_CALDAV_URL", DEFAULT_CALDAV_URL),
+            caldav_user=source.get("AGENT_MEDIA_CALDAV_USER", DEFAULT_CALDAV_USER),
+            caldav_key_file=source.get("AGENT_MEDIA_CALDAV_KEY_FILE", DEFAULT_CALDAV_KEY_FILE),
             enabled_tools=enabled,
         )
 
@@ -218,6 +227,11 @@ def build_clients(settings):
             key_file=settings.sieve_key_file,
         ),
         mirror=Mirror(settings.state_dir),
+        caldav=caldav.CalDAV(
+            settings.caldav_url,
+            settings.caldav_user,
+            settings.caldav_key_file,
+        ),
     )
 
 
