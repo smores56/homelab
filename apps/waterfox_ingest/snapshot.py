@@ -203,7 +203,7 @@ def snapshot_database(
         _normalize(staging)
         os.chmod(staging, COPY_MODE)
         os.replace(staging, destination)
-    except sqlite3.Error, BackupStalled:
+    except (sqlite3.Error, BackupStalled):
         # The fallback is the live-artifact case: the browser holds the database
         # and the read-only connection could not start or finish a backup.
         if staging.exists():
