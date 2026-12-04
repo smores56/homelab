@@ -96,6 +96,43 @@ class ConnectTest(unittest.TestCase):
         self.assertEqual(self.upstream.dials, [])
 
 
+class SuffixConnectTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.upstream = fixtures.Upstream()
+        self.harness = fixtures.Harness(
+            fixtures.policy_of(
+                {
+                    "version": 1,
+                    "sources": {"waterfox": {"allow": ["*.sync.services.mozilla.com:443"]}},
+                }
+            ),
+            "waterfox",
+            dial=self.upstream.dial,
+        )
+        self.addCleanup(self.upstream.close)
+        self.addCleanup(self.harness.close)
+        self.client = self.harness.client()
+        self.addCleanup(self.client.close)
+
+    def connect(self, authority: str) -> bytes:
+        self.client.sendall(f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n".encode())
+        return fixtures.read_headers(self.client)
+
+    def test_a_subdomain_of_the_suffix_is_tunnelled(self) -> None:
+        self.assertTrue(
+            self.connect("db42.sync.services.mozilla.com:443").startswith(b"HTTP/1.1 200")
+        )
+        hello = fixtures.client_hello("db42.sync.services.mozilla.com")
+        self.client.sendall(hello)
+        self.assertEqual(self.upstream.read_at_least(len(hello)), hello)
+        self.assertEqual(self.upstream.dials, [("db42.sync.services.mozilla.com", 443)])
+
+    def test_the_bare_suffix_name_is_refused_before_any_dial(self) -> None:
+        self.assertTrue(self.connect("sync.services.mozilla.com:443").startswith(b"HTTP/1.1 403"))
+        self.assertEqual(self.upstream.dials, [])
+        self.assertIn("not_allowlisted", self.harness.log.text())
+
+
 class AbsoluteFormTest(unittest.TestCase):
     def setUp(self) -> None:
         self.upstream = fixtures.Upstream()

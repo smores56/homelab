@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=python
-# The raw collectors' command contract (SDLC #1000, #1212): three API collectors
+# The raw collectors' command contract (SDLC #1000, #1212): the API collectors
 # that each write their own feed, and nothing else.
 #
 # The four that walked a local tree -- notes, tasks, photos and music -- are
@@ -23,11 +23,11 @@ raw() { # <arguments...>
     run python3 -m data_plane.collectors.raw "$@"
 }
 
-@test "the subcommands are the three API collectors" {
+@test "the subcommands are the API collectors" {
     # argparse prints the choices in the usage line, so this is the whole
     # surface a unit can name: anything else here is a deleted collector back.
     assert_equal "$(python3 -m data_plane.collectors.raw --help 2>&1 |
-        sed -n 's/.*{\(.*\)}.*/\1/p' | head -1)" 'calendar,finance,brave'
+        sed -n 's/.*{\(.*\)}.*/\1/p' | head -1)" 'calendar,finance,brave,browsing'
 }
 
 @test "the deleted local-tree and Maildir subcommands are gone" {
