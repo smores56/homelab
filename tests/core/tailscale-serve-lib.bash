@@ -203,7 +203,7 @@ app_entry() { # name port project quota egress
             loopbackPort: $port,
             projectId: $project,
             quota: $quota,
-            network: (if $egress == "none" then "smortress-apps" else "pasta" end),
+            network: (if $egress == "none" then "apps" else "pasta" end),
             mcs: "s0:c1,c2",
             secretNames: {},
             unitName: "\($n).container"

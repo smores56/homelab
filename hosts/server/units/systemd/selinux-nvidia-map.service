@@ -8,7 +8,7 @@ Description=Allow the agent model container to mmap the NVIDIA device nodes
 # shows nothing. The rule is a file in the image; this unit only loads it, before
 # the one container that needs it, on every boot, because a base update can
 # recompile the policy store without it.
-ConditionPathExists=/usr/share/selinux/smortress/agent-nvidia-map.cil
+ConditionPathExists=/usr/share/selinux/homelab/homelab.cil
 ConditionSecurity=selinux
 After=local-fs.target
 # A model server started first probes CUDA once, gives up, and keeps the CPU
@@ -19,7 +19,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/semodule -i /usr/share/selinux/smortress/agent-nvidia-map.cil
+ExecStart=/usr/bin/semodule -i /usr/share/selinux/homelab/homelab.cil
 TimeoutStartSec=120
 Restart=on-failure
 RestartSec=5

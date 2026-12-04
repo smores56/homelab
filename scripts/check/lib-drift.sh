@@ -346,7 +346,7 @@ for program in scripts/deploy-apps.sh scripts/deploy-page.sh; do
     ok "hosts/server/Containerfile installs $program"
   else
     fail "hosts/server/Containerfile installs $program" \
-      'the smortress-src COPY line does not name it'
+      'the /run/build/libexec COPY line does not name it'
   fi
 done
 

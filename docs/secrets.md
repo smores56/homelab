@@ -39,7 +39,7 @@ while the two disagree.
 | `agent-immich-api-key.yaml` | `secrets/apps.json` key `agent.immich_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-thundermail-app-password.yaml` | `secrets/apps.json` key `agent.thundermail_app_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/smortress-repo-archive.service` |
+| `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/repo-archive.service` |
 | `sdlc-github-token.yaml` | `secrets/agents.json` key `agent.sdlc_github_token`, value | `root:root` `0400` | staged: no consumer yet |
 | `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
@@ -76,7 +76,7 @@ Every row the list below does not name rotates with `edit + stage`.
   them. `agent-hosted-key.yaml` reaches `agent-proxy.service` alone through
   `AGENT_PROXY_KEY_FILE`, never a gateway.
 - `agent-github-token.yaml`: revoke the PAT at GitHub, then edit + stage. It is
-  `smortress-repo-archive.service`'s alone: the unit copies it out of the
+  `repo-archive.service`'s alone: the unit copies it out of the
   read-only credential directory into a runtime directory it owns, gives that
   copy the uid the capture's container runs as at creation, and the container
   mounts that one file read-only; the capture hands it to `git` through

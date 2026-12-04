@@ -400,8 +400,8 @@ EOF
 	contains 'dnf5 -y --setopt=install_weak_deps=False install caddy' "$server_containerfile"
 	contains 'caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile' \
 		"$server_containerfile"
-	contains '      smortress-syncthing-gui-proxy.service \' "$server_containerfile"
-	contains '      smortress-selinux-caddy-proxy.service \' "$server_containerfile"
+	contains '      syncthing-gui-proxy.service \' "$server_containerfile"
+	contains '      selinux-caddy-proxy.service \' "$server_containerfile"
 	# The enforcement is the runtime image's: the proxy's Requires= names a unit a
 	# Quadlet of that image generates, and the bootc image ships neither the program
 	# nor the unit it ran (SDLC #1241).
@@ -432,12 +432,12 @@ EOF
 	# The unit runs the package's account, restarts a dead proxy, passes the
 	# shipped config, and grants no capability: 8385 is above 1024 and
 	# loopback-only, so there is nothing for a capability to buy.
-	unit=hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
+	unit=hosts/server/units/systemd/syncthing-gui-proxy.service
 	contains 'User=caddy' "$unit"
 	contains 'Restart=on-failure' "$unit"
 	contains '--config /usr/share/homelab/syncthing-gui.Caddyfile' "$unit"
 	# `syncthing.service` is the Quadlet unit of hosts/server/units/quadlet/syncthing.container;
-	# ContainerName=smortress-syncthing names the container, not the unit.
+	# ContainerName=syncthing names the container, not the unit.
 	grep -qE '^After=(\S+ )*syncthing\.service( |$)' "$unit" ||
 		fail "the proxy is not ordered after the GUI's unit"
 	# Both assignments empty: a capability here is a privilege a loopback bind on
@@ -449,7 +449,7 @@ EOF
 	# The port label ships as its own unit and is installed by the directory COPY,
 	# enabled with its siblings: the bind needs a host label no unit file can carry,
 	# so the write is a boot step that runs before the proxy rather than build state.
-	label=hosts/server/units/systemd/smortress-selinux-caddy-proxy.service
+	label=hosts/server/units/systemd/selinux-caddy-proxy.service
 	run test -s "$label"
 	assert_success
 	contains 'COPY hosts/server/units/systemd/ /usr/lib/systemd/system/' "$server_containerfile"
@@ -460,7 +460,7 @@ EOF
 	# The label is written by a binary the base must carry; the image asserts it at
 	# build time rather than finding out at a boot that cannot bind.
 	contains 'test -x /usr/bin/semanage' "$server_containerfile"
-	if grep -qxF 'smortress-selinux-caddy-proxy.service' \
+	if grep -qxF 'selinux-caddy-proxy.service' \
 		hosts/server/rootfs/usr/share/homelab/deploy-units.txt; then
 		fail "the port label is a deploy unit: a label it could not write must not roll an image back"
 	fi
@@ -468,11 +468,11 @@ EOF
 	# Not a deploy unit: a proxy that is down is a broken route, not a host that
 	# rolled back onto an image that deployed cleanly. There is no host route left
 	# to fall back to, which is why the enforcement unit is required by the proxy.
-	if grep -qxF 'smortress-syncthing-gui-proxy.service' \
+	if grep -qxF 'syncthing-gui-proxy.service' \
 		hosts/server/rootfs/usr/share/homelab/deploy-units.txt; then
 		fail "the GUI proxy is a deploy unit: it would roll back a healthy host"
 	fi
-	if grep -qxF 'smortress-syncthing-hostcheck.service' \
+	if grep -qxF 'syncthing-hostcheck.service' \
 		hosts/server/rootfs/usr/share/homelab/deploy-units.txt; then
 		fail "the host-check unit is a deploy unit: a config it cannot read must not roll an image back"
 	fi

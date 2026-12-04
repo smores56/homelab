@@ -96,7 +96,7 @@ while IFS= read -r file; do deploy_files+=("$file"); done < <(
     lib/systemd/units/sysext-boot.service.in \
     lib/systemd/units/boot-counter-arm.service.in lib/systemd/units/boot-counter.service.in \
     lib/systemd/units/boot-rw.service.in \
-    hosts/server/units/systemd/smortress-apps.service hosts/server/units/systemd/smortress-apps.timer \
+    hosts/server/units/systemd/apps.service hosts/server/units/systemd/apps.timer \
     lib/systemd/units/deploy-page@.service.in lib/hosts.d/server.env \
     secrets/boot.json
 )
@@ -188,13 +188,13 @@ else
   ok "pruning never removes the wallpaper route"
 fi
 check "the Serve unit is ordered after the wallpapers dataset is ready" \
-  grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' hosts/server/units/systemd/smortress-tailscale-serve.service
+  grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' hosts/server/units/systemd/tailscale-serve.service
 
 # The web terminal (#954, #1058) is machine-owned but still a user unit: SELinux
 # refuses a system service an exec into a home file, and every pane is the
 # owner's shell. The image ships the binary and the unit, enables the unit
 # globally, and lingers the owner so the manager starts at boot with no login.
-zellij_unit=hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-web.service
+zellij_unit=hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service
 check "the image ships the terminal as a user unit" test -s "$zellij_unit"
 check "the terminal unit execs the image binary" \
   grep -qx 'ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082' "$zellij_unit"
@@ -203,7 +203,7 @@ check "the terminal pane finds the owner's shell through the shims" \
 check "the terminal unit execs no home path" \
   bash -c '! grep -E "^Exec(Start|StartPost)=" "$1" | grep -qE "%h/|/home/|\$HOME"' _ "$zellij_unit"
 check "the image enables the terminal globally, for every lingered manager" \
-  grep -q 'systemctl --global enable smortress-zellij-web.service' hosts/server/Containerfile
+  grep -q 'systemctl --global enable zellij-web.service' hosts/server/Containerfile
 check "the terminal unit pins the owner" \
   grep -qx 'ConditionUser=smores' "$zellij_unit"
 check "the pinned owner is the one the image lingers" \
@@ -211,7 +211,7 @@ check "the pinned owner is the one the image lingers" \
   _ "$zellij_unit" hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the image lingers the owner so the terminal starts at boot" \
   has 'f /var/lib/systemd/linger/smores 0644 root root -' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-if [[ -e hosts/server/units/systemd/smortress-zellij-web.service ]]; then
+if [[ -e hosts/server/units/systemd/zellij-web.service ]]; then
   bad "the terminal has no system unit"
 else
   ok "the terminal has no system unit"
@@ -219,20 +219,20 @@ fi
 
 # The web terminal's panes have no session of their own to forward an agent, so
 # the touch factor needs a stable name for whatever sshd last published.
-agent_sock=hosts/server/rootfs/usr/libexec/smortress/ssh-agent-sock
+agent_sock=hosts/server/rootfs/usr/libexec/ssh-agent-sock
 check "the agent socket publisher is shipped executable" test -x "$agent_sock"
 check "the agent socket publisher lives under the user runtime dir" \
   grep -q 'XDG_RUNTIME_DIR' "$agent_sock"
 check "the agent socket publisher is handed the directory, not a home path" \
   grep -qx 'Environment=AGENT_DIR=%h/.ssh/agent' \
-  hosts/server/rootfs/usr/lib/systemd/user/smortress-ssh-agent-sock.service
+  hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.service
 check "the terminal pane gets the stable agent path" \
   grep -qx 'Environment=SSH_AUTH_SOCK=%t/agent-forwarded' "$zellij_unit"
 check "the agent path unit watches the directory sshd fills" \
   grep -qx 'PathChanged=%h/.ssh/agent' \
-  hosts/server/rootfs/usr/lib/systemd/user/smortress-ssh-agent-sock.path
+  hosts/server/rootfs/usr/lib/systemd/user/ssh-agent-sock.path
 check "the agent path unit is enabled globally" \
-  grep -q 'systemctl --global enable smortress-ssh-agent-sock.path' hosts/server/Containerfile
+  grep -q 'systemctl --global enable ssh-agent-sock.path' hosts/server/Containerfile
 
 # shellcheck source=quadlet-images.sh disable=SC1091
 source scripts/quadlet-images.sh
@@ -300,7 +300,7 @@ else
 fi
 for template in local-config.json general-config.json; do
   check "the $template names the tinyfish proxy, not the provider" \
-    grep -qF 'http://smortress-tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/homelab/agent/$template"
+    grep -qF 'http://tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/homelab/agent/$template"
   if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/homelab/agent/$template"; then
     bad "the $template never names the tinyfish upstream"
   else
@@ -351,7 +351,7 @@ probe "the hledger mapping is seeded once and never overwritten" \
 check "the runtime image installs the seed script" \
   has 'hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed' images/agent-runtime/Containerfile
 check "the seed quadlet runs the installed script" \
-  has 'Entrypoint=/usr/libexec/agent-config-seed' hosts/server/units/quadlet/smortress-agent-config.container
+  has 'Entrypoint=/usr/libexec/agent-config-seed' hosts/server/units/quadlet/agent-config.container
 
 # The collectors and the hosted proxy live in the agent-runtime image
 # (images/agent-runtime/Containerfile, publish-images.yml),
@@ -364,9 +364,9 @@ for path in 'apps/brave_ingest' 'apps/agent_proxy' \
 done
 check "the proxy unit mounts no host copy of its program" \
   lacks 'Volume=/usr/libexec/agent-proxy' hosts/server/units/quadlet/agent-proxy.container
-for unit in hosts/server/units/systemd/smortress-agent-brave-seed.service \
-  hosts/server/units/systemd/smortress-agent-collect@.service \
-  hosts/server/units/systemd/smortress-agent-collect@brave.service.d/10-collect.conf; do
+for unit in hosts/server/units/systemd/agent-brave-seed.service \
+  hosts/server/units/systemd/agent-collect@.service \
+  hosts/server/units/systemd/agent-collect@brave.service.d/10-collect.conf; do
   check "$unit mounts no host copy of the tree" lacks '--volume /usr/lib/data-plane' "$unit"
 done
 # The programs' own list has to be complete in the image that does carry them: a
@@ -411,11 +411,11 @@ fi
 # manager drop-ins — went stale the moment the id moved, silently.
 check "the tenant id is allocated, not demanded" \
   grep -qx 'u apps - "apps tenant" /var/home/apps /usr/sbin/nologin' \
-  hosts/server/rootfs/etc/sysusers.d/smortress-apps.conf
+  hosts/server/rootfs/etc/sysusers.d/apps.conf
 check "the tenant dataset owner is the account name" test "$(dataset_owner_for state/apps)" = apps:apps
 check "the image ships no per-uid manager drop-in" lacks 'user@1001.service.d' hosts/server/Containerfile
 check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' hosts/server/Containerfile
-for gate in apps-deny apps-user apps-egress smortress-apps-quota; do
+for gate in apps-deny apps-user apps-egress apps-quota; do
   check "$gate finishes before a user manager can start" \
     grep -q '^Before=.*systemd-logind.service' "hosts/server/units/systemd/$gate.service"
 done
@@ -456,6 +456,15 @@ probe "workflow actions are SHA-pinned" scripts/check/action-pins.sh
 probe "PR workflows hold no secrets" scripts/check/pr-secret-boundary.sh
 check "the image installs the converge program" \
   has 'scripts/deploy-apps.sh' hosts/server/Containerfile
+
+# The converge takes its lock in the runtime directory, and that directory is the
+# only path under /run the unit's sandbox opens for writing: a unit and a program
+# naming different ones is a converge that cannot take its first lock. Both are
+# type names -- the host is the namespace, so neither carries one.
+check "the converge locks inside the apps unit's runtime directory" \
+  grep -qx 'RuntimeDirectory=deploy' hosts/server/units/systemd/apps.service
+check "the converge's default run directory is that runtime directory" \
+  has 'run_dir=${DEPLOY_RUN_DIR:-/run/deploy}' scripts/deploy-apps.sh
 
 if ((fail)); then
   echo "server image static checks failed" >&2

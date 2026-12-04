@@ -9,7 +9,7 @@ The appliance agent (`hosts/server/units/quadlet/agent-local.container`) has no
 default route by design and mounts `/srv/photos` read-only. Immich needs an API
 key and mail needs an app password; putting either in the agent's `config.json`
 would sit it next to every tool the agent can reach. So the agent's MCP entry
-names `http://smortress-agent-media:18010/mcp` with no header, and this
+names `http://agent-media:18010/mcp` with no header, and this
 sidecar holds both credentials as Podman secrets mounted read-only at
 `/run/secrets/agent-immich-api-key` and `/run/secrets/agent-thundermail-app-password`.
 
@@ -57,7 +57,7 @@ the change is reviewed here rather than in the agent's config.
 
 The two providers:
 
-- Immich is `http://smortress-immich-server:2283` on `immich.network`.
+- Immich is `http://immich-server:2283` on `immich.network`.
 - Thundermail is the mail and calendar host: IMAPS and submission on
   `mail.thundermail.com` (993/587), ManageSieve on 4190 with STARTTLS, and
   CalDAV at `https://mail.thundermail.com/dav/cal/`. The account is the
@@ -65,7 +65,7 @@ The two providers:
   delivered mail, not a login.
 
 `AGENT_MEDIA_IMMICH_URL`
-defaults to `http://smortress-immich-server:2283` and
+defaults to `http://immich-server:2283` and
 `AGENT_MEDIA_IMMICH_KEY_FILE` to `/run/secrets/agent-immich-api-key`; the key is
 read per call, so a rotation needs no restart, and a missing key is a tool error
 rather than a startup failure.

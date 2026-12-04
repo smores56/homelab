@@ -12,8 +12,8 @@
 # would roll back every deploy on a healthy host. The tailnet is asserted through
 # tailscaled instead.
 #
-# No unit that reads the tenant's plan is listed either: `smortress-tailscale-serve`
-# exits 1 on a plan it cannot parse and `smortress-apps-quota` on an invalid plan
+# No unit that reads the tenant's plan is listed either: `tailscale-serve`
+# exits 1 on a plan it cannot parse and `apps-quota` on an invalid plan
 # or a quota it cannot apply, so either one in this list would let an app
 # definition roll back a healthy host -- the coupling the converge tick exists to
 # remove. Whether the tenant serves is the tick's own verdict: it probes every
@@ -25,10 +25,10 @@
 # (hosts/server/runbook.md), and a missing one must page rather than roll the host
 # back onto an image that cannot deploy.
 #
-# The web terminal is a machine-owned user unit (smortress-zellij-web.service),
+# The web terminal is a machine-owned user unit (zellij-web.service),
 # not a system unit: it runs in the owner's manager, the image ships and globally
 # enables it, and linger starts that manager at boot. Its route is re-advertised
-# at every boot by smortress-tailscale-serve, which is absent here for the reason
+# at every boot by tailscale-serve, which is absent here for the reason
 # above, and nothing probes svc:terminal -- the terminal is the one route
 # without a probe.
 firewalld.service

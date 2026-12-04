@@ -57,10 +57,10 @@ EOF
 }
 
 @test "a body travels as a file, never as argv" {
-	printf 'smortress-apps.service failed\n' >"$work/body"
+	printf 'apps.service failed\n' >"$work/body"
 	notify_ping smortress-deploy fail --body "$work/body"
-	assert_equal "$(head -n 1 -- "$work/curl.body")" "smortress-apps.service failed"
-	refute grep -qF 'smortress-apps.service failed' "$work/curl.args"
+	assert_equal "$(head -n 1 -- "$work/curl.body")" "apps.service failed"
+	refute grep -qF 'apps.service failed' "$work/curl.args"
 }
 
 @test "the url is never on argv" {

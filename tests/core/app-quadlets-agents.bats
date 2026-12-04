@@ -207,13 +207,13 @@ unset _q
 # before the model server starts.
 @test "the rule that lets the model server map the GPU ships" {
   grep -qF '(allow nvidia_container_t container_file_t (chr_file (map)))' \
-    hosts/server/rootfs/usr/share/selinux/smortress/agent-nvidia-map.cil
+    hosts/server/rootfs/usr/share/selinux/homelab/homelab.cil
 }
 
 @test "the rule is loaded before the model server starts" {
   local map_unit=hosts/server/units/systemd/selinux-nvidia-map.service
   grep -qxF 'Before=agent-model.service' "$map_unit" &&
-    grep -qF 'semodule -i /usr/share/selinux/smortress/agent-nvidia-map.cil' "$map_unit"
+    grep -qF 'semodule -i /usr/share/selinux/homelab/homelab.cil' "$map_unit"
 }
 
 @test "the CDI spec is generated before the model container starts" {
@@ -355,7 +355,7 @@ unset _q
 @test "the general config searches through the tinyfish proxy" {
   local config=hosts/server/rootfs/usr/share/homelab/agent/general-config.json
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
-    http://smortress-tinyfish-proxy:18009/mcp
+    http://tinyfish-proxy:18009/mcp
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" \
     search,fetch_content
   # No header, so no key: the proxy is the only holder.
@@ -365,7 +365,7 @@ unset _q
 @test "the personal config searches through the tinyfish proxy too" {
   local config=hosts/server/rootfs/usr/share/homelab/agent/local-config.json
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
-    http://smortress-tinyfish-proxy:18009/mcp
+    http://tinyfish-proxy:18009/mcp
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" \
     search,fetch_content
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.headers // {} | length' "$config")" 0
@@ -406,8 +406,8 @@ unset _model_context
 
 
 @test "the two deployments point at their own model endpoint" {
-  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/usr/share/homelab/agent/general-config.json)"     http://smortress-agent-proxy:18003/v1
-  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/usr/share/homelab/agent/local-config.json)"     http://smortress-agent-model:8080/v1
+  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/usr/share/homelab/agent/general-config.json)"     http://agent-proxy:18003/v1
+  assert_equal     "$(jq -r '.providers.custom.apiBase' hosts/server/rootfs/usr/share/homelab/agent/local-config.json)"     http://agent-model:8080/v1
 }
 
 # The WebUI is the only way into either deployment, so the password gate is the
@@ -501,7 +501,7 @@ unset _model_context
     images/agent-runtime/Containerfile &&
     ! grep -qF 'agent-config' hosts/server/Containerfile
   awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv |
-    grep -qxF -- '/usr/share/containers/systemd/smortress-agent-config.container'
+    grep -qxF -- '/usr/share/containers/systemd/agent-config.container'
 }
 
 # shellcheck disable=SC2016  # the matched text is the seed script's own source line
@@ -648,8 +648,8 @@ unset _q _line _path _seen
 # this is one definition in their template, which every stage then names.
 @test "the collector units name the package root in PYTHONPATH" {
   local u
-  for u in hosts/server/units/systemd/smortress-agent-collect@.service \
-    hosts/server/units/systemd/smortress-agent-mail-stream.service; do
+  for u in hosts/server/units/systemd/agent-collect@.service \
+    hosts/server/units/systemd/agent-mail-stream.service; do
     if ! grep -qF -- '--env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane' "$u"; then
       printf '%s\n' "$(grep -F -- '--env PYTHONPATH=' "$u" || true)" >&2
       return 1

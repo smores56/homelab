@@ -38,7 +38,7 @@ DEFAULT_PORT = 18010
 HEALTH_PATH = "/healthz"
 MCP_PATH = "/mcp"
 MAX_BODY_BYTES = 1 << 20
-DEFAULT_IMMICH_URL = "http://smortress-immich-server:2283"
+DEFAULT_IMMICH_URL = "http://immich-server:2283"
 DEFAULT_IMMICH_KEY_FILE = "/run/secrets/agent-immich-api-key"
 
 

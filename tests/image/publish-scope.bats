@@ -47,7 +47,7 @@ boot	.github/workflows/publish-bootc.yml
 boot	lib/pins.env
 runtime	lib/sysext/build.sh
 both	hosts/server/sysext/payload.tsv
-runtime	hosts/server/units/systemd/smortress-restic-verify.timer
+runtime	hosts/server/units/systemd/restic-verify.timer
 runtime	hosts/server/scripts/tailscale-serve.sh
 both	lib/sysext/prune-image.sh
 neither	hosts/server/check/deploy.sh

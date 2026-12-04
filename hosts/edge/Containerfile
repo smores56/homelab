@@ -112,7 +112,7 @@ COPY lib/greenboot/assertions.d/edge/10-health.sh \
 
 # The deploy state library is the lock and the tenant record; the daily update
 # program sources it and nothing else. The server's build installs it from
-# scripts/ through the smortress-src loop; here it arrives under the name that
+# scripts/ through the server's libexec loop; here it arrives under the name that
 # loop would give it.
 COPY scripts/lib/ /usr/libexec/lib/
 COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter

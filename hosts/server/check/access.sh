@@ -44,8 +44,8 @@ check "the sudo key file is installed 0600" has 'chmod 0600 /etc/ssh/sudo_author
 # connect is checked as CONNECTTO on the peer socket's label, and `connect` only
 # against the caller's own socket, which sudodomain already allows -- a rule
 # asking for connect grants nothing and looks like a policy that never loaded.
-check "no local sudo policy module ships" \
-  test ! -e hosts/server/rootfs/usr/share/selinux/smortress/smortress_sudo_rssh.cil
+check "the one local policy module is the model map" \
+  test "$(find hosts/server/rootfs/usr/share/selinux -name '*.cil' -printf '%f\n')" = homelab.cil
 check "no policy loader unit ships" \
   test ! -e hosts/server/units/systemd/smortress-selinux-sudo-rssh.service
 check "no policy loader script ships" \
@@ -179,10 +179,15 @@ check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/s
 # exist at runtime, which is how the first install failed with 203/EXEC.
 check "no unit runs from /usr/local" lacks '/usr/local/libexec' hosts/server/units/systemd/
 
-# systemd units have no HOME; restic must be told where its cache lives.
-for u in hosts/server/units/systemd/smortress-restic-backup@.service hosts/server/units/systemd/smortress-restic-verify.service hosts/server/units/systemd/smortress-restic-init.service; do
-  check "$u sets RESTIC_CACHE_DIR" has "RESTIC_CACHE_DIR" "$u"
+# systemd units have no HOME; restic must be told where its cache lives. The
+# directive creates the directory and the variable names it, so a rename that
+# moved one left restic writing a cache the sandbox never opened.
+for u in hosts/server/units/systemd/restic-backup@.service hosts/server/units/systemd/restic-verify.service hosts/server/units/systemd/restic-init.service; do
+  check "$u creates the cache directory" has 'CacheDirectory=restic' "$u"
+  check "$u points RESTIC_CACHE_DIR at that cache" has 'Environment=RESTIC_CACHE_DIR=/var/cache/restic' "$u"
 done
+check "the engine's default cache is the units' cache" \
+  has 'cache_dir=${RESTIC_CACHE_DIR:-/var/cache/restic}' hosts/server/scripts/restic-plane-common.sh
 for key in "${dataset_order[@]}"; do
   instance=$(readiness_instance "$key")
   check "image enables zfs-ready@$instance" has "zfs-ready@$instance.service" hosts/server/Containerfile
@@ -215,7 +220,7 @@ check "HDD mount cannot block boot" has 'noexec,nofail' hosts/server/units/syste
 check "HDD mount bounds the device wait" has 'JobTimeoutSec=45' hosts/server/units/systemd/var-lib-restic-hdd.mount
 check "HDD mount bounds the mount command" has 'TimeoutSec=30' hosts/server/units/systemd/var-lib-restic-hdd.mount
 
-backup_after=$(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' 'hosts/server/units/systemd/smortress-restic-backup@.service' | grep '^After=')
+backup_after=$(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' 'hosts/server/units/systemd/restic-backup@.service' | grep '^After=')
 for key in "${dataset_order[@]}"; do
   instance=$(readiness_instance "$key")
   if [[ $backup_after == *"zfs-ready@$instance.service"* ]]; then
@@ -224,32 +229,42 @@ for key in "${dataset_order[@]}"; do
     bad "backup driver is ordered after zfs-ready@$instance"
   fi
 done
-check "backup driver requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' 'hosts/server/units/systemd/smortress-restic-backup@.service'
-check "verifier requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/smortress-restic-verify.service
-check "init requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/smortress-restic-init.service
+check "backup driver requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' 'hosts/server/units/systemd/restic-backup@.service'
+check "verifier requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/restic-verify.service
+check "init requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/restic-init.service
 
+# The five drivers, named rather than globbed: the plane's drivers and its shared
+# engine are all `restic-*.sh` now, and the engine unlocks a stuck lock on purpose
+# (rc 11), which is the recovery this section refuses in a scheduled run.
+restic_drivers=(
+  hosts/server/scripts/restic-backup.sh
+  hosts/server/scripts/restic-verify.sh
+  hosts/server/scripts/restic-init.sh
+  hosts/server/scripts/restic-restore-drill.sh
+  hosts/server/scripts/restic-feeds-drill.sh
+)
 retention_ok=1
 while IFS= read -r retention_line; do
   [[ $retention_line == *--keep-* ]] || continue
   if [[ $retention_line != *'--tag "unit:'* || $retention_line != *',verified'* ]]; then
     retention_ok=0
   fi
-done < <(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' hosts/server/scripts/smortress-restic-backup.sh)
+done < <(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' hosts/server/scripts/restic-backup.sh)
 check "retention requires both unit and verified tags" test "$retention_ok" -eq 1
-check "no wildcard retention bucket" lacks '--keep-last' hosts/server/scripts/smortress-restic-backup.sh
-check "no time-window retention bucket" lacks '--keep-within' hosts/server/scripts/smortress-restic-backup.sh
-if grep -qE '(^|[[:space:]])unlock([[:space:]]|$)' hosts/server/scripts/smortress-restic-*.sh; then
+check "no wildcard retention bucket" lacks '--keep-last' hosts/server/scripts/restic-backup.sh
+check "no time-window retention bucket" lacks '--keep-within' hosts/server/scripts/restic-backup.sh
+if grep -qE '(^|[[:space:]])unlock([[:space:]]|$)' "${restic_drivers[@]}"; then
   bad "no routine restic unlock"
 else
   ok "no routine restic unlock"
 fi
-if grep -qE -- 'forget .*\*|rm -rf[^#]*(/var/lib/restic|/var/lib/homelab/restic)' hosts/server/scripts/smortress-restic-*.sh; then
+if grep -qE -- 'forget .*\*|rm -rf[^#]*(/var/lib/restic|/var/lib/homelab/restic)' "${restic_drivers[@]}"; then
   bad "no bulk deletion of snapshots or repository roots"
 else
   ok "no bulk deletion of snapshots or repository roots"
 fi
-check "failed snapshots are reaped by recorded ID" grep -q 'pending_reap' hosts/server/scripts/smortress-restic-backup.sh
-if grep -qE -- '--password[= ]' hosts/server/scripts/smortress-restic-*.sh; then
+check "failed snapshots are reaped by recorded ID" grep -q 'pending_reap' hosts/server/scripts/restic-backup.sh
+if grep -qE -- '--password[= ]' "${restic_drivers[@]}"; then
   bad "no restic password on a command line"
 else
   ok "no restic password on a command line"
@@ -262,18 +277,18 @@ check "the plane never names the legacy R2 bucket" lacks 'restic-backup' hosts/s
 # the image ships it, or -- once the extension ships it (SDLC #1239) -- the
 # tmpfiles symlink deploy.sh asserts, because the image cannot enable a unit it
 # no longer has. A unit in neither place fails here.
-for unit in smortress-restic-backup-ssd.timer smortress-restic-backup-hdd.timer \
-  smortress-restic-backup-r2.timer smortress-restic-verify.timer \
-  smortress-restic-init.service; do
+for unit in restic-backup-ssd.timer restic-backup-hdd.timer \
+  restic-backup-r2.timer restic-verify.timer \
+  restic-init.service; do
   if payload_ships "/usr/lib/systemd/system/$unit"; then
     ok "the extension ships $unit"
   else
     check "image enables $unit" has "$unit" hosts/server/Containerfile
   fi
 done
-check "R2 timer is daily at midnight" has 'OnCalendar=*-*-* 00:00:00' hosts/server/units/systemd/smortress-restic-backup-r2.timer
-check "local backups run hourly" has 'OnCalendar=*-*-* *:05:00' hosts/server/units/systemd/smortress-restic-backup-ssd.timer
-check "the verifier runs after the hourly driver" has 'OnCalendar=*-*-* *:40:00' hosts/server/units/systemd/smortress-restic-verify.timer
+check "R2 timer is daily at midnight" has 'OnCalendar=*-*-* 00:00:00' hosts/server/units/systemd/restic-backup-r2.timer
+check "local backups run hourly" has 'OnCalendar=*-*-* *:05:00' hosts/server/units/systemd/restic-backup-ssd.timer
+check "the verifier runs after the hourly driver" has 'OnCalendar=*-*-* *:40:00' hosts/server/units/systemd/restic-verify.timer
 
 check "ignition sets both image references" test "$(count '@DERIVED_IMAGE@' hosts/server/ignition/smortress.bu)" -ge 2
 check "ignition uses the unverified first stage" has 'ostree-unverified-registry:@DERIVED_IMAGE@' hosts/server/ignition/smortress.bu

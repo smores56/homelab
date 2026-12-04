@@ -421,7 +421,7 @@ EOF
 # name it reads, the program the extension installs and the image it runs in are
 # all names, not paths the script can discover.
 @test "the unit runs the installed program and hands it the token as a credential" {
-    unit=hosts/server/units/systemd/smortress-repo-archive.service
+    unit=hosts/server/units/systemd/repo-archive.service
     assert_contains "$(cat "$unit")" "ExecStart=/usr/libexec/repo-archive-capture"
     assert_contains "$(cat "$unit")" "LoadCredential=github-token:/run/homelab/secrets/agent-github-token.yaml"
     assert_contains "$(cat "$unit")" "Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:"
@@ -435,15 +435,17 @@ EOF
     assert_contains "$(cat "$manifest")" \
         $'hosts/server/scripts/repo-archive-capture.sh\t/usr/libexec/repo-archive-capture'
     assert_contains "$(cat "$manifest")" \
-        $'hosts/server/units/systemd/smortress-repo-archive.service\t/usr/lib/systemd/system/smortress-repo-archive.service'
+        $'hosts/server/units/systemd/repo-archive.service\t/usr/lib/systemd/system/repo-archive.service'
     assert_contains "$(cat "$manifest")" \
-        $'hosts/server/units/systemd/smortress-repo-archive.timer\t/usr/lib/systemd/system/smortress-repo-archive.timer'
+        $'hosts/server/units/systemd/repo-archive.timer\t/usr/lib/systemd/system/repo-archive.timer'
     assert_contains "$(cat hosts/server/rootfs/etc/tmpfiles.d/homelab.conf)" \
-        "L /etc/systemd/system/timers.target.wants/smortress-repo-archive.timer - - - - /usr/lib/systemd/system/smortress-repo-archive.timer"
+        "L /etc/systemd/system/timers.target.wants/repo-archive.timer - - - - /usr/lib/systemd/system/repo-archive.timer"
     # The boundary check's rule, from this side: a name the image still mentions
     # is a name it still installs, and the extension would then be the copy that
-    # wins while /etc points at it.
-    refute grep -qF 'smortress-repo-archive' hosts/server/Containerfile
+    # wins while /etc points at it. The name is matched as a file: `raw-repo-archive`
+    # is the boot contract's dataset, and `zfs-ready@raw-repo-archive.service`
+    # names it, not this capture.
+    refute grep -qE '(^|[^[:alnum:]_.@-])repo-archive' hosts/server/Containerfile
 }
 
 # The failure that reached the host: the mount table lists a dataset whether or
@@ -477,14 +479,14 @@ EOF
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(dataset_owner_for raw/repo-archive)" "smores:smores"
-    unit=hosts/server/units/systemd/smortress-repo-archive.service
+    unit=hosts/server/units/systemd/repo-archive.service
     script=hosts/server/scripts/repo-archive-capture.sh
     refute grep -qE '^(User|Group)=' "$unit"
     refute grep -qE '1000|--user' "$unit"
     refute grep -qE 'REPO_ARCHIVE_(UID|GID)' "$script"
-    assert_contains "$(cat "$unit")" "RuntimeDirectory=smortress-repo-archive"
+    assert_contains "$(cat "$unit")" "RuntimeDirectory=repo-archive"
     assert_contains "$(cat "$unit")" \
-        "Environment=REPO_ARCHIVE_TOKEN_FILE=%t/smortress-repo-archive/github-token"
+        "Environment=REPO_ARCHIVE_TOKEN_FILE=%t/repo-archive/github-token"
     # The driver reads the owner out of the dataset and runs the container as it.
     assert_contains "$(cat "$script")" 'root_uid'
 }

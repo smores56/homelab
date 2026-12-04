@@ -44,7 +44,7 @@ setup() { rp_setup; }
         [{id: "oldfam", time: $t, hostname: "smortress", paths: [$p],
           tags: ["unit:music", "host:smortress", "verified"]}]')
     export STUB_SNAPSHOTS_JSON
-    drive hosts/server/scripts/smortress-restic-verify.sh --local --json
+    drive hosts/server/scripts/restic-verify.sh --local --json
     assert_equal "$(jq -r '.ssd.units.music.fresh' <<<"$out")" false
 }
 
@@ -64,7 +64,7 @@ setup() { rp_setup; }
             seed_restic_state "$backend" "${entry%%=*}"
         done
     done
-    drive hosts/server/scripts/smortress-restic-verify.sh --no-ping
+    drive hosts/server/scripts/restic-verify.sh --no-ping
     assert_equal "$rc" 0
     # The engine adds --retry-lock before the subcommand, hence the gap.
     assert_equal "$(count_in "$log/restic" '/ssd/restic .* snapshots')" 1

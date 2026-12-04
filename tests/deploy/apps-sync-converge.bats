@@ -17,7 +17,7 @@ setup() { apps_sync_setup; }
 @test "the first sync installs the rendered units and the plan" {
 	sync_run
 	assert_success
-	for unit in alpha.container beta.container smortress-apps.network; do
+	for unit in alpha.container beta.container apps.network; do
 		assert_equal "$(stat -c %a "$DEPLOY_UNIT_DIR/$unit")" 644
 	done
 	assert_equal "$(stat -c %a "$DEPLOY_PLAN_FILE")" 644
@@ -40,8 +40,8 @@ restart beta.service'
 	assert_success
 	# The quota applier runs before the apps: it creates the data directory and
 	# stamps the project id a new app's volume needs.
-	assert_equal "$(system_calls)" 'restart smortress-apps-quota
-restart smortress-apps-ingress-reconcile'
+	assert_equal "$(system_calls)" 'restart apps-quota
+restart apps-ingress-reconcile'
 	assert_equal "$(marker_value)" "$tip"
 	assert_output --partial "converged 2 apps at homelab-apps $tip"
 }

@@ -24,7 +24,7 @@ Wants=network-online.target
 
 [Container]
 Image=ghcr.io/smores56/homelab-platform/agent-media@sha256:b6e717ad5469929d865f3480e18556342b0f30da96c75f6915bdc5f7ce90166d
-ContainerName=smortress-agent-media
+ContainerName=agent-media
 Network=agent-local.network
 Network=immich.network
 Network=agent-collect.network

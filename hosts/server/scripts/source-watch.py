@@ -20,7 +20,7 @@ The contract a reader can rely on:
   replaces the inode, and a reader still on the old one sees nothing further.
 
 Autostart is the Quadlet's job
-(``hosts/server/units/quadlet/smortress-source-watch.container``), not the
+(``hosts/server/units/quadlet/source-watch.container``), not the
 agent's. A watch established inside the agent container dies with that container,
 while this process has a container of its own: it keeps its watches across agent
 restarts and outlives whichever runtime consumes the feed.

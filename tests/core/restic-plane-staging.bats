@@ -66,7 +66,7 @@ setup() { rp_setup; }
     # Two --tag flags are OR in restic; only one comma-separated flag is AND, and
     # a wrong form makes one unit's forget touch another unit's verified
     # snapshots.
-    if grep -nE -- '--tag "unit:\$[a-z]+" --tag verified' hosts/server/scripts/smortress-restic-*.sh; then
+    if grep -nE -- '--tag "unit:\$[a-z]+" --tag verified' "${plane_scripts[@]}"; then
         fail "a retention command matches unit and verified with two OR tags"
     fi
 }
@@ -82,7 +82,7 @@ setup() { rp_setup; }
 }
 
 @test "retention uses no wildcard bucket and no routine unlock" {
-    if grep -qE -- '--keep-last|--keep-within|--keep-tag|unlock' hosts/server/scripts/smortress-restic-*.sh; then
+    if grep -qE -- '--keep-last|--keep-within|--keep-tag|unlock' "${plane_scripts[@]}"; then
         fail "a retention command keeps a wildcard bucket or unlocks routinely"
     fi
 }
@@ -93,7 +93,7 @@ setup() { rp_setup; }
     # instead of waiting it out, which is the window that blocked forget and
     # prune on 2026-11-25 (#138).
     if grep -nE -- 'restic_run[^#]*(backup|forget|prune|tag|check)\b' \
-        hosts/server/scripts/smortress-restic-*.sh; then
+        "${plane_scripts[@]}"; then
         fail "a restic write runs without the lock wait"
     fi
 }
@@ -103,7 +103,7 @@ setup() { rp_setup; }
 # run` written out in a driver would be a container built outside the boundary
 # the runner fixes (name, cidfile, mounts, capabilities).
 @test "the engine is started by the runner, never by a host restic" {
-    plane=(hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/smortress-restic-*.sh)
+    plane=(hosts/server/scripts/restic-plane-common.sh "${plane_scripts[@]}")
     host_calls=$(grep -nE -- '(^|[;&|]|\$\()[[:space:]]*restic([[:space:]]|$)' "${plane[@]}" || true)
     assert_equal "$host_calls" ""
     bypass=$(grep -nE -- '(["'\'']?\$\{?podman_bin\}?["'\'']?|podman)[[:space:]]+(run|start|create)([[:space:]]|$)' \
@@ -117,7 +117,7 @@ setup() { rp_setup; }
 # leaves a rootful restic behind.
 @test "every driver installs the stop handling" {
     for script in backup verify init restore-drill; do
-        file=hosts/server/scripts/smortress-restic-$script.sh
+        file=hosts/server/scripts/restic-$script.sh
         grep -q 'restic_install_stop_trap' "$file" ||
             fail "$file does not install the stop trap"
     done
@@ -125,7 +125,7 @@ setup() { rp_setup; }
 
 @test "no bulk deletion of snapshot sets or repository roots" {
     if grep -qE -- 'forget .*\*|rm -rf[^#]*(/var/lib/restic|/var/lib/homelab/restic)' \
-        hosts/server/scripts/smortress-restic-*.sh; then
+        "${plane_scripts[@]}"; then
         fail "something deletes snapshot sets or repository roots in bulk"
     fi
 }
@@ -256,7 +256,7 @@ setup() { rp_setup; }
     assert_equal "$rc" 143
     # The trap runs after the interrupted pipeline cleaned up, so it names the
     # container rather than reading an id that no longer exists.
-    assert_logged '^kill --signal=KILL smortress-restic-ssd-photos-' "$log/podman"
+    assert_logged '^kill --signal=KILL restic-ssd-photos-' "$log/podman"
 }
 
 # A unit that a previous run left a snapshot for reaps it before the backup: an

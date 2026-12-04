@@ -70,9 +70,15 @@ while IFS=$'\t' read -r source dest; do
   # The image's instructions, not its prose: a comment installs nothing, and a
   # host's build explains the config it no longer ships by naming it. A name on
   # an instruction line is still refused -- that is a file in both planes.
+  # A name is a file, not a word: `-w` reads `@`, `-` and `.` as boundaries, so
+  # `repo-archive.service` would count as named by
+  # `zfs-ready@raw-repo-archive.service`. A file name begins and ends where
+  # nothing more of a file name continues.
+  escaped=$(printf '%s' "$name" | sed 's/[.[*^$+|()?\\]/\\&/g')
+  pattern="(^|[^[:alnum:]_.@-])${escaped}([^[:alnum:]_.@-]|$)"
   # A process substitution, not a pipe: a `grep -q` that matches early closes the
   # pipe, and pipefail would read the producer's SIGPIPE as "not found".
-  if grep -qwF -- "$name" <(grep -vE '^[[:space:]]*#' -- "$image"); then
+  if grep -qE -- "$pattern" <(grep -vE '^[[:space:]]*#' -- "$image"); then
     printf 'sysext-boundary: %s is in the payload and in %s: drop it from the image first\n' \
       "$name" "$image" >&2
     status=1

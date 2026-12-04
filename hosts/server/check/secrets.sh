@@ -94,7 +94,7 @@ done
 check "quadlets live where the generator scans" has '/usr/share/containers/systemd/' hosts/server/Containerfile
 check "the placeholder is installed nowhere in the image" \
   lacks 'pattern.container' hosts/server/Containerfile
-for unit in quadlet-secrets.service smortress-tailscale-serve.service \
+for unit in quadlet-secrets.service tailscale-serve.service \
   boot-counter-arm.service; do
   # A unit the payload ships is started by the tmpfiles symlink deploy.sh asserts:
   # the image cannot enable a unit it no longer has (SDLC #1239, #1241).
@@ -123,7 +123,7 @@ check "the counter arm clears the GRUB default" \
   grep -qxF 'ExecStartPost=/usr/bin/grub2-editenv /boot/grub2/grubenv unset default' "$arm_unit"
 
 # Every program a unit or a script names under /usr/libexec has to be installed by
-# the image, and the set is derived rather than listed: the `smortress-src` loop
+# the image, and the set is derived rather than listed: the build's libexec loop
 # installs only what its COPY line names and strips the `.sh`, so a helper written
 # but never listed is a path the image does not have. A program is installed by one
 # of the three image deliveries -- the rootfs copy, an explicit `/usr/libexec/<name>`
@@ -203,16 +203,16 @@ done
 # The converge tick is a timer and a timer-triggered oneshot: enabling the timer
 # is the whole delivery, because a timer the image does not enable never fires.
 check "the image enables the converge timer" \
-  grep -qE '^[[:space:]]*smortress-apps\.timer([[:space:]]|;)' hosts/server/Containerfile
+  grep -qE '^[[:space:]]*apps\.timer([[:space:]]|;)' hosts/server/Containerfile
 check "the converge timer starts the converge unit" \
-  grep -qxF 'Unit=smortress-apps.service' hosts/server/units/systemd/smortress-apps.timer
+  grep -qxF 'Unit=apps.service' hosts/server/units/systemd/apps.timer
 # Fail-safe: the converge unit may not become a greenboot requirement (asserted
 # where the health list is read). A tenant-side fault must cost a page, never a
 # rollback of a healthy host image.
 check "the converge unit is not ordered into the boot" \
-  lacks 'boot-complete.target' hosts/server/units/systemd/smortress-apps.service
+  lacks 'boot-complete.target' hosts/server/units/systemd/apps.service
 check "the converge unit pages on failure" \
-  grep -qxF 'OnFailure=deploy-page@%n.service' hosts/server/units/systemd/smortress-apps.service
+  grep -qxF 'OnFailure=deploy-page@%n.service' hosts/server/units/systemd/apps.service
 
 # The notify document is one `check: url` line per pinger: the helper reads a
 # key, so a `value` entry would hand it a bare url and the key it needs would be
@@ -242,15 +242,15 @@ fi
 # A unit that reads the tenant's plan must not be judged here: both of them exit 1
 # on an app definition, and `is-failed` on one would roll a healthy host back for
 # an app's fault.
-for unit in smortress-tailscale-serve.service smortress-apps-quota.service \
-  smortress-apps-ingress-reconcile.service; do
+for unit in tailscale-serve.service apps-quota.service \
+  apps-ingress-reconcile.service; do
   check "the health list judges no unit that reads the tenant's plan: $unit" lacks "$unit" "$units_file"
 done
 # The prober is the other half of the same split, and it must fail safe: the
 # oneshot reads `inactive` between runs and the timer may be failed for a
 # tenant's fault, so either one in this list would roll back a healthy host.
-for unit in smortress-apps.service smortress-apps.timer; do
-  check "the health list requires no converge unit: $unit" lacks "$unit" "$units_file"
+for unit in apps.service apps.timer; do
+  check "the health list requires no converge unit: $unit" lacks_line "$unit" "$units_file"
 done
 while IFS= read -r unit; do
   [[ -n $unit ]] || continue
@@ -353,7 +353,7 @@ fi
 declare -A self_skipping=(
   ["tailscale-up.service"]='enrolls the tailnet once: its negated enrollment marker makes it inactive after the first boot, when the work is done'
   ["access-bootstrap.service"]='holds SSH open on the wired LAN until enrollment: the same marker makes it inactive on every later boot'
-  ["smortress-agent-brave-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
+  ["agent-brave-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
 )
 # The same staleness rule as unlisted_why: a name here that the image no longer
 # enables is an exemption that outlived its unit and reads like a decision.
@@ -409,11 +409,11 @@ declare -A unlisted_why=(
   ["tailscale-ssh-off.service"]='ConditionPathExists on tailscaled.state: a missing state file makes systemd skip it before the first enrollment, and a skip reads inactive'
   ["nvidia-cdi.service"]='ConditionPathExists on /usr/bin/nvidia-ctk: on a host with no NVIDIA tooling the unit is skipped, not failed'
   ["selinux-nvidia-map.service"]='ConditionPathExists on the model CIL module: without SELinux or that module it is skipped, not failed'
-  ["smortress-selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
+  ["selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
   ["sysext-first-boot.service"]='ConditionPathExists on the extension image: a host that has one is skipped at boot, and a host that does not is one merge away from the runtime plane, so either state is healthy'
   ["sysext-boot.service"]='applies the extension already on disk before timers.target, and pages through OnFailure when it cannot: an extension-plane fault belongs to the operator, and a rolled-back image would not have merged it either'
-  ["smortress-agent-mail-stream.service"]='ConditionPathExists on the Tuta bridge cert: without the cert it is skipped, not failed, until the bridge is provisioned'
-  ["smortress-syncthing-gui-proxy.service"]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
+  ["agent-mail-stream.service"]='ConditionPathExists on the Tuta bridge cert: without the cert it is skipped, not failed, until the bridge is provisioned'
+  ["syncthing-gui-proxy.service"]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
   # The boot counter's two units are boot plumbing, not serving signals: a host
   # that cannot write /boot has no counter, and greenboot journals that, but
   # rolling the image back would not create a writable mount or a GRUB snippet.
@@ -481,9 +481,9 @@ while IFS= read -r unit; do
   # (SDLC #1241): the image enables no unit it does not ship, so it never reaches
   # this loop and a key for it here would be a decision nothing reads.
   case $unit in
-    smortress-apps-quota.service | \
-      smortress-apps-ingress-reconcile.service | \
-      smortress-apps.service) continue ;;
+    apps-quota.service | \
+      apps-ingress-reconcile.service | \
+      apps.service) continue ;;
   esac
   consulted[$unit]=1
   if grep -qxF -- "$unit" "$units_file" || [[ -n ${unlisted_why[$unit]:-} ]]; then

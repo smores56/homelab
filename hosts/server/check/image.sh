@@ -89,17 +89,17 @@ check "the terminal pin is the reviewed zellij version" has 'ZELLIJ_VERSION=0.47
 check "Containerfile installs zellij at /usr/bin" \
   has 'install -m 0755 /tmp/zellij /usr/bin/zellij' hosts/server/Containerfile
 check "Containerfile enables the terminal globally" \
-  has 'systemctl --global enable smortress-zellij-web.service' hosts/server/Containerfile
+  has 'systemctl --global enable zellij-web.service' hosts/server/Containerfile
 check "Containerfile enables the session timer globally" \
-  has 'systemctl --global enable smortress-zellij-main.timer' hosts/server/Containerfile
+  has 'systemctl --global enable zellij-main.timer' hosts/server/Containerfile
 # One session, two creators: the timer makes `main` and the web server makes one
 # when a browser asks for it, so both hand the session server an environment. A
 # pane execs the shell the owner's config names, resolved through PATH, and only
 # the shims directory has it -- a disagreement here is a blank pane and no error.
 session_path=$(grep -h '^Environment=PATH=' \
-  hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-main.service)
+  hosts/server/rootfs/usr/lib/systemd/user/zellij-main.service)
 terminal_path=$(grep -h '^Environment=PATH=' \
-  hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-web.service)
+  hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service)
 if [[ -n $session_path && $session_path == "$terminal_path" ]]; then
   ok "both zellij units give a session the same PATH"
 else
@@ -111,7 +111,7 @@ fi
 # cgroup and exits, so a oneshot that stops it with the default KillMode kills
 # the server it just made -- every run, silently, with the session gone again.
 check "the session unit leaves the server it creates running" \
-  has 'KillMode=process' hosts/server/rootfs/usr/lib/systemd/user/smortress-zellij-main.service
+  has 'KillMode=process' hosts/server/rootfs/usr/lib/systemd/user/zellij-main.service
 check "Containerfile masks the vendor bootc update timer" has 'bootc-fetch-apply-updates.timer' hosts/server/Containerfile
 check "Containerfile sets the default firewall zone to drop" has '--set-default-zone=drop' hosts/server/Containerfile
 

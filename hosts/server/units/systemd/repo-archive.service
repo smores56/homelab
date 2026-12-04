@@ -1,0 +1,52 @@
+[Unit]
+Description=Capture the GitHub account into the repo-archive dataset
+Documentation=https://github.com/smores56/homelab-platform
+# The dataset's own readiness probe runs first because a directory that merely
+# exists at the mountpoint is where an unmounted dataset would be written, and
+# the decrypt service is what puts the token in the credential store. The capture
+# checks both again; this is the ordering, not the proof.
+Requires=zfs-ready@raw-repo-archive.service sops-decrypt.service
+After=zfs-ready@raw-repo-archive.service sops-decrypt.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Root, because the capture runs its tool in a container and podman here is
+# rootful: a user service cannot reach /var/lib/containers, and a rootless podman
+# would need a subuid range and a runtime directory this image does not ship. The
+# account the container runs as is the dataset's owner, which the driver reads
+# from the dataset mount -- the storage table names it and init-zpool applies it,
+# so the unit names no uid of its own -- and nothing under the dataset ends up
+# owned by root.
+#
+# The token is root-only on disk and systemd copies it in with LoadCredential,
+# which leaves the copy 0400 root in a directory systemd mounts read-only for
+# this unit (2026-12-03, extension af338d0a). The driver therefore writes the
+# copy this unit names into the runtime directory, as the dataset's owner, before
+# the container mounts it. The directory is 0711 so that account can enter it
+# while every child stays root-only.
+LoadCredential=github-token:/run/homelab/secrets/agent-github-token.yaml
+RuntimeDirectory=repo-archive
+RuntimeDirectoryMode=0711
+# The driver mounts the file this names, read-only, and tells the container's
+# askpass helper where it is.
+Environment=REPO_ARCHIVE_TOKEN_FILE=%t/repo-archive/github-token
+# The engine is the pinned runtime image, named once: the capture reads it as
+# REPO_ARCHIVE_IMAGE and runs its tool inside it. Never a tag -- the host has no
+# registry credential and the runtime policy accepts only our signature.
+Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:f021e24f1212a8d791a1b653c15791866865ad04a3074760971bb7d82db84254
+ExecStart=/usr/libexec/repo-archive-capture
+# The sandbox this unit used to carry is the container's now: one `podman run`
+# with a read-only root, no capabilities, no new privileges, a host network and
+# the two mounts the capture needs. What is left here is the directive that still
+# applies to this process. ProtectSystem and the rest are not: rootful podman
+# writes /var/lib/containers/storage and /run/containers/storage and creates the
+# container's cgroup, so every one of them would have to be opened back up a path
+# at a time before the container could start.
+NoNewPrivileges=yes
+UMask=0077
+# The first capture clones every repository and fetches every large file; the
+# weekly run after that fetches deltas. The hourly Restic runs bind a ZFS snapshot,
+# so a capture still in flight is captured mid-write and whole on the next hour:
+# a drill that reads `latest` during the first run can see a torn pack.
+TimeoutStartSec=21600

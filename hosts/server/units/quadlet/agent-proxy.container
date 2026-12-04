@@ -40,7 +40,7 @@ Wants=network-online.target
 
 [Container]
 Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:f021e24f1212a8d791a1b653c15791866865ad04a3074760971bb7d82db84254
-ContainerName=smortress-agent-proxy
+ContainerName=agent-proxy
 Network=agent-general.network
 User=1000:1000
 Secret=agent-hosted-key,type=mount,target=/run/secrets/agent-hosted-key,uid=1000,gid=1000,mode=0400

@@ -8,8 +8,18 @@
 # where they come from or who uses them.
 # shellcheck disable=SC2154,SC2034
 
-driver=hosts/server/scripts/smortress-restic-backup.sh
-init=hosts/server/scripts/smortress-restic-init.sh
+driver=hosts/server/scripts/restic-backup.sh
+# The five drivers, named rather than globbed: `restic-*.sh` also matches
+# restic-plane-common.sh, which is the shared engine and unlocks a stuck lock on
+# purpose (rc 11), so a scan for a routine unlock would read its recovery path.
+plane_scripts=(
+    hosts/server/scripts/restic-backup.sh
+    hosts/server/scripts/restic-verify.sh
+    hosts/server/scripts/restic-init.sh
+    hosts/server/scripts/restic-restore-drill.sh
+    hosts/server/scripts/restic-feeds-drill.sh
+)
+init=hosts/server/scripts/restic-init.sh
 decrypt=hosts/server/scripts/sops-decrypt.sh
 seeder=hosts/server/scripts/secrets-seed.sh
 

@@ -17,9 +17,9 @@
 #   bats tests/core/restic-integration.bats
 load ../helpers
 
-verify=hosts/server/scripts/smortress-restic-verify.sh
-init=hosts/server/scripts/smortress-restic-init.sh
-feeds_drill=hosts/server/scripts/smortress-restic-feeds-drill.sh
+verify=hosts/server/scripts/restic-verify.sh
+init=hosts/server/scripts/restic-init.sh
+feeds_drill=hosts/server/scripts/restic-feeds-drill.sh
 unit=photos
 
 # unit_paths <unit>: the recorded path set the storage table names for the unit,
@@ -680,7 +680,7 @@ every_unit() {
     template_repository ssd
 
     rc=0
-    out=$(RESTIC_CACHE_DIR=/proc/smortress-restic-cache "$verify" --local --json \
+    out=$(RESTIC_CACHE_DIR=/proc/restic-cache "$verify" --local --json \
         2>"$work/cache-stderr") || rc=$?
     assert_equal "$rc" 0
     # The verdict stays the JSON document a consumer parses.
@@ -718,7 +718,7 @@ every_unit() {
 # A unit is only in the plane if the driver waits for its dataset and a timer
 # drives the driver. The timers are per backend, so all three cover the new unit.
 @test "the backup driver and every timer carry the feeds readiness instance" {
-    service=hosts/server/units/systemd/smortress-restic-backup@.service
+    service=hosts/server/units/systemd/restic-backup@.service
     for key in After Wants; do
         assert_contains "$(unit_directive "$service" "$key")" \
             'zfs-ready@state-agent-feeds.service'
@@ -728,8 +728,8 @@ every_unit() {
             'zfs-ready@raw-calendar.service'
     done
     for backend in ssd hdd r2; do
-        timer=hosts/server/units/systemd/smortress-restic-backup-$backend.timer
-        assert_equal "$(grep -cE "^Unit=smortress-restic-backup@${backend}\\.service$" "$timer")" 1
+        timer=hosts/server/units/systemd/restic-backup-$backend.timer
+        assert_equal "$(grep -cE "^Unit=restic-backup@${backend}\\.service$" "$timer")" 1
     done
 }
 
@@ -751,8 +751,8 @@ every_unit() {
 # assertions this suite drives, not a paragraph claiming the marks survive.
 @test "the runbook's feeds drill restores the unit before it reads it" {
     runbook=hosts/server/runbook.md
-    assert grep -qF 'smortress-restic-restore-drill ssd feeds' "$runbook"
-    assert grep -qF 'smortress-restic-feeds-drill' "$runbook"
+    assert grep -qF 'restic-restore-drill ssd feeds' "$runbook"
+    assert grep -qF 'restic-feeds-drill' "$runbook"
 }
 
 # (a) A page the provider stopped listing keeps its bytes and its marks, in the

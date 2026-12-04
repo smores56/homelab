@@ -9,7 +9,7 @@ The general agent (`hosts/server/units/quadlet/agent-general.container`) is
 internet-connected by design and runs a broad tool surface. The TinyFish key is a
 paid account. If the key sat in the agent's `config.json`, every tool the agent
 can reach would sit next to it. So the agent's MCP entry names
-`http://smortress-tinyfish-proxy:18009/mcp` with no header, and this proxy adds
+`http://tinyfish-proxy:18009/mcp` with no header, and this proxy adds
 `Authorization: Bearer <key>` on the way out. The key is a Podman secret mounted
 from SOPS ciphertext at `/run/secrets/tinyfish-api-key`, uid 1000 mode 0400.
 

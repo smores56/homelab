@@ -363,6 +363,17 @@ bootc keeps an `/etc` file the image drops: left in place it makes the old decry
 directory again at every boot. `/usr/share/homelab` is image content, so the switch
 replaces it and no step is needed for it.
 
+**The SELinux module is loaded under the `homelab` name now.** The policy ships at
+`/usr/share/selinux/homelab/homelab.cil`, and `semodule -i` names a module after the
+file it installs, so a host that booted the previous image carries a module called
+`agent-nvidia-map` holding the same one rule. Two modules granting it is a duplicate
+allow rather than a fault — the GPU stays usable either way — and `selinux-nvidia-map.service`
+loads `homelab` on every boot, so the old name is the operator's to drop:
+
+```sh
+sudo semodule -l | grep -q '^agent-nvidia-map' && sudo semodule -r agent-nvidia-map
+```
+
 ## 2. GitHub: identity, environments, and tokens
 
 ### 2.1 The `cloudflare` environment secret
@@ -583,7 +594,7 @@ git push
 ### 3.5 Rotate the agent's credentials
 
 nanobot reads its WebUI password from `channels.websocket.tokenIssueSecret`, which
-`smortress-agent-config.service` rewrites into
+`agent-config.service` rewrites into
 `/var/lib/agent/{local,general}/config.json` at every start from the decrypted
 `agent-ui-*-password` secret. The hosted provider key never enters either agent:
 it is `agent-hosted-key`, mounted by `agent-proxy.service` alone. A rotation
@@ -596,7 +607,7 @@ scripts/secrets-operator.sh edit agent-ui-personal-password.yaml   # ui.personal
 scripts/secrets-operator.sh edit agent-ui-general-password.yaml    # ui.general_password
 scripts/secrets-operator.sh edit tinyfish-api-key.yaml             # tinyfish.api_key: the search account's key
 scripts/secrets-operator.sh stage agent-hosted-key.yaml            # all four are in agents.json
-sudo systemctl restart quadlet-secrets.service smortress-agent-config.service
+sudo systemctl restart quadlet-secrets.service agent-config.service
 sudo systemctl restart agent-local.service agent-general.service
 sudo systemctl restart agent-proxy.service   # when the rotation is the hosted key
 sudo systemctl restart tinyfish-proxy.service agent-general.service   # when it is the search key
@@ -747,7 +758,7 @@ unit=$(sudo jq -r '.apps | to_entries[0].value.unitName' /var/lib/homelab/apps/p
 # The manager is reached as the tenant; `--machine=` is the path that fails (#1097).
 tenant_ctl() { sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user "$@"; }
 tenant_ctl stop "${unit%.container}.service"
-journalctl -u smortress-apps -n 5 --no-pager   # within five minutes
+journalctl -u apps -n 5 --no-pager   # within five minutes
 tenant_ctl start "${unit%.container}.service"
 ```
 
@@ -782,7 +793,7 @@ and names each app whose loopback port refuses a connection.
 ```sh
 deploy-apps status
 sudo bootc status
-journalctl -u smortress-apps -u platform-update --no-pager -n 50
+journalctl -u apps -u platform-update --no-pager -n 50
 ```
 
 The converge journal names the commit it landed, every app it wrote, and the app
@@ -822,19 +833,19 @@ update available" however fresh the published tag is; `bootc switch` to the tag
 is a no-op for the mirror-image reason. The unit resolves the tag first and
 switches to the digest, which is why it is written that way.
 
-`smortress-apps.timer` fires every five minutes (`OnBootSec=5min`,
-`OnUnitActiveSec=5min`) and starts `smortress-apps.service`, which runs
+`apps.timer` fires every five minutes (`OnBootSec=5min`,
+`OnUnitActiveSec=5min`) and starts `apps.service`, which runs
 `/usr/libexec/deploy-apps sync`. The converge compares the tenant's `main` with
 the commit this host last landed, and on a match it moves images, probes,
 pings the check and does nothing else; 4.8 is what a differing commit does.
 
 ```sh
-systemctl list-timers platform-update.timer smortress-apps.timer
-systemctl status platform-update.service smortress-apps.service
-journalctl -u platform-update.service -u smortress-apps.service -b --no-pager
+systemctl list-timers platform-update.timer apps.timer
+systemctl status platform-update.service apps.service
+journalctl -u platform-update.service -u apps.service -b --no-pager
 ```
 
-The converge takes the one lock (`/run/homelab/deploy/deploy.lock`), so a
+The converge takes the one lock (`/run/deploy/deploy.lock`), so a
 hand-started run waits behind a tick rather than racing it. The switch is the only
 half that reboots: `bootc switch --apply` restarts or reboots into the new
 deployment -- that is what bootc's `--apply` is -- so the 03:00 window boots the
@@ -898,7 +909,7 @@ converges on the same tick.
 
 ```sh
 sudo bootc status --json | jq -r '.status.booted.image.imageDigest'
-sudo systemctl start smortress-apps      # the first converge after a restore
+sudo systemctl start apps      # the first converge after a restore
 deploy-apps status
 ```
 
@@ -913,16 +924,16 @@ converges only when the tip is not the commit `/var/lib/homelab/apps/commit`
 records. One run writes every `.container` and `.network` from the rendered tree
 into the tenant's unit directory, installs the plan at
 `/var/lib/homelab/apps/plan.json`, creates or replaces each planned Podman
-secret, restarts `smortress-apps-ingress-reconcile`, reloads the tenant manager,
+secret, restarts `apps-ingress-reconcile`, reloads the tenant manager,
 runs `enable --now` and then `restart` for every planned app, stops and deletes a
 unit the plan no longer defines, removes the secrets that left the plan, runs
 `podman auto-update`, and writes the marker last. Convergence is total: any tree
 change restarts every planned app once. The contract is in `docs/apps-tenant.md`.
 
 ```sh
-sudo systemctl start smortress-apps      # a oneshot, queued behind the timer
+sudo systemctl start apps      # a oneshot, queued behind the timer
 deploy-apps status
-journalctl -u smortress-apps -n 50 --no-pager
+journalctl -u apps -n 50 --no-pager
 systemctl status apps-user.service quadlet-secrets.service
 ```
 
@@ -953,7 +964,7 @@ and a port that never answers fails it without a second page. Diagnose:
 uid=$(id -u apps)
 systemctl status "user@$uid.service"
 ls -ld "/run/user/$uid" "/run/user/$uid/systemd/private"
-journalctl -u smortress-apps -n 50 --no-pager | grep -iE 'tenant manager|reset|transport'
+journalctl -u apps -n 50 --no-pager | grep -iE 'tenant manager|reset|transport'
 sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$uid" systemctl --user is-system-running
 ```
 
@@ -972,17 +983,17 @@ sudo systemd-run --quiet --wait --collect --unit=apps-tenant-probe \
 `running` is the proof; anything else is the fault to fix before a deploy. If
 that last call answers `running`, the manager is reachable and the next tick uses
 the same path; if it does not, fix the manager or its runtime directory first.
-`sudo systemctl start smortress-apps` is the same tenant call, not a transport
+`sudo systemctl start apps` is the same tenant call, not a transport
 workaround, and it is only for an operator-initiated converge.
 
 ### 4.9 Serve routes
 
-`smortress-tailscale-serve.service` declares every route at boot. **Repair an
+`tailscale-serve.service` declares every route at boot. **Repair an
 empty Serve table by starting the unit, never by retyping a `tailscale serve`
 command.** HTTPS certificates for the tailnet are an admin-console toggle.
 
 ```sh
-sudo systemctl start smortress-tailscale-serve.service
+sudo systemctl start tailscale-serve.service
 tailscale serve status
 ```
 
@@ -997,11 +1008,11 @@ systemctl status zfs-ready@raw-wallpapers.service   # an empty listing means not
 
 The Syncthing GUI is reachable only through the `svc:sync` Service: a loopback
 proxy answers on `127.0.0.1:8385` and forwards with the Host rewritten, and
-`smortress-syncthing-hostcheck.service` writes the GUI's own host check back on at
+`syncthing-hostcheck.service` writes the GUI's own host check back on at
 every boot.
 
 ```sh
-sudo systemctl status smortress-syncthing-hostcheck.service
+sudo systemctl status syncthing-hostcheck.service
 sudo curl -fsS -H 'Host: evil.example' -o /dev/null -w '%{http_code}\n' \
   http://127.0.0.1:8384/rest/noauth/health          # 403: the check is on
 curl -fsS -o /dev/null -w '%{http_code}\n' https://sync.<tailnet>.ts.net/rest/noauth/health
@@ -1009,7 +1020,7 @@ tailscale serve status                              # no :10000 entry
 ```
 
 A route that still answers on `10000` is a stale handler:
-`sudo systemctl start smortress-tailscale-serve.service` retires it, or do it by
+`sudo systemctl start tailscale-serve.service` retires it, or do it by
 hand with `tailscale serve --https=10000 off`.
 
 A dead proxy or a failed enforcement is a GUI nobody can open. This hand recovery
@@ -1035,10 +1046,10 @@ counter or the update units.
 #### Observation — safe, after every deploy
 
 ```sh
-systemctl list-timers platform-update.timer smortress-apps.timer
+systemctl list-timers platform-update.timer apps.timer
 # NEXT 03:00 for the platform, NEXT within five minutes for the converge, LAST
 # the last real run
-sudo journalctl -u platform-update.service -u smortress-apps.service --no-pager
+sudo journalctl -u platform-update.service -u apps.service --no-pager
 # one `bootc switch` per platform run, one converge per apps run, and no
 # `Failed with result 'exit-code'`; no `-b`, because a platform run that
 # switched is journaled in the boot it left
@@ -1078,7 +1089,7 @@ The first sync rewrites every installed unit and restarts every app once, so rea
 more than the exit status:
 
 ```sh
-sudo journalctl -u smortress-apps --no-pager -n 60
+sudo journalctl -u apps --no-pager -n 60
 # `deploy-apps: converged <n> apps at homelab-apps <commit>`, and no probe line
 deploy-apps status
 curl -fsS https://smortress.<tailnet>.ts.net/apps/<name>/ | head
@@ -1153,7 +1164,7 @@ red for hours (`#1220`).
 | check | period / grace | answered by | pushover |
 | --- | --- | --- | --- |
 | `smortress-deploy` | 5m / 15m | the converge tick, and `deploy-page` on a failed unit | high |
-| `smortress-restic` | 1h / 45m | `smortress-restic-verify.timer` at `*:40` | high |
+| `smortress-restic` | 1h / 45m | `restic-verify.timer` at `*:40` | high |
 | `smoresnet-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
 | `smoresnet-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
 
@@ -1252,7 +1263,7 @@ without a word. A per-host change is a `<name>.container.d/20-*.conf` drop-in. T
 Restic status until its first backup:
 
 ```sh
-sudo systemctl start smortress-restic-backup@r2.service smortress-restic-verify.service
+sudo systemctl start restic-backup@r2.service restic-verify.service
 ```
 
 The Immich dump runs at 21:00 UTC so a same-day dump lands inside the 00:00 R2 run
@@ -1275,7 +1286,7 @@ curl -fsS https://navidrome.<tailnet>.ts.net/ping
 `state/navidrome` changed the `music` unit's path list, so the first backup after
 this deploy reads the whole library again and starts a new `host,paths` family.
 Until the first new-family snapshot is `verified` in each backend,
-`smortress-restic-verify.service` reports `music` stale: that is the expected red
+`restic-verify.service` reports `music` stale: that is the expected red
 window, not a fault.
 
 Retire the old path family per §6.1a, which covers every unit: `music` is one of
@@ -1326,10 +1337,10 @@ sudo systemctl start agent-local-network.service agent-model.service agent-local
 sudo systemctl start zfs-ready@state-agent-model.service zfs-ready@state-agent-local.service \
   zfs-ready@state-agent-general.service nvidia-cdi.service
 sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
-sudo systemctl start smortress-agent-config.service
+sudo systemctl start agent-config.service
 sudo systemctl start agent-proxy.service tinyfish-proxy.service agent-model.service agent-general.service agent-local.service
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
-sudo podman logs smortress-agent-local 2>&1 | grep -E 'WebSocket server listening|Health endpoint'
+sudo podman logs agent-local 2>&1 | grep -E 'WebSocket server listening|Health endpoint'
 ```
 
 Five containers answer `Up`: the model server, the model proxy, the TinyFish
@@ -1349,10 +1360,10 @@ ciphertext still holds the seeded random value.
 
 ```sh
 sudo rm /var/lib/agent/local/config.json
-sudo systemctl restart smortress-agent-config.service agent-local.service
+sudo systemctl restart agent-config.service agent-local.service
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18003/v1/models
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/
-sudo podman exec smortress-agent-local curl -fsS http://127.0.0.1:18790/health
+sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
 ```
 
 The personal side must have no egress, checked inside its own namespace: the route
@@ -1360,10 +1371,10 @@ and the failed connection are the proof, not a DNS lookup. `/proc/net/route` rat
 than `ip route`, because neither agent image ships iproute2.
 
 ```sh
-sudo podman exec smortress-agent-local python3 -c \
+sudo podman exec agent-local python3 -c \
   'import socket; socket.create_connection(("1.1.1.1", 443), 3)' ; echo "exit=$?"
-sudo podman exec smortress-agent-local python3 -c \
-  'import socket; print(socket.create_connection(("smortress-agent-model", 8080), 3))'
+sudo podman exec agent-local python3 -c \
+  'import socket; print(socket.create_connection(("agent-model", 8080), 3))'
 ```
 
 **`agent-local.network` cannot be `Internal=true`**: netavark forwards no published
@@ -1378,7 +1389,7 @@ deployment on `127.0.0.1:18008` and `svc:agent` the general one on
 never be one**: a tailnet path to the proxy would let any device spend the
 provider key. The TinyFish MCP proxy on `127.0.0.1:18009` is in the same class
 and has no route either. The retired `/apps/agent-local` and
-`/apps/agent-general` handlers are pruned by `smortress-tailscale-serve` on its
+`/apps/agent-general` handlers are pruned by `tailscale-serve` on its
 next run.
 
 The WebUI answers on the Service; the health listener is not published, so it is
@@ -1390,12 +1401,12 @@ curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
 curl -fsS -o /dev/null -w '%{http_code}\n' https://agent.<tailnet>.ts.net/
 curl -sS -o /dev/null -w '%{http_code}\n' \
   https://agent.<tailnet>.ts.net/webui/bootstrap   # 401 without a session
-sudo podman exec smortress-agent-general curl -fsS http://127.0.0.1:18790/health
+sudo podman exec agent-general curl -fsS http://127.0.0.1:18790/health
 curl -fsS http://127.0.0.1:18009/healthz
 ```
 
 Both agents search through a TinyFish MCP tool served by
-`smortress-tinyfish-proxy`; each agent names the proxy and never the provider, and
+`tinyfish-proxy`; each agent names the proxy and never the provider, and
 the proxy is the only holder of the key. The proxy is attached to both
 `agent-general.network` and `agent-local.network`: it keeps the egress route on
 the general side, and the sealed personal agent reaches it on its own bridge
@@ -1412,8 +1423,8 @@ exists. A turn that searches logs a
 call to it:
 
 ```sh
-sudo podman logs smortress-agent-general --since 5m 2>&1 | grep -E 'Registered .*tools|mcp_tinyfish|Tool call'
-sudo podman logs smortress-tinyfish-proxy --since 5m 2>&1 | tail -5
+sudo podman logs agent-general --since 5m 2>&1 | grep -E 'Registered .*tools|mcp_tinyfish|Tool call'
+sudo podman logs tinyfish-proxy --since 5m 2>&1 | tail -5
 ```
 
 **The search key is a bundle addition, so stage it before the image lands.**
@@ -1478,14 +1489,14 @@ done
 which is the gate. The health listener is checked from inside the container:
 
 ```sh
-sudo podman exec smortress-agent-local curl -fsS http://127.0.0.1:18790/health
+sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
 ``` A `200` there means no
 password reached the process, so read the seeded config (which must be `0600`):
 
 ```sh
 sudo stat -c '%u:%g %a' /var/lib/agent/local/config.json
 sudo sed -n 's/.*"tokenIssueSecret": "\(.*\)".*/secret present/p' /var/lib/agent/local/config.json
-sudo podman exec smortress-agent-local python3 -c \
+sudo podman exec agent-local python3 -c \
   'import socket; socket.create_connection(("1.1.1.1", 443), 3)'; echo "exit=$?"
 ```
 
@@ -1499,7 +1510,7 @@ sops -d --extract '["ui"]["general_password"]' secrets/agents.json
 ```
 
 The egress probe above exits non-zero on the personal side. The general side has
-egress and reaches the hosted model only through `smortress-agent-proxy`.
+egress and reaches the hosted model only through `agent-proxy`.
 
 Each deployment's instance workspace is `/opt/data/workspace`, deliberately: it
 keeps sessions, memory and skills out of the trees the agent also edits. The data
@@ -1535,10 +1546,10 @@ pin and the memory arithmetic in the unit do not move.
 
 ```sh
 scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
-sudo systemctl stop smortress-agent-collect-finance.timer \
-  smortress-agent-collect-calendar.timer smortress-agent-collect-brave.path \
-  smortress-agent-collect-brave.timer
-sudo systemctl stop smortress-agent-mail-stream.service agent-tmail.service \
+sudo systemctl stop agent-collect-finance.timer \
+  agent-collect-calendar.timer agent-collect-brave.path \
+  agent-collect-brave.timer
+sudo systemctl stop agent-mail-stream.service agent-tmail.service \
   agent-brave.service syncthing.service
 sudo systemctl stop agent-local.service agent-general.service agent-proxy.service
 sudo scripts/agent-runtime-drill.sh mounts
@@ -1566,7 +1577,7 @@ secret in the same pass. Nothing in the seeded document is migrated in place.
 
 ```sh
 sudo rm /var/lib/agent/local/config.json
-sudo systemctl restart smortress-agent-config.service agent-local.service
+sudo systemctl restart agent-config.service agent-local.service
 sudo python3 -c 'import json; c=json.load(open("/var/lib/agent/local/config.json")); print(c["agents"]["defaults"]["provider"], c["agents"]["defaults"]["model"])'
 sudo journalctl -u agent-local.service -n 20 --no-pager
 ```
@@ -1666,9 +1677,9 @@ write must fail, and a missing file means the collector never wrote the feed
 rather than that the mailbox is empty.
 
 ```sh
-sudo podman exec smortress-agent-local python3 -c \
+sudo podman exec agent-local python3 -c \
   "import json; print(json.load(open('/opt/data/feeds/mail/state.json'))['run_at'])"
-sudo podman exec smortress-agent-local python3 -c \
+sudo podman exec agent-local python3 -c \
   "open('/opt/data/feeds/mail/probe', 'w')"; echo "exit=$?"   # non-zero: read-only
 ```
 
@@ -1705,7 +1716,7 @@ Take a rollback point and stop the application:
 ```sh
 # The instance is the destination, not the unit: %i is ssd, hdd or r2, and one
 # run covers every recovery group, apps among them.
-sudo systemctl start smortress-restic-backup@ssd.service   # and wait for its verified tag
+sudo systemctl start restic-backup@ssd.service   # and wait for its verified tag
 sudo systemctl stop immich-server.service immich-machine-learning.service \
   immich-postgres.service immich-valkey.service
 ```
@@ -1714,7 +1725,7 @@ Confirm the saved media location is the old root; the script refuses otherwise,
 because Immich would skip its rewrite:
 
 ```sh
-sudo podman exec smortress-immich-postgres psql -U immich -d immich -tAc \
+sudo podman exec immich-postgres psql -U immich -d immich -tAc \
   "select value->>'location' from system_metadata where key='MediaLocation'"   # /data/library
 ```
 
@@ -1732,7 +1743,7 @@ markers, rewrites the paths and logs `Media location changed
 ```sh
 sudo journalctl -u immich-server.service -b | grep 'Media location changed'
 sudo hosts/server/scripts/immich-media-split.sh --verify
-sudo podman exec smortress-immich-postgres psql -U immich -d immich -tAc \
+sudo podman exec immich-postgres psql -U immich -d immich -tAc \
   "select (select count(*) from asset), (select count(*) from album), (select count(*) from person)"
 sudo systemctl start platform-update.timer
 ```
@@ -1888,9 +1899,9 @@ no longer ships these names — `lib/sysext/prune-image.sh` took them out — so
 merged path with an `active` state can only have come from the extension:
 
 ```sh
-systemctl show -p FragmentPath smortress-restic-backup-hdd.timer
-systemctl is-active smortress-restic-backup-hdd.timer
-sudo journalctl -u smortress-restic-backup-hdd.timer -n 20 --no-pager
+systemctl show -p FragmentPath restic-backup-hdd.timer
+systemctl is-active restic-backup-hdd.timer
+sudo journalctl -u restic-backup-hdd.timer -n 20 --no-pager
 ```
 
 Rolling back is two files and three commands, and it is the operator's: the
@@ -1965,13 +1976,13 @@ next pass:
 ```sh
 repo=/srv/git/github.com/smores56/homelab-platform
 git -C "$repo" pull --ff-only
-sudo systemctl stop smortress-agent-mail-stream.service
-sudo systemctl stop smortress-agent-collect-calendar.timer
+sudo systemctl stop agent-mail-stream.service
+sudo systemctl stop agent-collect-calendar.timer
 sudo "$repo/hosts/server/scripts/migrate-agent-pages.sh"          # plan
 sudo "$repo/hosts/server/scripts/migrate-agent-pages.sh" --apply  # move
 sudo systemctl restart agent-local.service                        # new mounts
-sudo systemctl start smortress-agent-mail-stream.service
-sudo systemctl start smortress-agent-collect-calendar.timer
+sudo systemctl start agent-mail-stream.service
+sudo systemctl start agent-collect-calendar.timer
 ```
 
 The plan names the counts. A destination that already holds different bytes is
@@ -1985,7 +1996,7 @@ Verify:
 sudo find /srv/email -name '*.eml' | wc -l
 sudo find /srv/calendar -name '*.ics' | wc -l
 sudo jq -r '.run_at' /var/lib/agent/feeds/mail/state.json
-sudo journalctl -u smortress-agent-mail-stream -b --no-pager | tail -20
+sudo journalctl -u agent-mail-stream -b --no-pager | tail -20
 ```
 
 The first pass reconciles the ledgers against the moved pages and writes nothing
@@ -2000,10 +2011,10 @@ preceding deployment.
 ### 6.1 Restore an application by hand
 
 Stop every writer of the unit's datasets first, including
-`smortress-immich-dump.timer`.
+`immich-dump.timer`.
 
 ```sh
-sudo systemctl stop smortress-immich-dump.timer
+sudo systemctl stop immich-dump.timer
 sudo systemctl stop immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service opdshelf.service syncthing.service navidrome.service
 # Every restic command here runs the pinned image: the host has no restic of its
@@ -2012,7 +2023,7 @@ sudo systemctl stop immich-server.service immich-machine-learning.service immich
 restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 drill=/var/lib/restic/ssd/drill
 for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general; do
-  sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd "$unit" --target "$drill/$unit"
+  sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
 # operator's trees, the tenant's own, and the capture archive.
@@ -2082,7 +2093,7 @@ without taking it.
 
 `state_init` keeps an existing status file, so the first verify after the deploy
 falls back to the new stage set and reports every unit stale until its next
-successful run. Run `smortress-restic-backup@{ssd,hdd,r2}` once after deploying
+successful run. Run `restic-backup@{ssd,hdd,r2}` once after deploying
 (or let the timers take it) before reading that red as a fault; `agent-local` is
 the slowest and uses its long first-upload bound.
 
@@ -2101,8 +2112,8 @@ Restore the unit and let the drill read the marks:
 # The pinned image the three restic units name; a repin updates both.
 restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 drill=/var/lib/restic/ssd/drill
-sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd feeds --target "$drill/feeds"
-sudo /usr/libexec/smortress-restic-feeds-drill "$drill/feeds"
+sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
+sudo /usr/libexec/restic-feeds-drill "$drill/feeds"
 ```
 
 The first command restores the verified `feeds` snapshot into a scratch tree and
@@ -2166,7 +2177,7 @@ with the kit's password remains the fallback when the edge itself is gone.
 
 ### 6.3 Capture and restore the GitHub archive
 
-`smortress-repo-archive.timer` starts the capture every Saturday at 21:00, three
+`repo-archive.timer` starts the capture every Saturday at 21:00, three
 hours before the R2 run, and writes `smores56`'s repositories, issues, pull
 requests, releases, discussions, wikis and gists into `/var/srv/repo-archive/github`.
 The dataset is the `repo-archive` restore unit, so its history is already in the
@@ -2179,8 +2190,8 @@ clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
 Run it outside the schedule and read the result:
 
 ```sh
-sudo systemctl start smortress-repo-archive.service
-sudo journalctl -u smortress-repo-archive.service --no-pager -n 40
+sudo systemctl start repo-archive.service
+sudo journalctl -u repo-archive.service --no-pager -n 40
 jq '{captured_at, tool, repo_count}' /var/srv/repo-archive/github/manifest.json
 ls /var/srv/repo-archive/github/repositories | head
 ```
@@ -2234,7 +2245,7 @@ result rather than trusting the copy:
 # The pinned image the three restic units name; a repin updates both.
 restic_image=ghcr.io/smores56/homelab-platform/restic@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
 drill=/var/lib/restic/ssd/drill
-sudo RESTIC_IMAGE="$restic_image" /usr/libexec/smortress-restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
+sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
 mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository
 sudo git -C "$mirror" fsck --connectivity-only
 sudo git -C "$mirror" log --oneline -1
@@ -2251,7 +2262,7 @@ and that is a fault to report, not a rotation to do.
 ### 7.1 The web terminal
 
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
-`smortress-zellij-web.service` is a machine-owned user unit: the image ships
+`zellij-web.service` is a machine-owned user unit: the image ships
 `/usr/bin/zellij`, enables the unit globally, and lingers the owner so the user
 manager starts at boot with no login. Serve terminates TLS for `svc:terminal`.
 This needs no bootstrap step and no `dotfiles` checkout.
@@ -2260,14 +2271,14 @@ The owner's `main` session is not this unit's: a zellij session ends with its
 last pane or with a quit, and creating it only when the web server started left
 a box with nothing for a remote session manager to list — the pane shows
 sessions that exist, so an empty box has nothing to attach to.
-`smortress-zellij-main.timer` runs `zellij attach main --create-background` every
+`zellij-main.timer` runs `zellij attach main --create-background` every
 30 seconds whether or not anything is attached, so `main` exists from boot and
 comes back after it is closed. Both units carry the same `Environment=PATH=`,
 because a session server inherits the environment of whatever created it and its
 panes exec the shell the owner's config names; a run of the timer on a live
 session is one IPC status query and exits. To make a deliberate
 `zellij kill-session main` stick instead of being undone a minute later,
-`systemctl --user stop smortress-zellij-main.timer` first.
+`systemctl --user stop zellij-main.timer` first.
 
 The global enable reaches every lingered account, and 127.0.0.1:8082 is
 arbitrated by whoever binds first, so the unit pins `ConditionUser=smores`.
@@ -2281,7 +2292,7 @@ and token DB. The symptom is a login that refuses every owner token with
 # active for the owner, in the owner's slice -- not uid 970/971/972
 ss -ltnpe | grep 8082
 sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
-  systemctl --user status smortress-zellij-web.service
+  systemctl --user status zellij-web.service
 ```
 
 **One read-write login token, printed once, is the whole credential: store it in
@@ -2306,7 +2317,7 @@ whether the server is running or not.
 
 ```sh
 sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
-  systemctl --user is-active smortress-zellij-web.service
+  systemctl --user is-active zellij-web.service
 curl -fsS http://127.0.0.1:8082/info/version
 sudo -u smores -H /usr/bin/zellij list-sessions    # main
 tailscale serve status --json | jq '.Services["svc:terminal:443"]'
@@ -2349,7 +2360,7 @@ refusal line for the wrong reason. An empty `sudo_authorized_keys` in the image 
 
 A pane the machine-owned web terminal starts has no `ssh -A` session behind it,
 so it carries no agent and sudo there falls straight to the password.
-`smortress-ssh-agent-sock.path` closes that: it watches `~/.ssh/agent` and, after
+`ssh-agent-sock.path` closes that: it watches `~/.ssh/agent` and, after
 every change, repoints `$XDG_RUNTIME_DIR/agent-forwarded` at the newest socket
 that answers `ssh-add -l`. Asking is the only reliable probe: sshd leaves dead
 socket files behind, and one of those can be the newest entry. The zellij

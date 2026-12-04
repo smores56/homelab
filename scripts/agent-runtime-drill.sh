@@ -80,9 +80,9 @@ usage: agent-runtime-drill.sh <subcommand> [options]
 subcommands:
   mounts
       Probe the hostile mounts from inside the running gateways. From
-      smortress-agent-general, attempt to read /var/lib/agent/local,
+      agent-general, attempt to read /var/lib/agent/local,
       /var/srv/files, /var/srv/photos and /var/srv/repo-archive; from
-      smortress-agent-local, attempt /var/lib/agent/general. One PASS/FAIL line
+      agent-local, attempt /var/lib/agent/general. One PASS/FAIL line
       per path with the error the namespace answered, as uid 0 and uid 1000.
       Only the error is printed: no file name, no file content.
 
@@ -95,7 +95,7 @@ subcommands:
       The host copy must be staged root-only first, and that is checked.
 
   restore <agent-local|agent-general>
-      Restore one agent dataset cold with smortress-restic-restore-drill and
+      Restore one agent dataset cold with restic-restore-drill and
       check the result: config.json with its WebUI password and provider, the
       workspace and session state, the collector quarantine and the derived index
       on the personal side, ownership 1000:1000 with writability as uid 1000, and
@@ -259,14 +259,14 @@ fi
 
 restic_drill=${SMORTRESS_RESTIC_RESTORE_DRILL:-}
 if [[ -z $restic_drill ]]; then
-  for candidate in /usr/libexec/smortress-restic-restore-drill \
-    "$repo/hosts/server/scripts/smortress-restic-restore-drill.sh"; do
+  for candidate in /usr/libexec/restic-restore-drill \
+    "$repo/hosts/server/scripts/restic-restore-drill.sh"; do
     if [[ -x $candidate ]]; then
       restic_drill=$candidate
       break
     fi
   done
-  restic_drill=${restic_drill:-/usr/libexec/smortress-restic-restore-drill}
+  restic_drill=${restic_drill:-/usr/libexec/restic-restore-drill}
 fi
 
 # The probe scripts are constants: the path travels as $1, so a path is data and
@@ -291,7 +291,7 @@ file_probe='if [ ! -e "$1" ]; then printf "absent: no such path in this namespac
 container_is_transient() { # container_is_transient <container>
   local name=$1 file
   for file in "$repo"/hosts/server/units/quadlet/*.container \
-    "$repo"/hosts/server/units/systemd/smortress-agent-*.service; do
+    "$repo"/hosts/server/units/systemd/agent-*.service; do
     grep -qE "^ContainerName=${name}$|--name[= ]${name}( |\$)" "$file" 2>/dev/null || continue
     grep -qE '^Type=oneshot$' "$file" && return 0
   done
@@ -345,11 +345,11 @@ probe_path() { # probe_path <container> <path> <probe> <label>
 mounts_drill() {
   local entry
   local targets=(
-    'smortress-agent-general /var/lib/agent/local'
-    'smortress-agent-general /var/srv/files'
-    'smortress-agent-general /var/srv/photos'
-    'smortress-agent-general /var/srv/repo-archive'
-    'smortress-agent-local /var/lib/agent/general'
+    'agent-general /var/lib/agent/local'
+    'agent-general /var/srv/files'
+    'agent-general /var/srv/photos'
+    'agent-general /var/srv/repo-archive'
+    'agent-local /var/lib/agent/general'
   )
   say 'the general gateway must not see the personal side, nor the personal one the general side'
   for entry in "${targets[@]}"; do
@@ -366,24 +366,24 @@ secrets=(
   'age-identity /var/lib/homelab/age/keys.txt'
 )
 agent_containers=(
-  smortress-agent-local
-  smortress-agent-general
-  smortress-agent-model
-  smortress-agent-proxy
+  agent-local
+  agent-general
+  agent-model
+  agent-proxy
 )
 collector_containers=(
-  smortress-agent-collect-finance
-  smortress-agent-collect-finance-hledger
-  smortress-agent-mail-stream
-  smortress-agent-calendar-dump
-  smortress-agent-collect-calendar
-  smortress-agent-brave-snapshot
-  smortress-agent-collect-brave
-  smortress-agent-brave-seed
-  smortress-agent-tmail
-  smortress-agent-brave
-  smortress-agent-egress-proxy
-  smortress-agent-egress-dns
+  agent-collect-finance
+  agent-collect-finance-hledger
+  agent-mail-stream
+  agent-calendar-dump
+  agent-collect-calendar
+  agent-brave-snapshot
+  agent-collect-brave
+  agent-brave-seed
+  agent-tmail
+  agent-brave
+  agent-egress-proxy
+  agent-egress-dns
 )
 
 # A host secret this drill cannot see at all proves nothing about the
@@ -422,11 +422,11 @@ secret_staged() { # secret_staged <path> -> prints the observed owner and mode
 definition_drill() {
   local unit_path files=() hits=() count=0
   if ((dry_run)); then
-    say "would audit $repo/hosts/server/units/quadlet/agent-*.container and $repo/hosts/server/units/systemd/smortress-agent-*.service for a plane secret"
+    say "would audit $repo/hosts/server/units/quadlet/agent-*.container and $repo/hosts/server/units/systemd/agent-*.service for a plane secret"
     return 0
   fi
   for unit_path in "$repo"/hosts/server/units/quadlet/agent-*.container \
-    "$repo"/hosts/server/units/systemd/smortress-agent-*.service; do
+    "$repo"/hosts/server/units/systemd/agent-*.service; do
     if [[ -r $unit_path ]]; then
       files+=("$unit_path")
     fi

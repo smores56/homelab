@@ -2,7 +2,7 @@
 # bats file_tags=apps
 # Offline checks for the boot reconcile of the root app ingress (#150).
 #
-# `smortress-apps-ingress@<name>` is a static template, so `systemctl enable` has
+# `apps-ingress@<name>` is a static template, so `systemctl enable` has
 # nothing to hook and only an apps apply ever starts an instance. A reboot then
 # brings the tenant's containers back and leaves every `/apps/<name>` route
 # answering nothing -- measured across six boots on 2026-11-25, where the route
@@ -69,26 +69,26 @@ reconcile_run() {
 @test "every app in the plan gets an instance" {
     run reconcile_run
     assert_equal "$status" 0
-    assert_contains "$(cat "$FAKE_LOG")" 'smortress-apps-ingress@alpha.service'
-    assert_contains "$(cat "$FAKE_LOG")" 'smortress-apps-ingress@beta.service'
+    assert_contains "$(cat "$FAKE_LOG")" 'apps-ingress@alpha.service'
+    assert_contains "$(cat "$FAKE_LOG")" 'apps-ingress@beta.service'
     [[ $(grep -c '^systemctl start' "$FAKE_LOG") == 2 ]]
 }
 
 @test "the starts do not wait for the containers" {
     run reconcile_run
-    assert_contains "$(cat "$FAKE_LOG")" 'systemctl start --no-block smortress-apps-ingress@alpha.service'
+    assert_contains "$(cat "$FAKE_LOG")" 'systemctl start --no-block apps-ingress@alpha.service'
 }
 
 @test "an instance the plan dropped is stopped" {
-    export FAKE_UNITS=$'smortress-apps-ingress@gamma.service loaded active running Root ingress'
+    export FAKE_UNITS=$'apps-ingress@gamma.service loaded active running Root ingress'
     run reconcile_run
     assert_equal "$status" 0
-    assert_contains "$(cat "$FAKE_LOG")" 'systemctl stop smortress-apps-ingress@gamma.service'
+    assert_contains "$(cat "$FAKE_LOG")" 'systemctl stop apps-ingress@gamma.service'
     [[ $(grep -c '^systemctl start' "$FAKE_LOG") == 2 ]]
 }
 
 @test "a planned app that is already running is not stopped" {
-    export FAKE_UNITS=$'smortress-apps-ingress@alpha.service loaded active running Root ingress'
+    export FAKE_UNITS=$'apps-ingress@alpha.service loaded active running Root ingress'
     run reconcile_run
     ! grep -q '^systemctl stop' "$FAKE_LOG"
 }
@@ -115,11 +115,11 @@ reconcile_run() {
 }
 
 @test "one failing start still reconciles the rest" {
-    export FAKE_FAIL_ON='start smortress-apps-ingress@beta.service'
+    export FAKE_FAIL_ON='start apps-ingress@beta.service'
     run reconcile_run
     assert_not_equal "$status" 0
-    assert_contains "$(cat "$FAKE_LOG")" 'systemctl start --no-block smortress-apps-ingress@alpha.service'
-    assert_contains "$(cat "$FAKE_LOG")" 'systemctl start --no-block smortress-apps-ingress@beta.service'
+    assert_contains "$(cat "$FAKE_LOG")" 'systemctl start --no-block apps-ingress@alpha.service'
+    assert_contains "$(cat "$FAKE_LOG")" 'systemctl start --no-block apps-ingress@beta.service'
 }
 
 @test "the instance template is configurable" {
@@ -136,14 +136,14 @@ reconcile_run() {
 }
 
 @test "the unit runs the installed helper" {
-    grep -q 'ExecStart=/usr/libexec/reconcile-apps-ingress' hosts/server/units/systemd/smortress-apps-ingress-reconcile.service
+    grep -q 'ExecStart=/usr/libexec/reconcile-apps-ingress' hosts/server/units/systemd/apps-ingress-reconcile.service
 }
 
 @test "the image enables the reconcile" {
-    grep -q 'smortress-apps-ingress-reconcile.service' hosts/server/Containerfile
+    grep -q 'apps-ingress-reconcile.service' hosts/server/Containerfile
 }
 
 @test "the reconcile is ordered after the tenant's prerequisites and logind" {
-    grep -qE '^After=.*smortress-apps-quota\.service' hosts/server/units/systemd/smortress-apps-ingress-reconcile.service
-    grep -qE '^After=.*systemd-logind\.service' hosts/server/units/systemd/smortress-apps-ingress-reconcile.service
+    grep -qE '^After=.*apps-quota\.service' hosts/server/units/systemd/apps-ingress-reconcile.service
+    grep -qE '^After=.*systemd-logind\.service' hosts/server/units/systemd/apps-ingress-reconcile.service
 }

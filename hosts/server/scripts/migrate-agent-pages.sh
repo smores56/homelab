@@ -50,7 +50,7 @@ say() { printf '%s\n' "$*"; }
 [[ -d $email ]] || die "no email dataset at $email"
 [[ -d $calendar ]] || die "no calendar dataset at $calendar"
 if [[ $apply == 1 && ${MIGRATE_ALLOW_ACTIVE:-0} != 1 ]] && command -v systemctl >/dev/null; then
-  if systemctl is-active --quiet smortress-agent-mail-stream.service 2>/dev/null; then
+  if systemctl is-active --quiet agent-mail-stream.service 2>/dev/null; then
     die "the mail stream is active; stop it (and the calendar timer) before migrating"
   fi
 fi

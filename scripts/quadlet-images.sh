@@ -58,7 +58,7 @@ app_images=(
   # the daemon. v1.102.5 is the operator machine's current version.
   #
   # The image's entrypoint is /usr/local/bin/containerboot, so every caller has
-  # to name /usr/local/bin/tailscale itself; `smortress-tailscale-serve.service`
+  # to name /usr/local/bin/tailscale itself; `tailscale-serve.service`
   # names this reference once as `Environment=TAILSCALE_IMAGE=`, which is the
   # consumer deploy.sh accepts for this row.
   'tailscale|docker.io/tailscale/tailscale:v1.102.5|sha256:c507f3a2a6ab1cabd8d809b98edeb41edbd5c3fb6ad9632ffd098b4c7d0b4065'

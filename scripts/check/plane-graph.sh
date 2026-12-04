@@ -77,7 +77,7 @@ secret_has_producer() {
 # installed <containerfile> <binary>: the image builds it in.
 #
 # A host names the destination (COPY ... /usr/libexec/x) or copies the script its
-# install loop derives the binary from (the server's smortress-src strips .sh), so
+# install loop derives the binary from (the server's libexec loop strips .sh), so
 # both count. A line that only asserts the path exists does not: that is the
 # check, not the install, and it passes on a path the image no longer installs.
 installed() {

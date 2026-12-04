@@ -14,7 +14,7 @@
 # smortress is asserted statically, not reproduced here.
 load ../helpers
 
-unit=hosts/server/units/systemd/smortress-agent-mail-stream.service
+unit=hosts/server/units/systemd/agent-mail-stream.service
 
 # The suites import from lib/python/ the way the collector containers do.
 export PYTHONPATH="$repo_root/lib/python${PYTHONPATH:+:$PYTHONPATH}"

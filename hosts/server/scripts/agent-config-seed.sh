@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Seed each agent deployment's state dataset from the image, before the agents
-# start. Run by smortress-agent-config.service; never on its own.
+# start. Run by agent-config.service; never on its own.
 #
 # Per deployment (personal -> local, general -> general) this does three things:
 #
@@ -69,7 +69,7 @@ tools = config.setdefault("tools", {})
 tools["web"] = {"enable": False}
 tools.setdefault("mcp_servers", {})["tinyfish"] = {
     "type": "streamableHttp",
-    "url": "http://smortress-tinyfish-proxy:18009/mcp",
+    "url": "http://tinyfish-proxy:18009/mcp",
     "enabled_tools": ["search", "fetch_content"],
     "tool_timeout": 60,
 }

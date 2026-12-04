@@ -2,7 +2,7 @@
 # route off this host.
 #
 # Brave has no CLI to join a Sync chain. The profile this container runs is
-# therefore seeded rather than joined: `smortress-agent-brave-seed.service` plants
+# therefore seeded rather than joined: `agent-brave-seed.service` plants
 # the OSCrypt blob the desktop's own join wrote into `Default/Preferences` before
 # this unit starts, and `--password-store=basic` is what makes that blob
 # decryptable (the fixed "peanuts" key). The seed is resident on the volume for as
@@ -36,14 +36,14 @@
 # crash and start a fresh browser during the shutdown window.
 [Unit]
 Description=Headless Brave for the browsing collector (Sync chain member)
-Requires=zfs-ready@state-agent-local.service smortress-agent-config.service agent-brave-network.service
-After=zfs-ready@state-agent-local.service smortress-agent-config.service agent-brave-network.service smortress-agent-brave-seed.service
+Requires=zfs-ready@state-agent-local.service agent-config.service agent-brave-network.service
+After=zfs-ready@state-agent-local.service agent-config.service agent-brave-network.service agent-brave-seed.service
 
 [Container]
 # The digest of the `publish-images` run for apps/brave_ingest/image/Containerfile; a rebuild
 # prints a new row in scripts/quadlet-images.sh and this line moves with it.
 Image=ghcr.io/smores56/homelab-platform/brave@sha256:13f4a20a77a8457a59edb024a80e83aa8922b1372e1521f67f2d738b9dee6a1d
-ContainerName=smortress-agent-brave
+ContainerName=agent-brave
 # The address is pinned, not merely joined: Podman's IPAM hands out the lowest
 # free address, so an unpinned browser that starts before the proxy takes
 # 10.89.73.2 and the proxy then dies with "IPAM error: requested ip address

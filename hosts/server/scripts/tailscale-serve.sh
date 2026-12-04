@@ -152,7 +152,7 @@ fi
 # host runs in front of it (design #897, T1/T2): the GUI's Host check is on, so
 # Serve's unchanged Host is rewritten to the address the GUI trusts. There is no
 # 10000 host route and no `insecureSkipHostcheck`: the Service name is the only way
-# in, and `smortress-syncthing-hostcheck.service` is what keeps the bypass off.
+# in, and `syncthing-hostcheck.service` is what keeps the bypass off.
 if ! "$tailscale_bin" serve --bg --service=svc:sync --https=443 http://127.0.0.1:8385; then
   fail "could not advertise the Syncthing GUI Service on svc:sync https/443"
 fi

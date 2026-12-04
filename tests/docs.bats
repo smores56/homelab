@@ -21,7 +21,7 @@ load helpers
 @test "the server runbook holds the daily deploy and greenboot rollback drill" {
     runbook=hosts/server/runbook.md
     assert grep -qF '4.10 Daily deploy and greenboot rollback drill' "$runbook"
-    for timer in platform-update.timer smortress-apps.timer; do
+    for timer in platform-update.timer apps.timer; do
         assert grep -qF "$timer" "$runbook"
     done
     assert grep -qF 'grub2-editenv /boot/grub2/grubenv list' "$runbook"

@@ -32,7 +32,7 @@ what the converge does when it lands a tenant revision.
 ## The plan
 
 `render --root <checkout> --out <dir>` writes one `<name>.container` per app,
-`smortress-apps.network` when any app has `egress = "none"`, and `plan.json`.
+`apps.network` when any app has `egress = "none"`, and `plan.json`.
 The converge installs `plan.json` as `/var/lib/homelab/apps/plan.json`; every
 consumer re-reads it rather than trusting an environment variable:
 
@@ -117,7 +117,7 @@ path is the machine user's PAT through the shell, measured above.
   so `tailscale-serve` puts each app on `/apps/<name>` at 443 and
   removes a path the plan no longer names. Serve proxies to the app's
   `loopbackPort` on the host, and that listener belongs to
-  `smortress-apps-ingress@<name>`, a root unit: `hosts/server/scripts/serve-apps-ingress.sh` binds
+  `apps-ingress@<name>`, a root unit: `hosts/server/scripts/serve-apps-ingress.sh` binds
   `127.0.0.1:<loopbackPort>` and forwards over a unix socket into the
   container's network namespace, where it connects to `127.0.0.1:<port>`.
 
@@ -130,7 +130,7 @@ path is the machine user's PAT through the shell, measured above.
   it joined, the unit exits, and systemd restarts it against the new pid.
 
   The instance **set** is reconciled from the plan at boot by
-  `smortress-apps-ingress-reconcile.service` (`hosts/server/scripts/reconcile-apps-ingress.sh`):
+  `apps-ingress-reconcile.service` (`hosts/server/scripts/reconcile-apps-ingress.sh`):
   it starts one instance per app the plan names and stops the instances of a
   name the plan dropped. The template is static, so the converge is the only
   other thing that starts an instance, and without this reconcile a reboot
@@ -142,9 +142,9 @@ path is the machine user's PAT through the shell, measured above.
 
     sysusers -> apps-deny -> apps-egress
              -> apps-user
-             -> zfs-ready@state-apps -> smortress-apps-quota
+             -> zfs-ready@state-apps -> apps-quota
              -> systemd-logind -> user@<uid> (lingering) -> tenant units
-             -> smortress-apps-ingress-reconcile (one ingress per planned app)
+             -> apps-ingress-reconcile (one ingress per planned app)
 
 The reconcile is ordered after `systemd-logind` rather than after the tenant
 manager, which a system unit cannot name: the helper it starts waits up to a
@@ -224,11 +224,11 @@ designed for it.
 `/usr/libexec/deploy-apps`, with `sync` to converge the host to the tenant's
 `main` and `status` to report what the host holds.
 
-**The tick is five minutes.** `smortress-apps.timer` fires `OnBootSec=5min` and
-`OnUnitActiveSec=5min` and starts `smortress-apps.service`, which runs
+**The tick is five minutes.** `apps.timer` fires `OnBootSec=5min` and
+`OnUnitActiveSec=5min` and starts `apps.service`, which runs
 `/usr/libexec/deploy-apps sync`. One run, in this order:
 
-1. **Lock, then sweep.** The run takes `/run/homelab/deploy/deploy.lock`, the
+1. **Lock, then sweep.** The run takes `/run/deploy/deploy.lock`, the
    one lock a manual run and the timer share, so a hand-started converge queues
    behind a tick rather than racing one. It then removes every work directory
    under `/var/lib/homelab/deploy/work` older than an hour: those hold the
@@ -260,7 +260,7 @@ designed for it.
    differential restart needs a record of what was restarted, and a record that
    can lag a crash is the thing this program exists without.
 6. **Remove what left the plan.** A unit the plan no longer defines is stopped and
-   deleted, `smortress-apps-ingress-reconcile` is restarted so the `/apps/<name>`
+   deleted, `apps-ingress-reconcile` is restarted so the `/apps/<name>`
    instances match the plan, and a Podman secret that left it is removed. Only a
    file whose first line is `# Rendered from apps/` is deleted: anything else in
    that directory is the operator's.
@@ -279,13 +279,13 @@ converge reverts nothing — a run that dies mid-install leaves the previous com
 recorded, so the next tick rewrites the same tree rather than trusting it.
 
 **A failed run pages.** The probe names every app it could not reach, the run exits
-non-zero, and `smortress-apps.service` carries
+non-zero, and `apps.service` carries
 `OnFailure=deploy-page@%n.service`: `deploy-page` reads the dead-man URL from
 `/run/homelab/secrets/notifications.yaml` and posts the failed unit with the
 tail of its status. A registry that is unreachable costs the tick, not the
 converge — the image moves on the next one.
 
-**Quota is a boot input, not a converge step.** `smortress-apps-quota.service`
+**Quota is a boot input, not a converge step.** `apps-quota.service`
 applies the dataset quota and one project quota per planned app before the
 tenant's manager exists, and an unreadable plan fails that unit; the converge
 installs the plan and leaves the quotas to the unit that owns them.
@@ -323,9 +323,9 @@ wrong thing.
 does the rest. What an operator runs by hand:
 
 ```sh
-sudo systemctl start smortress-apps     # a oneshot, queued behind the timer
+sudo systemctl start apps     # a oneshot, queued behind the timer
 deploy-apps status                      # the commit, the apps, the probe
-journalctl -u smortress-apps
+journalctl -u apps
 ```
 
 `status` takes no lock and writes nothing, so it answers while a sync is

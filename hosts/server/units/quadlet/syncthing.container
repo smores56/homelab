@@ -22,7 +22,7 @@ Wants=network-online.target
 
 [Container]
 Image=ghcr.io/smores56/homelab-platform/syncthing@sha256:2b71da7c0d0a91a6ae5285ad079226fecc0a365d08b27720e1f7037b018f7546
-ContainerName=smortress-syncthing
+ContainerName=syncthing
 Network=host
 Environment=HOME=/var/syncthing
 Environment=STHOMEDIR=/var/syncthing/config

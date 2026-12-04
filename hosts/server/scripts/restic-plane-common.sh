@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared vocabulary for the smortress Restic plane (SDLC #706, T3).
 #
-# Sourced by smortress-restic-{backup,verify,init,restore-drill}; never run on
+# Sourced by restic-{backup,verify,init,restore-drill}; never run on
 # its own. Every knob is environment-overridable so tests/core/restic-plane.bats
 # can drive this exact code against stubs. Production sets none of them: the
 # defaults are the host paths, and a wrong override is a wrong host path, not a
@@ -39,7 +39,7 @@ r2_secret=$secrets_dir/r2-credentials.yaml
 # restic refuses to guess a cache directory, and a systemd unit has no HOME. The
 # default is declared here, not only in load_backend_env, so a caller that starts
 # the engine without loading a backend is not unbound under `set -u`.
-cache_dir=${RESTIC_CACHE_DIR:-/var/cache/smortress-restic}
+cache_dir=${RESTIC_CACHE_DIR:-/var/cache/restic}
 
 # The R2 bucket and repository path already exist. Only the write key pair is a
 # secret, and it comes from SOPS (r2_access_key_id / r2_secret_access_key).
@@ -540,7 +540,7 @@ restic_install_stop_trap() {
   local hook=${1-} previous
   # mktemp, not a path built from $$: the file is written by root in a
   # world-writable /tmp, and a predictable name is a symlink to write through.
-  if ! current_file=$(mktemp "${TMPDIR:-/tmp}/smortress-restic-current.XXXXXX"); then
+  if ! current_file=$(mktemp "${TMPDIR:-/tmp}/restic-current.XXXXXX"); then
     current_file=''
     warn "cannot create the restic handle file; a stop will not reach the container"
   fi
@@ -606,13 +606,13 @@ restic_run() {
     return 125
   fi
   backend=$(backend_for_repo "$repo")
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/smortress-restic.XXXXXX") || {
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/restic.XXXXXX") || {
     warn "cannot create a scratch directory for $repo"
     return 1
   }
   cidfile=$tmp/cid
   # shellcheck disable=SC2154  # unit is the driver's, empty in verify/init/drill
-  name="smortress-restic-$backend-${unit:-driver}-$$-${tmp##*.}"
+  name="restic-$backend-${unit:-driver}-$$-${tmp##*.}"
   if ! container_args run "$backend" "$name" "$cidfile"; then
     rm -rf -- "$tmp"
     warn "cannot prepare a restic container for $repo"

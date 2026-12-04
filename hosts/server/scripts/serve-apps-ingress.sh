@@ -87,7 +87,7 @@ sock=$sock_dir/ingress.sock
 
 container_pid() {
   "$runuser_bin" -u "$apps_user" -- env XDG_RUNTIME_DIR="/run/user/$uid" \
-    "$podman_bin" inspect --format '{{.State.Pid}}' "smortress-app-$name" 2>/dev/null
+    "$podman_bin" inspect --format '{{.State.Pid}}' "app-$name" 2>/dev/null
 }
 
 pid=""
@@ -100,7 +100,7 @@ for _ in $(seq 1 "$wait_attempts"); do
   sleep 1
 done
 if [[ -z $pid ]]; then
-  echo "serve-apps-ingress: container smortress-app-$name did not appear" >&2
+  echo "serve-apps-ingress: container app-$name did not appear" >&2
   exit 1
 fi
 

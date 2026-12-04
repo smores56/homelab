@@ -108,10 +108,10 @@ unset _secret
 #     derived from the two gate Quadlets rather than repeated here: moving the
 #     proxy or the resolver has to fail this section too.
 readonly brave=hosts/server/units/quadlet/agent-brave.container
-readonly brave_seed=hosts/server/units/systemd/smortress-agent-brave-seed.service
-readonly brave_frag=hosts/server/units/systemd/smortress-agent-collect@brave.service.d/10-collect.conf
-readonly brave_path=hosts/server/units/systemd/smortress-agent-collect-brave.path
-readonly brave_timer=hosts/server/units/systemd/smortress-agent-collect-brave.timer
+readonly brave_seed=hosts/server/units/systemd/agent-brave-seed.service
+readonly brave_frag=hosts/server/units/systemd/agent-collect@brave.service.d/10-collect.conf
+readonly brave_path=hosts/server/units/systemd/agent-collect-brave.path
+readonly brave_timer=hosts/server/units/systemd/agent-collect-brave.timer
 
 egress_proxy_ip() {
   sed -n 's/^Network=agent-brave\.network:ip=\([0-9.]*\)$/\1/p' hosts/server/units/quadlet/agent-egress-proxy.container
@@ -204,10 +204,10 @@ unset _flag
 }
 
 @test "the browser starts after its profile is seeded" {
-  grep -qE '^After=.*smortress-agent-brave-seed\.service' "$brave"
+  grep -qE '^After=.*agent-brave-seed\.service' "$brave"
 }
 
-@test "hosts/server/units/systemd/smortress-agent-brave-seed.service exists" {
+@test "hosts/server/units/systemd/agent-brave-seed.service exists" {
   [[ -f $brave_seed ]]
 }
 
@@ -234,26 +234,26 @@ unset _flag
 }
 
 @test "the image enables the seed unit" {
-  grep -qF 'smortress-agent-brave-seed.service' hosts/server/Containerfile
+  grep -qF 'agent-brave-seed.service' hosts/server/Containerfile
 }
 
-# Since SDLC #1021 the browsing pass is `smortress-agent-collect@brave.service`:
+# Since SDLC #1021 the browsing pass is `agent-collect@brave.service`:
 # the snapshot is the fragment's `ExecStartPre=` and the collection is the
 # template's one stage. There is no third stage any more (SDLC #1208): the feed
 # the collection writes is the readable form, so nothing publishes a view beside
 # it.
-@test "hosts/server/units/systemd/smortress-agent-collect@brave.service.d/10-collect.conf exists" {
+@test "hosts/server/units/systemd/agent-collect@brave.service.d/10-collect.conf exists" {
   [[ -f $brave_frag ]]
 }
 
 @test "the browsing instance is the snapshot and the collection" {
   assert_equal "$(grep -cE '^ExecStartPre=' "$brave_frag")" 1
   assert_equal "$(grep -cE '^ExecStart=' "$brave_frag")" 0
-  assert_equal "$(grep -cE '^ExecStart(Pre)?=' hosts/server/units/systemd/smortress-agent-collect@.service)" 1
+  assert_equal "$(grep -cE '^ExecStart(Pre)?=' hosts/server/units/systemd/agent-collect@.service)" 1
 }
 
 @test "the snapshot is the stage that runs first" {
-  grep -qxF 'ExecStartPre=/usr/bin/podman run --rm --replace --name smortress-agent-brave-snapshot \' \
+  grep -qxF 'ExecStartPre=/usr/bin/podman run --rm --replace --name agent-brave-snapshot \' \
     "$brave_frag" &&
     grep -qF -- '-m apps.brave_ingest.snapshot --database /profile/Default/History' "$brave_frag"
 }
@@ -284,7 +284,7 @@ unset _flag
 @test "no stage has a network" {
   # The fragment inherits the template's `--network $AGENT_COLLECT_NETWORK`, whose
   # default is `none`, and overrides nothing: the one stage it writes names `none`.
-  grep -qxF 'Environment=AGENT_COLLECT_NETWORK=none' hosts/server/units/systemd/smortress-agent-collect@.service
+  grep -qxF 'Environment=AGENT_COLLECT_NETWORK=none' hosts/server/units/systemd/agent-collect@.service
   assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$brave_frag")" 1
   assert_equal "$(grep -cE -- '^[[:space:]]*--network none' "$brave_frag")" 1
 }
@@ -297,7 +297,7 @@ unset _flag
 }
 
 @test "the collection pass holds no Podman secret" {
-  ! grep -qE -- '--secret' hosts/server/units/systemd/smortress-agent-collect@.service "$brave_frag"
+  ! grep -qE -- '--secret' hosts/server/units/systemd/agent-collect@.service "$brave_frag"
 }
 
 for _image in $(grep -oE 'ghcr\.io/smores56/homelab-platform/[a-z-]+@sha256:[0-9a-f]{64}' "$brave_frag"); do
@@ -305,17 +305,17 @@ for _image in $(grep -oE 'ghcr\.io/smores56/homelab-platform/[a-z-]+@sha256:[0-9
 done
 unset _image
 
-for _unit in smortress-agent-collect-brave.path smortress-agent-collect-brave.timer; do
+for _unit in agent-collect-brave.path agent-collect-brave.timer; do
   registered "the image enables $_unit" image_enables "$_unit"
 done
 unset _unit
 
-@test "hosts/server/units/systemd/smortress-agent-collect-brave.path exists" {
+@test "hosts/server/units/systemd/agent-collect-brave.path exists" {
   [[ -f $brave_path ]]
 }
 
 @test "the watcher runs the collection pass" {
-  assert_equal "$(sed -n 's/^Unit=//p' "$brave_path")" 'smortress-agent-collect@brave.service'
+  assert_equal "$(sed -n 's/^Unit=//p' "$brave_path")" 'agent-collect@brave.service'
 }
 
 @test "the watcher follows the profile's History" {
@@ -329,7 +329,7 @@ unset _unit
 }
 
 @test "the reconcile timer runs the collection pass" {
-  assert_equal "$(sed -n 's/^Unit=//p' "$brave_timer")" 'smortress-agent-collect@brave.service'
+  assert_equal "$(sed -n 's/^Unit=//p' "$brave_timer")" 'agent-collect@brave.service'
 }
 
 @test "the reconcile timer closes a missed pass on the next boot" {

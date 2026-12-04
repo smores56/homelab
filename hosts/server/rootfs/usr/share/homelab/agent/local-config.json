@@ -13,7 +13,7 @@
   },
   "providers": {
     "custom": {
-      "apiBase": "http://smortress-agent-model:8080/v1",
+      "apiBase": "http://agent-model:8080/v1",
       "apiKey": "none"
     }
   },
@@ -34,7 +34,7 @@
     "mcp_servers": {
       "tinyfish": {
         "type": "streamableHttp",
-        "url": "http://smortress-tinyfish-proxy:18009/mcp",
+        "url": "http://tinyfish-proxy:18009/mcp",
         "enabled_tools": [
           "search",
           "fetch_content"

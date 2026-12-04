@@ -175,16 +175,16 @@ publish() {
     publish one
     install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
         "$SYSEXT_DIR/server.sysext.raw"
-    ships smortress-restic-backup-hdd.timer
-    state enabled smortress-restic-backup-hdd.timer
+    ships restic-backup-hdd.timer
+    state enabled restic-backup-hdd.timer
 
     run "$updater"
     assert_success
     assert_output --partial 'already at'
     refute grep -q 'systemd-sysext' "$log"
     grep -qxF 'systemctl daemon-reload' "$log"
-    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-restic-backup-hdd.timer' "$log"
-    grep -qxF 'systemctl start smortress-restic-backup-hdd.timer' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no restic-backup-hdd.timer' "$log"
+    grep -qxF 'systemctl start restic-backup-hdd.timer' "$log"
     assert_output --partial 'units: 1 started, 0 failed'
 }
 
@@ -422,8 +422,8 @@ publish() {
 @test "a dependency only a generator can resolve does not fail the check" {
     local analyze=$BATS_TEST_TMPDIR/analyze
     publish two
-    ships smortress-immich-dump.service
-    state enabled smortress-immich-dump.service
+    ships immich-dump.service
+    state enabled immich-dump.service
 
     cat >"$analyze" <<'EOF'
 #!/usr/bin/env bash
@@ -465,21 +465,21 @@ EOF
 
 # The live 2026-12-03 finding (extension af338d0a): the list named the restic
 # template, the start pass handed that name to `systemctl start`, and systemd
-# answered `Unit name smortress-restic-backup@.service is missing the instance
+# answered `Unit name restic-backup@.service is missing the instance
 # name` -- a counted failure that exited the boot unit nonzero into its page. A
 # template is started only through an instance, so the pass refuses the name; the
 # file is still verified, because that check is about the unit file it ships.
 @test "a template the list still names is verified and never started" {
     publish two
-    ships 'smortress-restic-backup@.service'
-    state enabled 'smortress-restic-backup@.service'
+    ships 'restic-backup@.service'
+    state enabled 'restic-backup@.service'
 
     run "$updater"
     assert_success
-    grep -qxF 'systemd-analyze verify --recursive-errors=no smortress-restic-backup@.service' "$log"
+    grep -qxF 'systemd-analyze verify --recursive-errors=no restic-backup@.service' "$log"
     refute grep -q 'systemctl is-enabled' "$log"
     refute grep -q 'systemctl start' "$log"
-    assert_output --partial 'smortress-restic-backup@.service is a template'
+    assert_output --partial 'restic-backup@.service is a template'
     assert_output --partial 'units: 0 started, 0 failed'
 }
 

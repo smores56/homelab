@@ -8,7 +8,7 @@
 # before writing anything; these prove both, with a fake restic and a fake df.
 load ../helpers
 
-script=hosts/server/scripts/smortress-restic-restore-drill.sh
+script=hosts/server/scripts/restic-restore-drill.sh
 
 # The unit's own paths come from the layout the drill reads, not a copy here: a
 # restore that omits one has to be caught against the same table the backup used.

@@ -7,7 +7,7 @@
 # Retention is Restic's history, not this job's; the file name is stable.
 set -euo pipefail
 
-container=${IMMICH_PG_CONTAINER:-smortress-immich-postgres}
+container=${IMMICH_PG_CONTAINER:-immich-postgres}
 out_dir=${IMMICH_DUMP_DIR:-/var/lib/immich/dumps}
 podman_bin=${PODMAN_BIN:-podman}
 

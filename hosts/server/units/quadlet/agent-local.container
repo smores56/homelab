@@ -9,7 +9,7 @@
 # 127.0.0.1:18008, which is host-side DNAT -- a published port, not a route in
 # this container's namespace.
 #
-# The WebUI password is not in this unit. smortress-agent-config.service writes
+# The WebUI password is not in this unit. agent-config.service writes
 # it into the seeded config every boot from the decrypted
 # agent-ui-personal-password secret.
 #
@@ -40,13 +40,13 @@
 # replaces no longer exists.
 [Unit]
 Description=nanobot personal agent (local model, no egress)
-Requires=zfs-ready@state-agent-local.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@state-agent-feeds.service sops-decrypt.service smortress-agent-config.service
-After=network-online.target zfs-ready@state-agent-local.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@state-agent-feeds.service sops-decrypt.service smortress-agent-config.service agent-model.service
+Requires=zfs-ready@state-agent-local.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@state-agent-feeds.service sops-decrypt.service agent-config.service
+After=network-online.target zfs-ready@state-agent-local.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@state-agent-feeds.service sops-decrypt.service agent-config.service agent-model.service
 Wants=network-online.target agent-model.service
 
 [Container]
 Image=ghcr.io/smores56/homelab-platform/nanobot@sha256:8e6607d311a0f47c8da50ca7a42904e3b2e99947db91d93898bbde6bca26c92c
-ContainerName=smortress-agent-local
+ContainerName=agent-local
 Network=agent-local.network
 User=1000:1000
 Exec=--home /opt/data gateway --foreground

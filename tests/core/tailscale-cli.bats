@@ -105,7 +105,7 @@ STUB
 # the unit starts from the tmpfiles symlink its own [Install] section names.
 @test "the extension ships the wrapper, the reconciler and their unit" {
     for dest in /usr/libexec/tailscale-cli /usr/libexec/tailscale-serve \
-        /usr/lib/systemd/system/smortress-tailscale-serve.service; do
+        /usr/lib/systemd/system/tailscale-serve.service; do
         if ! awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv |
             grep -qxF -- "$dest"; then
             fail "hosts/server/sysext/payload.tsv does not ship $dest"
@@ -116,11 +116,11 @@ STUB
         run grep -qF "$source" hosts/server/Containerfile
         assert_failure
     done
-    run grep -qwF 'smortress-tailscale-serve.service' hosts/server/Containerfile
+    run grep -qwF 'tailscale-serve.service' hosts/server/Containerfile
     assert_failure
 
     local target unit
-    unit=smortress-tailscale-serve.service
+    unit=tailscale-serve.service
     target=$(sed -n 's/^WantedBy=//p' "hosts/server/units/systemd/$unit")
     run grep -qxF "L /etc/systemd/system/$target.wants/$unit - - - - /usr/lib/systemd/system/$unit" \
         hosts/server/rootfs/etc/tmpfiles.d/homelab.conf

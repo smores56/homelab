@@ -23,7 +23,7 @@ Wants=network-online.target
 
 [Container]
 Image=quay.io/toolbx-images/alpine-toolbox@sha256:78e87959f390afb385c3ce2f0b3a2a508b9f08da2001815d294709ac0c087631
-ContainerName=smortress-pattern
+ContainerName=pattern
 PublishPort=127.0.0.1:8080:8080
 Volume=/srv/books:/data:z
 Volume=/run/homelab/secrets/canary.yaml:/run/secrets/canary.yaml:ro,z

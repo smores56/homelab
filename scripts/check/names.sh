@@ -22,7 +22,10 @@
 #   7. no host tree installs a file whose name a template already renders;
 #   8. no unit this tree installs is named in scripts/check/names.shadow, where
 #      an upstream unit or a `dotfiles` user unit already owns the name, unless
-#      the row's second column is the host tree replacing it on purpose.
+#      the row's second column is the host tree replacing it on purpose;
+#   9. a directory a unit asks systemd for, or a `%t/`-style specifier path it
+#      writes, carries no identity token: the directive's value is a path every
+#      program on the host reads, and the machine is already the reader's.
 #
 # A comment is prose: the taxonomy allows an identity name in prose about the
 # estate, so only a directive is judged. A path literal is named by the first
@@ -500,7 +503,74 @@ else
   ok "no unit shadows one of the ${#shadow_names[@]} names a layer above owns, outside ${replaced} deliberate replacements"
 fi
 
-# --- 9. the ratchet ------------------------------------------------------------
+# --- 9. a directory a unit asks systemd for is named by its type ----------------
+# Every directive below is a path systemd creates or points the unit at, and the
+# specifier forms are the same path written from the unit's side. The rules above
+# judge a unit's filename and the literals under the image roots; the value the
+# unit asks for is a name in the one namespace every program on the host reads,
+# and it is the machine's name there. A `:mode` suffix is a permission and is
+# stripped before the name is read; a comment is still prose.
+dirs=()
+scanned=0
+while IFS=$'\t' read -r hit name where; do
+  [[ -n $hit ]] || continue
+  scanned=$((scanned + 1))
+  [[ $hit == 1 ]] || continue
+  judge dirs "$name" "$where"
+done < <(git grep -nE \
+  '^[[:space:]]*(RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|ConfigurationDirectory)=|%[tSCL]/' \
+  -- "${judged[@]}" | awk -v tokre="$token_re" '
+    {
+      sep = index($0, ":")
+      file = substr($0, 1, sep - 1)
+      head = substr($0, sep + 1)
+      sep = index(head, ":")
+      lineno = substr(head, 1, sep - 1)
+      rest = substr(head, sep + 1)
+      if (rest ~ /^[[:space:]]*#/) next
+      n = 0
+      if (rest ~ /^[[:space:]]*(RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|ConfigurationDirectory)=/) {
+        value = rest
+        sub(/^[^=]*=/, "", value)
+        sub(/[[:space:]]+$/, "", value)
+        m = split(value, word, /[[:space:]]+/)
+        for (i = 1; i <= m; i++) {
+          sub(/:.*$/, "", word[i])
+          cand[++n] = word[i]
+        }
+      }
+      tail = rest
+      while (match(tail, /%[tSCL]\/[A-Za-z0-9._\/@%+~-]*/)) {
+        cand[++n] = substr(tail, RSTART, RLENGTH)
+        tail = substr(tail, RSTART + RLENGTH)
+      }
+      for (i = 1; i <= n; i++) {
+        s = cand[i]
+        off = 0
+        hit = 0
+        while (off < length(s) && match(substr(s, off + 1), /[^\/]+/)) {
+          start = off + RSTART
+          end = start + RLENGTH - 1
+          if (substr(s, start, RLENGTH) ~ tokre) {
+            print "1\t" substr(s, 1, end) "\t" file ":" lineno
+            hit = 1
+            break
+          }
+          off = end
+        }
+        if (!hit) print "0\t-\t" file ":" lineno "#" i
+      }
+    }' | LC_ALL=C sort -u)
+if ((${#dirs[@]})); then
+  mapfile -t detail < <(summarize dirs)
+  fail 'no directory a unit asks systemd for carries a host identity' \
+    "${#detail[@]} names are not in $allowlist"
+  printf '     %s\n' "${detail[@]}" >&2
+else
+  ok "$scanned directory values and specifier paths carry no host identity"
+fi
+
+# --- 10. the ratchet -----------------------------------------------------------
 # The allowlist's other half: a row whose name no longer appears is a rename
 # that landed without the row, and the row is what tells the next reader which
 # task still owed one.

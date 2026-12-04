@@ -18,7 +18,7 @@
 load ../helpers
 
 script=hosts/server/scripts/immich-dump.sh
-unit=hosts/server/units/systemd/smortress-immich-dump.service
+unit=hosts/server/units/systemd/immich-dump.service
 
 # A host that refuses a user and mount namespace cannot run the dump itself;
 # the probe is one fork at load time, and the cases that need it skip by name.
@@ -110,15 +110,15 @@ run_dump() {
     run_dump
     assert_equal "$rc" 0
     run cat -- "$podman_log"
-    assert_line --index 0 "$(printf 'argv\tcontainer\texists\tsmortress-immich-postgres')"
-    assert_line --index 1 "$(printf 'argv\texec\tsmortress-immich-postgres\tpg_dump\t-Fc\t--no-owner\t-U\timmich\timmich')"
+    assert_line --index 0 "$(printf 'argv\tcontainer\texists\timmich-postgres')"
+    assert_line --index 1 "$(printf 'argv\texec\timmich-postgres\tpg_dump\t-Fc\t--no-owner\t-U\timmich\timmich')"
 }
 
 @test "the dump runs under the script's 1740 s per-attempt deadline" {
     run_dump
     assert_equal "$rc" 0
     run cat -- "$timeout_log"
-    assert_line --index 0 "$(printf 'argv\t1740\tpodman\texec\tsmortress-immich-postgres\tpg_dump\t-Fc\t--no-owner\t-U\timmich\timmich')"
+    assert_line --index 0 "$(printf 'argv\t1740\tpodman\texec\timmich-postgres\tpg_dump\t-Fc\t--no-owner\t-U\timmich\timmich')"
 }
 
 @test "PODMAN_BIN names the binary and IMMICH_DUMP_DIR the output" {
@@ -151,10 +151,10 @@ run_dump() {
     exists_rc=1
     run_dump
     assert_equal "$rc" 1
-    assert_contains "$out" "immich-dump: container smortress-immich-postgres does not exist"
+    assert_contains "$out" "immich-dump: container immich-postgres does not exist"
     # The probe is the whole of what ran: no dump was attempted.
     run cat -- "$podman_log"
-    assert_output "$(printf 'argv\tcontainer\texists\tsmortress-immich-postgres')"
+    assert_output "$(printf 'argv\tcontainer\texists\timmich-postgres')"
 }
 
 @test "a failed pg_dump leaves yesterday's dump in place" {

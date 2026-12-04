@@ -10,7 +10,7 @@ After=systemd-sysusers.service local-fs.target
 # Before logind: a lingering user manager (and any enabled tenant Quadlet it
 # starts) must not exist until the subuid ranges and policy are in place.
 Conflicts=shutdown.target
-Before=systemd-logind.service smortress-apps-quota.service shutdown.target
+Before=systemd-logind.service apps-quota.service shutdown.target
 
 [Service]
 Type=oneshot

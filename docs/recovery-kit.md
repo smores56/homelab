@@ -86,12 +86,12 @@ Two couplings this plane does not have, and did not regain:
 - **No progress publisher.** No unit, script or timer publishes restic progress
   anywhere, and no state file decides whether a backup is healthy. Each job
   writes its own per-unit result and attempt journal;
-  `smortress-restic-verify.timer` reads those, decides freshness from what the
+  `restic-verify.timer` reads those, decides freshness from what the
   repositories actually contain, and pings its own Healthchecks check
   (`restic` in the `notifications` document) with that one verdict. What a person browses is the
   reader's view on the edge (`docs/recovery.md`).
 - **No boot involvement.** Both mount units carry `nofail`, so a missing or
-  unreadable disk is a red destination and a `smortress-restic-*` unit that
+  unreadable disk is a red destination and a `restic-*` unit that
   fails, never an unbootable host. Greenboot's check reads none of it and the
   deploy plane never waits for a backup, so a restic failure is a red check in
   its own right and never a reason to roll a deployment back.

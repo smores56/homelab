@@ -41,7 +41,7 @@ Wants=network-online.target
 # b12602 of scripts/quadlet-images.sh: the first llama.cpp build with the merged
 # Inkling 2 loop architecture (PR #32694). b12464, the previous pin, predates it.
 Image=ghcr.io/smores56/homelab-platform/agent-model@sha256:26f89ebd3bf17a5ecf6caee62bdabfa55abea3058150879f6f07b1fc786baa2d
-ContainerName=smortress-agent-model
+ContainerName=agent-model
 Network=agent-local.network
 User=1000:1000
 AddDevice=nvidia.com/gpu=all

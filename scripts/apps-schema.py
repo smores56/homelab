@@ -129,7 +129,7 @@ LOOPBACK_SPAN = 10000
 #: First line of everything this renderer writes, so it can tell its own output
 #: from a foreign unit in the target directory.
 MARKER = "# Rendered from apps/"
-INTERNAL_NETWORK = "smortress-apps"
+INTERNAL_NETWORK = "apps"
 APPS_POLICY = "/usr/share/homelab/apps-policy.json"
 #: Resource limits are properties of each rendered app unit. They used to live in
 #: a drop-in on `user-<uid>.slice`, which stopped applying the moment sysusers
@@ -439,7 +439,7 @@ def render_unit(name: str, data: dict[str, Any], loopback: int, level: tuple[int
         # container, and `podman auto-update --rollback` puts the previous image
         # back when the new one does not start.
         "AutoUpdate=registry",
-        f"ContainerName=smortress-app-{name}",
+        f"ContainerName=app-{name}",
         f"Network={quadlet_network(data['egress'])}",
         f"Volume={DATA_ROOT}/{name}:/data:Z",
         "ReadOnly=true",
@@ -485,8 +485,8 @@ def render_network() -> str:
         "Description=apps tenant internal network\n"
         "\n"
         "[Network]\n"
-        # The unit stem would otherwise become `systemd-smortress-apps`, while
-        # every consumer names the network `smortress-apps`.
+        # The unit stem would otherwise become `systemd-apps`, while every
+        # consumer names the network `apps`.
         f"NetworkName={INTERNAL_NETWORK}\n"
         # No route out of the namespace; the app still listens for the ingress
         # proxy, which reaches it from inside this namespace.

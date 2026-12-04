@@ -28,7 +28,7 @@ fixture() { # <dir>
 	cp "$repo_root/scripts/deploy-apps.sh" "$dir/scripts/"
 	cp "$repo_root/scripts/secrets-bundles.json" "$dir/scripts/"
 	cp "$repo_root/scripts/check/notify.sh" "$repo_root/scripts/check/lib.sh" "$dir/scripts/check/"
-	cp "$repo_root/hosts/server/scripts/smortress-restic-verify.sh" "$dir/hosts/server/scripts/"
+	cp "$repo_root/hosts/server/scripts/restic-verify.sh" "$dir/hosts/server/scripts/"
 	cp "$repo_root/hosts/server/rootfs/usr/share/homelab/secrets.manifest" \
 		"$dir/hosts/server/rootfs/usr/share/homelab/"
 	cp "$repo_root/.github/workflows/verify-fleet.yml" "$dir/.github/workflows/"
@@ -77,12 +77,12 @@ mutation_fails() { # <fragment> <mutation...>
 @test "a declaration whose pinger never names it fails" {
 	mutation_fails 'every declared check has a pinger' \
 		sed -i 's/notify_ping smortress-restic/notify_ping other-check/' \
-		hosts/server/scripts/smortress-restic-verify.sh
+		hosts/server/scripts/restic-verify.sh
 }
 
 @test "a declaration whose pinger is gone fails" {
 	mutation_fails 'every declared check has a pinger' \
-		rm hosts/server/scripts/smortress-restic-verify.sh
+		rm hosts/server/scripts/restic-verify.sh
 }
 
 @test "a pinger that only mentions the check in a comment fails" {

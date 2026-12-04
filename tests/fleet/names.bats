@@ -261,6 +261,48 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
     assert_output --partial '/usr/share/server-apps'
 }
 
+# A directory directive is a path every program on the host reads, so the
+# machine's name in it is the identity in the one namespace where no reader
+# already knows which host it is on.
+@test "a directory directive carrying an identity token fails" {
+    dir=$BATS_TEST_TMPDIR/runtime-directory
+    fixture "$dir"
+    printf '[Service]\nRuntimeDirectory=smortress-deploy\n' \
+        >"$dir/hosts/server/units/systemd/zpool.service"
+    track "$dir" runtime-directory
+    run_check "$dir"
+    assert_failure
+    assert_output --partial 'no directory a unit asks systemd for carries a host identity'
+    assert_output --partial 'smortress-deploy'
+}
+
+# The `:mode` suffix is a permission and the `%t/` form is the same directory
+# written from the unit's side, so a type name passes through both.
+@test "a directory directive named by type, with a mode, passes" {
+    dir=$BATS_TEST_TMPDIR/runtime-type
+    fixture "$dir"
+    printf '[Service]\nRuntimeDirectory=deploy:0755\nEnvironment=TOKEN_FILE=%%t/deploy/token\n' \
+        >"$dir/hosts/server/units/systemd/zpool.service"
+    track "$dir" runtime-type
+    run_check "$dir"
+    assert_success
+    assert_output --partial 'checks, 0 problems'
+}
+
+# The specifier path is judged on its own: a clean directive value is no cover
+# for an identity name in the `%t/` form of the same directory.
+@test "a specifier path carrying an identity token fails" {
+    dir=$BATS_TEST_TMPDIR/specifier
+    fixture "$dir"
+    printf '[Service]\nRuntimeDirectory=deploy\nEnvironment=TOKEN_FILE=%%t/deploy-smortress/token\n' \
+        >"$dir/hosts/server/units/systemd/zpool.service"
+    track "$dir" specifier
+    run_check "$dir"
+    assert_failure
+    assert_output --partial 'no directory a unit asks systemd for carries a host identity'
+    assert_output --partial '%t/deploy-smortress'
+}
+
 # `ContainerName=` is the name the host types, so the machine is its namespace
 # too.
 @test "a container named with an identity token fails" {

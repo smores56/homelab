@@ -19,12 +19,12 @@ setup() { aq_setup; }
 #     state, so it reads the feed read-only and writes one directory under the
 #     personal index -- the same directory the seed unit creates at uid 1000.
 #
-# Since SDLC #1021 the collector is an instance of `smortress-agent-collect@.service`
+# Since SDLC #1021 the collector is an instance of `agent-collect@.service`
 # and the stages that only it runs live in its fragment: the pull is the
 # template's single stage, and the fragment adds the projection. The view that
 # used to sit between them is gone (SDLC #1208): the collection writes the feed.
-readonly finance_frag=hosts/server/units/systemd/smortress-agent-collect@finance.service.d/10-collect.conf
-readonly collector_template=hosts/server/units/systemd/smortress-agent-collect@.service
+readonly finance_frag=hosts/server/units/systemd/agent-collect@finance.service.d/10-collect.conf
+readonly collector_template=hosts/server/units/systemd/agent-collect@.service
 
 @test "the finance instance is collect then project" {
   # Two stages: the pull, which writes the feed (SDLC #1208), and the derived
@@ -51,10 +51,10 @@ readonly collector_template=hosts/server/units/systemd/smortress-agent-collect@.
 # 8a. The calendar pair: our own exporter (session held on a volume, no secret)
 #     followed by the collector. The session is the account's access, so it is
 #     mounted read-write only into the export stage and never into the collection.
-readonly calendar_frag=hosts/server/units/systemd/smortress-agent-collect@calendar.service.d/10-collect.conf
-readonly calendar_timer=hosts/server/units/systemd/smortress-agent-collect-calendar.timer
+readonly calendar_frag=hosts/server/units/systemd/agent-collect@calendar.service.d/10-collect.conf
+readonly calendar_timer=hosts/server/units/systemd/agent-collect-calendar.timer
 
-@test "hosts/server/units/systemd/smortress-agent-collect@calendar.service.d/10-collect.conf exists" {
+@test "hosts/server/units/systemd/agent-collect@calendar.service.d/10-collect.conf exists" {
   [[ -f $calendar_frag ]]
 }
 
@@ -111,11 +111,11 @@ for _image in $(grep -oE 'ghcr\.io/smores56/homelab-platform/[a-z-]+@sha256:[0-9
 done
 unset _image
 
-@test "hosts/server/units/systemd/smortress-agent-collect-calendar.timer runs the calendar pass" {
-  assert_equal "$(sed -n 's/^Unit=//p' "$calendar_timer")" "smortress-agent-collect@calendar.service"
+@test "hosts/server/units/systemd/agent-collect-calendar.timer runs the calendar pass" {
+  assert_equal "$(sed -n 's/^Unit=//p' "$calendar_timer")" "agent-collect@calendar.service"
 }
 
-@test "hosts/server/units/systemd/smortress-agent-collect-calendar.timer closes a missed run on the next boot" {
+@test "hosts/server/units/systemd/agent-collect-calendar.timer closes a missed run on the next boot" {
   grep -qxF 'Persistent=true' "$calendar_timer"
 }
 
@@ -175,9 +175,9 @@ unset _flag
 # 8c. The mail stream collector: the one process that reads the bridge. It is a
 #     long-running service, not a timer, and it must never hold the bridge's
 #     session volume -- only the certificate it verifies.
-readonly stream=hosts/server/units/systemd/smortress-agent-mail-stream.service
+readonly stream=hosts/server/units/systemd/agent-mail-stream.service
 
-@test "hosts/server/units/systemd/smortress-agent-mail-stream.service exists" {
+@test "hosts/server/units/systemd/agent-mail-stream.service exists" {
   [[ -f $stream ]]
 }
 
@@ -229,5 +229,5 @@ readonly stream=hosts/server/units/systemd/smortress-agent-mail-stream.service
 }
 
 @test "the image enables the mail stream" {
-  grep -qF 'smortress-agent-mail-stream.service' hosts/server/Containerfile
+  grep -qF 'agent-mail-stream.service' hosts/server/Containerfile
 }
