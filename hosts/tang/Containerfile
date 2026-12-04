@@ -55,20 +55,20 @@ COPY lib/greenboot/assertions.d/tang/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 
 # The containers signature policy: lib/containers/policy.json is the half no
-# host may vary (reject by default) and lib/containers/policy.d/smorespi.json is
+# host may vary (reject by default) and lib/containers/policy.d/tang.json is
 # this host's registry trust, which is the platform repository under the
 # repository's single cosign key. Rendering here is what makes the table and the
 # key path in the image one statement; the same composition is asserted from the
 # tree by scripts/check/lib-drift.sh.
 COPY lib/containers/policy.json lib/containers/render-policy.sh /tmp/containers/
-COPY lib/containers/policy.d/smorespi.json /tmp/containers/policy.d/
-COPY lib/containers/cosign.pub /etc/pki/containers/tang.pub
-COPY lib/containers/registries.d/ghcr.io-smortress.yaml /etc/containers/registries.d/
+COPY lib/containers/policy.d/tang.json /tmp/containers/policy.d/
+COPY lib/containers/cosign.pub /etc/pki/containers/homelab.pub
+COPY lib/containers/registries.d/ghcr.io-homelab.yaml /etc/containers/registries.d/
 RUN set -eux; \
-    /tmp/containers/render-policy.sh smorespi >/etc/containers/policy.json; \
-    chmod 0644 /etc/containers/policy.json /etc/pki/containers/tang.pub; \
+    /tmp/containers/render-policy.sh tang >/etc/containers/policy.json; \
+    chmod 0644 /etc/containers/policy.json /etc/pki/containers/homelab.pub; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
-    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/tang.pub"' /etc/containers/policy.json >/dev/null; \
+    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     rm -rf /tmp/containers
 
 # Tailscale's release tarball, hash-pinned: Fedora has no package and the vendor
@@ -95,7 +95,7 @@ RUN set -eux; \
     systemctl enable tangd.socket tailscaled.service tang-tailscale-up.service \
       tang-firewall-tailscale.service tang-update.timer firewalld.service; \
     systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; \
-    install -d -m 0755 /var/lib/tang-update
+    install -d -m 0755 /var/lib/homelab/update
 
 # Fail the build on the invariants the runbook and the k4 checks depend on.
 RUN set -eux; \
@@ -105,7 +105,7 @@ RUN set -eux; \
     grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/tang.xml; \
     ! grep -qF '<port port="7654" protocol="tcp"/>' /etc/firewalld/zones/tailscale.xml; \
     test -x /usr/bin/tailscaled; \
-    test ! -e /etc/tang/tailscale-authkey; \
+    test ! -e /etc/homelab/tailscale-authkey; \
     test -z "$(find /var/db/tang -name '*.jwk' -print -quit)"; \
     test -e /etc/systemd/system/timers.target.wants/tang-update.timer; \
     test ! -e /etc/systemd/system/timers.target.wants/bootc-fetch-apply-updates.timer; \

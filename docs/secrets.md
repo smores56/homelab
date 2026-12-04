@@ -3,12 +3,12 @@
 Every credential this repository or one of its hosts holds, one row each. One
 file is the authoritative set for the host rows: `secrets/index.json` maps an
 output to its bundle, key, owner, mode and consumer, and
-`hosts/server/rootfs/usr/share/smortress/secrets.manifest` is rendered from it
+`hosts/server/rootfs/usr/share/homelab/secrets.manifest` is rendered from it
 (`scripts/secrets-check.py --shadow` is the comparison).
 
 `scripts/secrets-operator.sh edit <output>` runs as the operator, never as root — root
 holds the machine key. `scripts/secrets-operator.sh stage <output>` re-installs the bundle
-at `/var/lib/smortress/secrets`, restarts `smortress-sops-decrypt.service` and names the
+at `/var/lib/homelab/secrets`, restarts `smortress-sops-decrypt.service` and names the
 consumers to restart. `scripts/secrets-operator.sh rotate <output>` only re-wraps a bundle
 with a new SOPS data key: it changes no credential. "edit + stage" below means
 those two steps, with a new value from the provider first.
@@ -19,7 +19,7 @@ Each `secrets/*.json` row is ciphertext for five recipients — the machine age
 identity (the unattended reader, staged root-only at
 `/var/lib/homelab/age/keys.txt` from the kit), the admin identity and the three
 YubiKeys. All five decrypt every row below; a decrypted value lands
-`root:root 0400` under `/run/smortress/secrets`.
+`root:root 0400` under `/run/homelab/secrets`.
 
 The table is rendered from `secrets/index.json` by `scripts/secrets-index.py
 table`: edit the index, never the table, and `tests/secrets/policy.bats` fails

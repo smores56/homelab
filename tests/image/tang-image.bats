@@ -55,7 +55,7 @@ the update unit applies what it staged|the update unit only stages a deployment|
 the vendor updater stops being masked|the update unit only stages a deployment|hosts/tang/Containerfile|s#systemctl mask bootc-fetch-apply-updates.timer ##
 a token lands in the tree|no private key or token in the tree|hosts/tang/rootfs/etc/ssh/sshd_config.d/10-hardening.conf|a # tskey-abc
 the greenboot check stops reading the advert|greenboot passes an empty key directory and checks the advert once keys exist|lib/greenboot/assertions.d/tang/10-health.sh|s#tang-show-keys 7654#true#
-the policy table names another key|the host rejects by default and trusts only the platform repository under the tang key|lib/containers/policy.d/smorespi.json|s#/etc/pki/containers/tang.pub#/etc/pki/containers/other.pub#
+the policy table names another key|the host rejects by default and trusts only the platform repository under the tang key|lib/containers/policy.d/tang.json|s#/etc/pki/containers/homelab.pub#/etc/pki/containers/other.pub#
 EOF
 }
 

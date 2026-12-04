@@ -28,7 +28,7 @@ image_enables() { # unit basename
 }
 
 @test "the egress policy is a document that grants exactly the sync host" {
-  python3 - hosts/server/rootfs/usr/share/smortress/agent/egress-policy.json <<'PYJSON'
+  python3 - hosts/server/rootfs/usr/share/homelab/agent/egress-policy.json <<'PYJSON'
 import json, sys
 document = json.load(open(sys.argv[1], encoding="utf-8"))
 allow = document["sources"]["brave"]["allow"]
@@ -89,7 +89,7 @@ unset _gate _unit _base
 }
 
 secret_has_a_strict_manifest_entry() { # secret
-  grep -qE "^${1//./\\.}\.yaml[[:space:]]" hosts/server/rootfs/usr/share/smortress/secrets.manifest
+  grep -qE "^${1//./\\.}\.yaml[[:space:]]" hosts/server/rootfs/usr/share/homelab/secrets.manifest
 }
 
 secret_becomes_a_podman_secret() { # secret
@@ -353,7 +353,7 @@ unset _module
 
 @test "brave-sync-seed has a decrypt manifest entry" {
   grep -qE '^brave-sync-seed\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value' \
-    hosts/server/rootfs/usr/share/smortress/secrets.manifest
+    hosts/server/rootfs/usr/share/homelab/secrets.manifest
 }
 
 @test "brave-sync-seed becomes a Podman secret" {

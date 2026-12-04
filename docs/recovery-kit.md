@@ -35,7 +35,7 @@ needs `pg_restore`.
 | New 980 data LUKS passphrase | offline unlock of the data pool | T2 |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 |
 | sysext verity private key + certificate | re-signs a runtime extension by hand, and the public half is the only thing a host's merge trusts; the pair is CI's `SYSEXT_VERITY_KEY`/`SYSEXT_VERITY_CERT` | T11 |
-| Restic password — new repositories | one password, one file: `/run/smortress/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
+| Restic password — new repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
 | Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 |
 | R2 read-only recovery token | sealed with the restic password in the edge's public blob (`docs/recovery.md`); cannot delete offsite data | T4 |
 | Recovery login | `recovery.sammohr.dev`: no Cloudflare account or login, and no setup beyond the URL. The username is `sam@sammohr.dev`; the family password is the only credential, and it is also what decrypts the blob that holds the restic password and the read-only R2 token | T4 |

@@ -107,9 +107,9 @@ run_installer() {
 @test "a green boot pings the check the edge owns" {
 	arm=$out/boot-counter-arm.service
 	assert grep -qxF 'ExecStartPost=/usr/libexec/deploy-page --ok %n' "$arm"
-	assert grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' "$arm"
-	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$arm"
-	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$arm"
+	assert grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' "$arm"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' "$arm"
+	assert grep -qxF 'ReadOnlyPaths=-/etc/homelab' "$arm"
 	# The page is the last thing the unit does: the counter is armed first, so a
 	# page that fails cannot cost the boot its counter.
 	assert_equal "$(grep '^ExecStartPost=' "$arm" | tail -n 1)" \

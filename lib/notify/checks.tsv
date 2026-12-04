@@ -13,5 +13,5 @@
 # is declared in every file that stages it.
 smortress-deploy	5m	15m	pushover:high,email	scripts/deploy-apps.sh
 smortress-restic	1h	45m	pushover:high,email	hosts/server/scripts/smortress-restic-verify.sh
-edge-fleet	1d	6h	pushover:high,email	.github/workflows/verify-fleet.yml
-edge-boot	1d	6h	pushover:emergency,email	lib/hosts.d/edge.env
+smoresnet-fleet	1d	6h	pushover:high,email	.github/workflows/verify-fleet.yml
+smoresnet-boot	1d	6h	pushover:emergency,email	lib/hosts.d/edge.env

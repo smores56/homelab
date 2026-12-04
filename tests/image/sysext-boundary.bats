@@ -15,7 +15,7 @@ stage=lib/sysext/stage.sh
 boundary=lib/sysext/check-boundary.sh
 manifest=hosts/server/sysext/payload.tsv
 image=hosts/server/Containerfile
-required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
+required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 
 @test "the stager refuses a manifest row without a source" {
     printf 'hosts/server/units/systemd/absent.service\t/usr/lib/systemd/system/absent.service\n' \
@@ -109,11 +109,11 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
     assert_output $'aaa.service\nzzz.timer'
     # The generated subset is additive: an updater that predates it must still
     # read the bare list, so the two are separate files, not a kind column.
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlets.txt"
     assert_output ''
 }
 
@@ -135,9 +135,9 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
     assert_output $'work-network.service\nwork-volume.service\nwork.service'
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlets.txt"
     assert_output $'work-network.service\nwork-volume.service\nwork.service'
 }
 
@@ -156,7 +156,7 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
     assert [ -f "$BATS_TEST_TMPDIR/out/usr/lib/systemd/system/foo@.service" ]
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
     assert_output 'foo.timer'
 }
 
@@ -165,10 +165,10 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 
     run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/out"
     assert_success
-    assert [ -f "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt" ]
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-units.txt"
+    assert [ -f "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt" ]
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
     assert_output ''
-    run cat "$BATS_TEST_TMPDIR/out/usr/share/smortress/sysext-quadlets.txt"
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-quadlets.txt"
     assert_output ''
 }
 
@@ -183,7 +183,7 @@ required=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 
     run "$stage" --host edge --out "$BATS_TEST_TMPDIR/edge"
     assert_success
-    run cat "$BATS_TEST_TMPDIR/edge/usr/share/smortress/sysext-units.txt"
+    run cat "$BATS_TEST_TMPDIR/edge/usr/share/homelab/sysext-units.txt"
     assert_output $'smoresnet-copyparty.service\nsmoresnet-recovery.service'
     assert [ -f "$BATS_TEST_TMPDIR/edge/usr/share/smoresnet/Caddyfile" ]
     assert [ -x "$BATS_TEST_TMPDIR/edge/usr/libexec/smoresnet-caddy-apply" ]

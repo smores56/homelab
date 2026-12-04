@@ -122,7 +122,7 @@ while IFS=$'\t' read -r source dest; do
   fi
 done <"$manifest"
 
-install -d "$out/usr/share/smortress"
+install -d "$out/usr/share/homelab"
 # Two files, not one with a kind column: `sysext-units.txt` is read by the
 # updater that shipped before the kinds existed, which assigns the whole line to
 # one variable. A tab would make that version verify "name<TAB>quadlet" and
@@ -130,12 +130,12 @@ install -d "$out/usr/share/smortress"
 # subset is a second, additive file -- absent from an older extension, which a
 # reader treats as "no generated units".
 if ((${#shipped[@]})); then
-  printf '%s\n' "${shipped[@]}" | LC_ALL=C sort >"$out/usr/share/smortress/sysext-units.txt"
+  printf '%s\n' "${shipped[@]}" | LC_ALL=C sort >"$out/usr/share/homelab/sysext-units.txt"
 else
-  : >"$out/usr/share/smortress/sysext-units.txt"
+  : >"$out/usr/share/homelab/sysext-units.txt"
 fi
 if ((${#generated[@]})); then
-  printf '%s\n' "${generated[@]}" | LC_ALL=C sort >"$out/usr/share/smortress/sysext-quadlets.txt"
+  printf '%s\n' "${generated[@]}" | LC_ALL=C sort >"$out/usr/share/homelab/sysext-quadlets.txt"
 else
-  : >"$out/usr/share/smortress/sysext-quadlets.txt"
+  : >"$out/usr/share/homelab/sysext-quadlets.txt"
 fi

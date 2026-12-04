@@ -139,7 +139,7 @@ RUN set -eux; \
 # DDI's signature against this directory at merge time, so a merge the key did
 # not sign fails instead of landing. The public half of the pair
 # publish-sysext.yml signs with; rotating it is a bootc change, not a sysext one.
-COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/smortress-sysext.pem
+COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem
 
 # The reader is the edge's only restic consumer. It is the server's binary pin,
 # installed the same way, plus the FUSE mount helper restic's go-fuse calls by
@@ -286,8 +286,8 @@ RUN set -eux; \
     ! grep -rlE '^[[:space:]]*PasswordAuthentication[[:space:]]+yes' /etc/ssh/sshd_config.d | grep -qv '90-enable-localhost-passwords.conf' || { echo "a password-auth sshd drop-in shipped: the edge is keys only" >&2; exit 1; }; \
     grep -qF -- '--ssh=false' /usr/lib/systemd/system/smoresnet-tailscale-up.service || { echo "the join unit does not turn Tailscale SSH off" >&2; exit 1; }; \
     grep -qF -- 'LoadCredential=tailscale-authkey' /usr/lib/systemd/system/smoresnet-tailscale-up.service || { echo "the join unit does not read its key from a credential" >&2; exit 1; }; \
-    test ! -e /etc/smoresnet/tailscale-authkey || { echo "an auth key is in the image: it is the operator's, and never image content" >&2; exit 1; }; \
-    test ! -e /etc/smoresnet/webhook-secret.yaml || { echo "a webhook secret is in the image: no listener authenticates against one any more" >&2; exit 1; }; \
+    test ! -e /etc/homelab/tailscale-authkey || { echo "an auth key is in the image: it is the operator's, and never image content" >&2; exit 1; }; \
+    test ! -e /etc/homelab/webhook-secret.yaml || { echo "a webhook secret is in the image: no listener authenticates against one any more" >&2; exit 1; }; \
     test ! -e /etc/caddy/edge.env || { echo "the Caddy environment file is in the image: its upstreams are the operator's" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/platform-update.timer || { echo "the daily platform update timer is missing" >&2; exit 1; }; \
     grep -qF 'skopeo inspect --format' /usr/lib/systemd/system/platform-update.service || { echo "the daily update unit does not resolve the tag" >&2; exit 1; }; \
@@ -297,8 +297,8 @@ RUN set -eux; \
     test -e /etc/systemd/system/timers.target.wants/platform-update.timer || { echo "the daily platform timer is not enabled" >&2; exit 1; }; \
     test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not in the image: a failed switch would page nobody" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
-    grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' /usr/lib/systemd/system/deploy-page@.service || { echo "the page names no check key: it would page the server's check or nothing" >&2; exit 1; }; \
-    grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the file the edge runbook stages" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' /usr/lib/systemd/system/deploy-page@.service || { echo "the page names no check key: it would page the server's check or nothing" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the file the edge runbook stages" >&2; exit 1; }; \
     test ! -e /usr/lib/systemd/system/smoresnet-deploy-poll.timer || { echo "the poll timer is back: the edge would have two deploy triggers" >&2; exit 1; }; \
     test -x /usr/libexec/smoresnet-firewall-prejoin || { echo "the pre-join firewall helper is missing: a host that cannot join the tailnet would have no way in at all" >&2; exit 1; }; \
     grep -qxF 'ExecStart=/usr/libexec/smoresnet-firewall-prejoin' /usr/lib/systemd/system/smoresnet-firewall-prejoin.service || { echo "the pre-join unit does not run the installed helper" >&2; exit 1; }; \
@@ -309,10 +309,10 @@ RUN set -eux; \
     test -f /usr/lib/recovery/python/recovery/server.py || { echo "the reader package is missing" >&2; exit 1; }; \
     PYTHONPATH=/usr/lib/recovery/python python3 -c 'from pathlib import Path; from recovery.blob import read_blob; read_blob(Path("/usr/share/smoresnet/recovery.secret"))' || { echo "the recovery blob is missing or invalid" >&2; exit 1; }; \
     test -x /usr/bin/copyparty || { echo "copyparty is missing: the recovery view would have no file server" >&2; exit 1; }; \
-    test -f /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
-    test "$(grep -cE '^L /etc/systemd/system/multi-user.target.wants/smoresnet-' /etc/tmpfiles.d/smoresnet-edge.conf)" -eq 2 || { echo "the fragment does not write the wants symlinks of both units the extension ships: nothing would start them after the merge" >&2; exit 1; }; \
-    grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create Caddy's storage directory as Caddy's own account: every ACME order would fail" >&2; exit 1; }; \
-    grep -qxF 'd /var/lib/smoresnet 0700 root root -' /etc/tmpfiles.d/smoresnet-edge.conf || { echo "the edge state fragment does not create /var/lib/smoresnet: the tailnet identity and its marker have no directory" >&2; exit 1; }; \
+    test -f /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment is missing: Caddy would start with no /var/lib/caddy, fail every ACME order with 'mkdir /var/lib/caddy: permission denied' and answer 500 on all three names" >&2; exit 1; }; \
+    test "$(grep -cE '^L /etc/systemd/system/multi-user.target.wants/smoresnet-' /etc/tmpfiles.d/homelab.conf)" -eq 2 || { echo "the fragment does not write the wants symlinks of both units the extension ships: nothing would start them after the merge" >&2; exit 1; }; \
+    grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create Caddy's storage directory as Caddy's own account: every ACME order would fail" >&2; exit 1; }; \
+    grep -qxF 'd /var/lib/homelab 0700 root root -' /etc/tmpfiles.d/homelab.conf || { echo "the edge state fragment does not create /var/lib/homelab: the tailnet identity and its marker have no directory" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \
     test -x /usr/libexec/boot-counter || { echo "the boot counter installer is missing or not executable: the counter would never reach the grub.cfg that reads it" >&2; exit 1; }; \
     test ! -e /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg || { echo "greenboot's snippet is still in bootupd's directory: a regeneration would install the counter twice and spend two attempts in one boot" >&2; exit 1; }; \

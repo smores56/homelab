@@ -42,7 +42,7 @@ class ResticError(Exception):
 @dataclass(frozen=True)
 class Config:
     blob_paths: tuple[Path, ...] = (
-        Path("/etc/smoresnet/recovery.secret"),
+        Path("/etc/homelab/recovery.secret"),
         Path("/usr/share/smoresnet/recovery.secret"),
     )
     runtime_dir: Path = Path("/run/recovery")

@@ -74,7 +74,7 @@ check "the publish workflow resolves a base digest" \
 # release, and a write that touched a base pin is the rot the doctrine forbids.
 check "nothing rewrites a base pin" test -z \
   "$(grep -F 'sed -i' scripts/refresh-pins.sh | grep -vF 'NYM_VERSION')"
-check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/smortress.pub' hosts/server/Containerfile
+check "Containerfile installs the public key" has 'lib/containers/cosign.pub /etc/pki/containers/homelab.pub' hosts/server/Containerfile
 check "Containerfile masks Podman auto-update" has 'podman-auto-update.timer' hosts/server/Containerfile
 check "Containerfile enables the platform update timer" has 'platform-update.timer' hosts/server/Containerfile
 # The terminal is a build of the commit that carries `zellij remote` plus the
@@ -125,7 +125,7 @@ check "the build fetches no tunnel connector" lacks 'cloudflared' hosts/server/C
 check "the build script passes no tunnel connector pin" lacks 'CLOUDFLARED' scripts/build-image.sh
 check "no tunnel ciphertext ships" test ! -e secrets/cloudflared-tunnel.yaml
 check "the decrypt manifest lists no tunnel ciphertext" \
-  test -z "$(grep -E '^cloudflared-tunnel\.yaml[[:space:]]' hosts/server/rootfs/usr/share/smortress/secrets.manifest)"
+  test -z "$(grep -E '^cloudflared-tunnel\.yaml[[:space:]]' hosts/server/rootfs/usr/share/homelab/secrets.manifest)"
 check "no tofu object plans an ssh tunnel" lacks 'ssh_tunnel' tofu
 check "no tofu object routes an ssh hostname" \
   test -z "$(grep -rE 'uri[[:space:]]*=[[:space:]]*"ssh\.\$\{var\.domain\}"' tofu)"
@@ -248,7 +248,7 @@ check "the Ignition key source is gone" test ! -e hosts/server/ignition/smortres
 # /var/lib/homelab keeps 0711 for its other tenants (the age identity, app and
 # Tailscale state); no key path lives under it now.
 check "the state directory keeps its traversal mode" \
-  has 'd /var/lib/homelab 0711 root root -' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+  has 'd /var/lib/homelab 0711 root root -' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the enrollment unit creates the state directory at the same mode" \
   has 'install -d -m 0711 /var/lib/homelab' hosts/server/units/systemd/smortress-tailscale-up.service
 # git grep searches tracked files in the working tree, so the exclusion is only the check's own pattern and
@@ -419,4 +419,4 @@ check "the build fails if the OATH module is present" has '! test -f /usr/lib64/
 check "no pam_userdb assert remains" lacks 'pam_userdb' hosts/server/Containerfile
 check "no gdbmtool assert remains" lacks 'gdbmtool' hosts/server/Containerfile
 check "tmpfiles no longer creates a sudo usersfile directory" \
-  lacks '/var/lib/homelab/sudo' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+  lacks '/var/lib/homelab/sudo' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf

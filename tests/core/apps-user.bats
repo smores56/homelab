@@ -17,7 +17,7 @@ script=hosts/server/scripts/provision-apps-user.sh
 sysusers=hosts/server/rootfs/etc/sysusers.d/smortress-apps.conf
 unit=hosts/server/units/systemd/smortress-apps-user.service
 nft=hosts/server/rootfs/etc/nftables/smortress-apps.nft
-tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 
 # Everything the provisioner touches is per test: each @test runs in its own
 # process, so the fake account, the subid files and the policy dir live under
@@ -192,9 +192,9 @@ done
 
 # The tenant's looser image policy is root-owned and named by the renderer.
 @test "the tenant image policy is shipped and root-owned" {
-    [[ -f hosts/server/rootfs/usr/share/smortress/apps-policy.json ]]
+    [[ -f hosts/server/rootfs/usr/share/homelab/apps-policy.json ]]
     jq -e '.default[0].type == "insecureAcceptAnything"' \
-        hosts/server/rootfs/usr/share/smortress/apps-policy.json >/dev/null 2>&1
+        hosts/server/rootfs/usr/share/homelab/apps-policy.json >/dev/null 2>&1
 }
 
 # A range that already belongs to another account is refused.

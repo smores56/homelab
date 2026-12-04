@@ -213,7 +213,7 @@ registered() { # description command...
 
 @test "the unit names the root-owned tenant policy" {
     rendered
-    contains "$out/alpha.container" 'PodmanArgs=--signature-policy=/usr/share/smortress/apps-policy.json'
+    contains "$out/alpha.container" 'PodmanArgs=--signature-policy=/usr/share/homelab/apps-policy.json'
 }
 
 @test "nothing binds every address" {

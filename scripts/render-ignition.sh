@@ -234,9 +234,9 @@ fi
 files_dir=$tmp/files
 mkdir -p "$files_dir/lib/containers/registries.d" "$files_dir/lib/ssh/authorized-keys.d" \
   "$files_dir/hosts/server/ignition/operator"
-"$repo/lib/containers/render-policy.sh" smortress >"$files_dir/lib/containers/policy.json"
-cp "$repo/lib/containers/registries.d/ghcr.io-smortress.yaml" \
-  "$files_dir/lib/containers/registries.d/ghcr.io-smortress.yaml"
+"$repo/lib/containers/render-policy.sh" server >"$files_dir/lib/containers/policy.json"
+cp "$repo/lib/containers/registries.d/ghcr.io-homelab.yaml" \
+  "$files_dir/lib/containers/registries.d/ghcr.io-homelab.yaml"
 cp "$repo/lib/ssh/authorized-keys.d/smores" \
   "$files_dir/lib/ssh/authorized-keys.d/smores"
 # A synthetic render must not be mistakable for a real one, so it carries the

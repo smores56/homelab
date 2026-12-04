@@ -75,8 +75,8 @@ setup() {
     export FAKE_LOG=$log
     export DEPLOY_STATE_DIR=$work/deploy-state
     export DEPLOY_LOCK_FILE=$work/deploy.lock
-    export DEPLOY_SECRETS_DIR=$work/etc/smoresnet
-    export EDGE_STATE_DIR=$work/var/lib/smoresnet
+    export DEPLOY_SECRETS_DIR=$work/etc/homelab
+    export EDGE_STATE_DIR=$work/var/lib/homelab
     export EDGE_CADDY_DIR=$work/etc/caddy
     export EDGE_CADDY_CONFIG=$work/usr/share/smoresnet/Caddyfile
     export EDGE_SSH_DIR=$work/etc/ssh

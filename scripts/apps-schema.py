@@ -130,7 +130,7 @@ LOOPBACK_SPAN = 10000
 #: from a foreign unit in the target directory.
 MARKER = "# Rendered from apps/"
 INTERNAL_NETWORK = "smortress-apps"
-APPS_POLICY = "/usr/share/smortress/apps-policy.json"
+APPS_POLICY = "/usr/share/homelab/apps-policy.json"
 #: Resource limits are properties of each rendered app unit. They used to live in
 #: a drop-in on `user-<uid>.slice`, which stopped applying the moment sysusers
 #: allocated a different id; per app they cannot. MemoryHigh is the ceiling the

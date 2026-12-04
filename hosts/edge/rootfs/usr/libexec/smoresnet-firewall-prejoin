@@ -29,7 +29,7 @@ _smolib=$self_dir/lib/log.sh
 source "$_smolib"
 
 zone=${EDGE_PUBLIC_ZONE:-public}
-marker=${EDGE_ENROLLED_MARKER:-/var/lib/smoresnet/tailscale-enrolled}
+marker=${EDGE_ENROLLED_MARKER:-/var/lib/homelab/tailscale-enrolled}
 firewall_cmd=${FIREWALL_CMD:-firewall-cmd}
 
 ssh_open() { "$firewall_cmd" --zone="$zone" --query-service=ssh >/dev/null 2>&1; }
@@ -56,4 +56,4 @@ fi
 # Loud on purpose: the operator reads this line in the console or the journal and
 # knows the box has one more door than the zone file says, and which boot closes
 # it.
-warn "public ssh is open until the tailnet join succeeds: this host has no /var/lib/smoresnet/tailscale-enrolled yet. The next boot after the join removes it."
+warn "public ssh is open until the tailnet join succeeds: this host has no /var/lib/homelab/tailscale-enrolled yet. The next boot after the join removes it."

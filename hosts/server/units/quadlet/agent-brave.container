@@ -13,7 +13,7 @@
 # no default route, no NAT, and exactly two peers -- `agent-egress-proxy` at
 # 10.89.73.2:3128 and `agent-egress-dns` at 10.89.73.3:53. `--proxy-server` names
 # the proxy by address, and the proxy tunnels only `sync-v2.brave.com:443` for the
-# `brave` label in `/usr/share/smortress/agent/egress-policy.json`; `--dns` names the
+# `brave` label in `/usr/share/homelab/agent/egress-policy.json`; `--dns` names the
 # responder that refuses every other name. A browser that ignored both flags would
 # dial an address the network cannot route, so the reach is a property of the
 # network plus a reviewed policy document, not of this command line.

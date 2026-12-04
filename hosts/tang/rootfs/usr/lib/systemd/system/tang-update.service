@@ -4,7 +4,7 @@
 # when smortress is not due to come up, because a Tang server that vanishes on a
 # timer can strand an unattended smortress boot.
 Description=Stage a new Tang deployment
-Documentation=file:/usr/share/tang/runbook-note
+Documentation=file:/usr/share/homelab/runbook-note
 
 [Service]
 Type=oneshot

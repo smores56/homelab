@@ -11,8 +11,8 @@
 # with the right owner instead of carrying unpacked /var content in the image.
 if grep -qE '^ +(.* )?syncthing[ ;]' Containerfile &&
   grep -q 'systemctl --global enable syncthing.service' Containerfile &&
-  grep -qxF 'd /var/srv/files 0700 smores smores -' rootfs/usr/lib/tmpfiles.d/smorespro.conf &&
-  grep -qxF 'd /var/srv/files/todos 0700 smores smores -' rootfs/usr/lib/tmpfiles.d/smorespro.conf; then
+  grep -qxF 'd /var/srv/files 0700 smores smores -' rootfs/usr/lib/tmpfiles.d/homelab.conf &&
+  grep -qxF 'd /var/srv/files/todos 0700 smores smores -' rootfs/usr/lib/tmpfiles.d/homelab.conf; then
   ok "syncthing is installed, enabled globally, and the file roots are declared"
 else
   bad "syncthing is installed, enabled globally, and the file roots are declared"

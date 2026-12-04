@@ -248,7 +248,7 @@ fi
 if ((EUID != 0)); then
   if ((dry_run)); then
     warn 'not root: printing the plan only. A real run needs root, because the' \
-      'decrypted secrets under /run/smortress/secrets are root-only 0400 and the' \
+      'decrypted secrets under /run/homelab/secrets are root-only 0400 and the' \
       'agent containers belong to root Podman'
   else
     warn 'needs root: EUID is not 0, so the root-only secrets and root Podman are' \
@@ -361,8 +361,8 @@ mounts_drill() {
 # are the ones the real code reads: restic-plane-common for the first two, and
 # sops-decrypt's default age identity for the third.
 secrets=(
-  'restic-password /run/smortress/secrets/restic-password.yaml'
-  'r2-credentials /run/smortress/secrets/r2-credentials.yaml'
+  'restic-password /run/homelab/secrets/restic-password.yaml'
+  'r2-credentials /run/homelab/secrets/r2-credentials.yaml'
   'age-identity /var/lib/homelab/age/keys.txt'
 )
 agent_containers=(
@@ -437,7 +437,7 @@ definition_drill() {
   fi
   for unit_path in "${files[@]}"; do
     count=$((count + 1))
-    if grep -qE 'restic-password|r2-credentials|/run/smortress/secrets|/var/lib/homelab/age' \
+    if grep -qE 'restic-password|r2-credentials|/run/homelab/secrets|/var/lib/homelab/age' \
       "$unit_path"; then
       hits+=("${unit_path#"$repo"/}")
     fi

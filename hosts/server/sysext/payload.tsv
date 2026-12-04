@@ -14,7 +14,7 @@
 # platform digest back -- so nothing greenboot requires before it marks a boot
 # good lives here. The image takes these rows back out with
 # lib/sysext/prune-image.sh, and every unit with an [Install] section below is
-# started by a tmpfiles symlink (hosts/server/rootfs/etc/tmpfiles.d/smortress.conf)
+# started by a tmpfiles symlink (hosts/server/rootfs/etc/tmpfiles.d/homelab.conf)
 # pointing at the /usr path in this table: the image cannot enable a unit it no
 # longer ships, and a dangling symlink is how the link gets there before the
 # extension has ever merged. A Quadlet is the exception below: its [Install]
@@ -59,7 +59,7 @@ hosts/server/units/systemd/smortress-restic-init.service	/usr/lib/systemd/system
 # boot. The readiness instances it orders after (raw/photos and the two Immich
 # state datasets) stay in the image with the rest of storage, so nothing here is
 # in deploy-units.txt. Its timer is started by a tmpfiles symlink beside the
-# Restic ones (hosts/server/rootfs/etc/tmpfiles.d/smortress.conf); the service
+# Restic ones (hosts/server/rootfs/etc/tmpfiles.d/homelab.conf); the service
 # has no [Install] section, because the timer is what starts it.
 hosts/server/scripts/immich-dump.sh	/usr/libexec/immich-dump
 hosts/server/units/systemd/smortress-immich-dump.service	/usr/lib/systemd/system/smortress-immich-dump.service

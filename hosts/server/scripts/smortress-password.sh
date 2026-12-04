@@ -18,7 +18,7 @@
 # running as smores could read factor one of the sudo gate out of it at boot.
 set -euo pipefail
 
-hash_file=${SMORTRESS_PASSWORD_HASH_FILE:-/run/smortress/secrets/smores-password-hash.yaml}
+hash_file=${SMORTRESS_PASSWORD_HASH_FILE:-/run/homelab/secrets/smores-password-hash.yaml}
 account=smores
 
 if [[ ! -s $hash_file ]]; then

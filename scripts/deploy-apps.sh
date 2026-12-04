@@ -37,7 +37,7 @@ usage() {
   exit 2
 }
 
-run_dir=${DEPLOY_RUN_DIR:-/run/smortress-deploy}
+run_dir=${DEPLOY_RUN_DIR:-/run/homelab/deploy}
 lock_wait=${DEPLOY_LOCK_WAIT:-240}
 work_root=${DEPLOY_WORK_DIR:-/var/lib/homelab/deploy/work}
 plan_file=${DEPLOY_PLAN_FILE:-/var/lib/homelab/apps/plan.json}

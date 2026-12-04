@@ -20,7 +20,7 @@ setup() {
 fixture() { # <dir>
 	local dir=$1
 	mkdir -p "$dir/lib/notify" "$dir/lib/hosts.d" "$dir/scripts/lib" "$dir/scripts/check" \
-		"$dir/hosts/server/scripts" "$dir/hosts/server/rootfs/usr/share/smortress" \
+		"$dir/hosts/server/scripts" "$dir/hosts/server/rootfs/usr/share/homelab" \
 		"$dir/hosts/edge" "$dir/secrets" "$dir/docs" "$dir/.github/workflows"
 	cp "$repo_root/lib/notify/checks.tsv" "$dir/lib/notify/"
 	cp "$repo_root/lib/hosts.d/"*.env "$dir/lib/hosts.d/"
@@ -29,8 +29,8 @@ fixture() { # <dir>
 	cp "$repo_root/scripts/secrets-bundles.json" "$dir/scripts/"
 	cp "$repo_root/scripts/check/notify.sh" "$repo_root/scripts/check/lib.sh" "$dir/scripts/check/"
 	cp "$repo_root/hosts/server/scripts/smortress-restic-verify.sh" "$dir/hosts/server/scripts/"
-	cp "$repo_root/hosts/server/rootfs/usr/share/smortress/secrets.manifest" \
-		"$dir/hosts/server/rootfs/usr/share/smortress/"
+	cp "$repo_root/hosts/server/rootfs/usr/share/homelab/secrets.manifest" \
+		"$dir/hosts/server/rootfs/usr/share/homelab/"
 	cp "$repo_root/.github/workflows/verify-fleet.yml" "$dir/.github/workflows/"
 	cp "$repo_root/secrets/index.json" "$dir/secrets/"
 	cp "$repo_root/docs/secrets.md" "$dir/docs/"
@@ -108,7 +108,7 @@ mutation_fails() { # <fragment> <mutation...>
 
 @test "one check declared twice fails" {
 	mutation_fails 'the declaration parses' \
-		sh -c 'grep "^edge-fleet" lib/notify/checks.tsv >t && cat t >>lib/notify/checks.tsv'
+		sh -c 'grep "^smoresnet-fleet" lib/notify/checks.tsv >t && cat t >>lib/notify/checks.tsv'
 }
 
 @test "a retired identifier cannot come back" {
@@ -119,7 +119,7 @@ mutation_fails() { # <fragment> <mutation...>
 @test "a document the manifest does not stage fails" {
 	mutation_fails 'the document is declared' \
 		sed -i '/notifications\.yaml/d' \
-		hosts/server/rootfs/usr/share/smortress/secrets.manifest
+		hosts/server/rootfs/usr/share/homelab/secrets.manifest
 }
 
 @test "the checker exits non-zero when the declaration is missing" {

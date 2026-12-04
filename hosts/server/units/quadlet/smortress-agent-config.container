@@ -62,10 +62,10 @@ PodmanArgs=--umask 0077
 Volume=/var/lib/agent/local:/var/lib/agent/local:rw
 Volume=/var/lib/agent/general:/var/lib/agent/general:rw
 # The decrypted secrets, exactly the directory the host unit read.
-Volume=/run/smortress/secrets:/run/smortress/secrets:ro
+Volume=/run/homelab/secrets:/run/homelab/secrets:ro
 # The templates, the hledger account mapping and the roots list: image content,
 # read where it ships.
-Volume=/usr/share/smortress/agent:/usr/share/smortress/agent:ro
+Volume=/usr/share/homelab/agent:/usr/share/homelab/agent:ro
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL

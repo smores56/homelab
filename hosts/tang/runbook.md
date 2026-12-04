@@ -23,7 +23,7 @@ On this machine:
 ```sh
 homelab=/srv/git/github.com/smores56/homelab-platform
 ssh smorespi -o User=root 'sh -c "cat /etc/os-release; dpkg -l tang | tail -1"'
-ssh smorespi -o User=root 'sha256sum /var/lib/tang/*.jwk'
+ssh smorespi -o User=root 'sha256sum /var/db/tang/*.jwk'
 ssh smorespi -o User=root 'tang-show-keys 7654'
 ```
 
@@ -107,7 +107,7 @@ The image carries none, and the socket serves nothing until they arrive.
 
 ```sh
 # on the old Pi, stream the two files (never print them)
-sudo tar -C /var/lib/tang -cf - . | ssh smores@<new-host> 'sudo tar -C /var/db/tang -xf -'
+sudo tar -C /var/db/tang -cf - . | ssh smores@<new-host> 'sudo tar -C /var/db/tang -xf -'
 # then, on the new host
 sudo chown -R tang:tang /var/db/tang
 sudo chmod 0440 /var/db/tang/*.jwk
@@ -123,8 +123,9 @@ If the thumbprint is the expected one, stage it so greenboot checks it after
 every future boot:
 
 ```sh
-echo '<thumbprint from step 1>' | sudo tee /etc/tang/expected-thumbprint
-sudo chmod 0644 /etc/tang/expected-thumbprint
+sudo install -d -m 0755 /etc/homelab
+echo '<thumbprint from step 1>' | sudo tee /etc/homelab/expected-thumbprint
+sudo chmod 0644 /etc/homelab/expected-thumbprint
 ```
 
 ## 6. The image
@@ -139,6 +140,30 @@ After the reboot: `bootc status` names the new deployment, `systemctl status
 tangd.socket` is active, and `tang-show-keys 7654` is unchanged. The host now
 updates itself: `tang-update.timer` stages a deployment every Sunday at 04:30,
 and nothing reboots on its own.
+
+### Moving the state into the homelab namespace
+
+The paths the fleet shares are named `homelab` now. Tang's files are the operator's
+and never image content, so they move by hand: the key and the thumbprint live under
+`/etc/homelab`, the enrolment marker under `/var/lib/homelab`, and the stage-only
+updater's state under `/var/lib/homelab/update`. Move them in the switch window,
+before the first boot that runs the new units:
+
+```sh
+sudo install -d -m 0755 /etc/homelab /var/lib/homelab
+sudo mv /etc/tang/. /etc/homelab/           # tailscale-authkey, expected-thumbprint
+sudo rmdir /etc/tang                        # fails if a file was left behind: read `ls -A`
+sudo mv /var/lib/tang/tailscale-enrolled /var/lib/homelab/tailscale-enrolled
+sudo rmdir /var/lib/tang
+sudo mv /var/lib/tang-update /var/lib/homelab/update
+sudo systemctl restart tang-tailscale-up.service tang-firewall-tailscale.service
+tailscale status
+```
+
+**The thumbprint file is what greenboot reads after every boot**, at
+`/etc/homelab/expected-thumbprint`: a move that misses it turns a healthy Tang into a
+failed boot. The Tang keys themselves are not in any of these directories -- they stay
+in `/var/db/tang`, where `tangd` reads them.
 
 ## 7. The cutover
 
@@ -170,8 +195,8 @@ gone.
 Management only; Tang never listens there.
 
 ```sh
-sudo install -d -m 0755 /etc/tang
-sudo sh -c 'umask 077; cat > /etc/tang/tailscale-authkey'   # paste the key, then Ctrl-D
+sudo install -d -m 0755 /etc/homelab
+sudo sh -c 'umask 077; cat > /etc/homelab/tailscale-authkey'   # paste the key, then Ctrl-D
 sudo systemctl restart tang-tailscale-up.service tang-firewall-tailscale.service
 tailscale status
 ```
@@ -192,4 +217,4 @@ sudo systemctl reboot         # only when smortress is not due to come up
 
 After the reboot, greenboot runs `etc/greenboot/check/required.d/10-tang.sh`: an
 empty key directory passes, and once keys exist the advert must answer and
-carry `/etc/tang/expected-thumbprint`. A failure rolls the deployment back.
+carry `/etc/homelab/expected-thumbprint`. A failure rolls the deployment back.

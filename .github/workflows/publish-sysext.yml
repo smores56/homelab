@@ -65,7 +65,7 @@ jobs:
             printf '::error::hosts/%s/sysext/payload.tsv is missing\n' "$HOST"
             exit 1
           }
-          boundary="hosts/$HOST/rootfs/usr/share/smortress/deploy-units.txt"
+          boundary="hosts/$HOST/rootfs/usr/share/homelab/deploy-units.txt"
           args=(--manifest "hosts/$HOST/sysext/payload.tsv"
                 --image "hosts/$HOST/Containerfile")
           [[ -r $boundary ]] && args+=(--boundary "$boundary")

@@ -60,7 +60,7 @@ storage:
       overwrite: true
       contents:
         inline: smoresnet
-    - path: /etc/pki/containers/smortress.pub
+    - path: /etc/pki/containers/homelab.pub
       mode: 0644
       overwrite: true
       contents:
@@ -70,11 +70,11 @@ storage:
       overwrite: true
       contents:
         local: lib/containers/policy.json
-    - path: /etc/containers/registries.d/ghcr.io-smortress.yaml
+    - path: /etc/containers/registries.d/ghcr.io-homelab.yaml
       mode: 0644
       overwrite: true
       contents:
-        local: lib/containers/registries.d/ghcr.io-smortress.yaml
+        local: lib/containers/registries.d/ghcr.io-homelab.yaml
 
 systemd:
   units:

@@ -198,7 +198,7 @@ COPY hosts/laptop/rootfs/ /
 # here, and the platform templates render this host's updater -- only the sysext
 # ones, because the laptop runs no daily platform update (bootc updates stay
 # stage-only, below).
-COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/smortress-sysext.pem
+COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem
 COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in /run/build/units/
 COPY lib/hosts.d/laptop.env /run/build/
 RUN python3 /run/build/units/render-units.py --facts /run/build/laptop.env \
@@ -222,17 +222,17 @@ RUN set -eux; \
 
 # The containers signature policy is one contract with one per-host table, and
 # this image is where the two meet: lib/containers/policy.json is the half no
-# host may vary and policy.d/smorespro.json is this host's registry trust. It is
+# host may vary and policy.d/laptop.json is this host's registry trust. It is
 # rendered here so the image ships the document and never a second copy of it;
 # the same renderer is what the Ignition render and the publish job call.
 COPY lib/containers/policy.json lib/containers/render-policy.sh /tmp/containers/
-COPY lib/containers/policy.d/smorespro.json /tmp/containers/policy.d/
-COPY lib/containers/registries.d/ghcr.io-smortress.yaml \
-     /etc/containers/registries.d/ghcr.io-smortress.yaml
-COPY lib/containers/cosign.pub /etc/pki/containers/smorespro.pub
+COPY lib/containers/policy.d/laptop.json /tmp/containers/policy.d/
+COPY lib/containers/registries.d/ghcr.io-homelab.yaml \
+     /etc/containers/registries.d/ghcr.io-homelab.yaml
+COPY lib/containers/cosign.pub /etc/pki/containers/homelab.pub
 RUN set -eux; \
     mkdir -p /etc/containers; \
-    /tmp/containers/render-policy.sh smorespro >/etc/containers/policy.json; \
+    /tmp/containers/render-policy.sh laptop >/etc/containers/policy.json; \
     chmod 0644 /etc/containers/policy.json; \
     rm -rf /tmp/containers
 
@@ -303,7 +303,7 @@ RUN set -eux; \
       /usr/lib/systemd/system/sysext-boot.service; \
     test -x /usr/libexec/sysext-update; \
     test -r /usr/libexec/lib/log.sh; \
-    test -e /usr/lib/verity.d/smortress-sysext.pem; \
+    test -e /usr/lib/verity.d/homelab-sysext.pem; \
     test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
     test ! -e /usr/lib/systemd/system/platform-update.service
 
@@ -356,8 +356,8 @@ RUN set -eux; \
       *) echo "BASE_IMAGE is not a quay.io/fedora/fedora-bootc release tag" >&2; exit 1 ;; \
     esac; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
-    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/smorespro.pub"' /etc/containers/policy.json >/dev/null; \
-    test -s /etc/pki/containers/smorespro.pub
+    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
+    test -s /etc/pki/containers/homelab.pub
 
 # The hidden boot menu is a seed for /boot/grub2/custom.cfg, and the generated
 # grub.cfg sources that file only because bootupd's 41_custom drop-in says so.

@@ -31,7 +31,7 @@
       },
       {
         "overwrite": true,
-        "path": "/etc/pki/containers/smortress.pub",
+        "path": "/etc/pki/containers/homelab.pub",
         "contents": {
           "compression": "",
           "source": "data:,-----BEGIN%20PUBLIC%20KEY-----%0AMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8ZFt1lTqG7cL2dSu2Q3D%2FZPIhg%2BI%0AxJeGvLcTIctg6wL2sFownM4HgzkUwu4SBH2dhXv3HIVFwRMuFl1VkWSjPg%3D%3D%0A-----END%20PUBLIC%20KEY-----%0A"
@@ -43,13 +43,13 @@
         "path": "/etc/containers/policy.json",
         "contents": {
           "compression": "gzip",
-          "source": "data:;base64,H4sIAAAAAAAC/+SVwYrbMBCG73kKo3Nkn9pDblsooSyFsO2llBzG8qytxtKoo3GpWPLuxXaabRrvlgRKXdYHI8aj39/8GnseFlmWZarCe+haUavs8xDor4fjakiRFFCtMsX4BY2o48P9sNouRyFh8DEQS1SrXxRURWaHfBIb4oy1jcIpB2MwxpyxakByQ+6EZZrpjC3a2mP1JqnldN4O08dD6nqzvsUUn8ncgDR9ZoFiirCzBQen61AXd5v3er1Z69u3n/TIqxlbhIjqTGx/Etkun6j+ULall1D11w5SbqkQorb8rq2DGuOVhUchxg+DAZcUZcgLWI8ciwONPqHJQ1c+pTfa/a5CL1bSWUtPkjoQ09xhoGiFOKnJHfsLfawbw72PXdl2qOnvWzj9hmPWlLs/2Z4x9I97dQlm14VBYlJh+7+cVHTEGF+9Lhpy2EKpQwtyT+z+Wff3RML9n3eWHf84ZZa/zxJdATry5yPlGi+tj2g6xhtjMMiNT9JYX6ur8EDIWTM/rsdT133fQI3zY6wszw+KjJ0llAY2jf02x2Mcv9DZ8glwCW07E7DFeN8vfgQAAP//RgSnBo0LAAA="
+          "source": "data:;base64,H4sIAAAAAAAC/+SVQYvbMBCF7/kVRufIPrWH3LZQQlkKYdtLKTmM5VlbjaVRR+NSseS/l9hptqm9WxIoddkcghg/PX/zNEYPiyzLMlXhPXStqFX2uS8cfg+nVS+RFFCtMsX4BY2o08N9v9ouByNh8DEQS1SrXxxURWaHfFbr64y1jcIpB2MwxpyxakByQ+6MZZppxBZt7bF6k9RyWrfD9PEoXW/Wt5jiM8oNSHNQFiimCDtbcHC6DnVxt3mv15u1vn37SQ+8mrFFiKhGZvuzynb5RPfHti29hK6/dpByS4UQteV3bR3UGK9sPAoxfugDuKQpQ17AeuRYHGn0GU0euvIpvyHudxV6sZJGIz1J6kBMc4eBohXipCZ37C/MsW4MH3LsyrZDTX8/wuk3nFRT6f5keybQP+7VJZhdF3qLSYft/3JS0RFjfPW6aMhhC6UOLcg9sftn038Emee8P94xy99vEl0BOvLjC+WaJK2PaDrGG2MwyI1P0lhfq6vwQMhZMz+uxzPXh6mBGufHWFmeHxQZO0soDWwa+22Oxzh8obPlE+AS2nYmYIvhf7/4EQAA//9k5zXqiwsAAA=="
         },
         "mode": 420
       },
       {
         "overwrite": true,
-        "path": "/etc/containers/registries.d/ghcr.io-smortress.yaml",
+        "path": "/etc/containers/registries.d/ghcr.io-homelab.yaml",
         "contents": {
           "compression": "gzip",
           "source": "data:;base64,H4sIAAAAAAAC/0TPvW7rMAzF8d1PcYAMd7mykaEdsgbox1SgS2dGpiU1khiQVIG+feEM7cKJ+P1xDnhijxlRrKSO/ZAPZYO5KK8gw9v5Fcf5COWNVVkNC2YrCU7JsKk0PL+c3+fpgI/iWYbDc7H/iNKdSme1pTRKvAvD2OCCKnLFJgrP/JcFOahWUF+nAy4iHv8ZQuC+iUYOv2Kwkm5SS/yG8idHN8hQrKzli1fcc/O0SryyniYg5ahzkcWaKNvD45KlcaVLuFXyTbTtT8Aw3uX79kDuFHPj7naC6+DpJwAA///Ml5cJLgEAAA=="

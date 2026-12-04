@@ -56,7 +56,7 @@ ContainerName=smortress-source-watch
 # that boots a gateway and would ignore a program it does not know. This is one
 # script and needs none of it.
 Entrypoint=/usr/libexec/source-watch
-Exec=--roots /usr/share/smortress/agent/watch-roots.json --feed /var/lib/agent/local/watch/changes.jsonl
+Exec=--roots /usr/share/homelab/agent/watch-roots.json --feed /var/lib/agent/local/watch/changes.jsonl
 User=1000:1000
 # The feed is the file the agent reads, and it is written as this umask. It is
 # podman's `--umask` and not the `Umask=` key: podman's [Container] group only
@@ -73,7 +73,7 @@ Volume=/srv/files:/srv/files:ro
 # The one file that names the roots, from the bootc image's rootfs: the roots are
 # what this host declares, and the watcher has no reason to read the rest of that
 # directory.
-Volume=/usr/share/smortress/agent/watch-roots.json:/usr/share/smortress/agent/watch-roots.json:ro
+Volume=/usr/share/homelab/agent/watch-roots.json:/usr/share/homelab/agent/watch-roots.json:ro
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL

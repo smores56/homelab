@@ -25,11 +25,11 @@
 set -euo pipefail
 
 baked=${SMORTRESS_SECRETS_BAKED:-/etc/smortress/secrets}
-dst=${SMORTRESS_SECRETS_SRC:-/var/lib/smortress/secrets}
-baked_index=${SMORTRESS_SECRETS_IMAGE_INDEX:-/usr/share/smortress/secrets.index.json}
-baked_manifest=${SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/smortress/secrets.manifest}
+dst=${SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets}
+baked_index=${SMORTRESS_SECRETS_IMAGE_INDEX:-/usr/share/homelab/secrets.index.json}
+baked_manifest=${SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/homelab/secrets.manifest}
 manifest=${SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest}
-retired=${SMORTRESS_SECRETS_RETIRED:-/var/lib/smortress/secrets.retired}
+retired=${SMORTRESS_SECRETS_RETIRED:-/var/lib/homelab/secrets.retired}
 index_bin=${SMORTRESS_INDEX_BIN:-/usr/libexec/secrets-index}
 
 tmp=''

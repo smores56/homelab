@@ -139,14 +139,14 @@ jobs:
           # skopeo predates the `keyPaths` key that the ublue entry uses
           # ("invalid policy ... Unknown key \"keyPaths\""), and no entry here
           # pulls anything but an application image.
-          sudo install -D -m 0644 lib/containers/cosign.pub /etc/pki/containers/smortress.pub
+          sudo install -D -m 0644 lib/containers/cosign.pub /etc/pki/containers/homelab.pub
           sudo install -D -m 0644 \
-            lib/containers/registries.d/ghcr.io-smortress.yaml \
-            /etc/containers/registries.d/ghcr.io-smortress.yaml
+            lib/containers/registries.d/ghcr.io-homelab.yaml \
+            /etc/containers/registries.d/ghcr.io-homelab.yaml
           # The policy is rendered from the two files in lib/containers, which
           # are the ones the image renders, so this step pulls against what a
           # host would read rather than against a copy of it.
-          lib/containers/render-policy.sh smortress >"$RUNNER_TEMP/policy.json"
+          lib/containers/render-policy.sh server >"$RUNNER_TEMP/policy.json"
           jq '{"default": [{"type": "reject"}],
                "transports": {"docker": {"ghcr.io/smores56/homelab-platform":
                  .transports.docker["ghcr.io/smores56/homelab-platform"]}}}' \

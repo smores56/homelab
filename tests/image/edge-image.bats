@@ -150,7 +150,7 @@ the platform timer is no longer enabled|the daily platform update ships|hosts/ed
 the platform timer goes back to a quarter-hour poll|the daily platform update ships|lib/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
 the edge switches the server image|the daily platform update ships|lib/hosts.d/edge.env|sed|s#homelab-platform/edge#homelab-platform/server#
 the vendor update timer is not masked|the daily platform update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
-the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^d /var/lib/caddy #d
+the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^d /var/lib/caddy #d
 a unit names a path nothing creates|every path the units name is created before boot|lib/systemd/units/platform-update.service.in|append|ReadWritePaths=/var/lib/nothere
 the caddy unit stops naming its storage directory|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
 the recovery view is mounted writable|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/smoresnet-copyparty.service|sed|s#/run/recovery/view::r#/run/recovery/view::rw#
@@ -168,7 +168,7 @@ the image ships no baseline CI could fill|the image ships the baseline CI signs 
 the extension stops shipping the caddy runtime|the extension ships the Caddy runtime|hosts/edge/sysext/payload.tsv|sed|s#^hosts/edge/rootfs/usr/share/smoresnet/Caddyfile.*##
 the extension ships the recovery blob|the extension never ships the recovery blob|hosts/edge/sysext/payload.tsv|append|hosts/edge/rootfs/usr/share/smoresnet/recovery.secret /usr/share/smoresnet/recovery.secret
 the image enables a unit the extension ships|the image keeps the boot contract and drops what the extension ships|hosts/edge/Containerfile|sed|s#^      smoresnet-firewall-zones\.service#      smoresnet-copyparty.service \\\n      smoresnet-firewall-zones.service#
-the wants symlink is not written|the file server and the reader start from the wants symlinks|hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf|sed|\#^L[[:space:]]+/etc/systemd/system/multi-user.target.wants/smoresnet-recovery.service#d
+the wants symlink is not written|the file server and the reader start from the wants symlinks|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^L[[:space:]]+/etc/systemd/system/multi-user.target.wants/smoresnet-recovery.service#d
 the build stops proving the file server serves the view|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|\#copyparty-smoke#d
 the smoke step mounts the view writable|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|s#::r"#::rw"#
 the smoke step stops disabling thumbnails|the build proves the shipped copyparty serves the view|hosts/edge/Containerfile|sed|s#--no-thumb ##

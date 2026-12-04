@@ -107,8 +107,8 @@ RUN set -eux; \
 # from bootupd's directory, because a regeneration that did inject it would run
 # the counter twice in one boot and spend two of the three attempts.
 RUN set -eux; \
-    install -d -m 0755 /usr/share/smortress; \
-    install -m 0644 /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg /usr/share/smortress/boot-counter.cfg; \
+    install -d -m 0755 /usr/share/homelab; \
+    install -m 0644 /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg /usr/share/homelab/boot-counter.cfg; \
     rm -f /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg
 
 # Runtime helpers, units and ciphertext. The rootfs holds no signature material
@@ -167,26 +167,26 @@ COPY hosts/server/units/quadlet/immich.network hosts/server/units/quadlet/immich
      hosts/server/units/quadlet/agent-media.container \
      /usr/share/containers/systemd/
 COPY secrets/boot.json secrets/apps.json secrets/agents.json /etc/smortress/secrets/
-COPY secrets/index.json /usr/share/smortress/secrets.index.json
-COPY lib/containers/cosign.pub /etc/pki/containers/smortress.pub
+COPY secrets/index.json /usr/share/homelab/secrets.index.json
+COPY lib/containers/cosign.pub /etc/pki/containers/homelab.pub
 # The verity trust anchor for the runtime extension: systemd-sysext verifies the
 # DDI's signature against this directory at merge time, so a merge the key did
 # not sign fails instead of landing. The public half of the pair
 # publish-sysext.yml signs with; rotating it is a bootc change, not a sysext one.
-COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/smortress-sysext.pem
+COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem
 
 # The containers signature policy is one contract with one per-host table, and
 # this image is where the two meet: lib/containers/policy.json is the half no
-# host may vary and policy.d/smortress.json is this host's registry trust. It is
+# host may vary and policy.d/server.json is this host's registry trust. It is
 # rendered here so the image ships the document and never a second copy of it;
 # the same renderer is what the Ignition render and the publish job call.
 COPY lib/containers/policy.json lib/containers/render-policy.sh /tmp/containers/
-COPY lib/containers/policy.d/smortress.json /tmp/containers/policy.d/
-COPY lib/containers/registries.d/ghcr.io-smortress.yaml \
-     /etc/containers/registries.d/ghcr.io-smortress.yaml
+COPY lib/containers/policy.d/server.json /tmp/containers/policy.d/
+COPY lib/containers/registries.d/ghcr.io-homelab.yaml \
+     /etc/containers/registries.d/ghcr.io-homelab.yaml
 RUN set -eux; \
     mkdir -p /etc/containers; \
-    /tmp/containers/render-policy.sh smortress >/etc/containers/policy.json; \
+    /tmp/containers/render-policy.sh server >/etc/containers/policy.json; \
     chmod 0644 /etc/containers/policy.json; \
     rm -rf /tmp/containers
 
@@ -234,8 +234,8 @@ RUN set -eux; \
     rm -rf /usr/libexec/smortress-src; \
     chmod 0755 /usr/libexec/apps-schema /usr/libexec/secrets-index \
       /usr/libexec/boot-counter; \
-    chmod 0644 /usr/share/smortress/secrets.index.json; \
-    chmod 0644 /etc/pki/containers/smortress.pub /usr/share/smortress/secrets.manifest; \
+    chmod 0644 /usr/share/homelab/secrets.index.json; \
+    chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest; \
     chmod 0600 /etc/smortress/secrets/*.json; \
     chmod 0644 /etc/pam.d/sudo /etc/ssh/authorized_keys.d/smores; \
     chmod 0600 /etc/ssh/sudo_authorized_keys; \
@@ -436,19 +436,19 @@ RUN set -eux; \
     test -n "${BASE_DIGEST}" || { echo "BASE_DIGEST is empty: the image would not record the base it was built on" >&2; exit 1; }; \
     command -v python3 >/dev/null || { echo "the image has no python3 for the apps schema" >&2; exit 1; }; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
-    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/smortress.pub"' /etc/containers/policy.json >/dev/null; \
+    jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     test -e /etc/systemd/system/timers.target.wants/platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
     test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
     grep -qxF 'Before=timers.target multi-user.target shutdown.target' /usr/lib/systemd/system/sysext-boot.service || { echo "the boot apply unit is not ordered before timers.target: a unit enabled by the merge would sit inactive for the whole boot" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_KEY=smortress-deploy' /usr/lib/systemd/system/deploy-page@.service || { echo "the page names no check key: the document would be read as a single url" >&2; exit 1; }; \
-    grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/smortress/secrets/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
+    grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/homelab/secrets/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/smortress-apps.timer || { echo "the apps converge timer is not enabled: a tenant change would never land" >&2; exit 1; }; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer || { echo "the vendor update timer is not masked: the host would upgrade outside its window" >&2; exit 1; }; \
     rpm -q greenboot >/dev/null || { echo "greenboot is not installed: this host would have no boot counter and no after-boot rollback" >&2; exit 1; }; \
     test -x /usr/libexec/boot-counter || { echo "the boot counter installer is missing or not executable: the counter would never reach the grub.cfg that reads it" >&2; exit 1; }; \
-    grep -qxF 'Environment=BOOT_COUNTER_SNIPPET=/usr/share/smortress/boot-counter.cfg' /usr/lib/systemd/system/boot-counter.service || { echo "the counter unit does not name this image's snippet path: the shared installer would look for the edge's and fail, leaving the host with no counter" >&2; exit 1; }; \
-    test -f /usr/share/smortress/boot-counter.cfg || { echo "the boot counter snippet is missing: the installer has nothing to put where grub.cfg reads it" >&2; exit 1; }; \
+    grep -qxF 'Environment=BOOT_COUNTER_SNIPPET=/usr/share/homelab/boot-counter.cfg' /usr/lib/systemd/system/boot-counter.service || { echo "the counter unit does not name this image's snippet path: the shared installer would look for the edge's and fail, leaving the host with no counter" >&2; exit 1; }; \
+    test -f /usr/share/homelab/boot-counter.cfg || { echo "the boot counter snippet is missing: the installer has nothing to put where grub.cfg reads it" >&2; exit 1; }; \
     test ! -e /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg || { echo "greenboot's snippet is still in bootupd's directory: a regeneration would install the counter twice" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/boot-counter.service || { echo "the boot counter installer is not enabled: nothing would put the counter where grub.cfg reads it" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/boot-rw.service || { echo "/boot is left read-only: greenboot cannot write grubenv and the counter never arms" >&2; exit 1; }; \
@@ -467,5 +467,5 @@ RUN set -eux; \
     test -e /etc/ssh/sudo_authorized_keys || { echo "the sudo key file is missing: libpam_rssh.so reads it on every prompt (design #767)" >&2; exit 1; }; \
     ! test -f /usr/lib64/security/pam_oath.so || { echo "pam_oath.so is still in the image: sudo's TOTP is retired (design #767)" >&2; exit 1; }; \
     ! grep -rhvE '^[[:space:]]*#' /etc/sudoers /etc/sudoers.d | grep -q 'NOPASSWD' || { echo "a sudoers line grants NOPASSWD: it would bypass pam_authenticate and void the whole stack (design #767)" >&2; exit 1; }; \
-    caddy validate --config /usr/share/smortress/syncthing-gui.Caddyfile --adapter caddyfile >/dev/null || { echo "the shipped Syncthing GUI proxy Caddyfile does not parse: svc:sync would lose its route (design #897)" >&2; exit 1; }; \
+    caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile --adapter caddyfile >/dev/null || { echo "the shipped Syncthing GUI proxy Caddyfile does not parse: svc:sync would lose its route (design #897)" >&2; exit 1; }; \
     test -x /usr/bin/semanage || { echo "semanage is missing from the base: the GUI proxy's port label would never be written and Caddy would be denied the bind on every boot (design #897)" >&2; exit 1; }

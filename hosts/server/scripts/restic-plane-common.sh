@@ -22,7 +22,7 @@ backends=(ssd hdd r2)
 
 restic_base=${RESTIC_BASE:-/var/lib/restic}
 state_root=${RESTIC_STATE_ROOT:-/var/lib/homelab/restic}
-secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/smortress/secrets}
+secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/homelab/secrets}
 mountinfo=${RESTIC_MOUNTINFO:-/proc/self/mountinfo}
 
 # The engine is the pinned restic container; the image comes from the unit

@@ -62,7 +62,7 @@ count() { grep -cF -- "$1" "$2" || true; }
 # and the destination may end in `/` to keep the source's basename, exactly as
 # the stager reads it.
 sysext_manifest=hosts/server/sysext/payload.tsv
-sysext_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+sysext_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 payload_destinations() { # <manifest>
   awk -F'\t' '$1 !~ /^[[:space:]]*(#|$)/ && $2 != "" {
     dest = $2

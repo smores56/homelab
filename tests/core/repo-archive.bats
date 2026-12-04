@@ -423,7 +423,7 @@ EOF
 @test "the unit runs the installed program and hands it the token as a credential" {
     unit=hosts/server/units/systemd/smortress-repo-archive.service
     assert_contains "$(cat "$unit")" "ExecStart=/usr/libexec/repo-archive-capture"
-    assert_contains "$(cat "$unit")" "LoadCredential=github-token:/run/smortress/secrets/agent-github-token.yaml"
+    assert_contains "$(cat "$unit")" "LoadCredential=github-token:/run/homelab/secrets/agent-github-token.yaml"
     assert_contains "$(cat "$unit")" "Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:"
 }
 
@@ -438,7 +438,7 @@ EOF
         $'hosts/server/units/systemd/smortress-repo-archive.service\t/usr/lib/systemd/system/smortress-repo-archive.service'
     assert_contains "$(cat "$manifest")" \
         $'hosts/server/units/systemd/smortress-repo-archive.timer\t/usr/lib/systemd/system/smortress-repo-archive.timer'
-    assert_contains "$(cat hosts/server/rootfs/etc/tmpfiles.d/smortress.conf)" \
+    assert_contains "$(cat hosts/server/rootfs/etc/tmpfiles.d/homelab.conf)" \
         "L /etc/systemd/system/timers.target.wants/smortress-repo-archive.timer - - - - /usr/lib/systemd/system/smortress-repo-archive.timer"
     # The boundary check's rule, from this side: a name the image still mentions
     # is a name it still installs, and the extension would then be the copy that

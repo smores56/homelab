@@ -28,7 +28,7 @@
 #
 # The two units cannot be `systemctl enable`d by an image that no longer ships
 # them, so the image's tmpfiles fragment writes their wants symlinks at boot
-# (hosts/edge/rootfs/etc/tmpfiles.d/smoresnet-edge.conf); a dangling link is a
+# (hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf); a dangling link is a
 # unit systemd skips, which is not a failed boot. The program the updater runs
 # after a merge rides here too: it validates and loads the file it just installed
 # (hosts/edge/rootfs/usr/libexec/smoresnet-caddy-apply, named by

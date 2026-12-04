@@ -86,8 +86,8 @@ ssh_keygen_bin=${SSH_KEYGEN_BIN:-ssh-keygen}
 # The trees this step writes. The secrets directory is the units' own knob
 # (`DEPLOY_SECRETS_DIR` in the edge units), so the file is written where the unit
 # that reads it looks and there is no second place to keep in sync.
-secrets_dir=${DEPLOY_SECRETS_DIR:-/etc/smoresnet}
-state_dir=${EDGE_STATE_DIR:-/var/lib/smoresnet}
+secrets_dir=${DEPLOY_SECRETS_DIR:-/etc/homelab}
+state_dir=${EDGE_STATE_DIR:-/var/lib/homelab}
 caddy_dir=${EDGE_CADDY_DIR:-/etc/caddy}
 caddy_config=${EDGE_CADDY_CONFIG:-/usr/share/smoresnet/Caddyfile}
 # caddy.service runs as User=caddy and reads the environment file it is given, so
@@ -414,7 +414,7 @@ tailnet_node_id() {
 
 pin_node_id() {
   tailnet_node_id ||
-    die "the tailnet is not up (${tailnet_state:-no answer from $tailscale_bin}); smoresnet-tailscale-up.service writes /var/lib/smoresnet/tailscale-enrolled only after 'tailscale up' succeeds -- read journalctl -u smoresnet-tailscale-up.service, then re-run"
+    die "the tailnet is not up (${tailnet_state:-no answer from $tailscale_bin}); smoresnet-tailscale-up.service writes /var/lib/homelab/tailscale-enrolled only after 'tailscale up' succeeds -- read journalctl -u smoresnet-tailscale-up.service, then re-run"
   install -d -m 0700 "$state_dir" || die "cannot create $state_dir"
   printf '%s\n' "$tailnet_id" | atomic_write "$node_id_file" || die "cannot write $node_id_file"
   say "pinned tailnet node $tailnet_id in $node_id_file"
@@ -428,7 +428,7 @@ caddy_validate
 write_edge_env
 # Caddy runs as User=caddy and keeps its account key and certificates under
 # /var/lib/caddy. The image creates that directory at boot
-# (/etc/tmpfiles.d/smoresnet-edge.conf, 0750 caddy:caddy), and this repeats it at
+# (/etc/tmpfiles.d/homelab.conf, 0750 caddy:caddy), and this repeats it at
 # the same mode and owner so a box that lost the fragment -- or whose data
 # directory came back from the recovery kit under another account -- serves
 # before the next boot, not after it. `install -d` on an existing directory of

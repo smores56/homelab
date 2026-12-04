@@ -1,5 +1,5 @@
 [Unit]
-Description=Decrypt SOPS ciphertext into /run/smortress/secrets
+Description=Decrypt SOPS ciphertext into /run/homelab/secrets
 # Boot-ordered: after the root filesystem (and therefore the age identity and the
 # ciphertext on /var) is available, before Quadlets that require it. A missing
 # identity or a missing ciphertext fails the unit, so every depending container

@@ -105,7 +105,7 @@ DEFAULT_EXCLUDE = (
 #: delete is still two records.
 DEBOUNCE_SECONDS = 1.0
 
-DEFAULT_ROOTS = "/usr/share/smortress/agent/watch-roots.json"
+DEFAULT_ROOTS = "/usr/share/homelab/agent/watch-roots.json"
 DEFAULT_FEED = "/var/lib/agent/local/watch/changes.jsonl"
 
 libc = ctypes.CDLL(None, use_errno=True)

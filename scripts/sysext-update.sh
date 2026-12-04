@@ -91,8 +91,8 @@ done
 
 # The lists the payload ships. Both are resolved here, before anything merges:
 # the merge is what replaces the files they point at.
-units_file=${SYSEXT_UNITS_FILE:-/usr/share/smortress/sysext-units.txt}
-quadlets_file=${SYSEXT_QUADLETS_FILE:-/usr/share/smortress/sysext-quadlets.txt}
+units_file=${SYSEXT_UNITS_FILE:-/usr/share/homelab/sysext-units.txt}
+quadlets_file=${SYSEXT_QUADLETS_FILE:-/usr/share/homelab/sysext-quadlets.txt}
 
 # read_list <array> <file>: the names a manifest lists, into the named array. A
 # missing manifest is a payload from before the file existed and lists nothing.

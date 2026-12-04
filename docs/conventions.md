@@ -159,7 +159,7 @@ Two signed artifacts, one line: the boot contract and the runtime plane.
   publishes nothing.
 
 The objective test is the boot verdict rather than a judgement call: a unit in
-`hosts/server/rootfs/usr/share/smortress/deploy-units.txt` has to stay active for
+`hosts/server/rootfs/usr/share/homelab/deploy-units.txt` has to stay active for
 greenboot to mark a boot good, so it stays in the image, and
 `lib/sysext/check-boundary.sh` refuses a payload row the image also installs or
 that greenboot requires. A name in both planes is a shadowing bug -- the
@@ -191,10 +191,10 @@ Four artifacts keep the runtime plane honest, one owner each:
   `lib/sysext/stage.sh`. The image stops shipping a row with
   `lib/sysext/prune-image.sh`, which reads the same table, so no Containerfile
   line names a pruned unit and the boundary check keeps its meaning.
-- `/usr/share/smortress/sysext-units.txt` is the staged units read back, written
+- `/usr/share/homelab/sysext-units.txt` is the staged units read back, written
   on every stage. The image cannot `systemctl enable` a unit it no longer ships,
   so each payload unit with an `[Install]` section gets its wants symlink from a
-  tmpfiles `L` line in `hosts/server/rootfs/etc/tmpfiles.d/smortress.conf`, and a
+  tmpfiles `L` line in `hosts/server/rootfs/etc/tmpfiles.d/homelab.conf`, and a
   dangling link until the first merge is a unit systemd skips, not a failed boot;
   a Quadlet's symlink is its own generator's.
 - `scripts/sysext-update.sh` validates and pages, and never rolls back. A listed

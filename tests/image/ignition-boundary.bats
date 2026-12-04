@@ -120,8 +120,8 @@ done
 @test "the edge template installs the policy, the key and registries.d" {
     grep -qF '/etc/containers/policy.json' "$edge_template"
     grep -qF 'lib/containers/cosign.pub' "$edge_template"
-    grep -qF '/etc/containers/registries.d/ghcr.io-smortress.yaml' "$edge_template"
-    grep -qF '/etc/pki/containers/smortress.pub' "$edge_template"
+    grep -qF '/etc/containers/registries.d/ghcr.io-homelab.yaml' "$edge_template"
+    grep -qF '/etc/pki/containers/homelab.pub' "$edge_template"
 }
 
 # The edge is installed by the live ISO onto a BIOS/GRUB disk with no encryption:
@@ -303,9 +303,9 @@ import base64, gzip, json, subprocess, sys, urllib.parse
 
 # The public files the document writes, and the tracked file each must equal.
 sources = {
-    "/etc/pki/containers/smortress.pub": "lib/containers/cosign.pub",
-    "/etc/containers/registries.d/ghcr.io-smortress.yaml":
-        "lib/containers/registries.d/ghcr.io-smortress.yaml",
+    "/etc/pki/containers/homelab.pub": "lib/containers/cosign.pub",
+    "/etc/containers/registries.d/ghcr.io-homelab.yaml":
+        "lib/containers/registries.d/ghcr.io-homelab.yaml",
 }
 # The one file with no tracked copy: the policy is rendered from the shared
 # contract and this host's registry table, so the document is compared with what
@@ -382,7 +382,7 @@ for entry in files:
         if text != open(sources[path]).read():
             problems.append(f"{path} is not {sources[path]}")
     elif path == policy:
-        rendered = subprocess.run([renderer, "smortress"],
+        rendered = subprocess.run([renderer, "server"],
                                   capture_output=True, text=True)
         if rendered.returncode != 0 or text != rendered.stdout:
             problems.append(f"{policy} is not what {renderer} renders")
@@ -435,7 +435,7 @@ PY
 # fine, because ignition had copied this document onto the host.
 @test "every policy transport is a repository map, not an array" {
     local rendered=$BATS_TEST_TMPDIR/policy.json
-    "$BATS_TEST_DIRNAME/../../lib/containers/render-policy.sh" smortress >"$rendered"
+    "$BATS_TEST_DIRNAME/../../lib/containers/render-policy.sh" server >"$rendered"
     run jq -e '[.transports[] | type] | all(. == "object")' "$rendered"
     assert_success
 }

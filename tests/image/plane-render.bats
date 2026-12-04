@@ -25,7 +25,7 @@ fixture() {
 	assert_success
 	assert [ -f "$out/deploy-page@.service" ]
 	assert grep -qxF 'ExecStart=/usr/libexec/deploy-page %i' "$out/deploy-page@.service"
-	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$out/deploy-page@.service"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' "$out/deploy-page@.service"
 }
 
 # --out is the image's own /usr/lib/systemd/system, so a template named after a
@@ -122,7 +122,7 @@ fixture() {
 		--templates lib/systemd/units --out "$BATS_TEST_TMPDIR/paged"
 	unit=$BATS_TEST_TMPDIR/paged/sysext-update.service
 	assert grep -qxF 'OnFailure=deploy-page@%n.service' "$unit"
-	assert grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' "$unit"
+	assert grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' "$unit"
 	assert grep -qxF 'ExecStartPost=-/usr/libexec/deploy-page --ok %n' "$unit"
 }
 

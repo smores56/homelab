@@ -37,7 +37,7 @@
   artifacts is the boot contract: a change to what must exist before `/var`, the
   decrypted secrets and the network is an image change and a maintenance-window
   reboot (`hosts/server/Containerfile`), and greenboot's list is the objective
-  test (`hosts/server/rootfs/usr/share/smortress/deploy-units.txt`). Everything
+  test (`hosts/server/rootfs/usr/share/homelab/deploy-units.txt`). Everything
   else the host's payload manifest declares — workload units, Quadlets, user
   units, programs, configs under `/usr` — ships in its signed `systemd-sysext`
   plane and lands live: `sysext-update.timer` fetches it, merges it,

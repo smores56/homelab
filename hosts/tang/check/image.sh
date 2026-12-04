@@ -34,7 +34,7 @@ fi
 if ! find rootfs -name '*.jwk' -print -quit | grep -q . &&
   ! find rootfs -name '*authkey*' -print -quit | grep -q . &&
   grep -qF 'test -z "$(find /var/db/tang -name' Containerfile &&
-  grep -qF 'test ! -e /etc/tang/tailscale-authkey' Containerfile; then
+  grep -qF 'test ! -e /etc/homelab/tailscale-authkey' Containerfile; then
   ok "no Tang key and no auth key is image content, and the build proves it"
 else
   bad "no Tang key and no auth key is image content, and the build proves it"
@@ -114,7 +114,7 @@ gb=$repo/lib/greenboot/assertions.d/tang/10-health.sh
 if [[ -x $gb ]] &&
   grep -qF 'no keys staged yet' "$gb" &&
   grep -qF 'tang-show-keys 7654' "$gb" &&
-  grep -qF '/etc/tang/expected-thumbprint' "$gb"; then
+  grep -qF '/etc/homelab/expected-thumbprint' "$gb"; then
   ok "greenboot passes an empty key directory and checks the advert once keys exist"
 else
   bad "greenboot passes an empty key directory and checks the advert once keys exist"
@@ -122,13 +122,13 @@ fi
 
 # --- the policy the host trusts its own updates with ---------------------------
 
-table="$repo/lib/containers/policy.d/smorespi.json"
-rendered=$("$repo/lib/containers/render-policy.sh" smorespi 2>/dev/null) || rendered=''
-if [[ $(jq -r '."ghcr.io/smores56/homelab-platform"[0].keyPath' "$table" 2>/dev/null) == /etc/pki/containers/tang.pub ]] &&
+table="$repo/lib/containers/policy.d/tang.json"
+rendered=$("$repo/lib/containers/render-policy.sh" tang 2>/dev/null) || rendered=''
+if [[ $(jq -r '."ghcr.io/smores56/homelab-platform"[0].keyPath' "$table" 2>/dev/null) == /etc/pki/containers/homelab.pub ]] &&
   [[ $(jq -r '.default[0].type' <<<"$rendered" 2>/dev/null) == reject ]] &&
   [[ $(jq -r '.transports.docker[""] // "absent"' <<<"$rendered" 2>/dev/null) == absent ]] &&
-  grep -qF 'render-policy.sh smorespi' Containerfile &&
-  grep -qF '/etc/pki/containers/tang.pub' Containerfile; then
+  grep -qF 'render-policy.sh tang' Containerfile &&
+  grep -qF '/etc/pki/containers/homelab.pub' Containerfile; then
   ok "the host rejects by default and trusts only the platform repository under the tang key"
 else
   bad "the host rejects by default and trusts only the platform repository under the tang key"

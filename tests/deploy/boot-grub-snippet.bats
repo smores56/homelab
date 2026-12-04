@@ -14,7 +14,7 @@ containerfile=hosts/server/Containerfile
 
 @test "the image ships greenboot's snippet at the path its installer reads" {
     assert grep -qF -- \
-        'install -m 0644 /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg /usr/share/smortress/boot-counter.cfg' \
+        'install -m 0644 /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg /usr/share/homelab/boot-counter.cfg' \
         "$containerfile"
 }
 

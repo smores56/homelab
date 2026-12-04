@@ -27,7 +27,7 @@ EOF
 # The operator's map of check urls.
 smortress-deploy: https://hc.invalid/ping/deploy
 smortress-restic: "https://hc.invalid/ping/restic"
-edge-boot: 'https://hc.invalid/ping/edge'
+smoresnet-boot: 'https://hc.invalid/ping/edge'
 EOF
 	export DEPLOY_PING_SECRET=$doc
 	export DEPLOY_CURL_BIN=$work/bin/curl
@@ -39,13 +39,13 @@ EOF
 	notify_ping smortress-deploy success
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/deploy"'
 
-	notify_ping edge-boot success
+	notify_ping smoresnet-boot success
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/edge"'
 }
 
 @test "quoted and bare values read the same" {
 	assert_equal "$(notify_url smortress-restic)" "https://hc.invalid/ping/restic"
-	assert_equal "$(notify_url edge-boot)" "https://hc.invalid/ping/edge"
+	assert_equal "$(notify_url smoresnet-boot)" "https://hc.invalid/ping/edge"
 }
 
 @test "fail and start are suffixes on the check's own url" {

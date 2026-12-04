@@ -657,7 +657,7 @@ unit_is_started() { # unit
         target=$(sed -n 's/^WantedBy=//p' "hosts/server/units/systemd/$unit" | head -n1)
         [[ -n $target ]] || return 0
         grep -qxF "L /etc/systemd/system/$target.wants/$unit - - - - $dest" \
-            hosts/server/rootfs/etc/tmpfiles.d/smortress.conf ||
+            hosts/server/rootfs/etc/tmpfiles.d/homelab.conf ||
             fail "the payload ships $unit but no tmpfiles symlink starts it"
         return 0
     fi

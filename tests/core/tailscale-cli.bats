@@ -123,7 +123,7 @@ STUB
     unit=smortress-tailscale-serve.service
     target=$(sed -n 's/^WantedBy=//p' "hosts/server/units/systemd/$unit")
     run grep -qxF "L /etc/systemd/system/$target.wants/$unit - - - - /usr/lib/systemd/system/$unit" \
-        hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+        hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
     assert_success
 }
 

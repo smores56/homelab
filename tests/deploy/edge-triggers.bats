@@ -46,9 +46,9 @@ EOF
 	local page=$out/'deploy-page@.service'
 	[[ -f $page ]] || fail "$page is not rendered: OnFailure=deploy-page@%n.service names nothing"
 	assert grep -qxF 'ExecStart=/usr/libexec/deploy-page %i' "$page"
-	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$page"
-	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$page"
-	assert grep -qF '/etc/smoresnet/notifications.yaml' hosts/edge/runbook.md
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' "$page"
+	assert grep -qxF 'ReadOnlyPaths=-/etc/homelab' "$page"
+	assert grep -qF '/etc/homelab/notifications.yaml' hosts/edge/runbook.md
 }
 
 # A key the runbook does not stage is a silent lost page: the document would
@@ -73,9 +73,9 @@ EOF
 	render_plane edge "$out"
 	local service=$out/platform-update.service
 	assert grep -qxF 'ExecStartPost=-/usr/libexec/deploy-page --ok %n' "$service"
-	assert grep -qxF 'Environment=DEPLOY_PING_KEY=edge-boot' "$service"
-	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/smoresnet/notifications.yaml' "$service"
-	assert grep -qxF 'ReadOnlyPaths=-/etc/smoresnet' "$service"
+	assert grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' "$service"
+	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' "$service"
+	assert grep -qxF 'ReadOnlyPaths=-/etc/homelab' "$service"
 }
 
 @test "the edge has no poll, queue, drain, or boot-gate unit" {
@@ -137,7 +137,7 @@ EOF
 	# The marker is the helper's own decision, so the unit carries no condition:
 	# both states have work to do, and only one of them is "do nothing".
 	refute grep -qE '^ConditionPathExists' "$unit"
-	assert grep -qF '/var/lib/smoresnet/tailscale-enrolled' "$helper"
+	assert grep -qF '/var/lib/homelab/tailscale-enrolled' "$helper"
 }
 
 @test "the pre-join helper opens ssh on the public zone and closes it after" {

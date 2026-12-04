@@ -21,7 +21,7 @@ Network=agent-brave.network:ip=10.89.73.3
 Network=agent-collect.network
 User=0:0
 Exec=resolver --policy /etc/smortress/agent/egress-policy.json --source brave --listen 0.0.0.0:53
-Volume=/usr/share/smortress/agent/egress-policy.json:/etc/smortress/agent/egress-policy.json:ro
+Volume=/usr/share/homelab/agent/egress-policy.json:/etc/smortress/agent/egress-policy.json:ro
 ReadOnly=true
 Tmpfs=/tmp:rw,size=8m
 NoNewPrivileges=true

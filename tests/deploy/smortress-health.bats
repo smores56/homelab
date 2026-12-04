@@ -99,7 +99,7 @@ STUB
 @test "the counter unit names the snippet path this image ships" {
     # The installer is shared with the edge, whose snippet lives elsewhere; the
     # first boot of this image proved what happens when this unit stays silent.
-    grep -qxF 'Environment=BOOT_COUNTER_SNIPPET=/usr/share/smortress/boot-counter.cfg' "$counter_unit" ||
+    grep -qxF 'Environment=BOOT_COUNTER_SNIPPET=/usr/share/homelab/boot-counter.cfg' "$counter_unit" ||
         fail "the counter unit does not name this image's snippet"
 }
 

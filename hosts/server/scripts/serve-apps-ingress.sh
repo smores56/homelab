@@ -11,7 +11,7 @@
 # and crosses into the container's network namespace over a unix socket, which
 # is a filesystem object and needs no route:
 #
-#   host 127.0.0.1:<loopback>  ->  /run/smortress/apps/<name>/ingress.sock
+#   host 127.0.0.1:<loopback>  ->  /run/homelab/apps/<name>/ingress.sock
 #                                  -> (container netns) 127.0.0.1:<containerPort>
 #
 # Nothing in this path runs as the tenant and nothing listens off loopback. The
@@ -33,7 +33,7 @@ nsenter_bin=${NSENTER:-nsenter}
 podman_bin=${PODMAN:-podman}
 runuser_bin=${RUNUSER:-runuser}
 apps_user=${APPS_USER:-apps}
-runtime_root=${APPS_INGRESS_RUNTIME:-/run/smortress/apps}
+runtime_root=${APPS_INGRESS_RUNTIME:-/run/homelab/apps}
 wait_attempts=${APPS_INGRESS_WAIT:-60}
 socket_attempts=${APPS_INGRESS_SOCKET_WAIT:-50}
 

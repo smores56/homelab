@@ -26,8 +26,8 @@
 #
 # A comment is prose: the taxonomy allows an identity name in prose about the
 # estate, so only a directive is judged. A path literal is named by the first
-# component that carries the token, so `/usr/share/smortress/agent/local.json`
-# is the one name `/usr/share/smortress` and a namespace moving once shrinks
+# component that carries the token, so `/usr/share/homelab/agent/local.json`
+# is the one name `/usr/share/homelab` and a namespace moving once shrinks
 # one row rather than a hundred.
 #
 # A name is judged on a word boundary, not as a prefix: the template's basename

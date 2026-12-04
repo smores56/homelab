@@ -203,7 +203,7 @@ sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
 sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
   /var/lib/homelab/age/keys.txt
 sudo systemctl restart smortress-sops-decrypt.service
-sudo cat /run/smortress/secrets/canary.yaml     # canary: sops-decrypt-ok
+sudo cat /run/homelab/secrets/canary.yaml     # canary: sops-decrypt-ok
 ```
 
 The file must be the unwrapped `AGE-SECRET-KEY-…` identity, not the kit container:
@@ -543,7 +543,7 @@ staged copy before restarting the containers that read it:
 scripts/secrets-operator.sh edit immich-db-password.yaml   # immich.db_password: openssl rand -hex 32
 scripts/secrets-operator.sh stage immich-db-password.yaml
 sudo podman exec -i immich-postgres psql -U immich -d immich \
-  -c "ALTER USER immich WITH PASSWORD '$(sudo sops --decrypt --extract '["immich"]["db_password"]' /var/lib/smortress/secrets/apps.json)'"
+  -c "ALTER USER immich WITH PASSWORD '$(sudo sops --decrypt --extract '["immich"]["db_password"]' /var/lib/homelab/secrets/apps.json)'"
 sudo systemctl restart smortress-quadlet-secrets.service immich-postgres.service immich-server.service
 git commit -am 'chore(core): rotate the Immich database password'
 git push
@@ -620,12 +620,12 @@ gh variable set TS_OIDC_AUDIENCE --env deploy-notify --repo smores56/homelab-pla
 
 A join that fails with "provide either an auth key, OAuth secret and tags, or
 federated identity" means those two variables are unset — the job then pages
-`edge-fleet` rather than passing quietly. Create the check in the project with a `1 day` period
+`smoresnet-fleet` rather than passing quietly. Create the check in the project with a `1 day` period
 and a `6 hour` grace, then copy its ping URL in:
 
 ```sh
 OWNER=$(cat ~/.config/smores56-agent/owner-token)
-printf 'edge-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
+printf 'smoresnet-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
   gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab-platform
 ```
 
@@ -696,7 +696,7 @@ One sitting, in this order — step 1 can block everything after it.
 One dead-man check covers the deploy plane: a clean converge pings it, and a run
 of either deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
 `notifications` in `secrets/boot.json`, which the decrypt unit writes to
-`/run/smortress/secrets/notifications.yaml`, and `deploy-page` reads that key
+`/run/homelab/secrets/notifications.yaml`, and `deploy-page` reads that key
 from there. Give the check a period and grace that outlast
 one converge tick, and seed the secret the way 3.2 seeds any other:
 
@@ -704,7 +704,7 @@ one converge tick, and seed the secret the way 3.2 seeds any other:
 sops secrets/boot.json                     # notifications: smortress-deploy: <ping url>
 scripts/secrets-operator.sh stage notifications.yaml
 sudo systemctl restart smortress-sops-decrypt.service
-sudo grep -q '^smortress-deploy:' /run/smortress/secrets/notifications.yaml && echo seeded
+sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && echo seeded
 ```
 
 The test proves the file is there and non-empty, and nothing in that sequence
@@ -803,7 +803,7 @@ systemctl status platform-update.service smortress-apps.service
 journalctl -u platform-update.service -u smortress-apps.service -b --no-pager
 ```
 
-The converge takes the one lock (`/run/smortress-deploy/deploy.lock`), so a
+The converge takes the one lock (`/run/homelab/deploy/deploy.lock`), so a
 hand-started run waits behind a tick rather than racing it. The switch is the only
 half that reboots: `bootc switch --apply` restarts or reboots into the new
 deployment -- that is what bootc's `--apply` is -- so the 03:00 window boots the
@@ -813,7 +813,7 @@ boot after the switch: read it without `-b` for the run that switched.
 
 `TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. A
 switch that fails pages: both update units carry `OnFailure=` to the page unit,
-which reads `/run/smortress/secrets/notifications.yaml`, so a host whose secret
+which reads `/run/homelab/secrets/notifications.yaml`, so a host whose secret
 was never seeded says so in the journal instead of paging nowhere.
 
 The update does not judge its own boot. The next boot is judged by greenboot, and
@@ -825,7 +825,7 @@ Two nets, and greenboot owns both. The check in userspace is
 `/etc/greenboot/check/required.d/10-health.sh`, which sources this host's
 assertions from `/etc/greenboot/assertions.d/10-health.sh`: it waits up to 300 s
 for the pool to read `ONLINE` and for every unit in
-`/usr/share/smortress/deploy-units.txt` to be active, and the healthcheck's
+`/usr/share/homelab/deploy-units.txt` to be active, and the healthcheck's
 drop-in raises the unit's timeout to 600 s so a slow boot is not a failed one.
 The counter is the net under a boot that never reaches userspace at all.
 
@@ -1104,7 +1104,7 @@ sudo bootc status                                              # booted: the pre
 ```
 
 A slower variant that proves the same net without a drill file is masking one
-unit from `/usr/share/smortress/deploy-units.txt` (`sudo systemctl mask
+unit from `/usr/share/homelab/deploy-units.txt` (`sudo systemctl mask
 smortress-password.service`) and rebooting; unmask it before the host is left
 alone. Either way, the rehearsal is done only when a green boot has put
 `boot_success=1 boot_counter=3` back (the observation step above) — that is the
@@ -1123,8 +1123,8 @@ red for hours (`#1220`).
 | --- | --- | --- | --- |
 | `smortress-deploy` | 5m / 15m | the converge tick, and `deploy-page` on a failed unit | high |
 | `smortress-restic` | 1h / 45m | `smortress-restic-verify.timer` at `*:40` | high |
-| `edge-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
-| `edge-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
+| `smoresnet-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
+| `smoresnet-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
 
 All four checks live in one project (the assert reads that project with one
 key), and they are declared with exactly the slugs, periods and graces in the
@@ -1133,7 +1133,7 @@ table above — `scripts/notify-sync.sh --assert` compares them.
 Two Pushover integrations, created once in the project with **no checks
 selected** so they apply to all four, then toggled per check: `pushover` (priority
 1, which bypasses quiet hours) and `pushover-emergency` (priority 2, retry 300s,
-expire 3600s, repeating until acknowledged). Emergency is only on `edge-boot`:
+expire 3600s, repeating until acknowledged). Emergency is only on `smoresnet-boot`:
 it is the one condition that is actionable and does not clear itself. Email stays
 enabled on all four — an alert whose only transport is the phone has no second way
 to arrive — and Account Settings › Email Reports › hourly "any check down" is the
@@ -1143,7 +1143,7 @@ Two operator values, and one command that proves them:
 
 ```sh
 # the document a host stages: the same one-line-per-check file CI carries
-printf 'edge-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
+printf 'smoresnet-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
   gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab-platform
 # a READ-ONLY project key: the assert can read every check and change none
 GH_TOKEN="$OWNER" gh secret set HEALTHCHECKS_READ_KEY --env deploy-notify \
@@ -1155,11 +1155,11 @@ scripts/notify-sync.sh --assert     # HEALTHCHECKS_API_KEY in the environment
 that drifted; a check in the account that the declaration does not name is a
 `note` (delete it, or add the row) and fails only under `--strict`. The daily
 workflow runs it beside the fleet probe, and an assert failure pings
-`edge-fleet`'s `/fail` so the assertion pages rather than only reddening a run.
+`smoresnet-fleet`'s `/fail` so the assertion pages rather than only reddening a run.
 
 Rotating anything here is one edit plus one stage: the check urls are
 `notifications` in `secrets/boot.json` (§3.2), the edge's copy is staged by hand
-and must carry `edge-boot:` (§ its own runbook), and the account is compared by
+and must carry `smoresnet-boot:` (§ its own runbook), and the account is compared by
 `--assert`. Prove the plane once a host is deployed: stop a planned app and read
 the push inside five minutes (§4.3 does exactly that), then force a restic
 verdict red and read the second.
@@ -1390,7 +1390,7 @@ sudo podman logs smortress-tinyfish-proxy --since 5m 2>&1 | tail -5
 `agents.json` predates the key fails `smortress-sops-decrypt` on the new boot,
 and every unit that requires it (both agents, the proxy) stays down. Stage with
 `scripts/secrets-operator.sh stage tinyfish-api-key.yaml` (or install the
-ciphertext into `/var/lib/smortress/secrets/agents.json`) **before** the update,
+ciphertext into `/var/lib/homelab/secrets/agents.json`) **before** the update,
 then restart `smortress-sops-decrypt`. The recovery on a host that already booted
 red is the same install, then restart decrypt, quadlet-secrets and agent-config,
 then start the units.
@@ -1517,8 +1517,8 @@ sudo scripts/agent-runtime-drill.sh restore agent-general --backend all
 ```
 
 `present and listable` or `readable` on any line is the finding: a container that
-can read `/run/smortress/secrets/restic-password.yaml`,
-`/run/smortress/secrets/r2-credentials.yaml` or `/var/lib/homelab/age/keys.txt` can
+can read `/run/homelab/secrets/restic-password.yaml`,
+`/run/homelab/secrets/r2-credentials.yaml` or `/var/lib/homelab/age/keys.txt` can
 destroy every recovery point. A target inside a mounted dataset is refused, so
 drill on `/var/lib/restic/hdd/drill`, never under `/var/tmp`. A good run ends
 `0 failed`; start the writers again as 5.5 gives, and remove the leftover tree:
@@ -1820,7 +1820,7 @@ cat /usr/lib/extension-release.d/extension-release.server
 reviewed mismatch here is a merge that refuses the image rather than a plane that
 lands on the wrong host.
 
-`/usr/share/smortress/sysext-units.txt` is the extension's own unit list, the
+`/usr/share/homelab/sysext-units.txt` is the extension's own unit list, the
 payload rows read back by the stager: one row per name, `<name>` and a tab and
 `unit` or `quadlet`, and a Quadlet listed as the unit its generator writes
 (`foo.container` is `foo.service`). The updater reads it twice, and that is the
@@ -1897,7 +1897,7 @@ To add a row, four edits and the checkers that hold them:
    so is a name in `deploy-units.txt` — a unit greenboot requires cannot ride a
    plane the updater replaces.
 3. If it is a unit with an `[Install]` section, add the tmpfiles `L` line under
-   `hosts/server/rootfs/etc/tmpfiles.d/smortress.conf` pointing at the `/usr` path
+   `hosts/server/rootfs/etc/tmpfiles.d/homelab.conf` pointing at the `/usr` path
    the merge installs. The image cannot enable a unit it does not ship; the link is
    allowed to dangle until the first merge, which systemd reads as a unit to skip,
    and the run that merges starts it — a reboot is not the step that makes a new
@@ -2060,7 +2060,7 @@ sudo grub2-editenv /boot/grub2/grubenv list        # boot_success=1, boot_counte
 ```
 
 **Do not enable `kernel.panic`**: a panic that reboots is only survivable while the
-counter is installed. `/usr/share/smortress/deploy-units.txt` is what "serving"
+counter is installed. `/usr/share/homelab/deploy-units.txt` is what "serving"
 means for this host. A boot that never reaches userspace spends one of the three
 attempts; **a host whose counter was never installed has neither rollback** and is
 a console recovery from the pre-reboot snapshot.

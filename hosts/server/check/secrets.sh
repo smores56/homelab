@@ -9,7 +9,7 @@
 # a reinstall fail where the design says it must not.
 check "the account hash is a manifest value" \
   grep -qE '^smores-password-hash\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$' \
-  hosts/server/rootfs/usr/share/smortress/secrets.manifest
+  hosts/server/rootfs/usr/share/homelab/secrets.manifest
 check "the renderer reads the hash from ciphertext" \
   has 'secrets/boot.json' scripts/render-ignition.sh
 if grep -rIl --exclude-dir=check 'hosts/server/ignition/operator/smores-password-hash' \
@@ -25,7 +25,7 @@ check "the password unit requires the decrypt unit" \
 check "the password unit is ordered after the decrypt unit" \
   grep -qE '^After=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
 check "the password unit is skipped without its ciphertext" \
-  has 'ConditionPathExists=/run/smortress/secrets/smores-password-hash.yaml' \
+  has 'ConditionPathExists=/run/homelab/secrets/smores-password-hash.yaml' \
   hosts/server/units/systemd/smortress-password.service
 # The hash belongs in exactly one place outside /etc/shadow, and never in argv:
 # chpasswd reads it on stdin. A value in the unit file would be readable by every
@@ -219,13 +219,13 @@ check "the converge unit pages on failure" \
 # gone.
 check "notifications is a manifest document" \
   grep -qE '^notifications\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+document$' \
-  hosts/server/rootfs/usr/share/smortress/secrets.manifest
+  hosts/server/rootfs/usr/share/homelab/secrets.manifest
 
 # The health list is only meaningful if every line is active on a healthy host:
 # a unit the image does not enable is inactive at every boot, and so is one that
 # skips itself through a negated condition (the enrollment unit, after its
 # marker). Both are a health check that rolls back every deployment.
-units_file=hosts/server/rootfs/usr/share/smortress/deploy-units.txt
+units_file=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 check "the health list's unit file ships in the image" test -s "$units_file"
 check "the unit list is shipped by the rootfs copy" has 'COPY hosts/server/rootfs/ /' hosts/server/Containerfile
 check "the health list requires the decrypt step" grep -qxF 'smortress-sops-decrypt.service' "$units_file"

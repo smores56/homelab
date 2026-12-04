@@ -20,7 +20,7 @@ runbook=hosts/server/runbook.md
 @test "every secret the deploy path reads has a manifest line and a runbook step" {
     seeded=0
     while IFS= read -r secret; do
-        grep -qE "^${secret//./\\.}[[:space:]]" hosts/server/rootfs/usr/share/smortress/secrets.manifest || {
+        grep -qE "^${secret//./\\.}[[:space:]]" hosts/server/rootfs/usr/share/homelab/secrets.manifest || {
             printf '%s is read by the deploy path but is not in the decrypt manifest\n' "$secret" >&2
             seeded=1
         }

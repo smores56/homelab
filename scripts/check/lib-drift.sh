@@ -73,10 +73,10 @@ one_copy 'the sops env drop-in' lib/sudoers/20-sops-env '20-sops-env'
 one_copy 'the human gate drop-in' lib/sudoers/10-human-gate '10-human-gate'
 one_copy 'the agent socket keep' lib/sudoers/11-agent-socket '11-agent-socket'
 one_copy 'the containers policy' lib/containers/policy.json 'containers/policy\.json'
-one_copy 'the registry trust table' lib/containers/policy.d/smortress.json 'policy\.d/smortress\.json'
-one_copy 'the laptop registry trust table' lib/containers/policy.d/smorespro.json 'policy\.d/smorespro\.json'
-one_copy 'the registries.d entry' lib/containers/registries.d/ghcr.io-smortress.yaml \
-  'registries\.d/ghcr\.io-smortress\.yaml'
+one_copy 'the registry trust table' lib/containers/policy.d/server.json 'policy\.d/server\.json'
+one_copy 'the laptop registry trust table' lib/containers/policy.d/laptop.json 'policy\.d/laptop\.json'
+one_copy 'the registries.d entry' lib/containers/registries.d/ghcr.io-homelab.yaml \
+  'registries\.d/ghcr\.io-homelab\.yaml'
 one_copy 'the greenboot required check' lib/greenboot/required.d/10-health.sh \
   'greenboot/required\.d/10-health\.sh'
 # A host that is not in the tree yet is not drift: the pipeline lands before the
@@ -168,8 +168,8 @@ installs hosts/server/Containerfile \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
   lib/containers/render-policy.sh \
-  lib/containers/policy.d/smortress.json \
-  lib/containers/registries.d/ghcr.io-smortress.yaml \
+  lib/containers/policy.d/server.json \
+  lib/containers/registries.d/ghcr.io-homelab.yaml \
   lib/sudoers/10-human-gate \
   lib/sudoers/11-agent-socket \
   lib/sudoers/20-sops-env \
@@ -186,14 +186,14 @@ installs hosts/tang/Containerfile \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
   lib/containers/render-policy.sh \
-  lib/containers/policy.d/smorespi.json \
-  lib/containers/registries.d/ghcr.io-smortress.yaml
+  lib/containers/policy.d/tang.json \
+  lib/containers/registries.d/ghcr.io-homelab.yaml
 installs hosts/laptop/Containerfile \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
   lib/containers/render-policy.sh \
-  lib/containers/policy.d/smorespro.json \
-  lib/containers/registries.d/ghcr.io-smortress.yaml \
+  lib/containers/policy.d/laptop.json \
+  lib/containers/registries.d/ghcr.io-homelab.yaml \
   lib/sudoers/10-human-gate \
   lib/sudoers/20-sops-env
 
@@ -211,39 +211,43 @@ done
 
 # --- 4. per-host differences are data ------------------------------------------
 
-# The policy a host ships is the shared contract plus its own registry table, and
-# the image asserts at build time that the table names its key by the path the
+# The policy a host ships is the shared contract plus its role's registry table,
+# and the image asserts at build time that the table names its key by the path the
 # image installs. Composing them here is what turns a table that no longer merges
 # -- a transport-wide accept, a key at a path nothing installs -- into a failing
 # pull request instead of a rejected pull on a booted host.
-for host in smortress smorespro smorespi; do
-  # Same rule: a table for a host whose tree has not landed yet is skipped here
+#
+# The roles are the tables, so a role added to policy.d/ is covered without an
+# edit. The edge has no table of its own: it is the server image one derivation
+# on, so it ships the server's table and its own Containerfile renders nothing.
+for role in server laptop tang; do
+  # Same rule: a table for a role whose tree has not landed yet is skipped here
   # and checked by the host's own suite once it has.
-  [[ -r $lib/containers/policy.d/$host.json ]] || continue
-  table=$lib/containers/policy.d/$host.json
-  rendered=$("$lib/containers/render-policy.sh" "$host" 2>/dev/null) || rendered=''
+  [[ -r $lib/containers/policy.d/$role.json ]] || continue
+  table=$lib/containers/policy.d/$role.json
+  rendered=$("$lib/containers/render-policy.sh" "$role" 2>/dev/null) || rendered=''
   if [[ -z $rendered ]]; then
-    fail "lib/containers composes $host" "render-policy.sh $host produced nothing"
+    fail "lib/containers composes $role" "render-policy.sh $role produced nothing"
     continue
   fi
-  ok "lib/containers composes $host"
+  ok "lib/containers composes $role"
   if [[ $(jq -r '.default[0].type' <<<"$rendered") == reject ]]; then
-    ok "$host rejects by default"
+    ok "$role rejects by default"
   else
-    fail "$host rejects by default" 'the default rule is not reject'
+    fail "$role rejects by default" 'the default rule is not reject'
   fi
   if [[ $(jq -r '.transports.docker[""] // "absent"' <<<"$rendered") == absent ]]; then
-    ok "$host trusts no repository transport-wide"
+    ok "$role trusts no repository transport-wide"
   else
-    fail "$host trusts no repository transport-wide" \
+    fail "$role trusts no repository transport-wide" \
       'an empty docker scope shadows the default reject for every registry'
   fi
   if [[ $(jq -Sc '.transports.docker' <<<"$rendered") == "$(jq -Sc . "$table")" ]] &&
     [[ $(jq -Sc 'del(.transports.docker)' <<<"$rendered") == "$(jq -Sc . "$lib/containers/policy.json")" ]]; then
-    ok "$host's policy is the shared contract plus its own table"
+    ok "$role's policy is the shared contract plus its own table"
   else
-    fail "$host's policy is the shared contract plus its own table" \
-      "the render is not exactly policy.json plus policy.d/$host.json"
+    fail "$role's policy is the shared contract plus its own table" \
+      "the render is not exactly policy.json plus policy.d/$role.json"
   fi
 done
 
@@ -367,9 +371,20 @@ stale=(
   'rootfs/etc/containers/registries.d'
   '10-smortress-health.sh'
   '10-edge-health.sh'
+  # The namespace the fleet shares before it was named `homelab`: a reader that
+  # still resolves one of these reads a path the image no longer writes
+  # (decision:shared-state-and-anchors-live-under-homelab).
+  'usr/share/smortress'
+  'run/smortress'
+  'smortress-sysext.pem'
+  'registries.d/ghcr.io-smortress.yaml'
+  'policy.d/smortress.json'
+  'policy.d/smorespro.json'
+  'policy.d/smorespi.json'
 )
 for pattern in "${stale[@]}"; do
-  hit=$(grep -rIlF --exclude-dir=.git --exclude-dir=node_modules --exclude=lib-drift.sh --exclude=lib-drift.bats -- "$pattern" "$repo" 2>/dev/null |
+  hit=$(grep -rIlF --exclude-dir=.git --exclude-dir=node_modules --exclude=lib-drift.sh --exclude=lib-drift.bats \
+    --exclude=names.allowlist -- "$pattern" "$repo" 2>/dev/null |
     sed "s|^$repo/||" | sort | tr '\n' ' ') || true
   if [[ -z ${hit// /} ]]; then
     ok "nothing names the retired path $pattern"

@@ -192,13 +192,13 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
     dir=$BATS_TEST_TMPDIR/path
     fixture "$dir"
     mkdir -p "$dir/scripts"
-    printf 'install -D -m 0644 policy.json /usr/share/smortress/policy.json\n' \
+    printf 'install -D -m 0644 policy.json /usr/share/smoresnet/policy.json\n' \
         >"$dir/scripts/install-policy.sh"
     track "$dir" path
     run_check "$dir"
     assert_failure
     assert_output --partial 'carries a host identity'
-    assert_output --partial '/usr/share/smortress'
+    assert_output --partial '/usr/share/smoresnet'
 }
 
 # The program root and the unit root are the same namespace as the four roots

@@ -40,7 +40,7 @@ skopeo inspect --raw "docker://${ref%@*}:${digest/:/-}.sig" >/dev/null 2>&1 || {
 }
 policy=$(mktemp)
 trap 'rm -f "$policy"' EXIT
-"$repo/lib/containers/render-policy.sh" smortress >"$policy"
+"$repo/lib/containers/render-policy.sh" server >"$policy"
 jq -e '.default[0].type == "reject"' "$policy" >/dev/null
 # An array where containers/image expects a repository map is not a weaker rule,
 # it is an unreadable file: the ostree importer refuses the whole policy with

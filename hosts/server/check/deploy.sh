@@ -90,7 +90,7 @@ fi
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh \
-    hosts/server/rootfs/usr/share/smortress/deploy-units.txt \
+    hosts/server/rootfs/usr/share/homelab/deploy-units.txt \
     lib/systemd/units/platform-update.service.in lib/systemd/units/platform-update.timer.in \
     lib/systemd/units/sysext-update.service.in lib/systemd/units/sysext-update.timer.in \
     lib/systemd/units/sysext-boot.service.in \
@@ -208,9 +208,9 @@ check "the terminal unit pins the owner" \
   grep -qx 'ConditionUser=smores' "$zellij_unit"
 check "the pinned owner is the one the image lingers" \
   bash -c 'u=$(sed -n "s/^ConditionUser=//p" "$1"); grep -qx "f /var/lib/systemd/linger/$u 0644 root root -" "$2"' \
-  _ "$zellij_unit" hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+  _ "$zellij_unit" hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the image lingers the owner so the terminal starts at boot" \
-  has 'f /var/lib/systemd/linger/smores 0644 root root -' hosts/server/rootfs/etc/tmpfiles.d/smortress.conf
+  has 'f /var/lib/systemd/linger/smores 0644 root root -' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 if [[ -e hosts/server/units/systemd/smortress-zellij-web.service ]]; then
   bad "the terminal has no system unit"
 else
@@ -271,15 +271,15 @@ check "the runtime image makes the agent proxy executable" \
 # `COPY hosts/server/rootfs/ /` is what puts these in the image, so a template that is
 # missing from the tree is missing from the image.
 check "image rootfs carries the agent config templates" \
-  test -s hosts/server/rootfs/usr/share/smortress/agent/local-config.json -a -s hosts/server/rootfs/usr/share/smortress/agent/general-config.json
+  test -s hosts/server/rootfs/usr/share/homelab/agent/local-config.json -a -s hosts/server/rootfs/usr/share/homelab/agent/general-config.json
 for template in local-config.json general-config.json; do
   # The image ships them through `COPY hosts/server/rootfs/ /`, so a template that is not
   # tracked here is not in the image either.
-  check "the agent template $template exists" test -s "hosts/server/rootfs/usr/share/smortress/agent/$template"
+  check "the agent template $template exists" test -s "hosts/server/rootfs/usr/share/homelab/agent/$template"
   # The proxy holds the only hosted credential and the local model authenticates
   # nothing, so a template that names any key but the placeholder is a leak.
   if jq -e '[.providers[]?.apiKey // "none"] | all(. == "none")' \
-    "hosts/server/rootfs/usr/share/smortress/agent/$template" >/dev/null; then
+    "hosts/server/rootfs/usr/share/homelab/agent/$template" >/dev/null; then
     ok "the agent template $template carries no real api key"
   else
     bad "the agent template $template carries no real api key"
@@ -300,15 +300,15 @@ else
 fi
 for template in local-config.json general-config.json; do
   check "the $template names the tinyfish proxy, not the provider" \
-    grep -qF 'http://smortress-tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/smortress/agent/$template"
-  if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/smortress/agent/$template"; then
+    grep -qF 'http://smortress-tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/homelab/agent/$template"
+  if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/homelab/agent/$template"; then
     bad "the $template never names the tinyfish upstream"
   else
     ok "the $template never names the tinyfish upstream"
   fi
   check "the $template routes web tools through the MCP server" \
     jq -e '.tools.web.enable == false and (.tools.mcp_servers.tinyfish.enabled_tools | index("fetch_content"))' \
-    "hosts/server/rootfs/usr/share/smortress/agent/$template"
+    "hosts/server/rootfs/usr/share/homelab/agent/$template"
 done
 key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
   sort | paste -sd' ')
@@ -340,7 +340,7 @@ probe "agent config seeding is idempotent" grep -qF 'cp -n "$template" "$config"
 # The hledger projection's account mapping is seeded from the image the same way,
 # so the template is what an operator's copy starts from and must ship with it.
 check "image rootfs carries the hledger account mapping" \
-  test -s hosts/server/rootfs/usr/share/smortress/agent/hledger-accounts.json
+  test -s hosts/server/rootfs/usr/share/homelab/agent/hledger-accounts.json
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
 probe "the hledger mapping is seeded once and never overwritten" \
   grep -qF 'cp -n "$template_dir/hledger-accounts.json"' hosts/server/scripts/agent-config-seed.sh

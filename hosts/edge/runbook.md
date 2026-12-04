@@ -86,7 +86,7 @@ EOF
 **The key is on stdin and never in argv**: an argument is in
 `/proc/<pid>/cmdline` for every user on the box and in the shell's history, and a
 here-document is in neither. `TS_AUTHKEY` is the preauthorized `tag:vps` key, typed
-once; the box keeps it root-only at `/etc/smoresnet/tailscale-authkey`, and the join
+once; the box keeps it root-only at `/etc/homelab/tailscale-authkey`, and the join
 unit re-runs on every boot until the node has enrolled.
 
 **The first boot after an install or a reinstall holds, pages once and writes the
@@ -149,7 +149,7 @@ The file server keeps its full sandbox: it mounts nothing.
 
 The reader's only credential is
 `/usr/share/smoresnet/recovery.secret`, the public ciphertext blob in the image;
-`/etc/smoresnet/recovery.secret` overrides it when an operator has put one there.
+`/etc/homelab/recovery.secret` overrides it when an operator has put one there.
 No file on this box holds the family password: it arrives with each request and
 is used to derive the blob's key, and only a hash of the request header is kept. `/var/cache/recovery`
 is restic's cache and holds the repository's encrypted pack and index copies only.
@@ -240,14 +240,14 @@ page names the failed unit and carries the tail of its status. The page unit is
 rendered into the image from `lib/systemd/units/deploy-page@.service.in`, the same body
 the server runs, with this host's values from `lib/hosts.d/edge.env`. Its
 dead-man URL is the operator's, staged on the box once and read from
-`/etc/smoresnet/notifications.yaml`:
+`/etc/homelab/notifications.yaml`:
 
 ```sh
-sudo install -d /etc/smoresnet
-sudo install -d -m 0700 /etc/smoresnet
-sudo sh -c 'umask 077; grep -q "^edge-boot:" /etc/smoresnet/notifications.yaml ||
-  printf "edge-boot: %s\n" "<ping url>" >>/etc/smoresnet/notifications.yaml'
-sudo grep -q '^edge-boot:' /etc/smoresnet/notifications.yaml && echo staged
+sudo install -d /etc/homelab
+sudo install -d -m 0700 /etc/homelab
+sudo sh -c 'umask 077; grep -q "^smoresnet-boot:" /etc/homelab/notifications.yaml ||
+  printf "smoresnet-boot: %s\n" "<ping url>" >>/etc/homelab/notifications.yaml'
+sudo grep -q '^smoresnet-boot:' /etc/homelab/notifications.yaml && echo staged
 ```
 
 Without that file the page is a journal line instead of a page, which is the
@@ -366,6 +366,36 @@ commands above — the counter spent, `bootc status` showing the previous
 deployment, and then a green boot after the removal that puts
 `boot_success=1 boot_counter=3` back. A slower equivalent without a drill file is
 `systemctl mask caddy` followed by a reboot, unmasked afterwards.
+
+### Move the box's state into the homelab namespace
+
+The shared paths are named `homelab` now: the operator's files live under
+`/etc/homelab` and the enrolment marker under `/var/lib/homelab`. The image ships
+the new names and reads nothing else, so move the directory in the same window as
+the switch, before the first boot that starts the new units:
+
+```sh
+sudo install -d -m 0700 /etc/homelab /var/lib/homelab
+sudo mv /etc/smoresnet/. /etc/homelab/      # notifications.yaml, tailscale-authkey, recovery.secret
+sudo rmdir /etc/smoresnet                   # fails if a file was left behind: read `ls -A`
+sudo mv /var/lib/smoresnet/tailscale-enrolled /var/lib/homelab/tailscale-enrolled
+sudo rmdir /var/lib/smoresnet
+sudo rm -f /etc/tmpfiles.d/smoresnet-edge.conf
+```
+
+**Move the marker; do not recreate it.** It is what tells
+`smoresnet-tailscale-up.service` the box is already on the tailnet, and a missing
+marker sends it back through `tailscale up` with whatever key
+`/etc/homelab/tailscale-authkey` still holds. `/etc/tmpfiles.d/smoresnet-edge.conf`
+is the previous image's fragment, and bootc keeps an `/etc` file the image drops: left
+in place it makes the old state directory again at every boot.
+
+Prove the two files the units read are where they now look:
+
+```sh
+sudo grep -q '^smoresnet-boot:' /etc/homelab/notifications.yaml && echo staged
+sudo test -e /var/lib/homelab/tailscale-enrolled && echo enrolled
+```
 
 ## The zone, when it changes
 

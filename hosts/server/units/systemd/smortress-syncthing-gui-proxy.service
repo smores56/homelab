@@ -47,8 +47,8 @@ Group=caddy
 # Validate before listening: a Caddyfile that does not parse is a build failure
 # (hosts/server/Containerfile validates it too), and at boot this turns a unit
 # that would crash-loop into one that fails with Caddy's own message.
-ExecStartPre=/usr/bin/caddy validate --config /usr/share/smortress/syncthing-gui.Caddyfile --adapter caddyfile
-ExecStart=/usr/bin/caddy run --config /usr/share/smortress/syncthing-gui.Caddyfile --adapter caddyfile
+ExecStartPre=/usr/bin/caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile --adapter caddyfile
+ExecStart=/usr/bin/caddy run --config /usr/share/homelab/syncthing-gui.Caddyfile --adapter caddyfile
 # Cleared, not repointed: the Caddyfile sets `admin off`, so there is no API for
 # `caddy reload` to reach and a successful-looking reload would be a lie.
 ExecReload=

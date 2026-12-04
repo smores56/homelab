@@ -204,7 +204,7 @@ Podman (image layers, container storage) is bounded by nothing yet.
 ## What the deploy adds
 
 The tenant's image policy is root-owned at
-`/usr/share/smortress/apps-policy.json` and named by every rendered unit with
+`/usr/share/homelab/apps-policy.json` and named by every rendered unit with
 `PodmanArgs=--signature-policy=…`. It is `insecureAcceptAnything`: the flag names
 *which* policy applies, and this one enforces nothing, so no tenant image is
 signature-checked. What bounds a tenant image is the schema's tag rule (`image`
@@ -228,7 +228,7 @@ designed for it.
 `OnUnitActiveSec=5min` and starts `smortress-apps.service`, which runs
 `/usr/libexec/deploy-apps sync`. One run, in this order:
 
-1. **Lock, then sweep.** The run takes `/run/smortress-deploy/deploy.lock`, the
+1. **Lock, then sweep.** The run takes `/run/homelab/deploy/deploy.lock`, the
    one lock a manual run and the timer share, so a hand-started converge queues
    behind a tick rather than racing one. It then removes every work directory
    under `/var/lib/homelab/deploy/work` older than an hour: those hold the
@@ -281,7 +281,7 @@ recorded, so the next tick rewrites the same tree rather than trusting it.
 **A failed run pages.** The probe names every app it could not reach, the run exits
 non-zero, and `smortress-apps.service` carries
 `OnFailure=deploy-page@%n.service`: `deploy-page` reads the dead-man URL from
-`/run/smortress/secrets/notifications.yaml` and posts the failed unit with the
+`/run/homelab/secrets/notifications.yaml` and posts the failed unit with the
 tail of its status. A registry that is unreachable costs the tick, not the
 converge — the image moves on the next one.
 
@@ -314,7 +314,7 @@ a command substitution.
 **Serving means the loopback port.** An app that is `active` but never bound its
 port is a failure, and the probe is what tells the two apart. That is also why no
 unit that reads the plan is on greenboot's list
-(`/usr/share/smortress/deploy-units.txt`), and why the converge rather than the
+(`/usr/share/homelab/deploy-units.txt`), and why the converge rather than the
 boot check is what refuses a revision: an app down an hour after the boot is an
 apps revision, and a platform rollback for one would make the rollback mean the
 wrong thing.

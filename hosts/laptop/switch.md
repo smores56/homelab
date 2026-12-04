@@ -4,8 +4,9 @@ This is the operator runbook for moving an installed Fedora Atomic host to the
 laptop image published as `ghcr.io/smores56/homelab-platform/laptop`, and for getting
 back. It is the only document that recommends touching `bootc` on the laptop.
 
-It is for the laptop only: smortress ships `smortress.pub` and its own policy,
-so running step 2 there edits the server's trust. Check the host first:
+It is for the laptop only: every host installs the one fleet key as
+`/etc/pki/containers/homelab.pub` and trusts its own repository under it, so
+running step 2 on another host edits that host's trust. Check the host first:
 
 ```sh
 [ "$(hostname)" = smorespro ] || { echo "wrong host: $(hostname)"; exit 1; }
@@ -66,7 +67,7 @@ rejected. Open the running policy first:
 ```sh
 # Only when this host already runs the old image and has a policy file.
 sudo cp /etc/containers/policy.json /etc/containers/policy.json.pre-rename
-sudo jq --arg k /etc/pki/containers/smorespro.pub \
+sudo jq --arg k /etc/pki/containers/homelab.pub \
   '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"] = [{"type":"sigstoreSigned","keyPath":$k,"signedIdentity":{"type":"matchRepository"}}]' \
   /etc/containers/policy.json >/tmp/policy.json
 sudo mv /tmp/policy.json /etc/containers/policy.json
@@ -79,8 +80,8 @@ exists". The new image ships this file, but the switch's pull uses the running
 host's copy.
 
 ```sh
-sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-smortress.yaml \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-smortress.yaml
+sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-homelab.yaml \
+  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-homelab.yaml
 ```
 
 Then verify the pull before switching: the policy below is the one the image
@@ -92,14 +93,14 @@ first boot onward the image's own policy enforces every upgrade.
 tmp=$(mktemp -d)
 mkdir -p "$tmp/registries.d"
 # The policy is two halves, exactly as lib/containers/render-policy.sh renders
-# them: policy.json is the base every host shares, policy.d/smorespro.json is
+# them: policy.json is the base every host shares, policy.d/laptop.json is
 # this host's registry map.
 curl -fsSLo "$tmp/cosign.pub" \
   https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/cosign.pub
 curl -fsSLo "$tmp/policy.json" \
   https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/policy.json
 curl -fsSLo "$tmp/policy.d.smorespro.json" \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/policy.d/smorespro.json
+  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/policy.d/laptop.json
 jq --slurpfile table "$tmp/policy.d.smorespro.json" \
   '.transports = ({docker: $table[0]} + .transports)' \
   "$tmp/policy.json" >"$tmp/policy.rendered.json"
@@ -107,7 +108,7 @@ jq --arg k "$tmp/cosign.pub" \
   '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath=$k' \
   "$tmp/policy.rendered.json" >"$tmp/policy.local.json"
 curl -fsSLo "$tmp/registries.d/laptop.yaml" \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-smortress.yaml
+  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-homelab.yaml
 # As root: bootc pulls with root's auth, and a private package needs it.
 sudo skopeo copy --policy "$tmp/policy.local.json" --registries.d "$tmp/registries.d" \
   docker://ghcr.io/smores56/homelab-platform/laptop:latest "dir:$tmp/out"

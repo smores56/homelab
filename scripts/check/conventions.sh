@@ -58,7 +58,7 @@ for path in "${tracked[@]}"; do
     head=${head:+$head/}$part
     # `rootfs/` and a containers `registries.d/` are named by the machine: the
     # first by the absolute path it is installed at, the second by the image
-    # reference its config applies to (`ghcr.io-smortress.yaml`).
+    # reference its config applies to (`ghcr.io-homelab.yaml`).
     [[ $part == rootfs || $part == registries.d ]] && break
     [[ $part == .* ]] && continue
     [[ $conventional == *" $part "* ]] && continue

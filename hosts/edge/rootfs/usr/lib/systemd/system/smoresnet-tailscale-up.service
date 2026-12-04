@@ -4,7 +4,7 @@
 # bootstrap's `tailscale up` line, with one difference that matters: the key is a
 # systemd credential, not a shell argument and not a file the command names.
 #
-# LoadCredential= reads /etc/smoresnet/tailscale-authkey as root and hands the
+# LoadCredential= reads /etc/homelab/tailscale-authkey as root and hands the
 # service a 0400 copy under $CREDENTIALS_DIRECTORY, so the key never appears in
 # the unit file, in the command line (where `ps` would show it) or in the
 # environment. edge-bootstrap writes that file from stdin (design #939 section 4),
@@ -22,24 +22,24 @@ Description=Join the edge to the tailnet
 Requires=firewalld.service tailscaled.service
 Wants=network-online.target
 After=network-online.target firewalld.service tailscaled.service
-ConditionPathExists=/etc/smoresnet/tailscale-authkey
-ConditionPathExists=!/var/lib/smoresnet/tailscale-enrolled
+ConditionPathExists=/etc/homelab/tailscale-authkey
+ConditionPathExists=!/var/lib/homelab/tailscale-enrolled
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-LoadCredential=tailscale-authkey:/etc/smoresnet/tailscale-authkey
+LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey
 # --advertise-tags is the tag the preauthorized key was minted for (tag:vps); a
 # re-enrollment with an untagged key would need this line and a key allowed to
 # apply the tag. --accept-routes stays off: the edge serves the internet, it does
 # not route for the tailnet.
 ExecStart=/usr/bin/tailscale up --hostname=smoresnet --advertise-tags=tag:vps --accept-routes=false --ssh=false --auth-key=file:${CREDENTIALS_DIRECTORY}/tailscale-authkey
-# tmpfiles creates /var/lib/smoresnet 0700 at boot (etc/tmpfiles.d/
+# tmpfiles creates /var/lib/homelab 0700 at boot (etc/tmpfiles.d/
 # smoresnet-edge.conf) because a unit that names it in ReadWritePaths would fail
 # its namespace setup with 226/NAMESPACE before this line could ever run. This
 # stays as a re-assert for a box whose fragment was dropped.
-ExecStart=/usr/bin/install -d -m 0700 /var/lib/smoresnet
-ExecStart=/usr/bin/touch /var/lib/smoresnet/tailscale-enrolled
+ExecStart=/usr/bin/install -d -m 0700 /var/lib/homelab
+ExecStart=/usr/bin/touch /var/lib/homelab/tailscale-enrolled
 
 [Install]
 WantedBy=multi-user.target

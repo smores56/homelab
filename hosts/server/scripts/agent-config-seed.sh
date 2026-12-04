@@ -22,8 +22,8 @@
 # directly.
 set -euo pipefail
 
-secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/smortress/secrets}
-template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/usr/share/smortress/agent}
+secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/homelab/secrets}
+template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/usr/share/homelab/agent}
 agent_root=${SMORTRESS_AGENT_ROOT:-/var/lib/agent}
 
 die() {

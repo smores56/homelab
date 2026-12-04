@@ -60,10 +60,10 @@ resolve_target() {
 secret_has_producer() {
   local host=$1 path=$2 name
   case $path in
-    /run/smortress/secrets/*)
+    /run/homelab/secrets/*)
       name=${path##*/}
       awk -v want="$name" '$1 == want { found = 1 } END { exit !found }' \
-        "$repo/hosts/server/rootfs/usr/share/smortress/secrets.manifest"
+        "$repo/hosts/server/rootfs/usr/share/homelab/secrets.manifest"
       ;;
     *)
       # No decrypt path on the edge: an operator stages the file, and the runbook
@@ -164,7 +164,7 @@ for host in server edge; do
     else
       fail "$host: $path has a producer" 'no manifest entry, path row or runbook step makes it'
     fi
-  done < <(grep -rhoE '/run/smortress/secrets/[^ "]+|/etc/smoresnet/[^ "]+' "$out" | sort -u)
+  done < <(grep -rhoE '/run/homelab/secrets/[^ "]+|/etc/homelab/[^ "]+' "$out" | sort -u)
 
   rm -rf "$out"
   trap - EXIT

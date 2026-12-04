@@ -22,13 +22,13 @@ checker=scripts/check/plane-graph.sh
 # and runbook.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server/rootfs/usr/share/smortress" "$dir/hosts/edge"
+    mkdir -p "$dir/lib" "$dir/scripts/check" "$dir/hosts/server/rootfs/usr/share/homelab" "$dir/hosts/edge"
     cp -a lib/systemd lib/hosts.d "$dir/lib/"
     cp "$checker" scripts/check/lib.sh "$dir/scripts/check/"
     cp hosts/server/Containerfile "$dir/hosts/server/"
     cp hosts/edge/Containerfile "$dir/hosts/edge/"
-    cp hosts/server/rootfs/usr/share/smortress/secrets.manifest \
-        "$dir/hosts/server/rootfs/usr/share/smortress/"
+    cp hosts/server/rootfs/usr/share/homelab/secrets.manifest \
+        "$dir/hosts/server/rootfs/usr/share/homelab/"
     cp hosts/edge/unit-paths.tsv hosts/edge/runbook.md "$dir/hosts/edge/"
 }
 
@@ -83,5 +83,5 @@ mutation_fails() {
 
 @test "a decrypted secret with no manifest entry fails the graph" {
     mutation_fails 'has a producer' \
-        sed -i '/^notifications.yaml/d' hosts/server/rootfs/usr/share/smortress/secrets.manifest
+        sed -i '/^notifications.yaml/d' hosts/server/rootfs/usr/share/homelab/secrets.manifest
 }

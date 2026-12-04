@@ -57,7 +57,7 @@ sits behind it is a read-only tree.
 The password is never stored. The reader decrypts
 `hosts/edge/rootfs/usr/share/smoresnet/recovery.secret` (public ciphertext,
 shipped in the signed image, 0644) with it and accepts the request only if
-AES-256-GCM authenticates. `/etc/smoresnet/recovery.secret` overrides the image
+AES-256-GCM authenticates. `/etc/homelab/recovery.secret` overrides the image
 copy when an operator has placed one.
 
 - Key derivation: scrypt, `N=2^17`, `r=8`, `p=1` -- about 128 MiB and roughly a
@@ -284,8 +284,8 @@ emergency path is the override plus a restart of the reader, with no rebuild:
 # from the machine that generated it: there is no checkout on the edge, and the
 # shipped blob is the image's own copy, so it rotates nothing
 scp hosts/edge/rootfs/usr/share/smoresnet/recovery.secret smoresnet:/tmp/recovery.secret
-ssh smoresnet 'sudo install -d -m 0755 /etc/smoresnet \
-  && sudo install -m 0644 /tmp/recovery.secret /etc/smoresnet/recovery.secret \
+ssh smoresnet 'sudo install -d -m 0755 /etc/homelab \
+  && sudo install -m 0644 /tmp/recovery.secret /etc/homelab/recovery.secret \
   && rm -f /tmp/recovery.secret \
   && sudo systemctl restart smoresnet-recovery'
 ```

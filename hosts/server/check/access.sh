@@ -45,7 +45,7 @@ check "the sudo key file is installed 0600" has 'chmod 0600 /etc/ssh/sudo_author
 # against the caller's own socket, which sudodomain already allows -- a rule
 # asking for connect grants nothing and looks like a policy that never loaded.
 check "no local sudo policy module ships" \
-  test ! -e hosts/server/rootfs/usr/share/smortress/selinux/smortress_sudo_rssh.cil
+  test ! -e hosts/server/rootfs/usr/share/selinux/smortress/smortress_sudo_rssh.cil
 check "no policy loader unit ships" \
   test ! -e hosts/server/units/systemd/smortress-selinux-sudo-rssh.service
 check "no policy loader script ships" \
@@ -85,17 +85,17 @@ fi
 # nowhere to be, which is what scripts/check/lib-drift.sh holds.
 policy=$(mktemp)
 trap 'rm -f "$policy"' EXIT
-./lib/containers/render-policy.sh smortress >"$policy"
+./lib/containers/render-policy.sh server >"$policy"
 probe "policy rejects by default" jq -e '.default[0].type == "reject"' "$policy"
 # An empty docker scope is the transport default and shadows the global reject
 # for every registry reference, so it must not exist.
 probe "no docker transport-wide accept" jq -e '.transports.docker[""] == null' "$policy"
 check "firewalld is enabled in the image" has "firewalld.service" hosts/server/Containerfile
 probe "policy trusts the smortress key by path" jq -e \
-  '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/smortress.pub"' \
+  '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' \
   "$policy"
 check "signature attachments enabled for our repo" has 'use-sigstore-attachments: true' \
-  lib/containers/registries.d/ghcr.io-smortress.yaml
+  lib/containers/registries.d/ghcr.io-homelab.yaml
 
 if [[ -f lib/containers/cosign.pub ]]; then
   check "operator public key is PEM" has 'BEGIN PUBLIC KEY' lib/containers/cosign.pub
@@ -148,7 +148,7 @@ for q in "${quadlets[@]}"; do
   # A container that mounts a decrypted secret, directly or as a Podman secret,
   # must never start before the decrypt unit; one that uses no secret (the
   # machine learning cache, Syncthing's own config) has nothing to wait for.
-  if grep -qE '^(Secret=|Volume=/run/smortress/secrets)' "$q"; then
+  if grep -qE '^(Secret=|Volume=/run/homelab/secrets)' "$q"; then
     check "$q requires the decrypt unit" grep -qE '^Requires=.*smortress-sops-decrypt\.service' "$q"
     check "$q starts after the decrypt unit" grep -qE '^After=.*smortress-sops-decrypt\.service' "$q"
   fi
@@ -313,7 +313,7 @@ for cipher in secrets/*.yaml secrets/*.json; do
   check "$name is ciphertext" grep -q 'ENC\[' "$cipher"
   if grep -q 'sops-decrypt-ok' "$cipher"; then bad "$name leaks plaintext"; else ok "$name has no plaintext canary"; fi
   if [[ $name == *.json ]]; then
-    check "$name is a declared bundle" grep -qE "[[:space:]]${name//./\\.}[[:space:]]" hosts/server/rootfs/usr/share/smortress/secrets.manifest
+    check "$name is a declared bundle" grep -qE "[[:space:]]${name//./\\.}[[:space:]]" hosts/server/rootfs/usr/share/homelab/secrets.manifest
   fi
 done
 # The reverse direction matters just as much: the boot decrypt fails closed on
@@ -321,13 +321,13 @@ done
 # sops-decrypt goes down with it.
 while read -r name bundle; do
   check "$name has committed ciphertext" test -s "secrets/$bundle"
-done < <(awk '!/^[[:space:]]*(#|$)/ && NF >= 7 { print $1, $2 }' hosts/server/rootfs/usr/share/smortress/secrets.manifest)
+done < <(awk '!/^[[:space:]]*(#|$)/ && NF >= 7 { print $1, $2 }' hosts/server/rootfs/usr/share/homelab/secrets.manifest)
 
 # The ciphertext moved from the image to /var: a rotation is an operator write and
 # a restart of the decrypt unit, not an OS image and a reboot. The baked set is
 # only the seed for a host that has none yet.
 check "the boot decrypt reads the host ciphertext" \
-  has 'SMORTRESS_SECRETS_SRC:-/var/lib/smortress/secrets' hosts/server/scripts/sops-decrypt.sh
+  has 'SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets' hosts/server/scripts/sops-decrypt.sh
 check "the boot decrypt seeds the host copy first" \
   has 'ExecStartPre=/usr/libexec/smortress-secrets-seed' hosts/server/units/systemd/smortress-sops-decrypt.service
 
@@ -338,13 +338,13 @@ check "the boot decrypt seeds the host copy first" \
 # seed reads the bootc-owned path, and the /etc path stays the decrypt's default
 # so a rollback to an image that only read /etc still finds a manifest.
 check "the manifest ships at the bootc-owned path" \
-  test -s hosts/server/rootfs/usr/share/smortress/secrets.manifest
+  test -s hosts/server/rootfs/usr/share/homelab/secrets.manifest
 check "no manifest ships under /etc" no_file_exists hosts/server/rootfs/etc/smortress/secrets.manifest
 check "the build makes the manifest world-readable" \
-  has 'chmod 0644 /etc/pki/containers/smortress.pub /usr/share/smortress/secrets.manifest' \
+  has 'chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest' \
   hosts/server/Containerfile
 check "the seed reads the bootc-owned manifest" \
-  has 'SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/smortress/secrets.manifest' \
+  has 'SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/homelab/secrets.manifest' \
   hosts/server/scripts/smortress-secrets-seed.sh
 check "the seed refreshes the manifest the decrypt reads" \
   has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' \
@@ -362,5 +362,5 @@ check "the boot decrypt still reads the /etc copy" \
 for name in agent-github-token.yaml sdlc-github-token.yaml; do
   check "$name is a root-only manifest value" \
     grep -qE "^${name//./\\.}[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$" \
-    hosts/server/rootfs/usr/share/smortress/secrets.manifest
+    hosts/server/rootfs/usr/share/homelab/secrets.manifest
 done

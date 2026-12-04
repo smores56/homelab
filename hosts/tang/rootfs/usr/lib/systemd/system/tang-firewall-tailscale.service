@@ -6,7 +6,7 @@
 Description=Bind tailscale0 to the firewalld tailscale zone
 Requires=firewalld.service tailscaled.service
 After=firewalld.service tailscaled.service tang-tailscale-up.service
-ConditionPathExists=/var/lib/tang/tailscale-enrolled
+ConditionPathExists=/var/lib/homelab/tailscale-enrolled
 
 [Service]
 Type=oneshot

@@ -6,7 +6,7 @@
 # trust anchor for the merge, the updater rendered from the platform templates,
 # and the signed baseline a boot with no network installs.
 
-if grep -qxF 'COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/smortress-sysext.pem' Containerfile &&
+if grep -qxF 'COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem' Containerfile &&
   grep -qxF 'COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in /run/build/units/' Containerfile; then
   ok "the image ships the merge's trust anchor and renders the sysext units"
 else

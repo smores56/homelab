@@ -6,19 +6,19 @@
 # One row per name, `<name> TAB <task> <why>`, sorted by name. The name is a unit
 # filename under a host tree, a Quadlet `ContainerName=`, or the path literal
 # whose first token-carrying component it is: of
-# `/usr/share/smortress/agent/local-config.json` the row is
-# `/usr/share/smortress`, and of `/run/build/server.env` the row is the literal
+# `/usr/share/smorespro/agent/local-config.json` the row is
+# `/usr/share/smorespro`, and of `/run/build/server.env` the row is the literal
 # itself, because the component that names the role is the component that moves.
+#
+# A row the sweep owns names a path a runbook's maintenance step still quotes: the
+# rename has landed, and what survives is the exact `mv` an operator runs on a host
+# that predates it.
 /etc/caddy/edge.env	T6 the edge units, programs and paths drop the prefix
-/etc/containers/registries.d/ghcr.io-smortress.yaml	T3 the shared paths move under homelab
 /etc/firewalld/zones/tang.xml	T13 the tang tree drops the prefix and adopts the rendered plane
 /etc/nftables/smortress-apps-deny.nft	T5 the server payload units, Quadlets and programs drop the prefix
 /etc/nftables/smortress-apps.nft	T5 the server payload units, Quadlets and programs drop the prefix
-/etc/pki/containers/smorespro.pub	T3 the shared paths move under homelab
-/etc/pki/containers/smortress.pub	T3 the shared paths move under homelab
-/etc/pki/containers/tang.pub	T13 the tang tree drops the prefix and adopts the rendered plane
-/etc/smoresnet	T3 the shared paths move under homelab
-/etc/smortress	T3 the shared paths move under homelab
+/etc/smoresnet	T12 the sweep drops the maintenance steps' old names
+/etc/smortress	T4 the server boot-path units drop the prefix
 /etc/systemd/system/multi-user.target.wants/smoresnet-	T6 the edge units, programs and paths drop the prefix
 /etc/systemd/system/multi-user.target.wants/smoresnet-copyparty.service	T6 the edge units, programs and paths drop the prefix
 /etc/systemd/system/multi-user.target.wants/smoresnet-firewall-prejoin.service	T6 the edge units, programs and paths drop the prefix
@@ -39,16 +39,14 @@
 /etc/systemd/user/default.target.wants/smortress-zellij-web.service	T4 the server boot-path units drop the prefix
 /etc/systemd/user/timers.target.wants/smortress-zellij-main.timer	T4 the server boot-path units drop the prefix
 /etc/sysusers.d/smortress-apps.conf	T5 the server payload units, Quadlets and programs drop the prefix
-/etc/tang	T13 the tang tree drops the prefix and adopts the rendered plane
-/etc/tmpfiles.d/smoresnet-edge.conf	T3 the shared paths move under homelab
-/etc/tmpfiles.d/smortress.conf	T3 the shared paths move under homelab
+/etc/tang	T12 the sweep drops the maintenance steps' old names
+/etc/tmpfiles.d/smoresnet-edge.conf	T12 the sweep drops the maintenance steps' old names
+/etc/tmpfiles.d/smortress.conf	T12 the sweep drops the maintenance steps' old names
 /run/build/baseline/edge.sysext.raw	T6 the edge units, programs and paths drop the prefix
 /run/build/baseline/laptop.sysext.raw	T7 the laptop units and programs drop the prefix
 /run/build/edge.env	T6 the edge units, programs and paths drop the prefix
 /run/build/laptop.env	T7 the laptop units and programs drop the prefix
 /run/build/server.env	T5 the server payload units, Quadlets and programs drop the prefix
-/run/smortress	T3 the shared paths move under homelab
-/run/smortress-deploy	T3 the shared paths move under homelab
 /usr/lib/systemd/system/caddy.service.d/10-smoresnet.conf	T6 the edge units, programs and paths drop the prefix
 /usr/lib/systemd/system/smoresnet-	T6 the edge units, programs and paths drop the prefix
 /usr/lib/systemd/system/smoresnet-copyparty.service	T6 the edge units, programs and paths drop the prefix
@@ -99,17 +97,15 @@
 /usr/share/containers/systemd/smortress-agent-config.container	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/share/containers/systemd/smortress-source-watch.container	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/share/containers/systemd/smortress-syncthing-hostcheck.container	T5 the server payload units, Quadlets and programs drop the prefix
-/usr/share/selinux/smortress	T3 the shared paths move under homelab
-/usr/share/smoresnet	T3 the shared paths move under homelab
-/usr/share/smorespro	T3 the shared paths move under homelab
-/usr/share/smortress	T3 the shared paths move under homelab
-/usr/share/tang	T13 the tang tree drops the prefix and adopts the rendered plane
+/usr/share/selinux/smortress	T5 the server payload units, Quadlets and programs drop the prefix
+/usr/share/smoresnet	T6 the edge units, programs and paths drop the prefix
+/usr/share/smorespro	T7 the laptop units and programs drop the prefix
 /var/lib/extensions/server.sysext.raw	T5 the server payload units, Quadlets and programs drop the prefix
 /var/lib/extensions/server.sysext.raw.prev	T5 the server payload units, Quadlets and programs drop the prefix
-/var/lib/smoresnet	T3 the shared paths move under homelab
-/var/lib/smortress	T3 the shared paths move under homelab
-/var/lib/tang	T13 the tang tree drops the prefix and adopts the rendered plane
-/var/lib/tang-update	T13 the tang tree drops the prefix and adopts the rendered plane
+/var/lib/smoresnet	T12 the sweep drops the maintenance steps' old names
+/var/lib/smortress	T12 the sweep drops the maintenance steps' old names
+/var/lib/tang	T12 the sweep drops the maintenance steps' old names
+/var/lib/tang-update	T12 the sweep drops the maintenance steps' old names
 smoresnet-copyparty.service	T6 the edge units, programs and paths drop the prefix
 smoresnet-firewall-prejoin.service	T6 the edge units, programs and paths drop the prefix
 smoresnet-firewall-public.service	T6 the edge units, programs and paths drop the prefix

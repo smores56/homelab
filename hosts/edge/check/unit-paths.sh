@@ -6,7 +6,7 @@
 # hand bootstrap had made on the old VPS, and each was patched on the console
 # after it happened. The worst was /var/lib/caddy: without it Caddy starts, fails
 # every ACME order with `mkdir /var/lib/caddy: permission denied`, and answers
-# 500 on all three names. The quietest was /var/lib/smoresnet: a unit named it in
+# 500 on all three names. The quietest was /var/lib/homelab: a unit named it in
 # ReadWritePaths, so its namespace setup failed with 226/NAMESPACE before the
 # unit's own program ran, and the unit that creates the directory starts later.
 # Neither is visible until a boot does it,

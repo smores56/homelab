@@ -629,7 +629,7 @@ image_keeps_the_boot_contract() {
 # on the first boot with no extension as well: the link dangles, systemd skips it,
 # and the first merge fills it in.
 payload_units_start_from_tmpfiles() {
-  local fragment=$root/etc/tmpfiles.d/smoresnet-edge.conf unit
+  local fragment=$root/etc/tmpfiles.d/homelab.conf unit
   for unit in smoresnet-copyparty.service smoresnet-recovery.service; do
     grep -qxF "L /etc/systemd/system/multi-user.target.wants/$unit - - - - /usr/lib/systemd/system/$unit" \
       "$fragment" || return 1

@@ -7,7 +7,7 @@
 # reads it from the decrypted file.
 set -euo pipefail
 
-secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/smortress/secrets}
+secrets_dir=${SMORTRESS_SECRETS_DIR:-/run/homelab/secrets}
 podman_bin=${PODMAN_BIN:-podman}
 
 # Secret name == ciphertext name without the .yaml suffix. Only secrets that a

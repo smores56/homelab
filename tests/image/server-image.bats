@@ -260,7 +260,7 @@ contains() {
 	contains 'nmcli device reapply' "$edge_rootfs/usr/libexec/smoresnet-firewall-bind"
 	contains 'After=firewalld.service tailscaled.service smoresnet-tailscale-up.service' \
 		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-tailscale.service"
-	contains 'ConditionPathExists=/var/lib/smoresnet/tailscale-enrolled' \
+	contains 'ConditionPathExists=/var/lib/homelab/tailscale-enrolled' \
 		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-tailscale.service"
 	contains 'ExecStart=/usr/libexec/smoresnet-firewall-bind tailscale' \
 		"$edge_rootfs/usr/lib/systemd/system/smoresnet-firewall-tailscale.service"
@@ -301,17 +301,17 @@ contains() {
 # resurrect it.
 @test "the edge joins the tailnet from a credential with Tailscale SSH off" {
 	unit=$edge_rootfs/usr/lib/systemd/system/smoresnet-tailscale-up.service
-	contains 'LoadCredential=tailscale-authkey:/etc/smoresnet/tailscale-authkey' "$unit"
+	contains 'LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey' "$unit"
 	contains '--auth-key=file:${CREDENTIALS_DIRECTORY}/tailscale-authkey' "$unit"
 	contains '--ssh=false' "$unit"
-	contains 'ConditionPathExists=/etc/smoresnet/tailscale-authkey' "$unit"
+	contains 'ConditionPathExists=/etc/homelab/tailscale-authkey' "$unit"
 	# The key is the operator's: the unit reads it, the image must not carry it.
-	run test -e "$edge_rootfs/etc/smoresnet/tailscale-authkey"
+	run test -e "$edge_rootfs/etc/homelab/tailscale-authkey"
 	assert_failure
 	# The marker is what makes the boot after a failed join try again, and what
 	# the tailscale0 binding is conditioned on.
-	contains 'ConditionPathExists=!/var/lib/smoresnet/tailscale-enrolled' "$unit"
-	contains 'touch /var/lib/smoresnet/tailscale-enrolled' "$unit"
+	contains 'ConditionPathExists=!/var/lib/homelab/tailscale-enrolled' "$unit"
+	contains 'touch /var/lib/homelab/tailscale-enrolled' "$unit"
 }
 
 # COPY preserves the mode, so a helper committed 0644 is a unit that fails
@@ -398,7 +398,7 @@ EOF
 # the box, not a failed review.
 @test "the server image ships a loopback proxy in front of the Syncthing GUI" {
 	contains 'dnf5 -y --setopt=install_weak_deps=False install caddy' "$server_containerfile"
-	contains 'caddy validate --config /usr/share/smortress/syncthing-gui.Caddyfile' \
+	contains 'caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile' \
 		"$server_containerfile"
 	contains '      smortress-syncthing-gui-proxy.service \' "$server_containerfile"
 	contains '      smortress-selinux-caddy-proxy.service \' "$server_containerfile"
@@ -417,7 +417,7 @@ EOF
 	# 200 to every Serve request before the reverse_proxy runs. `bind` is what
 	# keeps the listener loopback-only; a bind on 0.0.0.0 would publish the GUI
 	# past the firewall.
-	cfg=hosts/server/rootfs/usr/share/smortress/syncthing-gui.Caddyfile
+	cfg=hosts/server/rootfs/usr/share/homelab/syncthing-gui.Caddyfile
 	run test -s "$cfg"
 	assert_success
 	contains 'admin off' "$cfg"
@@ -435,7 +435,7 @@ EOF
 	unit=hosts/server/units/systemd/smortress-syncthing-gui-proxy.service
 	contains 'User=caddy' "$unit"
 	contains 'Restart=on-failure' "$unit"
-	contains '--config /usr/share/smortress/syncthing-gui.Caddyfile' "$unit"
+	contains '--config /usr/share/homelab/syncthing-gui.Caddyfile' "$unit"
 	# `syncthing.service` is the Quadlet unit of hosts/server/units/quadlet/syncthing.container;
 	# ContainerName=smortress-syncthing names the container, not the unit.
 	grep -qE '^After=(\S+ )*syncthing\.service( |$)' "$unit" ||
@@ -461,7 +461,7 @@ EOF
 	# build time rather than finding out at a boot that cannot bind.
 	contains 'test -x /usr/bin/semanage' "$server_containerfile"
 	if grep -qxF 'smortress-selinux-caddy-proxy.service' \
-		hosts/server/rootfs/usr/share/smortress/deploy-units.txt; then
+		hosts/server/rootfs/usr/share/homelab/deploy-units.txt; then
 		fail "the port label is a deploy unit: a label it could not write must not roll an image back"
 	fi
 
@@ -469,11 +469,11 @@ EOF
 	# rolled back onto an image that deployed cleanly. There is no host route left
 	# to fall back to, which is why the enforcement unit is required by the proxy.
 	if grep -qxF 'smortress-syncthing-gui-proxy.service' \
-		hosts/server/rootfs/usr/share/smortress/deploy-units.txt; then
+		hosts/server/rootfs/usr/share/homelab/deploy-units.txt; then
 		fail "the GUI proxy is a deploy unit: it would roll back a healthy host"
 	fi
 	if grep -qxF 'smortress-syncthing-hostcheck.service' \
-		hosts/server/rootfs/usr/share/smortress/deploy-units.txt; then
+		hosts/server/rootfs/usr/share/homelab/deploy-units.txt; then
 		fail "the host-check unit is a deploy unit: a config it cannot read must not roll an image back"
 	fi
 

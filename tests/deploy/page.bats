@@ -33,7 +33,7 @@ EOF
 	ping=$work/notifications.yaml
 	cat >"$ping" <<'EOF'
 smortress-deploy: https://hc.invalid/ping/abc
-edge-boot: https://hc.invalid/ping/edge
+smoresnet-boot: https://hc.invalid/ping/edge
 EOF
 	export DEPLOY_PING_SECRET=$ping
 	export DEPLOY_PING_KEY=smortress-deploy
@@ -57,7 +57,7 @@ EOF
 }
 
 @test "a host pages the key it owns, not another host's" {
-	export DEPLOY_PING_KEY=edge-boot
+	export DEPLOY_PING_KEY=smoresnet-boot
 
 	run "$page" platform-update.service
 	assert_success

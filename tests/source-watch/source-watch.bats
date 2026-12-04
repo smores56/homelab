@@ -15,7 +15,7 @@ load ../helpers
 
 watcher=hosts/server/scripts/source-watch.py
 quadlet=hosts/server/units/quadlet/smortress-source-watch.container
-roots_config=hosts/server/rootfs/usr/share/smortress/agent/watch-roots.json
+roots_config=hosts/server/rootfs/usr/share/homelab/agent/watch-roots.json
 
 # A watcher started by a test must not outlive it: bats waits on a background
 # job's stdout, so the process is detached from the harness's fds and killed

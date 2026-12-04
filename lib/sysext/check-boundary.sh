@@ -19,7 +19,7 @@
 #
 #   lib/sysext/check-boundary.sh --manifest hosts/server/sysext/payload.tsv \
 #     --image hosts/server/Containerfile \
-#     --boundary hosts/server/rootfs/usr/share/smortress/deploy-units.txt
+#     --boundary hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 set -euo pipefail
 
 usage() {
