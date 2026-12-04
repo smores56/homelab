@@ -17,9 +17,9 @@ from apps.agent_media import server
 class Sidecar:
     """The real server on a random loopback port, stopped after one test."""
 
-    def __init__(self, settings=None):
+    def __init__(self, settings=None, clients=None):
         self.settings = settings or server.Settings(host="127.0.0.1", port=0)
-        self.httpd = server.make_server(self.settings)
+        self.httpd = server.make_server(self.settings, clients)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
         self.port = self.httpd.server_address[1]

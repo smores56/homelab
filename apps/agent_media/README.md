@@ -16,9 +16,7 @@ sidecar holds both credentials as Podman secrets mounted read-only at
 It joins `agent-local.network` to face the agent, `immich.network` for the
 library API and `agent-collect.network` for the mail and calendar hosts. It
 never joins `agent-general.network`, and neither of the other two networks has
-a route to it. The design is SDLC #1266; the locked choices are the
-`agent-media-holds-service-credentials`, `agent-owns-the-active-sieve-script`
-and `agent-deletes-only-empty-containers` decision nodes.
+a route to it. The design is SDLC #1266.
 
 ## What exists today
 
@@ -32,6 +30,14 @@ The album tools are `immich_album_list|create|rename|delete`,
 `immich_album_add_asset|remove_asset` and `immich_asset_search`. Album delete
 removes the album and keeps its assets; asset removal takes the asset out of
 the album and leaves it in the library.
+
+The mail folder tools are `mail_folder_list|create|rename|delete`, over IMAPS on
+`mail.thundermail.com:993` with the same app password. INBOX and every folder the
+server marks special-use (or that carries a system name such as Sent, Drafts,
+Trash, Junk, Archive, Templates) is never renamed or deleted, and a delete is
+refused while the folder holds messages or sub-folders. Folder names are ASCII:
+carrying the modified UTF-7 spelling for a non-ASCII mailbox is a later task.
+Every mutating call is audited as described under the state directory.
 
 `GET /healthz` is the probe; every other route is a 404 or a 405 with a JSON
 body. The stream half of streamable HTTP is not offered: the sidecar never sends
@@ -70,6 +76,13 @@ The two providers:
   CalDAV at `https://mail.thundermail.com/dav/cal/`. The account is the
   provider's primary, `smores@thundermail.com`: a `sammohr.dev` alias is
   delivered mail, not a login.
+
+The mail settings are `AGENT_MEDIA_MAIL_HOST` (`mail.thundermail.com`),
+`AGENT_MEDIA_MAIL_PORT` (993), `AGENT_MEDIA_MAIL_USER`
+(`smores@thundermail.com`) and `AGENT_MEDIA_MAIL_KEY_FILE`
+(`/run/secrets/agent-thundermail-app-password`). The password is read per call;
+a missing file is a tool error, so a revoked password turns the tools off
+without touching any other client.
 
 `AGENT_MEDIA_IMMICH_URL`
 defaults to `http://smortress-immich-server:2283` and

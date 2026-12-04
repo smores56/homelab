@@ -150,14 +150,14 @@ class RegistryAuditTest(unittest.TestCase):
     """The two branches the HTTP suite cannot reach without a full disk."""
 
     def registry(self, audit):
-        return tools.Registry(tools.ALBUM_TOOLS, ("immich_album_create",), _Client(), audit)
+        return tools.Registry(tools.ALBUM_TOOLS, ("immich_album_create",), _clients(), audit)
 
     def test_a_mutating_tool_must_declare_its_target(self):
         untargeted = tools.Tool(
             "unnameable", "", {"type": "object"}, lambda _arguments, _client: "ok", mutates=True
         )
         with self.assertRaises(ValueError):
-            tools.Registry((untargeted,), ("unnameable",), _Client(), _FullAudit())
+            tools.Registry((untargeted,), ("unnameable",), _clients(), _FullAudit())
 
     def test_every_album_mutation_declares_a_target(self):
         mutating = {tool.name for tool in tools.ALBUM_TOOLS if tool.mutates}
@@ -174,7 +174,10 @@ class RegistryAuditTest(unittest.TestCase):
 
     def test_an_append_after_the_change_does_not_read_as_a_refusal(self):
         client = _Client()
-        registry = tools.Registry(tools.ALBUM_TOOLS, ("immich_album_create",), client, _FullAudit())
+        clients = _clients(client)
+        registry = tools.Registry(
+            tools.ALBUM_TOOLS, ("immich_album_create",), clients, _FullAudit()
+        )
 
         with self.assertRaises(tools.ToolError) as raised:
             registry.call("immich_album_create", {"name": "Trips"})
@@ -184,12 +187,18 @@ class RegistryAuditTest(unittest.TestCase):
         self.assertIn("do not retry", str(raised.exception))
 
     def test_a_failed_change_keeps_its_own_error_when_the_append_also_fails(self):
-        registry = tools.Registry(tools.ALBUM_TOOLS, ("immich_album_create",), _Client(), _FullAudit())
+        registry = tools.Registry(
+            tools.ALBUM_TOOLS, ("immich_album_create",), _clients(), _FullAudit()
+        )
 
         with self.assertRaises(tools.ToolError) as raised:
             registry.call("immich_album_create", {})
 
         self.assertIn("name is required", str(raised.exception))
+
+
+def _clients(client=None):
+    return tools.Clients(immich=client or _Client(), mail=object())
 
 
 class _Client:
@@ -208,7 +217,9 @@ class _FullAudit:
         return object()
 
     def write(self, _handle, _tool, _target, _outcome):
-        raise tools.AuditError("the audit log could not be appended to /state/audit.jsonl: [Errno 28]")
+        raise tools.AuditError(
+            "the audit log could not be appended to /state/audit.jsonl: [Errno 28]"
+        )
 
 
 class StateDirSettingTest(unittest.TestCase):
