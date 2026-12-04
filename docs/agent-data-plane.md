@@ -18,6 +18,7 @@ once, by its collector, into a feed. Every mount below is read-only except
 | calendar | `/opt/data/calendar/` | `events/<uid>.ics` — one VEVENT per file, no expansion; its ledger is under `/opt/data/feeds/calendar/` |
 | finance | `/opt/data/feeds/finance/` | one page per record — `accounts/<id>.json`, `transactions/<account>/<id>.json`, `connections/<id>.json` — and `state.json` |
 | brave | `/opt/data/feeds/brave/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json` |
+| browsing | `/opt/data/feeds/browsing/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json`; Waterfox, synced from the Mozilla account |
 | mail | `/opt/data/email/` | one directory per provider folder of `<uid>.eml` pages; its ledger and `recent.jsonl` are under `/opt/data/feeds/mail/` |
 
 Every path a page file names is relative to its page tree, never the collector's
@@ -26,7 +27,7 @@ behind `/opt/data/calendar`, and the mail and calendar ledgers stay in
 `/var/lib/agent/feeds` behind `/opt/data/feeds`. A reader joins a page path to the
 tree it has.
 
-These four feeds are the only copy of their source: a page a collector stops
+These feeds are the only copy of their source: a page a collector stops
 enumerating keeps its bytes and is marked absent in the feed's `state.json` with a
 reason, so "the provider did not mention it" is never read as "it is gone". No
 `/opt/data/sources/` tree exists beside them: the views that used to sit there were

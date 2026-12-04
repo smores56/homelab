@@ -33,6 +33,7 @@ on:
       # images/agent-runtime, so this path rebuilds that image, not a row.
       - "apps/agent_proxy/**"
       - "apps/brave_ingest/**"
+      - "apps/waterfox_ingest/**"
       - "apps/tuta_calendar/**"
       - "apps/tinyfish_proxy/**"
       - "images/agent-runtime/**"
@@ -78,6 +79,8 @@ jobs:
             dockerfile: images/nanobot/Containerfile
           - name: brave
             dockerfile: apps/brave_ingest/image/Containerfile
+          - name: waterfox
+            dockerfile: apps/waterfox_ingest/image/Containerfile
           - name: tuta-calendar
             dockerfile: apps/tuta_calendar/image/Containerfile
           - name: tinyfish-proxy
