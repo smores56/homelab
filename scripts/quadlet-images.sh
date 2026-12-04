@@ -79,7 +79,7 @@ app_images=(
   # `/usr/lib/data-plane/python`, the path the collector units name.
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
-  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:f021e24f1212a8d791a1b653c15791866865ad04a3074760971bb7d82db84254'
+  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:49c56e378d02141d1c858695ba612e24dbcb2951cd27caf42912fb46e4bbff79'
   # nanobot, the agent runtime both deployments run. Built here,
   # not mirrored: the pinned wheel and its tokenizer cache are baked in so the
   # sealed personal deployment never fetches at start. The digest is the
@@ -103,11 +103,11 @@ app_images=(
   # the Immich API key and the Thundermail app password. Its Quadlet joins the local,
   # Immich and collector networks; the digest is the publish-images run for
   # the Containerfile at that path.
-  'agent-media|built:apps/agent_media/image/Containerfile|sha256:3dfd30deedb0d516ad78b969132126914e7140d9b24ddee9cb9870ba7fead4ff'
+  'agent-media|built:apps/agent_media/image/Containerfile|sha256:995ec1253531b65969df9692c5f06da4803d702fae6ab573d77b6f94dfcd4565'
   # The collector egress gate (apps/agent_egress): an allowlist proxy and its DNS
   # responder, the only two peers a browsing collector may reach. Built here
   # because the policy and the checks that enforce it are ours.
-  'agent-egress|built:apps/agent_egress/image/Containerfile|sha256:f862acefaabd2bb1d82e186140198b402f38c8a64cb554d959a54e7ac91cda80'
+  'agent-egress|built:apps/agent_egress/image/Containerfile|sha256:1e521df606e378d3e438defe23ad362f35f4a608468adeb0458e233ad7ceb5f8'
   # The browsing collector's provider half: a real Brave from Brave's own release
   # `.deb`, which is the only way to get a browser that speaks the Sync protocol.
   # Built and signed here because the artifact is pinned by version and hash in the
