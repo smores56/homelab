@@ -23,11 +23,23 @@
 # to know which names to start; deriving that list from the payload rows is what
 # keeps it from being a second table to maintain. A Quadlet row names the unit the
 # generator will write for it, not the file: the file is not a unit and nothing
-# starts it. Each row therefore carries the kind as well -- `<name>\t<unit|quadlet>`
-# -- because a generated unit has no file for `systemd-analyze verify` to read and
-# the updater cannot tell the two apart from the name alone: `foo.service` is a
-# unit file in one row and a Quadlet's output in the next. A template unit file
-# (`foo@.service`) ships and is not listed: nothing starts one by its own name.
+# starts it. Two files, not one with a kind column: `sysext-units.txt` is the bare
+# list an updater from before the split still reads, and `sysext-quadlets.txt` is
+# the generated subset, which has no file for `systemd-analyze verify` to read.
+# `foo.service` is a unit file in one row and a Quadlet's output in the next,
+# which is why the split is a file and not a guess from the name. A template unit
+# file (`foo@.service`) ships and is not listed: nothing starts one by its own
+# name.
+#
+# A Quadlet row also gets a digest: `<path in the payload>\t<sha256>`, sorted, one
+# line per row that generates a unit (a drop-in below the Quadlet directory
+# changes the generated unit but is not a row the generator names, so it is not
+# listed). The updater must copy the installed manifest aside before the merge:
+# the merge replaces /usr, so after it the installed copy is the release's own.
+# Present and empty means no Quadlet rows; absent means an extension from before
+# this file existed. Written .new then renamed, like the updater's other installs,
+# so an interrupted stage leaves the previous manifest rather than half of one
+# (SDLC #1286).
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -79,8 +91,10 @@ fi
 
 units=/usr/lib/systemd/system
 quadlets=/usr/share/containers/systemd
-shipped=()   # every name the updater starts, bare
-generated=() # the subset that is a Quadlet's output, which systemd-analyze cannot read
+shipped=()             # every name the updater starts, bare
+generated=()           # the subset that is a Quadlet's output, which systemd-analyze cannot read
+digests=()             # the Quadlet rows' payload paths, each with the staged file's sha256
+declare -A digested=() # a destination the digest already names: two rows are ambiguous
 # generated_unit <quadlet file name>: the unit the generator writes for it.
 #
 # A Quadlet is a unit by another name, and the updater starts units. Podman's
@@ -101,6 +115,9 @@ install -d "$out/usr"
 while IFS=$'\t' read -r source dest; do
   case $source in '' | '#'*) continue ;; esac
   [[ -n $dest ]] || die "row without a destination: $source"
+  # A tab or a newline in the destination forges the digest's field boundary: a
+  # reader would split one path into two fields and hash a different file.
+  case $dest in *$'\t'* | *$'\n'*) die "control character in destination: $source" ;; esac
   path=$repo/$source
   [[ $source == /* ]] && path=$source
   [[ -e $path ]] || die "missing source: $source"
@@ -126,8 +143,17 @@ while IFS=$'\t' read -r source dest; do
   # kind is what tells it not to hand that name to systemd-analyze.
   elif [[ $dest == "$quadlets"/* && ${dest#"$quadlets"/} != */* ]] &&
     unit=$(generated_unit "${dest##*/}"); then
+    # Two rows for one path would file two hashes for one file and the diff would
+    # depend on the sort order; the sibling lists tolerate a repeated name, a
+    # content-addressed one cannot.
+    if [[ -n ${digested["$dest"]:-} ]]; then
+      die "duplicate payload row: $dest"
+    fi
+    digested["$dest"]=1
     shipped+=("$unit")
     generated+=("$unit")
+    # Hash from stdin: sha256sum escapes a file name and would prefix the hash.
+    digests+=("$dest"$'\t'"$(sha256sum <"$out$dest" | cut -d' ' -f1)")
   fi
 done <"$manifest"
 
@@ -148,3 +174,14 @@ if ((${#generated[@]})); then
 else
   : >"$out/usr/share/smortress/sysext-quadlets.txt"
 fi
+# The paths and digests are the release's baseline for the live apply; the third
+# list is separate for the same reason as the second, an older updater reads only
+# the bare one. Written beside the live file and renamed over it: an interrupted
+# stage leaves the previous manifest, not half of one for the next diff to read.
+digest_file=$out/usr/share/smortress/sysext-quadlet-digests.txt
+if ((${#digests[@]})); then
+  printf '%s\n' "${digests[@]}" | LC_ALL=C sort >"$digest_file.new"
+else
+  : >"$digest_file.new"
+fi
+mv -f -- "$digest_file.new" "$digest_file"
