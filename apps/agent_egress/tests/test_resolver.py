@@ -82,6 +82,23 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(fixtures.dns_rcode(sock.sent[-1]), 0)
         self.assertEqual(asked, ["api.search.example.com"])
 
+    def test_a_reviewed_suffix_answers_its_subdomains_only(self) -> None:
+        resolver, _log, asked, sock = fixtures.resolver_of(
+            fixtures.policy_of(
+                {
+                    "version": 1,
+                    "sources": {"waterfox": {"allow": ["*.sync.services.mozilla.com:443"]}},
+                }
+            ),
+            "waterfox",
+            ["198.51.100.9"],
+        )
+        resolver.handle(sock, fixtures.dns_query("db42.sync.services.mozilla.com"), self.peer)
+        self.assertEqual(fixtures.dns_rcode(sock.sent[-1]), 0)
+        resolver.handle(sock, fixtures.dns_query("sync.services.mozilla.com"), self.peer)
+        self.assertEqual(fixtures.dns_rcode(sock.sent[-1]), 5)
+        self.assertEqual(asked, ["db42.sync.services.mozilla.com"])
+
     def test_the_log_never_carries_a_path_or_a_query(self) -> None:
         self.ask("sync-v2.brave.com")
         self.ask("evil.example.com")

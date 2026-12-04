@@ -28,9 +28,19 @@ class DocumentTest(unittest.TestCase):
         policy = Policy.from_document(a_policy(brave=["sync-v2.brave.com:443"]))
         self.assertEqual(policy.source_names, ("brave",))
         self.assertEqual(policy.allowlist("brave"), frozenset({("sync-v2.brave.com", 443)}))
-        self.assertEqual(policy.hostnames("brave"), frozenset({"sync-v2.brave.com"}))
         self.assertTrue(policy.permits("brave", "sync-v2.brave.com", 443))
         self.assertFalse(policy.permits("brave", "sync-v2.brave.com", 80))
+
+    def test_a_reviewed_suffix_grant_matches_subdomains_only(self) -> None:
+        policy = Policy.from_document(a_policy(waterfox=["*.sync.services.mozilla.com:443"]))
+        self.assertEqual(
+            policy.allowlist("waterfox"),
+            frozenset({("*.sync.services.mozilla.com", 443)}),
+        )
+        self.assertTrue(policy.permits("waterfox", "db42.sync.services.mozilla.com", 443))
+        self.assertFalse(policy.permits("waterfox", "sync.services.mozilla.com", 443))
+        self.assertFalse(policy.permits("waterfox", "notsync.services.mozilla.com", 443))
+        self.assertFalse(policy.permits("waterfox", "db42.sync.services.mozilla.com", 80))
 
     def test_a_second_label_carries_its_own_hosts_and_ports(self) -> None:
         policy = Policy.from_document(
@@ -125,7 +135,11 @@ class DocumentTest(unittest.TestCase):
             "[::1]:443",
             "sync-v2.brave.com:0",
             "sync-v2.brave.com:70000",
-            "*.brave.com:443",
+            "*brave.com:443",
+            "*..brave.com:443",
+            "**.brave.com:443",
+            "*.127.0.0.1:443",
+            "*.:443",
         ):
             with self.assertRaises(PolicyError):
                 Policy.from_document(a_policy(brave=[grant]))
@@ -138,8 +152,6 @@ class DocumentTest(unittest.TestCase):
         policy = Policy.from_document(a_policy(brave=["sync-v2.brave.com:443"]))
         with self.assertRaisesRegex(PolicyError, "unknown source"):
             policy.allowlist("nope")
-        with self.assertRaisesRegex(PolicyError, "unknown source"):
-            policy.hostnames("nope")
         with self.assertRaisesRegex(PolicyError, "unknown source"):
             policy.permits("nope", "sync-v2.brave.com", 443)
 
