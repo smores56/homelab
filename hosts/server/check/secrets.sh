@@ -73,23 +73,21 @@ else
   ok "no wildcard listener address in units or rootfs"
 fi
 
-# Applications (T5). The image ships the Quadlets and the units that make them
-# work, and every application image must be our signed mirror at the pinned
-# digest: the default-reject policy has no other path to a running container.
-# The list is derived, not written out: a network file left out of the delivery
-# makes the generator drop the container that requests it, which is how
-# opdshelf.network reached the first T5 boot missing. The delivery is this image's
-# COPY or a payload row (SDLC #1241), never both: a Quadlet the extension ships is
-# read by the generator after the merge and started from its own [Install].
+# Applications (T5). Every Quadlet the server runs is a payload row (SDLC
+# #1286): the image ships none, the generator reads the merged
+# /usr/share/containers/systemd after boot, and a fix is a release of the
+# extension rather than a `bootc switch` and a reboot. Every application image
+# must be our signed mirror at the pinned digest: the default-reject policy has
+# no other path to a running container. The list is derived, not written out: a
+# network file left out of the delivery makes the generator drop the container
+# that requests it, which is how opdshelf.network reached the first T5 boot
+# missing.
 shopt -s nullglob
 for q in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.network; do
   unit=${q#hosts/server/units/quadlet/}
   [[ $unit == pattern.container ]] && continue
-  if payload_ships "/usr/share/containers/systemd/$unit"; then
-    ok "the extension ships hosts/server/units/quadlet/$unit"
-  else
-    check "image installs hosts/server/units/quadlet/$unit" has "hosts/server/units/quadlet/$unit" hosts/server/Containerfile
-  fi
+  check "the extension ships hosts/server/units/quadlet/$unit" \
+    payload_ships "/usr/share/containers/systemd/$unit"
 done
 # crun 1.31 stopped creating the mount point of a mounted secret when the
 # container root filesystem is read-only (podman #30301), so every delivery that
@@ -105,7 +103,7 @@ if ((${#missing_tmpfs[@]})); then
 else
   ok "a mounted secret has a /run/secrets tmpfs in every delivery"
 fi
-check "quadlets live where the generator scans" has '/usr/share/containers/systemd/' hosts/server/Containerfile
+check "the image copies no quadlet" lacks 'hosts/server/units/quadlet/' hosts/server/Containerfile
 check "the placeholder is installed nowhere in the image" \
   lacks 'pattern.container' hosts/server/Containerfile
 for unit in smortress-quadlet-secrets.service smortress-tailscale-serve.service \

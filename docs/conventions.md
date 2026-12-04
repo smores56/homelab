@@ -78,8 +78,8 @@ docs/           flat topic pages
 - `libs/`, `bootc/`, a top-level `units/`, and a top-level `ignition/` do not
   exist: each has folded into `lib/` or into its host root.
 - The host trees are not one template. `server/` is the only host with a unit
-  tree: `units/systemd/` and `units/quadlet/` ship beside its `Containerfile`,
-  `scripts/` and `check/`. `edge/` bakes its units into
+  tree: `units/systemd/` ships beside its `Containerfile`, while `units/quadlet/`
+  is the payload's (the image ships no Quadlet), with `scripts/` and `check/`. `edge/` bakes its units into
   `rootfs/usr/lib/systemd/system/`. `laptop/` has the same shape as the others
   and adds a `pins.env` of its own for the versions it moves alone, plus
   `README.md` and `switch.md`. `tang/` is the same shape for a Fedora IoT host:

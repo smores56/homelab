@@ -86,7 +86,7 @@ for _gate in proxy dns; do
   registered "$_unit reads the policy read-only" egress_gate_reads_the_policy_read_only "$_gate"
   registered "$_unit publishes nothing" quadlet_publishes_nothing "$_unit"
   registered "$_unit runs a pinned image from the table" quadlet_runs_a_pinned_image "$_unit"
-  registered "the image installs $_base" image_installs "$_base"
+  registered "the extension ships $_base" image_installs "$_base"
 done
 unset _gate _unit _base
 
@@ -95,8 +95,8 @@ unset _gate _unit _base
     grep -qxF 'DropCapability=ALL' hosts/server/units/quadlet/agent-egress-dns.container
 }
 
-@test "the collector network ships in the image" {
-  grep -qF 'hosts/server/units/quadlet/agent-collect.network' hosts/server/Containerfile
+@test "the collector network ships in the extension" {
+  grep -qF 'hosts/server/units/quadlet/agent-collect.network' hosts/server/sysext/payload.tsv
 }
 
 secret_has_a_strict_manifest_entry() { # secret
@@ -226,7 +226,8 @@ unset _flag
 }
 
 @test "the browser starts after its profile is seeded" {
-  grep -qE '^After=.*smortress-agent-waterfox-seed\.service' "$waterfox"
+  grep -qE '^After=.*smortress-agent-waterfox-seed\.service' "$waterfox" &&
+    grep -qE '^Wants=.*smortress-agent-waterfox-seed\.service' "$waterfox"
 }
 
 @test "$waterfox_seed exists" {
