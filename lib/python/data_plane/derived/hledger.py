@@ -347,7 +347,7 @@ def _date(metadata: Mapping[str, Any], record: Mapping[str, Any]) -> str | None:
         return None
     try:
         return datetime.fromtimestamp(epoch, UTC).date().isoformat()
-    except OverflowError, OSError, ValueError:
+    except (OverflowError, OSError, ValueError):
         return None
 
 

@@ -47,7 +47,7 @@ def handle(payload, registry=None):
     """Answer one POST body: ``(http status, response body or None)``."""
     try:
         message = json.loads(payload)
-    except json.JSONDecodeError, UnicodeDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return 400, _dumps(_error(None, PARSE_ERROR, "parse error"))
     if not isinstance(message, dict):
         return 400, _dumps(_error(None, INVALID_REQUEST, "a single request object is required"))

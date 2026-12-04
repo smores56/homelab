@@ -15,7 +15,7 @@ pythonpath = [".", "lib/python"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py313"
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, warnings, import order, pyupgrade and bugbear: the

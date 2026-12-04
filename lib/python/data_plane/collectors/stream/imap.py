@@ -248,7 +248,7 @@ def _header_text(header: Any, field: str) -> str:
 
     try:
         return " ".join(str(header.get(field, "")).split())
-    except LookupError, TypeError, UnicodeError, ValueError:
+    except (LookupError, TypeError, UnicodeError, ValueError):
         return ""
 
 
@@ -289,7 +289,7 @@ def _instant(date: str, captured_at: str) -> float:
         stamp = None
         try:
             stamp = email.utils.parsedate_to_datetime(value)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             stamp = None
         if stamp is None:
             try:
@@ -615,7 +615,7 @@ def _read_mailbox_ledger(root: str | Path) -> Mapping[str, Any]:
         return {}
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
-    except OSError, ValueError:
+    except (OSError, ValueError):
         return {}
     return document if isinstance(document, Mapping) else {}
 
@@ -1140,7 +1140,7 @@ class ImapMailbox(Mailbox):
     def close(self) -> None:
         try:
             self._client.logout()
-        except OSError, imaplib.IMAP4.error:
+        except (OSError, imaplib.IMAP4.error):
             pass
 
     def shutdown(self) -> None:

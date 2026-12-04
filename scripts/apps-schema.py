@@ -619,7 +619,7 @@ def is_rendered(path: Path) -> bool:
     try:
         with path.open(encoding="utf-8") as handle:
             return handle.readline().startswith(MARKER)
-    except OSError, ValueError:
+    except (OSError, ValueError):
         return False
 
 
