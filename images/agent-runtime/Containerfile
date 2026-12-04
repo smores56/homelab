@@ -28,6 +28,8 @@ COPY lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/col
 COPY lib/python/data_plane/derived/ /usr/lib/data-plane/python/data_plane/derived/
 COPY apps/brave_ingest/__init__.py apps/brave_ingest/seed.py \
      apps/brave_ingest/snapshot.py /usr/lib/data-plane/apps/brave_ingest/
+COPY apps/waterfox_ingest/__init__.py apps/waterfox_ingest/snapshot.py \
+     /usr/lib/data-plane/apps/waterfox_ingest/
 COPY apps/agent_proxy/proxy.py /usr/libexec/agent-proxy
 
 # The proxy's own unit execs the file directly, so it carries the executable bit
