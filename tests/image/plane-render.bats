@@ -10,15 +10,15 @@ load ../helpers
 # render_host <host> <outdir>: the templates that host's Containerfile copies,
 # rendered with that host's facts. The set is the host's -- the servers render the
 # whole plane, the laptop the sysext units and the update pair it stages, tang the
-# update pair alone -- so a suite that rendered everything for every host would
-# assert on units no image ships.
+# update pair, the join and the bind unit -- so a suite that rendered everything
+# for every host would assert on units no image ships.
 render_host() {
 	local host=$1 out=$2 templates=$BATS_TEST_TMPDIR/units-$1
 	mkdir -p "$templates" "$out"
 	case $host in
 	server | edge) cp lib/systemd/units/*.in "$templates/" ;;
 	laptop) cp lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in "$templates/" ;;
-	tang) cp lib/systemd/units/platform-update*.in "$templates/" ;;
+	tang) cp lib/systemd/units/platform-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in "$templates/" ;;
 	esac
 	python3 lib/systemd/render-units.py --facts "lib/hosts.d/$host.env" \
 		--templates "$templates" --out "$out"
@@ -123,6 +123,25 @@ fixture() {
 		"$BATS_TEST_TMPDIR/tang/platform-update.timer"
 	assert grep -qxF 'Persistent=true' "$BATS_TEST_TMPDIR/tang/platform-update.timer"
 	assert grep -qxF 'RandomizedDelaySec=15m' "$BATS_TEST_TMPDIR/tang/platform-update.timer"
+}
+
+# A host that runs part of the plane names the part, and a template it does not
+# name is written nowhere: the server renders every unit it runs, and the bind
+# unit -- the edge's and the Pi's -- must not reach it, because the image installs
+# no helper for it. A host with no PLANE_TEMPLATES still renders everything it was
+# given, which is what the edge's copy of the whole set states.
+@test "a host renders the part of the plane its facts name" {
+	tmp=$BATS_TEST_TMPDIR/partial
+	mkdir -p "$tmp/units"
+	cp lib/systemd/units/*.in "$tmp/units/"
+	sed 's/^PLANE=1$/PLANE=1\nPLANE_TEMPLATES=platform-update*.in tailscale-up.service.in/' \
+		lib/hosts.d/edge.env >"$tmp/edge.env"
+	run python3 lib/systemd/render-units.py --facts "$tmp/edge.env" \
+		--templates "$tmp/units" --out "$tmp/out"
+	assert_success
+	assert_equal "$(ls "$tmp/out")" "platform-update.service
+platform-update.timer
+tailscale-up.service"
 }
 
 # A block key the facts do not carry is the same mistake as a token they miss, in

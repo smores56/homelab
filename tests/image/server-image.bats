@@ -258,12 +258,18 @@ contains() {
 	# smortress's first bring-up lost SSH.
 	contains 'connection.zone public' "$edge_rootfs/usr/libexec/firewall-bind"
 	contains 'nmcli device reapply' "$edge_rootfs/usr/libexec/firewall-bind"
+	# The bind unit is the plane's (lib/systemd/units/firewall-tailscale.service.in)
+	# because the Pi runs the same one, so the body the edge ships is the rendered
+	# text, not a file under the tree.
+	edge_plane=$BATS_TEST_TMPDIR/edge-plane
+	python3 lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
+		--templates lib/systemd/units --out "$edge_plane"
 	contains 'After=firewalld.service tailscaled.service tailscale-up.service' \
-		"$edge_rootfs/usr/lib/systemd/system/firewall-tailscale.service"
+		"$edge_plane/firewall-tailscale.service"
 	contains 'ConditionPathExists=/var/lib/homelab/tailscale-enrolled' \
-		"$edge_rootfs/usr/lib/systemd/system/firewall-tailscale.service"
+		"$edge_plane/firewall-tailscale.service"
 	contains 'ExecStart=/usr/libexec/firewall-bind tailscale' \
-		"$edge_rootfs/usr/lib/systemd/system/firewall-tailscale.service"
+		"$edge_plane/firewall-tailscale.service"
 	for unit in firewall-zones firewall-public firewall-tailscale \
 		tailscale-up; do
 		contains "$unit.service" "$edge_containerfile"

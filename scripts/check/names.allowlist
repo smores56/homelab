@@ -15,26 +15,18 @@
 # rename has landed, and what survives is the exact `mv` an operator runs on a host
 # that predates it.
 /etc/caddy/edge.env	T12 the sweep decides the rows no rename removes
-/etc/firewalld/zones/tang.xml	T13 the tang tree drops the prefix and adopts the rendered plane
+/etc/firewalld/zones/tang.xml	T12 the sweep decides the rows no rename removes
 /etc/smoresnet	T12 the sweep drops the maintenance steps' old names
 /etc/smortress	T12 the sweep drops the maintenance steps' old names
 /etc/systemd/system/multi-user.target.wants/smortress-zfs-ready@raw-apps.service	T12 the sweep drops the maintenance steps' old names
-/etc/systemd/system/timers.target.wants/tang-update.timer	T13 the tang tree drops the prefix and adopts the rendered plane
 /etc/tang	T12 the sweep drops the maintenance steps' old names
 /etc/tmpfiles.d/smoresnet-edge.conf	T12 the sweep drops the maintenance steps' old names
 /etc/tmpfiles.d/smortress.conf	T12 the sweep drops the maintenance steps' old names
 /run/build/baseline/edge.sysext.raw	T12 the sweep decides the rows no rename removes
 /run/build/baseline/laptop.sysext.raw	T12 the sweep decides the rows no rename removes
-/usr/lib/systemd/system/tang-update.service	T13 the tang tree drops the prefix and adopts the rendered plane
-/usr/lib/systemd/system/tang-update.timer	T13 the tang tree drops the prefix and adopts the rendered plane
-/usr/libexec/tang-firewall-bind	T13 the tang tree drops the prefix and adopts the rendered plane
 /var/lib/extensions/server.sysext.raw	T12 the sweep drops the maintenance steps' old names
 /var/lib/extensions/server.sysext.raw.prev	T12 the sweep drops the maintenance steps' old names
 /var/lib/smoresnet	T12 the sweep drops the maintenance steps' old names
 /var/lib/smortress	T12 the sweep drops the maintenance steps' old names
 /var/lib/tang	T12 the sweep drops the maintenance steps' old names
 /var/lib/tang-update	T12 the sweep drops the maintenance steps' old names
-tang-firewall-tailscale.service	T13 the tang tree drops the prefix and adopts the rendered plane
-tang-tailscale-up.service	T13 the tang tree drops the prefix and adopts the rendered plane
-tang-update.service	T13 the tang tree drops the prefix and adopts the rendered plane
-tang-update.timer	T13 the tang tree drops the prefix and adopts the rendered plane

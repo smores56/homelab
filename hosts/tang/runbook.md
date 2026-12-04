@@ -143,8 +143,7 @@ by hand again.
 After the reboot: `bootc status` names the new deployment, `systemctl status
 tangd.socket` is active, and `tang-show-keys 7654` is unchanged. The host now
 updates itself: the platform update timer stages a deployment every Sunday at
-04:30 (`tang-update.timer` until T13 retires it into the rendered
-`platform-update.timer`), and nothing reboots on its own.
+04:30, and nothing reboots on its own.
 
 ### Moving the state into the homelab namespace
 
@@ -161,7 +160,7 @@ sudo rmdir /etc/tang                        # fails if a file was left behind: r
 sudo mv /var/lib/tang/tailscale-enrolled /var/lib/homelab/tailscale-enrolled
 sudo rmdir /var/lib/tang
 sudo mv /var/lib/tang-update /var/lib/homelab/update
-sudo systemctl restart tang-tailscale-up.service tang-firewall-tailscale.service
+sudo systemctl restart tailscale-up.service firewall-tailscale.service
 tailscale status
 ```
 
@@ -202,7 +201,7 @@ Management only; Tang never listens there.
 ```sh
 sudo install -d -m 0755 /etc/homelab
 sudo sh -c 'umask 077; cat > /etc/homelab/tailscale-authkey'   # paste the key, then Ctrl-D
-sudo systemctl restart tang-tailscale-up.service tang-firewall-tailscale.service
+sudo systemctl restart tailscale-up.service firewall-tailscale.service
 tailscale status
 ```
 
@@ -212,13 +211,12 @@ may be closed; keep it while the tailnet is being proved.
 
 ## 10. Updating
 
-The deployment tracks `:latest`, and this host stages rather than applies: the
-window's `bootc upgrade` takes no `--apply`, so a new deployment waits for a
-person. `bootc upgrade --check` is the read-only probe and changes nothing.
+This host stages and a person reboots -- the fleet's update rule, stated once in
+`docs/conventions.md` ("Delivery").
 
 ```sh
 sudo bootc upgrade --check     # read-only: has the tag moved?
-sudo systemctl start tang-update.service
+sudo systemctl start platform-update.service
 sudo bootc status             # the staged deployment
 sudo systemctl reboot         # only when smortress is not due to come up
 ```

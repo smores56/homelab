@@ -312,13 +312,15 @@ sshd_refuses_a_root_password() {
 # asserted.
 units_enabled() {
   local unit
-  for unit in firewall-zones firewall-public \
-    firewall-tailscale; do
+  for unit in firewall-zones firewall-public; do
     [[ -f $root/usr/lib/systemd/system/$unit.service ]] || return 1
   done
-  # The join is a rendered unit (lib/systemd/units/tailscale-up.service.in), so it
-  # arrives with the plane rather than with this tree.
-  [[ -f $plane_units/tailscale-up.service ]] || return 1
+  # The join and the bind unit are rendered (lib/systemd/units/
+  # tailscale-up.service.in, firewall-tailscale.service.in), so they arrive with
+  # the plane rather than with this tree.
+  for unit in tailscale-up firewall-tailscale; do
+    [[ -f $plane_units/$unit.service ]] || return 1
+  done
   $doctrine || return 0
   for unit in caddy firewalld tailscaled firewall-zones \
     firewall-public firewall-tailscale tailscale-up; do

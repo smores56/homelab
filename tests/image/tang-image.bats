@@ -26,7 +26,7 @@ fixture() {
     mkdir -p "$dir/hosts"
     cp -a hosts/tang "$dir/hosts/tang"
     mkdir -p "$dir/lib" "$dir/scripts" "$dir/tests" "$dir/.github/workflows"
-    cp -a lib/containers lib/hosts.d lib/greenboot "$dir/lib/"
+    cp -a lib/containers lib/hosts.d lib/greenboot lib/systemd "$dir/lib/"
     cp -a tests/tags.sh tests/tags.tsv "$dir/tests/"
     cp -a .github/workflows/publish-tang-image.yml .github/workflows/publish-bootc.yml "$dir/.github/workflows/"
     cp -a scripts/build-image.sh "$dir/scripts/"
@@ -51,7 +51,9 @@ the per-connection instance loses its acl|the socket and the per-connection inst
 the acl drops an address|the socket and the per-connection instance allow loopback and both smortress addresses|hosts/tang/rootfs/etc/systemd/system/tangd.socket.d/20-allow.conf|s# 10.0.0.135/32##
 the lan zone opens tang to everyone|the LAN zone opens 7654 to the two smortress addresses and ssh to the LAN|hosts/tang/rootfs/etc/firewalld/zones/tang.xml|s#<source address="10.0.0.125/32"/>#<source address="10.0.0.0/24"/>#
 the tailnet zone publishes tang|the tailnet zone is ssh only and is the only interface anyone declares|hosts/tang/rootfs/etc/firewalld/zones/tailscale.xml|s#<service name="ssh"/>#<service name="ssh"/><port port="7654" protocol="tcp"/>#
-the update unit applies what it staged|the update unit only stages a deployment|hosts/tang/rootfs/usr/lib/systemd/system/tang-update.service|s#bootc upgrade#bootc upgrade --apply#
+the join advertises a tag|the join renders smorespi, the operator's key and the enrollment marker|lib/hosts.d/tang.env|s#^TS_TAGS=$#TS_TAGS=tag:vps#
+the bind unit stops waiting for the join|the bind unit runs the helper for the tailscale zone after the join|lib/systemd/units/firewall-tailscale.service.in|s#tailscale-up.service$#tailscaled.service#
+the update unit applies what it staged|the update unit only stages a deployment|lib/hosts.d/tang.env|s#^PLANE_UPGRADE_ARGS=""#PLANE_UPGRADE_ARGS=" --apply"#
 the vendor updater stops being masked|the update unit only stages a deployment|hosts/tang/Containerfile|s#systemctl mask bootc-fetch-apply-updates.timer ##
 a token lands in the tree|no private key or token in the tree|hosts/tang/rootfs/etc/ssh/sshd_config.d/10-hardening.conf|a # tskey-abc
 the greenboot check stops reading the advert|greenboot passes an empty key directory and checks the advert once keys exist|lib/greenboot/assertions.d/tang/10-health.sh|s#tang-show-keys 7654#true#

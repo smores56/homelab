@@ -31,9 +31,17 @@ forms: the laptop renders the sysext units out of this same set and pages
 nothing, and a block key the facts miss is the same mistake as a token they miss
 -- refusing it keeps a typo from silently deleting the page hook of a host that
 pages. Nesting is not supported.
+
+A host that runs part of the plane names the part: `PLANE_TEMPLATES` is a
+space-separated list of the template basenames it renders, globs allowed, and a
+template it does not match is written nowhere -- the server runs every unit,
+while the edge and the Pi share the tailnet join, the bind unit and the update
+pair and nothing else. The key is optional: a host that omits it renders every
+template it was given.
 """
 
 import argparse
+import fnmatch
 import pathlib
 import re
 import sys
@@ -156,8 +164,17 @@ def main() -> int:
         die(f"{args.templates}: not a directory")
 
     templates = sorted(args.templates.glob("*.in"))
+    selection = facts.get("PLANE_TEMPLATES")
+    if selection is not None:
+        # The selection is the host's statement of what it runs, so a template it
+        # does not name is not rendered: rendering it anyway would ship a unit the
+        # image has no program for, and the name would say nothing about it.
+        globs = selection.split()
+        templates = [t for t in templates if any(fnmatch.fnmatchcase(t.name, g) for g in globs)]
     if not templates:
-        die(f"{args.templates}: no .in templates to render")
+        if selection is None:
+            die(f"{args.templates}: no .in templates to render")
+        die(f"{args.templates}: PLANE_TEMPLATES names none of its templates")
 
     args.out.mkdir(parents=True, exist_ok=True)
     for template in templates:

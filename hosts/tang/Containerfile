@@ -44,18 +44,19 @@ RUN set -eux; \
     test -z "$(find /var/db/tang -name '*.jwk' -print -quit)"
 
 # The whole rootfs: the socket drop-ins that move Tang to 7654 and allow only
-# smortress, the firewalld zones, the sshd policy, the hostname, and the units
-# for Tailscale and the staged update. `COPY <dir>/ /` keeps every path the tree
-# names, so the tree is the whole delivery -- and the publish filter has to
-# cover all of it.
+# smortress, the firewalld zones, the sshd policy, the hostname, the program that
+# binds tailscale0 to its zone and the daemon's own unit. `COPY <dir>/ /` keeps
+# every path the tree names, so the tree is the whole delivery -- and the publish
+# filter has to cover all of it.
 COPY hosts/tang/rootfs/ /
-# The platform plane's update pair, rendered from the shared templates rather
-# than authored here: this host runs no sysext plane and its Tailscale and
-# firewall units are its own tree's, so the Containerfile hands the renderer the
-# update templates alone and lib/hosts.d/tang.env states the window, its
-# persistence and its jitter. The body is stage-only -- it takes no argument, so
-# `bootc upgrade` stages and waits for a person's reboot.
-COPY lib/systemd/render-units.py lib/systemd/units/platform-update*.in /run/build/units/
+# The platform plane's units, rendered from the shared templates rather than
+# authored here: this host runs no sysext plane and no page, and everything else
+# is base-image or its own tree's, so the Containerfile hands the renderer the
+# tailnet join, the bind unit and the update pair, and lib/hosts.d/tang.env
+# states the identity, the key, the window, its persistence and its jitter. The
+# update body is stage-only -- it takes no argument, so `bootc upgrade` stages and
+# waits for a person's reboot.
+COPY lib/systemd/render-units.py lib/systemd/units/platform-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in /run/build/units/
 COPY lib/hosts.d/tang.env /run/build/host.env
 RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
@@ -100,12 +101,12 @@ RUN set -eux; \
 
 # The default answer to "what does the operator run next" is in the runbook; the
 # image enables only what a boot needs. The vendor's two automatic updaters are
-# masked: this host follows tang-update.timer, which stages a new deployment and
-# never reboots on its own -- a Tang server must not disappear on a timer while
-# smortress is also rebooting.
+# masked: this host follows platform-update.timer, which stages a new deployment
+# and never reboots on its own -- a Tang server must not disappear on a timer
+# while smortress is also rebooting.
 RUN set -eux; \
-    systemctl enable tangd.socket tailscaled.service tang-tailscale-up.service \
-      tang-firewall-tailscale.service tang-update.timer firewalld.service; \
+    systemctl enable tangd.socket tailscaled.service tailscale-up.service \
+      firewall-tailscale.service platform-update.timer firewalld.service; \
     systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; \
     install -d -m 0755 /var/lib/homelab/update
 
@@ -119,10 +120,12 @@ RUN set -eux; \
     test -x /usr/bin/tailscaled; \
     test ! -e /etc/homelab/tailscale-authkey; \
     test -z "$(find /var/db/tang -name '*.jwk' -print -quit)"; \
-    test -e /etc/systemd/system/timers.target.wants/tang-update.timer; \
+    test -e /etc/systemd/system/timers.target.wants/platform-update.timer; \
     test -e /usr/lib/systemd/system/platform-update.service || { echo "the rendered update unit is missing" >&2; exit 1; }; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service || { echo "the rendered update unit does not stage a deployment" >&2; exit 1; }; \
     ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)' /usr/lib/systemd/system/platform-update.service || { echo "the rendered update unit reboots this box: a Tang server must not vanish on a timer" >&2; exit 1; }; \
+    grep -qxF 'LoadCredential=tailscale-authkey:/etc/homelab/tailscale-authkey' /usr/lib/systemd/system/tailscale-up.service || { echo "the rendered join unit does not read its key from a credential" >&2; exit 1; }; \
+    ! grep -qE '^ExecStart(=|Pre=|Post=).*(--advertise-tags|--operator)' /usr/lib/systemd/system/tailscale-up.service || { echo "the rendered join unit advertises a tag or an operator this host does not have" >&2; exit 1; }; \
     test ! -e /usr/lib/systemd/system/deploy-page@.service || { echo "the plane's page unit is in this image: this host ships no page program" >&2; exit 1; }; \
     test ! -e /etc/systemd/system/timers.target.wants/bootc-fetch-apply-updates.timer; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null

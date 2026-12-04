@@ -184,6 +184,8 @@ installs hosts/edge/Containerfile \
 installs hosts/tang/Containerfile \
   lib/systemd/render-units.py \
   'lib/systemd/units/platform-update*.in' \
+  'lib/systemd/units/tailscale-up.service.in' \
+  'lib/systemd/units/firewall-tailscale.service.in' \
   lib/hosts.d/tang.env \
   lib/greenboot/assertions.d/tang/10-health.sh \
   lib/containers/cosign.pub \
@@ -275,15 +277,18 @@ else
     "named by:${host_tokens}; a difference belongs in lib/hosts.d/<host>.env"
 fi
 # host|the COPY fragment that states the set|the globs that are the set. The
-# servers render the whole plane; the laptop renders the sysext units it runs plus
-# the update pair it stages, and tang the update pair alone, because neither runs
-# the other half. A glob here and a COPY line there are the same statement, and
-# the render below is what proves they still name the same units.
+# server copies the whole directory and renders the part its own PLANE_TEMPLATES
+# names -- the bind unit is the edge's and the Pi's, because this host's zone file
+# declares tailscale0 instead of binding it to a zone afterwards. The laptop
+# renders the sysext units it runs plus the update pair it stages, and tang the
+# update pair, the join and the bind unit, because neither runs the other half. A
+# glob here and a COPY line there are the same statement, and the render below is
+# what proves they still name the same units.
 plane_sets=(
-  'server|lib/systemd/units/ /run/build/units/|*.in'
+  'server|lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in platform-update*.in sysext-*.in tailscale-up.service.in'
   'edge|lib/systemd/units/ /run/build/units/|*.in'
   'laptop|lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/|sysext-*.in platform-update*.in'
-  'tang|lib/systemd/units/platform-update*.in /run/build/units/|platform-update*.in'
+  'tang|lib/systemd/units/platform-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in /run/build/units/|platform-update*.in tailscale-up.service.in firewall-tailscale.service.in'
 )
 for entry in "${plane_sets[@]}"; do
   host=${entry%%|*}
