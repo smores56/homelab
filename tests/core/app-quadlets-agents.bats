@@ -371,6 +371,38 @@ unset _q
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.headers // {} | length' "$config")" 0
 }
 
+# The media sidecar serves the personal deployment alone: its URL resolves on
+# agent-local.network, and the general deployment names neither the host nor the
+# tools. The config and the Quadlet carry one reviewed list, so a tool enabled
+# on one side without the other is a drift the suite refuses.
+@test "the personal config names the media sidecar and the general one does not" {
+  local personal=hosts/server/rootfs/usr/share/smortress/agent/local-config.json
+  local general=hosts/server/rootfs/usr/share/smortress/agent/general-config.json
+  assert_equal "$(jq -r '.tools.mcp_servers["agent-media"].url' "$personal")" \
+    http://smortress-agent-media:18010/mcp
+  assert_equal "$(jq -r '.tools.mcp_servers["agent-media"].type' "$personal")" streamableHttp
+  assert_equal "$(jq -r '.tools.mcp_servers["agent-media"].tool_timeout' "$personal")" 60
+  refute jq -e '.tools.mcp_servers["agent-media"]' "$general"
+}
+
+@test "the sidecar's tool list is the same in the config and the Quadlet" {
+  local personal=hosts/server/rootfs/usr/share/smortress/agent/local-config.json
+  local config_tools quadlet_tools name
+  config_tools=$(jq -r '.tools.mcp_servers["agent-media"].enabled_tools | join(",")' "$personal")
+  quadlet_tools=$(sed -n 's/^Environment=AGENT_MEDIA_ENABLED_TOOLS=//p' "$agent_media")
+  assert_equal "$quadlet_tools" "$config_tools"
+  for name in $(jq -r '.tools.mcp_servers["agent-media"].enabled_tools[]' "$personal"); do
+    grep -qF "\"$name\"" hosts/server/scripts/agent-config-seed.sh ||
+      { printf 'the seed does not reconcile %s\n' "$name" >&2; return 1; }
+  done
+}
+
+@test "the seed reconciles the media sidecar for the personal deployment only" {
+  grep -qF 'if state == "local":' hosts/server/scripts/agent-config-seed.sh &&
+    grep -qF 'tools.setdefault("mcp_servers", {})["agent-media"] = {' hosts/server/scripts/agent-config-seed.sh &&
+    grep -qF 'http://smortress-agent-media:18010/mcp' hosts/server/scripts/agent-config-seed.sh
+}
+
 @test "the tinyfish image ships the proxy as its entrypoint" {
   grep -qF 'apps/tinyfish_proxy/proxy.py /usr/libexec/tinyfish-proxy' \
     apps/tinyfish_proxy/image/Containerfile &&

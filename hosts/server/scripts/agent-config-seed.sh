@@ -73,6 +73,26 @@ tools.setdefault("mcp_servers", {})["tinyfish"] = {
     "enabled_tools": ["search", "fetch_content"],
     "tool_timeout": 60,
 }
+# The media sidecar is the personal deployment's alone: it holds the Immich key
+# and the mail password, and the general deployment must never reach it. The
+# list is the sidecar's enabled-tools list, reviewed in the Quadlet.
+if state == "local":
+    tools.setdefault("mcp_servers", {})["agent-media"] = {
+        "type": "streamableHttp",
+        "url": "http://smortress-agent-media:18010/mcp",
+        "enabled_tools": [
+            "immich_album_list", "immich_album_create", "immich_album_rename",
+            "immich_album_delete", "immich_album_add_asset",
+            "immich_album_remove_asset", "immich_asset_search",
+            "mail_folder_list", "mail_folder_create", "mail_folder_rename",
+            "mail_folder_delete",
+            "sieve_script_list", "sieve_script_get", "sieve_script_put",
+            "calendar_list", "calendar_create", "calendar_rename",
+            "calendar_delete", "calendar_event_list", "calendar_event_create",
+            "calendar_event_update", "calendar_event_delete",
+        ],
+        "tool_timeout": 60,
+    }
 whitelist = tools.get("ssrf_whitelist")
 if not isinstance(whitelist, list):
     whitelist = []
