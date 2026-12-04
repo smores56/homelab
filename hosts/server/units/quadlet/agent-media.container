@@ -24,7 +24,7 @@ After=network-online.target smortress-zfs-ready@state-agent-media.service smortr
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-media@sha256:fe56c9fe52dbc6e3c8da8eac543fc0b2523e859eec6dad39a5cada790bdf594a
+Image=ghcr.io/smores56/homelab-platform/agent-media@sha256:442b207274b315465657a755066472238101f2c03d828ee3dbbe8a1274a57996
 ContainerName=smortress-agent-media
 Network=agent-local.network
 Network=immich.network
