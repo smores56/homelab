@@ -27,15 +27,23 @@ image_enables() { # unit basename
   [[ -f $waterfox_net ]] && grep -qxF 'Internal=true' "$waterfox_net" && grep -qE '^Subnet=' "$waterfox_net"
 }
 
-@test "the egress policy is a document that grants exactly the sync suffix" {
+@test "the egress policy grants the FxA token exchange and the account's sync node" {
   python3 - hosts/server/rootfs/usr/share/smortress/agent/egress-policy.json <<'PYJSON'
 import json, sys
 document = json.load(open(sys.argv[1], encoding="utf-8"))
-# One source label and one grant: the browsing collector's browser is the only
-# client of this gate, and Firefox Accounts hands it one per-account node under
+# The browser is the only client of this gate, and the hosts are the three its
+# own prefs and token exchange name -- measured against the build in the image,
+# not assumed: `identity.sync.tokenserver.uri` is
+# https://token.services.mozilla.com/1.0/sync/1.5 and
+# `identity.fxaccounts.remote.oauth.uri` is https://oauth.accounts.firefox.com/v1,
+# and the token server answers with a per-account node under
 # sync.services.mozilla.com.
 assert list(document["sources"]) == ["waterfox"], document["sources"]
-assert document["sources"]["waterfox"]["allow"] == ["*.sync.services.mozilla.com:443"]
+assert document["sources"]["waterfox"]["allow"] == [
+    "oauth.accounts.firefox.com:443",
+    "token.services.mozilla.com:443",
+    "*.sync.services.mozilla.com:443",
+]
 PYJSON
 }
 

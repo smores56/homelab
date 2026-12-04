@@ -10,7 +10,13 @@ port because a bridge network has no per-tap constant to derive it from:
     {
       "version": 1,
       "sources": {
-        "waterfox": {"allow": ["*.sync.services.mozilla.com:443"]}
+        "waterfox": {
+          "allow": [
+            "oauth.accounts.firefox.com:443",
+            "token.services.mozilla.com:443",
+            "*.sync.services.mozilla.com:443"
+          ]
+        }
       }
     }
 

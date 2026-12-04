@@ -7,6 +7,8 @@
 #
 # The policy is a file in the booted image, mounted read-only: what a collector
 # may reach is a reviewed fact of the image, not something a container can edit.
+# The browser's grants are its own prefs plus the token server they hand it to:
+# the OAuth refresh, the Sync token exchange, and the per-account storage node.
 # Nothing is published; the only client is the address the Waterfox container is told
 # to use.
 [Unit]
