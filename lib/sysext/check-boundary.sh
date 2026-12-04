@@ -12,6 +12,12 @@
 #   * a name in the host's deploy-units.txt, the units greenboot requires before
 #     it marks a boot good. Those are the boot contract; they cannot live in a
 #     plane the updater replaces at runtime.
+#   * an image Quadlet that is not the boot contract, and a payload Quadlet whose
+#     generated unit the image ships. A Quadlet is a unit by another name
+#     (`foo.container` generates `foo.service`), and the generator's output in
+#     /run/systemd/generator outranks /usr/lib, so the file name is not the
+#     collision to look for. The installed set is derived from the image's
+#     final stage with directory COPYs expanded, not from its text (SDLC #1286).
 #
 # The image's comment lines are prose, not instructions: they explain a file the
 # payload owns without installing it, so only an instruction line that names the
@@ -63,10 +69,115 @@ done
 # pass. A host with no list passes nothing and says so by omitting the flag.
 [[ -z $boundary || -r $boundary ]] || die "no boundary list: $boundary"
 
+quadlets=/usr/share/containers/systemd
+# The podman rule is lib/sysext/stage.sh's generated_unit: the file name is not
+# the unit, and a kind added there has to be added here. A test in
+# tests/image/sysext-boundary.bats holds the three copies together.
+generated_unit() {
+  local stem=${1%.*} kind=${1##*.}
+  case $kind in
+    container) printf '%s.service\n' "$stem" ;;
+    build | image | kube | network | pod | volume) printf '%s-%s.service\n' "$stem" "$kind" ;;
+    *) return 1 ;;
+  esac
+}
+
+# normpath <path>: collapse repeated separators and `.` segments.
+normpath() {
+  printf '%s' "$1" | sed -e 's#//*#/#g' -e 's#/\./#/#g' -e 's#/\.$##'
+}
+
+# copy_rows <image>: "<stage>\t<destination>\t<source>" for every COPY and ADD
+# source, continuation lines joined and comment lines dropped. The stage number
+# makes the final image's instructions distinguishable from a builder's.
+copy_rows() {
+  awk '
+    BEGIN { stage = -1; buf = "" }
+    /^[[:space:]]*#/ { next }
+    {
+      line = $0
+      sub(/[[:space:]]+$/, "", line)
+      if (line ~ /\\$/) {
+        sub(/\\$/, "", line)
+        buf = buf line " "
+        next
+      }
+      buf = buf line
+      text = buf
+      buf = ""
+      kw = toupper(text)
+      if (kw ~ /^[[:space:]]*FROM([[:space:]]|$)/) { stage++; next }
+      if (kw !~ /^[[:space:]]*(COPY|ADD)([[:space:]]|$)/) next
+      n = split(text, t, /[[:space:]]+/)
+      for (i = 1; i <= n; i++) gsub(/^"|"$/, "", t[i])
+      dest = t[n]
+      for (i = 2; i < n; i++) {
+        if (t[i] == "" || t[i] ~ /^--/) continue
+        printf "%d\t%s\t%s\n", stage, dest, t[i]
+      }
+    }' "$1"
+}
+
+# installed_paths <image>: the paths the final stage installs, with directory
+# sources expanded against the build context. A source that is not in the
+# context is a `COPY --from` stage path: this build does not carry it, and the
+# image build resolves it.
+installed_paths() {
+  local stage dest source dirflag f rel rows last
+  rows=$(copy_rows "$image")
+  last=$(printf '%s\n' "$rows" | awk -F'\t' 'NF == 3 && $1 + 0 > m { m = $1 } END { print m + 0 }')
+  while IFS=$'\t' read -r stage dest source; do
+    [[ $stage == "$last" && -e $source ]] || continue
+    source=${source%/}
+    dirflag=0
+    [[ $dest == */ ]] && dirflag=1
+    dest=$(normpath "${dest%/}")
+    if [[ -d $source ]]; then
+      while IFS= read -r f; do
+        printf '%s/%s\n' "$dest" "${f#"$source"/}"
+      done < <(find "$source" -type f)
+    elif ((dirflag)); then
+      printf '%s/%s\n' "$dest" "${source##*/}"
+    else
+      printf '%s\n' "$dest"
+    fi
+  done <<<"$rows"
+}
+
+installed_names=$(installed_paths | awk -F/ 'NF { print $NF }' | LC_ALL=C sort -u)
+installs_name() { # <name>
+  grep -qxF -- "$1" <<<"$installed_names"
+}
+
 status=0
+# The image keeps a Quadlet only when the boot contract names its generated
+# unit; every other Quadlet is a payload row. `/etc` and `/run` are not payload
+# destinations (the extension holds /usr only), so an image Quadlet there is
+# refused outright.
+while IFS= read -r path; do
+  case $path in
+    "$quadlets"/*) ;;
+    /etc/containers/systemd/* | /run/containers/systemd/*)
+      printf 'sysext-boundary: the image ships %s, outside /usr: move it to a payload row\n' "$path" >&2
+      status=1
+      continue
+      ;;
+    *) continue ;;
+  esac
+  rel=${path#"$quadlets"/}
+  # A drop-in is not a unit: the stager names only direct children.
+  [[ $rel == */* ]] && continue
+  unit=$(generated_unit "$rel") || continue
+  if [[ -z $boundary ]] || ! grep -qxF -- "$unit" "$boundary"; then
+    printf 'sysext-boundary: the image ships %s (%s) and it is not the boot path: move it to a payload row\n' \
+      "$rel" "$unit" >&2
+    status=1
+  fi
+done < <(installed_paths)
+
 while IFS=$'\t' read -r source dest; do
   case $source in '' | '#'*) continue ;; esac
-  name=$(basename -- "${dest%/}")
+  name=$(basename -- "$(normpath "${dest%/}")")
   # The image's instructions, not its prose: a comment installs nothing, and a
   # host's build explains the config it no longer ships by naming it. A name on
   # an instruction line is still refused -- that is a file in both planes.
@@ -81,6 +192,19 @@ while IFS=$'\t' read -r source dest; do
     printf 'sysext-boundary: %s is in the payload and in %s: the boot path cannot ride the extension\n' \
       "$name" "$boundary" >&2
     status=1
+  fi
+  # The generated name is what systemd sees; the file name is not.
+  if [[ $(normpath "${dest%/}") == "$quadlets"/* ]] && unit=$(generated_unit "$name"); then
+    if installs_name "$unit"; then
+      printf 'sysext-boundary: %s generates %s, which the image installs: drop it from the image first\n' \
+        "$name" "$unit" >&2
+      status=1
+    fi
+    if [[ -n $boundary ]] && grep -qxF -- "$unit" "$boundary"; then
+      printf 'sysext-boundary: %s generates %s, which is in %s: the boot path cannot ride the extension\n' \
+        "$name" "$unit" "$boundary" >&2
+      status=1
+    fi
   fi
 done <"$manifest"
 exit "$status"

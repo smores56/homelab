@@ -63,7 +63,7 @@ image/server-image	tests/image/server-image.bats tests/helpers.bash hosts/server
 image/laptop-image	tests/image/laptop-image.bats tests/helpers.bash hosts/laptop/* lib/* .github/workflows/publish-laptop-image.yml .github/workflows/pins-watch-laptop.yml hosts/laptop/runbook.md .containerignore scripts/refresh-pins.sh scripts/build-image.sh .github/workflows/publish-bootc.yml
 image/tang-image	tests/image/tang-image.bats tests/helpers.bash hosts/tang/check.sh hosts/tang/check/* hosts/tang/* lib/containers/* lib/hosts.d/* scripts/build-image.sh .github/workflows/publish-tang-image.yml .github/workflows/publish-bootc.yml .github/workflows/ci.yml lib/greenboot/assertions.d/tang/*
 image/sysext-build	tests/image/sysext-build.bats tests/helpers.bash lib/sysext/* lib/hosts.d/*.env
-image/sysext-boundary	tests/image/sysext-boundary.bats tests/helpers.bash lib/sysext/* hosts/server/sysext/* hosts/edge/sysext/* hosts/edge/Containerfile
+image/sysext-boundary	tests/image/sysext-boundary.bats tests/helpers.bash lib/sysext/* hosts/server/sysext/* hosts/edge/sysext/* hosts/edge/Containerfile hosts/server/Containerfile hosts/laptop/Containerfile hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 image/sysext-prune	tests/image/sysext-prune.bats tests/helpers.bash lib/sysext/* hosts/server/sysext/* hosts/server/Containerfile hosts/server/rootfs/usr/share/smortress/deploy-units.txt
 image/sysext-labels	tests/image/sysext-labels.bats tests/helpers.bash lib/sysext/*
 image/sysext-rpm-payload	tests/image/sysext-rpm-payload.bats tests/helpers.bash lib/sysext/rpm-payload.sh
