@@ -1,0 +1,7 @@
+# The pair the laptop's runtime sysext carries (SDLC #1265). The image
+# downloads these with dnf5 --resolve to install their Fedora dependency
+# closure, then deletes the pair's own RPMs; the sysext carries the files. The
+# names live here, never on a Containerfile instruction line, so the boundary
+# check sees no collision with the payload rows.
+umbriel-nightly
+xdg-desktop-portal-umbriel-nightly

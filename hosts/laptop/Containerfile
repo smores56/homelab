@@ -105,11 +105,14 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # asserts the binary below.
 #
 # Umbriel ships no Fedora package. Terra's nightly is the documented Fedora
-# source for the compositor and its portal, and its RPM repository stays enabled
-# because a nightly needs updates. The repo file and the key that verifies it
-# both come from Terra's own source: terra.repo points gpgkey at a file only
+# source for the compositor and its portal, and it is a build-time source: the
+# image downloads the pair to resolve and install their dependency closure,
+# then removes the pair's RPMs and Terra itself. The runtime sysext carries the
+# compositor and portal files. The repo file and the key that verifies it both
+# come from Terra's own source: terra.repo points gpgkey at a file only
 # terra-gpg-keys installs, so the key has to be in place before the transaction
 # that installs it, or dnf5 cannot read the repository at all.
+COPY hosts/laptop/sysext/packages.txt /run/build/packages.txt
 RUN set -eux; \
     releasever="$(rpm -E %fedora)"; \
     curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 60 \
@@ -120,9 +123,24 @@ RUN set -eux; \
       "https://raw.githubusercontent.com/terrapkg/packages/f${releasever}/anda/terra/gpg-keys/RPM-GPG-KEY-terra${releasever}"; \
     dnf5 -y --setopt=install_weak_deps=False install terra-release terra-gpg-keys
 
+# The pair's dependency closure: dnf5 resolves what the compositor and portal
+# need, the pair's own RPMs are deleted, and the rest install. The image never
+# carries a compositor or portal file; the sysext does. Terra leaves with the
+# transaction.
+RUN set -eux; \
+    pkgs=$(grep -vE '^[[:space:]]*(#|$)' /run/build/packages.txt); \
+    install -d /tmp/deps; \
+    dnf5 -y --setopt=install_weak_deps=False download --arch="$(uname -m)" --resolve --destdir=/tmp/deps $pkgs; \
+    for pkg in $pkgs; do rm -f /tmp/deps/"$pkg"-*.rpm; done; \
+    dnf5 -y --setopt=install_weak_deps=False --setopt=localpkg_gpgcheck=True --disablerepo='*' install /tmp/deps/*.rpm; \
+    rm -rf /tmp/deps; \
+    dnf5 -y remove terra-release terra-gpg-keys; \
+    rm -f /etc/yum.repos.d/terra.repo /etc/pki/rpm-gpg/RPM-GPG-KEY-terra*; \
+    dnf5 clean all
+
 RUN set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
-      umbriel-nightly noctalia greetd dbus-tools xorg-x11-server-Xwayland \
+      noctalia greetd dbus-tools xorg-x11-server-Xwayland \
       xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-gnome \
       pipewire wireplumber pipewire-alsa pipewire-pulseaudio pipewire-utils alsa-ucm rtkit \
       speech-dispatcher speech-dispatcher-espeak-ng speech-dispatcher-utils \
@@ -187,9 +205,9 @@ RUN set -eux; \
     install -m 0755 /tmp/zellij /usr/bin/zellij; \
     rm -f /tmp/zellij /tmp/zellij.tar.gz
 
-# Configuration: greetd autologin, the niri portal override, the login and sudo
-# PAM stacks with the FIDO2 mapping both read, and the NymVPN daemon's unit and
-# polkit action.
+# Configuration: the greetd autologin and the image-owned start-session, the
+# login and sudo PAM stacks with the FIDO2 mapping both read, and the NymVPN
+# daemon's unit and polkit action.
 COPY hosts/laptop/rootfs/ /
 
 # The runtime extension (SDLC #1243): the session config lives under /usr/share
@@ -431,14 +449,17 @@ RUN set -eux; \
     test -x /usr/bin/zellij; \
     test ! -e /usr/bin/kitty
 
-# The compositor, its session wrapper and its portal: the image advertises an
-# Umbriel session, and the portal is not a dependency of the compositor. niri's
-# binaries must be gone, so the removed session cannot silently come back.
+# The compositor and portal ride the sysext; the image keeps their Fedora
+# dependency closure and the image-owned login. A base that dropped wlroots or
+# xwayland-satellite fails here rather than at the session. The absence of the
+# pair is asserted in hosts/laptop/check/session.sh, not here: check-boundary
+# scans every non-comment Containerfile line by basename and would refuse the
+# payload row that assertion protects.
 RUN set -eux; \
-    test -x /usr/bin/umbriel; \
-    test -x /usr/bin/start-umbriel; \
-    test -f /usr/share/xdg-desktop-portal/umbriel-portals.conf; \
+    test -f /usr/lib64/libwlroots-0.20.so; \
+    test -x /usr/bin/xwayland-satellite; \
     test -x /usr/bin/Xwayland; \
+    test -x /usr/bin/start-session; \
     test ! -e /usr/bin/niri; \
     test ! -e /usr/bin/niri-session
 
