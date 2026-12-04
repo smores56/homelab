@@ -100,7 +100,7 @@ app_images=(
   'tinyfish-proxy|built:apps/tinyfish_proxy/image/Containerfile|sha256:6bf0945bbdeb4009b108d762927bab41fdba3ae4dde8e666a3c82eaedbe0346c'
   'tuta-calendar|built:apps/tuta_calendar/image/Containerfile|sha256:3d59a4f8b4f53085eee7931fc021cb13e34cce547c8c67c7d2e715cf2a809920'
   # The agent-media MCP sidecar (SDLC #1266, T1): the process that will hold
-  # the Immich API key and the mail app password. Its Quadlet joins the local,
+  # the Immich API key and the Thundermail app password. Its Quadlet joins the local,
   # Immich and collector networks; the digest is the publish-images run for
   # the Containerfile at that path.
   'agent-media|built:apps/agent_media/image/Containerfile|sha256:b6e717ad5469929d865f3480e18556342b0f30da96c75f6915bdc5f7ce90166d'

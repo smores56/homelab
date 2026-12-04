@@ -37,7 +37,7 @@ while the two disagree.
 | `immich-db-password.yaml` | `secrets/apps.json` key `immich.db_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `opdshelf-admin-password.yaml` | `secrets/apps.json` key `opdshelf.admin_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-immich-api-key.yaml` | `secrets/apps.json` key `agent.immich_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `agent-mail-app-password.yaml` | `secrets/apps.json` key `agent.mail_app_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `agent-thundermail-app-password.yaml` | `secrets/apps.json` key `agent.thundermail_app_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/smortress-repo-archive.service` |
 | `sdlc-github-token.yaml` | `secrets/agents.json` key `agent.sdlc_github_token`, value | `root:root` `0400` | staged: no consumer yet |

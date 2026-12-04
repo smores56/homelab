@@ -11,7 +11,7 @@ key and mail needs an app password; putting either in the agent's `config.json`
 would sit it next to every tool the agent can reach. So the agent's MCP entry
 names `http://smortress-agent-media:18010/mcp` with no header, and this
 sidecar holds both credentials as Podman secrets mounted read-only at
-`/run/secrets/agent-immich-api-key` and `/run/secrets/agent-mail-app-password`.
+`/run/secrets/agent-immich-api-key` and `/run/secrets/agent-thundermail-app-password`.
 
 It joins `agent-local.network` to face the agent, `immich.network` for the
 library API and `agent-collect.network` for the mail and calendar hosts. It
