@@ -1,0 +1,8 @@
+# Every application image ships the shared python:3.13-slim digest, so this tree
+# parses with 3.13 even though the host and the runtime containers run 3.14:
+# PEP 758's unparenthesized `except A, B:` is valid there and a SyntaxError here.
+# `src` keeps first-party detection at the repository root, as the shared config
+# leaves it.
+extend = "../pyproject.toml"
+target-version = "py313"
+src = [".."]

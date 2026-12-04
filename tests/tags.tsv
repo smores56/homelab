@@ -77,7 +77,7 @@ secrets/notify	tests/secrets/notify.bats tests/helpers.bash lib/notify/* scripts
 secrets/notify-sync	tests/secrets/notify-sync.bats tests/helpers.bash	scripts/notify-sync.sh lib/notify/* .github/workflows/verify-fleet.yml
 secrets/policy	tests/secrets/policy.bats tests/helpers.bash scripts/sops-policy.py scripts/secrets-index.py secrets/*.json docs/secrets.md
 secrets/rotate	tests/secrets/rotate.bats tests/helpers.bash scripts/secrets-operator.sh secrets/index.json secrets/boot.json .sops.yaml scripts/sops-policy.py scripts/secrets-check.py
-lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml .editorconfig scripts/* tests/* .githooks/* lib/* hosts/* pyproject.toml
+lint	tests/lint.bats .github/* CODEOWNERS .yamllint.yaml .editorconfig scripts/* tests/* .githooks/* lib/* hosts/* pyproject.toml apps/ruff.toml
 docs	tests/docs.bats scripts/check/doc-refs.py hosts/*/runbook.md *.md docs/*
 tofu-fmt	tests/tofu-fmt.bats tofu/*
 actionlint	tests/actionlint.bats .github/*
