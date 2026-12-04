@@ -41,8 +41,10 @@ carrying the modified UTF-7 spelling for a non-ASCII mailbox is a later task.
 Every mutating call is audited as described under the state directory.
 
 The calendar tools are `calendar_list|create|rename|delete` and
-`calendar_event_list|create|update|delete`, over CalDAV at
-`https://mail.thundermail.com/dav/cal/` with the same app password. A calendar
+`calendar_event_list|create|update|delete`, over CalDAV with the same app password. The
+configured URL (`https://mail.thundermail.com/dav/cal/`) is the discovery entry
+point: the calendar home is the principal's `calendar-home-set`, which Stalwart
+publishes as `/dav/cal/<account>/`, and the bare `/dav/cal/` is not a home. A calendar
 delete needs it empty (no VEVENT, VTODO or VJOURNAL), refuses the scheduling
 default -- discovered through the principal's scheduling inbox -- refuses the
 delete outright when no default can be discovered, and refuses the last

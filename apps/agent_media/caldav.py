@@ -38,6 +38,11 @@ PRINCIPAL_BODY = (
     '<d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/>'
     "</d:prop></d:propfind>"
 )
+HOME_BODY = (
+    '<?xml version="1.0" encoding="utf-8"?>'
+    '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+    "<d:prop><c:calendar-home-set/></d:prop></d:propfind>"
+)
 INBOX_BODY = (
     '<?xml version="1.0" encoding="utf-8"?>'
     '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
@@ -147,14 +152,15 @@ class CalDAV:
             raise CalDAVError(f"{method} {href} failed: {exc}") from None
 
     def calendars(self):
-        _status, payload = self.request("PROPFIND", self.path, CALENDARS_BODY, {"Depth": "1"})
+        home = self.home()
+        _status, payload = self.request("PROPFIND", home, CALENDARS_BODY, {"Depth": "1"})
         root = _parse(payload)
-        default = self.default_href()
+        default, discoverable = self.default()
         calendars = []
         for response in root.iter(DAV + "response"):
             href = _collection(_text(response.find(DAV + "href")))
             resource = _prop(response, DAV + "resourcetype")
-            if href is None or href == self.path:
+            if href is None or href == home:
                 continue
             if resource is None or resource.find(CALDAV + "calendar") is None:
                 continue
@@ -164,20 +170,43 @@ class CalDAV:
                     "name": name,
                     "href": href,
                     "protected": default is not None and href == default,
-                    "default_known": default is not None,
+                    "default_known": discoverable,
                 }
             )
         return calendars
 
-    def default_href(self):
-        """The scheduling default calendar, discovered through the inbox."""
-        principal = self._href_prop(self.path, PRINCIPAL_BODY, DAV + "current-user-principal")
+    def principal(self):
+        return self._href_prop(self.path, PRINCIPAL_BODY, DAV + "current-user-principal")
+
+    def home(self):
+        """The calendar home: the principal's calendar-home-set, or the configured URL.
+
+        Stalwart's collections live under ``/dav/cal/<account>/``; the bare
+        ``/dav/cal/`` answers PROPFIND but is not a home, and MKCALENDAR there
+        is a 404. The configured URL is the discovery entry point.
+        """
+        principal = self.principal()
+        discovered = (
+            None
+            if principal is None
+            else self._href_prop(principal, HOME_BODY, CALDAV + "calendar-home-set")
+        )
+        return discovered or self.url
+
+    def default(self):
+        """``(href, discoverable)`` for the scheduling default.
+
+        Discoverable means the principal and its scheduling inbox answered: the
+        property being absent then means the account has no default calendar,
+        which is different from not being able to tell.
+        """
+        principal = self.principal()
         if principal is None:
-            return None
+            return None, False
         inbox = self._href_prop(principal, INBOX_BODY, CALDAV + "schedule-inbox-URL")
         if inbox is None:
-            return None
-        return self._href_prop(inbox, DEFAULT_BODY, CALDAV + "schedule-default-calendar-URL")
+            return None, False
+        return self._href_prop(inbox, DEFAULT_BODY, CALDAV + "schedule-default-calendar-URL"), True
 
     def _href_prop(self, href, body, tag):
         try:
@@ -218,7 +247,7 @@ class CalDAV:
         return resources
 
     def create(self, name):
-        self.request("MKCALENDAR", self.url + _slug(name) + "/", _mkcalendar_body(name))
+        self.request("MKCALENDAR", self.home() + _slug(name) + "/", _mkcalendar_body(name))
 
     def rename(self, calendar, name):
         _status, payload = self.request("PROPPATCH", calendar["href"], _rename_body(name))
