@@ -21,7 +21,7 @@ updater=scripts/sysext-update.sh
 setup() {
     stub=$BATS_TEST_TMPDIR/stub
     install -d "$stub" "$BATS_TEST_TMPDIR/ext" "$BATS_TEST_TMPDIR/release"
-    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,verifyfail,triggered}
+    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,stopfail,verifyfail,triggered}
     log=$BATS_TEST_TMPDIR/calls
     : >"$log"
     # curl serves the release directory by path, so a test says what was
@@ -52,6 +52,10 @@ EOF
     cat >"$stub/systemd-sysext" <<'EOF'
 #!/usr/bin/env bash
 printf 'systemd-sysext %s\n' "${*}" >>"$STUB_LOG"
+# A merge replaces what is under /usr, so a test that says what the release
+# ships has this stub land that manifest: the list the run read before the merge
+# is the payload that is going away.
+[[ -n ${STUB_MERGED_UNITS:-} ]] && cp -- "$STUB_MERGED_UNITS" "$SYSEXT_UNITS_FILE"
 exit "${STUB_MERGE_RC:-0}"
 EOF
     # systemd state is a directory per answer: a file named for the unit is that
@@ -81,6 +85,7 @@ case $verb in
     is-enabled) [[ -e $STUB_UNIT_STATE/enabled/${1:-} ]] ;;
     is-active) [[ -e $STUB_UNIT_STATE/active/${1:-} ]] ;;
     start) [[ ! -e $STUB_UNIT_STATE/fail/${1:-} ]] ;;
+    stop) [[ ! -e $STUB_UNIT_STATE/stopfail/${1:-} ]] ;;
     *) exit 0 ;;
 esac
 EOF
@@ -119,6 +124,14 @@ ships() {
 ships_quadlets() {
     printf '%s\n' "$@" >"$SYSEXT_UNITS_FILE"
     printf '%s\n' "$@" >"$SYSEXT_QUADLETS_FILE"
+}
+
+# ships_next <unit>...: the release the timer fetches ships these units, and the
+# merge installs that list over the one `ships` wrote. A name in both survives
+# the merge; a name only `ships` listed is what the run that drops it stops.
+ships_next() {
+    printf '%s\n' "$@" >"$BATS_TEST_TMPDIR/units.next"
+    export STUB_MERGED_UNITS=$BATS_TEST_TMPDIR/units.next
 }
 
 # triggered <unit> <timer>...: a timer starts this job.
@@ -324,6 +337,71 @@ publish() {
     assert [ -s "$SYSEXT_DIR/server.sysext.raw" ]
     assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
     assert_output --partial 'units: 1 started, 1 failed'
+}
+
+# A merge deletes unit files under a live PID 1 (decision:
+# the-updater-stops-units-that-vanished). An active timer whose file vanished
+# keeps firing into a service that no longer exists, so the run that drops a name
+# stops it -- after the merge, while PID 1 still has the old file loaded, and
+# before the reload that forgets it.
+@test "a payload that drops a unit stops it before the reload" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    publish two
+    ships legacy.service
+    ships_next smortress-prune.timer
+    state active legacy.service
+    state enabled smortress-prune.timer
+
+    run "$updater"
+    assert_success
+    grep -qxF 'systemctl stop legacy.service' "$log"
+    assert_output --partial 'legacy.service is no longer shipped; stopped'
+    # The list has to be read before the merge replaces it, and the stop has to
+    # happen while PID 1 still knows the unit the merge deleted.
+    assert [ "$(grep -nxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log" | cut -d: -f1)" \
+        -lt "$(grep -nxF 'systemctl stop legacy.service' "$log" | cut -d: -f1)" ]
+    assert [ "$(grep -nxF 'systemctl stop legacy.service' "$log" | cut -d: -f1)" \
+        -lt "$(grep -nxF 'systemctl daemon-reload' "$log" | cut -d: -f1)" ]
+    # The start pass is unchanged: the surviving unit is still started.
+    grep -qxF 'systemctl start smortress-prune.timer' "$log"
+}
+
+@test "a unit both payloads ship is not stopped" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    publish two
+    ships legacy.service smortress-prune.timer
+    ships_next legacy.service smortress-prune.timer
+    state active legacy.service
+    state enabled smortress-prune.timer
+
+    run "$updater"
+    assert_success
+    refute grep -q 'systemctl stop' "$log"
+    grep -qxF 'systemctl start smortress-prune.timer' "$log"
+}
+
+# A stop that fails counts like a failed start: the merge is in place, `.prev`
+# stays beside it, and the nonzero exit is what runs OnFailure and pages.
+@test "a unit that will not stop is counted and pages" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    publish two
+    ships legacy.service
+    ships_next smortress-prune.timer
+    state active legacy.service
+    state stopfail legacy.service
+
+    run "$updater"
+    assert_failure
+    grep -qxF 'systemctl stop legacy.service' "$log"
+    assert_output --partial 'legacy.service is no longer shipped and did not stop'
+    assert_output --partial 'units: 0 started, 1 failed'
+    assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
 }
 
 @test "a listed unit is verified before the reload starts it" {
