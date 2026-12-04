@@ -25,6 +25,11 @@ After=sysext-boot.service
 # greetd starts the wrapper, which gives the shell -- and that is the safe
 # failure, not a black screen.
 Before=greetd.service
+{{#if PLANE_PAGE}}
+# A boot this unit could not prepare pages like any other failed run of the plane.
+# This has to sit in [Unit]: systemd ignores OnFailure in [Service].
+OnFailure=deploy-page@%n.service
+{{/if}}
 
 [Service]
 Type=oneshot
@@ -53,8 +58,6 @@ Environment=SYSEXT_REPO={{SYSEXT_REPO}}
 Environment=SYSEXT_APPLY_HOOK={{SYSEXT_APPLY_HOOK}}
 {{/if}}
 {{#if PLANE_PAGE}}
-# A boot this unit could not prepare pages like any other failed run of the plane.
-OnFailure=deploy-page@%n.service
 # The success the update service reports on its own run: a boot this unit
 # prepared is the same news, and without it the check the edge answers would go
 # unanswered for a day after a fresh install.
