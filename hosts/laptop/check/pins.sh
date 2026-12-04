@@ -52,35 +52,18 @@ else
     "pins.env repeats a COSIGN_ pin, or the publish path stopped taking cosign from $installer"
 fi
 
-# The laptop's terminal pin is the repository's too, for the same reason as
-# cosign: a second ZELLIJ_ hash here could name an artifact the build does not
-# install. The build script must take lib/pins.env before the laptop file, or
-# the server's IMAGE_REPO wins and the image is tagged into the server repo.
+# The terminal is resolved by the build, never pinned, so neither pins file
+# may name it. The build script must take lib/pins.env before the laptop file,
+# or the server's IMAGE_REPO wins and the image is tagged into the server repo.
 lib_source=$(grep -n '^  source "\$repo/lib/pins.env"$' "$repo/scripts/build-image.sh" | cut -d: -f1)
 own_source=$(grep -n '^source "\$pins_file"$' "$repo/scripts/build-image.sh" | cut -d: -f1)
 if ! grep -q '^ZELLIJ_' pins.env &&
-  grep -q '^ZELLIJ_DESKTOP_SHA256=' "$repo/lib/pins.env" &&
-  grep -q '^ZELLIJ_VERSION=' "$repo/lib/pins.env" &&
-  grep -q '^ZELLIJ_BUILD_TAG=' "$repo/lib/pins.env" &&
+  ! grep -q '^ZELLIJ_' "$repo/lib/pins.env" &&
   [[ -n $lib_source && -n $own_source && $lib_source -lt $own_source ]]; then
-  ok "the Zellij desktop pin comes from lib/pins.env"
+  ok "Zellij is unpinned and build-image.sh sources lib/pins.env first"
 else
-  bad "the Zellij desktop pin comes from lib/pins.env" \
-    "the laptop file repeats a ZELLIJ_ pin, or build-image.sh no longer sources lib/pins.env first"
-fi
-
-desktop_sha=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "$ZELLIJ_DESKTOP_SHA256"' _ "$repo/lib/pins.env" 2>/dev/null)
-if [[ $desktop_sha =~ ^[0-9a-f]{64}$ ]]; then
-  ok "ZELLIJ_DESKTOP_SHA256 is a tarball digest"
-else
-  bad "ZELLIJ_DESKTOP_SHA256 is a tarball digest" "ZELLIJ_DESKTOP_SHA256=${desktop_sha:-none}"
-fi
-
-build_tag=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "$ZELLIJ_BUILD_TAG"' _ "$repo/lib/pins.env" 2>/dev/null)
-if [[ $build_tag =~ ^zellij-[0-9a-f]{7}-p[1-9][0-9]*$ ]]; then
-  ok "ZELLIJ_BUILD_TAG names the zellij build commit"
-else
-  bad "ZELLIJ_BUILD_TAG names the zellij build commit" "ZELLIJ_BUILD_TAG=${build_tag:-none}"
+  bad "Zellij is unpinned and build-image.sh sources lib/pins.env first" \
+    "a pins file names a ZELLIJ_ variable, or build-image.sh no longer sources lib/pins.env first"
 fi
 
 # lib/pins.env is sourced first for the shared pins, so the laptop's own base

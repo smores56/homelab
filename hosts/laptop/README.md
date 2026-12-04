@@ -202,10 +202,10 @@ Two exceptions, both absent from Fedora:
   the CLI, checked against the per-architecture sha256 in `pins.env`.
   `scripts/refresh-pins.sh` is what moves that pin.
 - Zellij publishes no RPM, and the release that carries `zellij remote` is not
-  out yet: `smores56/zellij-build` builds the pinned upstream commit plus the
-  CLI session-switch patch and publishes the GNU tarball, the only build with
-  the desktop terminal (`zellij terminal`). The build tag, the version and the
-  tarball sha256 are the shared pins in `lib/pins.env`, and
-  `scripts/build-image.sh` passes them to the build.
+  out yet: `smores56/zellij-build` builds an upstream commit plus its patch
+  series and publishes the GNU tarball, the only build with the desktop
+  terminal (`zellij terminal`). `scripts/build-image.sh` resolves that
+  repository's newest release, and the Containerfile checks the tarball against
+  the `.sha256sum` the release published beside it.
 
 dolphin (file manager), ImageMagick and jq come from Fedora.

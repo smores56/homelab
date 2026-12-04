@@ -114,13 +114,13 @@ fi
 
 # The laptop's terminal is the GNU Zellij build: the server's static musl pin
 # refuses `zellij terminal`. Anchor the build repository the asset comes from,
-# the asset, its hash argument and the install path so a musl regression or a
+# the asset, its release checksum and the install path so a musl regression or a
 # silent fall back to an upstream release fails here instead of in the session.
 # shellcheck disable=SC2016 # the literals must appear in the Containerfile
-if grep -qF 'smores56/zellij-build/releases/download/${ZELLIJ_BUILD_TAG}/' Containerfile &&
+if grep -qF 'smores56/zellij-build/releases/download/${ZELLIJ_BUILD_TAG}"' Containerfile &&
   grep -qF 'zellij-x86_64-unknown-linux-gnu.tar.gz' Containerfile &&
-  grep -qF '"${ZELLIJ_DESKTOP_SHA256}" /tmp/zellij.tar.gz | sha256sum -c -' Containerfile &&
-  grep -qF 'install -m 0755 /tmp/zellij /usr/bin/zellij' Containerfile &&
+  grep -qF 'sha256sum -c zellij-x86_64-unknown-linux-gnu.sha256sum' Containerfile &&
+  grep -qF 'install -m 0755 zellij /usr/bin/zellij' Containerfile &&
   ! grep -qF 'zellij-x86_64-unknown-linux-musl' Containerfile; then
   ok "the terminal is the GNU Zellij build"
 else

@@ -22,7 +22,8 @@ desktop session.
   machine configuration. A host that has never seen `dotfiles` boots, serves
   everything it advertises, and passes its gate.
 - The machine ships what it advertises. The terminal is zellij from the image,
-  pinned by sha256 and started by a machine-owned user unit; the laptop image
+  the newest smores56/zellij-build release checked against its published
+  sha256 and started by a machine-owned user unit; the laptop image
   ships a complete Umbriel session whose fallback config names only applications
   that image installs.
 - `dotfiles` layers the human environment on top: shell, editor, window manager,

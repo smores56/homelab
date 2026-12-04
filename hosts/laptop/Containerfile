@@ -28,10 +28,8 @@ ARG NYM_SHA256_AMD64
 ARG NYM_SHA256_ARM64
 # Zellij is the laptop's terminal and upstream publishes no Fedora package. The
 # GNU build is the one with the desktop terminal; the server's static musl build
-# is not. Only the x86_64 asset is pinned, so another architecture fails.
-ARG ZELLIJ_VERSION
+# is not. The tag is the zellij-build release scripts/build-image.sh resolved.
 ARG ZELLIJ_BUILD_TAG
-ARG ZELLIJ_DESKTOP_SHA256
 
 LABEL org.opencontainers.image.title="smorespro image" \
       org.opencontainers.image.description="Fedora bootc base with an Umbriel session for the smorespro laptop" \
@@ -203,15 +201,20 @@ RUN set -eux; \
 RUN set -eux; \
     case "$(uname -m)" in \
       x86_64) ;; \
-      *) echo "no Zellij binary pinned for $(uname -m)" >&2; exit 1 ;; \
+      *) echo "no Zellij build for $(uname -m)" >&2; exit 1 ;; \
     esac; \
-    curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 300 \
-      -o /tmp/zellij.tar.gz \
-      "https://github.com/smores56/zellij-build/releases/download/${ZELLIJ_BUILD_TAG}/zellij-x86_64-unknown-linux-gnu.tar.gz"; \
-    printf '%s  %s\n' "${ZELLIJ_DESKTOP_SHA256}" /tmp/zellij.tar.gz | sha256sum -c -; \
-    tar -xzf /tmp/zellij.tar.gz -C /tmp zellij; \
-    install -m 0755 /tmp/zellij /usr/bin/zellij; \
-    rm -f /tmp/zellij /tmp/zellij.tar.gz
+    url="https://github.com/smores56/zellij-build/releases/download/${ZELLIJ_BUILD_TAG}"; \
+    mkdir /tmp/zellij; \
+    cd /tmp/zellij; \
+    for asset in zellij-x86_64-unknown-linux-gnu.tar.gz zellij-x86_64-unknown-linux-gnu.sha256sum; do \
+      curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 300 \
+        -o "$asset" "$url/$asset"; \
+    done; \
+    sha256sum -c zellij-x86_64-unknown-linux-gnu.sha256sum; \
+    tar -xzf zellij-x86_64-unknown-linux-gnu.tar.gz zellij; \
+    install -m 0755 zellij /usr/bin/zellij; \
+    cd /; \
+    rm -rf /tmp/zellij
 
 # Configuration: the greetd autologin and the image-owned start-session, the
 # login and sudo PAM stacks with the FIDO2 mapping both read, and the NymVPN
@@ -487,8 +490,8 @@ RUN set -eux; \
 # with its image. Neither the base's packages nor these are version-locked, so
 # this file is the record of what a given build contained. NymVPN's and Zellij's
 # binaries come from tarballs, so `rpm -qa` cannot see them: vendor-manifest
-# records the release, the architecture and the tarball digest the binary was
-# built from. The two records live under /usr/share/image-manifest, a name by
+# records the release, the architecture and a digest: NymVPN's tarball, and
+# Zellij's installed binary, since its tarball digest is the release's own. The two records live under /usr/share/image-manifest, a name by
 # type: the image is the namespace they describe.
 RUN set -eux; \
     case "$(uname -m)" in \
@@ -500,7 +503,7 @@ RUN set -eux; \
     rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /usr/share/image-manifest/package-manifest; \
     { \
       printf 'nym-vpn-core %s %s %s\n' "${NYM_VERSION}" "$(uname -m)" "$nym_sha"; \
-      printf 'zellij %s %s %s\n' "${ZELLIJ_VERSION}" "$(uname -m)" "${ZELLIJ_DESKTOP_SHA256}"; \
+      printf 'zellij %s %s %s\n' "${ZELLIJ_BUILD_TAG}" "$(uname -m)" "$(sha256sum /usr/bin/zellij | cut -d' ' -f1)"; \
     } > /usr/share/image-manifest/vendor-manifest
 
 RUN bootc container lint

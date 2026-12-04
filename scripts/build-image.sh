@@ -36,16 +36,16 @@ esac
 # Which pins file holds the base and the build arguments. The server and the
 # edge share lib/pins.env; the laptop keeps its own, because its base is the
 # Fedora release it runs and its NymVPN pin is nobody else's. The laptop also
-# takes the shared pins (Zellij among them) from lib/pins.env; its own file is
-# sourced second so it wins wherever both name a variable.
+# takes the shared pins from lib/pins.env; its own file is sourced second so it
+# wins wherever both name a variable.
 case $host in
   server | edge) pins_file=$repo/lib/pins.env ;;
   laptop | tang) pins_file=$repo/hosts/$host/pins.env ;;
 esac
 pins_name=${pins_file#"$repo"/}
 if [[ $host == laptop ]]; then
-  # The CI-only pins (Zellij's desktop hash among them) are lib/pins.env's one
-  # copy; the laptop file is sourced second so it wins for its own variables.
+  # The CI-only pins are lib/pins.env's one copy; the laptop file is sourced
+  # second so it wins for its own variables.
   pins_name="lib/pins.env and $pins_name"
   # shellcheck source=/dev/null
   source "$repo/lib/pins.env"
@@ -73,7 +73,7 @@ case $host in
     target_repo=$IMAGE_REPO
     containerfile=hosts/server/Containerfile
     pins=(SOPS_VERSION SOPS_SHA256 AGE_VERSION AGE_SHA256 RESTIC_VERSION RESTIC_SHA256
-      ZELLIJ_BUILD_TAG ZELLIJ_SHA256
+      ZELLIJ_BUILD_TAG
       PAM_RSSH_VERSION PAM_RSSH_COMMIT)
     next="the host tracks :latest; hosts/server/ignition/operator/derived-image names that tag"
     ;;
@@ -93,8 +93,7 @@ case $host in
     # NymVPN ships no Fedora RPM, so the release tarball is vendored and the
     # build verifies it against the two per-architecture hashes
     # scripts/refresh-pins.sh --write derives from the release's checksums.txt.
-    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 ZELLIJ_VERSION
-      ZELLIJ_BUILD_TAG ZELLIJ_DESKTOP_SHA256)
+    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 ZELLIJ_BUILD_TAG)
     next="the laptop's bootc switch takes :latest, which the publish workflow moves"
     ;;
   tang)
@@ -166,6 +165,20 @@ fi
 if [[ ! $BASE_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]; then
   echo "build-image: cannot resolve the base digest of $base_image: ${BASE_DIGEST:-none}" >&2
   exit 1
+fi
+# The terminal is smores56/zellij-build's newest release, resolved here like the
+# base digest so a new release changes the build argument and no cached layer
+# keeps the old binary. Whoever can publish a release there chooses the binary.
+if [[ $host == server || $host == laptop ]]; then
+  if [[ -z ${ZELLIJ_BUILD_TAG:-} ]]; then
+    ZELLIJ_BUILD_TAG=$(curl -fsSL --retry 3 -o /dev/null -w '%{url_effective}' \
+      https://github.com/smores56/zellij-build/releases/latest) || ZELLIJ_BUILD_TAG=
+    ZELLIJ_BUILD_TAG=${ZELLIJ_BUILD_TAG##*/}
+  fi
+  if [[ ! $ZELLIJ_BUILD_TAG =~ ^zellij-[0-9a-f]{7}-p[1-9][0-9]*$ ]]; then
+    echo "build-image: cannot resolve the zellij-build release: ${ZELLIJ_BUILD_TAG:-none}" >&2
+    exit 1
+  fi
 fi
 # The signing key is the repository's single one, shared by every artifact, and
 # the publish workflow proves the Environment's private half matches it.

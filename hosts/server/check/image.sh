@@ -44,7 +44,7 @@ rm -rf "$update_fixture"
 # Read-only file system" on every deploy.
 check "the daily update lets bootc remount /sysroot" \
   grep -qxF 'ReadWritePaths=/sysroot' "$update_unit"
-for pin in SOPS_SHA256 AGE_SHA256 RESTIC_SHA256 BUTANE_SHA256 COSIGN_SHA256 ZELLIJ_SHA256; do
+for pin in SOPS_SHA256 AGE_SHA256 RESTIC_SHA256 BUTANE_SHA256 COSIGN_SHA256; do
   if [[ ${!pin} =~ ^[0-9a-f]{64}$ ]]; then ok "$pin format"; else bad "$pin format"; fi
 done
 
@@ -80,17 +80,15 @@ check "the pre-update snapshot timer is started from tmpfiles" \
   has 'state-snapshot.timer - - - - /usr/lib/systemd/system/state-snapshot.timer' \
   hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "Containerfile enables the platform update timer" has 'platform-update.timer' hosts/server/Containerfile
-# The terminal is a build of the commit that carries `zellij remote` plus the
-# session-switch patch, not a release, so the pin a human reviews is the tag
-# naming that commit and patch version.
-if [[ $ZELLIJ_BUILD_TAG =~ ^zellij-[0-9a-f]{7}-p[1-9][0-9]*$ ]]; then
-  ok "the terminal pin names the zellij build commit"
-else
-  bad "the terminal pin names the zellij build commit" "ZELLIJ_BUILD_TAG=${ZELLIJ_BUILD_TAG:-none}"
-fi
-check "the terminal pin is the reviewed zellij version" has 'ZELLIJ_VERSION=0.47.0' lib/pins.env
+# The terminal is zellij-build's newest release, resolved by the build and
+# checked against the checksum that release published; nothing pins it.
+check "the terminal is not pinned" lacks 'ZELLIJ_' lib/pins.env
+check "the build resolves the newest zellij-build release" \
+  has 'https://github.com/smores56/zellij-build/releases/latest' scripts/build-image.sh
+check "Containerfile checks zellij against its release checksum" \
+  has 'sha256sum -c zellij-x86_64-unknown-linux-musl.sha256sum' hosts/server/Containerfile
 check "Containerfile installs zellij at /usr/bin" \
-  has 'install -m 0755 /tmp/zellij /usr/bin/zellij' hosts/server/Containerfile
+  has 'install -m 0755 zellij /usr/bin/zellij' hosts/server/Containerfile
 check "Containerfile enables the terminal globally" \
   has 'systemctl --global enable zellij-web.service' hosts/server/Containerfile
 check "Containerfile enables the session timer globally" \
