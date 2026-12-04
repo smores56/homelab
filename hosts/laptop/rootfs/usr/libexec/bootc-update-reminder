@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# The laptop never reboots itself: the image's 10-stage-only drop-in replaces the
-# vendor `bootc upgrade --apply`, so an update is staged and then waits for a
-# person. This is what tells them, at the start of every session.
+# The laptop never reboots itself: the rendered platform-update.service runs the
+# plain `bootc upgrade`, so the update it stages waits for a person. This is what
+# tells them, at the start of every session, and what names the unit that staged
+# it and the reboot that applies it.
 #
-# Run from smorespro-bootc-update-reminder.service, a user unit enabled globally at build
+# Run from bootc-update-reminder.service, a user unit enabled globally at build
 # time. Not /etc/profile.d: greetd's autologin gives a session that is not a login
 # shell, so no profile script runs for the one user this laptop has.
 #
@@ -18,7 +19,8 @@ marker=$state_dir/bootc-update-pending
 # `staged` is the deployment ostree-finalize-staged applies at the next shutdown.
 # A download that never staged does not exist in this design -- --download-only
 # would be discarded by the very reboot that applies it -- so this is the whole
-# test, and rpm-ostree is asked rather than a file that some other run wrote.
+# test, and rpm-ostree is asked rather than a file that some other run wrote:
+# platform-update.service is the only thing that stages on this host.
 staged=$(rpm-ostree status --json 2>/dev/null |
   jq -r '.deployments[] | select(.staged == true) | .version' 2>/dev/null |
   head -n 1)
@@ -42,8 +44,8 @@ mv -f -- "$marker.new" "$marker"
 attempt=0
 while ((attempt < 60)); do
   if notify-send --app-name=bootc \
-    "A system update ($staged) is staged" \
-    "It applies at the next reboot. Reboot when you are ready: sudo systemctl reboot" \
+    "platform-update staged $staged" \
+    "The reboot that applies it is yours: sudo systemctl reboot" \
     2>/dev/null; then
     exit 0
   fi

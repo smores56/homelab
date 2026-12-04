@@ -9,8 +9,8 @@
 # image's seed only when the host has none: the menu never draws (Shift still
 # window), and an operator's custom.cfg, such as a Windows chainload, is never
 # overwritten.
-seed=rootfs/usr/share/smorespro/grub/custom.cfg
-if grep -qxF 'C /boot/grub2/custom.cfg 0644 - - - /usr/share/smorespro/grub/custom.cfg' \
+seed=rootfs/usr/share/homelab/grub/custom.cfg
+if grep -qxF 'C /boot/grub2/custom.cfg 0644 - - - /usr/share/homelab/grub/custom.cfg' \
   rootfs/usr/lib/tmpfiles.d/homelab.conf &&
   grep -qxF 'set timeout_style=hidden' "$seed" &&
   grep -qxF 'set timeout=0' "$seed" &&

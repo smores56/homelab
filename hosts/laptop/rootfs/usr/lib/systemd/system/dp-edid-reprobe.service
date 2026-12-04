@@ -15,7 +15,7 @@ Type=oneshot
 # The script bounds itself at ten seconds; this only catches a wedged AUX read
 # so a hung probe cannot hold the session open past the default start timeout.
 TimeoutStartSec=30
-ExecStart=/usr/libexec/smorespro/dp-edid-reprobe
+ExecStart=/usr/libexec/dp-edid-reprobe
 
 [Install]
 WantedBy=graphical.target

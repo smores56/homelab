@@ -199,12 +199,12 @@ COPY hosts/laptop/rootfs/ /
 # this host's two: the sysext units it runs and the platform update pair, because
 # bootc updates on the laptop stage and wait for a person -- the rendered service
 # takes no argument, and the timer is persistent because a laptop asleep at its
-# window is the normal case. The vendor timer's drop-ins under rootfs/ still own
-# the schedule until they retire; the rendered pair is here for that switch.
+# window is the normal case. The rendered pair is the whole update path; the
+# vendor updater the base ships is masked in the enable block below.
 COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem
 COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/
-COPY lib/hosts.d/laptop.env /run/build/
-RUN python3 /run/build/units/render-units.py --facts /run/build/laptop.env \
+COPY lib/hosts.d/laptop.env /run/build/host.env
+RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 # The updater program, and the copy of this host's payload CI signs. A local build
 # has no signing key and stages nothing, so the image ships no baseline and the
@@ -266,17 +266,17 @@ RUN set -eux; \
 # bootc images enable units at build time; the generator picks the rest up
 # from their [Install] sections.
 #
-# bootc updates are staged, never applied: rootfs/ ships two drop-ins, one that
-# pins the schedule in a single file and one that replaces the vendor `bootc
-# upgrade --apply` ExecStart, because a laptop that reboots itself mid-session
-# lands at the disk's FIDO2 prompt with nobody there to touch the key. The staged
-# deployment applies at the next shutdown a person asked for. rpm-ostree's own
-# automatic timer is masked so two update agents never race for the same
-# deployment.
+# bootc updates are staged, never applied: the rendered platform-update.service
+# takes no argument, so a run stages a deployment and returns, and that deployment
+# applies at the next shutdown a person asked for -- a laptop that reboots itself
+# mid-session lands at the disk's FIDO2 prompt with nobody there to touch the key.
+# The base's two updaters are masked: the vendor bootc timer is the `bootc upgrade
+# --apply` cycle an hour after boot and every 8h with jitter, and rpm-ostree's own
+# automatic timer would race it for the same deployment. One updater, one window.
 RUN set -eux; \
     systemctl enable \
       greetd.service \
-      smorespro-dp-edid-reprobe.service \
+      dp-edid-reprobe.service \
       firewalld.service \
       power-profiles-daemon.service \
       thermald.service \
@@ -284,22 +284,21 @@ RUN set -eux; \
       plymouth-quit.service \
       plymouth-quit-wait.service \
       tailscaled.service \
-      smorespro-tailscale-operator.service \
+      tailscale-operator.service \
       systemd-resolved.service \
-      smorespro-nym-vpnd.service \
+      nym-vpnd.service \
       sysext-update.timer \
       sysext-boot.service \
-      sysext-first-boot.service \
-      bootc-fetch-apply-updates.timer; \
-    systemctl mask rpm-ostreed-automatic.timer; \
+      platform-update.timer \
+      sysext-first-boot.service; \
+    systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; \
     systemctl set-default graphical.target
 
-# The parts of the extension wiring the enable above cannot prove about itself:
-# the boot unit is enabled and ordered before the targets it fills, the merge has
-# a trust anchor, and the renderer was handed this host's template set -- the
-# sysext units and the update pair, whose service stages and never applies and
-# whose timer the build does not enable yet (the vendor drop-ins still schedule
-# the stage).
+# The parts of the enable above cannot prove about itself: the boot unit is
+# enabled and ordered before the targets it fills, the merge has a trust anchor,
+# and the renderer was handed this host's template set -- the sysext units and the
+# update pair, whose service stages and never applies, whose timer is enabled, and
+# whose base-shipped predecessor is masked.
 RUN set -eux; \
     test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service; \
     grep -qxF 'Before=timers.target multi-user.target shutdown.target' \
@@ -313,7 +312,8 @@ RUN set -eux; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service; \
     ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)' /usr/lib/systemd/system/platform-update.service; \
     grep -qxF 'Persistent=true' /usr/lib/systemd/system/platform-update.timer; \
-    test ! -e /etc/systemd/system/timers.target.wants/platform-update.timer; \
+    test -e /etc/systemd/system/timers.target.wants/platform-update.timer; \
+    test -L /etc/systemd/system/bootc-fetch-apply-updates.timer; \
     test ! -e /usr/lib/systemd/system/deploy-page@.service
 
 # Syncthing is a user service, so it is enabled globally rather than through the
@@ -336,21 +336,16 @@ RUN set -eux; \
 # greetd's autologin session is not a login shell, so /etc/profile.d never runs
 # for the only user this laptop has.
 #
-# The asserts are the parts the drop-ins cannot prove about themselves: that the
-# vendor unit being replaced is still the one shipped here, with the ExecStart the
-# check suite merges against, that this image can notify at all, and that the
+# The asserts are the parts the enable cannot prove about itself: that this image
+# can notify at all, that the program the unit runs is executable, and that the
 # reminder's symlink is in the image rather than made at some login.
 RUN set -eux; \
-    systemctl --global enable smorespro-bootc-update-reminder.service; \
+    systemctl --global enable bootc-update-reminder.service; \
     test -x /usr/bin/notify-send; \
-    test -x /usr/libexec/smorespro/bootc-update-reminder; \
-    test -e /etc/systemd/user/default.target.wants/smorespro-bootc-update-reminder.service; \
-    grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --quiet' \
-      /usr/lib/systemd/system/bootc-fetch-apply-updates.service; \
-    grep -qxF 'ExecStart=' \
-      /usr/lib/systemd/system/bootc-fetch-apply-updates.service.d/10-stage-only.conf; \
-    grep -qxF 'OnUnitInactiveSec=' \
-      /usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf
+    test -x /usr/libexec/bootc-update-reminder; \
+    test -e /etc/systemd/user/default.target.wants/bootc-update-reminder.service; \
+    grep -qxF 'ExecStart=/usr/libexec/bootc-update-reminder' \
+      /usr/lib/systemd/user/bootc-update-reminder.service
 
 # Fail the build if the base is not the fedora-bootc release tag or the shipped
 # policy no longer rejects by default. A digest here would pin a manifest quay
@@ -470,18 +465,19 @@ RUN set -eux; \
 # this file is the record of what a given build contained. NymVPN's and Zellij's
 # binaries come from tarballs, so `rpm -qa` cannot see them: vendor-manifest
 # records the release, the architecture and the tarball digest the binary was
-# built from.
+# built from. The two records live under /usr/share/image-manifest, a name by
+# type: the image is the namespace they describe.
 RUN set -eux; \
     case "$(uname -m)" in \
       x86_64) nym_sha="${NYM_SHA256_AMD64}" ;; \
       aarch64) nym_sha="${NYM_SHA256_ARM64}" ;; \
       *) echo "no NymVPN tarball for $(uname -m)" >&2; exit 1 ;; \
     esac; \
-    mkdir -p /usr/share/smorespro; \
-    rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /usr/share/smorespro/package-manifest; \
+    mkdir -p /usr/share/image-manifest; \
+    rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /usr/share/image-manifest/package-manifest; \
     { \
       printf 'nym-vpn-core %s %s %s\n' "${NYM_VERSION}" "$(uname -m)" "$nym_sha"; \
       printf 'zellij %s %s %s\n' "${ZELLIJ_VERSION}" "$(uname -m)" "${ZELLIJ_DESKTOP_SHA256}"; \
-    } > /usr/share/smorespro/vendor-manifest
+    } > /usr/share/image-manifest/vendor-manifest
 
 RUN bootc container lint

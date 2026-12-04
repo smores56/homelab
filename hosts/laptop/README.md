@@ -17,7 +17,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | --- | --- |
 | `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, and the NymVPN pin a refresh edits. The shared CI and terminal pins (cosign, Zellij) keep one copy in `lib/pins.env` |
 | `Containerfile` | the derived image: one explicit package set, config copy, unit enables, `bootc container lint` |
-| `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login` and `sudo` PAM stacks, the FIDO2 mapping the `sudo` stack reads, the two bootc update drop-ins, and the session-start reminder |
+| `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login` and `sudo` PAM stacks, the FIDO2 mapping the `sudo` stack reads, and the session-start reminder |
 | `scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
 | `scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, and the reboot that applies a staged update |
@@ -81,26 +81,27 @@ when `--check` sees a newer release; it has nothing to say about the base.
 
 The laptop never reboots itself. The image follows
 `ghcr.io/smores56/homelab-platform/laptop:latest` and stages whatever that tag names:
-`bootc-fetch-apply-updates.timer` runs `bootc upgrade --quiet` once a day (its
-`rootfs/usr/lib/systemd/system/bootc-fetch-apply-updates.timer.d/10-schedule.conf`
-clears the vendor boot+1h and 8h cycle, so the schedule lives in that one file),
-and `ostree-finalize-staged` applies the staged deployment at the next shutdown a
+the rendered `platform-update.service` runs `bootc upgrade`, and on this host it
+takes no argument (`lib/hosts.d/laptop.env` sets `PLANE_UPGRADE_ARGS` empty), so
+the run stages a deployment and returns. `platform-update.timer` is the one
+trigger: `OnCalendar=daily` and `Persistent=true`, because a laptop that is shut
+or asleep at its window is the normal case rather than an outage.
+`ostree-finalize-staged` applies the staged deployment at the next shutdown a
 person asked for.
 
-The vendor unit is `bootc upgrade --apply`, which stages and then reboots -- an
-hour after boot, and again every 8h with jitter, mid-session. Replacing it is
-`rootfs/usr/lib/systemd/system/bootc-fetch-apply-updates.service.d/10-stage-only.conf`;
-its bare `ExecStart=` line is the load-bearing one, because a drop-in otherwise
-appends, and `systemctl cat` would show two ExecStarts with the vendor one still
-rebooting. `--download-only` is not the alternative it looks like: a download is
-discarded by the reboot that would have applied it.
+The base's own updaters are both masked at build time. The vendor
+`bootc-fetch-apply-updates.timer` is `bootc upgrade --apply` an hour after boot
+and again every 8h with jitter, mid-session into the disk's FIDO2 prompt, and
+rpm-ostree's automatic timer would race it for the same deployment. One updater,
+one window, and it is the fleet's rule: the laptop's render passes no argument
+where the servers pass `--apply`.
 
 A staged deployment waits for a person, so the session has to say so.
-`smorespro-bootc-update-reminder.service` is a user unit enabled globally at build time --
+`bootc-update-reminder.service` is a user unit enabled globally at build time --
 greetd's autologin session is not a login shell, so `/etc/profile.d` would never
 run for the only user this laptop has -- and at the start of every session it
-reads `rpm-ostree status`, shows a `notify-send` reminder, and writes the marker
-the prompt reads:
+reads `rpm-ostree status`, shows a `notify-send` reminder naming the version
+`platform-update` staged, and writes the marker the prompt reads:
 
 | Marker | Content |
 | --- | --- |
@@ -113,7 +114,8 @@ reboot that would do nothing.
 Only a publish and a reboot prove the live half (SDLC #1020):
 
 ```sh
-systemctl cat bootc-fetch-apply-updates.service   # one ExecStart, and it omits --apply
+systemctl list-timers platform-update.timer       # the next daily window
+systemctl cat platform-update.service             # one ExecStart, and it omits --apply
 rpm-ostree status                                 # a staged deployment, booted one unchanged
 uptime -s                                         # the session that staged it survived
 cat ~/.local/state/bootc-update-pending           # what the fresh session was told
@@ -128,7 +130,7 @@ builds from. Because the base is a tag, the kernel, glibc and systemd are
 whatever that tag resolved to at build time, and packages added here resolve
 from Fedora 45 updates at the same moment; the image's
 `org.opencontainers.image.base.digest` label and its
-`/usr/share/smorespro/package-manifest` are how a given build is identified
+`/usr/share/image-manifest/package-manifest` are how a given build is identified
 after the fact.
 
 Two exceptions, both absent from Fedora:

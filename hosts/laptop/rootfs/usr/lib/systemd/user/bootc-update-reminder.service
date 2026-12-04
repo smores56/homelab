@@ -1,8 +1,10 @@
 [Unit]
-Description=Tell the person at the keyboard that a bootc update is staged
-# The image stage-only (bootc-fetch-apply-updates.service.d/10-stage-only.conf
-# in the same tree), so an update never lands on its own: it sits staged until
-# someone reboots. This unit is what tells them, once per session.
+Description=Tell the person at the keyboard that platform-update staged an update
+# The rendered platform-update.service runs the plain `bootc upgrade` with no
+# --apply (lib/hosts.d/laptop.env sets PLANE_UPGRADE_ARGS empty), so an update
+# never lands on its own: it sits staged until someone reboots. The vendor
+# bootc-fetch-apply-updates.timer, which would stage and reboot, is masked at
+# build time. This unit is what tells that person, once per session.
 #
 # A user unit, not /etc/profile.d: greetd's initial_session autologin is not a
 # login shell, so no profile script runs for the only user this laptop has. The
@@ -18,7 +20,7 @@ After=dbus.socket
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/smorespro/bootc-update-reminder
+ExecStart=/usr/libexec/bootc-update-reminder
 
 [Install]
 WantedBy=default.target

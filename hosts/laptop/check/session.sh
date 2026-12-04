@@ -117,7 +117,7 @@ else
   bad "the image ships the D-Bus tool start-umbriel's environment import runs"
 fi
 
-if grep -qE '^u[[:space:]]+greeter[[:space:]]' rootfs/usr/lib/sysusers.d/smorespro-greeter.conf 2>/dev/null; then
+if grep -qE '^u[[:space:]]+greeter[[:space:]]' rootfs/usr/lib/sysusers.d/greeter.conf 2>/dev/null; then
   ok "the image creates the greeter user greetd validates"
 else
   bad "the image creates the greeter user greetd validates"

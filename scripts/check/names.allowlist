@@ -20,32 +20,20 @@
 /etc/smortress	T12 the sweep drops the maintenance steps' old names
 /etc/systemd/system/multi-user.target.wants/smortress-zfs-ready@raw-apps.service	T12 the sweep drops the maintenance steps' old names
 /etc/systemd/system/timers.target.wants/tang-update.timer	T13 the tang tree drops the prefix and adopts the rendered plane
-/etc/systemd/user/default.target.wants/smorespro-bootc-update-reminder.service	T7 the laptop units and programs drop the prefix
 /etc/tang	T12 the sweep drops the maintenance steps' old names
 /etc/tmpfiles.d/smoresnet-edge.conf	T12 the sweep drops the maintenance steps' old names
 /etc/tmpfiles.d/smortress.conf	T12 the sweep drops the maintenance steps' old names
 /run/build/baseline/edge.sysext.raw	T12 the sweep decides the rows no rename removes
-/run/build/baseline/laptop.sysext.raw	T7 the laptop units and programs drop the prefix
-/run/build/laptop.env	T7 the laptop units and programs drop the prefix
-/usr/lib/systemd/system/smorespro-dp-edid-reprobe.service	T7 the laptop units and programs drop the prefix
-/usr/lib/systemd/system/smorespro-nym-vpnd.service	T7 the laptop units and programs drop the prefix
-/usr/lib/systemd/system/smorespro-tailscale-operator.service	T7 the laptop units and programs drop the prefix
+/run/build/baseline/laptop.sysext.raw	T12 the sweep decides the rows no rename removes
 /usr/lib/systemd/system/tang-update.service	T13 the tang tree drops the prefix and adopts the rendered plane
 /usr/lib/systemd/system/tang-update.timer	T13 the tang tree drops the prefix and adopts the rendered plane
-/usr/lib/systemd/user/smorespro-bootc-update-reminder.service	T7 the laptop units and programs drop the prefix
-/usr/libexec/smorespro	T7 the laptop units and programs drop the prefix
 /usr/libexec/tang-firewall-bind	T13 the tang tree drops the prefix and adopts the rendered plane
-/usr/share/smorespro	T7 the laptop units and programs drop the prefix
 /var/lib/extensions/server.sysext.raw	T12 the sweep drops the maintenance steps' old names
 /var/lib/extensions/server.sysext.raw.prev	T12 the sweep drops the maintenance steps' old names
 /var/lib/smoresnet	T12 the sweep drops the maintenance steps' old names
 /var/lib/smortress	T12 the sweep drops the maintenance steps' old names
 /var/lib/tang	T12 the sweep drops the maintenance steps' old names
 /var/lib/tang-update	T12 the sweep drops the maintenance steps' old names
-smorespro-bootc-update-reminder.service	T7 the laptop units and programs drop the prefix
-smorespro-dp-edid-reprobe.service	T7 the laptop units and programs drop the prefix
-smorespro-nym-vpnd.service	T7 the laptop units and programs drop the prefix
-smorespro-tailscale-operator.service	T7 the laptop units and programs drop the prefix
 tang-firewall-tailscale.service	T13 the tang tree drops the prefix and adopts the rendered plane
 tang-tailscale-up.service	T13 the tang tree drops the prefix and adopts the rendered plane
 tang-update.service	T13 the tang tree drops the prefix and adopts the rendered plane

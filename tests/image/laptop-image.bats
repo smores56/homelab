@@ -88,7 +88,7 @@ contains() {
 # grepping it: a script that trusted a marker someone else wrote, or that told the
 # session about a download that never staged, would pass a grep and lie to the
 # person deciding when to reboot.
-reminder=hosts/laptop/rootfs/usr/libexec/smorespro/bootc-update-reminder
+reminder=hosts/laptop/rootfs/usr/libexec/bootc-update-reminder
 marker_rel=.local/state/bootc-update-pending
 
 # reminder_run <rpm-ostree status --json>: a private HOME, a stub PATH and a log

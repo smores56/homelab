@@ -31,12 +31,15 @@ agents-session.service
 # Upstream units whose names this tree already relies on. The edge extends
 # `caddy.service` and requires `tailscaled.service` and `firewalld.service`, three
 # trees extend `systemd-sysext.service`, the server extends
-# `greenboot-healthcheck.service`, and the laptop extends
-# `bootc-fetch-apply-updates.service`, `greetd.service` and
+# `greenboot-healthcheck.service`, and the laptop extends `greetd.service` and
 # `plymouth-quit.service` and reads `ostree-finalize-staged.service`. A drop-in
 # beside one of them is the platform saying what it adds to that unit; a platform
 # unit of the same name would replace it, and the reader would have two bodies for
 # one name.
+#
+# `bootc-fetch-apply-updates.service` is the base's updater, and the laptop masks
+# its timer rather than extending either: the name is still upstream's, so this
+# tree may not install a unit by it.
 firewalld.service
 systemd-sysext.service
 caddy.service
