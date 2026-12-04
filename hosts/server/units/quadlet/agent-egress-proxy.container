@@ -18,7 +18,7 @@ After=network-online.target agent-waterfox-network.service agent-collect-network
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-egress@sha256:3009bc93379b2d1881336319523c7ed28d4929e72056f59aa799cb9fa4a4aab9
+Image=ghcr.io/smores56/homelab-platform/agent-egress@sha256:f5060f127d6062f880e0f0a75297b08d36e713712ae974290f9268479acd8147
 ContainerName=smortress-agent-egress-proxy
 Network=agent-waterfox.network:ip=10.89.74.2
 Network=agent-collect.network

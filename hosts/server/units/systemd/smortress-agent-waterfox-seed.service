@@ -47,7 +47,7 @@ ExecStart=/usr/bin/podman run --rm --replace --name smortress-agent-waterfox-see
   --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
   --env PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint python3 \
-  ghcr.io/smores56/homelab-platform/agent-runtime@sha256:e7330e906de2b2a792e4901b3f6dafe191fc0508ae19fa88f1a9d0883821f29b \
+  ghcr.io/smores56/homelab-platform/agent-runtime@sha256:fe5f3397c3e213d0beb95b4cb15a6ec0193cf9abb2f76429a9128955e691f53e \
   -m apps.waterfox_ingest.seed --archive /seed/waterfox-seed.tar.gz --profile /data
 # The one copy of the session is gone once it is planted: a volume that exists is
 # the durable copy, and an archive left on disk is the same key in a second place.

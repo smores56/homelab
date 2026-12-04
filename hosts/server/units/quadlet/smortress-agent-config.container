@@ -48,7 +48,7 @@ After=smortress-sops-decrypt.service
 Before=agent-local.service agent-general.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:e7330e906de2b2a792e4901b3f6dafe191fc0508ae19fa88f1a9d0883821f29b
+Image=ghcr.io/smores56/homelab-platform/agent-runtime@sha256:fe5f3397c3e213d0beb95b4cb15a6ec0193cf9abb2f76429a9128955e691f53e
 ContainerName=smortress-agent-config
 # Entrypoint= replaces the image's, which is a dispatcher into a supervision tree
 # that boots a gateway; this is one script and needs none of it.

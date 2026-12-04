@@ -49,7 +49,7 @@ After=smortress-zfs-ready@state-agent-local.service smortress-agent-config.servi
 [Container]
 # The digest of the `publish-images` run for apps/waterfox_ingest/image/Containerfile; a rebuild
 # prints a new row in scripts/quadlet-images.sh and this line moves with it.
-Image=ghcr.io/smores56/homelab-platform/waterfox@sha256:af89762eb1bd4d1114aa2a3f53f30b217d681a48debb5c26b81ac571a7e1325f
+Image=ghcr.io/smores56/homelab-platform/waterfox@sha256:f928fe45aa1145c5f0160859f255c064710231bdcbb1cfda864cdba31087b58e
 ContainerName=smortress-agent-waterfox
 # The address is pinned, not merely joined: Podman's IPAM hands out the lowest
 # free address, so an unpinned browser that starts before the proxy takes
