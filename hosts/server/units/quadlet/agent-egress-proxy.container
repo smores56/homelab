@@ -16,7 +16,7 @@ After=network-online.target agent-brave-network.service agent-collect-network.se
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-egress@sha256:f862acefaabd2bb1d82e186140198b402f38c8a64cb554d959a54e7ac91cda80
+Image=ghcr.io/smores56/homelab-platform/agent-egress@sha256:3009bc93379b2d1881336319523c7ed28d4929e72056f59aa799cb9fa4a4aab9
 ContainerName=smortress-agent-egress-proxy
 Network=agent-brave.network:ip=10.89.73.2
 Network=agent-collect.network
