@@ -326,48 +326,64 @@ page_entry() {
          metadata: {}}'
 }
 
-# seed_feeds_tree <stage> <source>: the tree the feeds unit holds. Calendar keeps
-# one event the provider still lists and one it stopped listing (present, with
-# absent_since and a reason); mail keeps a folder ledger and the mailbox document
-# that must agree with it. Nothing here is a fixture-only shape: the drill reads
-# the same fields the collectors write.
+# seed_feeds_tree <stage> <source>: the tree the feeds unit holds. Its three
+# paths are three datasets (SDLC #1267): mail pages under raw/email, calendar
+# pages under raw/calendar, and only the ledgers under state/agent-feeds. The
+# table lists the page datasets before the state one, so the state row records
+# the bytes it just seeded. Calendar keeps one event the provider still lists and
+# one it stopped listing (present, with absent_since and a reason); mail keeps a
+# folder ledger and the mailbox document that must agree with it. Nothing here is
+# a fixture-only shape: the drill reads the same fields the collectors write.
 seed_feeds_tree() {
-    local stage=$1 root=$2 cal mail live carried a b
-    [[ $stage == /lib/agent/feeds ]] || return 0
-    cal=$root/calendar
-    mail=$root/mail
-    install -d -m 0755 "$cal/events" "$mail/INBOX/cur"
-    printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nUID:evt-1\r\nSUMMARY:listed\r\nEND:VCALENDAR\r\n' \
-        >"$cal/events/evt-1.ics"
-    printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nUID:evt-2\r\nSUMMARY:carried\r\nEND:VCALENDAR\r\n' \
-        >"$cal/events/evt-2.ics"
-    printf 'From: one@example.invalid\r\nSubject: one\r\n\r\nbody one\r\n' >"$mail/INBOX/cur/1.eml"
-    printf 'From: two@example.invalid\r\nSubject: two\r\n\r\nbody two\r\n' >"$mail/INBOX/cur/2.eml"
+    local stage=$1 root=$2 live carried a b
+    case $stage in
+    /email)
+        install -d -m 0755 "$root/INBOX/cur"
+        printf 'From: one@example.invalid\r\nSubject: one\r\n\r\nbody one\r\n' \
+            >"$root/INBOX/cur/1.eml"
+        printf 'From: two@example.invalid\r\nSubject: two\r\n\r\nbody two\r\n' \
+            >"$root/INBOX/cur/2.eml"
+        feeds_email=$root
+        ;;
+    /calendar)
+        install -d -m 0755 "$root/events"
+        printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nUID:evt-1\r\nSUMMARY:listed\r\nEND:VCALENDAR\r\n' \
+            >"$root/events/evt-1.ics"
+        printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nUID:evt-2\r\nSUMMARY:carried\r\nEND:VCALENDAR\r\n' \
+            >"$root/events/evt-2.ics"
+        feeds_calendar=$root
+        ;;
+    /lib/agent/feeds)
+        [[ -n ${feeds_email:-} && -n ${feeds_calendar:-} ]] ||
+            fail "the table seeded the feeds state before its page datasets"
+        install -d -m 0755 "$root/calendar" "$root/mail/INBOX"
 
-    live=$(page_entry "$cal/events/evt-1.ics")
-    carried=$(page_entry "$cal/events/evt-2.ics" \
-        2026-11-30T00:00:00Z provider-supplies-no-tombstone)
-    jq -cn --argjson live "$live" --argjson carried "$carried" '
+        live=$(page_entry "$feeds_calendar/events/evt-1.ics")
+        carried=$(page_entry "$feeds_calendar/events/evt-2.ics" \
+            2026-11-30T00:00:00Z provider-supplies-no-tombstone)
+        jq -cn --argjson live "$live" --argjson carried "$carried" '
         {source_id: "tuta.calendar", run_at: "2026-11-30T00:00:00Z",
          watermark: {cursor: "fixture"},
          counts: {objects: 2, written: 1, carried: 1, deleted: 0},
          pages: {"events/evt-1.ics": $live, "events/evt-2.ics": $carried}}' \
-        >"$cal/state.json"
+            >"$root/calendar/state.json"
 
-    a=$(page_entry "$mail/INBOX/cur/1.eml")
-    b=$(page_entry "$mail/INBOX/cur/2.eml")
-    jq -cn --argjson a "$a" --argjson b "$b" '
+        a=$(page_entry "$feeds_email/INBOX/cur/1.eml")
+        b=$(page_entry "$feeds_email/INBOX/cur/2.eml")
+        jq -cn --argjson a "$a" --argjson b "$b" '
         {source_id: "tuta.mail", run_at: "2026-11-30T00:00:00Z",
          watermark: {uidvalidity: 1, uid: 2},
          counts: {objects: 2, written: 0, carried: 2, deleted: 0},
          pages: {"cur/1.eml": $a, "cur/2.eml": $b}}' \
-        >"$mail/INBOX/state.json"
+            >"$root/mail/INBOX/state.json"
 
-    jq -cn '
+        jq -cn '
         {run_at: "2026-11-30T00:00:00Z", ok: true,
          folders: {INBOX: {uidvalidity: 1, uid: 2, objects: 2,
                            run_at: "2026-11-30T00:00:00Z"}},
-         absent_folders: {}}' >"$mail/state.json"
+         absent_folders: {}}' >"$root/mail/state.json"
+        ;;
+    esac
 }
 
 # feeds_backup: this test's SSD repository holds one verified feeds snapshot,
@@ -384,15 +400,15 @@ feeds_backup() {
 }
 
 # feeds_snapshot: feeds_backup, then restore it the way the runbook drill does.
-# The unit's state dataset records /lib/agent/feeds, so the restored feed root is
-# under <target>/lib/agent/feeds.
+# The unit holds three paths, so the drill reads the whole restore target and
+# finds the ledgers and the two page trees under it.
 feeds_snapshot() {
     feeds_backup
     install -d -m 0755 "$work/drill"
     restic -r "$RESTIC_BASE/ssd/restic" restore "$verified_id" \
         --target "$work/drill" --no-lock >/dev/null 2>&1 ||
         fail "restic could not restore the feeds snapshot"
-    feed_root=$work/drill/lib/agent/feeds
+    drill_root=$work/drill
 }
 
 # unit_directive <file> <key>: one systemd directive's value with continuation
@@ -739,48 +755,78 @@ every_unit() {
     assert grep -qF 'smortress-restic-feeds-drill' "$runbook"
 }
 
-# (a) A page the provider stopped listing keeps its bytes and its marks. The
-# drill proves a restore of the feeds unit still carries absent_since and one of
-# the three reasons, and that the page still matches the ledger.
+# (a) A page the provider stopped listing keeps its bytes and its marks, in the
+# raw dataset beside the ledger that marks it. The drill proves a restore of the
+# feeds unit still carries absent_since and one of the three reasons, and that
+# the page in raw/calendar still matches the ledger.
 @test "the feeds drill reads a carried page's absence markers" {
     feeds_snapshot
 
-    run bash "$feeds_drill" "$feed_root"
+    run bash "$feeds_drill" "$drill_root"
     assert_success
     assert_output --partial "calendar/events/evt-2.ics: present, absent_since 2026-11-30T00:00:00Z"
     assert_output --partial "provider-supplies-no-tombstone"
 
     # The drill bites: an empty absent_since is not a mark a reader can trust.
     jq '.pages["events/evt-2.ics"].absent_since = ""' \
-        "$feed_root/calendar/state.json" >"$work/broken.json" &&
-        mv "$work/broken.json" "$feed_root/calendar/state.json"
-    run bash "$feeds_drill" "$feed_root"
+        "$drill_root/lib/agent/feeds/calendar/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$drill_root/lib/agent/feeds/calendar/state.json"
+    run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "calendar/events/evt-2.ics"
 }
 
+# (a2) The marks are the ledger's; the bytes are the raw dataset's. A restore
+# that kept one and lost the other is not a recovery point, so a page whose
+# bytes moved out from under the ledger fails the same drill.
+@test "the feeds drill reads the carried page's bytes from raw/calendar" {
+    feeds_snapshot
+
+    printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nUID:evt-2\r\nSUMMARY:edited\r\nEND:VCALENDAR\r\n' \
+        >"$drill_root/calendar/events/evt-2.ics"
+    run bash "$feeds_drill" "$drill_root"
+    assert_failure
+    assert_output --partial "does not match the ledger"
+}
+
 # (b) A folder ledger speaks for its folder and the mailbox document speaks for
 # the mailbox, so one alone proves nothing about the other. The drill requires
-# them to agree on objects and uid for the folder it checks.
+# them to agree on objects and uid for the folder it checks, and reads the
+# folder's page bytes out of raw/email.
 @test "the feeds drill requires the mail folder ledger to agree with the mailbox document" {
     feeds_snapshot
 
-    run bash "$feeds_drill" "$feed_root"
+    run bash "$feeds_drill" "$drill_root"
     assert_success
+    assert_output --partial "mail/INBOX/cur/1.eml: bytes"
+    assert_output --partial "matches the folder ledger"
     assert_output --partial "mail/INBOX: folder ledger and mailbox document agree on objects 2, uid 2"
 
     # The drill bites: a mailbox document that counts differently is a restore
     # whose two truths disagree.
-    jq '.folders.INBOX.objects = 3' "$feed_root/mail/state.json" >"$work/broken.json" &&
-        mv "$work/broken.json" "$feed_root/mail/state.json"
-    run bash "$feeds_drill" "$feed_root"
+    jq '.folders.INBOX.objects = 3' "$drill_root/lib/agent/feeds/mail/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$drill_root/lib/agent/feeds/mail/state.json"
+    run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "counts.objects 2, mailbox document 3"
 
     jq '.folders.INBOX.objects = 2 | .folders.INBOX.uid = 9' \
-        "$feed_root/mail/state.json" >"$work/broken.json" &&
-        mv "$work/broken.json" "$feed_root/mail/state.json"
-    run bash "$feeds_drill" "$feed_root"
+        "$drill_root/lib/agent/feeds/mail/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$drill_root/lib/agent/feeds/mail/state.json"
+    run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "watermark.uid 2, mailbox document 9"
+}
+
+# (b2) The mail ledger's page keys are relative to its folder; the bytes are the
+# raw dataset's. A page the ledger records but the raw tree lost is the same
+# fault as a calendar page that changed.
+@test "the feeds drill reads the mail folder's page bytes from raw/email" {
+    feeds_snapshot
+
+    printf 'From: one@example.invalid\r\nSubject: edited\r\n\r\nbody one\r\n' \
+        >"$drill_root/email/INBOX/cur/1.eml"
+    run bash "$feeds_drill" "$drill_root"
+    assert_failure
+    assert_output --partial "mail/INBOX/cur/1.eml"
 }
