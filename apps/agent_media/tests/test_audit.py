@@ -184,7 +184,9 @@ class RegistryAuditTest(unittest.TestCase):
         self.assertIn("do not retry", str(raised.exception))
 
     def test_a_failed_change_keeps_its_own_error_when_the_append_also_fails(self):
-        registry = tools.Registry(tools.ALBUM_TOOLS, ("immich_album_create",), _Client(), _FullAudit())
+        registry = tools.Registry(
+            tools.ALBUM_TOOLS, ("immich_album_create",), _Client(), _FullAudit()
+        )
 
         with self.assertRaises(tools.ToolError) as raised:
             registry.call("immich_album_create", {})
@@ -208,7 +210,9 @@ class _FullAudit:
         return object()
 
     def write(self, _handle, _tool, _target, _outcome):
-        raise tools.AuditError("the audit log could not be appended to /state/audit.jsonl: [Errno 28]")
+        raise tools.AuditError(
+            "the audit log could not be appended to /state/audit.jsonl: [Errno 28]"
+        )
 
 
 class StateDirSettingTest(unittest.TestCase):
