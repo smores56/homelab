@@ -1622,30 +1622,61 @@ a password. A signed-out browser cannot join unattended (the join needs a human
 code), so the host is seeded once from the desktop:
 
 ```sh
-# On the desktop, with Waterfox signed out of nothing: its profile is the session.
+# On the desktop, with Waterfox quit: a running browser is a database being
+# written. Its profile is the session -- "signed in" is these four files.
+mkdir -p /tmp/wf-seed && cd /tmp/wf-seed
 tar -C ~ -czf waterfox-seed.tar.gz \
   --transform 's,^\.waterfox/[^/]*\.default-release,profile,' \
   .waterfox/*.default-release/places.sqlite \
   .waterfox/*.default-release/{signedInUser.json,logins.json,key4.db,cert9.db}
+# A Flatpak Waterfox keeps that same tree under the app's HOME:
+#   tar -C ~/.var/app/net.waterfox.waterfox -czf ... .waterfox/...
 # Neither key4.db nor cert9.db may be left behind: NSS opens them as one database,
 # and without cert9 the login manager cannot decrypt the session, so the browser
 # starts signed out and nothing is ever collected.
+tar -tzf waterfox-seed.tar.gz    # every member must start with profile/
 
 # On the host, as the only copy of the session: 0600, owned by the uid the seed
 # and the browser both run as (1000), which is the only uid that may read it.
 sudo install -m 0600 -o core -g core waterfox-seed.tar.gz \
   /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
-rm -f waterfox-seed.tar.gz
-sudo systemctl start agent-waterfox-seed.service
+sudo systemctl start smortress-agent-waterfox-seed.service
+sudo journalctl -u smortress-agent-waterfox-seed -o cat -n 5   # expect "seeded"
 sudo systemctl start agent-waterfox.service
 ```
 
 The one-shot unpacks the archive into the profile volume, writes the reviewed
 `user.js` and a `.seeded` marker, and **deletes the archive** on success; a run
 that refuses (missing member, an existing profile) exits 3 and leaves the archive
-where it is. `journalctl -u agent-waterfox-seed` names which. A volume
-that must be re-seeded is only ever a deleted one: the marker is what stops a
-restart from overwriting a live database.
+where it is. `journalctl -u smortress-agent-waterfox-seed` names which. **Delete
+the desktop copy only after that `seeded` line**, never before: the archive is the
+account's session, and a refused seed with the archive already gone cannot be
+retried without signing in again. A volume that must be re-seeded is only ever a
+deleted one: the marker is what stops a restart from overwriting a live database.
+
+**If the archive is lost**, the session has to be created once instead of
+transplanted. The host has no `xauth`, so `ssh -Y` cannot forward a display;
+run the browser against the real volume and view it over a loopback VNC:
+
+```sh
+sudo install -d -m 1777 /tmp/xsock
+sudo podman run -d --name waterfox-signin --network host --security-opt label=disable \
+  --volume /tmp/xsock:/tmp/.X11-unix \
+  --volume /var/lib/agent/local/quarantine/waterfox-profile:/data:z \
+  --entrypoint sh <the waterfox image> \
+  -c 'Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp & sleep 2; HOME=/data DISPLAY=:99 exec waterfox -profile /data/profile'
+sudo podman run -d --name waterfox-vnc --network host --security-opt label=disable \
+  --volume /tmp/xsock:/tmp/.X11-unix \
+  --entrypoint sh <the waterfox image> \
+  -c 'apt-get update && apt-get install -y --no-install-recommends x11vnc >/dev/null && exec x11vnc -display :99 -localhost -nopw'
+# then, from the workstation: ssh -N -L 5900:127.0.0.1:5900 smortress
+```
+
+Sign in to the account in that window, wait for Sync to settle, then
+`sudo podman rm -f waterfox-signin waterfox-vnc`, `sudo chown -R core:core
+/var/lib/agent/local/quarantine/waterfox-profile`, and start `agent-waterfox`. This
+path lets the sign-in leave the host unfiltered for those minutes; the archive
+path never does, which is why it is the preferred one.
 
 **The first synced visit is the proof**: `sudo journalctl -u
 'agent-collect@waterfox'` shows the snapshot and the pass, and
