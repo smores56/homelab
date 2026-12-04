@@ -159,8 +159,8 @@ session keeps the compositor it started with, and the next login runs the new
 one. `systemctl restart greetd` applies it immediately, from a TTY.
 
 **Recovery.** The merge verifies the DDI's verity signature against the trust
-anchor the image ships, so a bad or unsigned DDI does not land and the shell
-starts. The updater keeps the previous image at
+anchor the image ships, so a bad or unsigned DDI does not merge and the shell
+starts. A fetch that replaced an installed image keeps the previous one at
 `/var/lib/extensions/laptop.sysext.raw.prev`; copy it back and refresh:
 
 ```sh
@@ -169,17 +169,18 @@ sudo cp /var/lib/extensions/laptop.sysext.raw.prev \
 sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed
 ```
 
-then log out and in again (or, from a TTY, `sudo systemctl restart greetd`). No
-bootc action is involved: the extension is not a deployment, and `bootc
-rollback` does not move it. `runbook.md` section 7 walks the same steps with a
-hand at the keyboard.
+then log out and in again (or, from a TTY, `sudo systemctl restart greetd`). A
+host that has only ever had one image installed has no `.prev`: delete the file
+and the next boot's fetch replaces it. No bootc action is involved either way:
+the extension is not a deployment, and `bootc rollback` does not move it.
+`runbook.md` section 7 walks the same steps with a hand at the keyboard.
 
 **The Fedora release gap.** `extension-release.laptop` carries `ID=fedora`,
 `VERSION_ID=45` and `ARCHITECTURE`, and systemd matches all three as exact
 strings. A Fedora release upgrade (or a different architecture) makes the
 installed DDI silently not merge, so the first boot of the new release reaches
-the shell until the scheduled publish builds the new release's extension and the
-timer installs it. That gap is the accepted cost of not binding a DDI to a base
+the shell until `SYSEXT_VERSION_ID` is bumped in `lib/hosts.d/laptop.env`, that
+push publishes the new release's extension, and the timer installs it. That gap is the accepted cost of not binding a DDI to a base
 digest; the same gap exists on the way back.
 
 ## Package sources

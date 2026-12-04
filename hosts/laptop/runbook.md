@@ -296,15 +296,17 @@ Either way a fetch that cannot finish gives `start-session`'s fallback, a login
 shell as `smores`, and the 04:00 timer retries.
 
 ```sh
-systemctl status smorespro-sysext-first-boot.service   # active=ran, failed=fetch failed
+systemctl status smorespro-sysext-first-boot.service
+#   inactive (dead) is success for a oneshot; failed means the fetch or the
+#   capability check gave up, and greetd started the shell
 journalctl -u smorespro-sysext-first-boot.service -b
 systemctl status smorespro-sysext-update.timer         # the retry
 ```
 
 ### Roll back a bad extension
 
-The updater keeps the previous image beside the live one. No reboot and no
-deployment is involved.
+A fetch that replaces an installed image keeps the previous one beside it, as
+`laptop.sysext.raw.prev`. No reboot and no deployment is involved.
 
 ```sh
 ls -l /var/lib/extensions/laptop.sysext.raw*
@@ -315,20 +317,33 @@ sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+sign
 sudo systemctl restart greetd     # or log out and in
 ```
 
-If the DDI fails to merge at boot, nothing is installed and the shell starts;
-run the two commands above and log in again. `bootc rollback` is for the image,
-never for the extension: `/var/lib/extensions` is shared by every deployment.
+A host that has only ever had one image installed has no `.prev` -- the fetch
+that put it there replaced nothing. There is no earlier image to go back to:
+delete it so the next boot fetches a current one, and the timer installs the
+next publish regardless.
+
+```sh
+sudo rm /var/lib/extensions/laptop.sysext.raw
+sudo systemctl restart smorespro-sysext-first-boot.service
+```
+
+A DDI that fails to merge at boot is installed and not merged -- the shell is
+what starts. `systemd-sysext status` shows it present, and the journal names the
+reason (a signature, a `VERSION_ID`, an `ARCHITECTURE`); copying `.prev` back or
+deleting the file is the way out. `bootc rollback` is for the image, never for
+the extension: `/var/lib/extensions` is shared by every deployment.
 
 ### After a Fedora release upgrade
 
 The DDI names `ID=fedora`, `VERSION_ID=45` and `ARCHITECTURE`, and systemd matches
 those as exact strings, so the old release's extension does not merge on the new
-one. The first boot of a new Fedora release reaches the shell until the scheduled
-publish has built that release's extension and the timer has installed it; that
-is expected, not a failure. Check `systemd-sysext status` -- an extension that is
-present but skipped is this case.
+one. The first boot of a new Fedora release reaches the shell until
+`SYSEXT_VERSION_ID` is bumped in `lib/hosts.d/laptop.env`, that push publishes the
+new release's extension, and the timer installs it; that is expected, not a
+failure. Check `systemd-sysext status` -- an extension that is present but
+skipped is this case.
 
 ```sh
-systemd-sysext status               # present but not merged
-journalctl -u smorespro-sysext-update.timer -b
+systemd-sysext status                    # present but not merged
+journalctl -u smorespro-sysext-update.service -b   # the nightly run, not the timer
 ```

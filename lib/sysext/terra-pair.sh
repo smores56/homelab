@@ -83,7 +83,9 @@ done <"$packages"
 # same two files the image build takes from the same source.
 repository=$(mktemp -d "${TMPDIR:-/tmp}/terra-repo.XXXXXX")
 work=$(mktemp -d "${TMPDIR:-/tmp}/terra-pair.XXXXXX")
-trap 'find "$work" "$repository" -mindepth 1 -delete; rmdir "$work" "$repository"' EXIT
+# rm -rf, not find -delete: a cleanup that can fail would replace the exit status
+# this script's caller reads.
+trap 'rm -rf -- "$work" "$repository"' EXIT
 base=https://raw.githubusercontent.com/terrapkg/packages/f$releasever
 curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 60 \
   -o "$repository/terra.repo" "$base/anda/terra/release/terra.repo"
@@ -116,6 +118,11 @@ for name in "${names[@]}"; do
     --out "$work/extract/$name"
   cp -a -- "$work/extract/$name/usr/." "$payload/usr/"
   resolved+=("$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' "$rpmfile")")
+  # The DDI's ARCHITECTURE is the builder's `uname -m` (lib/sysext/build.sh), so a
+  # pair resolved for another architecture would produce an extension that never
+  # merges -- silently, because the merge only compares strings.
+  [[ ${resolved[-1]} == *."$arch" ]] ||
+    die "$name resolved for ${resolved[-1]} on this $arch run"
 done
 
 printf '%s\n' "${resolved[*]}" >"$nevra"

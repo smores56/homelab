@@ -74,3 +74,17 @@ EOF
     assert_success
     assert_equal "$(cat "$out/usr/share/umbriel/config.toml")" 'the repository fallback'
 }
+
+# The publish compares this digest beside the pair, so it has to be stable (the
+# same tree answers the same thing) and per host (one host's row is not another's
+# input). SDLC #1265.
+@test "the payload inputs digest is stable and per host" {
+    local first
+    first=$(lib/sysext/payload-inputs.sh --host laptop)
+    [[ $first =~ ^[0-9a-f]{64}$ ]]
+    assert_equal "$(lib/sysext/payload-inputs.sh --host laptop)" "$first"
+    [ "$first" != "$(lib/sysext/payload-inputs.sh --host edge)" ] ||
+        fail "two hosts answered one digest"
+    run lib/sysext/payload-inputs.sh --host tang
+    assert_failure 2
+}

@@ -108,10 +108,17 @@ recipe=lib/sysext/build.sh
     grep -qF 'gh release download "sysext-$HOST-latest" --pattern "$HOST.nevra"' "$workflow"
     grep -qF 'cmp -s' "$workflow"
     grep -qF 'changed=false' "$workflow"
+    # The compared line is the pair *and* the inputs the DDI is made of: a row, a
+    # recipe fix or a host-fact edit that reaches only the extension has to move
+    # it, or the image's pruned rows would never ship (SDLC #1265).
+    grep -qF 'lib/sysext/payload-inputs.sh --host "$HOST"' "$workflow"
+    grep -qF "printf ' inputs=%s" "$workflow"
     # The build is the publish job's, and it does not start for a night the pair
     # did not move, nor for a dispatch that only resolves.
     grep -qF "needs.validate.outputs.changed != 'false'" "$workflow"
     grep -qF '!inputs.dry_run' "$workflow"
+    # Only main publishes with the key; a branch dispatch is the dry run.
+    grep -qF "github.ref == 'refs/heads/main'" "$workflow"
 }
 
 @test "the pair is extracted into the payload and the rows are layered over it" {
