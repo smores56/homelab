@@ -19,7 +19,7 @@ RemainAfterExit=yes
 # an /etc copy is editable into drift (a stale tenant uid) or deletable outright
 # (no ruleset at the next start, and the tenant falls through to `policy
 # accept`). /usr/etc is the image's own copy and cannot be either.
-ExecStart=/usr/bin/nft -f /usr/etc/nftables/smortress-apps.nft
+ExecStart=/usr/bin/nft -f /usr/etc/nftables/apps-egress.nft
 
 [Install]
 WantedBy=sysinit.target

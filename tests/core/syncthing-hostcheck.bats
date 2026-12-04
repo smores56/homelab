@@ -152,7 +152,7 @@ run_check() {
     assert_success
     # The key it reads is in config.xml on the syncthing-config dataset, so the
     # dataset is required: an unmounted directory is not a GUI that is starting.
-    run grep -E '^Requires=.*smortress-zfs-ready@state-syncthing-config\.service' "$quadlet"
+    run grep -E '^Requires=.*zfs-ready@state-syncthing-config\.service' "$quadlet"
     assert_success
     # The GUI listens on the host's loopback, which a container's own netns is not.
     run grep -x 'Network=host' "$quadlet"

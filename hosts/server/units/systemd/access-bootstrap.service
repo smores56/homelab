@@ -2,7 +2,7 @@
 # Bring-up access. Unlike the steady state, this unit deliberately opens SSH on
 # the wired LAN so a machine whose tailnet enrollment failed is still reachable
 # without a keyboard. It is skipped as soon as the enrollment marker exists, and
-# smortress-tailscale-up.service closes the window when enrollment succeeds.
+# tailscale-up.service closes the window when enrollment succeeds.
 #
 # The zone is applied to the NetworkManager connection, not to the interface:
 # NM re-asserts its own zone on every activation, which is how the first

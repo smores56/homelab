@@ -5,7 +5,7 @@
 # `tailscale` zone, everything else in `drop`.
 #
 # The preference lives in tailscaled's state file, so removing `--ssh` from
-# smortress-tailscale-up.service fixes only the first enrollment: a preference
+# tailscale-up.service fixes only the first enrollment: a preference
 # restored with the state, or a hand-run `tailscale up --ssh`, turns it back on.
 # Re-asserting it on every boot is one local call and is idempotent.
 #
@@ -13,7 +13,7 @@
 # file this is conditioned on is what `tailscale up` writes.
 Description=Keep Tailscale SSH disabled on smortress
 Requires=tailscaled.service
-After=tailscaled.service smortress-tailscale-up.service
+After=tailscaled.service tailscale-up.service
 ConditionPathExists=/var/lib/tailscale/tailscaled.state
 
 [Service]

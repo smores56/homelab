@@ -240,8 +240,8 @@ PY
 }
 
 @test "the feed waits for the dataset it writes" {
-    grep -qE '^Requires=.*smortress-zfs-ready@state-agent-feeds\.service' "$unit" &&
-        grep -qE '^After=.*smortress-zfs-ready@state-agent-feeds\.service' "$unit"
+    grep -qE '^Requires=.*zfs-ready@state-agent-feeds\.service' "$unit" &&
+        grep -qE '^After=.*zfs-ready@state-agent-feeds\.service' "$unit"
 }
 
 @test "there is no publisher left beside the feed" {

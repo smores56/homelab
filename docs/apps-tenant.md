@@ -15,7 +15,7 @@ what the converge does when it lands a tenant revision.
   id was the older model and it failed silently — sysusers allocates the next
   free uid when the demand cannot be met, and every numeric reference (a dataset
   owner, a `user@<uid>` drop-in) then points at somebody else or at nothing.
-  `smortress-apps-user.service` gives the account a subuid/subgid range
+  `apps-user.service` gives the account a subuid/subgid range
   (`start:count`) and refuses one that overlaps another account. Root never
   writes inside the tenant's home: the tenant owns that tree, and a root
   `install`/`chown` there would follow a symlink the tenant planted.
@@ -97,7 +97,7 @@ path is the machine user's PAT through the shell, measured above.
   with the inherit flag and a project quota no larger than 50G. `--check`
   reports drift for a deploy check.
 - **Egress.** `egress = "internet"` renders pasta, and a tenant-wide nftables
-  rule (`smortress-apps-egress.service`) drops the `apps` account's traffic to
+  rule (`apps-egress.service`) drops the `apps` account's traffic to
   IPv4 LAN, link-local, loopback, CGNAT/Tailscale and the metadata address.
   The rule names the account, not its number: nft resolves the name at load
   time, so the policy follows whatever uid systemd-sysusers allocated instead
@@ -140,9 +140,9 @@ path is the machine user's PAT through the shell, measured above.
 
 ## Boot order
 
-    sysusers -> smortress-apps-deny -> smortress-apps-egress
-             -> smortress-apps-user
-             -> smortress-zfs-ready@state-apps -> smortress-apps-quota
+    sysusers -> apps-deny -> apps-egress
+             -> apps-user
+             -> zfs-ready@state-apps -> smortress-apps-quota
              -> systemd-logind -> user@<uid> (lingering) -> tenant units
              -> smortress-apps-ingress-reconcile (one ingress per planned app)
 
@@ -152,10 +152,10 @@ minute for its container to appear, so the manager's own start is the wait,
 not a race.
 
 The egress boundary is fail-closed, and what makes it so is a table, not only an
-ordering. `smortress-apps-deny.service` loads a placeholder ruleset first: the
-same table the allow-list uses, `inet smortress_apps_egress`, holding one chain
+ordering. `apps-deny.service` loads a placeholder ruleset first: the
+same table the allow-list uses, `inet apps_egress`, holding one chain
 on the `output` hook at `priority filter` with one rule, `meta skuid apps drop`.
-`smortress-apps-egress.service` then replaces it with the allow-list. A boot
+`apps-egress.service` then replaces it with the allow-list. A boot
 where that replacement loads ends with the allow-list in force; a boot where it
 does not — the unit fails, the vendor file is unreadable, the ruleset does not
 parse — ends with the placeholder still armed, so the tenant is dropped rather
@@ -163,7 +163,7 @@ than left with no table at all and therefore unfiltered.
 
 The replacement is atomic in the sense that matters: `nft -f` applies a file as a
 single transaction, and the allow-list opens with
-`destroy table inet smortress_apps_egress` before it redefines that table, so the
+`destroy table inet apps_egress` before it redefines that table, so the
 kernel moves from the blanket drop to the allow-list with no window in which
 neither is in force, and a file that fails to parse leaves the drop exactly as it
 was. The `destroy` is not optional for a second reason: a table block without it
@@ -172,7 +172,7 @@ placeholder's drop above the allow rules and deny the tenant everything.
 
 Both units are ordered `After=systemd-sysusers.service` because both rulesets
 name the account, which nft resolves when it loads the file, and the placeholder
-unit is `Before=smortress-apps-egress.service` so the allow-list can never land
+unit is `Before=apps-egress.service` so the allow-list can never land
 first and be overwritten by the placeholder. They carry `DefaultDependencies=no`,
 so nothing else would order them there; the pool unit carries the same sysusers
 ordering for the same reason, since it chowns `/var/lib/apps` to the account name.
@@ -183,7 +183,7 @@ and every tenant unit it starts — cannot come up before provisioning, the
 placeholder (later replaced by the allow-list) and the quotas are in place. It
 cannot be expressed as `Requires=` on the tenant's units: those are user units,
 and a user manager cannot resolve a system unit, so
-`Requires=smortress-apps-user.service` in one fails the unit with "Unit … not
+`Requires=apps-user.service` in one fails the unit with "Unit … not
 found" instead of ordering it. The old
 `user@<uid>.service.d` drop-in had the propagation (restarting a prerequisite
 stopped the tenant) but its numeric name meant it would silently stop applying

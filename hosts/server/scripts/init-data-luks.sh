@@ -5,7 +5,7 @@
 # #701: no secret enters Ignition or the installer media). This oneshot
 # generates the key file from the kernel RNG inside the encrypted root, formats
 # the partition with it, writes the crypttab entry and opens the device that
-# smortress-zpool.service creates the pool on. It is idempotent: an already
+# zpool.service creates the pool on. It is idempotent: an already
 # formatted device, an existing key file and an open mapper are all left alone,
 # so the unit runs on every boot and only the first one formats anything.
 set -euo pipefail

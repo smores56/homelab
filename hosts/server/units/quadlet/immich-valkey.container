@@ -12,8 +12,8 @@
 # creates itself.
 [Unit]
 Description=Immich Valkey queue (photos recovery group)
-Requires=smortress-sops-decrypt.service
-After=network-online.target smortress-sops-decrypt.service
+Requires=sops-decrypt.service
+After=network-online.target sops-decrypt.service
 Wants=network-online.target
 
 [Container]

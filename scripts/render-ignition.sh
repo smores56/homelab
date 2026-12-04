@@ -17,7 +17,7 @@
 # hosts/server/ignition/operator/ (gitignored) except the public cosign key, the Tang URL
 # default and the smores account password hash. The hash is image ciphertext
 # (secrets/boot.json, key smores.password_hash): the same value is re-applied at boot
-# by hosts/server/units/systemd/smortress-password.service, so a reinstall must not need an
+# by hosts/server/units/systemd/user-password.service, so a reinstall must not need an
 # operator file. Nothing here reads a private key and nothing here reads a
 # recovery passphrase: no secret enters Ignition or the installer media (design
 # #701), and the operator adds both LUKS passphrases after the install

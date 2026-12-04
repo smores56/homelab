@@ -16,8 +16,8 @@
 # Navidrome uses to build its absolute URLs.
 [Unit]
 Description=Navidrome music server (music recovery group)
-Requires=smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-navidrome.service
-After=network-online.target smortress-zfs-ready@raw-music.service smortress-zfs-ready@state-navidrome.service
+Requires=zfs-ready@raw-music.service zfs-ready@state-navidrome.service
+After=network-online.target zfs-ready@raw-music.service zfs-ready@state-navidrome.service
 Wants=network-online.target
 
 [Container]

@@ -36,8 +36,8 @@
 # crash and start a fresh browser during the shutdown window.
 [Unit]
 Description=Headless Brave for the browsing collector (Sync chain member)
-Requires=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-brave-network.service
-After=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-brave-network.service smortress-agent-brave-seed.service
+Requires=zfs-ready@state-agent-local.service smortress-agent-config.service agent-brave-network.service
+After=zfs-ready@state-agent-local.service smortress-agent-config.service agent-brave-network.service smortress-agent-brave-seed.service
 
 [Container]
 # The digest of the `publish-images` run for apps/brave_ingest/image/Containerfile; a rebuild

@@ -29,8 +29,8 @@
 # rewrite the label of a tree a Syncthing or a git service also owns.
 [Unit]
 Description=nanobot general agent (hosted model via the proxy)
-Requires=smortress-zfs-ready@state-agent-general.service smortress-zfs-ready@raw-git.service smortress-zfs-ready@raw-books.service smortress-sops-decrypt.service smortress-agent-config.service
-After=network-online.target smortress-zfs-ready@state-agent-general.service smortress-zfs-ready@raw-git.service smortress-zfs-ready@raw-books.service smortress-sops-decrypt.service smortress-agent-config.service agent-proxy.service tinyfish-proxy.service
+Requires=zfs-ready@state-agent-general.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service smortress-agent-config.service
+After=network-online.target zfs-ready@state-agent-general.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service smortress-agent-config.service agent-proxy.service tinyfish-proxy.service
 Wants=network-online.target agent-proxy.service tinyfish-proxy.service
 
 [Container]

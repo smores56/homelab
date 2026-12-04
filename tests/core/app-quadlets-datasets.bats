@@ -53,7 +53,7 @@ fi
 unset _dump_at _r2_at
 
 @test "immich dump requires its dataset" {
-  grep -q 'Requires=.*smortress-zfs-ready@raw-photos.service' hosts/server/units/systemd/smortress-immich-dump.service
+  grep -q 'Requires=.*zfs-ready@raw-photos.service' hosts/server/units/systemd/smortress-immich-dump.service
 }
 
 # 6b. The dump is the whole database, and OPDShelf must not share Immich's
@@ -106,16 +106,16 @@ unset _dump_at _r2_at
 instances=$( (source hosts/server/scripts/storage-layout.sh; printf '%s\n' "${dataset_order[@]}") | tr / -)
 
 image_enables_readiness_instance() { # instance
-  grep -q "smortress-zfs-ready@$1.service" hosts/server/Containerfile
+  grep -q "zfs-ready@$1.service" hosts/server/Containerfile
 }
 
 backup_driver_waits_for_readiness_instance() { # instance
-  grep -q "smortress-zfs-ready@$1.service" hosts/server/units/systemd/smortress-restic-backup@.service
+  grep -q "zfs-ready@$1.service" hosts/server/units/systemd/smortress-restic-backup@.service
 }
 
 for _instance in $instances; do
-  registered "image enables smortress-zfs-ready@$_instance" image_enables_readiness_instance "$_instance"
-  registered "backup driver is ordered after smortress-zfs-ready@$_instance" \
+  registered "image enables zfs-ready@$_instance" image_enables_readiness_instance "$_instance"
+  registered "backup driver is ordered after zfs-ready@$_instance" \
     backup_driver_waits_for_readiness_instance "$_instance"
 done
 unset _instance
@@ -127,5 +127,5 @@ unset _instance
   grep -q '^Environment=IMMICH_MEDIA_LOCATION=/data$' hosts/server/units/quadlet/immich-server.container &&
     grep -q '^Volume=/var/lib/immich/media:/data:z$' hosts/server/units/quadlet/immich-server.container &&
     grep -q '^Volume=/srv/photos:/data/library:z$' hosts/server/units/quadlet/immich-server.container &&
-    grep -q '^Requires=.*smortress-zfs-ready@state-immich-media.service' hosts/server/units/quadlet/immich-server.container
+    grep -q '^Requires=.*zfs-ready@state-immich-media.service' hosts/server/units/quadlet/immich-server.container
 }

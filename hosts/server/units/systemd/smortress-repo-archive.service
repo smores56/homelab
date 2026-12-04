@@ -5,8 +5,8 @@ Documentation=https://github.com/smores56/homelab-platform
 # exists at the mountpoint is where an unmounted dataset would be written, and
 # the decrypt service is what puts the token in the credential store. The capture
 # checks both again; this is the ordering, not the proof.
-Requires=smortress-zfs-ready@raw-repo-archive.service smortress-sops-decrypt.service
-After=smortress-zfs-ready@raw-repo-archive.service smortress-sops-decrypt.service network-online.target
+Requires=zfs-ready@raw-repo-archive.service sops-decrypt.service
+After=zfs-ready@raw-repo-archive.service sops-decrypt.service network-online.target
 Wants=network-online.target
 
 [Service]

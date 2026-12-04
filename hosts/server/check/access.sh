@@ -149,11 +149,11 @@ for q in "${quadlets[@]}"; do
   # must never start before the decrypt unit; one that uses no secret (the
   # machine learning cache, Syncthing's own config) has nothing to wait for.
   if grep -qE '^(Secret=|Volume=/run/homelab/secrets)' "$q"; then
-    check "$q requires the decrypt unit" grep -qE '^Requires=.*smortress-sops-decrypt\.service' "$q"
-    check "$q starts after the decrypt unit" grep -qE '^After=.*smortress-sops-decrypt\.service' "$q"
+    check "$q requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' "$q"
+    check "$q starts after the decrypt unit" grep -qE '^After=.*sops-decrypt\.service' "$q"
   fi
   if grep -q '^Secret=' "$q"; then
-    check "$q requires the quadlet-secrets unit" grep -qE '^Requires=.*smortress-quadlet-secrets\.service' "$q"
+    check "$q requires the quadlet-secrets unit" grep -qE '^Requires=.*quadlet-secrets\.service' "$q"
   fi
   # The generator's RequiresMountsFor is satisfied by an empty directory; the
   # readiness instance is what checks /proc/self/mountinfo. Every volume that is
@@ -162,7 +162,7 @@ for q in "${quadlets[@]}"; do
   while IFS= read -r volume; do
     instance=${mount_to_instance[$volume]:-}
     [[ -n $instance ]] || continue
-    check "$q requires smortress-zfs-ready@$instance" grep -qE "^Requires=.*smortress-zfs-ready@$instance\.service" "$q"
+    check "$q requires zfs-ready@$instance" grep -qE "^Requires=.*zfs-ready@$instance\.service" "$q"
   done < <(sed -n 's|^Volume=\([^:]*\).*|\1|p' "$q" | sort -u)
 done
 
@@ -174,7 +174,7 @@ while IFS= read -r finding; do
   bad "$finding"
 done < <(dataset_mount_findings hosts/server/units/quadlet)
 
-check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/server/units/systemd/smortress-zfs-ready@.service'
+check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/server/units/systemd/zfs-ready@.service'
 # /usr/local is a symlink into /var on bootc: a helper installed there does not
 # exist at runtime, which is how the first install failed with 203/EXEC.
 check "no unit runs from /usr/local" lacks '/usr/local/libexec' hosts/server/units/systemd/
@@ -185,21 +185,21 @@ for u in hosts/server/units/systemd/smortress-restic-backup@.service hosts/serve
 done
 for key in "${dataset_order[@]}"; do
   instance=$(readiness_instance "$key")
-  check "image enables smortress-zfs-ready@$instance" has "smortress-zfs-ready@$instance.service" hosts/server/Containerfile
+  check "image enables zfs-ready@$instance" has "zfs-ready@$instance.service" hosts/server/Containerfile
 done
-check "decrypt unit is ordered after local-fs" has 'After=local-fs.target' hosts/server/units/systemd/smortress-sops-decrypt.service
-check "zpool unit follows the data cryptsetup unit" has 'After=systemd-cryptsetup@data.service' hosts/server/units/systemd/smortress-zpool.service
-check "zpool unit requires the data formatting oneshot" has 'Requires=smortress-data-init.service' hosts/server/units/systemd/smortress-zpool.service
-check "the data formatting oneshot runs before the pool" has 'Before=smortress-zpool.service' hosts/server/units/systemd/smortress-data-init.service
-check "the data formatting oneshot is installed" has 'ExecStart=/usr/libexec/init-data-luks' hosts/server/units/systemd/smortress-data-init.service
-check "the image enables the data formatting oneshot" has 'smortress-data-init.service' hosts/server/Containerfile
+check "decrypt unit is ordered after local-fs" has 'After=local-fs.target' hosts/server/units/systemd/sops-decrypt.service
+check "zpool unit follows the data cryptsetup unit" has 'After=systemd-cryptsetup@data.service' hosts/server/units/systemd/zpool.service
+check "zpool unit requires the data formatting oneshot" has 'Requires=data-init.service' hosts/server/units/systemd/zpool.service
+check "the data formatting oneshot runs before the pool" has 'Before=zpool.service' hosts/server/units/systemd/data-init.service
+check "the data formatting oneshot is installed" has 'ExecStart=/usr/libexec/init-data-luks' hosts/server/units/systemd/data-init.service
+check "the image enables the data formatting oneshot" has 'data-init.service' hosts/server/Containerfile
 check "the image installs the data formatting helper" has 'hosts/server/scripts/init-data-luks.sh' hosts/server/Containerfile
 check "the data key is generated on the host" has 'head -c 64 /dev/urandom' hosts/server/scripts/init-data-luks.sh
 check "the data key is root-only" has 'chmod 0400 "$keyfile.new"' hosts/server/scripts/init-data-luks.sh
 check "the data partition is formatted by the oneshot" has 'cryptsetup luksFormat' hosts/server/scripts/init-data-luks.sh
 check "the data crypttab entry stays out of the initramfs" lacks 'x-initrd.attach' hosts/server/scripts/init-data-luks.sh
 check "the data crypttab entry cannot block boot" has 'luks,discard,nofail' hosts/server/scripts/init-data-luks.sh
-check "HDD unlock cannot block boot" has 'ExecStart=-/usr/libexec/open-hdd' hosts/server/units/systemd/smortress-cryptsetup-hdd.service
+check "HDD unlock cannot block boot" has 'ExecStart=-/usr/libexec/open-hdd' hosts/server/units/systemd/cryptsetup-hdd.service
 
 # Restic plane (T3). A mount unit that is not installed, a retention filter
 # missing one tag, or a job ordered before its dataset is ready all fail
@@ -218,15 +218,15 @@ check "HDD mount bounds the mount command" has 'TimeoutSec=30' hosts/server/unit
 backup_after=$(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' 'hosts/server/units/systemd/smortress-restic-backup@.service' | grep '^After=')
 for key in "${dataset_order[@]}"; do
   instance=$(readiness_instance "$key")
-  if [[ $backup_after == *"smortress-zfs-ready@$instance.service"* ]]; then
-    ok "backup driver is ordered after smortress-zfs-ready@$instance"
+  if [[ $backup_after == *"zfs-ready@$instance.service"* ]]; then
+    ok "backup driver is ordered after zfs-ready@$instance"
   else
-    bad "backup driver is ordered after smortress-zfs-ready@$instance"
+    bad "backup driver is ordered after zfs-ready@$instance"
   fi
 done
-check "backup driver requires the decrypt unit" grep -qE '^Requires=.*smortress-sops-decrypt\.service' 'hosts/server/units/systemd/smortress-restic-backup@.service'
-check "verifier requires the decrypt unit" grep -qE '^Requires=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-restic-verify.service
-check "init requires the decrypt unit" grep -qE '^Requires=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-restic-init.service
+check "backup driver requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' 'hosts/server/units/systemd/smortress-restic-backup@.service'
+check "verifier requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/smortress-restic-verify.service
+check "init requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/smortress-restic-init.service
 
 retention_ok=1
 while IFS= read -r retention_line; do
@@ -329,7 +329,7 @@ done < <(awk '!/^[[:space:]]*(#|$)/ && NF >= 7 { print $1, $2 }' hosts/server/ro
 check "the boot decrypt reads the host ciphertext" \
   has 'SMORTRESS_SECRETS_SRC:-/var/lib/homelab/secrets' hosts/server/scripts/sops-decrypt.sh
 check "the boot decrypt seeds the host copy first" \
-  has 'ExecStartPre=/usr/libexec/smortress-secrets-seed' hosts/server/units/systemd/smortress-sops-decrypt.service
+  has 'ExecStartPre=/usr/libexec/secrets-seed' hosts/server/units/systemd/sops-decrypt.service
 
 # The manifest is metadata, not a secret, so the image owns it and the seed
 # refreshes the /etc copy on every run. It must NOT ship under /etc: bootc merges
@@ -345,10 +345,10 @@ check "the build makes the manifest world-readable" \
   hosts/server/Containerfile
 check "the seed reads the bootc-owned manifest" \
   has 'SMORTRESS_SECRETS_IMAGE_MANIFEST:-/usr/share/homelab/secrets.manifest' \
-  hosts/server/scripts/smortress-secrets-seed.sh
+  hosts/server/scripts/secrets-seed.sh
 check "the seed refreshes the manifest the decrypt reads" \
   has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' \
-  hosts/server/scripts/smortress-secrets-seed.sh
+  hosts/server/scripts/secrets-seed.sh
 check "the boot decrypt still reads the /etc copy" \
   has 'SMORTRESS_SECRETS_MANIFEST:-/etc/smortress/secrets.manifest' hosts/server/scripts/sops-decrypt.sh
 

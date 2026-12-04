@@ -188,7 +188,7 @@ else
   ok "pruning never removes the wallpaper route"
 fi
 check "the Serve unit is ordered after the wallpapers dataset is ready" \
-  grep -qE '^After=.*smortress-zfs-ready@raw-wallpapers\.service' hosts/server/units/systemd/smortress-tailscale-serve.service
+  grep -qE '^After=.*zfs-ready@raw-wallpapers\.service' hosts/server/units/systemd/smortress-tailscale-serve.service
 
 # The web terminal (#954, #1058) is machine-owned but still a user unit: SELinux
 # refuses a system service an exec into a home file, and every pane is the
@@ -327,12 +327,12 @@ else
 fi
 check "the proxy reads its key from a file" has 'DEFAULT_KEY_FILE = "/run/secrets/agent-hosted-key"' apps/agent_proxy/proxy.py
 check "the model container requires the CDI spec unit" \
-  grep -qE '^Requires=.*smortress-nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
+  grep -qE '^Requires=.*nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
 check "the model container is ordered after the CDI spec unit" \
-  grep -qE '^After=.*smortress-nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
+  grep -qE '^After=.*nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
 check "the CDI unit runs the documented command" \
-  has 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' hosts/server/units/systemd/smortress-nvidia-cdi.service
-for unit in smortress-nvidia-cdi.service smortress-selinux-nvidia-map.service; do
+  has 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' hosts/server/units/systemd/nvidia-cdi.service
+for unit in nvidia-cdi.service selinux-nvidia-map.service; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
@@ -415,7 +415,7 @@ check "the tenant id is allocated, not demanded" \
 check "the tenant dataset owner is the account name" test "$(dataset_owner_for state/apps)" = apps:apps
 check "the image ships no per-uid manager drop-in" lacks 'user@1001.service.d' hosts/server/Containerfile
 check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' hosts/server/Containerfile
-for gate in smortress-apps-deny smortress-apps-user smortress-apps-egress smortress-apps-quota; do
+for gate in apps-deny apps-user apps-egress smortress-apps-quota; do
   check "$gate finishes before a user manager can start" \
     grep -q '^Before=.*systemd-logind.service' "hosts/server/units/systemd/$gate.service"
 done

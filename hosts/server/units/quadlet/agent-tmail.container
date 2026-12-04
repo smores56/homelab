@@ -29,8 +29,8 @@
 # file, not the volume.
 [Unit]
 Description=TutaBridge: local IMAP for the mail collector
-Requires=smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-collect-network.service
-After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-agent-config.service agent-collect-network.service
+Requires=zfs-ready@state-agent-local.service smortress-agent-config.service agent-collect-network.service
+After=network-online.target zfs-ready@state-agent-local.service smortress-agent-config.service agent-collect-network.service
 Wants=network-online.target
 
 [Container]

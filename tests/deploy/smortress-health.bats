@@ -29,7 +29,7 @@ setup() {
     mkdir -p "$bin" "$root"
     printf '# a comment\n\nfirewalld.service\ntailscaled.service\n' >"$root/units.txt"
     export GREENBOOT_DEPLOY_UNITS=$root/units.txt
-    export GREENBOOT_SMORTRESS_BUDGET=0
+    export GREENBOOT_SERVER_BUDGET=0
     export GREENBOOT_ASSERTIONS_DIR=$repo_root/lib/greenboot/assertions.d/server
     cat >"$bin/zpool" <<'STUB'
 #!/usr/bin/env bash
@@ -89,7 +89,7 @@ STUB
 
 @test "the budget stays inside the timeout the drop-in gives the unit" {
     local budget limit
-    budget=$(grep -o 'GREENBOOT_SMORTRESS_BUDGET:-[0-9]*' "$assertions" | grep -o '[0-9]*$')
+    budget=$(grep -o 'GREENBOOT_SERVER_BUDGET:-[0-9]*' "$assertions" | grep -o '[0-9]*$')
     limit=$(grep -o 'TimeoutStartSec=[0-9]*' "$drop_in" | grep -o '[0-9]*$')
     [[ -n $budget ]] || fail "the budget is not a literal"
     [[ -n $limit ]] || fail "the drop-in sets no timeout"

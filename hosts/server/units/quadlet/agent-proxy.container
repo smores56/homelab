@@ -34,8 +34,8 @@
 # in this namespace would never see the DNATed traffic that arrives on eth0.
 [Unit]
 Description=Hosted-model proxy for the agent-general deployment
-Requires=smortress-sops-decrypt.service smortress-quadlet-secrets.service
-After=network-online.target smortress-sops-decrypt.service smortress-quadlet-secrets.service
+Requires=sops-decrypt.service quadlet-secrets.service
+After=network-online.target sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]

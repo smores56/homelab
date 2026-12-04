@@ -41,10 +41,10 @@
 # nothing else is mounted writable.
 [Unit]
 Description=Seed the agent configs and their WebUI passwords
-Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@state-agent-general.service
-Requires=smortress-sops-decrypt.service
-After=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@state-agent-general.service
-After=smortress-sops-decrypt.service
+Requires=zfs-ready@state-agent-local.service zfs-ready@state-agent-general.service
+Requires=sops-decrypt.service
+After=zfs-ready@state-agent-local.service zfs-ready@state-agent-general.service
+After=sops-decrypt.service
 Before=agent-local.service agent-general.service
 
 [Container]

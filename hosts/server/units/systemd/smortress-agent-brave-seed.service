@@ -23,8 +23,8 @@
 # stopping it would also stop the collection that would show the mistake.
 [Unit]
 Description=Plant the Brave Sync seed into the browsing profile
-Requires=smortress-zfs-ready@state-agent-local.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
-After=smortress-zfs-ready@state-agent-local.service smortress-sops-decrypt.service smortress-quadlet-secrets.service smortress-agent-config.service
+Requires=zfs-ready@state-agent-local.service sops-decrypt.service quadlet-secrets.service smortress-agent-config.service
+After=zfs-ready@state-agent-local.service sops-decrypt.service quadlet-secrets.service smortress-agent-config.service
 Before=agent-brave.service
 # The profile directory is created by smortress-agent-config.service (personal
 # side only); a podman bind mount of a missing source is a start failure, so the

@@ -14,11 +14,11 @@
 # Re-asserting the preference is not this unit's job: it is gated on the
 # enrollment marker and stops running after the first boot, while tailscaled
 # keeps the preference in its state file. `tailscale set --ssh=false` lives in
-# smortress-tailscale-ssh-off.service for that reason.
+# tailscale-ssh-off.service for that reason.
 Description=Enroll smortress in the tailnet
-Requires=firewalld.service tailscaled.service smortress-sops-decrypt.service
+Requires=firewalld.service tailscaled.service sops-decrypt.service
 Wants=network-online.target
-After=network-online.target firewalld.service tailscaled.service smortress-sops-decrypt.service
+After=network-online.target firewalld.service tailscaled.service sops-decrypt.service
 ConditionPathExists=/run/homelab/secrets/tailscale.yaml
 ConditionPathExists=!/var/lib/homelab/tailscale-enrolled
 

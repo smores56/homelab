@@ -40,8 +40,8 @@
 # replaces no longer exists.
 [Unit]
 Description=nanobot personal agent (local model, no egress)
-Requires=smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@raw-email.service smortress-zfs-ready@raw-calendar.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-agent-config.service
-After=network-online.target smortress-zfs-ready@state-agent-local.service smortress-zfs-ready@raw-files.service smortress-zfs-ready@raw-photos.service smortress-zfs-ready@raw-music.service smortress-zfs-ready@raw-email.service smortress-zfs-ready@raw-calendar.service smortress-zfs-ready@state-agent-feeds.service smortress-sops-decrypt.service smortress-agent-config.service agent-model.service
+Requires=zfs-ready@state-agent-local.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@state-agent-feeds.service sops-decrypt.service smortress-agent-config.service
+After=network-online.target zfs-ready@state-agent-local.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@state-agent-feeds.service sops-decrypt.service smortress-agent-config.service agent-model.service
 Wants=network-online.target agent-model.service
 
 [Container]

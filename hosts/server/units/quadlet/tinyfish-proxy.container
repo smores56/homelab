@@ -21,8 +21,8 @@
 # tailnet path to it would let any device spend the search account.
 [Unit]
 Description=TinyFish MCP proxy (holds the search-key boundary)
-Requires=smortress-sops-decrypt.service smortress-quadlet-secrets.service
-After=network-online.target smortress-sops-decrypt.service smortress-quadlet-secrets.service
+Requires=sops-decrypt.service quadlet-secrets.service
+After=network-online.target sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]

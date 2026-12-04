@@ -1,8 +1,8 @@
 [Unit]
 Description=Converge the apps tenant
 Documentation=https://github.com/smores56/homelab-platform
-Requires=smortress-sops-decrypt.service
-After=smortress-sops-decrypt.service network-online.target local-fs.target
+Requires=sops-decrypt.service
+After=sops-decrypt.service network-online.target local-fs.target
 Wants=network-online.target
 OnFailure=deploy-page@%n.service
 Conflicts=shutdown.target

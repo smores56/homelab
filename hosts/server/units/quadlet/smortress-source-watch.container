@@ -41,9 +41,9 @@
 # mount set, the read-only root and the dropped capability set, not a domain.
 [Unit]
 Description=Append agent source changes to the JSONL feed
-Requires=smortress-zfs-ready@raw-files.service smortress-zfs-ready@state-agent-local.service
+Requires=zfs-ready@raw-files.service zfs-ready@state-agent-local.service
 Requires=smortress-agent-config.service
-After=smortress-zfs-ready@raw-files.service smortress-zfs-ready@state-agent-local.service
+After=zfs-ready@raw-files.service zfs-ready@state-agent-local.service
 After=smortress-agent-config.service
 ConditionPathIsDirectory=/srv/files
 StartLimitIntervalSec=300

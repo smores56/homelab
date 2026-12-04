@@ -15,8 +15,8 @@ load ../helpers
 
 script=hosts/server/scripts/provision-apps-user.sh
 sysusers=hosts/server/rootfs/etc/sysusers.d/smortress-apps.conf
-unit=hosts/server/units/systemd/smortress-apps-user.service
-nft=hosts/server/rootfs/etc/nftables/smortress-apps.nft
+unit=hosts/server/units/systemd/apps-user.service
+nft=hosts/server/rootfs/etc/nftables/apps-egress.nft
 tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 
 # Everything the provisioner touches is per test: each @test runs in its own
@@ -136,7 +136,7 @@ done
 }
 
 @test "the image enables the provisioning unit" {
-    grep -q 'smortress-apps-user.service' hosts/server/Containerfile
+    grep -q 'apps-user.service' hosts/server/Containerfile
 }
 
 # The gate is what orders the prerequisites ahead of the tenant's manager: a
@@ -144,7 +144,7 @@ done
 # finishing first is what keeps an unprovisioned or unfiltered tenant from
 # starting. A user unit cannot carry this as Requires= — a user manager cannot
 # resolve a system unit and fails the unit outright.
-for name in smortress-apps-user.service smortress-apps-egress.service \
+for name in apps-user.service apps-egress.service \
     smortress-apps-quota.service; do
     register "$name finishes before a user manager can start" before_logind "$name"
 done

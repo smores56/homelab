@@ -18,33 +18,33 @@ if grep -rIl --exclude-dir=check 'hosts/server/ignition/operator/smores-password
 else
   ok "the operator hash file is required nowhere"
 fi
-check "the password unit exists" test -s hosts/server/units/systemd/smortress-password.service
-check "image enables smortress-password.service" has 'smortress-password.service' hosts/server/Containerfile
+check "the password unit exists" test -s hosts/server/units/systemd/user-password.service
+check "image enables user-password.service" has 'user-password.service' hosts/server/Containerfile
 check "the password unit requires the decrypt unit" \
-  grep -qE '^Requires=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
+  grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/user-password.service
 check "the password unit is ordered after the decrypt unit" \
-  grep -qE '^After=.*smortress-sops-decrypt\.service' hosts/server/units/systemd/smortress-password.service
+  grep -qE '^After=.*sops-decrypt\.service' hosts/server/units/systemd/user-password.service
 check "the password unit is skipped without its ciphertext" \
   has 'ConditionPathExists=/run/homelab/secrets/smores-password-hash.yaml' \
-  hosts/server/units/systemd/smortress-password.service
+  hosts/server/units/systemd/user-password.service
 # The hash belongs in exactly one place outside /etc/shadow, and never in argv:
 # chpasswd reads it on stdin. A value in the unit file would be readable by every
 # local user, and an argument would be readable from /proc by any of them.
 check "the password unit runs the installed guard" \
-  has 'ExecStart=/usr/libexec/smortress-password' hosts/server/units/systemd/smortress-password.service
-check "the image installs the password guard" has 'hosts/server/scripts/smortress-password.sh' hosts/server/Containerfile
-if grep -vE '^[[:space:]]*#' hosts/server/units/systemd/smortress-password.service | grep -qE 'usermod|chpasswd'; then
+  has 'ExecStart=/usr/libexec/user-password' hosts/server/units/systemd/user-password.service
+check "the image installs the password guard" has 'hosts/server/scripts/user-password.sh' hosts/server/Containerfile
+if grep -vE '^[[:space:]]*#' hosts/server/units/systemd/user-password.service | grep -qE 'usermod|chpasswd'; then
   bad "the password unit carries no usermod of its own"
 else
   ok "the password unit carries no usermod of its own"
 fi
 # shellcheck disable=SC2016  # the matched text is the guard's own line
 check "the guard applies the hash through chpasswd" \
-  has '| chpasswd -e' hosts/server/scripts/smortress-password.sh
-check "the hash never reaches argv" lacks 'usermod -p' hosts/server/scripts/smortress-password.sh
-check "the guard changes only smores" has 'account=smores' hosts/server/scripts/smortress-password.sh
+  has '| chpasswd -e' hosts/server/scripts/user-password.sh
+check "the hash never reaches argv" lacks 'usermod -p' hosts/server/scripts/user-password.sh
+check "the guard changes only smores" has 'account=smores' hosts/server/scripts/user-password.sh
 check "the guard refuses a non-sha512crypt value" \
-  has 'does not hold a sha512crypt hash' hosts/server/scripts/smortress-password.sh
+  has 'does not hold a sha512crypt hash' hosts/server/scripts/user-password.sh
 
 check "firewall binds tailscale0" has '<interface name="tailscale0"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 check "firewall permits ssh only on that zone" has '<service name="ssh"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
@@ -94,7 +94,7 @@ done
 check "quadlets live where the generator scans" has '/usr/share/containers/systemd/' hosts/server/Containerfile
 check "the placeholder is installed nowhere in the image" \
   lacks 'pattern.container' hosts/server/Containerfile
-for unit in smortress-quadlet-secrets.service smortress-tailscale-serve.service \
+for unit in quadlet-secrets.service smortress-tailscale-serve.service \
   boot-counter-arm.service; do
   # A unit the payload ships is started by the tmpfiles symlink deploy.sh asserts:
   # the image cannot enable a unit it no longer has (SDLC #1239, #1241).
@@ -228,8 +228,8 @@ check "notifications is a manifest document" \
 units_file=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 check "the health list's unit file ships in the image" test -s "$units_file"
 check "the unit list is shipped by the rootfs copy" has 'COPY hosts/server/rootfs/ /' hosts/server/Containerfile
-check "the health list requires the decrypt step" grep -qxF 'smortress-sops-decrypt.service' "$units_file"
-check "the health list requires the pool" grep -qxF 'smortress-zpool.service' "$units_file"
+check "the health list requires the decrypt step" grep -qxF 'sops-decrypt.service' "$units_file"
+check "the health list requires the pool" grep -qxF 'zpool.service' "$units_file"
 # The units that hold the deploy secret are the update pair: their ping URL is
 # seeded by hand after the first landing, so a failed run there must page rather
 # than roll the host back onto an image that cannot deploy.
@@ -333,7 +333,7 @@ done < <(image_enabled_units hosts/server/Containerfile)
 # A parser that finds nothing must not pass the loop below vacuously, and one unit
 # the enable block certainly names anchors the rest: a regression in the parser is
 # a broken check, never a new exemption to write.
-if [[ -n ${enabled["smortress-sops-decrypt.service"]:-} ]]; then
+if [[ -n ${enabled["sops-decrypt.service"]:-} ]]; then
   ok "the enable parser finds the units the image enables"
 else
   bad "the enable parser finds the units the image enables"
@@ -351,8 +351,8 @@ fi
 # a directive that is not named here falls through to the list/allowlist decision,
 # so an unknown name fails instead of disappearing.
 declare -A self_skipping=(
-  ["smortress-tailscale-up.service"]='enrolls the tailnet once: its negated enrollment marker makes it inactive after the first boot, when the work is done'
-  ["smortress-access-bootstrap.service"]='holds SSH open on the wired LAN until enrollment: the same marker makes it inactive on every later boot'
+  ["tailscale-up.service"]='enrolls the tailnet once: its negated enrollment marker makes it inactive after the first boot, when the work is done'
+  ["access-bootstrap.service"]='holds SSH open on the wired LAN until enrollment: the same marker makes it inactive on every later boot'
   ["smortress-agent-brave-seed.service"]='seeds the browsing profile once: a bare one-shot, and an agent-plane fault must not roll the platform digest back'
 )
 # The same staleness rule as unlisted_why: a name here that the image no longer
@@ -362,11 +362,11 @@ for unit in "${!self_skipping[@]}"; do
     bad "the self-skipping names are enabled units: $unit (stale exemption: the enable block does not name it, so drop the entry)"
   fi
 done
-# An instance has no file of its own -- `smortress-zfs-ready@raw-files.service` is enabled by
-# `smortress-zfs-ready@.service` -- so classify it from its template rather than skipping the
+# An instance has no file of its own -- `zfs-ready@raw-files.service` is enabled by
+# `zfs-ready@.service` -- so classify it from its template rather than skipping the
 # instance, which would exempt every per-dataset instance from the check. The
 # instance is any `%i`, dots included: a dataset or a variant name can carry one
-# (`smortress-zfs-ready@raw-git.v2.service`), and refusing it would file the instance as a
+# (`zfs-ready@raw-git.v2.service`), and refusing it would file the instance as a
 # distro unit and skip it.
 local_unit_file() { # <unit>
   local unit=$1 template
@@ -405,10 +405,10 @@ local_unit_file() { # <unit>
 # Quadlet the extension ships is not a unit this image enables any more, so its
 # key goes with the move rather than staying here as a decision nothing reads.
 declare -A unlisted_why=(
-  ["smortress-cryptsetup-hdd.service"]='best-effort HDD unlock (ExecStart=-) is green with the backup disk unplugged, so it asserts nothing about the disk'
-  ["smortress-tailscale-ssh-off.service"]='ConditionPathExists on tailscaled.state: a missing state file makes systemd skip it before the first enrollment, and a skip reads inactive'
-  ["smortress-nvidia-cdi.service"]='ConditionPathExists on /usr/bin/nvidia-ctk: on a host with no NVIDIA tooling the unit is skipped, not failed'
-  ["smortress-selinux-nvidia-map.service"]='ConditionPathExists on the model CIL module: without SELinux or that module it is skipped, not failed'
+  ["cryptsetup-hdd.service"]='best-effort HDD unlock (ExecStart=-) is green with the backup disk unplugged, so it asserts nothing about the disk'
+  ["tailscale-ssh-off.service"]='ConditionPathExists on tailscaled.state: a missing state file makes systemd skip it before the first enrollment, and a skip reads inactive'
+  ["nvidia-cdi.service"]='ConditionPathExists on /usr/bin/nvidia-ctk: on a host with no NVIDIA tooling the unit is skipped, not failed'
+  ["selinux-nvidia-map.service"]='ConditionPathExists on the model CIL module: without SELinux or that module it is skipped, not failed'
   ["smortress-selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
   ["sysext-first-boot.service"]='ConditionPathExists on the extension image: a host that has one is skipped at boot, and a host that does not is one merge away from the runtime plane, so either state is healthy'
   ["sysext-boot.service"]='applies the extension already on disk before timers.target, and pages through OnFailure when it cannot: an extension-plane fault belongs to the operator, and a rolled-back image would not have merged it either'
@@ -435,25 +435,25 @@ declare -A unlisted_why=(
   # The readiness instances are one mount probe per dataset: a dataset that is
   # not mounted is a storage-plane fault no image rollback can fix, and the tenant
   # apply chain in particular is ordered after state-apps.
-  ["smortress-zfs-ready@raw-files.service"]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-photos.service"]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-books.service"]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-music.service"]='mount probe for raw/music: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-wallpapers.service"]='mount probe for raw/wallpapers: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-git.service"]='mount probe for raw/git: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-email.service"]='mount probe for raw/email: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-calendar.service"]='mount probe for raw/calendar: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-immich-postgres.service"]='mount probe for state/immich-postgres: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-immich-dumps.service"]='mount probe for state/immich-dumps: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-immich-media.service"]='mount probe for state/immich-media: derived media is rebuilt from the originals, so an absent mount must not roll the platform digest back'
-  ["smortress-zfs-ready@state-syncthing-config.service"]='mount probe for state/syncthing-config: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-opdshelf.service"]='mount probe for state/opdshelf: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-navidrome.service"]='mount probe for state/navidrome: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-agent-local.service"]='mount probe for state/agent-local: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-agent-general.service"]='mount probe for state/agent-general: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-agent-model.service"]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
-  ["smortress-zfs-ready@state-agent-feeds.service"]='mount probe for state/agent-feeds: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-files.service"]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-photos.service"]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-books.service"]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-music.service"]='mount probe for raw/music: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-wallpapers.service"]='mount probe for raw/wallpapers: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-git.service"]='mount probe for raw/git: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-email.service"]='mount probe for raw/email: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-calendar.service"]='mount probe for raw/calendar: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-immich-postgres.service"]='mount probe for state/immich-postgres: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-immich-dumps.service"]='mount probe for state/immich-dumps: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-immich-media.service"]='mount probe for state/immich-media: derived media is rebuilt from the originals, so an absent mount must not roll the platform digest back'
+  ["zfs-ready@state-syncthing-config.service"]='mount probe for state/syncthing-config: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-opdshelf.service"]='mount probe for state/opdshelf: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-navidrome.service"]='mount probe for state/navidrome: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-agent-local.service"]='mount probe for state/agent-local: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-agent-general.service"]='mount probe for state/agent-general: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-agent-model.service"]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@state-agent-feeds.service"]='mount probe for state/agent-feeds: a storage-plane fault must not roll the platform digest back'
 )
 # Judge a candidate whatever kind of unit it is. A `.service` carries a `Type`; a
 # `.mount` or a `.socket` carries none and is long-running by definition, which is

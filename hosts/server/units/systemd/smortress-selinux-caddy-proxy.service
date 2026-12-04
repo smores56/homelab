@@ -16,7 +16,7 @@ Before=smortress-syncthing-gui-proxy.service
 # libsemanage takes one store-wide lock, so the other writer settles first and
 # this unit writes the port store after it, rather than losing either side to a
 # lock timeout.
-After=smortress-selinux-nvidia-map.service
+After=selinux-nvidia-map.service
 StartLimitIntervalSec=0
 
 [Service]

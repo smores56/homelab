@@ -250,7 +250,7 @@ check "the Ignition key source is gone" test ! -e hosts/server/ignition/smortres
 check "the state directory keeps its traversal mode" \
   has 'd /var/lib/homelab 0711 root root -' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the enrollment unit creates the state directory at the same mode" \
-  has 'install -d -m 0711 /var/lib/homelab' hosts/server/units/systemd/smortress-tailscale-up.service
+  has 'install -d -m 0711 /var/lib/homelab' hosts/server/units/systemd/tailscale-up.service
 # git grep searches tracked files in the working tree, so the exclusion is only the check's own pattern and
 # the sudo key file: the sudo credentials' public halves are committed there by
 # design, and the sk-only rule above is what keeps them touch-required.
@@ -269,8 +269,8 @@ esac
 # unit only fixes the first boot; the preference lives in tailscaled's state and
 # a separate unit re-asserts it every boot, which is why it must be enabled and
 # must not run before there is a state to write to.
-tailscale_up=hosts/server/units/systemd/smortress-tailscale-up.service
-tailscale_off=hosts/server/units/systemd/smortress-tailscale-ssh-off.service
+tailscale_up=hosts/server/units/systemd/tailscale-up.service
+tailscale_off=hosts/server/units/systemd/tailscale-ssh-off.service
 check "enrollment no longer asks for Tailscale SSH" has 'tailscale up --hostname=smortress' "$tailscale_up"
 if grep -vE '^[[:space:]]*#' "$tailscale_up" | grep -qE -- '--ssh([= ]|$)'; then
   bad "enrollment never passes --ssh"
@@ -292,12 +292,12 @@ else
 fi
 check "a unit re-asserts the preference at boot" has 'ExecStart=/usr/bin/tailscale set --ssh=false' "$tailscale_off"
 check "the preference is re-asserted after tailscaled starts" grep -qE '^Requires=tailscaled\.service' "$tailscale_off"
-check "the preference is re-asserted after enrollment" grep -qE '^After=.*smortress-tailscale-up\.service' "$tailscale_off"
+check "the preference is re-asserted after enrollment" grep -qE '^After=.*tailscale-up\.service' "$tailscale_off"
 # Before `tailscale up` writes its state there is no preference to set, and the
 # enrollment unit's own exec is what creates it.
 check "the preference is not set before there is a state file" \
   has 'ConditionPathExists=/var/lib/tailscale/tailscaled.state' "$tailscale_off"
-check "image enables the preference unit" has 'smortress-tailscale-ssh-off.service' hosts/server/Containerfile
+check "image enables the preference unit" has 'tailscale-ssh-off.service' hosts/server/Containerfile
 if grep -qE '^ExecStart=.*tailscale (up|set).*--ssh(=true)?([[:space:]]|$)' "$tailscale_off"; then
   bad "the preference unit only ever disables Tailscale SSH"
 else

@@ -38,7 +38,7 @@ required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 }
 
 @test "the boundary refuses a name the image also installs" {
-    printf 'hosts/server/units/systemd/smortress-password.service\t/usr/lib/systemd/system/smortress-password.service\n' \
+    printf 'hosts/server/units/systemd/user-password.service\t/usr/lib/systemd/system/user-password.service\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
 
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --image "$image"

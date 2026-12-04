@@ -11,7 +11,7 @@
 driver=hosts/server/scripts/smortress-restic-backup.sh
 init=hosts/server/scripts/smortress-restic-init.sh
 decrypt=hosts/server/scripts/sops-decrypt.sh
-seeder=hosts/server/scripts/smortress-secrets-seed.sh
+seeder=hosts/server/scripts/secrets-seed.sh
 
 # bats sources this file, and runs setup_file, inside a function, so the storage
 # table's `declare -A` arrays are local to it and gone by the test body. The
@@ -644,8 +644,8 @@ refresh_without_image_manifest() {
     drive "$seeder"
 }
 ordered_after_zfs_ready() { # instance
-    grep -q "smortress-zfs-ready@$1.service" "$backup_service" ||
-        fail "$backup_service does not order after smortress-zfs-ready@$1.service"
+    grep -q "zfs-ready@$1.service" "$backup_service" ||
+        fail "$backup_service does not order after zfs-ready@$1.service"
 }
 # A unit the image ships is enabled by the image; a unit the extension ships
 # (SDLC #1239) is started by the tmpfiles symlink the image writes instead,

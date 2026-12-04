@@ -9,13 +9,13 @@
 #
 # The image reads ADMIN_PASSWORD from the environment only (no `_FILE`
 # variant), so the value reaches it as a Podman secret of type env, created from
-# the decrypted SOPS file by smortress-quadlet-secrets.service. BASE_URL is left
+# the decrypted SOPS file by quadlet-secrets.service. BASE_URL is left
 # unset: the server derives it from the Host header, which Tailscale Serve
 # forwards unchanged.
 [Unit]
 Description=OPDShelf catalog (books recovery group)
-Requires=smortress-zfs-ready@raw-books.service smortress-zfs-ready@state-opdshelf.service smortress-sops-decrypt.service smortress-quadlet-secrets.service
-After=network-online.target smortress-zfs-ready@raw-books.service smortress-zfs-ready@state-opdshelf.service smortress-sops-decrypt.service smortress-quadlet-secrets.service
+Requires=zfs-ready@raw-books.service zfs-ready@state-opdshelf.service sops-decrypt.service quadlet-secrets.service
+After=network-online.target zfs-ready@raw-books.service zfs-ready@state-opdshelf.service sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]

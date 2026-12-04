@@ -721,11 +721,11 @@ every_unit() {
     service=hosts/server/units/systemd/smortress-restic-backup@.service
     for key in After Wants; do
         assert_contains "$(unit_directive "$service" "$key")" \
-            'smortress-zfs-ready@state-agent-feeds.service'
+            'zfs-ready@state-agent-feeds.service'
         assert_contains "$(unit_directive "$service" "$key")" \
-            'smortress-zfs-ready@raw-email.service'
+            'zfs-ready@raw-email.service'
         assert_contains "$(unit_directive "$service" "$key")" \
-            'smortress-zfs-ready@raw-calendar.service'
+            'zfs-ready@raw-calendar.service'
     done
     for backend in ssd hdd r2; do
         timer=hosts/server/units/systemd/smortress-restic-backup-$backend.timer

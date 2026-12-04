@@ -41,8 +41,8 @@
 # has to stay `active` for the proxy's Requires= to mean anything.
 [Unit]
 Description=Turn the Syncthing GUI's host check back on
-Requires=smortress-zfs-ready@state-syncthing-config.service
-After=network.target smortress-zfs-ready@state-syncthing-config.service
+Requires=zfs-ready@state-syncthing-config.service
+After=network.target zfs-ready@state-syncthing-config.service
 After=syncthing.service
 Wants=network.target
 

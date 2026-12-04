@@ -50,8 +50,8 @@ collector_schedules=(
 # is the quarantine copy its first stage writes.
 collector_shapes=(
   "brave|none|||brave --database /quarantine/History --device smortress --profile default --feed /feeds/brave|/var/lib/agent/local/quarantine/brave-profile/Default/History|/var/lib/agent/local/quarantine/brave:/quarantine:ro"
-  "calendar|systemd-agent-collect||smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|calendar --entities /entities --feed /feeds/calendar --pages /pages|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro --volume /srv/calendar:/pages:z"
-  "finance|systemd-agent-collect|simplefin-access-url|smortress-sops-decrypt.service smortress-quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance||"
+  "calendar|systemd-agent-collect||sops-decrypt.service quadlet-secrets.service agent-collect-network.service|calendar --entities /entities --feed /feeds/calendar --pages /pages|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro --volume /srv/calendar:/pages:z"
+  "finance|systemd-agent-collect|simplefin-access-url|sops-decrypt.service quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance||"
 )
 
 # The checkers a register loop names: one claim each, so the loop carries no
@@ -245,10 +245,10 @@ collector_stages() { # instance -> number of stages the merged unit runs
 }
 
 @test "the template waits for its datasets and the agent config" {
-  grep -qE '^Requires=.*smortress-zfs-ready@state-agent-local\.service' "$template" &&
-    grep -qE '^After=.*smortress-zfs-ready@state-agent-local\.service' "$template" &&
-    grep -qE '^Requires=.*smortress-zfs-ready@state-agent-feeds\.service' "$template" &&
-    grep -qE '^After=.*smortress-zfs-ready@state-agent-feeds\.service' "$template" &&
+  grep -qE '^Requires=.*zfs-ready@state-agent-local\.service' "$template" &&
+    grep -qE '^After=.*zfs-ready@state-agent-local\.service' "$template" &&
+    grep -qE '^Requires=.*zfs-ready@state-agent-feeds\.service' "$template" &&
+    grep -qE '^After=.*zfs-ready@state-agent-feeds\.service' "$template" &&
     grep -qE '^Requires=.*smortress-agent-config\.service' "$template" &&
     grep -qE '^After=.*smortress-agent-config\.service' "$template"
 }

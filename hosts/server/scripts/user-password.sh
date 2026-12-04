@@ -7,7 +7,7 @@
 # boot, and the operator changes it by minting a new ciphertext
 # (hosts/server/runbook.md, "Rotate the smores account password"). The ciphertext is
 # secrets/boot.json (smores.password_hash), decrypted into /run by
-# smortress-sops-decrypt.service; `value` in the manifest is what makes the file the bare
+# sops-decrypt.service; `value` in the manifest is what makes the file the bare
 # hash.
 #
 # `chpasswd -e` writes the field verbatim, so a value that is empty or is not
@@ -22,15 +22,15 @@ hash_file=${SMORTRESS_PASSWORD_HASH_FILE:-/run/homelab/secrets/smores-password-h
 account=smores
 
 if [[ ! -s $hash_file ]]; then
-  echo "smortress-password: $hash_file is missing or empty; sops-decrypt did not write it" >&2
+  echo "user-password: $hash_file is missing or empty; sops-decrypt did not write it" >&2
   exit 1
 fi
 # The trailing newline sops-decrypt writes is stripped by the substitution.
 hash=$(<"$hash_file")
 if [[ ! $hash =~ ^\$6\$[^$]{1,16}\$[./A-Za-z0-9]{86}$ ]]; then
-  echo "smortress-password: $hash_file does not hold a sha512crypt hash; refusing to touch $account" >&2
+  echo "user-password: $hash_file does not hold a sha512crypt hash; refusing to touch $account" >&2
   exit 1
 fi
 
 printf '%s:%s\n' "$account" "$hash" | chpasswd -e
-echo "smortress-password: re-applied the $account password field from ciphertext"
+echo "user-password: re-applied the $account password field from ciphertext"

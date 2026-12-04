@@ -38,7 +38,7 @@ a per-app SELinux MCS level, and carry their own memory, CPU and task limits
 rather than inheriting them from a ``user-<uid>.slice`` drop-in that stops
 applying when sysusers allocates a different id. The tenant's prerequisites are
 not dependencies of these units: a user unit cannot resolve a system unit, so a
-``Requires=smortress-apps-user.service`` here fails the unit outright
+``Requires=apps-user.service`` here fails the unit outright
 ("Unit ... not found"). What gates the tenant is the prerequisites' own
 ``Before=systemd-logind.service``, which is what orders them ahead of the
 lingering user manager that starts these. ``plan.json`` is what the deploy, the

@@ -2,7 +2,7 @@
 #
 # This is the placeholder table, not the policy: the same name as the egress
 # allow-list, one rule that drops the tenant account and nothing that opens a
-# destination. smortress-apps-egress.service replaces it in a single `nft -f`
+# destination. apps-egress.service replaces it in a single `nft -f`
 # transaction when its ruleset loads, so a healthy boot ends with the allow-list
 # in force. If that load never happens — the unit fails, the file is unreadable,
 # the ruleset does not parse — no table would exist at all and the tenant would
@@ -16,9 +16,9 @@
 #
 # `destroy` before the definition, as in the allow-list: a restart of the unit
 # then reloads instead of aborting on a table that already exists.
-destroy table inet smortress_apps_egress
+destroy table inet apps_egress
 
-table inet smortress_apps_egress {
+table inet apps_egress {
     chain output {
         type filter hook output priority filter; policy accept;
 

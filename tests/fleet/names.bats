@@ -88,8 +88,8 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
     dir=$BATS_TEST_TMPDIR/order
     fixture "$dir"
     printf '[Unit]\nDescription=the other legacy name\n' \
-        >"$dir/hosts/server/units/systemd/smortress-zpool.service"
-    printf '# out of order on purpose\nsmortress-zpool.service\tT4 the later row\nsmortress-legacy.service\tT4 the fixture row\n' \
+        >"$dir/hosts/server/units/systemd/zpool.service"
+    printf '# out of order on purpose\nzpool.service\tT4 the later row\nsmortress-legacy.service\tT4 the fixture row\n' \
         >"$dir/scripts/check/names.allowlist"
     track "$dir" order
     run_check "$dir"

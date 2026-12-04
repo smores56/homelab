@@ -4,8 +4,8 @@
 # applier re-asserts both on every deploy; this is what makes a reboot match.
 Description=Apply the apps tenant dataset and project quotas
 DefaultDependencies=no
-Requires=smortress-zfs-ready@state-apps.service
-After=smortress-zfs-ready@state-apps.service local-fs.target
+Requires=zfs-ready@state-apps.service
+After=zfs-ready@state-apps.service local-fs.target
 # Before logind: a tenant container must not start against an unbounded dataset.
 Conflicts=shutdown.target
 Before=systemd-logind.service shutdown.target

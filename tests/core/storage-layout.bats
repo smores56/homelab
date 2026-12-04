@@ -258,9 +258,9 @@ EOF
 @test "the pool unit is ordered after the account owner exists" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    run grep -E '^After=.*systemd-sysusers.service' hosts/server/units/systemd/smortress-zpool.service
+    run grep -E '^After=.*systemd-sysusers.service' hosts/server/units/systemd/zpool.service
     assert_success
-    run grep -E '^Wants=.*systemd-sysusers.service' hosts/server/units/systemd/smortress-zpool.service
+    run grep -E '^Wants=.*systemd-sysusers.service' hosts/server/units/systemd/zpool.service
     assert_success
 }
 

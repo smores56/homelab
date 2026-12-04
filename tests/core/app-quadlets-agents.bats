@@ -81,7 +81,7 @@ gateway_network() { # quadlet
   assert_success
   # Without the mount the shell sees an empty /srv/files and the agent reports a
   # plane that has no data rather than a mount that never happened.
-  run grep -F 'smortress-zfs-ready@raw-files.service' "$agent_local"
+  run grep -F 'zfs-ready@raw-files.service' "$agent_local"
   assert_success
 }
 
@@ -102,11 +102,11 @@ gateway_network() { # quadlet
   assert_success
   # A bind over a mountpoint whose dataset is not up yet is an empty directory:
   # the agent would read a library or a feed that is not there and say nothing.
-  run grep -F 'smortress-zfs-ready@raw-photos.service' "$agent_local"
+  run grep -F 'zfs-ready@raw-photos.service' "$agent_local"
   assert_success
-  run grep -F 'smortress-zfs-ready@raw-music.service' "$agent_local"
+  run grep -F 'zfs-ready@raw-music.service' "$agent_local"
   assert_success
-  run grep -F 'smortress-zfs-ready@state-agent-feeds.service' "$agent_local"
+  run grep -F 'zfs-ready@state-agent-feeds.service' "$agent_local"
   assert_success
 }
 
@@ -154,9 +154,9 @@ volume_host_paths() { # quadlet -> one host path per Volume= line
   assert_success
   # Both datasets must be up first, or the bind mounts an empty directory over
   # the mountpoint and the agent reads a plane that is not there yet.
-  run grep -F 'smortress-zfs-ready@raw-git.service' "$agent_general"
+  run grep -F 'zfs-ready@raw-git.service' "$agent_general"
   assert_success
-  run grep -F 'smortress-zfs-ready@raw-books.service' "$agent_general"
+  run grep -F 'zfs-ready@raw-books.service' "$agent_general"
   assert_success
 }
 
@@ -211,16 +211,16 @@ unset _q
 }
 
 @test "the rule is loaded before the model server starts" {
-  local map_unit=hosts/server/units/systemd/smortress-selinux-nvidia-map.service
+  local map_unit=hosts/server/units/systemd/selinux-nvidia-map.service
   grep -qxF 'Before=agent-model.service' "$map_unit" &&
     grep -qF 'semodule -i /usr/share/selinux/smortress/agent-nvidia-map.cil' "$map_unit"
 }
 
 @test "the CDI spec is generated before the model container starts" {
   grep -q 'nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml' \
-    hosts/server/units/systemd/smortress-nvidia-cdi.service &&
-    grep -q '^Before=agent-model.service$' hosts/server/units/systemd/smortress-nvidia-cdi.service &&
-    grep -qE '^(Requires|After)=.*smortress-nvidia-cdi.service' "$agent_model"
+    hosts/server/units/systemd/nvidia-cdi.service &&
+    grep -q '^Before=agent-model.service$' hosts/server/units/systemd/nvidia-cdi.service &&
+    grep -qE '^(Requires|After)=.*nvidia-cdi.service' "$agent_model"
 }
 
 # The provider key is one file, read by one program. Nothing else may name it.
@@ -474,8 +474,8 @@ unset _model_context
 # which is the only reason it exists as its own unit -- and the uid and mount set
 # that let it chown what it writes.
 @test "the seed quadlet orders the datasets before the gateways and runs as root" {
-  grep -qE '^Requires=.*smortress-zfs-ready@state-agent-local\.service.*smortress-zfs-ready@state-agent-general\.service' "$seed_quadlet" &&
-    grep -qE '^After=.*smortress-sops-decrypt\.service' "$seed_quadlet" &&
+  grep -qE '^Requires=.*zfs-ready@state-agent-local\.service.*zfs-ready@state-agent-general\.service' "$seed_quadlet" &&
+    grep -qE '^After=.*sops-decrypt\.service' "$seed_quadlet" &&
     grep -qxF 'Before=agent-local.service agent-general.service' "$seed_quadlet" &&
     grep -qxF 'Type=oneshot' "$seed_quadlet" &&
     grep -qxF 'RemainAfterExit=yes' "$seed_quadlet" &&

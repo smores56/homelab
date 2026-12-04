@@ -5,7 +5,7 @@
 # means for this host, not every unit the image enables.
 #
 # A line is only valid for a unit that stays active on a healthy host: a oneshot
-# with RemainAfterExit=yes, or a daemon. `smortress-tailscale-up.service` is not
+# with RemainAfterExit=yes, or a daemon. `tailscale-up.service` is not
 # here for that reason: it carries
 # ConditionPathExists=!/var/lib/homelab/tailscale-enrolled, so systemd skips it
 # and it reads `inactive` on every host that has finished enrolling -- listing it
@@ -32,14 +32,14 @@
 # above, and nothing probes svc:terminal -- the terminal is the one route
 # without a probe.
 firewalld.service
-smortress-sops-decrypt.service
+sops-decrypt.service
 tailscaled.service
-smortress-crypttab-fix.service
-smortress-data-init.service
-smortress-zpool.service
-smortress-zfs-ready@state-apps.service
-smortress-apps-user.service
-smortress-apps-deny.service
-smortress-apps-egress.service
-smortress-quadlet-secrets.service
-smortress-password.service
+crypttab-fix.service
+data-init.service
+zpool.service
+zfs-ready@state-apps.service
+apps-user.service
+apps-deny.service
+apps-egress.service
+quadlet-secrets.service
+user-password.service

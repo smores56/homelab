@@ -13,7 +13,7 @@ RemainAfterExit=yes
 UMask=0077
 # A host that predates the ciphertext's move to /var has none there yet; the seed
 # copies the baked set once and never overwrites a rotation.
-ExecStartPre=/usr/libexec/smortress-secrets-seed
+ExecStartPre=/usr/libexec/secrets-seed
 ExecStart=/usr/libexec/sops-decrypt
 
 [Install]

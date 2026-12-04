@@ -1,4 +1,4 @@
-# /usr/lib/systemd/system/smortress-selinux-nvidia-map.service
+# /usr/lib/systemd/system/selinux-nvidia-map.service
 [Unit]
 Description=Allow the agent model container to mmap the NVIDIA device nodes
 # The CDI spec hands the container a /dev/nvidia0 it cannot use: crun creates the

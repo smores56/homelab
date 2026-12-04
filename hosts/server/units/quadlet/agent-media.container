@@ -18,8 +18,8 @@
 # and every capability drops.
 [Unit]
 Description=agent-media MCP sidecar (Immich, mail and calendar tools)
-Requires=smortress-sops-decrypt.service smortress-quadlet-secrets.service
-After=network-online.target smortress-sops-decrypt.service smortress-quadlet-secrets.service
+Requires=sops-decrypt.service quadlet-secrets.service
+After=network-online.target sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]

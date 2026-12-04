@@ -15,18 +15,16 @@
 # that predates it.
 /etc/caddy/edge.env	T6 the edge units, programs and paths drop the prefix
 /etc/firewalld/zones/tang.xml	T13 the tang tree drops the prefix and adopts the rendered plane
-/etc/nftables/smortress-apps-deny.nft	T5 the server payload units, Quadlets and programs drop the prefix
-/etc/nftables/smortress-apps.nft	T5 the server payload units, Quadlets and programs drop the prefix
 /etc/smoresnet	T12 the sweep drops the maintenance steps' old names
-/etc/smortress	T4 the server boot-path units drop the prefix
+/etc/smortress	T5 the server payload units, Quadlets and programs drop the prefix
 /etc/systemd/system/multi-user.target.wants/smoresnet-	T6 the edge units, programs and paths drop the prefix
 /etc/systemd/system/multi-user.target.wants/smoresnet-copyparty.service	T6 the edge units, programs and paths drop the prefix
 /etc/systemd/system/multi-user.target.wants/smoresnet-firewall-prejoin.service	T6 the edge units, programs and paths drop the prefix
 /etc/systemd/system/multi-user.target.wants/smoresnet-recovery.service	T6 the edge units, programs and paths drop the prefix
 /etc/systemd/system/multi-user.target.wants/smortress-restic-init.service	T5 the server payload units, Quadlets and programs drop the prefix
 /etc/systemd/system/multi-user.target.wants/smortress-tailscale-serve.service	T5 the server payload units, Quadlets and programs drop the prefix
-/etc/systemd/system/multi-user.target.wants/smortress-zfs-ready@raw-apps.service	T4 the server boot-path units drop the prefix
-/etc/systemd/system/timers.target.wants/smortress-apps.timer	T4 the server boot-path units drop the prefix
+/etc/systemd/system/multi-user.target.wants/smortress-zfs-ready@raw-apps.service	T12 the sweep drops the maintenance steps' old names
+/etc/systemd/system/timers.target.wants/smortress-apps.timer	T5 the server payload units, Quadlets and programs drop the prefix
 /etc/systemd/system/timers.target.wants/smortress-immich-dump.timer	T5 the server payload units, Quadlets and programs drop the prefix
 /etc/systemd/system/timers.target.wants/smortress-repo-archive.timer	T5 the server payload units, Quadlets and programs drop the prefix
 /etc/systemd/system/timers.target.wants/smortress-restic-backup-hdd.timer	T5 the server payload units, Quadlets and programs drop the prefix
@@ -35,9 +33,9 @@
 /etc/systemd/system/timers.target.wants/smortress-restic-verify.timer	T5 the server payload units, Quadlets and programs drop the prefix
 /etc/systemd/system/timers.target.wants/tang-update.timer	T13 the tang tree drops the prefix and adopts the rendered plane
 /etc/systemd/user/default.target.wants/smorespro-bootc-update-reminder.service	T7 the laptop units and programs drop the prefix
-/etc/systemd/user/default.target.wants/smortress-ssh-agent-sock.path	T4 the server boot-path units drop the prefix
-/etc/systemd/user/default.target.wants/smortress-zellij-web.service	T4 the server boot-path units drop the prefix
-/etc/systemd/user/timers.target.wants/smortress-zellij-main.timer	T4 the server boot-path units drop the prefix
+/etc/systemd/user/default.target.wants/smortress-ssh-agent-sock.path	T5 the server payload units, Quadlets and programs drop the prefix
+/etc/systemd/user/default.target.wants/smortress-zellij-web.service	T5 the server payload units, Quadlets and programs drop the prefix
+/etc/systemd/user/timers.target.wants/smortress-zellij-main.timer	T5 the server payload units, Quadlets and programs drop the prefix
 /etc/sysusers.d/smortress-apps.conf	T5 the server payload units, Quadlets and programs drop the prefix
 /etc/tang	T12 the sweep drops the maintenance steps' old names
 /etc/tmpfiles.d/smoresnet-edge.conf	T12 the sweep drops the maintenance steps' old names
@@ -69,7 +67,6 @@
 /usr/lib/systemd/system/smortress-restic-verify.service	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/lib/systemd/system/smortress-restic-verify.timer	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/lib/systemd/system/smortress-selinux-caddy-proxy.service	T5 the server payload units, Quadlets and programs drop the prefix
-/usr/lib/systemd/system/smortress-selinux-nvidia-map.service	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/lib/systemd/system/smortress-tailscale-serve.service	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/lib/systemd/system/tang-update.service	T13 the tang tree drops the prefix and adopts the rendered plane
 /usr/lib/systemd/system/tang-update.timer	T13 the tang tree drops the prefix and adopts the rendered plane
@@ -85,13 +82,11 @@
 /usr/libexec/smoresnet-recovery	T6 the edge units, programs and paths drop the prefix
 /usr/libexec/smorespro	T7 the laptop units and programs drop the prefix
 /usr/libexec/smortress	T5 the server payload units, Quadlets and programs drop the prefix
-/usr/libexec/smortress-password	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/libexec/smortress-restic-backup	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/libexec/smortress-restic-feeds-drill	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/libexec/smortress-restic-init	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/libexec/smortress-restic-restore-drill	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/libexec/smortress-restic-verify	T5 the server payload units, Quadlets and programs drop the prefix
-/usr/libexec/smortress-secrets-seed	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/libexec/smortress-src	T5 the server payload units, Quadlets and programs drop the prefix
 /usr/libexec/tang-firewall-bind	T13 the tang tree drops the prefix and adopts the rendered plane
 /usr/share/containers/systemd/smortress-agent-config.container	T5 the server payload units, Quadlets and programs drop the prefix
@@ -117,35 +112,28 @@ smorespro-bootc-update-reminder.service	T7 the laptop units and programs drop th
 smorespro-dp-edid-reprobe.service	T7 the laptop units and programs drop the prefix
 smorespro-nym-vpnd.service	T7 the laptop units and programs drop the prefix
 smorespro-tailscale-operator.service	T7 the laptop units and programs drop the prefix
-smortress-access-bootstrap.service	T4 the server boot-path units drop the prefix
 smortress-agent-brave	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-agent-brave-seed.service	T4 the server boot-path units drop the prefix
-smortress-agent-collect-brave.path	T4 the server boot-path units drop the prefix
-smortress-agent-collect-brave.timer	T4 the server boot-path units drop the prefix
-smortress-agent-collect-calendar.timer	T4 the server boot-path units drop the prefix
-smortress-agent-collect-finance.timer	T4 the server boot-path units drop the prefix
-smortress-agent-collect@.service	T4 the server boot-path units drop the prefix
+smortress-agent-brave-seed.service	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-agent-collect-brave.path	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-agent-collect-brave.timer	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-agent-collect-calendar.timer	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-agent-collect-finance.timer	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-agent-collect@.service	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-agent-config	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-agent-egress-dns	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-agent-egress-proxy	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-agent-general	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-agent-local	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-agent-mail-stream.service	T4 the server boot-path units drop the prefix
+smortress-agent-mail-stream.service	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-agent-media	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-agent-model	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-agent-proxy	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-agent-tmail	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-apps-deny.service	T4 the server boot-path units drop the prefix
-smortress-apps-egress.service	T4 the server boot-path units drop the prefix
-smortress-apps-ingress-reconcile.service	T4 the server boot-path units drop the prefix
-smortress-apps-ingress@.service	T4 the server boot-path units drop the prefix
-smortress-apps-quota.service	T4 the server boot-path units drop the prefix
-smortress-apps-user.service	T4 the server boot-path units drop the prefix
-smortress-apps.service	T4 the server boot-path units drop the prefix
-smortress-apps.timer	T4 the server boot-path units drop the prefix
-smortress-cryptsetup-hdd.service	T4 the server boot-path units drop the prefix
-smortress-crypttab-fix.service	T4 the server boot-path units drop the prefix
-smortress-data-init.service	T4 the server boot-path units drop the prefix
+smortress-apps-ingress-reconcile.service	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-apps-ingress@.service	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-apps-quota.service	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-apps.service	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-apps.timer	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-immich-dump.service	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-immich-dump.timer	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-immich-machine-learning	T5 the server payload units, Quadlets and programs drop the prefix
@@ -153,11 +141,8 @@ smortress-immich-postgres	T5 the server payload units, Quadlets and programs dro
 smortress-immich-server	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-immich-valkey	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-navidrome	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-nvidia-cdi.service	T4 the server boot-path units drop the prefix
 smortress-opdshelf	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-password.service	T4 the server boot-path units drop the prefix
 smortress-pattern	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-quadlet-secrets.service	T4 the server boot-path units drop the prefix
 smortress-repo-archive.service	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-repo-archive.timer	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-restic-backup-hdd.timer	T5 the server payload units, Quadlets and programs drop the prefix
@@ -167,24 +152,18 @@ smortress-restic-backup@.service	T5 the server payload units, Quadlets and progr
 smortress-restic-init.service	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-restic-verify.service	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-restic-verify.timer	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-selinux-caddy-proxy.service	T4 the server boot-path units drop the prefix
-smortress-selinux-nvidia-map.service	T4 the server boot-path units drop the prefix
-smortress-sops-decrypt.service	T4 the server boot-path units drop the prefix
+smortress-selinux-caddy-proxy.service	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-source-watch	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-ssh-agent-sock.path	T4 the server boot-path units drop the prefix
-smortress-ssh-agent-sock.service	T4 the server boot-path units drop the prefix
+smortress-ssh-agent-sock.path	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-ssh-agent-sock.service	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-syncthing	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-syncthing-gui-proxy.service	T4 the server boot-path units drop the prefix
+smortress-syncthing-gui-proxy.service	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-syncthing-hostcheck	T5 the server payload units, Quadlets and programs drop the prefix
 smortress-tailscale-serve.service	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-tailscale-ssh-off.service	T4 the server boot-path units drop the prefix
-smortress-tailscale-up.service	T4 the server boot-path units drop the prefix
 smortress-tinyfish-proxy	T5 the server payload units, Quadlets and programs drop the prefix
-smortress-zellij-main.service	T4 the server boot-path units drop the prefix
-smortress-zellij-main.timer	T4 the server boot-path units drop the prefix
-smortress-zellij-web.service	T4 the server boot-path units drop the prefix
-smortress-zfs-ready@.service	T4 the server boot-path units drop the prefix
-smortress-zpool.service	T4 the server boot-path units drop the prefix
+smortress-zellij-main.service	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-zellij-main.timer	T5 the server payload units, Quadlets and programs drop the prefix
+smortress-zellij-web.service	T5 the server payload units, Quadlets and programs drop the prefix
 tang-firewall-tailscale.service	T13 the tang tree drops the prefix and adopts the rendered plane
 tang-tailscale-up.service	T13 the tang tree drops the prefix and adopts the rendered plane
 tang-update.service	T13 the tang tree drops the prefix and adopts the rendered plane

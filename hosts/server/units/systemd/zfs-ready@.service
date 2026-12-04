@@ -1,7 +1,7 @@
 [Unit]
 Description=Verify the dataset behind %i is mounted at its storage-table mountpoint
-After=zfs-mount.service smortress-zpool.service
-Wants=smortress-zpool.service
+After=zfs-mount.service zpool.service
+Wants=zpool.service
 
 [Service]
 Type=oneshot

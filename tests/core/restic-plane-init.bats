@@ -125,7 +125,7 @@ backup_service=hosts/server/units/systemd/smortress-restic-backup@.service
 
 for _key in "${dataset_order[@]}"; do
     _instance=$(readiness_instance "$_key")
-    register "the backup driver is ordered after smortress-zfs-ready@$_instance" \
+    register "the backup driver is ordered after zfs-ready@$_instance" \
         ordered_after_zfs_ready "$_instance"
 done
 unset _key _instance

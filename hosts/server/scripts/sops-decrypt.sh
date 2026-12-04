@@ -3,7 +3,7 @@
 # The age identity and the ciphertext are both root-only on /var, which bootc
 # never reconciles: a rotation is an operator write and a restart of this unit,
 # not an OS image and a reboot. (The image still carries a set to seed a host
-# that has none; see hosts/server/scripts/smortress-secrets-seed.sh.) No plaintext is written
+# that has none; see hosts/server/scripts/secrets-seed.sh.) No plaintext is written
 # outside /run.
 #
 # The manifest is rendered from secrets/index.json by the seed. It has seven

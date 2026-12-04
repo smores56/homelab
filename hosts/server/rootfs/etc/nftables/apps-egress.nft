@@ -10,7 +10,7 @@
 # re-allocated 1001 and the chain's `policy accept` would leave the tenant
 # unrestricted while the unit reports success.
 #
-# Loaded by smortress-apps-egress.service before any tenant container starts.
+# Loaded by apps-egress.service before any tenant container starts.
 # `destroy` instead of `delete` is what makes a reload a no-op on a host where
 # the table does not exist yet. It also carries the fail-closed swap: this file
 # runs as one `nft -f` transaction, so the destroy of the deny table and the
@@ -19,9 +19,9 @@
 # parse leaves the drop in force rather than nothing. Keep that order: a table
 # block without the destroy adds rules to the existing chain instead of
 # replacing it, and the deny rule would then drop every tenant packet.
-destroy table inet smortress_apps_egress
+destroy table inet apps_egress
 
-table inet smortress_apps_egress {
+table inet apps_egress {
     chain output {
         type filter hook output priority filter; policy accept;
 

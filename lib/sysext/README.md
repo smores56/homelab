@@ -202,7 +202,7 @@ sudo lsinitrd /boot/ostree/*/initramfs-*.img | grep -E '/etc/luks|/etc/crypttab'
 sudo install -d -m 0700 -o root -g root /var/lib/homelab/age
 sudo install -m 0600 -o root -g root /path/to/kit-age-identity \
   /var/lib/homelab/age/keys.txt
-sudo systemctl restart smortress-sops-decrypt.service
+sudo systemctl restart sops-decrypt.service
 sudo cat /run/homelab/secrets/canary.yaml     # canary: sops-decrypt-ok
 ```
 
@@ -220,7 +220,7 @@ openssl rand -base64 48 \
   | sudo install -m 0600 -o root -g root /dev/stdin /var/lib/homelab/keys/hdd.key
 sudo cryptsetup luksAddKey "$(cat /etc/smortress/hdd-device)" \
   /var/lib/homelab/keys/hdd.key
-sudo systemctl start smortress-cryptsetup-hdd.service
+sudo systemctl start cryptsetup-hdd.service
 ls -l /dev/mapper/luks-hdd
 ```
 
@@ -237,12 +237,12 @@ sudo touch /var/lib/homelab/tailscale-enrolled
 sudo /usr/libexec/access-lockdown
 sudo firewall-cmd --get-active-zones            # default drop, tailscale0 only
 sudo zfs unmount smortress/raw/photos
-sudo systemctl restart smortress-zfs-ready@raw-photos.service # fails: nothing is mounted at /srv/photos
+sudo systemctl restart zfs-ready@raw-photos.service # fails: nothing is mounted at /srv/photos
 sudo zfs mount smortress/raw/photos
-sudo systemctl restart smortress-zfs-ready@raw-photos.service
+sudo systemctl restart zfs-ready@raw-photos.service
 ```
 
-While `photos` is unmounted `smortress-zfs-ready@raw-books` and unrelated backups stay up. From a
+While `photos` is unmounted `zfs-ready@raw-books` and unrelated backups stay up. From a
 LAN host that is not on Tailscale, `ssh smores@<lan-ip>` and every application port
 must fail. Then update the kit, run its drill with only kit material, and repeat
 the media write through this point on a scratch disk before the production wipe.
@@ -281,8 +281,8 @@ Stop and read the state; do not continue and do not improvise a workaround.
   installer:
 
   ```sh
-  sudo journalctl -b -u smortress-data-init.service --no-pager
-  sudo systemctl restart smortress-data-init.service smortress-zpool.service
+  sudo journalctl -b -u data-init.service --no-pager
+  sudo systemctl restart data-init.service zpool.service
   ```
 
 - **`clevis luks pass` fails.** It needs Tang *and* the TPM, and without it the
@@ -527,8 +527,8 @@ Commit the bundle, put the password in the recovery kit, then apply it and prove
 it at the console — never over the SSH session the old password protects:
 
 ```sh
-sudo systemctl restart smortress-password.service
-sudo journalctl -b -u smortress-password.service --no-pager
+sudo systemctl restart user-password.service
+sudo journalctl -b -u user-password.service --no-pager
 sudo getent shadow smores | cut -d: -f2 | cut -c1-3   # must print $6$
 ```
 
@@ -544,7 +544,7 @@ scripts/secrets-operator.sh edit immich-db-password.yaml   # immich.db_password:
 scripts/secrets-operator.sh stage immich-db-password.yaml
 sudo podman exec -i immich-postgres psql -U immich -d immich \
   -c "ALTER USER immich WITH PASSWORD '$(sudo sops --decrypt --extract '["immich"]["db_password"]' /var/lib/homelab/secrets/apps.json)'"
-sudo systemctl restart smortress-quadlet-secrets.service immich-postgres.service immich-server.service
+sudo systemctl restart quadlet-secrets.service immich-postgres.service immich-server.service
 git commit -am 'chore(core): rotate the Immich database password'
 git push
 ```
@@ -565,7 +565,7 @@ scripts/secrets-operator.sh edit agent-ui-personal-password.yaml   # ui.personal
 scripts/secrets-operator.sh edit agent-ui-general-password.yaml    # ui.general_password
 scripts/secrets-operator.sh edit tinyfish-api-key.yaml             # tinyfish.api_key: the search account's key
 scripts/secrets-operator.sh stage agent-hosted-key.yaml            # all four are in agents.json
-sudo systemctl restart smortress-quadlet-secrets.service smortress-agent-config.service
+sudo systemctl restart quadlet-secrets.service smortress-agent-config.service
 sudo systemctl restart agent-local.service agent-general.service
 sudo systemctl restart agent-proxy.service   # when the rotation is the hosted key
 sudo systemctl restart tinyfish-proxy.service agent-general.service   # when it is the search key
@@ -703,7 +703,7 @@ one converge tick, and seed the secret the way 3.2 seeds any other:
 ```sh
 sops secrets/boot.json                     # notifications: smortress-deploy: <ping url>
 scripts/secrets-operator.sh stage notifications.yaml
-sudo systemctl restart smortress-sops-decrypt.service
+sudo systemctl restart sops-decrypt.service
 sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && echo seeded
 ```
 
@@ -892,7 +892,7 @@ change restarts every planned app once. The contract is in `docs/apps-tenant.md`
 sudo systemctl start smortress-apps      # a oneshot, queued behind the timer
 deploy-apps status
 journalctl -u smortress-apps -n 50 --no-pager
-systemctl status smortress-apps-user.service smortress-quadlet-secrets.service
+systemctl status apps-user.service quadlet-secrets.service
 ```
 
 A run that fails partway leaves the marker where it was, so the next tick
@@ -961,7 +961,7 @@ Expect one host route on 443 to `http://127.0.0.1:2283` (Immich, plus
 
 ```sh
 curl -fsS https://smortress.<tailnet>.ts.net/wallpapers/ | head
-systemctl status smortress-zfs-ready@raw-wallpapers.service   # an empty listing means not mounted
+systemctl status zfs-ready@raw-wallpapers.service   # an empty listing means not mounted
 ```
 
 The Syncthing GUI is reachable only through the `svc:sync` Service: a loopback
@@ -1105,7 +1105,7 @@ sudo bootc status                                              # booted: the pre
 
 A slower variant that proves the same net without a drill file is masking one
 unit from `/usr/share/homelab/deploy-units.txt` (`sudo systemctl mask
-smortress-password.service`) and rebooting; unmask it before the host is left
+user-password.service`) and rebooting; unmask it before the host is left
 alone. Either way, the rehearsal is done only when a green boot has put
 `boot_success=1 boot_counter=3` back (the observation step above) — that is the
 arm unit proving it ran, which is the half a red boot cannot show.
@@ -1278,7 +1278,7 @@ still be invisible to the reader.
 ### 5.5 Validate the units and check the listeners
 
 ```sh
-systemd-analyze verify hosts/server/units/systemd/smortress-nvidia-cdi.service
+systemd-analyze verify hosts/server/units/systemd/nvidia-cdi.service
 sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 \
   | grep -E 'agent-(config|model|local|general|proxy)\.(service|network)'
 systemctl cat agent-proxy.service | head -40
@@ -1292,8 +1292,8 @@ sudo systemctl start agent-local-network.service agent-model.service agent-local
 ```
 
 ```sh
-sudo systemctl start smortress-zfs-ready@state-agent-model.service smortress-zfs-ready@state-agent-local.service \
-  smortress-zfs-ready@state-agent-general.service smortress-nvidia-cdi.service
+sudo systemctl start zfs-ready@state-agent-model.service zfs-ready@state-agent-local.service \
+  zfs-ready@state-agent-general.service nvidia-cdi.service
 sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
 sudo systemctl start smortress-agent-config.service
 sudo systemctl start agent-proxy.service tinyfish-proxy.service agent-model.service agent-general.service agent-local.service
@@ -1387,11 +1387,11 @@ sudo podman logs smortress-tinyfish-proxy --since 5m 2>&1 | tail -5
 
 **The search key is a bundle addition, so stage it before the image lands.**
 `tinyfish-api-key.yaml` is named by the image's manifest; a host whose staged
-`agents.json` predates the key fails `smortress-sops-decrypt` on the new boot,
+`agents.json` predates the key fails `sops-decrypt` on the new boot,
 and every unit that requires it (both agents, the proxy) stays down. Stage with
 `scripts/secrets-operator.sh stage tinyfish-api-key.yaml` (or install the
 ciphertext into `/var/lib/homelab/secrets/agents.json`) **before** the update,
-then restart `smortress-sops-decrypt`. The recovery on a host that already booted
+then restart `sops-decrypt`. The recovery on a host that already booted
 red is the same install, then restart decrypt, quadlet-secrets and agent-config,
 then start the units.
 
@@ -1410,7 +1410,7 @@ human reconciles it.
 
 **A fresh `tmail init` regenerates the bridge password**, and the value travels
 three hops: `stage` rewrites the ciphertext, `sops-decrypt` re-renders `/run`, and
-`smortress-quadlet-secrets` copies it into the Podman secret. Until that last restart
+`quadlet-secrets` copies it into the Podman secret. Until that last restart
 the old password stays in the secret: LOGIN fails, and the restarts park the unit
 in `start-limit-hit`.
 
@@ -1747,8 +1747,8 @@ sudo systemctl start sysext-spike.service
 systemctl is-active sysext-spike.service
 sudo systemd-sysusers; echo "sysusers=$?"
 getent passwd apps
-sudo systemctl restart smortress-password; echo "password=$?"
-sudo journalctl -u smortress-password -b --no-pager | tail -10
+sudo systemctl restart user-password; echo "password=$?"
+sudo journalctl -u user-password -b --no-pager | tail -10
 ```
 
 Expected: `Merged extensions into '/usr'`; `sysext-spike.service` is `active`;

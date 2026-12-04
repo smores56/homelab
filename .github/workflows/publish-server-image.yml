@@ -68,7 +68,7 @@ on:
       - "hosts/server/scripts/storage-layout.sh"
       - "hosts/server/scripts/zfs-ready.sh"
       - "hosts/server/scripts/sops-decrypt.sh"
-      - "hosts/server/scripts/smortress-secrets-seed.sh"
+      - "hosts/server/scripts/secrets-seed.sh"
       - "hosts/server/scripts/init-zpool.sh"
       - "hosts/server/scripts/init-data-luks.sh"
       - "hosts/server/scripts/open-hdd.sh"
@@ -79,7 +79,7 @@ on:
       - "hosts/server/scripts/provision-apps-user.sh"
       - "hosts/server/scripts/serve-apps-ingress.sh"
       - "hosts/server/scripts/reconcile-apps-ingress.sh"
-      - "hosts/server/scripts/smortress-password.sh"
+      - "hosts/server/scripts/user-password.sh"
       # The manifest is a build input: prune-image.sh reads it during the build,
       # so a row added or removed changes which files the image ships. That is
       # why it sits on both triggers.

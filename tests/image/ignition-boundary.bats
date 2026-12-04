@@ -175,11 +175,11 @@ done
 }
 
 @test "the image enables the data formatting oneshot" {
-    grep -qE '^ExecStart=/usr/libexec/init-data-luks$' hosts/server/units/systemd/smortress-data-init.service
+    grep -qE '^ExecStart=/usr/libexec/init-data-luks$' hosts/server/units/systemd/data-init.service
 }
 
 @test "the pool waits for the data formatting oneshot" {
-    grep -qE '^Requires=.*smortress-data-init\.service' hosts/server/units/systemd/smortress-zpool.service
+    grep -qE '^Requires=.*data-init\.service' hosts/server/units/systemd/zpool.service
 }
 
 # The operator steps are part of the promise: a host without them has no

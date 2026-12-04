@@ -136,7 +136,7 @@ RUN python3 /run/build/units/render-units.py --facts /run/build/server.env \
 COPY scripts/lib/ /usr/libexec/lib/
 COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
 COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh hosts/server/scripts/sops-decrypt.sh \
-     hosts/server/scripts/smortress-secrets-seed.sh hosts/server/scripts/init-zpool.sh \
+     hosts/server/scripts/secrets-seed.sh hosts/server/scripts/init-zpool.sh \
      hosts/server/scripts/init-data-luks.sh \
      hosts/server/scripts/open-hdd.sh scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      hosts/server/scripts/fix-crypttab.sh \
@@ -144,7 +144,7 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
      hosts/server/scripts/reconcile-apps-ingress.sh \
      scripts/deploy-apps.sh scripts/deploy-page.sh \
-     hosts/server/scripts/smortress-password.sh \
+     hosts/server/scripts/user-password.sh \
      scripts/sysext-update.sh \
      /usr/libexec/smortress-src/
 # Application Quadlets. The generator scans /usr/share/containers/systemd at
@@ -334,44 +334,44 @@ RUN set -eux; \
       zfs-import-scan.service \
       zfs-mount.service \
       zfs-zed.service \
-      smortress-data-init.service \
-      smortress-zpool.service \
-      smortress-cryptsetup-hdd.service \
-      smortress-access-bootstrap.service \
-      smortress-crypttab-fix.service \
+      data-init.service \
+      zpool.service \
+      cryptsetup-hdd.service \
+      access-bootstrap.service \
+      crypttab-fix.service \
       firewalld.service \
-      smortress-tailscale-up.service \
-      smortress-tailscale-ssh-off.service \
-      smortress-sops-decrypt.service \
-      smortress-password.service \
+      tailscale-up.service \
+      tailscale-ssh-off.service \
+      sops-decrypt.service \
+      user-password.service \
       tailscaled.service \
-      smortress-zfs-ready@raw-files.service \
-      smortress-zfs-ready@raw-photos.service \
-      smortress-zfs-ready@raw-books.service \
-      smortress-zfs-ready@raw-music.service \
-      smortress-zfs-ready@raw-wallpapers.service \
-      smortress-zfs-ready@raw-git.service \
-      smortress-zfs-ready@raw-email.service \
-      smortress-zfs-ready@raw-calendar.service \
-      smortress-zfs-ready@state-apps.service \
-      smortress-zfs-ready@raw-repo-archive.service \
-      smortress-zfs-ready@state-immich-postgres.service \
-      smortress-zfs-ready@state-immich-dumps.service smortress-zfs-ready@state-immich-media.service \
-      smortress-zfs-ready@state-syncthing-config.service \
-      smortress-zfs-ready@state-opdshelf.service \
-      smortress-zfs-ready@state-navidrome.service \
-      smortress-zfs-ready@state-agent-local.service \
-      smortress-zfs-ready@state-agent-general.service \
-      smortress-zfs-ready@state-agent-model.service \
-      smortress-zfs-ready@state-agent-feeds.service \
-      smortress-quadlet-secrets.service \
-      smortress-nvidia-cdi.service \
-      smortress-selinux-nvidia-map.service \
+      zfs-ready@raw-files.service \
+      zfs-ready@raw-photos.service \
+      zfs-ready@raw-books.service \
+      zfs-ready@raw-music.service \
+      zfs-ready@raw-wallpapers.service \
+      zfs-ready@raw-git.service \
+      zfs-ready@raw-email.service \
+      zfs-ready@raw-calendar.service \
+      zfs-ready@state-apps.service \
+      zfs-ready@raw-repo-archive.service \
+      zfs-ready@state-immich-postgres.service \
+      zfs-ready@state-immich-dumps.service zfs-ready@state-immich-media.service \
+      zfs-ready@state-syncthing-config.service \
+      zfs-ready@state-opdshelf.service \
+      zfs-ready@state-navidrome.service \
+      zfs-ready@state-agent-local.service \
+      zfs-ready@state-agent-general.service \
+      zfs-ready@state-agent-model.service \
+      zfs-ready@state-agent-feeds.service \
+      quadlet-secrets.service \
+      nvidia-cdi.service \
+      selinux-nvidia-map.service \
       smortress-selinux-caddy-proxy.service \
-      smortress-apps-user.service \
+      apps-user.service \
       smortress-apps-quota.service \
-      smortress-apps-deny.service \
-      smortress-apps-egress.service \
+      apps-deny.service \
+      apps-egress.service \
       smortress-apps-ingress-reconcile.service \
       smortress-syncthing-gui-proxy.service \
       platform-update.timer \

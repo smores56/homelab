@@ -11,8 +11,8 @@
 #   bats tests/core/apps-egress.bats
 load ../helpers
 
-rules=hosts/server/rootfs/etc/nftables/smortress-apps.nft
-unit=hosts/server/units/systemd/smortress-apps-egress.service
+rules=hosts/server/rootfs/etc/nftables/apps-egress.nft
+unit=hosts/server/units/systemd/apps-egress.service
 
 @test "the tenant egress ruleset exists" {
     [[ -f $rules ]]
@@ -123,11 +123,11 @@ unit=hosts/server/units/systemd/smortress-apps-egress.service
 }
 
 @test "the image enables the loader" {
-    grep -q 'smortress-apps-egress.service' hosts/server/Containerfile
+    grep -q 'apps-egress.service' hosts/server/Containerfile
 }
 
 @test "the unit loads the immutable vendor ruleset" {
-    grep -q 'nft -f /usr/etc/nftables/smortress-apps.nft' "$unit"
+    grep -q 'nft -f /usr/etc/nftables/apps-egress.nft' "$unit"
 }
 
 # /etc is bootc's merge of the image's vendor copy: it can be hand-edited into
@@ -157,8 +157,8 @@ unit=hosts/server/units/systemd/smortress-apps-egress.service
 # name is loaded before anything tenant-side can start: the allow-list replaces
 # it, and whatever happens to the replacement, the tenant is left dropped rather
 # than open.
-deny=hosts/server/rootfs/etc/nftables/smortress-apps-deny.nft
-deny_unit=hosts/server/units/systemd/smortress-apps-deny.service
+deny=hosts/server/rootfs/etc/nftables/apps-deny.nft
+deny_unit=hosts/server/units/systemd/apps-deny.service
 
 @test "the deny ruleset exists" {
     [[ -f $deny ]]
@@ -253,7 +253,7 @@ deny_unit=hosts/server/units/systemd/smortress-apps-deny.service
 }
 
 @test "the deny unit loads the immutable vendor ruleset" {
-    grep -q 'nft -f /usr/etc/nftables/smortress-apps-deny.nft' "$deny_unit"
+    grep -q 'nft -f /usr/etc/nftables/apps-deny.nft' "$deny_unit"
 }
 
 @test "the deny unit does not load a mergeable /etc copy" {
@@ -268,7 +268,7 @@ deny_unit=hosts/server/units/systemd/smortress-apps-deny.service
 # with the placeholder still armed; before logind, so it is in force before a
 # lingering manager and every tenant Quadlet it starts.
 @test "the deny rule set is in force before the allow-list replaces it" {
-    grep -qE '^Before=.*smortress-apps-egress\.service' "$deny_unit"
+    grep -qE '^Before=.*apps-egress\.service' "$deny_unit"
 }
 
 @test "the deny rule set is in force before a user manager can start" {
@@ -276,11 +276,11 @@ deny_unit=hosts/server/units/systemd/smortress-apps-deny.service
 }
 
 @test "the image enables the deny unit" {
-    grep -q 'smortress-apps-deny.service' hosts/server/Containerfile
+    grep -q 'apps-deny.service' hosts/server/Containerfile
 }
 
 @test "the image enables the allow-list unit" {
-    grep -q 'smortress-apps-egress.service' hosts/server/Containerfile
+    grep -q 'apps-egress.service' hosts/server/Containerfile
 }
 
 # nft_parses <file>: the real parser reads the file, run in a user + network
@@ -306,7 +306,7 @@ nft_swaps() {
     # shellcheck disable=SC2016  # $1, $2 are the inner shell's arguments
     swapped=$(unshare -rn sh -c '
         nft -f "$1" && nft -f "$2" || exit 1
-        nft list table inet smortress_apps_egress
+        nft list table inet apps_egress
     ' sh "$deny" "$rules" 2>&1 || true)
     assert_contains "$swapped" 'dport 53 accept'
     ! grep -qE '^[[:space:]]*meta skuid [0-9]+ drop$' <<<"$swapped"
