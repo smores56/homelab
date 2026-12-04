@@ -1624,17 +1624,21 @@ code), so the host is seeded once from the desktop:
 ```sh
 # On the desktop, with Waterfox quit: a running browser is a database being
 # written. Its profile is the session -- "signed in" is these four files.
-mkdir -p /tmp/wf-seed && cd /tmp/wf-seed
-tar -C ~ -czf waterfox-seed.tar.gz \
+mkdir -p /tmp/wf-seed
+# The glob is expanded by the shell, so `cd` to the directory that *holds*
+# `.waterfox` first: `tar -C` moves tar, not the shell, and a relative pattern
+# written after it matches nothing and leaves the archive empty.
+cd ~
+tar -czf /tmp/wf-seed/waterfox-seed.tar.gz \
   --transform 's,^\.waterfox/[^/]*\.default-release,profile,' \
   .waterfox/*.default-release/places.sqlite \
   .waterfox/*.default-release/{signedInUser.json,logins.json,key4.db,cert9.db}
-# A Flatpak Waterfox keeps that same tree under the app's HOME:
-#   tar -C ~/.var/app/net.waterfox.waterfox -czf ... .waterfox/...
+# A Flatpak Waterfox keeps that same tree under the app's HOME, so it is
+#   cd ~/.var/app/net.waterfox.waterfox && tar -czf /tmp/wf-seed/... .waterfox/...
 # Neither key4.db nor cert9.db may be left behind: NSS opens them as one database,
 # and without cert9 the login manager cannot decrypt the session, so the browser
 # starts signed out and nothing is ever collected.
-tar -tzf waterfox-seed.tar.gz    # every member must start with profile/
+tar -tzf /tmp/wf-seed/waterfox-seed.tar.gz    # five profile/ members, nothing else
 
 # On the host, as the only copy of the session: 0600, owned by the uid the seed
 # and the browser both run as (1000), which is the only uid that may read it.
