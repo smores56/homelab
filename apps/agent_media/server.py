@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import mcp, tools
+from .audit import Audit
 from .immich import Immich
 
 LOG = logging.getLogger("agent-media")
@@ -40,6 +41,7 @@ MCP_PATH = "/mcp"
 MAX_BODY_BYTES = 1 << 20
 DEFAULT_IMMICH_URL = "http://smortress-immich-server:2283"
 DEFAULT_IMMICH_KEY_FILE = "/run/secrets/agent-immich-api-key"
+DEFAULT_STATE_DIR = "/var/lib/agent/media"
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,7 @@ class Settings:
     port: int = DEFAULT_PORT
     immich_url: str = DEFAULT_IMMICH_URL
     immich_key_file: str = DEFAULT_IMMICH_KEY_FILE
+    state_dir: str = DEFAULT_STATE_DIR
     enabled_tools: tuple = ()
 
     @classmethod
@@ -76,6 +79,7 @@ class Settings:
             port=port,
             immich_url=source.get("AGENT_MEDIA_IMMICH_URL", DEFAULT_IMMICH_URL),
             immich_key_file=source.get("AGENT_MEDIA_IMMICH_KEY_FILE", DEFAULT_IMMICH_KEY_FILE),
+            state_dir=source.get("AGENT_MEDIA_STATE_DIR", DEFAULT_STATE_DIR),
             enabled_tools=enabled,
         )
 
@@ -159,7 +163,9 @@ def make_server(settings=None):
     """A bound server, so a caller can learn the port before it serves."""
     settings = Settings() if settings is None else settings
     registry = tools.build_registry(
-        settings.enabled_tools, Immich(settings.immich_url, settings.immich_key_file)
+        settings.enabled_tools,
+        Immich(settings.immich_url, settings.immich_key_file),
+        Audit(settings.state_dir),
     )
     handler = type("ConfiguredHandler", (Handler,), {"registry": registry})
     httpd = ThreadingHTTPServer((settings.host, settings.port), handler)
