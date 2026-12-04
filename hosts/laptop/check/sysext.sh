@@ -7,7 +7,7 @@
 # and the signed baseline a boot with no network installs.
 
 if grep -qxF 'COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem' Containerfile &&
-  grep -qxF 'COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in /run/build/units/' Containerfile; then
+  grep -qxF 'COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/' Containerfile; then
   ok "the image ships the merge's trust anchor and renders the sysext units"
 else
   bad "the image ships the merge's trust anchor and renders the sysext units"
@@ -23,13 +23,16 @@ else
   bad "the boot merge names the signed-only policy"
 fi
 
-# Only the sysext templates: a full render would add the daily platform update,
-# and this host stages bootc updates instead of applying them.
+# This host's template set, stated by the one COPY line: the sysext units it runs
+# and the platform update pair it stages. A full render would add the page and the
+# tailnet join, which are not this host's -- and the update it does render takes
+# no argument, so a stage never becomes a reboot.
 if ! grep -qF 'lib/systemd/units/ /run/build/units/' Containerfile &&
-  grep -qF 'test ! -e /usr/lib/systemd/system/platform-update.service' Containerfile; then
-  ok "the laptop renders the sysext units and no platform update"
+  grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service" Containerfile &&
+  grep -qF "grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)'" Containerfile; then
+  ok "the laptop renders its own template set and its update only stages"
 else
-  bad "the laptop renders the sysext units and no platform update"
+  bad "the laptop renders its own template set and its update only stages"
 fi
 
 # The baseline is the one artifact a first boot with no network has: CI stages it

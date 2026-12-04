@@ -182,6 +182,9 @@ installs hosts/edge/Containerfile \
   lib/greenboot/required.d/10-health.sh \
   lib/greenboot/assertions.d/edge/10-health.sh
 installs hosts/tang/Containerfile \
+  lib/systemd/render-units.py \
+  'lib/systemd/units/platform-update*.in' \
+  lib/hosts.d/tang.env \
   lib/greenboot/assertions.d/tang/10-health.sh \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
@@ -189,6 +192,10 @@ installs hosts/tang/Containerfile \
   lib/containers/policy.d/tang.json \
   lib/containers/registries.d/ghcr.io-homelab.yaml
 installs hosts/laptop/Containerfile \
+  lib/systemd/render-units.py \
+  'lib/systemd/units/sysext-*.in' \
+  'lib/systemd/units/platform-update*.in' \
+  lib/hosts.d/laptop.env \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
   lib/containers/render-policy.sh \
@@ -252,8 +259,9 @@ for role in server laptop tang; do
 done
 
 # The plane: one body per role, and what a host supplies is data. A host name in
-# a template is the drift this split exists to prevent, and a host that renders
-# fewer units than there are templates has silently lost a role.
+# a template is the drift this split exists to prevent, and a host renders the
+# roles it runs -- the set is the statement, and a render that quietly lost one is
+# a unit the image never ships.
 host_tokens=''
 for template in "$lib"/systemd/units/*.in; do
   if grep -qE 'smortress|smoresnet|smorespro' "$template"; then
@@ -266,34 +274,63 @@ else
   fail "the plane templates carry no host" \
     "named by:${host_tokens}; a difference belongs in lib/hosts.d/<host>.env"
 fi
-templates=$(find "$lib/systemd/units" -maxdepth 1 -name '*.in' -type f | wc -l)
-for host in server edge; do
+# host|the COPY fragment that states the set|the globs that are the set. The
+# servers render the whole plane; the laptop renders the sysext units it runs plus
+# the update pair it stages, and tang the update pair alone, because neither runs
+# the other half. A glob here and a COPY line there are the same statement, and
+# the render below is what proves they still name the same units.
+plane_sets=(
+  'server|lib/systemd/units/ /run/build/units/|*.in'
+  'edge|lib/systemd/units/ /run/build/units/|*.in'
+  'laptop|lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/|sysext-*.in platform-update*.in'
+  'tang|lib/systemd/units/platform-update*.in /run/build/units/|platform-update*.in'
+)
+for entry in "${plane_sets[@]}"; do
+  host=${entry%%|*}
+  rest=${entry#*|}
+  copy=${rest%%|*}
+  globs=${rest#*|}
   facts=$lib/hosts.d/$host.env
+  containerfile=hosts/$host/Containerfile
   if ! grep -qxF 'PLANE=1' "$facts"; then
     fail "$host runs the plane" "lib/hosts.d/$host.env has no PLANE=1"
     continue
   fi
+  if grep -qF -- "$copy" "$repo/$containerfile"; then
+    ok "$containerfile renders $host's template set"
+  else
+    fail "$containerfile renders $host's template set" \
+      "names no COPY of [$copy]"
+  fi
+  tmpl=$(mktemp -d)
   out=$(mktemp -d)
+  # shellcheck disable=SC2086  # the globs are the set: each expands here on purpose
+  for glob in $globs; do cp $lib/systemd/units/$glob "$tmpl"/ || true; done
+  want=$(find "$tmpl" -maxdepth 1 -name '*.in' -type f -printf '%f\n' |
+    sed 's/\.in$//' | sort | tr '\n' ' ') || true
   if ! python3 "$lib/systemd/render-units.py" --facts "$facts" \
-    --templates "$lib/systemd/units" --out "$out" 2>/dev/null; then
+    --templates "$tmpl" --out "$out" 2>/dev/null; then
     fail "lib/systemd renders $host" "the renderer refused lib/hosts.d/$host.env"
   else
-    rendered=$(find "$out" -maxdepth 1 -type f | wc -l)
-    if [[ $rendered == "$templates" ]]; then
-      ok "lib/systemd renders every role for $host"
-    else
-      fail "lib/systemd renders every role for $host" "$rendered of $templates templates"
-    fi
+    got=$(find "$out" -maxdepth 1 -type f -printf '%f\n' | sort | tr '\n' ' ') || true
     # The name is the template's own basename: a render that prefixed the roles
     # again would leave every runbook and checker naming a unit that is not there
     # (decision:units-are-named-by-type-with-no-prefix).
-    if [[ -f $out/platform-update.service ]]; then
-      ok "$host's units take the template names"
+    if [[ $got == "$want" ]]; then
+      ok "$host renders its set under the template names"
     else
-      fail "$host's units take the template names" 'no rendered platform-update.service'
+      fail "$host renders its set under the template names" \
+        "rendered [${got% }], want [${want% }]"
     fi
+    for unit in platform-update.service platform-update.timer; do
+      if [[ -f $out/$unit ]]; then
+        ok "$host's update ships the rendered $unit"
+      else
+        fail "$host's update ships the rendered $unit" "no $unit in the render"
+      fi
+    done
   fi
-  rm -rf "$out"
+  rm -rf "$tmpl" "$out"
 done
 
 # The greenboot required check is one program and what a host asserts is data. A

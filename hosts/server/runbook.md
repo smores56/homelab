@@ -28,9 +28,10 @@ disk=$(cat hosts/server/ignition/operator/disk)                  # P4: the disk 
 lsblk -dno MODEL,SIZE,TRAN "$disk"
 lsblk -bno SIZE "$disk"
 lsblk -rno MOUNTPOINTS "$disk" | grep -c .
-grep -qE '@sha256:[0-9a-f]{64}$' hosts/server/ignition/operator/derived-image && echo digest-pinned
+grep -qxF 'ghcr.io/smores56/homelab-platform/server:latest' hosts/server/ignition/operator/derived-image \
+  && echo tracking-latest                           # P5: the tag the host follows
 cosign verify --key lib/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
-  && echo signature-verified                        # P5: the image is signed
+  && echo signature-verified                        # ... and the tag's image is signed
 ip -o link show | awk '$2 != "lo:" {print $2, $9}'  # P6: from the live media
 ip -4 route get 10.0.0.193                          # wired UP, route, 200
 curl -sS -m5 -o /dev/null -w '%{http_code}\n' http://10.0.0.193:7654/adv
@@ -65,9 +66,8 @@ gh secret list --env server-image        # COSIGN_PASSWORD, COSIGN_PRIVATE_KEY
 ```sh
 gh workflow run publish-server-image.yml
 gh run watch "$(gh run list --workflow publish-server-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
-read -r digest   # the sha256:... value from the run summary
-printf '%s\n' "ghcr.io/smores56/homelab-platform/server@${digest}" \
-  >hosts/server/ignition/operator/derived-image
+read -r ref     # the `pin: ` line from the run summary: .../server:latest
+printf '%s\n' "$ref" >hosts/server/ignition/operator/derived-image
 ```
 
 **Replacing `lib/containers/cosign.pub` without re-signing the running digest
@@ -148,11 +148,11 @@ exit 2`: no `luks-root` label and no `p5`.
 ### 1.5 The first boot: prove the transition
 
 ```sh
-sudo rpm-ostree status                     # derived digest, signed reference
+sudo rpm-ostree status                     # the derived reference, signed, tracking its tag
 sudo journalctl -u ucore-unsigned-autorebase.service \
   -u ucore-signed-autorebase.service --no-pager
-sudo bootc status
-sudo bootc switch --enforce-container-sigpolicy "$(cat hosts/server/ignition/operator/derived-image)"
+sudo bootc status                          # the deployment names server:latest
+sudo bootc upgrade --check                 # nothing to stage until the tag moves
 ls /etc/ucore-autorebase                   # signed, unverified
 systemctl is-enabled ucore-unsigned-autorebase.service ucore-signed-autorebase.service || true
 scripts/verify-image.sh "$(cat hosts/server/ignition/operator/derived-image)"   # from another machine
@@ -313,19 +313,21 @@ sudo zpool export smortress   # before reinstalling over a host that still boots
 
 ### 1.12 Move a running host to a newer build
 
-```sh
-sudo bootc switch --enforce-container-sigpolicy \
-  "ghcr.io/smores56/homelab-platform/server@sha256:<digest from the run summary>"
-sudo systemctl reboot
-```
-
-A host may follow CI's moving `:latest` tag instead, and then `bootc upgrade` is
-the update:
+The deployment tracks the published tag, so the update is one command, and
+`--apply` reboots only when the run staged something:
 
 ```sh
-sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab-platform/server:latest
-sudo systemctl reboot
+sudo bootc upgrade --apply
 ```
+
+To read the tag without staging anything, `sudo bootc upgrade --check`. The pull
+is verified by the signature policy on the running host, so an unsigned build of
+the repository never lands.
+
+A deployment pinned to a digest does not move that way: `bootc upgrade` against a
+digest re-resolves the same digest forever. Move it onto the tag once with
+`sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab-platform/server:latest`
+(§4.5).
 
 **A hand switch by tag stages whatever the tag points at**, verified only by the
 signature policy: nothing compares the image the tag moved to with the one the host
@@ -811,15 +813,14 @@ it. `dotfiles` creates the root only on a host whose machine layer does not.
 ### 4.5 The two timers
 
 `platform-update.timer` fires at 03:00 America/New_York and starts
-`platform-update.service`, whose `ExecStart` resolves the published
-tag and then switches to its digest (`skopeo inspect`, then `bootc switch
---enforce-container-sigpolicy --apply repo@sha256:…`). The resolve is what makes
-the pull daily: `bootc switch` compares the image specification, so switching to
-the tag a host already tracks would be a no-op. The timer is not
-`Persistent=`, so a host that was off is not owed a switch on the way up: the next
-window is the retry. Nothing on the host polls GitHub; the published tag is the
-reference. The edge runs the same shape at 03:30 against its own reference
-(`hosts/edge/runbook.md`).
+`platform-update.service`, whose whole `ExecStart` is `bootc upgrade --apply`. The
+deployment tracks the published tag (`server:latest`), so the pull follows it,
+stages what it finds, and `--apply` reboots into the deployment only when the run
+staged something. The timer is not `Persistent=`, so a host that was off is not
+owed an update on the way up: the next window is the retry. Nothing on the host
+polls GitHub; the published tag is the reference. The edge runs the same shape at
+03:30 and the Pi at Sunday 04:30 against their own references
+(`hosts/edge/runbook.md`, `hosts/tang/runbook.md`).
 
 To move the box before its window, start that unit; it is the only lever:
 
@@ -827,11 +828,33 @@ To move the box before its window, start that unit; it is the only lever:
 sudo systemctl start platform-update.service
 ```
 
-`bootc upgrade` is not that lever. The deployment this host runs is a *digest*
-(`server@sha256:…`), so `upgrade` re-resolves the same digest and answers "No
-update available" however fresh the published tag is; `bootc switch` to the tag
-is a no-op for the mirror-image reason. The unit resolves the tag first and
-switches to the digest, which is why it is written that way.
+`bootc upgrade --check` is the read-only probe: it pulls metadata and answers
+whether the tag has moved, without staging or rebooting anything.
+
+```sh
+sudo bootc upgrade --check      # "No update available" until the tag moves
+```
+
+The signature is checked on that pull, every time. bootc pulls through
+`/etc/containers/policy.json`, whose default rule is `reject`, so an image the
+repository's cosign key did not sign fails the run instead of booting; the unit
+passes no policy flag because the policy is the check.
+
+**One-time: move a digest-pinned deployment onto the tag.** A host installed
+before this rule runs `server@sha256:…`, and `bootc upgrade` against a digest
+re-resolves that same digest forever. Move it once, by hand:
+
+```sh
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/server:latest
+sudo bootc status               # the deployment now names server:latest
+```
+
+- [ ] **Not yet proved on a host (spike):** `bootc upgrade --check` follows the
+      published tag and reports an update after a publish, and an unsigned build
+      of the repository is refused by the policy on the same pull. Until that line
+      is ticked, the fallback is the digest-resolved switch this runbook used to
+      describe.
 
 `apps.timer` fires every five minutes (`OnBootSec=5min`,
 `OnUnitActiveSec=5min`) and starts `apps.service`, which runs
@@ -846,15 +869,15 @@ journalctl -u platform-update.service -u apps.service -b --no-pager
 ```
 
 The converge takes the one lock (`/run/deploy/deploy.lock`), so a
-hand-started run waits behind a tick rather than racing it. The switch is the only
-half that reboots: `bootc switch --apply` restarts or reboots into the new
-deployment -- that is what bootc's `--apply` is -- so the 03:00 window boots the
-new image, greenboot judges that boot, and the next converge runs inside the boot
-that verdict kept. The platform unit's `-b` journal line therefore belongs to the
-boot after the switch: read it without `-b` for the run that switched.
+hand-started run waits behind a tick rather than racing it. The platform update is
+the only half that reboots: `bootc upgrade --apply` restarts or reboots into the
+deployment it staged -- that is what bootc's `--apply` is -- so the 03:00 window
+boots the new image, greenboot judges that boot, and the next converge runs inside
+the boot that verdict kept. The platform unit's `-b` journal line therefore belongs
+to the boot after the update: read it without `-b` for the run that staged it.
 
-`TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. A
-switch that fails pages: both update units carry `OnFailure=` to the page unit,
+`TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. An
+update that fails pages: both update units carry `OnFailure=` to the page unit,
 which reads `/run/homelab/secrets/notifications.yaml`, so a host whose secret
 was never seeded says so in the journal instead of paging nowhere.
 

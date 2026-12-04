@@ -26,9 +26,11 @@ edge_template=hosts/edge/ignition/edge.bu
 renderer=scripts/render-ignition.sh
 butane=${BUTANE:-butane}
 
-# The edge installs from a published digest; any well-formed one renders the
-# template, and the renderer refuses anything else.
-edge_image="ghcr.io/smores56/homelab-platform/edge@sha256:$(printf '%064d' 0)"
+# The edge installs from the published tag (the deployment tracks it from the
+# first boot on), and a digest still renders for a host pinned to one. A
+# reference with neither is refused.
+edge_image="ghcr.io/smores56/homelab-platform/edge:latest"
+edge_digest="ghcr.io/smores56/homelab-platform/edge@sha256:$(printf '%064d' 0)"
 edge_key=lib/ssh/authorized-keys.d/smores
 
 # render_synthetic: write the rendered config under this test's own directory and
@@ -211,14 +213,17 @@ if command -v "$butane" >/dev/null 2>&1; then
     for secret in synthetic-root-recovery-passphrase synthetic-data-recovery-passphrase; do
         register "the rendered config carries no $secret" rendered_carries_no_secret "$secret"
     done
-    register 'the edge render refuses an unresolved reference' edge_refuses_a_tag
+    register 'the edge render accepts the published tag' edge_accepts_a_tag
+    register 'the edge render accepts a digest' edge_accepts_a_digest
     register 'the edge render needs no sops and substitutes no hash' edge_ignores_sops
 else
     register_skip 'the rendered config carries no passphrase (butane not installed)' \
         'butane is not installed on this host'
     register_skip 'the rendered config carries no inline keyslot (butane not installed)' \
         'butane is not installed on this host'
-    register_skip 'the edge render refuses an unresolved reference (butane not installed)' \
+    register_skip 'the edge render accepts the published tag (butane not installed)' \
+        'butane is not installed on this host'
+    register_skip 'the edge render accepts a digest (butane not installed)' \
         'butane is not installed on this host'
     register_skip 'the edge render needs no sops and substitutes no hash (butane not installed)' \
         'butane is not installed on this host'
@@ -254,13 +259,28 @@ edge_ignores_sops() {
     assert_output --partial 'needs EDGE_REF='
 }
 
-# An unresolved reference is the other half of "refuse a non-resolved ref": a tag
-# renders a document whose rebase the install can never verify against a digest.
-edge_refuses_a_tag() {
-    run env EDGE_REF=ghcr.io/smores56/homelab-platform/edge:latest \
-        "$renderer" --no-account --check
+# The document names the reference it was rendered from, and the rebase units
+# carry it: a tag is what the box follows from its first boot, so a tag renders.
+edge_accepts_a_tag() {
+    local out=$BATS_TEST_TMPDIR/edge-tag.json
+    EDGE_REF=$edge_image BUTANE=$butane "$renderer" --no-account --output "$out" 2>/dev/null || return 1
+    grep -qF 'ostree-image-signed:docker://ghcr.io/smores56/homelab-platform/edge:latest' "$out"
+}
+
+# A host pinned to a digest is the fallback the spike may choose, so the renderer
+# still takes one.
+edge_accepts_a_digest() {
+    local out=$BATS_TEST_TMPDIR/edge-digest.json
+    EDGE_REF=$edge_digest BUTANE=$butane "$renderer" --no-account --output "$out" 2>/dev/null || return 1
+    grep -qF 'ostree-image-signed:docker://ghcr.io/smores56/homelab-platform/edge@sha256:' "$out"
+}
+
+# A bare repository names nothing the registry can pull: install a document from
+# it and the box has no deployment to boot.
+@test "the edge render refuses a reference with no tag or digest" {
+    run env EDGE_REF=ghcr.io/smores56/homelab-platform/edge "$renderer" --no-account --check
     assert_failure
-    assert_output --partial '<registry>/<repo>@sha256:<digest>'
+    assert_output --partial '<registry>/<repo>:<tag>'
 }
 
 @test "the renderer emits one Clevis-only LUKS device with no key file" {
@@ -419,8 +439,8 @@ PY
     local committed ref out
     committed=$BATS_TEST_DIRNAME/../../hosts/edge/ignition/edge.json
     [[ -f $committed ]] || fail 'hosts/edge/ignition/edge.json is not committed'
-    ref=$(grep -o 'ghcr.io/smores56/homelab-platform/edge@sha256:[0-9a-f]\{64\}' "$committed" | head -1)
-    [[ -n $ref ]] || fail 'the committed document names no edge digest'
+    ref=$(grep -o 'ghcr.io/smores56/homelab-platform/edge:latest' "$committed" | head -1)
+    [[ -n $ref ]] || fail 'the committed document does not name the published edge tag'
     out=$(mktemp)
     EDGE_REF=$ref BUTANE=$butane "$renderer" --no-account --output "$out" >/dev/null
     run cmp -s "$out" "$committed"

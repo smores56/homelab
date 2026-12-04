@@ -125,8 +125,8 @@ COPY --from=sudo-build /src/pam_rssh/target/release/libpam_rssh.so /usr/lib64/se
 COPY hosts/server/units/systemd/ /usr/lib/systemd/system/
 # The platform plane is rendered, not copied: one authored body per role lives in
 # lib/systemd/units/ with {{token}} where a host differs, and this host's values
-# in lib/hosts.d/. Only {{token}} is substituted, so the unit text -- including
-# the `$${digest}` an ExecStart resolves -- carries through byte for byte.
+# in lib/hosts.d/. Only {{token}} and the two block forms are substituted, so the
+# rest of the unit text carries through byte for byte.
 COPY lib/systemd/render-units.py lib/systemd/units/ /run/build/units/
 COPY lib/hosts.d/server.env /run/build/host.env
 RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \

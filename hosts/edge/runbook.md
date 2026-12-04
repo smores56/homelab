@@ -11,21 +11,23 @@ recreate must be a recovery-kit item or must not exist.
 
 ## Render and commit the edge Ignition
 
-Regenerate the document whenever the published edge digest changes, and never with a
-placeholder: the renderer refuses a tag, a missing reference, `--synthetic` and
-`--stock`.
+Regenerate the document whenever its inputs change, and never with a placeholder:
+the renderer refuses a missing or malformed reference, `--synthetic` and `--stock`.
+The reference it renders is the published tag, `.../edge:latest`, because the
+deployment tracks that tag from the first boot on.
 
 ```sh
 gh workflow run publish-edge-image.yml
 gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
-read -r EDGE_REF                     # paste the `pin: ` line: .../edge@sha256:...
+read -r EDGE_REF                     # paste the `pin: ` line: .../edge:latest
 export EDGE_REF
 scripts/render-ignition.sh --no-account --check          # prints: butane accepted
 scripts/render-ignition.sh --no-account                  # writes hosts/edge/ignition/edge.json, 0644
 jq -r '.passwd.users[] | has("passwordHash")' hosts/edge/ignition/edge.json   # expect: false
 jq -r '.storage.files[].path' hosts/edge/ignition/edge.json         # exactly four public paths
+grep -c 'homelab-platform/edge:latest' hosts/edge/ignition/edge.json   # expect: 2, both autorebase units
 sha512sum hosts/edge/ignition/edge.json
-git add hosts/edge/ignition/edge.json && git commit -m 'chore(edge): pin the published edge digest in Ignition'
+git add hosts/edge/ignition/edge.json && git commit -m 'chore(edge): name the published edge tag in Ignition'
 ```
 
 **Never edit the committed JSON by hand**: a change belongs in `hosts/edge/ignition/edge.bu`,
@@ -200,14 +202,12 @@ gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
 ```
 
 **The box pulls it at 03:30, not at the dispatch.**
-`platform-update.timer` fires at 03:30 and starts
-`platform-update.service`, whose `ExecStart` resolves the published
-tag and switches to its digest (`skopeo inspect`, then `bootc switch
---enforce-container-sigpolicy --apply repo@sha256:…`); switching to the tag
-itself would be a no-op on a box already tracking it. Nothing on the box polls GitHub or
-a release feed; the timer is the only trigger, and the published tag is the
-reference. The switch reboots into the deployment -- that is what bootc's `--apply`
-is -- so 03:30 is when the box moves, and greenboot judges that boot.
+`platform-update.timer` fires at 03:30 and starts `platform-update.service`, whose
+whole `ExecStart` is `bootc upgrade --apply`: the deployment tracks the published
+tag (`edge:latest`), so the pull follows it, stages what it finds, and `--apply`
+reboots into it only when the run staged something. Nothing on the box polls GitHub
+or a release feed; the timer is the only trigger, and the published tag is the
+reference. 03:30 is when the box moves, and greenboot judges that boot.
 
 To move the box before its window, start that unit; it is the only lever:
 
@@ -215,26 +215,50 @@ To move the box before its window, start that unit; it is the only lever:
 sudo systemctl start platform-update.service
 ```
 
-`bootc upgrade` is not that lever: the deployment is a digest
-(`edge@sha256:…`), so `upgrade` re-resolves the same digest and answers "No
-update available" while the tag has moved, and `bootc switch` to the tag is a
-no-op for the mirror-image reason.
+`bootc upgrade --check` is the read-only probe: it pulls metadata, changes no
+deployment, and answers whether the tag has moved.
 
 ```sh
+sudo bootc upgrade --check      # "No update available" until the tag moves
 systemctl list-timers platform-update.timer
 journalctl -u platform-update.service --no-pager -n 50
-sudo bootc status
+sudo bootc status               # the booted image names a tag, not a digest
 sudo grub2-editenv /boot/grub2/grubenv list
 # boot_success=1, boot_counter=3, no default — the counter at rest
 ```
 
 A dispatch that published nothing new leaves the same tag in place, so the window
-is a no-op: a tag is a pointer, and the timer re-resolves it every night. There is
-no queue, no deferral and no per-request verdict — the boot after the switch is the
-record, `bootc status` reads it back, and greenboot's verdict is what makes it
-permanent.
+is a no-op: the pull finds the deployment it already runs and stages nothing.
+There is no queue, no deferral and no per-request verdict — the boot after the
+update is the record, `bootc status` reads it back, and greenboot's verdict is what
+makes it permanent.
 
-**A switch that fails pages.** The unit carries
+**The signature is checked on that pull, every time.** bootc pulls through
+`/etc/containers/policy.json`, whose default rule is `reject`, so an image the
+repository's cosign key did not sign fails the run instead of booting. Nothing
+passes a policy flag: the policy is the check.
+
+### One-time: move the box from a digest-pinned deployment to the tag
+
+A box installed before this rule runs `edge@sha256:…`, and `bootc upgrade` against
+a digest re-resolves the same digest forever. Move it once, by hand:
+
+```sh
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/edge:latest
+sudo bootc status               # the deployment now names edge:latest
+```
+
+`bootc switch` uses the running host's policy, and this image ships the one that
+trusts the repository, so the switch verifies the signature it pulls.
+
+- [ ] **Not yet proved on this host (spike):** `bootc upgrade --check` follows
+      `edge:latest` and reports an update after a publish, and an unsigned build
+      of the repository is refused by the policy on the same pull. Until that
+      line is ticked, the fallback is the digest-resolved switch this runbook used
+      to describe.
+
+**An update that fails pages.** The unit carries
 `OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
 page names the failed unit and carries the tail of its status. The page unit is
 rendered into the image from `lib/systemd/units/deploy-page@.service.in`, the same body

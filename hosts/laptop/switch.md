@@ -56,7 +56,7 @@ sudo ostree admin pin booted   # not `0`: a staged update can hold index 0
 rpm-ostree status              # the booted deployment is now pinned
 ```
 
-## 2. Verify the artifact, then switch to its digest
+## 2. Verify the artifact, then switch to the published tag
 
 `bootc switch` always pulls under the running host's
 `/etc/containers/policy.json`. A plain Fedora Atomic host has none, so
@@ -85,8 +85,9 @@ sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-homelab.yaml \
 ```
 
 Then verify the pull before switching: the policy below is the one the image
-ships, and the switch targets the exact digest that was verified. From the
-first boot onward the image's own policy enforces every upgrade.
+ships, and the switch names the published tag under that policy, so the image it
+pulls is the one that was just verified. The deployment tracks the tag from the
+first boot onward, and the image's own policy enforces every upgrade after it.
 
 ```sh
 # Stage the shipped policy against the committed key and pull in a scratch dir.
@@ -112,8 +113,8 @@ curl -fsSLo "$tmp/registries.d/laptop.yaml" \
 # As root: bootc pulls with root's auth, and a private package needs it.
 sudo skopeo copy --policy "$tmp/policy.local.json" --registries.d "$tmp/registries.d" \
   docker://ghcr.io/smores56/homelab-platform/laptop:latest "dir:$tmp/out"
-digest=$(sudo skopeo inspect --format '{{.Digest}}' docker://ghcr.io/smores56/homelab-platform/laptop:latest)
-echo "verified digest: $digest"
+sudo skopeo inspect --format '{{.Digest}}' docker://ghcr.io/smores56/homelab-platform/laptop:latest
+# note the digest: it is what the tag named when you verified it
 ```
 
 A failure here means the signature or the key does not match; stop.
@@ -124,7 +125,8 @@ the rollback target.
 
 ```sh
 sudo rpm-ostree reset
-sudo bootc switch "ghcr.io/smores56/homelab-platform/laptop@$digest"
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/laptop:latest
 sudo systemctl reboot
 ```
 
@@ -132,7 +134,7 @@ If `bootc switch` reports that this host is not bootc-managed, the equivalent
 ostree-native command is:
 
 ```sh
-sudo rpm-ostree rebase "ostree-unverified-image:registry:ghcr.io/smores56/homelab-platform/laptop@$digest"
+sudo rpm-ostree rebase "ostree-unverified-image:registry:ghcr.io/smores56/homelab-platform/laptop:latest"
 ```
 
 The reset drops the layered packages from the booted deployment; the pinned
@@ -142,7 +144,7 @@ three-way merges, `/var` and the LUKS/btrfs layout are untouched.
 ## 3. First boot checklist
 
 ```sh
-bootc status                      # booted image is the verified digest
+bootc status                      # booted image names laptop:latest
 ```
 
 Then, in the session:

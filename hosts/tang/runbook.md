@@ -63,9 +63,9 @@ gh workflow run publish-tang-image.yml
 gh run watch
 ```
 
-The run summary names the signed digest. It builds on an arm64 runner because
-the base is arm64 by tag, and it moves `:latest` only after the digest is
-signed and verified.
+The run summary names the signed digest and the tag it moved. It builds on an
+arm64 runner because the base is arm64 by tag, and it moves `:latest` only after
+the digest is signed and verified -- and `:latest` is what this host tracks.
 
 ## 3. The SD card
 
@@ -136,10 +136,15 @@ sudo bootc switch --enforce-container-sigpolicy \
 sudo systemctl reboot
 ```
 
+That one line is also the migration for a Pi whose deployment was pinned to a
+digest: after it, `bootc upgrade` follows `:latest` and nothing has to be resolved
+by hand again.
+
 After the reboot: `bootc status` names the new deployment, `systemctl status
 tangd.socket` is active, and `tang-show-keys 7654` is unchanged. The host now
-updates itself: `tang-update.timer` stages a deployment every Sunday at 04:30,
-and nothing reboots on its own.
+updates itself: the platform update timer stages a deployment every Sunday at
+04:30 (`tang-update.timer` until T13 retires it into the rendered
+`platform-update.timer`), and nothing reboots on its own.
 
 ### Moving the state into the homelab namespace
 
@@ -207,13 +212,19 @@ may be closed; keep it while the tailnet is being proved.
 
 ## 10. Updating
 
-`tang-update.timer` stages; a person reboots:
+The deployment tracks `:latest`, and this host stages rather than applies: the
+window's `bootc upgrade` takes no `--apply`, so a new deployment waits for a
+person. `bootc upgrade --check` is the read-only probe and changes nothing.
 
 ```sh
+sudo bootc upgrade --check     # read-only: has the tag moved?
 sudo systemctl start tang-update.service
 sudo bootc status             # the staged deployment
 sudo systemctl reboot         # only when smortress is not due to come up
 ```
+
+The signature is checked on that pull: `/etc/containers/policy.json` rejects by
+default, so an unsigned build of the repository never reaches the staged slot.
 
 After the reboot, greenboot runs `etc/greenboot/check/required.d/10-tang.sh`: an
 empty key directory passes, and once keys exist the advert must answer and

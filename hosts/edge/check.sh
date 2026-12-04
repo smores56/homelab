@@ -472,23 +472,25 @@ update_service=$plane_units/platform-update.service
 update_timer=$plane_units/platform-update.timer
 
 platform_update_ships() {
-  # The ExecStart carries both quote characters, so the pattern comes from a
-  # quoted heredoc rather than a shell string.
-  grep -qxF -f - "$update_service" <<'UNIT' || return 1
-ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/edge:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/edge@$${digest}"'
-UNIT
+  # One command, and it resolves nothing: the deployment tracks the published
+  # tag, so `bootc upgrade` pulls the reference the host already boots and
+  # `--apply` reboots only when the run staged something. A `skopeo inspect` or a
+  # `bootc switch` here is the digest-pinned pipeline this host retired.
+  grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' "$update_service" || return 1
+  ! grep -qE 'skopeo|bootc switch' "$update_service" || return 1
   grep -qxF 'OnFailure=deploy-page@%n.service' "$update_service" || return 1
   if $doctrine; then
     # The build asserts the unit's ExecStart too, and an assert that drifts from
     # the unit only fails in the publish job: the tree check names the same
     # pieces the build greps for.
-    grep -qF 'skopeo inspect --format' "$containerfile" || return 1
-    grep -qF 'bootc switch --enforce-container-sigpolicy --apply' "$containerfile" || return 1
+    grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply'" "$containerfile" || return 1
     grep -qF 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
     grep -qF 'chmod 0755 /usr/libexec/deploy-page' "$containerfile" || return 1
   fi
   grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$update_timer" || return 1
-  grep -qxF 'Persistent=false' "$update_timer" || return 1
+  # No persistent= and no delay for this host: the facts state both as empty and
+  # the renderer emits neither line.
+  ! grep -qE '^(Persistent|RandomizedDelaySec)=' "$update_timer" || return 1
   grep -qxF 'WantedBy=timers.target' "$update_timer" || return 1
   $doctrine || return 0
   grep -qE '^[[:space:]]+platform-update\.timer \\$' "$containerfile" &&

@@ -16,38 +16,34 @@ else
 fi
 if [[ -n ${IMAGE_REPO:-} ]]; then ok "image repository is set"; else bad "image repository is set"; fi
 update_unit=$plane_units/platform-update.service
-# One repository string in two places: the host's facts and the daily update's
-# switch. A rename that misses one leaves a host that resolves an image in a
-# repository it then cannot switch to.
-image_repo_agrees() { # <facts.env> <update script>
-  local facts=$1 program=$2 repo
-  repo=$(sed -nE 's/^IMAGE_REPO=//p' "$facts" | head -n 1)
-  repo=${repo%\"}
-  repo=${repo#\"}
-  repo=${repo%\'}
-  repo=${repo#\'}
-  [[ -n $repo ]] || return 1
-  grep -qF -- "$repo" "$program"
+# The deployment tracks the published tag, so the update names no repository and
+# resolves no digest: `bootc upgrade` pulls the reference the host already boots,
+# and `--apply` reboots only when the run staged something. A `skopeo inspect` or
+# a `bootc switch` here is the digest-pinned pipeline this host retired
+# (decision:hosts-track-the-latest-tag-and-bootc-decides-the-reboot).
+update_upgrades_the_deployment() { # <unit>
+  grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' "$1" &&
+    ! grep -qE 'skopeo|bootc switch' "$1"
 }
-check "the image repository agrees across the host facts and the update" \
-  image_repo_agrees lib/hosts.d/server.env "$update_unit"
+check "the daily update upgrades the deployment it boots" \
+  update_upgrades_the_deployment "$update_unit"
+# The same assertion on a drifted copy: a check that only ever sees the tree it
+# was written for cannot fail for the reason it exists.
+update_fixture=$(mktemp -d)
+printf '%s\n' "ExecStart=/bin/sh -c 'digest=\$(skopeo inspect --format \"{{.Digest}}\" docker://ghcr.io/x/server:latest)'" \
+  >"$update_fixture/platform-update.service"
+if update_upgrades_the_deployment "$update_fixture/platform-update.service"; then
+  bad "a digest-resolving update is refused"
+else
+  ok "a digest-resolving update is refused"
+fi
+rm -rf "$update_fixture"
 # bootc's first act in a mutation is to remount /sysroot writable; with
 # ProtectSystem=strict that remount is the failure unless the unit re-opens
 # /sysroot itself. `/sysroot/ostree` alone produced "Initializing storage:
 # Read-only file system" on every deploy.
 check "the daily update lets bootc remount /sysroot" \
   grep -qxF 'ReadWritePaths=/sysroot' "$update_unit"
-# The same assertion on a drifted copy: a check that only ever sees the tree it
-# was written for cannot fail for the reason it exists.
-repo_fixture=$(mktemp -d)
-sed -E 's|^IMAGE_REPO=.*$|IMAGE_REPO=ghcr.io/example/other/server|' lib/hosts.d/server.env \
-  >"$repo_fixture/server.env"
-if image_repo_agrees "$repo_fixture/server.env" "$update_unit"; then
-  bad "a drifted image repository is refused"
-else
-  ok "a drifted image repository is refused"
-fi
-rm -rf "$repo_fixture"
 for pin in SOPS_SHA256 AGE_SHA256 RESTIC_SHA256 BUTANE_SHA256 COSIGN_SHA256 ZELLIJ_SHA256; do
   if [[ ${!pin} =~ ^[0-9a-f]{64}$ ]]; then ok "$pin format"; else bad "$pin format"; fi
 done

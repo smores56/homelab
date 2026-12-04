@@ -24,12 +24,8 @@ containerfile=hosts/edge/Containerfile
 	local timer=$out/platform-update.timer
 	[[ -f $service ]] || fail "$service is missing"
 	[[ -f $timer ]] || fail "$timer is missing"
-	want=$(
-		cat <<'EOF'
-ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/edge:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/edge@$${digest}"'
-EOF
-	)
-	assert grep -qxF "$want" "$service"
+	assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' "$service"
+	refute grep -qE 'skopeo|bootc switch' "$service"
 	assert grep -qxF 'OnFailure=deploy-page@%n.service' "$service"
 	assert grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$timer"
 	assert grep -qxF 'Unit=platform-update.service' "$timer"

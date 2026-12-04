@@ -244,11 +244,22 @@ would do nothing.
 Check what is waiting, then reboot and check what came back:
 
 ```sh
+bootc status                        # the deployment names laptop:latest
+sudo bootc upgrade --check          # read-only: has the tag moved?
 systemctl cat bootc-fetch-apply-updates.service   # one ExecStart, and no --apply
 rpm-ostree status                                 # a deployment marked "Staged: yes"
 sudo systemctl reboot
 rpm-ostree status                                 # that version is now booted
 ```
+
+This host stages and a person reboots, which is the one update rule the fleet
+shares: the laptop's rendered `platform-update.service` passes no argument while
+the servers pass `--apply`. The vendor drop-ins under `rootfs/` still schedule that
+stage today. A deployment pinned to a digest does not move on its own -- `bootc
+upgrade` re-resolves the digest forever -- so a laptop installed before the rule
+takes
+`sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab-platform/laptop:latest`
+once, step 3 of `hosts/laptop/switch.md`.
 
 "The update landed" and "the laptop did not reboot itself" are two different
 facts, and the second is what this image exists for. After a publish, leave the

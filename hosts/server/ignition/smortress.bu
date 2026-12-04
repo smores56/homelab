@@ -4,7 +4,10 @@
 # 75ec7d8d10bc8af6fe23a284ea108bacd50f3173, with both image references pointing
 # at our derived image. Stage 1 rebases through the unverified registry
 # reference; stage 2 uses the signed reference once the derived image's policy
-# (and its public key) is running.
+# (and its public key) is running. Both are the published *tag*
+# (hosts/server/ignition/operator/derived-image, <repo>/server:latest): the
+# deployment tracks it from the first boot on, so `bootc upgrade` follows it and a
+# digest never has to be re-resolved (decision:hosts-track-the-latest-tag-and-bootc-decides-the-reboot).
 #
 # Networking is the FCOS default DHCP profile on the wired NIC. The install
 # command appends `ip=dhcp rd.neednet=1` so dracut can reach Tang before root

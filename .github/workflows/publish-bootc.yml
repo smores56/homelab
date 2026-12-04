@@ -323,18 +323,20 @@ jobs:
             moved_latest=true
           fi
           # The summary is the operator's copy of the pin, so the host's own
-          # wording is part of it: the server names the file to edit, the edge its
-          # first install and the tag every upgrade after it follows.
+          # wording is part of it: every host deployment tracks `:latest`, so the
+          # server names the file that tag is written to, the edge its first
+          # install, and the digest is what the tag resolved to rather than
+          # something a host is pinned to.
           case "$IMAGE" in
             server)
               title='Derived server image'
               handle='manual updates only'
-              hint="Pin the digest in \`hosts/server/ignition/operator/derived-image\`."
+              hint="\`hosts/server/ignition/operator/derived-image\` names \`${IMAGE_REPO}:latest\`; the host's \`bootc upgrade\` follows it."
               ;;
             edge)
               title='Derived edge image'
               handle="the host's update handle"
-              hint="The edge's first install takes this digest (T9 and T10); every upgrade after it follows \`:latest\`."
+              hint="The edge's install names \`:latest\` from its first boot (T9 and T10), so every upgrade follows it; this digest records what it installed."
               ;;
             laptop)
               title='Derived laptop image'
@@ -358,4 +360,7 @@ jobs:
             echo
             echo "$hint"
           } >>"$GITHUB_STEP_SUMMARY"
-          echo "pin: ${IMAGE_REPO}@${digest}"
+          # The operator's copy is the reference a host tracks, and the digest
+          # beside it is what that tag resolved to in this run.
+          echo "pin: ${IMAGE_REPO}:latest"
+          echo "digest: ${IMAGE_REPO}@${digest}"

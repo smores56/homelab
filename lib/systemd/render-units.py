@@ -15,19 +15,22 @@ exists is refused rather than replaced: --out is the image's own
 otherwise replace that unit silently.
 
 Only {{token}} is substituted, and a `{{#if KEY}}` block is kept or dropped. The
-unit text is copied otherwise byte for byte, which matters for ExecStart: the
-daily update resolves a tag to a digest with `$${digest}`, and a renderer that
-expanded shell syntax would rewrite it.
+unit text is copied otherwise byte for byte: a renderer that expanded shell
+syntax would rewrite whatever an ExecStart hands a shell.
 
 A facts file with no PLANE=1 describes a host that runs no platform plane; this
 program then renders nothing and exits 0.
 
-One shape the facts cannot spell as a value is a block a host does not have at
-all: `{{#if KEY}} ... {{/if}}` is kept when the host sets KEY=1 and dropped when
-it sets KEY=0. The key itself must be there: the laptop renders the sysext units
-out of this same set and pages nothing, and a block key the facts miss is the
-same mistake as a token they miss -- refusing it keeps a typo from silently
-deleting the page hook of a host that pages. Nesting is not supported.
+A host does not have every directive, and a directive it does not have is not an
+empty value. Two block forms say so. `{{#if KEY}} ... {{/if}}` is kept when the
+host sets KEY=1 and dropped when it sets KEY=0, for unit text that is a block of
+lines. `{{#ifset KEY}} ... {{/ifset}}` is kept when KEY carries any non-empty
+value and dropped otherwise, for a directive whose value is the host's (a timer's
+`Persistent=` or `RandomizedDelaySec=`). The key itself must be there in both
+forms: the laptop renders the sysext units out of this same set and pages
+nothing, and a block key the facts miss is the same mistake as a token they miss
+-- refusing it keeps a typo from silently deleting the page hook of a host that
+pages. Nesting is not supported.
 """
 
 import argparse
@@ -40,15 +43,16 @@ KEY = re.compile(r"[A-Z][A-Z0-9_]*")
 # A value is emitted into unit text and into a single-quoted `sh -c`. Anything
 # outside this set is refused rather than escaped: the facts are one line of
 # data, and a quote or a semicolon in one is a mistake in the fact, not something
-# the renderer should try to survive.
-VALUE = re.compile(r"[A-Za-z0-9._:/@%+,=* -]+")
-# Only identifier-shaped placeholders are the renderer's business. skopeo's
-# --format argument is a Go template that itself reads `{{.Digest}}`, which is
-# unit text and has to survive this program untouched.
-GO_TEMPLATE = re.compile(r"\{\{\.[A-Za-z0-9_.]*\}\}")
+# the renderer should try to survive. An empty value is a value: it is how a host
+# states an argument it does not pass (PLANE_UPGRADE_ARGS on the laptop and tang).
+VALUE = re.compile(r"[A-Za-z0-9._:/@%+,=* -]*")
 # A block is not a token: the body is unit text, rendered as usual once the
 # block is kept, so every token inside it still needs a fact.
 CONDITIONAL = re.compile(r"\{\{#if ([A-Z][A-Z0-9_]*)\}\}(.*?)\{\{/if\}\}", re.DOTALL)
+# The second block form: kept when the fact carries a value, dropped when it is
+# empty, so a host with no jitter renders no RandomizedDelaySec= line at all
+# rather than one with nothing after the `=`.
+SET_BLOCK = re.compile(r"\{\{#ifset ([A-Z][A-Z0-9_]*)\}\}(.*?)\{\{/ifset\}\}", re.DOTALL)
 
 
 def die(message: str) -> None:
@@ -101,6 +105,14 @@ def render(template: pathlib.Path, facts: dict[str, str]) -> str:
 
     text = CONDITIONAL.sub(conditional, text)
 
+    def set_block(match: re.Match) -> str:
+        key = match.group(1)
+        if key not in facts:
+            die(f"{template.name}: no {key} in the host's facts")
+        return match.group(2) if facts[key] else ""
+
+    text = SET_BLOCK.sub(set_block, text)
+
     def substitute(match: re.Match[str]) -> str:
         key = match.group(1)
         if key not in facts:
@@ -108,11 +120,12 @@ def render(template: pathlib.Path, facts: dict[str, str]) -> str:
         return facts[key]
 
     rendered = TOKEN.sub(substitute, text)
-    # A Go template (`{{.Digest}}`) is unit text and stays. Any other brace pair
-    # is a token this renderer did not substitute -- a typo such as `{{PLANE-PING}}`
-    # would otherwise ship verbatim and leave a unit naming a unit that is not there.
-    if "{{" in GO_TEMPLATE.sub("", rendered) or "}}" in GO_TEMPLATE.sub("", rendered):
+    # Any brace pair left is a token this renderer did not substitute -- a typo
+    # such as `{{PLANE-PING}}` would otherwise ship verbatim and leave a unit
+    # naming a unit that is not there.
+    if "{{" in rendered or "}}" in rendered:
         die(f"{template.name}: a placeholder survived the render")
+    return rendered
     return rendered
 
 

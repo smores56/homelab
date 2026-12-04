@@ -219,11 +219,11 @@ with `/lock`, a reader restart or a reboot.
 
 ## Deploy, verify, rollback
 
-The daily `platform-update.timer` (03:30) is the only deploy path: it
-resolves the published `edge:latest` tag to a digest with `skopeo inspect` and
-runs `bootc switch --enforce-container-sigpolicy --apply` on that digest, so the
-reader, the file server, the Caddyfile and the blob move together with the image.
-Nothing on the box polls GitHub.
+The daily `platform-update.timer` (03:30) is the only deploy path: the
+deployment tracks the published `edge:latest` tag, so the timer runs `bootc
+upgrade --apply`, which stages what the tag names and reboots into it only when
+the run staged something -- so the reader, the file server, the Caddyfile and the
+blob move together with the image. Nothing on the box polls GitHub.
 
 ```sh
 sudo systemctl start platform-update.service   # one window, now

@@ -76,7 +76,7 @@ case $host in
       ZELLIJ_BUILD_TAG ZELLIJ_SHA256
       PAM_RSSH_VERSION PAM_RSSH_COMMIT)
     extra_tags=()
-    next="pin it in hosts/server/ignition/operator/derived-image"
+    next="the host tracks :latest; hosts/server/ignition/operator/derived-image names that tag"
     ;;
   edge)
     base_var=EDGE_IMAGE
@@ -86,7 +86,7 @@ case $host in
     # is the server's hash-pinned release tarball and is the reader's one tool.
     pins=(RESTIC_VERSION RESTIC_SHA256)
     extra_tags=()
-    next="the edge install path takes it by digest"
+    next="the host tracks :latest, so the edge install names that tag"
     ;;
   laptop)
     base_var=BASE_IMAGE

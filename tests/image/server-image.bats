@@ -338,14 +338,10 @@ contains() {
 	contains '      platform-update.timer \' "$edge_containerfile"
 	contains 'COPY scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
 	contains 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
-	want=$(
-		cat <<'EOF'
-ExecStart=/bin/sh -c 'digest=$(skopeo inspect --format "{{.Digest}}" docker://ghcr.io/smores56/homelab-platform/edge:latest) && exec /usr/bin/bootc switch --enforce-container-sigpolicy --apply "ghcr.io/smores56/homelab-platform/edge@$${digest}"'
-EOF
-	)
 	local out=$BATS_TEST_TMPDIR/units
 	render_plane edge "$out"
-	contains "$want" "$out/platform-update.service"
+	contains 'ExecStart=/usr/bin/bootc upgrade --apply' "$out/platform-update.service"
+	refute grep -qE 'skopeo|bootc switch' "$out/platform-update.service"
 	# The counter is re-armed at rest by a unit the image enables.
 	contains '      boot-counter-arm.service \' "$edge_containerfile"
 }

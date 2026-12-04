@@ -195,11 +195,14 @@ COPY hosts/laptop/rootfs/ /
 # The runtime extension (SDLC #1243): the session config lives under /usr/share
 # and arrives as a signed DDI, so changing it is not a change to this image. The
 # merge verifies the DDI's verity signature against the trust anchor shipped
-# here, and the platform templates render this host's updater -- only the sysext
-# ones, because the laptop runs no daily platform update (bootc updates stay
-# stage-only, below).
+# here, and the platform templates render this host's updater. The template set is
+# this host's two: the sysext units it runs and the platform update pair, because
+# bootc updates on the laptop stage and wait for a person -- the rendered service
+# takes no argument, and the timer is persistent because a laptop asleep at its
+# window is the normal case. The vendor timer's drop-ins under rootfs/ still own
+# the schedule until they retire; the rendered pair is here for that switch.
 COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem
-COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in /run/build/units/
+COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/
 COPY lib/hosts.d/laptop.env /run/build/
 RUN python3 /run/build/units/render-units.py --facts /run/build/laptop.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
@@ -293,8 +296,10 @@ RUN set -eux; \
 
 # The parts of the extension wiring the enable above cannot prove about itself:
 # the boot unit is enabled and ordered before the targets it fills, the merge has
-# a trust anchor, and the renderer was handed only the sysext templates -- a full
-# render would add the daily platform update this host deliberately does not run.
+# a trust anchor, and the renderer was handed this host's template set -- the
+# sysext units and the update pair, whose service stages and never applies and
+# whose timer the build does not enable yet (the vendor drop-ins still schedule
+# the stage).
 RUN set -eux; \
     test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service; \
     grep -qxF 'Before=timers.target multi-user.target shutdown.target' \
@@ -305,7 +310,11 @@ RUN set -eux; \
     test -r /usr/libexec/lib/log.sh; \
     test -e /usr/lib/verity.d/homelab-sysext.pem; \
     test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
-    test ! -e /usr/lib/systemd/system/platform-update.service
+    grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service; \
+    ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)' /usr/lib/systemd/system/platform-update.service; \
+    grep -qxF 'Persistent=true' /usr/lib/systemd/system/platform-update.timer; \
+    test ! -e /etc/systemd/system/timers.target.wants/platform-update.timer; \
+    test ! -e /usr/lib/systemd/system/deploy-page@.service
 
 # Syncthing is a user service, so it is enabled globally rather than through the
 # system-unit list: a bootc build has no logged-in user to preset it for, and a

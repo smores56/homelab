@@ -29,13 +29,15 @@ LABEL org.opencontainers.image.title="smorespi tang image" \
       org.opencontainers.image.base.digest="${BASE_DIGEST}" \
       org.opencontainers.image.vendor="smores56"
 
-# tang from Fedora, and jq for the policy assertion below. The package installs
-# tangd.socket/tangd@.service and the /var/db/tang directory; it deliberately
-# does not generate keys, so the socket starts serving an empty directory until
-# runbook.md copies the two JWKs in. SELinux is enforcing and dnf labels what it
-# installs; the keys are relabelled at copy time by restorecon.
+# tang from Fedora, jq for the policy assertion below and python3 for the
+# renderer that turns lib/systemd/units/platform-update*.in into this host's
+# update pair. tang installs tangd.socket/tangd@.service and the /var/db/tang
+# directory; it deliberately does not generate keys, so the socket starts serving
+# an empty directory until runbook.md copies the two JWKs in. SELinux is enforcing
+# and dnf labels what it installs; the keys are relabelled at copy time by
+# restorecon.
 RUN set -eux; \
-    dnf5 -y --setopt=install_weak_deps=False install tang jq; \
+    dnf5 -y --setopt=install_weak_deps=False install tang jq python3; \
     dnf5 clean all; \
     rm -rf /var/cache/dnf /var/cache/libdnf5; \
     install -d -o tang -g tang -m 0750 /var/db/tang; \
@@ -47,6 +49,16 @@ RUN set -eux; \
 # names, so the tree is the whole delivery -- and the publish filter has to
 # cover all of it.
 COPY hosts/tang/rootfs/ /
+# The platform plane's update pair, rendered from the shared templates rather
+# than authored here: this host runs no sysext plane and its Tailscale and
+# firewall units are its own tree's, so the Containerfile hands the renderer the
+# update templates alone and lib/hosts.d/tang.env states the window, its
+# persistence and its jitter. The body is stage-only -- it takes no argument, so
+# `bootc upgrade` stages and waits for a person's reboot.
+COPY lib/systemd/render-units.py lib/systemd/units/platform-update*.in /run/build/units/
+COPY lib/hosts.d/tang.env /run/build/host.env
+RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
+    --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 # greenboot's host assertion, from lib/ because a host tree holds no copy of
 # what lib/ authors (scripts/check/lib-drift.sh fails one that does). The check
 # passes before the keys are copied and proves the advert carries the staged
@@ -108,6 +120,10 @@ RUN set -eux; \
     test ! -e /etc/homelab/tailscale-authkey; \
     test -z "$(find /var/db/tang -name '*.jwk' -print -quit)"; \
     test -e /etc/systemd/system/timers.target.wants/tang-update.timer; \
+    test -e /usr/lib/systemd/system/platform-update.service || { echo "the rendered update unit is missing" >&2; exit 1; }; \
+    grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service || { echo "the rendered update unit does not stage a deployment" >&2; exit 1; }; \
+    ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)' /usr/lib/systemd/system/platform-update.service || { echo "the rendered update unit reboots this box: a Tang server must not vanish on a timer" >&2; exit 1; }; \
+    test ! -e /usr/lib/systemd/system/deploy-page@.service || { echo "the plane's page unit is in this image: this host ships no page program" >&2; exit 1; }; \
     test ! -e /etc/systemd/system/timers.target.wants/bootc-fetch-apply-updates.timer; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null
 

@@ -7,6 +7,23 @@
 #   bats tests/image/plane-render.bats
 load ../helpers
 
+# render_host <host> <outdir>: the templates that host's Containerfile copies,
+# rendered with that host's facts. The set is the host's -- the servers render the
+# whole plane, the laptop the sysext units and the update pair it stages, tang the
+# update pair alone -- so a suite that rendered everything for every host would
+# assert on units no image ships.
+render_host() {
+	local host=$1 out=$2 templates=$BATS_TEST_TMPDIR/units-$1
+	mkdir -p "$templates" "$out"
+	case $host in
+	server | edge) cp lib/systemd/units/*.in "$templates/" ;;
+	laptop) cp lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in "$templates/" ;;
+	tang) cp lib/systemd/units/platform-update*.in "$templates/" ;;
+	esac
+	python3 lib/systemd/render-units.py --facts "lib/hosts.d/$host.env" \
+		--templates "$templates" --out "$out"
+}
+
 # fixture: a private copy of the renderer, one host's facts and the templates,
 # so each case can break exactly one rule.
 fixture() {
@@ -57,13 +74,66 @@ fixture() {
 	assert_equal "$(printf '%s\n' "$output" | grep -c '^[<>] ')" 6
 }
 
-# skopeo's --format argument is a Go template, so `{{.Digest}}` is unit text and
-# not a token: a renderer that refused it would break the daily switch.
-@test "the renderer leaves a Go template placeholder alone" {
-	out=$BATS_TEST_TMPDIR/out
-	render_plane edge "$out"
-	assert grep -qF '"{{.Digest}}"' "$out/platform-update.service"
-	assert grep -qF 'docker://ghcr.io/smores56/homelab-platform/edge:latest' "$out/platform-update.service"
+# One command, and it resolves nothing: the deployment tracks the published tag,
+# so `bootc upgrade` pulls the reference the host already boots. The flag is the
+# host's one difference -- ` --apply` where the reboot belongs to the window, an
+# empty fact where the staged deployment waits for a person.
+@test "the daily update is one bootc upgrade and the host's flag" {
+	for host in server edge; do
+		render_host "$host" "$BATS_TEST_TMPDIR/$host"
+		assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' \
+			"$BATS_TEST_TMPDIR/$host/platform-update.service"
+	done
+	for host in laptop tang; do
+		render_host "$host" "$BATS_TEST_TMPDIR/$host"
+		assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade' \
+			"$BATS_TEST_TMPDIR/$host/platform-update.service"
+	done
+	for host in server edge laptop tang; do
+		refute grep -qE '^(ExecStart|ExecStartPre|ExecStartPost)=.*(skopeo|bootc switch)' \
+			"$BATS_TEST_TMPDIR/$host/platform-update.service"
+	done
+}
+
+# The rendered names are the template's, on every host the plane reaches: the
+# timer and the service are the same pair everywhere, whatever the facts say about
+# the window or the reboot.
+@test "every host renders the same update pair under the template names" {
+	for host in server edge laptop tang; do
+		render_host "$host" "$BATS_TEST_TMPDIR/$host"
+		assert [ -f "$BATS_TEST_TMPDIR/$host/platform-update.service" ]
+		assert [ -f "$BATS_TEST_TMPDIR/$host/platform-update.timer" ]
+		assert grep -qxF 'Unit=platform-update.service' \
+			"$BATS_TEST_TMPDIR/$host/platform-update.timer"
+	done
+}
+
+# The window, its persistence and its jitter are the fact's: a host that states
+# neither of the last two renders neither line, because `Persistent=` with nothing
+# after it is a parse error and an empty `RandomizedDelaySec=` is not something
+# the servers ever ran.
+@test "the timer is the host's window, persistence and jitter" {
+	render_host server "$BATS_TEST_TMPDIR/server"
+	render_host tang "$BATS_TEST_TMPDIR/tang"
+	assert grep -qxF 'OnCalendar=*-*-* 03:00:00 America/New_York' \
+		"$BATS_TEST_TMPDIR/server/platform-update.timer"
+	refute grep -qE '^(Persistent|RandomizedDelaySec)=' \
+		"$BATS_TEST_TMPDIR/server/platform-update.timer"
+	assert grep -qxF 'OnCalendar=Sun *-*-* 04:30:00 America/New_York' \
+		"$BATS_TEST_TMPDIR/tang/platform-update.timer"
+	assert grep -qxF 'Persistent=true' "$BATS_TEST_TMPDIR/tang/platform-update.timer"
+	assert grep -qxF 'RandomizedDelaySec=15m' "$BATS_TEST_TMPDIR/tang/platform-update.timer"
+}
+
+# A block key the facts do not carry is the same mistake as a token they miss, in
+# both forms: a typo must not silently drop a directive a host runs with.
+@test "an absent jitter fact fails the render rather than emptying the line" {
+	tmp=$(fixture)
+	sed -i '/^PLANE_TIMER_DELAY=/d' "$tmp/edge.env"
+	run python3 "$tmp/render-units.py" --facts "$tmp/edge.env" \
+		--templates "$tmp/units" --out "$tmp/out"
+	assert_failure 2
+	assert_output --partial 'no PLANE_TIMER_DELAY in the host'
 }
 
 # The laptop renders only the sysext templates from the shared set, so the
@@ -77,17 +147,14 @@ fixture() {
 	assert [ -z "$(ls -A "$BATS_TEST_TMPDIR/none" 2>/dev/null)" ]
 }
 
-# A host that pages nothing has no page lines to render: the laptop runs the
-# sysext updater with no deploy-page and no declared check, and an empty fact is
-# neither a value nor a check.
-@test "a host that pages nothing renders the sysext units without the page" {
-	mkdir -p "$BATS_TEST_TMPDIR/sysext"
-	cp lib/systemd/units/sysext-*.in "$BATS_TEST_TMPDIR/sysext/"
-	run python3 lib/systemd/render-units.py --facts lib/hosts.d/laptop.env \
-		--templates "$BATS_TEST_TMPDIR/sysext" --out "$BATS_TEST_TMPDIR/pageless"
-	assert_success
+# A host that pages nothing has no page lines to render: the laptop runs the sysext
+# updater and the daily update with no deploy-page and no declared check, and an
+# empty fact is neither a value nor a check.
+@test "a host that pages nothing renders its units without the page" {
+	render_host laptop "$BATS_TEST_TMPDIR/pageless"
 	unit=$BATS_TEST_TMPDIR/pageless/sysext-update.service
 	assert [ -f "$unit" ]
+	assert [ -f "$BATS_TEST_TMPDIR/pageless/platform-update.service" ]
 	# Every rendered unit, not just the one that carries the page today: the
 	# boot unit kept an unconditional OnFailure= once, and a laptop's hook then
 	# named a unit it does not ship.
