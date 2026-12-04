@@ -85,7 +85,7 @@ def _call_tool(request_id, params, registry):
         text = registry.call(name, arguments)
     except tools.UnknownTool:
         return 200, _dumps(_error(request_id, INVALID_PARAMS, f"unknown tool: {name}"))
-    except (tools.ToolError, tools.ImmichError) as exc:
+    except (tools.ToolError, tools.ImmichError, tools.MailError) as exc:
         return 200, _dumps(_result(request_id, _tool_result(str(exc), is_error=True)))
     return 200, _dumps(_result(request_id, _tool_result(text)))
 

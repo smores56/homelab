@@ -19,6 +19,7 @@ from typing import Any
 
 from .audit import AuditError
 from .immich import Immich, ImmichError
+from .mail import Mail, MailError
 
 
 class ToolError(Exception):
@@ -30,19 +31,27 @@ class UnknownTool(Exception):
 
 
 @dataclass(frozen=True)
+class Clients:
+    """The provider clients one registry hands to its tools."""
+
+    immich: Immich
+    mail: Mail
+
+
+@dataclass(frozen=True)
 class Tool:
     name: str
     description: str
     input_schema: dict
-    handler: Callable[[Mapping[str, Any], Immich], str]
+    handler: Callable[[Mapping[str, Any], Clients], str]
     mutates: bool = False
     target: tuple = ()
 
 
 class Registry:
-    def __init__(self, tools, enabled, client, audit):
+    def __init__(self, tools, enabled, clients, audit):
         self._tools = {tool.name: tool for tool in tools}
-        self._client = client
+        self._clients = clients
         self._audit = audit
         unknown = sorted(set(enabled) - set(self._tools))
         if unknown:
@@ -67,13 +76,13 @@ class Registry:
             raise UnknownTool(name)
         tool = self._tools[name]
         if not tool.mutates:
-            return tool.handler(arguments, self._client)
+            return tool.handler(arguments, self._clients)
         try:
             sink = self._audit.open()
         except AuditError as exc:
             raise ToolError(str(exc)) from None
         try:
-            text = tool.handler(arguments, self._client)
+            text = tool.handler(arguments, self._clients)
         except Exception:
             # The mutation did not land; a failed append must not mask why.
             try:
@@ -145,14 +154,14 @@ ALBUM_TOOLS = (
         "immich_album_list",
         "List the albums in the library.",
         _schema({}),
-        lambda _arguments, client: _json(client.request("GET", "/api/albums")),
+        lambda _arguments, clients: _json(clients.immich.request("GET", "/api/albums")),
     ),
     Tool(
         "immich_album_create",
         "Create an album.",
         _schema({"name": {"type": "string", "description": "Album name."}}, ("name",)),
-        lambda arguments, client: _json(
-            client.request("POST", "/api/albums", {"albumName": _string(arguments, "name")})
+        lambda arguments, clients: _json(
+            clients.immich.request("POST", "/api/albums", {"albumName": _string(arguments, "name")})
         ),
         mutates=True,
         target=("name",),
@@ -164,8 +173,8 @@ ALBUM_TOOLS = (
             {**ALBUM_ID, "name": {"type": "string", "description": "New name."}},
             ("album_id", "name"),
         ),
-        lambda arguments, client: _json(
-            client.request(
+        lambda arguments, clients: _json(
+            clients.immich.request(
                 "PATCH",
                 f"/api/albums/{_string(arguments, 'album_id')}",
                 {"albumName": _string(arguments, "name")},
@@ -178,8 +187,8 @@ ALBUM_TOOLS = (
         "immich_album_delete",
         "Delete an album. Its assets are kept; only the album goes.",
         _schema(ALBUM_ID, ("album_id",)),
-        lambda arguments, client: _json(
-            client.request("DELETE", f"/api/albums/{_string(arguments, 'album_id')}")
+        lambda arguments, clients: _json(
+            clients.immich.request("DELETE", f"/api/albums/{_string(arguments, 'album_id')}")
         ),
         mutates=True,
         target=("album_id",),
@@ -188,8 +197,8 @@ ALBUM_TOOLS = (
         "immich_album_add_asset",
         "Add assets to an album.",
         _schema({**ALBUM_ID, **ASSET_IDS}, ("album_id", "asset_ids")),
-        lambda arguments, client: _json(
-            client.request(
+        lambda arguments, clients: _json(
+            clients.immich.request(
                 "PUT",
                 f"/api/albums/{_string(arguments, 'album_id')}/assets",
                 {"ids": _strings(arguments, "asset_ids")},
@@ -202,8 +211,8 @@ ALBUM_TOOLS = (
         "immich_album_remove_asset",
         "Remove assets from an album. The assets stay in the library.",
         _schema({**ALBUM_ID, **ASSET_IDS}, ("album_id", "asset_ids")),
-        lambda arguments, client: _json(
-            client.request(
+        lambda arguments, clients: _json(
+            clients.immich.request(
                 "DELETE",
                 f"/api/albums/{_string(arguments, 'album_id')}/assets",
                 {"ids": _strings(arguments, "asset_ids")},
@@ -216,20 +225,126 @@ ALBUM_TOOLS = (
         "immich_asset_search",
         "Search the library for assets.",
         _schema({"query": {"type": "string", "description": "Search text."}}, ("query",)),
-        lambda arguments, client: _json(
-            client.request("POST", "/api/search/metadata", {"query": _string(arguments, "query")})
+        lambda arguments, clients: _json(
+            clients.immich.request(
+                "POST", "/api/search/metadata", {"query": _string(arguments, "query")}
+            )
         ),
     ),
 )
 
 
-def build_registry(enabled, client, audit):
-    return Registry(ALBUM_TOOLS, enabled, client, audit)
+def _folder_name(arguments, key):
+    name = _string(arguments, key)
+    if not name.isascii():
+        # Mailboxes are modified UTF-7 on the wire; a human name is a later task.
+        raise ToolError(f"{key} is not an ASCII mailbox name: {name!r}")
+    if name != name.strip() or any(character in name for character in "\r\n\x00"):
+        raise ToolError(f"{key} is not a mailbox name: {name!r}")
+    return name
+
+
+def _folder(mail, imap, name):
+    for folder in mail.folders(imap):
+        if folder["name"].lower() == name.lower():
+            return folder
+    raise ToolError(f"no such folder: {name}")
+
+
+def _mail_folder_list(_arguments, clients):
+    with clients.mail.session() as imap:
+        folders = clients.mail.folders(imap)
+    return _json([{key: folder[key] for key in ("name", "flags", "system")} for folder in folders])
+
+
+def _mail_folder_create(arguments, clients):
+    name = _folder_name(arguments, "name")
+    with clients.mail.session() as imap:
+        clients.mail.create(imap, name)
+    return _json({"created": name})
+
+
+def _mail_folder_rename(arguments, clients):
+    name = _folder_name(arguments, "name")
+    new_name = _folder_name(arguments, "new_name")
+    with clients.mail.session() as imap:
+        folder = _folder(clients.mail, imap, name)
+        if folder["system"]:
+            raise ToolError(f"refusing to rename {folder['name']}: it is a system folder")
+        clients.mail.rename(imap, folder["name"], new_name)
+    return _json({"renamed": folder["name"], "to": new_name})
+
+
+def _mail_folder_delete(arguments, clients):
+    name = _folder_name(arguments, "name")
+    with clients.mail.session() as imap:
+        folder = _folder(clients.mail, imap, name)
+        canonical = folder["name"]
+        if folder["system"]:
+            raise ToolError(f"refusing to delete {canonical}: it is a system folder")
+        messages = clients.mail.messages(imap, canonical)
+        if messages:
+            raise ToolError(f"refusing to delete {canonical}: {messages} messages remain")
+        children = clients.mail.children(imap, canonical, folder["delimiter"])
+        if children:
+            raise ToolError(f"refusing to delete {canonical}: {children} sub-folders remain")
+        clients.mail.delete(imap, canonical)
+    return _json({"deleted": canonical})
+
+
+FOLDER = {"name": {"type": "string", "description": "Mailbox name."}}
+
+MAIL_TOOLS = (
+    Tool(
+        "mail_folder_list",
+        "List the mail folders and whether each is a system folder.",
+        _schema({}),
+        _mail_folder_list,
+    ),
+    Tool(
+        "mail_folder_create",
+        "Create a mail folder.",
+        _schema(FOLDER, ("name",)),
+        _mail_folder_create,
+        mutates=True,
+        target=("name",),
+    ),
+    Tool(
+        "mail_folder_rename",
+        "Rename a mail folder. System folders are refused.",
+        _schema(
+            {**FOLDER, "new_name": {"type": "string", "description": "New mailbox name."}},
+            ("name", "new_name"),
+        ),
+        _mail_folder_rename,
+        mutates=True,
+        target=("name", "new_name"),
+    ),
+    Tool(
+        "mail_folder_delete",
+        "Delete an empty mail folder. System folders and non-empty folders are refused.",
+        _schema(FOLDER, ("name",)),
+        _mail_folder_delete,
+        mutates=True,
+        target=("name",),
+    ),
+)
+
+
+ALL_TOOLS = ALBUM_TOOLS + MAIL_TOOLS
+
+
+def build_registry(enabled, clients, audit):
+    return Registry(ALL_TOOLS, enabled, clients, audit)
 
 
 __all__ = [
     "ALBUM_TOOLS",
+    "ALL_TOOLS",
+    "Clients",
     "ImmichError",
+    "MAIL_TOOLS",
+    "MailError",
     "Registry",
     "Tool",
     "ToolError",
