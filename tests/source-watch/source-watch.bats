@@ -158,6 +158,14 @@ PY
   roots_json "$BATS_TEST_TMPDIR/roots.json" \
     "todos:$BATS_TEST_TMPDIR/todos" "notes:$BATS_TEST_TMPDIR/notes"
   start_watcher "$BATS_TEST_TMPDIR/roots.json" "$BATS_TEST_TMPDIR/feed"
+  # The feed exists once every watch is installed; the per-source rescans are
+  # appended right after, so wait for them rather than racing the first read
+  # (the readiness marker is not the first record).
+  local i
+  for i in $(seq 1 50); do
+    [[ $(grep -c '"kind": "rescan"' "$BATS_TEST_TMPDIR/feed/changes.jsonl" 2>/dev/null) -eq 2 ]] && break
+    sleep 0.1
+  done
   run cat "$BATS_TEST_TMPDIR/feed/changes.jsonl"
   assert_success
   [[ $(grep -c '"kind": "rescan"' <<<"$output") -eq 2 ]]

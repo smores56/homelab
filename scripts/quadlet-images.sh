@@ -79,7 +79,7 @@ app_images=(
   # `/usr/lib/data-plane/python`, the path the collector units name.
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
-  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:fe5f3397c3e213d0beb95b4cb15a6ec0193cf9abb2f76429a9128955e691f53e'
+  'agent-runtime|built:images/agent-runtime/Containerfile|sha256:329e98bf94d94cf3c7abd9cde92abbaee07686816f0fca7ee7b13dfa76eaac81'
   # nanobot, the agent runtime both deployments run. Built here,
   # not mirrored: the pinned wheel and its tokenizer cache are baked in so the
   # sealed personal deployment never fetches at start. The digest is the
