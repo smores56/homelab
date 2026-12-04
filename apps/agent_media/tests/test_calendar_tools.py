@@ -35,6 +35,7 @@ TOOLS = (
 )
 KEY = "test-app-password"
 BASE = "/dav/cal/"
+HOME = "/dav/cal/smores/"
 PRINCIPAL = "/principals/me/"
 INBOX = "/dav/cal/inbox/"
 DAV = "{DAV:}"
@@ -74,10 +75,17 @@ def _calendar(href, name, default=False):
 class FakeCalDAV:
     """Calendars as collections, objects as .ics resources."""
 
-    def __init__(self, calendars=None, default="/dav/cal/personal/", refuse_proppatch=False):
+    def __init__(
+        self,
+        calendars=None,
+        default="/dav/cal/smores/personal/",
+        refuse_proppatch=False,
+        no_inbox=False,
+    ):
         self.calendars = {"Personal": {}} if calendars is None else calendars
         self.default = default
         self.refuse_proppatch = refuse_proppatch
+        self.no_inbox = no_inbox
         self.requests = []
         self.etags = 0
         outer = self
@@ -137,7 +145,7 @@ class FakeCalDAV:
         self.httpd.server_close()
 
     def href(self, name):
-        return f"{BASE}{slug(name)}/"
+        return f"{HOME}{slug(name)}/"
 
     def route(self, method, path, body, headers):
         if method == "PROPFIND":
@@ -215,10 +223,22 @@ class FakeCalDAV:
                 "</d:current-user-principal></d:prop><d:status>HTTP/1.1 200 OK</d:status>"
                 "</d:propstat></d:response>"
             )
-        if "schedule-inbox-URL" in text:
+        if "calendar-home-set" in text and "schedule-inbox-URL" not in text:
             return 207, _multistatus(
                 f"<d:response><d:href>{path}</d:href><d:propstat><d:prop>"
-                f"<c:schedule-inbox-URL><d:href>{INBOX}</d:href></c:schedule-inbox-URL>"
+                f"<c:calendar-home-set><d:href>{HOME}</d:href></c:calendar-home-set>"
+                "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            )
+        if "schedule-inbox-URL" in text:
+            inbox = (
+                ""
+                if self.no_inbox
+                else f"<c:schedule-inbox-URL><d:href>{INBOX}</d:href></c:schedule-inbox-URL>"
+            )
+            return 207, _multistatus(
+                f"<d:response><d:href>{path}</d:href><d:propstat><d:prop>"
+                f"{inbox}"
+                f"<c:calendar-home-set><d:href>{HOME}</d:href></c:calendar-home-set>"
                 "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
             )
         if "schedule-default-calendar-URL" in text:
@@ -233,9 +253,9 @@ class FakeCalDAV:
                 "</c:schedule-default-calendar-URL></d:prop>"
                 "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
             )
-        if path != BASE or "displayname" not in text:
+        if path != HOME or "displayname" not in text:
             return 404, b""
-        responses = [_calendar(BASE, "Calendars")]
+        responses = [_calendar(HOME, "Calendars")]
         responses += [
             _calendar(self.href(name), name, default=self.href(name) == self.default)
             for name in self.calendars
@@ -327,13 +347,13 @@ class CalendarToolsTest(unittest.TestCase):
             [
                 {
                     "name": "Personal",
-                    "href": "/dav/cal/personal/",
+                    "href": "/dav/cal/smores/personal/",
                     "protected": True,
                     "default_known": True,
                 },
                 {
                     "name": "Work",
-                    "href": "/dav/cal/work/",
+                    "href": "/dav/cal/smores/work/",
                     "protected": False,
                     "default_known": True,
                 },
@@ -345,7 +365,7 @@ class CalendarToolsTest(unittest.TestCase):
         self.assertFalse(result["isError"])
         self.assertIn("Trips 2026", self.fake.calendars)
         self.assertEqual(self.fake.requests[-1]["method"], "MKCALENDAR")
-        self.assertEqual(self.fake.requests[-1]["path"], "/dav/cal/trips-2026/")
+        self.assertEqual(self.fake.requests[-1]["path"], "/dav/cal/smores/trips-2026/")
 
     def test_rename_a_calendar(self):
         result = self.call("calendar_rename", {"name": "Personal", "new_name": "Home"})
@@ -381,15 +401,21 @@ class CalendarToolsTest(unittest.TestCase):
         self.assertTrue(result["isError"])
         self.assertIn("default calendar", result["content"][0]["text"])
 
-    def test_an_unknown_default_refuses_the_delete(self):
-        self.fake.calendars["Work"] = {}
-        self.fake.default = None
-        result = self.call("calendar_delete", {"name": "Work"})
+    def test_an_undiscoverable_default_refuses_the_delete(self):
+        sidecar = self.start(FakeCalDAV(no_inbox=True), self.key_file)
+        result = self.call("calendar_delete", {"name": "Personal"}, sidecar=sidecar)
         self.assertTrue(result["isError"])
         self.assertIn("could not be determined", result["content"][0]["text"])
 
+    def test_no_default_configured_still_allows_an_empty_delete(self):
+        self.fake.calendars["Work"] = {}
+        self.fake.default = None
+        result = self.call("calendar_delete", {"name": "Work"})
+        self.assertFalse(result["isError"])
+        self.assertNotIn("Work", self.fake.calendars)
+
     def test_the_only_calendar_is_not_deleted(self):
-        self.fake.default = "/dav/cal/elsewhere/"
+        self.fake.default = "/dav/cal/smores/elsewhere/"
         result = self.call("calendar_delete", {"name": "Personal"})
         self.assertTrue(result["isError"])
         self.assertIn("only calendar", result["content"][0]["text"])
