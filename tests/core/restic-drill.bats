@@ -173,6 +173,23 @@ default_target() {
     fi
 }
 
+# A restore writes each node's recorded owner back onto the target. The engine
+# drops every capability but the read's, so that lchown fails with EPERM and
+# restic exits 1 having written the bytes: the default method could not restore
+# a unit whose content its service account owns (feeds, 2026-12-04).
+@test "a restore run adds the capability that writes ownership back" {
+    drill ssd books
+    assert_equal "$rc" 0
+    assert grep -qF -- '--cap-add=CHOWN' "$tmp/podman-log"
+}
+
+@test "dump needs no CHOWN and does not get one" {
+    method=dump
+    drill ssd books
+    assert_equal "$rc" 0
+    refute grep -qF -- '--cap-add=CHOWN' "$tmp/podman-log"
+}
+
 # dump walks one recorded path per call, so a two-path unit is two containers in
 # a row. Each call owns its cidfile and scratch directory: when they were
 # shared, the first call removed the directory the second still pointed at and a

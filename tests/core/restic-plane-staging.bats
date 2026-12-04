@@ -187,8 +187,10 @@ setup() { rp_setup; }
         assert_equal "$missing" 0
     done
     # DAC_OVERRIDE covers the open and the directory search together, so the read
-    # path needs nothing beside it.
+    # path needs nothing beside it. CHOWN is the restore's alone: a backup never
+    # changes an owner, and granting it here would widen every run for it.
     refute_logged 'DAC_READ_SEARCH' "$log/podman"
+    refute_logged 'CHOWN' "$log/podman"
 }
 
 @test "a local repository is bound read-write and gets no network" {

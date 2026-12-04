@@ -1991,9 +1991,11 @@ sudo chown -R apps:apps "$drill/apps"
 sudo chcon -R -t container_file_t "$drill"
 ```
 
-**A restored tree is root-owned and unlabelled, and both lines are required**: the
-`chown` and `chcon` are what make it a tree the application can write and Podman
-may mount. Start the units again as 5.5 gives, then the dump timer.
+**A restored tree keeps the snapshot's ownership and has no label**, and the
+`chcon` is the line that is always required: the drill restores with
+`--exclude-xattr security.selinux`, so Podman would refuse the bind without it,
+and the `chown` lines re-apply the dataset's owner where a snapshot predates the
+per-file ownership. Start the units again as 5.5 gives, then the dump timer.
 
 **Never restore over a live dataset** while an application is writing it, and
 never start a restored Syncthing with its folders live: pause every peer first and
