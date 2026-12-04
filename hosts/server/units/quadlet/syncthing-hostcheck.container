@@ -44,7 +44,7 @@ Description=Turn the Syncthing GUI's host check back on
 Requires=zfs-ready@state-syncthing-config.service
 After=network.target zfs-ready@state-syncthing-config.service
 After=syncthing.service
-Wants=network.target
+Wants=network.target syncthing.service
 
 [Container]
 Image=ghcr.io/smores56/homelab-platform/agent-runtime:latest

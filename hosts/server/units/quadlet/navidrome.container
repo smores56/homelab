@@ -1,3 +1,4 @@
+# A comment-only change: the next extension merge must restart this unit and nothing else (SDLC #1286 rehearsal).
 # Navidrome music server. The library dataset is mounted read-only and the
 # database lives in its own state dataset, so a restore of the music unit brings
 # back the files, the playlists and the play counts at one point in time.

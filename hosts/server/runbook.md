@@ -1378,11 +1378,23 @@ names the version and the comment above it says why (5.12).
 The application Quadlets are payload rows (SDLC #1286): the image ships none, so
 a change is an extension release and the 04:00 timer merges it, or the operator
 runs the updater by hand. Nothing here is a `bootc switch`, and the live apply
-recreates the units whose files changed. Read the generator and the containers
-after the merge:
+recreates the units whose files changed. The first landing after this move
+merges the extension before the image switches: an image that switched first
+would boot with no application Quadlet in either artifact until the extension
+landed. Publish both, then on the host:
+
+```sh
+sudo systemctl start smortress-sysext-update.service   # fetch, verify, merge, apply
+sudo systemctl start smortress-platform-update.service # resolve the tag and switch
+sudo systemctl reboot
+```
+
+The apply pass names what it recreated; a changed `.network` is stopped with its
+containers, removed and recreated. Read the generator and the containers:
 
 ```sh
 journalctl -b | grep -i quadlet-generator
+journalctl -u smortress-sysext-update.service -n 20
 systemctl list-units --all 'immich-*' 'opdshelf*' 'syncthing*' 'navidrome*'
 sudo podman ps --format '{{.Names}}	{{.Status}}'
 ```
@@ -1619,8 +1631,9 @@ tar -C ~ -czf waterfox-seed.tar.gz \
 # and without cert9 the login manager cannot decrypt the session, so the browser
 # starts signed out and nothing is ever collected.
 
-# On the host, as the only copy of the session: root-only, then hand it over.
-sudo install -m 0600 -o root -g root waterfox-seed.tar.gz \
+# On the host, as the only copy of the session: 0600, owned by the uid the seed
+# and the browser both run as (1000), which is the only uid that may read it.
+sudo install -m 0600 -o core -g core waterfox-seed.tar.gz \
   /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
 rm -f waterfox-seed.tar.gz
 sudo systemctl start agent-waterfox-seed.service

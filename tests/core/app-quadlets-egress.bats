@@ -255,6 +255,15 @@ unset _flag
     "$waterfox_seed"
 }
 
+# Root with every capability dropped cannot create the staging directory in the
+# 0700 volume (no DAC_OVERRIDE) and cannot hand the files to 1000 (no CHOWN), so
+# the one-shot runs as the user the volume and the archive belong to, and adds no
+# capability back.
+@test "the seeder runs as the browser's user and adds no capability" {
+  grep -qF -- '--cap-drop=all --security-opt no-new-privileges --user 1000:1000' "$waterfox_seed" &&
+    ! grep -qF -- '--cap-add=' "$waterfox_seed"
+}
+
 @test "the seeder is a local one-shot with no address" {
   assert_equal "$(grep -cE '^ *--network ' "$waterfox_seed")" 1 &&
     grep -qE '^ *--network none' "$waterfox_seed"

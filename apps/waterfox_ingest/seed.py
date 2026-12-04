@@ -14,9 +14,9 @@ under ``profile/``, and links and device nodes are refused as well as path
 traversal. Nothing here deletes the archive; the unit deletes it after a
 successful run, so a failed seed leaves the only copy where the operator put it.
 
-``--uid``/``--gid`` default to the agent's 1000:1000: the seed runs as root
-because the staging tarball is root-only, and hands the volume to the user the
-browser runs as.
+``--uid``/``--gid`` default to the agent's 1000:1000: the seed runs as that same
+user (the unit says so), so every extracted path is the browser's to read from the
+moment it exists and the chown below is a no-op the kernel allows unprivileged.
 """
 
 from __future__ import annotations

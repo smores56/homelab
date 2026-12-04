@@ -189,3 +189,114 @@ required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
     assert [ -x "$BATS_TEST_TMPDIR/edge/usr/libexec/caddy-apply" ]
     assert [ ! -e "$BATS_TEST_TMPDIR/edge/usr/share/homelab/recovery.secret" ]
 }
+
+# A Quadlet is a generated unit by another name, and the generator's output
+# outranks /usr/lib. The boot contract is the only reason a Quadlet may be in the
+# image, so the check asks the boundary by the generated name, not the file's
+# (SDLC #1286, T4).
+@test "the boundary refuses an image Quadlet that is not the boot contract" {
+    : >"$BATS_TEST_TMPDIR/payload.tsv"
+    cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
+FROM scratch
+COPY hosts/server/units/quadlet/pattern.container /usr/share/containers/systemd/foo.container
+IMG
+    run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/image" --boundary "$required"
+    assert_failure
+    assert_output --partial 'foo.service'
+}
+
+@test "the boundary allows an image Quadlet the boot contract names" {
+    : >"$BATS_TEST_TMPDIR/payload.tsv"
+    printf 'foo.service\n' >"$BATS_TEST_TMPDIR/boundary"
+    cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
+FROM scratch
+COPY hosts/server/units/quadlet/pattern.container /usr/share/containers/systemd/foo.container
+IMG
+    run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/image" --boundary "$BATS_TEST_TMPDIR/boundary"
+    assert_success
+}
+
+# The shape the image already uses for units, and the one a careless revert
+# would use for the Quadlets: a whole directory.
+@test "the boundary refuses a directory COPY of Quadlets into the scanned path" {
+    : >"$BATS_TEST_TMPDIR/payload.tsv"
+    cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
+FROM scratch
+COPY hosts/server/units/quadlet/ /usr/share/containers/systemd/
+IMG
+    run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/image" --boundary "$required"
+    assert_failure
+    assert_output --partial 'move it to a payload row'
+}
+
+# A Quadlet dropped into rootfs rides `COPY rootfs/ /` with no COPY line of its
+# own, and /etc is read before /usr, so neither may carry one.
+@test "the boundary refuses a Quadlet the image installs from rootfs" {
+    : >"$BATS_TEST_TMPDIR/payload.tsv"
+    install -d "$BATS_TEST_TMPDIR/rootfs/usr/share/containers/systemd" \
+        "$BATS_TEST_TMPDIR/rootfs/etc/containers/systemd"
+    : >"$BATS_TEST_TMPDIR/rootfs/usr/share/containers/systemd/foo.container"
+    : >"$BATS_TEST_TMPDIR/rootfs/etc/containers/systemd/bar.network"
+    cat >"$BATS_TEST_TMPDIR/image" <<IMG
+FROM scratch
+COPY $BATS_TEST_TMPDIR/rootfs/ /
+IMG
+    run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/image" --boundary "$required"
+    assert_failure
+    assert_output --partial 'foo.container'
+    assert_output --partial 'bar.network'
+}
+
+@test "the boundary reads a quoted destination" {
+    : >"$BATS_TEST_TMPDIR/payload.tsv"
+    cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
+FROM scratch
+COPY hosts/server/units/quadlet/pattern.container "/usr/share/containers/systemd/foo.container"
+IMG
+    run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/image" --boundary "$required"
+    assert_failure
+    assert_output --partial 'foo.service'
+}
+
+# The file name is not the unit: a payload foo.container generates foo.service,
+# and a service the image installs (through a directory COPY here) is shadowed
+# by /run/systemd/generator. The file-name comparison cannot see that.
+@test "the boundary refuses a payload Quadlet whose generated unit the image installs" {
+    printf 'hosts/server/units/quadlet/pattern.container\t/usr/share/containers/systemd/apps.container\n' \
+        >"$BATS_TEST_TMPDIR/payload.tsv"
+    cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
+FROM scratch
+COPY hosts/server/units/systemd/ /usr/lib/systemd/system/
+IMG
+    run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/image"
+    assert_failure
+    assert_output --partial 'apps.service'
+}
+
+# The podman naming rule has three copies (the stager, the updater, this check).
+# This pins the two that read a manifest against each other over every kind.
+@test "the boundary and the stager agree on the unit a Quadlet generates" {
+    local ext staged
+    install -d "$BATS_TEST_TMPDIR/authored"
+    : >"$BATS_TEST_TMPDIR/empty.tsv"
+    for ext in container network volume build image kube pod; do
+        printf '[x]\n' >"$BATS_TEST_TMPDIR/authored/work.$ext"
+        printf '%s\t/usr/share/containers/systemd/work.%s\n' \
+            "$BATS_TEST_TMPDIR/authored/work.$ext" "$ext" >"$BATS_TEST_TMPDIR/payload.tsv"
+        run "$stage" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --out "$BATS_TEST_TMPDIR/staged-$ext"
+        assert_success
+        staged=$(cat "$BATS_TEST_TMPDIR/staged-$ext/usr/share/homelab/sysext-quadlets.txt")
+
+        printf 'FROM scratch\nCOPY %s /usr/share/containers/systemd/work.%s\n' \
+            "$BATS_TEST_TMPDIR/authored/work.$ext" "$ext" >"$BATS_TEST_TMPDIR/image-$ext"
+        run "$boundary" --manifest "$BATS_TEST_TMPDIR/empty.tsv" --image "$BATS_TEST_TMPDIR/image-$ext"
+        assert_failure
+        assert_output --partial "($staged)"
+    done
+}
