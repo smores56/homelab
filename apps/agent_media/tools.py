@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .audit import AuditError
+from .caldav import CalDAV, CalDAVError
 from .immich import Immich, ImmichError
 from .mail import Mail, MailError
 from .mirror import Mirror, MirrorError
@@ -40,6 +41,7 @@ class Clients:
     mail: Mail
     sieve: Sieve
     mirror: Mirror
+    caldav: CalDAV
 
 
 @dataclass(frozen=True)
@@ -348,6 +350,185 @@ MAIL_TOOLS = (
 )
 
 
+def _calendar_name(arguments, key):
+    name = _string(arguments, key)
+    if any(character in name for character in "\r\n\x00"):
+        raise ToolError(f"{key} is not a calendar name: {name!r}")
+    return name
+
+
+def _event_uid(arguments, key="uid"):
+    uid = _string(arguments, key)
+    if any(character in uid for character in "/\\\r\n\x00"):
+        raise ToolError(f"{key} is not an event id: {uid!r}")
+    return uid
+
+
+def _calendar(clients, name):
+    calendars = clients.caldav.calendars()
+    matches = [calendar for calendar in calendars if calendar["name"] == name]
+    if not matches:
+        raise ToolError(f"no such calendar: {name}")
+    if len(matches) > 1:
+        raise ToolError(f"more than one calendar is named {name}")
+    return matches[0], len(calendars)
+
+
+def _calendar_list(_arguments, clients):
+    return _json(clients.caldav.calendars())
+
+
+def _calendar_create(arguments, clients):
+    name = _calendar_name(arguments, "name")
+    clients.caldav.create(name)
+    return _json({"created": name})
+
+
+def _calendar_rename(arguments, clients):
+    name = _calendar_name(arguments, "name")
+    new_name = _calendar_name(arguments, "new_name")
+    calendar, _total = _calendar(clients, name)
+    if calendar["protected"]:
+        raise ToolError(f"refusing to rename {name}: it is the default calendar")
+    clients.caldav.rename(calendar, new_name)
+    return _json({"renamed": name, "to": new_name})
+
+
+def _calendar_delete(arguments, clients):
+    name = _calendar_name(arguments, "name")
+    calendar, total = _calendar(clients, name)
+    if calendar["protected"]:
+        raise ToolError(f"refusing to delete {name}: it is the default calendar")
+    if not calendar["default_known"]:
+        raise ToolError(f"refusing to delete {name}: the default calendar could not be determined")
+    if total < 2:
+        raise ToolError(f"refusing to delete {name}: it is the only calendar")
+    objects = clients.caldav.object_count(calendar)
+    if objects:
+        raise ToolError(f"refusing to delete {name}: {objects} objects remain")
+    clients.caldav.delete(calendar)
+    return _json({"deleted": name})
+
+
+def _calendar_event_list(arguments, clients):
+    calendar, _total = _calendar(clients, _calendar_name(arguments, "calendar"))
+    return _json(clients.caldav.events(calendar))
+
+
+def _calendar_event_create(arguments, clients):
+    calendar, _total = _calendar(clients, _calendar_name(arguments, "calendar"))
+    uid = _event_uid(arguments)
+    ics = _ics(arguments)
+    clients.caldav.create_event(calendar, uid, ics)
+    return _json({"created": uid, "calendar": calendar["name"]})
+
+
+def _calendar_event_update(arguments, clients):
+    calendar, _total = _calendar(clients, _calendar_name(arguments, "calendar"))
+    uid = _event_uid(arguments)
+    ics = _ics(arguments)
+    clients.caldav.update_event(calendar, uid, ics, etag=_etag(arguments))
+    return _json({"updated": uid, "calendar": calendar["name"]})
+
+
+def _calendar_event_delete(arguments, clients):
+    calendar, _total = _calendar(clients, _calendar_name(arguments, "calendar"))
+    uid = _event_uid(arguments)
+    clients.caldav.delete_event(calendar, uid, etag=_etag(arguments))
+    return _json({"deleted": uid, "calendar": calendar["name"]})
+
+
+def _ics(arguments):
+    ics = arguments.get("ics")
+    if not isinstance(ics, str) or not ics.strip():
+        raise ToolError("ics is required and must be a non-empty iCalendar body")
+    return ics
+
+
+def _etag(arguments):
+    etag = arguments.get("etag")
+    if etag is None:
+        return None
+    if not isinstance(etag, str) or not etag:
+        raise ToolError("etag must be a non-empty string when given")
+    return etag
+
+
+CALENDAR = {"calendar": {"type": "string", "description": "Calendar display name."}}
+EVENT_UID = {"uid": {"type": "string", "description": "Event uid, without .ics."}}
+ETAG = {"etag": {"type": "string", "description": "The event's ETag, to refuse a stale write."}}
+ICS = {"ics": {"type": "string", "description": "A complete iCalendar (VCALENDAR) body."}}
+
+CALDAV_TOOLS = (
+    Tool(
+        "calendar_list",
+        "List the calendars and which one is the default.",
+        _schema({}),
+        _calendar_list,
+    ),
+    Tool(
+        "calendar_create",
+        "Create a calendar.",
+        _schema({"name": {"type": "string", "description": "Calendar name."}}, ("name",)),
+        _calendar_create,
+        mutates=True,
+        target=("name",),
+    ),
+    Tool(
+        "calendar_rename",
+        "Rename a calendar. The default calendar is refused.",
+        _schema(
+            {
+                "name": {"type": "string", "description": "Calendar name."},
+                "new_name": {"type": "string", "description": "New calendar name."},
+            },
+            ("name", "new_name"),
+        ),
+        _calendar_rename,
+        mutates=True,
+        target=("name", "new_name"),
+    ),
+    Tool(
+        "calendar_delete",
+        "Delete an empty calendar. The default calendar and a non-empty one are refused.",
+        _schema({"name": {"type": "string", "description": "Calendar name."}}, ("name",)),
+        _calendar_delete,
+        mutates=True,
+        target=("name",),
+    ),
+    Tool(
+        "calendar_event_list",
+        "List the events of a calendar as hrefs, uids and ETags.",
+        _schema(CALENDAR, ("calendar",)),
+        _calendar_event_list,
+    ),
+    Tool(
+        "calendar_event_create",
+        "Create an event from an iCalendar body.",
+        _schema({**CALENDAR, **EVENT_UID, **ICS}, ("calendar", "uid", "ics")),
+        _calendar_event_create,
+        mutates=True,
+        target=("calendar", "uid"),
+    ),
+    Tool(
+        "calendar_event_update",
+        "Replace an event, optionally only if its ETag still matches.",
+        _schema({**CALENDAR, **EVENT_UID, **ICS, **ETAG}, ("calendar", "uid", "ics")),
+        _calendar_event_update,
+        mutates=True,
+        target=("calendar", "uid"),
+    ),
+    Tool(
+        "calendar_event_delete",
+        "Delete an event, optionally only if its ETag still matches.",
+        _schema({**CALENDAR, **EVENT_UID, **ETAG}, ("calendar", "uid")),
+        _calendar_event_delete,
+        mutates=True,
+        target=("calendar", "uid"),
+    ),
+)
+
+
 def _script_name(arguments, key):
     name = _string(arguments, key)
     if not name.isascii() or any(character in name for character in "\r\n\x00"):
@@ -442,7 +623,7 @@ SIEVE_TOOLS = (
 )
 
 
-ALL_TOOLS = ALBUM_TOOLS + MAIL_TOOLS + SIEVE_TOOLS
+ALL_TOOLS = ALBUM_TOOLS + MAIL_TOOLS + SIEVE_TOOLS + CALDAV_TOOLS
 
 
 def build_registry(enabled, clients, audit):
@@ -452,6 +633,8 @@ def build_registry(enabled, clients, audit):
 __all__ = [
     "ALBUM_TOOLS",
     "ALL_TOOLS",
+    "CALDAV_TOOLS",
+    "CalDAVError",
     "Clients",
     "ImmichError",
     "MAIL_TOOLS",

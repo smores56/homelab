@@ -39,6 +39,16 @@ refused while the folder holds messages or sub-folders. Folder names are ASCII:
 carrying the modified UTF-7 spelling for a non-ASCII mailbox is a later task.
 Every mutating call is audited as described under the state directory.
 
+The calendar tools are `calendar_list|create|rename|delete` and
+`calendar_event_list|create|update|delete`, over CalDAV at
+`https://mail.thundermail.com/dav/cal/` with the same app password. A calendar
+delete needs it empty (no VEVENT, VTODO or VJOURNAL), refuses the scheduling
+default -- discovered through the principal's scheduling inbox -- refuses the
+delete outright when no default can be discovered, and refuses the last
+remaining calendar. Events are `<uid>.ics` resources; an update or delete takes
+an optional ETag, so a stale write is refused instead of overwriting, and an
+update without one still requires the event to exist.
+
 The Sieve tools are `sieve_script_list|get|put`, over ManageSieve on
 `mail.thundermail.com:4190`, which is TLS from the first byte (no STARTTLS) with
 SASL PLAIN on the same app password. `main` is the active script and includes
@@ -104,6 +114,10 @@ The Sieve settings are `AGENT_MEDIA_SIEVE_HOST`
 (`mail.thundermail.com`), `AGENT_MEDIA_SIEVE_PORT` (4190),
 `AGENT_MEDIA_SIEVE_USER` and `AGENT_MEDIA_SIEVE_KEY_FILE`, which default to the
 same account and app password as mail.
+
+The calendar settings are `AGENT_MEDIA_CALDAV_URL`
+(`https://mail.thundermail.com/dav/cal/`), `AGENT_MEDIA_CALDAV_USER` and
+`AGENT_MEDIA_CALDAV_KEY_FILE`, again the mail account and app password.
 
 `AGENT_MEDIA_IMMICH_URL`
 defaults to `http://smortress-immich-server:2283` and

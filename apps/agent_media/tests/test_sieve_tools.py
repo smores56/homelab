@@ -175,6 +175,7 @@ class SieveToolsTest(unittest.TestCase):
             mail=object(),
             sieve=sieve,
             mirror=Mirror(os.path.join(self.workdir, "media")),
+            caldav=object(),
         )
         sidecar = Sidecar(
             server.Settings(

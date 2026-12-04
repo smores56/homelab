@@ -157,6 +157,7 @@ class MailToolsTest(unittest.TestCase):
             mail=mail,
             sieve=object(),
             mirror=object(),
+            caldav=object(),
         )
         sidecar = Sidecar(
             server.Settings(
