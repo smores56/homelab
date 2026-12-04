@@ -47,7 +47,9 @@ class FakeSieveServer:
         bye_on=(),
         literal_no=False,
         fail_getscript_after=None,
+        prompt_literals=False,
     ):
+        self.prompt_literals = prompt_literals
         self.password = password
         self.fail_getscript_after = fail_getscript_after
         self.getscript_calls = 0
@@ -123,6 +125,10 @@ class FakeSieveServer:
                     writer.write(f"{{{len(data)}}}\r\n".encode() + data + b"\r\nOK\r\n")
             elif command in ("CHECKSCRIPT", "PUTSCRIPT"):
                 size = int(re.search(r"\{(\d+)\}", line)[1])
+                if self.prompt_literals:
+                    # Stalwart acknowledges the command before reading the octets.
+                    writer.write(f"OK Ready for {size} bytes.\r\n".encode())
+                    writer.flush()
                 data = reader.read(size)
                 reader.readline()
                 self.literals.append(data.decode())
@@ -450,6 +456,32 @@ class SieveToolsTest(unittest.TestCase):
         self.assertIn("refusing to write agent-rules", result["content"][0]["text"])
         self.assertFalse(any(command.startswith("PUTSCRIPT") for command in fake.commands))
         self.assertEqual(self.audit()[0]["outcome"], "failed")
+
+    def test_a_ready_for_bytes_acknowledgement_is_not_the_result(self):
+        fake = FakeSieveServer(prompt_literals=True)
+        self.addCleanup(fake.close)
+        sidecar = self.start(fake, self.key_file)
+
+        result = self.call(
+            "sieve_script_put", {"name": "agent-rules", "script": "keep;\n"}, sidecar=sidecar
+        )
+
+        self.assertFalse(result["isError"])
+        self.assertEqual(fake.scripts["agent-rules"], "keep;\n")
+        self.assertEqual(self.audit()[0]["outcome"], "ok")
+
+    def test_a_refusal_after_the_acknowledgement_is_read(self):
+        fake = FakeSieveServer(prompt_literals=True)
+        self.addCleanup(fake.close)
+        sidecar = self.start(fake, self.key_file)
+
+        result = self.call(
+            "sieve_script_put", {"name": "main", "script": "syntax-error;\n"}, sidecar=sidecar
+        )
+
+        self.assertTrue(result["isError"])
+        self.assertIn("does not compile", result["content"][0]["text"])
+        self.assertFalse(any(command.startswith("PUTSCRIPT") for command in fake.commands))
 
     def test_a_dropped_connection_is_a_tool_error(self):
         fake = ClosingServer()
