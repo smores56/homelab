@@ -501,6 +501,31 @@ Applied from the smortress checkout; what a wrong apply takes down is on this bo
   the control. If that denial weakens, add an Access application back as a reviewed
   change, never as a dashboard edit.
 
+## The public certificates
+
+Every public name requests a P-384 leaf (`key_type p384`) and a TLS 1.2/1.3
+floor. Caddy keeps an existing certificate until it renews, so a merge that
+changes the key type does not reissue immediately. Force it once:
+
+```sh
+for name in photos opds recovery terminal; do
+  sudo rm -rf /var/lib/caddy/.local/share/caddy/certificates/*/"$name.sammohr.dev"
+done
+sudo systemctl restart caddy.service
+```
+
+Prove the leaf is P-384 and the handshake is TLS 1.3:
+
+```sh
+for name in photos opds recovery terminal; do
+  echo | openssl s_client -connect "$name.sammohr.dev:443" -servername "$name.sammohr.dev" 2>/dev/null \
+    | openssl x509 -noout -text | grep -E 'Public-Key|Signature Algorithm' | head -2
+done
+```
+
+`caddy-apply` validates the merged Caddyfile before it restarts, so a parse error
+keeps the previous certificate and configuration in service.
+
 ## Mail for the apex
 
 `sammohr.dev` takes its mail from Thundermail, and `tofu/mail.tf` is the whole

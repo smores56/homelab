@@ -107,6 +107,8 @@ mutations() {
         register "a mutation is refused: $description" mutation_fails "$fragment" "$path" "$op" "$arg"
     done <<'EOF'
 the unit stops validating the Caddyfile|the Caddyfile validates at build and before every start|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf|sed|\#^ExecStartPre=/usr/bin/caddy validate#d
+the P-384 key type is dropped|every public name requests a P-384 certificate|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#^[[:space:]]*key_type p384$#d
+the TLS floor is dropped|every public name requests a P-384 certificate|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#^[[:space:]]*protocols tls1\.2 tls1\.3$#d
 the photos name is renamed|Caddy serves photos.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^photos\.sammohr\.dev#photos.example.dev#
 the opds name is renamed|Caddy serves opds.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^opds\.sammohr\.dev#opds.example.dev#
 the terminal name is renamed|Caddy serves terminal.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^terminal\.sammohr\.dev#terminal.example.dev#
