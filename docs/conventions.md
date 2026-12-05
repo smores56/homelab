@@ -235,8 +235,10 @@ Four artifacts keep the runtime plane honest, one owner each:
   and either case exits nonzero into the `OnFailure=` page while `.prev` stays
   beside the live file. Rolling back is the operator's call, in the runbook.
 - `lib/containers/sysext-verity.pem` is the trust anchor: the image installs it
-  under `/usr/lib/verity.d/` and every merge runs
-  `--image-policy=root=verity+signed`, so an image the key did not sign does not
+  as `/usr/lib/verity.d/homelab-sysext.crt` — systemd's userspace verifier
+  enumerates only `*.crt`, and nothing puts this key in the kernel keyring at
+  runtime, so the name is load-bearing — and every merge runs
+  `--image-policy=root=signed`, so an image the key did not sign does not
   land. The private half is CI's `SYSEXT_VERITY_KEY` and a recovery-kit item
   (`docs/recovery-kit.md`); rotating it is a bootc change. It is never the cosign
   key: bootc cannot verify verity and `systemd-sysext` cannot verify cosign, so

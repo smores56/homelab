@@ -137,7 +137,14 @@ merge_now() {
   # hole: an image whose signature could not be validated is still allowed, so
   # the trust anchor would gate nothing. Naming the policy without `unprotected`
   # makes the merge fail rather than take an image this host cannot vouch for.
-  systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed
+  #
+  # `verity` was a second hole (SDLC #1344). With it in the policy a dm-verity
+  # signature that fails to activate falls back to userspace validation and, if
+  # that fails too, the image is activated on its root hash alone -- the
+  # 2026-12-05 smortress boot logged `Required key not available` and merged. A
+  # policy of `signed` has no verity-only alternative, so an unsigned or
+  # foreign-key image is refused and the previous plane stays merged.
+  systemd-sysext refresh --always-refresh=yes --image-policy=root=signed
 }
 
 if ((boot)); then

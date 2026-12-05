@@ -59,6 +59,72 @@ EOF
     assert_output --partial 'verity-sig'
 }
 
+# systemd checks a sysext signature in userspace: the kernel keyring holds no
+# certificate for a runtime extension, and the validator enumerates only `*.crt`
+# and verifies the root hash as the HEX string the record carries, not the raw
+# digest, with the certificate as the only signer (SDLC #1344). A DDI whose
+# signature does not answer that exact call is a plane the merge refuses, so the
+# recipe's output is held to it here rather than at a merge on a host.
+@test "the built extension's signature answers systemd's userspace check" {
+    command -v mkfs.erofs >/dev/null ||
+        skip "mkfs.erofs (erofs-utils) is absent; CI installs it"
+    { command -v systemd-repart >/dev/null ||
+        [[ -x /usr/lib/systemd/systemd-repart ]]; } ||
+        skip "systemd-repart is absent; CI installs systemd"
+    command -v openssl >/dev/null || skip "openssl is absent"
+
+    local src=$BATS_TEST_TMPDIR/src key=$BATS_TEST_TMPDIR/key.pem \
+        cert=$BATS_TEST_TMPDIR/cert.pem other=$BATS_TEST_TMPDIR/other.pem
+    install -d "$src/usr/lib/systemd/system"
+    printf '%s\n' '[Unit]' 'Description=sysext signature test' '' \
+        '[Service]' 'Type=oneshot' 'ExecStart=/bin/true' '' \
+        '[Install]' 'WantedBy=multi-user.target' \
+        >"$src/usr/lib/systemd/system/sysext-test.service"
+    openssl req -x509 -newkey rsa:2048 -keyout "$key" -out "$cert" \
+        -days 1 -nodes -subj '/CN=sysext-signature-test' >/dev/null 2>&1
+    openssl req -x509 -newkey rsa:2048 -keyout "$BATS_TEST_TMPDIR/other.key" \
+        -out "$other" -days 1 -nodes -subj '/CN=another-key' >/dev/null 2>&1
+    run "$build" --host server --source "$src" --out "$BATS_TEST_TMPDIR/out" \
+        --key "$key" --cert "$cert"
+    assert_success
+    local raw=$BATS_TEST_TMPDIR/out/server.sysext.raw
+
+    # The record the merge reads, out of the signature partition.
+    local start size
+    read -r start size < <(sfdisk -d "$raw" |
+        awk -F'[=, ]+' '$0 ~ /verity-sig/ { for (i = 1; i <= NF; i++) {
+            if ($i == "start") s = $(i + 1)
+            if ($i == "size") n = $(i + 1) } } END { print s, n }')
+    assert [ -n "$start" ]
+    assert [ -n "$size" ]
+    dd if="$raw" of="$BATS_TEST_TMPDIR/sig.json" bs=512 skip="$start" \
+        count="$size" status=none
+    python3 - "$BATS_TEST_TMPDIR/sig.json" "$BATS_TEST_TMPDIR/sig.der" \
+        "$BATS_TEST_TMPDIR/root.hex" "$BATS_TEST_TMPDIR/fingerprint" <<'PY'
+import base64, json, sys
+record, der, root, fingerprint = sys.argv[1:5]
+doc = json.loads(open(record, 'rb').read().rstrip(b'\0').decode())
+open(der, 'wb').write(base64.b64decode(doc['signature']))
+open(root, 'w').write(doc['rootHash'])
+open(fingerprint, 'w').write(doc['certificateFingerprint'])
+PY
+
+    # The record names the certificate the images install as the anchor.
+    assert_equal "$(openssl x509 -in "$cert" -outform der |
+        openssl dgst -sha256 -r | cut -d' ' -f1)" \
+        "$(cat "$BATS_TEST_TMPDIR/fingerprint")"
+    # The exact call: hex root hash as content, the anchor as the only signer.
+    run openssl cms -verify -inform DER -in "$BATS_TEST_TMPDIR/sig.der" \
+        -content "$BATS_TEST_TMPDIR/root.hex" -binary -nointern \
+        -certfile "$cert" -noverify -out /dev/null
+    assert_success
+    # A different key is refused, which is what the merge policy turns fatal.
+    run openssl cms -verify -inform DER -in "$BATS_TEST_TMPDIR/sig.der" \
+        -content "$BATS_TEST_TMPDIR/root.hex" -binary -nointern \
+        -certfile "$other" -noverify -out /dev/null
+    assert_failure
+}
+
 # The pair's RPM is extracted before the manifest rows, and both name
 # /usr/share/umbriel/config.toml: the repository's fallback is what a session must
 # read, so a row has to win over the tree an earlier layer staged (SDLC #1265).

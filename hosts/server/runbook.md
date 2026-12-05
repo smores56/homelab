@@ -2058,7 +2058,9 @@ so the password unit's failure must be its own input
 
 `device-mapper: ... Required key not available` is the untrusted signature
 partition: `root=verity` still sets up verity and ignores the signature, and the
-signed trust store is T2.
+signed trust store is T2. This spike is the one place that policy is deliberate —
+it runs on a throwaway key — and it must never reach a real merge, which is
+`root=signed` (§5.17).
 
 Roll back the spike:
 
@@ -2165,7 +2167,7 @@ probe and a half-swapped host is worse than a host whose timer went red.
 
 ```sh
 sudo cp -a /var/lib/extensions/server.sysext.raw.prev /var/lib/extensions/server.sysext.raw
-sudo systemd-sysext refresh --image-policy=root=verity+signed
+sudo systemd-sysext refresh --image-policy=root=signed
 sudo systemctl daemon-reload
 ```
 
@@ -2174,6 +2176,102 @@ a rollback target that matters is copied out of `/var/lib/extensions` before the
 timer runs again. `bootc rollback` does not cover this: `/usr` comes from the image
 and the extension merges above it, so the bootc deployment and the extension are
 reverted separately. Neither covers `/var` or the datasets.
+
+The merge policy is the gate, not the presence of a policy. It is `root=signed`
+since SDLC #1344; the string before it, `root=verity+signed`, parsed with `verity`
+in the mask, so a signature that did not verify fell back to the root hash and
+the merge exited 0 — smortress logged `Required key not available` and then
+`Merged` on 2026-12-05. `signed` carries no verity-only alternative: an image
+with no signature partition fails the policy, and a foreign key or a bad
+signature fails when the volume is activated (`do_crypt_activate_verity()`),
+both before `/usr` moves — `refresh` dissects every image in a private namespace
+and only swaps the overlay once all of them succeed. An image that is not an
+extension tree is counted among the ignored ones instead.
+
+The policy only holds because the anchor is
+`/usr/lib/verity.d/homelab-sysext.crt`. The kernel keyring never holds this key
+for a runtime extension — dm-verity activation answers `Required key not
+available` on every merge — so systemd verifies in userspace, and that validator
+enumerates only `*.crt` (`validate_signature_userspace()` in
+`src/shared/dissect-image.c`). An anchor named `.pem` is skipped without a word,
+which is the state this change was made against: verification was never
+attempted, and only the root hash gated the merge.
+
+The verdict depends on three things, each of which fails closed into an unmerged
+`/usr` at boot: a systemd built with OpenSSL, the validator's allow switches on
+(`DISSECT_IMAGE_ALLOW_USERSPACE_VERITY` is set by `systemd-sysext`;
+`$SYSTEMD_ALLOW_USERSPACE_VERITY` and `systemd.allow_userspace_verity=` default
+to on), and an extensions directory whose every image the anchor covers — a
+leftover throwaway DDI refuses the whole refresh, so prune `/var/lib/extensions`
+before the boot that carries `.crt`. The store is a directory search as well:
+`/etc/verity.d`, `/run/verity.d` and `/usr/local/lib/verity.d` are read with the
+same `.crt` suffix, and an empty same-named file there masks the image's anchor.
+
+Rehearse the refusal on a copy of the live image with one base64 character of its
+signature changed. Flip the second-to-last character: the DER ends in the
+signer's signature OCTET STRING, so whatever the key type and certificate size,
+the change lands inside the signature, the envelope still parses, the JSON and
+the root hash still match, and the signature is the only input that fails. A
+midpoint flip lands in the embedded certificate, which `PKCS7_NOINTERN` ignores —
+the anchor is what OpenSSL is given — so that copy verifies and merges. Zeroing
+the partition fails while the metadata is read, before the policy is consulted,
+and a flip on a length byte leaves the envelope unparseable, which fails under
+both policies. The timer stops for the length of the rehearsal: a run that finds
+the changed file re-downloads the release and copies the bad image into `.prev`,
+which is the rollback.
+
+A host whose booted image still carries the anchor as `.pem` can run the whole
+rehearsal now: `/etc/verity.d` is searched before the image's, so the certificate
+is staged there, proven, and removed again. The first `refresh` after staging is
+the "correct key still merges" half.
+
+```sh
+image=/var/lib/extensions/server.sysext.raw   # laptop.sysext.raw on the laptop
+read -r start size < <(sfdisk -d "$image" | awk -F'[=, ]+' '$0 ~ /verity-sig/ {
+    for (i = 1; i <= NF; i++) { if ($i == "start") s = $(i + 1); if ($i == "size") n = $(i + 1) } }
+  END { print s, n }')
+
+sudo systemctl stop sysext-update.timer
+sudo install -D -m 0644 /usr/lib/verity.d/homelab-sysext.pem /etc/verity.d/homelab-sysext.crt
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed; echo "rc=$?"   # 0
+
+sudo cp -a "$image" /tmp/server.sysext.raw.good
+sudo cp -a "$image" /tmp/server.sysext.raw.bad
+sudo dd if=/tmp/server.sysext.raw.bad of=/tmp/sig.json bs=512 skip="$start" count="$size" status=none
+sudo python3 - /tmp/sig.json <<'PY'
+import re, sys
+b = open(sys.argv[1], 'rb').read()
+m = re.search(rb'"signature"\s*:\s*"([A-Za-z0-9+/=]+)"', b)
+i = m.start(1) + len(m.group(1).rstrip(b'=')) - 2
+b = bytearray(b)
+b[i] = ord('A') if b[i] != ord('A') else ord('B')
+open(sys.argv[1], 'wb').write(bytes(b))
+PY
+sudo dd if=/tmp/sig.json of=/tmp/server.sysext.raw.bad bs=512 seek="$start" conv=notrunc status=none
+sudo mv /tmp/server.sysext.raw.bad "$image"
+
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed; echo "rc=$?"   # nonzero
+sudo systemd-sysext status                            # still merged: the plane never moved
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed; echo "rc=$?"   # 0
+
+sudo cp -a /tmp/server.sysext.raw.good "$image"
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed; echo "rc=$?"   # 0
+sudo rm -f /tmp/server.sysext.raw.good /tmp/sig.json
+sudo rm -f /etc/verity.d/homelab-sysext.crt
+sudo rmdir --ignore-fail-on-non-empty /etc/verity.d
+sudo systemctl start sysext-update.timer
+```
+
+The four `rc`s are 0, nonzero, 0, 0: the signed image merges, the tampered copy is
+refused under `root=signed` and merged under the old string, and the restored file
+merges again. If the tampered `refresh` is zero the signature still verified, and
+if both of its calls fail the envelope no longer parses; restore and retry in
+either case. A timer run that
+merges a refused image exits through `OnFailure=deploy-page@sysext-update.service`.
+The restore is part of the drill — `sysext-boot.service` merges the same file at
+the next boot. The drill runs after a boot whose image carries the `.crt` anchor;
+with the anchor still named `.pem` the first `refresh` refuses for want of a
+certificate instead.
 
 A verify failure is not a rollback either. `does not verify` in the updater's
 journal means the merged tree asks for something this host cannot run — an

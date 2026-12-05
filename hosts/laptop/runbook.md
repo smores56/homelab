@@ -346,7 +346,7 @@ ls -l /var/lib/extensions/laptop.sysext.raw*
 # with the SAME policy the updater uses: the default accepts an image whose
 # signature could not be validated, which would gate nothing
 sudo cp /var/lib/extensions/laptop.sysext.raw.prev /var/lib/extensions/laptop.sysext.raw
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed
 sudo systemctl restart greetd     # or log out and in
 ```
 
