@@ -243,11 +243,12 @@ RUN set -eux; \
 # would take the host off the network with no recovery but the provider's VNC
 # console. A build carries no host keys yet and sshd refuses to start without one,
 # so the check runs against a throwaway key that is deleted in the same layer. The
-# sshd -T queries are what prove the policy itself, not just that it parses: the
-# password and root-login answers from a public address and from loopback, both
-# key-only, and that the shipped key's own type is in the accepted list. The keyword
+# two -T queries are what prove the policy itself, not just that it parses: one
+# arrival from a public address and one from loopback, both key-only. The keyword
 # match is case-insensitive because OpenSSH 10 prints CamelCase names, and a
-# lowercase comparison would read "no output" as success.
+# lowercase comparison would read "no output" as success. The image ships no key
+# to derive a type from (Ignition delivers it), so the server build owns that
+# assertion; this box's key type is held by the Ignition test.
 RUN set -eux; \
     mkdir -p /run/sshd; \
     tmp=$(mktemp -d); \
@@ -258,9 +259,6 @@ RUN set -eux; \
         echo "sshd accepts a password from $addr; the edge is keys only" >&2; exit 1; }; \
       test "$(sshd -T -o HostKey="$tmp/hostkey" -C addr="$addr",user=root | awk 'tolower($1) == "permitrootlogin" { print tolower($2) }')" = prohibit-password || { \
         echo "sshd permits more than a key login for root from $addr" >&2; exit 1; }; \
-      keytype=$(awk '{print $1}' /etc/ssh/authorized_keys.d/smores); \
-      sshd -T -o HostKey="$tmp/hostkey" -C addr="$addr",user=root | awk -v t="$keytype" 'tolower($1) == "pubkeyacceptedalgorithms" { n = split(tolower($2), a, ","); for (i = 1; i <= n; i++) if (a[i] == t) found = 1 } END { exit !found }' || { \
-        echo "sshd does not accept the shipped login key type from $addr" >&2; exit 1; }; \
     done; \
     rm -rf "$tmp"
 
