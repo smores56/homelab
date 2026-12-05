@@ -27,6 +27,7 @@ from pathlib import Path
 from ...errors import DataPlaneError, ValidationError
 from ..state import FeedState
 from .browsing_sync import collect_browsing_sync
+from .caldav import CalendarClient
 from .calendar import SOURCE_ID as CALENDAR_SOURCE
 from .calendar import collect_calendar
 from .feed import FeedRun
@@ -34,6 +35,8 @@ from .finance import SOURCE_ID as FINANCE_SOURCE
 from .finance import collect_simplefin
 from .history import SOURCE_ID as BROWSING_SOURCE
 from .simplefin import AccessUrl, fetch_accountset
+from .thundermail import SOURCE_ID as THUNDERMAIL_SOURCE
+from .thundermail import collect_thundermail
 
 EXIT_REFUSED = 3
 
@@ -49,6 +52,7 @@ _SOURCE_IDS = {
     "calendar": CALENDAR_SOURCE,
     "finance": FINANCE_SOURCE,
     "browsing-sync": BROWSING_SOURCE,
+    "thundermail": THUNDERMAIL_SOURCE,
 }
 
 
@@ -101,6 +105,35 @@ def _parser() -> argparse.ArgumentParser:
         "--pages",
         default=None,
         help="the page tree for events/<id>.ics; defaults to --feed",
+    )
+
+    thundermail = subparsers.add_parser("thundermail", help="the Thundermail calendars over CalDAV")
+    thundermail.add_argument("--url", required=True, help="the CalDAV discovery URL")
+    thundermail.add_argument("--user", required=True, help="the account the credential belongs to")
+    thundermail.add_argument(
+        "--key-file",
+        required=True,
+        help="read the app password from this file on every request",
+    )
+    thundermail.add_argument(
+        "--feed",
+        required=True,
+        help="the feed directory that holds state.json",
+    )
+    thundermail.add_argument(
+        "--pages",
+        default=None,
+        help="the page tree for <collection>/<uid>.ics; defaults to --feed",
+    )
+    thundermail.add_argument(
+        "--allow-empty-collection",
+        action="store_true",
+        help="accept a recorded collection that lists no objects",
+    )
+    thundermail.add_argument(
+        "--allow-missing-collection",
+        action="store_true",
+        help="accept a recorded collection the home no longer lists",
     )
 
     finance = subparsers.add_parser("finance", help="a SimpleFIN AccountSet document")
@@ -209,6 +242,14 @@ def run(args: argparse.Namespace) -> int:
 def _collect(args: argparse.Namespace, state: FeedState, captured_at: str) -> FeedRun:
     if args.source == "calendar":
         report = collect_calendar(args.entities, state, captured_at=captured_at)
+    elif args.source == "thundermail":
+        report = collect_thundermail(
+            CalendarClient(args.url, args.user, args.key_file),
+            state,
+            captured_at=captured_at,
+            allow_empty_collection=args.allow_empty_collection,
+            allow_missing_collection=args.allow_missing_collection,
+        )
     elif args.source == "finance":
         if bool(args.accountset) == bool(args.access_url_file):
             raise ValidationError("finance wants exactly one of --accountset and --access-url-file")

@@ -31,7 +31,7 @@ raw() { # <arguments...>
     # argparse prints the choices in the usage line, so this is the whole
     # surface a unit can name: anything else here is a deleted collector back.
     assert_equal "$(python3 -m data_plane.collectors.raw --help 2>&1 |
-        sed -n 's/.*{\(.*\)}.*/\1/p' | head -1)" 'calendar,finance,browsing-sync'
+        sed -n 's/.*{\(.*\)}.*/\1/p' | head -1)" 'calendar,thundermail,finance,browsing-sync'
 }
 
 @test "the deleted local-tree and Maildir subcommands are gone" {
