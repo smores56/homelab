@@ -602,7 +602,13 @@ class FeedState:
         for path in self._root.rglob("*"):
             if path.is_dir() or path.is_symlink() or path == self.path:
                 continue
-            if path.relative_to(self._root).as_posix() in pages:
+            relative = path.relative_to(self._root)
+            # A dot directory is the operator's: the staged swap sets the
+            # previous tree aside inside the pages root, and a sweep must not
+            # descend into the only local way back.
+            if any(part.startswith(".") for part in relative.parts[:-1]):
+                continue
+            if relative.as_posix() in pages:
                 continue
             if path.name.startswith(".") and not path.name.endswith(".tmp"):
                 continue

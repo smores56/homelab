@@ -177,3 +177,19 @@ def test_the_password_is_read_again_for_each_request(serve, key_file):
     client.principal()
 
     assert [r["authorization"] for r in fake.requests] == [basic(KEY), basic("rotated")]
+
+
+def test_a_redirect_to_another_origin_is_refused(serve, key_file):
+    """A 3xx must not move the credential to a host the guard never saw.
+
+    urllib's default redirect handler rebuilds the request with the same
+    Authorization header, so a compromised or misconfigured provider could
+    collect the app password from any origin it names.
+    """
+
+    target = serve()
+    fake = serve(redirect=target.url + "elsewhere/")
+
+    with pytest.raises(CalDAVError, match="302"):
+        CalendarClient(fake.url, USER, key_file).get(HOME + "personal/x.ics")
+    assert target.requests == []

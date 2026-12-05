@@ -65,9 +65,11 @@ class FakeCalDAV:
         home: str = HOME,
         refuse_auth: bool = False,
         truncate: bool = False,
+        redirect: str | None = None,
         etag_propstats: tuple[str, ...] = ("200 OK",),
     ) -> None:
         self.calendars = calendars if calendars is not None else default_calendars()
+        self.redirect = redirect
         self.principal = principal
         self.home = home
         self.refuse_auth = refuse_auth
@@ -131,6 +133,8 @@ class FakeCalDAV:
         return Handler
 
     def route(self, method: str, path: str, body: bytes):
+        if self.redirect is not None:
+            return 302, b"", {"Location": self.redirect}
         if self.refuse_auth:
             return 401, b"", {}
         if method == "PROPFIND":
