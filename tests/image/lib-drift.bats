@@ -104,6 +104,7 @@ mutation_fails() {
     fixture "$dir"
     mkdir -p "$dir/.worktrees/ghost/lib/containers"
     cp lib/containers/cosign.pub "$dir/.worktrees/ghost/lib/containers/"
+    printf 'still reads bootc/lib/ here\n' >"$dir/.worktrees/ghost/notes.md"
     run bash "$dir/scripts/check/lib-drift.sh"
     assert_success
     assert_output --partial 'checks, 0 problems'

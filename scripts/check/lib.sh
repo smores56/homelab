@@ -25,11 +25,13 @@ summary() {
   ((problems == 0))
 }
 
-# tree_files: every file that is this tree, and nothing that is not. `.git` is
-# history and `.worktrees/` holds other checkouts -- task worktrees live inside
-# the repository -- so neither is content here. A second checkout carries a copy
-# of this history, not a second copy of an artifact, and reading it fails every
-# branch from the tree it was cut from.
+# tree_files: every file on disk in this tree, minus the two directories that are
+# not this tree. `.git` is history, and `.worktrees/` holds other checkouts --
+# task worktrees live inside the repository -- so a second checkout carries a
+# copy of this history rather than a second copy of an artifact, and reading it
+# fails every branch from the tree it was cut from. A caller that means committed
+# content asks git (`git ls-files`); this one means what a stray render or an
+# untracked backup left on disk.
 tree_files() {
   find "${repo:?tree_files needs the caller to set repo}" \
     \( -path "$repo/.git" -o -path "$repo/.worktrees" \) -prune \

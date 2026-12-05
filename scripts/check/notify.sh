@@ -32,7 +32,7 @@ repo=$(cd -- "$(dirname -- "$self")/../.." && pwd -P)
 while (($#)); do
   case $1 in
     --repo)
-      repo=${2:?--repo needs a directory}
+      repo=$(cd -- "${2:?--repo needs a directory}" && pwd -P) || exit 2
       shift 2
       ;;
     -h | --help)
@@ -102,7 +102,7 @@ while IFS=$'\t' read -r file name; do
     fail "every pinger names a declared check" \
       "$file calls notify_ping $name, which $declaration does not declare"
 done < <(grep -rHnoE 'notify_ping[[:space:]]+[a-z0-9][a-z0-9._-]*' \
-  --include='*.sh' --include='*.yml' --exclude-dir=.git "$repo" 2>/dev/null |
+  --include='*.sh' --include='*.yml' --exclude-dir=.git --exclude-dir=.worktrees "$repo" 2>/dev/null |
   sed -E "s#^$repo/##; s#^([^:]+):[0-9]+:notify_ping[[:space:]]+#\1\t#" | sort -u)
 ((problems == before)) && ok "every pinger names a declared check"
 

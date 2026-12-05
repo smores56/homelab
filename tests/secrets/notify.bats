@@ -69,6 +69,7 @@ mutation_fails() { # <fragment> <mutation...>
 @test "a worktree inside the checkout is not part of the tree" {
 	mkdir -p "$work/.worktrees/ghost"
 	printf 'restic-ping-url\n' >"$work/.worktrees/ghost/deploy-ping-url.md"
+	printf 'notify_ping ghost-check success\n' >"$work/.worktrees/ghost/other.sh"
 	run run_checker "$work"
 	assert_success
 	assert_output --partial "0 problems"
