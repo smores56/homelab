@@ -7,9 +7,14 @@ was never looked up are both assertions.
 
 from __future__ import annotations
 
+import socket
 import unittest
+from unittest import mock
 
 import agent_egress_fixtures as fixtures
+
+from apps.agent_egress import resolver as resolver_module
+from apps.agent_egress.resolver import Resolver
 
 
 class ResolveTest(unittest.TestCase):
@@ -36,6 +41,23 @@ class ResolveTest(unittest.TestCase):
         answer = self.ask("sync.services.mozilla.com", qtype=28)
         self.assertEqual(fixtures.dns_rcode(answer), 0)
         self.assertEqual(fixtures.dns_answer_count(answer), 1)
+
+    def test_the_upstream_lookup_asks_for_one_family(self) -> None:
+        """A dual-family lookup costs five seconds when the netns has no IPv6
+        route: glibc waits the AAAA query out before answering from A, and the
+        responder is then too slow for the browser it exists to serve. The
+        listener is AF_INET only, so the lookup is too."""
+        resolver = Resolver(fixtures.waterfox_policy(), "waterfox", emit=fixtures.Recorder())
+        sock = fixtures.FakeSock()
+        answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))]
+        with mock.patch.object(
+            resolver_module.socket, "getaddrinfo", return_value=answer
+        ) as getaddrinfo:
+            resolver.handle(
+                sock, fixtures.dns_query("sync.services.mozilla.com"), ("127.0.0.1", 5353)
+            )
+        self.assertEqual(getaddrinfo.call_args.kwargs.get("family"), socket.AF_INET)
+        self.assertEqual(fixtures.dns_answer_count(sock.sent[-1]), 1)
 
     def test_an_unlisted_name_is_refused_without_resolving_it(self) -> None:
         answer = self.ask("evil.example.com")

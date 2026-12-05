@@ -112,8 +112,13 @@ class Resolver:
         return kept[:8]
 
     def _resolve_upstream(self, qname: str) -> list[str]:
+        # One family, on purpose. A netns with no IPv6 route makes glibc wait
+        # out the AAAA query before it answers from A -- measured at five
+        # seconds per name, which is longer than the browser's patience and
+        # would make this responder useless. The listener is AF_INET only, so
+        # there is no AAAA answer this process could route anyway.
         try:
-            infos = socket.getaddrinfo(qname, None, type=socket.SOCK_STREAM)
+            infos = socket.getaddrinfo(qname, None, family=socket.AF_INET, type=socket.SOCK_STREAM)
         except OSError as exc:
             self._emit("resolve-failed", source=self.source, qname=qname, reason=str(exc))
             return []
