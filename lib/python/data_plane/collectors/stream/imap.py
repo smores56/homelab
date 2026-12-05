@@ -873,6 +873,15 @@ def collect_mailbox(
             f"and {RECENT_INDEX} beside the folder feeds are the mailbox "
             "document and its index"
         )
+    # A leading dot is how the feed marks a directory the sweep leaves alone
+    # (the staged-swap runbook sets the old tree aside as `.tuta`), so a folder
+    # key that starts with one has no directory the collector could own.
+    hidden = [name for name in folders if folder_key(name).startswith(".")]
+    if hidden:
+        raise PublishError(
+            f"the mailbox lists a folder named {hidden[0]!r}; a leading '.' is "
+            "reserved for the feed's staging directories and cannot name a folder"
+        )
 
     vanished = sorted(_committed_feeds(state_root) - {folder_key(name) for name in folders})
     permitted = {folder_key(validate_folder(name)) for name in allow_missing_folders}

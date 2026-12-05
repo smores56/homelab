@@ -104,3 +104,14 @@ def test_a_clean_batched_pass_marks_nothing_absent(tmp_path, monkeypatch):
     with folder_reader(tmp_path) as reader:
         assert {row["absent_since"] for row in reader.live_rows()} == {None}
         assert reader.watermark == {"uidvalidity": 7, "uid": 10}
+
+
+def test_a_dot_folder_is_refused_before_anything_is_written(tmp_path):
+    """A folder key starting with `.` is the feed's own staging, never a page tree."""
+
+    provider = Provider([1])
+    provider.folders = lambda: [".hidden"]
+
+    with pytest.raises(PublishError, match="leading"):
+        imap.collect_mailbox(provider, tmp_path, STAMP)
+    assert not (tmp_path / ".hidden").exists()

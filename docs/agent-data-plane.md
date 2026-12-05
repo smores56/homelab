@@ -16,7 +16,7 @@ once, by its collector, into a feed. Every mount below is read-only except
 | files | `/srv/files` | the Syncthing tree: `todos/` and `notes/` writable, `vault/` read-only |
 | photos | `/srv/photos` | the photo library, its own Restic unit |
 | music | `/srv/music` | the music library, its own Restic unit |
-| calendar | `/opt/data/calendar/` | `events/<uid>.ics` — one VEVENT per file, no expansion; its ledger is under `/opt/data/feeds/calendar/` |
+| calendar | `/opt/data/calendar/` | one directory per calendar collection, `<collection>/<uid>.ics` — one VEVENT per file, no expansion; its ledger is under `/opt/data/feeds/calendar/` |
 | finance | `/opt/data/feeds/finance/` | one page per record — `accounts/<id>.json`, `transactions/<account>/<id>.json`, `connections/<id>.json` — and `state.json` |
 | browsing | `/opt/data/feeds/browsing/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json`; the Mozilla account's Sync history, read by `ffsclient` |
 | mail | `/opt/data/email/` | one directory per provider folder of `<uid>.eml` pages; its ledger and `recent.jsonl` are under `/opt/data/feeds/mail/` |

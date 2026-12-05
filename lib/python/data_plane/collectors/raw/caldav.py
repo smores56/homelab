@@ -78,6 +78,19 @@ def _default_port(scheme: str) -> int | None:
     return None
 
 
+class _RedirectsRefused(urllib.request.HTTPRedirectHandler):
+    """Refuse a 3xx instead of re-sending the credential to the redirect target.
+
+    urllib rebuilds a redirected request with the original headers, and the
+    same-origin guard only sees hrefs this client names -- never a Location the
+    server picks. A provider with nothing to redirect has no reason to answer
+    one here, so the refusal is total.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class CalendarClient:
     """One account's CalDAV reads; the credential never leaves its origin."""
 
@@ -86,6 +99,7 @@ class CalendarClient:
         self.user = user
         self.key_file = key_file
         self.timeout = timeout
+        self._opener = urllib.request.build_opener(_RedirectsRefused())
         parts = urllib.parse.urlsplit(self.url)
         self.scheme = parts.scheme.lower()
         self.host = (parts.hostname or "").lower()
@@ -154,7 +168,7 @@ class CalendarClient:
         request_headers.update(headers or {})
         request = urllib.request.Request(target, data=data, headers=request_headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with self._opener.open(request, timeout=self.timeout) as response:
                 return response.status, response.headers, response.read()
         except urllib.error.HTTPError as exc:
             code = exc.code

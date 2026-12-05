@@ -2561,6 +2561,9 @@ sudo jq -r '.pages | to_entries[] | "\(.key) \(.value.sha256)"' \
   /var/lib/agent/feeds/calendar/state.json | sort | sha256sum
 sudo jq -r '"\(.watermark.collections) collections, written \(.counts.written)"' \
   /var/lib/agent/feeds/calendar/state.json
+# The timer was stopped at the start and the two passes above ran the instance
+# directly, so put the schedule back before the cleanup takes the old units away.
+sudo systemctl start agent-collect-calendar.timer
 ```
 
 **Delete the leftovers.** Only after both steady passes, because everything
@@ -2578,9 +2581,9 @@ sudo rm -rf /root/tuta-baseline
 # missing; the container it started is not, and neither are its credentials.
 sudo systemctl stop agent-tmail.service 2>/dev/null || true
 sudo podman rm -f agent-tmail 2>/dev/null || true
-sudo podman secret rm tmail-bridge-password
+sudo podman secret rm tmail-bridge-password 2>/dev/null || true
 sudo podman rmi ghcr.io/smores56/homelab-platform/agent-tmail:latest \
-  ghcr.io/smores56/homelab-platform/tuta-calendar:latest
+  ghcr.io/smores56/homelab-platform/tuta-calendar:latest 2>/dev/null || true
 # The bridge's volume and the calendar client's store: a session, the GPG key that
 # unsealed it and its per-folder UID counters, and the store the old calendar pass
 # kept. Both are copies of the accounts' access.
@@ -2640,6 +2643,8 @@ sudo RESTIC_CACHE_DIR=/var/cache/restic RESTIC_IMAGE="$restic_image" \
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
 sudo ls -d "$drill/feeds"/email/* "$drill/feeds"/calendar/* \
   "$drill/feeds"/lib/agent/feeds/mail "$drill/feeds"/lib/agent/feeds/calendar
+# 5. The calendar timer is back on the schedule the stop took it off.
+sudo systemctl list-timers agent-collect-calendar.timer --no-pager
 ```
 
 ## 6. Recover
