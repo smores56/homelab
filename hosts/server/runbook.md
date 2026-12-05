@@ -898,10 +898,11 @@ it. `dotfiles` creates the root only on a host whose machine layer does not.
 ### 4.5 The update timers
 
 `platform-update.timer` fires at 03:00 America/New_York and starts
-`platform-update.service`, whose whole `ExecStart` is `bootc upgrade --apply`. The
-deployment tracks the published tag (`server:latest`), so the pull follows it,
-stages what it finds, and `--apply` reboots into the deployment only when the run
-staged something. The timer is not `Persistent=`, so a host that was off is not
+`platform-update.service`, whose whole `ExecStart` is
+`bootc upgrade --apply --soft-reboot=auto`. The deployment tracks the published
+tag (`server:latest`), so the pull follows it, stages what it finds, and `--apply`
+takes the restart only when the run staged something -- in userspace when the new
+deployment allows it, and as a full reboot when it does not (§5.21). The timer is not `Persistent=`, so a host that was off is not
 owed an update on the way up: the next window is the retry. Nothing on the host
 polls GitHub; the published tag is the reference. The edge runs the same shape at
 03:30 and the Pi at Sunday 04:30 against their own references
@@ -2664,6 +2665,41 @@ sudo ls -d "$drill/feeds"/email/*/ "$drill/feeds"/calendar/* \
 # 5. The calendar timer is back on the schedule the stop took it off.
 sudo systemctl list-timers agent-collect-calendar.timer --no-pager
 ```
+
+### 5.21 Soft reboot: what it resets, and forcing a full one
+
+The update window runs `bootc upgrade --apply --soft-reboot=auto` (§4.5). bootc
+stages the published tag and `--apply` takes the restart only when it staged
+something; `auto` makes that restart a **soft reboot** when the new deployment
+can take one -- the same kernel, initramfs, kargs, SELinux policy and bootloader
+-- and the usual full reboot when it cannot. `required` is deliberately not used:
+a kernel change must fall back to the reboot it needs instead of failing the
+night.
+
+A soft reboot resets every process. systemd re-executes, the units come up in the
+new userspace, and containers, the mail stream, the agent collectors and any
+`zellij` session end and restart. It does not reset the kernel, its modules,
+sysctls, firmware or the bootloader; a change to any of those is exactly what
+`auto` refuses to take as a soft reboot.
+
+Which one happened is recorded, not inferred: `systemctl show -p
+SoftRebootsCount` counts userspace restarts, and `/proc/sys/kernel/random/boot_id`
+moves only on a full reboot, so each window writes `soft`, `full` or `none` for
+the previous one to `/var/lib/homelab/update/restarts.tsv` (§4.5's timer, one
+window behind). The weekly reboot report reads that file.
+
+Force a full reboot when the question is the kernel:
+
+```sh
+# bootc has staged /run/nextroot: a plain reboot now becomes a soft one.
+sudo SYSTEMCTL_SKIP_AUTO_SOFT_REBOOT=1 systemctl reboot
+```
+
+A userspace that does not come up is the wedge case, and it is the same path: if
+units are stuck, `systemctl list-jobs` names what is holding the queue, and a
+reboot with that variable set replaces the whole system rather than re-executing
+it. `bootc rollback` is unchanged — a soft-rebooted deployment is an ordinary
+OSTree deployment, so it rolls back to the previous digest and boots it.
 
 ## 6. Recover
 

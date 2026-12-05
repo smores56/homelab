@@ -203,9 +203,11 @@ gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
 
 **The box pulls it at 03:30, not at the dispatch.**
 `platform-update.timer` fires at 03:30 and starts `platform-update.service`, whose
-whole `ExecStart` is `bootc upgrade --apply`: the deployment tracks the published
-tag (`edge:latest`), so the pull follows it, stages what it finds, and `--apply`
-reboots into it only when the run staged something. Nothing on the box polls GitHub
+whole `ExecStart` is `bootc upgrade --apply --soft-reboot=auto`: the deployment
+tracks the published tag (`edge:latest`), so the pull follows it, stages what it
+finds, and `--apply` takes the restart only when the run staged something -- a
+soft reboot when the new deployment allows one, a full reboot when it does not
+(§Soft reboot, below). Nothing on the box polls GitHub
 or a release feed; the timer is the only trigger, and the published tag is the
 reference. 03:30 is when the box moves, and greenboot judges that boot.
 
@@ -390,6 +392,31 @@ commands above — the counter spent, `bootc status` showing the previous
 deployment, and then a green boot after the removal that puts
 `boot_success=1 boot_counter=3` back. A slower equivalent without a drill file is
 `systemctl mask caddy` followed by a reboot, unmasked afterwards.
+
+### Soft reboot, and forcing a full one
+
+`platform-update.service` runs `bootc upgrade --apply --soft-reboot=auto`: a
+deployment that can take a soft reboot -- same kernel, initramfs, kargs, SELinux
+policy, bootloader -- restarts userspace instead of the box, and one that cannot
+(kernel, module, sysctl or policy change) takes the full reboot as before.
+
+Every process ends either way: the units, the runtime extension's Caddy, the
+containers and the outbound mail queue restart. The kernel, its modules, sysctls
+and firmware survive a soft reboot and are not reset by it.
+
+The window records which happened in `/var/lib/homelab/update/restarts.tsv`
+(`soft`, `full` or `none`, one window behind; `systemctl show -p
+SoftRebootsCount` and `/proc/sys/kernel/random/boot_id` are the evidence), and
+the weekly reboot report reads the same file.
+
+To force a full reboot once bootc has staged `/run/nextroot`:
+
+```sh
+sudo SYSTEMCTL_SKIP_AUTO_SOFT_REBOOT=1 systemctl reboot
+```
+
+If units are stuck, `systemctl list-jobs` names the queue and the same command is
+the way out. `bootc rollback` is unchanged.
 
 ### Move the box's state into the homelab namespace
 

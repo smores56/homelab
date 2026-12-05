@@ -52,6 +52,20 @@ load helpers
     assert grep -qF 'lib/containers/sysext-verity.pem' "$kit"
 }
 
+# The soft reboot is the update path's new half, and an operator needs three
+# things from the runbook: what it resets, how to force the full reboot once bootc
+# has staged a soft one, and where the host recorded which happened. The server
+# and the edge both run the window, so both statements are checked.
+@test "both runbooks hold the soft reboot and its force" {
+	for runbook in hosts/server/runbook.md hosts/edge/runbook.md; do
+		assert grep -qF 'bootc upgrade --apply --soft-reboot=auto' "$runbook"
+		assert grep -qF 'SYSTEMCTL_SKIP_AUTO_SOFT_REBOOT=1 systemctl reboot' "$runbook"
+		assert grep -qF 'SoftRebootsCount' "$runbook"
+		assert grep -qF '/var/lib/homelab/update/restarts.tsv' "$runbook"
+		assert grep -qF 'bootc rollback' "$runbook"
+	done
+}
+
 @test "the edge runbook holds its drill and the edge update timer" {
     runbook=hosts/edge/runbook.md
     assert grep -qF 'Daily deploy and greenboot rollback drill (edge)' "$runbook"
