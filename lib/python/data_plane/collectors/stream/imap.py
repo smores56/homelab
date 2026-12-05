@@ -981,29 +981,25 @@ def _list_name(line: bytes) -> str:
         ) from exc
 
 
-def pinned_tls_context(ca_file: str | Path) -> ssl.SSLContext:
-    """A context that trusts exactly the certificate in ``ca_file``, by bytes.
+def tls_context() -> ssl.SSLContext:
+    """The context a stream connection verifies its peer with.
 
-    TutaBridge hardcodes its certificate's subject alternative names to
-    ``localhost`` and ``127.0.0.1`` (``crates/bridge/src/tls.rs`` in
-    ``spartanz51/tutabridge``), so no DNS name this container could dial can
-    pass a hostname check -- ``agent-tmail`` included. The pin
-    replaces that check: only a peer presenting that exact certificate
-    verifies, which is the guarantee the bridge's own healthcheck relies on and
-    the one the LOGIN credential needs on the collectors' network.
+    The host is the provider's own mail server, so the peer is checked the way
+    any other client checks it: the system trust store, ``CERT_REQUIRED`` and
+    the name the connection was dialled at. ``imaplib`` on its own builds a
+    context that trusts nothing and checks no name, which is why every connect
+    goes through this function rather than the default constructor.
     """
 
-    context = ssl.create_default_context(cafile=str(ca_file))
-    context.check_hostname = False
-    return context
+    return ssl.create_default_context()
 
 
 class ImapMailbox(Mailbox):
-    """``imaplib`` behind the collector's seam, pinned to the bridge's certificate.
+    """``imaplib`` behind the collector's seam, its peer verified by name.
 
-    The connection is TLS verified against the certificate the bridge generated
-    (``--ca-file``), and authentication is plain ``LOGIN`` with the bridge
-    password: the certificate is what protects the credential on this network.
+    The connection's certificate chain must verify against the system trust
+    store and must name the host it was reached at; authentication is plain
+    ``LOGIN`` over that connection.
     """
 
     def __init__(
@@ -1012,10 +1008,9 @@ class ImapMailbox(Mailbox):
         port: int,
         user: str,
         password: str,
-        ca_file: str | Path,
     ) -> None:
         self._client = imaplib.IMAP4_SSL(
-            host, port, ssl_context=pinned_tls_context(ca_file), timeout=IDLE_READ_TIMEOUT
+            host, port, ssl_context=tls_context(), timeout=IDLE_READ_TIMEOUT
         )
         try:
             status, data = self._client.login(user, password)
@@ -1203,7 +1198,6 @@ class StreamCollector:
         port: int,
         user: str,
         password: str,
-        ca_file: str | Path,
         debounce: float,
         reconcile: float,
         allow_empty_folders: frozenset[str] = frozenset(),
@@ -1215,7 +1209,6 @@ class StreamCollector:
         self._port = port
         self._user = user
         self._password = password
-        self._ca_file = Path(ca_file)
         self._debounce = debounce
         self._reconcile = reconcile
         self._allow_empty_folders = allow_empty_folders
@@ -1233,7 +1226,7 @@ class StreamCollector:
     # -- the wire ---------------------------------------------------------- #
 
     def connect(self) -> ImapMailbox:
-        return ImapMailbox(self._host, self._port, self._user, self._password, self._ca_file)
+        return ImapMailbox(self._host, self._port, self._user, self._password)
 
     def run(self) -> int:
         self._install_signal_handlers()
@@ -1433,7 +1426,6 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", type=int, default=1143)
     parser.add_argument("--user", required=True)
     parser.add_argument("--password-file", required=True)
-    parser.add_argument("--ca-file", required=True)
     parser.add_argument(
         "--root",
         required=True,
@@ -1507,9 +1499,6 @@ def main(argv: Iterable[str] | None = None) -> int:
     if not password:
         print(f"mail-stream: {args.password_file} is empty", file=sys.stderr)
         return 2
-    if not Path(args.ca_file).is_file():
-        print(f"mail-stream: {args.ca_file} is not a file", file=sys.stderr)
-        return 2
 
     collector = StreamCollector(
         root=args.pages_root or args.root,
@@ -1518,7 +1507,6 @@ def main(argv: Iterable[str] | None = None) -> int:
         port=args.port,
         user=args.user,
         password=password,
-        ca_file=args.ca_file,
         debounce=args.events_debounce,
         reconcile=args.reconcile_interval,
         allow_empty_folders=frozenset(args.allow_empty_folder),

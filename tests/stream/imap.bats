@@ -340,8 +340,18 @@ from data_plane.collectors.stream import imap
 
 base = [
     "--host", "h", "--user", "u", "--password-file", "/dev/null",
-    "--ca-file", "/dev/null", "--root", "/tmp/none",
+    "--root", "/tmp/none",
 ]
+# The pinned CA and its flag are gone with the local bridge: a peer is verified
+# by name against the system trust store, so a --ca-file is a typo, not a
+# narrower trust. Refused at the command line rather than ignored.
+assert "--ca-file" not in imap._parser().format_help()
+try:
+    imap._parser().parse_args(base + ["--ca-file", "/dev/null"])
+except SystemExit:
+    pass
+else:
+    raise AssertionError("--ca-file is still accepted")
 args = imap._parser().parse_args(base)
 assert args.allow_empty_folder == [], args
 args = imap._parser().parse_args(base + ["--allow-empty-folder", "Archive"])
