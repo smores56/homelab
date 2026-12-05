@@ -127,6 +127,9 @@ commit() {
 # classify <event> <before> <sha> <artifact>: one run of the program, in the
 # fixture checkout, with the environment a caller would give it.
 classify() {
-	env GITHUB_EVENT_NAME="$1" BEFORE="$2" SHA="$3" ARTIFACT="$4" HOST=server \
+	# -u GITHUB_OUTPUT: a step's output file is set for the whole CI job, and the
+	# classifier writes there instead of stdout when it sees one. Unset locally,
+	# so without this the suite only fails on the runner.
+	env -u GITHUB_OUTPUT GITHUB_EVENT_NAME="$1" BEFORE="$2" SHA="$3" ARTIFACT="$4" HOST=server \
 		"$classifier"
 }
