@@ -1589,10 +1589,11 @@ then start the units.
 
 ### 5.7 Collector sign-ins
 
-Each collector needs one credential this repository cannot invent, entered in the
-application's own UI: the SimpleFIN access URL, the TutaBridge session and its
-local IMAP password, the Tuta calendar session, and the Mozilla account's Sync
-session, created once inside a container. **The SimpleFIN access URL embeds the
+Each collector needs one credential this repository cannot invent: the SimpleFIN
+access URL, the TutaBridge session and its local IMAP password and the Tuta
+calendar session are entered in the application's own UI, and the Mozilla
+account's Sync session is created once inside a container, because its reader has
+no UI. **The SimpleFIN access URL embeds the
 account credentials**: never paste it into a shell that logs.
 
 **Every collector is personal-only**: the general deployment holds no personal
@@ -1627,16 +1628,23 @@ exactly one interactive moment, and it is the one below.
 unit and never a command line typed on the host: the value would land in the
 shell history, the journal and `podman inspect`. Run it in a container whose
 argv holds nothing but the reader's own flags, and type the password into the
-container's shell:
+container's shell. `--user 1000:1000` is not optional: without it the file is
+written by root, and every pass of the unit -- which runs as 1000 -- fails to read
+a session that `check-session` in this container calls valid:
 
 ```sh
 sudo podman run --rm -it \
   --network systemd-agent-waterfox \
   --env HTTPS_PROXY=http://10.89.74.2:3128 \
+  --user 1000:1000 --read-only --cap-drop=all --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=32m \
   --volume /var/lib/agent/local/quarantine/firefox-sync:/sync:z \
   --entrypoint /bin/sh \
   ghcr.io/smores56/homelab-platform/agent-runtime:latest
-# inside the container, where the password never becomes an argument of podman:
+# inside the container, where the password never becomes an argument of podman
+# (it is still an argument of ffsclient itself, readable from `podman top` for
+# as long as the process lives: this is a one-shot, not a daemon, and
+# --rm leaves nothing behind):
 read -r fxpassword
 ffsclient login <the account's address> "$fxpassword" --otp <six digits> \
   --sessionfile /sync/session.secret --device-name smortress
@@ -1644,9 +1652,9 @@ ffsclient check-session --sessionfile /sync/session.secret; echo $?
 exit
 ```
 
-A successful login writes `/sync/session.secret` (0600, uid 1000), and that file
-is the whole credential: the unit mounts its directory read-write only for the
-pull, and the feed never holds a copy. `check-session` exits 0 on a valid
+A successful login writes `/sync/session.secret` (0600, owned by 1000:1000), and
+that file is the whole credential: the unit mounts its directory read-write only
+for the pull, and the feed never holds a copy. `check-session` exits 0 on a valid
 session, 81 when the account rejected it and 64 when there is no file at all. The
 account's connected-devices list gains a `smortress` entry; revoking that entry
 is what invalidates the file, and the login above is then the only way back.
@@ -1657,6 +1665,12 @@ session, which is why the dataset is a Restic unit of its own. There is no SOPS
 entry for it -- the ciphertext would be a second copy of the same live credential,
 and the login above is repeatable in minutes.
 
+`ffsclient` rewrites the file in place when it refreshes, so a pass killed at the
+wrong instant can leave it empty or half-written: the unit then refuses every
+tick with `failed to unmarshal session file`, which the journal says verbatim.
+`ConditionPathExists` still passes in that state, so the tick is a failure and not
+a skip. Recovery is the login above, run again; nothing else repairs the file.
+
 The pass runs on its timer; nothing has to be started by hand, and starting it
 by hand is how one is checked:
 
@@ -1666,10 +1680,31 @@ sudo journalctl -u agent-collect@sync -o cat -n 20
 ```
 
 **The first pulled visit is the proof**: `/opt/data/feeds/browsing/state.json`
-moves its `captured_at` and its `sync_modified`, and `history.jsonl` grows past
-the rows the local Places copy had. A pass whose `sync_modified` never moves is a
+moves its `captured_at` and its `sync_modified`, and `history.jsonl` grows where
+this host could not previously see -- a device that had stopped syncing, a page
+past the twenty-visit window. A pass whose `sync_modified` never moves is a
 rejected session (`check-session` above) or a refused hostname -- `sudo
 journalctl -u agent-egress-proxy` names the host the policy did not grant.
+
+**The retired browser's data is deleted only after that proof**, and by hand,
+because it is the irreversible half: the profile is a copy of the account's
+session and nothing in the tree references it any more.
+
+```sh
+# The profile holds `signedInUser.json`, `logins.json` and `key4.db`: deleting it
+# revokes this host from the account by removing the only copy of its session.
+sudo rm -rf /var/lib/agent/local/quarantine/waterfox-profile \
+  /var/lib/agent/local/quarantine/waterfox
+sudo rm -f /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
+# The units are gone from the payload, but bootc keeps no /etc symlink it wrote:
+# drop the dangling wants links so nothing tries to start a unit that is not there.
+sudo find /etc/systemd/system -maxdepth 2 -name '*waterfox*' -print -delete
+sudo podman rm -f agent-waterfox 2>/dev/null || true
+```
+
+The bridge those units used is still named `agent-waterfox.network` and renamed
+in a maintenance window, not here (see the issue that tracks it): Podman refuses
+two bridges on one subnet, so the old one has to be removed first.
 
 **The retired Brave collector's data is deleted only after that proof**, and by
 hand, because it is the irreversible half. The feed, the profile and the bridge are

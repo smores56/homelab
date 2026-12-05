@@ -16,7 +16,6 @@ import agent_egress_fixtures as fixtures
 from apps.agent_egress import policy as policy_module
 from apps.agent_egress.policy import Policy, PolicyError
 from apps.agent_egress.proxy import main as proxy_main
-from apps.agent_egress.resolver import main as resolver_main
 
 
 def a_policy(**sources: list[str]) -> dict:
@@ -183,21 +182,12 @@ class StartupTest(unittest.TestCase):
             self.assertEqual(
                 proxy_main(["--policy", path, "--source", "waterfox", "--listen", "127.0.0.1:0"]), 1
             )
-            self.assertEqual(
-                resolver_main(
-                    ["--policy", path, "--source", "waterfox", "--listen", "127.0.0.1:0"]
-                ),
-                1,
-            )
 
     def test_the_proxy_refuses_a_source_the_document_does_not_name(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = fixtures.write_policy(tmp, a_policy(waterfox=["sync.services.mozilla.com:443"]))
             self.assertEqual(
                 proxy_main(["--policy", path, "--source", "nope", "--listen", "127.0.0.1:0"]), 1
-            )
-            self.assertEqual(
-                resolver_main(["--policy", path, "--source", "nope", "--listen", "127.0.0.1:0"]), 1
             )
 
     def test_a_listen_address_must_be_host_and_port(self) -> None:

@@ -6,8 +6,9 @@ Description=Every fifteen minutes, pull the account's Sync history into the brow
 # no path unit to lean on: the clock is the only trigger. Fifteen minutes is a
 # freshness choice -- a visit from the laptop lands within the quarter hour --
 # and the pass merges instead of windowing, so a tick that pulls nothing new
-# writes nothing.
-OnCalendar=*:0/15
+# leaves the page's bytes alone. The ledger is still rewritten with the run's own
+# timestamp: a reader polls it to tell "nothing new" from "the pass stopped".
+OnCalendar=*-*-* *:00/15:00
 AccuracySec=1m
 # `Persistent=true` for the same reason it is on every collector timer: a run
 # missed while the host was down is closed on the next boot. Here it is cheap --

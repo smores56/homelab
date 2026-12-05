@@ -2,8 +2,7 @@
 
 Nothing here talks to a network. The proxy is driven over a loopback listener the
 test creates and its upstream dialer is injected, so "no dial happened" is a fact
-the test can assert; the resolver is driven by calling `handle` with a socket
-stand-in, so no packet leaves the process.
+the test can assert.
 """
 
 from __future__ import annotations
@@ -16,7 +15,6 @@ from pathlib import Path
 
 from apps.agent_egress.policy import Policy
 from apps.agent_egress.proxy import Proxy
-from apps.agent_egress.resolver import Resolver
 
 #: The worked example, and only an example: the document is not keyed to it.
 WATERFOX = {"version": 1, "sources": {"waterfox": {"allow": ["sync.services.mozilla.com:443"]}}}
@@ -179,26 +177,3 @@ def read_headers(sock: socket.socket) -> bytes:
             break
         buf += chunk
     return buf
-
-
-def resolver_of(
-    policy_data: Policy, source: str, addresses: list[str]
-) -> tuple[Resolver, Recorder, list[str], FakeSock]:
-    log = Recorder()
-    asked: list[str] = []
-
-    def resolve(qname: str) -> list[str]:
-        asked.append(qname)
-        return list(addresses)
-
-    return Resolver(policy_data, source, resolve=resolve, emit=log), log, asked, FakeSock()
-
-
-class FakeSock:
-    """A socket stand-in that records what the resolver would have sent."""
-
-    def __init__(self) -> None:
-        self.sent: list[bytes] = []
-
-    def sendto(self, data: bytes, _peer: tuple[str, int]) -> None:
-        self.sent.append(data)

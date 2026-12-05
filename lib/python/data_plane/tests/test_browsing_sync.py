@@ -9,7 +9,7 @@ from data_plane.collectors.raw.browsing_sync import collect_browsing_sync
 from data_plane.collectors.raw.cli import main
 from data_plane.collectors.raw.history import HISTORY_PAGE, SOURCE_ID
 from data_plane.collectors.state import FeedState
-from data_plane.errors import PublishError
+from data_plane.errors import ManifestError, PublishError
 
 STAMP = "2026-12-05T06:00:00Z"
 VISIT = 1792462439935267  # PRTime: 2026-10-20T02:13:59Z
@@ -117,6 +117,45 @@ def test_a_title_that_arrives_later_replaces_an_empty_one(tmp_path) -> None:
     run(tmp_path, [envelope(title="Example")], captured_at="2026-12-05T06:15:00Z")
 
     assert page(tmp_path)[0]["title"] == "Example"
+
+
+def test_a_page_the_ledger_names_but_cannot_verify_is_refused(tmp_path) -> None:
+    # A truncated page is damage, not absence: the provider only carries a
+    # window, so a pass that treated the damage as "nothing held" would rewrite
+    # the page with the window and lose every visit that fell out of it.
+    run(tmp_path, [envelope()])
+    held = (tmp_path / HISTORY_PAGE).read_bytes()
+    (tmp_path / HISTORY_PAGE).write_bytes(held[:-5])
+
+    with pytest.raises(ManifestError):
+        run(
+            tmp_path,
+            [envelope(url="https://two.example/", ident="two000000000")],
+            captured_at="2026-12-05T06:15:00Z",
+        )
+
+    assert (tmp_path / HISTORY_PAGE).read_bytes() == held[:-5]
+
+
+def test_the_watermark_is_the_newest_modified_instant_not_the_longest_string(
+    tmp_path,
+) -> None:
+    # RFC 3339 with nanoseconds drops trailing zeros, so a string comparison
+    # ranks ":43.9Z" above ":43.900001Z" -- the later instant -- because "Z"
+    # sorts above "0". The watermark would then move backwards.
+    run(
+        tmp_path,
+        [
+            envelope(modified="2026-10-20T02:19:43.9Z"),
+            envelope(
+                url="https://two.example/",
+                ident="two000000000",
+                modified="2026-10-20T02:19:43.900001Z",
+            ),
+        ],
+    )
+
+    assert ledger(tmp_path)["watermark"] == {"sync_modified": "2026-10-20T02:19:43.900001Z"}
 
 
 def test_the_details_name_the_provider_and_count_the_window(tmp_path) -> None:

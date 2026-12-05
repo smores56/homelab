@@ -136,10 +136,6 @@ quadlet_publishes_nothing() { # quadlet
   fi
 }
 
-runtime_image_installs() { # path in the repository
-  grep -qF "$1" images/agent-runtime/Containerfile
-}
-
 # bats evaluates this whole file, register loops included, before the first test:
 # a section that lost either table would register nothing and report green, so
 # the wrappers every section file calls prove the tables are loaded first.

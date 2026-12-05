@@ -2,11 +2,12 @@
 
 One page and one source id: ``history.jsonl`` and ``browsing.history``. The id is
 what a reader joins on, so it belongs to the feed rather than to the producer that
-happened to write a pass, and a visit is the same row whether the account uploaded
-it or a browser wrote it locally -- ``{ts, url, title, host, visit_count}``.
+happened to write a pass, and a visit is one row --
+``{ts, url, title, host, visit_count}`` -- written in PRTime's seconds.
 
-Nothing here reads a provider or touches a feed; it is the vocabulary the
-collectors and their readers share.
+Nothing here reads a provider or touches a feed: it is the vocabulary the reader
+and the command line share, kept out of the producer so a second producer would
+not have to import one.
 """
 
 from __future__ import annotations

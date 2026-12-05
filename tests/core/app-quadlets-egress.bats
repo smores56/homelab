@@ -14,9 +14,9 @@ load ./app-quadlets-lib
 setup_file() { aq_setup_file; }
 setup() { aq_setup; }
 
-# 8d. The egress gate: an internal network with exactly two peers, and a policy
-#     that lives in the image. A collector's reach is a reviewed fact, not
-#     something a container can edit, and nothing is published.
+# 8d. The egress gate: an internal network with the allowlist proxy as its only
+#     peer, and a policy that lives in the image. A collector's reach is a
+#     reviewed fact, not something a container can edit, and nothing is published.
 @test "the browsing network is internal and addressed" {
   local waterfox_net=hosts/server/units/quadlet/agent-waterfox.network
   [[ -f $waterfox_net ]] && grep -qxF 'Internal=true' "$waterfox_net" && grep -qE '^Subnet=' "$waterfox_net"
@@ -31,13 +31,13 @@ document = json.load(open(sys.argv[1], encoding="utf-8"))
 # https://api.accounts.firefox.com/v1, its anti-bot fallback fetches
 # https://accounts.firefox.com/, the token exchange is
 # https://token.services.mozilla.com/1.0/sync/1.5, and the token server answers
-# with a per-account node under sync.services.mozilla.com. The browser's own
-# OAuth page (oauth.accounts.firefox.com) is gone: nothing outside a browser
-# ever opens it, so granting it was a hole with no client.
+# with a per-account node under sync.services.mozilla.com. The API host is named
+# exactly, not as `*.accounts.firefox.com`: the suffix grant would also admit the
+# browser's OAuth page, which no process here opens.
 assert list(document["sources"]) == ["waterfox"], document["sources"]
 assert document["sources"]["waterfox"]["allow"] == [
     "accounts.firefox.com:443",
-    "*.accounts.firefox.com:443",
+    "api.accounts.firefox.com:443",
     "token.services.mozilla.com:443",
     "*.sync.services.mozilla.com:443",
 ]
@@ -49,7 +49,13 @@ egress_gate() { # gate
 }
 
 egress_gate_joins_only_the_internal_network() { # gate
-  assert_equal "$(sed -n 's/^Network=agent-waterfox\.network.*//p' "$(egress_gate "$1")" | grep -c .)" 0
+  # Two attachments and no third: the internal bridge it answers on, and the
+  # collectors' network it reaches upstream through. The deleted responder shared
+  # exactly these two.
+  local file
+  file=$(egress_gate "$1")
+  assert_equal "$(grep -cE '^Network=' "$file")" 2
+  grep -qxF 'Network=agent-collect.network' "$file"
 }
 
 egress_gate_is_on_the_internal_network() { # gate

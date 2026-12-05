@@ -1,8 +1,8 @@
-"""Pure policy for the collector egress proxy and its DNS responder.
+"""Pure policy for the collector egress proxy.
 
 Nothing here touches the network or the filesystem: the policy document, host
-normalisation, the SNI parser and DNS framing are the whole contract, so both
-services stay thin and the tests can exercise every rejection path.
+normalisation and the SNI parser are the whole contract, so the proxy stays thin
+and the tests can exercise every rejection path.
 
 The document is JSON, one entry per source label, and an allow entry carries its
 port because a bridge network has no per-tap constant to derive it from:
@@ -12,7 +12,7 @@ port because a bridge network has no per-tap constant to derive it from:
       "sources": {
         "waterfox": {
           "allow": [
-            "oauth.accounts.firefox.com:443",
+            "api.accounts.firefox.com:443",
             "token.services.mozilla.com:443",
             "*.sync.services.mozilla.com:443"
           ]
@@ -257,71 +257,6 @@ def parse_client_hello_sni(data: bytes) -> str:
     raise PolicyError("ClientHello has no SNI")
 
 
-def parse_dns_question(data: bytes) -> tuple[int, str, int, int, bytes]:
-    """Parse one standard query; returns (id, qname, qtype, qclass, question_bytes)."""
-    if len(data) < 12:
-        raise PolicyError("short DNS message")
-    ident, flags, qdcount, _an, _ns, _ar = struct.unpack(">HHHHHH", data[:12])
-    if flags & 0x8000:
-        raise PolicyError("DNS response, not a query")
-    if qdcount != 1:
-        raise PolicyError("exactly one question is supported")
-    off = 12
-    labels: list[str] = []
-    while True:
-        if off >= len(data):
-            raise PolicyError("truncated qname")
-        length = data[off]
-        off += 1
-        if length == 0:
-            break
-        if length & 0xC0:
-            raise PolicyError("compression in the question is refused")
-        if length > 63 or off + length > len(data):
-            raise PolicyError("bad label")
-        try:
-            labels.append(data[off : off + length].decode("ascii").lower())
-        except UnicodeDecodeError as exc:
-            raise PolicyError("non-ASCII qname") from exc
-        off += length
-        if len(labels) > 127:
-            raise PolicyError("qname too long")
-    if off + 4 > len(data):
-        raise PolicyError("truncated question")
-    qtype, qclass = struct.unpack(">HH", data[off : off + 4])
-    off += 4
-    qname = ".".join(labels)
-    if not qname:
-        raise PolicyError("empty qname")
-    normalize_host(qname)
-    return ident, qname, qtype, qclass, data[12:off]
-
-
-def build_dns_response(
-    ident: int, question: bytes, qtype: int, addresses: list[str], rcode: int = 0
-) -> bytes:
-    flags = 0x8180 | (rcode & 0xF)  # QR, RD, RA
-    answers: list[bytes] = []
-    if rcode == 0 and addresses:
-        for address in addresses:
-            ip = ipaddress.ip_address(address)
-            if qtype == 1 and ip.version == 4:
-                rdata = ip.packed
-                rtype = 1
-            elif qtype == 28 and ip.version == 6:
-                rdata = ip.packed
-                rtype = 28
-            else:
-                continue
-            answers.append(
-                b"\xc0\x0c"  # pointer to the question name
-                + struct.pack(">HHIH", rtype, 1, 60, len(rdata))
-                + rdata
-            )
-    header = struct.pack(">HHHHHH", ident, flags, 1, len(answers), 0, 0)
-    return header + question + b"".join(answers)
-
-
 class Policy:
     """An immutable map from source label to the `host:port` grants it holds."""
 
@@ -378,10 +313,6 @@ class Policy:
             return self._grants[source]
         except KeyError as exc:
             raise PolicyError(f"unknown source: {source!r}") from exc
-
-    def permits_name(self, source: str, host: str) -> bool:
-        """Whether the label admits this name on any port, suffix grants included."""
-        return any(_matches(grant_host, host) for grant_host, _port in self.allowlist(source))
 
     def permits(self, source: str, host: str, port: int) -> bool:
         return any(
