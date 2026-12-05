@@ -241,3 +241,44 @@ EOF
 	assert_failure 2
 	assert_output --partial 'publish-scope: unknown host: nas'
 }
+
+@test "--paths classifies an explicit list, and --json carries the same scopes" {
+	# The push classifier reads the diff, not the tree: a file list is the
+	# input, and the answer has to be the same four scopes the tree walk gives.
+	# The unknown path is a file the diff can name but the checkout cannot see
+	# (a deletion), so it is `neither`, not an error.
+	cat >"$BATS_TEST_TMPDIR/paths" <<'PATHS'
+hosts/server/Containerfile
+lib/sysext/build.sh
+hosts/server/sysext/payload.tsv
+docs/README.md
+no/such/path
+PATHS
+	run "$checker" --paths "$BATS_TEST_TMPDIR/paths"
+	assert_success
+	assert_line "boot"$'\t'"hosts/server/Containerfile"
+	assert_line "runtime"$'\t'"lib/sysext/build.sh"
+	assert_line "both"$'\t'"hosts/server/sysext/payload.tsv"
+	assert_line "neither"$'\t'"docs/README.md"
+	assert_line "neither"$'\t'"no/such/path"
+
+	printf '%s' 'hosts/server/Containerfile' >"$BATS_TEST_TMPDIR/no-newline"
+	run "$checker" --paths "$BATS_TEST_TMPDIR/no-newline"
+	assert_success
+	assert_output "boot"$'\t'"hosts/server/Containerfile"
+
+	run bash -c "printf '%s\n' hosts/server/Containerfile lib/sysext/build.sh hosts/server/sysext/payload.tsv docs/README.md no/such/path | '$checker' --paths - --json"
+	assert_success
+	python3 - "$output" <<'PY'
+import json, sys
+doc = json.loads(sys.argv[1])
+assert doc["host"] == "server", doc
+assert doc["counts"] == {"boot": 1, "runtime": 1, "both": 1, "neither": 2}, doc
+scopes = {row["path"]: row["scope"] for row in doc["paths"]}
+assert scopes["hosts/server/Containerfile"] == "boot", scopes
+assert scopes["lib/sysext/build.sh"] == "runtime", scopes
+assert scopes["hosts/server/sysext/payload.tsv"] == "both", scopes
+assert scopes["docs/README.md"] == "neither", scopes
+assert scopes["no/such/path"] == "neither", scopes
+PY
+}

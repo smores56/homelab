@@ -62,6 +62,8 @@ host=server
 mode=classify
 image_workflow=''
 sysext_workflow=''
+paths_file=''
+json=0
 paths=()
 while (($#)); do
   case $1 in
@@ -75,6 +77,15 @@ while (($#)); do
       ;;
     --sets)
       mode=sets
+      shift
+      ;;
+    --paths)
+      paths_file=${2:-}
+      [[ -n $paths_file ]] || { usage; die '--paths needs a file or -'; }
+      shift 2
+      ;;
+    --json)
+      json=1
       shift
       ;;
     --image-workflow)
@@ -111,6 +122,14 @@ case $host in
   server | edge | laptop | tang) ;;
   *) die "unknown host: $host" ;;
 esac
+
+if [[ -n $paths_file ]]; then
+  [[ $mode == classify ]] || { usage; die '--paths cannot be combined with --check or --sets'; }
+  ((${#paths[@]} == 0)) || { usage; die '--paths takes no positional paths'; }
+fi
+if ((json)); then
+  [[ -n $paths_file ]] || { usage; die '--json needs --paths'; }
+fi
 
 repo=$(git rev-parse --show-toplevel) || die 'not a git checkout'
 cd "$repo" || die "cannot enter $repo"
@@ -363,6 +382,46 @@ scope_of() {
     printf 'neither\n'
   fi
 }
+
+if [[ -n $paths_file ]]; then
+  list=()
+  input=$paths_file
+  [[ $input == - ]] && input=/dev/stdin
+  [[ -r $input ]] || die "cannot read $paths_file"
+  while IFS= read -r path || [[ -n $path ]]; do
+    [[ -n $path ]] && list+=("$path")
+  done <"$input"
+  if ((json)); then
+    json_escape() {
+      local value=$1
+      value=${value//\\/\\\\}
+      value=${value//\"/\\\"}
+      printf '%s' "$value"
+    }
+    counts=(0 0 0 0)
+    printf '{"host":"%s","paths":[' "$host"
+    first=1
+    for path in "${list[@]}"; do
+      scope=$(scope_of "$path")
+      case $scope in
+        boot) counts[0]=$((counts[0] + 1)) ;;
+        runtime) counts[1]=$((counts[1] + 1)) ;;
+        both) counts[2]=$((counts[2] + 1)) ;;
+        neither) counts[3]=$((counts[3] + 1)) ;;
+      esac
+      ((first)) || printf ','
+      first=0
+      printf '{"path":"%s","scope":"%s"}' "$(json_escape "$path")" "$scope"
+    done
+    printf '],"counts":{"boot":%d,"runtime":%d,"both":%d,"neither":%d}}\n' \
+      "${counts[0]}" "${counts[1]}" "${counts[2]}" "${counts[3]}"
+  else
+    for path in "${list[@]}"; do
+      printf '%s\t%s\n' "$(scope_of "$path")" "$path"
+    done
+  fi
+  exit 0
+fi
 
 if [[ $mode == sets ]]; then
   for pattern in "${boot_patterns[@]}"; do printf 'boot\t%s\n' "$pattern"; done
