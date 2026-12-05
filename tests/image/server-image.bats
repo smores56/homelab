@@ -351,7 +351,7 @@ contains() {
 	contains 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
 	local out=$BATS_TEST_TMPDIR/units
 	render_plane edge "$out"
-	contains 'ExecStart=/usr/bin/bootc upgrade --apply' "$out/platform-update.service"
+	contains 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$out/platform-update.service"
 	refute grep -qE 'skopeo|bootc switch' "$out/platform-update.service"
 	# The counter is re-armed at rest by a unit the image enables.
 	contains '      boot-counter-arm.service \' "$edge_containerfile"

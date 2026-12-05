@@ -478,14 +478,14 @@ platform_update_ships() {
   # tag, so `bootc upgrade` pulls the reference the host already boots and
   # `--apply` reboots only when the run staged something. A `skopeo inspect` or a
   # `bootc switch` here is the digest-pinned pipeline this host retired.
-  grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' "$update_service" || return 1
+  grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$update_service" || return 1
   ! grep -qE 'skopeo|bootc switch' "$update_service" || return 1
   grep -qxF 'OnFailure=deploy-page@%n.service' "$update_service" || return 1
   if $doctrine; then
     # The build asserts the unit's ExecStart too, and an assert that drifts from
     # the unit only fails in the publish job: the tree check names the same
     # pieces the build greps for.
-    grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply'" "$containerfile" || return 1
+    grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto'" "$containerfile" || return 1
     grep -qF 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
     grep -qF 'chmod 0755 /usr/libexec/deploy-page' "$containerfile" || return 1
   fi

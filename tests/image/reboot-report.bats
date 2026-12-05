@@ -77,6 +77,34 @@ report=$repo_root/scripts/reboot-report.sh
 	assert_equal "$(count_in "$fix/calls" '^issue create')" 1
 }
 
+@test "the host's restart record names the restart, and its absence is unknown" {
+	# The publishes are timestamped 09:00Z; a window that ran before them is not
+	# evidence about them, and a window that ran after is.
+	restart=$BATS_TEST_TMPDIR/restarts.tsv
+	printf '%sT09:00:00Z\tsoft\n' "$today" >"$restart"
+	run "$report" --since "$today" --host server --restarts "$restart"
+	assert_success
+	assert_output --partial $'hosts/server/rootfs/etc/profile\tsoft\t'
+	refute_output --partial $'\tunknown\t'
+
+	printf '%sT09:00:00Z\tfull\n' "$today" >"$restart"
+	run "$report" --since "$today" --host server --restarts "$restart"
+	assert_success
+	assert_output --partial $'hosts/server/rootfs/etc/profile\tfull\t'
+
+	# A window that restarted nothing is not a restart, and one that ran before
+	# the publish is not evidence about it: unknown, not a guess.
+	printf '%sT09:00:00Z\tnone\n2020-01-01T08:00:00Z\tfull\n' "$today" >"$restart"
+	run "$report" --since "$today" --host server --restarts "$restart"
+	assert_success
+	assert_output --partial $'hosts/server/rootfs/etc/profile\tunknown\t'
+
+	# The record is one host's, so one dump cannot label four hosts' rows.
+	run "$report" --since "$today" --restarts "$restart"
+	assert_failure 2
+	assert_output --partial 'names one host'
+}
+
 @test "a window in the future is refused" {
 	run "$report" --since 2099-01-01 --host server
 	assert_failure 2

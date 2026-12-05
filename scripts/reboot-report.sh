@@ -9,7 +9,7 @@
 # visible the week it happens instead of as a reboot nobody counted.
 #
 # usage:
-#   scripts/reboot-report.sh --since <YYYY-MM-DD> [--host <host>]... [--json]
+#   scripts/reboot-report.sh --since <YYYY-MM-DD> [--host <host>]... [--restarts <file>] [--json]
 #   scripts/reboot-report.sh --ensure-issue --since <YYYY-MM-DD> [--host <host>]...
 #
 # The report reads the image workflow's push runs on `main` and classifies each
@@ -34,12 +34,16 @@
 # than duplicates. A week with no publish at all in the window is not closed: a
 # list the API truncated is not a clean week.
 #
-# The restart column is `unknown` until the host reports what it did (#1334): the
-# publish side is measurable without the host.
+# The restart column is what the host recorded, and `unknown` when it recorded
+# nothing: --restarts takes the host's `/var/lib/homelab/update/restarts.tsv`
+# (SDLC #1334), whose lines are `<date>\t<soft|full|none>`. A row takes the first
+# recorded restart on or after its date -- that is the window which could have
+# applied it, and it is not proof that this publish caused it. Without the file
+# the report is the publish side alone, which is measurable without the host.
 set -uo pipefail
 
 usage() {
-  printf 'usage: %s [--ensure-issue] --since <YYYY-MM-DD> [--host <host>]... [--json]\n' \
+  printf 'usage: %s [--ensure-issue] --since <YYYY-MM-DD> [--host <host>]... [--restarts <file>] [--json]\n' \
     "${0##*/}" >&2
 }
 
@@ -51,6 +55,7 @@ die() {
 mode=report
 since=''
 json=0
+restarts_file=''
 hosts=()
 while (($#)); do
   case $1 in
@@ -71,6 +76,11 @@ while (($#)); do
       mode=issue
       shift
       ;;
+    --restarts)
+      [[ -n ${2:-} ]] || { usage; die '--restarts needs a file'; }
+      restarts_file=$2
+      shift 2
+      ;;
     --json)
       json=1
       shift
@@ -90,6 +100,12 @@ done
   die "--since takes a YYYY-MM-DD date, got: $since"
 today=$(date -u +%F)
 [[ $since > $today ]] && die "--since is in the future: $since (today is $today)"
+if [[ -n $restarts_file ]] && ((${#hosts[@]} != 1)); then
+  # The record is one host's: the file names the windows that host ran. One dump
+  # applied to four hosts would lend the server's restarts to the laptop, which
+  # stages and waits.
+  die '--restarts names one host; pass --host with it'
+fi
 if ((json)) && [[ $mode == issue ]]; then
   usage
   die '--json and --ensure-issue are exclusive'
@@ -123,6 +139,34 @@ week_of() {
   date -u -d "$day -$((dow - 1)) days" +%F
 }
 
+# restarts: the host's own record, one line per window it labelled. `none` is a
+# window that restarted nothing, so no publish is joined to it.
+restarts=()
+if [[ -n $restarts_file ]]; then
+  [[ -r $restarts_file ]] || die "cannot read $restarts_file"
+  while IFS=$'\t' read -r stamp what; do
+    [[ ${stamp:-} =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]] || continue
+    case $what in
+      soft | full) restarts+=("$stamp"$'\t'"$what") ;;
+    esac
+  done < <(LC_ALL=C sort "$restarts_file")
+fi
+
+# restart_for <timestamp>: the first recorded restart at or after the publish, so
+# a publish that landed after the day's window is not joined to that window's
+# restart -- the window ran before the publish existed.
+restart_for() {
+  local want=$1 entry stamp what
+  for entry in "${restarts[@]}"; do
+    stamp=${entry%%$'\t'*}
+    what=${entry#*$'\t'}
+    [[ $stamp < $want ]] && continue
+    printf '%s\n' "$what"
+    return 0
+  done
+  printf 'unknown\n'
+}
+
 # rows: week, date, host, sha, boot paths, runtime paths, boot display, restart, run
 rows=$tmp/rows.tsv
 : >"$rows"
@@ -143,7 +187,7 @@ for host in "${hosts[@]}"; do
     printf 'reboot-report: %s returned the %s-run limit; older runs are not read\n' \
       "$workflow" "$limit" >&2
   fi
-  while IFS=$'\t' read -r id sha date url; do
+  while IFS=$'\t' read -r id sha date url stamp; do
     [[ -n $id ]] || continue
     [[ -z ${seen_sha[$sha]:-} ]] || continue
     # A run whose publish job was skipped published nothing. The job is named
@@ -184,21 +228,21 @@ for host in "${hosts[@]}"; do
           display+=" (+$(($(jq 'length' <<<"$boot") - 3)) more)"
       fi
     fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$(week_of "$date")" "$date" "$host" "$sha" "$boot" "$runtime" "$display" \
-      unknown "$url" >>"$rows"
+      "$(restart_for "$stamp")" "$url" "$stamp" >>"$rows"
   done < <(jq -r --arg since "$since" '
       [.[] | select(.event == "push" or .event == "workflow_dispatch")
         | select(.conclusion == "success" and .createdAt[0:10] >= $since)]
       | sort_by(.headSha, .attempt)
-      | .[] | [.databaseId, .headSha, .createdAt[0:10], .url] | @tsv' "$list")
+      | .[] | [.databaseId, .headSha, .createdAt[0:10], .url, .createdAt] | @tsv' "$list")
 done
 
 if ((json)); then
   jq -R -s '[split("\n")[] | select(length > 0) | split("\t") |
     {week: .[0], date: .[1], host: .[2], sha: .[3],
      boot: (.[4] | fromjson), runtime: (.[5] | fromjson),
-     restart: "unknown", url: .[8]}]
+     restart: .[7], url: .[8], published: .[9]}]
     | sort_by(.date, .host, .sha)' "$rows" >"$tmp/report.json" ||
     die 'cannot render the report'
   cat "$tmp/report.json"

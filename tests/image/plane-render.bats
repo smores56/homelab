@@ -81,7 +81,7 @@ fixture() {
 @test "the daily update is one bootc upgrade and the host's flag" {
 	for host in server edge; do
 		render_host "$host" "$BATS_TEST_TMPDIR/$host"
-		assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' \
+		assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' \
 			"$BATS_TEST_TMPDIR/$host/platform-update.service"
 	done
 	for host in laptop tang; do
