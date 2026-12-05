@@ -3,8 +3,8 @@
 #
 # The build, push, sign and verify are publish-bootc.yml's, shared with the
 # server, the edge and the laptop. This file is the trigger: a `workflow_call`
-# definition cannot own one, and the paths below are this host's -- a change to
-# another host's tree is not a change to this image.
+# definition cannot own one, and the set it answers to is this host's -- a change
+# to another host's tree is not a change to this image.
 name: publish-tang-image
 
 on:
@@ -15,7 +15,7 @@ on:
     # hosts/tang/Containerfile -- the rootfs, the plane templates the renderer
     # installs, the greenboot assertion, the policy tables and anchors -- and adds
     # the pins, the programs that build it and the definitions that build and
-    # sign. `--check --host tang` holds this list to that derivation in both
+    # sign. `--check --host tang` holds the derivation and this caller in both
     # directions, and hosts/tang/check.sh runs it. The Pi ships no extension, so
     # no path here is the runtime plane's.
   workflow_dispatch:

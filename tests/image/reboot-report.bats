@@ -130,7 +130,7 @@ make_repo() {
 	mkdir -p "$repo/hosts/server/rootfs/etc" \
 		"$repo/hosts/server/rootfs/usr/share/homelab/sysext/units" \
 		"$repo/hosts/server/sysext" \
-		"$repo/.github/workflows" "$repo/docs"
+		"$repo/.github/workflows" "$repo/tests"
 	printf 'FROM scratch\nCOPY hosts/server/rootfs/ /\nCOPY hosts/server/sysext/payload.tsv /tmp/payload.tsv\n' \
 		>"$repo/hosts/server/Containerfile"
 	printf 'hosts/server/rootfs/usr/share/homelab/sysext/units/x.container\t/usr/lib/extension-release.d\t0644\n' \
@@ -146,13 +146,13 @@ make_repo() {
 	printf 'name: publish-bootc\non:\n  workflow_call:\njobs:\n  publish:\n    name: build, push, sign, verify\n' \
 		>"$repo/.github/workflows/publish-bootc.yml"
 	for file in hosts/server/rootfs/etc/profile \
-		hosts/server/rootfs/usr/share/homelab/sysext/units/x.container docs/note.md; do
+		hosts/server/rootfs/usr/share/homelab/sysext/units/x.container tests/gate.sh; do
 		printf 'base\n' >"$repo/$file"
 	done
 	git -C "$repo" init -q -b main
 	git -C "$repo" add -A
 	git -C "$repo" -c user.email=a@b -c user.name=t commit -qm base
-	neither_sha=$(commit_change docs/note.md)
+	neither_sha=$(commit_change tests/gate.sh)
 	boot_sha=$(commit_change hosts/server/rootfs/etc/profile)
 	runtime_sha=$(commit_change hosts/server/rootfs/usr/share/homelab/sysext/units/x.container)
 	both_sha=$(commit_change hosts/server/rootfs/etc/profile \

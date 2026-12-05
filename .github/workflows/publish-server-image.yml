@@ -6,21 +6,20 @@
 #
 # The build, push, sign and verify are publish-bootc.yml's, shared with the edge.
 # This file is the trigger: a `workflow_call` definition cannot own one, and the
-# paths below are this host's -- a change to the edge's tree is not a change to
-# this image, and the reverse.
+# set it answers to is this host's -- a change to the edge's tree is not a change
+# to this image, and the reverse.
 name: publish-server-image
 
 on:
   push:
     branches: [main]
-    # The boot contract, and nothing else: every path this image is built from.
-    # The set is derived, not written. scripts/check/publish-scope.sh reads the
-    # COPY sources of hosts/server/Containerfile, subtracts the rows
-    # hosts/server/sysext/payload.tsv prunes back out of the image, and adds the
-    # pins, programs and definitions the build reads. `--check --host server`
-    # fails when this list and that derivation disagree in either direction -- an
-    # entry that publishes nothing, or a source left out so the image stays
-    # silently stale -- and hosts/server/check.sh runs it.
+    # Every push is classified by classify-push.yml, which asks
+    # scripts/check/publish-scope.sh about the range. That set is derived, not
+    # written here: the COPY sources of hosts/server/Containerfile minus the rows
+    # hosts/server/sysext/payload.tsv prunes back out of the image, plus the pins,
+    # programs and definitions the build reads. `--check --host server` holds the
+    # derivation and this caller's delegation to it, and hosts/server/check.sh
+    # runs it.
     #
     # The runtime plane has its own trigger (publish-server-sysext.yml), because
     # a change that cannot change what boots must not rebuild and reboot the OS.

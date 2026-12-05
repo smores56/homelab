@@ -425,8 +425,10 @@ stale=(
   'policy.d/smorespi.json'
 )
 for pattern in "${stale[@]}"; do
+  # The replay fixture is the record of what past pushes changed, retired path
+  # and all: naming one there is the history, not a reader of it.
   hit=$(grep -rIlF --exclude-dir=.git --exclude-dir=node_modules --exclude=lib-drift.sh --exclude=lib-drift.bats \
-    --exclude=names.allowlist -- "$pattern" "$repo" 2>/dev/null |
+    --exclude=names.allowlist --exclude=reboot-replay.tsv -- "$pattern" "$repo" 2>/dev/null |
     sed "s|^$repo/||" | sort | tr '\n' ' ') || true
   if [[ -z ${hit// /} ]]; then
     ok "nothing names the retired path $pattern"

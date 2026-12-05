@@ -11,7 +11,7 @@ name: reboot-report
 on:
   schedule:
     # Monday, after the nightly CI run has published whatever the week's merges
-    # were, and before the pins watchers (06:17).
+    # were. The pins watcher runs the same hour and does not interact with this.
     - cron: "23 6 * * 1"
   workflow_dispatch:
 

@@ -9,9 +9,9 @@
 # scripts/check/publish-scope.sh is what decides: it derives both sets from the
 # tree -- the image's from its Containerfile's COPY sources and the build's own
 # inputs, the extension's from hosts/server/sysext/payload.tsv and the recipe
-# that builds it -- and fails when a filter here disagrees with it. So the list
-# below is checked rather than trusted, and a payload row added to the manifest
-# without a line here fails the merge instead of publishing nothing.
+# that builds it -- and fails when this caller disagrees with it. So the set is
+# checked rather than trusted, and a payload row the classifier cannot see fails
+# the check instead of publishing nothing.
 #
 # The build, the signature and the release are publish-sysext.yml's, shared with
 # every host that has a payload. This file is the trigger: a `workflow_call`

@@ -3,8 +3,8 @@
 #
 # The build, push, sign and verify are publish-bootc.yml's, shared with the
 # server and the edge. This file is the trigger: a `workflow_call` definition
-# cannot own one, and the paths below are this host's -- a change to the server's
-# tree is not a change to this image, and the reverse.
+# cannot own one, and the set it answers to is this host's -- a change to the
+# server's tree is not a change to this image, and the reverse.
 name: publish-laptop-image
 
 on:
@@ -16,7 +16,7 @@ on:
     # renderer installs, the policy tables and anchors and the baseline CI stages
     # for this host's payload -- subtracts the payload rows the extension ships,
     # and adds the pins (its own and the shared ones) and the definitions that
-    # build and sign. `--check --host laptop` holds this list to that derivation
+    # build and sign. `--check --host laptop` holds the derivation and this caller
     # in both directions, and hosts/laptop/check.sh runs it.
   workflow_dispatch:
 

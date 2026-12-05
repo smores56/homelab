@@ -21,8 +21,8 @@
 #
 # The build, push, sign and verify are publish-bootc.yml's, shared with the
 # server. This file is the trigger: a `workflow_call` definition cannot own one,
-# and the paths below are this host's -- a change to the server's tree is not a
-# change to this image, and the reverse.
+# and the set it answers to is this host's -- a change to the server's tree is
+# not a change to this image, and the reverse.
 name: publish-edge-image
 
 on:

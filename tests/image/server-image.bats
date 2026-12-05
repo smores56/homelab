@@ -386,6 +386,14 @@ contains() {
 	assert_output --partial 'lib/pins.env'
 }
 
+# The Syncthing GUI's route goes through a loopback proxy and nothing else (design
+# #897, T1/T2). Serve forwards the client's Host unchanged, so the route reaches the
+# GUI through a proxy that rewrites that header; the GUI's own check is on, enforced
+# at every boot. What makes it true is four shipped pieces -- three of them this
+# image's, and the enforcement itself the runtime image's, run as a Quadlet of the
+# runtime extension (SDLC #1241) -- and this pins all of them plus the build gate
+# that proves the config parses: a Caddyfile that does not would be a crash-loop on
+# the box, not a failed review.
 @test "the server image ships a loopback proxy in front of the Syncthing GUI" {
 	contains 'dnf5 -y --setopt=install_weak_deps=False install caddy' "$server_containerfile"
 	contains 'caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile' \

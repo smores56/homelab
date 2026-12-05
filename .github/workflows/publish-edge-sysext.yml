@@ -14,9 +14,9 @@
 # scripts/check/publish-scope.sh is what decides: it derives both sets from the
 # tree -- the image's from its Containerfile's COPY sources and the build's own
 # inputs, the extension's from hosts/edge/sysext/payload.tsv and the recipe that
-# builds it -- and fails when a filter here disagrees with it. The list below is
-# the manifest's left column and the recipe, so a payload row without a line
-# here is a runtime change that publishes nothing.
+# builds it -- and fails when this caller disagrees with it. The set is the
+# manifest's left column and the recipe, so a payload row the classifier cannot
+# see is a runtime change that publishes nothing.
 #
 # The build, the signature and the release are publish-sysext.yml's, shared with
 # every host that has a payload. This file is the trigger: a `workflow_call`

@@ -81,7 +81,7 @@ setup() {
 	fix=$BATS_TEST_TMPDIR/repo
 	mkdir -p "$fix/hosts/server/rootfs/usr/share/homelab/sysext/units" \
 		"$fix/hosts/server/rootfs/etc" "$fix/hosts/server/sysext" \
-		"$fix/.github/workflows" "$fix/docs"
+		"$fix/.github/workflows" "$fix/tests"
 	printf 'FROM scratch\nCOPY hosts/server/rootfs/ /\nCOPY hosts/server/sysext/payload.tsv /tmp/payload.tsv\n' \
 		>"$fix/hosts/server/Containerfile"
 	printf 'hosts/server/rootfs/usr/share/homelab/sysext/units/x.container\t/usr/lib/extension-release.d\t0644\n' \
@@ -94,7 +94,7 @@ setup() {
 		>"$fix/.github/workflows/publish-bootc.yml"
 	printf 'base\n' >"$fix/hosts/server/rootfs/etc/profile"
 	printf 'base\n' >"$fix/hosts/server/rootfs/usr/share/homelab/sysext/units/x.container"
-	printf 'base\n' >"$fix/docs/note.md"
+	printf 'base\n' >"$fix/tests/gate.sh"
 	git -C "$fix" init -q -b main
 	git -C "$fix" add -A
 	commit 'base'
@@ -105,10 +105,10 @@ setup() {
 	printf 'runtime\n' >>"$fix/hosts/server/rootfs/usr/share/homelab/sysext/units/x.container"
 	commit 'runtime'
 	runtime_sha=$(git -C "$fix" rev-parse HEAD)
-	printf 'docs\n' >>"$fix/docs/note.md"
+	printf 'docs\n' >>"$fix/tests/gate.sh"
 	commit 'docs'
 	docs_sha=$(git -C "$fix" rev-parse HEAD)
-	git -C "$fix" mv hosts/server/rootfs/etc/profile docs/profile
+	git -C "$fix" mv hosts/server/rootfs/etc/profile tests/profile
 	commit 'rename a boot file out of the image'
 	renamed_sha=$(git -C "$fix" rev-parse HEAD)
 	# The manifest is compiled into the image and read by the extension's build,
