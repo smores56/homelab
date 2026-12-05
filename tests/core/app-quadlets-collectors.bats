@@ -47,12 +47,13 @@ collector_schedules=(
 # The same three again: the address a collection stage gets, the credential only
 # the provider collectors hold, the ordering their source dataset needs, the
 # arguments that name the collector's own module and input, the path that has to
-# exist first, and the tree the collection stage is handed read-only -- read from
-# the one its own first stage wrote for the Sync reader, and from a source the
-# host already has for the calendar.
+# exist first, and the mount the collection stage is handed as its source -- read
+# from the one its own first stage wrote for the Sync reader, and the raw dataset
+# the calendar pass writes itself (the pages are the provider's own bytes, so its
+# mount is the one that is not `:ro`).
 collector_shapes=(
   "sync|none||agent-waterfox-network.service|browsing-sync --records /sync/history.json --feed /feeds/browsing|/var/lib/agent/local/quarantine/firefox-sync/session.secret|/var/lib/agent/local/quarantine/firefox-sync:/sync:ro"
-  "calendar|systemd-agent-collect||sops-decrypt.service quadlet-secrets.service agent-collect-network.service|calendar --entities /entities --feed /feeds/calendar --pages /pages|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro --volume /srv/calendar:/pages:z"
+  "calendar|systemd-agent-collect|agent-thundermail-app-password|sops-decrypt.service quadlet-secrets.service agent-collect-network.service|thundermail --url https://mail.thundermail.com/dav/cal/ --user smores@thundermail.com --key-file /run/secrets/agent-thundermail-app-password --feed /feeds/calendar --pages /pages||/srv/calendar:/pages:z"
   "finance|systemd-agent-collect|simplefin-access-url|sops-decrypt.service quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance||"
 )
 
@@ -118,7 +119,7 @@ collector_is_ordered_after() { # fragment unit
   grep -qE "^After=.*$2" "$1"
 }
 
-collector_mounts_its_source_read_only() { # fragment source
+collector_is_handed_the_source_it_reads() { # fragment source
   grep -qF -- "AGENT_COLLECT_SOURCE=--volume $2" "$1"
 }
 
@@ -346,8 +347,8 @@ for _case in "${collector_shapes[@]}"; do
     registered "$_name is ordered after $_unit" collector_is_ordered_after "$_frag" "$_unit"
   done
   if [[ -n $_source ]]; then
-    registered "$_name mounts its source read-only" \
-      collector_mounts_its_source_read_only "$_frag" "$_source"
+    registered "$_name is handed the source it reads" \
+      collector_is_handed_the_source_it_reads "$_frag" "$_source"
   else
     registered "$_name reads the source it staged itself" \
       collector_reads_the_source_it_staged "$_frag"
@@ -397,15 +398,17 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   fi
 }
 
-@test "the API collectors are two stages: one of their own, and the collection" {
+@test "a collector that walks a local artifact is two stages: one of its own, and the collection" {
   local name
-  # The Sync collector's own stage is the pull, the calendar's the dump, and
-  # finance's the hledger projection the collection feeds. The pull runs a static
-  # binary rather than Python, which is why its entrypoint and its environment are
-  # asserted below rather than assumed.
-  for name in sync calendar finance; do
+  # The Sync collector's own stage is the pull and finance's the hledger
+  # projection the collection feeds. The pull runs a static binary rather than
+  # Python, which is why its entrypoint and its environment are asserted below
+  # rather than assumed. Calendar has none: it reads the provider over CalDAV
+  # itself, so the exporter stage it used to run first is gone (SDLC #1316).
+  for name in sync finance; do
     assert_equal "$(collector_stages "$name")" 2
   done
+  assert_equal "$(collector_stages calendar)" 1
 }
 
 @test "the Sync pull is the only stage on the egress gate, and it names the proxy" {
