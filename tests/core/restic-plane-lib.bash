@@ -566,8 +566,18 @@ seed_fixture() {
     install -d -m 0700 "$seed/baked"
     printf 'canary: baked\n' >"$seed/baked/canary.yaml"
     printf 'password: baked\n' >"$seed/baked/restic-password.yaml"
+    # Every path the seeder reads or writes is pointed into the fixture. Without
+    # the index and the retired directory the script falls back to the host's
+    # real `/usr/share/homelab/secrets.index.json` and `/var/lib/homelab`, so a
+    # machine that has an index retires the fixture's own ciphertext into a
+    # root-only directory and the seed refuses (measured on the server,
+    # 2026-12-05), while a machine without one silently skips the branch. The
+    # retirement path has its own isolated suite in tests/secrets/migration.bats.
     export SMORTRESS_SECRETS_BAKED=$seed/baked SMORTRESS_SECRETS_SRC=$seed/host \
         SMORTRESS_SECRETS_IMAGE_MANIFEST=$seed/image.manifest \
+        SMORTRESS_SECRETS_IMAGE_INDEX=$seed/image.index.json \
+        SMORTRESS_INDEX_BIN=$repo_root/scripts/secrets-index.py \
+        SMORTRESS_SECRETS_RETIRED=$seed/retired \
         HOMELAB_SECRETS_MANIFEST=$seed/host.manifest
 }
 seed_run() { drive "$seeder"; }
@@ -626,6 +636,9 @@ EOF
     export SMORTRESS_SECRETS_BAKED=$refresh/hosts/server/secrets \
         SMORTRESS_SECRETS_SRC=$refresh/host \
         SMORTRESS_SECRETS_IMAGE_MANIFEST=$refresh/hosts/server/secrets.manifest \
+        SMORTRESS_SECRETS_IMAGE_INDEX=$refresh/image.index.json \
+        SMORTRESS_INDEX_BIN=$repo_root/scripts/secrets-index.py \
+        SMORTRESS_SECRETS_RETIRED=$refresh/retired \
         HOMELAB_SECRETS_MANIFEST=$refresh/host/secrets.manifest
 }
 refresh_seeded() {
