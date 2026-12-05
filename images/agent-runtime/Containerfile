@@ -82,6 +82,24 @@ RUN set -eux; \
       /usr/local/share/bash-completion/completions/todo.sh; \
     rm -rf /tmp/todo.tgz "/tmp/todo.txt_cli-${TODOTXT_VERSION}"
 
+# The Mozilla Sync reader the browsing collector pulls history through. The
+# browser is gone (SDLC: a headless Waterfox never initializes Weave in the
+# container), so this static build is what opens the account's history
+# collection; it refreshes its own OAuth token from the session file the unit
+# mounts, which is why nothing here needs a browser or a TOTP prompt.
+#
+# Pinned to the release and to the release's own checksum, and x86_64 like every
+# other artifact this repository ships to smortress.
+ARG FFS_CLIENT_VERSION=v1.11.0
+ARG FFS_CLIENT_SHA256=49dafea361b3552125731341dfb29fa38cbee5438fa042036594d151073a335c
+RUN set -eux; \
+    curl -fsSLo /tmp/ffsclient \
+      "https://github.com/Mikescher/firefox-sync-client/releases/download/${FFS_CLIENT_VERSION}/ffsclient_linux-amd64-static"; \
+    echo "${FFS_CLIENT_SHA256}  /tmp/ffsclient" | sha256sum -c -; \
+    install -m 0755 /tmp/ffsclient /usr/local/bin/ffsclient; \
+    rm -f /tmp/ffsclient; \
+    ffsclient version
+
 # The GitHub capture's git and credential helper (SDLC #1198). Its tool builds
 # every clone URL with the PAT inside it and git writes that URL into
 # .git/config, inside the dataset the Restic plane ships offsite; the wrapper is

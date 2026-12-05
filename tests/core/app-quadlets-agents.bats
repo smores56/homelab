@@ -252,6 +252,20 @@ unset _q
     grep -qF 'apps/agent_proxy/proxy.py /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
 }
 
+# The browsing collector reads the account's history through this binary
+# instead of a browser, so the pin and the checksum are what make the bytes that
+# ship the bytes that were reviewed: a moved tag cannot change the reader.
+@test "the runtime image ships the pinned sync reader and verifies its checksum" {
+  grep -qE '^ARG FFS_CLIENT_VERSION=v[0-9]+\.[0-9]+\.[0-9]+$' images/agent-runtime/Containerfile &&
+    grep -qE '^ARG FFS_CLIENT_SHA256=[0-9a-f]{64}$' images/agent-runtime/Containerfile &&
+    grep -qF 'releases/download/${FFS_CLIENT_VERSION}/ffsclient_linux-amd64-static' \
+      images/agent-runtime/Containerfile &&
+    grep -qF 'echo "${FFS_CLIENT_SHA256}  /tmp/ffsclient" | sha256sum -c -' \
+      images/agent-runtime/Containerfile &&
+    grep -qF 'install -m 0755 /tmp/ffsclient /usr/local/bin/ffsclient' \
+      images/agent-runtime/Containerfile
+}
+
 # The runtime image's entrypoint is a dispatcher into an s6 tree that boots the
 # gateway; the proxy is one program, and it also refuses an arbitrary --user.
 @test "the proxy bypasses the runtime entrypoint and runs as uid 1000" {
