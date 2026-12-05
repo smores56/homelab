@@ -1,0 +1,20 @@
+[Unit]
+Description=Every fifteen minutes, pull the account's Sync history into the browsing feed
+
+[Timer]
+# The source is a server this host does not own, so there is nothing to watch and
+# no path unit to lean on: the clock is the only trigger. Fifteen minutes is a
+# freshness choice -- a visit from the laptop lands within the quarter hour --
+# and the pass merges instead of windowing, so a tick that pulls nothing new
+# writes nothing.
+OnCalendar=*:0/15
+AccuracySec=1m
+# `Persistent=true` for the same reason it is on every collector timer: a run
+# missed while the host was down is closed on the next boot. Here it is cheap --
+# the pass merges the whole collection, so the catch-up run writes only what the
+# downtime added.
+Persistent=true
+Unit=agent-collect@sync.service
+
+[Install]
+WantedBy=timers.target

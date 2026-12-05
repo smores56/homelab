@@ -27,20 +27,22 @@ image_enables() { # unit basename
   [[ -f $waterfox_net ]] && grep -qxF 'Internal=true' "$waterfox_net" && grep -qE '^Subnet=' "$waterfox_net"
 }
 
-@test "the egress policy grants the FxA token exchange and the account's sync node" {
+@test "the egress policy grants the FxA endpoints the Sync reader dials" {
   python3 - hosts/server/rootfs/usr/share/homelab/agent/egress-policy.json <<'PYJSON'
 import json, sys
 document = json.load(open(sys.argv[1], encoding="utf-8"))
-# The browser is the only client of this gate, and the hosts are the three its
-# own prefs and token exchange name -- measured against the build in the image,
-# not assumed: `identity.sync.tokenserver.uri` is
-# https://token.services.mozilla.com/1.0/sync/1.5 and
-# `identity.fxaccounts.remote.oauth.uri` is https://oauth.accounts.firefox.com/v1,
-# and the token server answers with a per-account node under
-# sync.services.mozilla.com.
+# The reader is `ffsclient`, not a browser, and its hosts are the ones it
+# actually dials -- measured, not assumed: `ffsclient login` sends a CONNECT to
+# https://api.accounts.firefox.com/v1, its anti-bot fallback fetches
+# https://accounts.firefox.com/, the token exchange is
+# https://token.services.mozilla.com/1.0/sync/1.5, and the token server answers
+# with a per-account node under sync.services.mozilla.com. The browser's own
+# OAuth page (oauth.accounts.firefox.com) is gone: nothing outside a browser
+# ever opens it, so granting it was a hole with no client.
 assert list(document["sources"]) == ["waterfox"], document["sources"]
 assert document["sources"]["waterfox"]["allow"] == [
-    "oauth.accounts.firefox.com:443",
+    "accounts.firefox.com:443",
+    "*.accounts.firefox.com:443",
     "token.services.mozilla.com:443",
     "*.sync.services.mozilla.com:443",
 ]

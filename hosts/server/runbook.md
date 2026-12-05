@@ -1591,9 +1591,9 @@ then start the units.
 
 Each collector needs one credential this repository cannot invent, entered in the
 application's own UI: the SimpleFIN access URL, the TutaBridge session and its
-local IMAP password, the Tuta calendar session, and -- once, from a signed-in
-desktop profile -- the Waterfox/Sync profile archive. **The SimpleFIN access URL
-embeds the account credentials**: never paste it into a shell that logs.
+local IMAP password, the Tuta calendar session, and the Mozilla account's Sync
+session, created once inside a container. **The SimpleFIN access URL embeds the
+account credentials**: never paste it into a shell that logs.
 
 **Every collector is personal-only**: the general deployment holds no personal
 source, and no collector may run there. `uidvalidity changed` or `folders
@@ -1615,79 +1615,61 @@ not encrypted, so treat the store as compromised. `HTTP 474`, `412` and `401` fr
 the exporter are its own refusals: raise `CLIENT_VERSION`, re-dump, or sign in
 again.
 
-**The browsing profile is the Mozilla account's session inside a restorable
-dataset**: a profile restored to another host makes that host a synced device, and
-a leaked copy is revoked from the account's connected-devices list, not by rotating
-a password. A signed-out browser cannot join unattended (the join needs a human
-code), so the host is seeded once from the desktop:
+**The browsing feed is read from Mozilla Sync, and the session file is the
+account's login**: `ffsclient` in the runtime image pulls the account's history
+collection every fifteen minutes, and a copy of `session.secret` is a copy of the
+login. A leaked one is revoked from the account's connected-devices list, not by
+rotating the password. The reader keeps itself signed in: it refreshes the OAuth
+token with the stored refresh token and rewrites the file in place, so there is
+exactly one interactive moment, and it is the one below.
+
+`ffsclient login` takes the password as an argument, which is why it is **not** a
+unit and never a command line typed on the host: the value would land in the
+shell history, the journal and `podman inspect`. Run it in a container whose
+argv holds nothing but the reader's own flags, and type the password into the
+container's shell:
 
 ```sh
-# On the desktop, with Waterfox quit: a running browser is a database being
-# written. Its profile is the session -- "signed in" is these four files.
-mkdir -p /tmp/wf-seed
-# The glob is expanded by the shell, so `cd` to the directory that *holds*
-# `.waterfox` first: `tar -C` moves tar, not the shell, and a relative pattern
-# written after it matches nothing and leaves the archive empty.
-cd ~
-tar -czf /tmp/wf-seed/waterfox-seed.tar.gz \
-  --transform 's,^\.waterfox/[^/]*\.default-release,profile,' \
-  .waterfox/*.default-release/places.sqlite \
-  .waterfox/*.default-release/{signedInUser.json,logins.json,key4.db,cert9.db}
-# A Flatpak Waterfox keeps that same tree under the app's HOME, so it is
-#   cd ~/.var/app/net.waterfox.waterfox && tar -czf /tmp/wf-seed/... .waterfox/...
-# Neither key4.db nor cert9.db may be left behind: NSS opens them as one database,
-# and without cert9 the login manager cannot decrypt the session, so the browser
-# starts signed out and nothing is ever collected.
-tar -tzf /tmp/wf-seed/waterfox-seed.tar.gz    # five profile/ members, nothing else
-
-# On the host, as the only copy of the session: 0600, owned by the uid the seed
-# and the browser both run as (1000), which is the only uid that may read it.
-sudo install -m 0600 -o core -g core waterfox-seed.tar.gz \
-  /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
-sudo systemctl start agent-waterfox-seed.service
-sudo journalctl -u agent-waterfox-seed -o cat -n 5   # expect "seeded"
-sudo systemctl start agent-waterfox.service
+sudo podman run --rm -it \
+  --network systemd-agent-waterfox \
+  --env HTTPS_PROXY=http://10.89.74.2:3128 \
+  --volume /var/lib/agent/local/quarantine/firefox-sync:/sync:z \
+  --entrypoint /bin/sh \
+  ghcr.io/smores56/homelab-platform/agent-runtime:latest
+# inside the container, where the password never becomes an argument of podman:
+read -r fxpassword
+ffsclient login <the account's address> "$fxpassword" --otp <six digits> \
+  --sessionfile /sync/session.secret --device-name smortress
+ffsclient check-session --sessionfile /sync/session.secret; echo $?
+exit
 ```
 
-The one-shot unpacks the archive into the profile volume, writes the reviewed
-`user.js` and a `.seeded` marker, and **deletes the archive** on success; a run
-that refuses (missing member, an existing profile) exits 3 and leaves the archive
-where it is. `journalctl -u agent-waterfox-seed` names which. **Delete
-the desktop copy only after that `seeded` line**, never before: the archive is the
-account's session, and a refused seed with the archive already gone cannot be
-retried without signing in again. A volume that must be re-seeded is only ever a
-deleted one: the marker is what stops a restart from overwriting a live database.
+A successful login writes `/sync/session.secret` (0600, uid 1000), and that file
+is the whole credential: the unit mounts its directory read-write only for the
+pull, and the feed never holds a copy. `check-session` exits 0 on a valid
+session, 81 when the account rejected it and 64 when there is no file at all. The
+account's connected-devices list gains a `smortress` entry; revoking that entry
+is what invalidates the file, and the login above is then the only way back.
 
-**If the archive is lost**, the session has to be created once instead of
-transplanted. The host has no `xauth`, so `ssh -Y` cannot forward a display;
-run the browser against the real volume and view it over a loopback VNC:
+The session survives a reboot but not a revoked device, and it is part of
+`state/agent-local`: restoring that dataset to another host restores a working
+session, which is why the dataset is a Restic unit of its own. There is no SOPS
+entry for it -- the ciphertext would be a second copy of the same live credential,
+and the login above is repeatable in minutes.
+
+The pass runs on its timer; nothing has to be started by hand, and starting it
+by hand is how one is checked:
 
 ```sh
-sudo install -d -m 1777 /tmp/xsock
-sudo podman run -d --name waterfox-signin --network host --security-opt label=disable \
-  --volume /tmp/xsock:/tmp/.X11-unix \
-  --volume /var/lib/agent/local/quarantine/waterfox-profile:/data:z \
-  --entrypoint sh <the waterfox image> \
-  -c 'Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp & sleep 2; HOME=/data DISPLAY=:99 exec waterfox -profile /data/profile'
-sudo podman run -d --name waterfox-vnc --network host --security-opt label=disable \
-  --volume /tmp/xsock:/tmp/.X11-unix \
-  --entrypoint sh <the waterfox image> \
-  -c 'apt-get update && apt-get install -y --no-install-recommends x11vnc >/dev/null && exec x11vnc -display :99 -localhost -nopw'
-# then, from the workstation: ssh -N -L 5900:127.0.0.1:5900 smortress
+sudo systemctl start agent-collect@sync.service
+sudo journalctl -u agent-collect@sync -o cat -n 20
 ```
 
-Sign in to the account in that window, wait for Sync to settle, then
-`sudo podman rm -f waterfox-signin waterfox-vnc`, `sudo chown -R core:core
-/var/lib/agent/local/quarantine/waterfox-profile`, and start `agent-waterfox`. This
-path lets the sign-in leave the host unfiltered for those minutes; the archive
-path never does, which is why it is the preferred one.
-
-**The first synced visit is the proof**: `sudo journalctl -u
-'agent-collect@waterfox'` shows the snapshot and the pass, and
-`/opt/data/feeds/browsing/state.json` moves its `captured_at` and `watermark`. If
-that never moves, the browser is signed out (see the seed note above), Sync is not
-enabled for history in `user.js`, or the egress grant is not the account's node --
-`sudo journalctl -u agent-egress-proxy` records the refused name.
+**The first pulled visit is the proof**: `/opt/data/feeds/browsing/state.json`
+moves its `captured_at` and its `sync_modified`, and `history.jsonl` grows past
+the rows the local Places copy had. A pass whose `sync_modified` never moves is a
+rejected session (`check-session` above) or a refused hostname -- `sudo
+journalctl -u agent-egress-proxy` names the host the policy did not grant.
 
 **The retired Brave collector's data is deleted only after that proof**, and by
 hand, because it is the irreversible half. The feed, the profile and the bridge are

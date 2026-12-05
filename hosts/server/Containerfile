@@ -375,6 +375,7 @@ RUN set -eux; \
       apps.timer \
       agent-collect-finance.timer \
       agent-collect-calendar.timer \
+      agent-collect-sync.timer \
       agent-mail-stream.service \
       agent-waterfox-seed.service \
       agent-collect-waterfox.path \
