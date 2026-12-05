@@ -41,4 +41,9 @@ checker=scripts/check/boot-inputs.sh
 		.github/workflows/publish-bootc.yml || fail "the push step has no hash"
 	grep -qF 'boot inputs unchanged' .github/workflows/publish-bootc.yml ||
 		fail "the push step does not skip an unchanged tag"
+	# An unchanged label is not a signed tag: an attempt that pushed and then
+	# failed before signing leaves the same label, so the digest already on the
+	# tag goes to the sign step and a rerun repairs it.
+	[[ $(grep -c 'echo "digest=' .github/workflows/publish-bootc.yml) == 2 ]] ||
+		fail "the unchanged branch does not hand the tag's digest to the sign step"
 }
