@@ -35,7 +35,7 @@ WorkingDirectory=%h
 # names (`default_shell "fish"`), resolved through PATH, and on this host that
 # shell is only behind mise's shims. Without them the pane cannot spawn, and a
 # client attaching to the session gets a blank pane rather than an error -- the
-# boot-created `main` did exactly that.
+# boot-created `smortress` did exactly that.
 Environment=PATH=%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin
 Environment=TERM=xterm-256color
 # The cache holds session resurrection data, so it must be the persistent home
@@ -50,7 +50,7 @@ Environment=XDG_DATA_HOME=%h/.local/share
 # line here at all.
 Environment=SSH_AUTH_SOCK=%t/agent-forwarded
 ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082
-# Creating the owner's `main` session is not this unit's job. It was, in an
+# Creating the owner's `smortress` session is not this unit's job. It was, in an
 # ExecStartPost, and that made the session exist only as often as this service
 # started: a session ended by its last pane or by a quit stayed gone until the
 # web server happened to restart. zellij-main.timer creates it and

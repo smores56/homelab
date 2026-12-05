@@ -2180,17 +2180,17 @@ and that is a fault to report, not a rotation to do.
 manager starts at boot with no login. Serve terminates TLS for `svc:terminal`.
 This needs no bootstrap step and no `dotfiles` checkout.
 
-The owner's `main` session is not this unit's: a zellij session ends with its
+The owner's `smortress` session is not this unit's: a zellij session ends with its
 last pane or with a quit, and creating it only when the web server started left
 a box with nothing for a remote session manager to list — the pane shows
 sessions that exist, so an empty box has nothing to attach to.
-`zellij-main.timer` runs `zellij attach main --create-background` every
-30 seconds whether or not anything is attached, so `main` exists from boot and
+`zellij-main.timer` runs `zellij attach smortress --create-background` every
+30 seconds whether or not anything is attached, so `smortress` exists from boot and
 comes back after it is closed. Both units carry the same `Environment=PATH=`,
 because a session server inherits the environment of whatever created it and its
 panes exec the shell the owner's config names; a run of the timer on a live
 session is one IPC status query and exits. To make a deliberate
-`zellij kill-session main` stick instead of being undone a minute later,
+`zellij kill-session smortress` stick instead of being undone a minute later,
 `systemctl --user stop zellij-main.timer` first.
 
 The global enable reaches every lingered account, and 127.0.0.1:8082 is
@@ -2232,7 +2232,7 @@ whether the server is running or not.
 sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
   systemctl --user is-active zellij-web.service
 curl -fsS http://127.0.0.1:8082/info/version
-sudo -u smores -H /usr/bin/zellij list-sessions    # main
+sudo -u smores -H /usr/bin/zellij list-sessions    # smortress
 tailscale serve status --json | jq '.Services["svc:terminal:443"]'
 ```
 

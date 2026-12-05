@@ -1,12 +1,12 @@
 [Unit]
-# The owner's `main` session, kept alive between attachments.
+# The owner's `smortress` session, kept alive between attachments.
 #
 # A zellij session ends with its last pane or with the owner's quit, and nothing
 # brings it back: the session manager's remote pane lists sessions that exist,
 # so a box with no session is a box with nothing to attach to. The web unit used
-# to create `main` once, in its own ExecStartPost, and a session that ended any
-# other way was gone until the web server restarted.
-Description=keep the owner's main zellij session alive
+# to create `smortress` once, in its own ExecStartPost, and a session that ended
+# any other way was gone until the web server restarted.
+Description=keep the owner's smortress zellij session alive
 # Same reason as the web unit: a global enable is the only one this image can
 # make, and every lingered manager would otherwise run this. In a user unit this
 # is a skip, not a failure, so the agent-runner accounts cost nothing.
@@ -31,7 +31,7 @@ Environment=XDG_DATA_HOME=%h/.local/share
 Environment=SSH_AUTH_SOCK=%t/agent-forwarded
 # The `-` prefix is load-bearing: attaching to a session that already exists is
 # exit 1, and that is the healthy case on nearly every run of this timer.
-ExecStart=-/usr/bin/zellij attach main --create-background
+ExecStart=-/usr/bin/zellij attach smortress --create-background
 # Load-bearing, and the same line the web unit carries: `attach
 # --create-background` daemonizes the session server into this unit's cgroup and
 # this client exits at once, so the unit enters its stop path with the server
