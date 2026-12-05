@@ -157,7 +157,7 @@ from pathlib import Path
 
 feed = Path(sys.argv[1])
 state = json.loads((feed / "INBOX/state.json").read_text(encoding="utf-8"))
-assert state["source_id"] == "tuta.mail", state
+assert state["source_id"] == "thundermail.mail", state
 assert state["run_at"] == "2025-06-06T00:00:00+00:00", state
 assert state["watermark"] == {"uidvalidity": 7, "uid": 11}, state["watermark"]
 assert state["counts"] == {"objects": 2, "written": 2, "carried": 0, "deleted": 0}, state

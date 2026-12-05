@@ -3,7 +3,7 @@
 # What one mail pass writes, and what it refuses to re-read (SDLC #983
 # follow-up, SDLC #1209).
 #
-# On 2026-11-27 a post-reboot pass asked the Tuta bridge for Archive before it
+# On 2026-11-27 a post-reboot pass asked the mail server for Archive before it
 # was serving, got an empty listing for a folder holding 73,517 messages, read
 # that as 73,517 provider expunges, and tombstoned the tree. 5 GB of mail became
 # 52 MB until a later pass re-fetched it.
@@ -226,7 +226,7 @@ assert pages == ["cur/10.eml", "cur/2.eml", "cur/3.eml"], pages
 assert (feed / "cur/10.eml").read_bytes().endswith(b"body 10\r\n")
 
 ledger = json.loads((feed / "state.json").read_text(encoding="utf-8"))
-assert ledger["source_id"] == "tuta.mail", ledger
+assert ledger["source_id"] == "thundermail.mail", ledger
 assert ledger["watermark"] == {"uidvalidity": 7, "uid": 10}, ledger["watermark"]
 assert ledger["counts"] == {"objects": 3, "written": 3, "carried": 0, "deleted": 0}, ledger
 assert ledger["run_at"] == "2026-11-27T00:00:00+00:00", ledger
@@ -340,8 +340,18 @@ from data_plane.collectors.stream import imap
 
 base = [
     "--host", "h", "--user", "u", "--password-file", "/dev/null",
-    "--ca-file", "/dev/null", "--root", "/tmp/none",
+    "--root", "/tmp/none",
 ]
+# The pinned CA and its flag are gone with the local bridge: a peer is verified
+# by name against the system trust store, so a --ca-file is a typo, not a
+# narrower trust. Refused at the command line rather than ignored.
+assert "--ca-file" not in imap._parser().format_help()
+try:
+    imap._parser().parse_args(base + ["--ca-file", "/dev/null"])
+except SystemExit:
+    pass
+else:
+    raise AssertionError("--ca-file is still accepted")
 args = imap._parser().parse_args(base)
 assert args.allow_empty_folder == [], args
 args = imap._parser().parse_args(base + ["--allow-empty-folder", "Archive"])
@@ -552,7 +562,7 @@ assert sorted(page["metadata"]) == [
     "captured_at", "date", "flags", "key", "message_id",
 ], page["metadata"]
 assert page["size"] == (root / "Archive/cur/1.eml").stat().st_size, page
-assert document["source_id"] == "tuta.mail", document
+assert document["source_id"] == "thundermail.mail", document
 assert document["watermark"] == {"uidvalidity": 7, "uid": 2}, document["watermark"]
 print("slim")
 PY
@@ -575,12 +585,12 @@ from data_plane.collectors.stream import imap
 # A page as the pass before this one wrote it: every per-document constant and
 # `size` on each of 300k entries. A steady pass rewrites the ledger anyway, so
 # the constants go without fetching a single body.
-with FeedState(root / imap.folder_key("Archive"), source_id="tuta.mail") as state:
+with FeedState(root / imap.folder_key("Archive"), source_id="thundermail.mail") as state:
     state.put(
         "cur/1.eml",
         b"old bytes",
         {
-            "source_id": "tuta.mail",
+            "source_id": "thundermail.mail",
             "folder": "Archive",
             "key": "1",
             "flags": ["\\Seen"],

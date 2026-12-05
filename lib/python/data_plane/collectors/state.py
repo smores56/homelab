@@ -356,12 +356,19 @@ class FeedState:
         absence_reason: str | None = None,
         captured_at: str | None = None,
         watermark: Any = None,
+        absent: bool = True,
     ) -> FeedStats:
         """Publish this pass: the pages, then the ledger that names them.
 
         ``complete`` means the pass enumerated the whole source, so every live
         page it did not see is accounted for: by a tombstone, or by
         ``absence_reason``. ``watermark`` is stored verbatim.
+
+        ``absent=False`` is a commit inside a pass that has not enumerated the
+        whole source: it publishes the batch the pass has written so far, never
+        infers absence, and keeps the pass's seen set, because the commit that
+        ends the pass is a complete one and must still account for what the
+        batches saw.
         """
 
         self._require_writable()
@@ -369,7 +376,13 @@ class FeedState:
             raise PublishError("a dry run has nothing to commit")
         if not isinstance(complete, bool):
             raise ValidationError("complete must be a boolean")
+        if not isinstance(absent, bool):
+            raise ValidationError("absent must be a boolean")
+        if not absent and complete:
+            raise ValidationError("a complete pass infers absence; absent=False is a batch")
         if absence_reason is not None:
+            if not absent:
+                raise ValidationError("a partial commit may not infer absence")
             if not complete:
                 raise ValidationError("a delta pass may not infer absence")
             if not isinstance(absence_reason, str) or not absence_reason.strip():
@@ -383,13 +396,19 @@ class FeedState:
             raise ValidationError("the watermark must be JSON") from exc
 
         pages = self._pages()
-        unseen = sorted(
-            page
-            for page, entry in pages.items()
-            if entry.get("present")
-            and entry.get("absent_since") is None
-            and page not in self._seen
-            and page not in self._tombstones
+        # A batch saw only what it was handed, so it says nothing about the pages
+        # it did not enumerate: absence is the complete pass's to record.
+        unseen = (
+            sorted(
+                page
+                for page, entry in pages.items()
+                if entry.get("present")
+                and entry.get("absent_since") is None
+                and page not in self._seen
+                and page not in self._tombstones
+            )
+            if absent
+            else []
         )
         if complete and unseen and absence_reason is None:
             raise PublishError("missing tombstones or an absence reason for: " + ", ".join(unseen))
@@ -420,7 +439,7 @@ class FeedState:
                 "absence_reason": reason,
                 "metadata": {},
             }
-        if complete:
+        if complete and absent:
             self._sweep(pages)
 
         counts = {
@@ -440,7 +459,10 @@ class FeedState:
         }
         write_atomic(self.path, canonical_json(self._ledger))
         self._puts.clear()
-        self._seen.clear()
+        if absent:
+            # A batch keeps what the pass has seen: the commit that ends the pass
+            # is a complete one and must still account for these pages.
+            self._seen.clear()
         self._tombstones.clear()
         return FeedStats(**counts)
 

@@ -1,10 +1,11 @@
 """Push-based mail collection: IMAP IDLE in, one committed feed out.
 
-The far side is TutaBridge (``hosts/server/units/quadlet/agent-tmail.container``), a local IMAP
-server on the collectors' network. It reports the whole mailbox's metadata over
-IMAP and pushes ``EXISTS``/``EXPUNGE`` to an IDLE-ing session, but only for the
-folder that session selected, which is why the service holds one connection per
-folder and why every pass still enumerates all of them.
+The far side is the provider's own IMAPS server, dialled by name from the
+collectors' egress network and verified against the system trust store. It
+reports the whole mailbox's metadata over IMAP and pushes ``EXISTS``/``EXPUNGE``
+to an IDLE-ing session, but only for the folder that session selected, which is
+why the service holds one connection per folder and why every pass still
+enumerates all of them.
 
 Three properties matter more than the happy path:
 
@@ -21,21 +22,21 @@ Three properties matter more than the happy path:
   expunge, and the only thing this collector tombstones. A whole folder that
   disappeared is a refusal: nothing on this host can remove one, so the mailbox
   was replaced or is half written. A folder that still exists and lists *nothing*
-  is a refusal as well, because an empty reading is what a bridge catching up
-  looks like and treating it as an expunge deletes the feed's copy of a mailbox;
-  ``--allow-empty-folder`` is how an operator records one that really was
-  emptied, and ``--allow-missing-folder`` is the same recording for a folder the
-  provider stopped listing: it keeps its pages and its ledger, and the absence
-  lands in ``feeds/mail/state.json`` rather than refusing every pass until a
-  systemd unit exhausts ``StartLimitBurst``.
+  is a refusal as well, because an empty reading is what the provider looks like
+  while it catches up after a restart, and treating it as an expunge deletes the
+  feed's copy of a mailbox; ``--allow-empty-folder`` is how an operator records
+  one that really was emptied, and ``--allow-missing-folder`` is the same
+  recording for a folder the provider stopped listing: it keeps its pages and its
+  ledger, and the absence lands in ``feeds/mail/state.json`` rather than refusing
+  every pass until a systemd unit exhausts ``StartLimitBurst``.
 
 ``collect_mailbox`` commits one complete pass into the feed: the folder's pages,
 its expunges as explicit tombstones and the next watermark land together or not
 at all. One folder is one feed -- ``feeds/mail/<folder>/`` -- because a feed's
 ledger is loaded and rewritten whole on every pass: the whole mailbox in one
 ``state.json`` is a document of hundreds of megabytes that a debounced pass
-rewrites after every pushed message, and a folder is the largest unit the bridge
-ever re-reads at once.
+rewrites after every pushed message, and a folder is the largest unit the
+provider ever re-reads at once.
 
 What the split does not bound is the write: a pass walks every folder and every
 folder's ledger is rewritten whole, so ~119 MB of ledger per pass at 300k pages
@@ -89,7 +90,7 @@ from ..raw.feed import FeedRun, write_feed
 from ..state import FEED_STATE_NAME, FeedState, write_atomic, write_ledger
 
 #: The source this feed is: one id for the mailbox document and every folder feed.
-SOURCE_ID = "tuta.mail"
+SOURCE_ID = "thundermail.mail"
 
 #: Why a folder's absence is recorded rather than read as deletion: the provider
 #: stopped listing it, which says nothing about its messages. The folder keeps
@@ -120,15 +121,24 @@ _STAMP = "%Y-%m-%dT%H:%M:%SZ"
 #: and ``size`` is the page entry's.
 PAGE_METADATA = ("key", "flags", "message_id", "date", "captured_at")
 
-#: Tuta exposes a handful of folders. One thread and one socket per folder is the
-#: point of IDLE, but it must not scale with a mailbox that somehow grew
-#: thousands: past this the collector sweeps instead of idling.
-MAX_IDLE_FOLDERS = 32
+#: An account exposes a handful of folders. One thread and one socket per folder
+#: is the point of IDLE, but it must not scale with a mailbox that somehow grew
+#: thousands: past this the collector sweeps instead of idling. The account allows
+#: 16 concurrent sessions across IMAP, POP3 and Sieve, so the watchers take half
+#: of it and leave the rest to the pass connection, agent-media and a human.
+MAX_IDLE_FOLDERS = 8
 
-#: RFC 2177 caps an idle session at 29 minutes, and a socket silent that long may
-#: be dead without having said so. A read timeout forces a reconnect, which
-#: re-issues IDLE and is also the liveness probe.
+#: How long a connect, a command and a single unmatched read may wait. The
+#: provider ends an IDLE session it has held for 1800 s, so this is the socket's
+#: backstop and not the refresh: a socket silent that long is dead even though
+#: nothing said so.
 IDLE_READ_TIMEOUT = 1800.0
+
+#: How long one IDLE command is held before the collector re-issues it. The
+#: provider's idle timeout is 1800 s and it ends such a session with ``* BYE``;
+#: re-issuing from this side is one command where a reconnect is a session, and a
+#: session is one of the account's 16.
+IDLE_REFRESH = 1500.0
 
 #: Publication latency while events keep arriving: a folder that changes every
 #: second would otherwise push the debounce deadline out forever.
@@ -148,10 +158,25 @@ BACKOFF_CAP = 60.0
 #: exactly like a wedged one.
 FETCH_PROGRESS = 500
 
-_LIST_NAME = re.compile(rb'"((?:[^"\\]|\\.)*)"\s*$')
+#: How many messages one pass accumulates before it commits them. Each commit
+#: rewrites the folder's whole ledger, so a 70,000-message folder at 500 is 140
+#: full rewrites; and what a provider limit throws away is one batch, not the
+#: pass that fetched it.
+COMMIT_BATCH = 2000
+
+#: A LIST line as ``imaplib`` hands it over: the flags, the delimiter, and the
+#: name -- which the server may send quoted (with ``\\"`` and ``\\\\`` escaped) or
+#: as the bare atom after the delimiter.
+_LIST_NAME = re.compile(
+    rb'^(?:\([^)]*\)|NIL)\s+(?:"(?:[^"\\]|\\.)*"|NIL)\s+(?:"((?:[^"\\]|\\.)*)"|([^\s"]+))\s*$',
+    re.I,
+)
 _LIST_ESCAPE = re.compile(rb"\\(.)")
 _LINE_UID = re.compile(rb"\bUID (\d+)\b")
 _LINE_FLAGS = re.compile(rb"FLAGS \(([^)]*)\)")
+#: The three responses that say the selected folder moved. A ``FETCH`` is a flag
+#: or a new message; ``EXISTS`` and ``EXPUNGE`` are the message count.
+_IDLE_CHANGE = re.compile(rb"^\* \d+ (?:EXISTS|EXPUNGE|FETCH)\b", re.I)
 _IDLE_TAGS = itertools.count(1)
 
 
@@ -433,7 +458,9 @@ def collect_folder(
     """Write one folder's changes into its feed and commit them.
 
     ``progress`` is told how far a fetch sweep has got, every ``FETCH_PROGRESS``
-    new bodies.
+    new bodies. The sweep commits every ``COMMIT_BATCH`` messages, so a provider
+    limit that ends it keeps the batch before the limit and the retry fetches
+    only what the limit cut off.
     """
 
     validate_folder(folder)
@@ -459,12 +486,12 @@ def collect_folder(
     current = _uids(mailbox.uid_search_all())
 
     if previous_uids and not current and not allow_empty:
-        # A folder that still exists and lists nothing is what a bridge catching
-        # up after a restart looks like, and it is indistinguishable from a
-        # provider-side expunge of every message in it. Taking the second
-        # reading would delete the feed's copy of the mailbox, so the pass
-        # refuses and the stream retries: a real expunge keeps looking empty and
-        # is recorded only by an operator who says so.
+        # A folder that still exists and lists nothing is what the provider
+        # looks like while it catches up after a restart, and it is
+        # indistinguishable from a provider-side expunge of every message in it.
+        # Taking the second reading would delete the feed's copy of the mailbox,
+        # so the pass refuses and the stream retries: a real expunge keeps
+        # looking empty and is recorded only by an operator who says so.
         raise PublishError(
             f"folder {folder}: the feed holds {len(previous_uids)} messages "
             "and the provider listed none. An empty listing is not an expunge "
@@ -480,10 +507,21 @@ def collect_folder(
 
     carried = 0
     fetched = 0
+    written = 0
+    handled = 0
     sweep_started = time.monotonic()
     # What this folder offers the mailbox index, bounded as it grows.
     window: list[tuple[float, int, Recent]] = []
     for uid in sorted(current, key=_uid_order):
+        if handled and handled % COMMIT_BATCH == 0:
+            # A batch, not a pass: absence is the commit at the end's to record,
+            # and the watermark is the floor this folder already had -- a mid-pass
+            # commit that wrote None would erase the epoch the next pass refuses a
+            # renumbering against.
+            written += state.commit(
+                absent=False, captured_at=captured_at, watermark=watermark
+            ).written
+        handled += 1
         page = page_for(uid)
         wanted = list(flags.get(uid, ()))
         if uid not in added_set:
@@ -570,6 +608,7 @@ def collect_folder(
         captured_at=captured_at,
         watermark={"uidvalidity": epoch, "uid": highest},
     )
+    written += run.written
 
     return FolderReport(
         folder=folder,
@@ -577,7 +616,7 @@ def collect_folder(
         uid=highest,
         objects=len(current),
         carried=carried,
-        written=run.written,
+        written=written,
         deleted=deleted,
         recent=_newest(window),
     )
@@ -932,15 +971,20 @@ class IdleLine:
 
     changed: bool = False
     terminated: bool = False
+    #: The provider ended the session itself (``* BYE``): its idle timeout, a
+    #: shutdown, or a refusal to let this connection idle at all.
+    bye: bool = False
 
 
 def parse_idle_line(line: bytes, tag: bytes) -> IdleLine:
     """Classify one line read while an IDLE command is outstanding.
 
-    TutaBridge pushes ``* 3 EXISTS`` and ``* 4 EXPUNGE`` for the selected folder.
-    A line tagged with the command's own tag ends the command: that is an ``OK``
-    after a refusal or the answer to a ``DONE``. Anything else (``* OK Still
-    here``) is keepalive noise.
+    The provider pushes ``* 3 EXISTS``, ``* 4 EXPUNGE`` and ``* 5 FETCH`` for the
+    selected folder. A line tagged with the command's own tag ends the command:
+    that is an ``OK`` after a refusal or the answer to a ``DONE``. ``* BYE`` ends
+    the session, which is not the collector's stop -- the provider's idle timeout
+    is one reason it sends it. Anything else (``* OK Still here``) is keepalive
+    noise.
     """
 
     stripped = line.strip()
@@ -948,11 +992,82 @@ def parse_idle_line(line: bytes, tag: bytes) -> IdleLine:
         return IdleLine()
     if stripped.startswith(tag + b" "):
         return IdleLine(terminated=True)
-    if stripped.startswith(b"* "):
-        upper = stripped.upper()
-        if upper.endswith(b" EXISTS") or upper.endswith(b" EXPUNGE"):
-            return IdleLine(changed=True)
+    if stripped.upper().startswith(b"* BYE"):
+        return IdleLine(bye=True)
+    if _IDLE_CHANGE.match(stripped):
+        return IdleLine(changed=True)
     return IdleLine()
+
+
+def idle_once(
+    conn: Any,
+    refresh: Callable[[], None],
+    *,
+    stop: threading.Event | None = None,
+    refresh_after: float = IDLE_REFRESH,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Hold one IDLE command, then end it with ``DONE`` or let the provider end it.
+
+    ``conn`` is the half of an ``imaplib`` client that IDLE needs -- ``send`` and
+    ``readline`` -- because that is the whole of the protocol here. The wire,
+    byte for byte::
+
+        >>> A1 IDLE\\r\\n
+        <<< + idling\\r\\n
+        <<< * 3 EXISTS\\r\\n
+        <<< * 4 EXPUNGE\\r\\n
+
+    The command ends four ways. The refresh deadline passes, or the caller sets
+    ``stop``: this side sends ``DONE`` and reads the tagged completion, so the
+    connection is left usable. The provider tags the command itself: the caller
+    reconnects. Or the provider sends ``* BYE`` -- its idle timeout is the reason
+    a session that is held too long gets it -- which aborts the connection the
+    retry loop already handles. A read timeout is the deadline's own signal and
+    ends the command the same way a passed deadline does.
+    """
+
+    tag = b"IDLE" + str(next(_IDLE_TAGS)).encode("ascii")
+    conn.send(tag + b" IDLE\r\n")
+    while True:
+        line = conn.readline()
+        if not line:
+            raise OSError("the connection closed before IDLE was accepted")
+        if line.startswith(b"+"):
+            break
+        if line.startswith(tag + b" "):
+            raise OSError("the server refused IDLE: " + line.decode("ascii", "replace").strip())
+    deadline = clock() + refresh_after
+    while True:
+        if stop is not None and stop.is_set():
+            break
+        if clock() >= deadline:
+            break
+        try:
+            line = conn.readline()
+        except TimeoutError:
+            break
+        if not line:
+            raise OSError("the connection closed while idling")
+        parsed = parse_idle_line(line, tag)
+        if parsed.bye:
+            raise imaplib.IMAP4.abort(
+                "the server ended the IDLE session: " + line.decode("ascii", "replace").strip()
+            )
+        if parsed.changed:
+            refresh()
+        if parsed.terminated:
+            return
+    conn.send(b"DONE\r\n")
+    while True:
+        line = conn.readline()
+        if not line:
+            raise OSError("the connection closed before DONE was answered")
+        parsed = parse_idle_line(line, tag)
+        if parsed.changed:
+            refresh()
+        if parsed.terminated:
+            return
 
 
 # --------------------------------------------------------------------------- #
@@ -960,19 +1075,33 @@ def parse_idle_line(line: bytes, tag: bytes) -> IdleLine:
 # --------------------------------------------------------------------------- #
 
 
-def _list_name(line: bytes) -> str:
+def _list_name(line: bytes | tuple[bytes, bytes]) -> str:
     """The mailbox name from one LIST response line.
 
-    A LIST line is ``(\\HasNoChildren) "/" "INBOX"``; the name is the final quoted
-    string, with ``\\"`` and ``\\\\`` unescaped. A literal-form response is refused
-    rather than guessed at: nothing in this deployment produces one, and a wrong
-    split would name a folder that does not exist.
+    A LIST line is ``(\\HasNoChildren) "/" "INBOX"``; the name is the final
+    quoted string, with ``\\"`` and ``\\\\`` unescaped. A server may send it as an
+    atom instead, and then it is the token after the delimiter. A name sent as a
+    literal arrives from ``imaplib`` as ``(head, name)``, and the literal is the
+    name: refusing that form dropped the folder, which reads from the feed as a
+    folder the provider deleted.
     """
 
-    match = _LIST_NAME.search(line.rstrip())
+    if isinstance(line, tuple):
+        if len(line) != 2 or not isinstance(line[1], bytes):
+            raise PublishError(f"IMAP LIST returned a literal this collector cannot read: {line!r}")
+        return _list_text(line[1])
+    if not isinstance(line, bytes):
+        raise PublishError(f"IMAP LIST returned a line this collector cannot read: {line!r}")
+    match = _LIST_NAME.match(line.rstrip())
     if match is None:
-        raise PublishError(f"IMAP LIST returned a line without a quoted name: {line!r}")
-    raw = _LIST_ESCAPE.sub(rb"\1", match.group(1))
+        raise PublishError(f"IMAP LIST returned a line without a folder name: {line!r}")
+    quoted, atom = match.group(1), match.group(2)
+    if quoted is None:
+        return _list_text(atom)
+    return _list_text(_LIST_ESCAPE.sub(rb"\1", quoted))
+
+
+def _list_text(raw: bytes) -> str:
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -981,29 +1110,25 @@ def _list_name(line: bytes) -> str:
         ) from exc
 
 
-def pinned_tls_context(ca_file: str | Path) -> ssl.SSLContext:
-    """A context that trusts exactly the certificate in ``ca_file``, by bytes.
+def tls_context() -> ssl.SSLContext:
+    """The context a stream connection verifies its peer with.
 
-    TutaBridge hardcodes its certificate's subject alternative names to
-    ``localhost`` and ``127.0.0.1`` (``crates/bridge/src/tls.rs`` in
-    ``spartanz51/tutabridge``), so no DNS name this container could dial can
-    pass a hostname check -- ``agent-tmail`` included. The pin
-    replaces that check: only a peer presenting that exact certificate
-    verifies, which is the guarantee the bridge's own healthcheck relies on and
-    the one the LOGIN credential needs on the collectors' network.
+    The host is the provider's own mail server, so the peer is checked the way
+    any other client checks it: the system trust store, ``CERT_REQUIRED`` and
+    the name the connection was dialled at. ``imaplib`` on its own builds a
+    context that trusts nothing and checks no name, which is why every connect
+    goes through this function rather than the default constructor.
     """
 
-    context = ssl.create_default_context(cafile=str(ca_file))
-    context.check_hostname = False
-    return context
+    return ssl.create_default_context()
 
 
 class ImapMailbox(Mailbox):
-    """``imaplib`` behind the collector's seam, pinned to the bridge's certificate.
+    """``imaplib`` behind the collector's seam, its peer verified by name.
 
-    The connection is TLS verified against the certificate the bridge generated
-    (``--ca-file``), and authentication is plain ``LOGIN`` with the bridge
-    password: the certificate is what protects the credential on this network.
+    The connection's certificate chain must verify against the system trust
+    store and must name the host it was reached at; authentication is plain
+    ``LOGIN`` over that connection.
     """
 
     def __init__(
@@ -1012,10 +1137,9 @@ class ImapMailbox(Mailbox):
         port: int,
         user: str,
         password: str,
-        ca_file: str | Path,
     ) -> None:
         self._client = imaplib.IMAP4_SSL(
-            host, port, ssl_context=pinned_tls_context(ca_file), timeout=IDLE_READ_TIMEOUT
+            host, port, ssl_context=tls_context(), timeout=IDLE_READ_TIMEOUT
         )
         try:
             status, data = self._client.login(user, password)
@@ -1032,9 +1156,12 @@ class ImapMailbox(Mailbox):
             raise PublishError(f"IMAP LIST failed: {data!r}")
         names: list[str] = []
         for line in data:
-            if not isinstance(line, bytes):
+            # A name the server sent as a literal is still a LIST line; skipping
+            # it dropped the folder it named without saying so.
+            head = line[0] if isinstance(line, tuple) else line
+            if not isinstance(head, bytes):
                 continue
-            if b"\\noselect" in line.lower():
+            if b"\\noselect" in head.lower():
                 # A hierarchy node for nested folders: LIST names it, SELECT
                 # cannot open it.
                 continue
@@ -1100,42 +1227,19 @@ class ImapMailbox(Mailbox):
         return flags
 
     def idle(self, on_change: Callable[[], None], stop: threading.Event) -> None:
-        """Hold one IDLE command until the server ends it or the socket dies.
+        """Watch one selected folder until the caller stops it or the socket dies.
 
-        ``imaplib`` has no IDLE helper, so the exchange is written out. The wire,
-        byte for byte::
-
-            >>> A1 IDLE\\r\\n
-            <<< + idling\\r\\n
-            <<< * 3 EXISTS\\r\\n
-            <<< * 4 EXPUNGE\\r\\n
-
-        The continuation is read by hand, then the loop blocks in ``readline()``
-        on unsolicited responses. There is no ``DONE``: the collector either lets
-        the read timeout break the connection (reconnect re-issues IDLE, which is
-        how the 29-minute limit is kept) or shuts the socket down for a clean
-        stop. A tagged line also ends the loop, and the caller reconnects.
+        Each command is held for at most ``IDLE_REFRESH`` and then re-issued: the
+        provider ends a session it has held for 1800 s with ``* BYE``, and a
+        command from this side costs nothing where a reconnect costs a whole
+        session on an account that allows 16.
         """
 
-        tag = b"IDLE" + str(next(_IDLE_TAGS)).encode("ascii")
-        self._client.send(tag + b" IDLE\r\n")
-        while True:
-            line = self._client.readline()
-            if not line:
-                raise OSError("the bridge closed the connection before IDLE was accepted")
-            if line.startswith(b"+"):
-                break
-            if line.startswith(tag + b" "):
-                raise OSError("the bridge refused IDLE: " + line.decode("ascii", "replace").strip())
+        sock = self._client.sock
+        if sock is not None:
+            sock.settimeout(IDLE_REFRESH)
         while not stop.is_set():
-            line = self._client.readline()
-            if not line:
-                raise OSError("the bridge closed the IDLE connection")
-            parsed = parse_idle_line(line, tag)
-            if parsed.changed:
-                on_change()
-            if parsed.terminated:
-                return
+            idle_once(self._client, on_change, stop=stop)
 
     def close(self) -> None:
         try:
@@ -1169,7 +1273,7 @@ def _captured_at() -> str:
 
 
 def backoff_delay(attempt: int) -> float:
-    """Reconnect delay: 1, 2, 4, ... capped, because the bridge restarts."""
+    """Reconnect delay: 1, 2, 4, ... capped, because the provider restarts."""
 
     return min(BACKOFF_CAP, BACKOFF_BASE * (2**attempt))
 
@@ -1177,11 +1281,19 @@ def backoff_delay(attempt: int) -> float:
 def _classify(error: Exception) -> str:
     """``transient``, ``fatal`` or ``unexpected``.
 
-    A socket error is a bridge that will come back. A data-plane refusal is a
-    mailbox that will not: the epoch moved, a folder vanished, a feed refused the
-    pass. Retrying that merely hides the human's task.
+    A socket error is a server that will come back, and so is one that says it
+    has had enough of this connection for now: ``NO [LIMIT] Too many requests``
+    arrives as an ``imaplib`` error, which is otherwise fatal, so the text is
+    read before the type. A data-plane refusal is a mailbox that will not: the
+    epoch moved, a folder vanished, a feed refused the pass. Retrying that merely
+    hides the human's task.
     """
 
+    text = str(error).lower()
+    if "authenticationfailed" in text:
+        return "fatal"
+    if "[limit]" in text or "too many requests" in text:
+        return "transient"
     if isinstance(error, imaplib.IMAP4.abort):
         return "transient"
     if isinstance(error, (DataPlaneError, imaplib.IMAP4.error)):
@@ -1203,7 +1315,6 @@ class StreamCollector:
         port: int,
         user: str,
         password: str,
-        ca_file: str | Path,
         debounce: float,
         reconcile: float,
         allow_empty_folders: frozenset[str] = frozenset(),
@@ -1215,7 +1326,6 @@ class StreamCollector:
         self._port = port
         self._user = user
         self._password = password
-        self._ca_file = Path(ca_file)
         self._debounce = debounce
         self._reconcile = reconcile
         self._allow_empty_folders = allow_empty_folders
@@ -1233,7 +1343,7 @@ class StreamCollector:
     # -- the wire ---------------------------------------------------------- #
 
     def connect(self) -> ImapMailbox:
-        return ImapMailbox(self._host, self._port, self._user, self._password, self._ca_file)
+        return ImapMailbox(self._host, self._port, self._user, self._password)
 
     def run(self) -> int:
         self._install_signal_handlers()
@@ -1425,15 +1535,14 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="data_plane.collectors.stream",
         description=(
-            "Collect Tuta mail from the local IMAP bridge, committing one "
+            "Collect mail from the provider's IMAPS server, committing one "
             "folder's feed at a time, woken by IDLE."
         ),
     )
     parser.add_argument("--host", required=True)
-    parser.add_argument("--port", type=int, default=1143)
+    parser.add_argument("--port", type=int, default=993)
     parser.add_argument("--user", required=True)
     parser.add_argument("--password-file", required=True)
-    parser.add_argument("--ca-file", required=True)
     parser.add_argument(
         "--root",
         required=True,
@@ -1507,9 +1616,6 @@ def main(argv: Iterable[str] | None = None) -> int:
     if not password:
         print(f"mail-stream: {args.password_file} is empty", file=sys.stderr)
         return 2
-    if not Path(args.ca_file).is_file():
-        print(f"mail-stream: {args.ca_file} is not a file", file=sys.stderr)
-        return 2
 
     collector = StreamCollector(
         root=args.pages_root or args.root,
@@ -1518,7 +1624,6 @@ def main(argv: Iterable[str] | None = None) -> int:
         port=args.port,
         user=args.user,
         password=password,
-        ca_file=args.ca_file,
         debounce=args.events_debounce,
         reconcile=args.reconcile_interval,
         allow_empty_folders=frozenset(args.allow_empty_folder),

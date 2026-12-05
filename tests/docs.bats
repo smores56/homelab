@@ -98,7 +98,7 @@ from data_plane.collectors.stream.imap import folder_key, folder_of
 # percent is percent-encoded behind a leading `%`.
 assert folder_key("Archive") == "Archive"
 assert folder_key("Archive/2024") == "%Archive%2F2024"
-assert folder_key("Tuta: Sent") == "%Tuta%3A%20Sent"
+assert folder_key("Sent: 2024") == "%Sent%3A%202024"
 assert folder_key("100%") == "%100%25"
 assert folder_of(folder_key("Archive/2024")) == "Archive/2024"
 print("folder-key ok")
