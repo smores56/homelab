@@ -325,9 +325,11 @@ image (`hosts/server/check/image.sh`, design #767), so the new key is live only
 after `bootc upgrade --apply` and a reboot. Keep the previous private key on the
 operator machine until the new one has logged in once: `sudo bootc rollback`
 restores the deployment that authorizes the old key, and a console is the only
-other way in. The image's `05-` sshd drop-in appends the hybrid key type to
-`PubkeyAcceptedAlgorithms` because the distro crypto policy's list predates it;
-the build proves the type is accepted with `sshd -T`.
+other way in. The shipped sshd (10.5) cannot parse the ML-DSA hybrid key type at
+all (`Bad key types`), even though `ssh -Q key` lists it, so the interim key is
+ECDSA P-384; the build proves the shipped key's own type is in
+`PubkeyAcceptedAlgorithms` with `sshd -T`. Move to ML-DSA when the base ships
+OpenSSH 10.6.
 
 To read the tag without staging anything, `sudo bootc upgrade --check`. The pull
 is verified by the signature policy on the running host, so an unsigned build of

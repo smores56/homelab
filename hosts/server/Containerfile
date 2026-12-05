@@ -262,7 +262,8 @@ RUN set -eux; \
       echo "the shipped sshd configuration does not parse; this build must not ship" >&2; \
       exit 1; \
     fi; \
-    sshd -T -o HostKey="$tmp/hostkey" | grep -qi '^pubkeyacceptedalgorithms .*ssh-mldsa44-ed25519' || { echo "sshd does not accept the operator's PQ login key; this build would lock the host out" >&2; exit 1; }; \
+    keytype=$(awk '{print $1}' /etc/ssh/authorized_keys.d/smores); \
+    sshd -T -o HostKey="$tmp/hostkey" | awk -v t="$keytype" 'tolower($1) == "pubkeyacceptedalgorithms" { n = split(tolower($2), a, ","); for (i = 1; i <= n; i++) if (a[i] == t) found = 1 } END { exit !found }' || { echo "sshd does not accept the shipped login key type; this build would lock the host out" >&2; exit 1; }; \
     rm -rf "$tmp"
 
 # Host binaries: release artifacts with a pinned SHA-256, not distribution
@@ -458,7 +459,7 @@ RUN set -eux; \
     grep -qxF 'TimeoutStartSec=600' /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-timeout.conf || { echo "greenboot's healthcheck keeps systemd's 90s default: this host's units wait on the pool and the check would be killed mid-wait" >&2; exit 1; }; \
     test -s /etc/ssh/authorized_keys.d/smores || { echo "the shipped ssh key file is missing or empty: it is the only key sshd reads (design #767)" >&2; exit 1; }; \
     ! grep -q 'sk-ssh-ed25519' /etc/ssh/authorized_keys.d/smores || { echo "the shipped key file carries a FIDO handle; the image ships a plain login key (design #767)" >&2; exit 1; }; \
-    ! grep -qvE '^(ssh-ed25519|ssh-mldsa44-ed25519) [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' /etc/ssh/authorized_keys.d/smores || { echo "the shipped key file carries a type sshd will not use; the image ships only the login key types (design #767)" >&2; exit 1; }; \
+    ! grep -qvE '^(ssh-ed25519|ecdsa-sha2-nistp384) [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' /etc/ssh/authorized_keys.d/smores || { echo "the shipped key file carries a type sshd will not use; the image ships only the login key types (design #767)" >&2; exit 1; }; \
     test -f /usr/lib64/security/libpam_rssh.so || { echo "libpam_rssh.so is missing: it is sudo's touch factor (design #767)" >&2; exit 1; }; \
     test -f /usr/lib64/security/pam_faillock.so || { echo "pam_faillock.so is missing: it counts the sudo gate's failures (design #767)" >&2; exit 1; }; \
     test -f /usr/lib64/security/pam_unix.so || { echo "pam_unix.so is missing: it is the sudo gate's password fallback (design #767)" >&2; exit 1; }; \

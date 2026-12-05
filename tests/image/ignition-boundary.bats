@@ -378,8 +378,8 @@ for user in users:
         if field not in ("name", "sshAuthorizedKeys"):
             problems.append(f"{user['name']} carries {field}")
     keys = user.get("sshAuthorizedKeys", [])
-    if not keys or not all(key.startswith(("ssh-ed25519 ", "ssh-mldsa44-ed25519 ")) for key in keys):
-        problems.append(f"{user['name']} has no ssh-ed25519 or ssh-mldsa44-ed25519 key")
+    if not keys or not all(key.startswith(("ssh-ed25519 ", "ecdsa-sha2-nistp384 ")) for key in keys):
+        problems.append(f"{user['name']} has no ssh-ed25519 or ecdsa-sha2-nistp384 key")
 if not tracked(key_file):
     problems.append(f"the key source {key_file} is not tracked")
 elif keys != [line for line in open(key_file).read().splitlines() if line]:

@@ -225,7 +225,7 @@ check "the drop-in names one authorised-keys file" test "$(printf '%s\n' "$ak_pa
 # directory in kebab, so the drop-in's file name is the only part carried over.
 keys_file=lib/ssh/authorized-keys.d/${ak_path##*/}
 check "the image ships the file the drop-in points at" test -s "$keys_file"
-if grep -qvE '^(ssh-ed25519|ssh-mldsa44-ed25519) [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' "$keys_file"; then
+if grep -qvE '^(ssh-ed25519|ecdsa-sha2-nistp384) [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' "$keys_file"; then
   bad "the shipped key file carries only login key lines"
 else
   ok "the shipped key file carries only login key lines"
@@ -235,7 +235,7 @@ if grep -q 'sk-' "$keys_file"; then
 else
   ok "the shipped key file carries no FIDO handle"
 fi
-check "the shipped set is one key" test "$(grep -cE '^(ssh-ed25519|ssh-mldsa44-ed25519) ' "$keys_file")" -eq 1
+check "the shipped set is one key" test "$(grep -cE '^(ssh-ed25519|ecdsa-sha2-nistp384) ' "$keys_file")" -eq 1
 # The build refuses the same mistakes, so a bad edit never reaches a host
 # whose only other way in is the console.
 check "the image installs the key from the shared root" \
