@@ -1,0 +1,149 @@
+"""The Sync history adapter: one record set in, one merged page out."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from data_plane.collectors.raw.browsing import HISTORY_PAGE, SOURCE_ID
+from data_plane.collectors.raw.browsing_sync import collect_browsing_sync
+from data_plane.collectors.state import FeedState
+from data_plane.errors import PublishError
+
+STAMP = "2026-12-05T06:00:00Z"
+VISIT = 1792462439935267  # PRTime: 2026-10-20T02:13:59Z
+
+
+def envelope(
+    url: str = "https://example.com/",
+    *,
+    title: str | None = "Example",
+    visits: tuple[int, ...] = (VISIT,),
+    modified: str = "2026-10-20T02:19:43.880000114Z",
+    payload_as_object: bool = False,
+    ident: str = "-GptG8uX8sG",
+) -> dict[str, object]:
+    record: dict[str, object] = {
+        "histUri": url,
+        "id": ident,
+        "visits": [{"date": micros, "type": 1} for micros in visits],
+    }
+    if title is not None:
+        record["title"] = title
+    data: object = record if payload_as_object else json.dumps(record)
+    return {"data": data, "id": ident, "modified": modified, "modified_unix": 0.0}
+
+
+def page(root) -> list[dict[str, object]]:
+    body = (root / HISTORY_PAGE).read_text(encoding="utf-8")
+    return [json.loads(line) for line in body.splitlines() if line.strip()]
+
+
+def ledger(root) -> dict[str, object]:
+    return json.loads((root / "state.json").read_text(encoding="utf-8"))
+
+
+def run(root, envelopes, *, captured_at: str = STAMP):
+    with FeedState(root, source_id=SOURCE_ID) as state:
+        return collect_browsing_sync(envelopes, state, captured_at=captured_at)
+
+
+def test_a_visit_becomes_a_row_the_places_reader_would_also_write(tmp_path) -> None:
+    run(tmp_path, [envelope()])
+
+    assert page(tmp_path) == [
+        {
+            "host": "example.com",
+            "title": "Example",
+            "ts": "2026-10-20T02:13:59Z",
+            "url": "https://example.com/",
+            "visit_count": 1,
+        }
+    ]
+    report = ledger(tmp_path)
+    assert report["watermark"] == {"sync_modified": "2026-10-20T02:19:43.880000114Z"}
+    assert report["source_id"] == SOURCE_ID
+
+
+def test_a_payload_printed_as_an_object_is_read_too(tmp_path) -> None:
+    run(tmp_path, [envelope(payload_as_object=True)])
+
+    assert [row["url"] for row in page(tmp_path)] == ["https://example.com/"]
+
+
+def test_a_second_pass_with_the_same_records_adds_nothing(tmp_path) -> None:
+    run(tmp_path, [envelope()])
+    first = (tmp_path / HISTORY_PAGE).read_bytes()
+
+    run(tmp_path, [envelope()], captured_at="2026-12-05T06:15:00Z")
+
+    assert (tmp_path / HISTORY_PAGE).read_bytes() == first
+
+
+def test_a_visit_that_falls_out_of_the_window_keeps_the_visit_the_feed_holds(
+    tmp_path,
+) -> None:
+    run(
+        tmp_path,
+        [
+            envelope(
+                url="https://old.example/", ident="old000000000", visits=(VISIT - 86_400_000_000,)
+            )
+        ],
+    )
+    assert len(page(tmp_path)) == 1
+
+    run(tmp_path, [envelope()], captured_at="2026-12-05T06:15:00Z")
+
+    urls = [row["url"] for row in page(tmp_path)]
+    assert urls == ["https://example.com/", "https://old.example/"]
+
+
+def test_the_same_visit_in_two_records_is_one_row(tmp_path) -> None:
+    run(
+        tmp_path,
+        [
+            envelope(visits=(VISIT, VISIT + 1_000_000)),
+            envelope(visits=(VISIT,), ident="other0000000"),
+        ],
+    )
+
+    assert len(page(tmp_path)) == 2
+
+
+def test_a_title_that_arrives_later_replaces_an_empty_one(tmp_path) -> None:
+    run(tmp_path, [envelope(title=None)])
+    run(tmp_path, [envelope(title="Example")], captured_at="2026-12-05T06:15:00Z")
+
+    assert page(tmp_path)[0]["title"] == "Example"
+
+
+def test_the_details_name_the_provider_and_count_the_window(tmp_path) -> None:
+    run(tmp_path, [envelope(), envelope(url="https://two.example/", ident="two000000000")])
+
+    details = ledger(tmp_path)["pages"][HISTORY_PAGE]["metadata"]
+    assert details["origin"] == "mozilla-sync"
+    assert details["records"] == 2
+    assert details["visits"] == 2
+    assert details["urls"] == 2
+    assert details["captured_at"] == STAMP
+
+
+def test_a_record_with_no_usable_visit_is_refused(tmp_path) -> None:
+    with pytest.raises(PublishError):
+        run(tmp_path, [envelope(visits=())])
+
+
+def test_a_record_whose_data_is_not_json_is_refused(tmp_path) -> None:
+    broken = envelope()
+    broken["data"] = "not json"
+
+    with pytest.raises(PublishError):
+        run(tmp_path, [broken])
+
+
+def test_a_visit_without_a_date_is_refused(tmp_path) -> None:
+    record = {"histUri": "https://example.com/", "id": "x", "visits": [{"type": 1}]}
+
+    with pytest.raises(PublishError):
+        run(tmp_path, [{"data": record, "id": "x", "modified": "2026-10-20T02:19:43Z"}])
