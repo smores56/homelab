@@ -379,7 +379,7 @@ contains() {
 # would leave the image stale; publish-scope.bats owns that derivation, and this
 # holds the edge's concrete inputs to it.
 @test "the edge build hashes every path its Containerfile copies" {
-	run scripts/check/boot-inputs.sh --host edge --list
+	run scripts/boot-inputs.sh --host edge --list
 	assert_success
 	assert_output --partial 'hosts/edge/Containerfile'
 	assert_output --partial 'hosts/edge/rootfs/'

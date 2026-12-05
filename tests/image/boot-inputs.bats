@@ -8,7 +8,7 @@
 #   bats tests/image/boot-inputs.bats
 load ../helpers
 
-checker=scripts/check/boot-inputs.sh
+checker=scripts/boot-inputs.sh
 
 @test "the hash is deterministic and the resolved base is an input" {
 	run "$checker" --host server --base sha256:aaa
@@ -20,6 +20,16 @@ checker=scripts/check/boot-inputs.sh
 	run "$checker" --host server --base sha256:bbb
 	assert_success
 	[[ $output != "$first" ]] || fail "the base digest did not change the hash"
+	# A build argument resolved at build time is part of the image's bytes: the
+	# terminal is the newest release of another repository, so a new release
+	# changes nothing tracked and must still move the label.
+	run "$checker" --host server --base sha256:aaa --arg ZELLIJ_BUILD_TAG=zellij-abc1234-p1
+	assert_success
+	other=$output
+	[[ $other != "$first" ]] || fail "a resolved build argument did not change the hash"
+	run "$checker" --host server --base sha256:aaa --arg ZELLIJ_BUILD_TAG=zellij-abc1234-p2
+	assert_success
+	[[ $output != "$other" ]] || fail "a different argument value did not change the hash"
 }
 
 @test "the listed inputs are the boot set, not the runtime or application tree" {
@@ -30,6 +40,9 @@ checker=scripts/check/boot-inputs.sh
 	assert_output --partial 'lib/pins.env'
 	refute_output --partial 'apps/agent_proxy/proxy.py'
 	refute_output --partial 'lib/python/'
+	# The set is the classifier's answer, not a matcher of this program's own:
+	# a path it calls neither is absent from the hash.
+	refute_output --partial 'scripts/check/publish-scope.sh'
 }
 
 @test "the image carries the label and the push compares it" {

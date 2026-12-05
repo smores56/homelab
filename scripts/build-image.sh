@@ -167,9 +167,8 @@ if [[ ! $BASE_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]; then
   exit 1
 fi
 # The label the push step compares against the tag already published. It is the
-# boot set's bytes plus the base digest, so a rebuild at the same inputs leaves
-# `:latest` alone.
-boot_inputs=$("$repo/scripts/check/boot-inputs.sh" --host "$host" --base "$BASE_DIGEST")
+# boot set's bytes plus the base digest and every resolved build argument, so a
+# rebuild at the same inputs leaves `:latest` alone.
 # The terminal is smores56/zellij-build's newest release, resolved here like the
 # base digest so a new release changes the build argument and no cached layer
 # keeps the old binary. Whoever can publish a release there chooses the binary.
@@ -184,6 +183,15 @@ if [[ $host == server || $host == laptop ]]; then
     exit 1
   fi
 fi
+# The hash is taken after every resolution, because a resolved argument is part
+# of what the image is: a new terminal release changes the bytes without changing
+# a tracked file, and a label that ignored it would have the push step skip the
+# only build that could ship it.
+boot_args=()
+if [[ -n ${ZELLIJ_BUILD_TAG:-} ]]; then
+  boot_args=(--arg "ZELLIJ_BUILD_TAG=$ZELLIJ_BUILD_TAG")
+fi
+boot_inputs=$("$repo/scripts/boot-inputs.sh" --host "$host" --base "$BASE_DIGEST" "${boot_args[@]}")
 # The signing key is the repository's single one, shared by every artifact, and
 # the publish workflow proves the Environment's private half matches it.
 if [[ ! -s $repo/lib/containers/cosign.pub ]]; then
