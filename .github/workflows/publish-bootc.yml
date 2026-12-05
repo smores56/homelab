@@ -212,6 +212,7 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
           echo "base: ${base}@${digest}"
       - name: build
+        id: build
         env:
           IMAGE: ${{ inputs.image }}
         run: scripts/build-image.sh "$IMAGE"
@@ -223,6 +224,7 @@ jobs:
           IMAGE: ${{ inputs.image }}
           REF: ${{ github.ref }}
           ATTEMPT: ${{ github.run_attempt }}
+          BOOT_INPUTS: ${{ steps.build.outputs.boot-inputs }}
         run: |
           set -euo pipefail
           case "$IMAGE" in
@@ -257,6 +259,13 @@ jobs:
           printf '%s' "$GH_TOKEN" | podman login --authfile "$authfile" \
             ghcr.io -u "$ACTOR" --password-stdin
           cp "$authfile" "$DOCKER_CONFIG/config.json"
+          current=$(skopeo inspect --authfile "$authfile" \
+            --format '{{ index .Labels "org.smores.boot-inputs" }}' \
+            "docker://${IMAGE_REPO}:latest" 2>/dev/null || true)
+          if [[ -n ${BOOT_INPUTS:-} && $current == "$BOOT_INPUTS" ]]; then
+            echo "::notice::boot inputs unchanged ($BOOT_INPUTS); not moving :latest"
+            exit 0
+          fi
           podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" \
             "${IMAGE_REPO}:latest"
           digest=$(cat "$RUNNER_TEMP/digest")

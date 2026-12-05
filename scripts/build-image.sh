@@ -166,6 +166,10 @@ if [[ ! $BASE_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]; then
   echo "build-image: cannot resolve the base digest of $base_image: ${BASE_DIGEST:-none}" >&2
   exit 1
 fi
+# The label the push step compares against the tag already published. It is the
+# boot set's bytes plus the base digest, so a rebuild at the same inputs leaves
+# `:latest` alone.
+boot_inputs=$("$repo/scripts/check/boot-inputs.sh" --host "$host" --base "$BASE_DIGEST")
 # The terminal is smores56/zellij-build's newest release, resolved here like the
 # base digest so a new release changes the build argument and no cached layer
 # keeps the old binary. Whoever can publish a release there chooses the binary.
@@ -219,9 +223,13 @@ tag_args=(-t "$image")
   --build-arg "BASE_DIGEST=$BASE_DIGEST" \
   "${build_args[@]}" \
   --label "org.opencontainers.image.revision=$(git -C "$repo" rev-parse HEAD)" \
+  --label "org.smores.boot-inputs=$boot_inputs" \
   -f "$context/$containerfile" \
   "${tag_args[@]}" \
   "$context"
 
 echo "built $image on $base_image@$BASE_DIGEST"
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+  printf 'boot-inputs=%s\n' "$boot_inputs" >>"$GITHUB_OUTPUT"
+fi
 echo "next: $engine push $image; sign the pushed digest; $next"
