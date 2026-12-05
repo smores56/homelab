@@ -766,10 +766,11 @@ it. `dotfiles` creates the root only on a host whose machine layer does not.
 ### 4.5 The two timers
 
 `platform-update.timer` fires at 03:00 America/New_York and starts
-`platform-update.service`, whose whole `ExecStart` is `bootc upgrade --apply`. The
-deployment tracks the published tag (`server:latest`), so the pull follows it,
-stages what it finds, and `--apply` reboots into the deployment only when the run
-staged something. The timer is not `Persistent=`, so a host that was off is not
+`platform-update.service`, whose whole `ExecStart` is
+`bootc upgrade --apply --soft-reboot=auto`. The deployment tracks the published
+tag (`server:latest`), so the pull follows it, stages what it finds, and `--apply`
+takes the restart only when the run staged something -- in userspace when the new
+deployment allows it, and as a full reboot when it does not (§5.21). The timer is not `Persistent=`, so a host that was off is not
 owed an update on the way up: the next window is the retry. Nothing on the host
 polls GitHub; the published tag is the reference. The edge runs the same shape at
 03:30 and the Pi at Sunday 04:30 against their own references

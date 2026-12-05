@@ -18,11 +18,12 @@ if [[ -n ${IMAGE_REPO:-} ]]; then ok "image repository is set"; else bad "image 
 update_unit=$plane_units/platform-update.service
 # The deployment tracks the published tag, so the update names no repository and
 # resolves no digest: `bootc upgrade` pulls the reference the host already boots,
-# and `--apply` reboots only when the run staged something. A `skopeo inspect` or
-# a `bootc switch` here is the digest-pinned pipeline this host retired
+# and `--apply --soft-reboot=auto` restarts only when the run staged something,
+# in userspace when the target allows it. A `skopeo inspect` or a `bootc switch`
+# here is the digest-pinned pipeline this host retired
 # (decision:hosts-track-the-latest-tag-and-bootc-decides-the-reboot).
 update_upgrades_the_deployment() { # <unit>
-  grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' "$1" &&
+  grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$1" &&
     ! grep -qE 'skopeo|bootc switch' "$1"
 }
 check "the daily update upgrades the deployment it boots" \

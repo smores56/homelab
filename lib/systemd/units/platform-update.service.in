@@ -31,9 +31,24 @@ ExecStartPost=-/usr/libexec/deploy-page --ok %n
 # unsigned build of the repository fails this pull instead of booting, so the
 # signature is checked on every run and no flag has to ask for it.
 #
-# PLANE_UPGRADE_ARGS is the host's: ` --apply` on the servers, where the reboot
-# belongs to the window and bootc takes it only when the run staged something;
-# empty on the laptop and tang, where the staged deployment waits for a person.
+# PLANE_UPGRADE_ARGS is the host's: ` --apply --soft-reboot=auto` on the servers,
+# where the restart belongs to the window -- bootc takes it only when the run
+# staged something, and a soft reboot keeps a kernel that did not change while a
+# changed one still takes the full reboot; empty on the laptop and tang, where
+# the staged deployment waits for a person.
+{{#ifset PLANE_UPGRADE_ARGS}}
+# The restart this window takes is recorded, because a soft reboot kills this unit
+# before it can report one: `before` writes the boot it started in, `after` marks
+# the window finished, and the next `before` labels the previous one from its own
+# boot id and systemd's soft-reboot count. `-` on both because a recorder that
+# cannot write its state costs a reboot record, never the update.
+# StateDirectory, not a tmpfiles entry: systemd makes the directory before it
+# builds the sandbox, so a missing path can never be a 226/NAMESPACE that stops
+# the update before its own program runs.
+ExecStartPre=-/usr/libexec/update-restart
+ExecStartPost=-/usr/libexec/update-restart after
+StateDirectory=homelab/update
+{{/ifset}}
 ExecStart=/usr/bin/bootc upgrade{{PLANE_UPGRADE_ARGS}}
 # The bound is the net under a wedged registry.
 TimeoutStartSec=8000

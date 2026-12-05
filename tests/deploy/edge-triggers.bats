@@ -24,7 +24,7 @@ containerfile=hosts/edge/Containerfile
 	local timer=$out/platform-update.timer
 	[[ -f $service ]] || fail "$service is missing"
 	[[ -f $timer ]] || fail "$timer is missing"
-	assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' "$service"
+	assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$service"
 	refute grep -qE 'skopeo|bootc switch' "$service"
 	assert grep -qxF 'OnFailure=deploy-page@%n.service' "$service"
 	assert grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$timer"

@@ -5,6 +5,11 @@ ignore: |
   .terraform/
   # SOPS ciphertext: base64 blobs and a sops metadata block, neither hand-edited.
   secrets/
+  # A post-quantum age recipient is one unbreakable ~1970-character word, so
+  # line-length cannot hold and it cannot be wrapped without changing the key.
+  # scripts/sops-policy.py check is its validator (canonical hash), and sops
+  # parses the file on every rewrap.
+  .sops.yaml
 
 rules:
   line-length:
