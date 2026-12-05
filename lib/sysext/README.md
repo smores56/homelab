@@ -1824,10 +1824,12 @@ lands on the wrong host.
 payload rows read back by the stager: one row per name, `<name>` and a tab and
 `unit` or `quadlet`, and a Quadlet listed as the unit its generator writes
 (`foo.container` is `foo.service`). The updater reads it twice, and that is the
-whole start procedure — every `unit` row is verified before any of them runs and
-the `quadlet` rows are not, since that name is the generator's output and
-`systemd-analyze` answers `Unit ... not found` for it — then the ones
-`systemctl is-enabled` reports enabled are started, `quadlet` rows included. A
+whole start procedure — on a timer run every `unit` row is verified before any
+of them runs and the `quadlet` rows are not, since that name is the generator's
+output and `systemd-analyze` answers `Unit ... not found` for it; at boot every
+row is asked of PID 1 instead (`LoadState`), which answers for both kinds — then
+the ones `systemctl is-enabled` reports enabled are started, `quadlet` rows
+included. A
 template unit file (`foo@.service`) is never listed: nothing starts one by its own
 name, and `systemctl start` on it answers `missing the instance name`, so only an
 instance starts it.
@@ -1840,7 +1842,8 @@ A listed unit that is enabled and inactive does not need a reboot.
 `sysext-boot.service` is the boot half of the same updater: it runs it
 with `--boot`, which merges the extension the timer already installed
 (`systemd-sysext refresh`, same image policy) and then reloads, verifies and
-starts exactly as the timer's run does — and it is ordered after
+starts as the timer's run does, except that a name it cannot use is counted and
+paged while the rest start — and it is ordered after
 `systemd-sysext.service` and `systemd-tmpfiles-setup.service` and before
 `timers.target` and `multi-user.target`. The ordering is the point: a
 `daemon-reload` after `timers.target` has been reached pulls no newly enabled
@@ -1881,12 +1884,24 @@ reverted separately. Neither covers `/var` or the datasets.
 A verify failure is not a rollback either. `does not verify` in the updater's
 journal means the merged tree asks for something this host cannot run — an
 `ExecStart=` path nothing ships, an ordering cycle, a name the image and the
-extension both own — so the run starts none of the listed units, exits nonzero
-into the `OnFailure=` page, and leaves the merge and `.prev` exactly as they are.
+extension both own — so a timer run starts none of the listed units, exits
+nonzero into the `OnFailure=` page, and leaves the merge and `.prev` exactly as
+they are. The boot unit is the other case: nothing is running yet and its job is
+to fill the machine, so it asks PID 1 for every name (`LoadState` — a Quadlet's
+unit has no file for the analyzer to read), starts the loadable set in one
+transaction, and counts the names it could not load or verify. Those count as a
+page, not a degraded boot: on the server greenboot's verdict is
+`deploy-units.txt`, which names no runtime unit. The edge's verdict probes the
+services its payload carries, so a failed edge runtime unit is a boot failure as
+well.
 Read the failure and decide: the live plane is what a host has to run, and `.prev`
 is the rollback for a plane that merged and then misbehaved, not for one that
-never started. A start that fails is the same shape — named in the journal,
-counted, nonzero exit, no revert.
+never started. A boot that pages for one unusable runtime unit leaves the rest of
+the plane up and repeats the page on every boot: `sysext-boot.service` is
+`RemainAfterExit=yes` and runs each boot, and the nightly run does not clear it —
+for a shipped `unit` row that does not verify the timer path starts none of the
+listed units — so fix the name or the unit file and publish. A start that fails
+is the same shape — named in the journal, counted, nonzero exit, no revert.
 
 To add a row, four edits and the checkers that hold them:
 

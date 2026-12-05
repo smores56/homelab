@@ -230,7 +230,7 @@ fi
 # only through its instances and so goes with its file, and a stop that fails is
 # counted like a failed start: the merge is in place, `.prev` stays beside it,
 # and the nonzero exit runs OnFailure.
-started=0 failed=0 unverified=0
+started=0 failed=0
 if ((replaced)); then
   # The new payload's lists, read through the paths the merge just replaced.
   current_units=()
@@ -284,6 +284,8 @@ systemctl daemon-reload
 # whole filter. A start that fails is reported and counted, never reverted: the
 # merge this host verified stays in place, `.prev` stays beside it for the
 # rollback, and the nonzero exit is what runs OnFailure and pages the operator.
+# At boot the loadable set is one transaction instead of one start per unit: the
+# machine is being filled and systemd orders the jobs by their own dependencies.
 # generated_unit <quadlet file name>: the unit the generator writes for it. The
 # same rule names the rows in lib/sysext/stage.sh, which is the only place a
 # manifest row becomes a unit; this pass maps a changed row back to that name.
@@ -297,15 +299,17 @@ generated_unit() {
   esac
 }
 if [[ -r $units_file ]]; then
-  # Every listed unit answers for itself before any of them runs: a unit that
-  # does not verify is a reason to start none, not a reason to start the rest.
-  # The merge is already in place, so this validates and pages -- the nonzero
-  # exit runs OnFailure and `.prev` stays beside the installed image -- rather
-  # than rolling anything back.
+  # Every listed unit answers for itself before any of them runs. On the timer a
+  # name that does not verify is a reason to start none -- the host is already
+  # running; at boot it is a page and the rest still start, because this path is
+  # what fills a machine whose timers are waiting behind it (SDLC #1345). The
+  # merge is already in place either way, so this validates and pages -- the
+  # nonzero exit runs OnFailure and `.prev` stays beside the installed image --
+  # rather than rolling anything back.
   # The generated subset carries no unit file to read, so names in it are not
   # handed to the analyzer. It is its own file so that an updater from before
   # the split (which reads sysext-units.txt as one column) still works.
-  declare -A generated=()
+  declare -A generated=() bad=() skip=()
   if [[ -r $quadlets_file ]]; then
     while read -r name; do
       case $name in '' | '#'*) continue ;; esac
@@ -314,12 +318,36 @@ if [[ -r $units_file ]]; then
   fi
   while read -r unit; do
     case $unit in '' | '#'*) continue ;; esac
+    # LoadState is the one question PID 1 answers for a shipped file and a
+    # generated unit alike, so at boot every name is asked. A name it could not
+    # load is a page, and the units it did load still start.
+    if ((boot)); then
+      load_state=$(systemctl show -p LoadState --value "$unit" 2>/dev/null || true)
+      case ${load_state:-} in
+        loaded) ;;
+        masked)
+          # The operator's decision, not a fault: the same skip `is-enabled`
+          # gives a unit the image did not enable.
+          say "$unit is masked; not started"
+          skip["$unit"]=1
+          continue
+          ;;
+        *)
+          warn "$unit is not loaded (LoadState=${load_state:-unknown})"
+          bad["$unit"]=1
+          continue
+          ;;
+      esac
+    fi
     # A Quadlet's unit is generated, not a file: systemd-analyze parses unit
     # files, and the name the stager lists for a Quadlet exists only after a
     # generator run. Verifying it aborts the pass with "Unit ... not found"
-    # before anything starts, which is why the row carries the kind.
+    # before anything starts, which is why the row carries the kind. At boot
+    # LoadState has already answered for the name.
     if [[ -n ${generated["$unit"]:-} ]]; then
-      say "$unit is generated from a Quadlet, which systemd-analyze does not parse; not verified"
+      if ((! boot)); then
+        say "$unit is generated from a Quadlet, which systemd-analyze does not parse; not verified"
+      fi
       continue
     fi
     # The bound is on this check, not on the analyzer's own work, so a stuck one
@@ -334,13 +362,18 @@ if [[ -r $units_file ]]; then
     # rest when it starts the unit.
     timeout 60 systemd-analyze verify --recursive-errors=no "$unit" || {
       warn "$unit does not verify"
-      unverified=$((unverified + 1))
+      bad["$unit"]=1
     }
   done <"$units_file"
-  if ((unverified > 0)); then
-    warn "$unverified listed units do not verify; starting none of them"
-    say "$merged"
-    exit 1
+  if ((${#bad[@]})); then
+    if ((boot)); then
+      warn "${#bad[@]} listed units are not usable; starting the rest"
+      failed=$((failed + ${#bad[@]}))
+    else
+      warn "${#bad[@]} listed units do not verify; starting none of them"
+      say "$merged"
+      exit 1
+    fi
   fi
 
   # A merge that replaced the plane can have changed a definition, and the start
@@ -465,8 +498,10 @@ if [[ -r $units_file ]]; then
     fi
   fi
 
+  start_units=()
   while read -r unit; do
     case $unit in '' | '#'*) continue ;; esac
+    [[ -n ${bad["$unit"]:-}${skip["$unit"]:-} ]] && continue
     # A template is started only through an instance, and `systemctl start` on its
     # own name fails with "missing the instance name" -- which counted as a failed
     # start and paged the boot unit (2026-12-03, extension af338d0a). The stager no
@@ -489,6 +524,13 @@ if [[ -r $units_file ]]; then
       say "$unit is started by $triggered; not started"
       continue
     fi
+    # At boot the set is one transaction: nothing is running yet, and systemd
+    # starting them together is what lets it order them by their own dependencies
+    # instead of serializing a bound per unit.
+    if ((boot)); then
+      start_units+=("$unit")
+      continue
+    fi
     # The bound is on this wait, not on the unit: a client that gives up leaves
     # the job running, and the timer it belongs to is no worse off.
     if timeout 120 systemctl start "$unit"; then
@@ -498,6 +540,23 @@ if [[ -r $units_file ]]; then
       failed=$((failed + 1))
     fi
   done <"$units_file"
+  if ((boot)) && ((${#start_units[@]})); then
+    # A transaction fails as a whole and the bound is on this wait like the
+    # stops' is: a client that gives up leaves the jobs running. The exit status
+    # is the one thing that always says the set did not come up -- a job
+    # cancelled by a failed dependency, or a client whose bound ran out, leaves
+    # no unit in `failed` -- so the transaction is counted once, the names
+    # systemd did mark are named, and none of the set is counted started.
+    if timeout 120 systemctl start "${start_units[@]}"; then
+      started=$((started + ${#start_units[@]}))
+    else
+      warn "starting the set failed"
+      failed=$((failed + 1))
+      for unit in "${start_units[@]}"; do
+        systemctl is-failed --quiet "$unit" && warn "$unit did not start"
+      done
+    fi
+  fi
   say "units: $started started, $failed failed"
 else
   say "no unit manifest at $units_file; nothing to start"
