@@ -43,7 +43,6 @@ readonly app_quadlets=(
   hosts/server/units/quadlet/agent-general.container
   hosts/server/units/quadlet/agent-proxy.container
   hosts/server/units/quadlet/tinyfish-proxy.container
-  hosts/server/units/quadlet/agent-tmail.container
   hosts/server/units/quadlet/agent-media.container
 )
 

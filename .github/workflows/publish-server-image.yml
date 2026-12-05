@@ -111,7 +111,6 @@ on:
       - "!hosts/server/units/quadlet/agent-proxy.container"
       - "!hosts/server/units/quadlet/tinyfish-proxy.container"
       - "!hosts/server/units/quadlet/agent-collect.network"
-      - "!hosts/server/units/quadlet/agent-tmail.container"
       - "!hosts/server/units/quadlet/agent-waterfox.network"
       - "!hosts/server/units/quadlet/agent-egress-proxy.container"
       - "!hosts/server/units/quadlet/agent-media.container"

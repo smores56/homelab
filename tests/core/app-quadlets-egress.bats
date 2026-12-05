@@ -104,10 +104,8 @@ secret_becomes_a_podman_secret() { # secret
   grep -qF "$1" hosts/server/scripts/quadlet-secrets.sh
 }
 
-for _secret in simplefin-access-url tmail-bridge-password; do
-  registered "$_secret has a decrypt manifest entry" secret_has_a_strict_manifest_entry "$_secret"
-  registered "$_secret becomes a Podman secret" secret_becomes_a_podman_secret "$_secret"
-done
+registered "simplefin-access-url has a decrypt manifest entry" secret_has_a_strict_manifest_entry simplefin-access-url
+registered "simplefin-access-url becomes a Podman secret" secret_becomes_a_podman_secret simplefin-access-url
 unset _secret
 
 # The proxy's address is the one the Sync pull is told before it starts. It is

@@ -70,7 +70,6 @@ on:
       - "hosts/server/units/quadlet/agent-media.container"
       - "hosts/server/units/quadlet/agent-model.container"
       - "hosts/server/units/quadlet/agent-proxy.container"
-      - "hosts/server/units/quadlet/agent-tmail.container"
       - "hosts/server/units/quadlet/agent-waterfox.network"
       - "hosts/server/units/quadlet/immich-machine-learning.container"
       - "hosts/server/units/quadlet/immich-postgres.container"

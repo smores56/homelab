@@ -112,72 +112,16 @@ readonly calendar_timer=hosts/server/units/systemd/agent-collect-calendar.timer
   # cannot reach the provider fails loudly on the request instead, which is the
   # honest report, and no mount of a dump directory survives.
   assert_equal "$(grep -cE '^ConditionPathExists=' "$calendar_frag")" 0
-  run grep -qiE -- 'tuta|tmail|session\.gpg|/entities|quarantine' "$calendar_frag"
+  run grep -qiE -- 'session\.gpg|/entities|quarantine' "$calendar_frag"
   assert_failure
 }
 
 @test "hosts/server/units/systemd/agent-collect-calendar.timer runs the calendar pass" {
   assert_equal "$(sed -n 's/^Unit=//p' "$calendar_timer")" "agent-collect@calendar.service"
-  # The description names the provider the pass reads, not the one it left.
-  run grep -qi 'tuta' "$calendar_timer"
-  assert_failure
 }
 
 @test "hosts/server/units/systemd/agent-collect-calendar.timer closes a missed run on the next boot" {
   grep -qxF 'Persistent=true' "$calendar_timer"
-}
-
-# 8b. The bridge: the provider half. It holds the Tuta session, so its volume is
-#     the account, and it sits on the collectors' network rather than a
-#     deployment's.
-readonly bridge=hosts/server/units/quadlet/agent-tmail.container
-
-@test "hosts/server/units/quadlet/agent-tmail.container exists" {
-  [[ -f $bridge ]]
-}
-
-@test "the bridge runs a pinned image from the table" {
-  # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
-  local image
-  image=$(grep -oE '^Image=.*' "$bridge" | cut -d= -f2-)
-  if ! app_image_matches "$image"; then
-    printf '%s\n' "$image" >&2
-    return 1
-  fi
-}
-
-@test "the bridge names exactly one network" {
-  assert_equal "$(grep -cE '^Network=' "$bridge")" 1
-}
-
-@test "the bridge is on the collectors' network" {
-  grep -qxF 'Network=agent-collect.network' "$bridge"
-}
-
-@test "the bridge's session volume is the one dataset path" {
-  grep -qxF 'Volume=/var/lib/agent/local/quarantine/tmail:/data:z' "$bridge"
-}
-
-@test "the bridge has a read-only root" {
-  grep -qxF 'ReadOnly=true' "$bridge"
-}
-
-@test "the bridge runs as the uid that owns its certificate" {
-  grep -qxF 'User=1000:1000' "$bridge"
-}
-
-@test "the bridge has a writable tmpfs for its runtime dir" {
-  grep -qE '^Tmpfs=/tmp:' "$bridge"
-}
-
-for _flag in 'NoNewPrivileges=true' 'DropCapability=ALL'; do
-  registered "the bridge sets $_flag" quadlet_sets "$bridge" "$_flag"
-done
-unset _flag
-
-@test "the bridge publishes nothing" {
-  ! grep -qE '^PublishPort=' "$bridge"
 }
 
 # 8c. The mail stream collector: the one process that reads the provider's
@@ -220,9 +164,8 @@ readonly stream=hosts/server/units/systemd/agent-mail-stream.service
     grep -qF -- '--password-file /run/secrets/agent-thundermail-app-password' "$stream"
 }
 
-@test "the mail stream waits on no bridge unit and no certificate condition" {
-  ! grep -qE '^(Requires|After)=.*agent-tmail\.service' "$stream" &&
-    ! grep -qE '^ConditionPathExists=' "$stream"
+@test "the mail stream waits on no certificate condition" {
+  ! grep -qE '^ConditionPathExists=' "$stream"
 }
 
 @test "the mail stream pins no certificate" {

@@ -168,14 +168,6 @@ for spec in personal:local general:general; do
     # maps it. The unit always has a file to read, which is the point.
     cp -n "$template_dir/hledger-accounts.json" "$home/index/hledger/accounts.json"
     chown 1000:1000 "$home/index/hledger/accounts.json"
-    # The bridge's own volume: the Tuta session, the GPG key that unseals it and
-    # the TLS certificate a client verifies. 0700 because a copy of it is a copy
-    # of the login; a client mounts only cert.pem out of it, as one file.
-    install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/tmail"
-    # The calendar exporter's sealed session: a copy of it is a copy of the
-    # account's access. The directory it used to rewrite on every run is gone --
-    # the CalDAV pass writes the feed and the raw pages itself (SDLC #1316).
-    install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/tuta-calendar"
     # The Sync reader's session and the document it stages beside it. 0700
     # because a copy of the session is a copy of the account's login; the
     # document is replaced on every pass and shares the directory so one mount

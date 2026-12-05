@@ -75,13 +75,6 @@ app_images=(
   # not mirrored: the pinned wheel and its tokenizer cache are baked in so the
   # sealed personal deployment never fetches at start.
   'nanobot|built:images/nanobot/Containerfile'
-  # The mail collector's provider half. Tuta serves no IMAP on purpose, so the far
-  # side of the sync is TutaBridge: a local TLS IMAP server in front of Tuta's API,
-  # and the only process that holds the account session. Mirrored, signed by our
-  # key like every other application image. `latest` is unusable here: Tuta
-  # raises the minimum client version it accepts (see hosts/server/runbook.md,
-  # "Collector sign-ins").
-  'agent-tmail|docker.io/spartanz51/tutabridge:0.2.0-rc.2'
   # The TinyFish MCP proxy (the search-key boundary). Built here.
   'tinyfish-proxy|built:apps/tinyfish_proxy/image/Containerfile'
   # The agent-media MCP sidecar (SDLC #1266, T1): the process that will hold
