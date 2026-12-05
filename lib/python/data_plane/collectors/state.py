@@ -17,7 +17,8 @@ import hashlib
 import json
 import os
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -132,6 +133,104 @@ def write_ledger(path: str | Path, document: Mapping[str, Any]) -> None:
     """
 
     write_atomic(path, canonical_json(document))
+
+
+@contextmanager
+def mailbox_lock(state_root: str | Path) -> Iterator[Path]:
+    """Hold a mailbox's shared store for one pass.
+
+    A folder ledger's own lock serializes the passes over that folder; this one
+    covers what no single folder can. Reclaiming a blob is safe only when every
+    ledger has stopped naming it, and that reading is only true while no pass is
+    writing: one pass at a time over the store, or the store's owner is guessing.
+    """
+
+    path = Path(state_root) / LOCK_NAME
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = path.open("a+")
+    except OSError as exc:
+        raise PublishError(f"{path} cannot be opened") from exc
+    try:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise PublishError(f"another pass holds {path}") from exc
+        yield path
+    finally:
+        handle.close()
+
+
+def reclaim_orphans(root: str | Path, ledgers: Iterable[str | Path], *, older_than: float) -> int:
+    """Remove page files no ledger names any more, and the directories they empty.
+
+    ``ledgers`` are every ledger over one page root, read here rather than handed
+    in as a set: a ledger that cannot be read is a store whose contents are
+    unknown, and reclaiming on half the picture deletes the other half. A file no
+    ledger names is either garbage a refused pass left or a blob an earlier pass
+    wrote before this one began, which is what ``older_than`` (the pass's start)
+    is for. Runs only under :func:`mailbox_lock`.
+    """
+
+    root = Path(root)
+    paths = [Path(ledger) for ledger in ledgers]
+    if not paths:
+        raise ValidationError("reclaiming a store needs at least one ledger")
+    named: set[str] = set()
+    for path in paths:
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise PublishError(f"{path} cannot be read; refusing to reclaim") from exc
+        pages = document.get("pages") if isinstance(document, dict) else None
+        if not isinstance(pages, dict):
+            raise PublishError(f"{path} is damaged; refusing to reclaim")
+        for key, entry in pages.items():
+            if isinstance(entry, Mapping) and entry.get("present"):
+                named.add(str(entry.get("address") or key))
+    if not root.is_dir():
+        return 0
+    # A deployment splits the pages from the ledgers, but nothing stops one that
+    # does not: the ledger directories then sit inside the tree this walks, and
+    # their files are the feed's, not the store's.
+    ledger_dirs = {path.parent for path in paths}
+    removed = 0
+    for path in root.rglob("*"):
+        relative = path.relative_to(root)
+        if path.is_dir() or path.is_symlink():
+            continue
+        if path.parent in ledger_dirs:
+            continue
+        # The store holds pages and the temporaries a pass stages beside them.
+        # Anything else in the tree -- a ledger, an index, the operator's notes
+        # -- is not this function's to reclaim.
+        if not (path.name.endswith(".eml") or path.name.endswith(".tmp")):
+            continue
+        # A dot directory is the operator's: the staged swap sets the previous
+        # tree aside inside the pages root, and it is the only local way back.
+        if any(part.startswith(".") for part in relative.parts[:-1]):
+            continue
+        if path.name.startswith(".") and not path.name.endswith(".tmp"):
+            continue
+        if relative.as_posix() in named:
+            continue
+        try:
+            if path.stat().st_mtime >= older_than:
+                continue
+            path.unlink()
+            removed += 1
+        except OSError:
+            continue
+    for path in sorted(root.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+        if not path.is_dir() or path.is_symlink():
+            continue
+        if any(part.startswith(".") for part in path.relative_to(root).parts):
+            continue
+        try:
+            path.rmdir()
+        except OSError:
+            continue
+    return removed
 
 
 def _check_page(page: str) -> None:

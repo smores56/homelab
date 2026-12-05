@@ -90,7 +90,14 @@ from urllib.parse import quote, unquote
 
 from ...errors import DataPlaneError, EpochError, PublishError, ValidationError
 from ..raw.feed import FeedRun, write_feed
-from ..state import FEED_STATE_NAME, FeedState, write_atomic, write_ledger
+from ..state import (
+    FEED_STATE_NAME,
+    FeedState,
+    mailbox_lock,
+    reclaim_orphans,
+    write_atomic,
+    write_ledger,
+)
 
 #: The source this feed is: one id for the mailbox document and every folder feed.
 SOURCE_ID = "thundermail.mail"
@@ -930,73 +937,85 @@ def collect_mailbox(
     # pages and its ledger, and the mailbox document carries the fact.
     absent = {folder_of(key): ABSENT_FOLDER_REASON for key in vanished}
 
-    counts: dict[str, int] = {}
-    reports: dict[str, FolderReport] = {}
-    carried = 0
-    written = 0
-    deleted = 0
-    total = len(folders)
-    for index, folder in enumerate(folders, start=1):
-        started = time.monotonic()
-        heading = f"folder {index}/{total} {folder}"
-        folder_progress = None
-        if progress is not None:
-            progress(f"{heading}: collecting")
-            folder_progress = partial(_announce, progress, heading)
-        state = FeedState(
+    pass_started = time.time()
+    with mailbox_lock(state_root):
+        counts: dict[str, int] = {}
+        reports: dict[str, FolderReport] = {}
+        carried = 0
+        written = 0
+        deleted = 0
+        total = len(folders)
+        for index, folder in enumerate(folders, start=1):
+            started = time.monotonic()
+            heading = f"folder {index}/{total} {folder}"
+            folder_progress = None
+            if progress is not None:
+                progress(f"{heading}: collecting")
+                folder_progress = partial(_announce, progress, heading)
+            state = FeedState(
+                pages_root,
+                state_root=folder_feed(state_root, folder),
+                source_id=SOURCE_ID,
+                address=mail_page,
+            )
+            try:
+                report = collect_folder(
+                    mailbox,
+                    folder,
+                    state,
+                    captured_at,
+                    folder_progress,
+                    allow_empty=folder in allow_empty_folders,
+                )
+            finally:
+                state.close()
+            counts[folder] = report.objects
+            reports[folder] = report
+            carried += report.carried
+            written += report.written
+            deleted += report.deleted
+            if progress is not None:
+                progress(
+                    f"{heading}: {report.objects} messages, "
+                    f"{report.written} fetched, {time.monotonic() - started:.1f}s"
+                )
+
+        # Every blob one of these ledgers names is the store's, and a folder the
+        # provider stopped listing still owns its row. Everything else is what a
+        # pass that refused, or died, left behind.
+        owned = {folder_key(name) for name in folders} | _committed_feeds(state_root)
+        reclaim_orphans(
             pages_root,
-            state_root=folder_feed(state_root, folder),
-            source_id=SOURCE_ID,
-            address=mail_page,
+            [state_root / key / FEED_STATE_NAME for key in sorted(owned)],
+            older_than=pass_started,
         )
-        try:
-            report = collect_folder(
-                mailbox,
-                folder,
-                state,
-                captured_at,
-                folder_progress,
-                allow_empty=folder in allow_empty_folders,
-            )
-        finally:
-            state.close()
-        counts[folder] = report.objects
-        reports[folder] = report
-        carried += report.carried
-        written += report.written
-        deleted += report.deleted
-        if progress is not None:
-            progress(
-                f"{heading}: {report.objects} messages, "
-                f"{report.written} fetched, {time.monotonic() - started:.1f}s"
-            )
 
-    # The mailbox's index, then its document: the index is derived from ledgers
-    # that are already committed, and the document is written last so that the
-    # run it names is a pass whose index landed first.
-    recent = _mailbox_recent(reports)
-    write_atomic(
-        state_root / RECENT_INDEX,
-        recent_index(pages_root, recent, _prior_headers(state_root)),
-    )
-    write_ledger(
-        state_root / FEED_STATE_NAME,
-        mailbox_ledger(captured_at, reports, absent, _read_mailbox_ledger(state_root)),
-    )
+        # The mailbox's index, then its document: the index is derived from ledgers
+        # that are already committed, and the document is written last so that the
+        # run it names is a pass whose index landed first.
+        recent = _mailbox_recent(reports)
+        write_atomic(
+            state_root / RECENT_INDEX,
+            recent_index(pages_root, recent, _prior_headers(state_root)),
+        )
+        write_ledger(
+            state_root / FEED_STATE_NAME,
+            mailbox_ledger(captured_at, reports, absent, _read_mailbox_ledger(state_root)),
+        )
 
-    return FeedRun(
-        source_id=SOURCE_ID,
-        objects=sum(counts.values()),
-        written=written,
-        carried=carried,
-        deleted=deleted,
-        run_at=captured_at,
-        watermark={
-            name: {"uidvalidity": report.uidvalidity, "uid": report.uid}
-            for name, report in reports.items()
-        },
-        details={"folders": counts, "absent_folders": sorted(absent), "recent": len(recent)},
-    )
+        return FeedRun(
+            source_id=SOURCE_ID,
+            objects=sum(counts.values()),
+            written=written,
+            carried=carried,
+            deleted=deleted,
+            run_at=captured_at,
+            watermark={
+                name: {"uidvalidity": report.uidvalidity, "uid": report.uid}
+                for name, report in reports.items()
+            },
+            details={"folders": counts, "absent_folders": sorted(absent), "recent": len(recent)},
+        )
 
 
 # --------------------------------------------------------------------------- #

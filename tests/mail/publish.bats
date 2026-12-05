@@ -135,7 +135,7 @@ assert [name.split("/")[1].split("-")[0] for name in pages] == [
 # two files beside the folder ledgers are the mailbox's, not a folder's -- its
 # document and the bounded newest-messages index (SDLC #1227).
 assert sorted(path.name for path in feed.iterdir()) == [
-    "2025", "Archive", "INBOX", "recent.jsonl", "state.json"
+    ".pass.lock", "2025", "Archive", "INBOX", "recent.jsonl", "state.json"
 ], sorted(path.name for path in feed.iterdir())
 for folder in ("Archive", "INBOX"):
     names = sorted(path.name for path in (feed / folder).iterdir())
@@ -229,8 +229,9 @@ state = json.loads((feed / "INBOX/state.json").read_text(encoding="utf-8"))
 assert state["pages"]["3"]["present"] is False, state["pages"]["3"]
 assert state["pages"]["3"]["absence_reason"] == "provider expunge", state
 # The blob is no longer this ledger's to delete: another folder may name it, so
-# the row drops the address and the mailbox pass reclaims it.
+# the row drops the address and the mailbox pass reclaims it once no ledger does.
 assert state["pages"]["3"]["address"] is None, state["pages"]["3"]
+assert len(list(feed.rglob("*.eml"))) == 2, sorted(p.name for p in feed.rglob("*.eml"))
 assert state["counts"] == {"objects": 1, "written": 0, "carried": 0, "deleted": 1}, state
 # The folder that did not change still describes the same message.
 archive = json.loads((feed / "Archive/state.json").read_text(encoding="utf-8"))
