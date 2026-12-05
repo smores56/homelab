@@ -186,7 +186,10 @@ sudo tailscale set --operator=smores
 ## Tailscale version and the PQ handshake
 
 The image vendors Tailscale 1.106.4 because Fedora 45's package is 1.102.5, and
-v1.106 is the first release whose WireGuard handshake adds ML-KEM-768. After
+v1.106 is the first release whose WireGuard handshake adds ML-KEM-768. The
+package stays installed for `tailscaled.service`, whose firewall-mode default
+this host runs; the pinned tarball replaces only the two binaries in `/usr/bin`,
+so `rpm -V tailscale` reporting them as modified is expected. After
 `bootc upgrade`, prove the version and, on a connection to a peer that is also
 v1.106+, the hybrid protocol:
 

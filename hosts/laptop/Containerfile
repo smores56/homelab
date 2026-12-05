@@ -167,7 +167,7 @@ RUN set -eux; \
       libinput \
       xdg-user-dirs xdg-utils gvfs udisks2 plymouth plymouth-system-theme \
       ImageMagick jq libnotify \
-      git firewalld \
+      git tailscale firewalld \
       syncthing wl-clipboard; \
     dnf5 clean all; \
     printf '[Daemon]\nTheme=bgrt\n' > /etc/plymouth/plymouthd.conf; \
@@ -181,9 +181,13 @@ RUN set -eux; \
     rm -rf /run/dnf /run/selinux-policy /run/tuned
 
 # Tailscale v1.106 is the first release with the hybrid ML-KEM-768 WireGuard
-# handshake. Fedora 45 ships 1.102.5, so the image vendors the upstream tarball
-# like tang does. The unit under rootfs/ is Fedora's own: the tarball carries no
-# unit, and the package unit's firewall-mode default is what this host ran.
+# handshake, and Fedora 45 ships 1.102.5. The package stays for the unit it
+# installs -- the tarball carries none, and that unit's firewall-mode default is
+# what this host runs -- and the pinned binaries replace the package's in
+# /usr/bin. A tree unit of the same name is what the naming policy refuses:
+# `tailscaled.service` is tang's deliberate replacement, and a second body for
+# one name is exactly the ambiguity scripts/check/names.shadow exists to stop.
+# This RUN must follow the package step, and check/tailscale.sh holds that order.
 RUN set -eux; \
     case "$(uname -m)" in \
       x86_64) ts_arch=amd64; ts_sha="${TAILSCALE_SHA256_AMD64}" ;; \
@@ -196,6 +200,7 @@ RUN set -eux; \
     install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}/tailscale" /usr/bin/tailscale; \
     install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}/tailscaled" /usr/bin/tailscaled; \
     test "$(/usr/bin/tailscale version | head -n1)" = "$TAILSCALE_VERSION"; \
+    test "$(/usr/bin/tailscaled --version | head -n1)" = "$TAILSCALE_VERSION"; \
     rm -rf /tmp/tailscale.tgz "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}"
 
 # NymVPN has no Fedora package, so the daemon, the CLI and the SOCKS5 proxy the
