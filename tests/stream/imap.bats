@@ -207,6 +207,7 @@ PY
     stub_module >"$BATS_TEST_TMPDIR/stub.py"
     run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -221,19 +222,26 @@ assert not root.exists(), root
 seed(root, ["2", "3", "10"])
 
 feed = root / imap.folder_key("Archive")
-pages = sorted(path.relative_to(feed).as_posix() for path in feed.rglob("*.eml"))
-assert pages == ["cur/10.eml", "cur/2.eml", "cur/3.eml"], pages
-assert (feed / "cur/10.eml").read_bytes().endswith(b"body 10\r\n")
+pages = sorted(path.relative_to(root).as_posix() for path in root.rglob("*.eml"))
+assert len(pages) == 3, pages
+# The address is the message's own date and bytes: the stub dates itself
+# nowhere, so all three are bucketed before every dated message rather than
+# stamped with the pass, which another pass could change.
+assert all(
+    re.fullmatch(r"0000/00000000T000000Z-[0-9a-f]{16}\.eml", name) for name in pages
+), pages
+assert any((root / name).read_bytes().endswith(b"body 10\r\n") for name in pages)
 
 ledger = json.loads((feed / "state.json").read_text(encoding="utf-8"))
 assert ledger["source_id"] == "thundermail.mail", ledger
 assert ledger["watermark"] == {"uidvalidity": 7, "uid": 10}, ledger["watermark"]
 assert ledger["counts"] == {"objects": 3, "written": 3, "carried": 0, "deleted": 0}, ledger
 assert ledger["run_at"] == "2026-11-27T00:00:00+00:00", ledger
-assert ledger["pages"]["cur/10.eml"]["present"] is True
-assert ledger["pages"]["cur/10.eml"]["metadata"]["key"] == "10"
-# A page the ledger names is the page the message is: nothing else is written.
-assert sorted(path.name for path in feed.iterdir()) == [".pass.lock", "cur", "state.json"]
+assert ledger["pages"]["10"]["present"] is True
+assert ledger["pages"]["10"]["metadata"]["key"] == "10"
+# A page the ledger names is the page the message is: nothing else is written
+# beside the ledger, because the pages live in the shared tree.
+assert sorted(path.name for path in feed.iterdir()) == [".pass.lock", "state.json"]
 print("written")
 PY
     assert_success
@@ -287,13 +295,13 @@ assert stub_mailbox.fetched == 0, stub_mailbox.fetched
 ledger = json.loads(
     (root / imap.folder_key("Archive") / "state.json").read_text(encoding="utf-8")
 )
-flags = ledger["pages"]["cur/1.eml"]["metadata"]["flags"]
+flags = ledger["pages"]["1"]["metadata"]["flags"]
 # Flags are recorded sorted and deduplicated, so reading a message is visible
 # without a re-fetch.
 assert flags == ["\\Flagged", "\\Seen"], flags
-assert ledger["pages"]["cur/2.eml"]["metadata"]["flags"] == [], ledger
+assert ledger["pages"]["2"]["metadata"]["flags"] == [], ledger
 # The bytes did not move, so the ledger still names the page it named before.
-assert ledger["pages"]["cur/1.eml"]["sha256"], ledger
+assert ledger["pages"]["1"]["sha256"], ledger
 print("flagged")
 PY
     assert_success
@@ -554,14 +562,14 @@ from stub import folder_ledger, seed
 seed(root, ["1", "2"])
 
 document = folder_ledger(root, "Archive")
-page = document["pages"]["cur/1.eml"]
+page = document["pages"]["1"]
 # The page names the message: key, flags, headers, capture time. What the folder
 # is, which source wrote it and which epoch numbered it are the ledger's and the
 # watermark's, and `size` is the page entry's; none of them is repeated per page.
 assert sorted(page["metadata"]) == [
     "captured_at", "date", "flags", "key", "message_id",
 ], page["metadata"]
-assert page["size"] == (root / "Archive/cur/1.eml").stat().st_size, page
+assert page["size"] == (root / page["address"]).stat().st_size, page
 assert document["source_id"] == "thundermail.mail", document
 assert document["watermark"] == {"uidvalidity": 7, "uid": 2}, document["watermark"]
 print("slim")
@@ -585,9 +593,14 @@ from data_plane.collectors.stream import imap
 # A page as the pass before this one wrote it: every per-document constant and
 # `size` on each of 300k entries. A steady pass rewrites the ledger anyway, so
 # the constants go without fetching a single body.
-with FeedState(root / imap.folder_key("Archive"), source_id="thundermail.mail") as state:
+with FeedState(
+    root,
+    state_root=root / imap.folder_key("Archive"),
+    source_id="thundermail.mail",
+    address=imap.mail_page,
+) as state:
     state.put(
-        "cur/1.eml",
+        "1",
         b"old bytes",
         {
             "source_id": "thundermail.mail",
@@ -611,12 +624,12 @@ stub_mailbox = Stub(["1"])
 imap.collect_mailbox(stub_mailbox, root, "2026-11-28T00:00:00+00:00")
 
 assert stub_mailbox.fetched == 0, stub_mailbox.fetched
-page = folder_ledger(root, "Archive")["pages"]["cur/1.eml"]
+page = folder_ledger(root, "Archive")["pages"]["1"]
 assert sorted(page["metadata"]) == [
     "captured_at", "date", "flags", "key", "message_id",
 ], page["metadata"]
 assert page["metadata"]["flags"] == ["\\Seen"], page["metadata"]
-assert (root / "Archive/cur/1.eml").read_bytes() == b"old bytes"
+assert (root / page["address"]).read_bytes() == b"old bytes"
 print("carried")
 PY
     assert_success
@@ -684,11 +697,13 @@ imap.collect_mailbox(TwoFolders(), root, "2026-11-27T00:00:00+00:00")
 lines = recent_index(root)
 # One line per message, newest first across the whole mailbox rather than per
 # folder: UID 3 is Archive's, and 2 follows it before INBOX's 1.
-assert [line["path"] for line in lines] == [
-    "Archive/cur/3.eml",
-    "Archive/cur/2.eml",
-    "INBOX/cur/1.eml",
+assert [line["path"].split("-")[0] for line in lines] == [
+    "2026/20261103T090000Z",
+    "2026/20261102T090000Z",
+    "2026/20261101T090000Z",
 ], lines
+# The name sorts in time order, and it is a path into the tree the reader has.
+assert all((root / line["path"]).is_file() for line in lines), lines
 assert [line["date"] for line in lines] == [
     "2026-11-03T09:00:00Z",
     "2026-11-02T09:00:00Z",
@@ -696,12 +711,12 @@ assert [line["date"] for line in lines] == [
 ], lines
 assert lines[0] == {
     "mailbox": "Archive",
-    "path": "Archive/cur/3.eml",
+    "path": lines[0]["path"],
     "date": "2026-11-03T09:00:00Z",
     "from": "Sender 3 <sender3@example.test>",
     "to": "Reader <reader@example.test>",
     "subject": "message 3",
-    "size": (root / "Archive/cur/3.eml").stat().st_size,
+    "size": (root / lines[0]["path"]).stat().st_size,
 }, lines[0]
 # Feed-relative, never the writer's own mount: the reader prefixes the mount it
 # has, and a host path baked in here would name a tree the agent cannot open.
@@ -729,7 +744,10 @@ imap.RECENT = 2
 seed(root, ["1", "2", "3"], mailbox=Dated)
 
 lines = recent_index(root)
-assert [line["path"] for line in lines] == ["Archive/cur/3.eml", "Archive/cur/2.eml"], lines
+assert [line["path"].split("-")[0] for line in lines] == [
+    "2026/20261103T090000Z",
+    "2026/20261102T090000Z",
+], lines
 print("bounded")
 PY
     assert_success
@@ -767,7 +785,12 @@ mailbox = Dated(["1", "2", "3"])
 imap.collect_mailbox(mailbox, root, "2026-11-28T00:00:00+00:00")
 
 assert mailbox.fetched == 0, mailbox.fetched
-assert sorted(reads) == ["1.eml", "2.eml", "3.eml"], reads
+assert len(reads) == 3, reads
+assert sorted(name.split("T")[0] for name in reads) == [
+    "20261101",
+    "20261102",
+    "20261103",
+], reads
 assert [line["subject"] for line in recent_index(root)] == [
     "message 3",
     "message 2",
@@ -810,4 +833,44 @@ print("steady")
 PY
     assert_success
     assert_contains "$output" steady
+}
+
+@test "a ledger written by the folder-page layout is refused by name" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Stub
+from data_plane.collectors.state import FeedState
+from data_plane.collectors.stream import imap
+from data_plane.errors import PublishError
+
+# The ledger the deployed stream wrote before pages were stored by content: a
+# page key relative to the folder, and no address.
+with FeedState(root / imap.folder_key("Archive"), source_id="thundermail.mail") as state:
+    state.put(
+        "cur/1.eml",
+        b"old bytes",
+        {"key": "1", "date": "Tue, 03 Jun 2025 10:00:00 +0200"},
+    )
+    state.commit(
+        complete=True,
+        captured_at="2026-11-27T00:00:00+00:00",
+        watermark={"uidvalidity": 7, "uid": 1},
+    )
+
+try:
+    imap.collect_mailbox(Stub(["1"]), root, "2026-11-28T00:00:00+00:00")
+except PublishError as error:
+    assert "written before pages were stored by content" in str(error), error
+    assert "§5.20" in str(error), error
+else:
+    raise AssertionError("an old-layout ledger was accepted")
+print("refused")
+PY
+    assert_success
+    assert_contains "$output" refused
 }

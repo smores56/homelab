@@ -1975,10 +1975,8 @@ block below names that image itself -- the same `:latest` the three restic units
 set as `RESTIC_IMAGE`.
 
 ```sh
-sudo bash -c '
+sudo RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest bash -c '
   source /usr/libexec/restic-plane-common
-  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest
-  export RESTIC_IMAGE
   for backend in ssd hdd r2; do
     load_backend_env "$backend"
     repo=$(repo_for "$backend")

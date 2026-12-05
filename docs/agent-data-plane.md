@@ -19,7 +19,7 @@ once, by its collector, into a feed. Every mount below is read-only except
 | calendar | `/opt/data/calendar/` | one directory per calendar collection, `<collection>/<uid>.ics` — one VEVENT per file, no expansion; its ledger is under `/opt/data/feeds/calendar/` |
 | finance | `/opt/data/feeds/finance/` | one page per record — `accounts/<id>.json`, `transactions/<account>/<id>.json`, `connections/<id>.json` — and `state.json` |
 | browsing | `/opt/data/feeds/browsing/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json`; the Mozilla account's Sync history, read by `ffsclient` |
-| mail | `/opt/data/email/` | one directory per provider folder of `<uid>.eml` pages; its ledger and `recent.jsonl` are under `/opt/data/feeds/mail/` |
+| mail | `/opt/data/email/` | one file per message at `<YYYY>/<YYYYMMDDTHHMMSSZ>-<digest>.eml`, named by the message's own UTC date and its bytes, so a shell reads the tree in time order; the folder ledgers and `recent.jsonl` are under `/opt/data/feeds/mail/` |
 
 Every path a page file names is relative to its page tree, never the collector's
 own mount: `/var/srv/email` is the dataset behind `/opt/data/email`, `/var/srv/calendar`
@@ -85,11 +85,15 @@ what the collector recorded, and never to diff the mailbox.
 newest first, and the file to grep for "what arrived today":
 
 ```json
-{"date": "2026-12-01T03:58:11Z", "from": "Someone <someone@example.test>", "mailbox": "Archive", "path": "Archive/cur/73521.eml", "size": 8412, "subject": "the thing", "to": "me@example.test"}
+{"date": "2026-12-01T03:58:11Z", "from": "Someone <someone@example.test>", "mailbox": "Archive", "path": "2026/20261201T035811Z-9f3c1a7b2d4e5f60.eml", "size": 8412, "subject": "the thing", "to": "me@example.test"}
 ```
 
-`mailbox` is the provider's folder name, `path` is relative to
-`/opt/data/email/`, `date` is ISO 8601 UTC read from the message's own `Date`
+`mailbox` is the provider's folder name, `path` is the address the folder
+ledger records and is relative to `/opt/data/email/` — one message that sits in
+two folders is one file, so the folder is only in `mailbox`. The page tree is the
+collector's: a file it did not write and no ledger names is reclaimed by the next
+pass, so nothing else belongs in it. `date` is
+ISO 8601 UTC read from the message's own `Date`
 header (empty for a message that dates itself nowhere; then the capture time
 orders it), and the window is the newest 5000 messages across every folder: a
 message absent from this file is outside the window, not gone from the mailbox.
@@ -100,14 +104,14 @@ contributes nothing to the index until the provider lists it again.
 
 ## `folder_key`: a directory name is not always the provider's folder name
 
-IMAP folders nest (`Archive/2024`) and a provider folder may carry a colon
-(`Sent: 2024`). Neither `/` nor `:` can be a path component here — a `/` would
-nest one feed inside another's tree — and `%` is the escape character, so a name
-containing any of `/`, `:`, `%` is percent-encoded whole behind a leading `%`,
-which no plain folder name can start with. A flat name keeps the directory it
-always had:
+A folder's ledger is a directory under `/opt/data/feeds/mail/`, so the provider's
+name has to survive as one path component. IMAP folders nest (`Archive/2024`)
+and a provider folder may carry a colon (`Sent: 2024`); neither `/` nor `:` can
+be a component, and `%` is the escape character, so a name containing any of
+`/`, `:`, `%` is percent-encoded whole behind a leading `%`, which no plain
+folder name can start with. A flat name keeps the directory it always had:
 
-| provider folder | directory under `email/` |
+| provider folder | directory under `feeds/mail/` |
 | --- | --- |
 | `Archive` | `Archive` |
 | `Archive/2024` | `%Archive%2F2024` |
@@ -118,4 +122,6 @@ The rule lives in `folder_key` and its inverse `folder_of`
 (`lib/python/data_plane/collectors/stream/imap.py`). Do not decode a directory
 name by hand to learn the folder: the mailbox document's `folders` keys and
 `recent.jsonl`'s `mailbox` field carry the provider's name, and a leading `%` is
-the only thing a plain folder can never have.
+the only thing a plain folder can never have. The page tree has no folder
+directories at all: a message is stored once, at the address its own date and
+bytes name, whatever folders list it.

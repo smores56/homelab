@@ -17,7 +17,8 @@ import hashlib
 import json
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -134,6 +135,126 @@ def write_ledger(path: str | Path, document: Mapping[str, Any]) -> None:
     write_atomic(path, canonical_json(document))
 
 
+#: How long a pass waits for the mailbox a previous pass still holds. A restart
+#: that overlaps a running pass is the ordinary case, so the wait is generous;
+#: a pass that never ends is a wedged process, and one that reports it is better
+#: than one that starts a second writer over the same store.
+MAILBOX_LOCK_WAIT = 300.0
+
+
+@contextmanager
+def mailbox_lock(state_root: str | Path, *, wait: float = MAILBOX_LOCK_WAIT) -> Iterator[Path]:
+    """Hold a mailbox's shared store for one pass.
+
+    A folder ledger's own lock serializes the passes over that folder; this one
+    covers what no single folder can. Reclaiming a blob is safe only when every
+    ledger has stopped naming it, and that reading is only true while no pass is
+    writing: one pass at a time over the store, or the store's owner is guessing.
+    """
+
+    path = Path(state_root) / LOCK_NAME
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = path.open("a+")
+    except OSError as exc:
+        raise PublishError(f"{path} cannot be opened") from exc
+    deadline = time.monotonic() + max(wait, 0.0)
+    try:
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if time.monotonic() >= deadline:
+                    raise PublishError(f"another pass holds {path}") from exc
+                time.sleep(0.2)
+        yield path
+    finally:
+        handle.close()
+
+
+def reclaim_orphans(root: str | Path, ledgers: Iterable[str | Path], *, older_than: float) -> int:
+    """Remove page files no ledger names any more, and the directories they empty.
+
+    ``ledgers`` are every ledger over one page root, read here rather than handed
+    in as a set: a ledger that cannot be read is a store whose contents are
+    unknown, and reclaiming on half the picture deletes the other half. A file no
+    ledger names is either garbage a refused pass left or a blob an earlier pass
+    wrote before this one began, which is what ``older_than`` (the pass's start)
+    is for. Runs only under :func:`mailbox_lock`.
+    """
+
+    root = Path(root)
+    paths = [Path(ledger) for ledger in ledgers]
+    if not paths:
+        raise ValidationError("reclaiming a store needs at least one ledger")
+    named: set[str] = set()
+    for path in paths:
+        if path.is_symlink():
+            raise PublishError(f"{path} is a symlink; refusing to reclaim")
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise PublishError(f"{path} cannot be read; refusing to reclaim") from exc
+        pages = document.get("pages") if isinstance(document, dict) else None
+        if not isinstance(pages, dict):
+            raise PublishError(f"{path} is damaged; refusing to reclaim")
+        for key, entry in pages.items():
+            if isinstance(entry, Mapping) and entry.get("present"):
+                address = entry.get("address")
+                if not isinstance(address, str) or not address:
+                    # A key is not a path in a shared store: an old ledger's keys
+                    # were relative to its own folder, so reading one as an address
+                    # here would leave every page it names unprotected.
+                    raise PublishError(
+                        f"{path} names {key!r} without an address; refusing to reclaim"
+                    )
+                named.add(address)
+    if not root.is_dir():
+        return 0
+    # A deployment splits the pages from the ledgers, but nothing stops one that
+    # does not: the ledger directories then sit inside the tree this walks, and
+    # their files are the feed's, not the store's.
+    ledger_dirs = {path.parent for path in paths}
+    removed = 0
+    for path in root.rglob("*"):
+        relative = path.relative_to(root)
+        if path.is_dir() or path.is_symlink():
+            continue
+        if path.parent in ledger_dirs:
+            continue
+        # The store holds pages and the temporaries a pass stages beside them.
+        # Anything else in the tree -- a ledger, an index, the operator's notes
+        # -- is not this function's to reclaim.
+        if not (path.name.endswith(".eml") or path.name.endswith(".tmp")):
+            continue
+        # A dot directory is the operator's: the staged swap sets the previous
+        # tree aside inside the pages root, and it is the only local way back.
+        if any(part.startswith(".") for part in relative.parts[:-1]):
+            continue
+        if path.name.startswith(".") and not path.name.endswith(".tmp"):
+            continue
+        if relative.as_posix() in named:
+            continue
+        try:
+            if path.stat().st_mtime >= older_than:
+                continue
+            path.unlink()
+            removed += 1
+        except OSError:
+            continue
+    for path in sorted(root.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+        if not path.is_dir() or path.is_symlink():
+            continue
+        if any(part.startswith(".") for part in path.relative_to(root).parts):
+            continue
+        try:
+            path.rmdir()
+        except OSError:
+            continue
+    return removed
+
+
 def _check_page(page: str) -> None:
     """A page path is the object id: relative, inside the feed, and nothing else."""
 
@@ -143,6 +264,15 @@ def _check_page(page: str) -> None:
         raise ValidationError(f"page {page!r} is not a path inside the feed")
     if page == FEED_STATE_NAME:
         raise ValidationError(f"page {page!r} would overwrite the feed's ledger")
+
+
+def _check_key(key: str) -> None:
+    """An object id in a content-addressed feed: a name, never a path."""
+
+    if not isinstance(key, str) or not key.strip() or "\x00" in key:
+        raise ValidationError(f"invalid object id {key!r}")
+    if "/" in key or key in (".", "..") or key == FEED_STATE_NAME:
+        raise ValidationError(f"object id {key!r} is not a name inside the feed")
 
 
 @dataclass(frozen=True)
@@ -188,6 +318,14 @@ class FeedState:
 
     The watermark is the caller's, and this writer never reads it: UIDVALIDITY for
     mail, a sync cursor for calendar, a window or a rowid for finance or browsing.
+
+    ``address`` turns the feed into a content-addressed store: an object is keyed
+    by the caller's own id and stored at the path a naming policy derives from its
+    bytes. Several ledgers may then share one page root, because a blob is named
+    by its content rather than by the feed that first wrote it -- a message that
+    moves from one folder to another is a row in both ledgers and one file, and a
+    ledger never deletes a blob another may still name: sweeping the shared root
+    belongs to the pass that holds every ledger, not to one of them.
     """
 
     def __init__(
@@ -198,16 +336,21 @@ class FeedState:
         source_id: str = "",
         read_only: bool = False,
         dry_run: bool = False,
+        address: Callable[[str, Mapping[str, Any], str], str] | None = None,
     ) -> None:
         if read_only and dry_run:
             raise ValidationError("a feed cannot be read-only and a dry run")
         if not isinstance(source_id, str):
             raise ValidationError("source id must be a string")
+        if address is not None and not callable(address):
+            raise ValidationError("the address policy must be callable")
         self._root = Path(root)
         self._state_root = self._root if state_root is None else Path(state_root)
         self._source_id = source_id
         self._read_only = read_only
         self._dry_run = dry_run
+        self._address = address
+        self._staged: dict[str, tuple[Path, str]] = {}
         self._puts: dict[str, dict[str, Any]] = {}
         self._seen: set[str] = set()
         self._tombstones: dict[str, str] = {}
@@ -255,6 +398,12 @@ class FeedState:
         return "" if self._ledger is None else str(self._ledger.get("run_at") or "")
 
     @property
+    def content_addressed(self) -> bool:
+        """Whether objects are named by their bytes rather than by their id."""
+
+        return self._address is not None
+
+    @property
     def read_only(self) -> bool:
         return self._read_only
 
@@ -271,25 +420,37 @@ class FeedState:
 
     # -- writing ----------------------------------------------------------
 
-    def put(self, page: str, data: bytes, metadata: dict) -> None:
-        """Stage one page: its bytes are made durable now, its name lands at commit."""
+    def put(self, key: str, data: bytes, metadata: dict) -> str:
+        """Stage one object: its bytes are made durable now, its name lands at commit.
+
+        Returns the path the object has under the page root: the address a
+        content-addressed feed derives from the bytes, or the id itself.
+        """
 
         self._require_writable()
-        _check_page(page)
+        if self.content_addressed:
+            _check_key(key)
+        else:
+            _check_page(key)
         if not isinstance(data, bytes):
             raise ValidationError("page data must be bytes")
         _serialize(metadata)
-        entry = {
+        entry: dict[str, Any] = {
             "sha256": hashlib.sha256(data).hexdigest(),
             "size": len(data),
             "metadata": metadata,
         }
+        if self.content_addressed:
+            entry["address"] = self._address_for(key, metadata, entry["sha256"])
         staged = None
-        if not self._dry_run and not self._already_stored(page, entry):
-            staged = self._stage(page, data)
-        self._puts[page] = {**entry, "staged": staged}
-        self._seen.add(page)
-        self._tombstones.pop(page, None)
+        if not self._dry_run and not self._already_stored(key, entry):
+            staged = self._stage(entry.get("address", key), data)
+            if self.content_addressed:
+                self._staged[entry["address"]] = (staged, entry["sha256"])
+        self._puts[key] = {**entry, "staged": staged}
+        self._seen.add(key)
+        self._tombstones.pop(key, None)
+        return entry.get("address", key)
 
     def seen(self, row: Mapping[str, Any], metadata: dict | None = None) -> None:
         """Record that this pass still holds ``row``, whose bytes it did not touch.
@@ -307,7 +468,10 @@ class FeedState:
         if not isinstance(row, Mapping) or "object_id" not in row:
             raise ValidationError("seen needs a row from live_rows or get")
         page = row["object_id"]
-        _check_page(page)
+        if self.content_addressed:
+            _check_key(page)
+        else:
+            _check_page(page)
         if not row["present"]:
             raise ManifestError(f"{page!r} is not a live page")
         if page in self._puts:
@@ -315,7 +479,7 @@ class FeedState:
         stored = self._pages().get(page)
         if not isinstance(stored, Mapping):
             raise ManifestError(f"feed {self._root} has no page {page!r}")
-        path = self._root / page
+        path = self._root / (stored.get("address") or page)
         try:
             if path.is_symlink() or path.stat().st_size != stored.get("size"):
                 raise OSError
@@ -332,18 +496,24 @@ class FeedState:
         if stored.get(ABSENT_SINCE) is not None or _without_volatile(clean) != _without_volatile(
             row["metadata"]
         ):
-            self._puts[page] = {
+            changed = {
                 "sha256": stored.get("sha256"),
                 "size": stored.get("size"),
                 "metadata": clean,
                 "staged": None,
             }
+            if stored.get("address") is not None:
+                changed["address"] = stored["address"]
+            self._puts[page] = changed
 
     def tombstone(self, page: str, reason: str) -> None:
         """Name a page as deleted, on evidence the provider supplied."""
 
         self._require_writable()
-        _check_page(page)
+        if self.content_addressed:
+            _check_key(page)
+        else:
+            _check_page(page)
         if not isinstance(reason, str) or not reason.strip():
             raise ValidationError("a tombstone needs a reason")
         self._tombstones[page] = reason
@@ -416,9 +586,9 @@ class FeedState:
         written = 0
         for page, put in self._puts.items():
             if put["staged"] is not None:
-                self._rename(put["staged"], self._root / page)
+                self._land(put["staged"], put.get("address", page), put)
                 written += 1
-            pages[page] = {
+            entry = {
                 "sha256": put["sha256"],
                 "size": put["size"],
                 "present": True,
@@ -426,12 +596,18 @@ class FeedState:
                 "absence_reason": None,
                 "metadata": put["metadata"],
             }
+            if put.get("address") is not None:
+                entry["address"] = put["address"]
+            pages[page] = entry
         for page in unseen:
             pages[page]["absent_since"] = run_at
             pages[page]["absence_reason"] = absence_reason
         for page, reason in self._tombstones.items():
-            self._discard(page)
-            pages[page] = {
+            if not self.content_addressed:
+                # A blob in the shared store may still be another ledger's object;
+                # the pass that holds every ledger reclaims it, not this one.
+                self._discard(page)
+            entry = {
                 "sha256": None,
                 "size": None,
                 "present": False,
@@ -439,7 +615,10 @@ class FeedState:
                 "absence_reason": reason,
                 "metadata": {},
             }
-        if complete and absent:
+            if self.content_addressed:
+                entry["address"] = None
+            pages[page] = entry
+        if complete and absent and not self.content_addressed:
             self._sweep(pages)
 
         counts = {
@@ -459,6 +638,7 @@ class FeedState:
         }
         write_atomic(self.path, canonical_json(self._ledger))
         self._puts.clear()
+        self._staged.clear()
         if absent:
             # A batch keeps what the pass has seen: the commit that ends the pass
             # is a complete one and must still account for these pages.
@@ -480,7 +660,7 @@ class FeedState:
         row = self.get(page)
         if row is None or not row["present"]:
             raise ManifestError(f"feed {self._root} has no page {page!r}")
-        path = self._root / page
+        path = self._root / (row.get("address") or page)
         if path.is_symlink() or not path.is_file():
             raise ManifestError(f"{page!r} has no page file")
         try:
@@ -509,6 +689,7 @@ class FeedState:
         self._puts.clear()
         self._seen.clear()
         self._tombstones.clear()
+        self._staged.clear()
         if self._lock is not None:
             self._lock.close()
             self._lock = None
@@ -548,9 +729,32 @@ class FeedState:
         if stored and self._source_id and stored != self._source_id:
             raise PublishError(f"{self.path} holds source {stored!r}, not {self._source_id!r}")
         self._source_id = self._source_id or stored
+        if self._address is not None:
+            stale = [
+                page
+                for page, entry in document["pages"].items()
+                if isinstance(entry, Mapping) and entry.get("present") and not entry.get("address")
+            ]
+            if stale:
+                raise PublishError(
+                    f"{self.path} names {stale[0]!r} without an address: this ledger was "
+                    "written before pages were stored by content, and the feed has to be "
+                    "re-staged by hosts/server/runbook.md §5.20"
+                )
         return document
 
+    def _address_for(self, key: str, metadata: Mapping[str, Any], digest: str) -> str:
+        """The path this object's bytes take: the caller's policy, held to the root."""
+
+        address = self._address(key, metadata, digest)
+        if not isinstance(address, str):
+            raise ValidationError("the address policy must return a string")
+        _check_page(address)
+        return address
+
     def _already_stored(self, page: str, entry: Mapping[str, Any]) -> bool:
+        if self.content_addressed:
+            return self._blob_stored(entry)
         stored = self._pages().get(page)
         if not isinstance(stored, Mapping) or not stored.get("present"):
             return False
@@ -559,6 +763,33 @@ class FeedState:
         path = self._root / page
         try:
             return not path.is_symlink() and path.stat().st_size == entry["size"]
+        except OSError:
+            return False
+
+    def _blob_stored(self, entry: Mapping[str, Any]) -> bool:
+        """Whether the address already holds these bytes, staged now or on disk.
+
+        A message that moves between folders lands on an address another ledger
+        wrote, and the same body put twice in one pass must not be staged twice:
+        both are bytes already at their address, and neither is a write.
+        """
+
+        staged = self._staged.get(entry.get("address"))
+        if staged is not None:
+            # Two objects may share an address only when they are the same bytes;
+            # a truncated digest that collides is a message the store cannot tell
+            # apart, and writing one over the other would be a silent loss.
+            if staged[1] != entry["sha256"]:
+                raise PublishError(f"{entry['address']} is already staged with different bytes")
+            return True
+        address = entry.get("address")
+        path = self._root / address
+        try:
+            if path.is_symlink() or not path.is_file():
+                return False
+            if path.stat().st_size != entry["size"]:
+                return False
+            return hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"]
         except OSError:
             return False
 
@@ -577,6 +808,24 @@ class FeedState:
         if destination.is_symlink():
             raise PublishError(f"{destination} is a symlink; refusing to follow it")
         return _stage_bytes(destination, data)
+
+    def _land(self, temporary: Path, address: str, entry: Mapping[str, Any]) -> None:
+        """Rename a staged page into place, refusing an address holding other bytes."""
+
+        destination = self._root / address
+        if self.content_addressed:
+            # A named page replaces its own bytes; an address is its bytes, so a
+            # different blob at the same address is two messages the store cannot
+            # tell apart, and one of them would be silently lost.
+            try:
+                if (
+                    destination.is_file()
+                    and hashlib.sha256(destination.read_bytes()).hexdigest() != entry["sha256"]
+                ):
+                    raise PublishError(f"{address} already holds different bytes")
+            except OSError:
+                pass
+        self._rename(temporary, destination)
 
     @staticmethod
     def _rename(temporary: Path, destination: Path) -> None:
@@ -638,7 +887,7 @@ class FeedState:
 
     @staticmethod
     def _row(page: str, entry: Mapping[str, Any]) -> Mapping[str, Any]:
-        return {
+        row = {
             "object_id": page,
             "sha256": entry.get("sha256"),
             "size": entry.get("size"),
@@ -647,3 +896,6 @@ class FeedState:
             "absent_since": entry.get("absent_since"),
             "absence_reason": entry.get("absence_reason"),
         }
+        if entry.get("address") is not None:
+            row["address"] = entry["address"]
+        return row
