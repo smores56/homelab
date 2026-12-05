@@ -17,7 +17,7 @@ import hashlib
 import json
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -145,6 +145,15 @@ def _check_page(page: str) -> None:
         raise ValidationError(f"page {page!r} would overwrite the feed's ledger")
 
 
+def _check_key(key: str) -> None:
+    """An object id in a content-addressed feed: a name, never a path."""
+
+    if not isinstance(key, str) or not key.strip() or "\x00" in key:
+        raise ValidationError(f"invalid object id {key!r}")
+    if "/" in key or key in (".", "..") or key == FEED_STATE_NAME:
+        raise ValidationError(f"object id {key!r} is not a name inside the feed")
+
+
 @dataclass(frozen=True)
 class FeedStats:
     """What one committed pass left: ``objects`` counts every live page, carried ones included."""
@@ -188,6 +197,14 @@ class FeedState:
 
     The watermark is the caller's, and this writer never reads it: UIDVALIDITY for
     mail, a sync cursor for calendar, a window or a rowid for finance or browsing.
+
+    ``address`` turns the feed into a content-addressed store: an object is keyed
+    by the caller's own id and stored at the path a naming policy derives from its
+    bytes. Several ledgers may then share one page root, because a blob is named
+    by its content rather than by the feed that first wrote it -- a message that
+    moves from one folder to another is a row in both ledgers and one file, and a
+    ledger never deletes a blob another may still name: sweeping the shared root
+    belongs to the pass that holds every ledger, not to one of them.
     """
 
     def __init__(
@@ -198,16 +215,21 @@ class FeedState:
         source_id: str = "",
         read_only: bool = False,
         dry_run: bool = False,
+        address: Callable[[str, Mapping[str, Any], str], str] | None = None,
     ) -> None:
         if read_only and dry_run:
             raise ValidationError("a feed cannot be read-only and a dry run")
         if not isinstance(source_id, str):
             raise ValidationError("source id must be a string")
+        if address is not None and not callable(address):
+            raise ValidationError("the address policy must be callable")
         self._root = Path(root)
         self._state_root = self._root if state_root is None else Path(state_root)
         self._source_id = source_id
         self._read_only = read_only
         self._dry_run = dry_run
+        self._address = address
+        self._staged: dict[str, Path] = {}
         self._puts: dict[str, dict[str, Any]] = {}
         self._seen: set[str] = set()
         self._tombstones: dict[str, str] = {}
@@ -255,6 +277,12 @@ class FeedState:
         return "" if self._ledger is None else str(self._ledger.get("run_at") or "")
 
     @property
+    def content_addressed(self) -> bool:
+        """Whether objects are named by their bytes rather than by their id."""
+
+        return self._address is not None
+
+    @property
     def read_only(self) -> bool:
         return self._read_only
 
@@ -271,25 +299,32 @@ class FeedState:
 
     # -- writing ----------------------------------------------------------
 
-    def put(self, page: str, data: bytes, metadata: dict) -> None:
-        """Stage one page: its bytes are made durable now, its name lands at commit."""
+    def put(self, key: str, data: bytes, metadata: dict) -> None:
+        """Stage one object: its bytes are made durable now, its name lands at commit."""
 
         self._require_writable()
-        _check_page(page)
+        if self.content_addressed:
+            _check_key(key)
+        else:
+            _check_page(key)
         if not isinstance(data, bytes):
             raise ValidationError("page data must be bytes")
         _serialize(metadata)
-        entry = {
+        entry: dict[str, Any] = {
             "sha256": hashlib.sha256(data).hexdigest(),
             "size": len(data),
             "metadata": metadata,
         }
+        if self.content_addressed:
+            entry["address"] = self._address_for(key, metadata, entry["sha256"])
         staged = None
-        if not self._dry_run and not self._already_stored(page, entry):
-            staged = self._stage(page, data)
-        self._puts[page] = {**entry, "staged": staged}
-        self._seen.add(page)
-        self._tombstones.pop(page, None)
+        if not self._dry_run and not self._already_stored(key, entry):
+            staged = self._stage(entry.get("address", key), data)
+            if self.content_addressed:
+                self._staged[entry["address"]] = staged
+        self._puts[key] = {**entry, "staged": staged}
+        self._seen.add(key)
+        self._tombstones.pop(key, None)
 
     def seen(self, row: Mapping[str, Any], metadata: dict | None = None) -> None:
         """Record that this pass still holds ``row``, whose bytes it did not touch.
@@ -307,7 +342,10 @@ class FeedState:
         if not isinstance(row, Mapping) or "object_id" not in row:
             raise ValidationError("seen needs a row from live_rows or get")
         page = row["object_id"]
-        _check_page(page)
+        if self.content_addressed:
+            _check_key(page)
+        else:
+            _check_page(page)
         if not row["present"]:
             raise ManifestError(f"{page!r} is not a live page")
         if page in self._puts:
@@ -315,7 +353,7 @@ class FeedState:
         stored = self._pages().get(page)
         if not isinstance(stored, Mapping):
             raise ManifestError(f"feed {self._root} has no page {page!r}")
-        path = self._root / page
+        path = self._root / (stored.get("address") or page)
         try:
             if path.is_symlink() or path.stat().st_size != stored.get("size"):
                 raise OSError
@@ -332,18 +370,24 @@ class FeedState:
         if stored.get(ABSENT_SINCE) is not None or _without_volatile(clean) != _without_volatile(
             row["metadata"]
         ):
-            self._puts[page] = {
+            changed = {
                 "sha256": stored.get("sha256"),
                 "size": stored.get("size"),
                 "metadata": clean,
                 "staged": None,
             }
+            if stored.get("address") is not None:
+                changed["address"] = stored["address"]
+            self._puts[page] = changed
 
     def tombstone(self, page: str, reason: str) -> None:
         """Name a page as deleted, on evidence the provider supplied."""
 
         self._require_writable()
-        _check_page(page)
+        if self.content_addressed:
+            _check_key(page)
+        else:
+            _check_page(page)
         if not isinstance(reason, str) or not reason.strip():
             raise ValidationError("a tombstone needs a reason")
         self._tombstones[page] = reason
@@ -416,9 +460,9 @@ class FeedState:
         written = 0
         for page, put in self._puts.items():
             if put["staged"] is not None:
-                self._rename(put["staged"], self._root / page)
+                self._rename(put["staged"], self._root / put.get("address", page))
                 written += 1
-            pages[page] = {
+            entry = {
                 "sha256": put["sha256"],
                 "size": put["size"],
                 "present": True,
@@ -426,12 +470,18 @@ class FeedState:
                 "absence_reason": None,
                 "metadata": put["metadata"],
             }
+            if put.get("address") is not None:
+                entry["address"] = put["address"]
+            pages[page] = entry
         for page in unseen:
             pages[page]["absent_since"] = run_at
             pages[page]["absence_reason"] = absence_reason
         for page, reason in self._tombstones.items():
-            self._discard(page)
-            pages[page] = {
+            if not self.content_addressed:
+                # A blob in the shared store may still be another ledger's object;
+                # the pass that holds every ledger reclaims it, not this one.
+                self._discard(page)
+            entry = {
                 "sha256": None,
                 "size": None,
                 "present": False,
@@ -439,7 +489,10 @@ class FeedState:
                 "absence_reason": reason,
                 "metadata": {},
             }
-        if complete and absent:
+            if self.content_addressed:
+                entry["address"] = None
+            pages[page] = entry
+        if complete and absent and not self.content_addressed:
             self._sweep(pages)
 
         counts = {
@@ -459,6 +512,7 @@ class FeedState:
         }
         write_atomic(self.path, canonical_json(self._ledger))
         self._puts.clear()
+        self._staged.clear()
         if absent:
             # A batch keeps what the pass has seen: the commit that ends the pass
             # is a complete one and must still account for these pages.
@@ -480,7 +534,7 @@ class FeedState:
         row = self.get(page)
         if row is None or not row["present"]:
             raise ManifestError(f"feed {self._root} has no page {page!r}")
-        path = self._root / page
+        path = self._root / (row.get("address") or page)
         if path.is_symlink() or not path.is_file():
             raise ManifestError(f"{page!r} has no page file")
         try:
@@ -509,6 +563,7 @@ class FeedState:
         self._puts.clear()
         self._seen.clear()
         self._tombstones.clear()
+        self._staged.clear()
         if self._lock is not None:
             self._lock.close()
             self._lock = None
@@ -550,7 +605,18 @@ class FeedState:
         self._source_id = self._source_id or stored
         return document
 
+    def _address_for(self, key: str, metadata: Mapping[str, Any], digest: str) -> str:
+        """The path this object's bytes take: the caller's policy, held to the root."""
+
+        address = self._address(key, metadata, digest)
+        if not isinstance(address, str):
+            raise ValidationError("the address policy must return a string")
+        _check_page(address)
+        return address
+
     def _already_stored(self, page: str, entry: Mapping[str, Any]) -> bool:
+        if self.content_addressed:
+            return self._blob_stored(entry)
         stored = self._pages().get(page)
         if not isinstance(stored, Mapping) or not stored.get("present"):
             return False
@@ -559,6 +625,27 @@ class FeedState:
         path = self._root / page
         try:
             return not path.is_symlink() and path.stat().st_size == entry["size"]
+        except OSError:
+            return False
+
+    def _blob_stored(self, entry: Mapping[str, Any]) -> bool:
+        """Whether the address already holds these bytes, staged now or on disk.
+
+        A message that moves between folders lands on an address another ledger
+        wrote, and the same body put twice in one pass must not be staged twice:
+        both are bytes already at their address, and neither is a write.
+        """
+
+        address = entry.get("address")
+        if address in self._staged:
+            return True
+        path = self._root / address
+        try:
+            if path.is_symlink() or not path.is_file():
+                return False
+            if path.stat().st_size != entry["size"]:
+                return False
+            return hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"]
         except OSError:
             return False
 
@@ -638,7 +725,7 @@ class FeedState:
 
     @staticmethod
     def _row(page: str, entry: Mapping[str, Any]) -> Mapping[str, Any]:
-        return {
+        row = {
             "object_id": page,
             "sha256": entry.get("sha256"),
             "size": entry.get("size"),
@@ -647,3 +734,6 @@ class FeedState:
             "absent_since": entry.get("absent_since"),
             "absence_reason": entry.get("absence_reason"),
         }
+        if entry.get("address") is not None:
+            row["address"] = entry["address"]
+        return row
