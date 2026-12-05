@@ -135,8 +135,15 @@ def write_ledger(path: str | Path, document: Mapping[str, Any]) -> None:
     write_atomic(path, canonical_json(document))
 
 
+#: How long a pass waits for the mailbox a previous pass still holds. A restart
+#: that overlaps a running pass is the ordinary case, so the wait is generous;
+#: a pass that never ends is a wedged process, and one that reports it is better
+#: than one that starts a second writer over the same store.
+MAILBOX_LOCK_WAIT = 300.0
+
+
 @contextmanager
-def mailbox_lock(state_root: str | Path) -> Iterator[Path]:
+def mailbox_lock(state_root: str | Path, *, wait: float = MAILBOX_LOCK_WAIT) -> Iterator[Path]:
     """Hold a mailbox's shared store for one pass.
 
     A folder ledger's own lock serializes the passes over that folder; this one
@@ -151,11 +158,16 @@ def mailbox_lock(state_root: str | Path) -> Iterator[Path]:
         handle = path.open("a+")
     except OSError as exc:
         raise PublishError(f"{path} cannot be opened") from exc
+    deadline = time.monotonic() + max(wait, 0.0)
     try:
-        try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as exc:
-            raise PublishError(f"another pass holds {path}") from exc
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if time.monotonic() >= deadline:
+                    raise PublishError(f"another pass holds {path}") from exc
+                time.sleep(0.2)
         yield path
     finally:
         handle.close()
@@ -178,6 +190,8 @@ def reclaim_orphans(root: str | Path, ledgers: Iterable[str | Path], *, older_th
         raise ValidationError("reclaiming a store needs at least one ledger")
     named: set[str] = set()
     for path in paths:
+        if path.is_symlink():
+            raise PublishError(f"{path} is a symlink; refusing to reclaim")
         try:
             document = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -187,7 +201,15 @@ def reclaim_orphans(root: str | Path, ledgers: Iterable[str | Path], *, older_th
             raise PublishError(f"{path} is damaged; refusing to reclaim")
         for key, entry in pages.items():
             if isinstance(entry, Mapping) and entry.get("present"):
-                named.add(str(entry.get("address") or key))
+                address = entry.get("address")
+                if not isinstance(address, str) or not address:
+                    # A key is not a path in a shared store: an old ledger's keys
+                    # were relative to its own folder, so reading one as an address
+                    # here would leave every page it names unprotected.
+                    raise PublishError(
+                        f"{path} names {key!r} without an address; refusing to reclaim"
+                    )
+                named.add(address)
     if not root.is_dir():
         return 0
     # A deployment splits the pages from the ledgers, but nothing stops one that
@@ -328,7 +350,7 @@ class FeedState:
         self._read_only = read_only
         self._dry_run = dry_run
         self._address = address
-        self._staged: dict[str, Path] = {}
+        self._staged: dict[str, tuple[Path, str]] = {}
         self._puts: dict[str, dict[str, Any]] = {}
         self._seen: set[str] = set()
         self._tombstones: dict[str, str] = {}
@@ -424,7 +446,7 @@ class FeedState:
         if not self._dry_run and not self._already_stored(key, entry):
             staged = self._stage(entry.get("address", key), data)
             if self.content_addressed:
-                self._staged[entry["address"]] = staged
+                self._staged[entry["address"]] = (staged, entry["sha256"])
         self._puts[key] = {**entry, "staged": staged}
         self._seen.add(key)
         self._tombstones.pop(key, None)
@@ -564,7 +586,7 @@ class FeedState:
         written = 0
         for page, put in self._puts.items():
             if put["staged"] is not None:
-                self._rename(put["staged"], self._root / put.get("address", page))
+                self._land(put["staged"], put.get("address", page), put)
                 written += 1
             entry = {
                 "sha256": put["sha256"],
@@ -707,6 +729,18 @@ class FeedState:
         if stored and self._source_id and stored != self._source_id:
             raise PublishError(f"{self.path} holds source {stored!r}, not {self._source_id!r}")
         self._source_id = self._source_id or stored
+        if self._address is not None:
+            stale = [
+                page
+                for page, entry in document["pages"].items()
+                if isinstance(entry, Mapping) and entry.get("present") and not entry.get("address")
+            ]
+            if stale:
+                raise PublishError(
+                    f"{self.path} names {stale[0]!r} without an address: this ledger was "
+                    "written before pages were stored by content, and the feed has to be "
+                    "re-staged by hosts/server/runbook.md §5.20"
+                )
         return document
 
     def _address_for(self, key: str, metadata: Mapping[str, Any], digest: str) -> str:
@@ -740,9 +774,15 @@ class FeedState:
         both are bytes already at their address, and neither is a write.
         """
 
-        address = entry.get("address")
-        if address in self._staged:
+        staged = self._staged.get(entry.get("address"))
+        if staged is not None:
+            # Two objects may share an address only when they are the same bytes;
+            # a truncated digest that collides is a message the store cannot tell
+            # apart, and writing one over the other would be a silent loss.
+            if staged[1] != entry["sha256"]:
+                raise PublishError(f"{entry['address']} is already staged with different bytes")
             return True
+        address = entry.get("address")
         path = self._root / address
         try:
             if path.is_symlink() or not path.is_file():
@@ -768,6 +808,24 @@ class FeedState:
         if destination.is_symlink():
             raise PublishError(f"{destination} is a symlink; refusing to follow it")
         return _stage_bytes(destination, data)
+
+    def _land(self, temporary: Path, address: str, entry: Mapping[str, Any]) -> None:
+        """Rename a staged page into place, refusing an address holding other bytes."""
+
+        destination = self._root / address
+        if self.content_addressed:
+            # A named page replaces its own bytes; an address is its bytes, so a
+            # different blob at the same address is two messages the store cannot
+            # tell apart, and one of them would be silently lost.
+            try:
+                if (
+                    destination.is_file()
+                    and hashlib.sha256(destination.read_bytes()).hexdigest() != entry["sha256"]
+                ):
+                    raise PublishError(f"{address} already holds different bytes")
+            except OSError:
+                pass
+        self._rename(temporary, destination)
 
     @staticmethod
     def _rename(temporary: Path, destination: Path) -> None:

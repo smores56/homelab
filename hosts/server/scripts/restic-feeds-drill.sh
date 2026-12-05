@@ -206,13 +206,21 @@ say "mail/$folder: folder ledger and mailbox document agree on objects $ledger_o
 # resolve to that address in the page dataset with the bytes the ledger stored; a
 # ledger that outlived its pages is the state that looks like a restore and reads
 # like a deletion.
+# The first live page in one jq read: a pipe into head would end jq with EPIPE and
+# this script is set -o pipefail.
 page_key=$("$jq_bin" -r '
-    .pages | to_entries[] | select(.value.present == true) | .key' "$folder_ledger" | head -n 1)
+    [.pages | to_entries[] | select(.value.present == true) | .key][0] // empty' "$folder_ledger")
 [[ -n $page_key ]] || die "$folder: the folder ledger records no live page to check"
-folder_page=$("$jq_bin" -r --arg p "$page_key" '.pages[$p].address // empty' "$folder_ledger")
-[[ -n $folder_page ]] || die "$folder: the folder ledger records no address for $page_key"
 [[ -d $email_root ]] || die "$email_root is not the restored raw/email tree"
-page_path=$email_root/$folder_page
+folder_page=$("$jq_bin" -r --arg p "$page_key" '.pages[$p].address // empty' "$folder_ledger")
+if [[ -n $folder_page ]]; then
+  page_path=$email_root/$folder_page
+else
+  # A ledger written before pages were stored by content names the page inside
+  # its own folder; a restore of that snapshot still drills, at its own layout.
+  folder_page=$folder_dir/$page_key
+  page_path=$email_root/$folder_page
+fi
 [[ -f $page_path ]] || die "mail/$folder/$folder_page has no bytes in $email_root; the raw email dataset did not restore"
 recorded_sha=$("$jq_bin" -r --arg p "$page_key" '.pages[$p].sha256' "$folder_ledger")
 recorded_size=$("$jq_bin" -r --arg p "$page_key" '.pages[$p].size' "$folder_ledger")

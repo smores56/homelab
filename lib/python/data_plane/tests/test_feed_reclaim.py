@@ -122,8 +122,24 @@ def test_the_operators_dot_directory_is_never_walked(tmp_path):
 def test_a_second_pass_is_refused_while_the_mailbox_is_held(tmp_path):
     with mailbox_lock(tmp_path):
         with pytest.raises(PublishError, match="another pass holds"):
-            with mailbox_lock(tmp_path):
+            with mailbox_lock(tmp_path, wait=0.0):
                 pass
+
+
+def test_a_ledger_that_names_a_page_without_an_address_is_refused(tmp_path):
+    pages = tmp_path / "pages"
+    pages.mkdir()
+    (pages / "cur").mkdir()
+    (pages / "cur/1.eml").write_bytes(b"old layout")
+    write_ledger(
+        tmp_path / "state.json",
+        {"pages": {"cur/1.eml": {"present": True, "sha256": "x", "size": 10}}},
+    )
+
+    with pytest.raises(PublishError, match="refusing to reclaim"):
+        reclaim_orphans(pages, [tmp_path / "state.json"], older_than=time.time())
+
+    assert (pages / "cur/1.eml").is_file(), "an unreadable picture must not delete anything"
 
 
 def test_the_union_reads_present_rows_only(tmp_path):

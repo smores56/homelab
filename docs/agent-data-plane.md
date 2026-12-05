@@ -90,7 +90,9 @@ newest first, and the file to grep for "what arrived today":
 
 `mailbox` is the provider's folder name, `path` is the address the folder
 ledger records and is relative to `/opt/data/email/` — one message that sits in
-two folders is one file, so the folder is only in `mailbox` — and `date` is
+two folders is one file, so the folder is only in `mailbox`. The page tree is the
+collector's: a file it did not write and no ledger names is reclaimed by the next
+pass, so nothing else belongs in it. `date` is
 ISO 8601 UTC read from the message's own `Date`
 header (empty for a message that dates itself nowhere; then the capture time
 orders it), and the window is the newest 5000 messages across every folder: a

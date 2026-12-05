@@ -834,3 +834,43 @@ PY
     assert_success
     assert_contains "$output" steady
 }
+
+@test "a ledger written by the folder-page layout is refused by name" {
+    stub_module >"$BATS_TEST_TMPDIR/stub.py"
+    run python3 - "$root" "$BATS_TEST_TMPDIR/stub.py" <<'PY'
+import sys
+from pathlib import Path
+
+root, stub = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, stub.rsplit("/", 1)[0])
+from stub import Stub
+from data_plane.collectors.state import FeedState
+from data_plane.collectors.stream import imap
+from data_plane.errors import PublishError
+
+# The ledger the deployed stream wrote before pages were stored by content: a
+# page key relative to the folder, and no address.
+with FeedState(root / imap.folder_key("Archive"), source_id="thundermail.mail") as state:
+    state.put(
+        "cur/1.eml",
+        b"old bytes",
+        {"key": "1", "date": "Tue, 03 Jun 2025 10:00:00 +0200"},
+    )
+    state.commit(
+        complete=True,
+        captured_at="2026-11-27T00:00:00+00:00",
+        watermark={"uidvalidity": 7, "uid": 1},
+    )
+
+try:
+    imap.collect_mailbox(Stub(["1"]), root, "2026-11-28T00:00:00+00:00")
+except PublishError as error:
+    assert "written before pages were stored by content" in str(error), error
+    assert "§5.20" in str(error), error
+else:
+    raise AssertionError("an old-layout ledger was accepted")
+print("refused")
+PY
+    assert_success
+    assert_contains "$output" refused
+}

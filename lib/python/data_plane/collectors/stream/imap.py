@@ -920,6 +920,17 @@ def collect_mailbox(
             "reserved for the feed's staging directories and cannot name a folder"
         )
 
+    if state_root == pages_root:
+        # Nothing splits pages from ledgers here, so a folder's ledger directory
+        # sits among the year directories the pages are named by, and a folder
+        # named like a year would share one with that year's messages.
+        yearly = [name for name in folders if re.fullmatch(r"\\d{4}", folder_key(name))]
+        if yearly:
+            raise PublishError(
+                f"the mailbox lists a folder named {yearly[0]!r}, which would share a "
+                "directory with that year's pages; pass --pages-root to split them"
+            )
+
     vanished = sorted(_committed_feeds(state_root) - {folder_key(name) for name in folders})
     permitted = {folder_key(validate_folder(name)) for name in allow_missing_folders}
     refused = [key for key in vanished if key not in permitted]

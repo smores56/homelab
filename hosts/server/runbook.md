@@ -2254,13 +2254,11 @@ sudo journalctl -u agent-mail-stream -b --no-pager | tail -20
 ```
 
 The first pass reconciles the ledgers against the moved pages and writes nothing
-for a page both already hold. Rolling back is the reverse move of the same
-directories: stop the collectors, `mv` `/srv/email/<YYYY>` back under
-`/var/lib/agent/feeds/mail/` and `/srv/calendar/events` back to
-`/var/lib/agent/feeds/calendar/events`, then point the units back in the
-preceding deployment. The pages are content-addressed year directories, so a
-rollback that pre-dates that layout is a restore from the `feeds` snapshot, not a
-`mv`.
+for a page both already hold. `/srv/calendar/events` rolls back as a move,
+back to `/var/lib/agent/feeds/calendar/events`. The mail pages do not: they are
+year directories named by each message's own date and bytes, so rolling back to a
+deployment that predates that layout is the `feeds` snapshot from §5.20 plus a
+`git revert` of the deployment, never a `mv`.
 
 ### 5.19 Provision the agent's Sieve scripts (#1266)
 
@@ -2328,6 +2326,12 @@ sudo systemctl stop agent-mail-stream.service
 sudo systemctl stop agent-collect-calendar.timer
 sudo systemctl stop agent-collect@calendar.service   # a pass already running, if one is
 ```
+
+**The layout ships with the collectors, so they stay stopped until the swap.** The
+stream refuses a ledger written before pages were stored by content -- it names
+the file and this section, and it will not start a pass that could not read the
+feed it holds. Deploy the payload, run the staged pass below against a fresh
+`mail.next`, and start the unit only after the swap.
 
 **The restore point exists and is named.** `feeds` is `raw/email raw/calendar
 state/agent-feeds` (§6.1b), so one snapshot carries both page trees and both
@@ -2436,26 +2440,44 @@ The gate is a set difference.
 **Stop on a mismatch.** The old tree is untouched at this point, so a refusal
 here costs a re-run or a restore and nothing else:
 
+One shell, as root: the staged tree is `1000:1000 0750` and the baseline is
+root-only, so a glob or a redirection in the operator's own shell would fail and
+carry on.
+
 ```sh
+sudo bash -euo pipefail -c '
 base=/root/tuta-baseline
 staged=/var/lib/agent/feeds/mail.next
 # (a) Every message the migration exported is in the staged feed.
-sudo jq -r '.pages[].metadata.message_id' "$staged"/*/state.json \
-  | sed 's/^<//; s/>$//' | tr 'A-Z' 'a-z' | grep . | sort -u > "$base/feed-ids"
-sudo jq -r '.[] | select(type == "string")' "$base/ids.json" \
-  | sed 's/^<//; s/>$//' | tr 'A-Z' 'a-z' | sort -u > "$base/export-ids"
-comm -13 "$base/feed-ids" "$base/export-ids"
-# (b) The tree holds exactly the objects the mailbox document counts.
-sudo jq -r '"\([.folders[].objects] | add)"' "$staged/state.json"
-sudo find /srv/email/.next -name '*.eml' | wc -l
-```
+jq -r ".pages[].metadata.message_id" "$staged"/*/state.json \
+  | sed "s/^<//; s/>$//" | tr A-Z a-z | grep . | sort -u > "$base/feed-ids"
+jq -r ".[] | select(type == \"string\")" "$base/ids.json" \
+  | sed "s/^<//; s/>$//" | tr A-Z a-z | sort -u > "$base/export-ids"
+[ -s "$base/export-ids" ] || { echo "the export record holds no Message-ID" >&2; exit 1; }
+short=$(comm -13 "$base/feed-ids" "$base/export-ids")
+if [ -n "$short" ]; then
+  printf "%s\n" "$short"
+  echo "STOP: messages the export carried and the feed does not hold" >&2
+  exit 1
+fi
+# (b) One file per distinct address the ledgers name: a message in two folders is
+# two rows and one file, so the rows cannot be the count.
+addresses=$(jq -r ".pages[] | select(.present) | .address" "$staged"/*/state.json | sort -u | wc -l)
+files=$(find /srv/email/.next -name "*.eml" | wc -l)
+if [ "$addresses" != "$files" ]; then
+  echo "STOP: $addresses addresses in the ledgers, $files files in the tree" >&2
+  exit 1
+fi
+echo "ok: every exported message is in the feed, $files files"
 
-A non-empty list from `comm` is a stop: each line is a message the export carried
-and the feed does not hold. An export file whose header carries no usable
-`Message-ID` is invisible to it — 27 files in this migration — so those are
-checked by hand against their subject and date, and the run records what each
-one was. The two numbers must match, or the ledger and the tree disagree about
-what the feed holds.
+The gate stops itself, because a non-empty `comm` is a message the export carried
+and the feed does not hold, and unequal counts are a ledger and a tree that
+disagree. Each needs an explanation before the swap, not a rerun: an export file
+whose header carries no usable `Message-ID` is invisible to the check — 27 files
+in this migration — so those are the pages to inspect by hand, against their
+subject and date, and the run records what each one was. With every line
+explained, the swap below proceeds and the explanation goes in the same note that
+records the restore point.
 
 **Swap by rename, never delete first.** A dataset's own mountpoint cannot move,
 so the swap is per directory, and the pages are one directory per year: the old
@@ -2469,7 +2491,7 @@ and after — so nothing restarts for them.
 # The old pages aside, one folder at a time. `*` matches neither `.next` nor
 # `.tuta`, so the loop cannot pick up the staging tree or its own destination.
 sudo install -d -o 1000 -g 1000 -m 0750 /srv/email/.tuta
-for d in /srv/email/*/; do sudo mv -- "$d" /srv/email/.tuta/; done
+for d in /srv/email/[0-9][0-9][0-9][0-9]/; do sudo mv -- "$d" /srv/email/.tuta/; done
 # The staged pages up, then the staging name gone.
 sudo mv /srv/email/.next/* /srv/email/
 sudo rmdir /srv/email/.next
