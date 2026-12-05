@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# The finance projection, the calendar pair, the bridge and the mail stream:
-# the passes whose stages feed the personal index.
+# The finance projection, the calendar pass, the bridge and the mail stream:
+# the collectors whose passes feed the personal index.
 #
 # One file of the suite that was tests/core/app-quadlets.bats, split so bats can
 # run the sections as parallel files (a file is one job). The tables, the
@@ -48,9 +48,12 @@ readonly collector_template=hosts/server/units/systemd/agent-collect@.service
     awk -F: '{n += $2} END {print n}')" 1
 }
 
-# 8a. The calendar pair: our own exporter (session held on a volume, no secret)
-#     followed by the collector. The session is the account's access, so it is
-#     mounted read-write only into the export stage and never into the collection.
+# 8a. The calendar pass: one stage that reads the provider over CalDAV and writes
+#     the feed itself. The exporter stage, the sealed session it needed and the
+#     entity directory it left behind are gone with the client they belonged to
+#     (SDLC #1316): the pages are the provider's own `.ics` bytes, so the pass that
+#     reads them is the pass that commits them, and the credential is a Podman
+#     secret rather than a session on a volume.
 readonly calendar_frag=hosts/server/units/systemd/agent-collect@calendar.service.d/10-collect.conf
 readonly calendar_timer=hosts/server/units/systemd/agent-collect-calendar.timer
 
@@ -58,28 +61,31 @@ readonly calendar_timer=hosts/server/units/systemd/agent-collect-calendar.timer
   [[ -f $calendar_frag ]]
 }
 
-@test "the calendar instance is the dump and the collection, and writes the feed" {
-  # Two stages: the exporter (`ExecStartPre=`, so it runs before the template's
-  # collection stage) and the collection itself. The view it used to publish is
-  # the feed the collection now writes (SDLC #1207), so there is no third stage
-  # and no fragment-level `ExecStart=` at all.
-  assert_equal "$(grep -cE '^ExecStartPre=' "$calendar_frag")" 1
-  assert_equal "$(grep -cE '^ExecStart=' "$calendar_frag")" 0
+@test "the calendar instance is the template's single stage, and writes the feed" {
+  # One stage. A drop-in's `ExecStartPre=` runs before the template's collection
+  # stage and its `ExecStart=` after it; this fragment adds neither, so the pass
+  # it names is the whole run and no earlier stage can fail into a half-written
+  # feed.
+  assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$calendar_frag")" 0
   assert_equal "$(grep -cE '^ExecStart(Pre)?=' "$collector_template")" 1
-  grep -qF -- 'AGENT_COLLECT_ARGS=calendar --entities /entities --feed /feeds/calendar --pages /pages' "$calendar_frag"
+  grep -qxF 'Environment="AGENT_COLLECT_ARGS=thundermail --url https://mail.thundermail.com/dav/cal/ --user smores@thundermail.com --key-file /run/secrets/agent-thundermail-app-password --feed /feeds/calendar --pages /pages"' \
+    "$calendar_frag"
 }
 
 @test "the calendar instance reaches only the collector network" {
-  # The dump names the collectors' network and the collection stage gets it from
-  # the fragment's environment; neither container needs a socket beyond it.
+  # CalDAV over the provider is the pass's one address: it issues PROPFIND, REPORT
+  # and GET and needs no socket beyond the collectors' network. The fragment names
+  # no network of its own -- the template's stage takes this one from the
+  # environment, which is the only place it can be overridden.
   grep -qxF 'Environment=AGENT_COLLECT_NETWORK=systemd-agent-collect' "$calendar_frag"
-  assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$calendar_frag")" 1
-  assert_equal "$(grep -cE -- '^[[:space:]]*--network systemd-agent-collect' "$calendar_frag")" 1
+  assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$calendar_frag")" 0
 }
 
 @test "the calendar instance writes the feed and no view beside a replica" {
   # The feed is the only copy: nothing here mounts the replica or a second
-  # output directory, and the feed the template mounts is the target.
+  # output directory, and the feed the template mounts is the target. The raw
+  # dataset is the page tree the pass writes, so it is the one read-write mount
+  # the fragment adds.
   grep -qF -- '--feed /feeds/calendar' "$calendar_frag"
   grep -qF -- '--pages /pages' "$calendar_frag"
   grep -qF -- '--volume /srv/calendar:/pages:z' "$calendar_frag"
@@ -89,30 +95,32 @@ readonly calendar_timer=hosts/server/units/systemd/agent-collect-calendar.timer
   assert_failure
 }
 
-@test "the calendar pass holds no Podman secret" {
-  ! grep -qE -- '--secret' "$collector_template" "$calendar_frag"
+@test "the calendar pass holds the app password as one mounted secret" {
+  # The password is a Podman secret at uid 1000 mode 0400, shared with agent-media
+  # and the mail stream by human decision (design #1316), and only this fragment
+  # names it; the command only ever names the file. crun 1.31 cannot create a
+  # mounted secret's mount point on a read-only rootfs (podman #30301), so the
+  # directory it lands in is a tmpfs first.
+  grep -qF -- '--secret agent-thundermail-app-password,type=mount,uid=1000,gid=1000,mode=0400' "$calendar_frag"
+  grep -qF -- '--tmpfs /run/secrets:rw,nosuid,nodev,mode=0755' "$calendar_frag"
+  grep -qF -- '--key-file /run/secrets/agent-thundermail-app-password' "$calendar_frag"
 }
 
-@test "the calendar pass waits for the sealed session" {
-  grep -qE '^ConditionPathExists=.*quarantine/tuta-calendar/session\.gpg' "$calendar_frag"
+@test "the calendar pass reads no staged export and waits for no seal" {
+  # The provider is the source. There is no exporter image to run and no session
+  # to seal, so there is nothing a run could be skipped for want of: a pass that
+  # cannot reach the provider fails loudly on the request instead, which is the
+  # honest report, and no mount of a dump directory survives.
+  assert_equal "$(grep -cE '^ConditionPathExists=' "$calendar_frag")" 0
+  run grep -qiE -- 'tuta|tmail|session\.gpg|/entities|quarantine' "$calendar_frag"
+  assert_failure
 }
-
-@test "the session volume is mounted once, read-write" {
-  assert_equal "$(grep -cF -- '/var/lib/agent/local/quarantine/tuta-calendar:/data:z' "$calendar_frag")" 1
-}
-
-@test "the collector reads the dump read-only" {
-  grep -qE -- 'AGENT_COLLECT_SOURCE=--volume /var/lib/agent/local/quarantine/calendar:/entities:ro' \
-    "$calendar_frag"
-}
-
-for _image in $(grep -oE 'ghcr\.io/smores56/homelab-platform/[a-z-]+@sha256:[0-9a-f]{64}' "$calendar_frag"); do
-  registered "the calendar pass runs a pinned image from the table" image_is_pinned_in_the_table "$_image"
-done
-unset _image
 
 @test "hosts/server/units/systemd/agent-collect-calendar.timer runs the calendar pass" {
   assert_equal "$(sed -n 's/^Unit=//p' "$calendar_timer")" "agent-collect@calendar.service"
+  # The description names the provider the pass reads, not the one it left.
+  run grep -qi 'tuta' "$calendar_timer"
+  assert_failure
 }
 
 @test "hosts/server/units/systemd/agent-collect-calendar.timer closes a missed run on the next boot" {

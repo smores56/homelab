@@ -88,6 +88,9 @@ jobs:
         brave/publish:pyproject.toml,\
         browsing/publish:lib/python/data_plane/collectors/raw/cli.py,\
         browsing/publish:pyproject.toml,\
+        calendar/publish:lib/python/data_plane/collectors/raw/cli.py,\
+        calendar/publish:hosts/server/units/systemd/agent-collect@calendar.service.d/*,\
+        calendar/publish:pyproject.toml,\
         tofu/check:.github/workflows/tofu-*.yml,tofu/check:.github/workflows/ci.yml,\
         tofu/check:hosts/server/runbook.md,tofu/check:hosts/edge/runbook.md,\
         core/pin-provenance:scripts/quadlet-images.sh,\
@@ -285,14 +288,11 @@ jobs:
 
       - name: install pytest and the pinned requirements
         # Most suites beside lib/python and the other apps are stdlib-only; the
-        # exporter's import the versions apps/tuta_calendar/image/requirements.lock
-        # pins, and the recovery suite imports cryptography and zxcvbn from its
-        # own lock.
+        # recovery suite imports cryptography and zxcvbn from its own lock.
         if: steps.select.outputs.pytest == 'true'
         run: |
           python -m pip install --disable-pip-version-check pytest
           python -m pip install --disable-pip-version-check \
-            -r apps/tuta_calendar/image/requirements.lock \
             -r lib/python/recovery/requirements.lock
       # One invocation per tests directory. The root run cannot work: two apps
       # ship a tests/test_proxy.py, and pytest maps both to `tests.test_proxy`

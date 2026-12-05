@@ -31,7 +31,6 @@ declared=(
   'agent-media|apps/agent_media|apps/agent_media/image/Containerfile'
   'agent-runtime|standalone|images/agent-runtime/Containerfile'
   'nanobot|standalone|images/nanobot/Containerfile'
-  'tuta-calendar|apps/tuta_calendar|apps/tuta_calendar/image/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy|apps/tinyfish_proxy/image/Containerfile'
 )
 

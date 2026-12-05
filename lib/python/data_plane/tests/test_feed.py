@@ -22,7 +22,7 @@ from data_plane.errors import ManifestError, PublishError, ValidationError
 
 STAMP = "2026-12-01T00:00:00+00:00"
 LATER = "2026-12-02T00:00:00+00:00"
-SOURCE = "tuta.mail"
+SOURCE = "thundermail.mail"
 
 
 def feed(root, **kwargs):
@@ -194,8 +194,8 @@ def test_a_second_pass_on_one_feed_is_refused(tmp_path):
 def test_a_feed_that_belongs_to_another_source_is_refused(tmp_path):
     one_pass(tmp_path, {"a": (b"one", {})})
 
-    with pytest.raises(PublishError, match="tuta.calendar"):
-        with feed(tmp_path, source_id="tuta.calendar") as state:
+    with pytest.raises(PublishError, match="thundermail.calendar"):
+        with feed(tmp_path, source_id="thundermail.calendar") as state:
             state.put("a", b"one", {})
 
 

@@ -86,8 +86,8 @@ the table's safety net ran everything.
 `pyproject.toml`; CI's one `check` job runs them when the diff touches a path
 pytest reads — `pyproject.toml`, anything under a `testpaths` root (`lib/python/`,
 `apps/`), or a pytest config file — and the local gate runs bats only. The
-exporter's tests need the versions
-`apps/tuta_calendar/image/requirements.lock` pins, which that job installs.
+recovery suite's tests need the versions
+`lib/python/recovery/requirements.lock` pins, which that job installs.
 
 `git config core.hooksPath .githooks` installs the pre-push hook, which runs
 `tests/gate.sh run --base origin/main`. A push that updates `main` runs the

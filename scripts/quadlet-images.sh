@@ -82,11 +82,8 @@ app_images=(
   # raises the minimum client version it accepts (see hosts/server/runbook.md,
   # "Collector sign-ins").
   'agent-tmail|docker.io/spartanz51/tutabridge:0.2.0-rc.2'
-  # The calendar's provider half: our own Tuta client (apps/tuta_calendar), built
-  # and signed here because Tuta serves no CalDAV and no SDK of theirs ships.
   # The TinyFish MCP proxy (the search-key boundary). Built here.
   'tinyfish-proxy|built:apps/tinyfish_proxy/image/Containerfile'
-  'tuta-calendar|built:apps/tuta_calendar/image/Containerfile'
   # The agent-media MCP sidecar (SDLC #1266, T1): the process that will hold
   # the Immich API key and the Thundermail app password. Its Quadlet joins the local,
   # Immich and collector networks.
