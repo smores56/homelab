@@ -35,7 +35,7 @@ allowed. The class belongs to the dataset, not to a consumer, and every
 | `raw/books` | user-mutable | `<Author>/<Title>/<files>` |
 | `raw/files` | user-mutable | `todos/`, `notes/`, `vault/`, `.stfolder`, `.stignore`, `.obsidian/` |
 | `raw/git` | user-mutable | `<owner>/<repo>/<worktree>` |
-| `raw/email` | user-mutable | `<folder>/{cur,new,tmp}/<uid>.eml` (Maildir) |
+| `raw/email` | user-mutable | `<YYYY>/<YYYYMMDDTHHMMSSZ>-<digest>.eml`, one file per message |
 | `raw/calendar` | user-mutable | `<collection>/<uid>.ics` (vdir) |
 | `raw/music` | immutable | `<Artist>/<Album>/<files>` |
 | `raw/wallpapers` | immutable | free tree, served static |

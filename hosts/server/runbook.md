@@ -2254,11 +2254,13 @@ sudo journalctl -u agent-mail-stream -b --no-pager | tail -20
 ```
 
 The first pass reconciles the ledgers against the moved pages and writes nothing
-for a page both already hold. Rolling back is the reverse move: stop the
-collectors, `mv` `/srv/email/<folder>` back to
-`/var/lib/agent/feeds/mail/<folder>` and `/srv/calendar/events` back to
+for a page both already hold. Rolling back is the reverse move of the same
+directories: stop the collectors, `mv` `/srv/email/<YYYY>` back under
+`/var/lib/agent/feeds/mail/` and `/srv/calendar/events` back to
 `/var/lib/agent/feeds/calendar/events`, then point the units back in the
-preceding deployment.
+preceding deployment. The pages are content-addressed year directories, so a
+rollback that pre-dates that layout is a restore from the `feeds` snapshot, not a
+`mv`.
 
 ### 5.19 Provision the agent's Sieve scripts (#1266)
 
@@ -2359,11 +2361,13 @@ sudo jq -S '{folders: (.folders | map_values({uidvalidity, uid, objects}))}' \
   /var/lib/agent/feeds/mail/state.json | sudo tee "$base/mail.json" >/dev/null
 sudo jq -S '{run_at, counts}' /var/lib/agent/feeds/calendar/state.json \
   | sudo tee "$base/calendar.json" >/dev/null
-# The two totals the gate compares, and the folders the map is written from.
 sudo jq -r '"mail: \( [.folders[].objects] | add ) objects, \(.folders | length) folders"' \
   "$base/mail.json"
 sudo jq -r '"calendar: \(.counts.objects) objects"' "$base/calendar.json"
-sudo jq -r '.folders | keys[]' "$base/mail.json"
+# The migration's own record: one export file per line, the real `Message-ID` it
+# carried beside it. The gate below is this list against the staged feed, and it
+# is the only common key the two providers share.
+sudo install -m 0600 "$HOME/.local/state/mail-migration/ids.json" "$base/ids.json"
 ```
 
 **Stage the mail pass inside the same datasets.** The staged run is the unit's
@@ -2420,54 +2424,46 @@ streaming bodies. A `NO [LIMIT]` is not a failure — the process reconnects wit
 exponential backoff, 1 s doubling to a 60 s cap, and loses at most the 2000-message
 batch it had not committed.
 
-**A folder name is not the other provider's, so the totals are the gate and the
-map is written by hand.** Thundermail lists its own names — an `Inbox` where the
-old provider wrote `INBOX`, its own name for the trash — and one provider may
-keep a folder the other split. The gate is therefore two facts: `staged total >=
-baseline total`, and every folder of the old provider mapped to staged folders
-that hold at least as many objects. The map is the only thing here that cannot
-be computed: one key per folder the baseline lists, and the staged names that
-carry it. Write it once, from the baseline's keys and the staged document's keys
-(`jq -r '.folders | keys[]' /var/lib/agent/feeds/mail.next/state.json`), and use
-`[]` only for a folder whose baseline `objects` is 0:
+**The gate compares messages, not pages.** The old provider's ledger names a
+page by a UID and stores the bridge's own synthetic `Message-ID`
+(`<...@tutabridge.local>`), so the two trees share no page key: what they share is
+the migration's export, which holds the real `Message-ID` of every message it
+carried. A page count cannot be the gate either — Thundermail keeps one landing
+folder, collapses duplicate copies and the migration skipped duplicate ids, so
+74,631 old pages are 74,207 distinct messages and the staged 74,327 are 74,300.
+The gate is a set difference.
 
-```sh
-sudo tee /root/tuta-baseline/folders.json >/dev/null <<'EOF'
-{
-  "<a folder the baseline lists>": ["<the staged folders that carry it>"],
-  "<another one>": ["<one staged folder>", "<a second, if the provider split it>"]
-}
-EOF
-```
-
-**Compare the staged ledger against the baseline, and stop on a mismatch.** The
-old tree is untouched at this point, so a refusal here costs a re-run or a
-restore and nothing else:
+**Stop on a mismatch.** The old tree is untouched at this point, so a refusal
+here costs a re-run or a restore and nothing else:
 
 ```sh
 base=/root/tuta-baseline
-# (a) The totals: the staged mailbox holds at least what the baseline did.
-sudo jq -e --slurpfile baseline "$base/mail.json" \
-  '([.folders[].objects] | add) >= ([$baseline[0].folders[].objects] | add)' \
-  /var/lib/agent/feeds/mail.next/state.json
-# (b) The mapped folders, one line each: a SHORT line is a stop, and it names the
-# folder the map or the migration lost.
-sudo jq -r --slurpfile baseline "$base/mail.json" --slurpfile map "$base/folders.json" '
-  .folders as $staged
-  | [ $baseline[0].folders | to_entries[] as $e
-      | $e.key as $name | ($e.value.objects // 0) as $was
-      | ([ ($map[0][$name] // [])[] | $staged[.].objects // 0 ] | add // 0) as $now
-      | "\($name) baseline \($was) staged \($now) \(if $now < $was then "SHORT" else "ok" end)" ]
-  | .[]' /var/lib/agent/feeds/mail.next/state.json
+staged=/var/lib/agent/feeds/mail.next
+# (a) Every message the migration exported is in the staged feed.
+sudo jq -r '.pages[].metadata.message_id' "$staged"/*/state.json \
+  | sed 's/^<//; s/>$//' | tr 'A-Z' 'a-z' | grep . | sort -u > "$base/feed-ids"
+sudo jq -r '.[] | select(type == "string")' "$base/ids.json" \
+  | sed 's/^<//; s/>$//' | tr 'A-Z' 'a-z' | sort -u > "$base/export-ids"
+comm -13 "$base/feed-ids" "$base/export-ids"
+# (b) The tree holds exactly the objects the mailbox document counts.
+sudo jq -r '"\([.folders[].objects] | add)"' "$staged/state.json"
+sudo find /srv/email/.next -name '*.eml' | wc -l
 ```
 
+A non-empty list from `comm` is a stop: each line is a message the export carried
+and the feed does not hold. An export file whose header carries no usable
+`Message-ID` is invisible to it — 27 files in this migration — so those are
+checked by hand against their subject and date, and the run records what each
+one was. The two numbers must match, or the ledger and the tree disagree about
+what the feed holds.
+
 **Swap by rename, never delete first.** A dataset's own mountpoint cannot move,
-so the swap is per directory: the old pages go into a dot directory inside the
-pages root, the staged pages come up, and the dot name is what keeps the old tree
-out of the way — `*` never matches it, and the collector's own sweep skips a
-leading `.` as well. The agent's mounts do not name any of it — it reads
-`/opt/data/email/` and `/opt/data/calendar/` before and after — so nothing
-restarts for them.
+so the swap is per directory, and the pages are one directory per year: the old
+years go into a dot directory inside the pages root, the staged ones come up, and
+the dot name is what keeps the old tree out of the way — `*` never matches it, and
+the mailbox pass's own reclaim skips a leading `.` as well. The agent's mounts do
+not name any of it — it reads `/opt/data/email/` and `/opt/data/calendar/` before
+and after — so nothing restarts for them.
 
 ```sh
 # The old pages aside, one folder at a time. `*` matches neither `.next` nor
@@ -2641,7 +2637,7 @@ drill=/var/lib/restic/ssd/drill
 sudo RESTIC_CACHE_DIR=/var/cache/restic RESTIC_IMAGE="$restic_image" \
   /usr/libexec/restic-backup ssd --unit feeds
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
-sudo ls -d "$drill/feeds"/email/* "$drill/feeds"/calendar/* \
+sudo ls -d "$drill/feeds"/email/*/ "$drill/feeds"/calendar/* \
   "$drill/feeds"/lib/agent/feeds/mail "$drill/feeds"/lib/agent/feeds/calendar
 # 5. The calendar timer is back on the schedule the stop took it off.
 sudo systemctl list-timers agent-collect-calendar.timer --no-pager
@@ -2780,9 +2776,10 @@ folder's ledger and `feeds/mail/state.json` agree on `objects` and `uid` (and
 `--folder <name>` names another, and a name with `/`, `:` or `%` is read from its
 `folder_key` directory. One ledger speaks only for its folder, and the mailbox
 document is what speaks for the mailbox, so the drill requires the two to agree
-rather than trusting either alone. (c) That folder's first recorded page — its
-keys are relative to the folder — resolves under
-`$drill/feeds/email/<folder_key>/` with the bytes the folder ledger stored.
+rather than trusting either alone. (c) That folder's first live page — the
+ledger keys it by the provider's UID and records the address its bytes live at —
+resolves under `$drill/feeds/email/<address>` with the bytes the folder ledger
+stored.
 
 A good run prints the carried page and the agreeing folder and ends with
 `the restored feeds tree keeps its absence markers`; anything else names the
