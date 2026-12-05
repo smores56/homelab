@@ -7,6 +7,7 @@ import json
 import pytest
 from data_plane.collectors.raw.browsing import HISTORY_PAGE, SOURCE_ID
 from data_plane.collectors.raw.browsing_sync import collect_browsing_sync
+from data_plane.collectors.raw.cli import main
 from data_plane.collectors.state import FeedState
 from data_plane.errors import PublishError
 
@@ -147,3 +148,35 @@ def test_a_visit_without_a_date_is_refused(tmp_path) -> None:
 
     with pytest.raises(PublishError):
         run(tmp_path, [{"data": record, "id": "x", "modified": "2026-10-20T02:19:43Z"}])
+
+
+def test_the_command_line_reads_the_file_ffsclient_writes(tmp_path) -> None:
+    records = tmp_path / "records.json"
+    records.write_text(json.dumps([envelope()]), encoding="utf-8")
+    feed_dir = tmp_path / "feed"
+
+    status = main(
+        [
+            "--captured-at",
+            STAMP,
+            "browsing-sync",
+            "--records",
+            str(records),
+            "--feed",
+            str(feed_dir),
+        ]
+    )
+
+    assert status == 0
+    assert [row["url"] for row in page(feed_dir)] == ["https://example.com/"]
+    assert ledger(feed_dir)["watermark"] == {"sync_modified": "2026-10-20T02:19:43.880000114Z"}
+
+
+def test_the_command_line_refuses_a_file_that_is_not_a_list(tmp_path) -> None:
+    records = tmp_path / "records.json"
+    records.write_text('{"not": "a list"}', encoding="utf-8")
+
+    status = main(["browsing-sync", "--records", str(records), "--feed", str(tmp_path / "feed")])
+
+    assert status != 0
+    assert not (tmp_path / "feed" / HISTORY_PAGE).exists()

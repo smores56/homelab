@@ -28,6 +28,7 @@ from ...errors import DataPlaneError, ValidationError
 from ..state import FeedState
 from .browsing import SOURCE_ID as BROWSING_SOURCE
 from .browsing import collect_browsing_db
+from .browsing_sync import collect_browsing_sync
 from .calendar import SOURCE_ID as CALENDAR_SOURCE
 from .calendar import collect_calendar
 from .feed import FeedRun
@@ -49,6 +50,7 @@ _SOURCE_IDS = {
     "calendar": CALENDAR_SOURCE,
     "finance": FINANCE_SOURCE,
     "browsing": BROWSING_SOURCE,
+    "browsing-sync": BROWSING_SOURCE,
 }
 
 
@@ -134,6 +136,20 @@ def _parser() -> argparse.ArgumentParser:
     browsing = subparsers.add_parser("browsing", help="a Waterfox places.sqlite copy")
     browsing.add_argument("--database", required=True)
     browsing.add_argument(
+        "--feed",
+        required=True,
+        help="the feed directory to write: history.jsonl plus state.json",
+    )
+
+    sync = subparsers.add_parser(
+        "browsing-sync", help="the Mozilla Sync history JSON ffsclient prints"
+    )
+    sync.add_argument(
+        "--records",
+        required=True,
+        help="a file holding `ffsclient list history --decoded --format json`",
+    )
+    sync.add_argument(
         "--feed",
         required=True,
         help="the feed directory to write: history.jsonl plus state.json",
@@ -236,6 +252,14 @@ def _collect(args: argparse.Namespace, state: FeedState, captured_at: str) -> Fe
             state,
             captured_at=captured_at,
         )
+    elif args.source == "browsing-sync":
+        try:
+            envelopes = json.loads(Path(args.records).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValidationError(f"{args.records} is not readable JSON") from exc
+        if not isinstance(envelopes, list):
+            raise ValidationError(f"{args.records} is not a list of history records")
+        report = collect_browsing_sync(envelopes, state, captured_at=captured_at)
     else:  # pragma: no cover - argparse rejects an unknown subcommand first
         raise ValidationError(f"unknown source {args.source!r}")
 
