@@ -9,15 +9,15 @@ record::
                \"visits\": [{\"date\": 1792462439935267, \"type\": 1}]}"}
 
 ``data`` is the decoded payload, a JSON string unless ``--pretty-print`` asked
-for an object. ``date`` is PRTime -- microseconds since the epoch -- the same
-unit the Places reader uses, so both producers write the same visit rows.
+for an object. ``date`` is PRTime -- microseconds since the epoch -- which is the
+unit the feed's rows are written in (``.history``).
 
 The provider keeps a moving window (the last thirty days, at most twenty visits
 per URL), so a pass is a merge, never a replacement: a visit that fell out of
 the window is not a deletion, and the page this module writes keeps every visit
 the feed already held. Anything present twice is one visit, keyed on the URL and
 the visit's own timestamp -- the pair a repeat of the same visit cannot change.
-That timestamp is written to the second, exactly as the Places reader writes it,
+That timestamp is written to the second, because the feed's rows carry seconds,
 so two visits to one URL inside one second are one row.
 """
 
@@ -29,8 +29,8 @@ from typing import Any
 
 from ...errors import ManifestError, PublishError
 from ..state import FeedState
-from .browsing import HISTORY_PAGE, SOURCE_ID, host_of, iso, visit_moment
 from .feed import ABSENCE_RETENTION, FeedRun, canonical_json, write_feed
+from .history import HISTORY_PAGE, SOURCE_ID, host_of, iso, visit_moment
 
 
 def _payload(envelope: Mapping[str, Any]) -> Mapping[str, Any]:

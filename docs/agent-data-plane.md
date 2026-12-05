@@ -18,7 +18,7 @@ once, by its collector, into a feed. Every mount below is read-only except
 | music | `/srv/music` | the music library, its own Restic unit |
 | calendar | `/opt/data/calendar/` | `events/<uid>.ics` — one VEVENT per file, no expansion; its ledger is under `/opt/data/feeds/calendar/` |
 | finance | `/opt/data/feeds/finance/` | one page per record — `accounts/<id>.json`, `transactions/<account>/<id>.json`, `connections/<id>.json` — and `state.json` |
-| browsing | `/opt/data/feeds/browsing/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json`; Waterfox, synced from the Mozilla account |
+| browsing | `/opt/data/feeds/browsing/` | `history.jsonl`, one JSON line per visit, newest first, and `state.json`; the Mozilla account's Sync history, read by `ffsclient` |
 | mail | `/opt/data/email/` | one directory per provider folder of `<uid>.eml` pages; its ledger and `recent.jsonl` are under `/opt/data/feeds/mail/` |
 
 Every path a page file names is relative to its page tree, never the collector's
@@ -42,7 +42,7 @@ promise that the pages beside it are all there and its mtime is when the last
 pass finished. Poll that file to tell "nothing changed" from "the collector has
 been failing"; each one records the run time, the object counts and the
 provider's own watermark (mail `UIDVALIDITY` and highest UID, the calendar sync
-cursor, the finance window, the browsing rowid). There is no changelog: a delta is
+cursor, the finance window, the browsing `sync_modified`). There is no changelog: a delta is
 the feed read twice.
 
 `/opt/data/watch/changes.jsonl` is not that channel and never covers a feed. It

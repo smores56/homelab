@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 
 import pytest
-from data_plane.collectors.raw.browsing import HISTORY_PAGE, SOURCE_ID
 from data_plane.collectors.raw.browsing_sync import collect_browsing_sync
 from data_plane.collectors.raw.cli import main
+from data_plane.collectors.raw.history import HISTORY_PAGE, SOURCE_ID
 from data_plane.collectors.state import FeedState
 from data_plane.errors import PublishError
 
@@ -49,7 +49,7 @@ def run(root, envelopes, *, captured_at: str = STAMP):
         return collect_browsing_sync(envelopes, state, captured_at=captured_at)
 
 
-def test_a_visit_becomes_a_row_the_places_reader_would_also_write(tmp_path) -> None:
+def test_a_visit_becomes_a_row_of_the_feed_contract(tmp_path) -> None:
     run(tmp_path, [envelope()])
 
     assert page(tmp_path) == [
