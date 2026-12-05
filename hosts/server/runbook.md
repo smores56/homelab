@@ -1589,32 +1589,18 @@ then start the units.
 
 ### 5.7 Collector sign-ins
 
-Each collector needs one credential this repository cannot invent: the SimpleFIN
-access URL, the TutaBridge session and its local IMAP password and the Tuta
-calendar session are entered in the application's own UI, and the Mozilla
-account's Sync session is created once inside a container, because its reader has
-no UI. **The SimpleFIN access URL embeds the
-account credentials**: never paste it into a shell that logs.
+Two collectors need a credential this repository cannot invent: the SimpleFIN
+access URL, entered in the application's own UI, and the Mozilla account's Sync
+session, created once inside a container because its reader has no UI. **The
+SimpleFIN access URL embeds the account credentials**: never paste it into a
+shell that logs. The mail and calendar collectors hold no session at all: both
+read Thundermail with an app password that `quadlet-secrets` renders, and the
+one-time procedure that moved their feeds off the bridge is §5.20.
 
 **Every collector is personal-only**: the general deployment holds no personal
 source, and no collector may run there. `uidvalidity changed` or `folders
 disappeared` is a refusal and not a deletion — the collector exits non-zero and a
 human reconciles it.
-
-**A fresh `tmail init` regenerates the bridge password**, and the value travels
-three hops: `stage` rewrites the ciphertext, `sops-decrypt` re-renders `/run`, and
-`quadlet-secrets` copies it into the Podman secret. Until that last restart
-the old password stays in the secret: LOGIN fails, and the restarts park the unit
-in `start-limit-hit`.
-
-**The bridge volume and the mail feed restore from one snapshot or neither**:
-the bridge always reports `UIDVALIDITY 1`, so a feed restored without its session
-volume gives every message a new UID.
-
-A `grep accessToken` hit in the calendar store's `session.gpg` means the seal is
-not encrypted, so treat the store as compromised. `HTTP 474`, `412` and `401` from
-the exporter are its own refusals: raise `CLIENT_VERSION`, re-dump, or sign in
-again.
 
 **The browsing feed is read from Mozilla Sync, and the session file is the
 account's login**: `ffsclient` in the runtime image pulls the account's history
@@ -1806,8 +1792,7 @@ pin and the memory arithmetic in the unit do not move.
 scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
 sudo systemctl stop agent-collect-finance.timer \
   agent-collect-calendar.timer agent-collect-sync.timer
-sudo systemctl stop agent-mail-stream.service agent-tmail.service \
-  syncthing.service
+sudo systemctl stop agent-mail-stream.service syncthing.service
 sudo systemctl stop agent-local.service agent-general.service agent-proxy.service
 sudo scripts/agent-runtime-drill.sh mounts
 sudo scripts/agent-runtime-drill.sh credentials
@@ -1907,8 +1892,8 @@ version in the row beside the reason -- that is what a hold is for:
 
 ```sh
 # scripts/quadlet-images.sh
-# Tuta raises the minimum client version it accepts (runbook, "Collector sign-ins").
-'agent-tmail|docker.io/spartanz51/tutabridge:0.2.0-rc.2'
+# The database format is the hold: a dump from another major does not load here.
+'immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord0.4.3-pgvector0.8.1'
 ```
 
 The mirror copies the row's reference when it is next dispatched (or on its daily
@@ -2311,6 +2296,351 @@ sudo ls -l /var/lib/agent/media/sieve /var/lib/agent/media/audit.jsonl
 
 `main` is trusted to keep its includes: the agent owns that script, and a
 rewrite that drops them turns the owner's rules off without an error.
+
+### 5.20 The staged Thundermail swap and the Tuta cleanup (#1324)
+
+Once, on the host that still holds the bridge's page trees. Both collectors
+already read Thundermail: `agent-mail-stream.service` streams the provider's own
+IMAPS and `agent-collect@calendar.service` reads its CalDAV, so what is left is
+the two page trees and the two ledgers the bridge wrote, and the bridge's
+leftovers on the host and in the secrets store. This is the one part of the
+migration with no unit behind it — it is run by hand, once, and its proof is a
+count.
+
+**Nothing here deletes a tree first.** The bridge's pages are the only copy of
+the mailbox as that provider served it, so the pass that replaces them runs into
+a staged tree beside the live one, the count decides, and the swap is a rename
+each way. A procedure stopped before the swap costs a re-run; stopped after it,
+the `feeds` snapshot taken below is the way back.
+
+**The Thundermail mailbox is the verified source of truth, and that is the one
+precondition this procedure cannot check.** The account holds every message the
+old provider held and the migration is signed off by hand: the gate below
+compares its last ledgers with Thundermail's first pass, so it proves the tree
+was carried whole and never that a message which reached neither one arrived.
+
+**Both collectors are stopped, so nothing writes either tree while it moves:**
+
+```sh
+sudo systemctl stop agent-mail-stream.service
+sudo systemctl stop agent-collect-calendar.timer
+sudo systemctl stop agent-collect@calendar.service   # a pass already running, if one is
+```
+
+**The restore point exists and is named.** `feeds` is `raw/email raw/calendar
+state/agent-feeds` (§6.1b), so one snapshot carries both page trees and both
+ledgers. Take it now, on the quiet tree, and record the id beside the baseline:
+
+```sh
+sudo install -d -m 0700 /root/tuta-baseline
+sudo RESTIC_CACHE_DIR=/var/cache/restic \
+  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest \
+  /usr/libexec/restic-backup ssd --unit feeds
+# The newest verified snapshot of the unit. No id here means the run above did not
+# finish: there is no restore point, and the swap does not start.
+sudo bash -c '
+  source /usr/libexec/restic-plane-common
+  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest
+  export RESTIC_IMAGE
+  load_backend_env ssd
+  restic_run 600 "$(repo_for ssd)" 0 snapshots --json --no-lock --host smortress \
+    --tag "unit:feeds,verified" |
+    jq -r "sort_by(.time) | last | \"\(.short_id) \(.time)\"" |
+    tee /root/tuta-baseline/restore-point'
+```
+
+**Capture the baseline from the old ledgers before anything touches them.** The
+mailbox document speaks for the mailbox and the calendar ledger for its one feed
+(§5.13), and neither count can be reconstructed once the tree is renamed:
+
+```sh
+base=/root/tuta-baseline
+sudo jq -S '{folders: (.folders | map_values({uidvalidity, uid, objects}))}' \
+  /var/lib/agent/feeds/mail/state.json | sudo tee "$base/mail.json" >/dev/null
+sudo jq -S '{run_at, counts}' /var/lib/agent/feeds/calendar/state.json \
+  | sudo tee "$base/calendar.json" >/dev/null
+# The two totals the gate compares, and the folders the map is written from.
+sudo jq -r '"mail: \( [.folders[].objects] | add ) objects, \(.folders | length) folders"' \
+  "$base/mail.json"
+sudo jq -r '"calendar: \(.counts.objects) objects"' "$base/calendar.json"
+sudo jq -r '.folders | keys[]' "$base/mail.json"
+```
+
+**Stage the mail pass inside the same datasets.** The staged run is the unit's
+own `podman run` verbatim with three changes: its container name, its ledger
+root and its page root. It mounts the same feeds dataset and the same pages
+dataset, so the staged tree is a sibling of the live one, and a restic run that
+lands mid-procedure captures both.
+
+```sh
+sudo install -d -o 1000 -g 1000 -m 0750 /srv/email/.next /var/lib/agent/feeds/mail.next
+staged_at=$(date -u +%s)
+sudo podman run -d --rm --pull=always --replace --name agent-mail-stage \
+  --network systemd-agent-collect \
+  --read-only --cap-drop=all --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,size=16m --user 1000:1000 \
+  --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755 \
+  --secret agent-thundermail-app-password,type=mount,uid=1000,gid=1000,mode=0400 \
+  --volume /var/lib/agent/feeds:/feeds:z \
+  --volume /srv/email:/pages:z \
+  --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
+  --env PYTHONDONTWRITEBYTECODE=1 \
+  --entrypoint python3 \
+  ghcr.io/smores56/homelab-platform/agent-runtime:latest \
+  -m data_plane.collectors.stream --root /feeds/mail.next --pages-root /pages/.next \
+  --host mail.thundermail.com --port 993 --user smores@thundermail.com \
+  --password-file /run/secrets/agent-thundermail-app-password
+```
+
+**Poll the mailbox document, then stop the container.** The stream makes one
+complete pass on start and then idles on the provider's IDLE connections, so a
+finished pass and a running one look alike from outside the container: the
+document is the signal, and the container has to be stopped by hand.
+
+```sh
+sudo podman logs -f agent-mail-stage   # one progress line per 500 fetched bodies
+# The document is written after the last folder and its `ok` is that pass having
+# reached the end of the loop; a folder whose own run is newer than the document
+# is a pass that died mid-loop (§5.13).
+until sudo test -s /var/lib/agent/feeds/mail.next/state.json &&
+  sudo jq -e '.ok' /var/lib/agent/feeds/mail.next/state.json >/dev/null; do
+  sleep 60
+done
+# Every folder's run is this pass, not a ledger that was already here;
+# `staged_at` is the epoch the staging block recorded.
+sudo jq -e --argjson since "$staged_at" \
+  '[.folders[].run_at | sub("\\+00:00$"; "Z") | fromdateiso8601 >= $since] | all' \
+  /var/lib/agent/feeds/mail.next/state.json
+sudo podman stop agent-mail-stage
+```
+
+~74k messages is one body per message the staged ledger has not seen yet, and
+the provider allows 2000 commands a minute: tens of minutes, most of them spent
+streaming bodies. A `NO [LIMIT]` is not a failure — the process reconnects with
+exponential backoff, 1 s doubling to a 60 s cap, and loses at most the 2000-message
+batch it had not committed.
+
+**A folder name is not the other provider's, so the totals are the gate and the
+map is written by hand.** Thundermail lists its own names — an `Inbox` where the
+old provider wrote `INBOX`, its own name for the trash — and one provider may
+keep a folder the other split. The gate is therefore two facts: `staged total >=
+baseline total`, and every folder of the old provider mapped to staged folders
+that hold at least as many objects. The map is the only thing here that cannot
+be computed: one key per folder the baseline lists, and the staged names that
+carry it. Write it once, from the baseline's keys and the staged document's keys
+(`jq -r '.folders | keys[]' /var/lib/agent/feeds/mail.next/state.json`), and use
+`[]` only for a folder whose baseline `objects` is 0:
+
+```sh
+sudo tee /root/tuta-baseline/folders.json >/dev/null <<'EOF'
+{
+  "<a folder the baseline lists>": ["<the staged folders that carry it>"],
+  "<another one>": ["<one staged folder>", "<a second, if the provider split it>"]
+}
+EOF
+```
+
+**Compare the staged ledger against the baseline, and stop on a mismatch.** The
+old tree is untouched at this point, so a refusal here costs a re-run or a
+restore and nothing else:
+
+```sh
+base=/root/tuta-baseline
+# (a) The totals: the staged mailbox holds at least what the baseline did.
+sudo jq -e --slurpfile baseline "$base/mail.json" \
+  '([.folders[].objects] | add) >= ([$baseline[0].folders[].objects] | add)' \
+  /var/lib/agent/feeds/mail.next/state.json
+# (b) The mapped folders, one line each: a SHORT line is a stop, and it names the
+# folder the map or the migration lost.
+sudo jq -r --slurpfile baseline "$base/mail.json" --slurpfile map "$base/folders.json" '
+  .folders as $staged
+  | [ $baseline[0].folders | to_entries[] as $e
+      | $e.key as $name | ($e.value.objects // 0) as $was
+      | ([ ($map[0][$name] // [])[] | $staged[.].objects // 0 ] | add // 0) as $now
+      | "\($name) baseline \($was) staged \($now) \(if $now < $was then "SHORT" else "ok" end)" ]
+  | .[]' /var/lib/agent/feeds/mail.next/state.json
+```
+
+**Swap by rename, never delete first.** A dataset's own mountpoint cannot move,
+so the swap is per directory: the old pages go into a dot directory inside the
+pages root, the staged pages come up, and the dot name is what keeps the old tree
+out of the way — `*` never matches it, and the collector's own sweep skips a
+leading `.` as well. The agent's mounts do not name any of it — it reads
+`/opt/data/email/` and `/opt/data/calendar/` before and after — so nothing
+restarts for them.
+
+```sh
+# The old pages aside, one folder at a time. `*` matches neither `.next` nor
+# `.tuta`, so the loop cannot pick up the staging tree or its own destination.
+sudo install -d -o 1000 -g 1000 -m 0750 /srv/email/.tuta
+for d in /srv/email/*/; do sudo mv -- "$d" /srv/email/.tuta/; done
+# The staged pages up, then the staging name gone.
+sudo mv /srv/email/.next/* /srv/email/
+sudo rmdir /srv/email/.next
+# The ledgers the same way: the old feed beside the new one, never inside it.
+sudo mv /var/lib/agent/feeds/mail /var/lib/agent/feeds/mail.tuta
+sudo mv /var/lib/agent/feeds/mail.next /var/lib/agent/feeds/mail
+# The lock is a flock and inert once its container is gone; remove it so the live
+# feed's root holds only the live feed's files.
+sudo rm -f /var/lib/agent/feeds/mail/.pass.lock
+```
+
+**Start the unit and prove steady state.** The old tree is still on the host and
+stays until §"Delete the leftovers" below; nothing reads it, and the proof
+comes first.
+
+```sh
+# Everything the steady pass must not touch is older than this marker: the swap
+# renamed directories, and a rename does not move an mtime.
+sudo touch /root/tuta-baseline/steady-from
+sudo systemctl start agent-mail-stream.service
+# One JSON line per pass: `"written": 0` is the pass that fetched nothing.
+sudo journalctl -u agent-mail-stream -o cat -n 5
+# No page was written since the marker.
+sudo find /srv/email -name '*.eml' -newer /root/tuta-baseline/steady-from | wc -l
+# The index beside the document, newest first, and the mailbox the pass saw.
+sudo head -1 /var/lib/agent/feeds/mail/recent.jsonl
+sudo jq -r '"\( [.folders[].objects] | add ) objects, ok=\(.ok)"' \
+  /var/lib/agent/feeds/mail/state.json
+```
+
+**The calendar pass is staged the same way, through the one drop-in that is per
+collector.** The instance's `AGENT_COLLECT_ARGS` is the only thing the stage
+changes; the source mount stays `/srv/calendar:/pages:z`, so the staged pages
+land under `/pages/.next` and the staged ledger under `/feeds/calendar.next`:
+
+```sh
+sudo install -d -o 1000 -g 1000 -m 0750 /srv/calendar/.next /var/lib/agent/feeds/calendar.next
+sudo systemctl edit agent-collect@calendar.service
+```
+
+In the editor, the whole override — the shipped `10-collect.conf` with the last
+two flags moved:
+
+```
+[Service]
+Environment=AGENT_COLLECT_ARGS=thundermail --url https://mail.thundermail.com/dav/cal/ --user smores@thundermail.com --key-file /run/secrets/agent-thundermail-app-password --feed /feeds/calendar.next --pages /pages/.next
+```
+
+```sh
+sudo systemctl start agent-collect@calendar.service
+sudo journalctl -u agent-collect@calendar -o cat -n 20
+sudo jq '{run_at, counts, collections: .watermark.collections}' \
+  /var/lib/agent/feeds/calendar.next/state.json
+# The shipped drop-in is the pass again from here; the staged one is never left
+# on the instance for a timer tick to run into.
+sudo systemctl revert agent-collect@calendar.service
+```
+
+The gate is the same shape, and it stops the procedure the same way:
+
+```sh
+sudo jq -e --slurpfile baseline /root/tuta-baseline/calendar.json \
+  '.counts.objects >= $baseline[0].counts.objects' \
+  /var/lib/agent/feeds/calendar.next/state.json
+```
+
+Then the swap, and the steady pass that proves it:
+
+```sh
+sudo install -d -o 1000 -g 1000 -m 0750 /srv/calendar/.tuta
+for d in /srv/calendar/*/; do sudo mv -- "$d" /srv/calendar/.tuta/; done
+sudo mv /srv/calendar/.next/* /srv/calendar/
+sudo rmdir /srv/calendar/.next
+sudo mv /var/lib/agent/feeds/calendar /var/lib/agent/feeds/calendar.tuta
+sudo mv /var/lib/agent/feeds/calendar.next /var/lib/agent/feeds/calendar
+sudo rm -f /var/lib/agent/feeds/calendar/.pass.lock
+# The page digests before the steady pass ...
+sudo jq -r '.pages | to_entries[] | "\(.key) \(.value.sha256)"' \
+  /var/lib/agent/feeds/calendar/state.json | sort | sha256sum
+sudo systemctl start agent-collect@calendar.service
+sudo journalctl -u agent-collect@calendar -o cat -n 20
+# ... and after it: the same digest, `"written": 0`, and the same collection count
+# the staged pass reported. A steady pass issues no GET at all.
+sudo jq -r '.pages | to_entries[] | "\(.key) \(.value.sha256)"' \
+  /var/lib/agent/feeds/calendar/state.json | sort | sha256sum
+sudo jq -r '"\(.watermark.collections) collections, written \(.counts.written)"' \
+  /var/lib/agent/feeds/calendar/state.json
+```
+
+**Delete the leftovers.** Only after both steady passes, because everything
+below is the irreversible half: the trees the swap set aside, the bridge, its
+secret and its images, the two quarantine directories, the rendered secret and
+the key in the store.
+
+```sh
+# The trees the swap set aside, and the baseline that named them: nothing reads
+# either again.
+sudo rm -rf /srv/email/.tuta /var/lib/agent/feeds/mail.tuta
+sudo rm -rf /srv/calendar/.tuta /var/lib/agent/feeds/calendar.tuta
+sudo rm -rf /root/tuta-baseline
+# The bridge: the Quadlet is gone from the payload, so the unit may already be
+# missing; the container it started is not, and neither are its credentials.
+sudo systemctl stop agent-tmail.service 2>/dev/null || true
+sudo podman rm -f agent-tmail 2>/dev/null || true
+sudo podman secret rm tmail-bridge-password
+sudo podman rmi ghcr.io/smores56/homelab-platform/agent-tmail:latest \
+  ghcr.io/smores56/homelab-platform/tuta-calendar:latest
+# The bridge's volume and the calendar client's store: a session, the GPG key that
+# unsealed it and its per-folder UID counters, and the store the old calendar pass
+# kept. Both are copies of the accounts' access.
+sudo rm -rf /var/lib/agent/local/quarantine/tmail \
+  /var/lib/agent/local/quarantine/tuta-calendar
+# The rendered secret, so nothing decrypts the ciphertext on the next boot.
+sudo rm -f /run/homelab/secrets/tmail-bridge-password.yaml
+```
+
+The ciphertext is the last copy of the password, and dropping the key needs the
+admin age identity: run `sops unset secrets/agents.json '["tmail"]'` from the
+operator store (the object holds only the bridge password) and commit it.
+Nothing decrypts or serves it in the meantime, because the index and the manifest
+no longer name an output for it.
+
+**There is no rename back.** The swap is reversible only while the trees it set
+aside exist and the units that read them are still installed, and by the time
+this procedure runs the bridge's Quadlet and the old calendar client are gone
+from the payload: a rename would restore bytes that nothing collects into. What
+is left is the `feeds` snapshot taken above and a `git revert` of the deployment
+that landed the Thundermail collectors, and that is the last resort — `feeds` also
+carries finance and browsing, so restoring it rolls those back to the same
+instant, and SimpleFIN's window is 90 days: a record older than that is gone from
+the provider as well.
+
+```sh
+sudo systemctl stop agent-mail-stream.service
+sudo systemctl stop agent-collect-calendar.timer
+sudo systemctl stop agent-collect@calendar.service
+restic_image=ghcr.io/smores56/homelab-platform/restic:latest
+drill=/var/lib/restic/ssd/drill
+sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
+sudo /usr/libexec/restic-feeds-drill "$drill/feeds"
+# Then copy the three printed trees over their mountpoints under §6.1's chown and
+# chcon rules, and start the units as §5.5 gives.
+```
+
+**Verification, after any of it:**
+
+```sh
+# 1. The mailbox total, from the document the live feed writes.
+sudo jq -r '"\( [.folders[].objects] | add ) messages in \(.folders | length) folders, ok=\(.ok)"' \
+  /var/lib/agent/feeds/mail/state.json
+# 2. A message that has to be there, by its subject, in the newest 5000.
+sudo grep -c '<the subject of a message you know>' /var/lib/agent/feeds/mail/recent.jsonl
+# 3. The calendar's collections, and a page for every object.
+sudo jq -r '"\(.watermark.collections) collections, \(.counts.objects) objects"' \
+  /var/lib/agent/feeds/calendar/state.json
+sudo find /srv/calendar -name '*.ics' | wc -l
+# 4. The feeds unit covers the new trees. The drill restores the newest verified
+# snapshot, so take one after the swap; the drill then prints each tree with the
+# live mountpoint it belongs to.
+restic_image=ghcr.io/smores56/homelab-platform/restic:latest
+drill=/var/lib/restic/ssd/drill
+sudo RESTIC_CACHE_DIR=/var/cache/restic RESTIC_IMAGE="$restic_image" \
+  /usr/libexec/restic-backup ssd --unit feeds
+sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
+sudo ls -d "$drill/feeds"/email/* "$drill/feeds"/calendar/* \
+  "$drill/feeds"/lib/agent/feeds/mail "$drill/feeds"/lib/agent/feeds/calendar
+```
 
 ## 6. Recover
 
