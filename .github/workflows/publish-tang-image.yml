@@ -3,8 +3,8 @@
 #
 # The build, push, sign and verify are publish-bootc.yml's, shared with the
 # server, the edge and the laptop. This file is the trigger: a `workflow_call`
-# definition cannot own one, and the paths below are this host's -- a change to
-# another host's tree is not a change to this image.
+# definition cannot own one, and the set it answers to is this host's -- a change
+# to another host's tree is not a change to this image.
 name: publish-tang-image
 
 on:
@@ -15,39 +15,9 @@ on:
     # hosts/tang/Containerfile -- the rootfs, the plane templates the renderer
     # installs, the greenboot assertion, the policy tables and anchors -- and adds
     # the pins, the programs that build it and the definitions that build and
-    # sign. `--check --host tang` holds this list to that derivation in both
+    # sign. `--check --host tang` holds the derivation and this caller in both
     # directions, and hosts/tang/check.sh runs it. The Pi ships no extension, so
     # no path here is the runtime plane's.
-    paths:
-      # The host tree and every source this image copies from it: the rootfs, the
-      # plane templates the renderer installs, the greenboot assertion, the policy
-      # tables and anchors.
-      - "hosts/tang/Containerfile"
-      - "hosts/tang/rootfs/**"
-      - "lib/systemd/render-units.py"
-      - "lib/systemd/units/platform-update.service.in"
-      - "lib/systemd/units/platform-update.timer.in"
-      - "lib/systemd/units/tailscale-up.service.in"
-      - "lib/systemd/units/firewall-tailscale.service.in"
-      - "lib/hosts.d/tang.env"
-      - "lib/greenboot/assertions.d/tang/10-health.sh"
-      - "lib/containers/policy.json"
-      - "lib/containers/render-policy.sh"
-      - "lib/containers/policy.d/tang.json"
-      - "lib/containers/cosign.pub"
-      - "lib/containers/registries.d/ghcr.io-homelab.yaml"
-      # The build's own inputs: the builder's exclusions, the pins (the shared
-      # file, and this host's own where it keeps one), the two programs that build
-      # and render, the programs that stage the baseline, and the definitions that
-      # build and sign.
-      - ".containerignore"
-      - "lib/pins.env"
-      - "scripts/build-image.sh"
-      - "scripts/render-ignition.sh"
-      - ".github/workflows/publish-bootc.yml"
-      - ".github/actions/sign-image/action.yml"
-      - ".github/workflows/publish-tang-image.yml"
-      - "hosts/tang/pins.env"
   workflow_dispatch:
 
 permissions:
@@ -55,10 +25,18 @@ permissions:
   packages: write
 
 jobs:
+  classify:
+    uses: ./.github/workflows/classify-push.yml
+    with:
+      host: tang
+      artifact: image
+      before: ${{ github.event.before }}
+      sha: ${{ github.sha }}
   publish:
+    needs: classify
     # The signing key lives in the environment, and only main is a release: a
     # dispatch from a branch must not publish or move `latest`.
-    if: github.ref == 'refs/heads/main'
+    if: needs.classify.outputs.image == 'true' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/publish-bootc.yml
     with:
       image: tang

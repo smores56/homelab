@@ -1,0 +1,71 @@
+# One classifier for the bootc trigger (SDLC #1333, T2a).
+#
+# A push should build the artifact it can change. The two callers used to own a
+# `paths:` list and its `!` exclusions; the list had to be edited beside every
+# payload row, and a missed edit rebuilt and rebooted the OS for a runtime
+# change. This workflow is the one place a push becomes `image` and/or `sysext`:
+# it runs scripts/classify-push.sh over the push range and returns the two
+# booleans the callers use as job conditions.
+#
+# Only a push is a diff. A manual dispatch names the artifact it wants, and a
+# schedule (the laptop's pair refresh) has no push behind it: both take the
+# caller's own artifact. A push with no usable range (a force push, a new
+# branch) publishes both, because one extra build is cheaper than a stale
+# artifact.
+name: classify-push
+
+on:
+  workflow_call:
+    inputs:
+      host:
+        description: The host whose Containerfile and manifest define the split
+        required: true
+        type: string
+      artifact:
+        description: The caller's artifact on a manual dispatch (image or sysext)
+        required: true
+        type: string
+      before:
+        description: The push range's start (github.event.before)
+        required: false
+        default: ""
+        type: string
+      sha:
+        description: The push range's end (github.sha)
+        required: false
+        default: ""
+        type: string
+    outputs:
+      image:
+        description: A boot path changed; the image caller should build
+        value: ${{ jobs.classify.outputs.image }}
+      sysext:
+        description: A runtime path changed; the sysext caller should build
+        value: ${{ jobs.classify.outputs.sysext }}
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.scope.outputs.image }}
+      sysext: ${{ steps.scope.outputs.sysext }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          # The range's start is a commit the caller names; a shallow checkout
+          # cannot read it, and `git diff` would silently classify nothing.
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        # The decision is scripts/classify-push.sh, which tests/image/
+        # classify-push.bats drives: a push is the range, and a dispatch or a
+        # schedule takes the caller's own artifact.
+        env:
+          HOST: ${{ inputs.host }}
+          ARTIFACT: ${{ inputs.artifact }}
+          BEFORE: ${{ inputs.before }}
+          SHA: ${{ inputs.sha }}
+        run: ./scripts/classify-push.sh

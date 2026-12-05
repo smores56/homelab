@@ -5,10 +5,10 @@
 # decides which is which.
 #
 # The design's complaint was measurable: 492 commits in two weeks rebuilt and
-# rebooted the host, and 451 of them touched no boot-critical file. A path filter
-# guessed at in two YAML files cannot hold that line -- the two files drift from
-# the Containerfile the moment a COPY moves -- so scripts/check/publish-scope.sh
-# derives both sets from the tree and refuses a filter that disagrees with them.
+# rebooted the host, and 451 of them touched no boot-critical file. The trigger
+# used to be a path filter guessed at in two YAML files; it is now one classifier
+# over the push range, and scripts/check/publish-scope.sh derives both sets from
+# the tree and refuses a caller that does not delegate to it.
 # Everything below runs that checker: its verdicts on real paths, its refusals
 # against fixture workflows, and the two triggers it holds together.
 #
@@ -22,11 +22,11 @@ sysext_workflow=.github/workflows/publish-server-sysext.yml
 # assertion per host and not one for the server.
 hosts=(server edge laptop tang)
 
-@test "both filters are the sets the tree derives" {
+@test "the tree derives both sets, and every caller delegates its trigger" {
 	run "$checker" --check
 	assert_success
 	# The counts are the tree's, so a failure names how many paths it read: a
-	# checker that read nothing would otherwise pass on an empty filter.
+	# checker that read nothing would otherwise pass on an empty tree.
 	assert_regex "${lines[-1]}" '^publish-scope: [1-9][0-9]* boot, [1-9][0-9]* runtime, [0-9]+ both, [0-9]+ neither \([0-9]+ tracked paths\)$'
 }
 
@@ -76,92 +76,10 @@ EOF
 		hosts/server/sysext/payload.tsv)
 }
 
-@test "a filter that claims a path neither artifact is built from is refused" {
-	# The reboot the design counts: a CI-only script on the image's trigger.
-	fixture=$BATS_TEST_TMPDIR/image.yml
-	sed 's|^      - "hosts/server/Containerfile"$|      - "hosts/server/Containerfile"\n      - "scripts/check/**"|' \
-		"$image_workflow" >"$fixture"
-	grep -qF '      - "scripts/check/**"' "$fixture" || fail "the fixture did not gain the entry"
-	run "$checker" --check --image-workflow "$fixture"
-	assert_failure
-	assert_output --partial 'scripts/check/publish-scope.sh cannot change either artifact'
-	assert_output --partial 'triggers on it'
-}
-
-@test "a filter that stops naming a source the image is built from is refused" {
-	# The other direction, which is an image that stays silently stale instead of
-	# absent: the entry is removed and packing nothing happens. Every host's
-	# filter is held to it, because the failure is per host and silent.
-	for host in "${hosts[@]}"; do
-		fixture=$BATS_TEST_TMPDIR/image-$host.yml
-		grep -vF '      - "lib/pins.env"' ".github/workflows/publish-$host-image.yml" >"$fixture"
-		grep -qF -- '- "lib/pins.env"' "$fixture" && fail "$host still names lib/pins.env"
-		run "$checker" --check --host "$host" --image-workflow "$fixture"
-		assert_failure
-		assert_output --partial 'lib/pins.env is boot contract'
-		assert_output --partial 'does not trigger on it: the image stays stale'
-	done
-}
-
-@test "a filter that claims the other artifact's path is refused" {
-	# An image-only path on the extension's trigger is a DDI rebuilt for a tree
-	# the extension does not ship; the reverse is the OS rebuild this split ends.
-	fixture=$BATS_TEST_TMPDIR/sysext.yml
-	sed 's|^      - "hosts/server/sysext/\*\*"$|      - "hosts/server/sysext/**"\n      - "hosts/server/rootfs/**"|' \
-		"$sysext_workflow" >"$fixture"
-	grep -qF '      - "hosts/server/rootfs/**"' "$fixture" || fail "the fixture did not gain the entry"
-	run "$checker" --check --sysext-workflow "$fixture"
-	assert_failure
-	assert_output --partial 'hosts/server/rootfs/etc/pam.d/sudo changes the image only'
-	assert_output --partial 'triggers on it'
-}
-
-@test "a payload row the extension's filter does not name is refused" {
-	# The manifest is the table; the filter is a copy of its left column, and a
-	# row added to one without the other publishes nothing for the new content.
-	fixture=$BATS_TEST_TMPDIR/sysext.yml
-	grep -vF '      - "hosts/server/scripts/tailscale-cli.sh"' "$sysext_workflow" >"$fixture"
-	run "$checker" --check --sysext-workflow "$fixture"
-	assert_failure
-	assert_output --partial 'hosts/server/scripts/tailscale-cli.sh is runtime plane'
-	assert_output --partial 'does not trigger on it: the extension stays stale'
-}
-
-@test "the filter reading takes any YAML quoting, and only the entries" {
-	# The assertion is the coverage, not the spelling: a bare or single-quoted
-	# entry is the same filter, a `!` entry excludes, and a comment inside the
-	# list is not a pattern.
-	fixture=$BATS_TEST_TMPDIR/image.yml
-	awk '
-        /^    paths:$/ { print; print "      # a comment inside the list is not an entry"; next }
-        /^      - "/ {
-            entry = $0
-            sub(/^      - "/, "", entry)
-            sub(/"$/, "", entry)
-            printf "      - %s\n", (NR % 3 == 0) ? entry : (NR % 3 == 1) ? "\047" entry "\047" : entry
-            next
-        }
-        { print }
-    ' "$image_workflow" >"$fixture"
-	run "$checker" --check --image-workflow "$fixture"
-	assert_success
-}
-
-@test "a wildcard that does not cross a directory is refused" {
-	# GitHub reads `lib/*` as one component and bash reads it as the whole tree,
-	# so a checker that accepted it would pass a filter that publishes more than
-	# it claims.
-	fixture=$BATS_TEST_TMPDIR/image.yml
-	sed 's|^      - "lib/pins.env"$|      - "lib/*"|' "$image_workflow" >"$fixture"
-	run "$checker" --check --image-workflow "$fixture"
-	assert_failure
-	assert_output --partial 'lib/* is a single-segment glob'
-}
-
-@test "the sets and the workflow filters are the same list" {
-	# --sets is the derived side, printed for a human; the workflows' paths: are
-	# the declared side. Nothing asserts they are equal by hand: --check does, and
-	# this test only proves --sets reports the two sets rather than one.
+@test "the two sets are printed for a human" {
+	# The derived side, printed for a human. Nothing declared is left to compare:
+	# the callers delegate their trigger to the classifier, and this only proves
+	# --sets reports the two sets rather than one.
 	run "$checker" --sets
 	assert_success
 	assert_output --partial "boot"$'\t'"hosts/server/Containerfile"
@@ -184,11 +102,10 @@ EOF
 
 # --- every host (SDLC #1234, T9) ---------------------------------------------
 
-@test "each host's filter is the boot set its tree derives" {
+@test "each host's caller is the classifier, and the tree still derives its sets" {
 	# The four hosts share one publish definition and differ only in what their
-	# Containerfile copies, so one checker runs four derivations: the edge used to
-	# claim `lib/**` whole, which is the OS rebuild and reboot for code the image
-	# never reads, and the laptop and tang filters had the same shape.
+	# Containerfile copies. The caller no longer carries a filter to compare: it
+	# delegates the trigger, and --check still proves the tree's derivation.
 	for host in "${hosts[@]}"; do
 		run "$checker" --check --host "$host"
 		assert_success
@@ -202,37 +119,30 @@ EOF
 	assert_output --partial ', 0 runtime, 0 both, '
 }
 
-@test "each host's filter is what --sets prints, entry for entry" {
-	# --check proves the filter covers every tracked path the derivation names;
-	# this proves the two are one list, so the filter can be regenerated from
-	# --sets after a COPY moves instead of being edited until the counts match.
+@test "every caller delegates its trigger and names its host and artifact" {
+	# The cutover's static shape: no caller keeps a paths: list, every caller
+	# calls the one classifier, and each names the host and artifact it builds.
 	for host in "${hosts[@]}"; do
-		"$checker" --sets --host "$host" | awk -F'\t' '$1 == "boot" { print $2 }' |
-			LC_ALL=C sort >"$BATS_TEST_TMPDIR/derived"
-		sed -n '/^    paths:/,/^  workflow_dispatch:/p' \
-			".github/workflows/publish-$host-image.yml" |
-			sed -n 's/^ *- "\(.*\)"$/\1/p' | LC_ALL=C sort >"$BATS_TEST_TMPDIR/declared"
-		run diff -u "$BATS_TEST_TMPDIR/derived" "$BATS_TEST_TMPDIR/declared"
-		assert_success
+		caller=.github/workflows/publish-$host-image.yml
+		grep -qF 'uses: ./.github/workflows/classify-push.yml' "$caller" ||
+			fail "$caller does not call the classifier"
+		if grep -q '^    paths:' "$caller"; then fail "$caller still carries a path list"; fi
+		grep -qF "host: $host" "$caller" || fail "$caller does not name $host"
+		grep -qF 'artifact: image' "$caller" || fail "$caller does not name the image"
+		grep -qF "needs.classify.outputs.image == 'true'" "$caller" ||
+			fail "$caller does not condition on the image output"
+	done
+	for host in server edge laptop; do
+		caller=.github/workflows/publish-$host-sysext.yml
+		grep -qF 'uses: ./.github/workflows/classify-push.yml' "$caller" ||
+			fail "$caller does not call the classifier"
+		if grep -q '^    paths:' "$caller"; then fail "$caller still carries a path list"; fi
+		grep -qF "host: $host" "$caller" || fail "$caller does not name $host"
+		grep -qF 'artifact: sysext' "$caller" || fail "$caller does not name the sysext"
+		grep -qF "needs.classify.outputs.sysext == 'true'" "$caller" ||
+			fail "$caller does not condition on the sysext output"
 	done
 }
-
-@test "a host filter that claims a tree no COPY reads is refused" {
-	# The blanket `lib/**` this task removes: it published the OS for the
-	# data-plane library, the sysext recipe and the docs beside it, none of which
-	# a host Containerfile copies.
-	for host in edge laptop tang; do
-		fixture=$BATS_TEST_TMPDIR/$host-lib.yml
-		sed 's|^      - "scripts/build-image.sh"$|      - "scripts/build-image.sh"\n      - "lib/**"|' \
-			".github/workflows/publish-$host-image.yml" >"$fixture"
-		grep -qF '      - "lib/**"' "$fixture" || fail "the fixture did not gain the entry"
-		run "$checker" --check --host "$host" --image-workflow "$fixture"
-		assert_failure
-		assert_output --partial 'cannot change either artifact'
-		assert_output --partial 'triggers on it'
-	done
-}
-
 @test "an unknown host is refused rather than derived" {
 	# The host selects the Containerfile, the manifest and the facts, so a typo
 	# has to stop before it reads another host's tree and calls the result this
@@ -240,4 +150,105 @@ EOF
 	run "$checker" --check --host nas
 	assert_failure 2
 	assert_output --partial 'publish-scope: unknown host: nas'
+}
+
+@test "--paths classifies an explicit list, and --json carries the same scopes" {
+	# The push classifier reads the diff, not the tree: a file list is the
+	# input, and the answer has to be the same four scopes the tree walk gives.
+	# The unknown path is a file the diff can name but the checkout cannot see
+	# (a deletion), so it is `neither`, not an error.
+	cat >"$BATS_TEST_TMPDIR/paths" <<'PATHS'
+hosts/server/Containerfile
+lib/sysext/build.sh
+hosts/server/sysext/payload.tsv
+docs/README.md
+no/such/path
+PATHS
+	run "$checker" --paths "$BATS_TEST_TMPDIR/paths"
+	assert_success
+	assert_line "boot"$'\t'"hosts/server/Containerfile"
+	assert_line "runtime"$'\t'"lib/sysext/build.sh"
+	assert_line "both"$'\t'"hosts/server/sysext/payload.tsv"
+	assert_line "neither"$'\t'"docs/README.md"
+	assert_line "neither"$'\t'"no/such/path"
+
+	printf '%s' 'hosts/server/Containerfile' >"$BATS_TEST_TMPDIR/no-newline"
+	run "$checker" --paths "$BATS_TEST_TMPDIR/no-newline"
+	assert_success
+	assert_output "boot"$'\t'"hosts/server/Containerfile"
+
+	run bash -c "printf '%s\n' hosts/server/Containerfile lib/sysext/build.sh hosts/server/sysext/payload.tsv docs/README.md no/such/path | '$checker' --paths - --json"
+	assert_success
+	python3 - "$output" <<'PY'
+import json, sys
+doc = json.loads(sys.argv[1])
+assert doc["host"] == "server", doc
+assert doc["counts"] == {"boot": 1, "runtime": 1, "both": 1, "neither": 2}, doc
+scopes = {row["path"]: row["scope"] for row in doc["paths"]}
+assert scopes["hosts/server/Containerfile"] == "boot", scopes
+assert scopes["lib/sysext/build.sh"] == "runtime", scopes
+assert scopes["hosts/server/sysext/payload.tsv"] == "both", scopes
+assert scopes["docs/README.md"] == "neither", scopes
+assert scopes["no/such/path"] == "neither", scopes
+PY
+}
+
+@test "a caller with the classifier and no path list is a trigger" {
+	# The cutover shape: the caller keeps its workflow and its inputs, delegates
+	# the trigger to classify-push.yml, and has no paths: block to drift.
+	cat >"$BATS_TEST_TMPDIR/classify.yml" <<'YAML'
+on:
+  push:
+    branches: [main]
+jobs:
+  classify:
+    uses: ./.github/workflows/classify-push.yml
+  publish:
+    needs: classify
+    # One fixture serves both artifacts, so it names both gates.
+    if: needs.classify.outputs.image == 'true' || needs.classify.outputs.sysext == 'true'
+YAML
+	run "$checker" --check --image-workflow "$BATS_TEST_TMPDIR/classify.yml"
+	assert_success
+	run "$checker" --check --sysext-workflow "$BATS_TEST_TMPDIR/classify.yml"
+	assert_success
+}
+
+@test "a caller with neither a path list nor the classifier has no trigger" {
+	# The refusal that keeps a deleted paths: block from becoming a caller that
+	# never publishes: the classifier is the only other trigger this checker
+	# knows.
+	cat >"$BATS_TEST_TMPDIR/silent.yml" <<'YAML'
+on:
+  push:
+    branches: [main]
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - run: true
+YAML
+	run "$checker" --check --image-workflow "$BATS_TEST_TMPDIR/silent.yml"
+	assert_failure
+	assert_output --partial 'has no classifier'
+}
+
+@test "the classifier workflow runs the program the suite exercises" {
+	# The decision is scripts/classify-push.sh (tests/image/classify-push.bats
+	# drives it); what is left here is the workflow's half: full history for the
+	# range, no token left behind, and its three inputs passed through.
+	workflow=.github/workflows/classify-push.yml
+	grep -qF 'fetch-depth: 0' "$workflow" || fail "the classifier checks out history"
+	grep -qF 'persist-credentials: false' "$workflow" ||
+		fail "the classifier leaves the token in .git/config"
+	grep -qF './scripts/classify-push.sh' "$workflow" ||
+		fail "the workflow does not run the classifier program"
+	grep -qF 'HOST: ${{ inputs.host }}' "$workflow" ||
+		fail "the workflow does not pass the host"
+	grep -qF 'ARTIFACT: ${{ inputs.artifact }}' "$workflow" ||
+		fail "the workflow does not pass the artifact"
+	grep -qF 'BEFORE: ${{ inputs.before }}' "$workflow" ||
+		fail "the workflow does not pass the range's start"
+	grep -qF 'SHA: ${{ inputs.sha }}' "$workflow" ||
+		fail "the workflow does not pass the range's end"
 }

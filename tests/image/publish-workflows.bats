@@ -112,7 +112,14 @@ YAML
 # an input the definition does not declare fails the dispatch, so the set is
 # asserted rather than trusted.
 inputs_of() {
-    sed -n '/^    with:$/,/^    [a-z]/p' "$1" | sed -n 's/^      \([a-z_]*\):.*/\1/p' | paste -sd' '
+    # The caller has two with: blocks now (the classifier and the publish job);
+    # the definition's inputs are the last one.
+    awk '
+        /^    with:$/ { buf = ""; w = 1; next }
+        w && /^    [a-z]/ { if (buf != "") last = buf; w = 0; next }
+        w && /^      [a-z_]+:/ { key = $1; sub(/:$/, "", key); buf = buf (buf == "" ? "" : " ") key }
+        END { if (buf != "") last = buf; print last }
+    ' "$1"
 }
 
 @test "the bootc callers pass only the definition's inputs" {
@@ -133,14 +140,16 @@ inputs_of() {
 }
 
 @test "each bootc caller republishes when the shared definition changes" {
-    # The trigger lives in the caller, so the definition appears in no `paths:`
-    # of its own: a caller that omits it publishes nothing when the shared build,
-    # sign or verify changes, and the last image built from the old definition
-    # stays the current one. That is how a fix to `fetch-depth` reached main
-    # without rebuilding the server.
+    # The trigger is the classifier now: the shared definition is a boot input in
+    # publish-scope.sh, and every caller delegates to the one classifier. A
+    # caller that stops calling it publishes nothing when the build, sign or
+    # verify changes.
     for caller in "${callers[@]}"; do
-        contains "- \".github/workflows/publish-bootc.yml\"" "$caller"
+        contains 'uses: ./.github/workflows/classify-push.yml' "$caller"
     done
+    run scripts/check/publish-scope.sh --sets
+    assert_success
+    assert_output --partial "boot"$'\t'".github/workflows/publish-bootc.yml"
 }
 
 @test "one definition builds both bootc artifacts" {

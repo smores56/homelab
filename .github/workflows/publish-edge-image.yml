@@ -21,8 +21,8 @@
 #
 # The build, push, sign and verify are publish-bootc.yml's, shared with the
 # server. This file is the trigger: a `workflow_call` definition cannot own one,
-# and the paths below are this host's -- a change to the server's tree is not a
-# change to this image, and the reverse.
+# and the set it answers to is this host's -- a change to the server's tree is
+# not a change to this image, and the reverse.
 name: publish-edge-image
 
 on:
@@ -36,49 +36,6 @@ on:
     # the extension ships, and adds the pins, programs and definitions the build
     # reads. `--check --host edge` holds this list to that derivation in both
     # directions, and hosts/edge/check.sh runs it.
-    paths:
-      # The host tree and every source this image copies from it: the rootfs, the
-      # shared plane the renderer installs, the greenboot check, the recovery
-      # library, the policy tables and anchors, and the baseline CI stages for its
-      # payload.
-      - "hosts/edge/Containerfile"
-      - "hosts/edge/rootfs/**"
-      - "lib/systemd/render-units.py"
-      - "lib/systemd/units/**"
-      - "lib/hosts.d/edge.env"
-      - "lib/greenboot/required.d/10-health.sh"
-      - "lib/greenboot/assertions.d/edge/10-health.sh"
-      - "scripts/lib/**"
-      - "scripts/boot-counter-install.sh"
-      - "scripts/deploy-page.sh"
-      - "scripts/sysext-update.sh"
-      - "build/baseline/**"
-      - "lib/containers/sysext-verity.pem"
-      - "lib/python/recovery/**"
-      - "hosts/edge/sysext/payload.tsv"
-      - "lib/sysext/stage.sh"
-      - "lib/sysext/prune-image.sh"
-      # The build's own inputs: the builder's exclusions, the pins (the shared
-      # file, and this host's own where it keeps one), the two programs that build
-      # and render, the programs that stage the baseline, and the definitions that
-      # build and sign.
-      - ".containerignore"
-      - "lib/pins.env"
-      - "scripts/build-image.sh"
-      - "scripts/render-ignition.sh"
-      - ".github/workflows/publish-bootc.yml"
-      - ".github/actions/sign-image/action.yml"
-      - ".github/workflows/publish-edge-image.yml"
-      - "lib/sysext/baseline.sh"
-      - "lib/sysext/check-boundary.sh"
-      - "lib/sysext/build.sh"
-      - "lib/sysext/label.sh"
-      # The payload's rows, pruned back out of the image after the directory COPY
-      # reads them: they are the extension's, and its trigger publishes them.
-      - "!hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service"
-      - "!hosts/edge/rootfs/usr/lib/systemd/system/recovery.service"
-      - "!hosts/edge/rootfs/usr/share/homelab/Caddyfile"
-      - "!hosts/edge/rootfs/usr/libexec/caddy-apply"
   workflow_dispatch:
 
 permissions:
@@ -86,7 +43,16 @@ permissions:
   packages: write
 
 jobs:
+  classify:
+    uses: ./.github/workflows/classify-push.yml
+    with:
+      host: edge
+      artifact: image
+      before: ${{ github.event.before }}
+      sha: ${{ github.sha }}
   publish:
+    needs: classify
+    if: needs.classify.outputs.image == 'true' && github.ref == 'refs/heads/main'
     # The build, push, sign and verify are publish-bootc.yml's, shared with the
     # server: what is left here is this host's trigger and its image name.
     uses: ./.github/workflows/publish-bootc.yml

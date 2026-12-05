@@ -14,9 +14,9 @@
 # to it in the other.
 #
 # The caller owns the trigger: publish-server-image.yml, publish-edge-image.yml,
-# publish-laptop-image.yml and publish-tang-image.yml keep their own `paths:`
-# filters, because what a change to a tree rebuilds is a per-host fact. This
-# definition never sees a pull_request.
+# publish-laptop-image.yml and publish-tang-image.yml name their host and
+# artifact for .github/workflows/classify-push.yml, which classifies the push
+# range. This definition never sees a pull_request.
 #
 # The image name is turned into a path, a file to source and an argument to the
 # build only after the `validate` job's `case` has whitelisted it, and it reaches
@@ -212,6 +212,7 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
           echo "base: ${base}@${digest}"
       - name: build
+        id: build
         env:
           IMAGE: ${{ inputs.image }}
         run: scripts/build-image.sh "$IMAGE"
@@ -223,6 +224,7 @@ jobs:
           IMAGE: ${{ inputs.image }}
           REF: ${{ github.ref }}
           ATTEMPT: ${{ github.run_attempt }}
+          BOOT_INPUTS: ${{ steps.build.outputs.boot-inputs }}
         run: |
           set -euo pipefail
           case "$IMAGE" in
@@ -257,6 +259,24 @@ jobs:
           printf '%s' "$GH_TOKEN" | podman login --authfile "$authfile" \
             ghcr.io -u "$ACTOR" --password-stdin
           cp "$authfile" "$DOCKER_CONFIG/config.json"
+          current=$(skopeo inspect --authfile "$authfile" \
+            --format '{{ index .Labels "org.smores.boot-inputs" }}' \
+            "docker://${IMAGE_REPO}:latest" 2>/dev/null || true)
+          if [[ -n ${BOOT_INPUTS:-} && $current == "$BOOT_INPUTS" ]]; then
+            # Nothing to push, but the tag's digest is not necessarily signed: an
+            # attempt that pushed and then failed before signing leaves exactly
+            # this label, and on the laptop the rerun is the repair. Handing the
+            # digest on signs what the tag already names.
+            echo "::notice::boot inputs unchanged ($BOOT_INPUTS); not moving :latest"
+            digest=$(skopeo inspect --authfile "$authfile" \
+              --format '{{.Digest}}' "docker://${IMAGE_REPO}:latest")
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+            {
+              echo "repo=${IMAGE_REPO}"
+              echo "digest=${digest}"
+            } >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
           podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" \
             "${IMAGE_REPO}:latest"
           digest=$(cat "$RUNNER_TEMP/digest")

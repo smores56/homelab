@@ -13,7 +13,7 @@
 # exits 0, so what this file adds is the verdict, the mode CI invokes it by, and
 # the fact that the workflow publishing it still covers the tree it reads: every
 # bootc host has a trigger file of its own over the one shared definition, and a
-# path filter that stopped covering hosts/laptop/** would leave the image stale
+# classifier that stopped treating hosts/laptop/** as boot would leave the image stale
 # with every check still green.
 #
 #   bats tests/image/laptop-image.bats
@@ -54,14 +54,19 @@ contains() {
 @test "the laptop publish workflow covers the tree it builds" {
     # The filter is the derived boot set (T9): the session rootfs, not the
     # whole host tree -- hosts/laptop/sysext is the extension's.
-    contains '- "hosts/laptop/rootfs/**"' "$workflow"
+    contains 'uses: ./.github/workflows/classify-push.yml' "$workflow"
     contains 'uses: ./.github/workflows/publish-bootc.yml' "$workflow"
     contains 'image: laptop' "$workflow"
+    run scripts/check/publish-scope.sh --sets --host laptop
+    assert_success
+    assert_output --partial "boot"$'\t'"hosts/laptop/rootfs/**"
+    assert_output --partial "boot"$'\t'"scripts/build-image.sh"
+    assert_output --partial "boot"$'\t'".github/workflows/publish-bootc.yml"
+    assert_output --partial "boot"$'\t'"lib/containers/policy.d/laptop.json"
+    assert_output --partial "boot"$'\t'"lib/sudoers/10-human-gate"
     # Only main publishes and moves `latest`: a branch dispatch must not sign
     # with the production key.
-    contains "if: github.ref == 'refs/heads/main'" "$workflow"
-    contains '- "scripts/build-image.sh"' "$workflow"
-    contains '- ".github/workflows/publish-bootc.yml"' "$workflow"
+    contains "if: needs.classify.outputs.image == 'true' && github.ref == 'refs/heads/main'" "$workflow"
     contains './hosts/laptop/check.sh' "$bootc"
     contains 'run: scripts/build-image.sh "$IMAGE"' "$bootc"
     contains 'hosts/laptop/Containerfile' scripts/build-image.sh
@@ -69,11 +74,12 @@ contains() {
     # The build context is the repository root: the key, the policy and the
     # sudoers gate live in lib/ (SDLC #1024).
     contains 'lib/containers/cosign.pub' "$bootc"
-    contains '- "lib/containers/policy.d/laptop.json"' "$workflow"
-    contains '- "lib/sudoers/10-human-gate"' "$workflow"
+
     # The updater the boot unit runs, and the library it sources.
-    contains '- "scripts/sysext-update.sh"' "$workflow"
-    contains '- "scripts/lib/**"' "$workflow"
+    run scripts/check/publish-scope.sh --sets --host laptop
+    assert_success
+    assert_output --partial "boot"$'\t'"scripts/sysext-update.sh"
+    assert_output --partial "boot"$'\t'"scripts/lib/**"
 }
 
 # The repository CI pushes to is the laptop's own fact, like every other host's.

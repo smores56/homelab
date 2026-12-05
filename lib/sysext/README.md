@@ -1903,11 +1903,12 @@ To add a row, four edits and the checkers that hold them:
    row live.
    A Quadlet needs no line — its generator writes the symlink from the file's own
    `[Install]`.
-4. Add the source path to the sysext workflow's `paths:` list.
-   `scripts/check/publish-scope.sh --check` asserts that the filter matches the
-   runtime set the manifest derives, and it keeps failing until it does: a path in
-   the set its filter does not claim is an extension left stale, and a path claimed
-   that changes neither plane is an image rebuilt and a reboot spent for nothing.
+4. Nothing else. The row's source is the extension's from the moment the manifest
+   names it, and the trigger is derived rather than listed: the caller asks
+   `scripts/check/publish-scope.sh` about the push and publishes the extension when
+   the row moved. `--check` holds the caller to that delegation, so there is no
+   second list to keep in step — the filter that used to be here is what made a
+   missed edit an image rebuilt and a reboot spent.
 
 `bats tests/image/sysext-boundary.bats` holds the boundary, and
 `hosts/server/check.sh` holds the symlink and the timer's home. The first landing
