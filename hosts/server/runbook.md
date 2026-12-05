@@ -1633,6 +1633,10 @@ written by root, and every pass of the unit -- which runs as 1000 -- fails to re
 a session that `check-session` in this container calls valid:
 
 ```sh
+# The directory agent-config-seed creates at 0700; make it now if this host has
+# not booted with the unit yet, because Podman would create a root-owned one.
+sudo install -d -o 1000 -g 1000 -m 0700 \
+  /var/lib/agent/local/quarantine/firefox-sync
 sudo podman run --rm -it \
   --network systemd-agent-waterfox \
   --env HTTPS_PROXY=http://10.89.74.2:3128 \
