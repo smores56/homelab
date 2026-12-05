@@ -93,7 +93,7 @@ case $host in
     # NymVPN ships no Fedora RPM, so the release tarball is vendored and the
     # build verifies it against the two per-architecture hashes
     # scripts/refresh-pins.sh --write derives from the release's checksums.txt.
-    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 ZELLIJ_BUILD_TAG)
+    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 TAILSCALE_VERSION TAILSCALE_SHA256_AMD64 ZELLIJ_BUILD_TAG)
     next="the laptop's bootc switch takes :latest, which the publish workflow moves"
     ;;
   tang)

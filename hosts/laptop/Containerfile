@@ -26,6 +26,11 @@ ARG BASE_DIGEST
 ARG NYM_VERSION
 ARG NYM_SHA256_AMD64
 ARG NYM_SHA256_ARM64
+# Tailscale v1.106 is the first release with the hybrid ML-KEM-768 WireGuard
+# handshake; Fedora 45 still ships 1.102.5, so the image vendors the upstream
+# tarball like tang does.
+ARG TAILSCALE_VERSION
+ARG TAILSCALE_SHA256_AMD64
 # Zellij is the laptop's terminal and upstream publishes no Fedora package. The
 # GNU build is the one with the desktop terminal; the server's static musl build
 # is not. The tag is the zellij-build release scripts/build-image.sh resolved.
@@ -174,6 +179,29 @@ RUN set -eux; \
     rm -rf /var/cache/dnf /var/cache/libdnf5 /var/cache/libX11 /var/cache/swcatalog \
       /var/lib/dnf /var/cache/ldconfig /var/log/dnf5.log /var/log/dnf5.log.*; \
     rm -rf /run/dnf /run/selinux-policy /run/tuned
+
+# Tailscale v1.106 is the first release with the hybrid ML-KEM-768 WireGuard
+# handshake, and Fedora 45 ships 1.102.5. The package stays for the unit it
+# installs -- the tarball carries none, and that unit's firewall-mode default is
+# what this host runs -- and the pinned binaries replace the package's in
+# /usr/bin. A tree unit of the same name is what the naming policy refuses:
+# `tailscaled.service` is tang's deliberate replacement, and a second body for
+# one name is exactly the ambiguity scripts/check/names.shadow exists to stop.
+# This RUN must follow the package step, and check/tailscale.sh holds that order.
+RUN set -eux; \
+    case "$(uname -m)" in \
+      x86_64) ts_arch=amd64; ts_sha="${TAILSCALE_SHA256_AMD64}" ;; \
+      *) echo "no Tailscale tarball for $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSLo /tmp/tailscale.tgz --proto '=https' --retry 3 --connect-timeout 10 --max-time 300 \
+      "https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_${ts_arch}.tgz"; \
+    echo "${ts_sha}  /tmp/tailscale.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/tailscale.tgz -C /tmp; \
+    install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}/tailscale" /usr/bin/tailscale; \
+    install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}/tailscaled" /usr/bin/tailscaled; \
+    test "$(/usr/bin/tailscale version | head -n1)" = "$TAILSCALE_VERSION"; \
+    test "$(/usr/bin/tailscaled --version | head -n1)" = "$TAILSCALE_VERSION"; \
+    rm -rf /tmp/tailscale.tgz "/tmp/tailscale_${TAILSCALE_VERSION}_${ts_arch}"
 
 # NymVPN has no Fedora package, so the daemon, the CLI and the SOCKS5 proxy the
 # daemon spawns are vendored from the pinned release tarball. The download stays before the rootfs COPY so editing
