@@ -2185,8 +2185,8 @@ the merge exited 0 — smortress logged `Required key not available` and then
 with no signature partition fails the policy, and a foreign key or a bad
 signature fails when the volume is activated (`do_crypt_activate_verity()`),
 both before `/usr` moves — `refresh` dissects every image in a private namespace
-and only swaps the overlay once all of them succeed. A rootless image is skipped
-as "no suitable extension" instead.
+and only swaps the overlay once all of them succeed. An image that is not an
+extension tree is counted among the ignored ones instead.
 
 The policy only holds because the anchor is
 `/usr/lib/verity.d/homelab-sysext.crt`. The kernel keyring never holds this key
@@ -2204,23 +2204,25 @@ The verdict depends on three things, each of which fails closed into an unmerged
 to on), and an extensions directory whose every image the anchor covers — a
 leftover throwaway DDI refuses the whole refresh, so prune `/var/lib/extensions`
 before the boot that carries `.crt`. The store is a directory search as well:
-`/etc/verity.d` and `/run/verity.d` are read with the same `.crt` suffix, and an
-empty same-named file there masks the image's anchor.
+`/etc/verity.d`, `/run/verity.d` and `/usr/local/lib/verity.d` are read with the
+same `.crt` suffix, and an empty same-named file there masks the image's anchor.
 
 Rehearse the refusal on a copy of the live image with one base64 character of its
-signature changed. Flip it near the end of the base64, in the signer's signature:
-the envelope still parses, the JSON and the root hash still match, and the
-signature becomes the only input that fails. The midpoint is inside the embedded
-certificate, which `PKCS7_NOINTERN` ignores — the anchor is what OpenSSL is
-given — so a copy flipped there verifies and merges. Zeroing the partition
-instead fails while the metadata is read, before the policy is consulted, and an
-unparseable envelope fails under both policies. The timer stops for the length of
-the rehearsal: a run that finds the changed file re-downloads the release and
-copies the bad image into `.prev`, which is the rollback.
+signature changed. Flip the second-to-last character: the DER ends in the
+signer's signature OCTET STRING, so whatever the key type and certificate size,
+the change lands inside the signature, the envelope still parses, the JSON and
+the root hash still match, and the signature is the only input that fails. A
+midpoint flip lands in the embedded certificate, which `PKCS7_NOINTERN` ignores —
+the anchor is what OpenSSL is given — so that copy verifies and merges. Zeroing
+the partition fails while the metadata is read, before the policy is consulted,
+and a flip on a length byte leaves the envelope unparseable, which fails under
+both policies. The timer stops for the length of the rehearsal: a run that finds
+the changed file re-downloads the release and copies the bad image into `.prev`,
+which is the rollback.
 
 ```sh
 sudo systemctl stop sysext-update.timer
-sudo sfdisk -d /var/lib/extensions/server.sysext.raw  # root-verity-sig start and size; sector-size 512
+sudo sfdisk -d /var/lib/extensions/server.sysext.raw  # the verity-sig row: start, size; sector-size 512
 sudo cp -a /var/lib/extensions/server.sysext.raw /tmp/server.sysext.raw.good
 sudo cp -a /var/lib/extensions/server.sysext.raw /tmp/server.sysext.raw.bad
 sudo dd if=/tmp/server.sysext.raw.bad of=/tmp/sig.json bs=512 skip=<sig-start> count=<sig-size> status=none
@@ -2228,7 +2230,7 @@ sudo python3 - /tmp/sig.json <<'PY'
 import re, sys
 b = open(sys.argv[1], 'rb').read()
 m = re.search(rb'"signature"\s*:\s*"([A-Za-z0-9+/=]+)"', b)
-i = m.start(1) + len(m.group(1)) * 9 // 10
+i = m.start(1) + len(m.group(1).rstrip(b'=')) - 2
 b = bytearray(b)
 b[i] = ord('A') if b[i] != ord('A') else ord('B')
 open(sys.argv[1], 'wb').write(bytes(b))
@@ -2245,8 +2247,9 @@ sudo systemctl start sysext-update.timer
 ```
 
 The first `rc` is nonzero and the second is zero: the same bytes are refused under
-`root=signed` and merged under the old string. If the first is zero, the flip
-landed in the certificate: restore and retry nearer the tail. A timer run that
+`root=signed` and merged under the old string. If the first is zero the signature
+still verified, and if both fail the envelope no longer parses; restore and retry
+in either case. A timer run that
 merges a refused image exits through `OnFailure=deploy-page@sysext-update.service`.
 The restore is part of the drill — `sysext-boot.service` merges the same file at
 the next boot. The drill runs after a boot whose image carries the `.crt` anchor;
