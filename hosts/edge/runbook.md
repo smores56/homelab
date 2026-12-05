@@ -407,7 +407,9 @@ and firmware survive a soft reboot and are not reset by it.
 The window records which happened in `/var/lib/homelab/update/restarts.tsv`
 (`soft`, `full` or `none`, one window behind; `systemctl show -p
 SoftRebootsCount` and `/proc/sys/kernel/random/boot_id` are the evidence), and
-the weekly reboot report reads the same file.
+the weekly report reads the same file when it is given it
+(`scripts/reboot-report.sh --host edge --restarts <dump>`); CI cannot reach the
+box, so an issue with no dump says `unknown`.
 
 To force a full reboot once bootc has staged `/run/nextroot`:
 
@@ -417,6 +419,10 @@ sudo SYSTEMCTL_SKIP_AUTO_SOFT_REBOOT=1 systemctl reboot
 
 If units are stuck, `systemctl list-jobs` names the queue and the same command is
 the way out. `bootc rollback` is unchanged.
+
+All of this is the OSTree backend's (`bootc status`: `store: ostreeContainer`);
+on composefs `auto` stages without restarting, so that switch is a runbook
+change, not a flag change.
 
 ### Move the box's state into the homelab namespace
 

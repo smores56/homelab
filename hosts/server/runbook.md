@@ -2686,7 +2686,10 @@ Which one happened is recorded, not inferred: `systemctl show -p
 SoftRebootsCount` counts userspace restarts, and `/proc/sys/kernel/random/boot_id`
 moves only on a full reboot, so each window writes `soft`, `full` or `none` for
 the previous one to `/var/lib/homelab/update/restarts.tsv` (§4.5's timer, one
-window behind). The weekly reboot report reads that file.
+window behind). The weekly report reads it when it is handed the file --
+`scripts/reboot-report.sh --since <date> --host server --restarts <dump>` with
+that host's `/var/lib/homelab/update/restarts.tsv` copied off the box. The CI
+run cannot reach a host, so its issues say `unknown` rather than guess.
 
 Force a full reboot when the question is the kernel:
 
@@ -2700,6 +2703,12 @@ units are stuck, `systemctl list-jobs` names what is holding the queue, and a
 reboot with that variable set replaces the whole system rather than re-executing
 it. `bootc rollback` is unchanged — a soft-rebooted deployment is an ordinary
 OSTree deployment, so it rolls back to the previous digest and boots it.
+
+This is the OSTree backend's behaviour, and it is what the box reports today:
+`bootc status` shows `store: ostreeContainer` and no composefs. On the composefs
+backend `--soft-reboot=auto` leaves the deployment staged *without* a restart, so
+switching to it would require this section to change rather than the window
+quietly becoming a no-op.
 
 ## 6. Recover
 

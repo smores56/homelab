@@ -62,6 +62,7 @@ load helpers
 		assert grep -qF 'SYSTEMCTL_SKIP_AUTO_SOFT_REBOOT=1 systemctl reboot' "$runbook"
 		assert grep -qF 'SoftRebootsCount' "$runbook"
 		assert grep -qF '/var/lib/homelab/update/restarts.tsv' "$runbook"
+		assert grep -qF -- '--restarts' "$runbook"
 		assert grep -qF 'bootc rollback' "$runbook"
 	done
 }

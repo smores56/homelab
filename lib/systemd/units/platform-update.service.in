@@ -37,13 +37,17 @@ ExecStartPost=-/usr/libexec/deploy-page --ok %n
 # changed one still takes the full reboot; empty on the laptop and tang, where
 # the staged deployment waits for a person.
 {{#ifset PLANE_UPGRADE_ARGS}}
-# The restart this window takes is recorded before bootc stages, because a soft
-# reboot kills this unit before it can report one: the next window compares its
-# own boot id and systemd's soft-reboot count against these and appends one line
-# to /var/lib/homelab/update/restarts.tsv. `-` because a recorder that cannot
-# write its state costs a reboot record, never the update.
+# The restart this window takes is recorded, because a soft reboot kills this unit
+# before it can report one: `before` writes the boot it started in, `after` marks
+# the window finished, and the next `before` labels the previous one from its own
+# boot id and systemd's soft-reboot count. `-` on both because a recorder that
+# cannot write its state costs a reboot record, never the update.
+# StateDirectory, not a tmpfiles entry: systemd makes the directory before it
+# builds the sandbox, so a missing path can never be a 226/NAMESPACE that stops
+# the update before its own program runs.
 ExecStartPre=-/usr/libexec/update-restart
-ReadWritePaths=/var/lib/homelab/update
+ExecStartPost=-/usr/libexec/update-restart after
+StateDirectory=homelab/update
 {{/ifset}}
 ExecStart=/usr/bin/bootc upgrade{{PLANE_UPGRADE_ARGS}}
 # The bound is the net under a wedged registry.

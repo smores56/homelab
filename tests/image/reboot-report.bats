@@ -78,23 +78,31 @@ report=$repo_root/scripts/reboot-report.sh
 }
 
 @test "the host's restart record names the restart, and its absence is unknown" {
-	printf '%s\tsoft\n' "$today" >"$BATS_TEST_TMPDIR/restarts.tsv"
-	run "$report" --since "$today" --host server --restarts "$BATS_TEST_TMPDIR/restarts.tsv"
+	# The publishes are timestamped 09:00Z; a window that ran before them is not
+	# evidence about them, and a window that ran after is.
+	restart=$BATS_TEST_TMPDIR/restarts.tsv
+	printf '%sT09:00:00Z\tsoft\n' "$today" >"$restart"
+	run "$report" --since "$today" --host server --restarts "$restart"
 	assert_success
 	assert_output --partial $'hosts/server/rootfs/etc/profile\tsoft\t'
 	refute_output --partial $'\tunknown\t'
 
-	printf '%s\tfull\n' "$today" >"$BATS_TEST_TMPDIR/restarts.tsv"
-	run "$report" --since "$today" --host server --restarts "$BATS_TEST_TMPDIR/restarts.tsv"
+	printf '%sT09:00:00Z\tfull\n' "$today" >"$restart"
+	run "$report" --since "$today" --host server --restarts "$restart"
 	assert_success
 	assert_output --partial $'hosts/server/rootfs/etc/profile\tfull\t'
 
-	# A window that staged nothing is not a restart, and one older than the
-	# publish is not evidence about it: the answer is unknown, not a guess.
-	printf '%s\tnone\n2020-01-01\tfull\n' "$today" >"$BATS_TEST_TMPDIR/restarts.tsv"
-	run "$report" --since "$today" --host server --restarts "$BATS_TEST_TMPDIR/restarts.tsv"
+	# A window that restarted nothing is not a restart, and one that ran before
+	# the publish is not evidence about it: unknown, not a guess.
+	printf '%sT09:00:00Z\tnone\n2020-01-01T08:00:00Z\tfull\n' "$today" >"$restart"
+	run "$report" --since "$today" --host server --restarts "$restart"
 	assert_success
 	assert_output --partial $'hosts/server/rootfs/etc/profile\tunknown\t'
+
+	# The record is one host's, so one dump cannot label four hosts' rows.
+	run "$report" --since "$today" --restarts "$restart"
+	assert_failure 2
+	assert_output --partial 'names one host'
 }
 
 @test "a window in the future is refused" {
