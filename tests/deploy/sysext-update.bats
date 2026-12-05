@@ -21,7 +21,7 @@ updater=scripts/sysext-update.sh
 setup() {
     stub=$BATS_TEST_TMPDIR/stub
     install -d "$stub" "$BATS_TEST_TMPDIR/ext" "$BATS_TEST_TMPDIR/release"
-    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,stopfail,verifyfail,triggered,requiredby}
+    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,stopfail,verifyfail,triggered,requiredby,loadstate}
     log=$BATS_TEST_TMPDIR/calls
     : >"$log"
     # curl serves the release directory by path, so a test says what was
@@ -84,6 +84,15 @@ if [[ $verb == show ]]; then
         cat "$STUB_UNIT_STATE/triggered/$unit"
     [[ $prop == RequiredBy && -f $STUB_UNIT_STATE/requiredby/$unit ]] &&
         cat "$STUB_UNIT_STATE/requiredby/$unit"
+    # A name PID 1 could not load answers with its state; everything else is a
+    # unit the generator and the merged tree produced.
+    if [[ $prop == LoadState ]]; then
+        if [[ -f $STUB_UNIT_STATE/loadstate/$unit ]]; then
+            cat "$STUB_UNIT_STATE/loadstate/$unit"
+        else
+            printf 'loaded\n'
+        fi
+    fi
     exit 0
 fi
 while (($#)) && [[ $1 == -* ]]; do
@@ -92,11 +101,22 @@ done
 case $verb in
     is-enabled) [[ -e $STUB_UNIT_STATE/enabled/${1:-} ]] ;;
     is-active) [[ -e $STUB_UNIT_STATE/active/${1:-} ]] ;;
+    is-failed) [[ -e $STUB_UNIT_STATE/fail/${1:-} ]] ;;
     start)
+        # A test can force the transaction's exit without marking any unit
+        # failed: the shape of a client whose bound ran out.
+        if [[ -n ${STUB_START_RC:-} ]]; then exit "$STUB_START_RC"; fi
+        # One transaction, as on the host: a failing unit does not keep the
+        # others from starting, and only the ones it started read active.
+        rc=0
         for unit; do
-            if [[ -e $STUB_UNIT_STATE/fail/$unit ]]; then exit 1; fi
+            if [[ -e $STUB_UNIT_STATE/fail/$unit ]]; then
+                rc=1
+            else
+                : >"$STUB_UNIT_STATE/active/$unit"
+            fi
         done
-        exit 0
+        exit "$rc"
         ;;
     stop)
         for unit; do
@@ -188,6 +208,14 @@ state() {
     local dir=$1 unit
     shift
     for unit; do : >"$STUB_UNIT_STATE/$dir/$unit"; done
+}
+
+# loadstate <state> <unit>...: what PID 1 answers for the name. Only a name that
+# is not `loaded` needs it; every other name answers `loaded`.
+loadstate() {
+    local st=$1 unit
+    shift
+    for unit; do printf '%s\n' "$st" >"$STUB_UNIT_STATE/loadstate/$unit"; done
 }
 
 publish() {
@@ -681,21 +709,97 @@ EOF
     assert_output --partial 'prune.service is started by prune.timer'
 }
 
-# The boot path pages the same way the timer's does: the merge verified, a listed
-# unit does not, so the run exits nonzero into OnFailure and starts nothing.
-@test "a boot refresh whose units do not verify pages and starts nothing" {
+# SDLC #1345: at boot a bad runtime unit is a page, not a boot that starts
+# nothing. The timer can refuse the whole list -- the host is already running --
+# but the boot path is what fills the machine, so it starts what it can and the
+# one counted failure is what OnFailure pages.
+@test "a boot unit that does not verify pages and does not hold the others back" {
     ships a.timer b.timer
     state enabled a.timer b.timer
     state verifyfail b.timer
 
     run "$updater" --boot
     assert_failure
-    refute grep -q 'systemctl start' "$log"
+    grep -qxF 'systemctl start a.timer' "$log"
+    refute grep -qxF 'systemctl start b.timer' "$log"
     assert_output --partial 'b.timer does not verify'
-    assert_output --partial 'starting none of them'
+    assert_output --partial 'starting the rest'
+    assert_output --partial 'units: 1 started, 1 failed'
     # Validated and paged, not rolled back: a boot path installs nothing, so there
     # is nothing to revert either.
     assert [ -z "$(ls -A "$SYSEXT_DIR")" ]
+}
+
+# The live 2026-12-05 finding: a Quadlet's unit exists only after the generator
+# runs, so the analyzer never saw those names and a listed name the generator did
+# not write reached `systemctl start`. LoadState answers for both kinds, the set
+# starts in one transaction, and the missing name is one page.
+@test "a boot starts the loadable set in one transaction without the name the generator did not write" {
+    printf '%s\n' a.timer immich-server.service gone.service >"$SYSEXT_UNITS_FILE"
+    printf '%s\n' immich-server.service gone.service >"$SYSEXT_QUADLETS_FILE"
+    state enabled a.timer immich-server.service gone.service
+    loadstate not-found gone.service
+
+    run "$updater" --boot
+    assert_failure
+    assert_output --partial 'gone.service is not loaded'
+    assert [ "$(grep -c '^systemctl start ' "$log" || true)" -eq 1 ]
+    grep -qxF 'systemctl start a.timer immich-server.service' "$log"
+    refute grep -q 'systemctl start .*gone.service' "$log"
+    assert_output --partial 'units: 2 started, 1 failed'
+}
+
+# A transaction fails as a whole, so the units systemd marked failed are the
+# counted ones: asking is-active would miscount a oneshot that already finished.
+@test "a boot whose start fails counts the transaction and names the unit systemd marked" {
+    ships a.timer b.timer
+    state enabled a.timer b.timer
+    state fail b.timer
+
+    run "$updater" --boot
+    assert_failure
+    grep -qxF 'systemctl start a.timer b.timer' "$log"
+    grep -qxF 'systemctl is-failed --quiet b.timer' "$log"
+    assert_output --partial 'starting the set failed'
+    assert_output --partial 'b.timer did not start'
+    refute grep -q 'a.timer did not start' "$log"
+    assert_output --partial 'units: 0 started, 1 failed'
+}
+
+# The other shape of a failed transaction: the client's bound runs out while the
+# jobs are still queued, so no unit is `failed` and only the exit status says the
+# set did not come up. That still pages.
+@test "a boot whose start transaction does not complete pages" {
+    ships a.timer b.timer
+    state enabled a.timer b.timer
+
+    STUB_START_RC=124 run "$updater" --boot
+    assert_failure
+    assert_output --partial 'starting the set failed'
+    assert_output --partial 'units: 0 started, 1 failed'
+}
+
+# A mask is the operator's decision, the same skip `is-enabled` gives a unit the
+# image did not enable: not a name that failed to load.
+@test "a masked payload unit is not started and is not a failure" {
+    ships quiet.timer live.timer
+    state enabled quiet.timer live.timer
+    loadstate masked quiet.timer
+
+    run "$updater" --boot
+    assert_success
+    assert_output --partial 'quiet.timer is masked'
+    grep -qxF 'systemctl start live.timer' "$log"
+    assert_output --partial 'units: 1 started, 0 failed'
+}
+
+# The page is the boot unit's OnFailure, not greenboot's verdict: neither the
+# pass nor a runtime unit it starts is in the list greenboot requires.
+@test "greenboot's verdict does not include the pass or the runtime units it starts" {
+    local list=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
+    assert [ -f "$list" ]
+    refute grep -qxF 'sysext-boot.service' "$list"
+    refute grep -qxF 'sysext-update.timer' "$list"
 }
 
 # An argument this program does not take must not be read as "apply nothing and

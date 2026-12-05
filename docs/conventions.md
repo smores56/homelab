@@ -230,10 +230,14 @@ Four artifacts keep the runtime plane honest, one owner each:
   tmpfiles `L` line in `hosts/server/rootfs/etc/tmpfiles.d/homelab.conf`, and a
   dangling link until the first merge is a unit systemd skips, not a failed boot;
   a Quadlet's symlink is its own generator's.
-- `scripts/sysext-update.sh` validates and pages, and never rolls back. A listed
-  unit that does not verify starts none of them, a start that fails is counted,
-  and either case exits nonzero into the `OnFailure=` page while `.prev` stays
-  beside the live file. Rolling back is the operator's call, in the runbook.
+- `scripts/sysext-update.sh` validates and pages, and never rolls back. On the
+  timer a listed unit that does not verify starts none of them; at boot every
+  name is answered by `LoadState` (a Quadlet's unit has no file the analyzer can
+  read) and the loadable set starts in one transaction, a name that does not
+  load or verify being counted and paged rather than holding the machine back.
+  A start that fails is counted, and every case exits nonzero into the
+  `OnFailure=` page while `.prev` stays beside the live file. Rolling back is the
+  operator's call, in the runbook.
 - `lib/containers/sysext-verity.pem` is the trust anchor: the image installs it
   as `/usr/lib/verity.d/homelab-sysext.crt` — systemd's userspace verifier
   enumerates only `*.crt`, and nothing puts this key in the kernel keyring at
