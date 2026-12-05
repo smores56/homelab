@@ -28,15 +28,15 @@ fi
 
 if grep -qF 'spawn zellij terminal -c main' sysext/usr/share/umbriel/config.toml 2>/dev/null &&
   grep -qF 'spawn flatpak run net.waterfox.waterfox' sysext/usr/share/umbriel/config.toml &&
-  grep -qF 'spawn dolphin' sysext/usr/share/umbriel/config.toml &&
+  grep -qF 'spawn flatpak run org.kde.dolphin' sysext/usr/share/umbriel/config.toml &&
   ! grep -q 'wezterm' sysext/usr/share/umbriel/config.toml; then
-  ok "the fallback session opens the image's apps"
+  ok "the fallback session opens its apps"
 else
-  bad "the fallback session opens the image's apps"
+  bad "the fallback session opens its apps"
 fi
 
 if ! grep -qE 'yum.repos.d/brave' Containerfile &&
-  grep -qE ' dolphin ImageMagick jq' Containerfile; then
+  grep -qE ' ImageMagick jq' Containerfile; then
   ok "no browser repo enters the image"
 else
   bad "the image must carry no browser vendor repo"

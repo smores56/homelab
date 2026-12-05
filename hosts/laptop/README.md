@@ -208,4 +208,5 @@ Two exceptions, both absent from Fedora:
   repository's newest release, and the Containerfile checks the tarball against
   the `.sha256sum` the release published beside it.
 
-dolphin (file manager), ImageMagick and jq come from Fedora.
+ImageMagick and jq come from Fedora; Dolphin is a Flatpak from the dotfiles'
+desktop lane.

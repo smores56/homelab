@@ -16,9 +16,10 @@ running step 2 on another host edits that host's trust. Check the host first:
 
 - The user `smores` exists, with a password. greetd autologins as that user;
   if it is missing, greetd exits and VT1 stays black.
-- `dotfiles` is not required. The image ships the Umbriel session it
-  advertises: Noctalia, zellij, Brave Origin and Dolphin come from the
-  Containerfile, and no machine unit reads a dotfiles checkout.
+- `dotfiles` is not required for the session to start. The image ships
+  Noctalia, zellij and Brave Origin; Waterfox and Dolphin arrive from the
+  dotfiles' desktop lane as Flatpaks, and no machine unit reads a dotfiles
+  checkout.
 - Network works: WiFi or a USB tether. The switch pulls the image.
 - `/etc/fstab` has no `/` entry and does not mount `/boot` read-only. The root
   becomes a composefs overlay, so a `/` remount entry makes
@@ -164,7 +165,7 @@ Then, in the session:
 | sudo gate | `sudo -k; sudo true` opens on a touch alone; with the key unplugged it asks for the account password instead |
 | Suspend/resume | close the lid, reopen |
 | External display | boot with the dock plugged in: the monitor comes up at its own mode, not 640x480; a mid-session plug is ordinary hotplug, not this boot probe |
-| Flatpak | launch a flatpak app (Waterfox is one, Dolphin is not); check its file chooser |
+| Flatpak | launch a flatpak app (Waterfox and Dolphin are); check its file chooser |
 | Screen share | start a call or `xdg-desktop-portal` test flow |
 | Polkit | a privileged app shows Noctalia's auth prompt |
 | Lock/idle | wait 10 minutes, or `noctalia msg session lock` |
