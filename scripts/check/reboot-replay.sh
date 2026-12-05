@@ -116,7 +116,7 @@ if ((write)); then
   {
     frozen_header
     while read -r commit; do
-      git diff --name-only "$commit^" "$commit" >"$tmp/paths" ||
+      git diff --no-renames --name-only "$commit^" "$commit" >"$tmp/paths" ||
         die "cannot diff $commit"
       [[ -s $tmp/paths ]] || continue
       scopes "$tmp/paths" "$tmp/scope"
@@ -167,7 +167,7 @@ while read -r commit; do
     mismatch "$commit is not in this history"
     continue
   fi
-  git diff --name-only "$commit^" "$commit" | LC_ALL=C sort >"$tmp/actual"
+  git diff --no-renames --name-only "$commit^" "$commit" | LC_ALL=C sort >"$tmp/actual"
   awk -F'\t' -v c="$commit" '$1 == c { print $6 }' "$golden" | LC_ALL=C sort >"$tmp/was"
   cmp -s "$tmp/was" "$tmp/actual" && continue
   mismatch "$commit changed a different path set:"

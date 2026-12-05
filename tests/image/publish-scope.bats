@@ -22,11 +22,11 @@ sysext_workflow=.github/workflows/publish-server-sysext.yml
 # assertion per host and not one for the server.
 hosts=(server edge laptop tang)
 
-@test "both filters are the sets the tree derives" {
+@test "the tree derives both sets, and every caller delegates its trigger" {
 	run "$checker" --check
 	assert_success
 	# The counts are the tree's, so a failure names how many paths it read: a
-	# checker that read nothing would otherwise pass on an empty filter.
+	# checker that read nothing would otherwise pass on an empty tree.
 	assert_regex "${lines[-1]}" '^publish-scope: [1-9][0-9]* boot, [1-9][0-9]* runtime, [0-9]+ both, [0-9]+ neither \([0-9]+ tracked paths\)$'
 }
 
@@ -77,9 +77,9 @@ EOF
 }
 
 @test "the two sets are printed for a human" {
-	# --sets is the derived side, printed for a human; the workflows' paths: are
-	# the declared side. Nothing asserts they are equal by hand: --check does, and
-	# this test only proves --sets reports the two sets rather than one.
+	# The derived side, printed for a human. Nothing declared is left to compare:
+	# the callers delegate their trigger to the classifier, and this only proves
+	# --sets reports the two sets rather than one.
 	run "$checker" --sets
 	assert_success
 	assert_output --partial "boot"$'\t'"hosts/server/Containerfile"
@@ -203,6 +203,10 @@ on:
 jobs:
   classify:
     uses: ./.github/workflows/classify-push.yml
+  publish:
+    needs: classify
+    # One fixture serves both artifacts, so it names both gates.
+    if: needs.classify.outputs.image == 'true' || needs.classify.outputs.sysext == 'true'
 YAML
 	run "$checker" --check --image-workflow "$BATS_TEST_TMPDIR/classify.yml"
 	assert_success
@@ -229,18 +233,22 @@ YAML
 	assert_output --partial 'has no classifier'
 }
 
-@test "the classifier turns a push range into the two artifact booleans" {
-	# The workflow itself cannot run here, so the static contract is what a
-	# review can hold: the full range, the classifier call, and two outputs the
-	# callers condition on.
-	classifier=.github/workflows/classify-push.yml
-	grep -qF 'fetch-depth: 0' "$classifier" || fail "the classifier checks out history"
-	grep -qF 'scripts/check/publish-scope.sh --host "$HOST" --paths' "$classifier" ||
-		fail "the classifier calls publish-scope"
-	grep -qF 'jq -r' "$classifier" || fail "the classifier reads the counts"
-	grep -qF 'echo "image=$image" >>"$GITHUB_OUTPUT"' "$classifier" ||
-		fail "the classifier exports image"
-	grep -qF 'echo "sysext=$sysext" >>"$GITHUB_OUTPUT"' "$classifier" ||
-		fail "the classifier exports sysext"
-	grep -qF 'workflow_dispatch' "$classifier" || fail "a dispatch names its artifact"
+@test "the classifier workflow runs the program the suite exercises" {
+	# The decision is scripts/classify-push.sh (tests/image/classify-push.bats
+	# drives it); what is left here is the workflow's half: full history for the
+	# range, no token left behind, and its three inputs passed through.
+	workflow=.github/workflows/classify-push.yml
+	grep -qF 'fetch-depth: 0' "$workflow" || fail "the classifier checks out history"
+	grep -qF 'persist-credentials: false' "$workflow" ||
+		fail "the classifier leaves the token in .git/config"
+	grep -qF './scripts/classify-push.sh' "$workflow" ||
+		fail "the workflow does not run the classifier program"
+	grep -qF 'HOST: ${{ inputs.host }}' "$workflow" ||
+		fail "the workflow does not pass the host"
+	grep -qF 'ARTIFACT: ${{ inputs.artifact }}' "$workflow" ||
+		fail "the workflow does not pass the artifact"
+	grep -qF 'BEFORE: ${{ inputs.before }}' "$workflow" ||
+		fail "the workflow does not pass the range's start"
+	grep -qF 'SHA: ${{ inputs.sha }}' "$workflow" ||
+		fail "the workflow does not pass the range's end"
 }

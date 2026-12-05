@@ -406,6 +406,17 @@ if $has_extension && ! $sysext_classifier; then
   complain "$sysext_workflow has no classifier"
 fi
 
+# The caller's trigger is the classifier, and its publish job is the output. A
+# caller that calls the classifier and ignores the answer publishes on every
+# push -- the rebuild and reboot this split exists to stop -- so the gate is
+# asserted here, beside the delegation it depends on.
+if ! grep -qF "needs.classify.outputs.image == 'true'" "$image_workflow"; then
+  complain "$image_workflow does not gate its image job on the classifier"
+fi
+if $has_extension && ! grep -qF "needs.classify.outputs.sysext == 'true'" "$sysext_workflow"; then
+  complain "$sysext_workflow does not gate its sysext job on the classifier"
+fi
+
 if ((${#paths[@]})); then
   for path in "${paths[@]}"; do
     printf '%s\t%s\n' "$(scope_of "$path")" "$path"

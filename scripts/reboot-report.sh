@@ -153,7 +153,7 @@ for host in "${hosts[@]}"; do
     before=$(git rev-parse --verify --quiet "$sha^1" 2>/dev/null || true)
     [[ -n $before ]] || before=$(git merge-base origin/main "$sha" 2>/dev/null || true)
     if [[ -n $before ]]; then
-      git diff --name-only "$before" "$sha" >"$tmp/paths" ||
+      git diff --no-renames --name-only "$before" "$sha" >"$tmp/paths" ||
         die "git diff failed for $sha"
       "$classifier" --host "$host" --paths "$tmp/paths" --json >"$tmp/scope.json" ||
         die "the classifier failed for $sha"

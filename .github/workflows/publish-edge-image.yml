@@ -52,7 +52,7 @@ jobs:
       sha: ${{ github.sha }}
   publish:
     needs: classify
-    if: needs.classify.outputs.image == 'true'
+    if: needs.classify.outputs.image == 'true' && github.ref == 'refs/heads/main'
     # The build, push, sign and verify are publish-bootc.yml's, shared with the
     # server: what is left here is this host's trigger and its image name.
     uses: ./.github/workflows/publish-bootc.yml
