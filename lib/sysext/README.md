@@ -1866,7 +1866,7 @@ probe and a half-swapped host is worse than a host whose timer went red.
 
 ```sh
 sudo cp -a /var/lib/extensions/server.sysext.raw.prev /var/lib/extensions/server.sysext.raw
-sudo systemd-sysext refresh --image-policy=root=verity+signed
+sudo systemd-sysext refresh --image-policy=root=signed
 sudo systemctl daemon-reload
 ```
 

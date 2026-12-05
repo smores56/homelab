@@ -230,7 +230,9 @@ COPY hosts/laptop/rootfs/ /
 # takes no argument, and the timer is persistent because a laptop asleep at its
 # window is the normal case. The rendered pair is the whole update path; the
 # vendor updater the base ships is masked in the enable block below.
-COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem
+# The trust anchor is .crt: the userspace validator enumerates only *.crt, and
+# the kernel keyring has no cert for a runtime extension (SDLC #1344).
+COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
 COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/
 COPY lib/hosts.d/laptop.env /run/build/host.env
 RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
@@ -330,7 +332,7 @@ RUN set -eux; \
       /usr/lib/systemd/system/sysext-boot.service; \
     test -x /usr/libexec/sysext-update; \
     test -r /usr/libexec/lib/log.sh; \
-    test -e /usr/lib/verity.d/homelab-sysext.pem; \
+    test -e /usr/lib/verity.d/homelab-sysext.crt; \
     test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service; \
     ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)' /usr/lib/systemd/system/platform-update.service; \

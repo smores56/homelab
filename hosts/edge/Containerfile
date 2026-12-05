@@ -141,9 +141,12 @@ RUN set -eux; \
     rm -rf /run/build/baseline
 # The verity trust anchor for the runtime extension: systemd-sysext verifies the
 # DDI's signature against this directory at merge time, so a merge the key did
-# not sign fails instead of landing. The public half of the pair
-# publish-sysext.yml signs with; rotating it is a bootc change, not a sysext one.
-COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem
+# not sign fails instead of landing. The name ends in .crt because the userspace
+# validator enumerates only *.crt (systemd v262 dissect-image.c) and nothing puts
+# this key in the kernel keyring at runtime; the content is PEM, which is what the
+# loader parses. The public half of the pair publish-sysext.yml signs with;
+# rotating it is a bootc change, not a sysext one.
+COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
 
 # The reader is the edge's only restic consumer. It is the server's binary pin,
 # installed the same way, plus the FUSE mount helper restic's go-fuse calls by

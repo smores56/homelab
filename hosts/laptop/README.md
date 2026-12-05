@@ -168,7 +168,7 @@ starts. A fetch that replaced an installed image keeps the previous one at
 ```sh
 sudo cp /var/lib/extensions/laptop.sysext.raw.prev \
   /var/lib/extensions/laptop.sysext.raw
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed
 ```
 
 then log out and in again (or, from a TTY, `sudo systemctl restart greetd`). A

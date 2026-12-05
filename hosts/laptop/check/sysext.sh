@@ -7,7 +7,7 @@
 # the platform templates, and the boot fetch that installs the extension before
 # greetd when the merged tree does not carry the compositor.
 
-if grep -qxF 'COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.pem' Containerfile &&
+if grep -qxF 'COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' Containerfile &&
   grep -qxF 'COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/' Containerfile; then
   ok "the image ships the merge's trust anchor and renders the sysext units"
 else
@@ -17,7 +17,7 @@ fi
 # The boot merge runs before the updater and would otherwise use the default
 # policy, which accepts an image whose signature could not be validated.
 if [[ -f rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf ]] &&
-  grep -qxF 'ExecStart=/usr/bin/systemd-sysext refresh --image-policy=root=verity+signed' \
+  grep -qxF 'ExecStart=/usr/bin/systemd-sysext refresh --image-policy=root=signed' \
     rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; then
   ok "the boot merge names the signed-only policy"
 else

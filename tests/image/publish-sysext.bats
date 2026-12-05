@@ -101,7 +101,10 @@ recipe=lib/sysext/build.sh
 @test "both images trust the certificate the publish signs with" {
     local host
     for host in server edge; do
-        grep -qF 'lib/containers/sysext-verity.pem /usr/lib/verity.d/' \
+        # `.crt`, not `.pem`: systemd's userspace verifier enumerates only *.crt,
+        # and no cert for a runtime extension is in the kernel keyring, so a
+        # policy of `root=signed` can only hold if this name is the one it reads.
+        grep -qF 'lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' \
             "hosts/$host/Containerfile"
     done
     # A PEM, and the same one in both images: the trust anchor is one key.

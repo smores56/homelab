@@ -110,7 +110,7 @@ it merges onto. Three items, three homes, and no private key in this repository:
 | --- | --- | --- |
 | Private key | Bitwarden attachment, and `SYSEXT_VERITY_KEY` in the `server-image` environment | signs a DDI; `publish-sysext.yml` is the routine user |
 | Certificate | the same item, as `SYSEXT_VERITY_CERT` | the certificate a host checks a DDI's signature against |
-| Trust anchor | `lib/containers/sysext-verity.pem`, which every host's Containerfile installs under `/usr/lib/verity.d/` | what the merge verifies against, under `--image-policy=root=verity+signed` |
+| Trust anchor | `lib/containers/sysext-verity.pem`, which every host's Containerfile installs as `/usr/lib/verity.d/homelab-sysext.crt` | what the merge verifies against, under `--image-policy=root=signed`; the `.crt` name is what the userspace verifier enumerates |
 
 It is not the cosign key and cannot be: bootc cannot verify a verity signature and
 `systemd-sysext` cannot verify cosign, so one key per artifact class is the only
@@ -124,7 +124,7 @@ release, so a local build lands like any other — which is also this row's dril
 lib/sysext/build.sh --host server --source hosts/server/sysext \
   --out /tmp/sysext --key sysext-key.pem --cert sysext-cert.pem
 sudo install -m 0644 /tmp/sysext/server.sysext.raw /var/lib/extensions/server.sysext.raw
-sudo systemd-sysext refresh --image-policy=root=verity+signed
+sudo systemd-sysext refresh --image-policy=root=signed
 sudo systemctl daemon-reload
 ```
 

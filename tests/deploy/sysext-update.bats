@@ -247,14 +247,43 @@ merged() {
 @test "both hosts merge only what they can vouch for, at boot and on a timer" {
     local host
     for host in server edge; do
-        run grep -qF 'refresh --image-policy=root=verity+signed' \
+        run grep -qF 'refresh --image-policy=root=signed' \
             "hosts/$host/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf"
         assert_success
     done
     # The drop-in adds the policy to the unit's own ExecStart, which is `refresh`;
     # the updater itself unmerges and merges, so its policy names `merge`.
-    run grep -qF 'refresh --always-refresh=yes --image-policy=root=verity+signed' "$updater"
+    run grep -qF 'refresh --always-refresh=yes --image-policy=root=signed' "$updater"
     assert_success
+}
+
+# `verity` in the policy is the hole: a signature the host cannot verify is not
+# fatal there, because systemd falls back to the root hash and exits 0 -- the
+# 2026-12-05 smortress boot logged `Required key not available` and merged. The
+# `signed` bit alone leaves no verity-only alternative, so an image the trust
+# store does not cover fails dissection. The policy string is the gate, and
+# systemd's own parser is what says how the merge reads it.
+@test "the merge policy admits only an extension the key signed" {
+    # The suite's own PATH shadows systemd-analyze with a stub, so the parser
+    # this test asks about is the host's.
+    local analyze=/usr/bin/systemd-analyze parsed rc=0
+    [[ -x $analyze ]] || skip "systemd-analyze is absent; CI installs systemd"
+    parsed=$("$analyze" image-policy 'root=signed' 2>&1) || rc=$?
+    ((rc == 0)) || skip "systemd-analyze image-policy needs systemd 254"
+
+    # Every merge in the tree passes a policy the parser reads as `signed`, with
+    # no verity-only alternative...
+    local file policy
+    for file in "$updater" hosts/*/rootfs/usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; do
+        policy=$(grep -o -- '--image-policy=[^ ]*' "$file" | head -1)
+        policy=${policy#--image-policy=}
+        assert_equal "$("$analyze" image-policy "$policy" |
+            awk '$1 == "root" { print $2 }')" signed
+    done
+    # ...while the string they replaced still admits a verity-only image, so the
+    # policy string, not the presence of a policy, is the fix.
+    assert_equal "$("$analyze" image-policy 'root=verity+signed' |
+        awk '$1 == "root" { print $2 }')" verity+signed
 }
 
 # The device behind a merge is bound to the inode it was created from, and
@@ -269,8 +298,8 @@ merged() {
     run "$updater"
     assert_success
 
-    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log"
-    refute grep -qxF 'systemd-sysext refresh --image-policy=root=verity+signed' "$log"
+    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=signed' "$log"
+    refute grep -qxF 'systemd-sysext refresh --image-policy=root=signed' "$log"
 }
 
 @test "a shadow copy in a search directory is refused" {
@@ -291,7 +320,7 @@ merged() {
     assert_success
     assert_equal "$(cat "$SYSEXT_DIR/server.sysext.raw")" 'extension two'
     grep -qF 'releases/download/sysext-server-latest/server.sysext.raw' "$log"
-    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log"
+    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=signed' "$log"
     grep -qxF 'systemctl daemon-reload' "$log"
 }
 
@@ -416,7 +445,7 @@ merged() {
     assert_output --partial 'legacy.service is no longer shipped; stopped'
     # The list has to be read before the merge replaces it, and the stop has to
     # happen while PID 1 still knows the unit the merge deleted.
-    assert [ "$(grep -nxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log" | cut -d: -f1)" \
+    assert [ "$(grep -nxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=signed' "$log" | cut -d: -f1)" \
         -lt "$(grep -nxF 'systemctl stop legacy.service' "$log" | cut -d: -f1)" ]
     assert [ "$(grep -nxF 'systemctl stop legacy.service' "$log" | cut -d: -f1)" \
         -lt "$(grep -nxF 'systemctl daemon-reload' "$log" | cut -d: -f1)" ]
@@ -567,11 +596,11 @@ EOF
     # exactly as the timer left it, with no `.new` and no `.prev`.
     assert [ -z "$(ls -A "$SYSEXT_DIR")" ]
     refute grep -qF 'server.sysext.raw' "$log"
-    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log"
+    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=signed' "$log"
     grep -qxF 'systemctl daemon-reload' "$log"
     grep -qxF 'systemd-analyze verify --recursive-errors=no prune.timer' "$log"
     grep -qxF 'systemctl start prune.timer' "$log"
-    assert [ "$(grep -nxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log" | cut -d: -f1)" \
+    assert [ "$(grep -nxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=signed' "$log" | cut -d: -f1)" \
         -lt "$(grep -nxF 'systemctl start prune.timer' "$log" | cut -d: -f1)" ]
     assert_output --partial 'units: 1 started, 0 failed'
 }
@@ -586,7 +615,7 @@ EOF
     assert_success
     assert_equal "$(cat "$SYSEXT_DIR/server.sysext.raw")" baseline
     refute grep -q '^curl' "$log"
-    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed' "$log"
+    grep -qxF 'systemd-sysext refresh --always-refresh=yes --image-policy=root=signed' "$log"
 }
 
 # The baseline is the image's snapshot of this host, and an installed extension is

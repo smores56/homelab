@@ -38,7 +38,7 @@ load helpers
     assert grep -qF '5.17 Operate the runtime extension' "$runbook"
     assert grep -qF 'hosts/server/sysext/payload.tsv' "$runbook"
     assert grep -qF '/usr/share/homelab/sysext-units.txt' "$runbook"
-    assert grep -qF 'systemd-sysext refresh --image-policy=root=verity+signed' "$runbook"
+    assert grep -qF 'systemd-sysext refresh --image-policy=root=signed' "$runbook"
     assert grep -qF 'server.sysext.raw.prev' "$runbook"
 }
 
