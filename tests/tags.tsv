@@ -35,6 +35,7 @@ core/tailscale-serve-core-routes	tests/core/tailscale-serve-core-routes.bats tes
 core/tailscale-serve-no-plan	tests/core/tailscale-serve-no-plan.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
 core/tailscale-serve-status	tests/core/tailscale-serve-status.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh scripts/apps-schema.py
 core/tailscale-cli	tests/core/tailscale-cli.bats tests/helpers.bash hosts/server/scripts/tailscale-cli.sh hosts/server/scripts/tailscale-serve.sh hosts/server/units/systemd/tailscale-serve.service hosts/server/sysext/payload.tsv hosts/server/rootfs/etc/tmpfiles.d/homelab.conf scripts/quadlet-images.sh hosts/server/Containerfile
+deploy/update-restart	tests/deploy/update-restart.bats tests/helpers.bash scripts/update-restart.sh lib/systemd/units/platform-update.service.in hosts/server/rootfs/etc/tmpfiles.d/homelab.conf hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf
 deploy/smortress-health	tests/deploy/smortress-health.bats lib/greenboot/required.d/* lib/greenboot/assertions.d/server/* lib/systemd/units/boot-*.service.in lib/hosts.d/server.env hosts/server/Containerfile
 deploy/edge-bootstrap	tests/deploy/edge-bootstrap.bats tests/helpers.bash scripts/edge-bootstrap.sh
 deploy/edge-caddy-apply	tests/deploy/edge-caddy-apply.bats tests/helpers.bash hosts/edge/rootfs/usr/libexec/caddy-apply hosts/edge/sysext/payload.tsv lib/hosts.d/edge.env

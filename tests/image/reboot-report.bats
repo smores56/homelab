@@ -77,6 +77,26 @@ report=$repo_root/scripts/reboot-report.sh
 	assert_equal "$(count_in "$fix/calls" '^issue create')" 1
 }
 
+@test "the host's restart record names the restart, and its absence is unknown" {
+	printf '%s\tsoft\n' "$today" >"$BATS_TEST_TMPDIR/restarts.tsv"
+	run "$report" --since "$today" --host server --restarts "$BATS_TEST_TMPDIR/restarts.tsv"
+	assert_success
+	assert_output --partial $'hosts/server/rootfs/etc/profile\tsoft\t'
+	refute_output --partial $'\tunknown\t'
+
+	printf '%s\tfull\n' "$today" >"$BATS_TEST_TMPDIR/restarts.tsv"
+	run "$report" --since "$today" --host server --restarts "$BATS_TEST_TMPDIR/restarts.tsv"
+	assert_success
+	assert_output --partial $'hosts/server/rootfs/etc/profile\tfull\t'
+
+	# A window that staged nothing is not a restart, and one older than the
+	# publish is not evidence about it: the answer is unknown, not a guess.
+	printf '%s\tnone\n2020-01-01\tfull\n' "$today" >"$BATS_TEST_TMPDIR/restarts.tsv"
+	run "$report" --since "$today" --host server --restarts "$BATS_TEST_TMPDIR/restarts.tsv"
+	assert_success
+	assert_output --partial $'hosts/server/rootfs/etc/profile\tunknown\t'
+}
+
 @test "a window in the future is refused" {
 	run "$report" --since 2099-01-01 --host server
 	assert_failure 2

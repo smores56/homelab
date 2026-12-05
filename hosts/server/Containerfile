@@ -143,7 +143,7 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/quadlet-secrets.sh \
      hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
      hosts/server/scripts/reconcile-apps-ingress.sh \
-     scripts/deploy-apps.sh scripts/deploy-page.sh \
+     scripts/deploy-apps.sh scripts/deploy-page.sh scripts/update-restart.sh \
      hosts/server/scripts/user-password.sh \
      scripts/sysext-update.sh \
      /run/build/libexec/

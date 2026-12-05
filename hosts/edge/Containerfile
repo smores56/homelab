@@ -158,7 +158,7 @@ COPY lib/python/recovery /usr/lib/recovery/python/recovery
 RUN set -eux; \
     chmod 0755 /usr/libexec/firewall-zones /usr/libexec/firewall-bind; \
     chmod 0755 /usr/libexec/firewall-prejoin; \
-    chmod 0755 /usr/libexec/deploy-page; \
+    chmod 0755 /usr/libexec/deploy-page /usr/libexec/update-restart; \
     chmod 0755 /usr/libexec/boot-counter /usr/libexec/recovery; \
     chmod 0755 /etc/greenboot/check/required.d/10-health.sh; \
     chmod 0644 /etc/greenboot/assertions.d/10-health.sh; \
