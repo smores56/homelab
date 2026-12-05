@@ -14,9 +14,9 @@
 # to it in the other.
 #
 # The caller owns the trigger: publish-server-image.yml, publish-edge-image.yml,
-# publish-laptop-image.yml and publish-tang-image.yml keep their own `paths:`
-# filters, because what a change to a tree rebuilds is a per-host fact. This
-# definition never sees a pull_request.
+# publish-laptop-image.yml and publish-tang-image.yml name their host and
+# artifact for .github/workflows/classify-push.yml, which classifies the push
+# range. This definition never sees a pull_request.
 #
 # The image name is turned into a path, a file to source and an argument to the
 # build only after the `validate` job's `case` has whitelisted it, and it reaches

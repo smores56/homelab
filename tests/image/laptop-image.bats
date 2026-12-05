@@ -13,7 +13,7 @@
 # exits 0, so what this file adds is the verdict, the mode CI invokes it by, and
 # the fact that the workflow publishing it still covers the tree it reads: every
 # bootc host has a trigger file of its own over the one shared definition, and a
-# path filter that stopped covering hosts/laptop/** would leave the image stale
+# classifier that stopped treating hosts/laptop/** as boot would leave the image stale
 # with every check still green.
 #
 #   bats tests/image/laptop-image.bats

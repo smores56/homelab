@@ -5,10 +5,10 @@
 # decides which is which.
 #
 # The design's complaint was measurable: 492 commits in two weeks rebuilt and
-# rebooted the host, and 451 of them touched no boot-critical file. A path filter
-# guessed at in two YAML files cannot hold that line -- the two files drift from
-# the Containerfile the moment a COPY moves -- so scripts/check/publish-scope.sh
-# derives both sets from the tree and refuses a filter that disagrees with them.
+# rebooted the host, and 451 of them touched no boot-critical file. The trigger
+# used to be a path filter guessed at in two YAML files; it is now one classifier
+# over the push range, and scripts/check/publish-scope.sh derives both sets from
+# the tree and refuses a caller that does not delegate to it.
 # Everything below runs that checker: its verdicts on real paths, its refusals
 # against fixture workflows, and the two triggers it holds together.
 #
@@ -226,7 +226,7 @@ jobs:
 YAML
 	run "$checker" --check --image-workflow "$BATS_TEST_TMPDIR/silent.yml"
 	assert_failure
-	assert_output --partial 'has no trigger: no paths: filter and no classifier'
+	assert_output --partial 'has no classifier'
 }
 
 @test "the classifier turns a push range into the two artifact booleans" {

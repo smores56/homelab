@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Which pipeline a changed path belongs to (SDLC #1234, T8 and T9).
 #
-# Every host artifact is built from this tree and answers to its own trigger: the
-# bootc image is the boot contract, and the runtime system extension is what may
-# change under a live host. This file is the one place that decides which path
-# belongs to which, for all four hosts; the workflows' `paths:` filters are held
-# to the sets derived here, so a split is read from the tree instead of guessed
-# at in YAML, and a path that can change neither publishes nothing.
+# Every host artifact is built from this tree: the bootc image is the boot
+# contract, and the runtime system extension is what may change under a live
+# host. This file decides which path belongs to which, for all four hosts. The
+# callers delegate their trigger to .github/workflows/classify-push.yml, which
+# runs this file over the push range; a path that can change neither publishes
+# nothing.
 #
 #   boot     what the image is built from: every source its Containerfile copies
 #            (a COPY glob such as `lib/systemd/units/sysext-*.in` expands to the
@@ -30,22 +30,17 @@
 #
 # usage:
 #   scripts/check/publish-scope.sh [--host <host>] [<path>...]   # classify paths
-#   scripts/check/publish-scope.sh --check [--host <host>]        # hold both filters to the tree
+#   scripts/check/publish-scope.sh --check [--host <host>]        # hold the tree and its callers to the split
 #   scripts/check/publish-scope.sh --sets [--host <host>]         # print the two sets
 #
 # Classifying echoes `<scope>\t<path>`, the scope being boot, runtime, both or
-# neither, and exits nonzero when a workflow disagrees with it: a path claimed by
-# both filters that only one build reads, a path claimed by a filter that changes
-# nothing (the OS rebuild and reboot the design counts), or a path one build
-# reads that its filter does not claim (an image that stays stale instead of
-# absent).
+# neither. `--check` reports the four counts and refuses a caller that delegates
+# its trigger to neither the classifier nor a path list.
 #
-# --image-workflow and --sysext-workflow point the comparison at other files, so
-# the suite can run the refusals against fixtures rather than against the tree.
+# --image-workflow and --sysext-workflow point the trigger check at other files,
+# so the suite can run the refusal against fixtures rather than the tree.
 #
-# A pattern is matched as a bash glob, where `*` and `**` both cross a `/`; a
-# filter may therefore only use `**`, and a single-segment `*` is refused rather
-# than silently read more widely than GitHub reads it.
+# A pattern is matched as a bash glob, where `*` and `**` both cross a `/`.
 set -uo pipefail
 
 usage() {
@@ -307,45 +302,8 @@ for pattern in "${boot_patterns[@]}"; do
 done
 boot_patterns=("${unique_boot[@]}")
 
-# filter_patterns <workflow>: the `paths:` entries of an `on.push` trigger, with
-# the YAML quoting dropped. Any spelling is accepted (double-quoted, single-
-# quoted or bare), because the assertion is the coverage, not the quoting.
-filter_patterns() {
-  awk '
-    /^[[:space:]]*paths:[[:space:]]*$/ { inpaths = 1; next }
-    inpaths {
-      if ($0 ~ /^[[:space:]]*$/) next
-      if ($0 ~ /^[[:space:]]*#/) next
-      if ($0 !~ /^[[:space:]]*-[[:space:]]/) { inpaths = 0; next }
-      line = $0
-      sub(/^[[:space:]]*-[[:space:]]*/, "", line)
-      sub(/[[:space:]]*$/, "", line)
-      gsub(/^["\047]|["\047]$/, "", line)
-      print line
-    }
-  ' "$1"
-}
-
-declare -a image_filter=() sysext_filter=()
-while IFS= read -r pattern; do
-  [[ -n $pattern ]] || continue
-  image_filter+=("$pattern")
-done < <(filter_patterns "$image_workflow")
-if $has_extension; then
-  while IFS= read -r pattern; do
-    [[ -n $pattern ]] || continue
-    sysext_filter+=("$pattern")
-  done < <(filter_patterns "$sysext_workflow")
-fi
-
-# A caller either carries the hand-written filter this split started with, or
-# delegates the trigger to .github/workflows/classify-push.yml. An artifact with
-# neither publishes nothing; an artifact with the classifier is not compared to
-# a filter it no longer has.
-image_filtered=false
-((${#image_filter[@]})) && image_filtered=true
-sysext_filtered=false
-((${#sysext_filter[@]})) && sysext_filtered=true
+# The caller delegates its trigger to .github/workflows/classify-push.yml. An
+# artifact whose caller does not is a caller that publishes nothing.
 image_classifier=false
 if grep -qF 'uses: ./.github/workflows/classify-push.yml' "$image_workflow"; then
   image_classifier=true
@@ -354,18 +312,6 @@ sysext_classifier=false
 if $has_extension && grep -qF 'uses: ./.github/workflows/classify-push.yml' "$sysext_workflow"; then
   sysext_classifier=true
 fi
-
-# A pattern's meaning has to be the one GitHub gives it: `*` does not cross a
-# `/` there and does here, so only `**` may be used as a wildcard.
-for pattern in "${image_filter[@]}" "${sysext_filter[@]}"; do
-  bare=${pattern#!}
-  if [[ ${bare//\*\*/} == *'*'* ]]; then
-    die "$pattern is a single-segment glob: write '**' for a tree"
-  fi
-  if [[ $bare == /* || $bare == *'..'* || -z $bare ]]; then
-    die "$pattern is not a repository-relative path"
-  fi
-done
 
 # claims <array-name> <path>: whether a pattern list claims a path, last match
 # winning, which is how GitHub reads a positive entry followed by an exclusion.
@@ -446,87 +392,36 @@ if [[ $mode == sets ]]; then
   exit 0
 fi
 
-# A path a workflow claims has to be one its artifact is built from, and a path
-# an artifact is built from has to be claimed: over-claiming is the reboot the
-# design counts, under-claiming is an image nothing notices is stale.
+# An artifact whose caller does not delegate to the classifier publishes nothing.
 status=0
 complain() {
   printf 'publish-scope: %s\n' "$1" >&2
   status=1
 }
 
-if ! $image_filtered && ! $image_classifier; then
-  complain "$image_workflow has no trigger: no paths: filter and no classifier"
+if ! $image_classifier; then
+  complain "$image_workflow has no classifier"
 fi
-if $has_extension && ! $sysext_filtered && ! $sysext_classifier; then
-  complain "$sysext_workflow has no trigger: no paths: filter and no classifier"
+if $has_extension && ! $sysext_classifier; then
+  complain "$sysext_workflow has no classifier"
 fi
-
-# compare <path>: the four-way verdict, and the disagreement if there is one.
-# A filter that is absent is the classifier's: this compares only the callers
-# that still declare a filter, so a cutover host and a filtered host can sit
-# beside each other while the fleet moves.
-compare() {
-  local path=$1 scope image sysext
-  scope=$(scope_of "$path")
-  image=false
-  claims image_filter "$path" && image=true
-  sysext=false
-  claims sysext_filter "$path" && sysext=true
-  case $scope in
-    boot)
-      if $image_filtered && ! $image; then
-        complain "$path is boot contract and $image_workflow does not trigger on it: the image stays stale"
-      fi
-      if $sysext_filtered && $sysext; then
-        complain "$path changes the image only, and $sysext_workflow triggers on it"
-      fi
-      ;;
-    runtime)
-      if $sysext_filtered && ! $sysext; then
-        complain "$path is runtime plane and $sysext_workflow does not trigger on it: the extension stays stale"
-      fi
-      if $image_filtered && $image; then
-        complain "$path changes the extension only, and $image_workflow triggers on it: the OS rebuilds and reboots for it"
-      fi
-      ;;
-    both)
-      if $image_filtered && ! $image; then
-        complain "$path is an input to both builds and $image_workflow does not trigger on it"
-      fi
-      if $sysext_filtered && ! $sysext; then
-        complain "$path is an input to both builds and $sysext_workflow does not trigger on it"
-      fi
-      ;;
-    neither)
-      if $image_filtered && $image; then
-        complain "$path cannot change either artifact and $image_workflow triggers on it"
-      fi
-      if $sysext_filtered && $sysext; then
-        complain "$path cannot change either artifact and $sysext_workflow triggers on it"
-      fi
-      ;;
-  esac
-}
 
 if ((${#paths[@]})); then
   for path in "${paths[@]}"; do
     printf '%s\t%s\n' "$(scope_of "$path")" "$path"
-    compare "$path"
   done
   exit "$status"
 fi
 
-# --check with no path is the tree's whole tracked set: a filter entry the
-# Containerfile no longer reads fails here, so a stale entry cannot keep
-# publishing, and a source nobody lists fails before a merge can ship it.
+# --check with no path is the tree's whole tracked set, counted by artifact, plus
+# the caller refusal above: the split is readable even when every path is
+# classified.
 if [[ $mode == check ]]; then
   tracked=()
   while IFS= read -r path; do tracked+=("$path"); done < <(git ls-files)
   ((${#tracked[@]})) || die 'no tracked path to check'
   declare -a counts=(0 0 0 0)
   for path in "${tracked[@]}"; do
-    compare "$path"
     case $(scope_of "$path") in
       boot) counts[0]=$((counts[0] + 1)) ;;
       runtime) counts[1]=$((counts[1] + 1)) ;;

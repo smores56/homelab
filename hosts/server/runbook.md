@@ -2202,11 +2202,10 @@ To add a row, four edits and the checkers that hold them:
    row live.
    A Quadlet needs no line — its generator writes the symlink from the file's own
    `[Install]`.
-4. Add the source path to the sysext workflow's `paths:` list.
-   `scripts/check/publish-scope.sh --check` asserts that the filter matches the
-   runtime set the manifest derives, and it keeps failing until it does: a path in
-   the set its filter does not claim is an extension left stale, and a path claimed
-   that changes neither plane is an image rebuilt and a reboot spent for nothing.
+4. Nothing else: every caller delegates its trigger to
+   `.github/workflows/classify-push.yml`, which classifies the push's paths with
+   `scripts/check/publish-scope.sh`. The manifest row is the routing statement;
+   there is no second list to edit.
 
 `bats tests/image/sysext-boundary.bats` holds the boundary, and
 `hosts/server/check.sh` holds the symlink and the timer's home. The first landing

@@ -63,20 +63,20 @@ done
 # The publish trigger is derived, not trusted (SDLC #1234, T9):
 # scripts/check/publish-scope.sh reads this host's Containerfile, the payload
 # table that prunes rows back out and the definitions that build and sign, and
-# fails when the workflow's `paths:` list disagrees with the result in either
-# direction. The derivation reads git's index, so a fixture copy of the tree --
+# fails when the caller does not delegate its trigger to classify-push.yml.
+# The derivation reads git's index, so a fixture copy of the tree --
 # what the mutation suite builds -- is not a checkout it can speak for, and says
 # so rather than reporting a verdict it cannot mean.
 checkout=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || true)
 if [[ $checkout == "$repo" ]]; then
   if out=$("$repo/scripts/check/publish-scope.sh" --host laptop --check 2>&1); then
-    ok 'the publish filter is the boot set the tree derives'
+    ok 'the caller delegates the trigger and the boot set still derives'
   else
-    bad 'the publish filter is the boot set the tree derives' "$out"
+    bad 'the caller delegates the trigger and the boot set still derives' "$out"
   fi
 else
   printf 'skip %s (no checkout at %s: the derivation reads git)\n' \
-    'the publish filter is the boot set the tree derives' "$repo"
+    'the caller delegates the trigger and the boot set still derives' "$repo"
 fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

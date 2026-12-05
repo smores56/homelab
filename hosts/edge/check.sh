@@ -766,16 +766,16 @@ check 'the file server and the reader start from the wants symlinks' \
 
 # The trigger is derived, not trusted: scripts/check/publish-scope.sh reads this
 # host's Containerfile, the payload table that prunes rows back out and the
-# definitions that build and sign, and fails when the workflow's `paths:` list
-# disagrees with the result in either direction. The derivation reads git's
+# definitions that build and sign, and fails when the caller does not delegate
+# its trigger to classify-push.yml. The derivation reads git's
 # index, so a fixture copy of the tree -- what the mutation suite builds -- is not
 # a checkout it can speak for, and reports a skip instead of a verdict.
 publish_scope_check() { "$repo/scripts/check/publish-scope.sh" --host edge --check >/dev/null; }
 publish_checkout=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || true)
 if [[ $publish_checkout == "$repo" ]]; then
-  check_build 'the publish filter is the boot set the tree derives' publish_scope_check
+  check_build 'the caller delegates the trigger and the boot set still derives' publish_scope_check
 else
-  note "the publish filter is the boot set the tree derives (no checkout at $repo: the derivation reads git)"
+  note "the caller delegates the trigger and the boot set still derives (no checkout at $repo: the derivation reads git)"
 fi
 
 # The invariant the image cannot state, kept visible so the port is not mistaken
