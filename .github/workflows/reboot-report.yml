@@ -1,0 +1,46 @@
+# Reports the bootc image publishes that no boot path justified (SDLC #1333, T4).
+#
+# The classifier routes a push, so a publish is supposed to mean a boot path
+# changed. A dispatch bypasses the classifier, and a publish from before it did
+# not: this weekly run reads the last week's pushes, classifies each one, and
+# keeps one open issue for the week that had a publish with no boot path. The
+# issue's title carries the week, so the next run rewrites it instead of opening
+# a second one, and a clean week closes it.
+name: reboot-report
+
+on:
+  schedule:
+    # Monday, after the nightly CI run has published whatever the week's merges
+    # were, and before the pins watchers (06:17).
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# Two runs must not both decide the week's issue is missing and create it.
+concurrency:
+  group: reboot-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          # Each run's push range is a diff in this checkout, and the first
+          # parent of a merge commit is the tip the push started from.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: file or close the week's issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Eight days back covers the week that just ended in full, whatever
+          # weekday this run lands on.
+          ./scripts/reboot-report.sh --ensure-issue --since "$(date -u -d '8 days ago' +%F)"
