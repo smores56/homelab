@@ -320,6 +320,15 @@ The deployment tracks the published tag, so the update is one command, and
 sudo bootc upgrade --apply
 ```
 
+**A login-key rotation rides the same upgrade.** The authorized key ships in the
+image (`hosts/server/check/image.sh`, design #767), so the new key is live only
+after `bootc upgrade --apply` and a reboot. Keep the previous private key on the
+operator machine until the new one has logged in once: `sudo bootc rollback`
+restores the deployment that authorizes the old key, and a console is the only
+other way in. The image's `05-` sshd drop-in appends the hybrid key type to
+`PubkeyAcceptedAlgorithms` because the distro crypto policy's list predates it;
+the build proves the type is accepted with `sshd -T`.
+
 To read the tag without staging anything, `sudo bootc upgrade --check`. The pull
 is verified by the signature policy on the running host, so an unsigned build of
 the repository never lands.

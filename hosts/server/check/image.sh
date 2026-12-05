@@ -211,7 +211,7 @@ check "the loopback block comes last and re-denies passwords" test \
   "$(awk '/^[[:space:]]*(#|$)/ {next} /^Match Address 127\.0\.0\.1,::1$/ {inblock=1; next} inblock' "$sshd_dropin" | tr -d '[:space:]')" \
   = PasswordAuthenticationno
 
-# The authorised set ships in the image (design #767): one ed25519 line, root
+# The authorised set ships in the image (design #767): one login key line, root
 # owned 0644 under /etc/ssh, so sshd opens it as root and a key change arrives
 # with `bootc upgrade`. It replaces the Ignition-delivered /var/lib/homelab/.ssh
 # pair, which had to be smores-owned under a 0711 parent because sshd switches to
@@ -225,18 +225,18 @@ check "the drop-in names one authorised-keys file" test "$(printf '%s\n' "$ak_pa
 # directory in kebab, so the drop-in's file name is the only part carried over.
 keys_file=lib/ssh/authorized-keys.d/${ak_path##*/}
 check "the image ships the file the drop-in points at" test -s "$keys_file"
-if grep -qvE '^ssh-ed25519 [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' "$keys_file"; then
-  bad "the shipped key file carries only ed25519 key lines"
+if grep -qvE '^(ssh-ed25519|ssh-mldsa44-ed25519) [A-Za-z0-9+/]+[=]{0,2}([[:space:]].*)?$' "$keys_file"; then
+  bad "the shipped key file carries only login key lines"
 else
-  ok "the shipped key file carries only ed25519 key lines"
+  ok "the shipped key file carries only login key lines"
 fi
 if grep -q 'sk-' "$keys_file"; then
   bad "the shipped key file carries no FIDO handle"
 else
   ok "the shipped key file carries no FIDO handle"
 fi
-check "the shipped set is one key" test "$(grep -c '^ssh-ed25519 ' "$keys_file")" -eq 1
-# The build refuses the same two mistakes, so a bad edit never reaches a host
+check "the shipped set is one key" test "$(grep -cE '^(ssh-ed25519|ssh-mldsa44-ed25519) ' "$keys_file")" -eq 1
+# The build refuses the same mistakes, so a bad edit never reaches a host
 # whose only other way in is the console.
 check "the image installs the key from the shared root" \
   has 'COPY lib/ssh/authorized-keys.d/smores /etc/ssh/authorized_keys.d/smores' hosts/server/Containerfile

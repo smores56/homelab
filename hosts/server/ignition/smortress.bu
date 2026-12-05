@@ -25,7 +25,7 @@ passwd:
     - name: smores
       # Dead on this image, on purpose. sshd's AuthorizedKeysFile is
       # /etc/ssh/authorized_keys.d/smores, shipped in the image with the one
-      # ed25519 key (design #767), so nothing reads ~/.ssh/authorized_keys and
+      # login key (design #767), so nothing reads ~/.ssh/authorized_keys and
       # this key authenticates nobody while that deployment is running. It is
       # kept for one case: `bootc rollback` to a deployment whose drop-in still
       # names the Ignition file restores that path, and this then becomes the key

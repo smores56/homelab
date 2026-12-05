@@ -234,8 +234,9 @@ RUN set -eux; \
 # would take the host off the network with no recovery but the provider's VNC
 # console. A build carries no host keys yet and sshd refuses to start without one,
 # so the check runs against a throwaway key that is deleted in the same layer. The
-# two -T queries are what prove the policy itself, not just that it parses: one
-# arrival from a public address and one from loopback, both key-only. The keyword
+# sshd -T queries are what prove the policy itself, not just that it parses: the
+# password and root-login answers from a public address and from loopback, both
+# key-only, and that the operator's PQ key type is in the accepted list. The keyword
 # match is case-insensitive because OpenSSH 10 prints CamelCase names, and a
 # lowercase comparison would read "no output" as success.
 RUN set -eux; \
@@ -248,6 +249,8 @@ RUN set -eux; \
         echo "sshd accepts a password from $addr; the edge is keys only" >&2; exit 1; }; \
       test "$(sshd -T -o HostKey="$tmp/hostkey" -C addr="$addr",user=root | awk 'tolower($1) == "permitrootlogin" { print tolower($2) }')" = prohibit-password || { \
         echo "sshd permits more than a key login for root from $addr" >&2; exit 1; }; \
+      sshd -T -o HostKey="$tmp/hostkey" -C addr="$addr",user=root | grep -qi '^pubkeyacceptedalgorithms .*ssh-mldsa44-ed25519' || { \
+        echo "sshd does not accept the operator's PQ login key from $addr" >&2; exit 1; }; \
     done; \
     rm -rf "$tmp"
 
