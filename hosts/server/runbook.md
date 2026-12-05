@@ -2220,12 +2220,24 @@ both policies. The timer stops for the length of the rehearsal: a run that finds
 the changed file re-downloads the release and copies the bad image into `.prev`,
 which is the rollback.
 
+A host whose booted image still carries the anchor as `.pem` can run the whole
+rehearsal now: `/etc/verity.d` is searched before the image's, so the certificate
+is staged there, proven, and removed again. The first `refresh` after staging is
+the "correct key still merges" half.
+
 ```sh
+image=/var/lib/extensions/server.sysext.raw   # laptop.sysext.raw on the laptop
+read -r start size < <(sfdisk -d "$image" | awk -F'[=, ]+' '$0 ~ /verity-sig/ {
+    for (i = 1; i <= NF; i++) { if ($i == "start") s = $(i + 1); if ($i == "size") n = $(i + 1) } }
+  END { print s, n }')
+
 sudo systemctl stop sysext-update.timer
-sudo sfdisk -d /var/lib/extensions/server.sysext.raw  # the verity-sig row: start, size; sector-size 512
-sudo cp -a /var/lib/extensions/server.sysext.raw /tmp/server.sysext.raw.good
-sudo cp -a /var/lib/extensions/server.sysext.raw /tmp/server.sysext.raw.bad
-sudo dd if=/tmp/server.sysext.raw.bad of=/tmp/sig.json bs=512 skip=<sig-start> count=<sig-size> status=none
+sudo install -D -m 0644 /usr/lib/verity.d/homelab-sysext.pem /etc/verity.d/homelab-sysext.crt
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed; echo "rc=$?"   # 0
+
+sudo cp -a "$image" /tmp/server.sysext.raw.good
+sudo cp -a "$image" /tmp/server.sysext.raw.bad
+sudo dd if=/tmp/server.sysext.raw.bad of=/tmp/sig.json bs=512 skip="$start" count="$size" status=none
 sudo python3 - /tmp/sig.json <<'PY'
 import re, sys
 b = open(sys.argv[1], 'rb').read()
@@ -2235,21 +2247,26 @@ b = bytearray(b)
 b[i] = ord('A') if b[i] != ord('A') else ord('B')
 open(sys.argv[1], 'wb').write(bytes(b))
 PY
-sudo dd if=/tmp/sig.json of=/tmp/server.sysext.raw.bad bs=512 seek=<sig-start> conv=notrunc status=none
-sudo mv /tmp/server.sysext.raw.bad /var/lib/extensions/server.sysext.raw
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed; echo "rc=$?"
+sudo dd if=/tmp/sig.json of=/tmp/server.sysext.raw.bad bs=512 seek="$start" conv=notrunc status=none
+sudo mv /tmp/server.sysext.raw.bad "$image"
+
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed; echo "rc=$?"   # nonzero
 sudo systemd-sysext status                            # still merged: the plane never moved
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed; echo "rc=$?"
-sudo cp -a /tmp/server.sysext.raw.good /var/lib/extensions/server.sysext.raw
-sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=verity+signed; echo "rc=$?"   # 0
+
+sudo cp -a /tmp/server.sysext.raw.good "$image"
+sudo systemd-sysext refresh --always-refresh=yes --image-policy=root=signed; echo "rc=$?"   # 0
 sudo rm -f /tmp/server.sysext.raw.good /tmp/sig.json
+sudo rm -f /etc/verity.d/homelab-sysext.crt
+sudo rmdir --ignore-fail-on-non-empty /etc/verity.d
 sudo systemctl start sysext-update.timer
 ```
 
-The first `rc` is nonzero and the second is zero: the same bytes are refused under
-`root=signed` and merged under the old string. If the first is zero the signature
-still verified, and if both fail the envelope no longer parses; restore and retry
-in either case. A timer run that
+The four `rc`s are 0, nonzero, 0, 0: the signed image merges, the tampered copy is
+refused under `root=signed` and merged under the old string, and the restored file
+merges again. If the tampered `refresh` is zero the signature still verified, and
+if both of its calls fail the envelope no longer parses; restore and retry in
+either case. A timer run that
 merges a refused image exits through `OnFailure=deploy-page@sysext-update.service`.
 The restore is part of the drill — `sysext-boot.service` merges the same file at
 the next boot. The drill runs after a boot whose image carries the `.crt` anchor;
