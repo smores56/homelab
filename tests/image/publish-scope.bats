@@ -76,89 +76,7 @@ EOF
 		hosts/server/sysext/payload.tsv)
 }
 
-@test "a filter that claims a path neither artifact is built from is refused" {
-	# The reboot the design counts: a CI-only script on the image's trigger.
-	fixture=$BATS_TEST_TMPDIR/image.yml
-	sed 's|^      - "hosts/server/Containerfile"$|      - "hosts/server/Containerfile"\n      - "scripts/check/**"|' \
-		"$image_workflow" >"$fixture"
-	grep -qF '      - "scripts/check/**"' "$fixture" || fail "the fixture did not gain the entry"
-	run "$checker" --check --image-workflow "$fixture"
-	assert_failure
-	assert_output --partial 'scripts/check/publish-scope.sh cannot change either artifact'
-	assert_output --partial 'triggers on it'
-}
-
-@test "a filter that stops naming a source the image is built from is refused" {
-	# The other direction, which is an image that stays silently stale instead of
-	# absent: the entry is removed and packing nothing happens. Every host's
-	# filter is held to it, because the failure is per host and silent.
-	for host in "${hosts[@]}"; do
-		fixture=$BATS_TEST_TMPDIR/image-$host.yml
-		grep -vF '      - "lib/pins.env"' ".github/workflows/publish-$host-image.yml" >"$fixture"
-		grep -qF -- '- "lib/pins.env"' "$fixture" && fail "$host still names lib/pins.env"
-		run "$checker" --check --host "$host" --image-workflow "$fixture"
-		assert_failure
-		assert_output --partial 'lib/pins.env is boot contract'
-		assert_output --partial 'does not trigger on it: the image stays stale'
-	done
-}
-
-@test "a filter that claims the other artifact's path is refused" {
-	# An image-only path on the extension's trigger is a DDI rebuilt for a tree
-	# the extension does not ship; the reverse is the OS rebuild this split ends.
-	fixture=$BATS_TEST_TMPDIR/sysext.yml
-	sed 's|^      - "hosts/server/sysext/\*\*"$|      - "hosts/server/sysext/**"\n      - "hosts/server/rootfs/**"|' \
-		"$sysext_workflow" >"$fixture"
-	grep -qF '      - "hosts/server/rootfs/**"' "$fixture" || fail "the fixture did not gain the entry"
-	run "$checker" --check --sysext-workflow "$fixture"
-	assert_failure
-	assert_output --partial 'hosts/server/rootfs/etc/pam.d/sudo changes the image only'
-	assert_output --partial 'triggers on it'
-}
-
-@test "a payload row the extension's filter does not name is refused" {
-	# The manifest is the table; the filter is a copy of its left column, and a
-	# row added to one without the other publishes nothing for the new content.
-	fixture=$BATS_TEST_TMPDIR/sysext.yml
-	grep -vF '      - "hosts/server/scripts/tailscale-cli.sh"' "$sysext_workflow" >"$fixture"
-	run "$checker" --check --sysext-workflow "$fixture"
-	assert_failure
-	assert_output --partial 'hosts/server/scripts/tailscale-cli.sh is runtime plane'
-	assert_output --partial 'does not trigger on it: the extension stays stale'
-}
-
-@test "the filter reading takes any YAML quoting, and only the entries" {
-	# The assertion is the coverage, not the spelling: a bare or single-quoted
-	# entry is the same filter, a `!` entry excludes, and a comment inside the
-	# list is not a pattern.
-	fixture=$BATS_TEST_TMPDIR/image.yml
-	awk '
-        /^    paths:$/ { print; print "      # a comment inside the list is not an entry"; next }
-        /^      - "/ {
-            entry = $0
-            sub(/^      - "/, "", entry)
-            sub(/"$/, "", entry)
-            printf "      - %s\n", (NR % 3 == 0) ? entry : (NR % 3 == 1) ? "\047" entry "\047" : entry
-            next
-        }
-        { print }
-    ' "$image_workflow" >"$fixture"
-	run "$checker" --check --image-workflow "$fixture"
-	assert_success
-}
-
-@test "a wildcard that does not cross a directory is refused" {
-	# GitHub reads `lib/*` as one component and bash reads it as the whole tree,
-	# so a checker that accepted it would pass a filter that publishes more than
-	# it claims.
-	fixture=$BATS_TEST_TMPDIR/image.yml
-	sed 's|^      - "lib/pins.env"$|      - "lib/*"|' "$image_workflow" >"$fixture"
-	run "$checker" --check --image-workflow "$fixture"
-	assert_failure
-	assert_output --partial 'lib/* is a single-segment glob'
-}
-
-@test "the sets and the workflow filters are the same list" {
+@test "the two sets are printed for a human" {
 	# --sets is the derived side, printed for a human; the workflows' paths: are
 	# the declared side. Nothing asserts they are equal by hand: --check does, and
 	# this test only proves --sets reports the two sets rather than one.
@@ -184,11 +102,10 @@ EOF
 
 # --- every host (SDLC #1234, T9) ---------------------------------------------
 
-@test "each host's filter is the boot set its tree derives" {
+@test "each host's caller is the classifier, and the tree still derives its sets" {
 	# The four hosts share one publish definition and differ only in what their
-	# Containerfile copies, so one checker runs four derivations: the edge used to
-	# claim `lib/**` whole, which is the OS rebuild and reboot for code the image
-	# never reads, and the laptop and tang filters had the same shape.
+	# Containerfile copies. The caller no longer carries a filter to compare: it
+	# delegates the trigger, and --check still proves the tree's derivation.
 	for host in "${hosts[@]}"; do
 		run "$checker" --check --host "$host"
 		assert_success
@@ -202,37 +119,30 @@ EOF
 	assert_output --partial ', 0 runtime, 0 both, '
 }
 
-@test "each host's filter is what --sets prints, entry for entry" {
-	# --check proves the filter covers every tracked path the derivation names;
-	# this proves the two are one list, so the filter can be regenerated from
-	# --sets after a COPY moves instead of being edited until the counts match.
+@test "every caller delegates its trigger and names its host and artifact" {
+	# The cutover's static shape: no caller keeps a paths: list, every caller
+	# calls the one classifier, and each names the host and artifact it builds.
 	for host in "${hosts[@]}"; do
-		"$checker" --sets --host "$host" | awk -F'\t' '$1 == "boot" { print $2 }' |
-			LC_ALL=C sort >"$BATS_TEST_TMPDIR/derived"
-		sed -n '/^    paths:/,/^  workflow_dispatch:/p' \
-			".github/workflows/publish-$host-image.yml" |
-			sed -n 's/^ *- "\(.*\)"$/\1/p' | LC_ALL=C sort >"$BATS_TEST_TMPDIR/declared"
-		run diff -u "$BATS_TEST_TMPDIR/derived" "$BATS_TEST_TMPDIR/declared"
-		assert_success
+		caller=.github/workflows/publish-$host-image.yml
+		grep -qF 'uses: ./.github/workflows/classify-push.yml' "$caller" ||
+			fail "$caller does not call the classifier"
+		if grep -q '^    paths:' "$caller"; then fail "$caller still carries a path list"; fi
+		grep -qF "host: $host" "$caller" || fail "$caller does not name $host"
+		grep -qF 'artifact: image' "$caller" || fail "$caller does not name the image"
+		grep -qF "needs.classify.outputs.image == 'true'" "$caller" ||
+			fail "$caller does not condition on the image output"
+	done
+	for host in server edge laptop; do
+		caller=.github/workflows/publish-$host-sysext.yml
+		grep -qF 'uses: ./.github/workflows/classify-push.yml' "$caller" ||
+			fail "$caller does not call the classifier"
+		if grep -q '^    paths:' "$caller"; then fail "$caller still carries a path list"; fi
+		grep -qF "host: $host" "$caller" || fail "$caller does not name $host"
+		grep -qF 'artifact: sysext' "$caller" || fail "$caller does not name the sysext"
+		grep -qF "needs.classify.outputs.sysext == 'true'" "$caller" ||
+			fail "$caller does not condition on the sysext output"
 	done
 }
-
-@test "a host filter that claims a tree no COPY reads is refused" {
-	# The blanket `lib/**` this task removes: it published the OS for the
-	# data-plane library, the sysext recipe and the docs beside it, none of which
-	# a host Containerfile copies.
-	for host in edge laptop tang; do
-		fixture=$BATS_TEST_TMPDIR/$host-lib.yml
-		sed 's|^      - "scripts/build-image.sh"$|      - "scripts/build-image.sh"\n      - "lib/**"|' \
-			".github/workflows/publish-$host-image.yml" >"$fixture"
-		grep -qF '      - "lib/**"' "$fixture" || fail "the fixture did not gain the entry"
-		run "$checker" --check --host "$host" --image-workflow "$fixture"
-		assert_failure
-		assert_output --partial 'cannot change either artifact'
-		assert_output --partial 'triggers on it'
-	done
-}
-
 @test "an unknown host is refused rather than derived" {
 	# The host selects the Containerfile, the manifest and the facts, so a typo
 	# has to stop before it reads another host's tree and calls the result this

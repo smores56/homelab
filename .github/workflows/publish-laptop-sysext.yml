@@ -15,20 +15,6 @@ name: publish-laptop-sysext
 on:
   push:
     branches: [main]
-    paths:
-      # The manifest and everything it ships: the session config is authored
-      # here, so a row and its file move together.
-      - "hosts/laptop/sysext/**"
-      # The recipe: stage.sh assembles the payload, terra-pair.sh resolves and
-      # extracts the pair, build.sh makes and signs the DDI, label.sh takes the
-      # target's labels.
-      - "lib/sysext/**"
-      # The facts stage.sh renders extension-release.laptop from.
-      - "lib/hosts.d/laptop.env"
-      # The definition this caller runs: without it a fix to the shared build,
-      # sign or release step triggers no publish.
-      - ".github/workflows/publish-sysext.yml"
-      - ".github/workflows/publish-laptop-sysext.yml"
   # Terra rebuilds the pair up to four times a day, so the schedule is its
   # cadence, half an hour behind it: a night the pair did not move resolves the
   # same NEVRA and publishes nothing.
@@ -46,7 +32,16 @@ permissions:
   contents: write
 
 jobs:
+  classify:
+    uses: ./.github/workflows/classify-push.yml
+    with:
+      host: laptop
+      artifact: sysext
+      before: ${{ github.event.before }}
+      sha: ${{ github.sha }}
   publish:
+    needs: classify
+    if: needs.classify.outputs.sysext == 'true'
     uses: ./.github/workflows/publish-sysext.yml
     with:
       host: laptop

@@ -21,75 +21,6 @@ name: publish-server-sysext
 on:
   push:
     branches: [main]
-    paths:
-      # The manifest itself, and whatever else the host's sysext tree grows: a
-      # row added or removed changes what the extension ships.
-      - "hosts/server/sysext/**"
-      # The recipe: stage.sh assembles the payload, build.sh makes and signs the
-      # DDI, label.sh takes the target's labels. A fix here is the extension's,
-      # not the image's -- unless the image's own build reads the file, which is
-      # the case for prune-image.sh, and the checker's "both" is what says so.
-      - "lib/sysext/**"
-      # The facts stage.sh renders extension-release.<host> from.
-      - "lib/hosts.d/server.env"
-      # The payload's own sources, one line per manifest row: the programs and
-      # units the extension ships instead of the image. These are exactly
-      # hosts/server/sysext/payload.tsv's left column, and
-      # scripts/check/publish-scope.sh fails when the two disagree.
-      - "hosts/server/scripts/restic-plane-common.sh"
-      - "hosts/server/scripts/restic-backup.sh"
-      - "hosts/server/scripts/restic-verify.sh"
-      - "hosts/server/scripts/restic-init.sh"
-      - "hosts/server/scripts/restic-restore-drill.sh"
-      - "hosts/server/scripts/restic-feeds-drill.sh"
-      - "hosts/server/units/systemd/restic-backup@.service"
-      - "hosts/server/units/systemd/restic-backup-ssd.timer"
-      - "hosts/server/units/systemd/restic-backup-hdd.timer"
-      - "hosts/server/units/systemd/restic-backup-r2.timer"
-      - "hosts/server/units/systemd/restic-verify.service"
-      - "hosts/server/units/systemd/restic-verify.timer"
-      - "hosts/server/units/systemd/restic-init.service"
-      - "hosts/server/scripts/immich-dump.sh"
-      - "hosts/server/units/systemd/immich-dump.service"
-      - "hosts/server/units/systemd/immich-dump.timer"
-      - "hosts/server/scripts/tailscale-serve.sh"
-      - "hosts/server/scripts/tailscale-cli.sh"
-      - "hosts/server/units/systemd/tailscale-serve.service"
-      - "hosts/server/scripts/repo-archive-capture.sh"
-      - "hosts/server/units/systemd/repo-archive.service"
-      - "hosts/server/units/systemd/repo-archive.timer"
-      - "hosts/server/scripts/state-snapshot.sh"
-      - "hosts/server/units/systemd/state-snapshot.service"
-      - "hosts/server/units/systemd/state-snapshot.timer"
-      - "hosts/server/units/quadlet/agent-collect.network"
-      - "hosts/server/units/quadlet/agent-egress-proxy.container"
-      - "hosts/server/units/quadlet/agent-general.container"
-      - "hosts/server/units/quadlet/agent-general.network"
-      - "hosts/server/units/quadlet/agent-local.container"
-      - "hosts/server/units/quadlet/agent-local.network"
-      - "hosts/server/units/quadlet/agent-media.container"
-      - "hosts/server/units/quadlet/agent-model.container"
-      - "hosts/server/units/quadlet/agent-proxy.container"
-      - "hosts/server/units/quadlet/agent-waterfox.network"
-      - "hosts/server/units/quadlet/immich-machine-learning.container"
-      - "hosts/server/units/quadlet/immich-postgres.container"
-      - "hosts/server/units/quadlet/immich-server.container"
-      - "hosts/server/units/quadlet/immich-valkey.container"
-      - "hosts/server/units/quadlet/immich.network"
-      - "hosts/server/units/quadlet/navidrome.container"
-      - "hosts/server/units/quadlet/navidrome.network"
-      - "hosts/server/units/quadlet/opdshelf.container"
-      - "hosts/server/units/quadlet/opdshelf.network"
-      - "hosts/server/units/quadlet/agent-config.container"
-      - "hosts/server/units/quadlet/source-watch.container"
-      - "hosts/server/units/quadlet/syncthing-hostcheck.container"
-      - "hosts/server/units/quadlet/syncthing.container"
-      - "hosts/server/units/quadlet/tinyfish-proxy.container"
-      # The definition this caller runs. Without it a fix to the shared build,
-      # sign or release step triggers no publish at all, and the last DDI that
-      # happened to be built from an older definition stays current.
-      - ".github/workflows/publish-sysext.yml"
-      - ".github/workflows/publish-server-sysext.yml"
   workflow_dispatch:
 
 permissions:
@@ -99,7 +30,16 @@ permissions:
   contents: write
 
 jobs:
+  classify:
+    uses: ./.github/workflows/classify-push.yml
+    with:
+      host: server
+      artifact: sysext
+      before: ${{ github.event.before }}
+      sha: ${{ github.sha }}
   publish:
+    needs: classify
+    if: needs.classify.outputs.sysext == 'true'
     # The build, sign and release are publish-sysext.yml's: what is left here is
     # this host's trigger and its one input.
     uses: ./.github/workflows/publish-sysext.yml

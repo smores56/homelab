@@ -18,45 +18,6 @@ on:
     # and adds the pins (its own and the shared ones) and the definitions that
     # build and sign. `--check --host laptop` holds this list to that derivation
     # in both directions, and hosts/laptop/check.sh runs it.
-    paths:
-      # The host tree and every source this image copies from it: the session
-      # rootfs, the plane templates the renderer installs, the policy tables and
-      # anchors, the sudoers gate, and the package list the compositor sysext carries.
-      - "hosts/laptop/Containerfile"
-      - "hosts/laptop/rootfs/**"
-      - "lib/containers/sysext-verity.pem"
-      - "lib/systemd/render-units.py"
-      - "lib/systemd/units/sysext-boot.service.in"
-      - "lib/systemd/units/sysext-first-boot.service.in"
-      - "lib/systemd/units/sysext-update.service.in"
-      - "lib/systemd/units/sysext-update.timer.in"
-      - "lib/systemd/units/platform-update.service.in"
-      - "lib/systemd/units/platform-update.timer.in"
-      - "lib/hosts.d/laptop.env"
-      - "hosts/laptop/sysext/packages.txt"
-      - "scripts/lib/**"
-      - "scripts/sysext-update.sh"
-      - "lib/containers/policy.json"
-      - "lib/containers/render-policy.sh"
-      - "lib/containers/policy.d/laptop.json"
-      - "lib/containers/registries.d/ghcr.io-homelab.yaml"
-      - "lib/containers/cosign.pub"
-      - "lib/sudoers/10-human-gate"
-      - "lib/sudoers/20-sops-env"
-      # The build's own inputs: the builder's exclusions, the pins (the shared
-      # file, and this host's own where it keeps one), the two programs that build
-      # and render, and the definitions that build and sign.
-      - ".containerignore"
-      - "lib/pins.env"
-      - "scripts/build-image.sh"
-      - "scripts/render-ignition.sh"
-      - ".github/workflows/publish-bootc.yml"
-      - ".github/actions/sign-image/action.yml"
-      - ".github/workflows/publish-laptop-image.yml"
-      - "hosts/laptop/pins.env"
-      # The payload's rows, pruned back out of the image after the directory COPY
-      # reads them: they are the extension's, and its trigger publishes them.
-      - "!hosts/laptop/sysext/usr/share/umbriel/config.toml"
   workflow_dispatch:
 
 permissions:
@@ -64,10 +25,18 @@ permissions:
   packages: write
 
 jobs:
+  classify:
+    uses: ./.github/workflows/classify-push.yml
+    with:
+      host: laptop
+      artifact: image
+      before: ${{ github.event.before }}
+      sha: ${{ github.sha }}
   publish:
+    needs: classify
     # The signing key lives in the environment, and only main is a release:
     # a dispatch from a branch must not publish or move `latest`.
-    if: github.ref == 'refs/heads/main'
+    if: needs.classify.outputs.image == 'true' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/publish-bootc.yml
     with:
       image: laptop

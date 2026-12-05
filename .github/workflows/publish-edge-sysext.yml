@@ -26,29 +26,6 @@ name: publish-edge-sysext
 on:
   push:
     branches: [main]
-    paths:
-      # The manifest itself, and whatever else the host's sysext tree grows.
-      - "hosts/edge/sysext/**"
-      # The recipe: stage.sh assembles the payload, build.sh makes and signs the
-      # DDI, label.sh takes the target's labels, and prune-image.sh is the image's
-      # half of the same line (so it republishes both artifacts).
-      - "lib/sysext/**"
-      # The facts stage.sh renders extension-release.edge from, and the one the
-      # updater's post-merge hook is named by.
-      - "lib/hosts.d/edge.env"
-      # The payload's own sources, one line per manifest row: the config and the
-      # units that serve it, authored in the image's rootfs and pruned back out of
-      # it. These are exactly hosts/edge/sysext/payload.tsv's left column, and
-      # scripts/check/publish-scope.sh fails when the two disagree.
-      - "hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service"
-      - "hosts/edge/rootfs/usr/lib/systemd/system/recovery.service"
-      - "hosts/edge/rootfs/usr/share/homelab/Caddyfile"
-      - "hosts/edge/rootfs/usr/libexec/caddy-apply"
-      # The definition this caller runs. Without it a fix to the shared build,
-      # sign or release step triggers no publish at all, and the last DDI that
-      # happened to be built from an older definition stays current.
-      - ".github/workflows/publish-sysext.yml"
-      - ".github/workflows/publish-edge-sysext.yml"
   workflow_dispatch:
 
 permissions:
@@ -58,7 +35,16 @@ permissions:
   contents: write
 
 jobs:
+  classify:
+    uses: ./.github/workflows/classify-push.yml
+    with:
+      host: edge
+      artifact: sysext
+      before: ${{ github.event.before }}
+      sha: ${{ github.sha }}
   publish:
+    needs: classify
+    if: needs.classify.outputs.sysext == 'true'
     # The build, sign and release are publish-sysext.yml's: what is left here is
     # this host's trigger and its one input.
     uses: ./.github/workflows/publish-sysext.yml

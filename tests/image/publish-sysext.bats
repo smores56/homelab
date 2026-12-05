@@ -56,13 +56,17 @@ recipe=lib/sysext/build.sh
     assert_success
     grep -qF 'host: server' "$caller"
     grep -qF 'uses: ./.github/workflows/publish-sysext.yml' "$caller"
-    grep -qF 'hosts/server/sysext/**' "$caller"
-    grep -qF 'lib/sysext/**' "$caller"
-    grep -qF '.github/workflows/publish-sysext.yml' "$caller"
-    # What the caller names is the manifest's left column and the recipe, held
-    # there by the publish split's checker: a payload row without a line in the
-    # caller is a runtime change that publishes nothing.
-    run scripts/check/publish-scope.sh --check
+    grep -qF 'uses: ./.github/workflows/classify-push.yml' "$caller"
+    grep -qF 'artifact: sysext' "$caller"
+    # What the classifier routes to the caller is the manifest's left column and
+    # the recipe, held there by the publish split's checker: a payload row
+    # without a runtime path is a change that publishes nothing.
+    run scripts/check/publish-scope.sh --sets --host server
+    assert_success
+    assert_output --partial "runtime"$'\t'"hosts/server/sysext/**"
+    assert_output --partial "runtime"$'\t'"lib/sysext/build.sh"
+    assert_output --partial "runtime"$'\t'".github/workflows/publish-sysext.yml"
+    run scripts/check/publish-scope.sh --check --host server
     assert_success
 }
 
@@ -74,9 +78,14 @@ recipe=lib/sysext/build.sh
         run test -s ".github/workflows/publish-$host-sysext.yml"
         assert_success
         grep -qF "host: $host" ".github/workflows/publish-$host-sysext.yml"
-        grep -qF "hosts/$host/sysext/**" ".github/workflows/publish-$host-sysext.yml"
+        grep -qF 'uses: ./.github/workflows/classify-push.yml' \
+            ".github/workflows/publish-$host-sysext.yml"
+        grep -qF 'artifact: sysext' ".github/workflows/publish-$host-sysext.yml"
         grep -qF 'uses: ./.github/workflows/publish-sysext.yml' \
             ".github/workflows/publish-$host-sysext.yml"
+        run scripts/check/publish-scope.sh --sets --host "$host"
+        assert_success
+        assert_output --partial "runtime"$'\t'"hosts/$host/sysext/**"
     done
     run scripts/check/publish-scope.sh --check
     assert_success
