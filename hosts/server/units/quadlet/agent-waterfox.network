@@ -1,19 +1,26 @@
 # The browsing collector's only network, and the reason its reach is one suffix.
 #
 # `Internal=true` means no default route and no NAT: a container here can reach
-# its peers on this bridge and nothing else -- not the collectors' network, not
-# the LAN, not the internet. Two peers answer: the allowlist proxy and the
-# allowlist DNS responder, both dual-homed onto agent-collect.network for their
-# own upstream.
+# its peer on this bridge and nothing else -- not the collectors' network, not the
+# LAN, not the internet. One peer answers: the allowlist proxy, dual-homed onto
+# agent-collect.network for its own upstream. The DNS responder that used to share
+# the bridge is deleted with the browser: the Sync reader names the proxy by
+# address and sends the target host inside CONNECT, so no name is ever resolved
+# here, and Podman ignores `--dns` on an internal bridge anyway.
 #
-# The subnet is explicit because the proxy and the resolver are addressed by
-# prefs written before the browser starts, and a name would have to be resolved
-# by the very resolver that exists to refuse names it does not know. It is one
-# block above the retired `agent-brave.network` bridge (10.89.73.0/24), which
-# this file replaces: reusing its subnet would collide with the old network until
-# an operator removed it, and Podman refuses two bridges on one subnet.
+# The name is historical. The headless browser that named this bridge is deleted
+# and `agent-collect@sync` is now its only client; renaming the bridge means
+# deleting `systemd-agent-waterfox` on a live host first, because Podman refuses
+# two bridges on one subnet, so that waits for a maintenance window.
+#
+# The subnet is explicit because the proxy is addressed by the value the reader is
+# given before it starts, and a name would have to be resolved by a resolver this
+# bridge does not have. It is one block above the retired `agent-brave.network`
+# bridge (10.89.73.0/24), which this file replaces: reusing its subnet would
+# collide with the old network until an operator removed it, and Podman refuses
+# two bridges on one subnet.
 [Unit]
-Description=Smortress agent-waterfox network (no egress; proxy and resolver only)
+Description=Smortress browsing-collector network (no egress; allowlist proxy only)
 
 [Network]
 Subnet=10.89.74.0/24

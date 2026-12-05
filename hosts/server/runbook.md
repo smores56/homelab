@@ -1766,10 +1766,9 @@ pin and the memory arithmetic in the unit do not move.
 ```sh
 scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
 sudo systemctl stop agent-collect-finance.timer \
-  agent-collect-calendar.timer agent-collect-waterfox.path \
-  agent-collect-waterfox.timer
+  agent-collect-calendar.timer agent-collect-sync.timer
 sudo systemctl stop agent-mail-stream.service agent-tmail.service \
-  agent-waterfox.service syncthing.service
+  syncthing.service
 sudo systemctl stop agent-local.service agent-general.service agent-proxy.service
 sudo scripts/agent-runtime-drill.sh mounts
 sudo scripts/agent-runtime-drill.sh credentials

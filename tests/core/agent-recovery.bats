@@ -46,7 +46,7 @@ unit_class() { # path -> general|personal|aux|seed|ambiguous
     case $name in
         # The media sidecar is the personal deployment's: it holds the Immich key
         # and the mail password and serves agent-local only, never agent-general.
-        *local* | *personal* | *collect* | *mail* | *waterfox* | *media*) personal=1 ;;
+        *local* | *personal* | *collect* | *mail* | *media*) personal=1 ;;
     esac
     if ((general && personal)); then
         printf 'ambiguous\n'

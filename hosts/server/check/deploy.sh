@@ -399,22 +399,15 @@ check "the seed quadlet runs the installed script" \
 # not here: this image must carry no copy of them, which is what keeps an agent-code
 # change off the OS rebuild path. The units import them from the image and mount
 # nothing from the host, so there is no second copy to drift.
-for path in 'apps/waterfox_ingest' 'apps/agent_proxy' \
+for path in 'apps/agent_proxy' \
   'lib/python/data_plane' '/usr/lib/data-plane' '/usr/libexec/agent-proxy'; do
   check "the host image ships no $path" lacks "$path" hosts/server/Containerfile
 done
 check "the proxy unit mounts no host copy of its program" \
   lacks 'Volume=/usr/libexec/agent-proxy' hosts/server/units/quadlet/agent-proxy.container
-for unit in hosts/server/units/systemd/agent-waterfox-seed.service \
-  hosts/server/units/systemd/agent-collect@.service \
-  hosts/server/units/systemd/agent-collect@waterfox.service.d/10-collect.conf; do
+for unit in hosts/server/units/systemd/agent-collect@.service \
+  hosts/server/units/systemd/agent-collect@sync.service.d/10-collect.conf; do
   check "$unit mounts no host copy of the tree" lacks '--volume /usr/lib/data-plane' "$unit"
-done
-# The programs' own list has to be complete in the image that does carry them: a
-# module left out is an import error at the first start.
-for module in apps/waterfox_ingest/*.py; do
-  check "the runtime image installs ${module#apps/}" \
-    has "$module" images/agent-runtime/Containerfile
 done
 check "the runtime image installs the facade libraries" \
   has 'lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/' \
@@ -428,12 +421,8 @@ if grep -qE '^COPY.*/tests' images/agent-runtime/Containerfile; then
 else
   ok "the runtime image ships no test suite"
 fi
-check "the browser unit ships with the egress gate it depends on" \
-  payload_ships '/usr/share/containers/systemd/agent-waterfox.container'
-check "the browser's egress proxy ships with it" \
+check "the browsing gate's proxy ships in the extension" \
   payload_ships '/usr/share/containers/systemd/agent-egress-proxy.container'
-check "the browser's DNS gate ships with it" \
-  payload_ships '/usr/share/containers/systemd/agent-egress-dns.container'
 check "Syncthing's sync port is permitted on the tailscale zone" \
   has '<port port="22000" protocol="tcp"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 check "Syncthing's QUIC port is permitted on the tailscale zone" \

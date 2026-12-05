@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# The collectors: one template, four drop-ins, and the timers that were already
+# The collectors: one template, three drop-ins, and the timers that were already
 # per collector.
 #
 # One file of the suite that was tests/core/app-quadlets.bats, split so bats can
@@ -14,7 +14,7 @@
 # budgets, sources, addresses, credentials and subcommands. SDLC #1212 deleted the
 # four that walked a local tree -- notes, tasks, photos and music -- because the
 # trees they copied are mounted where they already live; the tables below are the
-# four API collectors that are left, and the last two tests are the tripwire
+# three API collectors that are left, and the last two tests are the tripwire
 # against the deleted set returning. What it asserts about
 # the *shared* half (the digest, the hardening, the Python environment) is one
 # check over the template plus one over every stage of every fragment, so the
@@ -33,24 +33,22 @@ drop_in() { # instance -> the fragment that says what this collector is
   printf 'hosts/server/units/systemd/agent-collect@%s.service.d/10-collect.conf\n' "$1"
 }
 
-# The four collectors: what starts one, when, and how long its stages may take.
+# The three collectors: what starts one, when, and how long its stages may take.
 # The schedule and the budget are parity facts moved out of the old units, not
 # preferences chosen again, so each is asserted verbatim.
 collector_schedules=(
-  "waterfox|hosts/server/units/systemd/agent-collect-waterfox.timer|*-*-* 00/6:20:00|600"
   "sync|hosts/server/units/systemd/agent-collect-sync.timer|*:0/15|300"
   "calendar|hosts/server/units/systemd/agent-collect-calendar.timer|*-*-* 00/2:40:00|900"
   "finance|hosts/server/units/systemd/agent-collect-finance.timer|*-*-* 06:30:00|300"
 )
 
-# The same four again: the address a collection stage gets, the credential only
+# The same three again: the address a collection stage gets, the credential only
 # the provider collectors hold, the ordering their source dataset needs, the
 # arguments that name the collector's own module and input, the path that has to
 # exist first, and the source tree the collection stage is handed read-only. The
 # collector that took its own snapshot leaves the source empty, because its source
 # is the quarantine copy its first stage writes.
 collector_shapes=(
-  "waterfox|none|||browsing --database /quarantine/places.sqlite --feed /feeds/browsing|/var/lib/agent/local/quarantine/waterfox-profile/profile/places.sqlite|/var/lib/agent/local/quarantine/waterfox:/quarantine:ro"
   "sync|none|||browsing-sync --records /sync/history.json --feed /feeds/browsing|/var/lib/agent/local/quarantine/firefox-sync/session.secret|/var/lib/agent/local/quarantine/firefox-sync:/sync:ro"
   "calendar|systemd-agent-collect||sops-decrypt.service quadlet-secrets.service agent-collect-network.service|calendar --entities /entities --feed /feeds/calendar --pages /pages|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro --volume /srv/calendar:/pages:z"
   "finance|systemd-agent-collect|simplefin-access-url|sops-decrypt.service quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance||"
@@ -182,8 +180,8 @@ collector_stages() { # instance -> number of stages the merged unit runs
 }
 
 @test "the collector template is the only collector unit that names the runtime image" {
-  # `hosts/server/units/systemd/agent-collect*` covers the template, the four
-  # fragments and the four timers: the reference belongs to the template alone,
+  # `hosts/server/units/systemd/agent-collect*` covers the template, the three
+  # fragments and the three timers: the reference belongs to the template alone,
   # and every stage in every fragment spells `$AGENT_COLLECT_IMAGE` instead. No
   # digest appears anywhere: the reference floats and the mirror moves it.
   assert_equal "$(grep -rlF 'agent-runtime@sha256' hosts/server/units/systemd/agent-collect* || true)" ""
@@ -257,8 +255,8 @@ collector_stages() { # instance -> number of stages the merged unit runs
     grep -qE '^After=.*agent-config\.service' "$template"
 }
 
-@test "the collector set is the four instances, and no collector service is left behind" {
-  # Four collectors, each with one fragment for the things only that collector
+@test "the collector set is the three instances, and no collector service is left behind" {
+  # Three collectors, each with one fragment for the things only that collector
   # knows. The set is compared exactly, so a fragment for a deleted collector --
   # notes, tasks, photos or music -- is a failure here and not a quiet extra.
   local expected
@@ -378,7 +376,10 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
 # this failing, and neither can the replica store the four committed into.
 @test "the deleted local-tree collectors are gone from the package and from units" {
   local name
-  for name in notes tasks photos music media mail; do
+  # `waterfox` is in this list for its units: the pass it named now runs against
+  # the account's Sync records, so a watcher, a timer or a fragment for the
+  # browser is a deleted collector back.
+  for name in notes tasks photos music media mail waterfox; do
     if [[ -e lib/python/data_plane/collectors/raw/$name.py ]]; then
       printf 'lib/python/data_plane/collectors/raw/%s.py is back\n' "$name" >&2
       return 1
@@ -388,15 +389,19 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
       return 1
     fi
   done
+  if [[ -e apps/waterfox_ingest ]]; then
+    printf 'apps/waterfox_ingest is back\n' >&2
+    return 1
+  fi
 }
 
 @test "the API collectors are two stages: one of their own, and the collection" {
   local name
-  # The browsing collectors' own stage is the snapshot and the Sync pull, the
-  # calendar's the dump, and finance's the hledger projection the collection
-  # feeds. The pull runs a static binary rather than Python, which is why its
-  # entrypoint and its environment are asserted below rather than assumed.
-  for name in waterfox sync calendar finance; do
+  # The Sync collector's own stage is the pull, the calendar's the dump, and
+  # finance's the hledger projection the collection feeds. The pull runs a static
+  # binary rather than Python, which is why its entrypoint and its environment are
+  # asserted below rather than assumed.
+  for name in sync calendar finance; do
     assert_equal "$(collector_stages "$name")" 2
   done
 }
@@ -454,7 +459,6 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   enabled=$(sed -n '/systemctl enable \\$/,/;[[:space:]]*\\$/p' hosts/server/Containerfile |
     grep -oE 'agent-collect[a-z0-9@.-]*' | sort -u)
   expected=$({ printf '%s\n' "${collector_schedules[@]}" | cut -d'|' -f2
-    printf '%s\n' hosts/server/units/systemd/agent-collect-waterfox.path
   } | xargs -n1 basename | sort)
   assert_equal "$enabled" "$expected"
 }

@@ -377,13 +377,9 @@ collector_containers=(
   agent-mail-stream
   agent-calendar-dump
   agent-collect-calendar
-  agent-waterfox-snapshot
-  agent-collect-waterfox
-  agent-waterfox-seed
+  agent-collect-sync
   agent-tmail
-  agent-waterfox
   agent-egress-proxy
-  agent-egress-dns
 )
 
 # A host secret this drill cannot see at all proves nothing about the

@@ -95,11 +95,6 @@ app_images=(
   # responder, the only two peers a browsing collector may reach. Built here
   # because the policy and the checks that enforce it are ours.
   'agent-egress|built:apps/agent_egress/image/Containerfile'
-  # The browsing collector's provider half: a real Waterfox from the maintainer's
-  # OBS build, which is the only way to get a browser that speaks Firefox Sync.
-  # Built and signed here because the artifact is pinned by version and hash in the
-  # Containerfile rather than mirrored, so the image is ours to rebuild.
-  'waterfox|built:apps/waterfox_ingest/image/Containerfile'
 )
 
 # app_image_upstream NAME -> the row's upstream reference, which is the hold the

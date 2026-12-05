@@ -377,9 +377,6 @@ RUN set -eux; \
       agent-collect-calendar.timer \
       agent-collect-sync.timer \
       agent-mail-stream.service \
-      agent-waterfox-seed.service \
-      agent-collect-waterfox.path \
-      agent-collect-waterfox.timer \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount; \
     systemctl enable 'zfs-scrub-weekly@tank.timer'; \
