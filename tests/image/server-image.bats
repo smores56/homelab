@@ -101,7 +101,9 @@ contains() {
 	refute grep -qE '^(EDGE_)?IMAGE_REPO=' lib/pins.env
 	contains 'lib/hosts.d/$host.env' scripts/build-image.sh
 	contains 'lib/hosts.d/edge.env' "$bootc_publish"
-	contains '- "lib/hosts.d/edge.env"' "$edge_workflow"
+	run scripts/check/publish-scope.sh --sets --host edge
+	assert_success
+	assert_output --partial "boot"$'\t'"lib/hosts.d/edge.env"
 }
 
 # build-image.sh takes the host as its argument, so one script builds every
@@ -148,9 +150,12 @@ contains() {
 @test "the edge publish workflow triggers on its tree and signs the digest" {
 	run test -s "$edge_workflow"
 	assert_success
-	contains '- "hosts/edge/rootfs/**"' "$edge_workflow"
-	contains '- "lib/pins.env"' "$edge_workflow"
 	contains 'image: edge' "$edge_workflow"
+	contains 'uses: ./.github/workflows/classify-push.yml' "$edge_workflow"
+	run scripts/check/publish-scope.sh --sets --host edge
+	assert_success
+	assert_output --partial "boot"$'\t'"hosts/edge/rootfs/**"
+	assert_output --partial "boot"$'\t'"lib/pins.env"
 	contains 'run: scripts/build-image.sh "$IMAGE"' "$bootc_publish"
 	# One environment holds the signing key for every artifact in this
 	# repository, so the shared workflow names it rather than deriving an
@@ -369,45 +374,18 @@ contains() {
 	contains 'sshd -t -o HostKey="$tmp/hostkey"' "$edge_containerfile"
 }
 
-# The path filter exists so a change to what the image is built from republishes
-# it. A tree the Containerfile copies and the filter does not name keeps the last
-# build that touched something else -- the image is stale, not absent, and nothing
-# notices. So the filter list is checked against the Containerfile's own COPY
-# lines instead of being trusted to stay in step by hand.
-@test "the edge publish workflow triggers on every path its Containerfile copies" {
-	filters=()
-	while IFS= read -r line; do
-		filters+=("$line")
-	done < <(sed -n '/^    paths:/,/^  workflow_dispatch:/p' "$edge_workflow" |
-		sed -n 's/^ *- "\(.*\)"$/\1/p')
-	((${#filters[@]} > 0)) || fail "no paths: filters found in $edge_workflow"
-	while read -r instruction src _; do
-		[[ $instruction == COPY ]] || continue
-		# A directory source is named in the filter with the `/**` the COPY's own
-		# trailing slash gives it, and this file's two directory sources are
-		# written without one: the assertion is the coverage, so both spellings
-		# of the same tree are tried.
-		candidates=("$src")
-		[[ -d $src ]] && candidates+=("$src/**")
-		covered=false
-		for candidate in "${candidates[@]}"; do
-			for filter in "${filters[@]}"; do
-				# shellcheck disable=SC2254 # the filter is a glob by design
-				case $candidate in $filter) covered=true ;; esac
-			done
-		done
-		$covered || fail "COPY $src is not matched by a path filter in $edge_workflow"
-	done < <(grep '^COPY ' "$edge_containerfile")
+# The build hash is the classifier's boot set, derived from the Containerfile's
+# own COPY lines. A tree the image copies and the classifier does not call boot
+# would leave the image stale; publish-scope.bats owns that derivation, and this
+# holds the edge's concrete inputs to it.
+@test "the edge build hashes every path its Containerfile copies" {
+	run scripts/check/boot-inputs.sh --host edge --list
+	assert_success
+	assert_output --partial 'hosts/edge/Containerfile'
+	assert_output --partial 'hosts/edge/rootfs/'
+	assert_output --partial 'lib/pins.env'
 }
 
-# The Syncthing GUI's route goes through a loopback proxy and nothing else (design
-# #897, T1/T2). Serve forwards the client's Host unchanged, so the route reaches the
-# GUI through a proxy that rewrites that header; the GUI's own check is on, enforced
-# at every boot. What makes it true is four shipped pieces -- three of them this
-# image's, and the enforcement itself the runtime image's, run as a Quadlet of the
-# runtime extension (SDLC #1241) -- and this pins all of them plus the build gate
-# that proves the config parses: a Caddyfile that does not would be a crash-loop on
-# the box, not a failed review.
 @test "the server image ships a loopback proxy in front of the Syncthing GUI" {
 	contains 'dnf5 -y --setopt=install_weak_deps=False install caddy' "$server_containerfile"
 	contains 'caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile' \
