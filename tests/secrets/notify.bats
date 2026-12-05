@@ -63,6 +63,17 @@ mutation_fails() { # <fragment> <mutation...>
 	assert_output --partial "0 problems"
 }
 
+# A task worktree lives inside the checkout and carries the same files: a
+# retired identifier deleted on this branch still reads as present in the other
+# checkout, so the check must not walk into it.
+@test "a worktree inside the checkout is not part of the tree" {
+	mkdir -p "$work/.worktrees/ghost"
+	printf 'restic-ping-url\n' >"$work/.worktrees/ghost/deploy-ping-url.md"
+	run run_checker "$work"
+	assert_success
+	assert_output --partial "0 problems"
+}
+
 @test "a call site naming an undeclared check fails" {
 	mutation_fails 'every pinger names a declared check' \
 		sed -i 's/notify_ping smortress-deploy success/notify_ping ghost-check success/' \

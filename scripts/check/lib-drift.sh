@@ -36,22 +36,17 @@ lib=$repo/lib
 # shellcheck source=scripts/check/lib.sh
 . "$repo/scripts/check/lib.sh"
 
-# files: every file a copy of a shared artifact could hide in. Only the git
-# directory is excluded: a stale copy in an untracked editor backup under a host
-# rootfs would be the same drift as a committed one.
-files() {
-  find "$repo" -path "$repo/.git" -prune -o -type f -print
-}
-
 # one_copy <what> <expected path> <path regex> [allowed path...]: the artifact is
 # at <expected path> and nowhere else except where an allowance says so. This is
 # the rule the whole file exists for: a second copy is how the two versions of
-# every one of these artifacts came to differ.
+# every one of these artifacts came to differ. The search is the whole tree, not
+# just the tracked files: a stale copy in an untracked editor backup under a host
+# rootfs is the same drift as a committed one.
 one_copy() {
   local what=$1 expected=$2 pattern=$3
   shift 3
   local list unexpected allowed
-  list=$(files | grep -E "/$pattern\$" | sed "s|^$repo/||" | sort) || true
+  list=$(tree_files | grep -E "/$pattern\$" | sed "s|^$repo/||" | sort) || true
   for allowed in "$@"; do
     list=$(printf '%s\n' "$list" | grep -vx -- "$allowed") || true
   done

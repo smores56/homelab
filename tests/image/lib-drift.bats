@@ -95,6 +95,20 @@ mutation_fails() {
         bash -c 'printf "not the key\n" >hosts/server/cosign.pub'
 }
 
+# A task worktree lives inside the checkout (the repository's convention), and it
+# is a second checkout of this history, not a second copy of a contract: reading
+# it would fail every branch from the tree it was cut from.
+@test "a worktree inside the checkout is not a second copy" {
+    dir=$BATS_TEST_TMPDIR/worktree
+    rm -rf "$dir"
+    fixture "$dir"
+    mkdir -p "$dir/.worktrees/ghost/lib/containers"
+    cp lib/containers/cosign.pub "$dir/.worktrees/ghost/lib/containers/"
+    run bash "$dir/scripts/check/lib-drift.sh"
+    assert_success
+    assert_output --partial 'checks, 0 problems'
+}
+
 @test "a second copy of the sudoers drop-in fails the comparison" {
     mutation_fails 'one copy of the sops env drop-in' \
         bash -c 'mkdir -p hosts/server/rootfs/etc/sudoers.d && cp lib/sudoers/20-sops-env hosts/server/rootfs/etc/sudoers.d/'

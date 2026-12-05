@@ -24,3 +24,14 @@ summary() {
   printf '\n%d checks, %d problems\n' "$checks" "$problems"
   ((problems == 0))
 }
+
+# tree_files: every file that is this tree, and nothing that is not. `.git` is
+# history and `.worktrees/` holds other checkouts -- task worktrees live inside
+# the repository -- so neither is content here. A second checkout carries a copy
+# of this history, not a second copy of an artifact, and reading it fails every
+# branch from the tree it was cut from.
+tree_files() {
+  find "${repo:?tree_files needs the caller to set repo}" \
+    \( -path "$repo/.git" -o -path "$repo/.worktrees" \) -prune \
+    -o -type f -print
+}

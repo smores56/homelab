@@ -55,11 +55,10 @@ retired='deploy\.ping_url|deploy-ping-url\.yaml|healthchecks\.yaml|restic-ping-u
 
 rows() { grep -vE '^[[:space:]]*(#|$)' "$declaration"; }
 
-tracked() { # every text file the rules read, minus history and this checker
-  find "$repo" -path "$repo/.git" -prune -o -type f \
-    \( -name '*.sh' -o -name '*.yml' -o -name '*.md' -o -name '*.tsv' \
-    -o -name '*.in' -o -name '*.json' -o -name 'Containerfile' \) \
-    ! -path "$self" -print 2>/dev/null | sort
+tracked() { # every text file the rules read, minus history, other checkouts and this checker
+  tree_files 2>/dev/null |
+    grep -E '(/[^/]*\.(sh|yml|md|tsv|in|json)|/Containerfile)$' |
+    grep -vxF -- "$self" | sort
 }
 
 if [[ ! -r $declaration ]]; then
