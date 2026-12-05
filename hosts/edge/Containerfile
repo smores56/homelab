@@ -282,6 +282,7 @@ RUN set -eux; \
     test -x /usr/libexec/firewall-zones || { echo "the zones helper is not executable: firewall-zones.service would fail 203/EXEC" >&2; exit 1; }; \
     test -x /usr/libexec/deploy-page || { echo "the failure page program is missing or not executable" >&2; exit 1; }; \
     test -r /usr/libexec/lib/log.sh || { echo "the output helpers are missing: the daily update prints through them" >&2; exit 1; }; \
+    test -e /usr/lib/verity.d/homelab-sysext.crt || { echo "the verity anchor is not installed as .crt: the userspace validator would find no certificate and every merge would be refused under root=signed" >&2; exit 1; }; \
     test -r /usr/libexec/lib/notify.sh || { echo "the notify helper is missing: the failure page would exit before it paged" >&2; exit 1; }; \
     test -x /usr/libexec/firewall-bind || { echo "the bind helper is not executable: the firewall units would fail 203/EXEC" >&2; exit 1; }; \
     test -f /usr/share/homelab/firewalld/zones/public.xml || { echo "the public zone is missing" >&2; exit 1; }; \

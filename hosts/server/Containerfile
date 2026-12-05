@@ -436,6 +436,7 @@ RUN set -eux; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' /usr/lib/systemd/system/platform-update.service || { echo "the update unit does not take the restart the host was given" >&2; exit 1; }; \
     bootc upgrade --help 2>/dev/null | grep -q -- '--soft-reboot' || { echo "this base's bootc cannot prepare a soft reboot: the update unit would fail every window" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
+    test -e /usr/lib/verity.d/homelab-sysext.crt || { echo "the verity anchor is not installed as .crt: the userspace validator would find no certificate and every merge would be refused under root=signed" >&2; exit 1; }; \
     grep -qxF 'Before=timers.target multi-user.target shutdown.target' /usr/lib/systemd/system/sysext-boot.service || { echo "the boot apply unit is not ordered before timers.target: a unit enabled by the merge would sit inactive for the whole boot" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_KEY=smortress-deploy' /usr/lib/systemd/system/deploy-page@.service || { echo "the page names no check key: the document would be read as a single url" >&2; exit 1; }; \
     grep -qxF 'Environment=DEPLOY_PING_SECRET=/run/homelab/secrets/notifications.yaml' /usr/lib/systemd/system/deploy-page@.service || { echo "the page does not read the decrypted url" >&2; exit 1; }; \

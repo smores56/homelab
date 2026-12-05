@@ -9,7 +9,8 @@
 #
 # `build` generates a self-signed key and certificate in DIR; they are throwaway.
 # The host proof merges with `--image-policy=root=verity`, which checks the
-# verity hash and ignores the signature. The signed trust store is T2.
+# verity hash and ignores the signature. That is a weaker check on a throwaway
+# key and never the policy of a real merge, which is `root=signed` (SDLC #1344).
 set -euo pipefail
 
 usage() {

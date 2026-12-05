@@ -1862,7 +1862,9 @@ sudo journalctl -u restic-backup-hdd.timer -n 20 --no-pager
 
 Rolling back is two files and three commands, and it is the operator's: the
 updater validates and pages, it never rolls back, because the plane has no runtime
-probe and a half-swapped host is worse than a host whose timer went red.
+probe and a half-swapped host is worse than a host whose timer went red. The
+policy, the `.crt` name the userspace validator reads, and the rehearsal that
+proves a bad signature is refused are §5.17 of `hosts/server/runbook.md`.
 
 ```sh
 sudo cp -a /var/lib/extensions/server.sysext.raw.prev /var/lib/extensions/server.sysext.raw

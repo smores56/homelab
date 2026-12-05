@@ -265,11 +265,23 @@ merged() {
 # systemd's own parser is what says how the merge reads it.
 @test "the merge policy admits only an extension the key signed" {
     # The suite's own PATH shadows systemd-analyze with a stub, so the parser
-    # this test asks about is the host's.
-    local analyze=/usr/bin/systemd-analyze parsed rc=0
-    [[ -x $analyze ]] || skip "systemd-analyze is absent; CI installs systemd"
-    parsed=$("$analyze" image-policy 'root=signed' 2>&1) || rc=$?
-    ((rc == 0)) || skip "systemd-analyze image-policy needs systemd 254"
+    # asked here is the machine's own -- on CI, the systemd the job installed.
+    local analyze=/usr/bin/systemd-analyze
+    if [[ ! -x $analyze ]]; then
+        # A missing parser is a local tool gap, never a pass where it is required.
+        if [[ -n ${CI:-} ]]; then
+            echo 'no /usr/bin/systemd-analyze to ask' >&2
+            return 1
+        fi
+        skip "systemd-analyze is absent; CI installs systemd"
+    fi
+    if ! "$analyze" image-policy 'root=signed' >/dev/null 2>&1; then
+        if [[ -n ${CI:-} ]]; then
+            echo 'this systemd has no image-policy verb' >&2
+            return 1
+        fi
+        skip "systemd-analyze image-policy needs systemd 254"
+    fi
 
     # Every merge in the tree passes a policy the parser reads as `signed`, with
     # no verity-only alternative...

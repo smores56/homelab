@@ -118,7 +118,9 @@ arrangement with one verification step per merge.
 
 **Re-sign by hand.** CI unavailable, or a payload to try before publishing: build
 the DDI locally with the kit's pair. The merge trusts authorship and not the
-release, so a local build lands like any other — which is also this row's drill.
+release, so a build signed by this pair lands like any other — which is also
+this row's drill. A throwaway `--key`/`--cert` pair is refused under
+`root=signed`, which is the point of the anchor and not a recovery path.
 
 ```sh
 lib/sysext/build.sh --host server --source hosts/server/sysext \
