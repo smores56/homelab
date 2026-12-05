@@ -102,11 +102,10 @@ operator step beyond the image's own blob
 **A rotated operator key reaches a running edge only by hand**: the Ignition
 document is read at first boot, so `hosts/edge/ignition/edge.json` covers a fresh
 install and nothing re-reads it afterwards. To rotate the login key on a live box,
-replace the key in `/root/.ssh/authorized_keys` over the tailnet in the same change
-that lands the new key in Ignition, then verify a new session before dropping the
-old line.
-access at all**: the reader and its R2 credential run on smortress, and this box is
-only a TLS proxy.
+replace it in both paths sshd reads (`/root/.ssh/authorized_keys` and
+`/root/.ssh/authorized_keys.d/ignition`) over the tailnet in the same change that
+lands the new key in Ignition, then verify a new session before dropping the old
+line.
 
 What it refuses, before writing anything: an `SMORTRESS_FQDN` with no tailnet
 domain, a missing `EDGE_ACME_EMAIL`, a key that is not `tskey-`-shaped, a secret
