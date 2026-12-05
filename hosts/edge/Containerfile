@@ -215,10 +215,19 @@ RUN set -eux; \
 # the file out of that: the manifest names it, and this file does not. HOME and
 # the XDG paths point at /tmp because caddy validates as a user whose home is
 # created at first boot.
-COPY hosts/edge/sysext/payload.tsv lib/sysext/stage.sh lib/sysext/prune-image.sh \
-     /run/build/sysext/
+#
+# The copy sits below /run/build/rootfs and the manifest rows are rewritten to
+# absolute paths because a component named for a role is what the names checker
+# refuses in an image path; stage.sh resolves each row against the tree above its
+# own directory, so an absolute row is the supported way to point it elsewhere.
+COPY hosts/edge/rootfs/ /run/build/rootfs/
+COPY hosts/edge/sysext/payload.tsv /run/build/payload.tsv
+COPY lib/sysext/stage.sh lib/sysext/prune-image.sh /run/build/lib/sysext/
 RUN set -eux; \
-    /run/build/sysext/stage.sh --manifest /run/build/sysext/payload.tsv \
+    awk -F'\t' 'BEGIN { OFS = "\t" } \
+      { sub("^hosts/edge/rootfs/", "/run/build/rootfs/"); print }' \
+      /run/build/payload.tsv > /run/build/payload.abs.tsv; \
+    /run/build/lib/sysext/stage.sh --manifest /run/build/payload.abs.tsv \
       --out /run/build/payload; \
     config=$(awk -F'\t' '$2 ~ /^\/usr\/share\/homelab\/[^/]+$/ && $2 !~ /firewalld/ { print "/run/build/payload" $2 }' \
       /run/build/sysext/payload.tsv); \

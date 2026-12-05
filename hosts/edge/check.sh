@@ -146,7 +146,7 @@ caddyfile_validated() {
   # The config is a payload row (SDLC #1244), so the image does not ship the file
   # the unit validates: the build stages this host's payload and parses the file
   # out of that, and the runtime validates it again before caddy loads it.
-  grep -qF 'stage.sh --manifest /run/build/sysext/payload.tsv' "$containerfile" || return 1
+  grep -qF 'stage.sh --manifest /run/build/payload.abs.tsv' "$containerfile" || return 1
   grep -qF 'caddy validate --config "$config" --adapter caddyfile' "$containerfile"
 }
 

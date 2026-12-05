@@ -369,7 +369,7 @@ contains() {
 		"$edge_containerfile"
 	# The config is a payload row, so the build stages the payload and parses the
 	# file the manifest names instead of a path this image would have to ship.
-	contains 'stage.sh --manifest /run/build/sysext/payload.tsv' "$edge_containerfile"
+	contains 'stage.sh --manifest /run/build/payload.abs.tsv' "$edge_containerfile"
 	contains 'caddy validate --config "$config" --adapter caddyfile' "$edge_containerfile"
 	contains 'sshd -t -o HostKey="$tmp/hostkey"' "$edge_containerfile"
 }

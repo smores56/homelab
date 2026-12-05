@@ -166,7 +166,7 @@ the gate forwards the family password to the file server|Caddy serves the recove
 the reader gets a private mount namespace again|the reader mounts the view where the file server can see it|hosts/edge/rootfs/usr/lib/systemd/system/recovery.service|append|ProtectSystem=strict
 a line falls out of a RUN chain|the Containerfile RUN chains are intact|hosts/edge/Containerfile|append|    echo orphaned
 the file server leaves loopback|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s#-i 127.0.0.1#-i 0.0.0.0#
-the build stops staging the payload to parse it|the Caddyfile validates at build and before every start|hosts/edge/Containerfile|sed|\#stage.sh --manifest /run/build/sysext/payload.tsv#d
+the build stops staging the payload to parse it|the Caddyfile validates at build and before every start|hosts/edge/Containerfile|sed|\#stage.sh --manifest /run/build/payload.abs.tsv#d
 the image ships no baseline CI could fill|the image ships the baseline CI signs for it|hosts/edge/Containerfile|sed|\#^COPY build/baseline/ /run/build/baseline/#d
 the extension stops shipping the caddy runtime|the extension ships the Caddy runtime|hosts/edge/sysext/payload.tsv|sed|s#^hosts/edge/rootfs/usr/share/homelab/Caddyfile.*##
 the extension ships the recovery blob|the extension never ships the recovery blob|hosts/edge/sysext/payload.tsv|append|hosts/edge/rootfs/usr/share/homelab/recovery.secret /usr/share/homelab/recovery.secret
