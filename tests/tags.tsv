@@ -71,6 +71,7 @@ image/publish-sysext	tests/image/publish-sysext.bats lib/sysext/* hosts/server/s
 image/boot-inputs	tests/image/boot-inputs.bats tests/helpers.bash scripts/check/boot-inputs.sh scripts/check/publish-scope.sh scripts/build-image.sh .github/workflows/publish-bootc.yml
 image/publish-scope	tests/image/publish-scope.bats tests/helpers.bash scripts/check/publish-scope.sh .github/workflows/*.yml hosts/server/Containerfile hosts/server/sysext/* hosts/server/units/* hosts/server/scripts/* lib/sysext/* lib/pins.env lib/hosts.d/* scripts/build-image.sh scripts/render-ignition.sh secrets/*
 image/reboot-report	tests/image/reboot-report.bats tests/helpers.bash scripts/reboot-report.sh scripts/check/publish-scope.sh .github/workflows/reboot-report.yml
+image/reboot-replay	tests/image/reboot-replay.bats tests/helpers.bash scripts/check/reboot-replay.sh tests/fixtures/reboot-replay.tsv scripts/check/publish-scope.sh
 secrets/bundles	tests/secrets/bundles.bats tests/helpers.bash scripts/secrets-bundle.py scripts/secrets-index.py hosts/server/scripts/sops-decrypt.sh
 secrets/cloudflare-derive	tests/secrets/cloudflare-derive.bats tests/helpers.bash scripts/cloudflare-derive.sh
 secrets/decrypt	tests/secrets/decrypt.bats tests/helpers.bash hosts/server/scripts/sops-decrypt.sh
