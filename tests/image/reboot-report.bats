@@ -16,18 +16,21 @@ load ../helpers
 
 report=$repo_root/scripts/reboot-report.sh
 
-@test "a runtime-only publish is the only row with no boot path" {
+@test "the publishes with no boot path are the ones that changed none" {
 	run "$report" --since "$today" --host server
 	assert_success
-	assert_output --partial 'reboot-report: 3 publish(es), 1 with no boot path'
+	assert_output --partial 'reboot-report: 4 publish(es), 2 with no boot path'
 	# The runtime-only commit changed a payload row, which the image prunes back
 	# out: it published, and nothing it changed could boot.
 	assert_output --partial "${runtime_sha:0:8}"$'\t'"$today"$'\tserver\t-\tunknown\t'
+	# A dispatch is a publish the classifier never sees, and this one changed
+	# docs only: it is a row, and it has no boot path.
+	assert_output --partial "${neither_sha:0:8}"$'\t'"$today"$'\tserver\t-\tunknown\t'
 	# The boot publish names the path that justified it.
 	assert_output --partial "${boot_sha:0:8}"$'\t'"$today"$'\tserver\thosts/server/rootfs/etc/profile\tunknown\t'
-	# Publishes whose job was skipped, that failed, were reruns of the same
-	# commit, or were a dispatch are not rows at all.
-	refute_output --partial "${neither_sha:0:8}"
+	# A run whose job was skipped, and one that failed, published nothing.
+	refute_output --partial '/runs/101'
+	refute_output --partial '/runs/109'
 	assert_output --partial $'commit\tdate\thost\tboot path\trestart\trun'
 }
 
@@ -35,13 +38,14 @@ report=$repo_root/scripts/reboot-report.sh
 	# stdout is the JSON a consumer parses; the summary is on stderr.
 	"$report" --since "$today" --host server --json \
 		>"$BATS_TEST_TMPDIR/rows.json" 2>"$BATS_TEST_TMPDIR/summary"
-	assert_equal "$(jq 'length' "$BATS_TEST_TMPDIR/rows.json")" 3
-	assert_equal "$(jq '[.[] | select(.boot == [])] | length' "$BATS_TEST_TMPDIR/rows.json")" 1
+	assert_equal "$(jq 'length' "$BATS_TEST_TMPDIR/rows.json")" 4
+	assert_equal "$(jq '[.[] | select(.boot == [])] | length' "$BATS_TEST_TMPDIR/rows.json")" 2
+	assert_equal "$(jq -r '[.[] | select(.sha == "'"$neither_sha"'")] | length' "$BATS_TEST_TMPDIR/rows.json")" 1
 	assert_equal "$(jq -r '[.[] | select(.sha == "'"$boot_sha"'")][0].boot | join(",")' "$BATS_TEST_TMPDIR/rows.json")" \
 		'hosts/server/rootfs/etc/profile'
 	assert_equal "$(jq -r '[.[] | select(.sha == "'"$runtime_sha"'")][0].runtime | join(",")' "$BATS_TEST_TMPDIR/rows.json")" \
 		'hosts/server/rootfs/usr/share/homelab/sysext/units/x.container'
-	assert grep -qF '1 with no boot path' "$BATS_TEST_TMPDIR/summary"
+	assert grep -qF '2 with no boot path' "$BATS_TEST_TMPDIR/summary"
 }
 
 @test "one issue per offending week, and a rerun edits rather than duplicates" {
@@ -56,6 +60,27 @@ report=$repo_root/scripts/reboot-report.sh
 	assert_equal "$(jq -r '.[0].title' "$fix/issues.json")" \
 		"Reboot budget: image published with no boot path (week of $monday)"
 	assert grep -qF "${runtime_sha:0:8}" <<<"$(jq -r '.[0].body' "$fix/issues.json")"
+	assert grep -qF "${neither_sha:0:8}" <<<"$(jq -r '.[0].body' "$fix/issues.json")"
+}
+
+@test "an issue this run did not open is not rewritten" {
+	# A title is not ownership: the same title opened by another author is
+	# somebody else's issue, and rewriting it would hand the report to them.
+	jq -n --arg t "Reboot budget: image published with no boot path (week of $monday)" \
+		'[{number: 7, title: $t, author: {login: "someone-else"}, body: "theirs"}]' \
+		>"$fix/issues.json"
+	run "$report" --ensure-issue --since "$today" --host server
+	assert_success
+	assert_equal "$(count_in "$fix/calls" '^issue edit')" 0
+	assert_equal "$(count_in "$fix/calls" '^issue close')" 0
+	assert_equal "$(jq -r '[.[] | select(.number == 7)][0].body' "$fix/issues.json")" theirs
+	assert_equal "$(count_in "$fix/calls" '^issue create')" 1
+}
+
+@test "a window in the future is refused" {
+	run "$report" --since 2099-01-01 --host server
+	assert_failure 2
+	assert_output --partial 'is in the future'
 }
 
 @test "the next clean week closes the issue instead of opening another" {
@@ -147,20 +172,26 @@ commit_change() {
 # rerun of a commit that already succeeded, a dispatch -- over one offender.
 write_runs() {
 	local at="$today"T09:00:00Z entries=()
-	entries+=("$(run_entry 101 "$neither_sha" 1 success "$at")")
+	entries+=("$(run_entry 101 "$both_sha" 1 success "$at")")
 	entries+=("$(run_entry 102 "$boot_sha" 1 success "$at")")
 	entries+=("$(run_entry 108 "$boot_sha" 2 success "$at")")
 	entries+=("$(run_entry 109 "$both_sha" 1 failure "$at")")
 	entries+=("$(run_entry 105 "$both_sha" 2 success "$at")")
-	entries+=("$(run_entry 106 "$boot_sha" 1 success "$at" workflow_dispatch)")
 	if [[ $1 == full ]]; then
 		entries+=("$(run_entry 103 "$runtime_sha" 1 success "$at")")
+		entries+=("$(run_entry 106 "$neither_sha" 1 success "$at" workflow_dispatch)")
 	fi
 	printf '%s\n' "${entries[@]}" | jq -s '.' >"$fix/run-list.json"
 	for pair in 101:skipped 102:success 103:success 105:success 106:success \
 		108:success 109:failure; do
-		printf '{"jobs":[{"name":"classify","conclusion":"success"},{"name":"build, push, sign, verify","conclusion":"%s"}]}\n' \
-			"${pair#*:}" >"$fix/jobs-${pair%%:*}.json"
+		# `gh` names the job after the definition, sometimes behind the
+		# caller's key; both shapes are real and both are seeded.
+		name='build, push, sign, verify'
+		case ${pair%%:*} in
+			101 | 105) name="publish / $name" ;;
+		esac
+		printf '{"jobs":[{"name":"classify","conclusion":"success"},{"name":"%s","conclusion":"%s"}]}\n' \
+			"$name" "${pair#*:}" >"$fix/jobs-${pair%%:*}.json"
 	done
 }
 
@@ -183,6 +214,7 @@ printf '%s\n' "$*" >>"$dir/calls"
 cmd=${1:-} sub=${2:-}
 (($# >= 2)) && shift 2
 case $cmd-$sub in
+	api-user) printf '%s\n' "${GH_ACTOR:-stub-actor}" ;;
 	run-list) cat "$dir/run-list.json" ;;
 	run-view) cat "$dir/jobs-$1.json" ;;
 	issue-list) cat "$dir/issues.json" ;;
@@ -198,7 +230,9 @@ case $cmd-$sub in
 		done
 		num=$(jq 'length + 1' "$dir/issues.json")
 		jq --arg t "$title" --arg b "$body" --argjson n "$num" \
-			'. + [{number: $n, title: $t, body: $b}]' "$dir/issues.json" >"$dir/issues.new"
+			--arg a "${GH_ACTOR:-stub-actor}" \
+			'. + [{number: $n, title: $t, body: $b, author: {login: $a}}]' \
+			"$dir/issues.json" >"$dir/issues.new"
 		mv "$dir/issues.new" "$dir/issues.json"
 		printf 'https://example.invalid/issues/%s\n' "$num"
 		;;

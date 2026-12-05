@@ -18,10 +18,15 @@
 # that failed published nothing. A rerun of the same commit is one publish, taken
 # from the first attempt that succeeded.
 #
-# The push range is `sha^1..sha`, which is what `github.event.before` holds for a
-# push to `main`: a merge commit's first parent is the tip the push started from.
-# A commit with no parent (the tree's first) is reported as `unknown`, never as a
-# leak.
+# The range is `sha^1..sha`. For the pushes this repository lands on `main` that
+# is `github.event.before` -- a merge commit's first parent is the tip the push
+# started from -- but the API does not carry `before`, so a multi-commit
+# fast-forward push would be read as its last commit alone. A commit with no
+# parent (the tree's first) is reported as `unknown`, never as a leak.
+#
+# A dispatch is a publish too, and the one the classifier cannot see: it is
+# listed and classified like a push, because a dispatch of a commit that changed
+# no boot path is exactly the reboot this report exists to name.
 #
 # --ensure-issue owns one issue per offending week: it creates or rewrites the
 # week's issue when a publish in it had no boot path, and closes the issue of a
@@ -83,6 +88,8 @@ done
 [[ -n $since ]] || { usage; die '--since is required'; }
 [[ $since =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
   die "--since takes a YYYY-MM-DD date, got: $since"
+today=$(date -u +%F)
+[[ $since > $today ]] && die "--since is in the future: $since (today is $today)"
 if ((json)) && [[ $mode == issue ]]; then
   usage
   die '--json and --ensure-issue are exclusive'
@@ -125,6 +132,9 @@ offenders=0
 for host in "${hosts[@]}"; do
   workflow=publish-$host-image.yml
   list=$tmp/runs-$host.json
+  # One row per commit: the attempts arrive ordered by commit then attempt, so
+  # the first one that got past the job check is the one taken.
+  declare -A seen_sha=()
   limit=500
   gh run list --workflow "$workflow" --branch main --limit "$limit" \
     --json attempt,conclusion,createdAt,databaseId,event,headSha,url >"$list" ||
@@ -135,17 +145,21 @@ for host in "${hosts[@]}"; do
   fi
   while IFS=$'\t' read -r id sha date url; do
     [[ -n $id ]] || continue
-    # A run whose publish job was skipped published nothing. The key and the
-    # display name are both accepted: a run from before the definition named it
-    # reports the key.
+    [[ -z ${seen_sha[$sha]:-} ]] || continue
+    # A run whose publish job was skipped published nothing. The job is named
+    # after the definition it calls, sometimes behind its caller's key
+    # (`publish / build, push, sign, verify`), so the prefix is stripped before
+    # the comparison.
     jobs=$tmp/jobs-$id.json
     gh run view "$id" --json jobs >"$jobs" || die "gh run view failed for $id"
-    conclusion=$(jq -r --arg job "$publish_job" \
-      '[.jobs[] | select(.name == $job or .name == "publish")][0].conclusion // "missing"' \
-      "$jobs")
+    conclusion=$(jq -r --arg job "$publish_job" '
+      def key: sub("^[^/]* / "; "");
+      [.jobs[] | select((.name | key) == $job or (.name | key) == "publish")][0].conclusion
+        // "missing"' "$jobs")
     case $conclusion in
       skipped | missing) continue ;;
     esac
+    seen_sha[$sha]=1
     publishes=$((publishes + 1))
     boot='[]'
     runtime='[]'
@@ -174,8 +188,9 @@ for host in "${hosts[@]}"; do
       "$(week_of "$date")" "$date" "$host" "$sha" "$boot" "$runtime" "$display" \
       unknown "$url" >>"$rows"
   done < <(jq -r --arg since "$since" '
-      [.[] | select(.event == "push" and .conclusion == "success" and .createdAt[0:10] >= $since)]
-      | group_by(.headSha) | map(min_by(.attempt)) | sort_by(.createdAt)
+      [.[] | select(.event == "push" or .event == "workflow_dispatch")
+        | select(.conclusion == "success" and .createdAt[0:10] >= $since)]
+      | sort_by(.headSha, .attempt)
       | .[] | [.databaseId, .headSha, .createdAt[0:10], .url] | @tsv' "$list")
 done
 
@@ -183,33 +198,42 @@ if ((json)); then
   jq -R -s '[split("\n")[] | select(length > 0) | split("\t") |
     {week: .[0], date: .[1], host: .[2], sha: .[3],
      boot: (.[4] | fromjson), runtime: (.[5] | fromjson),
-     restart: null, url: .[8]}]
-    | sort_by(.date, .host, .sha)' "$rows"
+     restart: "unknown", url: .[8]}]
+    | sort_by(.date, .host, .sha)' "$rows" >"$tmp/report.json" ||
+    die 'cannot render the report'
+  cat "$tmp/report.json"
   printf 'reboot-report: %d publish(es), %d with no boot path\n' "$publishes" "$offenders" >&2
 else
   # The table is the report; the summary is the line a log reader greps.
   printf 'commit\tdate\thost\tboot path\trestart\trun\n'
   jq -R -s -r '[split("\n")[] | select(length > 0) | split("\t")] |
     sort_by(.[1], .[2], .[3]) | .[] |
-    [.[3][0:8], .[1], .[2], .[6], .[7], .[8]] | @tsv' "$rows"
+    [.[3][0:8], .[1], .[2], .[6], .[7], .[8]] | @tsv' "$rows" >"$tmp/table" ||
+    die 'cannot render the report'
+  cat "$tmp/table"
   printf 'reboot-report: %d publish(es), %d with no boot path\n' "$publishes" "$offenders"
 fi
 
 if [[ $mode == issue ]]; then
   since_monday=$(week_of "$since") || die "cannot resolve the week of $since"
-  this_monday=$(week_of "$(date -u +%F)") || die 'cannot resolve this week'
-  # The open issues this mode owns, keyed by the week in their title.
+  this_monday=$(week_of "$today") || die 'cannot resolve this week'
+  # The open issues this mode owns, keyed by the week in their title. A title is
+  # not ownership: anyone can open one, so an issue another author opened is
+  # theirs and is left alone. The search narrows the page -- the open list is
+  # longer than one page, and a missed issue is a duplicate one.
+  actor=$(gh api user --jq .login) || die "cannot resolve the token's actor"
   declare -A issue_of=()
   while IFS=$'\t' read -r number title; do
     [[ -n $number ]] || continue
     week=${title#*(week of }
     issue_of[${week%)}]=$number
-  # The search narrows the page: the open list is longer than any limit this
-  # token would read in one go, and a missed issue is a duplicate one.
   done < <(gh issue list --state open --limit 200 \
     --search 'in:title Reboot budget image published with no boot path' \
-    --json number,title |
-    jq -r '.[] | select(.title | startswith("Reboot budget: image published with no boot path (week of ")) | [.number, .title] | @tsv')
+    --json number,title,author |
+    jq -r --arg actor "$actor" '.[]
+      | select(.author.login == $actor)
+      | select(.title | startswith("Reboot budget: image published with no boot path (week of "))
+      | [.number, .title] | @tsv')
 
   week=$since_monday
   while :; do
@@ -230,13 +254,23 @@ if [[ $mode == issue ]]; then
         printf 'A publish with no boot path is a dispatch, which bypasses .github/workflows/classify-push.yml, or a run from before it. This issue is closed by the first run whose window covers the week with no offender.\n'
       } >"$body"
       if [[ -n $number ]]; then
-        gh issue edit "$number" --body-file "$body"
+        gh issue edit "$number" --body-file "$body" || die "cannot update #$number"
       else
-        gh issue create --title "$title" --body-file "$body"
+        gh issue create --title "$title" --body-file "$body" || die "cannot file $week"
       fi
     elif [[ -n $number ]] && ((total > 0)); then
-      gh issue close "$number" \
-        --comment "No publish in the week of $week lacked a boot path; the report closes this."
+      # A week the window covers in part is not evidence that it was clean: a
+      # run that lands on a Monday sees one day of the week before last, and
+      # closing on that would drop the other six. The current week is the one
+      # exception -- it is still running, so the window is all there is.
+      covered=true
+      [[ $week < $since ]] && covered=false
+      [[ $week == "$this_monday" ]] && covered=true
+      if $covered; then
+        gh issue close "$number" \
+          --comment "No publish in the week of $week lacked a boot path; the report closes this." ||
+          die "cannot close #$number"
+      fi
     fi
     [[ $week == "$this_monday" ]] && break
     week=$(date -u -d "$week +7 days" +%F) || die "cannot step a week from $week"
