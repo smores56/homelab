@@ -44,7 +44,6 @@ while the two disagree.
 | `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `tmail-bridge-password.yaml` | `secrets/agents.json` key `tmail.bridge_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `tinyfish-api-key.yaml` | `secrets/agents.json` key `tinyfish.api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 <!-- END GENERATED: secrets table -->
 

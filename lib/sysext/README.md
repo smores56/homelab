@@ -1410,30 +1410,15 @@ then start the units.
 ### 5.7 Collector sign-ins
 
 Each collector needs one credential this repository cannot invent, entered in the
-application's own UI: the SimpleFIN access URL, the TutaBridge session and its
-local IMAP password, the Tuta calendar session, and -- once, from a signed-in
-desktop profile -- the Waterfox/Sync profile archive. **The SimpleFIN access URL
-embeds the account credentials**: never paste it into a shell that logs.
+application's own UI: the SimpleFIN access URL, the Thundermail app password the
+mail and calendar passes read, and -- once, from a signed-in desktop profile --
+the Waterfox/Sync profile archive. **The SimpleFIN access URL embeds the account
+credentials**: never paste it into a shell that logs.
 
 **Every collector is personal-only**: the general deployment holds no personal
 source, and no collector may run there. `uidvalidity changed` or `folders
 disappeared` is a refusal and not a deletion — the collector exits non-zero and a
 human reconciles it.
-
-**A fresh `tmail init` regenerates the bridge password**, and the value travels
-three hops: `stage` rewrites the ciphertext, `sops-decrypt` re-renders `/run`, and
-`quadlet-secrets` copies it into the Podman secret. Until that last restart
-the old password stays in the secret: LOGIN fails, and the restarts park the unit
-in `start-limit-hit`.
-
-**The bridge volume and the mail feed restore from one snapshot or neither**:
-the bridge always reports `UIDVALIDITY 1`, so a feed restored without its session
-volume gives every message a new UID.
-
-A `grep accessToken` hit in the calendar store's `session.gpg` means the seal is
-not encrypted, so treat the store as compromised. `HTTP 474`, `412` and `401` from
-the exporter are its own refusals: raise `CLIENT_VERSION`, re-dump, or sign in
-again.
 
 **The browsing profile is the Mozilla account's session inside a restorable
 dataset**: a profile restored to another host makes that host a synced device, and
@@ -1520,7 +1505,7 @@ pin and the memory arithmetic in the unit do not move.
 scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
 sudo systemctl stop agent-collect-finance.timer \
   agent-collect-calendar.timer agent-collect-sync.timer
-sudo systemctl stop agent-mail-stream.service agent-tmail.service \
+sudo systemctl stop agent-mail-stream.service \
   syncthing.service
 sudo systemctl stop agent-local.service agent-general.service agent-proxy.service
 sudo scripts/agent-runtime-drill.sh mounts

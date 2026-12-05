@@ -377,7 +377,6 @@ collector_containers=(
   agent-mail-stream
   agent-collect-calendar
   agent-collect-sync
-  agent-tmail
   agent-egress-proxy
 )
 

@@ -1,6 +1,6 @@
 """The wire's non-standard answers: a limited provider, and a literal LIST name.
 
-Tuta answers a sweep that asks for too many bodies with ``NO [LIMIT] Too many
+A limited provider answers a sweep that asks for too many bodies with ``NO [LIMIT] Too many
 requests``, and its LIST is allowed to name a folder as a literal rather than a
 quoted string. Both are refusals or names the collector used to read wrongly: a
 ``[LIMIT]`` arrived as an ``imaplib`` error and was classified fatal, so the

@@ -14,8 +14,8 @@
 # certificate to pin, no local server to wait for and nothing but the provider's
 # own endpoint on the far side of the socket.
 Description=Stream mail from the provider into the mail feed
-Requires=zfs-ready@state-agent-local.service zfs-ready@state-agent-feeds.service sops-decrypt.service quadlet-secrets.service agent-config.service agent-collect-network.service
-After=zfs-ready@state-agent-local.service zfs-ready@state-agent-feeds.service sops-decrypt.service quadlet-secrets.service agent-config.service agent-collect-network.service network-online.target
+Requires=zfs-ready@state-agent-feeds.service sops-decrypt.service quadlet-secrets.service agent-config.service agent-collect-network.service
+After=zfs-ready@state-agent-feeds.service sops-decrypt.service quadlet-secrets.service agent-config.service agent-collect-network.service network-online.target
 Wants=network-online.target
 # A refusal (a changed UIDVALIDITY, a vanished folder, a feed that will not
 # commit) is not something a restart fixes: three attempts in five minutes turn

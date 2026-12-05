@@ -208,9 +208,8 @@ A change lands through its own artifact, never by an operator's hand:
   it: `state-snapshot.timer` snapshots every `state/*` dataset at 02:30, holds
   three nights and then runs `podman auto-update` (`hosts/server/runbook.md`,
   "Roll back an app update"). A hold names its reason beside the pin it keeps in
-  `scripts/quadlet-images.sh` -- Immich's major version and the Tuta client's
-  minimum, pinned on the mail bridge's row, are the two -- and everything else
-  floats.
+  `scripts/quadlet-images.sh` -- Immich's major version is the hold today -- and
+  everything else floats.
 - `/etc` is never overlaid, by extension or by a converge.
   `systemd-confext` was rejected on evidence, not taste: an upper directory rooted
   in `/var` is `var_lib_t`, so the confined boot writers are refused

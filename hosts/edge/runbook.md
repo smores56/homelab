@@ -472,23 +472,18 @@ Applied from the smortress checkout; what a wrong apply takes down is on this bo
 
 `sammohr.dev` takes its mail from Thundermail, and `tofu/mail.tf` is the whole
 delivery path: MX, SPF, DKIM selectors, TLS reports, DMARC and the SRV
-autoconfig set. The records were dashboard edits under the provider this
-replaced. Cloudflare answers a second MX or TXT at a name it already has, so a
-deletion this misses does not fail the apply: it splits inbound mail, voids SPF
-and voids DMARC while the plan is green. Delete first, then apply, then read the
-zone back.
+autoconfig set. The old provider's records were deleted from the Cloudflare zone
+when the apex moved to Thundermail, so none remain and there is nothing to delete
+before an apply. Cloudflare answers a second MX or TXT at a name it already has,
+so a record this misses does not fail the apply: it splits inbound mail and voids
+SPF and DMARC while the plan is green. Apply, then read the zone back.
 
-1. In the Cloudflare dashboard, delete the old provider's records:
-   - `@` TXT `t-verify=…` — the old provider's domain verification.
-   - `@` TXT — `v=spf1 include:spf.tutanota.de -all`
-   - `_dmarc` TXT — `v=DMARC1; p=quarantine; adkim=s`
-   - `@` MX — `10 mail.tutanota.de.` — last. Senders then fall back to the apex
-     A, which is proxied, so mail is deferred rather than bounced: nothing is
-     lost for a few hours, but the window is a deferral, not a handoff.
+1. The old provider's records are gone — the apex is Thundermail — so there is
+   nothing to delete before an apply.
 2. Merge the PR. `tofu-apply` plans and applies unattended while the plan only
    adds records, and stops on anything else.
 3. Read the zone back, and assert one answer per MX/TXT name — a second record
-   is the half-deleted state above:
+   is the half-applied state above:
    ```sh
    dig +short -t MX sammohr.dev @1.1.1.1
    dig +short -t TXT sammohr.dev @1.1.1.1
@@ -529,10 +524,9 @@ that checkable: once the aggregate reports and the `_smtp._tls` reports show no
 legitimate sender failing, change the content to `v=DMARC1; p=quarantine;
 adkim=s` and merge — the plan is an in-place update.
 
-A rollback is the same file edited back to the old values (`10
-mail.tutanota.de.`, `include:spf.tutanota.de`, `p=quarantine; adkim=s`). The
-content edits apply unattended; a record type change is a replacement, so the
-plan stops and `gh workflow run tofu-apply.yml` from the owner account is the
-deliberate dispatch. Reverting the commit instead destroys the records and
-leaves the names empty until that dispatch — the same end state, reached with
-mail down.
+A rollback is the same file edited back to its previous values; the content
+edits apply unattended. A record type change is a replacement, so the plan stops
+and `gh workflow run tofu-apply.yml` from the owner account is the deliberate
+dispatch. There is no old provider to revert to — the apex is Thundermail and its
+records are gone — so reverting the commit instead destroys the records and
+leaves the names empty until that dispatch, with mail down.
