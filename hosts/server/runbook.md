@@ -2344,14 +2344,15 @@ sudo RESTIC_CACHE_DIR=/var/cache/restic \
   /usr/libexec/restic-backup ssd --unit feeds
 # The newest verified snapshot of the unit. No id here means the run above did not
 # finish: there is no restore point, and the swap does not start.
-sudo bash -c '
+# The image has to be in the environment before the library is sourced: it
+# captures RESTIC_IMAGE into restic_image at that point, and a value assigned
+# afterwards is one the engine never sees.
+sudo RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest bash -c '
   source /usr/libexec/restic-plane-common
-  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest
-  export RESTIC_IMAGE
   load_backend_env ssd
   restic_run 600 "$(repo_for ssd)" 0 snapshots --json --no-lock --host smortress \
     --tag "unit:feeds,verified" |
-    jq -r "sort_by(.time) | last | \"\(.short_id) \(.time)\"" |
+    jq -e -r "sort_by(.time) | last | select(. != null) | \"\(.short_id) \(.time)\"" |
     tee /root/tuta-baseline/restore-point'
 ```
 
@@ -2735,10 +2736,8 @@ block below names that image itself -- the same `:latest` the three units set as
 `RESTIC_IMAGE`, which the mirror moves on its daily tick.
 
 ```sh
-sudo bash -c '
+sudo RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest bash -c '
   source /usr/libexec/restic-plane-common
-  RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest
-  export RESTIC_IMAGE
   for backend in ssd hdd r2; do
     load_backend_env "$backend"
     repo=$(repo_for "$backend")
