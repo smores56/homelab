@@ -28,8 +28,6 @@ from ...errors import DataPlaneError, ValidationError
 from ..state import FeedState
 from .browsing_sync import collect_browsing_sync
 from .caldav import CalendarClient
-from .calendar import SOURCE_ID as CALENDAR_SOURCE
-from .calendar import collect_calendar
 from .feed import FeedRun
 from .finance import SOURCE_ID as FINANCE_SOURCE
 from .finance import collect_simplefin
@@ -49,7 +47,6 @@ _WINDOW_OVERLAP_DAYS = 7
 _WINDOW_CAP_DAYS = 45
 
 _SOURCE_IDS = {
-    "calendar": CALENDAR_SOURCE,
     "finance": FINANCE_SOURCE,
     "browsing-sync": BROWSING_SOURCE,
     "thundermail": THUNDERMAIL_SOURCE,
@@ -93,19 +90,6 @@ def _parser() -> argparse.ArgumentParser:
         help="enumerate and validate, then publish nothing",
     )
     subparsers = parser.add_subparsers(dest="source", required=True)
-
-    calendar = subparsers.add_parser("calendar", help="Tuta SDK entity JSON files")
-    calendar.add_argument("--entities", required=True)
-    calendar.add_argument(
-        "--feed",
-        required=True,
-        help="the feed directory that holds state.json",
-    )
-    calendar.add_argument(
-        "--pages",
-        default=None,
-        help="the page tree for events/<id>.ics; defaults to --feed",
-    )
 
     thundermail = subparsers.add_parser("thundermail", help="the Thundermail calendars over CalDAV")
     thundermail.add_argument("--url", required=True, help="the CalDAV discovery URL")
@@ -240,9 +224,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def _collect(args: argparse.Namespace, state: FeedState, captured_at: str) -> FeedRun:
-    if args.source == "calendar":
-        report = collect_calendar(args.entities, state, captured_at=captured_at)
-    elif args.source == "thundermail":
+    if args.source == "thundermail":
         report = collect_thundermail(
             CalendarClient(args.url, args.user, args.key_file),
             state,

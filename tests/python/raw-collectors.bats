@@ -31,7 +31,7 @@ raw() { # <arguments...>
     # argparse prints the choices in the usage line, so this is the whole
     # surface a unit can name: anything else here is a deleted collector back.
     assert_equal "$(python3 -m data_plane.collectors.raw --help 2>&1 |
-        sed -n 's/.*{\(.*\)}.*/\1/p' | head -1)" 'calendar,thundermail,finance,browsing-sync'
+        sed -n 's/.*{\(.*\)}.*/\1/p' | head -1)" 'thundermail,finance,browsing-sync'
 }
 
 @test "the deleted local-tree and Maildir subcommands are gone" {
@@ -51,7 +51,8 @@ raw() { # <arguments...>
     # garbage-collection marker per source -- is deleted with the collectors that
     # committed into it. A `--root` argparse still accepted is the first half of
     # it coming back.
-    raw calendar --entities /nowhere --feed /nowhere --root "$BATS_TEST_TMPDIR/replica"
+    raw thundermail --url https://example.invalid/dav/ --user u --key-file /nowhere \
+        --feed /nowhere --root "$BATS_TEST_TMPDIR/replica"
     assert_equal "$status" 2
     [[ $output == *'unrecognized arguments: --root'* ]] || {
         printf -- '--root was accepted again: %s\n' "$output" >&2

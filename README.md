@@ -39,7 +39,7 @@ changes by pull request from a fork, so no PR workflow can read a secret.
 | `tests/deploy/` | Offline checks for the deploy plane and the boot health check: the daily update, greenboot's check, the apps apply, the edge |
 | `tests/apps/`, `tests/secrets/`, `tests/image/` | The apps-tenant schema and ingress, the ciphertext corpus, the images' checkers and `lib/` drift |
 | `tests/python/` | The raw collectors' command contract; the unit suites live beside the code (`lib/python/data_plane/tests/`, `apps/<package>/tests/`) |
-| `tests/tofu/`, `tests/fleet/`, `tests/calendar/`, `tests/finance/`, `tests/mail/`, `tests/source-watch/`, `tests/stream/` | One suite per subject outside the core gate: the zone's config, the fleet probe and the collectors |
+| `tests/tofu/`, `tests/fleet/`, `tests/finance/`, `tests/mail/`, `tests/source-watch/`, `tests/stream/` | One suite per subject outside the core gate: the zone's config, the fleet probe and the collectors |
 | `tests/*.bats` | The repo-wide contracts: the gate, its selector, doc refs, lint, actionlint, `tofu fmt` and the CI gate |
 | `scripts/` | CI helpers, shellchecked |
 | `docs/` | Seven pages: the shared conventions, the datasets contract, the recovery kit, the apps tenant, the recovery reader, the secrets table and the Kanbei-critical list (`docs/README.md`) |

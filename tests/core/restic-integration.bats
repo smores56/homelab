@@ -362,7 +362,7 @@ seed_feeds_tree() {
         carried=$(page_entry "$feeds_calendar/events/evt-2.ics" \
             2026-11-30T00:00:00Z provider-supplies-no-tombstone)
         jq -cn --argjson live "$live" --argjson carried "$carried" '
-        {source_id: "tuta.calendar", run_at: "2026-11-30T00:00:00Z",
+        {source_id: "thundermail.calendar", run_at: "2026-11-30T00:00:00Z",
          watermark: {cursor: "fixture"},
          counts: {objects: 2, written: 1, carried: 1, deleted: 0},
          pages: {"events/evt-1.ics": $live, "events/evt-2.ics": $carried}}' \

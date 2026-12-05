@@ -209,7 +209,8 @@ A change lands through its own artifact, never by an operator's hand:
   three nights and then runs `podman auto-update` (`hosts/server/runbook.md`,
   "Roll back an app update"). A hold names its reason beside the pin it keeps in
   `scripts/quadlet-images.sh` -- Immich's major version and the Tuta client's
-  minimum are the two -- and everything else floats.
+  minimum, pinned on the mail bridge's row, are the two -- and everything else
+  floats.
 - `/etc` is never overlaid, by extension or by a converge.
   `systemd-confext` was rejected on evidence, not taste: an upper directory rooted
   in `/var` is `var_lib_t`, so the confined boot writers are refused

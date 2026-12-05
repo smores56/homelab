@@ -10,7 +10,6 @@ not understand.
 
 from ..state import ABSENCE_REASON, ABSENT_SINCE
 from .browsing_sync import collect_browsing_sync
-from .calendar import collect_calendar
 from .feed import (
     ABSENCE_NO_TOMBSTONE,
     ABSENCE_PROVIDER_WINDOW,
@@ -31,6 +30,5 @@ __all__ = [
     "canonical_json",
     "write_feed",
     "collect_browsing_sync",
-    "collect_calendar",
     "collect_simplefin",
 ]

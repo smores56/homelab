@@ -375,7 +375,6 @@ collector_containers=(
   agent-collect-finance
   agent-collect-finance-hledger
   agent-mail-stream
-  agent-calendar-dump
   agent-collect-calendar
   agent-collect-sync
   agent-tmail
