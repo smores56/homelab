@@ -172,9 +172,9 @@ unset _flag
   ! grep -qE '^PublishPort=' "$bridge"
 }
 
-# 8c. The mail stream collector: the one process that reads the bridge. It is a
-#     long-running service, not a timer, and it must never hold the bridge's
-#     session volume -- only the certificate it verifies.
+# 8c. The mail stream collector: the one process that reads the provider's
+#     mailbox. It is a long-running service, not a timer, and it holds no
+#     provider session -- one app password over IMAPS, verified by name.
 readonly stream=hosts/server/units/systemd/agent-mail-stream.service
 
 @test "hosts/server/units/systemd/agent-mail-stream.service exists" {
@@ -203,25 +203,26 @@ readonly stream=hosts/server/units/systemd/agent-mail-stream.service
     ! grep -rqF 'publish_mail' lib/python/data_plane/
 }
 
-@test "the mail stream requires the Quadlet-generated bridge unit" {
-  grep -qE '^(Requires|After)=.*agent-tmail\.service' "$stream"
+@test "the mail stream dials the provider's IMAPS host" {
+  grep -qF -- '--host mail.thundermail.com --port 993 --user smores@thundermail.com' "$stream"
 }
 
-@test "the mail stream waits for the certificate that init creates" {
-  grep -qxF 'ConditionPathExists=/var/lib/agent/local/quarantine/tmail/config/tutabridge/cert.pem' \
-    "$stream"
+@test "the mail stream mounts only the shared app-password secret" {
+  grep -qF -- '--secret agent-thundermail-app-password,type=mount,uid=1000,gid=1000,mode=0400' "$stream" &&
+    grep -qF -- '--password-file /run/secrets/agent-thundermail-app-password' "$stream"
 }
 
-@test "the mail stream mounts only the bridge password" {
-  grep -qF -- '--secret tmail-bridge-password,type=mount,uid=1000,gid=1000,mode=0400' "$stream"
+@test "the mail stream waits on no bridge unit and no certificate condition" {
+  ! grep -qE '^(Requires|After)=.*agent-tmail\.service' "$stream" &&
+    ! grep -qE '^ConditionPathExists=' "$stream"
 }
 
-@test "the mail stream never mounts the bridge's session volume" {
-  ! grep -qE -- '--volume [^ ]*quarantine/tmail(:|/data)' "$stream"
+@test "the mail stream pins no certificate" {
+  ! grep -qE -- 'cert\.pem|--ca-file' "$stream"
 }
 
-@test "the mail stream verifies the bridge certificate" {
-  grep -qF -- 'cert.pem:/bridge/cert.pem:ro' "$stream"
+@test "the mail stream never mounts a provider session volume" {
+  ! grep -qE -- '--volume [^ ]*quarantine' "$stream"
 }
 
 @test "the mail stream is a supervised long-running service" {

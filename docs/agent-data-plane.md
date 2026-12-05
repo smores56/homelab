@@ -4,7 +4,7 @@ Two deployments read their datasets through the mounts below: the personal agent
 (`agent-local`) sees them under `/opt/data` and `/srv/…`, and the general agent
 (`agent-general`) mounts only `/srv/git` and `/srv/books`. Nothing is copied into
 the agent's own tree. A source that is a file is mounted where it already lives; a
-source that has no file — Tuta mail and calendar, SimpleFIN, the browsing
+source that has no file — Thundermail mail and calendar, SimpleFIN, the browsing
 history — is written
 once, by its collector, into a feed. Every mount below is read-only except
 `todos/` and `notes/`, which are the only two directories an agent writes.
@@ -100,8 +100,8 @@ contributes nothing to the index until the provider lists it again.
 
 ## `folder_key`: a directory name is not always the provider's folder name
 
-IMAP folders nest (`Archive/2024`) and a Tuta folder may carry a colon
-(`Tuta: Sent`). Neither `/` nor `:` can be a path component here — a `/` would
+IMAP folders nest (`Archive/2024`) and a provider folder may carry a colon
+(`Sent: 2024`). Neither `/` nor `:` can be a path component here — a `/` would
 nest one feed inside another's tree — and `%` is the escape character, so a name
 containing any of `/`, `:`, `%` is percent-encoded whole behind a leading `%`,
 which no plain folder name can start with. A flat name keeps the directory it
@@ -111,7 +111,7 @@ always had:
 | --- | --- |
 | `Archive` | `Archive` |
 | `Archive/2024` | `%Archive%2F2024` |
-| `Tuta: Sent` | `%Tuta%3A%20Sent` |
+| `Sent: 2024` | `%Sent%3A%202024` |
 | `100%` | `%100%25` |
 
 The rule lives in `folder_key` and its inverse `folder_of`

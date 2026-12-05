@@ -371,7 +371,7 @@ seed_feeds_tree() {
         a=$(page_entry "$feeds_email/INBOX/cur/1.eml")
         b=$(page_entry "$feeds_email/INBOX/cur/2.eml")
         jq -cn --argjson a "$a" --argjson b "$b" '
-        {source_id: "tuta.mail", run_at: "2026-11-30T00:00:00Z",
+        {source_id: "thundermail.mail", run_at: "2026-11-30T00:00:00Z",
          watermark: {uidvalidity: 1, uid: 2},
          counts: {objects: 2, written: 0, carried: 2, deleted: 0},
          pages: {"cur/1.eml": $a, "cur/2.eml": $b}}' \

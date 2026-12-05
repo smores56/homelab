@@ -1,10 +1,11 @@
 """Push-based mail collection: IMAP IDLE in, one committed feed out.
 
-The far side is TutaBridge (``hosts/server/units/quadlet/agent-tmail.container``), a local IMAP
-server on the collectors' network. It reports the whole mailbox's metadata over
-IMAP and pushes ``EXISTS``/``EXPUNGE`` to an IDLE-ing session, but only for the
-folder that session selected, which is why the service holds one connection per
-folder and why every pass still enumerates all of them.
+The far side is the provider's own IMAPS server, dialled by name from the
+collectors' egress network and verified against the system trust store. It
+reports the whole mailbox's metadata over IMAP and pushes ``EXISTS``/``EXPUNGE``
+to an IDLE-ing session, but only for the folder that session selected, which is
+why the service holds one connection per folder and why every pass still
+enumerates all of them.
 
 Three properties matter more than the happy path:
 
@@ -21,21 +22,21 @@ Three properties matter more than the happy path:
   expunge, and the only thing this collector tombstones. A whole folder that
   disappeared is a refusal: nothing on this host can remove one, so the mailbox
   was replaced or is half written. A folder that still exists and lists *nothing*
-  is a refusal as well, because an empty reading is what a bridge catching up
-  looks like and treating it as an expunge deletes the feed's copy of a mailbox;
-  ``--allow-empty-folder`` is how an operator records one that really was
-  emptied, and ``--allow-missing-folder`` is the same recording for a folder the
-  provider stopped listing: it keeps its pages and its ledger, and the absence
-  lands in ``feeds/mail/state.json`` rather than refusing every pass until a
-  systemd unit exhausts ``StartLimitBurst``.
+  is a refusal as well, because an empty reading is what the provider looks like
+  while it catches up after a restart, and treating it as an expunge deletes the
+  feed's copy of a mailbox; ``--allow-empty-folder`` is how an operator records
+  one that really was emptied, and ``--allow-missing-folder`` is the same
+  recording for a folder the provider stopped listing: it keeps its pages and its
+  ledger, and the absence lands in ``feeds/mail/state.json`` rather than refusing
+  every pass until a systemd unit exhausts ``StartLimitBurst``.
 
 ``collect_mailbox`` commits one complete pass into the feed: the folder's pages,
 its expunges as explicit tombstones and the next watermark land together or not
 at all. One folder is one feed -- ``feeds/mail/<folder>/`` -- because a feed's
 ledger is loaded and rewritten whole on every pass: the whole mailbox in one
 ``state.json`` is a document of hundreds of megabytes that a debounced pass
-rewrites after every pushed message, and a folder is the largest unit the bridge
-ever re-reads at once.
+rewrites after every pushed message, and a folder is the largest unit the
+provider ever re-reads at once.
 
 What the split does not bound is the write: a pass walks every folder and every
 folder's ledger is rewritten whole, so ~119 MB of ledger per pass at 300k pages
@@ -89,7 +90,7 @@ from ..raw.feed import FeedRun, write_feed
 from ..state import FEED_STATE_NAME, FeedState, write_atomic, write_ledger
 
 #: The source this feed is: one id for the mailbox document and every folder feed.
-SOURCE_ID = "tuta.mail"
+SOURCE_ID = "thundermail.mail"
 
 #: Why a folder's absence is recorded rather than read as deletion: the provider
 #: stopped listing it, which says nothing about its messages. The folder keeps
@@ -120,8 +121,8 @@ _STAMP = "%Y-%m-%dT%H:%M:%SZ"
 #: and ``size`` is the page entry's.
 PAGE_METADATA = ("key", "flags", "message_id", "date", "captured_at")
 
-#: Tuta exposes a handful of folders. One thread and one socket per folder is the
-#: point of IDLE, but it must not scale with a mailbox that somehow grew
+#: An account exposes a handful of folders. One thread and one socket per folder
+#: is the point of IDLE, but it must not scale with a mailbox that somehow grew
 #: thousands: past this the collector sweeps instead of idling. The account allows
 #: 16 concurrent sessions across IMAP, POP3 and Sieve, so the watchers take half
 #: of it and leave the rest to the pass connection, agent-media and a human.
@@ -485,12 +486,12 @@ def collect_folder(
     current = _uids(mailbox.uid_search_all())
 
     if previous_uids and not current and not allow_empty:
-        # A folder that still exists and lists nothing is what a bridge catching
-        # up after a restart looks like, and it is indistinguishable from a
-        # provider-side expunge of every message in it. Taking the second
-        # reading would delete the feed's copy of the mailbox, so the pass
-        # refuses and the stream retries: a real expunge keeps looking empty and
-        # is recorded only by an operator who says so.
+        # A folder that still exists and lists nothing is what the provider
+        # looks like while it catches up after a restart, and it is
+        # indistinguishable from a provider-side expunge of every message in it.
+        # Taking the second reading would delete the feed's copy of the mailbox,
+        # so the pass refuses and the stream retries: a real expunge keeps
+        # looking empty and is recorded only by an operator who says so.
         raise PublishError(
             f"folder {folder}: the feed holds {len(previous_uids)} messages "
             "and the provider listed none. An empty listing is not an expunge "
@@ -978,7 +979,7 @@ class IdleLine:
 def parse_idle_line(line: bytes, tag: bytes) -> IdleLine:
     """Classify one line read while an IDLE command is outstanding.
 
-    TutaBridge pushes ``* 3 EXISTS``, ``* 4 EXPUNGE`` and ``* 5 FETCH`` for the
+    The provider pushes ``* 3 EXISTS``, ``* 4 EXPUNGE`` and ``* 5 FETCH`` for the
     selected folder. A line tagged with the command's own tag ends the command:
     that is an ``OK`` after a refusal or the answer to a ``DONE``. ``* BYE`` ends
     the session, which is not the collector's stop -- the provider's idle timeout
@@ -1272,7 +1273,7 @@ def _captured_at() -> str:
 
 
 def backoff_delay(attempt: int) -> float:
-    """Reconnect delay: 1, 2, 4, ... capped, because the bridge restarts."""
+    """Reconnect delay: 1, 2, 4, ... capped, because the provider restarts."""
 
     return min(BACKOFF_CAP, BACKOFF_BASE * (2**attempt))
 
@@ -1534,12 +1535,12 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="data_plane.collectors.stream",
         description=(
-            "Collect Tuta mail from the local IMAP bridge, committing one "
+            "Collect mail from the provider's IMAPS server, committing one "
             "folder's feed at a time, woken by IDLE."
         ),
     )
     parser.add_argument("--host", required=True)
-    parser.add_argument("--port", type=int, default=1143)
+    parser.add_argument("--port", type=int, default=993)
     parser.add_argument("--user", required=True)
     parser.add_argument("--password-file", required=True)
     parser.add_argument(
