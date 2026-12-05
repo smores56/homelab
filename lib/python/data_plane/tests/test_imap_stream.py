@@ -115,3 +115,36 @@ def test_a_dot_folder_is_refused_before_anything_is_written(tmp_path):
     with pytest.raises(PublishError, match="leading"):
         imap.collect_mailbox(provider, tmp_path, STAMP)
     assert not (tmp_path / ".hidden").exists()
+
+
+def test_a_dated_message_is_addressed_by_its_own_utc_date():
+    digest = "9f3c1a7b2d4e5f60"
+
+    address = imap.mail_page("1", {"date": "Tue, 03 Jun 2025 10:00:00 +0200"}, digest)
+
+    assert address == "2025/20250603T080000Z-9f3c1a7b2d4e5f60.eml"
+
+
+def test_an_undated_message_keeps_one_address_whatever_the_pass():
+    # The capture time is this pass's, so a message re-filed into another folder
+    # would land at a new address and be written again: an undated message is
+    # bucketed before everything instead.
+    first = imap.mail_page(
+        "1", {"date": "", "captured_at": "2026-12-01T00:00:00+00:00"}, "9f3c1a7b2d4e5f60"
+    )
+    later = imap.mail_page(
+        "9", {"date": "", "captured_at": "2027-01-01T00:00:00+00:00"}, "9f3c1a7b2d4e5f60"
+    )
+
+    assert first == later == "0000/00000000T000000Z-9f3c1a7b2d4e5f60.eml"
+
+
+def test_a_message_the_provider_dates_badly_is_not_dated_by_its_capture():
+    first = imap.mail_page(
+        "1", {"date": "not a date", "captured_at": "2026-12-01T00:00:00+00:00"}, "ab"
+    )
+    later = imap.mail_page(
+        "2", {"date": "not a date", "captured_at": "2027-01-01T00:00:00+00:00"}, "ab"
+    )
+
+    assert first == later

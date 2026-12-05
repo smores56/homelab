@@ -225,10 +225,10 @@ feed = root / imap.folder_key("Archive")
 pages = sorted(path.relative_to(root).as_posix() for path in root.rglob("*.eml"))
 assert len(pages) == 3, pages
 # The address is the message's own date and bytes: the stub dates itself
-# nowhere, so the pass that first held it stamps the name, and all three land
-# in that one year.
+# nowhere, so all three are bucketed before every dated message rather than
+# stamped with the pass, which another pass could change.
 assert all(
-    re.fullmatch(r"2026/20261127T000000Z-[0-9a-f]{16}\.eml", name) for name in pages
+    re.fullmatch(r"0000/00000000T000000Z-[0-9a-f]{16}\.eml", name) for name in pages
 ), pages
 assert any((root / name).read_bytes().endswith(b"body 10\r\n") for name in pages)
 

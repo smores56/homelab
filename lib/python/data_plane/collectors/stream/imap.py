@@ -445,14 +445,15 @@ def mail_page(key: str, metadata: Mapping[str, Any], digest: str) -> str:
     """Where one message's bytes live: its own UTC date, then its digest.
 
     A shell reads the tree in time order by name, and neither half of the name
-    moves when the provider re-files the message: the date is the sender's own,
-    and a message that dates itself nowhere is stamped with the pass that first
-    held it, which the ledger keeps. The digest is what makes two deliveries of
-    one message a single file, and what breaks a tie between the many messages
-    that share a second.
+    moves when the provider re-files the message: the date is the sender's own.
+    A message that dates itself nowhere has no time order to give, so it is
+    bucketed before everything -- the capture time would be this pass's, and a
+    message re-filed into another folder would land at a new address. The digest
+    is what makes two deliveries of one message a single file, and what breaks a
+    tie between the many messages that share a second.
     """
 
-    instant = _instant(str(metadata.get("date") or ""), str(metadata.get("captured_at") or ""))
+    instant = _instant(str(metadata.get("date") or ""), "")
     stamp = (
         datetime.fromtimestamp(instant, UTC).strftime("%Y%m%dT%H%M%SZ")
         if instant > 0
