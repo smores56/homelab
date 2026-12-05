@@ -183,6 +183,21 @@ preference set and reset options such as exit nodes and accepted routes:
 sudo tailscale set --operator=smores
 ```
 
+## Tailscale version and the PQ handshake
+
+The image vendors Tailscale 1.106.4 because Fedora 45's package is 1.102.5, and
+v1.106 is the first release whose WireGuard handshake adds ML-KEM-768. After
+`bootc upgrade`, prove the version and, on a connection to a peer that is also
+v1.106+, the hybrid protocol:
+
+```sh
+tailscale version
+tailscale status --json | grep -F 'wg-v1-ts-pqh-v1'
+```
+
+The marker appears only when both ends negotiated the hybrid handshake; an older
+peer falls back to classical WireGuard. smortress and the edge already run 1.106.
+
 Verify the stored grant. It prints `"OperatorUser": "smores"` once the grant is
 persisted; opening the panel and disconnecting is the end-to-end check:
 
