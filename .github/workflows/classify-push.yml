@@ -1,0 +1,97 @@
+# One classifier for the bootc trigger (SDLC #1333, T2a).
+#
+# A push should build the artifact it can change. The two callers used to own a
+# `paths:` list and its `!` exclusions; the list had to be edited beside every
+# payload row, and a missed edit rebuilt and rebooted the OS for a runtime
+# change. This workflow is the one place a push becomes `image` and/or `sysext`:
+# it takes the push range, classifies every changed path with
+# `scripts/check/publish-scope.sh --paths`, and returns two booleans the callers
+# use as job conditions.
+#
+# The caller passes its own artifact for a manual dispatch; a dispatch is an
+# explicit request for that artifact, not a diff to classify. A push with no
+# usable range (a force push, a new branch) publishes both: one extra build is
+# cheaper than a stale artifact.
+name: classify-push
+
+on:
+  workflow_call:
+    inputs:
+      host:
+        description: The host whose Containerfile and manifest define the split
+        required: true
+        type: string
+      artifact:
+        description: The caller's artifact on a manual dispatch (image or sysext)
+        required: true
+        type: string
+      before:
+        description: The push range's start (github.event.before)
+        required: false
+        default: ""
+        type: string
+      sha:
+        description: The push range's end (github.sha)
+        required: false
+        default: ""
+        type: string
+    outputs:
+      image:
+        description: A boot path changed; the image caller should build
+        value: ${{ jobs.classify.outputs.image }}
+      sysext:
+        description: A runtime path changed; the sysext caller should build
+        value: ${{ jobs.classify.outputs.sysext }}
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.scope.outputs.image }}
+      sysext: ${{ steps.scope.outputs.sysext }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          # The range's start is a commit the caller names; a shallow checkout
+          # cannot read it, and `git diff` would silently classify nothing.
+          fetch-depth: 0
+      - id: scope
+        env:
+          HOST: ${{ inputs.host }}
+          ARTIFACT: ${{ inputs.artifact }}
+          BEFORE: ${{ inputs.before }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          image=false
+          sysext=false
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            case $ARTIFACT in
+              image) image=true ;;
+              sysext) sysext=true ;;
+              both) image=true; sysext=true ;;
+              *) echo "classify-push: unknown artifact: $ARTIFACT" >&2; exit 2 ;;
+            esac
+          else
+            before=$BEFORE
+            if [[ -z $before || $before =~ ^0+$ ]] || ! git cat-file -e "$before^{commit}" 2>/dev/null; then
+              before=$(git merge-base origin/main "$SHA" 2>/dev/null || true)
+            fi
+            if [[ -z $before ]]; then
+              echo "::notice::classify-push: no usable push range; publishing both artifacts"
+              image=true
+              sysext=true
+            else
+              git diff --name-only "$before" "$SHA" >"$RUNNER_TEMP/paths"
+              scripts/check/publish-scope.sh --host "$HOST" --paths "$RUNNER_TEMP/paths" --json \
+                >"$RUNNER_TEMP/scope.json"
+              cat "$RUNNER_TEMP/scope.json"
+              image=$(jq -r '(.counts.boot + .counts.both) > 0' "$RUNNER_TEMP/scope.json")
+              sysext=$(jq -r '(.counts.runtime + .counts.both) > 0' "$RUNNER_TEMP/scope.json")
+            fi
+          fi
+          echo "image=$image" >>"$GITHUB_OUTPUT"
+          echo "sysext=$sysext" >>"$GITHUB_OUTPUT"

@@ -338,6 +338,23 @@ if $has_extension; then
   done < <(filter_patterns "$sysext_workflow")
 fi
 
+# A caller either carries the hand-written filter this split started with, or
+# delegates the trigger to .github/workflows/classify-push.yml. An artifact with
+# neither publishes nothing; an artifact with the classifier is not compared to
+# a filter it no longer has.
+image_filtered=false
+((${#image_filter[@]})) && image_filtered=true
+sysext_filtered=false
+((${#sysext_filter[@]})) && sysext_filtered=true
+image_classifier=false
+if grep -qF 'uses: ./.github/workflows/classify-push.yml' "$image_workflow"; then
+  image_classifier=true
+fi
+sysext_classifier=false
+if $has_extension && grep -qF 'uses: ./.github/workflows/classify-push.yml' "$sysext_workflow"; then
+  sysext_classifier=true
+fi
+
 # A pattern's meaning has to be the one GitHub gives it: `*` does not cross a
 # `/` there and does here, so only `**` may be used as a wildcard.
 for pattern in "${image_filter[@]}" "${sysext_filter[@]}"; do
@@ -438,7 +455,17 @@ complain() {
   status=1
 }
 
+if ! $image_filtered && ! $image_classifier; then
+  complain "$image_workflow has no trigger: no paths: filter and no classifier"
+fi
+if $has_extension && ! $sysext_filtered && ! $sysext_classifier; then
+  complain "$sysext_workflow has no trigger: no paths: filter and no classifier"
+fi
+
 # compare <path>: the four-way verdict, and the disagreement if there is one.
+# A filter that is absent is the classifier's: this compares only the callers
+# that still declare a filter, so a cutover host and a filtered host can sit
+# beside each other while the fleet moves.
 compare() {
   local path=$1 scope image sysext
   scope=$(scope_of "$path")
@@ -448,20 +475,36 @@ compare() {
   claims sysext_filter "$path" && sysext=true
   case $scope in
     boot)
-      $image || complain "$path is boot contract and $image_workflow does not trigger on it: the image stays stale"
-      $sysext && complain "$path changes the image only, and $sysext_workflow triggers on it"
+      if $image_filtered && ! $image; then
+        complain "$path is boot contract and $image_workflow does not trigger on it: the image stays stale"
+      fi
+      if $sysext_filtered && $sysext; then
+        complain "$path changes the image only, and $sysext_workflow triggers on it"
+      fi
       ;;
     runtime)
-      $sysext || complain "$path is runtime plane and $sysext_workflow does not trigger on it: the extension stays stale"
-      $image && complain "$path changes the extension only, and $image_workflow triggers on it: the OS rebuilds and reboots for it"
+      if $sysext_filtered && ! $sysext; then
+        complain "$path is runtime plane and $sysext_workflow does not trigger on it: the extension stays stale"
+      fi
+      if $image_filtered && $image; then
+        complain "$path changes the extension only, and $image_workflow triggers on it: the OS rebuilds and reboots for it"
+      fi
       ;;
     both)
-      $image || complain "$path is an input to both builds and $image_workflow does not trigger on it"
-      $sysext || complain "$path is an input to both builds and $sysext_workflow does not trigger on it"
+      if $image_filtered && ! $image; then
+        complain "$path is an input to both builds and $image_workflow does not trigger on it"
+      fi
+      if $sysext_filtered && ! $sysext; then
+        complain "$path is an input to both builds and $sysext_workflow does not trigger on it"
+      fi
       ;;
     neither)
-      $image && complain "$path cannot change either artifact and $image_workflow triggers on it"
-      $sysext && complain "$path cannot change either artifact and $sysext_workflow triggers on it"
+      if $image_filtered && $image; then
+        complain "$path cannot change either artifact and $image_workflow triggers on it"
+      fi
+      if $sysext_filtered && $sysext; then
+        complain "$path cannot change either artifact and $sysext_workflow triggers on it"
+      fi
       ;;
   esac
 }

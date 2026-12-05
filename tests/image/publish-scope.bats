@@ -282,3 +282,55 @@ assert scopes["docs/README.md"] == "neither", scopes
 assert scopes["no/such/path"] == "neither", scopes
 PY
 }
+
+@test "a caller with the classifier and no path list is a trigger" {
+	# The cutover shape: the caller keeps its workflow and its inputs, delegates
+	# the trigger to classify-push.yml, and has no paths: block to drift.
+	cat >"$BATS_TEST_TMPDIR/classify.yml" <<'YAML'
+on:
+  push:
+    branches: [main]
+jobs:
+  classify:
+    uses: ./.github/workflows/classify-push.yml
+YAML
+	run "$checker" --check --image-workflow "$BATS_TEST_TMPDIR/classify.yml"
+	assert_success
+	run "$checker" --check --sysext-workflow "$BATS_TEST_TMPDIR/classify.yml"
+	assert_success
+}
+
+@test "a caller with neither a path list nor the classifier has no trigger" {
+	# The refusal that keeps a deleted paths: block from becoming a caller that
+	# never publishes: the classifier is the only other trigger this checker
+	# knows.
+	cat >"$BATS_TEST_TMPDIR/silent.yml" <<'YAML'
+on:
+  push:
+    branches: [main]
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - run: true
+YAML
+	run "$checker" --check --image-workflow "$BATS_TEST_TMPDIR/silent.yml"
+	assert_failure
+	assert_output --partial 'has no trigger: no paths: filter and no classifier'
+}
+
+@test "the classifier turns a push range into the two artifact booleans" {
+	# The workflow itself cannot run here, so the static contract is what a
+	# review can hold: the full range, the classifier call, and two outputs the
+	# callers condition on.
+	classifier=.github/workflows/classify-push.yml
+	grep -qF 'fetch-depth: 0' "$classifier" || fail "the classifier checks out history"
+	grep -qF 'scripts/check/publish-scope.sh --host "$HOST" --paths' "$classifier" ||
+		fail "the classifier calls publish-scope"
+	grep -qF 'jq -r' "$classifier" || fail "the classifier reads the counts"
+	grep -qF 'echo "image=$image" >>"$GITHUB_OUTPUT"' "$classifier" ||
+		fail "the classifier exports image"
+	grep -qF 'echo "sysext=$sysext" >>"$GITHUB_OUTPUT"' "$classifier" ||
+		fail "the classifier exports sysext"
+	grep -qF 'workflow_dispatch' "$classifier" || fail "a dispatch names its artifact"
+}
