@@ -87,6 +87,10 @@ required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
     run "$stage" --host server --out "$BATS_TEST_TMPDIR/out"
     assert_success
     assert [ -d "$BATS_TEST_TMPDIR/out/usr" ]
+    # SDLC #1335, T3: the Sync timer is the first collector unit to move, so the
+    # staged list is where the updater learns to start it after the merge.
+    grep -qxF 'agent-collect-sync.timer' \
+        "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
 }
 
 # `daemon-reload` makes a new unit visible and starts nothing, so the updater

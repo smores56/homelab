@@ -116,3 +116,12 @@ hosts/server/units/systemd/repo-archive.timer	/usr/lib/systemd/system/repo-archi
 hosts/server/scripts/state-snapshot.sh	/usr/libexec/state-snapshot
 hosts/server/units/systemd/state-snapshot.service	/usr/lib/systemd/system/state-snapshot.service
 hosts/server/units/systemd/state-snapshot.timer	/usr/lib/systemd/system/state-snapshot.timer
+
+# The collector timers start moving here (SDLC #1335, T3). This one is the pilot
+# because it has no boot reason at all: the timer is the whole unit, and the
+# service and drop-in it triggers stay in the image until T5, so a schedule change
+# to it is a release of this plane and nothing else. The image can no longer
+# enable a unit it does not ship, so the timer starts from the link in
+# hosts/server/rootfs/etc/tmpfiles.d/homelab.conf, which is the same path
+# `systemctl enable` wrote before this row existed.
+hosts/server/units/systemd/agent-collect-sync.timer	/usr/lib/systemd/system/agent-collect-sync.timer

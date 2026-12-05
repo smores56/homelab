@@ -477,10 +477,16 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   # that starts with a red unit and a green build. The list is derived from the
   # table above, so a fourth collector cannot be added without being enabled and
   # a deleted one cannot stay enabled.
-  local enabled expected
+  #
+  # A timer the payload ships is not the image's to enable (SDLC #1335, T3): it
+  # starts from its tmpfiles link, so the derivation subtracts the payload rows
+  # and the test below holds that link to the same table.
+  local enabled expected payload
   enabled=$(sed -n '/systemctl enable \\$/,/;[[:space:]]*\\$/p' hosts/server/Containerfile |
     grep -oE 'agent-collect[a-z0-9@.-]*' | sort -u)
-  expected=$({ printf '%s\n' "${collector_schedules[@]}" | cut -d'|' -f2
-  } | xargs -n1 basename | sort)
-  assert_equal "$enabled" "$expected"
+  expected=$(printf '%s\n' "${collector_schedules[@]}" | cut -d'|' -f2 |
+    xargs -n1 basename | sort -u)
+  payload=$(awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv |
+    sed -n 's|^/usr/lib/systemd/system/||p' | sort -u)
+  assert_equal "$enabled" "$(comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$payload"))"
 }

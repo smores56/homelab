@@ -183,3 +183,15 @@ readonly stream=hosts/server/units/systemd/agent-mail-stream.service
 @test "the image enables the mail stream" {
   grep -qF 'agent-mail-stream.service' hosts/server/Containerfile
 }
+
+# SDLC #1335, T3: the Sync timer is the first collector unit to leave the image.
+# The file rides the extension and starts from the tmpfiles link, so the image
+# ships no unit to enable -- app-quadlets-collectors.bats holds the enable list to
+# the same table -- and the service the timer names stays the image's until T5.
+@test "the sync timer rides the extension and starts from its tmpfiles link" {
+  local dest=/usr/lib/systemd/system/agent-collect-sync.timer
+  awk -F'\t' '!/^[[:space:]]*(#|$)/ { print $2 }' hosts/server/sysext/payload.tsv |
+    grep -qxF -- "$dest"
+  grep -qxF "L /etc/systemd/system/timers.target.wants/agent-collect-sync.timer - - - - $dest" \
+    "$tmpfiles"
+}

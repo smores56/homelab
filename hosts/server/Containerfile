@@ -378,7 +378,6 @@ RUN set -eux; \
       apps.timer \
       agent-collect-finance.timer \
       agent-collect-calendar.timer \
-      agent-collect-sync.timer \
       agent-mail-stream.service \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount; \
