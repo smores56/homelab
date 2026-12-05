@@ -25,9 +25,10 @@
 #   b) for one mail folder, that folder's ledger and `mail/state.json` agree on
 #      `objects` and `uid` (and `uidvalidity`), because one ledger speaks for its
 #      folder and the mailbox document is what speaks for the mailbox; and
-#   c) that folder's page bytes are in raw/email: a folder ledger's keys are
-#      relative to its folder, so a page it records has to resolve under
-#      <target>/email/<folder key>/ with the bytes the ledger stored.
+#   c) that folder's page bytes are in raw/email: the row names the address the
+#      page lives at, so a message the provider re-files between folders is still
+#      one file, and the drill resolves it through the ledger rather than through
+#      the folder's name.
 #
 # Exits 0 after printing the evidence it read, non-zero at the first
 # disagreement. It never writes to the tree.
@@ -200,17 +201,21 @@ mailbox_epoch=$("$jq_bin" -r --arg f "$folder" '.folders[$f].uidvalidity // empt
 
 say "mail/$folder: folder ledger and mailbox document agree on objects $ledger_objects, uid $ledger_uid, uidvalidity $ledger_epoch"
 
-# (c) The folder's pages are raw/email's. The ledger speaks for pages by their
-# key inside the folder, so the key has to resolve in the page dataset with the
-# bytes the ledger stored; a ledger that outlived its pages is the state that
-# looks like a restore and reads like a deletion.
-folder_page=$("$jq_bin" -r '.pages | keys | first // empty' "$folder_ledger")
-[[ -n $folder_page ]] || die "$folder: the folder ledger records no page to check"
+# (c) The folder's pages are raw/email's. The ledger speaks for pages by the
+# provider's own key and records the address each one lives at, so the key has to
+# resolve to that address in the page dataset with the bytes the ledger stored; a
+# ledger that outlived its pages is the state that looks like a restore and reads
+# like a deletion.
+page_key=$("$jq_bin" -r '
+    .pages | to_entries[] | select(.value.present == true) | .key' "$folder_ledger" | head -n 1)
+[[ -n $page_key ]] || die "$folder: the folder ledger records no live page to check"
+folder_page=$("$jq_bin" -r --arg p "$page_key" '.pages[$p].address // empty' "$folder_ledger")
+[[ -n $folder_page ]] || die "$folder: the folder ledger records no address for $page_key"
 [[ -d $email_root ]] || die "$email_root is not the restored raw/email tree"
-page_path=$email_root/$folder_dir/$folder_page
-[[ -f $page_path ]] || die "mail/$folder/$folder_page has no bytes in $email_root/$folder_dir; the raw email dataset did not restore"
-recorded_sha=$("$jq_bin" -r --arg p "$folder_page" '.pages[$p].sha256' "$folder_ledger")
-recorded_size=$("$jq_bin" -r --arg p "$folder_page" '.pages[$p].size' "$folder_ledger")
+page_path=$email_root/$folder_page
+[[ -f $page_path ]] || die "mail/$folder/$folder_page has no bytes in $email_root; the raw email dataset did not restore"
+recorded_sha=$("$jq_bin" -r --arg p "$page_key" '.pages[$p].sha256' "$folder_ledger")
+recorded_size=$("$jq_bin" -r --arg p "$page_key" '.pages[$p].size' "$folder_ledger")
 actual_sha=$("$sha_bin" "$page_path" | cut -d' ' -f1)
 actual_size=$(wc -c <"$page_path" | tr -d '[:space:]')
 [[ $actual_sha == "$recorded_sha" && $actual_size == "$recorded_size" ]] ||

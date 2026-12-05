@@ -338,11 +338,14 @@ seed_feeds_tree() {
     local stage=$1 root=$2 live carried a b
     case $stage in
     /email)
-        install -d -m 0755 "$root/INBOX/cur"
+        # The mail pages are content-addressed: a folder ledger records the
+        # address each message lives at, so the tree has a year directory and no
+        # per-folder one.
+        install -d -m 0755 "$root/2025"
         printf 'From: one@example.invalid\r\nSubject: one\r\n\r\nbody one\r\n' \
-            >"$root/INBOX/cur/1.eml"
+            >"$root/2025/20250603T080000Z-1111111111111111.eml"
         printf 'From: two@example.invalid\r\nSubject: two\r\n\r\nbody two\r\n' \
-            >"$root/INBOX/cur/2.eml"
+            >"$root/2025/20250603T120000Z-2222222222222222.eml"
         feeds_email=$root
         ;;
     /calendar)
@@ -368,13 +371,14 @@ seed_feeds_tree() {
          pages: {"events/evt-1.ics": $live, "events/evt-2.ics": $carried}}' \
             >"$root/calendar/state.json"
 
-        a=$(page_entry "$feeds_email/INBOX/cur/1.eml")
-        b=$(page_entry "$feeds_email/INBOX/cur/2.eml")
+        a=$(page_entry "$feeds_email/2025/20250603T080000Z-1111111111111111.eml")
+        b=$(page_entry "$feeds_email/2025/20250603T120000Z-2222222222222222.eml")
         jq -cn --argjson a "$a" --argjson b "$b" '
         {source_id: "thundermail.mail", run_at: "2026-11-30T00:00:00Z",
          watermark: {uidvalidity: 1, uid: 2},
          counts: {objects: 2, written: 0, carried: 2, deleted: 0},
-         pages: {"cur/1.eml": $a, "cur/2.eml": $b}}' \
+         pages: {"1": ($a + {address: "2025/20250603T080000Z-1111111111111111.eml"}),
+                 "2": ($b + {address: "2025/20250603T120000Z-2222222222222222.eml"})}}' \
             >"$root/mail/INBOX/state.json"
 
         jq -cn '
@@ -798,7 +802,7 @@ every_unit() {
 
     run bash "$feeds_drill" "$drill_root"
     assert_success
-    assert_output --partial "mail/INBOX/cur/1.eml: bytes"
+    assert_output --partial "mail/INBOX/2025/20250603T080000Z-1111111111111111.eml: bytes"
     assert_output --partial "matches the folder ledger"
     assert_output --partial "mail/INBOX: folder ledger and mailbox document agree on objects 2, uid 2"
 
@@ -818,15 +822,15 @@ every_unit() {
     assert_output --partial "watermark.uid 2, mailbox document 9"
 }
 
-# (b2) The mail ledger's page keys are relative to its folder; the bytes are the
-# raw dataset's. A page the ledger records but the raw tree lost is the same
-# fault as a calendar page that changed.
+# (b2) The mail ledger names each page by the provider's key and records the
+# address its bytes live at; the bytes are the raw dataset's. A page the ledger
+# records but the raw tree lost is the same fault as a calendar page that changed.
 @test "the feeds drill reads the mail folder's page bytes from raw/email" {
     feeds_snapshot
 
     printf 'From: one@example.invalid\r\nSubject: edited\r\n\r\nbody one\r\n' \
-        >"$drill_root/email/INBOX/cur/1.eml"
+        >"$drill_root/email/2025/20250603T080000Z-1111111111111111.eml"
     run bash "$feeds_drill" "$drill_root"
     assert_failure
-    assert_output --partial "mail/INBOX/cur/1.eml"
+    assert_output --partial "mail/INBOX/2025/20250603T080000Z-1111111111111111.eml"
 }
