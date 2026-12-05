@@ -9,11 +9,14 @@ enumerates all of them.
 
 Three properties matter more than the happy path:
 
-* The UID is the object key. Within one UIDVALIDITY a UID never changes and never
-  comes back, so ``cur/<uid>.eml`` is stable for as long as "this key is gone"
-  means anything. A UIDVALIDITY that differs from the one the folder's ledger
-  recorded raises ``EpochError``: every UID was renumbered, and publishing that
-  as deletion would record a mass tombstone that never happened.
+* The UID is the object key and the message's own date and bytes are its
+  address: ``<YYYY>/<YYYYMMDDTHHMMSSZ>-<digest>.eml`` under the pages root.
+  Within one UIDVALIDITY a UID never changes and never comes back, so a row is
+  stable for as long as "this key is gone" means anything, and the address does
+  not move when the provider re-files a message between folders. A UIDVALIDITY
+  that differs from the one the folder's ledger recorded raises ``EpochError``:
+  every UID was renumbered, and publishing that as deletion would record a mass
+  tombstone that never happened.
 * A body is fetched only when no page of the feed holds its message. The rest are
   left in place -- the page keeps its bytes, so a pass over a steady mailbox costs
   one LIST, one SEARCH and one FLAGS fetch per folder, not a re-download. A flag
@@ -87,7 +90,14 @@ from urllib.parse import quote, unquote
 
 from ...errors import DataPlaneError, EpochError, PublishError, ValidationError
 from ..raw.feed import FeedRun, write_feed
-from ..state import FEED_STATE_NAME, FeedState, write_atomic, write_ledger
+from ..state import (
+    FEED_STATE_NAME,
+    FeedState,
+    mailbox_lock,
+    reclaim_orphans,
+    write_atomic,
+    write_ledger,
+)
 
 #: The source this feed is: one id for the mailbox document and every folder feed.
 SOURCE_ID = "thundermail.mail"
@@ -381,7 +391,7 @@ def _announce(progress: Callable[[str], None], heading: str, text: str) -> None:
 
 @dataclass(frozen=True)
 class Recent:
-    """One message as ``recent.jsonl`` describes it, and the page that holds it.
+    """One message as ``recent.jsonl`` describes it, and the address holding its bytes.
 
     ``headers`` is what this pass fetched: a page already in the feed states its
     summary in the last index or, failing that, in its own header block, and the
@@ -414,15 +424,42 @@ class FolderReport:
 
 
 def folder_feed(root: str | Path, folder: str) -> Path:
-    """The feed one folder owns: its pages, and the ledger that names them."""
+    """The directory one folder's ledger owns."""
 
     return Path(root) / folder_key(folder)
 
 
-def page_for(uid: str) -> str:
-    """One message's page: the tree a shell already walks, keyed by its UID."""
+#: How much of the digest a page's name carries. Sixteen hex characters is 64
+#: bits of a sha256, and the writer verifies the bytes at that address before it
+#: reuses them, so a collision is refused rather than served.
+PAGE_DIGEST = 16
 
-    return f"cur/{uid}.eml"
+
+def page_for(uid: str) -> str:
+    """One message's object id: the folder's own name for it."""
+
+    return uid
+
+
+def mail_page(key: str, metadata: Mapping[str, Any], digest: str) -> str:
+    """Where one message's bytes live: its own UTC date, then its digest.
+
+    A shell reads the tree in time order by name, and neither half of the name
+    moves when the provider re-files the message: the date is the sender's own.
+    A message that dates itself nowhere has no time order to give, so it is
+    bucketed before everything -- the capture time would be this pass's, and a
+    message re-filed into another folder would land at a new address. The digest
+    is what makes two deliveries of one message a single file, and what breaks a
+    tie between the many messages that share a second.
+    """
+
+    instant = _instant(str(metadata.get("date") or ""), "")
+    stamp = (
+        datetime.fromtimestamp(instant, UTC).strftime("%Y%m%dT%H%M%SZ")
+        if instant > 0
+        else "00000000T000000Z"
+    )
+    return f"{stamp[:4]}/{stamp}-{digest[:PAGE_DIGEST]}.eml"
 
 
 def _consider(window: list[tuple[float, int, Recent]], entry: Recent) -> None:
@@ -522,7 +559,7 @@ def collect_folder(
                 absent=False, captured_at=captured_at, watermark=watermark
             ).written
         handled += 1
-        page = page_for(uid)
+        key = page_for(uid)
         wanted = list(flags.get(uid, ()))
         if uid not in added_set:
             # The body is the provider's bytes and the capture time is when this
@@ -549,7 +586,7 @@ def collect_folder(
                 window,
                 Recent(
                     mailbox=folder,
-                    page=page,
+                    page=held[uid]["address"],
                     key=uid,
                     size=size if isinstance(size, int) else -1,
                     instant=_instant(str(metadata.get("date") or ""), captured_at),
@@ -559,8 +596,8 @@ def collect_folder(
             continue
         raw = mailbox.uid_fetch(uid)
         message_id, date, summary = message_header(raw)
-        state.put(
-            page,
+        address = state.put(
+            key,
             raw,
             {
                 "key": uid,
@@ -574,7 +611,7 @@ def collect_folder(
             window,
             Recent(
                 mailbox=folder,
-                page=page,
+                page=address,
                 key=uid,
                 size=len(raw),
                 instant=_instant(date, captured_at),
@@ -787,7 +824,7 @@ def recent_index(
 
     lines = []
     for entry in window:
-        page = f"{folder_key(entry.mailbox)}/{entry.page}"
+        page = entry.page
         headers = entry.headers if entry.headers is not None else prior.get(page)
         if headers is None:
             headers = _page_headers(Path(root) / page)
@@ -883,6 +920,17 @@ def collect_mailbox(
             "reserved for the feed's staging directories and cannot name a folder"
         )
 
+    if state_root == pages_root:
+        # Nothing splits pages from ledgers here, so a folder's ledger directory
+        # sits among the year directories the pages are named by, and a folder
+        # named like a year would share one with that year's messages.
+        yearly = [name for name in folders if re.fullmatch(r"\\d{4}", folder_key(name))]
+        if yearly:
+            raise PublishError(
+                f"the mailbox lists a folder named {yearly[0]!r}, which would share a "
+                "directory with that year's pages; pass --pages-root to split them"
+            )
+
     vanished = sorted(_committed_feeds(state_root) - {folder_key(name) for name in folders})
     permitted = {folder_key(validate_folder(name)) for name in allow_missing_folders}
     refused = [key for key in vanished if key not in permitted]
@@ -901,72 +949,85 @@ def collect_mailbox(
     # pages and its ledger, and the mailbox document carries the fact.
     absent = {folder_of(key): ABSENT_FOLDER_REASON for key in vanished}
 
-    counts: dict[str, int] = {}
-    reports: dict[str, FolderReport] = {}
-    carried = 0
-    written = 0
-    deleted = 0
-    total = len(folders)
-    for index, folder in enumerate(folders, start=1):
-        started = time.monotonic()
-        heading = f"folder {index}/{total} {folder}"
-        folder_progress = None
-        if progress is not None:
-            progress(f"{heading}: collecting")
-            folder_progress = partial(_announce, progress, heading)
-        state = FeedState(
-            folder_feed(pages_root, folder),
-            state_root=folder_feed(state_root, folder),
-            source_id=SOURCE_ID,
+    pass_started = time.time()
+    with mailbox_lock(state_root):
+        counts: dict[str, int] = {}
+        reports: dict[str, FolderReport] = {}
+        carried = 0
+        written = 0
+        deleted = 0
+        total = len(folders)
+        for index, folder in enumerate(folders, start=1):
+            started = time.monotonic()
+            heading = f"folder {index}/{total} {folder}"
+            folder_progress = None
+            if progress is not None:
+                progress(f"{heading}: collecting")
+                folder_progress = partial(_announce, progress, heading)
+            state = FeedState(
+                pages_root,
+                state_root=folder_feed(state_root, folder),
+                source_id=SOURCE_ID,
+                address=mail_page,
+            )
+            try:
+                report = collect_folder(
+                    mailbox,
+                    folder,
+                    state,
+                    captured_at,
+                    folder_progress,
+                    allow_empty=folder in allow_empty_folders,
+                )
+            finally:
+                state.close()
+            counts[folder] = report.objects
+            reports[folder] = report
+            carried += report.carried
+            written += report.written
+            deleted += report.deleted
+            if progress is not None:
+                progress(
+                    f"{heading}: {report.objects} messages, "
+                    f"{report.written} fetched, {time.monotonic() - started:.1f}s"
+                )
+
+        # Every blob one of these ledgers names is the store's, and a folder the
+        # provider stopped listing still owns its row. Everything else is what a
+        # pass that refused, or died, left behind.
+        owned = {folder_key(name) for name in folders} | _committed_feeds(state_root)
+        reclaim_orphans(
+            pages_root,
+            [state_root / key / FEED_STATE_NAME for key in sorted(owned)],
+            older_than=pass_started,
         )
-        try:
-            report = collect_folder(
-                mailbox,
-                folder,
-                state,
-                captured_at,
-                folder_progress,
-                allow_empty=folder in allow_empty_folders,
-            )
-        finally:
-            state.close()
-        counts[folder] = report.objects
-        reports[folder] = report
-        carried += report.carried
-        written += report.written
-        deleted += report.deleted
-        if progress is not None:
-            progress(
-                f"{heading}: {report.objects} messages, "
-                f"{report.written} fetched, {time.monotonic() - started:.1f}s"
-            )
 
-    # The mailbox's index, then its document: the index is derived from ledgers
-    # that are already committed, and the document is written last so that the
-    # run it names is a pass whose index landed first.
-    recent = _mailbox_recent(reports)
-    write_atomic(
-        state_root / RECENT_INDEX,
-        recent_index(pages_root, recent, _prior_headers(state_root)),
-    )
-    write_ledger(
-        state_root / FEED_STATE_NAME,
-        mailbox_ledger(captured_at, reports, absent, _read_mailbox_ledger(state_root)),
-    )
+        # The mailbox's index, then its document: the index is derived from ledgers
+        # that are already committed, and the document is written last so that the
+        # run it names is a pass whose index landed first.
+        recent = _mailbox_recent(reports)
+        write_atomic(
+            state_root / RECENT_INDEX,
+            recent_index(pages_root, recent, _prior_headers(state_root)),
+        )
+        write_ledger(
+            state_root / FEED_STATE_NAME,
+            mailbox_ledger(captured_at, reports, absent, _read_mailbox_ledger(state_root)),
+        )
 
-    return FeedRun(
-        source_id=SOURCE_ID,
-        objects=sum(counts.values()),
-        written=written,
-        carried=carried,
-        deleted=deleted,
-        run_at=captured_at,
-        watermark={
-            name: {"uidvalidity": report.uidvalidity, "uid": report.uid}
-            for name, report in reports.items()
-        },
-        details={"folders": counts, "absent_folders": sorted(absent), "recent": len(recent)},
-    )
+        return FeedRun(
+            source_id=SOURCE_ID,
+            objects=sum(counts.values()),
+            written=written,
+            carried=carried,
+            deleted=deleted,
+            run_at=captured_at,
+            watermark={
+                name: {"uidvalidity": report.uidvalidity, "uid": report.uid}
+                for name, report in reports.items()
+            },
+            details={"folders": counts, "absent_folders": sorted(absent), "recent": len(recent)},
+        )
 
 
 # --------------------------------------------------------------------------- #
@@ -1565,7 +1626,7 @@ def _parser() -> argparse.ArgumentParser:
         "--pages-root",
         default=None,
         metavar="DIR",
-        help="the page tree (Maildir); defaults to --root",
+        help="the page tree of raw messages; defaults to --root",
     )
     parser.add_argument(
         "--events-debounce",

@@ -3,8 +3,8 @@
 # The agent's mail, where its own shell can read it (SDLC #995, SDLC #1209).
 #
 # A feed is the only copy: the stream writes the provider's bytes as one `.eml`
-# per message, in the Maildir-shaped tree a shell already knows how to walk, and
-# one `state.json` per folder that names every page, the run and the watermark.
+# per message, in a tree a shell walks in time order, and one `state.json` per
+# folder that names every message, the run and the watermark.
 # There is no replica beside it and no publisher after it -- what the collector
 # commits is what the agent reads.
 #
@@ -115,33 +115,44 @@ collect(sys.argv[1])
 PY
 }
 
-@test "the feed is a Maildir-shaped tree with one .eml per message" {
+@test "the feed is a time-ordered tree with one .eml per message" {
     run python3 - "$BATS_FILE_TMPDIR/feed" <<'PY'
 import sys
 from pathlib import Path
 
 feed = Path(sys.argv[1])
 pages = sorted(path.relative_to(feed).as_posix() for path in feed.rglob("*.eml"))
-assert pages == ["Archive/cur/7.eml", "INBOX/cur/11.eml", "INBOX/cur/3.eml"], pages
+# One file per message, named by the message's own UTC date and its bytes: a
+# shell reads the tree in time order without opening a page, and the name does
+# not move when the provider re-files the message.
+assert [name.split("/")[0] for name in pages] == ["2025", "2025", "2025"], pages
+assert [name.split("/")[1].split("-")[0] for name in pages] == [
+    "20250603T080000Z",
+    "20250603T120000Z",
+    "20250604T080000Z",
+], pages
 # Nothing else is in the tree: no replica and no second copy of a message. The
-# two files beside the folder feeds are the mailbox's, not a folder's -- its
+# two files beside the folder ledgers are the mailbox's, not a folder's -- its
 # document and the bounded newest-messages index (SDLC #1227).
 assert sorted(path.name for path in feed.iterdir()) == [
-    "Archive", "INBOX", "recent.jsonl", "state.json"
+    ".pass.lock", "2025", "Archive", "INBOX", "recent.jsonl", "state.json"
 ], sorted(path.name for path in feed.iterdir())
 for folder in ("Archive", "INBOX"):
     names = sorted(path.name for path in (feed / folder).iterdir())
-    assert names == [".pass.lock", "cur", "state.json"], names
+    assert names == [".pass.lock", "state.json"], names
 PY
     assert_success
 }
 
 @test "every message is the provider's own bytes, unmodified" {
     run python3 - "$BATS_FILE_TMPDIR/feed" <<'PY'
+import json
 import sys
 from pathlib import Path
 
-raw = (Path(sys.argv[1]) / "INBOX/cur/11.eml").read_bytes()
+feed = Path(sys.argv[1])
+ledger = json.loads((feed / "INBOX/state.json").read_text(encoding="utf-8"))
+raw = (feed / ledger["pages"]["11"]["address"]).read_bytes()
 # A feed is not a re-encoding: the body keeps the charset it declared and the
 # subject keeps its RFC 2047 encoding, so a reader decodes what the sender sent.
 assert b"caf\xe9 au lait\r\n" in raw, raw
@@ -161,12 +172,12 @@ assert state["source_id"] == "thundermail.mail", state
 assert state["run_at"] == "2025-06-06T00:00:00+00:00", state
 assert state["watermark"] == {"uidvalidity": 7, "uid": 11}, state["watermark"]
 assert state["counts"] == {"objects": 2, "written": 2, "carried": 0, "deleted": 0}, state
-assert sorted(state["pages"]) == ["cur/11.eml", "cur/3.eml"], sorted(state["pages"])
-entry = state["pages"]["cur/11.eml"]
+assert sorted(state["pages"]) == ["11", "3"], sorted(state["pages"])
+entry = state["pages"]["11"]
 assert entry["present"] is True and entry["absent_since"] is None, entry
 assert entry["metadata"]["key"] == "11", entry
 assert entry["metadata"]["message_id"] == "<two@example.com>", entry
-assert entry["size"] == (feed / "INBOX/cur/11.eml").stat().st_size, entry
+assert entry["size"] == (feed / entry["address"]).stat().st_size, entry
 # The folder is the ledger's, not every page's (SDLC #1226).
 assert "folder" not in entry["metadata"], entry
 PY
@@ -201,7 +212,7 @@ for folder, document in ledgers.items():
 PY
 }
 
-@test "an expunged message leaves no .eml and a tombstone in the ledger" {
+@test "an expunged message is tombstoned and yields its blob to the mailbox pass" {
     cp -a "$BATS_FILE_TMPDIR/feed" "$BATS_TEST_TMPDIR/feed"
     run python3 - "$BATS_TEST_TMPDIR/feed" "$BATS_FILE_TMPDIR" <<'PY'
 import json
@@ -214,13 +225,17 @@ from mailfixture import collect
 feed = Path(sys.argv[1])
 run = collect(feed, drop=("INBOX", "3"), stamp="2025-06-07T00:00:00+00:00")
 
-assert not (feed / "INBOX/cur/3.eml").exists(), "the expunged message kept its bytes"
 state = json.loads((feed / "INBOX/state.json").read_text(encoding="utf-8"))
-assert state["pages"]["cur/3.eml"]["present"] is False, state["pages"]["cur/3.eml"]
-assert state["pages"]["cur/3.eml"]["absence_reason"] == "provider expunge", state
+assert state["pages"]["3"]["present"] is False, state["pages"]["3"]
+assert state["pages"]["3"]["absence_reason"] == "provider expunge", state
+# The blob is no longer this ledger's to delete: another folder may name it, so
+# the row drops the address and the mailbox pass reclaims it once no ledger does.
+assert state["pages"]["3"]["address"] is None, state["pages"]["3"]
+assert len(list(feed.rglob("*.eml"))) == 2, sorted(p.name for p in feed.rglob("*.eml"))
 assert state["counts"] == {"objects": 1, "written": 0, "carried": 0, "deleted": 1}, state
 # The folder that did not change still describes the same message.
-assert (feed / "Archive/cur/7.eml").is_file()
+archive = json.loads((feed / "Archive/state.json").read_text(encoding="utf-8"))
+assert (feed / archive["pages"]["7"]["address"]).is_file()
 assert run.deleted == 1, run
 PY
 }
