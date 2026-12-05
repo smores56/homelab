@@ -290,7 +290,7 @@ RUN set -eux; \
     test ! -e /etc/homelab/webhook-secret.yaml || { echo "a webhook secret is in the image: no listener authenticates against one any more" >&2; exit 1; }; \
     test ! -e /etc/caddy/site.env || { echo "the Caddy environment file is in the image: its upstreams are the operator's" >&2; exit 1; }; \
     test -f /usr/lib/systemd/system/platform-update.timer || { echo "the daily platform update timer is missing" >&2; exit 1; }; \
-    grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply' /usr/lib/systemd/system/platform-update.service || { echo "the update unit does not upgrade the deployment the host boots and reboot into it" >&2; exit 1; }; \
+    grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' /usr/lib/systemd/system/platform-update.service || { echo "the update unit does not upgrade the deployment the host boots and reboot into it" >&2; exit 1; }; \
     ! grep -qE 'skopeo|bootc switch' /usr/lib/systemd/system/platform-update.service || { echo "the digest-resolution pipeline is back: the deployment tracks :latest and bootc upgrade follows it" >&2; exit 1; }; \
     grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' /usr/lib/systemd/system/platform-update.timer || { echo "the edge window is not its own 03:30 local" >&2; exit 1; }; \
     test -e /etc/systemd/system/timers.target.wants/platform-update.timer || { echo "the daily platform timer is not enabled" >&2; exit 1; }; \

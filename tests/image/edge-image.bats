@@ -148,7 +148,8 @@ the base becomes a pinned digest|the base is a stream tag and the build records 
 no pull_request workflow runs the image area|a pull_request workflow runs this checker on the edge tree|.github/workflows/ci.yml|sed|\#^  pull_request:$#d
 the platform timer is no longer enabled|the daily platform update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*platform-update\.timer#d
 the platform timer goes back to a quarter-hour poll|the daily platform update ships|lib/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
-the edge stops applying its update|the daily platform update ships|lib/hosts.d/edge.env|sed|s#^PLANE_UPGRADE_ARGS=" --apply"#PLANE_UPGRADE_ARGS=""#
+the edge stops applying its update|the daily platform update ships|lib/hosts.d/edge.env|sed|s#^PLANE_UPGRADE_ARGS=" --apply --soft-reboot=auto"#PLANE_UPGRADE_ARGS=""#
+the soft reboot is required rather than optional|the daily platform update ships|lib/hosts.d/edge.env|sed|s#--soft-reboot=auto#--soft-reboot=required#
 the vendor update timer is not masked|the daily platform update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
 the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^d /var/lib/caddy #d
 a unit names a path nothing creates|every path the units name is created before boot|lib/systemd/units/platform-update.service.in|append|ReadWritePaths=/var/lib/nothere

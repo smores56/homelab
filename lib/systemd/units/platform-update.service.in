@@ -31,9 +31,11 @@ ExecStartPost=-/usr/libexec/deploy-page --ok %n
 # unsigned build of the repository fails this pull instead of booting, so the
 # signature is checked on every run and no flag has to ask for it.
 #
-# PLANE_UPGRADE_ARGS is the host's: ` --apply` on the servers, where the reboot
-# belongs to the window and bootc takes it only when the run staged something;
-# empty on the laptop and tang, where the staged deployment waits for a person.
+# PLANE_UPGRADE_ARGS is the host's: ` --apply --soft-reboot=auto` on the servers,
+# where the restart belongs to the window -- bootc takes it only when the run
+# staged something, and a soft reboot keeps a kernel that did not change while a
+# changed one still takes the full reboot; empty on the laptop and tang, where
+# the staged deployment waits for a person.
 ExecStart=/usr/bin/bootc upgrade{{PLANE_UPGRADE_ARGS}}
 # The bound is the net under a wedged registry.
 TimeoutStartSec=8000
