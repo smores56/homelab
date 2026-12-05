@@ -700,7 +700,16 @@ recovery_blob() {
   python3 -c 'import json,sys; b=json.load(open(sys.argv[1])); assert set(b)=={"version","kdf","cipher","ciphertext"}; assert b["version"]==1; assert b["kdf"]["name"]=="scrypt"; assert b["cipher"]["name"]=="aes-256-gcm"' "$blob"
 }
 
+# CNSA 2.0 does not approve P-256 leaves; every public name must ask for P-384.
+pq_certificates() {
+  local file=$root/usr/share/homelab/Caddyfile
+  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 4 ] || return 1
+  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 4 ] || return 1
+  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 4 ]
+}
+
 check 'the Caddyfile validates at build and before every start' caddyfile_validated
+check 'every public name requests a P-384 certificate' pq_certificates
 check 'Caddy serves photos.sammohr.dev' serves photos.sammohr.dev
 check 'Caddy serves opds.sammohr.dev' serves opds.sammohr.dev
 check 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev

@@ -36,8 +36,12 @@
 # public roots and relays bytes; it terminates nothing for the host. The names
 # come from the environment, derived in bootstrap.sh, so no tailnet domain is
 # hardcoded here.
+# Every public name requests a P-384 leaf: CNSA 2.0 does not approve P-256,
+# and Let's Encrypt supports 384-bit ECDSA.
 photos.sammohr.dev {
 	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
 		issuer acme {
 			disable_http_challenge
 		}
@@ -48,6 +52,8 @@ photos.sammohr.dev {
 
 opds.sammohr.dev {
 	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
 		issuer acme {
 			disable_http_challenge
 		}
@@ -64,6 +70,8 @@ opds.sammohr.dev {
 # or on this box in plaintext; the reader decrypts its public blob after the login.
 recovery.sammohr.dev {
 	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
 		issuer acme {
 			disable_http_challenge
 		}
@@ -101,6 +109,8 @@ recovery.sammohr.dev {
 # hosts/server/runbook.md, "The web terminal".
 terminal.sammohr.dev {
 	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
 		issuer acme {
 			disable_http_challenge
 		}
