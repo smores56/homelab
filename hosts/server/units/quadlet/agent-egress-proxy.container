@@ -7,10 +7,10 @@
 #
 # The policy is a file in the booted image, mounted read-only: what a collector
 # may reach is a reviewed fact of the image, not something a container can edit.
-# The browser's grants are its own prefs plus the token server they hand it to:
-# the OAuth refresh, the Sync token exchange, and the per-account storage node.
-# Nothing is published; the only client is the address the Waterfox container is told
-# to use.
+# The grants are the hosts `ffsclient` dials: the Firefox Accounts endpoints, the
+# token exchange, and the per-account storage node the token server answers with.
+# Nothing is published; the only client is the address `agent-collect@sync` is
+# given in its `HTTPS_PROXY`.
 [Unit]
 Description=Egress proxy for the browsing collector
 Requires=agent-waterfox-network.service agent-collect-network.service

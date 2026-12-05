@@ -3,8 +3,8 @@
 #
 # The two gateways run the upstream image untouched. Every other consumer runs
 # our code inside that same image: the hosted-model proxy (`apps/agent_proxy/`),
-# the collectors and the mail stream, which need `apps/waterfox_ingest/` plus the
-# `lib/python/data_plane/` they import. Those used to be installed by the bootc image
+# the collectors and the mail stream, which need the `lib/python/data_plane/` they
+# import. Those used to be installed by the bootc image
 # under `/usr/lib/data-plane` (and `/usr/libexec/agent-proxy`) and bind-mounted
 # into the container, which made every change to them an OS image rebuild and a
 # host reboot. They are baked here instead, at the paths the units already name,
@@ -26,9 +26,6 @@ COPY lib/python/data_plane/__init__.py lib/python/data_plane/model.py \
      lib/python/data_plane/errors.py /usr/lib/data-plane/python/data_plane/
 COPY lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/
 COPY lib/python/data_plane/derived/ /usr/lib/data-plane/python/data_plane/derived/
-COPY apps/waterfox_ingest/__init__.py apps/waterfox_ingest/snapshot.py \
-     apps/waterfox_ingest/seed.py \
-     /usr/lib/data-plane/apps/waterfox_ingest/
 COPY apps/agent_proxy/proxy.py /usr/libexec/agent-proxy
 
 # The proxy's own unit execs the file directly, so it carries the executable bit

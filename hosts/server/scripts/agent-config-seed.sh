@@ -176,15 +176,11 @@ for spec in personal:local general:general; do
     # every run: the session is the account's access, the dump is disposable.
     install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/tuta-calendar"
     install -d -o 1000 -g 1000 -m 0750 "$home/quarantine/calendar"
-    # The browsing profile and the one copy of its Places database the collector
-    # reads. 0700 for the profile because the seeded session is planted in it and
-    # that session is the account's access; 0750 for the snapshot because it is
-    # browsing history and is replaced on every pass
-    # (lib/python/data_plane/collectors/raw/browsing.py). The seed one-shot fills
-    # the profile; this only makes the volume exist so Podman never creates it
-    # root-owned.
-    install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/waterfox-profile"
-    install -d -o 1000 -g 1000 -m 0750 "$home/quarantine/waterfox"
+    # The Sync reader's session and the document it stages beside it. 0700
+    # because a copy of the session is a copy of the account's login; the
+    # document is replaced on every pass and shares the directory so one mount
+    # carries both (agent-collect@sync.service.d/10-collect.conf).
+    install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/firefox-sync"
   fi
 
   echo "agent-config-seed: $state is seeded (config, watch, quarantine, index)"

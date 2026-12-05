@@ -34,10 +34,12 @@ drop_in() { # instance -> the fragment that says what this collector is
 }
 
 # The three collectors: what starts one, when, and how long its stages may take.
-# The schedule and the budget are parity facts moved out of the old units, not
-# preferences chosen again, so each is asserted verbatim.
+# The schedules and budgets of the API collectors are parity facts moved out of
+# the old units, so each is asserted verbatim; the Sync reader's are choices made
+# where it was written (fifteen minutes, ten minutes of budget) and are asserted
+# the same way, because a change to either is a change to the feed's freshness.
 collector_schedules=(
-  "waterfox|hosts/server/units/systemd/agent-collect-waterfox.timer|*-*-* 00/6:20:00|600"
+  "sync|hosts/server/units/systemd/agent-collect-sync.timer|*-*-* *:00/15:00|600"
   "calendar|hosts/server/units/systemd/agent-collect-calendar.timer|*-*-* 00/2:40:00|900"
   "finance|hosts/server/units/systemd/agent-collect-finance.timer|*-*-* 06:30:00|300"
 )
@@ -45,11 +47,11 @@ collector_schedules=(
 # The same three again: the address a collection stage gets, the credential only
 # the provider collectors hold, the ordering their source dataset needs, the
 # arguments that name the collector's own module and input, the path that has to
-# exist first, and the source tree the collection stage is handed read-only. The
-# collector that took its own snapshot leaves the source empty, because its source
-# is the quarantine copy its first stage writes.
+# exist first, and the tree the collection stage is handed read-only -- read from
+# the one its own first stage wrote for the Sync reader, and from a source the
+# host already has for the calendar.
 collector_shapes=(
-  "waterfox|none|||browsing --database /quarantine/places.sqlite --feed /feeds/browsing|/var/lib/agent/local/quarantine/waterfox-profile/profile/places.sqlite|/var/lib/agent/local/quarantine/waterfox:/quarantine:ro"
+  "sync|none||agent-waterfox-network.service|browsing-sync --records /sync/history.json --feed /feeds/browsing|/var/lib/agent/local/quarantine/firefox-sync/session.secret|/var/lib/agent/local/quarantine/firefox-sync:/sync:ro"
   "calendar|systemd-agent-collect||sops-decrypt.service quadlet-secrets.service agent-collect-network.service|calendar --entities /entities --feed /feeds/calendar --pages /pages|/var/lib/agent/local/quarantine/tuta-calendar/session.gpg|/var/lib/agent/local/quarantine/calendar:/entities:ro --volume /srv/calendar:/pages:z"
   "finance|systemd-agent-collect|simplefin-access-url|sops-decrypt.service quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance||"
 )
@@ -288,13 +290,16 @@ stage_blocks() { # file
   done
 }
 
-@test "every stage that runs the runtime image carries the data plane's environment" {
+@test "every stage that starts the image's Python carries the data plane's environment" {
   # PYTHONPATH and PYTHONDONTWRITEBYTECODE belong to the code the runtime image
-  # ships, so a stage that runs that image is handed both and a stage that runs
-  # another image (the calendar's exporter) is not given a path it cannot use.
+  # ships, so a stage that starts Python out of it is handed both and a stage
+  # that runs another image (the calendar's exporter) or another program out of
+  # it (the Sync reader) is not given a path it cannot use. `--entrypoint
+  # python3` is what a Python stage looks like here, because Python is never the
+  # image's default entrypoint.
   local file
   for file in "$template" hosts/server/units/systemd/agent-collect@*.service.d/*.conf; do
-    assert_equal "$(stage_blocks "$file" | grep -cF '$AGENT_COLLECT_IMAGE')" \
+    assert_equal "$(stage_blocks "$file" | grep -cF -- '--entrypoint python3')" \
       "$(stage_blocks "$file" | grep -cF '$AGENT_COLLECT_ENV')"
   done
 }
@@ -373,7 +378,10 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
 # this failing, and neither can the replica store the four committed into.
 @test "the deleted local-tree collectors are gone from the package and from units" {
   local name
-  for name in notes tasks photos music media mail; do
+  # `waterfox` is in this list for its units: the pass it named now runs against
+  # the account's Sync records, so a watcher, a timer or a fragment for the
+  # browser is a deleted collector back.
+  for name in notes tasks photos music media mail waterfox; do
     if [[ -e lib/python/data_plane/collectors/raw/$name.py ]]; then
       printf 'lib/python/data_plane/collectors/raw/%s.py is back\n' "$name" >&2
       return 1
@@ -383,15 +391,81 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
       return 1
     fi
   done
+  if [[ -e apps/waterfox_ingest ]]; then
+    printf 'apps/waterfox_ingest is back\n' >&2
+    return 1
+  fi
 }
 
 @test "the API collectors are two stages: one of their own, and the collection" {
   local name
-  # The browsing collector's own stage is the snapshot, calendar's the dump, and
-  # finance's the hledger projection the collection feeds.
-  for name in waterfox calendar finance; do
+  # The Sync collector's own stage is the pull, the calendar's the dump, and
+  # finance's the hledger projection the collection feeds. The pull runs a static
+  # binary rather than Python, which is why its entrypoint and its environment are
+  # asserted below rather than assumed.
+  for name in sync calendar finance; do
     assert_equal "$(collector_stages "$name")" 2
   done
+}
+
+@test "the Sync pull is the only stage on the egress gate, and it names the proxy" {
+  # The template's one network variable stays at `none`, so the collection stage
+  # is dark and the pull carries its own address. Both halves are asserted: a
+  # network added through `AGENT_COLLECT_NETWORK` would put the collection stage
+  # on the gate as well, and the parity table above would still say `none`.
+  local frag proxy_ip proxy_port
+  frag=$(drop_in sync)
+  assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$frag")" 1
+  assert_equal "$(grep -c -- '--network systemd-agent-waterfox' "$frag")" 1
+  # The address is the proxy Quadlet's own, read here rather than repeated: a
+  # proxy that moved would leave this unit dialling nothing.
+  proxy_ip=$(sed -n 's/^Network=agent-waterfox\.network:ip=\([0-9.]*\)$/\1/p' \
+    hosts/server/units/quadlet/agent-egress-proxy.container)
+  proxy_port=$(sed -n 's/^Exec=proxy .*--listen [0-9.]*:\([0-9]*\)$/\1/p' \
+    hosts/server/units/quadlet/agent-egress-proxy.container)
+  if [[ -z $proxy_ip || -z $proxy_port ]]; then
+    printf 'the proxy Quadlet names no address or no port\n' >&2
+    return 1
+  fi
+  # Both spellings: Go reads either case, and an image that only honours one of
+  # them is a silent direct-dial attempt on a bridge with no route out.
+  grep -qF -- "HTTPS_PROXY=http://$proxy_ip:$proxy_port" "$frag" &&
+    grep -qF -- "https_proxy=http://$proxy_ip:$proxy_port" "$frag"
+}
+
+@test "the Sync session is writable only for the pull, and the feed never holds it" {
+  # `ffsclient` refreshes and rewrites the session in place, so the pull mounts
+  # the directory read-write; the collection stage reads the same directory
+  # read-only, and the feed is the only writable mount it ever gets. The session
+  # path is explicit because the default is under `$HOME`, which a read-only root
+  # running as uid 1000 does not have.
+  local frag
+  frag=$(drop_in sync)
+  grep -qF -- '--volume /var/lib/agent/local/quarantine/firefox-sync:/sync:z' "$frag"
+  grep -qF -- '--sessionfile /sync/session.secret' "$frag"
+  assert_equal "$(grep -cE -- '--volume [^ ]*:z' "$frag")" 1
+  # One directory, both stages: the account's document is staged where the
+  # session is, so the collection stage mounts the same path read-only.
+  grep -qF -- 'AGENT_COLLECT_SOURCE=--volume /var/lib/agent/local/quarantine/firefox-sync:/sync:ro' \
+    "$frag"
+}
+
+@test "the Sync pull runs the reader the runtime image installs" {
+  # The binary is pinned into the image (`ARG FFS_CLIENT_VERSION` and its
+  # checksum); a unit naming a path the image does not install is a pull that
+  # fails on its first tick instead of at review.
+  grep -qF -- '--entrypoint /usr/local/bin/ffsclient' "$(drop_in sync)" &&
+    grep -qF 'install -m 0755 /tmp/ffsclient /usr/local/bin/ffsclient' \
+      images/agent-runtime/Containerfile
+}
+
+@test "the Sync pull asks for the payload the adapter decodes" {
+  # `--raw` prints the server's encrypted `payload`, `--decoded` prints `data` as
+  # a JSON string, and `browsing_sync` parses `data`. The two have to be asserted
+  # together: a unit asking for the other one fails every tick with a refusal and
+  # no test would see it.
+  grep -qF -- 'list history --decoded --format json --minimized-json' "$(drop_in sync)" &&
+    grep -qF 'envelope.get("data")' lib/python/data_plane/collectors/raw/browsing_sync.py
 }
 
 @test "the image enables every collector unit that ships, and no deleted one" {
@@ -404,7 +478,6 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   enabled=$(sed -n '/systemctl enable \\$/,/;[[:space:]]*\\$/p' hosts/server/Containerfile |
     grep -oE 'agent-collect[a-z0-9@.-]*' | sort -u)
   expected=$({ printf '%s\n' "${collector_schedules[@]}" | cut -d'|' -f2
-    printf '%s\n' hosts/server/units/systemd/agent-collect-waterfox.path
   } | xargs -n1 basename | sort)
   assert_equal "$enabled" "$expected"
 }

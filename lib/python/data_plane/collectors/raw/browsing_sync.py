@@ -9,15 +9,15 @@ record::
                \"visits\": [{\"date\": 1792462439935267, \"type\": 1}]}"}
 
 ``data`` is the decoded payload, a JSON string unless ``--pretty-print`` asked
-for an object. ``date`` is PRTime -- microseconds since the epoch -- the same
-unit the Places reader uses, so both producers write the same visit rows.
+for an object. ``date`` is PRTime -- microseconds since the epoch -- which is the
+unit the feed's rows are written in (``.history``).
 
 The provider keeps a moving window (the last thirty days, at most twenty visits
 per URL), so a pass is a merge, never a replacement: a visit that fell out of
 the window is not a deletion, and the page this module writes keeps every visit
 the feed already held. Anything present twice is one visit, keyed on the URL and
 the visit's own timestamp -- the pair a repeat of the same visit cannot change.
-That timestamp is written to the second, exactly as the Places reader writes it,
+That timestamp is written to the second, because the feed's rows carry seconds,
 so two visits to one URL inside one second are one row.
 """
 
@@ -25,12 +25,13 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
+from datetime import datetime
 from typing import Any
 
-from ...errors import ManifestError, PublishError
+from ...errors import PublishError
 from ..state import FeedState
-from .browsing import HISTORY_PAGE, SOURCE_ID, host_of, iso, visit_moment
 from .feed import ABSENCE_RETENTION, FeedRun, canonical_json, write_feed
+from .history import HISTORY_PAGE, SOURCE_ID, host_of, iso, visit_moment
 
 
 def _payload(envelope: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -47,6 +48,17 @@ def _payload(envelope: Mapping[str, Any]) -> Mapping[str, Any]:
         if isinstance(decoded, Mapping):
             return decoded
     raise PublishError("a history record carries no readable data")
+
+
+def _instant(stamp: str) -> datetime:
+    """The moment an RFC 3339 ``modified`` names, so a watermark orders by time.
+
+    The string form is not orderable: the provider prints nanoseconds and drops
+    trailing zeros, so ``":43.9Z"`` sorts above ``":43.900001Z"`` and a string
+    comparison would move the watermark backwards.
+    """
+
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
 
 
 def _visit_date(visit: Any) -> int:
@@ -86,12 +98,18 @@ def _rows_of(envelope: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def _held_rows(feed: FeedState) -> list[dict[str, Any]]:
-    """Every row the page already holds; an absent page is an empty one."""
+    """Every row the page already holds; a page the feed never had is empty.
 
-    try:
-        body = feed.read(HISTORY_PAGE)
-    except ManifestError:
+    A page the ledger names but cannot verify is damage, not absence, and
+    `FeedState.read` refuses it. Swallowing that refusal would rewrite the page
+    from the provider's window alone and lose every visit that fell out of it,
+    which is the one loss this feed cannot recover from.
+    """
+
+    entry = feed.get(HISTORY_PAGE)
+    if entry is None or not entry["present"]:
         return []
+    body = feed.read(HISTORY_PAGE)
     rows: list[dict[str, Any]] = []
     for line in body.decode("utf-8").splitlines():
         if not line.strip():
@@ -174,5 +192,5 @@ def collect_browsing_sync(
         # Observed, never filtered on: the pass reads the provider's whole
         # window, so a missed run recovers by itself and a cursor cannot drag
         # the page backwards.
-        watermark={"sync_modified": max(modified) if modified else None},
+        watermark={"sync_modified": max(modified, key=_instant) if modified else None},
     )

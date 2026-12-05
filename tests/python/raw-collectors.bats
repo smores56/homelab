@@ -12,6 +12,10 @@
 # Their behavior tests went with them. What is left is the tripwire, because a
 # subcommand is one line to add back and the replica store behind it is a surface
 # nothing would read -- an absence this cheap to undo is worth a red test.
+#
+# The `browsing` subcommand that read a browser's `places.sqlite` went the same
+# way when the browser did: the account's Sync history is the only source now, and
+# it is read as JSON rather than out of a database file.
 load ../helpers
 
 setup() {
@@ -27,12 +31,12 @@ raw() { # <arguments...>
     # argparse prints the choices in the usage line, so this is the whole
     # surface a unit can name: anything else here is a deleted collector back.
     assert_equal "$(python3 -m data_plane.collectors.raw --help 2>&1 |
-        sed -n 's/.*{\(.*\)}.*/\1/p' | head -1)" 'calendar,finance,browsing,browsing-sync'
+        sed -n 's/.*{\(.*\)}.*/\1/p' | head -1)" 'calendar,finance,browsing-sync'
 }
 
 @test "the deleted local-tree and Maildir subcommands are gone" {
     local name
-    for name in mail notes tasks photos music; do
+    for name in mail notes tasks photos music browsing; do
         raw "$name" --entities /nowhere
         assert_equal "$status" 2
         [[ $output == *"invalid choice: '$name'"* ]] || {

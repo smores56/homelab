@@ -56,7 +56,7 @@ both	lib/sysext/prune-image.sh
 neither	hosts/server/check/deploy.sh
 neither	hosts/server/scripts/immich-media-split.sh
 neither	scripts/check/action-pins.sh
-neither	lib/python/data_plane/collectors/raw/browsing.py
+neither	lib/python/data_plane/collectors/raw/browsing_sync.py
 neither	apps/agent_proxy/proxy.py
 neither	secrets/cloudflare.json
 neither	tests/image/publish-scope.bats

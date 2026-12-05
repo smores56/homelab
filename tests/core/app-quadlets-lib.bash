@@ -44,7 +44,6 @@ readonly app_quadlets=(
   hosts/server/units/quadlet/agent-proxy.container
   hosts/server/units/quadlet/tinyfish-proxy.container
   hosts/server/units/quadlet/agent-tmail.container
-  hosts/server/units/quadlet/agent-waterfox.container
   hosts/server/units/quadlet/agent-media.container
 )
 
@@ -135,10 +134,6 @@ quadlet_publishes_nothing() { # quadlet
     printf '%s\n' "$(grep '^PublishPort=' "$1")" >&2
     return 1
   fi
-}
-
-runtime_image_installs() { # path in the repository
-  grep -qF "$1" images/agent-runtime/Containerfile
 }
 
 # bats evaluates this whole file, register loops included, before the first test:

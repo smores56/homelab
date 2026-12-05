@@ -26,14 +26,13 @@ from pathlib import Path
 
 from ...errors import DataPlaneError, ValidationError
 from ..state import FeedState
-from .browsing import SOURCE_ID as BROWSING_SOURCE
-from .browsing import collect_browsing_db
 from .browsing_sync import collect_browsing_sync
 from .calendar import SOURCE_ID as CALENDAR_SOURCE
 from .calendar import collect_calendar
 from .feed import FeedRun
 from .finance import SOURCE_ID as FINANCE_SOURCE
 from .finance import collect_simplefin
+from .history import SOURCE_ID as BROWSING_SOURCE
 from .simplefin import AccessUrl, fetch_accountset
 
 EXIT_REFUSED = 3
@@ -49,7 +48,6 @@ _WINDOW_CAP_DAYS = 45
 _SOURCE_IDS = {
     "calendar": CALENDAR_SOURCE,
     "finance": FINANCE_SOURCE,
-    "browsing": BROWSING_SOURCE,
     "browsing-sync": BROWSING_SOURCE,
 }
 
@@ -131,14 +129,6 @@ def _parser() -> argparse.ArgumentParser:
         "--feed",
         required=True,
         help="the feed directory to write: accounts/, transactions/ and state.json",
-    )
-
-    browsing = subparsers.add_parser("browsing", help="a Waterfox places.sqlite copy")
-    browsing.add_argument("--database", required=True)
-    browsing.add_argument(
-        "--feed",
-        required=True,
-        help="the feed directory to write: history.jsonl plus state.json",
     )
 
     sync = subparsers.add_parser(
@@ -245,12 +235,6 @@ def _collect(args: argparse.Namespace, state: FeedState, captured_at: str) -> Fe
             include_pending=args.include_pending,
             window_days=args.window_days,
             now=args.now,
-        )
-    elif args.source == "browsing":
-        report = collect_browsing_db(
-            args.database,
-            state,
-            captured_at=captured_at,
         )
     elif args.source == "browsing-sync":
         try:
