@@ -122,13 +122,22 @@ PAGE_METADATA = ("key", "flags", "message_id", "date", "captured_at")
 
 #: Tuta exposes a handful of folders. One thread and one socket per folder is the
 #: point of IDLE, but it must not scale with a mailbox that somehow grew
-#: thousands: past this the collector sweeps instead of idling.
-MAX_IDLE_FOLDERS = 32
+#: thousands: past this the collector sweeps instead of idling. The account allows
+#: 16 concurrent sessions across IMAP, POP3 and Sieve, so the watchers take half
+#: of it and leave the rest to the pass connection, agent-media and a human.
+MAX_IDLE_FOLDERS = 8
 
-#: RFC 2177 caps an idle session at 29 minutes, and a socket silent that long may
-#: be dead without having said so. A read timeout forces a reconnect, which
-#: re-issues IDLE and is also the liveness probe.
+#: How long a connect, a command and a single unmatched read may wait. The
+#: provider ends an IDLE session it has held for 1800 s, so this is the socket's
+#: backstop and not the refresh: a socket silent that long is dead even though
+#: nothing said so.
 IDLE_READ_TIMEOUT = 1800.0
+
+#: How long one IDLE command is held before the collector re-issues it. The
+#: provider's idle timeout is 1800 s and it ends such a session with ``* BYE``;
+#: re-issuing from this side is one command where a reconnect is a session, and a
+#: session is one of the account's 16.
+IDLE_REFRESH = 1500.0
 
 #: Publication latency while events keep arriving: a folder that changes every
 #: second would otherwise push the debounce deadline out forever.
@@ -148,10 +157,25 @@ BACKOFF_CAP = 60.0
 #: exactly like a wedged one.
 FETCH_PROGRESS = 500
 
-_LIST_NAME = re.compile(rb'"((?:[^"\\]|\\.)*)"\s*$')
+#: How many messages one pass accumulates before it commits them. Each commit
+#: rewrites the folder's whole ledger, so a 70,000-message folder at 500 is 140
+#: full rewrites; and what a provider limit throws away is one batch, not the
+#: pass that fetched it.
+COMMIT_BATCH = 2000
+
+#: A LIST line as ``imaplib`` hands it over: the flags, the delimiter, and the
+#: name -- which the server may send quoted (with ``\\"`` and ``\\\\`` escaped) or
+#: as the bare atom after the delimiter.
+_LIST_NAME = re.compile(
+    rb'^(?:\([^)]*\)|NIL)\s+(?:"(?:[^"\\]|\\.)*"|NIL)\s+(?:"((?:[^"\\]|\\.)*)"|([^\s"]+))\s*$',
+    re.I,
+)
 _LIST_ESCAPE = re.compile(rb"\\(.)")
 _LINE_UID = re.compile(rb"\bUID (\d+)\b")
 _LINE_FLAGS = re.compile(rb"FLAGS \(([^)]*)\)")
+#: The three responses that say the selected folder moved. A ``FETCH`` is a flag
+#: or a new message; ``EXISTS`` and ``EXPUNGE`` are the message count.
+_IDLE_CHANGE = re.compile(rb"^\* \d+ (?:EXISTS|EXPUNGE|FETCH)\b", re.I)
 _IDLE_TAGS = itertools.count(1)
 
 
@@ -433,7 +457,9 @@ def collect_folder(
     """Write one folder's changes into its feed and commit them.
 
     ``progress`` is told how far a fetch sweep has got, every ``FETCH_PROGRESS``
-    new bodies.
+    new bodies. The sweep commits every ``COMMIT_BATCH`` messages, so a provider
+    limit that ends it keeps the batch before the limit and the retry fetches
+    only what the limit cut off.
     """
 
     validate_folder(folder)
@@ -480,10 +506,21 @@ def collect_folder(
 
     carried = 0
     fetched = 0
+    written = 0
+    handled = 0
     sweep_started = time.monotonic()
     # What this folder offers the mailbox index, bounded as it grows.
     window: list[tuple[float, int, Recent]] = []
     for uid in sorted(current, key=_uid_order):
+        if handled and handled % COMMIT_BATCH == 0:
+            # A batch, not a pass: absence is the commit at the end's to record,
+            # and the watermark is the floor this folder already had -- a mid-pass
+            # commit that wrote None would erase the epoch the next pass refuses a
+            # renumbering against.
+            written += state.commit(
+                absent=False, captured_at=captured_at, watermark=watermark
+            ).written
+        handled += 1
         page = page_for(uid)
         wanted = list(flags.get(uid, ()))
         if uid not in added_set:
@@ -570,6 +607,7 @@ def collect_folder(
         captured_at=captured_at,
         watermark={"uidvalidity": epoch, "uid": highest},
     )
+    written += run.written
 
     return FolderReport(
         folder=folder,
@@ -577,7 +615,7 @@ def collect_folder(
         uid=highest,
         objects=len(current),
         carried=carried,
-        written=run.written,
+        written=written,
         deleted=deleted,
         recent=_newest(window),
     )
@@ -932,15 +970,20 @@ class IdleLine:
 
     changed: bool = False
     terminated: bool = False
+    #: The provider ended the session itself (``* BYE``): its idle timeout, a
+    #: shutdown, or a refusal to let this connection idle at all.
+    bye: bool = False
 
 
 def parse_idle_line(line: bytes, tag: bytes) -> IdleLine:
     """Classify one line read while an IDLE command is outstanding.
 
-    TutaBridge pushes ``* 3 EXISTS`` and ``* 4 EXPUNGE`` for the selected folder.
-    A line tagged with the command's own tag ends the command: that is an ``OK``
-    after a refusal or the answer to a ``DONE``. Anything else (``* OK Still
-    here``) is keepalive noise.
+    TutaBridge pushes ``* 3 EXISTS``, ``* 4 EXPUNGE`` and ``* 5 FETCH`` for the
+    selected folder. A line tagged with the command's own tag ends the command:
+    that is an ``OK`` after a refusal or the answer to a ``DONE``. ``* BYE`` ends
+    the session, which is not the collector's stop -- the provider's idle timeout
+    is one reason it sends it. Anything else (``* OK Still here``) is keepalive
+    noise.
     """
 
     stripped = line.strip()
@@ -948,11 +991,82 @@ def parse_idle_line(line: bytes, tag: bytes) -> IdleLine:
         return IdleLine()
     if stripped.startswith(tag + b" "):
         return IdleLine(terminated=True)
-    if stripped.startswith(b"* "):
-        upper = stripped.upper()
-        if upper.endswith(b" EXISTS") or upper.endswith(b" EXPUNGE"):
-            return IdleLine(changed=True)
+    if stripped.upper().startswith(b"* BYE"):
+        return IdleLine(bye=True)
+    if _IDLE_CHANGE.match(stripped):
+        return IdleLine(changed=True)
     return IdleLine()
+
+
+def idle_once(
+    conn: Any,
+    refresh: Callable[[], None],
+    *,
+    stop: threading.Event | None = None,
+    refresh_after: float = IDLE_REFRESH,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Hold one IDLE command, then end it with ``DONE`` or let the provider end it.
+
+    ``conn`` is the half of an ``imaplib`` client that IDLE needs -- ``send`` and
+    ``readline`` -- because that is the whole of the protocol here. The wire,
+    byte for byte::
+
+        >>> A1 IDLE\\r\\n
+        <<< + idling\\r\\n
+        <<< * 3 EXISTS\\r\\n
+        <<< * 4 EXPUNGE\\r\\n
+
+    The command ends four ways. The refresh deadline passes, or the caller sets
+    ``stop``: this side sends ``DONE`` and reads the tagged completion, so the
+    connection is left usable. The provider tags the command itself: the caller
+    reconnects. Or the provider sends ``* BYE`` -- its idle timeout is the reason
+    a session that is held too long gets it -- which aborts the connection the
+    retry loop already handles. A read timeout is the deadline's own signal and
+    ends the command the same way a passed deadline does.
+    """
+
+    tag = b"IDLE" + str(next(_IDLE_TAGS)).encode("ascii")
+    conn.send(tag + b" IDLE\r\n")
+    while True:
+        line = conn.readline()
+        if not line:
+            raise OSError("the connection closed before IDLE was accepted")
+        if line.startswith(b"+"):
+            break
+        if line.startswith(tag + b" "):
+            raise OSError("the server refused IDLE: " + line.decode("ascii", "replace").strip())
+    deadline = clock() + refresh_after
+    while True:
+        if stop is not None and stop.is_set():
+            break
+        if clock() >= deadline:
+            break
+        try:
+            line = conn.readline()
+        except TimeoutError:
+            break
+        if not line:
+            raise OSError("the connection closed while idling")
+        parsed = parse_idle_line(line, tag)
+        if parsed.bye:
+            raise imaplib.IMAP4.abort(
+                "the server ended the IDLE session: " + line.decode("ascii", "replace").strip()
+            )
+        if parsed.changed:
+            refresh()
+        if parsed.terminated:
+            return
+    conn.send(b"DONE\r\n")
+    while True:
+        line = conn.readline()
+        if not line:
+            raise OSError("the connection closed before DONE was answered")
+        parsed = parse_idle_line(line, tag)
+        if parsed.changed:
+            refresh()
+        if parsed.terminated:
+            return
 
 
 # --------------------------------------------------------------------------- #
@@ -960,19 +1074,33 @@ def parse_idle_line(line: bytes, tag: bytes) -> IdleLine:
 # --------------------------------------------------------------------------- #
 
 
-def _list_name(line: bytes) -> str:
+def _list_name(line: bytes | tuple[bytes, bytes]) -> str:
     """The mailbox name from one LIST response line.
 
-    A LIST line is ``(\\HasNoChildren) "/" "INBOX"``; the name is the final quoted
-    string, with ``\\"`` and ``\\\\`` unescaped. A literal-form response is refused
-    rather than guessed at: nothing in this deployment produces one, and a wrong
-    split would name a folder that does not exist.
+    A LIST line is ``(\\HasNoChildren) "/" "INBOX"``; the name is the final
+    quoted string, with ``\\"`` and ``\\\\`` unescaped. A server may send it as an
+    atom instead, and then it is the token after the delimiter. A name sent as a
+    literal arrives from ``imaplib`` as ``(head, name)``, and the literal is the
+    name: refusing that form dropped the folder, which reads from the feed as a
+    folder the provider deleted.
     """
 
-    match = _LIST_NAME.search(line.rstrip())
+    if isinstance(line, tuple):
+        if len(line) != 2 or not isinstance(line[1], bytes):
+            raise PublishError(f"IMAP LIST returned a literal this collector cannot read: {line!r}")
+        return _list_text(line[1])
+    if not isinstance(line, bytes):
+        raise PublishError(f"IMAP LIST returned a line this collector cannot read: {line!r}")
+    match = _LIST_NAME.match(line.rstrip())
     if match is None:
-        raise PublishError(f"IMAP LIST returned a line without a quoted name: {line!r}")
-    raw = _LIST_ESCAPE.sub(rb"\1", match.group(1))
+        raise PublishError(f"IMAP LIST returned a line without a folder name: {line!r}")
+    quoted, atom = match.group(1), match.group(2)
+    if quoted is None:
+        return _list_text(atom)
+    return _list_text(_LIST_ESCAPE.sub(rb"\1", quoted))
+
+
+def _list_text(raw: bytes) -> str:
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -1027,9 +1155,12 @@ class ImapMailbox(Mailbox):
             raise PublishError(f"IMAP LIST failed: {data!r}")
         names: list[str] = []
         for line in data:
-            if not isinstance(line, bytes):
+            # A name the server sent as a literal is still a LIST line; skipping
+            # it dropped the folder it named without saying so.
+            head = line[0] if isinstance(line, tuple) else line
+            if not isinstance(head, bytes):
                 continue
-            if b"\\noselect" in line.lower():
+            if b"\\noselect" in head.lower():
                 # A hierarchy node for nested folders: LIST names it, SELECT
                 # cannot open it.
                 continue
@@ -1095,42 +1226,19 @@ class ImapMailbox(Mailbox):
         return flags
 
     def idle(self, on_change: Callable[[], None], stop: threading.Event) -> None:
-        """Hold one IDLE command until the server ends it or the socket dies.
+        """Watch one selected folder until the caller stops it or the socket dies.
 
-        ``imaplib`` has no IDLE helper, so the exchange is written out. The wire,
-        byte for byte::
-
-            >>> A1 IDLE\\r\\n
-            <<< + idling\\r\\n
-            <<< * 3 EXISTS\\r\\n
-            <<< * 4 EXPUNGE\\r\\n
-
-        The continuation is read by hand, then the loop blocks in ``readline()``
-        on unsolicited responses. There is no ``DONE``: the collector either lets
-        the read timeout break the connection (reconnect re-issues IDLE, which is
-        how the 29-minute limit is kept) or shuts the socket down for a clean
-        stop. A tagged line also ends the loop, and the caller reconnects.
+        Each command is held for at most ``IDLE_REFRESH`` and then re-issued: the
+        provider ends a session it has held for 1800 s with ``* BYE``, and a
+        command from this side costs nothing where a reconnect costs a whole
+        session on an account that allows 16.
         """
 
-        tag = b"IDLE" + str(next(_IDLE_TAGS)).encode("ascii")
-        self._client.send(tag + b" IDLE\r\n")
-        while True:
-            line = self._client.readline()
-            if not line:
-                raise OSError("the bridge closed the connection before IDLE was accepted")
-            if line.startswith(b"+"):
-                break
-            if line.startswith(tag + b" "):
-                raise OSError("the bridge refused IDLE: " + line.decode("ascii", "replace").strip())
+        sock = self._client.sock
+        if sock is not None:
+            sock.settimeout(IDLE_REFRESH)
         while not stop.is_set():
-            line = self._client.readline()
-            if not line:
-                raise OSError("the bridge closed the IDLE connection")
-            parsed = parse_idle_line(line, tag)
-            if parsed.changed:
-                on_change()
-            if parsed.terminated:
-                return
+            idle_once(self._client, on_change, stop=stop)
 
     def close(self) -> None:
         try:
@@ -1172,11 +1280,19 @@ def backoff_delay(attempt: int) -> float:
 def _classify(error: Exception) -> str:
     """``transient``, ``fatal`` or ``unexpected``.
 
-    A socket error is a bridge that will come back. A data-plane refusal is a
-    mailbox that will not: the epoch moved, a folder vanished, a feed refused the
-    pass. Retrying that merely hides the human's task.
+    A socket error is a server that will come back, and so is one that says it
+    has had enough of this connection for now: ``NO [LIMIT] Too many requests``
+    arrives as an ``imaplib`` error, which is otherwise fatal, so the text is
+    read before the type. A data-plane refusal is a mailbox that will not: the
+    epoch moved, a folder vanished, a feed refused the pass. Retrying that merely
+    hides the human's task.
     """
 
+    text = str(error).lower()
+    if "authenticationfailed" in text:
+        return "fatal"
+    if "[limit]" in text or "too many requests" in text:
+        return "transient"
     if isinstance(error, imaplib.IMAP4.abort):
         return "transient"
     if isinstance(error, (DataPlaneError, imaplib.IMAP4.error)):

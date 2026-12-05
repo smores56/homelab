@@ -18,9 +18,10 @@ from data_plane.collectors.state import (
     ABSENCE_PROVIDER_WINDOW,
     FeedState,
 )
-from data_plane.errors import ManifestError, PublishError
+from data_plane.errors import ManifestError, PublishError, ValidationError
 
 STAMP = "2026-12-01T00:00:00+00:00"
+LATER = "2026-12-02T00:00:00+00:00"
 SOURCE = "tuta.mail"
 
 
@@ -335,3 +336,88 @@ def test_pages_and_ledger_can_live_in_separate_trees(tmp_path):
         assert reader.read("INBOX/cur/a") == b"one"
         assert reader.root == pages
         assert reader.state_root == state_root
+
+
+# A commit inside a pass that has not enumerated the whole source: it publishes
+# what the pass has written so far and leaves the absence policy alone.
+
+
+def test_a_partial_commit_publishes_a_batch_without_inferring_absence(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {}), "b": (b"two", {})})
+
+    with feed(tmp_path) as state:
+        state.put("c", b"three", {})
+        stats = state.commit(captured_at=LATER, absent=False, watermark={"uidvalidity": 7})
+
+    document = ledger(tmp_path)
+    assert (tmp_path / "c").read_bytes() == b"three"
+    assert document["watermark"] == {"uidvalidity": 7}
+    assert document["counts"] == {"objects": 3, "written": 1, "carried": 0, "deleted": 0}
+    # ``b`` was not enumerated by this batch, and one batch is not the source.
+    assert document["pages"]["b"]["absent_since"] is None
+    assert document["pages"]["b"]["absence_reason"] is None
+    assert stats.written == 1
+
+
+def test_a_partial_commit_keeps_an_absence_an_earlier_pass_recorded(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {}), "b": (b"two", {})})
+    one_pass(tmp_path, {"a": (b"one", {})}, absence_reason=ABSENCE_PROVIDER_WINDOW)
+
+    with feed(tmp_path) as state:
+        state.put("c", b"three", {})
+        state.commit(captured_at=LATER, absent=False)
+
+    page = ledger(tmp_path)["pages"]["b"]
+    assert page["absent_since"] == STAMP
+    assert page["absence_reason"] == ABSENCE_PROVIDER_WINDOW
+
+
+def test_a_partial_commit_keeps_the_pages_earlier_batches_saw(tmp_path):
+    # The final commit of a batched pass is a complete one: pages committed by an
+    # earlier batch of the same pass are pages this pass saw.
+    with feed(tmp_path) as state:
+        state.put("a", b"one", {})
+        state.commit(captured_at=LATER, absent=False)
+        state.put("b", b"two", {})
+
+        stats = state.commit(complete=True, captured_at=LATER)
+
+    document = ledger(tmp_path)
+    assert stats.objects == 2
+    assert document["pages"]["a"]["absent_since"] is None
+    assert document["pages"]["b"]["absent_since"] is None
+
+
+def test_a_complete_pass_keeps_inferring_absence(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {}), "b": (b"two", {})})
+
+    with feed(tmp_path) as state:
+        state.put("a", b"one", {})
+        stats = state.commit(
+            complete=True,
+            absence_reason=ABSENCE_NO_TOMBSTONE,
+            captured_at=LATER,
+            absent=True,
+        )
+
+    page = ledger(tmp_path)["pages"]["b"]
+    assert page["absent_since"] == LATER
+    assert page["absence_reason"] == ABSENCE_NO_TOMBSTONE
+    assert stats.carried == 1
+
+
+def test_a_partial_commit_may_not_infer_absence(tmp_path):
+    one_pass(tmp_path, {"a": (b"one", {})})
+    before = (tmp_path / "state.json").read_bytes()
+
+    with feed(tmp_path) as state:
+        with pytest.raises(ValidationError, match="a partial commit may not infer absence"):
+            state.commit(captured_at=LATER, absent=False, absence_reason=ABSENCE_PROVIDER_WINDOW)
+
+    assert (tmp_path / "state.json").read_bytes() == before
+
+
+def test_absent_is_a_boolean(tmp_path):
+    with feed(tmp_path) as state:
+        with pytest.raises(ValidationError, match="absent must be a boolean"):
+            state.commit(captured_at=LATER, absent="no")
