@@ -76,7 +76,10 @@ while (($#)); do
       ;;
     --paths)
       paths_file=${2:-}
-      [[ -n $paths_file ]] || { usage; die '--paths needs a file or -'; }
+      [[ -n $paths_file ]] || {
+        usage
+        die '--paths needs a file or -'
+      }
       shift 2
       ;;
     --json)
@@ -119,11 +122,20 @@ case $host in
 esac
 
 if [[ -n $paths_file ]]; then
-  [[ $mode == classify ]] || { usage; die '--paths cannot be combined with --check or --sets'; }
-  ((${#paths[@]} == 0)) || { usage; die '--paths takes no positional paths'; }
+  [[ $mode == classify ]] || {
+    usage
+    die '--paths cannot be combined with --check or --sets'
+  }
+  ((${#paths[@]} == 0)) || {
+    usage
+    die '--paths takes no positional paths'
+  }
 fi
 if ((json)); then
-  [[ -n $paths_file ]] || { usage; die '--json needs --paths'; }
+  [[ -n $paths_file ]] || {
+    usage
+    die '--json needs --paths'
+  }
 fi
 
 repo=$(git rev-parse --show-toplevel) || die 'not a git checkout'

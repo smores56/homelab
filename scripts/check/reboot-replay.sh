@@ -53,17 +53,26 @@ while (($#)); do
       shift
       ;;
     --commits)
-      [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { usage; die '--commits takes a count'; }
+      [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || {
+        usage
+        die '--commits takes a count'
+      }
       commits=$2
       shift 2
       ;;
     --ref)
-      [[ -n ${2:-} ]] || { usage; die '--ref takes a ref'; }
+      [[ -n ${2:-} ]] || {
+        usage
+        die '--ref takes a ref'
+      }
       ref=$2
       shift 2
       ;;
     --golden)
-      [[ -n ${2:-} ]] || { usage; die '--golden takes a file'; }
+      [[ -n ${2:-} ]] || {
+        usage
+        die '--golden takes a file'
+      }
       golden=$2
       shift 2
       ;;

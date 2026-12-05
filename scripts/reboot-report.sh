@@ -60,14 +60,20 @@ hosts=()
 while (($#)); do
   case $1 in
     --since)
-      [[ -n ${2:-} ]] || { usage; die '--since needs a date'; }
+      [[ -n ${2:-} ]] || {
+        usage
+        die '--since needs a date'
+      }
       since=$2
       shift 2
       ;;
     --host)
       case ${2:-} in
         server | edge | laptop | tang) ;;
-        *) usage; die "unknown host: ${2:-}" ;;
+        *)
+          usage
+          die "unknown host: ${2:-}"
+          ;;
       esac
       hosts+=("$2")
       shift 2
@@ -77,7 +83,10 @@ while (($#)); do
       shift
       ;;
     --restarts)
-      [[ -n ${2:-} ]] || { usage; die '--restarts needs a file'; }
+      [[ -n ${2:-} ]] || {
+        usage
+        die '--restarts needs a file'
+      }
       restarts_file=$2
       shift 2
       ;;
@@ -95,7 +104,10 @@ while (($#)); do
       ;;
   esac
 done
-[[ -n $since ]] || { usage; die '--since is required'; }
+[[ -n $since ]] || {
+  usage
+  die '--since is required'
+}
 [[ $since =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
   die "--since takes a YYYY-MM-DD date, got: $since"
 today=$(date -u +%F)
