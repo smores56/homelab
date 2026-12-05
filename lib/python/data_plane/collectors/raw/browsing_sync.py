@@ -19,6 +19,10 @@ the feed already held. Anything present twice is one visit, keyed on the URL and
 the visit's own timestamp -- the pair a repeat of the same visit cannot change.
 That timestamp is written to the second, because the feed's rows carry seconds,
 so two visits to one URL inside one second are one row.
+
+An entry the account deleted is kept by the provider as ``{"deleted": true}``: a
+record with no URL and no visits. It is skipped and counted, never applied --
+this feed does not tombstone a page that stops being enumerated.
 """
 
 from __future__ import annotations
@@ -70,10 +74,9 @@ def _visit_date(visit: Any) -> int:
     return micros
 
 
-def _rows_of(envelope: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """One row per visit in one record, newest first."""
+def _rows_of(record: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """One row per visit in one cleartext record, newest first."""
 
-    record = _payload(envelope)
     url = record.get("histUri")
     if not isinstance(url, str) or not url:
         raise PublishError("a history record carries no URL")
@@ -154,19 +157,33 @@ def collect_browsing_sync(
     records = list(envelopes)
     fresh: list[dict[str, Any]] = []
     modified: list[str] = []
+    deleted = 0
     for envelope in records:
         if not isinstance(envelope, Mapping):
             raise PublishError("a history record is not an object")
-        fresh.extend(_rows_of(envelope))
+        # A deleted entry is the account's tombstone: `{"deleted": true}`, with
+        # no URL and no visits. It is skipped rather than applied, because this
+        # feed never tombstones -- a visit that stops being enumerated keeps its
+        # bytes and is carried forward with a reason instead -- and it is
+        # counted, because "the account is deleting entries" is worth seeing.
+        record = _payload(envelope)
+        # The watermark is "the newest modification this pull saw", and a
+        # tombstone is one: a reader watching it should see the account moving
+        # even on a pass whose only changes were deletions.
         stamp = envelope.get("modified")
         if isinstance(stamp, str) and stamp:
             modified.append(stamp)
+        if record.get("deleted"):
+            deleted += 1
+            continue
+        fresh.extend(_rows_of(record))
 
     rows = _merged(_held_rows(feed), fresh)
     urls = len({row["url"] for row in rows})
     details = {
         "origin": "mozilla-sync",
         "records": len(records),
+        "deleted_records": deleted,
         "visits": len(rows),
         "urls": urls,
         "captured_at": captured_at,

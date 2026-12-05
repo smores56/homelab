@@ -169,6 +169,32 @@ def test_the_details_name_the_provider_and_count_the_window(tmp_path) -> None:
     assert details["captured_at"] == STAMP
 
 
+def test_a_tombstone_is_skipped_and_counted(tmp_path) -> None:
+    # The account marks a deleted entry ``{"deleted": true}`` and keeps the
+    # record: it carries no URL, no title and no visits. The feed never
+    # tombstones (a visit that stops being enumerated keeps its bytes), so the
+    # record is skipped -- refusing it would stop the whole pass for days.
+    run(
+        tmp_path,
+        [
+            envelope(),
+            {"data": {"deleted": True}, "id": "tombstone000", "modified": "2026-10-20T02:19:44Z"},
+            {
+                "data": json.dumps({"deleted": True, "id": "tombstone001"}),
+                "id": "tombstone001",
+                "modified": "2026-10-20T02:19:45Z",
+            },
+        ],
+    )
+
+    assert [row["url"] for row in page(tmp_path)] == ["https://example.com/"]
+    details = ledger(tmp_path)["pages"][HISTORY_PAGE]["metadata"]
+    assert details["records"] == 3
+    assert details["deleted_records"] == 2
+    # The watermark still moves past a tombstone: the account's clock advanced.
+    assert ledger(tmp_path)["watermark"] == {"sync_modified": "2026-10-20T02:19:45Z"}
+
+
 def test_a_record_with_no_usable_visit_is_refused(tmp_path) -> None:
     with pytest.raises(PublishError):
         run(tmp_path, [envelope(visits=())])
