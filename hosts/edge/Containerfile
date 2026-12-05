@@ -230,7 +230,7 @@ RUN set -eux; \
     /run/build/lib/sysext/stage.sh --manifest /run/build/payload.abs.tsv \
       --out /run/build/payload; \
     config=$(awk -F'\t' '$2 ~ /^\/usr\/share\/homelab\/[^/]+$/ && $2 !~ /firewalld/ { print "/run/build/payload" $2 }' \
-      /run/build/sysext/payload.tsv); \
+      /run/build/payload.tsv); \
     test -n "$config" || { echo "the payload carries no configuration under /usr/share/homelab" >&2; exit 1; }; \
     EDGE_ACME_EMAIL=acme@example.invalid \
     IMMICH_UPSTREAM=https://immich.example.invalid \
@@ -272,7 +272,7 @@ RUN set -eux; \
 # back out. It names no file itself -- the table is the only list -- which is what
 # keeps lib/sysext/check-boundary.sh's rule intact.
 RUN set -eux; \
-    /run/build/sysext/prune-image.sh --manifest /run/build/sysext/payload.tsv --root /; \
+    /run/build/lib/sysext/prune-image.sh --manifest /run/build/payload.tsv --root /; \
     rm -rf /run/build
 
 # Fail the build if the base is not a stream tag, or if the rootfs did not arrive

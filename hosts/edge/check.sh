@@ -628,7 +628,7 @@ image_keeps_the_boot_contract() {
   done
   ! grep -qE "^[[:space:]]+(copyparty|recovery)\.service" <<<"$enabled" ||
     return 1
-  grep -qF 'prune-image.sh --manifest /run/build/sysext/payload.tsv' "$containerfile"
+  grep -qF 'prune-image.sh --manifest /run/build/payload.tsv' "$containerfile"
 }
 
 # A wants symlink at the /usr path the merge installs is how a payload unit starts
