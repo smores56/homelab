@@ -299,8 +299,12 @@ class FeedState:
 
     # -- writing ----------------------------------------------------------
 
-    def put(self, key: str, data: bytes, metadata: dict) -> None:
-        """Stage one object: its bytes are made durable now, its name lands at commit."""
+    def put(self, key: str, data: bytes, metadata: dict) -> str:
+        """Stage one object: its bytes are made durable now, its name lands at commit.
+
+        Returns the path the object has under the page root: the address a
+        content-addressed feed derives from the bytes, or the id itself.
+        """
 
         self._require_writable()
         if self.content_addressed:
@@ -325,6 +329,7 @@ class FeedState:
         self._puts[key] = {**entry, "staged": staged}
         self._seen.add(key)
         self._tombstones.pop(key, None)
+        return entry.get("address", key)
 
     def seen(self, row: Mapping[str, Any], metadata: dict | None = None) -> None:
         """Record that this pass still holds ``row``, whose bytes it did not touch.
