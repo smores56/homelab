@@ -27,6 +27,7 @@ containerfile=hosts/edge/Containerfile
 	assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$service"
 	refute grep -qE 'skopeo|bootc switch' "$service"
 	assert grep -qxF 'OnFailure=deploy-page@%n.service' "$service"
+	assert grep -qxF 'SuccessExitStatus=SIGTERM' "$service"
 	assert grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$timer"
 	assert grep -qxF 'Unit=platform-update.service' "$timer"
 	assert grep -qE '^[[:space:]]+platform-update\.timer \\$' "$containerfile"

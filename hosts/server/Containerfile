@@ -419,6 +419,7 @@ RUN set -eux; \
     test -e /etc/systemd/system/timers.target.wants/platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \
     test -e /usr/lib/systemd/system/deploy-page@.service || { echo "the OnFailure target is not rendered: a failed switch would page nobody" >&2; exit 1; }; \
     grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' /usr/lib/systemd/system/platform-update.service || { echo "the update unit does not take the restart the host was given" >&2; exit 1; }; \
+    grep -qxF 'SuccessExitStatus=SIGTERM' /usr/lib/systemd/system/platform-update.service || { echo "the update unit calls its own restart a failure: the queued reboot would drop the OnFailure page" >&2; exit 1; }; \
     bootc upgrade --help 2>/dev/null | grep -q -- '--soft-reboot' || { echo "this base's bootc cannot prepare a soft reboot: the update unit would fail every window" >&2; exit 1; }; \
     test -e /etc/systemd/system/multi-user.target.wants/sysext-boot.service || { echo "the boot apply unit is not enabled: a merge would wait for the next timer to start what it shipped" >&2; exit 1; }; \
     test -e /usr/lib/verity.d/homelab-sysext.crt || { echo "the verity anchor is not installed as .crt: the userspace validator would find no certificate and every merge would be refused under root=signed" >&2; exit 1; }; \

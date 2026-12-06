@@ -14,6 +14,15 @@ OnFailure=deploy-page@%n.service
 
 [Service]
 Type=oneshot
+# A window that staged a deployment takes the restart it asked bootc for, and
+# systemd tears the unit down with SIGTERM. `Type=oneshot` is the one service
+# type that does not already count SIGTERM as a clean exit, so the expected
+# teardown would mark the unit failed and ask the failure hook for a page it
+# cannot deliver: the reboot job is already queued and the page transaction is
+# destructive. Name the signal explicitly; real failures (nonzero exit, timeout,
+# SIGKILL/SIGSEGV) still fail and page, and an operator's stop or reboot during
+# the window is the same success, so it does not page.
+SuccessExitStatus=SIGTERM
 {{#if PLANE_PAGE}}
 # The boot that follows an applied update answers this host's check
 # (boot-counter-arm), but a night whose tag has not moved stages nothing and may

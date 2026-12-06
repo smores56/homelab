@@ -145,6 +145,18 @@ load helpers
 	done
 }
 
+# The window's own restart is SIGTERM to a oneshot. Both runbooks must say that
+# the expected teardown is success and that a stop the operator asked for pages
+# nobody; a reader who reads a failed job as a page, or a stop as a failure,
+# would misdiagnose the next night's window.
+@test "both runbooks hold the restart-as-success and the operator stop" {
+	for runbook in hosts/server/runbook.md hosts/edge/runbook.md; do
+		assert grep -qF 'SuccessExitStatus=SIGTERM' "$runbook"
+		assert grep -qF 'systemctl stop` or a maintenance reboot during the window' "$runbook"
+		assert grep -qF 'does not page: the operator asked for it' "$runbook"
+	done
+}
+
 @test "the edge runbook holds its drill and the edge update timer" {
     runbook=hosts/edge/runbook.md
     assert grep -qF 'Daily deploy and greenboot rollback drill (edge)' "$runbook"

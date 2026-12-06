@@ -28,6 +28,11 @@ update_upgrades_the_deployment() { # <unit>
 }
 check "the daily update upgrades the deployment it boots" \
   update_upgrades_the_deployment "$update_unit"
+# The restart `--apply` requests is SIGTERM to a oneshot. Without the signal named
+# as success, every staged window marks the unit failed and asks OnFailure= for a
+# page while the reboot job is queued; systemd drops that page as destructive.
+check "the daily update counts its own restart as success" \
+  grep -qxF 'SuccessExitStatus=SIGTERM' "$update_unit"
 # The same assertion on a drifted copy: a check that only ever sees the tree it
 # was written for cannot fail for the reason it exists.
 update_fixture=$(mktemp -d)

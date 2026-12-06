@@ -481,6 +481,9 @@ platform_update_ships() {
   grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$update_service" || return 1
   ! grep -qE 'skopeo|bootc switch' "$update_service" || return 1
   grep -qxF 'OnFailure=deploy-page@%n.service' "$update_service" || return 1
+  # The restart `--apply` requests is SIGTERM to a oneshot: named as success, or
+  # every staged window fails and asks for a page the queued reboot drops.
+  grep -qxF 'SuccessExitStatus=SIGTERM' "$update_service" || return 1
   if $doctrine; then
     # The build asserts the unit's ExecStart too, and an assert that drifts from
     # the unit only fails in the publish job: the tree check names the same
