@@ -399,16 +399,46 @@ can still sweep by hand, for a name the list does not carry yet:
 sudo find /etc/systemd/system -xtype l -delete
 ```
 
-**The SELinux module is loaded under the `homelab` name now.** The policy ships at
-`/usr/share/selinux/homelab/homelab.cil`, and `semodule -i` names a module after the
-file it installs, so a host that booted the previous image carries a module called
-`agent-nvidia-map` holding the same one rule. Two modules granting it is a duplicate
-allow rather than a fault — the GPU stays usable either way — and `selinux-nvidia-map.service`
-loads `homelab` on every boot, so the old name is the operator's to drop:
+**The image is the SELinux policy source now.** The build installs
+`homelab.cil` at priority 400 and labels tcp/8384 and tcp/8385 `http_port_t` in
+the image's `/etc/selinux` store, then links it with `semodule -N --refresh`
+(`hosts/server/Containerfile`). bootc generates `/usr/etc` from that store, so a
+fresh deployment's default and a healthy host's `/etc/selinux` are the same
+bytes; ostree's deployment finalizer finds nothing to rebuild.
+`selinux-nvidia-map.service` and `selinux-caddy-proxy.service` no longer write on
+every boot: both invoke `/usr/libexec/selinux-policy-converge`, which reads the
+store and repairs only a missing piece.
+
+The first deployment that carries this change takes a **full reboot**, not a soft
+one: the policy the host boots was written by the previous unconditional units
+and differs from the new image default, so `--soft-reboot=auto` correctly refuses
+the userspace restart. That is one-time. On that boot the converge helper removes
+the obsolete `agent-nvidia-map` module — it carries the same allow rule as
+`homelab` — and the booted store becomes the image's store. Prove it before
+calling the host converged:
 
 ```sh
-sudo semodule -l | grep -q '^agent-nvidia-map' && sudo semodule -r agent-nvidia-map
+sha256sum /etc/selinux/targeted/policy/policy.35 /usr/etc/selinux/targeted/policy/policy.35
+sudo semodule -lfull
 ```
+
+The two hashes must be equal, `semodule -lfull` must list `homelab` at priority
+400, and no line may name `agent-nvidia-map`. If the old name is still there, the
+one command that removes it is:
+
+```sh
+sudo semodule -r agent-nvidia-map
+```
+
+**Do not edit `/etc/selinux` locally and expect it to be the durable copy.** A
+`semodule -i`, `semanage port -a/-m`, `setsebool -P` or `semanage fcontext` writes
+this host's store, not the image default under `/usr/etc`; a change that relinks
+the booted `policy.35` makes every later window fall back to a full reboot, and
+no other host receives the rule. The image is the only durable source: a rule
+that must survive an update and a soft reboot belongs under
+`hosts/server/rootfs/usr/share/selinux/homelab/` and ships through the build, not
+in this host's `/etc`. When a store is already missing a piece or still differs,
+§5.21 has the exact recovery commands.
 
 ### 1.14 Rename the ZFS pool to `tank`
 
@@ -2648,6 +2678,59 @@ new userspace, and containers, the mail stream, the agent collectors and any
 `zellij` session end and restart. It does not reset the kernel, its modules,
 sysctls, firmware or the bootloader; a change to any of those is exactly what
 `auto` refuses to take as a soft reboot.
+
+**SELinux policy is part of the gate.** bootc compares the compiled
+`etc/selinux/targeted/policy/policy.*` of the booted and staged deployments, so
+the image bakes the local `homelab` module at priority 400 and the 8384/8385
+`http_port_t` labels and links the store before it ships. The image default under
+`/usr/etc` and a healthy host's `/etc` are then byte-identical. The two boot
+units (`selinux-nvidia-map.service` and `selinux-caddy-proxy.service`) only
+invoke `/usr/libexec/selinux-policy-converge`: a converged host reads the store
+and writes nothing. The first deployment that carries this change still takes
+one full reboot, because the policy the old host booted differs from the new
+image default; after that boot the two copies must match (§1.13).
+
+A converge repair is exceptional, not a steady state. The helper writes only a
+missing module or port label, logs why, and reloads the policy before the
+container starts; because the write changes the booted `policy.35`, the next
+window may fall back to a full reboot. A repair that recurs names an image
+defect — fix the image, do not teach the host to write at every boot.
+
+Local `/etc/selinux` edits are not stable across soft reboots. `semodule -i`,
+`semanage port -a/-m`, `setsebool -P` or `semanage fcontext` writes the host's
+store, and a change that relinks the booted `policy.35` leaves the staged
+deployment carrying the image default, so every window falls back to a full
+reboot until the edit is removed or moved into the image. The image's store is
+the source; a local write is a divergence, not a fix.
+
+The exact recovery when the store is missing a piece, still differs, or a host
+came from the previous image:
+
+```sh
+# What /etc carries that its deployment's default does not, policy files included.
+sudo ostree admin config-diff
+
+# What the running store holds: priority and module name. Expect 400 homelab;
+# no line may name agent-nvidia-map.
+sudo semodule -lfull
+
+# Retire the old module name if a host still carries it.
+sudo semodule -r agent-nvidia-map
+
+# Relink the compiled policy from the store's own modules and reload it.
+sudo semodule -B
+```
+
+Then compare the booted and image copies again:
+
+```sh
+sha256sum /etc/selinux/targeted/policy/policy.35 /usr/etc/selinux/targeted/policy/policy.35
+```
+
+Equal hashes mean the next `/usr`-only update can soft-reboot. If they still
+differ, stop and escalate with both hashes and the `ostree admin config-diff`
+output: do not copy `/usr/etc/.../policy.35` over `/etc`, which would make the
+files agree while the loaded policy and the store did not.
 
 Which one happened is recorded, not inferred: `systemctl show -p
 SoftRebootsCount` counts userspace restarts, and `/proc/sys/kernel/random/boot_id`
