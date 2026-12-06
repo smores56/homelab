@@ -35,11 +35,10 @@ else
   bad "the fallback session opens its apps"
 fi
 
-if ! grep -qE 'yum.repos.d/brave' Containerfile &&
-  grep -qE ' ImageMagick jq' Containerfile; then
-  ok "no browser repo enters the image"
+if grep -qE ' ImageMagick jq' Containerfile; then
+  ok "the image declares the console's image and JSON tools"
 else
-  bad "the image must carry no browser vendor repo"
+  bad "the image declares the console's image and JSON tools"
 fi
 
 if ! grep -qE 'tuned-ppd|playerctl|brightnessctl|grim|slurp|gvfs-mtp|iwlwifi-mvm-firmware|rsync|alsa-utils|foot|tuigreet' Containerfile; then

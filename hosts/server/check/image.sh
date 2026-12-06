@@ -465,3 +465,17 @@ else
   ok "an upstream application reference is refused"
 fi
 rm -rf "$float_fixture"
+
+# The extension's release comes from the release image the payload is resolved
+# from, never a hand-written fact (SDLC #1389): systemd ignores a mismatched
+# extension at log_debug, so one derived value is the only version a merge
+# cannot silently disagree with. The laptop's own pin comparison became this
+# shared assertion when the fact left every host.
+sysext_release_derived() {
+  grep -qF -- '--release-image' lib/sysext/build.sh || return 1
+  grep -qF 'extension-release.$host' lib/sysext/build.sh || return 1
+  ! grep -rqF 'SYSEXT_VERSION_ID' lib/hosts.d || return 1
+  grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml
+}
+check "the extension release is derived from the payload's release image" \
+  sysext_release_derived

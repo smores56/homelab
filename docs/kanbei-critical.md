@@ -17,5 +17,7 @@ Every pattern above is owned by `@smores56`, the same owner as `*`, so the list
 changes what a reviewer must scrutinise, not who may approve.
 
 `scripts/check/codeowners.sh` runs in CI and fails when a pattern in the table
-above is missing from `CODEOWNERS`, when `CODEOWNERS` has no `*` entry, or when
-the table is empty. Keep the two lists identical when editing either.
+above is missing from `CODEOWNERS`, when `CODEOWNERS` names a pattern more
+specific than `*` that this table does not, when `CODEOWNERS` has no `*` entry,
+or when the table is empty. `*` is the default owner, not a severity entry, so
+it has no row here. Keep the two lists identical when editing either.

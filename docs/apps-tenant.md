@@ -83,7 +83,9 @@ the diff touched only one app definition in the tenant repository. A direct push
 `main` was refused with `push declined due to repository rule violations`.
 `scripts/agent-tenant-pr-probe.sh` repeats this: its read-only mode checks the
 token identity, the Write role, the ruleset and the direct-push refusal, and
-`--merge` opens and auto-merges the app-only PR.
+`--merge` opens and auto-merges the app-only PR. The read-only half runs weekly
+from the `agent-probe` environment (`.github/workflows/agent-tenant-probe.yml`);
+`--merge` stays a manual drill.
 
 The App is gone as a credential too: the `github-apps` enrollment, its
 `contents: write` scope and the minting code were retired on 2026-11-22

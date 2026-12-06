@@ -40,8 +40,8 @@ else
 fi
 
 # xdg-utils supplies xdg-open for the admin console; xdg-user-dirs supplies
-# xdg-user-dir for the Taildrop folder. Relying on Brave's hard dependency
-# would drop xdg-utils if Brave ever leaves the image.
+# xdg-user-dir for the Taildrop folder. Declared explicitly: no browser in the
+# image pulls them in as a dependency.
 if grep -qE '(^|[[:space:]])xdg-user-dirs([[:space:]]|$)' Containerfile &&
   grep -qE '(^|[[:space:]])xdg-utils([[:space:]]|$)' Containerfile; then
   ok "the image declares the Tailnet widget's xdg helpers"

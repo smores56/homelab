@@ -65,18 +65,6 @@ else
     "publish-bootc.yml must build the baseline for the edge alone, and the Containerfile must not COPY one"
 fi
 
-# The release file the DDI carries must match the host's os-release, or every
-# merge is refused; the Fedora release is this host's own pin, and the two are
-# one edit apart.
-fedora=$(sed -n 's/^FEDORA_VERSION=//p' pins.env)
-sysext=$(sed -n 's/^SYSEXT_VERSION_ID=//p' "$repo/lib/hosts.d/laptop.env")
-if [[ -n $fedora && $fedora == "$sysext" ]]; then
-  ok "the extension's release matches the Fedora release this host boots"
-else
-  bad "the extension's release matches the Fedora release this host boots" \
-    "hosts/laptop/pins.env FEDORA_VERSION=$fedora, lib/hosts.d/laptop.env SYSEXT_VERSION_ID=$sysext"
-fi
-
 # An image that did not install the updater could not merge the extension the
 # boot fetch installs: the boot unit is what reads it.
 if grep -qE '^ *sysext-boot\.service( |\\)' Containerfile &&

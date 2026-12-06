@@ -1,6 +1,6 @@
 # Documentation
 
-Seven pages. Anything else belongs in the code it describes, in `git log`, or in
+Eight pages. Anything else belongs in the code it describes, in `git log`, or in
 the runbook for the host it operates on.
 
 | Document | What it is |

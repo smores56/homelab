@@ -109,6 +109,20 @@ load helpers
     assert grep -qF 'curl -fsS http://10.0.0.193:7654/adv' <<<"$drill"
 }
 
+# The index is the map a reader starts from: a tracked page the table omits is a
+# page nobody finds. The count has to be the table's own length, so adding a
+# page without the prose or the row fails here.
+@test "every tracked docs page has a row in the index" {
+    tracked=$(git ls-files 'docs/*.md' | grep -v '^docs/README\.md$')
+    assert test -n "$tracked"
+    listed=$(sed -n '/^| Document | What it is |/,/^$/p' docs/README.md | grep -c '^| `' || true)
+    assert_equal "$(printf '%s\n' "$tracked" | grep -c .)" "$listed"
+    for page in $tracked; do
+        assert grep -qF "\`${page#docs/}\`" docs/README.md
+    done
+    assert grep -qF 'Eight pages.' docs/README.md
+}
+
 @test "the recovery kit holds the extension key and how to retire it" {
     kit=docs/recovery-kit.md
     assert grep -qF "The runtime extension's key" "$kit"

@@ -181,8 +181,9 @@ the extension is not a deployment, and `bootc rollback` does not move it.
 `VERSION_ID=45` and `ARCHITECTURE`, and systemd matches all three as exact
 strings. A Fedora release upgrade (or a different architecture) makes the
 installed DDI silently not merge, so the first boot of the new release reaches
-the shell until `SYSEXT_VERSION_ID` is bumped in `lib/hosts.d/laptop.env`, that
-push publishes the new release's extension, and the timer installs it. That gap is the accepted cost of not binding a DDI to a base
+the shell until `SYSEXT_RELEASE_IMAGE` (and the base in
+`hosts/laptop/pins.env`) names the new release, that push publishes the new
+release's extension, and the timer installs it. That gap is the accepted cost of not binding a DDI to a base
 digest; the same gap exists on the way back.
 
 ## Package sources

@@ -136,6 +136,7 @@ jobs:
             "$policy/file_contexts"
           test -s "$policy/file_contexts"
           sudo lib/sysext/baseline.sh --host "$IMAGE" \
+            --release-image "$RELEASE" \
             --out "$work/baseline/$IMAGE.sysext.raw" \
             --key "$keys/key.pem" --cert "$keys/cert.pem" \
             --file-contexts "$policy/file_contexts"

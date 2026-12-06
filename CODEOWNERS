@@ -1,10 +1,13 @@
 # Default owner: every path in this repository requires a review from the owner.
+# `*` is the fallback, not a severity entry, so docs/kanbei-critical.md has no
+# row for it.
 * @smores56
 
 # Kanbei-critical paths. CODEOWNERS cannot express severity, so these entries
 # are duplicated in docs/kanbei-critical.md and scripts/check/codeowners.sh
-# fails CI if either list drifts. A diff here can publish a name in sammohr.dev,
-# or run code with the deploy token.
+# fails CI if the two lists drift in either direction (`*` is excluded: it is
+# the default). A diff here can publish a name in sammohr.dev, or run code with
+# the deploy token.
 
 # Cloudflare OpenTofu: the token decides what the zone publishes.
 *.tf @smores56
