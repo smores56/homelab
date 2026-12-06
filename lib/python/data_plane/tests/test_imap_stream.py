@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 from data_plane.collectors.state import FeedState
-from data_plane.collectors.stream import imap
+from data_plane.collectors.stream import imap, imap_collect
 from data_plane.errors import PublishError
 
 STAMP = "2026-12-01T00:00:00+00:00"
@@ -57,7 +57,7 @@ def folder_reader(root):
 
 
 def test_a_provider_limit_keeps_the_batch_the_pass_already_wrote(tmp_path, monkeypatch):
-    monkeypatch.setattr(imap, "COMMIT_BATCH", BATCH)
+    monkeypatch.setattr(imap_collect, "COMMIT_BATCH", BATCH)
     imap.collect_mailbox(Provider(range(1, 4)), tmp_path, STAMP)
 
     with pytest.raises(PublishError, match=r"\[LIMIT\]"):
@@ -73,7 +73,7 @@ def test_a_provider_limit_keeps_the_batch_the_pass_already_wrote(tmp_path, monke
 
 
 def test_the_retry_after_a_limit_fetches_only_what_the_limit_cut_off(tmp_path, monkeypatch):
-    monkeypatch.setattr(imap, "COMMIT_BATCH", BATCH)
+    monkeypatch.setattr(imap_collect, "COMMIT_BATCH", BATCH)
     imap.collect_mailbox(Provider(range(1, 4)), tmp_path, STAMP)
     with pytest.raises(PublishError, match=r"\[LIMIT\]"):
         imap.collect_mailbox(Provider(range(1, 11), limit=7), tmp_path, LATER)
@@ -91,7 +91,7 @@ def test_the_retry_after_a_limit_fetches_only_what_the_limit_cut_off(tmp_path, m
 
 
 def test_a_clean_batched_pass_marks_nothing_absent(tmp_path, monkeypatch):
-    monkeypatch.setattr(imap, "COMMIT_BATCH", BATCH)
+    monkeypatch.setattr(imap_collect, "COMMIT_BATCH", BATCH)
     imap.collect_mailbox(Provider(range(1, 4)), tmp_path, STAMP)
 
     provider = Provider(range(1, 11))
