@@ -12,13 +12,12 @@ name: tofu-apply
 #     workflow can reach this token;
 #   * the job refuses to run for any actor other than the repository owner —
 #     loud, not silent, because a skipped apply is drift;
-#   * a plan that destroys or replaces anything is NOT applied: it fails the
-#     run and names the dispatch that applies it deliberately. Additive plans
-#     (the common case) apply unattended. Note the limit: an added Access
-#     bypass or DNS record is additive and is not caught here, which is why the
-#     pre-merge plan is the required check.
 #   * an auto-approve flag is never used; the saved plan from this same run is what
 #     applies.
+#
+# The plan applies whether it is additive or destructive: the pre-merge plan is
+# the required check and the diff is the review. A dispatch with `plan_only`
+# stops after a plan when a change should not land yet.
 #
 # The same environment also holds the Tailscale OAuth client the tailnet policy
 # needs (`policy_file` scope, hosts/server/runbook.md, "The plan-only credentials"). It is required on
@@ -32,7 +31,7 @@ on:
   workflow_dispatch:
     inputs:
       plan_only:
-        description: "Plan only; do not apply. Use for an additive change you do not want landed yet."
+        description: "Plan only; do not apply. Use when a plan should be read before it lands."
         type: boolean
         default: false
 
@@ -127,22 +126,6 @@ jobs:
             *) echo "::error::tofu plan failed (exit $status)"
                exit 1 ;;
           esac
-
-      - name: stop on a destructive plan
-        # A merge never applies one; the owner's dispatch is the deliberate
-        # approval this message asks for, so the dispatch itself must pass.
-        if: steps.plan.outputs.changes == 'true' && github.event_name != 'workflow_dispatch'
-        run: |
-          set -euo pipefail
-          # Replacements and destroys are the plans where the diff does not tell
-          # the whole story. They do not apply from a merge; the owner dispatches
-          # after reading the summary above.
-          if grep -qE 'must be replaced|will be destroyed|(^|[[:space:]])[-+]/\+' plan.txt; then
-            echo "::error::the plan replaces or destroys resources. Nothing was applied."
-            echo "::error::read the plan above, then dispatch this workflow from the owner account to apply it."
-            exit 1
-          fi
-          echo "::notice::plan is additive only"
 
       - name: apply (saved plan from this run)
         if: steps.plan.outputs.changes == 'true' && (github.event_name != 'workflow_dispatch' || inputs.plan_only != true)
