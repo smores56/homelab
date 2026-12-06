@@ -1,0 +1,6 @@
+# The repository gate's mise entry point. AGENTS.md names tests/gate.sh as the
+# gate and caches the selection in tests/tags.tsv; this task is just the stable
+# `mise run check` spelling the delegation contract calls.
+[tasks.check]
+description = "Run the repository gate against origin/main"
+run = "tests/gate.sh run --base origin/main"
