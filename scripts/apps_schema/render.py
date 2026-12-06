@@ -34,8 +34,6 @@ TASKS_MAX = 256
 CPU_QUOTA = "200%"
 TIMEOUT_START = 120
 
-Problems = list[str]
-
 
 def render_unit(name: str, data: dict[str, Any], loopback: int, level: tuple[int, int]) -> str:
     first, second = level

@@ -44,7 +44,7 @@ Snake case only where Python's import syntax requires it; kebab case for every
 other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case`
-  (`lib/python/<package>/`, `apps/<package>/tests/`).
+  (`lib/python/<package>/`, `apps/<package>/tests/`, `scripts/apps_schema/`).
 - Executable programs in any language: kebab (`scripts/check/doc-refs.py`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
