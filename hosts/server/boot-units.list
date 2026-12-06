@@ -51,3 +51,5 @@ apps-egress.service                    # the egress allow-list that replaces it
 apps-quota.service                     # dataset and project quotas, before logind
 # Not moved yet: the image still ships these, and the line goes with the move.
 syncthing-gui-proxy.service            # the GUI's loopback proxy: image machinery, not a tenant unit, so it stays
+data-health.timer                      # probe the data plane on a clock and page
+data-health.service                    # the timer oneshot: pool, LUKS and the data units

@@ -531,3 +531,33 @@ if ((fail)); then
   exit 1
 fi
 echo "server image static checks passed"
+
+# The boot verdict is its own list (SDLC #1378, T3). greenboot-units.txt names
+# only the image-owned units: a data fault must not spend the boot counter,
+# because a rollback boots into the same LUKS or pool failure until the counter
+# runs out. The required list is therefore a subset of the deploy wait list and
+# the two must disagree on exactly the data units.
+greenboot_units=hosts/server/rootfs/usr/share/homelab/greenboot-units.txt
+deploy_units=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
+data_units=(sops-decrypt.service crypttab-fix.service data-init.service
+  zpool.service zfs-ready@state-apps.service quadlet-secrets.service)
+if [[ ! -r $greenboot_units ]]; then
+  bad "the boot verdict has a list: $greenboot_units is missing"
+else
+  subset=1
+  while IFS= read -r unit; do
+    case $unit in '' | '#'*) continue ;; esac
+    grep -qxF -- "$unit" "$deploy_units" || subset=0
+  done <"$greenboot_units"
+  if ((subset)); then
+    ok "the required units are a subset of the deploy wait list"
+  else
+    bad "greenboot-units.txt names a unit deploy-units.txt does not"
+  fi
+  for unit in "${data_units[@]}"; do
+    if grep -qxF -- "$unit" "$greenboot_units"; then
+      bad "the boot counter does not judge the data plane: $unit is required"
+    fi
+  done
+  ok "the data units do not spend the boot counter"
+fi
