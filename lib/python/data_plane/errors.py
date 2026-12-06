@@ -12,7 +12,7 @@ class DataPlaneError(Exception):
 
 
 class ContractError(DataPlaneError):
-    """A source, capability, or recovery-group contract is invalid."""
+    """A contract value or declaration does not match its declared shape."""
 
 
 class ValidationError(DataPlaneError):

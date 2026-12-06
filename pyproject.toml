@@ -26,8 +26,4 @@ extend-exclude = ["images/nanobot/sdlc"]
 select = ["E", "F", "W", "I", "UP", "B"]
 ignore = [
   "E501",
-  # `(str, Enum)` prints as `Class.MEMBER` where StrEnum prints as the value,
-  # and the data plane's journals and payloads carry that text; the contract
-  # types stay as they are.
-  "UP042",
 ]
