@@ -100,7 +100,7 @@ mutation_fails() { # <fragment> <mutation...>
 
 @test "a pinger that only mentions the check in a comment fails" {
 	mutation_fails 'never calls notify_ping' \
-		sed -i 's/^  notify_ping smortress-deploy success/  # notify_ping smortress-deploy success/' \
+		sed -i 's/^\( *\)notify_ping smortress-deploy/\1# notify_ping smortress-deploy/' \
 		scripts/deploy-apps.sh
 }
 

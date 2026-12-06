@@ -280,10 +280,28 @@ designed for it.
    every planned app's loopback port on `127.0.0.1`.
 
 **The marker records convergence, never health.** A container that starts and then
-dies leaves the marker where it is and the probe is what reports it, and recovery
-is fix-forward: revert the tenant commit and the next tick converges to it. The
-converge reverts nothing — a run that dies mid-install leaves the previous commit
-recorded, so the next tick rewrites the same tree rather than trusting it.
+dies leaves the marker where it is and the probe is what reports it. One failed
+probe is a page; two consecutive ones revert once:
+
+- before the marker moves, the commit it replaces is written to
+  `/var/lib/homelab/apps/previous`;
+- each failed probe increments `/var/lib/homelab/apps/failed-ticks`;
+- at two, the run re-runs the same sync at `previous`, records
+  `/var/lib/homelab/apps/reverted-to`, and pages with both commits. The page
+  names the two residuals: the reverted tree is not current main, and an image
+  tag floats independently (`AutoUpdate=registry`), so the container image may
+  still be the newer one;
+- the failed commit is recorded in `/var/lib/homelab/apps/failed`, and a tick
+  whose tip is still that commit pages instead of re-applying it, so the host
+  cannot flap between two commits;
+- a successful probe clears the counter. A forward tick that serves clears the
+  revert records; a tick at the reverted commit leaves them in place.
+
+The four files are ordinary files under `/var/lib/homelab/apps`. Clear them by
+hand only after the tenant's `main` has moved past the failed commit; otherwise
+the next tick would re-apply the tree the revert moved away from. A run that
+dies mid-install leaves the previous commit recorded, so the next tick rewrites
+the same tree rather than trusting it.
 
 **A failed run pages.** The probe names every app it could not reach, the run exits
 non-zero, and `apps.service` carries

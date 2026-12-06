@@ -111,3 +111,4 @@ deploy/notify	tests/deploy/notify.bats tests/helpers.bash scripts/lib/notify.sh 
 image/plane-render	tests/image/plane-render.bats tests/helpers.bash lib/systemd/* lib/hosts.d/*
 image/plane-graph	tests/image/plane-graph.bats tests/helpers.bash lib/systemd/* lib/hosts.d/* scripts/check/plane-graph.sh scripts/check/lib.sh hosts/*/Containerfile hosts/edge/unit-paths.tsv hosts/edge/runbook.md hosts/server/rootfs/usr/share/homelab/secrets.manifest
 core/tsv	tests/core/tsv.bats tests/helpers.bash lib/shell/tsv.bash lib/sysext/stage.sh lib/sysext/prune-image.sh lib/sysext/check-boundary.sh scripts/sysext-update.sh scripts/check/notify.sh scripts/notify-sync.sh scripts/check/publish-scope.sh hosts/server/check.sh hosts/server/check/deploy.sh
+deploy/apps-sync-revert	tests/deploy/apps-sync-revert.bats tests/deploy/apps-sync-lib.bash tests/helpers.bash scripts/deploy-apps.sh scripts/apps-schema.py scripts/lib/log.sh scripts/lib/notify.sh

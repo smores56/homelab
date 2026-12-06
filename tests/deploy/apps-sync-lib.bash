@@ -48,6 +48,10 @@ apps_sync_setup() {
 	export DEPLOY_UNIT_DIR=$BATS_TEST_TMPDIR/units
 	export DEPLOY_PLAN_FILE=$BATS_TEST_TMPDIR/var/apps/plan.json
 	export DEPLOY_MARKER=$BATS_TEST_TMPDIR/var/apps/commit
+	export DEPLOY_PREVIOUS=$BATS_TEST_TMPDIR/var/apps/previous
+	export DEPLOY_FAILURE_COUNTER=$BATS_TEST_TMPDIR/var/apps/failed-ticks
+	export DEPLOY_REVERTED=$BATS_TEST_TMPDIR/var/apps/reverted-to
+	export DEPLOY_FAILED=$BATS_TEST_TMPDIR/var/apps/failed
 	export DEPLOY_APPS_TIP_URL=$tip_url
 	export DEPLOY_APPS_TARBALL_URL=$tarball_url/$tip
 	export DEPLOY_CURL_BIN=$apps_sync_bin/curl
@@ -67,7 +71,7 @@ apps_sync_setup() {
 	export DEPLOY_AGE_KEY=$BATS_TEST_TMPDIR/age.txt
 	mkdir -p "$FAKE_SECRET_STORE"
 	printf 'AGE-SECRET-KEY-1\n' >"$DEPLOY_AGE_KEY"
-	unset FAKE_RESTART_EXIT FAKE_INGRESS_EXIT FAKE_DISABLE_EXIT FAKE_SOPS_JSON FAKE_PROBE_FAIL
+	unset FAKE_RESTART_EXIT FAKE_INGRESS_EXIT FAKE_DISABLE_EXIT FAKE_SOPS_JSON FAKE_PROBE_FAIL FAKE_PROBE_FAIL_MARKER
 	mkdir -p "$DEPLOY_UNIT_DIR"
 	reset_logs
 }
@@ -188,6 +192,12 @@ EOF
 install_fake_probe() {
 	cat >"$apps_sync_bin/probe" <<'EOF'
 #!/usr/bin/env bash
+# A revert changes the marker; FAKE_PROBE_FAIL_MARKER fails only the commit it
+# names, so a suite can make the new tip unhealthy and the reverted tree healthy.
+if [[ -n ${FAKE_PROBE_FAIL_MARKER:-} && -f ${DEPLOY_MARKER:-} ]]; then
+    [[ $(cat -- "$DEPLOY_MARKER") == "$FAKE_PROBE_FAIL_MARKER" ]] && exit 1
+    exit 0
+fi
 [[ -n ${FAKE_PROBE_FAIL:-} ]] && exit 1
 exit 0
 EOF
