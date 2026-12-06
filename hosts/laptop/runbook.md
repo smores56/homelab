@@ -380,3 +380,63 @@ skipped is this case.
 systemd-sysext status                    # present but not merged
 journalctl -u sysext-update.service -b   # the nightly run, not the timer
 ```
+
+## 8. The staged-update drill
+
+Two halves: what a session reads after every window (read-only), and a rollback
+rehearsal that reboots twice. The first half is cheap enough to run at every
+login; the second runs after anything that touches the updater, the bootloader
+or the pinned base, and it is the only proof that the way back works.
+
+### Observation — after every window
+
+The window stages; the session keeps running. The marker, the staged state and
+the booted deployment have to agree, and "the session survived the window" is
+the second fact this image exists for.
+
+```sh
+systemctl list-timers platform-update.timer   # NEXT the next window, LAST the last
+systemctl cat platform-update.service         # one ExecStart, and no --apply
+cat ~/.local/state/bootc-update-pending       # version=<staged>, command=sudo systemctl reboot
+rpm-ostree status                             # booted: unchanged, and one "Staged: yes"
+uptime -s                                     # the session that started before the window
+```
+
+The reminder derives the marker from `rpm-ostree status` at every session start
+and removes it when nothing is staged, so a marker that survives while
+`rpm-ostree status` shows no staged deployment is stale: read it before
+deleting it, because only the reminder writes it.
+
+### Rollback rehearsal
+
+**This reboots twice, once into the previous deployment and once back.** Nothing
+in the image does it for you: there is no greenboot and no boot counter on this
+host, so a deployment that boots badly is a person at the console choosing the
+other slot.
+
+The mechanism: `bootc rollback` reorders the bootloader entries, so the
+previous deployment is queued for the next boot and the booted one becomes the
+rollback. It does not reboot by itself, and a staged upgrade that has not been
+applied is discarded; booting the previous deployment and running it again
+swaps back.
+
+```sh
+sudo bootc status                    # record the booted version and digest first
+sudo bootc rollback                  # the previous deployment becomes the default
+sudo systemctl reboot
+rpm-ostree status                    # the recorded version is booted again
+sudo bootc rollback                  # swap back, and the newer one returns
+sudo systemctl reboot
+```
+
+Three limits to notice before starting. `/etc` reverts to the previous
+deployment's copy, so a PAM, sudoers or logind edit made since is not in effect
+after the rollback. `/var` is not part of a deployment at all, so a rollback
+does not undo anything written there -- the same split as the servers. The
+compositor rides the runtime extension, not the image (`## 7`), so a rollback
+does not move it either: `bootc rollback` is never the answer to a bad DDI.
+
+**The boot menu is hidden with a zero timeout**, so a deployment that does not
+reach userspace cannot be escaped at the console; the way back is a live medium
+(`hosts/laptop/switch.md`). The drill rehearses the deployment that boots, which
+is the failure a rollback is for.

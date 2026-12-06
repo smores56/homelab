@@ -56,7 +56,51 @@ load helpers
     assert grep -qF "systemctl list-timers 'agent-collect-*'" "$runbook"
     assert grep -qF 'apps-ingress-reconcile.service' "$runbook"
     assert grep -qF 'hosts/server/boot-units.list' "$runbook"
-    refute grep -qiE 'TODO|TBD' "$runbook"
+}
+
+# A placeholder in a procedure is a step nobody can run. The rule is repo-wide
+# (`AGENTS.md`), so the scan is too: every tracked page is read, and the only
+# allowed matches are the lines that state the rule, name the calendar
+# component, or list the issue-status vocabulary (`status:todo|...`), never a
+# literal placeholder.
+@test "no tracked page carries a placeholder" {
+    mapfile -t pages < <(git ls-files '*.md')
+    assert test "${#pages[@]}" -gt 0
+    run bash -c '
+        grep -nHiE "\b(TODO|TBD)\b" "$@" \
+            | grep -viE "no TODO/TBD placeholders|VTODO|status:(todo|in-progress|done|canceled|approved|needs-reapproval)"
+    ' _ "${pages[@]}"
+    assert_output ""
+}
+
+# The laptop stages and a person reboots, and no unit rolls back a deployment
+# that booted badly. The drill is the only proof of the way back, so its heading
+# and the commands the rehearsal depends on are asserted inside the section.
+@test "the laptop runbook holds the staged-update and rollback drill" {
+    drill=$(sed -n '/^## 8\. The staged-update drill/,$p' hosts/laptop/runbook.md)
+    assert grep -qF '### Observation — after every window' <<<"$drill"
+    assert grep -qF '### Rollback rehearsal' <<<"$drill"
+    assert grep -qF 'systemctl list-timers platform-update.timer' <<<"$drill"
+    # shellcheck disable=SC2088 # a literal ~ in prose is the path the reminder writes
+    assert grep -qF '~/.local/state/bootc-update-pending' <<<"$drill"
+    assert grep -qF 'rpm-ostree status' <<<"$drill"
+    assert grep -qF 'sudo bootc rollback' <<<"$drill"
+    assert grep -qF 'sudo systemctl reboot' <<<"$drill"
+}
+
+# The card is the only copy of the Tang keys, and the restore is a person with
+# an archive. Both halves are asserted inside the section: the checks the drill
+# compares against step 1, and the binding proof that needs no reboot.
+@test "the tang runbook holds the key-restore and cutover drill" {
+    drill=$(sed -n '/^## 11\. The key-restore and cutover drill/,$p' hosts/tang/runbook.md)
+    assert grep -qF '### Key restore' <<<"$drill"
+    assert grep -qF '### Cutover rehearsal' <<<"$drill"
+    assert grep -qF 'tar -C /var/db/tang -cf -' <<<"$drill"
+    assert grep -qF 'sha256sum /var/db/tang/*.jwk' <<<"$drill"
+    assert grep -qF 'tang-show-keys 7654' <<<"$drill"
+    assert grep -qF '/etc/homelab/expected-thumbprint' <<<"$drill"
+    assert grep -qF 'clevis luks pass -d /dev/disk/by-partlabel/root' <<<"$drill"
+    assert grep -qF 'curl -fsS http://10.0.0.193:7654/adv' <<<"$drill"
 }
 
 @test "the recovery kit holds the extension key and how to retire it" {

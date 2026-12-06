@@ -252,3 +252,66 @@ default, so an unsigned build of the repository never reaches the staged slot.
 After the reboot, greenboot runs `etc/greenboot/check/required.d/10-tang.sh`: an
 empty key directory passes, and once keys exist the advert must answer and
 carry `/etc/homelab/expected-thumbprint`. A failure rolls the deployment back.
+
+## 11. The key-restore and cutover drill
+
+Rehearse both halves on a second SD card before the old one is the only copy: a
+fresh card that boots the image and serves the estate's key, and a cutover that
+proves smortress's Clevis binding without touching its disk. The card is the
+only thing that changes; the board, the MAC and `10.0.0.193` follow it.
+
+### Key restore
+
+A fresh card carries the image and no key, so the socket serves nothing until
+the two files arrive. Take the archive off the running Pi first, while it still
+answers, then put it on the card that booted in its place; the drill's
+acceptance is the values recorded in step 1, compared line for line rather than
+eyeballed.
+
+```sh
+# on the operator machine, from the running Pi (never print the files)
+ssh smorespi -o User=root 'tar -C /var/db/tang -cf - .' | (umask 077; cat >/tmp/tang-keys.tar)
+# after the swap, stream it to the booted drill host
+ssh smorespi 'sudo tar -C /var/db/tang -xf -' </tmp/tang-keys.tar
+shred -u /tmp/tang-keys.tar
+```
+
+Then, on the drill host (console or SSH), put the ownership, label and
+checksums right before the socket is trusted again:
+
+```sh
+sudo chown -R tang:tang /var/db/tang
+sudo chmod 0440 /var/db/tang/*.jwk
+sudo restorecon -R /var/db/tang
+sha256sum /var/db/tang/*.jwk       # the two lines recorded in step 1
+sudo tang-show-keys 7654           # the thumbprint recorded in step 1
+```
+
+The thumbprint is a name as well as a value: `tangd-keygen` names each file
+after its thumbprint, so a copy that renames a file changes the key set the
+advert carries. Compare the names too.
+
+Stage the thumbprint the boot checks against, as step 5 does:
+
+```sh
+sudo install -d -m 0755 /etc/homelab
+echo '<thumbprint from step 1>' | sudo tee /etc/homelab/expected-thumbprint
+sudo chmod 0644 /etc/homelab/expected-thumbprint
+```
+
+### Cutover rehearsal
+
+With the restored card in the board and the old card kept aside, prove the
+advert from smortress, then the binding, without a reboot:
+
+```sh
+curl -fsS http://10.0.0.193:7654/adv   # the advert answers and carries the thumbprint
+sudo clevis luks pass -d /dev/disk/by-partlabel/root -s <slot> >/tmp/k
+sudo shred -u /tmp/k
+```
+
+An advert that does not answer or a refused `clevis luks pass` is the drill
+failing: power off and put the old card back (step 8). The reboot is the last step -- boot
+smortress inside the window as step 7 does and confirm it unlocks through Clevis
+with no passphrase prompt -- and the old card is kept for one full boot cycle
+after that.
