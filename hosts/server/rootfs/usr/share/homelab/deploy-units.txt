@@ -26,8 +26,9 @@
 # back onto an image that cannot deploy.
 #
 # The web terminal is a machine-owned user unit (zellij-web.service),
-# not a system unit: it runs in the owner's manager, the image ships and globally
-# enables it, and linger starts that manager at boot. Its route is re-advertised
+# not a system unit: it runs in the owner's manager, the extension ships it,
+# the image writes its wants link from tmpfiles, and linger starts that manager
+# at boot. Its route is re-advertised
 # at every boot by tailscale-serve, which is absent here for the reason
 # above, and nothing probes svc:terminal -- the terminal is the one route
 # without a probe.

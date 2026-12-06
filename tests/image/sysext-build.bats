@@ -335,3 +335,23 @@ zellij_payload=lib/sysext/zellij-payload.sh
         --payload "$BATS_TEST_TMPDIR/payload" --base "file://$base"
     assert_failure
 }
+
+# A user unit is the owner's manager's, not PID 1's: it gets its own list so the
+# updater can reload and start it as that user.
+@test "the stager lists user units apart from the system units" {
+    local user=$BATS_TEST_TMPDIR/user.service
+    local template=$BATS_TEST_TMPDIR/tmpl@.service
+    printf '[Unit]\nDescription=user\n' >"$user"
+    printf '[Unit]\nDescription=template\n' >"$template"
+    {
+        printf '%s\t/usr/lib/systemd/user/user.service\n' "$user"
+        printf '%s\t/usr/lib/systemd/user/tmpl@.service\n' "$template"
+    } >"$BATS_TEST_TMPDIR/payload.tsv"
+    run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
+        --out "$BATS_TEST_TMPDIR/out"
+    assert_success
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-user-units.txt"
+    assert_output 'user.service'
+    run cat "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
+    assert_output ''
+}

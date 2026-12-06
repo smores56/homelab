@@ -1,20 +1,21 @@
 [Unit]
 # The machine-owned web terminal (#954, #1058): the server advertises
-# svc:terminal on every boot, so the service that answers it ships in the image
-# rather than in a human checkout.
+# svc:terminal on every boot, so the extension ships this unit and the binary
+# that answers it rather than a human checkout.
 #
 # It stays a user unit because of what it starts: every pane is the owner's
 # shell and tools, and SELinux refuses a system service an exec into a home file
 # (init_t -> user_tmp_t, and even unconfined_service_t is denied execute on
 # user_home_t). This manager runs in the login domain, so the server and its
-# panes get the environment an SSH session has. The image enables this unit
-# globally at build time and lingers the owner (tmpfiles), which starts that
-# manager at boot with no login.
+# panes get the environment an SSH session has. The extension ships the unit,
+# the image's tmpfiles fragment writes its wants link, and linger starts the
+# owner's manager at boot with no login.
 Description=zellij web terminal
-# A global enable is the only enable this image can make: the owner's home is
-# created at login, and a symlink written into it would not survive. But every
-# lingered user manager starts its own copy, and 127.0.0.1:8082 is arbitrated by
-# whoever binds first, so the agent-runner accounts can win the race. The loser
+# The image writes the global enable from its tmpfiles fragment: the owner's
+# home is created at login, and a symlink written into it would not survive. But
+# every lingered user manager starts its own copy, and 127.0.0.1:8082 is
+# arbitrated by whoever binds first, so the agent-runner accounts can win the
+# race. The loser
 # then dies on "Address already in use" until start-limit-hit, and the terminal
 # answers with the winning account's session tree and token DB -- a token minted
 # for the owner is invisible there, because the store follows HOME. Pin the

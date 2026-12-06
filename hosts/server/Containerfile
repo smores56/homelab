@@ -368,21 +368,18 @@ RUN set -eux; \
 
 # The terminal is a user unit the machine owns: it stays in the owner's manager
 # because SELinux refuses a system service an exec into a home file and every
-# pane is the owner's shell. Enabling it globally writes the symlink for every
-# user at build time, so a reboot without any dotfiles still starts it; linger
-# (tmpfiles) is what starts that manager with no login. The unit pins the owner
-# with ConditionUser, because every lingered manager would otherwise race for
-# 127.0.0.1:8082 and the losers would answer nothing.
+# pane is the owner's shell. It rides the extension (binary and units), so the
+# image cannot enable it: the tmpfiles fragment writes the wants links at boot,
+# and the updater's user pass starts it after a merge. Linger (tmpfiles) starts
+# the manager with no login. The unit pins the owner with ConditionUser, because
+# every lingered manager would otherwise race for 127.0.0.1:8082 and the losers
+# would answer nothing.
 #
-# The agent-socket publisher rides the same global enable and needs no pin: it
-# reads the running user's own ~/.ssh/agent and writes into that user's runtime
-# dir, so a manager that has nothing forwarded publishes nothing.
+# The agent-socket publisher is still the image's and rides the global enable; it
+# needs no pin: it reads the running user's own ~/.ssh/agent and writes into that
+# user's runtime dir, so a manager that has nothing forwarded publishes nothing.
 RUN set -eux; \
-    systemctl --global enable zellij-web.service; \
-    systemctl --global enable zellij-main.timer; \
     systemctl --global enable ssh-agent-sock.path; \
-    test -e /etc/systemd/user/default.target.wants/zellij-web.service; \
-    test -e /etc/systemd/user/timers.target.wants/zellij-main.timer; \
     test -e /etc/systemd/user/default.target.wants/ssh-agent-sock.path
 
 # Only tailscale0 carries SSH and application traffic; everything else lands

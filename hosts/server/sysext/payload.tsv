@@ -148,6 +148,15 @@ hosts/server/units/systemd/apps.service	/usr/lib/systemd/system/apps.service
 hosts/server/units/systemd/apps-ingress@.service	/usr/lib/systemd/system/apps-ingress@.service
 hosts/server/units/systemd/apps-ingress-reconcile.service	/usr/lib/systemd/system/apps-ingress-reconcile.service
 
+# The terminal's user units ride the extension with the binary it runs. The image
+# cannot `systemctl --global enable` a unit it no longer ships, so the tmpfiles
+# fragment writes the wants links at boot (hosts/server/rootfs/etc/tmpfiles.d/
+# homelab.conf) and the updater's user pass reloads the owner's manager and
+# starts them after a merge. A unit change is a runtime release, not a reboot.
+hosts/server/rootfs/usr/lib/systemd/user/zellij-main.service	/usr/lib/systemd/user/zellij-main.service
+hosts/server/rootfs/usr/lib/systemd/user/zellij-main.timer	/usr/lib/systemd/user/zellij-main.timer
+hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service	/usr/lib/systemd/user/zellij-web.service
+
 # The retired names (SDLC #1335, §4) ride the extension too, and for the same
 # reason a unit does: the sweep is a runtime-plane action, so a name added to
 # the list lands on the next merge and not on the next image boot. The updater

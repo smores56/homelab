@@ -29,7 +29,9 @@
 # `foo.service` is a unit file in one row and a Quadlet's output in the next,
 # which is why the split is a file and not a guess from the name. A template unit
 # file (`foo@.service`) ships and is not listed: nothing starts one by its own
-# name.
+# name. A user unit (`/usr/lib/systemd/user/...`) cannot be started by PID 1, so
+# it gets its own list, `sysext-user-units.txt`, and the updater's user pass is
+# what reads it.
 #
 # A Quadlet row also gets a digest: `<path in the payload>\t<sha256>`, sorted, one
 # line per row that generates a unit (a drop-in below the Quadlet directory
@@ -90,8 +92,10 @@ fi
 [[ -r $manifest ]] || die "no payload manifest: $manifest"
 
 units=/usr/lib/systemd/system
+user_units=/usr/lib/systemd/user
 quadlets=/usr/share/containers/systemd
 shipped=()             # every name the updater starts, bare
+user_shipped=()        # the user manager's, which PID 1 cannot start
 generated=()           # the subset that is a Quadlet's output, which systemd-analyze cannot read
 digests=()             # the Quadlet rows' payload paths, each with the staged file's sha256
 declare -A digested=() # a destination the digest already names: two rows are ambiguous
@@ -138,6 +142,14 @@ while IFS=$'\t' read -r source dest; do
     if [[ $name != *@.* ]]; then
       shipped+=("$name")
     fi
+  # A user unit is the owner's manager's, not PID 1's: it goes in its own list
+  # for the updater's user pass. A template is started only through an instance,
+  # like the system one.
+  elif [[ $dest == "$user_units"/* && ${dest#"$user_units"/} != */* ]]; then
+    name=${dest#"$user_units"/}
+    if [[ $name != *@.* ]]; then
+      user_shipped+=("$name")
+    fi
   # A direct child of the Quadlet directory is a generated unit, so the name the
   # updater starts is the one the generator will write, not the file's, and the
   # kind is what tells it not to hand that name to systemd-analyze.
@@ -173,6 +185,11 @@ if ((${#generated[@]})); then
   printf '%s\n' "${generated[@]}" | LC_ALL=C sort >"$out/usr/share/homelab/sysext-quadlets.txt"
 else
   : >"$out/usr/share/homelab/sysext-quadlets.txt"
+fi
+if ((${#user_shipped[@]})); then
+  printf '%s\n' "${user_shipped[@]}" | LC_ALL=C sort >"$out/usr/share/homelab/sysext-user-units.txt"
+else
+  : >"$out/usr/share/homelab/sysext-user-units.txt"
 fi
 # The paths and digests are the release's baseline for the live apply; the third
 # list is separate for the same reason as the second, an older updater reads only

@@ -7,9 +7,9 @@
 # to create `smortress` once, in its own ExecStartPost, and a session that ended
 # any other way was gone until the web server restarted.
 Description=keep the owner's smortress zellij session alive
-# Same reason as the web unit: a global enable is the only one this image can
-# make, and every lingered manager would otherwise run this. In a user unit this
-# is a skip, not a failure, so the agent-runner accounts cost nothing.
+# Same reason as the web unit: the image's tmpfiles link is the only enable it
+# can write, and every lingered manager would otherwise run this. In a user unit
+# this is a skip, not a failure, so the agent-runner accounts cost nothing.
 ConditionUser=smores
 
 [Service]

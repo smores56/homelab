@@ -197,18 +197,38 @@ check "the Serve unit is ordered after the wallpapers dataset is ready" \
 
 # The web terminal (#954, #1058) is machine-owned but still a user unit: SELinux
 # refuses a system service an exec into a home file, and every pane is the
-# owner's shell. The extension ships the binary, the image ships the unit,
-# enables it globally, and lingers the owner so the manager starts with no login.
+# owner's shell. The extension ships the binary and the units; the image writes
+# their wants links from tmpfiles and lingers the owner so the manager starts
+# with no login.
 zellij_unit=hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service
-check "the image ships the terminal as a user unit" test -s "$zellij_unit"
 check "the terminal unit execs the extension binary" \
   grep -qx 'ExecStart=/usr/bin/zellij web --ip 127.0.0.1 --port 8082' "$zellij_unit"
 check "the terminal pane finds the owner's shell through the shims" \
   grep -q '%h/.local/share/mise/shims' "$zellij_unit"
 check "the terminal unit execs no home path" \
   bash -c '! grep -E "^Exec(Start|StartPost)=" "$1" | grep -qE "%h/|/home/|\$HOME"' _ "$zellij_unit"
-check "the image enables the terminal globally, for every lingered manager" \
-  grep -q 'systemctl --global enable zellij-web.service' hosts/server/Containerfile
+missing=''
+for unit in zellij-web.service zellij-main.service zellij-main.timer; do
+  grep -qF "/usr/lib/systemd/user/$unit" hosts/server/sysext/payload.tsv ||
+    missing+="$unit "
+done
+if [[ -z $missing ]]; then
+  ok "the extension ships the terminal user units"
+else
+  bad "the extension ships the terminal user units" "missing: $missing"
+fi
+missing=''
+for link in default.target.wants/zellij-web.service timers.target.wants/zellij-main.timer; do
+  grep -qF "L /etc/systemd/user/$link" \
+    hosts/server/rootfs/etc/tmpfiles.d/homelab.conf || missing+="$link "
+done
+if [[ -z $missing ]]; then
+  ok "the image writes the terminal wants links from tmpfiles"
+else
+  bad "the image writes the terminal wants links from tmpfiles" "missing: $missing"
+fi
+check "the image enables no terminal unit at build time" \
+  bash -c '! grep -qE "systemctl --global enable zellij-" "$1"' _ hosts/server/Containerfile
 check "the terminal unit pins the owner" \
   grep -qx 'ConditionUser=smores' "$zellij_unit"
 check "the pinned owner is the one the image lingers" \
