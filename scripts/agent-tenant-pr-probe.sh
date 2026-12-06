@@ -6,7 +6,9 @@
 # `main`. `--merge` additionally pushes an app-only branch, opens a pull
 # request as the machine user, enables auto-merge, and waits for the required
 # `apps-schema` check to land it. That mode mutates `homelab-apps`, so it is
-# manual and never part of CI: CI must not carry the token.
+# manual and never part of CI. The default mode runs weekly from
+# `.github/workflows/agent-tenant-probe.yml`, with the token in the `agent-probe`
+# environment rather than a repository secret, so no pull-request run sees it.
 #
 # The token is `~/.config/smores56-agent/token` (classic `repo` PAT, mode 0600),
 # documented in hosts/server/runbook.md,
@@ -22,7 +24,7 @@ token_file=${SMORES56_AGENT_TOKEN_FILE:-$HOME/.config/smores56-agent/token}
 merge=false
 
 usage() {
-  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 die() {

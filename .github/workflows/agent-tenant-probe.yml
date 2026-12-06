@@ -1,0 +1,55 @@
+name: agent-tenant-probe
+
+# The tenant path depends on a machine user, a Write collaborator role, a
+# ruleset and auto-merge, and none of them lives in this repository. The
+# read-only probe checks all four and that `main` refuses a direct push; the
+# refusal happens before GitHub creates anything, so a run mutates nothing. The
+# `--merge` drill opens and auto-merges a pull request in homelab-apps, so it
+# stays manual on the host (hosts/server/runbook.md, "The machine user and its
+# scoped token").
+#
+# Only the schedule and a manual dispatch carry the token; a fork or a
+# pull-request run never sees this file's environment. The token is the machine
+# user's classic `repo` PAT, which the probe itself checks the identity of, so a
+# wrong token fails loudly instead of passing as the owner.
+on:
+  schedule:
+    # Monday, 05:41 UTC: after the weekly reports, so a broken tenant is a
+    # Monday morning issue rather than a surprise at the next deploy.
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-tenant-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: read-only probe of the tenant path
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: agent-probe
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: probe
+        env:
+          AGENT_MACHINE_GITHUB_TOKEN: ${{ secrets.AGENT_MACHINE_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ -n ${AGENT_MACHINE_GITHUB_TOKEN:-} ]] || {
+            echo "::error::AGENT_MACHINE_GITHUB_TOKEN is absent from the agent-probe environment"
+            echo "::error::see hosts/server/runbook.md, The machine user and its scoped token"
+            exit 1
+          }
+          # The probe reads a 0600 file, never argv, so the token is written
+          # under the runner's own scratch directory and removed with it.
+          token_file=$RUNNER_TEMP/agent-machine-token
+          umask 077
+          printf '%s' "$AGENT_MACHINE_GITHUB_TOKEN" >"$token_file"
+          SMORES56_AGENT_TOKEN_FILE=$token_file scripts/agent-tenant-pr-probe.sh

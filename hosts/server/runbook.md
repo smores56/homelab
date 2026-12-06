@@ -537,18 +537,25 @@ JSON
 GH_TOKEN="$OWNER" gh api -X POST \
   repos/smores56/homelab-platform/environments/server-image/deployment-branch-policies \
   -f name=main -f type=branch
+GH_TOKEN="$OWNER" gh api -X PUT \
+  repos/smores56/homelab-platform/environments/agent-probe --input - <<'JSON'
+{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
+JSON
+GH_TOKEN="$OWNER" gh api -X POST \
+  repos/smores56/homelab-platform/environments/agent-probe/deployment-branch-policies \
+  -f name=main -f type=branch
 for p in main 'smores/*' 'refs/pull/*/merge'; do
   GH_TOKEN="$OWNER" gh api -X POST \
     repos/smores56/homelab-platform/environments/cloudflare-plan/deployment-branch-policies \
     -f name="$p" -f type=branch
 done
-for e in cloudflare cloudflare-plan server-image; do
+for e in cloudflare cloudflare-plan server-image agent-probe; do
   printf '%-16s ' "$e"
   GH_TOKEN="$OWNER" gh api \
     "repos/smores56/homelab-platform/environments/$e/deployment-branch-policies" \
     --jq '[.branch_policies[].name] | join(",")'
 done
-# expect: cloudflare main / cloudflare-plan main,smores/*,refs/pull/*/merge / server-image main
+# expect: cloudflare main / cloudflare-plan main,smores/*,refs/pull/*/merge / server-image main / agent-probe main
 ```
 
 ### 2.4 The machine user and its scoped token
@@ -606,6 +613,15 @@ with the fine-grained registry token in §2.6.
    `/run/secrets/agent-machine-github-token`; the gateway environment never
    holds the value. `agent-general.service` mounts it; `agent-local.service`
    mounts no token and its `gh` fails closed.
+
+   The same PAT is the scheduled probe's credential: store it in the
+   `agent-probe` environment §2.3 creates with a `main`-only policy, so no
+   pull-request run and no branch dispatch can resolve it
+   (`.github/workflows/agent-tenant-probe.yml`).
+
+   ```sh
+   gh secret set AGENT_MACHINE_GITHUB_TOKEN --env agent-probe < ~/.config/smores56-agent/token
+   ```
 
 ### 2.5 Prove the ceiling
 
