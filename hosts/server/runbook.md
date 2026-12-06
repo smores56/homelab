@@ -678,6 +678,20 @@ Author the replacement into `agents.json` and stage it; the general unit mounts
 and its child `gh`. `gh` on its own still uses the machine token, because the
 `gh` wrapper respects an existing `GH_TOKEN`.
 
+The CLI is not in the image. The general deployment mounts `/srv/git` and the
+wrapper runs `/srv/git/github.com/smores56/sdlc/sdlc_issues.py`; the config seed
+copies that checkout's `skills/` into the workspace once. A missing checkout
+warns and leaves the existing workspace skills alone, and `sdlc` exits non-zero;
+it never falls back to a stale vendored copy.
+
+```sh
+git -C /srv/git/github.com/smores56/sdlc pull --ff-only
+# The seed is `cp -n`: remove the tree to re-copy a changed skill.
+sudo systemctl stop agent-general.service
+sudo rm -rf /var/lib/agent/general/workspace/skills
+sudo systemctl restart agent-config.service agent-general.service
+```
+
 ```sh
 scripts/secrets-operator.sh edit sdlc-github-token.yaml
 scripts/secrets-operator.sh stage sdlc-github-token.yaml

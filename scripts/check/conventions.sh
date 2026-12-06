@@ -41,7 +41,6 @@ extensions='^(\.[a-z0-9]+)*$'
 # snake_case names.
 python_scope() {
   case $1 in
-    images/nanobot/sdlc | images/nanobot/sdlc/*) return 0 ;;
     lib/python | lib/python/*) return 0 ;;
     apps | apps/*/image | apps/*/image/*) return 1 ;;
     apps/*) return 0 ;;
