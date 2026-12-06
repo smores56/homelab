@@ -45,6 +45,55 @@ load helpers
     assert_success
 }
 
+# The checker is the only reader of the two lists, and the doc is the human
+# copy: a pattern that grew on one side has to fail. Each fixture is a throwaway
+# git root because the checker cd's to `git rev-parse --show-toplevel`.
+codeowners_fixture() {  # codeowners doc
+    fixture=$BATS_TEST_TMPDIR/repo
+    mkdir -p "$fixture/scripts/check" "$fixture/docs"
+    cp -p scripts/check/codeowners.sh "$fixture/scripts/check/"
+    printf '%s' "$1" >"$fixture/CODEOWNERS"
+    printf '%s' "$2" >"$fixture/docs/kanbei-critical.md"
+    git -C "$fixture" init -q
+}
+
+codeowners_run() {
+    run bash -c 'cd "$1" && bash scripts/check/codeowners.sh' _ "$fixture"
+}
+
+@test "the CODEOWNERS check refuses a pattern only CODEOWNERS lists" {
+    codeowners_fixture '* @smores56
+hosts/ @smores56
+' '| Pattern | Owner | Why it is Kanbei-critical |
+| --- | --- | --- |
+'
+    codeowners_run
+    assert_failure
+    assert_output --partial "missing row for CODEOWNERS pattern 'hosts/'"
+}
+
+@test "the CODEOWNERS check refuses a pattern only the critical doc lists" {
+    codeowners_fixture '* @smores56
+' '| Pattern | Owner | Why it is Kanbei-critical |
+| --- | --- | --- |
+| `hosts/` | @smores56 | a host image |
+'
+    codeowners_run
+    assert_failure
+    assert_output --partial "missing owner entry for 'hosts/'"
+}
+
+@test "the CODEOWNERS check refuses a file without the default owner" {
+    codeowners_fixture 'hosts/ @smores56
+' '| Pattern | Owner | Why it is Kanbei-critical |
+| --- | --- | --- |
+| `hosts/` | @smores56 | a host image |
+'
+    codeowners_run
+    assert_failure
+    assert_output --partial "missing owner entry for '*'"
+}
+
 @test "every image has a declared owner beside its source" {
     run scripts/check/app-images.sh
     assert_success

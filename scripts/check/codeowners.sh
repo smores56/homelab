@@ -31,6 +31,15 @@ has_pattern() {
   return 1
 }
 
+has_row() {
+  local wanted="$1" pattern
+  for pattern in "${critical[@]}"; do
+    [[ $pattern == "$wanted" ]] && return 0
+  done
+  echo "docs/kanbei-critical.md: missing row for $codeowners pattern '$wanted'" >&2
+  return 1
+}
+
 has_pattern '*' || status=1
 if ((${#critical[@]} == 0)); then
   echo "docs/kanbei-critical.md lists no patterns" >&2
@@ -39,10 +48,17 @@ fi
 for pattern in "${critical[@]}"; do
   has_pattern "$pattern" || status=1
 done
+# The reverse direction. `*` is the default owner, not a severity pattern: a
+# CODEOWNERS entry more specific than `*` is a claim the doc has to restate,
+# while `*` itself has no severity row to carry.
+for pattern in "${patterns[@]}"; do
+  [[ $pattern == '*' ]] && continue
+  has_row "$pattern" || status=1
+done
 
 if ((status != 0)); then
   echo "CODEOWNERS and docs/kanbei-critical.md disagree" >&2
   exit 1
 fi
 
-echo "CODEOWNERS covers '*' and every Kanbei-critical pattern"
+echo "CODEOWNERS and docs/kanbei-critical.md list the same patterns, plus the default '*'"
