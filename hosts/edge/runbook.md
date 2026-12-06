@@ -590,6 +590,7 @@ the zone back.
    dig +short -t MX sammohr.dev @1.1.1.1
    dig +short -t TXT sammohr.dev @1.1.1.1
    dig +short -t TXT _dmarc.sammohr.dev @1.1.1.1
+   dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
    dig +short -t TXT _smtp._tls.sammohr.dev @1.1.1.1
    dig +short -t CNAME tm1._domainkey.sammohr.dev @1.1.1.1
    dig +short -t SRV _imaps._tcp.sammohr.dev @1.1.1.1
@@ -597,30 +598,32 @@ the zone back.
    ```
    Expected: `10 mail.thundermail.com.`, `v=spf1 include:spf.thundermail.com
    -all`, `v=DMARC1; p=none; rua=mailto:postmaster@sammohr.dev`,
-   `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
+   `v=STSv1; id=20261206`, `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
    `tm1.sammohr.dev.dkim.thunderhosted.com.`, `0 1 993 mail.thundermail.com.`
    and `0 1 443 mail.thundermail.com.`
-4. MTA-STS is served by this box, and the pointer is the one thing held back.
-   Thundermail serves a policy and issues a certificate for its own names only
-   and states custom-domain MTA-STS is not automated (`support.tb.pro`, "What is
-   MTA-STS, and when do I need to publish it?"), so `mta-sts.sammohr.dev` is an
-   edge name (`hosts/edge/rootfs/usr/share/homelab/Caddyfile`) answering the
-   provider's policy content. Prove it before `_mta-sts` points at it:
+4. MTA-STS is served by this box. Thundermail serves a policy and issues a
+   certificate for its own names only and states custom-domain MTA-STS is not
+   automated (`support.tb.pro`, "What is MTA-STS, and when do I need to publish
+   it?"), so `mta-sts.sammohr.dev` is an edge name
+   (`hosts/edge/rootfs/usr/share/homelab/Caddyfile`) answering the provider's
+   policy content, and `_mta-sts` is the pointer at it. Prove both, in this
+   order — the TXT was published only after the document answered, because a
+   pointer with nothing behind it is a fetch failure on every message
+   (RFC 8461 §6, §8.1):
    ```sh
    curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
+   dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
    ```
-   The body must name `mx: mail.thundermail.com`, over a certificate a sender
-   accepts. Until it does, no `_mta-sts` TXT belongs in `tofu/mail.tf`: a TXT
-   with no document behind it is a fetch failure on every message (RFC 8461 §6).
-   The document is image content, so it answers only after the extension merges
-   on its 04:00 timer; to close that gap by hand, `sudo systemctl start
-   sysext-update.service` then `sudo /usr/libexec/caddy-apply`. Document first,
-   TXT second, which is the order RFC 8461 §8.1 asks for.
-5. The TXT, once added, carries an id this repository owns and the id changes
-   with the document: a sender compares it and otherwise holds the old policy
-   for `max_age`. `mode: testing` reports and never rejects; move it to
-   `enforce` once a week of `_smtp._tls` reports shows nothing legitimate
-   failing.
+   The body must name `mx: mail.thundermail.com` over a certificate a sender
+   accepts. A certificate error means the edge has not merged the extension
+   that carries this file: the 04:00 timer does it, or `sudo systemctl start
+   sysext-update.service` then `sudo /usr/libexec/caddy-apply` closes the gap by
+   hand.
+5. Bump `mail_mta_sts_id` whenever the document changes, in the same commit: the
+   id is what makes a cached sender re-fetch, and one that does not move leaves
+   every sender on the old policy for its `max_age`. `mode: testing` reports and
+   never rejects; move it to `enforce` once a week of `_smtp._tls` reports shows
+   nothing legitimate failing.
 6. Wait for the DKIM keys, which the provider mints for the domain after it is
    added — until then the selector CNAME points at a name that does not resolve:
    ```sh
