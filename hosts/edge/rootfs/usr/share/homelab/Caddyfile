@@ -132,12 +132,13 @@ terminal.sammohr.dev {
 # (support.tb.pro, "What is MTA-STS, and when do I need to publish it?"): the
 # name a sending MTA fetches is `mta-sts.<domain>`, so answering it with a
 # certificate for that name is this box's job. The document is the provider's
-# content; the id in the `_mta-sts` TXT (tofu/mail.tf) is ours, and both change
-# together — that is what makes a sender holding a cached policy re-fetch. The
-# name carries `respond` and not a root: one path answers, everything else is a
-# 404, so there is no directory to browse and no second URL under a name a
-# sender fetches without credentials. `mode: testing` first, and `max_age` a day
-# so a broken deploy falls back to opportunistic TLS in a day, not a week.
+# content; the id in the `_mta-sts` TXT is ours, and both change together —
+# that is what makes a sender holding a cached policy re-fetch. The name carries
+# `respond` and not a root: one path answers, everything else is a 404, so there
+# is no directory to browse and no second URL under a name a sender fetches
+# without credentials. `mode: testing` reports and never rejects; the one-day
+# `max_age` is the blast radius once it moves to `enforce`, where a broken deploy
+# then falls back to opportunistic TLS in a day rather than a week.
 mta-sts.sammohr.dev {
 	tls {
 		key_type p384
@@ -151,6 +152,8 @@ version: STSv1
 mode: testing
 max_age: 86400
 mx: mail.thundermail.com
+# The blank line above is the document's trailing newline: caddy strips one, so
+# removing it as stray whitespace drops the terminator silently.
 
 POLICY
 	respond 404

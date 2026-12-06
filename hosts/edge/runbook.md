@@ -2,8 +2,8 @@
 
 The steps for the public VPS (`smoresnet`): render its Ignition, install it from the
 live ISO, bootstrap the values only a person can supply, and release a build. It
-runs the repository's own signed image and terminates TLS for `photos`, `opds`,
-`recovery` and `terminal`.
+runs the repository's own signed image and terminates TLS for `bootstrap`, `mta-sts`,
+`photos`, `opds`, `recovery` and `terminal`.
 
 **There are no provider snapshots and no API**: a rebuild from the live ISO is the
 only way back, so anything stateful that the image and `edge-bootstrap.sh` do not
@@ -573,8 +573,8 @@ under `set -o pipefail` (or `curl -fsSO` first) when the exit status matters.
 ## Mail for the apex
 
 `sammohr.dev` takes its mail from Thundermail, and `tofu/mail.tf` is the whole
-delivery path: MX, SPF, DKIM selectors, the MTA-STS pointer, TLS reports, DMARC
-and the SRV autoconfig set. The old provider's records were deleted from the
+delivery path: MX, SPF, DKIM selectors, TLS reports, DMARC and the SRV
+autoconfig set. The old provider's records were deleted from the
 Cloudflare zone when the apex moved to Thundermail, so none remain and there is
 nothing to delete before an apply. Cloudflare answers a second MX or TXT at a
 name it already has, so a record this misses does not fail the apply: it splits
@@ -591,7 +591,6 @@ the zone back.
    dig +short -t MX sammohr.dev @1.1.1.1
    dig +short -t TXT sammohr.dev @1.1.1.1
    dig +short -t TXT _dmarc.sammohr.dev @1.1.1.1
-   dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
    dig +short -t TXT _smtp._tls.sammohr.dev @1.1.1.1
    dig +short -t CNAME tm1._domainkey.sammohr.dev @1.1.1.1
    dig +short -t SRV _imaps._tcp.sammohr.dev @1.1.1.1
@@ -599,38 +598,37 @@ the zone back.
    ```
    Expected: `10 mail.thundermail.com.`, `v=spf1 include:spf.thundermail.com
    -all`, `v=DMARC1; p=none; rua=mailto:postmaster@sammohr.dev`,
-   `v=STSv1; id=20261206`,
    `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
    `tm1.sammohr.dev.dkim.thunderhosted.com.`, `0 1 993 mail.thundermail.com.`
    and `0 1 443 mail.thundermail.com.`
-4. MTA-STS is published, and the document is this box's. Thundermail serves a
-   policy and a certificate for its own names only and states custom-domain
-   MTA-STS is not automated (`support.tb.pro`, "What is MTA-STS, and when do I
-   need to publish it?"), so `mta-sts.sammohr.dev` is an edge name
-   (`hosts/edge/rootfs/usr/share/homelab/Caddyfile`) and the `_mta-sts` TXT in
-   `tofu/mail.tf` carries that document's version. Prove the pair together: a
-   TXT with no document is a fetch failure on every message (RFC 8461 §6),
-   which is the state a `mta-sts` CNAME to the provider is stuck in.
+4. MTA-STS is served by this box, and the pointer is the one thing held back.
+   Thundermail serves a policy and issues a certificate for its own names only
+   and states custom-domain MTA-STS is not automated (`support.tb.pro`, "What is
+   MTA-STS, and when do I need to publish it?"), so `mta-sts.sammohr.dev` is an
+   edge name (`hosts/edge/rootfs/usr/share/homelab/Caddyfile`) answering the
+   provider's policy content. Prove it before `_mta-sts` points at it:
    ```sh
-   dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
    curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
    ```
-   The TXT must be `v=STSv1; id=…` and the body must name `mx:
-   mail.thundermail.com`. A certificate error means the edge has not issued for
-   the name yet: Caddy can only order once the A record exists, so a first
-   publish is the A record (and the Caddyfile) before the TXT, and one apply
-   that lands both leaves a window of failed fetches in `_smtp._tls` — reported,
-   not refused, while `mode` is `testing`. Whenever the document changes, bump
-   `mail_mta_sts_id` in the same commit, or a sender holds the old policy for
-   its `max_age`. `testing` never rejects; move it to `enforce` once a week of
-   `_smtp._tls` reports shows nothing legitimate failing.
-5. Wait for the DKIM keys, which the provider mints for the domain after it is
+   The body must name `mx: mail.thundermail.com`, over a certificate a sender
+   accepts. Until it does, no `_mta-sts` TXT belongs in `tofu/mail.tf`: a TXT
+   with no document behind it is a fetch failure on every message (RFC 8461 §6).
+   The document is image content, so it answers only after the extension merges
+   on its 04:00 timer; to close that gap by hand, `sudo systemctl start
+   sysext-update.service` then `sudo /usr/libexec/caddy-apply`. Document first,
+   TXT second, which is the order RFC 8461 §8.1 asks for.
+5. The TXT, once added, carries an id this repository owns and the id changes
+   with the document: a sender compares it and otherwise holds the old policy
+   for `max_age`. `mode: testing` reports and never rejects; move it to
+   `enforce` once a week of `_smtp._tls` reports shows nothing legitimate
+   failing.
+6. Wait for the DKIM keys, which the provider mints for the domain after it is
    added — until then the selector CNAME points at a name that does not resolve:
    ```sh
    dig +short -t TXT tm1._domainkey.sammohr.dev @1.1.1.1
    ```
    A `v=DKIM1;…` answer is the key; an empty one means signing is not live yet.
-6. Send a message from another account and read the receiving headers: `spf=pass
+7. Send a message from another account and read the receiving headers: `spf=pass
    dkim=pass dmarc=pass`. Delivery alone proves nothing — `p=none` lets a
    DKIM-less message through.
 
@@ -644,7 +642,10 @@ edits apply unattended. A record type change is a replacement, so the plan stops
 and `gh workflow run tofu-apply.yml` from the owner account is the deliberate
 dispatch. There is no old provider to revert to — the apex is Thundermail and its
 records are gone — so reverting the commit instead destroys the records and
-leaves the names empty until that dispatch, with mail down. Dropping MTA-STS is
-the one cheap reversal: the TXT and the edge's site block delete in place, a
-name with no policy is no policy, and every sender falls back to opportunistic
-TLS until it comes back.
+leaves the names empty until that dispatch, with mail down.
+
+Removing MTA-STS takes three steps, not one (RFC 8461 §8.3): publish `mode:
+none` with a small `max_age` and bump the id, let the previously served policies
+expire, then delete the `_mta-sts` TXT — a destroy, so `tofu-apply` stops the
+merge and `gh workflow run tofu-apply.yml` from the owner account is the
+dispatch — and the site block with it.

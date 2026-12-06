@@ -15,13 +15,6 @@ locals {
   # The provider's own name, as it prints it at setup.
   mail_target = "mail.thundermail.com"
 
-  # The MTA-STS policy version. The document is served by the edge
-  # (hosts/edge/rootfs/usr/share/homelab/Caddyfile), so the id is ours; RFC 8461
-  # §3.1 makes it the field a sender holding a cached policy compares, so an
-  # edit to the document bumps this in the same commit or every sender keeps
-  # the old policy for its `max_age`.
-  mail_mta_sts_id = "20261206"
-
   # Client autoconfiguration: priority 0 is the "lowest number" the provider
   # asks for, weight 1 balances nothing with one target. The CalDAV/CardDAV
   # names keep the `s` that RFC 6764 gives the TLS services: the provider's own
@@ -75,21 +68,15 @@ resource "cloudflare_dns_record" "mail_dmarc" {
   comment = "relaxed for the Thundermail cutover"
 }
 
-# MTA-STS. Thundermail publishes a policy and issues a certificate for its own
-# names only, and states that custom-domain MTA-STS is not automated
-# (support.tb.pro, "What is MTA-STS, and when do I need to publish it?"). A
-# `mta-sts` CNAME to their host therefore cannot work: it answers with
-# `*.thundermail.com`, which no sender accepts for `mta-sts.<domain>`
-# (RFC 8461 §3.3). The document is the edge's instead: this TXT is what replaces
-# the CNAME their setup wizard suggests.
-resource "cloudflare_dns_record" "mail_mta_sts" {
-  zone_id = data.cloudflare_zone.this.zone_id
-  name    = "_mta-sts.${var.domain}"
-  type    = "TXT"
-  content = "v=STSv1; id=${local.mail_mta_sts_id}"
-  ttl     = local.mail_ttl
-  comment = "MTA-STS policy version, served by the edge"
-}
+# MTA-STS: the policy document is the edge's
+# (hosts/edge/rootfs/usr/share/homelab/Caddyfile, `mta-sts.sammohr.dev`), because
+# Thundermail issues a certificate for its own names only and states
+# custom-domain MTA-STS is not automated (support.tb.pro, "What is MTA-STS, and
+# when do I need to publish it?"). The `_mta-sts` pointer is deliberately not
+# published here yet: a TXT with no document behind it is a fetch failure on
+# every message (RFC 8461 §6), and the document answers only after the edge has
+# deployed and ordered its certificate. The pointer is the next change, with an
+# id this repository owns.
 
 resource "cloudflare_dns_record" "mail_tls_rpt" {
   zone_id = data.cloudflare_zone.this.zone_id
