@@ -64,6 +64,24 @@ if ((rc == 0)) && [[ -n ${STUB_MERGE_DIGESTS:-} ]]; then
 fi
 exit "$rc"
 EOF
+    # The fetch pre-check mounts the downloaded DDI read-only and reads its
+    # extension-release. The stub copies what the test published; the default is
+    # this host's own release, so an unrelated test changes no behaviour.
+    cat >"$stub/systemd-dissect" <<'EOF'
+#!/usr/bin/env bash
+printf 'systemd-dissect %s\n' "${*}" >>"$STUB_LOG"
+dir=${@: -1}
+install -d "$dir/usr/lib/extension-release.d"
+[[ -n ${STUB_DISSECT_RELEASE:-} ]] && cp -- "$STUB_DISSECT_RELEASE" \
+    "$dir/usr/lib/extension-release.d/extension-release.${SYSEXT_NAME:-server}"
+exit 0
+EOF
+    cat >"$stub/umount" <<'EOF'
+#!/usr/bin/env bash
+printf 'umount %s\n' "${*}" >>"$STUB_LOG"
+[[ -d ${1:-} ]] && find "$1" -mindepth 1 -delete
+exit 0
+EOF
     # systemd state is a directory per answer: a file named for the unit is that
     # answer. Nothing else is enabled, running, or broken.
     cat >"$stub/systemctl" <<'EOF'
@@ -192,6 +210,14 @@ EOF
     export SYSEXT_USER_UNITS_FILE=$BATS_TEST_TMPDIR/user-units.txt
     export SYSEXT_LINGER_DIR=$BATS_TEST_TMPDIR/linger
     export SYSEXT_RUNTIME_DIR=$BATS_TEST_TMPDIR/run
+    # The merged plane's release file is what the post-merge probe reads. The
+    # fixture is this host's own stream unless a test says the merge was ignored.
+    export SYSEXT_PLANE_ROOT=$BATS_TEST_TMPDIR/plane
+    plane_release=$BATS_TEST_TMPDIR/plane/usr/lib/extension-release.d/extension-release.server
+    install -d "$(dirname -- "$plane_release")"
+    printf 'ID=fedora\nVERSION_ID=%s\n' \
+        "$(. /etc/os-release && printf '%s' "$VERSION_ID")" >"$plane_release"
+    export STUB_DISSECT_RELEASE=$plane_release
 }
 
 # ships <unit>...: the extension's manifest lists these units. The generated
@@ -1328,4 +1354,38 @@ ships_users() {
     run "$updater"
     assert_success
     ! grep -q 'systemctl --user' "$log"
+}
+
+# systemd-sysext ignores an extension whose extension-release does not match
+# /etc/os-release at log_debug: the merge command succeeds, the plane does not
+# move, and the run would report the digest it installed. The pre-check catches
+# it before .prev moves, so the host keeps its rollback copy.
+@test "a release built for another stream is refused before .prev moves" {
+    publish one
+    printf 'old\n' >"$SYSEXT_DIR/server.sysext.raw"
+    printf 'ID=fedora\nVERSION_ID=99\n' >"$BATS_TEST_TMPDIR/other-release"
+    export STUB_DISSECT_RELEASE=$BATS_TEST_TMPDIR/other-release
+
+    run "$updater"
+    assert_failure
+    assert_output --partial 'release-moved'
+    assert_equal "$(cat "$SYSEXT_DIR/server.sysext.raw")" old
+    refute [ -e "$SYSEXT_DIR/server.sysext.raw.prev" ]
+}
+
+# The pre-check passed and the merge ran, but the plane the probe reads back is
+# not the release: a systemd that ignored the extension must fail the run, not
+# leave the host serving the old flatcar version and report success.
+@test "a merge that lands no release file fails the run" {
+    publish one
+    printf 'ID=fedora\nVERSION_ID=%s\n' \
+        "$(. /etc/os-release && printf '%s' "$VERSION_ID")" >"$BATS_TEST_TMPDIR/matching-release"
+    export STUB_DISSECT_RELEASE=$BATS_TEST_TMPDIR/matching-release
+    printf 'old\n' >"$SYSEXT_DIR/server.sysext.raw"
+    rm -f "$SYSEXT_PLANE_ROOT/usr/lib/extension-release.d/extension-release.server"
+
+    run "$updater"
+    assert_failure
+    assert_output --partial 'the merge did not land'
+    assert [ -e "$SYSEXT_DIR/server.sysext.raw.prev" ]
 }

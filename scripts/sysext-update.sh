@@ -66,6 +66,12 @@ base=https://github.com/$repo/releases/download/sysext-$name-latest
 # the boot path installs this one before anything that reads the plane starts;
 # the timer replaces it with the release on its first night.
 baseline=${SYSEXT_BASELINE:-/usr/share/sysext-baseline.raw}
+# What the merged plane's own release file is read as, for the post-merge probe.
+# Empty is the host's /usr; the suite points it at a fixture.
+plane_root=${SYSEXT_PLANE_ROOT:-}
+# The release the fetched image targets, captured by the pre-check so the
+# post-merge probe can prove the merge landed the plane this run installed.
+release_version=
 
 boot=0
 for arg in "$@"; do
@@ -129,6 +135,67 @@ read_list() {
   done <"$file"
 }
 
+# host_release <field>: the field this host's /etc/os-release declares.
+host_release() {
+  (
+    # shellcheck source=/dev/null
+    . /etc/os-release
+    case $1 in
+      ID) printf '%s' "${ID:-}" ;;
+      VERSION_ID) printf '%s' "${VERSION_ID:-}" ;;
+    esac
+  )
+}
+# check_release <ddi>: the release the fetched extension targets. systemd
+# ignores an extension whose extension-release does not match /etc/os-release at
+# log_debug, so a release built for a different stream merges to nothing while
+# the run reports success. Refuse before .prev moves: the previous plane is what
+# the host still needs.
+check_release() {
+  local image=$1 dir release target_id='' target_version=''
+  dir=$(mktemp -d "$work/root.XXXXXX") || return 1
+  if ! systemd-dissect --mount --read-only -- "$image" "$dir" >/dev/null 2>&1; then
+    warn "cannot read the release's extension-release: refusing $image"
+    rmdir "$dir" 2>/dev/null || true
+    return 1
+  fi
+  release=$dir/usr/lib/extension-release.d/extension-release.$name
+  if [[ -r $release ]]; then
+    target_id=$(sed -n 's/^ID=//p' "$release")
+    target_version=$(sed -n 's/^VERSION_ID=//p' "$release")
+  fi
+  umount "$dir" >/dev/null 2>&1 || true
+  rmdir "$dir" 2>/dev/null || true
+  if [[ -z $target_id || -z $target_version ]]; then
+    warn "the release carries no ID/VERSION_ID for $name: refusing $image"
+    return 1
+  fi
+  if [[ $target_id != "$(host_release ID)" || $target_version != "$(host_release VERSION_ID)" ]]; then
+    warn "release-moved: the release targets $target_id $target_version and this host runs $(host_release ID) $(host_release VERSION_ID); refusing $image"
+    return 1
+  fi
+  release_version=$target_version
+  return 0
+}
+
+# probe_plane: a file the release ships, read back from the merged tree. A
+# systemd-sysext that ignored the extension leaves the old flatcar version (or
+# nothing) here, which is the one signal the merge command cannot report.
+probe_plane() {
+  local release=${plane_root}/usr/lib/extension-release.d/extension-release.$name
+  local merged
+  if [[ ! -r $release ]]; then
+    warn "the merge did not land $release"
+    return 1
+  fi
+  merged=$(sed -n 's/^VERSION_ID=//p' "$release")
+  if [[ -z $merged || $merged != "${release_version:-$merged}" ]]; then
+    warn "the merged plane is version '$merged', not '${release_version:-$merged}'"
+    return 1
+  fi
+  return 0
+}
+
 # The device backing the merge is bound to the file's inode when it is created.
 # Replacing the file under a live merge leaves that device on a deleted inode and
 # a later `refresh` can reuse it, so the host keeps serving the previous
@@ -184,6 +251,7 @@ if ((boot)); then
     fi
     exit 1
   fi
+  probe_plane || exit 1
   merged="boot: refreshed $installed"
 else
   work=$(mktemp -d "${TMPDIR:-/var/tmp}/sysext.XXXXXX")
@@ -204,6 +272,9 @@ else
     # not stop here, because the plane still has to be applied below.
     say "already at $want"
   else
+    # Before .prev moves: a refused release must leave the installed plane and
+    # its rollback copy exactly as they were.
+    check_release "$work/$asset" || exit 1
     install -d -m 0755 "$dir"
     if [[ -f $installed ]]; then
       cp -a -- "$installed" "$installed.prev"
@@ -224,6 +295,7 @@ else
     read_list previous_quadlets "$quadlets_file"
 
     merge_now
+    probe_plane || exit 1
     replaced=1
   fi
   merged="merged $want"
