@@ -58,10 +58,14 @@ STUB
     assert_success
 }
 
-@test "a pool that is not ONLINE fails the deployment" {
+# The pool is a data fault: rolling the image back cannot fix it, so the boot
+# verdict must pass and the non-fatal check must report it.
+@test "a pool that is not ONLINE is not the boot verdict's to fail" {
     STUB_POOL=DEGRADED run "$check"
+    assert_success
+    STUB_POOL=DEGRADED run "$wanted"
     assert_failure
-    assert_contains "$output" "zpool: DEGRADED"
+    assert_contains "$output" "zpool tank is DEGRADED"
 }
 
 @test "a unit the list names but is not active fails the deployment" {
@@ -140,7 +144,8 @@ probe=hosts/server/scripts/data-health.sh
 @test "the data units do not spend the boot counter" {
     for unit in \
         sops-decrypt.service crypttab-fix.service data-init.service \
-        zpool.service 'zfs-ready@state-apps.service' quadlet-secrets.service; do
+        zpool.service 'zfs-ready@state-apps.service' quadlet-secrets.service \
+        user-password.service; do
         ! grep -qxF -- "$unit" "$required" ||
             fail "$unit is required: a LUKS or pool fault would roll the image back"
     done

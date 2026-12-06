@@ -526,21 +526,17 @@ check "the converge locks inside the apps unit's runtime directory" \
 check "the converge's default run directory is that runtime directory" \
   has 'run_dir=${DEPLOY_RUN_DIR:-/run/deploy}' scripts/deploy-apps.sh
 
-if ((fail)); then
-  echo "server image static checks failed" >&2
-  exit 1
-fi
-echo "server image static checks passed"
-
 # The boot verdict is its own list (SDLC #1378, T3). greenboot-units.txt names
 # only the image-owned units: a data fault must not spend the boot counter,
 # because a rollback boots into the same LUKS or pool failure until the counter
-# runs out. The required list is therefore a subset of the deploy wait list and
-# the two must disagree on exactly the data units.
+# runs out. A unit that Requires= a data unit is in the same position. The two
+# lists must therefore differ by exactly that set, so a unit that silently
+# leaves one of them fails here.
 greenboot_units=hosts/server/rootfs/usr/share/homelab/greenboot-units.txt
 deploy_units=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
-data_units=(sops-decrypt.service crypttab-fix.service data-init.service
-  zpool.service zfs-ready@state-apps.service quadlet-secrets.service)
+verdict_data_units=(sops-decrypt.service crypttab-fix.service data-init.service
+  zpool.service zfs-ready@state-apps.service quadlet-secrets.service
+  user-password.service)
 if [[ ! -r $greenboot_units ]]; then
   bad "the boot verdict has a list: $greenboot_units is missing"
 else
@@ -554,10 +550,21 @@ else
   else
     bad "greenboot-units.txt names a unit deploy-units.txt does not"
   fi
-  for unit in "${data_units[@]}"; do
-    if grep -qxF -- "$unit" "$greenboot_units"; then
-      bad "the boot counter does not judge the data plane: $unit is required"
-    fi
-  done
-  ok "the data units do not spend the boot counter"
+  expected=$(printf '%s\n' "${verdict_data_units[@]}" | LC_ALL=C sort)
+  difference=$(
+    comm -13 \
+      <(grep -vE '^[[:space:]]*(#|$)' "$greenboot_units" | LC_ALL=C sort) \
+      <(grep -vE '^[[:space:]]*(#|$)' "$deploy_units" | LC_ALL=C sort)
+  )
+  if [[ $difference == "$expected" ]]; then
+    ok "the boot counter judges no data unit and no unit that requires one"
+  else
+    bad "the two verdict lists differ by something other than the data set: $(printf '%s ' "$difference")"
+  fi
 fi
+
+if ((fail)); then
+  echo "server image static checks failed" >&2
+  exit 1
+fi
+echo "server image static checks passed"

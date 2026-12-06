@@ -13,10 +13,12 @@
 #
 # A line is only valid for a unit that stays active on a healthy host: a oneshot
 # with RemainAfterExit=yes, or a daemon. tailscale-up.service is absent for the
-# reason deploy-units.txt gives, and the terminal is a user unit.
+# reason deploy-units.txt gives, and the terminal is a user unit. A unit that
+# Requires= a data unit (user-password.service requires sops-decrypt.service) is
+# absent for the same reason: the data fault would fail the dependent and spend
+# the counter after all.
 firewalld.service
 tailscaled.service
 apps-user.service
 apps-deny.service
 apps-egress.service
-user-password.service
