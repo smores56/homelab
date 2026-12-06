@@ -388,6 +388,12 @@ inputs_of() {
     refute_output --partial 'nanobot'
 }
 
+@test "the plan maps the shared proxy core to both proxy images" {
+    run "$plan" --path apps/_shared/proxy_core.py
+    assert_success
+    assert_output "agent-runtime"$'\t'"images/agent-runtime/Containerfile"$'\n'"tinyfish-proxy"$'\t'"apps/tinyfish_proxy/image/Containerfile"
+}
+
 @test "the plan builds nothing for a change no image is built from" {
     # The paths that used to rebuild everything through the union filter, and
     # still start a run when every app pipeline changes at once.

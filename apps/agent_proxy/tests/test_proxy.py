@@ -16,7 +16,8 @@ import threading
 import unittest
 from unittest import mock
 
-import proxy
+from apps._shared import proxy_core
+from apps.agent_proxy import proxy
 
 PINNED_KEY = "pinned-hosted-key-value"
 CALLER_KEY = "caller-supplied-token"
@@ -92,7 +93,7 @@ class ProxyTest(unittest.TestCase):
         self.thread.start()
         self.addCleanup(self._stop)
         self.upstream = FakeConnection(FakeResponse(body=b'{"object":"list","data":[]}'))
-        patcher = mock.patch.object(proxy, "open_upstream", return_value=self.upstream)
+        patcher = mock.patch.object(proxy_core, "open_upstream", return_value=self.upstream)
         self.open_upstream = patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -259,7 +260,7 @@ class ProxyTest(unittest.TestCase):
         )
         self.assertEqual(response.status, 200)
         # No argument, so no request-derived value can reach the dial.
-        self.open_upstream.assert_called_once_with()
+        self.open_upstream.assert_called_once_with(proxy.CONFIG)
         sent = self.upstream.requests[0]
         self.assertEqual(
             sent["target"], "/v1/models?upstream=https://attacker.invalid/v1&host=attacker.invalid"
@@ -287,7 +288,7 @@ class ProxyTest(unittest.TestCase):
     # -- failure paths ------------------------------------------------------
 
     def test_upstream_error_is_a_502_json_without_cache(self):
-        with mock.patch.object(proxy, "open_upstream", side_effect=OSError("refused")):
+        with mock.patch.object(proxy_core, "open_upstream", side_effect=OSError("refused")):
             response, body = self.json_request("POST", "/v1/chat/completions", {"model": "hosted"})
         self.assertEqual(response.status, 502)
         self.assertEqual(json.loads(body)["error"]["code"], 502)
