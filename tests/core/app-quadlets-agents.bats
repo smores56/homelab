@@ -624,7 +624,24 @@ unset _model_context
     grep -qF 'COPY images/nanobot/bin/sdlc /usr/local/bin/sdlc' images/nanobot/Containerfile &&
     grep -qF 'COPY images/nanobot/bin/agent-git-credential /usr/local/bin/agent-git-credential' images/nanobot/Containerfile &&
     grep -qF "credential.https://github.com.helper '!/usr/local/bin/agent-git-credential'" images/nanobot/Containerfile &&
+    grep -qF 'credential.https://github.com.useHttpPath true' images/nanobot/Containerfile &&
     grep -qF "user.email 'smores56-agent@users.noreply.github.com'" images/nanobot/Containerfile
+}
+
+@test "the git credential helper sends the sdlc token only to smores56/sdlc" {
+  local d=$BATS_TEST_TMPDIR
+  printf 'machine-token\n' >"$d/machine"
+  printf 'sdlc-token\n' >"$d/sdlc"
+  run env GH_TOKEN_FILE="$d/machine" SDLC_GH_TOKEN_FILE="$d/sdlc" sh -c \
+    'printf "protocol=https\nhost=github.com\npath=smores56/sdlc.git\n\n" | images/nanobot/bin/agent-git-credential get'
+  assert_success
+  assert_output 'username=x-access-token
+password=sdlc-token'
+  run env GH_TOKEN_FILE="$d/machine" SDLC_GH_TOKEN_FILE="$d/sdlc" sh -c \
+    'printf "protocol=https\nhost=github.com\npath=smores56/other.git\n\n" | images/nanobot/bin/agent-git-credential get'
+  assert_success
+  assert_output 'username=x-access-token
+password=machine-token'
 }
 
 @test "the sdlc wrapper reads the checkout and always selects the sdlc token" {
@@ -640,16 +657,17 @@ unset _model_context
     grep -qF 'exec /usr/bin/gh "$@"' images/nanobot/bin/gh
 }
 
-# nanobot discovers `$workspace/skills`; the seed copies the sdlc checkout once
-# so an agent edit survives a reboot and a skill change is a checkout update.
-@test "the seed copies the sdlc checkout's skills into the general workspace" {
+# nanobot discovers `$workspace/skills`; the seed links it at the sdlc checkout
+# so an agent edit is a checkout edit the agent commits, never a second copy.
+@test "the seed links the general workspace at the sdlc checkout" {
   ! test -d hosts/server/rootfs/usr/share/homelab/agent/skills &&
     grep -qF 'sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}' "$seed_script" &&
-    grep -qF 'if [[ -d $sdlc_dir/skills ]]; then' "$seed_script" &&
+    grep -qF 'target=$sdlc_dir/skills' "$seed_script" &&
     grep -qF 'leaving the workspace skills alone' "$seed_script" &&
     grep -qF 'if [[ $state == general ]]; then' "$seed_script" &&
-    grep -qF 'cp -rn "$sdlc_dir/skills/." "$home/workspace/skills/"' "$seed_script" &&
-    grep -qF 'chown -R 1000:1000 "$home/workspace/skills"' "$seed_script" &&
+    grep -qF 'ln -s "$target" "$skills"' "$seed_script" &&
+    grep -qF 'skills.pre-symlink.' "$seed_script" &&
+    ! grep -qF 'cp -rn "$sdlc_dir/skills' "$seed_script" &&
     grep -qxF 'Volume=/srv/git:/srv/git:ro' "$seed_quadlet" &&
     grep -qF 'zfs-ready@raw-git.service' "$seed_quadlet"
 }

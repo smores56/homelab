@@ -7,8 +7,9 @@
 # templates it copies stay the bootc image's, mounted from the rootfs: they are
 # what an operator's copy starts from, reviewed beside the docs that explain them,
 # and a program change must not be the way they change. The one exception is the
-# general deployment's phase skills: those come from the sdlc checkout mounted
-# read-only at /srv/git and are seeded once into the workspace.
+# general deployment's phase skills: the workspace path is a symlink to the sdlc
+# checkout mounted read-only at /srv/git, so an agent edit is a commit in that
+# repository, not a copy in the state dataset.
 #
 # Config seeding is a `cp -n` and a JSON edit, and the password is passed on a file
 # descriptor rather than in argv, so the value never reaches a process table or a
@@ -67,7 +68,7 @@ PodmanArgs=--umask 0077
 Volume=/var/lib/agent/local:/var/lib/agent/local:rw
 Volume=/var/lib/agent/general:/var/lib/agent/general:rw
 # The sdlc checkout supplies the phase skills for the general deployment; the
-# seed copies them once into the workspace. It is read-only here: the checkout
+# seed links the workspace at that checkout. It is read-only here: the checkout
 # itself belongs to the operator and the agent, never to this seed.
 Volume=/srv/git:/srv/git:ro
 # The decrypted secrets, exactly the directory the host unit read.

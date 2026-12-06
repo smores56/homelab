@@ -679,17 +679,24 @@ and its child `gh`. `gh` on its own still uses the machine token, because the
 `gh` wrapper respects an existing `GH_TOKEN`.
 
 The CLI is not in the image. The general deployment mounts `/srv/git` and the
-wrapper runs `/srv/git/github.com/smores56/sdlc/sdlc_issues.py`; the config seed
-copies that checkout's `skills/` into the workspace once. A missing checkout
-warns and leaves the existing workspace skills alone, and `sdlc` exits non-zero;
+wrapper runs `/srv/git/github.com/smores56/sdlc/sdlc_issues.py`. The general
+workspace's `skills/` is a symlink to that checkout's `skills/`, so an agent
+edit is a checkout edit, not a copy in the state dataset. The git credential
+helper sends the sdlc token only to `github.com/smores56/sdlc` and the machine
+token everywhere else; the agent commits and pushes there. A missing checkout
+warns and leaves the existing workspace path alone, and `sdlc` exits non-zero;
 it never falls back to a stale vendored copy.
 
+The first start after this change moves an old real `skills/` directory to
+`skills.pre-symlink.<utc>` and creates the link. The hourly `git-fetch.timer`
+fast-forwards the checkout; the symlink follows it.
+
 ```sh
-git -C /srv/git/github.com/smores56/sdlc pull --ff-only
-# The seed is `cp -n`: remove the tree to re-copy a changed skill.
-sudo systemctl stop agent-general.service
-sudo rm -rf /var/lib/agent/general/workspace/skills
-sudo systemctl restart agent-config.service agent-general.service
+# Agent skill edit: edit through the workspace symlink, then commit/push.
+git -C /srv/git/github.com/smores56/sdlc status --short
+git -C /srv/git/github.com/smores56/sdlc add skills/<name>
+git -C /srv/git/github.com/smores56/sdlc commit -m 'docs(skills): ...'
+git -C /srv/git/github.com/smores56/sdlc push
 ```
 
 ```sh
