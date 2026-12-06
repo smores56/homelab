@@ -129,6 +129,27 @@ COPY lib/systemd/render-units.py lib/systemd/units/ /run/build/units/
 COPY lib/hosts.d/server.env /run/build/host.env
 RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
+# The image's SELinux store is the single source of truth (SDLC #1374, T2).
+# Writing the module and the two port labels here, through the store's own
+# tools, records the live transaction that `semodule --refresh` and ostree's
+# deployment finalizer compare against: a precompiled policy.35 would leave the
+# transaction stale, the finalizer would relink it, and every staged deployment
+# would again differ from the booted one. `-N` keeps libsemanage from reloading
+# a policy inside the build container while still writing the store to disk. A
+# base that drops a tool or relocates the store fails the build here instead of
+# leaving the host to regenerate policy at every boot.
+RUN set -eux; \
+    test -x /usr/bin/semodule || { echo "semodule is missing from the base: the image could not bake its policy store (SDLC #1374)" >&2; exit 1; }; \
+    test -x /usr/bin/semanage || { echo "semanage is missing from the base: the image could not label the GUI proxy's ports (SDLC #1374)" >&2; exit 1; }; \
+    test ! -e /usr/etc/selinux || { echo "/usr/etc/selinux is a shipped store: bootc treats a /usr/etc default as undefined behaviour (SDLC #1374)" >&2; exit 1; }; \
+    semodule -N -X 400 -i /usr/share/selinux/homelab/homelab.cil; \
+    for port in 8385 8384; do \
+      semanage port -N -a -t http_port_t -p tcp "$port" || semanage port -N -m -t http_port_t -p tcp "$port"; \
+    done; \
+    semodule -N --refresh; \
+    test -f /etc/selinux/targeted/policy/policy.35 || { echo "the image store has no compiled policy.35 after the refresh (SDLC #1374)" >&2; exit 1; }; \
+    semodule -lfull | grep -E '^[[:space:]]*400[[:space:]]+homelab([[:space:]]|$)' >/dev/null || { echo "homelab is not installed at priority 400 in the image store (SDLC #1374)" >&2; exit 1; }; \
+    semanage port -l | awk '$1 == "http_port_t" && $2 == "tcp" { for (i = 3; i <= NF; i++) { n = $i; gsub(/,/, "", n); if (n == 8384) p8384 = 1; if (n == 8385) p8385 = 1 } } END { exit !(p8384 && p8385) }' || { echo "8384/8385 are not both http_port_t tcp ports in the image store (SDLC #1374)" >&2; exit 1; }
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
 COPY scripts/lib/ /usr/libexec/lib/

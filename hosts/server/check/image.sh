@@ -105,6 +105,32 @@ check "the terminal wants links come from tmpfiles" \
   hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the image enables no terminal unit at build time" \
   lacks 'systemctl --global enable zellij-' hosts/server/Containerfile
+# The image bakes its own SELinux store (SDLC #1374, T2): the local module and
+# the two Caddy port labels are written through semodule/semanage at build time,
+# so the store records the transaction the deployment finalizer's `--refresh`
+# compares against. Assert the tools, the store location, the exact install and
+# label sequence, the refresh, and the post-conditions the build itself proves.
+check "Containerfile asserts semodule for the baked store" \
+  has 'test -x /usr/bin/semodule' hosts/server/Containerfile
+check "Containerfile asserts semanage for the baked ports" \
+  has 'test -x /usr/bin/semanage' hosts/server/Containerfile
+check "Containerfile refuses a shipped /usr SELinux store" \
+  has 'test ! -e /usr/etc/selinux' hosts/server/Containerfile
+check "the build bakes homelab into the store at priority 400" \
+  has 'semodule -N -X 400 -i /usr/share/selinux/homelab/homelab.cil' hosts/server/Containerfile
+check "the build labels 8385 then 8384 without reloading" \
+  has 'for port in 8385 8384; do' hosts/server/Containerfile
+check "the build takes the idempotent add-or-modify port pair" \
+  has 'semanage port -N -a -t http_port_t -p tcp "$port" || semanage port -N -m -t http_port_t -p tcp "$port"' \
+  hosts/server/Containerfile
+check "the build refreshes the store after baking it" \
+  has 'semodule -N --refresh' hosts/server/Containerfile
+check "the build requires a compiled policy.35" \
+  has 'test -f /etc/selinux/targeted/policy/policy.35' hosts/server/Containerfile
+check "the build verifies homelab at priority 400" \
+  has "semodule -lfull | grep -E '^[[:space:]]*400[[:space:]]+homelab" hosts/server/Containerfile
+check "the build verifies both ports are http_port_t tcp" \
+  has 'if (n == 8384) p8384 = 1; if (n == 8385) p8385 = 1' hosts/server/Containerfile
 # One session, two creators: the timer makes `smortress` and the web server makes one
 # when a browser asks for it, so both hand the session server an environment. A
 # pane execs the shell the owner's config names, resolved through PATH, and only
