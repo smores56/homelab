@@ -1,6 +1,7 @@
 # The repository gate's mise entry point. AGENTS.md names tests/gate.sh as the
 # gate and caches the selection in tests/tags.tsv; this task is just the stable
-# `mise run check` spelling the delegation contract calls.
+# `mise run check` spelling the delegation contract calls. TMPDIR moves off the
+# 12G user-quota /tmp tmpfs, which concurrent suite fixtures can fill (EDQUOT).
 [tasks.check]
 description = "Run the repository gate against origin/main"
-run = "tests/gate.sh run --base origin/main"
+run = "TMPDIR=/var/tmp tests/gate.sh run --base origin/main"
