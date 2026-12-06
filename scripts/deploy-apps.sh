@@ -493,8 +493,8 @@ apply_commit() { # <commit> [<record-previous>]
   say "converged $count apps at homelab-apps $commit"
 }
 
-# The page names both commits and the image residual; notify_ping is the same
-# dead-man check a clean tick pings.
+# The page names both commits and the image residual, through the same dead-man
+# check a clean tick pings.
 page_revert() { # <reverted> <failed> <verdict>
   local reverted=$1 failed=$2 verdict=$3 body
   body=$(mktemp) || {

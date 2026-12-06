@@ -28,6 +28,7 @@ EOF
 {"checks":[
  {"slug":"smortress-deploy","name":"smortress-deploy","timeout":300,"grace":900},
  {"slug":"smortress-restic","name":"smortress-restic","timeout":3600,"grace":2700},
+ {"slug":"smortress-data","name":"smortress-data","timeout":900,"grace":2700},
  {"slug":"smoresnet-fleet","name":"smoresnet-fleet","timeout":86400,"grace":21600},
  {"slug":"smoresnet-boot","name":"smoresnet-boot","timeout":86400,"grace":21600}
 ]}

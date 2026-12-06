@@ -30,6 +30,7 @@ fixture() { # <dir>
 	cp "$repo_root/scripts/secrets-bundles.json" "$dir/scripts/"
 	cp "$repo_root/scripts/check/notify.sh" "$repo_root/scripts/check/lib.sh" "$dir/scripts/check/"
 	cp "$repo_root/hosts/server/scripts/restic-verify.sh" "$dir/hosts/server/scripts/"
+	cp "$repo_root/hosts/server/scripts/data-health.sh" "$dir/hosts/server/scripts/"
 	cp "$repo_root/hosts/server/rootfs/usr/share/homelab/secrets.manifest" \
 		"$dir/hosts/server/rootfs/usr/share/homelab/"
 	cp "$repo_root/.github/workflows/verify-fleet.yml" "$dir/.github/workflows/"
