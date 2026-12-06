@@ -95,7 +95,18 @@ recipe=lib/sysext/build.sh
     grep -qF -- '--make-ddi=sysext' "$recipe"
     grep -qF 'extension-release.d/extension-release.$host' "$recipe"
     grep -qF 'SYSEXT_ID' "$recipe"
-    grep -qF 'SYSEXT_VERSION_ID' "$recipe"
+}
+
+# One source for the release (SDLC #1389): the tag of the image the payload is
+# resolved from. A host fact would be one edit away from an extension systemd
+# ignores at log_debug, and the laptop's old pin comparison was the only check.
+@test "the recipe derives the release from the payload release image" {
+    grep -qF -- '--release-image' "$recipe"
+    grep -qF 'release_version=${release_name##*:}' "$recipe"
+    run grep -rqF 'SYSEXT_VERSION_ID' lib/hosts.d
+    assert_failure
+    grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml
+    grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-bootc.yml
 }
 
 @test "both images trust the certificate the publish signs with" {

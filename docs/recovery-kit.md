@@ -124,7 +124,8 @@ this row's drill. A throwaway `--key`/`--cert` pair is refused under
 
 ```sh
 lib/sysext/build.sh --host server --source hosts/server/sysext \
-  --out /tmp/sysext --key sysext-key.pem --cert sysext-cert.pem
+  --out /tmp/sysext --key sysext-key.pem --cert sysext-cert.pem \
+  --release-image quay.io/fedora/fedora-bootc:45
 sudo install -m 0644 /tmp/sysext/server.sysext.raw /var/lib/extensions/server.sysext.raw
 sudo systemd-sysext refresh --image-policy=root=signed
 sudo systemctl daemon-reload

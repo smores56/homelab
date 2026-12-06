@@ -754,6 +754,18 @@ check_build 'every path the units name is created before boot' unit_paths_check
 # payload signed and a local build stages nothing. The shared build signs it
 # before the image (publish-bootc.yml), and the boot path installs it before the
 # units that read the plane start.
+# The extension's release is the release image's tag, not a host fact (SDLC
+# #1389): every caller passes the image its payload came from, and systemd's
+# silent log_debug mismatch has nothing left to disagree with.
+sysext_release_derived() {
+  grep -qF -- '--release-image' lib/sysext/build.sh || return 1
+  # shellcheck disable=SC2016 # the literal $host is build.sh's own parameter
+  grep -qF 'extension-release.$host' lib/sysext/build.sh || return 1
+  ! grep -rqF 'SYSEXT_VERSION_ID' lib/hosts.d || return 1
+  grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-sysext.yml || return 1
+  grep -qF -- '--release-image "$RELEASE"' .github/workflows/publish-bootc.yml
+}
+
 signed_baseline_at_build() {
   grep -qxF 'COPY build/baseline/ /run/build/baseline/' "$containerfile" || return 1
   grep -qF 'if [ -s /run/build/baseline/edge.sysext.raw ]' "$containerfile" || return 1
@@ -765,6 +777,8 @@ signed_baseline_at_build() {
 
 check_build 'the extension ships the Caddy runtime' payload_ships_the_caddy_runtime
 check_build 'the image ships the baseline CI signs for it' signed_baseline_at_build
+check_build 'the extension release is derived from the payload release image' \
+  sysext_release_derived
 check_build 'the extension never ships the recovery blob' payload_never_carries_the_recovery_blob
 check_build 'the image keeps the boot contract and drops what the extension ships' \
   image_keeps_the_boot_contract

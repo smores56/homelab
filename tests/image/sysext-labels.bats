@@ -104,7 +104,8 @@ can_label() {
         -days 1 -nodes -subj '/CN=sysext-label' >/dev/null 2>&1
 
     run "$build" --host server --source "$src" --out "$BATS_TEST_TMPDIR/out" \
-        --file-contexts "$BATS_TEST_TMPDIR/fc" --key "$key" --cert "$cert"
+        --file-contexts "$BATS_TEST_TMPDIR/fc" --key "$key" --cert "$cert" \
+        --release-image quay.io/fedora/fedora-bootc:45
     assert_success
 
     # The DDI is a GPT disk; section 1 is the erofs payload.

@@ -14,16 +14,37 @@ build=lib/sysext/build.sh
 
 @test "the recipe refuses an unknown host" {
     run "$build" --host nope --source . --out "$BATS_TEST_TMPDIR" \
-        --key /dev/null --cert /dev/null
+        --key /dev/null --cert /dev/null \
+        --release-image quay.io/fedora/fedora-bootc:45
     assert_failure 2
     assert_output --partial 'unknown host'
 }
 
 @test "the recipe refuses a source that is not a /usr tree" {
     run "$build" --host server --source "$BATS_TEST_TMPDIR" \
-        --out "$BATS_TEST_TMPDIR" --key /dev/null --cert /dev/null
+        --out "$BATS_TEST_TMPDIR" --key /dev/null --cert /dev/null \
+        --release-image quay.io/fedora/fedora-bootc:45
     assert_failure 2
     assert_output --partial 'not a /usr tree'
+}
+
+@test "the recipe refuses a release image with no numeric tag" {
+    install -d "$BATS_TEST_TMPDIR/src/usr" "$BATS_TEST_TMPDIR/pair"
+    printf 'x\n' >"$BATS_TEST_TMPDIR/pair/key.pem"
+    printf 'x\n' >"$BATS_TEST_TMPDIR/pair/cert.pem"
+    run "$build" --host server --source "$BATS_TEST_TMPDIR/src" \
+        --out "$BATS_TEST_TMPDIR" --key "$BATS_TEST_TMPDIR/pair/key.pem" \
+        --cert "$BATS_TEST_TMPDIR/pair/cert.pem" \
+        --release-image quay.io/fedora/fedora-bootc:latest
+    assert_failure 2
+    assert_output --partial 'no numeric release tag'
+}
+
+@test "the recipe requires the release image" {
+    run "$build" --host server --source "$BATS_TEST_TMPDIR" \
+        --out "$BATS_TEST_TMPDIR" --key /dev/null --cert /dev/null
+    assert_failure 2
+    assert_output --partial 'usage:'
 }
 
 @test "the recipe builds a signed sysext for a host" {
@@ -50,13 +71,24 @@ EOF
     openssl req -x509 -newkey rsa:2048 -keyout "$key" -out "$cert" \
         -days 1 -nodes -subj '/CN=sysext-test' >/dev/null 2>&1
     run "$build" --host server --source "$src" --out "$BATS_TEST_TMPDIR/out" \
-        --key "$key" --cert "$cert"
+        --key "$key" --cert "$cert" \
+        --release-image quay.io/fedora/fedora-bootc:45
     assert_success
     local raw=$BATS_TEST_TMPDIR/out/server.sysext.raw
     assert [ -s "$raw" ]
     run sfdisk -d "$raw"
     assert_success
     assert_output --partial 'verity-sig'
+    # The release file is the release image's tag, not a host fact: the DDI is
+    # a GPT disk and section 1 is the erofs payload the merge reads.
+    local start
+    start=$(sfdisk -d "$raw" |
+        awk -F'start=[ ]*' '/start=/{split($2, a, ","); print a[1]; exit}')
+    run dump.erofs --offset=$((start * 512)) \
+        --path=/usr/lib/extension-release.d/extension-release.server "$raw"
+    assert_success
+    assert_output --partial 'ID=fedora'
+    assert_output --partial 'VERSION_ID=45'
 }
 
 # systemd checks a sysext signature in userspace: the kernel keyring holds no
@@ -85,7 +117,8 @@ EOF
     openssl req -x509 -newkey rsa:2048 -keyout "$BATS_TEST_TMPDIR/other.key" \
         -out "$other" -days 1 -nodes -subj '/CN=another-key' >/dev/null 2>&1
     run "$build" --host server --source "$src" --out "$BATS_TEST_TMPDIR/out" \
-        --key "$key" --cert "$cert"
+        --key "$key" --cert "$cert" \
+        --release-image quay.io/fedora/fedora-bootc:45
     assert_success
     local raw=$BATS_TEST_TMPDIR/out/server.sysext.raw
 

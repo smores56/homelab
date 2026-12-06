@@ -13,13 +13,13 @@
 # writes security.selinux, which a tmpfs answers EOPNOTSUPP for.
 #
 #   lib/sysext/baseline.sh --host laptop --out build/baseline/laptop.sysext.raw \
-#     --key key.pem --cert cert.pem --file-contexts <policy file>
+#     --key key.pem --cert cert.pem --release-image <ref> --file-contexts <policy file>
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 
 usage() {
-  printf 'usage: %s --host <server|edge|laptop> --out <file> --key <pem> --cert <pem> [--file-contexts <path>]\n' "${0##*/}" >&2
+  printf 'usage: %s --host <server|edge|laptop> --out <file> --key <pem> --cert <pem> --release-image <ref> [--file-contexts <path>]\n' "${0##*/}" >&2
 }
 
 die() {
@@ -27,7 +27,7 @@ die() {
   exit 2
 }
 
-host='' out='' key='' cert='' file_contexts=''
+host='' out='' key='' cert='' file_contexts='' release_image=''
 while (($#)); do
   case $1 in
     --host)
@@ -50,6 +50,10 @@ while (($#)); do
       file_contexts=${2:-}
       shift 2
       ;;
+    --release-image)
+      release_image=${2:-}
+      shift 2
+      ;;
     -h | --help)
       usage
       exit 0
@@ -57,7 +61,7 @@ while (($#)); do
     *) die "unknown argument: $1" ;;
   esac
 done
-[[ -n $host && -n $out && -n $key && -n $cert ]] || {
+[[ -n $host && -n $out && -n $key && -n $cert && -n $release_image ]] || {
   usage
   exit 2
 }
@@ -76,7 +80,8 @@ work=$(mktemp -d "$(dirname -- "$out")/.baseline.XXXXXX")
 trap 'find "$work" -mindepth 1 -delete; rmdir "$work"' EXIT
 
 "$repo/lib/sysext/stage.sh" --host "$host" --out "$work/payload"
-build_args=(--host "$host" --source "$work/payload" --out "$work/out" --key "$key" --cert "$cert")
+build_args=(--host "$host" --source "$work/payload" --out "$work/out" --key "$key" --cert "$cert"
+  --release-image "$release_image")
 [[ -n $file_contexts ]] && build_args+=(--file-contexts "$file_contexts")
 "$repo/lib/sysext/build.sh" "${build_args[@]}"
 # Renamed over the destination: a build interrupted mid-copy must not leave a

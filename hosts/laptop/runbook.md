@@ -371,9 +371,9 @@ the extension: `/var/lib/extensions` is shared by every deployment.
 The DDI names `ID=fedora`, `VERSION_ID=45` and `ARCHITECTURE`, and systemd matches
 those as exact strings, so the old release's extension does not merge on the new
 one. The first boot of a new Fedora release reaches the shell until
-`SYSEXT_VERSION_ID` is bumped in `lib/hosts.d/laptop.env`, that push publishes the
-new release's extension, and the timer installs it; that is expected, not a
-failure. Check `systemd-sysext status` -- an extension that is present but
+`SYSEXT_RELEASE_IMAGE` (and the base in `hosts/laptop/pins.env`) names the new
+release, that push publishes the new release's extension, and the timer installs
+it; that is expected, not a failure. Check `systemd-sysext status` -- an extension that is present but
 skipped is this case.
 
 ```sh
