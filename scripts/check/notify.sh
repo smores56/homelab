@@ -29,6 +29,8 @@ set -uo pipefail
 
 self=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/$(basename -- "${BASH_SOURCE[0]}")
 repo=$(cd -- "$(dirname -- "$self")/../.." && pwd -P)
+# shellcheck source=/dev/null
+source "$repo/lib/shell/tsv.bash"
 while (($#)); do
   case $1 in
     --repo)
@@ -53,8 +55,6 @@ retired='deploy\.ping_url|deploy-ping-url\.yaml|healthchecks\.yaml|restic-ping-u
 # shellcheck source=scripts/check/lib.sh
 . "$repo/scripts/check/lib.sh"
 
-rows() { grep -vE '^[[:space:]]*(#|$)' "$declaration"; }
-
 tracked() { # every text file the rules read, minus history, other checkouts and this checker
   tree_files 2>/dev/null |
     grep -E '(/[^/]*\.(sh|yml|md|tsv|in|json)|/Containerfile)$' |
@@ -69,7 +69,10 @@ fi
 
 # --- the declaration itself -------------------------------------------------
 declare -A declared=()
+declaration_rows=$(tsv_rows "$declaration" 5 5) ||
+  fail "the declaration parses" "$declaration has a row without its five columns"
 while IFS=$'\t' read -r name period grace delivery pingers; do
+  [[ -n $name ]] || continue
   if [[ -z ${pingers:-} ]]; then
     fail "the declaration parses" "$name has no pinger column"
     continue
@@ -92,7 +95,7 @@ while IFS=$'\t' read -r name period grace delivery pingers; do
       *) fail "the declaration parses" "$name names an unknown integration '$channel'" ;;
     esac
   done
-done < <(rows)
+done <<<"$declaration_rows"
 ((${#declared[@]})) && ok "the declaration parses: ${#declared[@]} check(s)"
 
 # --- a call site cannot name a check nobody declared ------------------------

@@ -15,6 +15,14 @@ locals {
   # The provider's own name, as it prints it at setup.
   mail_target = "mail.thundermail.com"
 
+  # The MTA-STS policy version. `18139500144460329770` is the constant
+  # Thundermail's setup wizard prints for every domain and compares against, so
+  # seeding it here keeps that checklist quiet; RFC 8461 §3.1 only asks that the
+  # id move when the policy does. The document is the edge's
+  # (hosts/edge/rootfs/usr/share/homelab/Caddyfile), so the first edit to it
+  # replaces this with a value of our own and bumps it in the same commit.
+  mail_mta_sts_id = "18139500144460329770"
+
   # Client autoconfiguration: priority 0 is the "lowest number" the provider
   # asks for, weight 1 balances nothing with one target. The CalDAV/CardDAV
   # names keep the `s` that RFC 6764 gives the TLS services: the provider's own
@@ -68,15 +76,23 @@ resource "cloudflare_dns_record" "mail_dmarc" {
   comment = "relaxed for the Thundermail cutover"
 }
 
-# MTA-STS: the policy document is the edge's
-# (hosts/edge/rootfs/usr/share/homelab/Caddyfile, `mta-sts.sammohr.dev`), because
-# Thundermail issues a certificate for its own names only and states
-# custom-domain MTA-STS is not automated (support.tb.pro, "What is MTA-STS, and
-# when do I need to publish it?"). The `_mta-sts` pointer is deliberately not
-# published here yet: a TXT with no document behind it is a fetch failure on
-# every message (RFC 8461 §6), and the document answers only after the edge has
-# deployed and ordered its certificate. The pointer is the next change, with an
-# id this repository owns.
+# MTA-STS: the document is the edge's (hosts/edge/rootfs/usr/share/homelab/
+# Caddyfile, `mta-sts.sammohr.dev`) because Thundermail issues a certificate for
+# its own names only and states custom-domain MTA-STS is not automated
+# (support.tb.pro, "What is MTA-STS, and when do I need to publish it?"). The
+# CNAME its setup wizard suggests cannot work — it answers with
+# `*.thundermail.com`, which no sender accepts for `mta-sts.<domain>`
+# (RFC 8461 §3.3). This TXT went in only after the document answered: a pointer
+# with nothing behind it is a fetch failure on every message (§6), which is why
+# §8.1 asks for the body first.
+resource "cloudflare_dns_record" "mail_mta_sts" {
+  zone_id = data.cloudflare_zone.this.zone_id
+  name    = "_mta-sts.${var.domain}"
+  type    = "TXT"
+  content = "v=STSv1; id=${local.mail_mta_sts_id}"
+  ttl     = local.mail_ttl
+  comment = "MTA-STS policy version, served by the edge"
+}
 
 resource "cloudflare_dns_record" "mail_tls_rpt" {
   zone_id = data.cloudflare_zone.this.zone_id

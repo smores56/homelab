@@ -1,0 +1,121 @@
+{
+  "list": [
+    {
+      "line": "(\\HasNoChildren) \"/\" \"INBOX\"",
+      "name": "INBOX"
+    },
+    {
+      "line": "(\\HasChildren \\Noselect) \"/\" \"Parent\"",
+      "name": "Parent"
+    },
+    {
+      "line": "(\\HasNoChildren) \"/\" Sent",
+      "name": "Sent"
+    },
+    {
+      "line": "(\\HasNoChildren) NIL \"INBOX\"",
+      "name": "INBOX"
+    },
+    {
+      "line": "(\\HasNoChildren) \"/\" \"Foo \\\"Bar\\\"\"",
+      "name": "Foo \"Bar\""
+    },
+    {
+      "line": "(\\HasNoChildren) \"/\" \"a\\\\b\"",
+      "name": "a\\b"
+    },
+    {
+      "line": "(\\HasNoChildren) \"/\" \"with space\"",
+      "name": "with space"
+    },
+    {
+      "line": "(NIL) \"/\" \"NIL\"",
+      "name": "NIL"
+    },
+    {
+      "line": "(\\HasNoChildren) \"/\" \"INBOX\"\r",
+      "name": "INBOX"
+    },
+    {
+      "line": "(\\HasNoChildren) \"/\" \"\"",
+      "name": ""
+    },
+    {
+      "line": "garbage",
+      "malformed": true
+    },
+    {
+      "line": "(\\HasNoChildren) \"/\"",
+      "malformed": true
+    },
+    {
+      "line": "(\\HasNoChildren) \"/\" \"unterminated",
+      "malformed": true
+    },
+    {
+      "line": "(\\HasNoChildren) \"/\" \"INBOX\" extra",
+      "malformed": true
+    }
+  ],
+  "literal": [
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "INBOX",
+      "name": "INBOX"
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "Foo Bar",
+      "name": "Foo Bar"
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "a\"b\\c",
+      "name": "a\"b\\c"
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "a\r\n",
+      "name": "a\r\n"
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "\"INBOX\"",
+      "name": "\"INBOX\""
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "Ünïcode",
+      "name": "Ünïcode"
+    }
+  ],
+  "astring": [
+    {
+      "name": "INBOX",
+      "quoted": "\"INBOX\""
+    },
+    {
+      "name": "Foo \"Bar\"",
+      "quoted": "\"Foo \\\"Bar\\\"\""
+    },
+    {
+      "name": "a\\b",
+      "quoted": "\"a\\\\b\""
+    },
+    {
+      "name": "with space",
+      "quoted": "\"with space\""
+    }
+  ],
+  "non_utf8": [
+    {
+      "line_hex": "285c4861734e6f4368696c6472656e2920222f222022ff22",
+      "malformed": true
+    },
+    {
+      "header_hex": "285c4861734e6f4368696c6472656e2920222f22207b317d",
+      "part_hex": "ff",
+      "malformed": true
+    }
+  ]
+}

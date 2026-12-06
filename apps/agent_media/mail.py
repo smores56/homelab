@@ -33,7 +33,18 @@ SYSTEM_NAMES = frozenset(
     {"inbox", "all", "archive", "drafts", "flagged", "junk", "sent", "spam", "templates", "trash"}
 )
 
-_LIST_LINE = re.compile(r'^\((?P<flags>[^)]*)\)\s+(?P<delimiter>NIL|"[^"]*")\s+(?P<name>.+)$')
+_LIST_LINE = re.compile(
+    r'^\((?P<flags>[^)]*)\)\s+(?P<delimiter>NIL|"(?:[^"\\]|\\.)*")\s+'
+    r'(?P<name>"(?:[^"\\]|\\.)*"|[^\s"]+)\s*$',
+    re.I,
+)
+# The header of a name the server sent as a literal: the flags and delimiter,
+# then the ``{n}`` marker. The literal itself is the name, never a token to
+# reparse -- a name containing a quote or CR/LF would match as a shorter folder.
+_LIST_HEAD = re.compile(
+    r'^\((?P<flags>[^)]*)\)\s+(?P<delimiter>NIL|"(?:[^"\\]|\\.)*")\s+(?:\{\d+\})?\s*$',
+    re.I,
+)
 _LITERAL = re.compile(r"\{\d+\}$")
 _MESSAGES = re.compile(r"MESSAGES\s+(\d+)")
 
@@ -61,19 +72,50 @@ def is_system(name, flags):
     return name.lower() in SYSTEM_NAMES or bool(SYSTEM_FLAGS & {flag.lower() for flag in flags})
 
 
-def _text(raw):
+def _text(raw, errors="replace"):
     """One LIST/STATUS datum as text, joining a literal to its ``{n}`` marker."""
     if isinstance(raw, tuple):
         header, literal = raw
-        header = header if isinstance(header, str) else header.decode("utf-8", "replace")
-        literal = literal if isinstance(literal, str) else literal.decode("utf-8", "replace")
+        header = header if isinstance(header, str) else header.decode("utf-8", errors)
+        literal = literal if isinstance(literal, str) else literal.decode("utf-8", errors)
         return _LITERAL.sub("", header) + literal
-    return raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+    return raw.decode("utf-8", errors) if isinstance(raw, bytes) else raw
+
+
+def _folder(raw):
+    """One LIST datum as a folder, or None when this client cannot read it."""
+    try:
+        if isinstance(raw, tuple):
+            if len(raw) != 2:
+                return None
+            header, literal = raw
+            header = header if isinstance(header, str) else header.decode("utf-8")
+            name = literal if isinstance(literal, str) else literal.decode("utf-8")
+            match = _LIST_HEAD.match(header)
+            if match is None:
+                return None
+        else:
+            line = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+            match = _LIST_LINE.match(line)
+            if match is None:
+                return None
+            name = unquote(match["name"])
+    except UnicodeDecodeError:
+        # A name this client cannot decode is one it will not act on; decoding
+        # with replacement would act on a different folder.
+        return None
+    flags = match["flags"].split()
+    return {
+        "name": name,
+        "flags": flags,
+        "delimiter": unquote(match["delimiter"]),
+        "system": is_system(name, flags),
+    }
 
 
 def _ok(kind, data, what):
     if kind != "OK":
-        detail = "; ".join(_text(raw) for raw in data or [])
+        detail = "; ".join(_text(raw, "replace") for raw in data or [])
         raise MailError(f"{what} was refused: {kind} {detail}")
     return kind, data
 
@@ -126,20 +168,9 @@ class Mail:
         for raw in data:
             if not raw:
                 continue
-            match = _LIST_LINE.match(_text(raw))
-            if match is None:
-                # An answer this client cannot read is one it will not act on.
-                continue
-            name = unquote(match["name"])
-            flags = match["flags"].split()
-            folders.append(
-                {
-                    "name": name,
-                    "flags": flags,
-                    "delimiter": unquote(match["delimiter"]),
-                    "system": is_system(name, flags),
-                }
-            )
+            folder = _folder(raw)
+            if folder is not None:
+                folders.append(folder)
         return folders
 
     def messages(self, imap, name):

@@ -34,6 +34,10 @@
 #     --boundary hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 set -euo pipefail
 
+self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=/dev/null
+source "$self_dir/../shell/tsv.bash"
+
 usage() {
   printf 'usage: %s --manifest <path> --image <path> [--boundary <path>]\n' "${0##*/}" >&2
 }
@@ -181,8 +185,9 @@ while IFS= read -r path; do
   fi
 done < <(installed_paths)
 
+manifest_rows=$(tsv_rows "$manifest" 2) || die "malformed manifest: $manifest"
 while IFS=$'\t' read -r source dest; do
-  case $source in '' | '#'*) continue ;; esac
+  [[ -n $source ]] || continue
   name=$(basename -- "$(normpath "${dest%/}")")
   # The image's instructions, not its prose: a comment installs nothing, and a
   # host's build explains the config it no longer ships by naming it. A name on
@@ -218,7 +223,7 @@ while IFS=$'\t' read -r source dest; do
       status=1
     fi
   fi
-done <"$manifest"
+done <<<"$manifest_rows"
 
 # Every unit the host authors has exactly one owner (SDLC #1335, T4). The host
 # directory comes from the manifest path, so the edge and the laptop -- which
@@ -232,14 +237,14 @@ retire_list=$host_dir/sysext/retire.list
 # a drop-in's fragment are each a name a unit file has.
 declare -A row_unit=()
 while IFS=$'\t' read -r _source dest; do
-  case $_source in '' | '#'*) continue ;; esac
+  [[ -n $_source ]] || continue
   # A destination ending in `/` keeps the source's basename, exactly as
   # lib/sysext/prune-image.sh resolves it: the owner is the file the row
   # installs, not the directory it names.
   [[ $dest == */ ]] && dest="${dest}${_source##*/}"
   [[ $(normpath "$dest") == /usr/lib/systemd/system/* ]] || continue
   row_unit[${dest##*/}]=1
-done <"$manifest"
+done <<<"$manifest_rows"
 
 if [[ -r $boot_list && -d $unit_dir ]]; then
   declare -A owned=()
@@ -274,14 +279,15 @@ fi
 # comes back is a rename that did not finish, or a retired unit revived by
 # accident.
 if [[ -r $retire_list ]]; then
+  retire_rows=$(tsv_rows "$retire_list" 2 2) || die "malformed retire list: $retire_list"
   while IFS=$'\t' read -r retired _since; do
-    case $retired in '' | '#'*) continue ;; esac
+    [[ -n $retired ]] || continue
     if [[ -f $unit_dir/$retired || -n ${row_unit[$retired]:-} ]]; then
       printf 'sysext-boundary: %s is retired and still shipped: %s\n' \
         "$retired" "$retire_list" >&2
       status=1
     fi
-  done <"$retire_list"
+  done <<<"$retire_rows"
 fi
 
 exit "$status"

@@ -247,6 +247,7 @@ RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
 # The updater sources log.sh from this directory; without it the program exits at
 # its first source line, which is every boot and every night.
 COPY scripts/lib/ /usr/libexec/lib/
+COPY lib/shell/ /usr/libexec/lib/shell/
 COPY scripts/sysext-update.sh /usr/libexec/sysext-update
 RUN chmod 0755 /usr/libexec/sysext-update
 

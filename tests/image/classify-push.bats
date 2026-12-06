@@ -113,7 +113,7 @@ setup() {
 	renamed_sha=$(git -C "$fix" rev-parse HEAD)
 	# The manifest is compiled into the image and read by the extension's build,
 	# so a change to it is both.
-	printf 'hotpath\n' >>"$fix/hosts/server/sysext/payload.tsv"
+	printf 'hotpath\t/usr/lib/hotpath\n' >>"$fix/hosts/server/sysext/payload.tsv"
 	commit 'the manifest'
 	both_sha=$(git -C "$fix" rev-parse HEAD)
 	cd "$fix" || fail 'cannot enter the fixture checkout'

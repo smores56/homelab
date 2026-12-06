@@ -162,7 +162,7 @@ from pathlib import Path
 root, stub = Path(sys.argv[1]), sys.argv[2]
 sys.path.insert(0, stub.rsplit("/", 1)[0])
 from stub import Stub, live, seed
-from data_plane.collectors.stream import imap
+from data_plane.collectors.stream import imap, imap_collect
 
 seed(root, ["1", "2", "3"])
 
@@ -190,7 +190,7 @@ from pathlib import Path
 root, stub = Path(sys.argv[1]), sys.argv[2]
 sys.path.insert(0, stub.rsplit("/", 1)[0])
 from stub import Stub, live, seed
-from data_plane.collectors.stream import imap
+from data_plane.collectors.stream import imap, imap_collect
 
 seed(root, ["1", "2", "3"])
 run = imap.collect_mailbox(Stub(["1", "2"]), root, "2026-11-27T01:00:00+00:00")
@@ -257,7 +257,7 @@ from pathlib import Path
 root, stub = Path(sys.argv[1]), sys.argv[2]
 sys.path.insert(0, stub.rsplit("/", 1)[0])
 from stub import Stub, seed
-from data_plane.collectors.stream import imap
+from data_plane.collectors.stream import imap, imap_collect
 
 seed(root, ["1", "2", "3"])
 
@@ -284,7 +284,7 @@ from pathlib import Path
 root, stub = Path(sys.argv[1]), sys.argv[2]
 sys.path.insert(0, stub.rsplit("/", 1)[0])
 from stub import Stub, seed
-from data_plane.collectors.stream import imap
+from data_plane.collectors.stream import imap, imap_collect
 
 seed(root, ["1", "2"])
 
@@ -496,7 +496,7 @@ from pathlib import Path
 root, stub = Path(sys.argv[1]), sys.argv[2]
 sys.path.insert(0, stub.rsplit("/", 1)[0])
 from stub import Stub, folder_ledger, live, mailbox_ledger, recent_index, seed
-from data_plane.collectors.stream import imap
+from data_plane.collectors.stream import imap, imap_collect
 
 seed(root, ["1", "2"], names=["INBOX", "Archive"])
 kept = (root / "Archive/state.json").read_bytes()
@@ -736,11 +736,11 @@ from pathlib import Path
 root, stub = Path(sys.argv[1]), sys.argv[2]
 sys.path.insert(0, stub.rsplit("/", 1)[0])
 from stub import Dated, recent_index, seed
-from data_plane.collectors.stream import imap
+from data_plane.collectors.stream import imap, imap_collect
 
 # A window of two over a folder of three: the file is the newest messages, so a
 # reader's scan is bounded by the window and not by the mailbox.
-imap.RECENT = 2
+imap_collect.RECENT = 2
 seed(root, ["1", "2", "3"], mailbox=Dated)
 
 lines = recent_index(root)
@@ -763,7 +763,7 @@ from pathlib import Path
 root, stub = Path(sys.argv[1]), sys.argv[2]
 sys.path.insert(0, stub.rsplit("/", 1)[0])
 from stub import Dated, recent_index, seed
-from data_plane.collectors.stream import imap
+from data_plane.collectors.stream import imap, imap_collect
 
 seed(root, ["1", "2", "3"], mailbox=Dated)
 
@@ -772,7 +772,7 @@ seed(root, ["1", "2", "3"], mailbox=Dated)
 # body, never the tree -- and the pass itself still fetches nothing.
 (root / "recent.jsonl").unlink()
 reads = []
-page_headers = imap._page_headers
+page_headers = imap_collect._page_headers
 
 
 def counted(path):
@@ -780,7 +780,7 @@ def counted(path):
     return page_headers(path)
 
 
-imap._page_headers = counted
+imap_collect._page_headers = counted
 mailbox = Dated(["1", "2", "3"])
 imap.collect_mailbox(mailbox, root, "2026-11-28T00:00:00+00:00")
 
@@ -811,7 +811,7 @@ from pathlib import Path
 root, stub = Path(sys.argv[1]), sys.argv[2]
 sys.path.insert(0, stub.rsplit("/", 1)[0])
 from stub import Dated, seed
-from data_plane.collectors.stream import imap
+from data_plane.collectors.stream import imap, imap_collect
 
 seed(root, ["1", "2"], mailbox=Dated)
 first = (root / "recent.jsonl").read_bytes()
@@ -821,7 +821,7 @@ def refuse(path):
     raise AssertionError(f"a steady pass read {path}")
 
 
-imap._page_headers = refuse
+imap_collect._page_headers = refuse
 mailbox = Dated(["1", "2"])
 imap.collect_mailbox(mailbox, root, "2026-11-28T00:00:00+00:00")
 

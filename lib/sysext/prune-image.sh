@@ -19,6 +19,10 @@
 # tolerated: the payload may ship something the image never did.
 set -euo pipefail
 
+self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=/dev/null
+source "$self_dir/../shell/tsv.bash"
+
 usage() {
   printf 'usage: %s --manifest <path> --root <dir>\n' "${0##*/}" >&2
 }
@@ -53,8 +57,9 @@ done
 [[ -r $manifest ]] || die "no payload manifest: $manifest"
 [[ -d $root ]] || die "no image root: $root"
 
+rows=$(tsv_rows "$manifest" 2) || die "malformed manifest: $manifest"
 while IFS=$'\t' read -r source dest; do
-  case $source in '' | '#'*) continue ;; esac
+  [[ -n $source ]] || continue
   [[ -n $dest ]] || die "row without a destination: $source"
   [[ $dest == /usr/* ]] || die "the image holds /usr only: $dest"
   [[ $dest == */ ]] && dest+=$(basename -- "$source")
@@ -67,4 +72,4 @@ while IFS=$'\t' read -r source dest; do
   if [[ $parent == *.d ]]; then
     rmdir -- "$parent" 2>/dev/null || true
   fi
-done <"$manifest"
+done <<<"$rows"

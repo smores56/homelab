@@ -16,3 +16,4 @@ either host, and the daily update timer is what starts a deploy.
 | --- | --- |
 | `pins.env` | `hosts/server/Containerfile`, `images/*` publishers, `scripts/refresh-pins.sh` with `server` or `edge` |
 | `sysext/` | the shared runtime system-extension recipe and its contract (`lib/sysext/README.md`) |
+| `shell/tsv.bash` | the shared reader for tab-delimited tables: the stager, the updater, the host checks and the notify checks |

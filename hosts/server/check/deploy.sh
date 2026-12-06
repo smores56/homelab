@@ -146,8 +146,9 @@ done
 # assumed -- an `L` line pointing at the wrong target directory starts nothing --
 # and a unit with no [Install] section is pulled in by another unit, so it needs
 # no link of its own.
+manifest_rows=$(tsv_rows "$sysext_manifest" 2) || bad "the payload manifest is well formed"
 while IFS=$'\t' read -r source dest; do
-  case $source in '' | '#'*) continue ;; esac
+  [[ -n $source ]] || continue
   case $dest in /usr/lib/systemd/system/*) ;; *) continue ;; esac
   unit=${dest#/usr/lib/systemd/system/}
   targets=$(sed -n 's/^WantedBy=//p' "$source" | tr ' ' '\n' | sed '/^$/d')
