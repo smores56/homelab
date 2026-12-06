@@ -30,6 +30,75 @@ hosts=(server edge laptop tang)
 	assert_regex "${lines[-1]}" '^publish-scope: [1-9][0-9]* boot, [1-9][0-9]* runtime, [0-9]+ both, [0-9]+ neither \([0-9]+ tracked paths\)$'
 }
 
+# SDLC #1335, T4: every server unit is the image's or the payload's, exactly once.
+# `--check` refuses the tree otherwise; this names the two files the answer lives
+# in, so a reader sees the partition and not only its verdict.
+@test "every server unit is the image's or the payload's" {
+	local units=$BATS_TEST_TMPDIR/units listed=$BATS_TEST_TMPDIR/listed rows=$BATS_TEST_TMPDIR/rows
+	find hosts/server/units/systemd -maxdepth 1 -type f -printf '%f\n' | sort >"$units"
+	awk '{ sub(/#.*/, ""); gsub(/[[:space:]]+$/, ""); if ($0 != "") print }' \
+		hosts/server/boot-units.list | sort >"$listed"
+	awk -F'\t' '$1 !~ /^[[:space:]]*(#|$)/ && $2 ~ /^\/usr\/lib\/systemd\/system\// {
+		n = $2; sub(/.*\//, "", n); print n }' \
+		hosts/server/sysext/payload.tsv | sort >"$rows"
+	# Disjoint, and together they name every unit the host authors.
+	assert_equal "$(comm -12 "$listed" "$rows")" ''
+	assert_equal "$(comm -23 "$units" <(sort -u "$listed" "$rows"))" ''
+}
+
+# The refusals themselves. The check reads hosts/<host>/, so the fixture is a
+# throwaway git repo holding one under a real host name -- the script refuses a
+# name it does not know, and the name only selects paths inside the fixture.
+scope_fixture() { # <name>: prints the fixture repo's path
+	local repo=$BATS_TEST_TMPDIR/$1 artifact
+	install -d "$repo/hosts/server/sysext" "$repo/hosts/server/units/systemd" \
+		"$repo/.github/workflows"
+	printf 'FROM scratch\n' >"$repo/hosts/server/Containerfile"
+	: >"$repo/hosts/server/units/systemd/boot.service"
+	: >"$repo/hosts/server/units/systemd/moved.service"
+	printf 'boot.service\n' >"$repo/hosts/server/boot-units.list"
+	printf 'hosts/server/units/systemd/moved.service\t/usr/lib/systemd/system/moved.service\n' \
+		>"$repo/hosts/server/sysext/payload.tsv"
+	printf 'FROM scratch\n' >"$repo/.github/workflows/publish-sysext.yml"
+	for artifact in image sysext; do
+		{
+			printf 'uses: ./.github/workflows/classify-push.yml\n'
+			printf "needs.classify.outputs.%s == 'true'\n" "$artifact"
+		} >"$repo/.github/workflows/publish-server-$artifact.yml"
+	done
+	git -C "$repo" init -q && git -C "$repo" add -A
+	printf '%s\n' "$repo"
+}
+
+run_scope() { # <fixture repo>
+	local repo=$1 checker_abs=$PWD/$checker
+	run bash -c 'cd "$1" && shift && "$@"' _ "$repo" "$checker_abs" --host server --check
+}
+
+@test "the classifier accepts a host whose units have one owner each" {
+	repo=$(scope_fixture accepted)
+	run_scope "$repo"
+	assert_success
+}
+
+@test "the classifier refuses a unit in neither file" {
+	repo=$(scope_fixture neither)
+	: >"$repo/hosts/server/units/systemd/orphan.service"
+	git -C "$repo" add -A
+	run_scope "$repo"
+	assert_failure
+	assert_output --partial 'orphan.service is neither'
+}
+
+@test "the classifier refuses a unit in both files" {
+	repo=$(scope_fixture both)
+	printf 'hosts/server/units/systemd/boot.service\t/usr/lib/systemd/system/boot.service\n' \
+		>>"$repo/hosts/server/sysext/payload.tsv"
+	run_scope "$repo"
+	assert_failure
+	assert_output --partial 'boot.service is in'
+}
+
 @test "the scope of a path is the artifact it can change" {
 	# boot: the image is built from it. runtime: the extension is. both: the
 	# build reads it and the extension ships it. neither: it reaches the host

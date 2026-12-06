@@ -436,6 +436,42 @@ if ((${#paths[@]})); then
   exit "$status"
 fi
 
+# Every unit the host authors has exactly one owner (SDLC #1335, T4): the image
+# ships it (a line in boot-units.list) or the extension does (a payload row). A
+# unit in both is the overwrite the merge wins; a unit in neither is a file no
+# artifact ships, and a push that changes it publishes nothing. A host without an
+# allowlist -- the edge and the laptop ship no units of this shape -- is not
+# judged.
+if [[ -r hosts/$host/boot-units.list && -d hosts/$host/units/systemd ]]; then
+  declare -A unit_owned=() unit_row=()
+  while IFS= read -r unit; do
+    [[ -n $unit ]] && unit_owned[$unit]=1
+  done < <(awk '{ sub(/#.*/, ""); gsub(/[[:space:]]+$/, ""); if ($0 != "") print }' \
+    "hosts/$host/boot-units.list")
+  if $has_extension; then
+    while IFS=$'\t' read -r source dest; do
+      case $source in '' | '#'*) continue ;; esac
+      # A trailing slash keeps the source's basename, as prune-image.sh resolves
+      # it: the owner is the file the row installs.
+      [[ $dest == */ ]] && dest="${dest}${source##*/}"
+      [[ $dest == /usr/lib/systemd/system/* ]] || continue
+      unit_row[${dest##*/}]=1
+    done <"$manifest"
+  fi
+  while IFS= read -r file; do
+    unit=${file##*/}
+    if [[ -n ${unit_owned[$unit]:-} && -n ${unit_row[$unit]:-} ]]; then
+      complain "$unit is in hosts/$host/boot-units.list and a payload row: give it one owner"
+    elif [[ -z ${unit_owned[$unit]:-} && -z ${unit_row[$unit]:-} ]]; then
+      complain "$unit is neither in hosts/$host/boot-units.list nor a payload row: classify it"
+    fi
+  done < <(find "hosts/$host/units/systemd" -maxdepth 1 -type f | LC_ALL=C sort)
+  for unit in "${!unit_owned[@]}"; do
+    [[ -f hosts/$host/units/systemd/$unit ]] ||
+      complain "hosts/$host/boot-units.list lists $unit, which the host does not ship"
+  done
+fi
+
 # --check with no path is the tree's whole tracked set, counted by artifact, plus
 # the caller refusal above: the split is readable even when every path is
 # classified.

@@ -1,0 +1,58 @@
+# The server image's units, one per line (SDLC #1335, T4).
+#
+# A unit under hosts/server/units/systemd/ has exactly one owner: the image
+# (this file) or the runtime extension (a row in hosts/server/sysext/payload.tsv).
+# Both is the overwrite the merge wins and a `/etc` symlink that outlives a
+# rollback; neither is a unit nobody ships and a start nobody performs.
+# lib/sysext/check-boundary.sh and scripts/check/publish-scope.sh refuse a tree
+# that breaks the rule, and hosts/server/check/deploy.sh holds the starts to it.
+#
+# A line here means the image ships the unit. The comment says why: a boot needs
+# it before the extension merges -- storage, the decrypted secrets, the network,
+# the labels the containers need -- it has not moved to the runtime plane yet and
+# the task that moves it deletes the line, or it is a unit of the image itself
+# that no plane will take.
+#
+# `deploy-units.txt` is the different question greenboot asks -- which units are
+# active before the boot is good -- and it may not name a payload unit at all.
+#
+# A line is a unit name, optionally followed by `#` and the reason; blank lines
+# and comment-only lines are ignored.
+
+# Storage and the encryption under it: the data plane is what every runtime unit
+# orders after, and a merge cannot create it.
+crypttab-fix.service                   # keep the data LUKS device out of the initramfs
+data-init.service                      # data key file and the data LUKS container
+zpool.service                          # create or import tank on the encrypted device
+zfs-ready@.service                     # the mount probe every payload unit orders after
+var-lib-restic-ssd.mount               # the SSD backup repository; the Restic payload orders after it
+var-lib-restic-hdd.mount               # the HDD backup repository; unlocked best-effort, still storage
+cryptsetup-hdd.service                 # unlock the HDD Restic volume (best-effort, never fails the boot)
+
+# Secrets and identity: the merge itself needs /var and the tailnet, and these
+# are what write them.
+sops-decrypt.service                   # SOPS ciphertext into /run/homelab/secrets
+quadlet-secrets.service                # the Podman secrets the application Quadlets declare
+user-password.service                  # re-apply the account password hash from ciphertext
+access-bootstrap.service               # first boot: wired SSH until the tailnet is joined
+tailscale-ssh-off.service              # keep Tailscale SSH disabled on this host
+apps-user.service                      # the rootless tenant user the containers run as
+
+# What the containers need before they start.
+nvidia-cdi.service                     # NVIDIA CDI spec for the rootful Quadlets
+selinux-nvidia-map.service             # SELinux allow rule for the model container's device mmap
+selinux-caddy-proxy.service            # SELinux labels on the GUI proxy's loopback ports
+
+# Not moved yet: the image still ships these, and the line goes with the move.
+agent-collect@.service                 # T5: the collector template
+agent-collect-calendar.timer           # T5: the calendar collector's schedule
+agent-collect-finance.timer            # T5: the finance collector's schedule
+agent-mail-stream.service              # T5: the mail feed's stream
+apps.service                           # T6: the tenant converge
+apps.timer                             # T6: the converge tick
+apps-quota.service                     # T6: the tenant dataset and project quotas
+apps-deny.service                      # T6: the egress deny table, replaced by the allow-list
+apps-egress.service                    # T6: the egress allow-list
+apps-ingress@.service                  # T6: per-app root ingress
+apps-ingress-reconcile.service         # T6: start the ingress for every planned app
+syncthing-gui-proxy.service            # the GUI's loopback proxy: image machinery, not a tenant unit, so it stays
