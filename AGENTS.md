@@ -28,7 +28,8 @@
   no unit, script, image build, or check reads a `dotfiles` checkout or a
   `$HOME` path. `dotfiles` is the human-interactive environment layered on top,
   never a build or boot prerequisite. The boundary, the naming rule, the layout,
-  and the secrets rule are written once in that page.
+  and the secrets rule are written once in that page; the public `bootstrap`
+  name's redirect is its one documented exception.
 - One immutable uCore bootc host, configured by this repository alone: `hosts/server/`
   builds it, `hosts/server/units/` and `hosts/server/rootfs/` are what boots (`hosts/server/runbook.md`).
   There is no configuration-management layer beside the image: the two signed

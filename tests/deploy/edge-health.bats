@@ -23,7 +23,8 @@ setup() {
     mkdir -p "$bin"
     export GREENBOOT_EDGE_BUDGET=0
     export GREENBOOT_ASSERTIONS_DIR=$repo_root/lib/greenboot/assertions.d/edge
-    # curl: 200 for the served page, 401 for opds, or $STUB_CURL_STATUS when set.
+    # curl: 200 for the served page, 401 for opds, 302 for the bootstrap
+    # redirect, or $STUB_CURL_STATUS when set.
     cat >"$bin/curl" <<'STUB'
 #!/usr/bin/env bash
 for argument; do
@@ -36,6 +37,7 @@ if [[ -z $status ]]; then
     case $url in
         *opds*) status=401 ;;
         *recovery*) status=401 ;;
+        *bootstrap*) status=302 ;;
         *) status=200 ;;
     esac
 fi
@@ -62,7 +64,7 @@ STUB
 @test "a serving edge passes" {
     run "$check"
     assert_success
-    assert_equal "$(wc -l <"$STUB_LOG")" 3
+    assert_equal "$(wc -l <"$STUB_LOG")" 4
 }
 
 @test "a name that answers the wrong status fails the deployment" {

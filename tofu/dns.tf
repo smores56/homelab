@@ -44,10 +44,11 @@ resource "cloudflare_dns_record" "edge" {
 # same issuer, and this policy already admits it.
 #
 # These two records authorize the unproxied names the edge's Caddy orders for
-# (`photos`/`opds`/`recovery`): grey-cloud records reach the origin directly, so
-# Let's Encrypt reads this set. A wildcard order is not authorized by `issue`,
-# hence the second tag. The two agent names the host's own Caddy answered are
-# gone with it, so this policy no longer has a tailnet-side order to admit.
+# (`bootstrap`/`photos`/`opds`/`recovery`/`terminal`): grey-cloud records reach
+# the origin directly, so Let's Encrypt reads this set. A wildcard order is not
+# authorized by `issue`, hence the second tag. The two agent names the host's own
+# Caddy answered are gone with it, so this policy no longer has a tailnet-side
+# order to admit.
 #
 # The proxied names answer from Cloudflare's edge, where the certificate is
 # Cloudflare's to order. With Universal SSL the zone's answer also carries the
