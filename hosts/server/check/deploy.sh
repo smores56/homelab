@@ -319,9 +319,11 @@ rm -rf "$autoupdate_fixture"
 # own image ships, that its upstream cannot be moved at runtime, and that the GPU
 # device is declared with the SELinux type the driver needs.
 check "the runtime image installs the agent proxy" \
-  has 'apps/agent_proxy/proxy.py /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
+  has 'apps/agent_proxy/proxy.py /usr/libexec/apps/agent_proxy/proxy.py' images/agent-runtime/Containerfile
+check "the runtime image installs the shared proxy core" \
+  has 'apps/_shared/proxy_core.py /usr/libexec/apps/_shared/proxy_core.py' images/agent-runtime/Containerfile
 check "the runtime image makes the agent proxy executable" \
-  has 'chmod 0755 /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
+  has 'chmod 0755 /usr/libexec/apps/agent_proxy/proxy.py' images/agent-runtime/Containerfile
 # `COPY hosts/server/rootfs/ /` is what puts these in the image, so a template that is
 # missing from the tree is missing from the image.
 check "image rootfs carries the agent config templates" \
@@ -342,7 +344,9 @@ done
 # The search-key boundary: the agent names the local proxy, the proxy names the
 # pinned upstream, and nothing but the proxy unit holds the key.
 check "the tinyfish image installs the proxy" \
-  has 'apps/tinyfish_proxy/proxy.py /usr/libexec/tinyfish-proxy' apps/tinyfish_proxy/image/Containerfile
+  has 'apps/tinyfish_proxy/proxy.py /app/apps/tinyfish_proxy/proxy.py' apps/tinyfish_proxy/image/Containerfile
+check "the tinyfish image installs the shared proxy core" \
+  has 'apps/_shared/proxy_core.py /app/apps/_shared/proxy_core.py' apps/tinyfish_proxy/image/Containerfile
 check "the tinyfish proxy pins its upstream" \
   has 'UPSTREAM_HOST = "agent.tinyfish.ai"' apps/tinyfish_proxy/proxy.py
 check "the tinyfish proxy serves the MCP path only" \
@@ -425,12 +429,12 @@ check "the seed quadlet runs the installed script" \
 # not here: this image must carry no copy of them, which is what keeps an agent-code
 # change off the OS rebuild path. The units import them from the image and mount
 # nothing from the host, so there is no second copy to drift.
-for path in 'apps/agent_proxy' \
-  'lib/python/data_plane' '/usr/lib/data-plane' '/usr/libexec/agent-proxy'; do
+for path in 'apps/agent_proxy' 'apps/_shared' \
+  'lib/python/data_plane' '/usr/lib/data-plane' '/usr/libexec/apps/agent_proxy'; do
   check "the host image ships no $path" lacks "$path" hosts/server/Containerfile
 done
 check "the proxy unit mounts no host copy of its program" \
-  lacks 'Volume=/usr/libexec/agent-proxy' hosts/server/units/quadlet/agent-proxy.container
+  lacks 'Volume=/usr/libexec/apps/agent_proxy' hosts/server/units/quadlet/agent-proxy.container
 for unit in hosts/server/units/systemd/agent-collect@.service \
   hosts/server/units/systemd/agent-collect@sync.service.d/10-collect.conf; do
   check "$unit mounts no host copy of the tree" lacks '--volume /usr/lib/data-plane' "$unit"
@@ -439,7 +443,9 @@ check "the runtime image installs the facade libraries" \
   has 'lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/' \
   images/agent-runtime/Containerfile
 check "the runtime image installs the proxy" \
-  has 'apps/agent_proxy/proxy.py /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
+  has 'apps/agent_proxy/proxy.py /usr/libexec/apps/agent_proxy/proxy.py' images/agent-runtime/Containerfile
+check "the runtime image installs the shared proxy core" \
+  has 'apps/_shared/proxy_core.py /usr/libexec/apps/_shared/proxy_core.py' images/agent-runtime/Containerfile
 # The suite sits beside the code it tests (#1081), so one COPY of a tree that
 # contains it is enough to ship it. The image must copy no test tree at all.
 if grep -qE '^COPY.*/tests' images/agent-runtime/Containerfile; then

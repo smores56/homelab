@@ -64,6 +64,10 @@ for path in "${tracked[@]}"; do
     # reference its config applies to (`ghcr.io-homelab.yaml`).
     [[ $part == rootfs || $part == registries.d ]] && break
     [[ $part == .* ]] && continue
+    # `apps/_shared` is a package, not an app: the underscore keeps it out of
+    # the per-app image table, and the Python-name rule still applies to its
+    # modules below it.
+    [[ $head == apps/_shared ]] && continue
     [[ $conventional == *" $part "* ]] && continue
     if ((i == last)) && [[ $part == *.py ]] && python_scope "$head"; then
       stem=${part%.py}

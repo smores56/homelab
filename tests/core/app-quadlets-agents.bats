@@ -248,8 +248,10 @@ unset _q
 }
 
 @test "the proxy unit runs the shipped program" {
-  grep -q '^Exec=/usr/libexec/agent-proxy$' "$agent_proxy" &&
-    grep -qF 'apps/agent_proxy/proxy.py /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
+  grep -q '^Exec=/usr/libexec/apps/agent_proxy/proxy.py$' "$agent_proxy" &&
+    grep -q '^Environment=PYTHONPATH=/usr/libexec$' "$agent_proxy" &&
+    grep -qF 'apps/agent_proxy/proxy.py /usr/libexec/apps/agent_proxy/proxy.py' images/agent-runtime/Containerfile &&
+    grep -qF 'apps/_shared/proxy_core.py /usr/libexec/apps/_shared/proxy_core.py' images/agent-runtime/Containerfile
 }
 
 # The browsing collector reads the account's history through this binary
@@ -437,9 +439,11 @@ unset _q
 }
 
 @test "the tinyfish image ships the proxy as its entrypoint" {
-  grep -qF 'apps/tinyfish_proxy/proxy.py /usr/libexec/tinyfish-proxy' \
+  grep -qF 'apps/tinyfish_proxy/proxy.py /app/apps/tinyfish_proxy/proxy.py' \
     apps/tinyfish_proxy/image/Containerfile &&
-    grep -qxF 'ENTRYPOINT ["python3", "/usr/libexec/tinyfish-proxy"]' \
+    grep -qF 'apps/_shared/proxy_core.py /app/apps/_shared/proxy_core.py' \
+      apps/tinyfish_proxy/image/Containerfile &&
+    grep -qxF 'ENTRYPOINT ["python3", "/app/apps/tinyfish_proxy/proxy.py"]' \
       apps/tinyfish_proxy/image/Containerfile
 }
 
@@ -661,7 +665,7 @@ unset _model_context
 #     now (images/agent-runtime/Containerfile), so a path is delivered when that
 #     image installs it, when a Volume= or Secret= puts it there, or when it is one
 #     of the interpreters every image carries. agent-proxy once shipped
-#     `Exec=/usr/libexec/agent-proxy` with neither a mount nor the program, and
+#     `Exec=/usr/libexec/apps/agent_proxy/proxy.py` with neither a mount nor the program, and
 #     python3 started against a path that was not there -- this is the assertion
 #     that would have caught it.
 
