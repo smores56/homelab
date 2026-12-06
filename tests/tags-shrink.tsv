@@ -1,0 +1,9 @@
+# Deliberate table-shrink acknowledgements, tag<TAB>pattern[<TAB>reason].
+#
+# tests/tags.bats removes these pairs from the base-vs-worktree table delta.
+# A drop that is not listed here fails the ratchet. A line added by a change
+# must name a current drop or it fails as stale; a line inherited from the base
+# is durable, because its drop already merged and is no longer in the delta.
+# The 34 historical entries that lived in ci.yml were inert: their drops are
+# already in the base table. They are deleted rather than carried; add a new
+# line, with its reason, only when a change deliberately loses coverage.

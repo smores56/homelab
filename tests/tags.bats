@@ -14,6 +14,55 @@ setup_file() {
     claim_map "$tags_file" >"$BATS_FILE_TMPDIR/claims.tsv"
 }
 
+
+# The shrink acknowledgement is a tracked table, not an environment variable:
+# `tag<TAB>pattern[<TAB>reason]`, comments and blanks ignored. `shrink_check`
+# writes the base-vs-worktree drops, the drops no ack covers, and the acks that
+# match no current drop. A stale ack is a failure, so entries cannot accumulate.
+shrink_acks() { # <file> <out>
+    awk -F'\t' '$0 !~ /^[[:space:]]*#/ && NF >= 2 && $1 != "" && $2 != "" {
+        print $1 FS $2
+    }' "$1" >"$2"
+}
+
+shrink_check() { # <old.tsv> <current.tsv> <ack-file> <outdir> [prior-ack-file]
+    local old=$1 current=$2 ack=$3 out=$4 prior=${5-}
+    mkdir -p "$out"
+    awk -F'\t' '
+        function has(list, p,   n, i, a) {
+            n = split(list, a, " ")
+            for (i = 1; i <= n; i++) if (a[i] == p) return 1
+            return 0
+        }
+        FILENAME == ARGV[1] { if ($0 == "" || $0 ~ /^#/) next; old[$1] = $2; next }
+        { if ($0 == "" || $0 ~ /^#/) next; new[$1] = $2 }
+        END {
+            for (tag in old) {
+                if (tag == "all" || tag == "none") continue
+                n = split(old[tag], pats, " ")
+                for (i = 1; i <= n; i++)
+                    if (!(tag in new) || !has(new[tag], pats[i])) print tag "\t" pats[i]
+            }
+        }
+    ' "$old" "$current" >"$out/drops.tsv"
+    shrink_acks "$ack" "$out/ack.tsv"
+    if [[ -n $prior && -r $prior ]]; then
+        shrink_acks "$prior" "$out/prior.tsv"
+    else
+        : >"$out/prior.tsv"
+    fi
+    awk -F'\t' 'FILENAME == ARGV[1] { ok[$1 FS $2] = 1; next } !(($1 FS $2) in ok)' \
+        "$out/ack.tsv" "$out/drops.tsv" >"$out/unacked.tsv"
+    # Only an ack added by this worktree must name a current drop. An ack
+    # inherited from the base is durable: its drop already merged, so it cannot
+    # be judged against a delta that no longer contains it.
+    awk -F'\t' '
+        FILENAME == ARGV[1] { prior[$1 FS $2] = 1; next }
+        FILENAME == ARGV[2] { drop[$1 FS $2] = 1; next }
+        !(($1 FS $2) in prior) && !(($1 FS $2) in drop)
+    ' "$out/prior.tsv" "$out/drops.tsv" "$out/ack.tsv" >"$out/stale.tsv"
+}
+
 suites() {  # every suite path under tests/, one per line
     find tests -name '*.bats' -type f | sort
 }
@@ -282,39 +331,22 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
     # covering a file: the edit only has to drop one pattern, and the suite it
     # used to select still passes -- because it no longer runs. Every path the
     # dropped pattern still names must keep selecting that row. A drop that is
-    # meant to lose coverage is named in GATE_TABLE_SHRINK as `tag:pattern`,
-    # one per comma, so the acknowledgement sits in the command, not a file a
-    # commit can quietly export.
+    # meant to lose coverage is named in tests/tags-shrink.tsv as `tag<TAB>pattern`,
+    # so the acknowledgement is reviewable in the diff; an ack with no current
+    # drop fails as stale.
     base=$(git -C "$repo_root" merge-base origin/main HEAD 2>/dev/null ||
         git -C "$repo_root" rev-parse -q --verify HEAD^1 2>/dev/null) || base=''
     [ -n "$base" ] || skip "no base to compare the table with"
     old=$(git -C "$repo_root" show "$base:tests/tags.tsv" 2>/dev/null) || old=''
     [ -n "$old" ] || skip "$base has no tests/tags.tsv to compare with"
     printf '%s\n' "$old" >"$BATS_TEST_TMPDIR/old.tsv"
-    dropped=$BATS_TEST_TMPDIR/dropped.tsv
-    awk -F'\t' '
-        function has(list, p,   n, i, a) {
-            n = split(list, a, " ")
-            for (i = 1; i <= n; i++) if (a[i] == p) return 1
-            return 0
-        }
-        FNR == NR { if ($0 == "" || $0 ~ /^#/) next; old[$1] = $2; next }
-        { if ($0 == "" || $0 ~ /^#/) next; new[$1] = $2 }
-        END {
-            for (tag in old) {
-                if (tag == "all" || tag == "none") continue
-                n = split(old[tag], pats, " ")
-                for (i = 1; i <= n; i++)
-                    if (!(tag in new) || !has(new[tag], pats[i])) print tag "\t" pats[i]
-            }
-        }
-    ' "$BATS_TEST_TMPDIR/old.tsv" "$tags_file" >"$dropped"
-    if [ -n "${GATE_TABLE_SHRINK:-}" ]; then
-        printf '%s\n' "$GATE_TABLE_SHRINK" | tr ',' '\n' | sed '/^$/d' >"$BATS_TEST_TMPDIR/ack"
-        awk -F'\t' 'NR == FNR { ok[$0] = 1; next } { if (($1 ":" $2) in ok) next; print }' \
-            "$BATS_TEST_TMPDIR/ack" "$dropped" >"$BATS_TEST_TMPDIR/unacked"
-        dropped=$BATS_TEST_TMPDIR/unacked
-    fi
+    ack=${TAGS_SHRINK:-$repo_root/tests/tags-shrink.tsv}
+    prior=$BATS_TEST_TMPDIR/prior.tsv
+    git -C "$repo_root" show "$base:tests/tags-shrink.tsv" >"$prior" 2>/dev/null || : >"$prior"
+    shrink_check "$BATS_TEST_TMPDIR/old.tsv" "$tags_file" "$ack" \
+        "$BATS_TEST_TMPDIR/shrink" "$prior"
+    assert_equal "$(cat "$BATS_TEST_TMPDIR/shrink/unacked.tsv")" ""
+    assert_equal "$(cat "$BATS_TEST_TMPDIR/shrink/stale.tsv")" ""
     bad=$(awk -F'\t' '
         function glob(p,   re, i, c) {
             re = "^"
@@ -340,8 +372,46 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
                 if (!hit) print path "->" $1
             }
         }
-    ' "$BATS_FILE_TMPDIR/claims.tsv" "$dropped" | paste -sd' ')
+    ' "$BATS_FILE_TMPDIR/claims.tsv" "$BATS_TEST_TMPDIR/shrink/unacked.tsv" | paste -sd' ')
     assert_equal "$bad" ""
+}
+
+@test "a table drop without an acknowledgement fails" {
+    printf 'alpha/tag\tpath/one\n' >"$BATS_TEST_TMPDIR/old.tsv"
+    : >"$BATS_TEST_TMPDIR/current.tsv"
+    : >"$BATS_TEST_TMPDIR/ack.tsv"
+    shrink_check "$BATS_TEST_TMPDIR/old.tsv" "$BATS_TEST_TMPDIR/current.tsv" \
+        "$BATS_TEST_TMPDIR/ack.tsv" "$BATS_TEST_TMPDIR/new"
+    assert_equal "$(cat "$BATS_TEST_TMPDIR/new/unacked.tsv")" "alpha/tag	path/one"
+}
+
+@test "a stale shrink acknowledgement fails" {
+    printf 'alpha/tag\tpath/one\n' >"$BATS_TEST_TMPDIR/old.tsv"
+    printf 'alpha/tag\tpath/one\n' >"$BATS_TEST_TMPDIR/current.tsv"
+    printf 'alpha/tag\tgone\tno longer a drop\n' >"$BATS_TEST_TMPDIR/ack.tsv"
+    shrink_check "$BATS_TEST_TMPDIR/old.tsv" "$BATS_TEST_TMPDIR/current.tsv" \
+        "$BATS_TEST_TMPDIR/ack.tsv" "$BATS_TEST_TMPDIR/stale"
+    assert_equal "$(cat "$BATS_TEST_TMPDIR/stale/stale.tsv")" "alpha/tag	gone"
+}
+
+@test "a drop with a matching acknowledgement passes" {
+    printf 'alpha/tag\tpath/one\n' >"$BATS_TEST_TMPDIR/old.tsv"
+    : >"$BATS_TEST_TMPDIR/current.tsv"
+    printf 'alpha/tag\tpath/one\tdeliberate\n' >"$BATS_TEST_TMPDIR/ack.tsv"
+    shrink_check "$BATS_TEST_TMPDIR/old.tsv" "$BATS_TEST_TMPDIR/current.tsv" \
+        "$BATS_TEST_TMPDIR/ack.tsv" "$BATS_TEST_TMPDIR/ok"
+    assert_equal "$(cat "$BATS_TEST_TMPDIR/ok/unacked.tsv")" ""
+    assert_equal "$(cat "$BATS_TEST_TMPDIR/ok/stale.tsv")" ""
+}
+
+@test "an acknowledgement inherited from the base is not stale" {
+    : >"$BATS_TEST_TMPDIR/old.tsv"
+    : >"$BATS_TEST_TMPDIR/current.tsv"
+    printf 'alpha/tag\tgone\tmerged earlier\n' >"$BATS_TEST_TMPDIR/ack.tsv"
+    printf 'alpha/tag\tgone\n' >"$BATS_TEST_TMPDIR/prior.tsv"
+    shrink_check "$BATS_TEST_TMPDIR/old.tsv" "$BATS_TEST_TMPDIR/current.tsv" \
+        "$BATS_TEST_TMPDIR/ack.tsv" "$BATS_TEST_TMPDIR/inherited" "$BATS_TEST_TMPDIR/prior.tsv"
+    assert_equal "$(cat "$BATS_TEST_TMPDIR/inherited/stale.tsv")" ""
 }
 
 @test "a path a row claims selects that row's suite" {

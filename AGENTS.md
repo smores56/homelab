@@ -97,9 +97,9 @@ nothing. `GATE_FULL=1` forces the full plan, `BATS_JOBS` sizes the bats pool,
 `GATE_SLOTS` (default 2) bounds concurrent gates on this machine, and
 `GATE_LOCK_TIMEOUT`/`GATE_ADMIT_TIMEOUT` bound the waits for the worktree and
 a slot. A table edit that drops a row token is a deliberate coverage loss:
-`tests/tags.bats` rejects it unless `GATE_TABLE_SHRINK` names every vanished
-`tag:pattern`, and the acknowledgement sits in the command rather than in a file
-a commit can quietly carry.
+`tests/tags.bats` rejects it unless `tests/tags-shrink.tsv` names the vanished
+`tag<TAB>pattern`; an ack added by the change must name a current drop or it
+fails as stale, while an inherited ack stays durable.
 
 `tests/tags.tsv` maps changed paths to suites and is the only selector: a path
 no row claims selects every suite, so a new file cannot fall through to a green
