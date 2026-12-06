@@ -52,18 +52,21 @@ else
     "pins.env repeats a COSIGN_ pin, or the publish path stopped taking cosign from $installer"
 fi
 
-# The terminal is resolved by the build, never pinned, so neither pins file
-# may name it. The build script must take lib/pins.env before the laptop file,
-# or the server's IMAGE_REPO wins and the image is tagged into the server repo.
+# The terminal's release is the extension's pin, not a pins file: neither pins
+# file may name it, and the pin lives under the sysext tree so the publish's
+# input digest covers it. The build script must take lib/pins.env before the
+# laptop file, or the server's IMAGE_REPO wins and the image is tagged into the
+# server repo.
 lib_source=$(grep -n '^  source "\$repo/lib/pins.env"$' "$repo/scripts/build-image.sh" | cut -d: -f1)
 own_source=$(grep -n '^source "\$pins_file"$' "$repo/scripts/build-image.sh" | cut -d: -f1)
 if ! grep -q '^ZELLIJ_' pins.env &&
   ! grep -q '^ZELLIJ_' "$repo/lib/pins.env" &&
+  grep -q '^ZELLIJ_TAG=zellij-' sysext/zellij.env &&
   [[ -n $lib_source && -n $own_source && $lib_source -lt $own_source ]]; then
-  ok "Zellij is unpinned and build-image.sh sources lib/pins.env first"
+  ok "the terminal release is the extension's pin and build-image.sh sources lib/pins.env first"
 else
-  bad "Zellij is unpinned and build-image.sh sources lib/pins.env first" \
-    "a pins file names a ZELLIJ_ variable, or build-image.sh no longer sources lib/pins.env first"
+  bad "the terminal release is the extension's pin and build-image.sh sources lib/pins.env first" \
+    "a pins file names a ZELLIJ_ variable, the extension pin is missing, or build-image.sh no longer sources lib/pins.env first"
 fi
 
 # lib/pins.env is sourced first for the shared pins, so the laptop's own base

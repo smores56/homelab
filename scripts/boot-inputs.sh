@@ -10,8 +10,8 @@
 #
 # A resolved base digest and every resolved build argument (--arg) change the
 # image's bytes without changing a tracked file, so the label carries them: the
-# base is pinned by digest per build, and the terminal is the newest release of
-# another repository, resolved here like the base.
+# base is pinned by digest per build, and a release the build resolves (the PAM
+# module's tag) changes them too.
 #
 # --list prints the file list instead of the digest, for the tests and a human.
 set -euo pipefail

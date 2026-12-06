@@ -197,11 +197,25 @@ jobs:
           printf ' inputs=%s\n' "$(lib/sysext/payload-inputs.sh --host "$HOST")" \
             >>"$work/$HOST.nevra"
 
-      - name: prove the pair resolves against the image the host runs
+      - name: stage the zellij release the extension carries
+        # The terminal is not the image's: the host's pin names the release, this
+        # puts it in the same payload tree stage.sh layers the rows over, and the
+        # image installs none. A host with no pin skips it.
+        if: ${{ hashFiles(format('hosts/{0}/sysext/zellij.env', inputs.host)) != '' }}
+        env:
+          HOST: ${{ inputs.host }}
+        run: |
+          set -euo pipefail
+          work=$GITHUB_WORKSPACE/build/sysext
+          install -d "$work/payload"
+          lib/sysext/zellij-payload.sh \
+            --config "hosts/$HOST/sysext/zellij.env" --payload "$work/payload"
+
+      - name: prove the payload resolves against the image the host runs
         # The one check kept (SDLC #1265): a nightly that grew a library the image
-        # lacks would otherwise publish a compositor that cannot start, and the
-        # failure would land at the next login instead of here.
-        if: ${{ hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host)) != '' }}
+        # lacks would otherwise publish a compositor or a terminal that cannot
+        # start, and the failure would land at the next login instead of here.
+        if: ${{ hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host)) != '' || hashFiles(format('hosts/{0}/sysext/zellij.env', inputs.host)) != '' }}
         env:
           HOST: ${{ inputs.host }}
         run: |

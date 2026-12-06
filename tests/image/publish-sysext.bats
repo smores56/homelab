@@ -169,3 +169,15 @@ recipe=lib/sysext/build.sh
     grep -qF 'dry_run:' "$caller"
     grep -qF 'dry_run: ${{ inputs.dry_run || false }}' "$caller"
 }
+
+# The terminal is the extension's, not the image's: the host's pin is staged into
+# the same payload the rows are layered over, and the image installs none.
+@test "the publish stages the pinned zellij release into the payload" {
+    grep -qF "hashFiles(format('hosts/{0}/sysext/zellij.env', inputs.host))" "$workflow"
+    grep -qF 'lib/sysext/zellij-payload.sh' "$workflow"
+    grep -qF -- '--config "hosts/$HOST/sysext/zellij.env"' "$workflow"
+    run test -s hosts/server/sysext/zellij.env
+    assert_success
+    run test -s hosts/laptop/sysext/zellij.env
+    assert_success
+}

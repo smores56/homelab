@@ -21,13 +21,13 @@ checker=scripts/boot-inputs.sh
 	assert_success
 	[[ $output != "$first" ]] || fail "the base digest did not change the hash"
 	# A build argument resolved at build time is part of the image's bytes: the
-	# terminal is the newest release of another repository, so a new release
-	# changes nothing tracked and must still move the label.
-	run "$checker" --host server --base sha256:aaa --arg ZELLIJ_BUILD_TAG=zellij-abc1234-p1
+	# PAM module's tag comes from another repository, so a new release changes
+	# nothing tracked and must still move the label.
+	run "$checker" --host server --base sha256:aaa --arg PAM_RSSH_VERSION=pam_rssh-v0.3.2
 	assert_success
 	other=$output
 	[[ $other != "$first" ]] || fail "a resolved build argument did not change the hash"
-	run "$checker" --host server --base sha256:aaa --arg ZELLIJ_BUILD_TAG=zellij-abc1234-p2
+	run "$checker" --host server --base sha256:aaa --arg PAM_RSSH_VERSION=pam_rssh-v0.3.3
 	assert_success
 	[[ $output != "$other" ]] || fail "a different argument value did not change the hash"
 }
