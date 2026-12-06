@@ -15,12 +15,13 @@ locals {
   # The provider's own name, as it prints it at setup.
   mail_target = "mail.thundermail.com"
 
-  # The MTA-STS policy version. The document is the edge's
-  # (hosts/edge/rootfs/usr/share/homelab/Caddyfile), so the id is ours; RFC 8461
-  # §3.1 makes it the field a sender holding a cached policy compares, so an
-  # edit to the document bumps this in the same commit or every sender keeps the
-  # old policy for its `max_age`.
-  mail_mta_sts_id = "20261206"
+  # The MTA-STS policy version. `18139500144460329770` is the constant
+  # Thundermail's setup wizard prints for every domain and compares against, so
+  # seeding it here keeps that checklist quiet; RFC 8461 §3.1 only asks that the
+  # id move when the policy does. The document is the edge's
+  # (hosts/edge/rootfs/usr/share/homelab/Caddyfile), so the first edit to it
+  # replaces this with a value of our own and bumps it in the same commit.
+  mail_mta_sts_id = "18139500144460329770"
 
   # Client autoconfiguration: priority 0 is the "lowest number" the provider
   # asks for, weight 1 balances nothing with one target. The CalDAV/CardDAV

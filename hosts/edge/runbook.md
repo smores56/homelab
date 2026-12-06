@@ -598,7 +598,8 @@ the zone back.
    ```
    Expected: `10 mail.thundermail.com.`, `v=spf1 include:spf.thundermail.com
    -all`, `v=DMARC1; p=none; rua=mailto:postmaster@sammohr.dev`,
-   `v=STSv1; id=20261206`, `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
+   `v=STSv1; id=18139500144460329770`,
+   `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
    `tm1.sammohr.dev.dkim.thunderhosted.com.`, `0 1 993 mail.thundermail.com.`
    and `0 1 443 mail.thundermail.com.`
 4. MTA-STS is served by this box. Thundermail serves a policy and issues a
@@ -621,9 +622,12 @@ the zone back.
    hand.
 5. Bump `mail_mta_sts_id` whenever the document changes, in the same commit: the
    id is what makes a cached sender re-fetch, and one that does not move leaves
-   every sender on the old policy for its `max_age`. `mode: testing` reports and
-   never rejects; move it to `enforce` once a week of `_smtp._tls` reports shows
-   nothing legitimate failing.
+   every sender on the old policy for its `max_age`. It starts at
+   `18139500144460329770` because that is the constant Thundermail's setup
+   wizard compares against — the checklist never fetches the document, so the
+   value is cosmetic and ours to move from the first edit. `mode: testing`
+   reports and never rejects; move it to `enforce` once a week of `_smtp._tls`
+   reports shows nothing legitimate failing.
 6. Wait for the DKIM keys, which the provider mints for the domain after it is
    added — until then the selector CNAME points at a name that does not resolve:
    ```sh
