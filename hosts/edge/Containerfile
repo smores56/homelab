@@ -223,6 +223,7 @@ RUN set -eux; \
 # own directory, so an absolute row is the supported way to point it elsewhere.
 COPY hosts/edge/rootfs/ /run/build/rootfs/
 COPY hosts/edge/sysext/payload.tsv /run/build/payload.tsv
+COPY lib/shell/ /run/build/lib/shell/
 COPY lib/sysext/stage.sh lib/sysext/prune-image.sh /run/build/lib/sysext/
 RUN set -eux; \
     awk -F'\t' 'BEGIN { OFS = "\t" } \

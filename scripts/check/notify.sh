@@ -72,6 +72,7 @@ declare -A declared=()
 declaration_rows=$(tsv_rows "$declaration" 5 5) ||
   fail "the declaration parses" "$declaration has a row without its five columns"
 while IFS=$'\t' read -r name period grace delivery pingers; do
+  [[ -n $name ]] || continue
   if [[ -z ${pingers:-} ]]; then
     fail "the declaration parses" "$name has no pinger column"
     continue

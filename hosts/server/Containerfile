@@ -243,6 +243,7 @@ RUN set -eux; \
 # and takes those rows back out. It names no unit itself -- the table is the only
 # list -- which is what keeps lib/sysext/check-boundary.sh's rule intact: a row
 # whose name this file still mentions is still refused.
+COPY lib/shell/ /run/build/shell/
 COPY hosts/server/sysext/payload.tsv lib/sysext/prune-image.sh /run/build/sysext/
 RUN set -eux; \
     /run/build/sysext/prune-image.sh --manifest /run/build/sysext/payload.tsv --root /; \

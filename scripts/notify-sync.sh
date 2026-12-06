@@ -110,6 +110,7 @@ declare -A declared=()
 declaration_rows=$(tsv_rows "$declaration" 5 5) ||
   fail "the declaration parses" "$declaration has a row without its five columns"
 while IFS=$'\t' read -r name period grace _delivery _pingers; do
+  [[ -n $name ]] || continue
   declared[$name]=1
   if [[ -z ${live_period[$name]:-} ]]; then
     fail "$name is in the account" "the declaration names it and the account does not (create it, or delete the row)"

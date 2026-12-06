@@ -45,12 +45,12 @@ tsv_rows() {
 	while IFS= read -r line || [[ -n $line ]]; do
 		lineno=$((lineno + 1))
 		line=${line%$'\r'}
-		[[ $line =~ ^[[:space:]]*$ ]] && continue
-		[[ $line =~ ^[[:space:]]*# ]] && continue
 		if [[ $line == $'\t'* ]]; then
 			printf '%s:%d: row begins with a tab, expected %s\n' "$file" "$lineno" "$expected" >&2
 			return 1
 		fi
+		[[ $line =~ ^[[:space:]]*$ ]] && continue
+		[[ $line =~ ^[[:space:]]*# ]] && continue
 		# Count fields without splitting: tab is IFS whitespace, so `read -a` drops
 		# a trailing empty field and would call a short row complete.
 		stripped=${line//$'\t'/}
@@ -82,12 +82,12 @@ tsv_column() {
 	while IFS= read -r line || [[ -n $line ]]; do
 		lineno=$((lineno + 1))
 		line=${line%$'\r'}
-		[[ $line =~ ^[[:space:]]*$ ]] && continue
-		[[ $line =~ ^[[:space:]]*# ]] && continue
 		if [[ $line == $'\t'* ]]; then
 			printf '%s:%d: row begins with a tab, expected at least %d\n' "$file" "$lineno" "$n" >&2
 			return 1
 		fi
+		[[ $line =~ ^[[:space:]]*$ ]] && continue
+		[[ $line =~ ^[[:space:]]*# ]] && continue
 		stripped=${line//$'\t'/}
 		fields=$((${#line} - ${#stripped} + 1))
 		if ((fields < n)); then

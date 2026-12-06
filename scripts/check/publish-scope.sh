@@ -156,6 +156,9 @@ sysext_caller=.github/workflows/publish-$host-sysext.yml
 sysext_shared=.github/workflows/publish-sysext.yml
 containerfile=hosts/$host/Containerfile
 manifest=hosts/$host/sysext/payload.tsv
+# One malformed row must fail the classifier, not empty the payload sets the
+# process substitutions below read.
+[[ -r $manifest ]] && { tsv_rows "$manifest" 2 >/dev/null || die "malformed payload manifest: $manifest"; }
 for file in "$containerfile" "$image_workflow"; do
   [[ -r $file ]] || die "cannot read $file"
 done

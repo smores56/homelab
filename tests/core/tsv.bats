@@ -33,6 +33,19 @@ setup() {
     assert_output --partial "$table:1: row begins with a tab, expected 2"
 }
 
+@test "tsv_rows rejects a row of tabs and a tab-led comment" {
+    # shellcheck source=/dev/null
+    source "$tsv_lib"
+    printf '\t\t\n' >"$table"
+    run tsv_rows "$table" 2 2
+    assert_failure
+    assert_output --partial "$table:1: row begins with a tab"
+    printf '\t# a comment\n' >"$table"
+    run tsv_rows "$table" 2 2
+    assert_failure
+    assert_output --partial "$table:1: row begins with a tab"
+}
+
 @test "tsv_rows rejects a short row with file, line and count" {
     # shellcheck source=/dev/null
     source "$tsv_lib"
