@@ -139,8 +139,13 @@ reconcile_run() {
     grep -q 'ExecStart=/usr/libexec/reconcile-apps-ingress' hosts/server/units/systemd/apps-ingress-reconcile.service
 }
 
-@test "the image enables the reconcile" {
-    grep -q 'apps-ingress-reconcile.service' hosts/server/Containerfile
+# SDLC #1335, T6: the reconcile rides the extension, so the image cannot enable a
+# unit it does not ship; the tmpfiles link is what starts it after the merge.
+@test "the reconcile rides the extension and starts from its link" {
+    run grep -q 'apps-ingress-reconcile.service' hosts/server/Containerfile
+    assert_failure
+    grep -qxF 'L /etc/systemd/system/multi-user.target.wants/apps-ingress-reconcile.service - - - - /usr/lib/systemd/system/apps-ingress-reconcile.service' \
+        hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 }
 
 @test "the reconcile is ordered after the tenant's prerequisites and logind" {

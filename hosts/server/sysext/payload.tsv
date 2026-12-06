@@ -136,6 +136,18 @@ hosts/server/units/systemd/agent-collect@calendar.service.d/10-collect.conf	/usr
 hosts/server/units/systemd/agent-collect@finance.service.d/10-collect.conf	/usr/lib/systemd/system/agent-collect@finance.service.d/10-collect.conf
 hosts/server/units/systemd/agent-mail-stream.service	/usr/lib/systemd/system/agent-mail-stream.service
 
+# The apps converge path (SDLC #1335, T6). The timer, the converge it starts, the
+# ingress template and the boot reconcile are the wiring that applies the tenant
+# plan; the plan itself lives in another repository and moves at its own tip, so
+# what lands here is a change to how it is applied. The egress gate, the quota
+# applier and the tenant user stay image units: they are `sysinit.target` units
+# ordered before logind, and a merge lands after sysinit, so the extension cannot
+# own them without opening the window between boot and the merge.
+hosts/server/units/systemd/apps.timer	/usr/lib/systemd/system/apps.timer
+hosts/server/units/systemd/apps.service	/usr/lib/systemd/system/apps.service
+hosts/server/units/systemd/apps-ingress@.service	/usr/lib/systemd/system/apps-ingress@.service
+hosts/server/units/systemd/apps-ingress-reconcile.service	/usr/lib/systemd/system/apps-ingress-reconcile.service
+
 # The retired names (SDLC #1335, §4) ride the extension too, and for the same
 # reason a unit does: the sweep is a runtime-plane action, so a name added to
 # the list lands on the next merge and not on the next image boot. The updater

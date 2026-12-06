@@ -212,10 +212,13 @@ check "the resolver searches /usr/libexec" has '/usr/libexec' scripts/deploy-app
 for unit in boot-counter-arm.service platform-update.timer; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
-# The converge tick is a timer and a timer-triggered oneshot: enabling the timer
-# is the whole delivery, because a timer the image does not enable never fires.
-check "the image enables the converge timer" \
-  grep -qE '^[[:space:]]*apps\.timer([[:space:]]|;)' hosts/server/Containerfile
+# The converge tick is a timer and a timer-triggered oneshot: starting the timer
+# is the whole delivery, because a timer nothing starts never fires. It rides the
+# extension (SDLC #1335, T6), so the tmpfiles link is the delivery and the image
+# names no unit it no longer ships.
+check "the extension's symlink starts the converge timer" \
+  has 'L /etc/systemd/system/timers.target.wants/apps.timer - - - - /usr/lib/systemd/system/apps.timer' \
+  hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "the converge timer starts the converge unit" \
   grep -qxF 'Unit=apps.service' hosts/server/units/systemd/apps.timer
 # Fail-safe: the converge unit may not become a greenboot requirement (asserted

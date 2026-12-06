@@ -43,12 +43,11 @@ nvidia-cdi.service                     # NVIDIA CDI spec for the rootful Quadlet
 selinux-nvidia-map.service             # SELinux allow rule for the model container's device mmap
 selinux-caddy-proxy.service            # SELinux labels on the GUI proxy's loopback ports
 
+# The tenant's gate and the user it runs as: `sysinit.target` units ordered before
+# logind. The merge lands after sysinit, so the extension cannot own them without
+# opening the window between boot and the merge (SDLC #1335, T6).
+apps-deny.service                      # the deny-all table, installed before any tenant process
+apps-egress.service                    # the egress allow-list that replaces it
+apps-quota.service                     # dataset and project quotas, before logind
 # Not moved yet: the image still ships these, and the line goes with the move.
-apps.service                           # T6: the tenant converge
-apps.timer                             # T6: the converge tick
-apps-quota.service                     # T6: the tenant dataset and project quotas
-apps-deny.service                      # T6: the egress deny table, replaced by the allow-list
-apps-egress.service                    # T6: the egress allow-list
-apps-ingress@.service                  # T6: per-app root ingress
-apps-ingress-reconcile.service         # T6: start the ingress for every planned app
 syncthing-gui-proxy.service            # the GUI's loopback proxy: image machinery, not a tenant unit, so it stays
