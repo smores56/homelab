@@ -15,6 +15,13 @@ locals {
   # The provider's own name, as it prints it at setup.
   mail_target = "mail.thundermail.com"
 
+  # The MTA-STS policy version. The document is served by the edge
+  # (hosts/edge/rootfs/usr/share/homelab/Caddyfile), so the id is ours; RFC 8461
+  # §3.1 makes it the field a sender holding a cached policy compares, so an
+  # edit to the document bumps this in the same commit or every sender keeps
+  # the old policy for its `max_age`.
+  mail_mta_sts_id = "20261206"
+
   # Client autoconfiguration: priority 0 is the "lowest number" the provider
   # asks for, weight 1 balances nothing with one target. The CalDAV/CardDAV
   # names keep the `s` that RFC 6764 gives the TLS services: the provider's own
@@ -68,15 +75,21 @@ resource "cloudflare_dns_record" "mail_dmarc" {
   comment = "relaxed for the Thundermail cutover"
 }
 
-# MTA-STS is deliberately absent. The provider's `_mta-sts` TXT names
-# `mta-sts.<domain>` as the policy host, and nothing answers that name with a
-# certificate for it: it resolves to their wildcard `*.thundermail.com`
-# certificate, so no sender can fetch a policy and each one falls back to
-# opportunistic TLS (RFC 8461 §4.1). Publishing the pointer without the
-# document advertises a control the domain does not have. Restore the pair —
-# the TXT with the id the provider prints, and the CNAME to its host — only
-# once this returns a policy whose `mx` is the provider:
-#   curl -fsS https://mta-sts.<domain>/.well-known/mta-sts.txt
+# MTA-STS. Thundermail publishes a policy and issues a certificate for its own
+# names only, and states that custom-domain MTA-STS is not automated
+# (support.tb.pro, "What is MTA-STS, and when do I need to publish it?"). A
+# `mta-sts` CNAME to their host therefore cannot work: it answers with
+# `*.thundermail.com`, which no sender accepts for `mta-sts.<domain>`
+# (RFC 8461 §3.3). The document is the edge's instead: this TXT is what replaces
+# the CNAME their setup wizard suggests.
+resource "cloudflare_dns_record" "mail_mta_sts" {
+  zone_id = data.cloudflare_zone.this.zone_id
+  name    = "_mta-sts.${var.domain}"
+  type    = "TXT"
+  content = "v=STSv1; id=${local.mail_mta_sts_id}"
+  ttl     = local.mail_ttl
+  comment = "MTA-STS policy version, served by the edge"
+}
 
 resource "cloudflare_dns_record" "mail_tls_rpt" {
   zone_id = data.cloudflare_zone.this.zone_id
