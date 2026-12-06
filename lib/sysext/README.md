@@ -2218,9 +2218,9 @@ and that is a fault to report, not a rotation to do.
 ### 7.1 The web terminal
 
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
-`zellij-web.service` is a machine-owned user unit: the image ships
-`/usr/bin/zellij`, enables the unit globally, and lingers the owner so the user
-manager starts at boot with no login. Serve terminates TLS for `svc:terminal`.
+`zellij-web.service` is a machine-owned user unit: the extension ships
+`/usr/bin/zellij`, the image enables the unit globally, and linger starts the
+owner's manager at boot with no login. Serve terminates TLS for `svc:terminal`.
 This needs no bootstrap step and no `dotfiles` checkout.
 
 The owner's `smortress` session is not this unit's: a zellij session ends with its
