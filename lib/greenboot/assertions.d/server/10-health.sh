@@ -5,29 +5,25 @@
 # differs between hosts is here — the name the verdict carries, the budget, and
 # what is probed — so the shared check has no host in it.
 #
-# "Serving" is the list greenboot's check reads: /usr/share/homelab/deploy-units.txt
-# names the units a healthy host keeps active. Reusing it is deliberate -- it is
-# the one definition of this host's job, and a second list would drift from it.
+# "Serving" is the list greenboot's check reads:
+# /usr/share/homelab/greenboot-units.txt names the image-owned units a healthy
+# host keeps active; the pool and the data units are wanted.d's and the
+# smortress-data timer's, not the boot counter's. deploy-units.txt is the deploy ordering and wait list and
+# also names the data units, which must not spend the boot counter: a rollback
+# cannot fix a LUKS or pool fault. The data half is
+# lib/greenboot/check/wanted.d/10-data.sh and data-health.timer.
 check_name=10-server-health
 # The 300 s budget is the one the old post-boot check used for the same wait, and
 # the greenboot-healthcheck drop-in raises the unit's timeout to cover it
 # (hosts/server/units/systemd/greenboot-healthcheck.service.d/10-timeout.conf).
 budget=${GREENBOOT_SERVER_BUDGET:-300}
-units_file=${GREENBOOT_DEPLOY_UNITS:-/usr/share/homelab/deploy-units.txt}
+units_file=${GREENBOOT_UNITS_FILE:-/usr/share/homelab/greenboot-units.txt}
 
 assertions() {
-  # The pool is the data plane: when it is not ONLINE, every app, every backup
-  # and every restore is failing at once, whatever the units report.
-  while :; do
-    health=$(zpool list -H -o health tank 2>/dev/null) || health=
-    [[ $health == ONLINE ]] && break
-    if expired; then
-      report zpool "${health:-unreadable}"
-      break
-    fi
-    wait_step
-  done
-
+  # The pool is not judged here. A pool fault is a data fault: it cannot be
+  # fixed by rolling the image back, so the boot counter must not spend on it.
+  # lib/greenboot/check/wanted.d/10-data.sh asserts it (logged, non-fatal) and
+  # data-health.timer pages it. The image half is what this check waits for.
   if [[ ! -r $units_file ]]; then
     report units "$units_file is missing or unreadable"
     return
