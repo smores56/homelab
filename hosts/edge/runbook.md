@@ -441,58 +441,357 @@ All of this is the OSTree backend's (`bootc status`: `store: ostreeContainer`);
 on composefs `auto` stages without restarting, so that switch is a runbook
 change, not a flag change.
 
-### Move the box's state into the homelab namespace
+### Move the box into the homelab namespace (copy-first cutover)
 
-The shared paths are named `homelab` now: the operator's files live under
-`/etc/homelab` and the enrolment marker under `/var/lib/homelab`. The image ships
-the new names and reads nothing else, so move the directory in the same window as
-the switch, before the first boot that starts the new units:
+The live edge predates the shared `homelab` namespace and the current platform
+plane. The cutover is copy-first: the old state is copied to `/etc/homelab` and
+`/var/lib/homelab`, the deployment switches to `edge:latest`, and the legacy
+paths are removed only after the new boot is green. An automatic or manual
+rollback therefore still finds a working `/etc` until cleanup; after cleanup the
+root-only backup is the recovery path.
 
-<!-- names:legacy -->
-```sh
-sudo install -d -m 0700 /etc/homelab /var/lib/homelab
-sudo mv /etc/smoresnet/. /etc/homelab/      # notifications.yaml, tailscale-authkey, recovery.secret
-sudo rmdir /etc/smoresnet                   # fails if a file was left behind: read `ls -A`
-sudo mv /var/lib/smoresnet/tailscale-enrolled /var/lib/homelab/tailscale-enrolled
-sudo rmdir /var/lib/smoresnet
-sudo rm -f /etc/tmpfiles.d/smoresnet-edge.conf
-```
+The commands run from a checkout on the box. The credential values are the
+operator's: this runbook carries no ping URL, auth key or recovery blob.
 
-**Move the marker; do not recreate it.** It is what tells
-`tailscale-up.service` the box is already on the tailnet, and a missing
-marker sends it back through `tailscale up` with whatever key
-`/etc/homelab/tailscale-authkey` still holds. The previous image's tmpfiles
-fragment is not the new image's, and bootc keeps an `/etc` file the image drops:
-left in place it makes the old state directory again at every boot.
+#### 1. Preflight and back up
 
-**The Caddy environment file is `site.env` now.** The unit is conditioned on
-`/etc/caddy/site.env`, so a box whose bootstrap wrote the old name starts no
-Caddy at all and its three public names stop answering. Move the file in the
-same window, or re-run `scripts/edge-bootstrap.sh`, which writes the new name:
+Inventory the old deployment, prove DNS for all five names, record the three
+acceptance codes, and read the extension state before changing anything. The
+old box does not serve `bootstrap` or `mta-sts`, so those two are checked for
+DNS here and for certificates in step 4.
 
 <!-- names:legacy -->
 ```sh
-sudo mv /etc/caddy/edge.env /etc/caddy/site.env
-sudo systemctl restart caddy
+hostname
+sudo bootc status
+systemctl list-units 'smoresnet-*'
+systemctl list-timers --all
+systemd-sysext status
+sudo ls -l /etc/smoresnet /etc/caddy /var/lib/extensions
+sudo ls -l /var/lib/extensions/edge.sysext.raw*
+for d in /usr/share/smoresnet /usr/share/homelab; do
+  printf '%s: ' "$d"; sudo test -d "$d" && echo present || echo absent
+done
+sudo tailscale status --json
 ```
 
-**The units the previous image enabled are still linked in `/etc`.** A
-deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
-holds one dangling symlink per unit the new image no longer ships -- a renamed
-unit under `multi-user.target.wants/`, a retired timer under
-`timers.target.wants/`. systemd skips a dangling symlink, so nothing fails and
-nothing starts twice, and the operator may sweep them in the same window:
+```sh
+for name in bootstrap photos opds recovery mta-sts; do
+  printf '%-10s %s\n' "$name" "$(dig +short "$name.sammohr.dev")"
+done
+for name in photos opds recovery; do
+  printf '%-10s ' "$name"
+  curl -sS -o /dev/null -w '%{http_code}\n' "https://$name.sammohr.dev"
+done
+```
+
+Expected: five A records at the edge's IPv4 (`tofu/terraform.tfvars`,
+`edge_ipv4`), and `photos` 200, `opds` 401, `recovery` 401. Confirm the current
+`smoresnet-boot` healthchecks check and keep its ping URL at hand; the old line
+may point at a different check, and the URL is never committed.
+
+Take the root-only backup now, before staging anything. It is the rollback
+material for both `/etc` and the extension:
+
+<!-- names:legacy -->
+```sh
+backup=/root/edge-cutover-$(date -u +%Y%m%dT%H%M%SZ)
+sudo install -d -m 0700 "$backup"
+sudo tar -C / -czf "$backup/state.tgz" \
+  etc/smoresnet \
+  etc/caddy/edge.env \
+  etc/tmpfiles.d/smoresnet-edge.conf \
+  var/lib/smoresnet \
+  var/lib/extensions
+sudo tar -tzf "$backup/state.tgz" | LC_ALL=C sort | sudo tee "$backup/state.paths" >/dev/null
+sudo sha256sum "$backup/state.tgz" | sudo tee "$backup/state.tgz.sha256"
+```
+
+Prove the archive lists the old paths, and read the digest it recorded:
 
 ```sh
+sudo cat /root/edge-cutover-*/state.paths
+sudo cat /root/edge-cutover-*/state.tgz.sha256
+```
+
+#### 2. Stage the copies
+
+Copy every operator file; move nothing. The old deployment keeps serving from
+the old paths until the switch, and a failed new boot still finds them.
+
+<!-- names:legacy -->
+```sh
+sudo install -d -m 0700 /etc/homelab
+sudo install -d -m 0755 /var/lib/homelab
+
+sudo cp -a /etc/smoresnet/notifications.yaml /etc/homelab/notifications.yaml
+# the old key was edge-boot; the page reads smoresnet-boot
+sudo sh -c 'umask 077; grep -q "^smoresnet-boot:" /etc/homelab/notifications.yaml ||
+  printf "smoresnet-boot: %s\n" "<ping url>" >>/etc/homelab/notifications.yaml'
+sudo chown root:root /etc/homelab/notifications.yaml
+sudo chmod 0600 /etc/homelab/notifications.yaml
+
+sudo cp -a /etc/smoresnet/tailscale-authkey /etc/homelab/tailscale-authkey
+sudo chmod 0600 /etc/homelab/tailscale-authkey
+sudo sh -c 'test ! -e /etc/smoresnet/recovery.secret ||
+  cp -a /etc/smoresnet/recovery.secret /etc/homelab/recovery.secret'
+
+sudo cp -a /var/lib/smoresnet/tailscale-enrolled /var/lib/homelab/tailscale-enrolled
+sudo cp -a /var/lib/smoresnet/tailnet-node-id /var/lib/homelab/tailnet-node-id
+
+sudo install -m 0640 -o root -g caddy /etc/caddy/edge.env /etc/caddy/site.env
+```
+
+The notification copy keeps the old line and gains the current one; the page
+reads only `smoresnet-boot`. A plain copy that leaves only the old key makes
+every page a silent exit 0. The environment file must be `0640 root:caddy`, or
+the unit's `EnvironmentFile` and `caddy-apply` cannot read it.
+
+Prove the copies without touching the old paths:
+
+<!-- names:legacy -->
+```sh
+sudo grep -q '^smoresnet-boot:' /etc/homelab/notifications.yaml && echo notifications-staged
+sudo test -e /var/lib/homelab/tailscale-enrolled && echo marker-staged
+sudo cmp /etc/caddy/edge.env /etc/caddy/site.env && echo site-env-identical
+sudo stat -c '%a %U:%G %n' /etc/homelab/notifications.yaml \
+  /etc/homelab/tailscale-authkey /etc/caddy/site.env
+for name in photos opds recovery; do
+  printf '%-10s ' "$name"
+  curl -sS -o /dev/null -w '%{http_code}\n' "https://$name.sammohr.dev"
+done
+```
+
+Expected: `notifications-staged`, `marker-staged`, `site-env-identical`,
+`600 root:root`, `600 root:root`, `640 root:caddy`, and the three codes from
+step 1.
+
+#### 3. Stage the extension
+
+The image ships its own signed baseline and installs it only when
+`/var/lib/extensions/edge.sysext.raw` is absent. The old image used the same
+asset name, so an old payload left in place would merge under the new image and
+fail Caddy. Preserve it as the extension half of the rollback and make the
+active path absent:
+
+<!-- names:legacy -->
+```sh
+sudo systemd-sysext status
+sudo ls -l /var/lib/extensions/edge.sysext.raw*
+sudo sh -c '[ ! -e /var/lib/extensions/edge.sysext.raw ] ||
+  mv -f /var/lib/extensions/edge.sysext.raw /var/lib/extensions/edge.sysext.raw.legacy'
+sudo test ! -e /var/lib/extensions/edge.sysext.raw && echo baseline-will-install
+sudo ls -l /var/lib/extensions/
+```
+
+Leave `edge.sysext.raw.prev` where it is. Do not refresh the merged view now:
+the old deployment keeps serving what it merged until the reboot.
+
+#### 4. Stop the old timers and pre-warm the certificates
+
+The old update timer would switch the box back to a digest and the old
+extension timer would merge a payload the new image does not read. Stop and
+mask both before the switch, and leave them masked:
+
+<!-- names:legacy -->
+```sh
+sudo systemctl stop smoresnet-platform-update.timer smoresnet-sysext-update.timer
+sudo systemctl mask smoresnet-platform-update.timer smoresnet-sysext-update.timer
+systemctl is-enabled smoresnet-platform-update.timer smoresnet-sysext-update.timer
+```
+
+Expected: `masked` twice.
+
+`bootstrap` and `mta-sts` have no certificate in `/var/lib/caddy` yet, and the
+new Caddyfile disables the HTTP challenge, so a temporary Caddy must own 443
+and order both before the cutover boot. The new configuration is the checkout's,
+not the old image's:
+
+```sh
+sudo install -d -m 0755 /run/caddy-prewarm
+sudo install -m 0644 hosts/edge/rootfs/usr/share/homelab/Caddyfile /run/caddy-prewarm/Caddyfile
+sudo install -m 0640 -o root -g caddy /etc/caddy/site.env /run/caddy-prewarm/site.env
+```
+
+Stop the old Caddy, run the new Caddyfile under the same account and storage
+directory, and watch the orders:
+
+```sh
+sudo systemctl stop caddy.service
+sudo systemd-run --unit=caddy-prewarm \
+  --property=User=caddy --property=Group=caddy \
+  --property=AmbientCapabilities=CAP_NET_BIND_SERVICE \
+  --property=EnvironmentFile=/run/caddy-prewarm/site.env \
+  --property=WorkingDirectory=/var/lib/caddy \
+  /usr/bin/caddy run --environ --config /run/caddy-prewarm/Caddyfile --adapter caddyfile
+sudo journalctl -fu caddy-prewarm.service
+```
+
+In a second shell, wait for both certificates to appear:
+
+```sh
+sudo ls -d /var/lib/caddy/.local/share/caddy/certificates/*/bootstrap.sammohr.dev
+sudo ls -d /var/lib/caddy/.local/share/caddy/certificates/*/mta-sts.sammohr.dev
+```
+
+Then stop the temporary unit and put the old Caddy back for the remainder of
+the window:
+
+```sh
+sudo systemctl stop caddy-prewarm.service
+sudo systemctl reset-failed caddy-prewarm.service
+sudo systemctl start caddy.service
+```
+
+Both certificates live under `/var/lib/caddy`, which the new image keeps at the
+same path. Skipping this step makes the first cutover boot order inside
+greenboot's 60 s budget; one rollback and a green retry is the accepted failure,
+which is why the step is here.
+
+#### 5. Switch to the tag and take the full reboot
+
+The old image's bootc has no soft-reboot path. Switch once to the published tag;
+the switch stages the deployment, so the cutover boot is a full reboot. Confirm
+the switch with `bootc status`, then reboot:
+
+```sh
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/edge:latest
+sudo bootc status
+sudo systemctl reboot
+```
+
+`bootc switch` uses the running host's policy, so the pull verifies the
+repository's signature. If this bootc version tries a soft reboot instead of
+staging, force the full one (§Soft reboot).
+
+#### 6. Verify the new deployment, then sweep
+
+Only a green greenboot verdict and five answering names allow cleanup:
+
+```sh
+sudo bootc status                     # names edge:latest, not @sha256:
+systemctl list-timers platform-update.timer sysext-update.timer
+sudo systemctl cat platform-update.service
+systemd-sysext status
+sudo systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service
+```
+
+Expected: the booted deployment names `edge:latest`; both timers are active;
+`platform-update.service` carries
+`ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto` and
+`OnFailure=deploy-page@%n.service`; the sysext baseline is merged; the
+healthcheck is `success`/`0`.
+
+```sh
+for name in bootstrap photos opds recovery mta-sts; do
+  printf '%-10s %s\n' "$name" "$(dig +short "$name.sammohr.dev")"
+done
+for name in photos opds recovery; do
+  printf '%-10s ' "$name"
+  curl -sS -o /dev/null -w '%{http_code}\n' "https://$name.sammohr.dev"
+done
+printf '%-10s ' bootstrap
+curl -sS -o /dev/null -w '%{http_code}\n' https://bootstrap.sammohr.dev
+curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
+scripts/verify-fleet.sh
+```
+
+Expected: `photos` 200, `opds` 401, `recovery` 401, `bootstrap` 302, and the
+MTA-STS policy body. A rollback here means the cutover boot did not serve; do
+not clean up.
+
+Once green, remove the legacy state and sweep the `/etc` links the old image
+left behind:
+
+<!-- names:legacy -->
+```sh
+sudo rm -rf /etc/smoresnet
+sudo rm -f /etc/caddy/edge.env /etc/tmpfiles.d/smoresnet-edge.conf
+sudo rm -rf /var/lib/smoresnet
 sudo find /etc/systemd/system -xtype l -delete
+sudo systemctl daemon-reload
 ```
 
-Prove the two files the units read are where they now look:
+The masks survive the sweep because they point at `/dev/null`; they keep the old
+digest updater and the old extension timer off if a rollback boots the old
+deployment. Prove the cleanup:
+
+<!-- names:legacy -->
+```sh
+sudo test ! -e /etc/smoresnet &&
+  sudo test ! -e /etc/caddy/edge.env &&
+  sudo test ! -e /etc/tmpfiles.d/smoresnet-edge.conf &&
+  sudo test ! -e /var/lib/smoresnet &&
+  echo legacy-paths-gone
+sudo find /etc/systemd/system -xtype l     # no output
+systemctl is-enabled smoresnet-platform-update.timer smoresnet-sysext-update.timer   # masked
+```
+
+Keep the backup and the preserved legacy extension until the first scheduled
+03:30 window after the cutover has been green. That window is the proof the new
+update path works:
 
 ```sh
-sudo grep -q '^smoresnet-boot:' /etc/homelab/notifications.yaml && echo staged
-sudo test -e /var/lib/homelab/tailscale-enrolled && echo enrolled
+journalctl -u platform-update.service --no-pager -n 80
+sudo bootc upgrade --check
 ```
+
+#### 7. Rollback
+
+**Automatic.** A red greenboot check boots the previous deployment. The copies
+made in step 2 are what let that boot work: the old image still finds its
+environment file, operator files, enrollment marker and tmpfiles fragment, and
+the masked timers keep its nightly digest switch from reapplying the broken
+image. If the new boot installed its baseline over the old extension, restore
+the preserved payload after the rollback boot:
+
+<!-- names:legacy -->
+```sh
+sudo cp -f /var/lib/extensions/edge.sysext.raw.legacy /var/lib/extensions/edge.sysext.raw
+sudo systemd-sysext refresh
+sudo systemctl restart caddy.service
+```
+
+**Manual, before cleanup.** Stage the rollback, restore the extension, and
+reboot:
+
+<!-- names:legacy -->
+```sh
+sudo bootc rollback
+sudo systemctl stop sysext-update.timer
+sudo cp -f /var/lib/extensions/edge.sysext.raw.legacy /var/lib/extensions/edge.sysext.raw
+sudo systemd-sysext refresh
+sudo systemctl restart caddy.service
+sudo systemctl reboot
+```
+
+`bootc rollback` reverts `/usr` only. The old extension is the part it does not
+restore, and `systemd-sysext refresh` is what merges it back before the reboot.
+
+**After cleanup.** The old `/etc` is gone, so restore the backup first, then
+roll back:
+
+<!-- names:legacy -->
+```sh
+backup=$(sudo ls -d /root/edge-cutover-* | tail -1)
+sudo tar -C / -xzf "$backup/state.tgz"
+sudo bootc rollback
+sudo systemctl reboot
+```
+
+The archive carries `edge.sysext.raw` as it was before step 3, so the old
+deployment boots with its own extension as well as its own `/etc`. Prove Caddy
+after that boot:
+
+```sh
+sudo systemd-sysext status
+systemctl status caddy.service
+```
+
+**Rollback loop guard.** Leave the old timers masked after any rollback until a
+replacement image is published. Unmasking them lets the old deployment's 03:30
+digest switch reapply the same broken image.
 
 ## The zone, when it changes
 
