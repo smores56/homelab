@@ -248,8 +248,10 @@ unset _q
 }
 
 @test "the proxy unit runs the shipped program" {
-  grep -q '^Exec=/usr/libexec/agent-proxy$' "$agent_proxy" &&
-    grep -qF 'apps/agent_proxy/proxy.py /usr/libexec/agent-proxy' images/agent-runtime/Containerfile
+  grep -q '^Exec=/usr/libexec/apps/agent_proxy/proxy.py$' "$agent_proxy" &&
+    grep -q '^Environment=PYTHONPATH=/usr/libexec$' "$agent_proxy" &&
+    grep -qF 'apps/agent_proxy/proxy.py /usr/libexec/apps/agent_proxy/proxy.py' images/agent-runtime/Containerfile &&
+    grep -qF 'apps/_shared/proxy_core.py /usr/libexec/apps/_shared/proxy_core.py' images/agent-runtime/Containerfile
 }
 
 # The browsing collector reads the account's history through this binary
@@ -437,9 +439,12 @@ unset _q
 }
 
 @test "the tinyfish image ships the proxy as its entrypoint" {
-  grep -qF 'apps/tinyfish_proxy/proxy.py /usr/libexec/tinyfish-proxy' \
+  grep -qF 'apps/tinyfish_proxy/proxy.py /app/apps/tinyfish_proxy/proxy.py' \
     apps/tinyfish_proxy/image/Containerfile &&
-    grep -qxF 'ENTRYPOINT ["python3", "/usr/libexec/tinyfish-proxy"]' \
+    grep -qF 'apps/_shared/proxy_core.py /app/apps/_shared/proxy_core.py' \
+      apps/tinyfish_proxy/image/Containerfile &&
+    grep -qE '^    PYTHONPATH=/app$' apps/tinyfish_proxy/image/Containerfile &&
+    grep -qxF 'ENTRYPOINT ["python3", "/app/apps/tinyfish_proxy/proxy.py"]' \
       apps/tinyfish_proxy/image/Containerfile
 }
 
@@ -611,10 +616,10 @@ unset _model_context
 # The image split: `gh` is the machine user, `sdlc` is smores56, and git pushes
 # with the machine user's credential. The wrappers read mounted files, so the
 # gateway environment never holds either token.
-@test "the nanobot image ships gh, the sdlc CLI and the identity wrappers" {
+@test "the nanobot image ships gh, the sdlc wrapper and the identity wrappers" {
   grep -qxF '      gh \' images/nanobot/Containerfile &&
-    test -f images/nanobot/sdlc/sdlc_issues.py &&
-    grep -qF 'COPY images/nanobot/sdlc /opt/sdlc' images/nanobot/Containerfile &&
+    ! grep -qF 'images/nanobot/sdlc' images/nanobot/Containerfile &&
+    ! grep -qF '/opt/sdlc' images/nanobot/Containerfile &&
     grep -qF 'COPY images/nanobot/bin/gh /usr/local/bin/gh' images/nanobot/Containerfile &&
     grep -qF 'COPY images/nanobot/bin/sdlc /usr/local/bin/sdlc' images/nanobot/Containerfile &&
     grep -qF 'COPY images/nanobot/bin/agent-git-credential /usr/local/bin/agent-git-credential' images/nanobot/Containerfile &&
@@ -622,9 +627,11 @@ unset _model_context
     grep -qF "user.email 'smores56-agent@users.noreply.github.com'" images/nanobot/Containerfile
 }
 
-@test "the sdlc wrapper always selects the sdlc token" {
+@test "the sdlc wrapper reads the checkout and always selects the sdlc token" {
   grep -qF 'SDLC_GH_TOKEN_FILE:-/run/secrets/sdlc-github-token' images/nanobot/bin/sdlc &&
-    grep -qF 'exec python3 /opt/sdlc/sdlc_issues.py "$@"' images/nanobot/bin/sdlc
+    grep -qF 'sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}' images/nanobot/bin/sdlc &&
+    grep -qF '[ -r "$script" ]' images/nanobot/bin/sdlc &&
+    grep -qF 'exec python3 "$script" "$@"' images/nanobot/bin/sdlc
 }
 
 @test "the gh wrapper keeps an existing token and otherwise reads the machine token" {
@@ -633,13 +640,18 @@ unset _model_context
     grep -qF 'exec /usr/bin/gh "$@"' images/nanobot/bin/gh
 }
 
-# nanobot discovers `$workspace/skills`; the seed copies the vendored tree once
-# so an agent edit survives a reboot and a skill change is a deliberate re-copy.
-@test "the seed copies the vendored skills into the general workspace" {
-  test -d hosts/server/rootfs/usr/share/homelab/agent/skills/sdlc &&
+# nanobot discovers `$workspace/skills`; the seed copies the sdlc checkout once
+# so an agent edit survives a reboot and a skill change is a checkout update.
+@test "the seed copies the sdlc checkout's skills into the general workspace" {
+  ! test -d hosts/server/rootfs/usr/share/homelab/agent/skills &&
+    grep -qF 'sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}' "$seed_script" &&
+    grep -qF 'if [[ -d $sdlc_dir/skills ]]; then' "$seed_script" &&
+    grep -qF 'leaving the workspace skills alone' "$seed_script" &&
     grep -qF 'if [[ $state == general ]]; then' "$seed_script" &&
-    grep -qF 'cp -rn "$template_dir/skills/." "$home/workspace/skills/"' "$seed_script" &&
-    grep -qF 'chown -R 1000:1000 "$home/workspace/skills"' "$seed_script"
+    grep -qF 'cp -rn "$sdlc_dir/skills/." "$home/workspace/skills/"' "$seed_script" &&
+    grep -qF 'chown -R 1000:1000 "$home/workspace/skills"' "$seed_script" &&
+    grep -qxF 'Volume=/srv/git:/srv/git:ro' "$seed_quadlet" &&
+    grep -qF 'zfs-ready@raw-git.service' "$seed_quadlet"
 }
 
 @test "each agent unit runs the nanobot gateway against its dataset" {
@@ -661,7 +673,7 @@ unset _model_context
 #     now (images/agent-runtime/Containerfile), so a path is delivered when that
 #     image installs it, when a Volume= or Secret= puts it there, or when it is one
 #     of the interpreters every image carries. agent-proxy once shipped
-#     `Exec=/usr/libexec/agent-proxy` with neither a mount nor the program, and
+#     `Exec=/usr/libexec/apps/agent_proxy/proxy.py` with neither a mount nor the program, and
 #     python3 started against a path that was not there -- this is the assertion
 #     that would have caught it.
 

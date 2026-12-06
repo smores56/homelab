@@ -24,6 +24,7 @@ set -euo pipefail
 
 secrets_dir=${HOMELAB_SECRETS_DIR:-/run/homelab/secrets}
 template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/usr/share/homelab/agent}
+sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}
 agent_root=${SMORTRESS_AGENT_ROOT:-/var/lib/agent}
 
 die() {
@@ -159,13 +160,18 @@ for spec in personal:local general:general; do
   # nanobot discovers skills under `$workspace/skills`, and the workspace is
   # /opt/data/workspace. The phase skills are the general deployment's: the
   # personal side has no GitHub identity and its local model is sized for the
-  # data plane. Seed the vendored copy once (`cp -n`) so an agent edit survives
-  # a reboot; a platform change to a skill is a re-copy commit, not a silent
+  # data plane. The source is the sdlc checkout mounted read-only at /srv/git,
+  # not a copy in this image. Seed it once (`cp -n`) so an agent edit survives a
+  # reboot; a platform change to a skill is a checkout update, not a silent
   # overwrite of the live agent's copy.
   if [[ $state == general ]]; then
     install -d -o 1000 -g 1000 -m 0750 "$home/workspace" "$home/workspace/skills"
-    cp -rn "$template_dir/skills/." "$home/workspace/skills/"
-    chown -R 1000:1000 "$home/workspace/skills"
+    if [[ -d $sdlc_dir/skills ]]; then
+      cp -rn "$sdlc_dir/skills/." "$home/workspace/skills/"
+      chown -R 1000:1000 "$home/workspace/skills"
+    else
+      echo "agent-config-seed: $sdlc_dir/skills is missing; leaving the workspace skills alone" >&2
+    fi
   fi
 
   # The collectors' quarantine and the derived index exist only on the personal
