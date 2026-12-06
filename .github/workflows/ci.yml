@@ -251,7 +251,13 @@ jobs:
             exit 0
           fi
           mapfile -t suites <"$RUNNER_TEMP/suites"
-          bats --jobs "$(nproc)" --no-parallelize-within-files "${suites[@]}"
+          mkdir -p "$RUNNER_TEMP/junit"
+          status=0
+          bats --report-formatter junit -o "$RUNNER_TEMP/junit" \
+            --jobs "$(nproc)" --no-parallelize-within-files "${suites[@]}" || status=$?
+          # A skip is not a pass: tests/skips.tsv owns every allowance.
+          tests/skips.sh "$RUNNER_TEMP/junit/report.xml" "${suites[0]}" || status=1
+          exit "$status"
 
       - name: install pytest and the pinned requirements
         # Most suites beside lib/python and the other apps are stdlib-only; the

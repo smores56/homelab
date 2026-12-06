@@ -88,7 +88,9 @@ pytest reads — `pyproject.toml`, anything under a `testpaths` root (`lib/pytho
 `apps/`), or a pytest config file — and the local gate runs the same
 `tests/pytest-dirs.sh` selection through a cached uv environment. The recovery
 suite's tests need the versions `lib/python/recovery/requirements.lock` pins,
-which the environment installs.
+which the environment installs. A skip is not a pass: every suite that skips
+needs a row in `tests/skips.tsv` (`suite<TAB>max<TAB>reason`), and
+`tests/skips.sh` fails a run that skips without one or over its budget.
 
 `git config core.hooksPath .githooks` installs the pre-push hook, which runs
 `tests/gate.sh run --base origin/main`. A push that updates `main` runs the

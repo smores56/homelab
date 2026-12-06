@@ -9,6 +9,9 @@ load helpers
 gate=$repo_root/tests/gate.sh
 
 setup() {
+    # The outer gate may be a full run; a nested gate in these tests must not
+    # inherit that or its own plan. The pytest overrides are per test too.
+    unset GATE_FULL GATE_PYTEST_PYTHON GATE_PYTEST_VENV SKIPS_TSV
     export GATE_CACHE="$BATS_TEST_TMPDIR/cache"
     # The real lock directory belongs to whatever gate is running this suite;
     # a run of this file by gate.sh would otherwise block on its own lock.
@@ -156,7 +159,7 @@ planned() {  # planned: the suites a plan printed, in order
     assert_success
     assert_output --partial "same tree as the last green run"
     # It is information: status prints it and runs nothing.
-    assert_output --partial "nothing is skipped"
+    assert_output --partial "every planned suite ran"
     assert_equal "$(find "$GATE_CACHE/runs" -mindepth 1 -maxdepth 1 -type d | wc -l)" 1
 }
 
@@ -402,4 +405,15 @@ SH
     assert_failure
     assert_output --partial "not executable"
     jq -e '.last.exit != 0' "$GATE_CACHE/timings.json"
+}
+
+@test "a skip without a budget row fails the gate and the ledger" {
+    suite=$BATS_TEST_TMPDIR/skipping.bats
+    printf '@test "skips" { skip "no tool"; }\n' >"$suite"
+
+    run sh "$gate" run --suite "$suite"
+    assert_failure
+    assert_output --partial "the skip budget failed"
+    jq -e '.last.exit != 0' "$GATE_CACHE/timings.json"
+    jq -e '.last.skipped == 1' "$GATE_CACHE/timings.json"
 }

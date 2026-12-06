@@ -252,18 +252,19 @@ fold_ledger() { # <junit xml> <wall> <exit> <suites>
   mkdir -p "$cache" || exit 1
   # testsuite attributes are name, tests, failures, errors, skipped, time: the
   # failure counts are what tell a cost from the seconds a red suite reached.
-  sed -n 's/.*<testsuite name="\([^"]*\)"[^>]*failures="\([0-9]*\)"[^>]*errors="\([0-9]*\)"[^>]*time="\([0-9.]*\)".*/\1\t\2\t\3\t\4/p' \
+  sed -n 's/.*<testsuite name="\([^"]*\)"[^>]*failures="\([0-9]*\)"[^>]*errors="\([0-9]*\)"[^>]*skipped="\([0-9]*\)"[^>]*time="\([0-9.]*\)".*/\1\t\2\t\3\t\4\t\5/p' \
     "$xml" >"$scratch/xml" 2>/dev/null || : >"$scratch/xml"
   # bats' junit formatter emits names relative to the first suite's directory
   # and absolute paths for anything outside it.
   awk -F'\t' -v dir="$first_dir" -v root="$root" '{
             path = ($1 ~ /^\//) ? $1 : dir "/" $1
             if (index(path, root "/") == 1) path = substr(path, length(root) + 2)
-            print path "\t" $4 "\t" (($2 + $3) > 0 ? "1" : "0")
+            print path "\t" $5 "\t" (($2 + $3) > 0 ? "1" : "0") "\t" $4
         }' "$scratch/xml" >"$scratch/mapped"
   run_json=$(jq -R -s '
         split("\n") | map(select(length > 0) | split("\t") |
-            {(.[0]): {seconds: (.[1] | tonumber), failed: (.[2] == "1")}}) |
+            {(.[0]): {seconds: (.[1] | tonumber), failed: (.[2] == "1"),
+                       skipped: (.[3] | tonumber)}}) |
             add // {}' <"$scratch/mapped")
   now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   head=$(git -C "$root" rev-parse HEAD)
@@ -303,12 +304,15 @@ fold_ledger() { # <junit xml> <wall> <exit> <suites>
                     # the last pass recorded and says the run was red.
                     if $e.value.failed and ((.[$e.key].seconds) != null)
                     then .[$e.key] = {seconds: .[$e.key].seconds,
-                                      at: $at, failed: true}
+                                      at: $at, failed: true,
+                                      skipped: $e.value.skipped}
                     else .[$e.key] = {seconds: $e.value.seconds,
-                                      at: $at, failed: $e.value.failed}
+                                      at: $at, failed: $e.value.failed,
+                                      skipped: $e.value.skipped}
                     end))
             | .last = {at: $at, source: $source, suites: $count, serial: $serial,
-                       wall: $wall, exit: $exit, head: $head, dirty: $dirty}
+                       wall: $wall, exit: $exit, head: $head, dirty: $dirty,
+                       skipped: ([$run[] | .skipped] | add // 0)}
             | .last.pytest_seconds = null
             | .last.pytest_dirs = 0
             | .last.pytest_exit = null' \
@@ -551,6 +555,15 @@ do_run() {
       exec bats "$@" $ordered
     )
     bats_rc=$?
+    # The skip verdict is part of the bats verdict: fold the combined result,
+    # or the ledger records a green run for a gate that exited red.
+    # Fail closed when bats wrote no report: a run with no skip verdict is not
+    # a green run.
+    tests/skips.sh "$rundir/report.xml" "$(printf '%s\n' "$ordered" | head -n1)" ||
+      {
+        printf 'gate: the skip budget failed\n' >&2
+        bats_rc=1
+      }
     [ "$bats_rc" -ne 0 ] && rc=1
     bats_wall=$(($(date +%s) - start))
     fold_ledger "$rundir/report.xml" "$bats_wall" "$bats_rc" "$ordered" ||
@@ -586,7 +599,7 @@ do_status() {
     return 1
   fi
   jq -r '.last |
-        "last run  \(.at)  \(.source) plan  \(.suites) suites  recorded suite time \(.serial)s  wall \(.wall)s  exit \(.exit)"' \
+        "last run  \(.at)  \(.source) plan  \(.suites) suites  recorded suite time \(.serial)s  wall \(.wall)s  exit \(.exit)  skipped \(.skipped // 0)"' \
     "$ledger"
   if jq -e '.pytest.last' "$ledger" >/dev/null 2>&1; then
     jq -r '.pytest.last |
@@ -600,7 +613,7 @@ do_status() {
   if [ "$(jq -r '.last.exit' "$ledger")" = 0 ] &&
     [ "$(jq -r '.last.head' "$ledger")" = "$head" ] &&
     [ "$(jq -r '.last.dirty' "$ledger")" = "$dirty" ]; then
-    printf 'same tree as the last green run at %s (information only; nothing is skipped)\n' \
+    printf 'same tree as the last green run at %s (information only; every planned suite ran)\n' \
       "$(jq -r '.last.at' "$ledger")"
   fi
   printf 'slowest suites recorded:\n'

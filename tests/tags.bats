@@ -336,9 +336,9 @@ normalize() {  # normalize <path>: drop . and .. segments without touching the d
     # drop fails as stale.
     base=$(git -C "$repo_root" merge-base origin/main HEAD 2>/dev/null ||
         git -C "$repo_root" rev-parse -q --verify HEAD^1 2>/dev/null) || base=''
-    [ -n "$base" ] || skip "no base to compare the table with"
+    [ -n "$base" ] || fail "no base to compare the table with"
     old=$(git -C "$repo_root" show "$base:tests/tags.tsv" 2>/dev/null) || old=''
-    [ -n "$old" ] || skip "$base has no tests/tags.tsv to compare with"
+    [ -n "$old" ] || fail "$base has no tests/tags.tsv to compare with"
     printf '%s\n' "$old" >"$BATS_TEST_TMPDIR/old.tsv"
     ack=${TAGS_SHRINK:-$repo_root/tests/tags-shrink.tsv}
     prior=$BATS_TEST_TMPDIR/prior.tsv
@@ -622,7 +622,7 @@ area_of_path() {  # area_of_path <suite>: the file_tags area its path derives
         return
     fi
     case $rel in
-        ci-guard.bats | lint.bats | tags.bats | gate.bats) printf 'lint\n' ;;
+        ci-guard.bats | lint.bats | tags.bats | gate.bats | skips.bats) printf 'lint\n' ;;
         docs.bats) printf 'docs\n' ;;
         actionlint.bats) printf 'actionlint\n' ;;
         tofu-fmt.bats) printf 'tofu\n' ;;
