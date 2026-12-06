@@ -1,13 +1,27 @@
 # Nothing installs this tree: every consumer names `lib/python` on PYTHONPATH,
-# so there is no packaging metadata here to read. This file is the pytest and
-# ruff project, and nothing else.
+# so there is no packaging metadata here to read. This file configures the uv
+# environment (pytest, ruff, ty) and the tools it runs, and nothing else.
+#
+# `uv sync` builds `.venv` from the dev group below; `uv.lock` pins it. The
+# group mirrors the versions lib/python/recovery/requirements.lock pins for the
+# operator blob, because uv takes the group while the runbook keeps the lock.
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+  "cryptography==50.0.2",
+  "pytest==9.2.0",
+  "ruff==0.17.5",
+  "ty==1.2.0",
+  "zxcvbn==4.5.0",
+]
 
 # Run from the repository root. The two roots on the path are the ones the
 # packages are imported from, so a test module never inserts its own: tests sit
 # beside the code and are discovered by directory, not by a shell wrapper.
-# The recovery suite imports cryptography and zxcvbn from
-# lib/python/recovery/requirements.lock, so the interpreter that runs it needs
-# those installed. Every other suite is stdlib-only.
+# The recovery suite imports cryptography and zxcvbn, pinned in the dev group
+# below; every other suite is stdlib-only.
 [tool.pytest.ini_options]
 testpaths = ["lib/python", "apps"]
 pythonpath = [".", "lib/python"]
@@ -24,3 +38,9 @@ select = ["E", "F", "W", "I", "UP", "B"]
 ignore = [
   "E501",
 ]
+
+# ty reads the same two import roots pytest does; `python-version` matches the
+# host and runtime containers. App code stays 3.13-compatible under
+# apps/ruff.toml, but ty checks the whole tree against 3.14's stdlib.
+[tool.ty.environment]
+python-version = "3.14"

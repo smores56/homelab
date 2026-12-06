@@ -5,3 +5,9 @@
 [tasks.check]
 description = "Run the repository gate against origin/main"
 run = "TMPDIR=/var/tmp tests/gate.sh run --base origin/main"
+
+# The type check on its own, for a fast inner loop. The gate runs the same
+# command through tests/lint.bats, and CI runs it whenever Python changes.
+[tasks.ty]
+description = "Type-check the tree with ty"
+run = "uv run --frozen ty check"

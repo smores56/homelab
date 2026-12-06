@@ -36,11 +36,14 @@ BATS_ASSERT_VERSION=2.2.4
 BATS_ASSERT_SHA256=e305df20c4c36cba4570e10f1cd824efb1ae71d88b5ef474550781ebee04192f
 BATS_LIB_DEST=${BATS_LIB_DEST:-${XDG_DATA_HOME:-$HOME/.local/share}/bats}
 
-# The two formatters the lint area runs. ruff ships its binary inside a release
-# archive named for the target, so the tarball digest is the pin and the path
-# inside it is fixed; shfmt publishes the binary alone, like sops.
-RUFF_VERSION=0.17.5
-RUFF_SHA256=7d261fc981a784668e19e9fa6ad437bfd95b67f2dc263fc1eab87d54d72fcc90
+# The Python tool environment's runner: ruff, ty and pytest are pinned in
+# uv.lock and installed from it, so this is the only Python binary fetched. The
+# release tarball ships `uv` and `uvx`, both named for the target.
+UV_VERSION=0.13.8
+UV_SHA256=5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
+
+# The shell formatter the lint area runs. shfmt publishes the binary alone,
+# like sops.
 SHFMT_VERSION=3.14.1
 SHFMT_SHA256=76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf
 
@@ -85,10 +88,11 @@ fetch "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/res
 bzip2 -dc "$tmp/restic.bz2" >"$tmp/restic"
 install -m 0755 "$tmp/restic" "$dest/restic"
 
-fetch "https://github.com/astral-sh/ruff/releases/download/${RUFF_VERSION}/ruff-x86_64-unknown-linux-gnu.tar.gz" \
-  ruff.tar.gz "$RUFF_SHA256"
-tar -xzf "$tmp/ruff.tar.gz" -C "$tmp"
-install -m 0755 "$tmp/ruff-x86_64-unknown-linux-gnu/ruff" "$dest/ruff"
+fetch "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz" \
+  uv.tar.gz "$UV_SHA256"
+tar -xzf "$tmp/uv.tar.gz" -C "$tmp"
+install -m 0755 "$tmp/uv-x86_64-unknown-linux-gnu/uv" \
+  "$tmp/uv-x86_64-unknown-linux-gnu/uvx" "$dest/"
 
 fetch "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64" \
   shfmt "$SHFMT_SHA256"
@@ -135,5 +139,5 @@ install_lib bats-assert "$BATS_ASSERT_VERSION" "$BATS_ASSERT_SHA256"
 "$dest/restic" version
 "$dest/bats" --version
 "$dest/parallel" --version | head -n 1
-"$dest/ruff" --version
+"$dest/uv" --version
 "$dest/shfmt" --version

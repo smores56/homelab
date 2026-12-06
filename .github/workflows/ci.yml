@@ -176,6 +176,9 @@ jobs:
           # would load. Conservative on purpose: a path pytest would collect must
           # never skip the run, so every *.py counts, wherever it sits.
           flag pytest '^(pyproject\.toml|pytest\.ini|tox\.ini|setup\.cfg|conftest\.py|lib/python/|apps/)|\.py$'
+          # ty reads the same tree pytest does, plus the lock and interpreter
+          # pin that decide which Python it resolves against.
+          flag ty '^(pyproject\.toml|uv\.lock|\.python-version)|\.py$'
           # Both comparisons the deleted drift job ran.
           flag drift '^(\.sops\.yaml|lib/|hosts/|scripts/check/(sops-drift|lib-drift)\.sh|scripts/sops-policy\.py)'
           # The code that decides this check: only the owner may edit it. Read
@@ -261,14 +264,6 @@ jobs:
           tests/skips.sh "$RUNNER_TEMP/junit/report.xml" "${suites[0]}" || status=1
           exit "$status"
 
-      - name: install pytest and the pinned requirements
-        # Most suites beside lib/python and the other apps are stdlib-only; the
-        # recovery suite imports cryptography and zxcvbn from its own lock.
-        if: steps.select.outputs.pytest == 'true'
-        run: |
-          python -m pip install --disable-pip-version-check pytest
-          python -m pip install --disable-pip-version-check \
-            -r lib/python/recovery/requirements.lock
       # One invocation per tests directory. The root run cannot work: two apps
       # ship a tests/test_proxy.py, and pytest maps both to `tests.test_proxy`
       # unless the whole tree is one package. Per directory keeps every suite
@@ -291,13 +286,16 @@ jobs:
           printf 'pytest directories (%s):\n' "${#suites[@]}"
           printf '  %s\n' "${suites[@]}"
           status=0
-          # `python -m pytest`, not `pytest`: the interpreter setup-python put
-          # on PATH is the one the toolchain targets (3.14, whose grammar the
-          # tree's except clauses use), and the console script can be another.
+          # `uv run` resolves the interpreter and the locked environment, so a
+          # suite never runs against another Python or package set.
           for suite in "${suites[@]}"; do
-            python -m pytest -q "$suite" || status=1
+            uv run --frozen python -m pytest -q "$suite" || status=1
           done
           exit "$status"
+
+      - name: ty
+        if: steps.select.outputs.ty == 'true'
+        run: uv run --frozen ty check
 
       # scripts/sops-policy.py is canonical here: the checker renders
       # .sops.yaml from it and runs the keyless policy check, so this needs no

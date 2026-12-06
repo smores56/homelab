@@ -17,6 +17,8 @@ __pycache__/
 # ruff's and pytest's local caches
 .ruff_cache/
 .pytest_cache/
+# uv's project environment and its local lock cache
+.venv/
 
 # A root-level image/ is never repository content: image sources live under
 # images/, apps/<name>/image/ and tests/image/, so a tree here is a mis-mounted
