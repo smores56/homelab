@@ -2309,17 +2309,24 @@ for a shipped `unit` row that does not verify the timer path starts none of the
 listed units — so fix the name or the unit file and publish. A start that fails
 is the same shape — named in the journal, counted, nonzero exit, no revert.
 
-To add a row, four edits and the checkers that hold them:
+To add a row, five edits and the checkers that hold them:
 
 1. Add `<source from the repository root>` and `<destination under /usr>`,
    tab-separated, to `hosts/server/sysext/payload.tsv`. A destination ending in
    `/` keeps the source's basename.
-2. Take the name out of `hosts/server/Containerfile`: the whole-directory copies
+2. If the source is a unit, delete its line from `hosts/server/boot-units.list`,
+   which is the image's half of the same decision. A unit under
+   `hosts/server/units/systemd/` has exactly one owner: the image ships it (a line
+   in that list) or the extension does (a row here). `lib/sysext/check-boundary.sh`
+   and `scripts/check/publish-scope.sh` refuse a unit in both files and a unit in
+   neither, so a unit added to `units/systemd` and left unclassified, or a moved
+   unit whose old line stays, fails the gate.
+3. Take the name out of `hosts/server/Containerfile`: the whole-directory copies
    are pruned by `lib/sysext/prune-image.sh` from the same table, but a name the
    Containerfile still mentions is refused by `lib/sysext/check-boundary.sh`, and
    so is a name in `deploy-units.txt` — a unit greenboot requires cannot ride a
    plane the updater replaces.
-3. If it is a unit with an `[Install]` section, add the tmpfiles `L` line under
+4. If it is a unit with an `[Install]` section, add the tmpfiles `L` line under
    `hosts/server/rootfs/etc/tmpfiles.d/homelab.conf` pointing at the `/usr` path
    the merge installs. The image cannot enable a unit it does not ship; the link is
    allowed to dangle until the first merge, which systemd reads as a unit to skip,
@@ -2327,10 +2334,10 @@ To add a row, four edits and the checkers that hold them:
    row live.
    A Quadlet needs no line — its generator writes the symlink from the file's own
    `[Install]`.
-4. Nothing else: every caller delegates its trigger to
+5. Nothing else: every caller delegates its trigger to
    `.github/workflows/classify-push.yml`, which classifies the push's paths with
    `scripts/check/publish-scope.sh`. The manifest row is the routing statement;
-   there is no second list to edit.
+   there is no second routing list to edit.
 
 `bats tests/image/sysext-boundary.bats` holds the boundary, and
 `hosts/server/check.sh` holds the symlink and the timer's home. The first landing

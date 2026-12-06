@@ -415,6 +415,10 @@ local_unit_file() { # <unit>
 # The agent plane follows the same move (SDLC #1241): a unit of it that becomes a
 # Quadlet the extension ships is not a unit this image enables any more, so its
 # key goes with the move rather than staying here as a decision nothing reads.
+#
+# The candidate set is the units the Containerfile enables (SDLC #1335): a payload
+# unit is never among them, because the image ships no unit to enable, and a key
+# for one would be the stale exemption the loop below refuses.
 declare -A unlisted_why=(
   ["cryptsetup-hdd.service"]='best-effort HDD unlock (ExecStart=-) is green with the backup disk unplugged, so it asserts nothing about the disk'
   ["tailscale-ssh-off.service"]='ConditionPathExists on tailscaled.state: a missing state file makes systemd skip it before the first enrollment, and a skip reads inactive'

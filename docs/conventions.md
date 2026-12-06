@@ -217,13 +217,20 @@ A change lands through its own artifact, never by an operator's hand:
   lives under `/usr/share`, and an image-shipped symlink is how a reader that
   insists on `/etc` finds it.
 
-Four artifacts keep the runtime plane honest, one owner each:
+Five artifacts keep the runtime plane honest, one owner each:
 
 - `hosts/<host>/sysext/payload.tsv` is the only list of what rides the extension:
   `<source> <destination>` per row, tab-separated, assembled by
   `lib/sysext/stage.sh`. The image stops shipping a row with
   `lib/sysext/prune-image.sh`, which reads the same table, so no Containerfile
   line names a pruned unit and the boundary check keeps its meaning.
+- `hosts/<host>/boot-units.list` is the other half of that decision (SDLC #1335):
+  a unit under `hosts/<host>/units/systemd/` has exactly one owner, the image
+  (a line here) or the extension (a payload row). A line carries the reason it
+  is the image's — a boot needs it before the merge, or the task that moves it
+  has not run — and the line is deleted by the move. `lib/sysext/check-boundary.sh`
+  and `scripts/check/publish-scope.sh` refuse a unit in both files and a unit in
+  neither, and `deploy-units.txt` may not name a payload unit.
 - `/usr/share/homelab/sysext-units.txt` is the staged units read back, written
   on every stage. The image cannot `systemctl enable` a unit it no longer ships,
   so each payload unit with an `[Install]` section gets its wants symlink from a

@@ -18,6 +18,12 @@
 #     /run/systemd/generator outranks /usr/lib, so the file name is not the
 #     collision to look for. The installed set is derived from the image's
 #     final stage with directory COPYs expanded, not from its text (SDLC #1286).
+#   * a unit under the host's units/systemd that has no single owner. Every unit
+#     file there is the image's (a line in boot-units.list beside the manifest)
+#     or the payload's (a row), never both and never neither: both is the
+#     overwrite above, neither is a file nobody ships and a start nobody
+#     performs (SDLC #1335, T4). The host directory is read from the manifest
+#     path, so a host with no allowlist is not judged.
 #
 # The image's comment lines are prose, not instructions: they explain a file the
 # payload owns without installing it, so only an instruction line that names the
@@ -213,4 +219,47 @@ while IFS=$'\t' read -r source dest; do
     fi
   fi
 done <"$manifest"
+
+# Every unit the host authors has exactly one owner (SDLC #1335, T4). The host
+# directory comes from the manifest path, so the edge and the laptop -- which
+# carry no allowlist -- are not judged by this rule.
+host_dir=$(dirname -- "$(dirname -- "$(normpath "$manifest")")")
+boot_list=$host_dir/boot-units.list
+unit_dir=$host_dir/units/systemd
+if [[ -r $boot_list && -d $unit_dir ]]; then
+  declare -A owned=() row_unit=()
+  # A line is a unit name optionally followed by `#` and its reason.
+  while IFS= read -r unit; do
+    [[ -n $unit ]] && owned[$unit]=1
+  done < <(awk '{ sub(/#.*/, ""); gsub(/[[:space:]]+$/, ""); if ($0 != "") print }' "$boot_list")
+  while IFS=$'\t' read -r _source dest; do
+    case $_source in '' | '#'*) continue ;; esac
+    # A destination ending in `/` keeps the source's basename, exactly as
+    # lib/sysext/prune-image.sh resolves it: the owner is the file the row
+    # installs, not the directory it names.
+    [[ $dest == */ ]] && dest="${dest}${_source##*/}"
+    [[ $(normpath "$dest") == /usr/lib/systemd/system/* ]] || continue
+    row_unit[${dest##*/}]=1
+  done <"$manifest"
+  # A line no file backs is the stale half of a move: the allowlist would claim
+  # a unit the image no longer ships.
+  for unit in "${!owned[@]}"; do
+    [[ -f $unit_dir/$unit ]] || {
+      printf 'sysext-boundary: %s lists %s, which the host does not ship\n' "$boot_list" "$unit" >&2
+      status=1
+    }
+  done
+  while IFS= read -r file; do
+    unit=${file##*/}
+    if [[ -n ${owned[$unit]:-} && -n ${row_unit[$unit]:-} ]]; then
+      printf 'sysext-boundary: %s is in %s and a payload row: give it one owner\n' \
+        "$unit" "$boot_list" >&2
+      status=1
+    elif [[ -z ${owned[$unit]:-} && -z ${row_unit[$unit]:-} ]]; then
+      printf 'sysext-boundary: %s is neither in %s nor a payload row: classify it\n' \
+        "$unit" "$boot_list" >&2
+      status=1
+    fi
+  done < <(find "$unit_dir" -maxdepth 1 -type f | LC_ALL=C sort)
+fi
 exit "$status"

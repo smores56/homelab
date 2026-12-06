@@ -56,6 +56,68 @@ required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
     assert_output --partial 'the boot path cannot ride the extension'
 }
 
+# SDLC #1335, T4: every unit under the host's units/systemd is the image's or the
+# payload's, exactly once. The host directory is read from the manifest path, so a
+# temp host is the whole fixture.
+unit_host() { # <name>: a host whose list and manifest agree
+    local host=$BATS_TEST_TMPDIR/$1
+    install -d "$host/sysext" "$host/units/systemd"
+    : >"$host/units/systemd/boot.service"
+    : >"$host/units/systemd/moved.service"
+    # A line is the unit, then `#` and the reason.
+    printf 'boot.service\t# the image ships it\n' >"$host/boot-units.list"
+    printf 'hosts/fixture/moved.service\t/usr/lib/systemd/system/moved.service\n' \
+        >"$host/sysext/payload.tsv"
+    printf 'FROM scratch\n' >"$BATS_TEST_TMPDIR/$1.image"
+    printf '%s\n' "$host"
+}
+
+@test "the boundary accepts a host whose units are each classified once" {
+    host=$(unit_host accepted)
+    run "$boundary" --manifest "$host/sysext/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/accepted.image"
+    assert_success
+}
+
+@test "the boundary refuses a unit in neither file" {
+    host=$(unit_host neither)
+    : >"$host/units/systemd/orphan.service"
+    run "$boundary" --manifest "$host/sysext/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/neither.image"
+    assert_failure
+    assert_output --partial 'orphan.service is neither'
+}
+
+# A destination ending in `/` keeps the source's basename, as prune-image.sh
+# resolves it: the owner is the file the row installs, not the directory.
+@test "the boundary reads a trailing-slash destination as its basename" {
+    host=$(unit_host slashed)
+    printf 'hosts/fixture/moved.service\t/usr/lib/systemd/system/\n' \
+        >"$host/sysext/payload.tsv"
+    run "$boundary" --manifest "$host/sysext/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/slashed.image"
+    assert_success
+}
+
+@test "the boundary refuses a unit in both files" {
+    host=$(unit_host both)
+    printf 'hosts/fixture/boot.service\t/usr/lib/systemd/system/boot.service\n' \
+        >>"$host/sysext/payload.tsv"
+    run "$boundary" --manifest "$host/sysext/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/both.image"
+    assert_failure
+    assert_output --partial 'boot.service is in'
+}
+
+@test "the boundary refuses an allowlist line no unit backs" {
+    host=$(unit_host stale)
+    printf 'gone.service\t# moved last release\n' >>"$host/boot-units.list"
+    run "$boundary" --manifest "$host/sysext/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/stale.image"
+    assert_failure
+    assert_output --partial 'gone.service, which the host does not ship'
+}
+
 # A comment explains the config the payload owns without installing it: the edge
 # names its Caddyfile in prose about the build and keeps the file out of the
 # image (SDLC #1244). Only an instruction is a duplicate.
