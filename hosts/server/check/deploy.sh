@@ -87,6 +87,12 @@ fi
 # deploy switches to -- so a file it ships that the classifier calls neither (or
 # runtime alone) is a deploy that would land on a host still running the previous
 # build's copy, because the image is the only delivery for it.
+#
+# The tenant converge (`apps.service`/`apps.timer`) is not in this set: it rides
+# the extension (SDLC #1335, T6). The plan it applies lives in another repository
+# and moves at its own tip, so the wiring that applies it is runtime policy; the
+# update plane's own units stay here, because the thing that lands a release
+# cannot be delivered by the release it lands.
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh \
@@ -96,7 +102,6 @@ while IFS= read -r file; do deploy_files+=("$file"); done < <(
     lib/systemd/units/sysext-boot.service.in \
     lib/systemd/units/boot-counter-arm.service.in lib/systemd/units/boot-counter.service.in \
     lib/systemd/units/boot-rw.service.in \
-    hosts/server/units/systemd/apps.service hosts/server/units/systemd/apps.timer \
     lib/systemd/units/deploy-page@.service.in lib/hosts.d/server.env \
     secrets/boot.json
 )
