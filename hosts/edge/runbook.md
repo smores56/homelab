@@ -2,7 +2,7 @@
 
 The steps for the public VPS (`smoresnet`): render its Ignition, install it from the
 live ISO, bootstrap the values only a person can supply, and release a build. It
-runs the repository's own signed image and terminates TLS for `bootstrap`,
+runs the repository's own signed image and terminates TLS for `bootstrap`, `mta-sts`,
 `photos`, `opds`, `recovery` and `terminal`.
 
 **There are no provider snapshots and no API**: a rebuild from the live ISO is the
@@ -514,7 +514,7 @@ floor. Caddy keeps an existing certificate until it renews, so a merge that
 changes the key type does not reissue immediately. Force it once:
 
 ```sh
-for name in bootstrap photos opds recovery terminal; do
+for name in bootstrap photos opds recovery terminal mta-sts; do
   sudo rm -rf /var/lib/caddy/.local/share/caddy/certificates/*/"$name.sammohr.dev"
 done
 sudo systemctl restart caddy.service
@@ -523,7 +523,7 @@ sudo systemctl restart caddy.service
 Prove the leaf is P-384 and the handshake is TLS 1.3:
 
 ```sh
-for name in bootstrap photos opds recovery terminal; do
+for name in bootstrap photos opds recovery terminal mta-sts; do
   echo | openssl s_client -connect "$name.sammohr.dev:443" -servername "$name.sammohr.dev" 2>/dev/null \
     | openssl x509 -noout -text | grep -E 'Public-Key|Signature Algorithm' | head -2
 done
@@ -574,16 +574,16 @@ under `set -o pipefail` (or `curl -fsSO` first) when the exit status matters.
 
 `sammohr.dev` takes its mail from Thundermail, and `tofu/mail.tf` is the whole
 delivery path: MX, SPF, DKIM selectors, TLS reports, DMARC and the SRV
-autoconfig set. The old provider's records were deleted from the Cloudflare zone
-when the apex moved to Thundermail, so none remain and there is nothing to delete
-before an apply. Cloudflare answers a second MX or TXT at a name it already has,
-so a record this misses does not fail the apply: it splits inbound mail and voids
-SPF and DMARC while the plan is green. Apply, then read the zone back.
+autoconfig set. The old provider's records were deleted from the
+Cloudflare zone when the apex moved to Thundermail, so none remain and there is
+nothing to delete before an apply. Cloudflare answers a second MX or TXT at a
+name it already has, so a record this misses does not fail the apply: it splits
+inbound mail and voids SPF and DMARC while the plan is green. Apply, then read
+the zone back.
 
 1. The old provider's records are gone — the apex is Thundermail — so there is
    nothing to delete before an apply.
-2. Merge the PR. `tofu-apply` plans and applies unattended while the plan only
-   adds records, and stops on anything else.
+2. Merge the PR. `tofu-apply` plans and applies unattended.
 3. Read the zone back, and assert one answer per MX/TXT name — a second record
    is the half-applied state above:
    ```sh
@@ -600,24 +600,34 @@ SPF and DMARC while the plan is green. Apply, then read the zone back.
    `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
    `tm1.sammohr.dev.dkim.thunderhosted.com.`, `0 1 993 mail.thundermail.com.`
    and `0 1 443 mail.thundermail.com.`
-4. MTA-STS is not published. The provider's `_mta-sts` TXT names
-   `mta-sts.<domain>` as its policy host, and that name answers with their
-   wildcard `*.thundermail.com` certificate, so no sender can fetch a policy and
-   each falls back to opportunistic TLS (RFC 8461 §4.1). Check whether that has
-   changed before restoring anything:
+4. MTA-STS is served by this box, and the pointer is the one thing held back.
+   Thundermail serves a policy and issues a certificate for its own names only
+   and states custom-domain MTA-STS is not automated (`support.tb.pro`, "What is
+   MTA-STS, and when do I need to publish it?"), so `mta-sts.sammohr.dev` is an
+   edge name (`hosts/edge/rootfs/usr/share/homelab/Caddyfile`) answering the
+   provider's policy content. Prove it before `_mta-sts` points at it:
    ```sh
    curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
    ```
-   Only when it returns a policy whose `mx` is `mail.thundermail.com` is the
-   pair worth its keep: add the `_mta-sts` TXT with the id the provider prints
-   and the `mta-sts` CNAME to their host, and merge.
-5. Wait for the DKIM keys, which the provider mints for the domain after it is
+   The body must name `mx: mail.thundermail.com`, over a certificate a sender
+   accepts. Until it does, no `_mta-sts` TXT belongs in `tofu/mail.tf`: a TXT
+   with no document behind it is a fetch failure on every message (RFC 8461 §6).
+   The document is image content, so it answers only after the extension merges
+   on its 04:00 timer; to close that gap by hand, `sudo systemctl start
+   sysext-update.service` then `sudo /usr/libexec/caddy-apply`. Document first,
+   TXT second, which is the order RFC 8461 §8.1 asks for.
+5. The TXT, once added, carries an id this repository owns and the id changes
+   with the document: a sender compares it and otherwise holds the old policy
+   for `max_age`. `mode: testing` reports and never rejects; move it to
+   `enforce` once a week of `_smtp._tls` reports shows nothing legitimate
+   failing.
+6. Wait for the DKIM keys, which the provider mints for the domain after it is
    added — until then the selector CNAME points at a name that does not resolve:
    ```sh
    dig +short -t TXT tm1._domainkey.sammohr.dev @1.1.1.1
    ```
    A `v=DKIM1;…` answer is the key; an empty one means signing is not live yet.
-6. Send a message from another account and read the receiving headers: `spf=pass
+7. Send a message from another account and read the receiving headers: `spf=pass
    dkim=pass dmarc=pass`. Delivery alone proves nothing — `p=none` lets a
    DKIM-less message through.
 
@@ -627,8 +637,13 @@ legitimate sender failing, change the content to `v=DMARC1; p=quarantine;
 adkim=s` and merge — the plan is an in-place update.
 
 A rollback is the same file edited back to its previous values; the content
-edits apply unattended. A record type change is a replacement, so the plan stops
-and `gh workflow run tofu-apply.yml` from the owner account is the deliberate
-dispatch. There is no old provider to revert to — the apex is Thundermail and its
-records are gone — so reverting the commit instead destroys the records and
-leaves the names empty until that dispatch, with mail down.
+edits and a record type change (a replacement) apply unattended. There is no old
+provider to revert to — the apex is Thundermail and its records are gone — so
+reverting the commit destroys the records on the next apply and leaves the names
+empty, with mail down.
+
+Removing MTA-STS still takes three steps, not one (RFC 8461 §8.3): publish
+`mode: none` with a small `max_age` and bump the id, let the previously served
+policies expire, then delete the `_mta-sts` TXT and the site block — a destroy
+that lands on merge like any other apply, but only after that sequence, or a
+sender holding `enforce` has no policy to fall back to.
