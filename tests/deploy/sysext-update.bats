@@ -71,6 +71,7 @@ EOF
 printf 'systemctl %s\n' "${*}" >>"$STUB_LOG"
 verb=$1
 shift
+[[ $verb == --user ]] && { verb=$1; shift; }
 if [[ $verb == show ]]; then
     prop='' unit=''
     while (($#)); do
@@ -132,7 +133,7 @@ case $verb in
         done
         exit 0
         ;;
-    restart)
+    restart | try-restart)
         for unit; do
             if [[ -e $STUB_UNIT_STATE/fail/$unit ]]; then exit 1; fi
         done
@@ -158,6 +159,18 @@ shift
 for unit; do [[ -e $STUB_UNIT_STATE/verifyfail/$unit ]] && exit 1; done
 exit 0
 EOF
+    cat >"$stub/runuser" <<'EOF'
+#!/usr/bin/env bash
+printf 'runuser %s\n' "${*}" >>"$STUB_LOG"
+while (($#)); do
+    case $1 in
+        -u | --user) shift 2 ;;
+        --) shift; break ;;
+        *) shift ;;
+    esac
+done
+exec "$@"
+EOF
     chmod +x "$stub"/*
     unset STUB_MERGE_DIGESTS STUB_NETWORK_RM_RC
     export STUB_LOG=$log STUB_RELEASE=$BATS_TEST_TMPDIR/release
@@ -176,6 +189,9 @@ EOF
     # No retirement list and no host /etc unless a test stages one.
     export SYSEXT_RETIRE_FILE=$BATS_TEST_TMPDIR/retire.txt
     export SYSEXT_SYSTEMD_ETC=$BATS_TEST_TMPDIR/etc/systemd/system
+    export SYSEXT_USER_UNITS_FILE=$BATS_TEST_TMPDIR/user-units.txt
+    export SYSEXT_LINGER_DIR=$BATS_TEST_TMPDIR/linger
+    export SYSEXT_RUNTIME_DIR=$BATS_TEST_TMPDIR/run
 }
 
 # ships <unit>...: the extension's manifest lists these units. The generated
@@ -1250,4 +1266,66 @@ EOF
     # The containers come back even though the network could not be recreated.
     grep -qxF 'systemctl start immich-network.service immich-server.service' "$log"
     assert_output --partial 'could not be recreated'
+}
+
+# ships_users <unit>...: the user units the extension ships, in their own list.
+ships_users() {
+    printf '%s\n' "$@" >"$SYSEXT_USER_UNITS_FILE"
+}
+
+# A user unit is started by the owner's manager, not PID 1: a merge under a live
+# host reloads that manager and starts the unit the way the tmpfiles link would
+# have at boot. The runner is stubbed, so the pass is proven without a session.
+@test "a merge reloads the owner's manager and starts the user units" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    publish two
+    ships_users zellij-web.service
+    user=$(id -un)
+    uid=$(id -u)
+    install -d "$SYSEXT_LINGER_DIR" "$SYSEXT_RUNTIME_DIR/$uid/systemd"
+    : >"$SYSEXT_LINGER_DIR/$user"
+
+    run "$updater"
+    assert_success
+    grep -q 'systemctl --user daemon-reload' "$log"
+    grep -q 'systemctl --user start zellij-web.service' "$log"
+    state active zellij-web.service
+}
+
+# A merge that replaced the running plane must restart the unit, or the web
+# server keeps serving the binary it started with until the next boot.
+@test "a replaced merge restarts the user unit that is already running" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    publish two
+    ships_users zellij-web.service
+    user=$(id -un)
+    uid=$(id -u)
+    install -d "$SYSEXT_LINGER_DIR" "$SYSEXT_RUNTIME_DIR/$uid/systemd"
+    : >"$SYSEXT_LINGER_DIR/$user"
+    state active zellij-web.service
+
+    run "$updater"
+    assert_success
+    grep -q 'systemctl --user try-restart zellij-web.service' "$log"
+}
+
+# A manager that is not up yet is not a failure: the wants link starts it, and
+# the unit with it. The boot path runs before logind's managers in that window.
+@test "a user manager that is not up is left to the wants link" {
+    publish one
+    install -m 0644 "$BATS_TEST_TMPDIR/release/server.sysext.raw" \
+        "$SYSEXT_DIR/server.sysext.raw"
+    publish two
+    ships_users zellij-web.service
+    user=$(id -un)
+    install -d "$SYSEXT_LINGER_DIR"
+    : >"$SYSEXT_LINGER_DIR/$user"
+
+    run "$updater"
+    assert_success
+    ! grep -q 'systemctl --user' "$log"
 }

@@ -2212,18 +2212,22 @@ are the extension's, so they can only answer once the release merged. A host tha
 answers `not found` is a host before that landing, not a broken one.
 
 `/usr/share/homelab/sysext-units.txt` is the extension's own unit list, the
-payload rows read back by the stager: one row per name, `<name>` and a tab and
-`unit` or `quadlet`, and a Quadlet listed as the unit its generator writes
-(`foo.container` is `foo.service`). The updater reads it twice, and that is the
-whole start procedure — on a timer run every `unit` row is verified before any
-of them runs and the `quadlet` rows are not, since that name is the generator's
-output and `systemd-analyze` answers `Unit ... not found` for it; at boot every
-row is asked of PID 1 instead (`LoadState`), which answers for both kinds — then
-the ones `systemctl is-enabled` reports enabled are started, `quadlet` rows
-included. A
-template unit file (`foo@.service`) is never listed: nothing starts one by its own
-name, and `systemctl start` on it answers `missing the instance name`, so only an
-instance starts it.
+payload rows read back by the stager: one bare name per line. A Quadlet is
+listed as the unit its generator writes (`foo.container` is `foo.service`) and
+is also named in `sysext-quadlets.txt`, the subset `systemd-analyze` cannot
+read. A user unit is named in `sysext-user-units.txt` instead, because PID 1
+cannot start it. The updater reads them and that is the whole start procedure —
+on a timer run every system unit is verified before any of them runs and the
+generated ones are not, since `systemd-analyze` answers `Unit ... not found` for
+a name that exists only after a generator run; at boot every name is asked of
+PID 1 instead (`LoadState`), which answers for both kinds — then the ones
+`systemctl is-enabled` reports enabled are started, generated units included. A
+template unit file (`foo@.service`) is never listed: nothing starts one by its
+own name, and `systemctl start` on it answers `missing the instance name`, so
+only an instance starts it. The user list gets its own pass: for each lingered
+account whose manager is running, the updater reloads it and starts each
+inactive unit, or restarts it when the merge replaced the running plane; a
+manager that is not up is left to the tmpfiles wants link.
 Read this file, not the manifest, when a unit the extension ships does not come up:
 a name that is not listed was never shipped -- or is a template, which is started
 through an instance -- and a name that is listed but inactive is a start that
@@ -2879,9 +2883,11 @@ and that is a fault to report, not a rotation to do.
 ### 7.1 The web terminal
 
 `https://terminal.<tailnet>.ts.net/` is zellij's own web client.
-`zellij-web.service` is a machine-owned user unit: the extension ships
-`/usr/bin/zellij`, the image enables the unit globally, and linger starts the
-owner's manager at boot with no login. Serve terminates TLS for `svc:terminal`.
+`zellij-web.service` is a machine-owned user unit: the extension ships both the
+unit and `/usr/bin/zellij`, the image's tmpfiles fragment writes the wants links,
+and linger starts the owner's manager at boot with no login. The updater's user
+pass reloads that manager and starts or restarts the units after a merge, so a
+release lands without a reboot. Serve terminates TLS for `svc:terminal`.
 This needs no bootstrap step and no `dotfiles` checkout.
 
 The owner's `smortress` session is not this unit's: a zellij session ends with its
