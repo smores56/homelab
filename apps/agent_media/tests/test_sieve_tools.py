@@ -47,9 +47,7 @@ class FakeSieveServer:
         bye_on=(),
         literal_no=False,
         fail_getscript_after=None,
-        prompt_literals=False,
     ):
-        self.prompt_literals = prompt_literals
         self.password = password
         self.fail_getscript_after = fail_getscript_after
         self.getscript_calls = 0
@@ -66,6 +64,7 @@ class FakeSieveServer:
         self.refuse_check = refuse_check
         self.commands = []
         self.literals = []
+        self.literal_forms = []
         outer = self
 
         class Handler(socketserver.StreamRequestHandler):
@@ -124,14 +123,18 @@ class FakeSieveServer:
                 else:
                     writer.write(f"{{{len(data)}}}\r\n".encode() + data + b"\r\nOK\r\n")
             elif command in ("CHECKSCRIPT", "PUTSCRIPT"):
-                size = int(re.search(r"\{(\d+)\}", line)[1])
-                if self.prompt_literals:
-                    # Stalwart acknowledges the command before reading the octets.
-                    writer.write(f"OK Ready for {size} bytes.\r\n".encode())
-                    writer.flush()
+                match = re.search(r"\{(\d+)(\+)?\}", line)
+                size, non_synchronizing = int(match[1]), match[2]
+                self.literal_forms.append(match[0])
                 data = reader.read(size)
                 reader.readline()
                 self.literals.append(data.decode())
+                if not non_synchronizing:
+                    # Stalwart answers a synchronizing literal with a readiness line
+                    # and then discards the octets instead of reading them. Refusing
+                    # here keeps a client regression a failure instead of a hang.
+                    writer.write(b'NO "synchronizing literals are not supported"\r\n')
+                    continue
                 if command == "CHECKSCRIPT":
                     if self.literal_no:
                         writer.write(b"NO {18}\r\nsyntax is bad here\r\n")
@@ -252,7 +255,7 @@ class SieveToolsTest(unittest.TestCase):
         compiles = [command for command in self.server.commands if command.startswith("CHECK")]
         uploads = [command for command in self.server.commands if command.startswith("PUTSCRIPT")]
         self.assertEqual(len(compiles), 1)
-        self.assertEqual(uploads, ['PUTSCRIPT "agent-rules" {17}'])
+        self.assertEqual(uploads, ['PUTSCRIPT "agent-rules" {17+}'])
         self.assertEqual(self.server.literals[0], 'fileinto "News";\n')
         (line,) = self.audit()
         self.assertEqual(
@@ -350,7 +353,7 @@ class SieveToolsTest(unittest.TestCase):
             "sieve_script_put", {"name": "agent-rules", "script": 'fileinto "\u00e9";\n'}
         )
         self.assertFalse(result["isError"])
-        self.assertIn('PUTSCRIPT "agent-rules" {15}', self.server.commands)
+        self.assertIn('PUTSCRIPT "agent-rules" {15+}', self.server.commands)
         self.assertEqual(self.server.scripts["agent-rules"], 'fileinto "\u00e9";\n')
 
     def test_an_empty_script_is_refused(self):
@@ -457,31 +460,22 @@ class SieveToolsTest(unittest.TestCase):
         self.assertFalse(any(command.startswith("PUTSCRIPT") for command in fake.commands))
         self.assertEqual(self.audit()[0]["outcome"], "failed")
 
-    def test_a_ready_for_bytes_acknowledgement_is_not_the_result(self):
-        fake = FakeSieveServer(prompt_literals=True)
+    def test_literals_are_non_synchronizing(self):
+        fake = FakeSieveServer()
         self.addCleanup(fake.close)
         sidecar = self.start(fake, self.key_file)
+        script = "keep;\n"
 
         result = self.call(
-            "sieve_script_put", {"name": "agent-rules", "script": "keep;\n"}, sidecar=sidecar
+            "sieve_script_put", {"name": "agent-rules", "script": script}, sidecar=sidecar
         )
 
         self.assertFalse(result["isError"])
-        self.assertEqual(fake.scripts["agent-rules"], "keep;\n")
+        self.assertEqual(fake.scripts["agent-rules"], script)
         self.assertEqual(self.audit()[0]["outcome"], "ok")
-
-    def test_a_refusal_after_the_acknowledgement_is_read(self):
-        fake = FakeSieveServer(prompt_literals=True)
-        self.addCleanup(fake.close)
-        sidecar = self.start(fake, self.key_file)
-
-        result = self.call(
-            "sieve_script_put", {"name": "main", "script": "syntax-error;\n"}, sidecar=sidecar
-        )
-
-        self.assertTrue(result["isError"])
-        self.assertIn("does not compile", result["content"][0]["text"])
-        self.assertFalse(any(command.startswith("PUTSCRIPT") for command in fake.commands))
+        # Stalwart acks a synchronizing literal and never reads the octets; the
+        # only form it completes is {N+}.
+        self.assertEqual(fake.literal_forms, [f"{{{len(script)}+}}"] * 2)
 
     def test_a_dropped_connection_is_a_tool_error(self):
         fake = ClosingServer()
