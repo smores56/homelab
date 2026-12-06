@@ -426,13 +426,13 @@ def test_absent_is_a_boolean(tmp_path):
 def test_a_complete_pass_leaves_a_dot_directory_alone(tmp_path):
     """A dot directory is the operator's, not a page tree the sweep owns.
 
-    The staged-swap runbook sets the previous tree aside as `.tuta` inside the
+    The staged swap sets the previous tree aside in a dot directory inside the
     pages root; a complete commit that descended into it would delete the only
     local way back before the restore point is proven.
     """
 
-    (tmp_path / ".tuta").mkdir()
-    (tmp_path / ".tuta/page.ics").write_bytes(b"rollback")
+    (tmp_path / ".stale").mkdir()
+    (tmp_path / ".stale/page.ics").write_bytes(b"rollback")
     one_pass(tmp_path, {"INBOX/cur/a": (b"one", {})})
 
-    assert (tmp_path / ".tuta/page.ics").read_bytes() == b"rollback"
+    assert (tmp_path / ".stale/page.ics").read_bytes() == b"rollback"

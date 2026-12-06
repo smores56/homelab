@@ -911,8 +911,8 @@ def collect_mailbox(
             "document and its index"
         )
     # A leading dot is how the feed marks a directory the sweep leaves alone
-    # (the staged-swap runbook sets the old tree aside as `.tuta`), so a folder
-    # key that starts with one has no directory the collector could own.
+    # (a staged swap sets the previous tree aside in one), so a folder key that
+    # starts with one has no directory the collector could own.
     hidden = [name for name in folders if folder_key(name).startswith(".")]
     if hidden:
         raise PublishError(

@@ -109,7 +109,7 @@ def test_a_ledger_naming_no_page_still_reclaims_nothing_else(tmp_path):
 def test_the_operators_dot_directory_is_never_walked(tmp_path):
     pages, ledgers = tmp_path / "pages", tmp_path / "ledgers"
     pass_over(pages, ledgers, "inbox", {"1": (b"one", {})})
-    aside = pages / ".tuta/2020/20200101T000000Z-0000000000000000.eml"
+    aside = pages / ".stale/2020/20200101T000000Z-0000000000000000.eml"
     aside.parent.mkdir(parents=True)
     aside.write_bytes(b"the way back")
     older(aside)
