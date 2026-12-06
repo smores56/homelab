@@ -28,6 +28,8 @@ set -uo pipefail
 
 self=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/$(basename -- "${BASH_SOURCE[0]}")
 repo=$(cd -- "$(dirname -- "$self")/.." && pwd -P)
+# shellcheck source=/dev/null
+source "$repo/lib/shell/tsv.bash"
 api=${HEALTHCHECKS_URL:-https://healthchecks.io}
 curl_bin=${CURL_BIN:-curl}
 strict=0
@@ -105,6 +107,8 @@ while IFS=$'\t' read -r slug _name period grace; do
 done <<<"$live"
 
 declare -A declared=()
+declaration_rows=$(tsv_rows "$declaration" 5 5) ||
+  fail "the declaration parses" "$declaration has a row without its five columns"
 while IFS=$'\t' read -r name period grace _delivery _pingers; do
   declared[$name]=1
   if [[ -z ${live_period[$name]:-} ]]; then
@@ -119,7 +123,7 @@ while IFS=$'\t' read -r name period grace _delivery _pingers; do
   if [[ ${live_grace[$name]} != "$want_grace" ]]; then
     fail "$name has its declared grace" "declared $grace (${want_grace}s), account has ${live_grace[$name]}s"
   fi
-done < <(grep -vE '^[[:space:]]*(#|$)' "$declaration")
+done <<<"$declaration_rows"
 
 while IFS=$'\t' read -r slug name _period _grace; do
   [[ -n ${declared[$slug]:-} ]] && continue

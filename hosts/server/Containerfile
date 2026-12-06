@@ -134,6 +134,7 @@ RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
 COPY scripts/lib/ /usr/libexec/lib/
+COPY lib/shell/ /usr/libexec/lib/shell/
 COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
 COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh hosts/server/scripts/sops-decrypt.sh \
      hosts/server/scripts/secrets-seed.sh hosts/server/scripts/init-zpool.sh \

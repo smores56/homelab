@@ -115,6 +115,7 @@ COPY lib/greenboot/assertions.d/edge/10-health.sh \
 # scripts/ through the server's libexec loop; here it arrives under the name that
 # loop would give it.
 COPY scripts/lib/ /usr/libexec/lib/
+COPY lib/shell/ /usr/libexec/lib/shell/
 COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
 # The daily update program and its pre-switch hooks. The platform role is the only
 # edge deploy path: it switches the published edge reference and greenboot judges

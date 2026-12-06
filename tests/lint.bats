@@ -20,7 +20,7 @@ load helpers
 
 @test "every shell script passes shellcheck" {
     # shellcheck disable=SC2046
-    run shellcheck scripts/*.sh scripts/lib/*.sh scripts/check/*.sh .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
+    run shellcheck scripts/*.sh scripts/lib/*.sh scripts/check/*.sh lib/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
     assert_success
 }
 
@@ -121,7 +121,7 @@ hosts/ @smores56
 
 @test "the tracked shell is formatted with shfmt" {
     # shellcheck disable=SC2046  # the group's own word split is under test
-    run shfmt -d $(git ls-files '*.sh')
+    run shfmt -d $(git ls-files '*.sh' 'lib/shell/*.bash')
     assert_success
 }
 

@@ -42,6 +42,10 @@
 # (SDLC #1286).
 set -euo pipefail
 
+self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=/dev/null
+source "$self_dir/../shell/tsv.bash"
+
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 
 usage() {
@@ -112,8 +116,9 @@ generated_unit() {
 }
 
 install -d "$out/usr"
+rows=$(tsv_rows "$manifest" 2) || die "malformed manifest: $manifest"
 while IFS=$'\t' read -r source dest; do
-  case $source in '' | '#'*) continue ;; esac
+  [[ -n $source ]] || continue
   [[ -n $dest ]] || die "row without a destination: $source"
   # A tab or a newline in the destination forges the digest's field boundary: a
   # reader would split one path into two fields and hash a different file.
@@ -155,7 +160,7 @@ while IFS=$'\t' read -r source dest; do
     # Hash from stdin: sha256sum escapes a file name and would prefix the hash.
     digests+=("$dest"$'\t'"$(sha256sum <"$out$dest" | cut -d' ' -f1)")
   fi
-done <"$manifest"
+done <<<"$rows"
 
 install -d "$out/usr/share/homelab"
 # Two files, not one with a kind column: `sysext-units.txt` is read by the
