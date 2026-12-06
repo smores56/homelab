@@ -411,14 +411,16 @@ deleting it, because only the reminder writes it.
 
 **This reboots twice, once into the previous deployment and once back.** Nothing
 in the image does it for you: there is no greenboot and no boot counter on this
-host, so a deployment that boots badly is a person at the console choosing the
-other slot.
+host, so a deployment that boots badly is a person running the rollback below
+from a working boot -- or, if it does not reach userspace, a live medium.
 
 The mechanism: `bootc rollback` reorders the bootloader entries, so the
 previous deployment is queued for the next boot and the booted one becomes the
 rollback. It does not reboot by itself, and a staged upgrade that has not been
 applied is discarded; booting the previous deployment and running it again
-swaps back.
+swaps back. Nothing re-applies the reverted deployment: the vendor applier is
+masked and the platform timer only stages, so the drill may run at any hour,
+though outside 04:00 no window stages in the middle of it.
 
 ```sh
 sudo bootc status                    # record the booted version and digest first

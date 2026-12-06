@@ -66,9 +66,14 @@ load helpers
 @test "no tracked page carries a placeholder" {
     mapfile -t pages < <(git ls-files '*.md')
     assert test "${#pages[@]}" -gt 0
+    # Strip the exempt tokens from each matching line before judging it, so an
+    # exempt word elsewhere on the line cannot hide a real placeholder beside it.
     run bash -c '
         grep -nHiE "\b(TODO|TBD)\b" "$@" \
-            | grep -viE "no TODO/TBD placeholders|VTODO|status:(todo|in-progress|done|canceled|approved|needs-reapproval)"
+            | sed -E "s/status:(todo|in-progress|done|canceled|approved|needs-reapproval)//g;
+                      s/VTODO//g;
+                      s/no TODO\/TBD placeholders//g" \
+            | grep -iE "\b(TODO|TBD)\b"
     ' _ "${pages[@]}"
     assert_output ""
 }
@@ -84,8 +89,9 @@ load helpers
     # shellcheck disable=SC2088 # a literal ~ in prose is the path the reminder writes
     assert grep -qF '~/.local/state/bootc-update-pending' <<<"$drill"
     assert grep -qF 'rpm-ostree status' <<<"$drill"
-    assert grep -qF 'sudo bootc rollback' <<<"$drill"
-    assert grep -qF 'sudo systemctl reboot' <<<"$drill"
+    assert_equal "$(grep -cF 'sudo bootc rollback' <<<"$drill")" 2
+    # twice as a step, once in the marker's own `command=` line
+    assert_equal "$(grep -cF 'sudo systemctl reboot' <<<"$drill")" 3
 }
 
 # The card is the only copy of the Tang keys, and the restore is a person with

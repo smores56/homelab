@@ -256,9 +256,19 @@ carry `/etc/homelab/expected-thumbprint`. A failure rolls the deployment back.
 ## 11. The key-restore and cutover drill
 
 Rehearse both halves on a second SD card before the old one is the only copy: a
-fresh card that boots the image and serves the estate's key, and a cutover that
-proves smortress's Clevis binding without touching its disk. The card is the
-only thing that changes; the board, the MAC and `10.0.0.193` follow it.
+card that boots this repository's image and serves the estate's key, and a
+cutover that proves smortress's Clevis binding without touching its disk. The
+card is the only thing that changes; the board, the MAC and `10.0.0.193` follow
+it.
+
+The drill card is flashed and provisioned as steps 3, 4 and 6 do. A card
+straight from step 3 has no `smores` user, no WiFi profile and no repository
+image, so it both cannot be reached and serves nothing; and a fresh card makes
+its own SSH host key, which the old entry in `known_hosts` will reject:
+
+```sh
+ssh-keygen -R smorespi
+```
 
 ### Key restore
 
@@ -272,7 +282,7 @@ eyeballed.
 # on the operator machine, from the running Pi (never print the files)
 ssh smorespi -o User=root 'tar -C /var/db/tang -cf - .' | (umask 077; cat >/tmp/tang-keys.tar)
 # after the swap, stream it to the booted drill host
-ssh smorespi 'sudo tar -C /var/db/tang -xf -' </tmp/tang-keys.tar
+ssh smorespi -o User=root 'tar -C /var/db/tang -xf -' </tmp/tang-keys.tar
 shred -u /tmp/tang-keys.tar
 ```
 
