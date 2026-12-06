@@ -1,7 +1,8 @@
 # tinyfish_proxy
 
-One stdlib-only Python file that is the only thing on smortress allowed to dial
-TinyFish's MCP server, and the only thing that holds the TinyFish key.
+A thin configuration over the shared stdlib-only proxy core
+(`apps/_shared/proxy_core.py`) that is the only thing on smortress allowed to
+dial TinyFish's MCP server, and the only thing that holds the TinyFish key.
 
 ## Why the key lives here and not in the agent
 

@@ -15,7 +15,8 @@ import threading
 import unittest
 from unittest import mock
 
-import proxy
+from apps._shared import proxy_core
+from apps.tinyfish_proxy import proxy
 
 PINNED_KEY = "pinned-tinyfish-key"
 CALLER_KEY = "caller-supplied-token"
@@ -84,7 +85,7 @@ class ProxyTest(unittest.TestCase):
         self.thread.start()
         self.addCleanup(self._stop)
         self.upstream = FakeConnection(FakeResponse(body=b'{"jsonrpc":"2.0","id":1,"result":{}}'))
-        patcher = mock.patch.object(proxy, "open_upstream", return_value=self.upstream)
+        patcher = mock.patch.object(proxy_core, "open_upstream", return_value=self.upstream)
         patcher.start()
         self.addCleanup(patcher.stop)
 

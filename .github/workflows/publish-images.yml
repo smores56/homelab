@@ -49,6 +49,7 @@ on:
       - "lib/python/data_plane/collectors/**"
       - "lib/python/data_plane/derived/**"
       - "apps/agent_proxy/proxy.py"
+      - "apps/_shared/proxy_core.py"
       - "hosts/server/scripts/github-backup/git.sh"
       - "hosts/server/scripts/github-backup/askpass.sh"
       - "hosts/server/scripts/source-watch.py"
@@ -60,7 +61,6 @@ on:
       - "images/nanobot/bin/agent-git-credential"
       - "images/nanobot/bin/gh"
       - "images/nanobot/bin/sdlc"
-      - "images/nanobot/sdlc/**"
       - "apps/tinyfish_proxy/image/Containerfile"
       - "apps/tinyfish_proxy/proxy.py"
       # Every row builds with the repository root as its context, so the

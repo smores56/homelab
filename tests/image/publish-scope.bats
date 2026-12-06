@@ -127,6 +127,7 @@ neither	hosts/server/scripts/immich-media-split.sh
 neither	scripts/check/action-pins.sh
 neither	lib/python/data_plane/collectors/raw/browsing_sync.py
 neither	apps/agent_proxy/proxy.py
+neither	apps/_shared/proxy_core.py
 neither	secrets/cloudflare.json
 neither	tests/image/publish-scope.bats
 EOF
