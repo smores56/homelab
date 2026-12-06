@@ -208,6 +208,7 @@ COPY lib/greenboot/check/wanted.d/10-data.sh \
 # that runs them rides the runtime extension besides
 # (hosts/server/sysext/payload.tsv, SDLC #1241).
 COPY scripts/apps-schema.py /usr/libexec/apps-schema
+COPY scripts/apps_schema/ /usr/libexec/apps_schema/
 COPY scripts/secrets-index.py /usr/libexec/secrets-index
 # The GitHub capture's own git and credential helper (SDLC #1198) are
 # agent-runtime content (SDLC #1240), with the tool they wrap: the capture runs
@@ -412,6 +413,7 @@ RUN set -eux; \
     esac; \
     test -n "${BASE_DIGEST}" || { echo "BASE_DIGEST is empty: the image would not record the base it was built on" >&2; exit 1; }; \
     command -v python3 >/dev/null || { echo "the image has no python3 for the apps schema" >&2; exit 1; }; \
+    test -d /usr/libexec/apps_schema || { echo "the apps schema package is missing beside its command" >&2; exit 1; }; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     test -e /etc/systemd/system/timers.target.wants/platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \

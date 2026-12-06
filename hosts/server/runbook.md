@@ -678,6 +678,20 @@ Author the replacement into `agents.json` and stage it; the general unit mounts
 and its child `gh`. `gh` on its own still uses the machine token, because the
 `gh` wrapper respects an existing `GH_TOKEN`.
 
+The CLI is not in the image. The general deployment mounts `/srv/git` and the
+wrapper runs `/srv/git/github.com/smores56/sdlc/sdlc_issues.py`; the config seed
+copies that checkout's `skills/` into the workspace once. A missing checkout
+warns and leaves the existing workspace skills alone, and `sdlc` exits non-zero;
+it never falls back to a stale vendored copy.
+
+```sh
+git -C /srv/git/github.com/smores56/sdlc pull --ff-only
+# The seed is `cp -n`: remove the tree to re-copy a changed skill.
+sudo systemctl stop agent-general.service
+sudo rm -rf /var/lib/agent/general/workspace/skills
+sudo systemctl restart agent-config.service agent-general.service
+```
+
 ```sh
 scripts/secrets-operator.sh edit sdlc-github-token.yaml
 scripts/secrets-operator.sh stage sdlc-github-token.yaml
@@ -2203,15 +2217,22 @@ the downloaded image's `extension-release.<name>` and compares its `ID` and
 `VERSION_ID` to `/etc/os-release`. A mismatch exits with `release-moved` and
 leaves the installed plane and its `.prev` exactly as they were — systemd only
 logs an ignored extension at `log_debug`, so the pre-check is what turns that
-silence into a page. The page names the two releases; fix the publish (the base
-the extension derives from), not the host, and re-run the timer. No reboot is
-needed to recover: the previous plane is still merged.
+silence into a page. The page names the two releases. Fix the side that moved -- usually the
+publish (the base the extension derives from), but when the base stream itself
+moved ahead of this host, the host takes the new base instead -- then start the
+unit once with `sudo systemctl start sysext-update.service`. No reboot is needed
+to recover: the previous plane is still merged.
 
 After a merge the run reads the merged release file back
 (`/usr/lib/extension-release.d/extension-release.server`) and fails when it is
 missing or a different version from the one it installed. That is the only
 signal that a `systemd-sysext` which reported success did not actually move the
-plane; the failure pages and the `.prev` copy is beside the image for rollback.
+plane. The failure pages, and the image this run installed is now the live file
+with the previous one at `.prev`: re-running alone re-fetches the same asset and
+reports `already at`, so the fix is the image (republish, or take a working
+base), then `sudo systemctl start sysext-update.service`. The boot path probes
+only when it actually merged something; a host with no file and no baseline has
+no plane to read back and is not a failure.
 
 A fresh install has no runtime plane until that landing. The image's units are
 exactly `hosts/server/boot-units.list` — storage, the decrypted secrets, the

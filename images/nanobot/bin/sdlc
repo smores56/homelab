@@ -2,6 +2,10 @@
 # The general agent's sdlc: always run as smores56 with the sdlc token, even
 # though the CLI shells out to gh. The gh wrapper respects an existing GH_TOKEN,
 # so sdlc keeps its own identity while `gh` on its own stays the machine user.
+#
+# The CLI is not in this image. The general deployment mounts `/srv/git`, and
+# this runs the checkout's own `sdlc_issues.py`, so the source of truth is
+# smores56/sdlc rather than a copy here. A missing checkout fails closed.
 set -eu
 
 token_file=${SDLC_GH_TOKEN_FILE:-/run/secrets/sdlc-github-token}
@@ -9,7 +13,13 @@ token_file=${SDLC_GH_TOKEN_FILE:-/run/secrets/sdlc-github-token}
 	printf 'sdlc: %s is unreadable; the sdlc token is not mounted\n' "$token_file" >&2
 	exit 1
 }
+sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}
+script=$sdlc_dir/sdlc_issues.py
+[ -r "$script" ] || {
+	printf 'sdlc: %s is unreadable; the sdlc checkout is not mounted\n' "$script" >&2
+	exit 1
+}
 GH_TOKEN=$(cat "$token_file")
 export GH_TOKEN
 
-exec python3 /opt/sdlc/sdlc_issues.py "$@"
+exec python3 "$script" "$@"

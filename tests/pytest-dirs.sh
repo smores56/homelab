@@ -46,6 +46,9 @@ while IFS= read -r path; do
       every=true
       break
       ;;
+    apps/_shared/*)
+      printf '%s\n' apps/_shared/tests apps/agent_proxy/tests apps/tinyfish_proxy/tests >>"$out"
+      ;;
     apps/*)
       rest=${path#apps/}
       pkg=${rest%%/*}

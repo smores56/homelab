@@ -6,7 +6,9 @@
 # carries, and the bootc image ships neither the program nor this file. The
 # templates it copies stay the bootc image's, mounted from the rootfs: they are
 # what an operator's copy starts from, reviewed beside the docs that explain them,
-# and a program change must not be the way they change.
+# and a program change must not be the way they change. The one exception is the
+# general deployment's phase skills: those come from the sdlc checkout mounted
+# read-only at /srv/git and are seeded once into the workspace.
 #
 # Config seeding is a `cp -n` and a JSON edit, and the password is passed on a file
 # descriptor rather than in argv, so the value never reaches a process table or a
@@ -42,8 +44,10 @@
 [Unit]
 Description=Seed the agent configs and their WebUI passwords
 Requires=zfs-ready@state-agent-local.service zfs-ready@state-agent-general.service
+Requires=zfs-ready@raw-git.service
 Requires=sops-decrypt.service
 After=zfs-ready@state-agent-local.service zfs-ready@state-agent-general.service
+After=zfs-ready@raw-git.service
 After=sops-decrypt.service
 Before=agent-local.service agent-general.service
 
@@ -62,6 +66,10 @@ PodmanArgs=--umask 0077
 # The two datasets the seed writes, both at the mountpoint the script names.
 Volume=/var/lib/agent/local:/var/lib/agent/local:rw
 Volume=/var/lib/agent/general:/var/lib/agent/general:rw
+# The sdlc checkout supplies the phase skills for the general deployment; the
+# seed copies them once into the workspace. It is read-only here: the checkout
+# itself belongs to the operator and the agent, never to this seed.
+Volume=/srv/git:/srv/git:ro
 # The decrypted secrets, exactly the directory the host unit read.
 Volume=/run/homelab/secrets:/run/homelab/secrets:ro
 # The templates, the hledger account mapping and the roots list: image content,

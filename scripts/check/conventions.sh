@@ -41,8 +41,10 @@ extensions='^(\.[a-z0-9]+)*$'
 # snake_case names.
 python_scope() {
   case $1 in
-    images/nanobot/sdlc | images/nanobot/sdlc/*) return 0 ;;
     lib/python | lib/python/*) return 0 ;;
+    # The app schema is a Python package beside its command; import syntax names
+    # its modules the same way it names a package under lib/python.
+    scripts/apps_schema | scripts/apps_schema/*) return 0 ;;
     apps | apps/*/image | apps/*/image/*) return 1 ;;
     apps/*) return 0 ;;
   esac
@@ -64,6 +66,10 @@ for path in "${tracked[@]}"; do
     # reference its config applies to (`ghcr.io-homelab.yaml`).
     [[ $part == rootfs || $part == registries.d ]] && break
     [[ $part == .* ]] && continue
+    # `apps/_shared` is a package, not an app: the underscore keeps it out of
+    # the per-app image table, and the Python-name rule still applies to its
+    # modules below it.
+    [[ $head == apps/_shared ]] && continue
     [[ $conventional == *" $part "* ]] && continue
     if ((i == last)) && [[ $part == *.py ]] && python_scope "$head"; then
       stem=${part%.py}
