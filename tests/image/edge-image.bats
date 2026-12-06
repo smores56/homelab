@@ -115,6 +115,8 @@ the terminal name is renamed|Caddy serves terminal.sammohr.dev|hosts/edge/rootfs
 the terminal proxies the host instead of its Service|Caddy proxies the terminal to the Service upstream|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy \{\$TERMINAL_UPSTREAM[^}]*\}#reverse_proxy https://smortress.example#
 the terminal name loses HSTS|the terminal name carries HSTS and noindex|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#Strict-Transport-Security#d
 the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
+the bootstrap name is renamed|Caddy serves bootstrap.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^bootstrap\.sammohr\.dev#bootstrap.example.dev#
+the bootstrap redirect stops pointing at the script|the bootstrap name redirects to the dotfiles script|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#scripts/bootstrap\.sh 302#scripts/other.sh 302#
 Immich proxies the host instead of its Service|Caddy proxies Immich to the Service upstream|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy \{\$IMMICH_UPSTREAM\}#reverse_proxy https://smortress.example#
 OPDShelf proxies the host instead of its Service|Caddy proxies OPDShelf to the Service upstream|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy \{\$OPDS_UPSTREAM\}#reverse_proxy https://smortress.example#
 the recovery reader leaves loopback|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#forward_auth 127.0.0.1:9898#forward_auth 127.0.0.1:9999#
@@ -126,7 +128,7 @@ the /tar handler comes back|Caddy serves the recovery view from the local file s
 the recovery name is indexable again|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#X-Robots-Tag noindex#d
 the HTTP-01 challenge comes back|Caddy never answers the HTTP-01 challenge|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#disable_http_challenge#d
 the admin API comes back|Caddy has no admin API|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#admin off#d
-a fifth public name is added|Caddy serves exactly the four public names|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|fourth.sammohr.dev {
+a sixth public name is added|Caddy serves exactly the five public names|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|fourth.sammohr.dev {
 a site proxies 443|no site proxies 443|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|:443 {
 a site answers plain HTTP|no site answers plain HTTP|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|http://photos.sammohr.dev {
 Caddy redirects from 80 again|Caddy never binds port 80|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#auto_https disable_redirects#d

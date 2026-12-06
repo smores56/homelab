@@ -2,8 +2,8 @@
 
 The steps for the public VPS (`smoresnet`): render its Ignition, install it from the
 live ISO, bootstrap the values only a person can supply, and release a build. It
-runs the repository's own signed image and terminates TLS for `photos`, `opds`,
-`recovery` and `terminal`.
+runs the repository's own signed image and terminates TLS for `bootstrap`,
+`photos`, `opds`, `recovery` and `terminal`.
 
 **There are no provider snapshots and no API**: a rebuild from the live ISO is the
 only way back, so anything stateful that the image and `edge-bootstrap.sh` do not
@@ -514,7 +514,7 @@ floor. Caddy keeps an existing certificate until it renews, so a merge that
 changes the key type does not reissue immediately. Force it once:
 
 ```sh
-for name in photos opds recovery terminal; do
+for name in bootstrap photos opds recovery terminal; do
   sudo rm -rf /var/lib/caddy/.local/share/caddy/certificates/*/"$name.sammohr.dev"
 done
 sudo systemctl restart caddy.service
@@ -523,7 +523,7 @@ sudo systemctl restart caddy.service
 Prove the leaf is P-384 and the handshake is TLS 1.3:
 
 ```sh
-for name in photos opds recovery terminal; do
+for name in bootstrap photos opds recovery terminal; do
   echo | openssl s_client -connect "$name.sammohr.dev:443" -servername "$name.sammohr.dev" 2>/dev/null \
     | openssl x509 -noout -text | grep -E 'Public-Key|Signature Algorithm' | head -2
 done
@@ -531,6 +531,44 @@ done
 
 `caddy-apply` validates the merged Caddyfile before it restarts, so a parse error
 keeps the previous certificate and configuration in service.
+
+## The bootstrap installer name
+
+`bootstrap.sammohr.dev` is the stable URL a fresh personal machine reads:
+`curl -fsSL https://bootstrap.sammohr.dev | sh`. Like the other public names it
+is a grey-cloud A record at this box (`tofu/cluster.tf`, `edge_hosts`), and Caddy
+answers it with a 302 to
+`https://raw.githubusercontent.com/smores56/dotfiles/main/scripts/bootstrap.sh`.
+The script lives in the dotfiles repository, so this name redirects rather than
+carrying a copy that would drift; the redirect target is the one place the
+machine files name `dotfiles`, and `scripts/check/conventions.sh` carries the
+exception (`docs/conventions.md`, "The boundary").
+
+**A push to dotfiles `main` is privileged code delivery**: the installer runs
+with the invoking user's `sudo`, and this name always serves what `main` holds.
+Review a dotfiles change that touches the bootstrap script as you would a change
+to a sudoers file. The redirect is deliberately not pinned: a fresh machine
+should get the fix, not a tag that can rot.
+
+**The redirect is a 302, not a permanent one**, so a client re-reads the URL on
+each install. GitHub still caches the file itself (`cache-control: max-age=300`),
+so a change can take up to five minutes to reach the name. Apply the tofu record
+before deploying the Caddyfile: TLS-ALPN-01 needs the name to resolve here, or
+the certificate order fails and the name answers nothing until Caddy retries.
+
+Prove the name before pointing a machine at it:
+
+```sh
+dig +short bootstrap.sammohr.dev                 # 192.236.188.99
+curl -sSIL https://bootstrap.sammohr.dev | grep -iE '^(HTTP|location)'
+```
+
+Expected: the edge's IPv4, then `HTTP/2 302` and a `location:` pointing at the
+dotfiles script.
+
+`curl -fsSL ... | sh` exits 0 even when `curl` fails, because `sh` reads an empty
+stream and succeeds; a failed install then looks like a successful no-op. Run it
+under `set -o pipefail` (or `curl -fsSO` first) when the exit status matters.
 
 ## Mail for the apex
 

@@ -203,13 +203,18 @@ for path in "${tracked[@]}"; do
     else
       boundary_bad+=("$path:$number: expands a home directory: $text")
     fi
-  done < <(awk '
+  done < <(awk -v path="$path" '
     {
       line = $0
       gsub(/\\\$HOME/, "", line)
       gsub(/\$\{XDG_[A-Z_]+:-[^}]*\}?/, "", line)
       if (line ~ /^[[:space:]]*(#|\/\/)/) next
-      if (line ~ /(^|[.\/~])dotfiles([^a-zA-Z0-9_-]|$)/) print FNR "\tdotfiles\t" line
+      # The one exception: the public bootstrap name redirects to the installer
+      # the dotfiles repository owns (docs/conventions.md, "The boundary").
+      bootstrap = (path == "hosts/edge/rootfs/usr/share/homelab/Caddyfile" ||
+                   path == "hosts/edge/check.sh") &&
+                  line ~ /raw\.githubusercontent\.com\/smores56\/dotfiles\/main\/scripts\/bootstrap\.sh/
+      if (!bootstrap && line ~ /(^|[.\/~])dotfiles([^a-zA-Z0-9_-]|$)/) print FNR "\tdotfiles\t" line
       # A word boundary, not a prefix: `HOMELAB_SECRETS_DIR` starts with HOME
       # and expands nothing of a home directory.
       else if (line ~ /\$\{?HOME([^A-Za-z0-9_]|$)/) print FNR "\thome\t" line

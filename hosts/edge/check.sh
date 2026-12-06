@@ -171,11 +171,11 @@ admin_off() { grep -qE '^[[:space:]]*admin off[[:space:]]*$' "$caddyfile"; }
 # Every positive grep above still passes with one more site appended, and one
 # more site is a name published by accident. The list is the whole public set,
 # so adding a name is a change here and in the runbook together.
-exactly_four_names() {
+exactly_five_names() {
   local names
   names=$(grep -E '^[a-z0-9.-]+[[:space:]]*\{' "$caddyfile" |
     sed 's/[[:space:]]*{$//' | sort | tr '\n' ' ')
-  [[ $names == 'opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev terminal.sammohr.dev ' ]]
+  [[ $names == 'bootstrap.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev terminal.sammohr.dev ' ]]
 }
 
 # 443 on the host's own name carries the agent gateway APIs and /wallpapers/, so
@@ -662,7 +662,9 @@ local_recovery() {
   # The family password stops at the gate: the file server has no accounts.
   grep -qF 'header_up -Authorization' "$file" || return 1
   ! grep -qF 'file_server' "$file" || return 1
-  ! grep -qF '/raw' "$file" || return 1
+  # The bootstrap redirect's URL contains `//raw`, so the guard reads the file
+  # without that one line; it is about a Caddy `/raw` route, not a URL.
+  ! grep -vF 'redir https://raw.githubusercontent.com' "$file" | grep -qF '/raw' || return 1
   ! grep -qF '/tar' "$file" || return 1
   ! grep -qF 'RECOVERY_UPSTREAM' "$file"
 }
@@ -680,7 +682,7 @@ terminal_block() {
 # The default is load-bearing: the image ships this file and the operator's env
 # file is rewritten by edge-bootstrap.sh, so a deploy that lands first must leave
 # Caddy able to start for the names that already work. An empty placeholder is a
-# Caddyfile that refuses to load, which is all four names dark.
+# Caddyfile that refuses to load, which is all five names dark.
 terminal_upstream() {
   local block
   block=$(terminal_block) || return 1
@@ -694,6 +696,20 @@ terminal_name_headers() {
   [[ $block == *'X-Robots-Tag noindex'* ]]
 }
 
+# `bootstrap` redirects to dotfiles' script, so the name is only useful while
+# the target is that repository's main branch. It keeps the P-384/TLS-floor
+# shape because Caddy still terminates TLS on this name.
+bootstrap_block() {
+  awk '/^bootstrap\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
+    "$root/usr/share/homelab/Caddyfile"
+}
+
+bootstrap_redirect() {
+  local block
+  block=$(bootstrap_block) || return 1
+  [[ $block == *'redir https://raw.githubusercontent.com/smores56/dotfiles/main/scripts/bootstrap.sh 302'* ]]
+}
+
 recovery_blob() {
   local blob=$root/usr/share/homelab/recovery.secret
   test -f "$blob" || return 1
@@ -703,9 +719,9 @@ recovery_blob() {
 # CNSA 2.0 does not approve P-256 leaves; every public name must ask for P-384.
 pq_certificates() {
   local file=$root/usr/share/homelab/Caddyfile
-  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 4 ] || return 1
-  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 4 ] || return 1
-  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 4 ]
+  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 5 ] || return 1
+  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 5 ] || return 1
+  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 5 ]
 }
 
 check 'the Caddyfile validates at build and before every start' caddyfile_validated
@@ -714,6 +730,8 @@ check 'Caddy serves photos.sammohr.dev' serves photos.sammohr.dev
 check 'Caddy serves opds.sammohr.dev' serves opds.sammohr.dev
 check 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
 check 'Caddy serves terminal.sammohr.dev' serves terminal.sammohr.dev
+check 'Caddy serves bootstrap.sammohr.dev' serves bootstrap.sammohr.dev
+check 'the bootstrap name redirects to the dotfiles script' bootstrap_redirect
 check 'the recovery blob is present and is ciphertext only' recovery_blob
 check 'Caddy proxies Immich to the Service upstream' proxies '{$IMMICH_UPSTREAM}'
 check 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}'
@@ -727,7 +745,7 @@ check 'the core limit is spelled the way systemd reads it' unit_limits_spelled_r
 check 'the reader mounts the view where the file server can see it' reader_mounts_on_the_host
 check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check 'Caddy has no admin API' admin_off
-check 'Caddy serves exactly the four public names' exactly_four_names
+check 'Caddy serves exactly the five public names' exactly_five_names
 check 'no site proxies 443' no_site_proxies_443
 check 'no site answers plain HTTP' no_plain_http_site
 check 'Caddy never binds port 80' no_port_80

@@ -126,3 +126,21 @@ terminal.sammohr.dev {
 	# runs; the rest keep serving.
 	reverse_proxy {$TERMINAL_UPSTREAM:https://terminal.invalid}
 }
+
+# The bootstrap installer: `curl -fsSL https://bootstrap.sammohr.dev | sh` reads
+# dotfiles' scripts/bootstrap.sh. The script is the dotfiles repository's, so
+# this name redirects rather than carrying a copy that would drift; main is what
+# a fresh machine should get. A 302 rather than a permanent redirect, because
+# the script changes with the repository, and Caddy terminates TLS here so the
+# name is trusted before the redirect is read.
+bootstrap.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header X-Robots-Tag noindex
+	redir https://raw.githubusercontent.com/smores56/dotfiles/main/scripts/bootstrap.sh 302
+}

@@ -20,7 +20,10 @@ desktop session.
   build, host check, or CI job reads a checkout or a value only a bootstrap
   produces. A tool's own cache or install directory under `$HOME` is not
   machine configuration. A host that has never seen `dotfiles` boots, serves
-  everything it advertises, and passes its gate.
+  everything it advertises, and passes its gate. The public `bootstrap` name is
+  the one exception: its Caddy redirect points at the installer the `dotfiles`
+  repository owns, so the URL names that repository while nothing here reads a
+  checkout.
 - The machine ships what it advertises. The terminal is zellij from the image,
   the newest smores56/zellij-build release checked against its published
   sha256 and started by a machine-owned user unit; the laptop image

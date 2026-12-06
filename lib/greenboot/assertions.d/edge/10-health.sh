@@ -39,10 +39,11 @@ assertions() {
 
   # The public names the edge exists to serve. A 200 is the served page; opds
   # answers 401 without credentials, which is the auth working rather than
-  # failing.
+  # failing, and bootstrap answers the redirect that names the installer.
   probe_name photos.sammohr.dev 200
   probe_name opds.sammohr.dev 401
   probe_name recovery.sammohr.dev 401
+  probe_name bootstrap.sammohr.dev 302
 
   if ! systemctl is-active --quiet caddy; then
     report caddy "not active"
