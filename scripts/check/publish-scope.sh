@@ -140,6 +140,9 @@ fi
 
 repo=$(git rev-parse --show-toplevel) || die 'not a git checkout'
 cd "$repo" || die "cannot enter $repo"
+# The shared reader travels with the checker, not with the tree it inspects.
+# shellcheck source=/dev/null
+source "$(dirname -- "${BASH_SOURCE[0]}")/../../lib/shell/tsv.bash"
 # The trigger's own definition is an input to its artifact, whichever file the
 # comparison happens to read: a fix to a workflow must republish what it builds,
 # or the last artifact built from the old definition stays current.
@@ -153,6 +156,9 @@ sysext_caller=.github/workflows/publish-$host-sysext.yml
 sysext_shared=.github/workflows/publish-sysext.yml
 containerfile=hosts/$host/Containerfile
 manifest=hosts/$host/sysext/payload.tsv
+# One malformed row must fail the classifier, not empty the payload sets the
+# process substitutions below read.
+[[ -r $manifest ]] && { tsv_rows "$manifest" 2 >/dev/null || die "malformed payload manifest: $manifest"; }
 for file in "$containerfile" "$image_workflow"; do
   [[ -r $file ]] || die "cannot read $file"
 done
@@ -192,7 +198,12 @@ copy_sources() {
 
 # payload_sources: the manifest's left column, one source path per row.
 payload_sources() {
-  awk -F'\t' '$1 !~ /^[[:space:]]*(#|$)/ && $2 != "" { print $1 }' "$1"
+  local source dest rows
+  rows=$(tsv_rows "$1" 2) || return 1
+  while IFS=$'\t' read -r source dest; do
+    [[ -n $source && -n $dest ]] || continue
+    printf '%s\n' "$source"
+  done <<<"$rows"
 }
 
 declare -A payload_source=()

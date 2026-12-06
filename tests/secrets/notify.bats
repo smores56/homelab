@@ -19,10 +19,11 @@ setup() {
 # a check that needs the whole tree to run is a check people stop running.
 fixture() { # <dir>
 	local dir=$1
-	mkdir -p "$dir/lib/notify" "$dir/lib/hosts.d" "$dir/scripts/lib" "$dir/scripts/check" \
+	mkdir -p "$dir/lib/notify" "$dir/lib/hosts.d" "$dir/lib/shell" "$dir/scripts/lib" "$dir/scripts/check" \
 		"$dir/hosts/server/scripts" "$dir/hosts/server/rootfs/usr/share/homelab" \
 		"$dir/hosts/edge" "$dir/secrets" "$dir/docs" "$dir/.github/workflows"
 	cp "$repo_root/lib/notify/checks.tsv" "$dir/lib/notify/"
+	cp "$repo_root/lib/shell/tsv.bash" "$dir/lib/shell/"
 	cp "$repo_root/lib/hosts.d/"*.env "$dir/lib/hosts.d/"
 	cp "$repo_root/scripts/lib/notify.sh" "$dir/scripts/lib/"
 	cp "$repo_root/scripts/deploy-apps.sh" "$dir/scripts/"

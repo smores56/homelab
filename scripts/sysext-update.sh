@@ -46,6 +46,11 @@ _smolib=$self_dir/lib/log.sh
 [[ -r $_smolib ]] || _smolib=/usr/libexec/lib/log.sh
 # shellcheck source=/dev/null
 source "$_smolib"
+# The repository's table reader; the installed copy sits beside log.sh.
+_tsvlib=$self_dir/../lib/shell/tsv.bash
+[[ -r $_tsvlib ]] || _tsvlib=$self_dir/lib/shell/tsv.bash
+# shellcheck source=/dev/null
+source "$_tsvlib"
 
 name=${SYSEXT_NAME:?SYSEXT_NAME is unset}
 repo=${SYSEXT_REPO:?SYSEXT_REPO is unset}
@@ -286,8 +291,12 @@ retire_file=${SYSEXT_RETIRE_FILE:-/usr/share/homelab/sysext-retire.txt}
 systemd_etc=${SYSEXT_SYSTEMD_ETC:-/etc/systemd/system}
 if [[ -r $retire_file ]]; then
   retired_count=0
+  retire_rows=$(tsv_rows "$retire_file" 2 2) || {
+    warn "malformed retire list: $retire_file"
+    exit 1
+  }
   while IFS=$'\t' read -r retired since; do
-    case $retired in '' | '#'*) continue ;; esac
+    [[ -n $retired ]] || continue
     # The tree retired the name; the extension on disk may not have caught up.
     # Retiring one the merged plane still lists would unlink a unit that is the
     # live plane's, so the run leaves it to the release that drops it.
@@ -324,7 +333,7 @@ if [[ -r $retire_file ]]; then
       rm -f -- "$link"
       say "removed the retired link $link"
     done < <(find "$systemd_etc" -maxdepth 2 -type l -name "$retired" 2>/dev/null || true)
-  done <"$retire_file"
+  done <<<"$retire_rows"
   say "retired names checked: $retired_count"
 fi
 
@@ -448,12 +457,20 @@ if [[ -r $units_file ]]; then
     say "the release carries no Quadlet digest; restarting nothing"
   elif ((replaced)); then
     declare -A before=() unit_of=() changed=() take=() net_of=()
+    before_rows=$(tsv_rows "$work/digests.before" 2 2) || {
+      warn "malformed Quadlet baseline: $work/digests.before"
+      exit 1
+    }
     while IFS=$'\t' read -r path sum; do
-      case $path in '' | '#'*) continue ;; esac
+      [[ -n $path ]] || continue
       before["$path"]=$sum
-    done <"$work/digests.before"
+    done <<<"$before_rows"
+    installed_rows=$(tsv_rows "$quadlet_digests_file" 2 2) || {
+      warn "malformed Quadlet digest: $quadlet_digests_file"
+      exit 1
+    }
     while IFS=$'\t' read -r path sum; do
-      case $path in '' | '#'*) continue ;; esac
+      [[ -n $path ]] || continue
       unit=$(generated_unit "${path##*/}") || continue
       unit_of["$path"]=$unit
       [[ ${before["$path"]:-} == "$sum" ]] && continue
@@ -465,7 +482,7 @@ if [[ -r $units_file ]]; then
           net_of["$unit"]="systemd-${netname%.network}"
           ;;
       esac
-    done <"$quadlet_digests_file"
+    done <<<"$installed_rows"
     for path in "${!changed[@]}"; do
       case $path in *.network) ;; *) continue ;; esac
       network=${path##*/}
