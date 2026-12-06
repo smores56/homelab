@@ -24,7 +24,8 @@ the environment; nothing here holds one.
    comments the plan on the PR. Read the plan, not only the diff — a renamed
    `for_each` key is a replacement.
 2. Merge. `tofu-apply.yml` plans again and applies the saved plan, additive or
-   destructive. Dispatch it with `plan_only` to stop after a plan.
+   destructive. To inspect a plan without applying it, dispatch the workflow
+   with `plan_only`; a merge always applies.
 3. Outside changes (dashboard edits) show up as a weekly `tofu-drift` issue.
 
 State lives in the `homelab-tofu-state` R2 bucket (`backend.tf`), never in git.

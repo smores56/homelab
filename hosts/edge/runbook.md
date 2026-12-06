@@ -626,7 +626,7 @@ legitimate sender failing, change the content to `v=DMARC1; p=quarantine;
 adkim=s` and merge — the plan is an in-place update.
 
 A rollback is the same file edited back to its previous values; the content
-edits and a record type change (a replacement) both apply unattended. There is no
-old provider to revert to — the apex is Thundermail and its records are gone — so
-reverting the commit instead destroys the records and leaves the names empty,
-with mail down.
+edits and a record type change (a replacement) apply unattended. There is no old
+provider to revert to — the apex is Thundermail and its records are gone — so
+reverting the commit destroys the records on the next apply and leaves the names
+empty, with mail down.

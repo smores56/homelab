@@ -31,7 +31,7 @@ on:
   workflow_dispatch:
     inputs:
       plan_only:
-        description: "Plan only; do not apply. Use for an additive change you do not want landed yet."
+        description: "Plan only; do not apply. Use when a plan should be read before it lands."
         type: boolean
         default: false
 
