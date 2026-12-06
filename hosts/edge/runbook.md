@@ -583,8 +583,7 @@ the zone back.
 
 1. The old provider's records are gone — the apex is Thundermail — so there is
    nothing to delete before an apply.
-2. Merge the PR. `tofu-apply` plans and applies unattended while the plan only
-   adds records, and stops on anything else.
+2. Merge the PR. `tofu-apply` plans and applies unattended.
 3. Read the zone back, and assert one answer per MX/TXT name — a second record
    is the half-applied state above:
    ```sh
@@ -638,14 +637,13 @@ legitimate sender failing, change the content to `v=DMARC1; p=quarantine;
 adkim=s` and merge — the plan is an in-place update.
 
 A rollback is the same file edited back to its previous values; the content
-edits apply unattended. A record type change is a replacement, so the plan stops
-and `gh workflow run tofu-apply.yml` from the owner account is the deliberate
-dispatch. There is no old provider to revert to — the apex is Thundermail and its
-records are gone — so reverting the commit instead destroys the records and
-leaves the names empty until that dispatch, with mail down.
+edits and a record type change (a replacement) apply unattended. There is no old
+provider to revert to — the apex is Thundermail and its records are gone — so
+reverting the commit destroys the records on the next apply and leaves the names
+empty, with mail down.
 
-Removing MTA-STS takes three steps, not one (RFC 8461 §8.3): publish `mode:
-none` with a small `max_age` and bump the id, let the previously served policies
-expire, then delete the `_mta-sts` TXT — a destroy, so `tofu-apply` stops the
-merge and `gh workflow run tofu-apply.yml` from the owner account is the
-dispatch — and the site block with it.
+Removing MTA-STS still takes three steps, not one (RFC 8461 §8.3): publish
+`mode: none` with a small `max_age` and bump the id, let the previously served
+policies expire, then delete the `_mta-sts` TXT and the site block — a destroy
+that lands on merge like any other apply, but only after that sequence, or a
+sender holding `enforce` has no policy to fall back to.
