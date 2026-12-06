@@ -2633,11 +2633,14 @@ and after — so nothing restarts for them.
 ```sh
 # The old pages aside, one folder at a time. `*` matches neither `.next` nor
 # `.tuta`, so the loop cannot pick up the staging tree or its own destination.
-sudo install -d -o 1000 -g 1000 -m 0750 /srv/email/.tuta
-for d in /srv/email/[0-9][0-9][0-9][0-9]/; do sudo mv -- "$d" /srv/email/.tuta/; done
-# The staged pages up, then the staging name gone.
-sudo mv /srv/email/.next/* /srv/email/
-sudo rmdir /srv/email/.next
+# Glob inside a root shell: the operator's shell cannot read the 0750 tree, so
+# `*` would reach sudo as a literal.
+sudo sh -c '
+install -d -o 1000 -g 1000 -m 0750 /srv/email/.tuta
+for d in /srv/email/[0-9][0-9][0-9][0-9]/; do mv -- "$d" /srv/email/.tuta/; done
+mv /srv/email/.next/* /srv/email/
+rmdir /srv/email/.next
+'
 # The ledgers the same way: the old feed beside the new one, never inside it.
 sudo mv /var/lib/agent/feeds/mail /var/lib/agent/feeds/mail.tuta
 sudo mv /var/lib/agent/feeds/mail.next /var/lib/agent/feeds/mail
@@ -2704,10 +2707,13 @@ sudo jq -e --slurpfile baseline /root/tuta-baseline/calendar.json \
 Then the swap, and the steady pass that proves it:
 
 ```sh
-sudo install -d -o 1000 -g 1000 -m 0750 /srv/calendar/.tuta
-for d in /srv/calendar/*/; do sudo mv -- "$d" /srv/calendar/.tuta/; done
-sudo mv /srv/calendar/.next/* /srv/calendar/
-sudo rmdir /srv/calendar/.next
+# Glob inside a root shell: the operator's shell cannot read the 0750 tree.
+sudo sh -c '
+install -d -o 1000 -g 1000 -m 0750 /srv/calendar/.tuta
+for d in /srv/calendar/*/; do mv -- "$d" /srv/calendar/.tuta/; done
+mv /srv/calendar/.next/* /srv/calendar/
+rmdir /srv/calendar/.next
+'
 sudo mv /var/lib/agent/feeds/calendar /var/lib/agent/feeds/calendar.tuta
 sudo mv /var/lib/agent/feeds/calendar.next /var/lib/agent/feeds/calendar
 sudo rm -f /var/lib/agent/feeds/calendar/.pass.lock
