@@ -112,6 +112,9 @@ done
 # the merge is what replaces the files they point at.
 units_file=${SYSEXT_UNITS_FILE:-/usr/share/homelab/sysext-units.txt}
 quadlets_file=${SYSEXT_QUADLETS_FILE:-/usr/share/homelab/sysext-quadlets.txt}
+user_units_file=${SYSEXT_USER_UNITS_FILE:-/usr/share/homelab/sysext-user-units.txt}
+linger_dir=${SYSEXT_LINGER_DIR:-/var/lib/systemd/linger}
+runtime_base=${SYSEXT_RUNTIME_DIR:-/run/user}
 
 # read_list <array> <file>: the names a manifest lists, into the named array. A
 # missing manifest is a payload from before the file existed and lists nothing.
@@ -628,6 +631,63 @@ if [[ -r $units_file ]]; then
   say "units: $started started, $failed failed"
 else
   say "no unit manifest at $units_file; nothing to start"
+fi
+
+# A user unit is not PID 1's to start: the extension ships it under
+# /usr/lib/systemd/user, the image's tmpfiles fragment writes the wants link, and
+# the owner's manager starts it at boot. A merge under a live host still needs a
+# reload and a start (or a restart, when the merged tree replaced what is
+# running), and `systemctl --user` answers only through that manager. The pass is
+# best effort: a manager that is not up yet is what the wants link is for, and
+# the boot path leaves it to the link.
+if [[ -r $user_units_file ]]; then
+  if ! command -v runuser >/dev/null; then
+    warn "runuser is missing; the user units were not applied"
+    failed=$((failed + 1))
+  else
+    user_units=()
+    while read -r unit; do
+      case $unit in '' | '#'*) continue ;; esac
+      user_units+=("$unit")
+    done <"$user_units_file"
+    user_started=0
+    user_failed=0
+    for linger in "$linger_dir"/*; do
+      [[ -e $linger ]] || continue
+      user=${linger##*/}
+      uid=$(id -u "$user" 2>/dev/null) || continue
+      runtime=$runtime_base/$uid
+      [[ -d $runtime/systemd ]] || continue
+      if ! runuser -u "$user" -- env XDG_RUNTIME_DIR="$runtime" \
+        systemctl --user daemon-reload; then
+        warn "$user: the user manager did not reload"
+        user_failed=$((user_failed + 1))
+        continue
+      fi
+      for unit in "${user_units[@]}"; do
+        # A failed unit keeps its start budget across the merge, and a name that
+        # did not exist at boot may already be in that state.
+        runuser -u "$user" -- env XDG_RUNTIME_DIR="$runtime" \
+          systemctl --user reset-failed "$unit" >/dev/null 2>&1 || true
+        active=0
+        runuser -u "$user" -- env XDG_RUNTIME_DIR="$runtime" \
+          systemctl --user is-active --quiet "$unit" && active=1
+        verb=start
+        ((active && replaced)) && verb=try-restart
+        if runuser -u "$user" -- env XDG_RUNTIME_DIR="$runtime" \
+          systemctl --user "$verb" "$unit"; then
+          user_started=$((user_started + 1))
+        else
+          warn "$user: $unit did not $verb"
+          user_failed=$((user_failed + 1))
+        fi
+      done
+    done
+    say "user units: $user_started started, $user_failed failed"
+    failed=$((failed + user_failed))
+  fi
+else
+  say "no user unit manifest at $user_units_file; nothing to start"
 fi
 
 # A merge replaces files under /usr while the host runs, and starting the units

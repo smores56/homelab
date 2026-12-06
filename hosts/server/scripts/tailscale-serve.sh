@@ -250,7 +250,7 @@ done
 
 # The zellij web terminal (#954, #1058), declared last of every route: `fail()`
 # aborts the script, so a terminal the tailnet will not take must not cost a
-# route declared after it. The machine ships the unit and the binary; zellij
+# route declared after it. The extension ships the binary and the unit; zellij
 # binds loopback itself and Serve terminates TLS for the Service name, so this
 # adds no host port and no certificate of our own.
 if ! "$tailscale_bin" serve --bg --service=svc:terminal --https=443 http://127.0.0.1:8082; then

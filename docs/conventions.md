@@ -244,7 +244,9 @@ Six artifacts keep the runtime plane honest, one owner each:
   so each payload unit with an `[Install]` section gets its wants symlink from a
   tmpfiles `L` line in `hosts/server/rootfs/etc/tmpfiles.d/homelab.conf`, and a
   dangling link until the first merge is a unit systemd skips, not a failed boot;
-  a Quadlet's symlink is its own generator's.
+  a Quadlet's symlink is its own generator's. A user unit is not PID 1's to
+  start, so it is named in `sysext-user-units.txt` instead: the updater's user
+  pass reloads each lingered manager and starts or restarts the list there.
 - `scripts/sysext-update.sh` validates and pages, and never rolls back. On the
   timer a listed unit that does not verify starts none of them; at boot every
   name is answered by `LoadState` (a Quadlet's unit has no file the analyzer can

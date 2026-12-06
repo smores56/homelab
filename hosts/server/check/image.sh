@@ -93,10 +93,13 @@ check "the publish stages the release into the payload" \
   has 'lib/sysext/zellij-payload.sh' .github/workflows/publish-sysext.yml
 check "the build no longer resolves zellij" lacks 'ZELLIJ_' scripts/build-image.sh
 check "the Containerfile takes no zellij argument" lacks 'ZELLIJ_BUILD_TAG' hosts/server/Containerfile
-check "Containerfile enables the terminal globally" \
-  has 'systemctl --global enable zellij-web.service' hosts/server/Containerfile
-check "Containerfile enables the session timer globally" \
-  has 'systemctl --global enable zellij-main.timer' hosts/server/Containerfile
+check "the payload carries the terminal user units" \
+  has '/usr/lib/systemd/user/zellij-web.service' hosts/server/sysext/payload.tsv
+check "the terminal wants links come from tmpfiles" \
+  has 'L /etc/systemd/user/default.target.wants/zellij-web.service' \
+  hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+check "the image enables no terminal unit at build time" \
+  lacks 'systemctl --global enable zellij-' hosts/server/Containerfile
 # One session, two creators: the timer makes `smortress` and the web server makes one
 # when a browser asks for it, so both hand the session server an environment. A
 # pane execs the shell the owner's config names, resolved through PATH, and only
