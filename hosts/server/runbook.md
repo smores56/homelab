@@ -617,8 +617,10 @@ copies:
 rm -f ~/.config/smores56-agent/owner-token ~/.config/smores56-agent/token
 ```
 
-Rotating the machine PAT is: revoke it as the machine user, create a replacement
-with scope `repo` only, and replace the `agent-github-token.yaml` ciphertext.
+Rotating the machine PAT is: revoke it as the machine user and create a
+replacement with scope `repo` only. It is an operator-held bootstrap credential,
+not a SOPS value: `agent-github-token.yaml` is `repo-archive.service`'s and must
+be a token owned by `smores56`.
 
 ## 3. Secrets and rotation
 

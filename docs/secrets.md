@@ -73,7 +73,10 @@ Every row the list below does not name rotates with `edit + stage`.
   agent's credentials" — the writers restart before the containers that read
   them. `agent-hosted-key.yaml` reaches `agent-proxy.service` alone through
   `AGENT_PROXY_KEY_FILE`, never a gateway.
-- `agent-github-token.yaml`: revoke the PAT at GitHub, then edit + stage. It is
+- `agent-github-token.yaml`: revoke the PAT at GitHub, then edit + stage. The
+  token must belong to `smores56` itself: the capture reads `/user/repos` for
+  private repositories and the tool falls back to the public half of
+  `/users/<owner>/repos` when the login differs, which the wrapper refuses. It is
   `repo-archive.service`'s alone: the unit copies it out of the
   read-only credential directory into a runtime directory it owns, gives that
   copy the uid the capture's container runs as at creation, and the container
