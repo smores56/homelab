@@ -239,5 +239,7 @@ tag_args=(-t "$image")
 echo "built $image on $base_image@$BASE_DIGEST"
 if [[ -n ${GITHUB_OUTPUT:-} ]]; then
   printf 'boot-inputs=%s\n' "$boot_inputs" >>"$GITHUB_OUTPUT"
+  # The publish job's lint step runs against exactly what was built.
+  printf 'image=%s\n' "$image" >>"$GITHUB_OUTPUT"
 fi
 echo "next: $engine push $image; sign the pushed digest; $next"

@@ -216,6 +216,16 @@ jobs:
         env:
           IMAGE: ${{ inputs.image }}
         run: scripts/build-image.sh "$IMAGE"
+      - name: lint the built image
+        # The image's own unit check, run inside the image so the base's bootc
+        # judges it. `systemd-analyze verify` has no whole-root mode (it exits
+        # "Too few arguments") and a scoped glob reports base-image noise on
+        # F45, so bootc's lint is the gate; a scoped verify is a follow-up.
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: |
+          set -euo pipefail
+          podman run --rm --entrypoint /usr/bin/bootc "$IMAGE" container lint
       - name: push latest
         id: push
         env:

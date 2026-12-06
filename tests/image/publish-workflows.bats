@@ -471,3 +471,11 @@ inputs_of() {
     ' "$filters" "$patterns" <(git ls-files)
     assert_output ""
 }
+
+@test "the publish path lints the built image" {
+    bootc=.github/workflows/publish-bootc.yml
+    contains 'podman run --rm --entrypoint /usr/bin/bootc "$IMAGE" container lint' "$bootc"
+    contains 'IMAGE: ${{ steps.build.outputs.image }}' "$bootc"
+    contains 'image=%s' scripts/build-image.sh
+    contains '$image' scripts/build-image.sh
+}
