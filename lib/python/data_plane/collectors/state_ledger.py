@@ -17,6 +17,7 @@ from .state_io import (
     ABSENCE_REASON,
     ABSENT_SINCE,
     FEED_STATE_NAME,
+    _FeedBase,
     _now,
     _serialize,
     _without_volatile,
@@ -55,7 +56,7 @@ def _check_key(key: str) -> None:
         raise ValidationError(f"object id {key!r} is not a name inside the feed")
 
 
-class Ledger:
+class Ledger(_FeedBase):
     """The ledger half of :class:`FeedState`."""
 
     def put(self, key: str, data: bytes, metadata: dict) -> str:
@@ -327,7 +328,10 @@ class Ledger:
     def _address_for(self, key: str, metadata: Mapping[str, Any], digest: str) -> str:
         """The path this object's bytes take: the caller's policy, held to the root."""
 
-        address = self._address(key, metadata, digest)
+        policy = self._address
+        if policy is None:
+            raise ValidationError("the address policy must be callable")
+        address = policy(key, metadata, digest)
         if not isinstance(address, str):
             raise ValidationError("the address policy must return a string")
         _check_page(address)
@@ -364,6 +368,7 @@ class Ledger:
                 raise PublishError(f"{entry['address']} is already staged with different bytes")
             return True
         address = entry.get("address")
+        assert isinstance(address, str)
         path = self._root / address
         try:
             if path.is_symlink() or not path.is_file():

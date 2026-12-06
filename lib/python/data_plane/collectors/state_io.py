@@ -12,7 +12,7 @@ import hashlib
 import json
 import os
 import time
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,6 +44,53 @@ _VOLATILE_META = ("captured_at",)
 
 #: How long a reader waits for the feed's pass lock before giving up.
 MAILBOX_LOCK_WAIT = 300.0
+
+
+class _FeedBase:
+    """What each half of :class:`FeedState` knows its ``self`` supplies.
+
+    The halves are mixed into one facade, so a method in one half reads the
+    attributes another half sets. Declaring the shared surface here is what
+    lets a checker see those accesses; the concrete methods still come from the
+    half that implements them, and ``FeedState`` supplies the rest.
+    """
+
+    _root: Path
+    _state_root: Path
+    _source_id: str
+    _read_only: bool
+    _dry_run: bool
+    _address: Callable[[str, Mapping[str, Any], str], str] | None
+    _staged: dict[str, tuple[Path, str]]
+    _puts: dict[str, dict[str, Any]]
+    _seen: set[str]
+    _tombstones: dict[str, str]
+    _ledger: dict[str, Any] | None
+    _lock: Any | None
+    _closed: bool
+
+    @property
+    def content_addressed(self) -> bool:
+        raise NotImplementedError
+
+    @property
+    def path(self) -> Path:
+        raise NotImplementedError
+
+    def _pages(self) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def _stage(self, page: str, data: bytes) -> Path:
+        raise NotImplementedError
+
+    def _land(self, temporary: Path, address: str, entry: Mapping[str, Any]) -> None:
+        raise NotImplementedError
+
+    def _discard(self, page: str) -> None:
+        raise NotImplementedError
+
+    def _sweep(self, pages: Mapping[str, Any]) -> None:
+        raise NotImplementedError
 
 
 def _now() -> str:
@@ -132,7 +179,7 @@ def write_ledger(path: str | Path, document: Mapping[str, Any]) -> None:
 
 
 @contextmanager
-def mailbox_lock(state_root: str | Path, *, wait: float = MAILBOX_LOCK_WAIT) -> Iterator[Path]:
+def mailbox_lock(state_root: str | Path, *, wait: float = MAILBOX_LOCK_WAIT) -> Generator[Path]:
     """Hold a mailbox's shared store for one pass.
 
     A folder ledger's own lock serializes the passes over that folder; this one
@@ -244,7 +291,7 @@ def reclaim_orphans(root: str | Path, ledgers: Iterable[str | Path], *, older_th
     return removed
 
 
-class StateIO:
+class StateIO(_FeedBase):
     """The writer's staging and lock half, with ``self`` set by ``FeedState``."""
 
     def _stage(self, page: str, data: bytes) -> Path:

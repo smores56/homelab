@@ -18,7 +18,7 @@ import tempfile
 import unittest
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from data_plane.collectors.raw.feed import write_feed
 from data_plane.collectors.state import FeedState, canonical_json
@@ -114,7 +114,7 @@ def _postings(text: str) -> list[tuple[str, str, str]]:
     """Every posting as ``(account, amount, commodity)``, in file order."""
 
     return [
-        tuple(line.split())  # type: ignore[misc]
+        cast(tuple[str, str, str], tuple(line.split()))
         for line in text.splitlines()
         if line.startswith("    ")
     ]
@@ -547,6 +547,7 @@ class CliTests(_Base):
         code, report = self._run()
 
         self.assertEqual(code, 0)
+        assert report is not None
         self.assertEqual(
             report,
             {"accounts": 2, "objects": 1, "path": str(self.journal), "skipped": 0},
@@ -557,6 +558,7 @@ class CliTests(_Base):
         code, report = self._run("--dry-run")
 
         self.assertEqual(code, 0)
+        assert report is not None
         self.assertIsNone(report["path"])
         self.assertEqual(report["objects"], 1)
         self.assertFalse(self.journal.exists())

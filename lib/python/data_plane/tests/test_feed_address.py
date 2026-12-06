@@ -13,6 +13,8 @@ derived from the bytes, so those two objects are one file.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
+from typing import Any
 
 import pytest
 from data_plane.collectors.state import FeedState
@@ -22,7 +24,7 @@ STAMP = "2026-12-01T00:00:00+00:00"
 SOURCE = "thundermail.mail"
 
 
-def policy(key: str, metadata: dict, digest: str) -> str:
+def policy(key: str, metadata: Mapping[str, Any], digest: str) -> str:
     """Two hex characters of fan-out, then the digest: the test's naming rule."""
 
     return f"{digest[:2]}/{digest}.eml"

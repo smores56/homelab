@@ -7,8 +7,9 @@ import http.client
 import tempfile
 import threading
 import unittest
+from typing import cast
 
-from recovery.core import AuthResult
+from recovery.core import AuthResult, Reader
 from recovery.server import RecoveryServer
 
 BASIC = "Basic " + base64.b64encode(b"sam@sammohr.dev:pw").decode()
@@ -53,7 +54,7 @@ class ServerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.fake = FakeReader()
-        self.server = RecoveryServer(("127.0.0.1", 0), self.fake)  # type: ignore[arg-type]
+        self.server = RecoveryServer(("127.0.0.1", 0), cast(Reader, self.fake))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.port = self.server.server_address[1]

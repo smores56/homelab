@@ -79,10 +79,13 @@ def verify_plan(plan: Path) -> list[str]:
         quota = entry.get("quota")
         if not isinstance(quota, str) or not QUOTA.fullmatch(quota):
             add(f"{where}.quota is not a quota: {quota!r}")
-        elif quota_bytes(quota) is None or quota_bytes(quota) <= 0:
-            add(f"{where}.quota is not a positive size: {quota!r}")
-        elif quota_bytes(quota) > quota_bytes(QUOTA_CEILING):
-            add(f"{where}.quota {quota} exceeds the platform ceiling {QUOTA_CEILING}")
+        else:
+            size = quota_bytes(quota)
+            ceiling = quota_bytes(QUOTA_CEILING)
+            if size is None or size <= 0:
+                add(f"{where}.quota is not a positive size: {quota!r}")
+            elif ceiling is not None and size > ceiling:
+                add(f"{where}.quota {quota} exceeds the platform ceiling {QUOTA_CEILING}")
         image = entry.get("image")
         if not isinstance(image, str) or not IMAGE_REF.fullmatch(image):
             add(f"{where}.image is not a tagged reference: {image!r}")

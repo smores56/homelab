@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pytest
 from data_plane.collectors.raw.browsing_sync import collect_browsing_sync
@@ -35,12 +36,12 @@ def envelope(
     return {"data": data, "id": ident, "modified": modified, "modified_unix": 0.0}
 
 
-def page(root) -> list[dict[str, object]]:
+def page(root) -> list[dict[str, Any]]:
     body = (root / HISTORY_PAGE).read_text(encoding="utf-8")
     return [json.loads(line) for line in body.splitlines() if line.strip()]
 
 
-def ledger(root) -> dict[str, object]:
+def ledger(root) -> dict[str, Any]:
     return json.loads((root / "state.json").read_text(encoding="utf-8"))
 
 

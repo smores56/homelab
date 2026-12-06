@@ -10,7 +10,9 @@ dropped, which looks from the feed exactly like a folder the provider deleted.
 
 from __future__ import annotations
 
+import builtins
 import imaplib
+from typing import cast
 
 import pytest
 from data_plane.collectors.stream import imap
@@ -20,16 +22,16 @@ from data_plane.errors import EpochError, PublishError
 class Listing:
     """The slice of ``imaplib.IMAP4`` that ``folders`` reads."""
 
-    def __init__(self, lines: list[object]) -> None:
+    def __init__(self, lines: builtins.list[object]) -> None:
         self.lines = lines
 
-    def list(self) -> tuple[str, list[object]]:
-        return "OK", list(self.lines)
+    def list(self) -> tuple[str, builtins.list[object]]:
+        return "OK", builtins.list(self.lines)
 
 
 def mailbox(lines: list[object]) -> imap.ImapMailbox:
     box = object.__new__(imap.ImapMailbox)
-    box._client = Listing(lines)
+    box._client = cast("imaplib.IMAP4_SSL", Listing(lines))
     return box
 
 
@@ -43,7 +45,7 @@ def mailbox(lines: list[object]) -> imap.ImapMailbox:
         ((b'(\\HasNoChildren) "/" {5}', b"INBOX"), "INBOX"),
     ],
 )
-def test_a_list_line_names_its_folder(line: object, name: str) -> None:
+def test_a_list_line_names_its_folder(line: bytes | tuple[bytes, bytes], name: str) -> None:
     assert imap._list_name(line) == name
 
 

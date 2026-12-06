@@ -23,6 +23,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import cast
 from xml.etree import ElementTree
 
 from ...errors import DataPlaneError
@@ -259,7 +260,7 @@ class CalendarClient:
             resources.append(
                 {
                     "href": path,
-                    "etag": _text(etag_element),
+                    "etag": cast(str, _text(etag_element)),
                     "uid": urllib.parse.unquote(_basename(path)).removesuffix(".ics"),
                 }
             )
@@ -324,8 +325,10 @@ def _href_property(root: ElementTree.Element, tag: str) -> str | None:
         if prop is None:
             continue
         href = prop.find(DAV + "href")
-        if href is not None and (href.text or "").strip():
-            return href.text.strip()
+        if href is not None:
+            text = (href.text or "").strip()
+            if text:
+                return text
     return None
 
 

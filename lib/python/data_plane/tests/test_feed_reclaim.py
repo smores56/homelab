@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import os
 import time
+from collections.abc import Mapping
+from typing import Any
 
 import pytest
 from data_plane.collectors.state import (
@@ -24,7 +26,7 @@ STAMP = "2026-12-01T00:00:00+00:00"
 SOURCE = "thundermail.mail"
 
 
-def policy(key: str, metadata: dict, digest: str) -> str:
+def policy(key: str, metadata: Mapping[str, Any], digest: str) -> str:
     return f"{digest[:2]}/{digest}.eml"
 
 

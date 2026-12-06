@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from apps._shared.proxy_core import UpstreamConfig
 
-BASE = {
+BASE: dict[str, Any] = {
     "name": "test-proxy",
     "scheme": "https",
     "host": "upstream.example",
@@ -22,7 +24,7 @@ BASE = {
 }
 
 
-def config(**overrides):
+def config(**overrides: Any) -> UpstreamConfig:
     return UpstreamConfig(**{**BASE, **overrides})
 
 

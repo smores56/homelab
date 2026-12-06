@@ -64,7 +64,7 @@ def manifest_rows() -> list[tuple[str, str, str, str, str, str, str]]:
             continue
         parts = line.split()
         if len(parts) >= 7:
-            rows.append(tuple(parts[:7]))
+            rows.append((parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], parts[6]))
         elif len(parts) >= 4:
             fmt = parts[4] if len(parts) > 4 else "document"
             rows.append((parts[0], parts[0], "*", parts[1], parts[2], parts[3], fmt))

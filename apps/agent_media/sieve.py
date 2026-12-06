@@ -213,7 +213,10 @@ class Sieve:
             session = SieveSession(connection)
             session.login(self.user, password)
         except (SieveError, OSError, UnicodeError) as exc:
-            (session.close if session is not None else connection.close)()
+            if session is not None:
+                session.close()
+            elif connection is not None:
+                connection.close()
             if isinstance(exc, SieveError):
                 raise
             raise SieveError(f"ManageSieve at {self.host}:{self.port} failed: {exc}") from None
