@@ -89,7 +89,7 @@ tofu-fmt	tests/tofu-fmt.bats tofu/*
 actionlint	tests/actionlint.bats .github/*
 tofu/check	tests/tofu/check.bats tests/helpers.bash tofu/* scripts/check/tofu-providers.py
 tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv
-gate	tests/gate.bats tests/gate.sh tests/pytest-dirs.sh tests/skips.sh tests/skips.tsv
+gate	tests/gate.bats tests/gate.sh tests/pytest-dirs.sh tests/skips.sh tests/skips.tsv mise.toml
 skips	tests/skips.bats tests/skips.sh tests/skips.tsv
 core/agent-recovery	tests/core/agent-recovery.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/restic-backup.sh hosts/server/scripts/restic-verify.sh hosts/server/scripts/restic-restore-drill.sh hosts/server/units/systemd/restic-* hosts/server/units/systemd/agent-*.service hosts/server/units/systemd/agent-*.service.d/* hosts/server/units/quadlet/agent-*.container hosts/server/scripts/storage-layout.sh
 fleet/names	tests/fleet/names.bats tests/helpers.bash scripts/check/names.sh scripts/check/names.shadow scripts/check/lib.sh docs/conventions.md lib/systemd/* lib/hosts.d/* hosts/*/units/systemd/* hosts/*/rootfs/usr/lib/systemd/* hosts/*/Containerfile
