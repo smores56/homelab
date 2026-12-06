@@ -68,15 +68,15 @@ resource "cloudflare_dns_record" "mail_dmarc" {
   comment = "relaxed for the Thundermail cutover"
 }
 
-# MTA-STS is deliberately absent. The provider's `_mta-sts` TXT names
-# `mta-sts.<domain>` as the policy host, and nothing answers that name with a
-# certificate for it: it resolves to their wildcard `*.thundermail.com`
-# certificate, so no sender can fetch a policy and each one falls back to
-# opportunistic TLS (RFC 8461 §4.1). Publishing the pointer without the
-# document advertises a control the domain does not have. Restore the pair —
-# the TXT with the id the provider prints, and the CNAME to its host — only
-# once this returns a policy whose `mx` is the provider:
-#   curl -fsS https://mta-sts.<domain>/.well-known/mta-sts.txt
+# MTA-STS: the policy document is the edge's
+# (hosts/edge/rootfs/usr/share/homelab/Caddyfile, `mta-sts.sammohr.dev`), because
+# Thundermail issues a certificate for its own names only and states
+# custom-domain MTA-STS is not automated (support.tb.pro, "What is MTA-STS, and
+# when do I need to publish it?"). The `_mta-sts` pointer is deliberately not
+# published here yet: a TXT with no document behind it is a fetch failure on
+# every message (RFC 8461 §6), and the document answers only after the edge has
+# deployed and ordered its certificate. The pointer is the next change, with an
+# id this repository owns.
 
 resource "cloudflare_dns_record" "mail_tls_rpt" {
   zone_id = data.cloudflare_zone.this.zone_id
