@@ -375,14 +375,13 @@ check "the seed refreshes the manifest the decrypt reads" \
 check "the boot decrypt still reads the /etc copy" \
   has 'HOMELAB_SECRETS_MANIFEST:-/etc/homelab/secrets.manifest' hosts/server/scripts/sops-decrypt.sh
 
-# The two machine credentials are single-consumer (docs/secrets.md): a bare value,
-# root-only on disk, because the unit that reads one loads it as a systemd
-# credential rather than putting it in an environment. The GitHub token's consumer
-# is the capture, so an absent file fails that unit at LoadCredential; the SDLC
-# token is still staged and absent is a valid state for it until its consumer
-# lands. The ciphertext/manifest set check above keeps a staged file and its line
-# together either way.
-for name in agent-github-token.yaml sdlc-github-token.yaml; do
+# The three machine GitHub credentials are single-consumer (docs/secrets.md): a
+# bare value, root-only on disk, because the reader takes it as a mounted file
+# rather than an environment value. The capture's token is `repo-archive`'s and
+# is loaded as a systemd credential; the machine PAT and the SDLC token are
+# mounted by `agent-general`, and an absent file fails `quadlet-secrets`. The
+# ciphertext/manifest set check above keeps each file and its line together.
+for name in agent-github-token.yaml agent-machine-github-token.yaml sdlc-github-token.yaml; do
   check "$name is a root-only manifest value" \
     grep -qE "^${name//./\\.}[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$" \
     hosts/server/rootfs/usr/share/homelab/secrets.manifest

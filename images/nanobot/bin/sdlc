@@ -1,0 +1,15 @@
+#!/bin/sh
+# The general agent's sdlc: always run as smores56 with the sdlc token, even
+# though the CLI shells out to gh. The gh wrapper respects an existing GH_TOKEN,
+# so sdlc keeps its own identity while `gh` on its own stays the machine user.
+set -eu
+
+token_file=${SDLC_GH_TOKEN_FILE:-/run/secrets/sdlc-github-token}
+[ -r "$token_file" ] || {
+	printf 'sdlc: %s is unreadable; the sdlc token is not mounted\n' "$token_file" >&2
+	exit 1
+}
+GH_TOKEN=$(cat "$token_file")
+export GH_TOKEN
+
+exec python3 /opt/sdlc/sdlc_issues.py "$@"

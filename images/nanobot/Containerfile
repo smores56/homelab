@@ -17,8 +17,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TIKTOKEN_CACHE_DIR=/opt/nanobot/cache/tiktoken
 
 # Barebones on purpose: the shell its tools use, plus git because both
-# deployments read trees this repository manages. No gh, node or package
-# manager: a tool that needs one fails at start instead of drifting with the
+# deployments read trees this repository manages. `gh` is for the general
+# deployment's GitHub work; the personal deployment has no token and no egress,
+# so the wrapper refuses instead of authenticating. node and a package manager
+# stay out: a tool that needs one fails at start instead of drifting with the
 # image.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -27,12 +29,42 @@ RUN apt-get update \
       coreutils \
       curl \
       git \
+      gh \
       grep \
       gzip \
       ripgrep \
       sed \
       tar \
     && rm -rf /var/lib/apt/lists/*
+
+# `git` refuses a repository whose owner is not the effective uid, and the general
+# deployment edits /srv/git, which the operator owns (SDLC #1009). The check
+# compares uids, so a shared group would not clear it either. Naming every path
+# safe is the only lever that does not move repository ownership, and the tree it
+# exposes is the operator's own bare repos on a read-write mount -- the grant is
+# the mount, and this only stops git second-guessing it.
+#
+# The machine user's identity and credential helper are system-wide because the
+# general shell runs git directly: a push must authenticate as smores56-agent,
+# and the helper reads the mounted token instead of putting it in the gateway's
+# environment. The personal deployment mounts no token, so both fail closed.
+RUN git config --system --add safe.directory '*' \
+    && git config --system user.name 'smores56-agent' \
+    && git config --system user.email 'smores56-agent@users.noreply.github.com' \
+    && git config --system credential.https://github.com.helper '!/usr/local/bin/agent-git-credential' \
+    && git config --system credential.https://github.com.useHttpPath false
+
+# The sdlc CLI is vendored from smores56/sdlc at build time: the image build
+# has no credential for that private repository. The phase skills ship in the
+# bootc image's /usr/share/homelab/agent/skills and the seed copies them into
+# the agent's workspace; this image only needs the CLI and the wrappers. The
+# wrappers are the identity split -- `gh` is the machine user, `sdlc` is
+# smores56 -- and both read mounted files rather than the gateway environment.
+COPY images/nanobot/sdlc /opt/sdlc
+COPY images/nanobot/bin/gh /usr/local/bin/gh
+COPY images/nanobot/bin/sdlc /usr/local/bin/sdlc
+COPY images/nanobot/bin/agent-git-credential /usr/local/bin/agent-git-credential
+RUN chmod 0755 /opt/sdlc/sdlc_issues.py /usr/local/bin/gh /usr/local/bin/sdlc /usr/local/bin/agent-git-credential
 
 # A venv, not the system interpreter: PEP 668 and distro packages cannot
 # interfere, and the runtime is one directory to inspect. The tokenizer cache is

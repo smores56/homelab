@@ -342,6 +342,23 @@ unset _q
   ! grep -q '^Secret=' hosts/server/units/quadlet/agent-local.container
 }
 
+# The general deployment is the only one with a GitHub identity. The tokens are
+# mounted files the wrappers read; the personal deployment has no token and no
+# egress, so it never gets them. quadlet-secrets is the writer both mounts depend
+# on, and the tmpfs is where the read-only root can still create the mount point.
+@test "agent-general mounts the two GitHub token files and agent-local mounts none" {
+  local secret
+  for secret in agent-machine-github-token sdlc-github-token; do
+    grep -qxF "Secret=$secret,type=mount,target=/run/secrets/$secret,uid=1000,gid=1000,mode=0400" \
+      "$agent_general"
+  done
+  run grep -q '^Secret=' "$agent_local"
+  assert_failure
+  grep -q '^Tmpfs=/run/secrets:' "$agent_general"
+  grep -qE '^Requires=.*quadlet-secrets\.service' "$agent_general" &&
+    grep -qE '^After=.*quadlet-secrets\.service' "$agent_general"
+}
+
 # The proxy resolves to agent-general.network; nanobot's SSRF guard refuses a
 # private address unless the config names its range. The network file pins the
 # subnet, so the whitelist cannot drift when netavark picks the next /24.
@@ -589,6 +606,40 @@ unset _model_context
 @test "the nanobot image ships the pinned runtime as its entrypoint" {
   grep -qF "nanobot-ai==0.4.2" images/nanobot/Containerfile &&
     grep -qxF 'ENTRYPOINT ["/opt/nanobot/bin/nanobot"]' images/nanobot/Containerfile
+}
+
+# The image split: `gh` is the machine user, `sdlc` is smores56, and git pushes
+# with the machine user's credential. The wrappers read mounted files, so the
+# gateway environment never holds either token.
+@test "the nanobot image ships gh, the sdlc CLI and the identity wrappers" {
+  grep -qxF '      gh \' images/nanobot/Containerfile &&
+    test -f images/nanobot/sdlc/sdlc_issues.py &&
+    grep -qF 'COPY images/nanobot/sdlc /opt/sdlc' images/nanobot/Containerfile &&
+    grep -qF 'COPY images/nanobot/bin/gh /usr/local/bin/gh' images/nanobot/Containerfile &&
+    grep -qF 'COPY images/nanobot/bin/sdlc /usr/local/bin/sdlc' images/nanobot/Containerfile &&
+    grep -qF 'COPY images/nanobot/bin/agent-git-credential /usr/local/bin/agent-git-credential' images/nanobot/Containerfile &&
+    grep -qF "credential.https://github.com.helper '!/usr/local/bin/agent-git-credential'" images/nanobot/Containerfile &&
+    grep -qF "user.email 'smores56-agent@users.noreply.github.com'" images/nanobot/Containerfile
+}
+
+@test "the sdlc wrapper always selects the sdlc token" {
+  grep -qF 'SDLC_GH_TOKEN_FILE:-/run/secrets/sdlc-github-token' images/nanobot/bin/sdlc &&
+    grep -qF 'exec python3 /opt/sdlc/sdlc_issues.py "$@"' images/nanobot/bin/sdlc
+}
+
+@test "the gh wrapper keeps an existing token and otherwise reads the machine token" {
+  grep -qF 'if [ -z "${GH_TOKEN:-}" ]; then' images/nanobot/bin/gh &&
+    grep -qF 'GH_TOKEN_FILE:-/run/secrets/agent-machine-github-token' images/nanobot/bin/gh &&
+    grep -qF 'exec /usr/bin/gh "$@"' images/nanobot/bin/gh
+}
+
+# nanobot discovers `$workspace/skills`; the seed copies the vendored tree once
+# so an agent edit survives a reboot and a skill change is a deliberate re-copy.
+@test "the seed copies the vendored skills into the general workspace" {
+  test -d hosts/server/rootfs/usr/share/homelab/agent/skills/sdlc &&
+    grep -qF 'if [[ $state == general ]]; then' "$seed_script" &&
+    grep -qF 'cp -rn "$template_dir/skills/." "$home/workspace/skills/"' "$seed_script" &&
+    grep -qF 'chown -R 1000:1000 "$home/workspace/skills"' "$seed_script"
 }
 
 @test "each agent unit runs the nanobot gateway against its dataset" {
