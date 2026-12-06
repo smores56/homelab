@@ -268,7 +268,8 @@ trusts the repository, so the switch verifies the signature it pulls.
 
 **An update that fails pages.** The unit carries
 `OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
-page names the failed unit and carries the tail of its status. The page unit is
+page names the host, the failed unit and its result, and carries the tail of its
+status. The page unit is
 rendered into the image from `lib/systemd/units/deploy-page@.service.in`, the same body
 the server runs, with this host's values from `lib/hosts.d/edge.env`. Its
 dead-man URL is the operator's, staged on the box once and read from
@@ -284,6 +285,17 @@ sudo grep -q '^smoresnet-boot:' /etc/homelab/notifications.yaml && echo staged
 
 Without that file the page is a journal line instead of a page, which is the
 failure mode to know before trusting the box to shout.
+
+A successful window ends with the restart it asked bootc for, and systemd sends
+that restart as `SIGTERM` to `platform-update.service`. The unit names the signal
+in `SuccessExitStatus=SIGTERM` because `Type=oneshot` is the one service type
+systemd does not already read `SIGTERM` as a clean exit for: a staged update that
+restarts is `success`, not `failed`, and `OnFailure=` is never requested on that
+path. A real failure -- a nonzero exit before staging, `TimeoutStartSec=8000`, or
+an abnormal `SIGKILL`/`SIGSEGV` -- still fails the unit and pages exactly once. An
+operator's `systemctl stop` or a maintenance reboot during the window sends the
+same `SIGTERM`, so it is success and does not page: the operator asked for it,
+and the next window retries.
 
 **greenboot owns the boot counter and re-arms it at rest**: the image ships
 greenboot and `boot-counter.service` puts its snippet at

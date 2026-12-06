@@ -812,7 +812,19 @@ boot after the switch: read it without `-b` for the run that switched.
 `TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. A
 switch that fails pages: both update units carry `OnFailure=` to the page unit,
 which reads `/run/homelab/secrets/notifications.yaml`, so a host whose secret
-was never seeded says so in the journal instead of paging nowhere.
+was never seeded says so in the journal instead of paging nowhere. The page
+names the host, the unit and its result.
+
+A successful window ends with the restart it asked bootc for, and systemd sends
+that restart as `SIGTERM` to `platform-update.service`. The unit names the signal
+in `SuccessExitStatus=SIGTERM` because `Type=oneshot` is the one service type
+systemd does not already read `SIGTERM` as a clean exit for: a staged update that
+restarts is `success`, not `failed`, and `OnFailure=` is never requested on that
+path. A real failure -- a nonzero exit before staging, `TimeoutStartSec=8000`, or
+an abnormal `SIGKILL`/`SIGSEGV` -- still fails the unit and pages exactly once. An
+operator's `systemctl stop` or a maintenance reboot during the window sends the
+same `SIGTERM`, so it is success and does not page: the operator asked for it,
+and the next window retries.
 
 The update does not judge its own boot. The next boot is judged by greenboot, and
 what a green and a red verdict look like is 4.6 and 4.10.

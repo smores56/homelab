@@ -95,6 +95,33 @@ fixture() {
 	done
 }
 
+# The window's own restart is the success path. `Type=oneshot` would otherwise
+# report the SIGTERM that takes the queued reboot as a failure, ask OnFailure=
+# for a page, and have systemd drop that page as destructive. Real failures keep
+# the hook, and a tag that did not move keeps its own `--ok`. The rows are the
+# design's table: stage+restart (SIGTERM), tag-not-moved (exit 0), a failure
+# before staging, a timeout, and an abnormal signal.
+@test "the update counts its expected restart as success and keeps the failure table" {
+	for host in server edge laptop tang; do
+		render_host "$host" "$BATS_TEST_TMPDIR/$host"
+		unit=$BATS_TEST_TMPDIR/$host/platform-update.service
+		# Stage+restart and an operator stop or reboot during the window are the
+		# same SIGTERM; a oneshot needs the signal named explicitly.
+		assert grep -qxF 'Type=oneshot' "$unit"
+		assert grep -qxF 'SuccessExitStatus=SIGTERM' "$unit"
+		# Timeout and an abnormal signal keep failing: no other signal is success.
+		assert grep -qxF 'TimeoutStartSec=8000' "$unit"
+		refute grep -qE '^SuccessExitStatus=.*(SIGKILL|SIGSEGV|SIGHUP|SIGINT|SIGPIPE)' "$unit"
+	done
+	for host in server edge; do
+		unit=$BATS_TEST_TMPDIR/$host/platform-update.service
+		# A tag that did not move answers the check from ExecStartPost; a failure
+		# before staging, a timeout, or an abnormal signal pages once.
+		assert grep -qxF 'ExecStartPost=-/usr/libexec/deploy-page --ok %n' "$unit"
+		assert grep -qxF 'OnFailure=deploy-page@%n.service' "$unit"
+	done
+}
+
 # The rendered names are the template's, on every host the plane reaches: the
 # timer and the service are the same pair everywhere, whatever the facts say about
 # the window or the reboot.

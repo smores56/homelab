@@ -108,6 +108,11 @@ stamp_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
 	grep -qF 'ExecStartPost=-/usr/libexec/update-restart after' \
 		lib/systemd/units/platform-update.service.in ||
 		fail "the unit does not mark the window finished"
+	# The restart this recorder labels sends SIGTERM to a oneshot, which only
+	# counts as success because the unit names it.
+	grep -qxF 'SuccessExitStatus=SIGTERM' \
+		lib/systemd/units/platform-update.service.in ||
+		fail "the expected restart would mark the unit failed"
 }
 
 @test "an unknown mode is refused" {

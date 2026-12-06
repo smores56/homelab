@@ -45,6 +45,9 @@ if [[ -z $key ]]; then
   exit 0
 fi
 systemctl_bin=${DEPLOY_SYSTEMCTL_BIN:-systemctl}
+# The check key names the host to the dashboard; the body names it for a reader
+# who has only the notification. Bash sets HOSTNAME from the kernel's host name.
+host=${HOSTNAME:-unknown}
 
 # Without a url there is nowhere to page, and a failed page is not a reason to
 # fail the OnFailure job into a loop.
@@ -59,12 +62,12 @@ chmod 0600 "$body"
 
 case $mode in
   ok)
-    printf '%s ok\n' "$unit" >"$body"
+    printf '%s %s ok\n' "$host" "$unit" >"$body"
     notify_ping "$key" success --body "$body"
     ;;
   fail)
     {
-      printf '%s failed\n\n' "$unit"
+      printf '%s %s failed\n\n' "$host" "$unit"
       "$systemctl_bin" status --no-pager --lines=20 "$unit" 2>&1 || true
     } >"$body"
     notify_ping "$key" fail --body "$body"
