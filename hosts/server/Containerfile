@@ -205,6 +205,7 @@ COPY lib/greenboot/assertions.d/server/10-health.sh \
 # that runs them rides the runtime extension besides
 # (hosts/server/sysext/payload.tsv, SDLC #1241).
 COPY scripts/apps-schema.py /usr/libexec/apps-schema
+COPY scripts/apps_schema/ /usr/libexec/apps_schema/
 COPY scripts/secrets-index.py /usr/libexec/secrets-index
 # The GitHub capture's own git and credential helper (SDLC #1198) are
 # agent-runtime content (SDLC #1240), with the tool they wrap: the capture runs
