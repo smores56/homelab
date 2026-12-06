@@ -2680,7 +2680,7 @@ two flags moved:
 
 ```
 [Service]
-Environment=AGENT_COLLECT_ARGS=thundermail --url https://mail.thundermail.com/dav/cal/ --user smores@thundermail.com --key-file /run/secrets/agent-thundermail-app-password --feed /feeds/calendar.next --pages /pages/.next
+Environment="AGENT_COLLECT_ARGS=thundermail --url https://mail.thundermail.com/dav/cal/ --user smores@thundermail.com --key-file /run/secrets/agent-thundermail-app-password --feed /feeds/calendar.next --pages /pages/.next"
 ```
 
 ```sh
