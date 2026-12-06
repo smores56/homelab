@@ -12,7 +12,7 @@
 #   2. load -- `systemctl restart caddy.service`, not a reload: the file sets
 #      `admin off`, the packaged unit's ExecReload is cleared with the rest of
 #      its Exec lines, and a reload would be a success that changed nothing.
-#   3. probe -- the three public names answer with the answer each one owns, on
+#   3. probe -- the public names answer with the answer each one owns, on
 #      the box's own 443, through the same handler a stranger reaches. A name
 #      that does not answer is a counted failure. The recovery name is proved by
 #      the reader's realm and not by its status: 401 is what any challenge
@@ -36,7 +36,7 @@ curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/usr/share/homelab/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
-names=(photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev)
+names=(photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev bootstrap.sammohr.dev)
 
 # The operator's file carries the ACME address and the Service upstreams, so it
 # is part of whether the config parses at all. Without it caddy.service is
@@ -86,7 +86,7 @@ bad() {
   warn "FAIL $1${2:+: $2}"
 }
 
-# The three signatures are scripts/verify-fleet.sh's edge class, asked from the
+# The signatures are scripts/verify-fleet.sh's edge class, asked from the
 # box itself: Immich answers with its own page, OPDShelf with an auth challenge,
 # and the recovery reader with the realm its name exists to be.
 code=$(probe photos.sammohr.dev)
@@ -110,6 +110,15 @@ if [[ $code == 401 ]] &&
 else
   bad "recovery.sammohr.dev answers with the reader's Basic challenge" \
     "got '$code' and '$(grep -i '^www-authenticate:' "$work/recovery.sammohr.dev.hdr" 2>/dev/null | tr -d '\r')'"
+fi
+
+# The redirect's target is asserted in hosts/edge/check.sh; here the name only
+# has to answer the redirect rather than a page.
+code=$(probe bootstrap.sammohr.dev)
+if [[ $code == 302 ]]; then
+  ok "bootstrap.sammohr.dev answers the installer redirect ($code)"
+else
+  bad "bootstrap.sammohr.dev answers the installer redirect" "got '$code'"
 fi
 
 if ((failed > 0)); then

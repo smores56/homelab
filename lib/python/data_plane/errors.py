@@ -12,39 +12,19 @@ class DataPlaneError(Exception):
 
 
 class ContractError(DataPlaneError):
-    """A source, capability, or recovery-group contract is invalid."""
+    """A contract value or declaration does not match its declared shape."""
 
 
 class ValidationError(DataPlaneError):
     """An input record or manifest does not match the declared schema."""
 
 
-class AuthorizationError(DataPlaneError):
-    """An identity is not allowed to perform the requested operation."""
-
-
-class AuthenticationError(AuthorizationError):
+class AuthenticationError(DataPlaneError):
     """A credential cannot be authenticated: malformed, tampered, or expired."""
-
-
-class ConfirmationRequired(DataPlaneError):
-    """The operation is destructive, bulk, irreversible, or cross-domain."""
-
-
-class ConfirmationError(DataPlaneError):
-    """A confirmation token is missing, expired, reused, or does not match."""
-
-
-class IdempotencyConflict(DataPlaneError):
-    """The same idempotency key was reused with a different payload."""
 
 
 class EpochError(DataPlaneError):
     """A log or source epoch changed; the consumer must reconcile."""
-
-
-class StaleError(DataPlaneError):
-    """A source or consumer is stale and must be fully reconciled."""
 
 
 class PublishError(DataPlaneError):
@@ -53,19 +33,3 @@ class PublishError(DataPlaneError):
 
 class ManifestError(DataPlaneError):
     """A generated recovery manifest or backup plan is incomplete."""
-
-
-class BackupConfigError(DataPlaneError):
-    """The host backup plan is missing a required, fail-closed detail."""
-
-
-class BackupError(DataPlaneError):
-    """One backup step (snapshot, restic command) failed."""
-
-
-class OutcomeUnknown(DataPlaneError):
-    """An effect may or may not have landed; never replay blindly."""
-
-
-class RestoreError(DataPlaneError):
-    """A restore plan cannot be selected or verified."""

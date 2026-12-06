@@ -6,8 +6,8 @@
 # replaces a file caddy.service is already running: nothing re-reads it until the
 # host's apply program runs. Three steps, and each is the reason the next is
 # safe: `caddy validate` parses the merged file with the operator's environment,
-# the packaged unit is restarted to load it, and the three public names are asked
-# for the answer each one owns. A file that does not parse stops before the
+# the packaged unit is restarted to load it, and the public names are asked for
+# the answer each one owns. A file that does not parse stops before the
 # running config is touched; a name that does not answer is a counted failure.
 #
 #   bats tests/deploy/edge-caddy-apply.bats
@@ -89,11 +89,12 @@ answer() {
     for line; do printf '%s\n' "$line" >>"$answers/$name:443.headers"; done
 }
 
-# all_names_answer: the signature each of the three public names owns.
+# all_names_answer: the signature each public name owns.
 all_names_answer() {
     answer photos.sammohr.dev 200
     answer opds.sammohr.dev 401 'WWW-Authenticate: Basic realm="OPDShelf"'
     answer recovery.sammohr.dev 401 'WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"'
+    answer bootstrap.sammohr.dev 302
 }
 
 @test "the merged config is validated, loaded and only then proved" {
@@ -111,10 +112,10 @@ all_names_answer() {
         -lt "$(grep -n '^curl ' "$log" | head -n1 | cut -d: -f1)" ]
     # Every probe is the box's own 443, so the answer is the handler a stranger
     # reaches and not a DNS or hairpin detour.
-    for name in photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev; do
+    for name in photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev bootstrap.sammohr.dev; do
         grep -qF -- "--resolve $name:443:127.0.0.1" "$log"
     done
-    assert_output --partial '3 public names answered'
+    assert_output --partial '4 public names answered'
 }
 
 @test "a config that does not parse never replaces the running one" {
@@ -146,7 +147,7 @@ all_names_answer() {
     # The other names are still asked: one run says everything that is broken.
     grep -qF -- '--resolve opds.sammohr.dev:443:127.0.0.1' "$log"
     grep -qF -- '--resolve recovery.sammohr.dev:443:127.0.0.1' "$log"
-    assert_output --partial '1 of 3 public names'
+    assert_output --partial '1 of 4 public names'
 }
 
 # 401 is what any challenge answers, so the recovery name is proved by the

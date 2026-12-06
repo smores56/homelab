@@ -3003,7 +3003,7 @@ SSH is tailnet-only, so the Cloudflare route is deleted and not replaced.
 
 ```sh
 ./scripts/tofu-cloudflare.sh plan -no-color     # expect: 5 to destroy, 0 to add, 0 to change
-gh workflow run tofu-apply.yml                  # dispatch applies the destroys (it IS the approval)
+gh workflow run tofu-apply.yml                  # re-run the merge's plan-and-apply without a merge
 ./scripts/tofu-cloudflare.sh state list | grep ssh || echo "no ssh objects in state"
 ```
 
@@ -3029,7 +3029,7 @@ destroy left are the three proofs.
 
 ```sh
 ./scripts/tofu-cloudflare.sh plan -no-color     # expect: destroys only, or no changes once applied
-gh workflow run tofu-apply.yml                  # dispatch applies the destroys (it IS the approval)
+gh workflow run tofu-apply.yml                  # re-run the merge's plan-and-apply without a merge
 curl -sS -o /dev/null -D - https://recovery.sammohr.dev/ | head -3
 ```
 
