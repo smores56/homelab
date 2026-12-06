@@ -73,7 +73,6 @@ case $host in
     target_repo=$IMAGE_REPO
     containerfile=hosts/server/Containerfile
     pins=(SOPS_VERSION SOPS_SHA256 AGE_VERSION AGE_SHA256 RESTIC_VERSION RESTIC_SHA256
-      ZELLIJ_BUILD_TAG
       PAM_RSSH_VERSION PAM_RSSH_COMMIT)
     next="the host tracks :latest; hosts/server/ignition/operator/derived-image names that tag"
     ;;
@@ -93,7 +92,7 @@ case $host in
     # NymVPN ships no Fedora RPM, so the release tarball is vendored and the
     # build verifies it against the two per-architecture hashes
     # scripts/refresh-pins.sh --write derives from the release's checksums.txt.
-    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 TAILSCALE_VERSION TAILSCALE_SHA256_AMD64 ZELLIJ_BUILD_TAG)
+    pins=(NYM_VERSION NYM_SHA256_AMD64 NYM_SHA256_ARM64 TAILSCALE_VERSION TAILSCALE_SHA256_AMD64)
     next="the laptop's bootc switch takes :latest, which the publish workflow moves"
     ;;
   tang)
@@ -169,29 +168,9 @@ fi
 # The label the push step compares against the tag already published. It is the
 # boot set's bytes plus the base digest and every resolved build argument, so a
 # rebuild at the same inputs leaves `:latest` alone.
-# The terminal is smores56/zellij-build's newest release, resolved here like the
-# base digest so a new release changes the build argument and no cached layer
-# keeps the old binary. Whoever can publish a release there chooses the binary.
-if [[ $host == server || $host == laptop ]]; then
-  if [[ -z ${ZELLIJ_BUILD_TAG:-} ]]; then
-    ZELLIJ_BUILD_TAG=$(curl -fsSL --retry 3 -o /dev/null -w '%{url_effective}' \
-      https://github.com/smores56/zellij-build/releases/latest) || ZELLIJ_BUILD_TAG=
-    ZELLIJ_BUILD_TAG=${ZELLIJ_BUILD_TAG##*/}
-  fi
-  if [[ ! $ZELLIJ_BUILD_TAG =~ ^zellij-[0-9a-f]{7}-p[1-9][0-9]*$ ]]; then
-    echo "build-image: cannot resolve the zellij-build release: ${ZELLIJ_BUILD_TAG:-none}" >&2
-    exit 1
-  fi
-fi
-# The hash is taken after every resolution, because a resolved argument is part
-# of what the image is: a new terminal release changes the bytes without changing
-# a tracked file, and a label that ignored it would have the push step skip the
-# only build that could ship it.
-boot_args=()
-if [[ -n ${ZELLIJ_BUILD_TAG:-} ]]; then
-  boot_args=(--arg "ZELLIJ_BUILD_TAG=$ZELLIJ_BUILD_TAG")
-fi
-boot_inputs=$("$repo/scripts/boot-inputs.sh" --host "$host" --base "$BASE_DIGEST" "${boot_args[@]}")
+# The hash is taken after the base digest, because a resolved digest is part of
+# what the image is: the same tracked tree on a new base is a different build.
+boot_inputs=$("$repo/scripts/boot-inputs.sh" --host "$host" --base "$BASE_DIGEST")
 # The signing key is the repository's single one, shared by every artifact, and
 # the publish workflow proves the Environment's private half matches it.
 if [[ ! -s $repo/lib/containers/cosign.pub ]]; then

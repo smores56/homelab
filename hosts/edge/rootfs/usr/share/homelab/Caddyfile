@@ -98,35 +98,6 @@ recovery.sammohr.dev {
 	}
 }
 
-# The zellij web terminal (design #1175 follow-up): the one public name whose
-# upstream is an interactive session rather than an application, so its gate is
-# the token inside zellij and this file adds only what zellij cannot say for
-# itself. It terminates no TLS, so its session cookie is set without `Secure`
-# and its login endpoint has no rate limit -- neither is configurable there. No
-# port-80 listener exists (auto_https disable_redirects above), so HSTS here is
-# what makes that true for a browser that has seen this name, and a token-gated
-# page must not be indexed. The credential and its blast radius live in
-# hosts/server/runbook.md, "The web terminal".
-terminal.sammohr.dev {
-	tls {
-		key_type p384
-		protocols tls1.2 tls1.3
-		issuer acme {
-			disable_http_challenge
-		}
-	}
-	header Strict-Transport-Security "max-age=31536000"
-	header X-Robots-Tag noindex
-	header Cache-Control "private, no-store"
-	# The default is what an env file written before this name existed falls back
-	# to: the image ships this file but the operator's env file is rewritten by
-	# edge-bootstrap.sh, and without a default a deploy that lands first leaves the
-	# placeholder empty, which is a Caddyfile that refuses to load and takes the
-	# other five names down with it. This name answers 502 until the bootstrap
-	# runs; the rest keep serving.
-	reverse_proxy {$TERMINAL_UPSTREAM:https://terminal.invalid}
-}
-
 # MTA-STS. Thundermail publishes a policy and issues a certificate for its own
 # names only, and states that custom-domain MTA-STS is not automated
 # (support.tb.pro, "What is MTA-STS, and when do I need to publish it?"): the

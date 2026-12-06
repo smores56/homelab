@@ -111,14 +111,11 @@ the P-384 key type is dropped|every public name requests a P-384 certificate|hos
 the TLS floor is dropped|every public name requests a P-384 certificate|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#^[[:space:]]*protocols tls1\.2 tls1\.3$#d
 the photos name is renamed|Caddy serves photos.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^photos\.sammohr\.dev#photos.example.dev#
 the opds name is renamed|Caddy serves opds.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^opds\.sammohr\.dev#opds.example.dev#
-the terminal name is renamed|Caddy serves terminal.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^terminal\.sammohr\.dev#terminal.example.dev#
 the MTA-STS name is renamed|Caddy serves mta-sts.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mta-sts\.sammohr\.dev#mta-sts.example.dev#
 the MTA-STS policy names the wrong MX|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mx: mail\.thundermail\.com$#mx: mail.example.com#
 the MTA-STS name answers every path|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^[[:space:]]*respond 404$##
 the MTA-STS document answers a status a sender discards|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^POLICY$#POLICY 500#
 the MTA-STS policy names a second MX|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mx: mail\.thundermail\.com$#mx: mail.thundermail.com\nmx: mail.example.com#
-the terminal proxies the host instead of its Service|Caddy proxies the terminal to the Service upstream|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy \{\$TERMINAL_UPSTREAM[^}]*\}#reverse_proxy https://smortress.example#
-the terminal name loses HSTS|the terminal name carries HSTS and noindex|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#Strict-Transport-Security#d
 the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
 the bootstrap name is renamed|Caddy serves bootstrap.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^bootstrap\.sammohr\.dev#bootstrap.example.dev#
 the bootstrap redirect stops pointing at the script|the bootstrap name redirects to the dotfiles script|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#scripts/bootstrap\.sh 302#scripts/other.sh 302#
@@ -133,7 +130,7 @@ the /tar handler comes back|Caddy serves the recovery view from the local file s
 the recovery name is indexable again|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#X-Robots-Tag noindex#d
 the HTTP-01 challenge comes back|Caddy never answers the HTTP-01 challenge|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#disable_http_challenge#d
 the admin API comes back|Caddy has no admin API|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#admin off#d
-a seventh public name is added|Caddy serves exactly the six public names|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|fourth.sammohr.dev {
+a sixth public name is added|Caddy serves exactly the five public names|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|fourth.sammohr.dev {
 a site proxies 443|no site proxies 443|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|:443 {
 a site answers plain HTTP|no site answers plain HTTP|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|http://photos.sammohr.dev {
 Caddy redirects from 80 again|Caddy never binds port 80|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#auto_https disable_redirects#d

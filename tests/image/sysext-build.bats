@@ -286,3 +286,52 @@ PY
     assert [ -f "$digests" ]
     assert_equal "$(wc -c <"$digests")" 0
 }
+
+# The terminal is another repository's release, staged before the rows. The host
+# config is the pin and the asset; --check is what a pull request can run, and
+# the fetch verifies the release's own checksum before installing.
+zellij_payload=lib/sysext/zellij-payload.sh
+
+@test "each host's zellij release config is valid" {
+    local host
+    for host in server laptop; do
+        run "$zellij_payload" --config "hosts/$host/sysext/zellij.env" \
+            --payload "$BATS_TEST_TMPDIR" --check
+        assert_success
+    done
+}
+
+@test "the zellij stager refuses a tag the build repository did not mint" {
+    sed 's/^ZELLIJ_TAG=.*/ZELLIJ_TAG=not-a-release/' \
+        hosts/server/sysext/zellij.env >"$BATS_TEST_TMPDIR/zellij.env"
+    run "$zellij_payload" --config "$BATS_TEST_TMPDIR/zellij.env" \
+        --payload "$BATS_TEST_TMPDIR" --check
+    assert_failure 2
+    assert_output --partial 'not a zellij-build release'
+}
+
+@test "the zellij stager verifies the checksum and installs the binary" {
+    local base=$BATS_TEST_TMPDIR/release asset=zellij-x86_64-unknown-linux-musl
+    install -d "$base" "$BATS_TEST_TMPDIR/payload"
+    printf '#!/bin/sh\n' >"$BATS_TEST_TMPDIR/zellij"
+    tar -czf "$base/$asset.tar.gz" -C "$BATS_TEST_TMPDIR" zellij
+    (cd "$base" && sha256sum "$asset.tar.gz" >"$asset.sha256sum")
+
+    run "$zellij_payload" --config hosts/server/sysext/zellij.env \
+        --payload "$BATS_TEST_TMPDIR/payload" --base "file://$base"
+    assert_success
+    assert [ -x "$BATS_TEST_TMPDIR/payload/usr/bin/zellij" ]
+}
+
+@test "the zellij stager refuses a tarball its checksum does not match" {
+    local base=$BATS_TEST_TMPDIR/release asset=zellij-x86_64-unknown-linux-musl
+    install -d "$base" "$BATS_TEST_TMPDIR/payload"
+    printf '#!/bin/sh\n' >"$BATS_TEST_TMPDIR/zellij"
+    tar -czf "$base/$asset.tar.gz" -C "$BATS_TEST_TMPDIR" zellij
+    (cd "$base" && sha256sum "$asset.tar.gz" >"$asset.sha256sum")
+    printf 'tampered\n' >>"$base/$asset.tar.gz"
+
+    run "$zellij_payload" --config hosts/server/sysext/zellij.env \
+        --payload "$BATS_TEST_TMPDIR/payload" --base "file://$base"
+    assert_failure
+}

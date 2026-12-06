@@ -119,7 +119,7 @@ folder name can start with. A flat name keeps the directory it always had:
 | `100%` | `%100%25` |
 
 The rule lives in `folder_key` and its inverse `folder_of`
-(`lib/python/data_plane/collectors/stream/imap.py`). Do not decode a directory
+(`lib/python/data_plane/collectors/stream/imap_wire.py`). Do not decode a directory
 name by hand to learn the folder: the mailbox document's `folders` keys and
 `recent.jsonl`'s `mailbox` field carry the provider's name, and a leading `%` is
 the only thing a plain folder can never have. The page tree has no folder

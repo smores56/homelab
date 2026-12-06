@@ -3,7 +3,7 @@
 The steps for the public VPS (`smoresnet`): render its Ignition, install it from the
 live ISO, bootstrap the values only a person can supply, and release a build. It
 runs the repository's own signed image and terminates TLS for `bootstrap`, `mta-sts`,
-`photos`, `opds`, `recovery` and `terminal`.
+`photos`, `opds` and `recovery`.
 
 **There are no provider snapshots and no API**: a rebuild from the live ISO is the
 only way back, so anything stateful that the image and `edge-bootstrap.sh` do not
@@ -514,7 +514,7 @@ floor. Caddy keeps an existing certificate until it renews, so a merge that
 changes the key type does not reissue immediately. Force it once:
 
 ```sh
-for name in bootstrap photos opds recovery terminal mta-sts; do
+for name in bootstrap photos opds recovery mta-sts; do
   sudo rm -rf /var/lib/caddy/.local/share/caddy/certificates/*/"$name.sammohr.dev"
 done
 sudo systemctl restart caddy.service
@@ -523,7 +523,7 @@ sudo systemctl restart caddy.service
 Prove the leaf is P-384 and the handshake is TLS 1.3:
 
 ```sh
-for name in bootstrap photos opds recovery terminal mta-sts; do
+for name in bootstrap photos opds recovery mta-sts; do
   echo | openssl s_client -connect "$name.sammohr.dev:443" -servername "$name.sammohr.dev" 2>/dev/null \
     | openssl x509 -noout -text | grep -E 'Public-Key|Signature Algorithm' | head -2
 done
@@ -598,7 +598,8 @@ the zone back.
    ```
    Expected: `10 mail.thundermail.com.`, `v=spf1 include:spf.thundermail.com
    -all`, `v=DMARC1; p=none; rua=mailto:postmaster@sammohr.dev`,
-   `v=STSv1; id=20261206`, `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
+   `v=STSv1; id=18139500144460329770`,
+   `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
    `tm1.sammohr.dev.dkim.thunderhosted.com.`, `0 1 993 mail.thundermail.com.`
    and `0 1 443 mail.thundermail.com.`
 4. MTA-STS is served by this box. Thundermail serves a policy and issues a
@@ -621,9 +622,12 @@ the zone back.
    hand.
 5. Bump `mail_mta_sts_id` whenever the document changes, in the same commit: the
    id is what makes a cached sender re-fetch, and one that does not move leaves
-   every sender on the old policy for its `max_age`. `mode: testing` reports and
-   never rejects; move it to `enforce` once a week of `_smtp._tls` reports shows
-   nothing legitimate failing.
+   every sender on the old policy for its `max_age`. It starts at
+   `18139500144460329770` because that is the constant Thundermail's setup
+   wizard compares against — the checklist never fetches the document, so the
+   value is cosmetic and ours to move from the first edit. `mode: testing`
+   reports and never rejects; move it to `enforce` once a week of `_smtp._tls`
+   reports shows nothing legitimate failing.
 6. Wait for the DKIM keys, which the provider mints for the domain after it is
    added — until then the selector CNAME points at a name that does not resolve:
    ```sh

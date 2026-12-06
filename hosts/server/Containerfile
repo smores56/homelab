@@ -69,8 +69,6 @@ ARG AGE_VERSION
 ARG AGE_SHA256
 ARG RESTIC_VERSION
 ARG RESTIC_SHA256
-# The zellij-build release scripts/build-image.sh resolved; not a pin.
-ARG ZELLIJ_BUILD_TAG
 
 # base.name is the tag the build asked for and base.digest is what that tag
 # resolved to, both recorded here because nothing in the repository pins them:
@@ -292,22 +290,6 @@ RUN set -eux; \
     chmod 0755 /usr/bin/restic; \
     rm -rf /tmp/sops /tmp/age /tmp/age.tar.gz /tmp/restic.bz2
 
-# The web terminal's server (#954, #1058) is a machine binary: the image
-# advertises svc:terminal every boot, so it ships the server that answers it.
-# The checksum is the one the release published beside the tarball, so it
-# proves the download is whole, not who published it.
-RUN set -eux; \
-    url="https://github.com/smores56/zellij-build/releases/download/${ZELLIJ_BUILD_TAG}"; \
-    mkdir /tmp/zellij; \
-    cd /tmp/zellij; \
-    curl -fsSLO "$url/zellij-x86_64-unknown-linux-musl.tar.gz"; \
-    curl -fsSLO "$url/zellij-x86_64-unknown-linux-musl.sha256sum"; \
-    sha256sum -c zellij-x86_64-unknown-linux-musl.sha256sum; \
-    tar -xzf zellij-x86_64-unknown-linux-musl.tar.gz zellij; \
-    install -m 0755 zellij /usr/bin/zellij; \
-    cd /; \
-    rm -rf /tmp/zellij
-
 # bootc images enable units with systemctl at build time. rpm-ostree and zincati
 # automatic updates are masked: a deployment change lands in a maintenance
 # window through bootc. Podman's own auto-update timer is *not* masked, but it
@@ -401,7 +383,6 @@ RUN set -eux; \
     systemctl --global enable zellij-web.service; \
     systemctl --global enable zellij-main.timer; \
     systemctl --global enable ssh-agent-sock.path; \
-    test -x /usr/bin/zellij; \
     test -e /etc/systemd/user/default.target.wants/zellij-web.service; \
     test -e /etc/systemd/user/timers.target.wants/zellij-main.timer; \
     test -e /etc/systemd/user/default.target.wants/ssh-agent-sock.path

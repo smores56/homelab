@@ -112,17 +112,14 @@ else
   bad "the switch runbook lives beside the laptop image"
 fi
 
-# The laptop's terminal is the GNU Zellij build: the server's static musl pin
-# refuses `zellij terminal`. Anchor the build repository the asset comes from,
-# the asset, its release checksum and the install path so a musl regression or a
-# silent fall back to an upstream release fails here instead of in the session.
-# shellcheck disable=SC2016 # the literals must appear in the Containerfile
-if grep -qF 'smores56/zellij-build/releases/download/${ZELLIJ_BUILD_TAG}"' Containerfile &&
-  grep -qF 'zellij-x86_64-unknown-linux-gnu.tar.gz' Containerfile &&
-  grep -qF 'sha256sum -c zellij-x86_64-unknown-linux-gnu.sha256sum' Containerfile &&
-  grep -qF 'install -m 0755 zellij /usr/bin/zellij' Containerfile &&
-  ! grep -qF 'zellij-x86_64-unknown-linux-musl' Containerfile; then
-  ok "the terminal is the GNU Zellij build"
+# The laptop's terminal is the GNU build, the only one with `zellij terminal`;
+# the image installs none and the extension's pin names that asset. A musl
+# regression or a silent fall back to an upstream release fails here instead of
+# in the session.
+if ! grep -qF 'install -m 0755 zellij /usr/bin/zellij' Containerfile &&
+  grep -qx 'ZELLIJ_ASSET=zellij-x86_64-unknown-linux-gnu' sysext/zellij.env &&
+  ! grep -qF 'zellij-x86_64-unknown-linux-musl' sysext/zellij.env; then
+  ok "the terminal is the GNU Zellij build, shipped by the extension"
 else
-  bad "the terminal is the GNU Zellij build"
+  bad "the terminal is the GNU Zellij build, shipped by the extension"
 fi

@@ -15,10 +15,10 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 | File | Owns |
 | --- | --- |
-| `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, and the NymVPN pin a refresh edits. The shared CI and terminal pins (cosign, Zellij) keep one copy in `lib/pins.env` |
+| `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, and the NymVPN pin a refresh edits. The shared CI pins (cosign) keep one copy in `lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
 | `Containerfile` | the derived image: one explicit package set, config copy, unit enables, `bootc container lint` |
 | `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login` and `sudo` PAM stacks, the FIDO2 mapping the `sudo` stack reads, and the session-start reminder |
-| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the Terra pair the extension carries, and `usr/` for the authored files themselves |
+| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the Terra pair, `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
 | `scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
 | `scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, the reboot that applies a staged update, and the compositor extension's inspection and rollback |
@@ -205,9 +205,9 @@ Two exceptions, both absent from Fedora:
 - Zellij publishes no RPM, and the release that carries `zellij remote` is not
   out yet: `smores56/zellij-build` builds an upstream commit plus its patch
   series and publishes the GNU tarball, the only build with the desktop
-  terminal (`zellij terminal`). `scripts/build-image.sh` resolves that
-  repository's newest release, and the Containerfile checks the tarball against
-  the `.sha256sum` the release published beside it.
+  terminal (`zellij terminal`). The extension ships it: `sysext/zellij.env`
+  pins the release, the publish verifies the tarball against the `.sha256sum`
+  the release published beside it, and the image installs no zellij.
 
 ImageMagick and jq come from Fedora; Dolphin is a Flatpak from the dotfiles'
 desktop lane.

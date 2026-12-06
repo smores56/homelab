@@ -171,11 +171,11 @@ admin_off() { grep -qE '^[[:space:]]*admin off[[:space:]]*$' "$caddyfile"; }
 # Every positive grep above still passes with one more site appended, and one
 # more site is a name published by accident. The list is the whole public set,
 # so adding a name is a change here and in the runbook together.
-exactly_six_names() {
+exactly_five_names() {
   local names
   names=$(grep -E '^[a-z0-9.-]+[[:space:]]*\{' "$caddyfile" |
     sed 's/[[:space:]]*{$//' | sort | tr '\n' ' ')
-  [[ $names == 'bootstrap.sammohr.dev mta-sts.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev terminal.sammohr.dev ' ]]
+  [[ $names == 'bootstrap.sammohr.dev mta-sts.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev ' ]]
 }
 
 # 443 on the host's own name carries the agent gateway APIs and /wallpapers/, so
@@ -669,26 +669,6 @@ local_recovery() {
   ! grep -qF 'RECOVERY_UPSTREAM' "$file"
 }
 
-# The public terminal's block, narrowed: zellij terminates no TLS of its own
-# behind this hop, so its session cookie cannot be `Secure` (its `is_https` is
-# false when a proxy terminates), and the only remaining statement that no
-# plain-http path exists is HSTS set here. A name whose whole credential is a
-# token must also not be indexed.
-terminal_block() {
-  awk '/^terminal\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
-    "$root/usr/share/homelab/Caddyfile"
-}
-
-# The default is load-bearing: the image ships this file and the operator's env
-# file is rewritten by edge-bootstrap.sh, so a deploy that lands first must leave
-# Caddy able to start for the names that already work. An empty placeholder is a
-# Caddyfile that refuses to load, which is all six names dark.
-terminal_upstream() {
-  local block
-  block=$(terminal_block) || return 1
-  [[ $block == *'reverse_proxy {$TERMINAL_UPSTREAM:https://terminal.invalid}'* ]]
-}
-
 mta_sts_block() {
   awk '/^mta-sts\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
     "$root/usr/share/homelab/Caddyfile"
@@ -728,13 +708,6 @@ mx: mail.thundermail.com' ]] || return 1
   ! grep -qE '^[[:space:]]*(reverse_proxy|file_server|redir)\b' <<<"$block"
 }
 
-terminal_name_headers() {
-  local block
-  block=$(terminal_block) || return 1
-  [[ $block == *'Strict-Transport-Security "max-age=31536000"'* ]] || return 1
-  [[ $block == *'X-Robots-Tag noindex'* ]]
-}
-
 # `bootstrap` redirects to dotfiles' script, so the name is only useful while
 # the target is that repository's main branch. It keeps the P-384/TLS-floor
 # shape because Caddy still terminates TLS on this name.
@@ -758,9 +731,9 @@ recovery_blob() {
 # CNSA 2.0 does not approve P-256 leaves; every public name must ask for P-384.
 pq_certificates() {
   local file=$root/usr/share/homelab/Caddyfile
-  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 6 ] || return 1
-  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 6 ] || return 1
-  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 6 ]
+  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 5 ] || return 1
+  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 5 ] || return 1
+  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 5 ]
 }
 
 check 'the Caddyfile validates at build and before every start' caddyfile_validated
@@ -768,15 +741,12 @@ check 'every public name requests a P-384 certificate' pq_certificates
 check 'Caddy serves photos.sammohr.dev' serves photos.sammohr.dev
 check 'Caddy serves opds.sammohr.dev' serves opds.sammohr.dev
 check 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
-check 'Caddy serves terminal.sammohr.dev' serves terminal.sammohr.dev
 check 'Caddy serves bootstrap.sammohr.dev' serves bootstrap.sammohr.dev
 check 'the bootstrap name redirects to the dotfiles script' bootstrap_redirect
 check 'Caddy serves mta-sts.sammohr.dev' serves mta-sts.sammohr.dev
 check 'the recovery blob is present and is ciphertext only' recovery_blob
 check 'Caddy proxies Immich to the Service upstream' proxies '{$IMMICH_UPSTREAM}'
 check 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}'
-check 'Caddy proxies the terminal to the Service upstream with a fallback' terminal_upstream
-check 'the terminal name carries HSTS and noindex' terminal_name_headers
 check 'Caddy serves the recovery view from the local file server' local_recovery
 check 'the copyparty unit serves the view read-only from loopback' copyparty_unit
 check_build 'the build proves the shipped copyparty serves the view' copyparty_smoke_at_build
@@ -786,7 +756,7 @@ check 'the reader mounts the view where the file server can see it' reader_mount
 check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check 'Caddy has no admin API' admin_off
 check 'the MTA-STS name serves the provider policy and nothing else' mta_sts_policy
-check 'Caddy serves exactly the six public names' exactly_six_names
+check 'Caddy serves exactly the five public names' exactly_five_names
 check 'no site proxies 443' no_site_proxies_443
 check 'no site answers plain HTTP' no_plain_http_site
 check 'Caddy never binds port 80' no_port_80

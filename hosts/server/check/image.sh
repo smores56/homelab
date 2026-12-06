@@ -81,15 +81,18 @@ check "the pre-update snapshot timer is started from tmpfiles" \
   has 'state-snapshot.timer - - - - /usr/lib/systemd/system/state-snapshot.timer' \
   hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "Containerfile enables the platform update timer" has 'platform-update.timer' hosts/server/Containerfile
-# The terminal is zellij-build's newest release, resolved by the build and
-# checked against the checksum that release published; nothing pins it.
-check "the terminal is not pinned" lacks 'ZELLIJ_' lib/pins.env
-check "the build resolves the newest zellij-build release" \
-  has 'https://github.com/smores56/zellij-build/releases/latest' scripts/build-image.sh
-check "Containerfile checks zellij against its release checksum" \
-  has 'sha256sum -c zellij-x86_64-unknown-linux-musl.sha256sum' hosts/server/Containerfile
-check "Containerfile installs zellij at /usr/bin" \
-  has 'install -m 0755 zellij /usr/bin/zellij' hosts/server/Containerfile
+# The terminal's binary is the extension's: the host pins a zellij-build
+# release, the publish stages it into the payload, and the image installs none.
+check "the image installs no zellij" \
+  lacks 'install -m 0755 zellij /usr/bin/zellij' hosts/server/Containerfile
+check "the extension pins the zellij release" \
+  has 'ZELLIJ_TAG=zellij-' hosts/server/sysext/zellij.env
+check "the extension ships the static musl build" \
+  has 'ZELLIJ_ASSET=zellij-x86_64-unknown-linux-musl' hosts/server/sysext/zellij.env
+check "the publish stages the release into the payload" \
+  has 'lib/sysext/zellij-payload.sh' .github/workflows/publish-sysext.yml
+check "the build no longer resolves zellij" lacks 'ZELLIJ_' scripts/build-image.sh
+check "the Containerfile takes no zellij argument" lacks 'ZELLIJ_BUILD_TAG' hosts/server/Containerfile
 check "Containerfile enables the terminal globally" \
   has 'systemctl --global enable zellij-web.service' hosts/server/Containerfile
 check "Containerfile enables the session timer globally" \
