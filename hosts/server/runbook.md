@@ -162,6 +162,15 @@ Expect both markers and `disabled` twice. `scripts/verify-image.sh` must print
 `verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
 tag.
 
+**The image ships no runtime plane.** The collectors, the apps converge and the
+tenant Quadlets, the Restic plane, the tailnet Serve reconciler, the Immich dump,
+the GitHub capture and the pre-update snapshot all arrive with the first
+`sysext-first-boot.service` fetch (§5.17), not with the image. The image's units
+are exactly `hosts/server/boot-units.list` — storage, the decrypted secrets, the
+tailnet, greenboot, the update units and `apps-user`; everything else in
+`hosts/server/sysext/payload.tsv` is the extension's. Prove it after the first
+boot with the check in §5.17.
+
 ### 1.6 Add the offline recovery passphrases
 
 **Do not reboot before this procedure finishes: root has no passphrase keyslot
@@ -2137,6 +2146,31 @@ cat /usr/lib/extension-release.d/extension-release.server
 reviewed mismatch here is a merge that refuses the image rather than a plane that
 lands on the wrong host.
 
+A fresh install has no runtime plane until that landing. The image's units are
+exactly `hosts/server/boot-units.list` — storage, the decrypted secrets, the
+tailnet, greenboot, the update units and `apps-user`; everything else
+(`hosts/server/sysext/payload.tsv`) is the extension's: the collector timers and
+their template, the apps converge and the tenant Quadlets, the Restic plane, the
+tailnet Serve reconciler, the Immich dump, the GitHub capture, the pre-update
+snapshot and the retired-name list. The first boot with a network runs
+`sysext-first-boot.service` — the same fetch the timer would do, bounded at five
+minutes — and installs the release; a boot with no network leaves the host on the
+image alone until a boot with one. That is the accepted gap: none of the missing
+set is boot contract, and the install itself is on-network (the tailnet join is
+what the rest of the procedure needs). Prove the plane arrived:
+
+```sh
+systemctl status sysext-first-boot.service --no-pager | grep -E 'Active: active \(exited\)'
+sudo sha256sum /var/lib/extensions/server.sysext.raw
+systemctl list-timers 'agent-collect-*' --all --no-pager
+systemctl is-enabled apps.timer apps-ingress-reconcile.service
+```
+
+`list-timers` naming the three collector timers and `is-enabled` answering
+`enabled` for the converge tick and the reconcile are the live check: those units
+are the extension's, so they can only answer once the release merged. A host that
+answers `not found` is a host before that landing, not a broken one.
+
 `/usr/share/homelab/sysext-units.txt` is the extension's own unit list, the
 payload rows read back by the stager: one row per name, `<name>` and a tab and
 `unit` or `quadlet`, and a Quadlet listed as the unit its generator writes
@@ -2347,10 +2381,13 @@ To add a row, five edits and the checkers that hold them:
 A unit that leaves the tree -- a rename, a deleted collector -- is not finished
 by deleting its file: its `/etc/systemd/system` link outlives the unit, and the
 image's enable list is additive, so nothing else removes it. Add the old name to
-`hosts/server/sysext/retire.list`; the next updater run stops, disables and
-unlinks it and pages if one refuses, and `lib/sysext/check-boundary.sh` refuses a
-retired name the tree still ships. The live check is `systemctl is-enabled
-<name>`, which must answer `not-found` after that run.
+`hosts/server/sysext/retire.list` — one name, a tab and the date it left, per
+line; the list ships inside the extension at
+`/usr/share/homelab/sysext-retire.txt`, so a new name lands on the next merge and
+not on the next image boot. The next updater run stops, disables and unlinks it
+and pages if one refuses, and `lib/sysext/check-boundary.sh` refuses a retired
+name the tree still ships. The live check is `systemctl is-enabled <name>`, which
+must answer `not-found` after that run.
 
 `bats tests/image/sysext-boundary.bats` holds the boundary, and
 `hosts/server/check.sh` holds the symlink and the timer's home. The first landing

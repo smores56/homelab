@@ -45,6 +45,20 @@ load helpers
 # Verity has no revocation list, so the kit item and the retirement order are the
 # whole recovery for a leaked signing key. Both halves are checked: the private
 # key's two homes, and the anchor path the image installs it as.
+# SDLC #1335, T7: the install procedure says what a fresh boot lacks until the
+# first fetch, because the image ships no runtime plane, and it carries the check
+# that proves the plane arrived. Without both, a new host looks broken for as long
+# as the fetch is late.
+@test "the install runbook names the pre-fetch gap and its live check" {
+    runbook=hosts/server/runbook.md
+    assert grep -qF 'The image ships no runtime plane' "$runbook"
+    assert grep -qF 'sysext-first-boot.service' "$runbook"
+    assert grep -qF "systemctl list-timers 'agent-collect-*'" "$runbook"
+    assert grep -qF 'apps-ingress-reconcile.service' "$runbook"
+    assert grep -qF 'hosts/server/boot-units.list' "$runbook"
+    refute grep -qiE 'TODO|TBD' "$runbook"
+}
+
 @test "the recovery kit holds the extension key and how to retire it" {
     kit=docs/recovery-kit.md
     assert grep -qF "The runtime extension's key" "$kit"
