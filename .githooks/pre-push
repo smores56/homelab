@@ -31,5 +31,5 @@ $updates || exit 0
 
 set -- run --base origin/main
 [ "$full" = 1 ] && set -- "$@" --full
-# Bats stays the only judge: whatever it returns is the push's verdict.
+# The gate is the only judge: whatever it returns is the push's verdict.
 exec tests/gate.sh "$@"

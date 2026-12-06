@@ -269,7 +269,19 @@ jobs:
         if: steps.select.outputs.pytest == 'true'
         run: |
           set -euo pipefail
-          mapfile -t suites < <(find lib/python apps -type d -name tests | sort)
+          if [[ -s $RUNNER_TEMP/changed ]]; then
+            mapfile -t suites < <(tests/pytest-dirs.sh <"$RUNNER_TEMP/changed")
+          else
+            # A dispatch or nightly has no diff; the old step ran every
+            # directory, and the full selection is the same set.
+            mapfile -t suites < <(tests/pytest-dirs.sh --all)
+          fi
+          if [[ ${#suites[@]} -eq 0 ]]; then
+            printf 'no pytest directory selected; nothing to run\n'
+            exit 0
+          fi
+          printf 'pytest directories (%s):\n' "${#suites[@]}"
+          printf '  %s\n' "${suites[@]}"
           status=0
           # `python -m pytest`, not `pytest`: the interpreter setup-python put
           # on PATH is the one the toolchain targets (3.14, whose grammar the

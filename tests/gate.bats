@@ -289,3 +289,117 @@ zero=0000000000000000000000000000000000000000
     run env STUB_EXIT=3 sh -c "printf '%s\\n' 'refs/heads/topic aaaa refs/heads/topic bbbb' | sh '$hrepo/.githooks/pre-push'"
     assert_failure 3
 }
+
+@test "plan selects pytest directories by package" {
+    run sh "$gate" plan lib/python/data_plane/model.py
+    assert_success
+    assert_line "pytest: 1 directory"
+    assert_line "lib/python/data_plane/tests"
+
+    run sh "$gate" plan apps/agent_media/mail.py
+    assert_success
+    assert_line "pytest: 1 directory"
+    assert_line "apps/agent_media/tests"
+
+    total=$(find lib/python apps -type d -name tests | wc -l)
+    run sh "$gate" plan pyproject.toml
+    assert_success
+    assert_line "pytest: $total directories"
+
+    run sh "$gate" plan tests/lint.bats
+    assert_success
+    assert_line "pytest: none"
+}
+
+@test "run executes the selected pytest directories and records them" {
+    fake=$BATS_TEST_TMPDIR/fake-pytest
+    printf '#!/bin/sh\nexit 0\n' >"$fake"
+    chmod +x "$fake"
+
+    run env GATE_PYTEST_PYTHON="$fake" sh "$gate" run apps/agent_egress/proxy.py
+    assert_success
+    assert_output --partial "gate: pytest apps/agent_egress/tests"
+    jq -e '.pytest.last.exit == 0' "$GATE_CACHE/timings.json"
+    jq -e '.pytest.last.dirs == ["apps/agent_egress/tests"]' "$GATE_CACHE/timings.json"
+    jq -e '.last.pytest_dirs == 1' "$GATE_CACHE/timings.json"
+}
+
+@test "a pytest failure fails the run and is recorded" {
+    fake=$BATS_TEST_TMPDIR/failing-pytest
+    printf '#!/bin/sh\nexit 1\n' >"$fake"
+    chmod +x "$fake"
+
+    run env GATE_PYTEST_PYTHON="$fake" sh "$gate" run apps/agent_egress/proxy.py
+    assert_failure
+    jq -e '.pytest.last.exit != 0' "$GATE_CACHE/timings.json"
+    jq -e '.last.exit != 0' "$GATE_CACHE/timings.json"
+}
+
+@test "pytest-dirs selects package tests and falls back to all" {
+    run sh -c "printf '%s\n' lib/python/data_plane/model.py | sh tests/pytest-dirs.sh"
+    assert_success
+    assert_output "lib/python/data_plane/tests"
+
+    run sh -c "printf '%s\n' apps/agent_media/mail.py | sh tests/pytest-dirs.sh"
+    assert_success
+    assert_output "apps/agent_media/tests"
+
+    total=$(find lib/python apps -type d -name tests | wc -l)
+    run sh -c "printf '%s\n' pyproject.toml | sh tests/pytest-dirs.sh"
+    assert_success
+    assert_equal "$(printf '%s\n' "$output" | sed '/^$/d' | wc -l)" "$total"
+
+    run sh -c "printf '%s\n' tests/lint.bats | sh tests/pytest-dirs.sh"
+    assert_success
+    assert_output ""
+}
+
+@test "a red bats phase stays red when pytest passes" {
+    fake_bin=$BATS_TEST_TMPDIR/bats-bin
+    mkdir -p "$fake_bin"
+    cat >"$fake_bin/bats" <<'SH'
+#!/bin/sh
+out=''
+while [ $# -gt 0 ]; do
+    case $1 in
+        -o) out=$2; shift 2 ;;
+        *) shift ;;
+    esac
+done
+mkdir -p "$out"
+cat >"$out/report.xml" <<'XML'
+<?xml version="1.0"?>
+<testsuites><testsuite name="fake" tests="1" failures="1" errors="0" time="0.1"><testcase name="fake"><failure/></testcase></testsuite></testsuites>
+XML
+exit 1
+SH
+    chmod +x "$fake_bin/bats"
+    pass=$BATS_TEST_TMPDIR/pass-pytest
+    printf '#!/bin/sh\nexit 0\n' >"$pass"
+    chmod +x "$pass"
+
+    run env PATH="$fake_bin:$PATH" GATE_PYTEST_PYTHON="$pass" \
+        sh "$gate" run apps/agent_egress/proxy.py
+    assert_failure
+    jq -e '.last.exit != 0' "$GATE_CACHE/timings.json"
+    jq -e '.pytest.last.exit == 0' "$GATE_CACHE/timings.json"
+}
+
+@test "an explicit usable pytest venv is trusted" {
+    venv=$BATS_TEST_TMPDIR/explicit-venv
+    mkdir -p "$venv/bin"
+    printf '#!/bin/sh\ncase "$1" in -c) exit 0 ;; esac\nexit 0\n' >"$venv/bin/python"
+    chmod +x "$venv/bin/python"
+
+    run env GATE_PYTEST_VENV="$venv" sh "$gate" run apps/agent_egress/proxy.py
+    assert_success
+    assert_output --partial "gate: pytest apps/agent_egress/tests"
+}
+
+@test "a missing pytest interpreter fails instead of skipping" {
+    run env GATE_PYTEST_PYTHON="$BATS_TEST_TMPDIR/missing" \
+        sh "$gate" run apps/agent_egress/proxy.py
+    assert_failure
+    assert_output --partial "not executable"
+    jq -e '.last.exit != 0' "$GATE_CACHE/timings.json"
+}

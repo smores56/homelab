@@ -2,10 +2,11 @@
 # tests/gate.sh: the local gate's entry point -- which suites run, in what
 # order, and what they cost last time.
 #
-# Selection stays in tests/tags.sh and Bats stays the executor; this adds three
-# things they do not: a plan you can print before running it, length-first
-# ordering from a machine-local ledger of what each suite cost, and admission
-# so two gates on this machine do not fight over the same cores or worktree.
+# Selection stays in tests/tags.sh for bats and tests/pytest-dirs.sh for pytest;
+# this adds three things they do not: a plan you can print before running it,
+# length-first ordering from a machine-local ledger of what each suite cost, and
+# admission so two gates on this machine do not fight over the same cores or
+# worktree.
 #
 # There is no skip path and no cache of results: every suite a plan prints is
 # executed, and a plan that fell open (a changed path no row claims) says so.
@@ -20,7 +21,9 @@
 # GATE_LOCK_DIR=DIR  where the admission locks live (default below)
 # GATE_LOCK_TIMEOUT  seconds to wait for the worktree lock (default 900)
 # GATE_ADMIT_TIMEOUT seconds to wait for a machine slot (default 1800)
-# GATE_CACHE=DIR     where the ledger and run output live (default below)
+# GATE_CACHE=DIR     where the ledger, run output and pytest venv live (default below)
+# GATE_PYTEST_PYTHON python that runs pytest (default: the cached uv venv)
+# GATE_PYTEST_VENV   explicit pytest venv to use
 set -u
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -104,6 +107,7 @@ changed_paths() {
 }
 
 plan_suites=''
+plan_pytest=''
 plan_source=''
 
 # unclaimed <path>: does this one path select every suite without the `all` row?
@@ -115,13 +119,16 @@ unclaimed() {
 
 build_plan() {
   all_count=$(find "$root/tests" -name '*.bats' -type f | wc -l)
+  plan_pytest=''
   if $full || [ "${GATE_FULL:-0}" = 1 ]; then
     plan_suites=$(all_suites)
+    plan_pytest=$(tests/pytest-dirs.sh --all)
     plan_source=full
     return 0
   fi
   if [ -n "$override" ]; then
     plan_suites=$(printf '%s' "$override" | sed '/^$/d')
+    plan_pytest=''
     plan_source=explicit
     return 0
   fi
@@ -130,6 +137,7 @@ build_plan() {
   elif ! changed=$(changed_paths); then
     printf 'gate: %s is not a ref with a merge base; running everything\n' "$base" >&2
     plan_suites=$(all_suites)
+    plan_pytest=$(tests/pytest-dirs.sh --all)
     plan_source=fallback
     return 0
   fi
@@ -137,15 +145,18 @@ build_plan() {
   plan_source=affected
   if [ -z "$changed" ]; then
     plan_suites=''
+    plan_pytest=''
     return 0
   fi
   plan_suites=$(printf '%s\n' "$changed" | tests/tags.sh)
-  [ -n "$plan_suites" ] || return 0
-  if [ "$(printf '%s\n' "$plan_suites" | wc -l)" -eq "$all_count" ]; then
+  plan_pytest=$(printf '%s\n' "$changed" | tests/pytest-dirs.sh)
+  if [ -n "$plan_suites" ] &&
+    [ "$(printf '%s\n' "$plan_suites" | wc -l)" -eq "$all_count" ]; then
     while IFS= read -r path; do
       [ -n "$path" ] || continue
       unclaimed "$path" && {
         plan_source=fallback
+        plan_pytest=$(tests/pytest-dirs.sh --all)
         break
       }
     done <<EOF
@@ -297,7 +308,10 @@ fold_ledger() { # <junit xml> <wall> <exit> <suites>
                                       at: $at, failed: $e.value.failed}
                     end))
             | .last = {at: $at, source: $source, suites: $count, serial: $serial,
-                       wall: $wall, exit: $exit, head: $head, dirty: $dirty}' \
+                       wall: $wall, exit: $exit, head: $head, dirty: $dirty}
+            | .last.pytest_seconds = null
+            | .last.pytest_dirs = 0
+            | .last.pytest_exit = null' \
     "$ledger" >"$scratch/ledger.tmp" &&
     mv "$scratch/ledger.tmp" "$ledger"
   rc_fold=$?
@@ -305,36 +319,203 @@ fold_ledger() { # <junit xml> <wall> <exit> <suites>
   return "$rc_fold"
 }
 
+print_pytest_plan() {
+  if [ -z "$(printf '%s' "$plan_pytest" | tr -d '[:space:]')" ]; then
+    printf 'pytest: none\n'
+    return 0
+  fi
+  n=$(printf '%s\n' "$plan_pytest" | sed '/^$/d' | wc -l)
+  if [ "$n" -eq 1 ]; then
+    printf 'pytest: 1 directory\n'
+  else
+    printf 'pytest: %s directories\n' "$n"
+  fi
+  printf '%s\n' "$plan_pytest"
+}
+
 print_plan() {
   printf 'source: %s\n' "$plan_source"
+  # Before "suites:" so the existing plan parser still reads exactly the bats
+  # list that follows it.
+  print_pytest_plan
   printf 'suites: %s\n' "$(printf '%s\n' "$ordered" | wc -l)"
   printf '%s\n' "$ordered"
 }
 
 do_plan() {
   build_plan
-  if [ -z "$(printf '%s' "$plan_suites" | tr -d '[:space:]')" ]; then
-    printf 'source: %s\nsuites: 0\n' "$plan_source"
+  if [ -z "$(printf '%s' "$plan_suites" | tr -d '[:space:]')" ] &&
+    [ -z "$(printf '%s' "$plan_pytest" | tr -d '[:space:]')" ]; then
+    printf 'source: %s\npytest: none\nsuites: 0\n' "$plan_source"
     return 0
   fi
-  ordered=$(printf '%s\n' "$plan_suites" | order_suites)
+  ordered=''
+  if [ -n "$(printf '%s' "$plan_suites" | tr -d '[:space:]')" ]; then
+    ordered=$(printf '%s\n' "$plan_suites" | order_suites)
+  fi
   print_plan
+}
+
+pytest_venv_usable() { # <venv>: the interpreter exists and can import pytest
+  [ -x "$1/bin/python" ] &&
+    "$1/bin/python" -c 'import pytest' >/dev/null 2>&1
+}
+
+ensure_pytest() { # print the python that runs pytest, preparing the venv once
+  if [ -n "${GATE_PYTEST_PYTHON:-}" ]; then
+    if [ -x "$GATE_PYTEST_PYTHON" ]; then
+      printf '%s\n' "$GATE_PYTEST_PYTHON"
+      return 0
+    fi
+    printf 'gate: GATE_PYTEST_PYTHON is not executable: %s\n' "$GATE_PYTEST_PYTHON" >&2
+    return 1
+  fi
+  venv=${GATE_PYTEST_VENV:-$cache/pytest-venv}
+  # An explicit venv is an operator override: a usable one is trusted as is.
+  if [ -n "${GATE_PYTEST_VENV:-}" ] && pytest_venv_usable "$venv"; then
+    printf '%s\n' "$venv/bin/python"
+    return 0
+  fi
+  stamp=$venv/.homelab-requirements
+  # The lock file is the package set. Stamp the interpreter target with it so a
+  # requirements bump rebuilds the venv instead of running a stale package set
+  # the local gate would call green.
+  want=$(
+    {
+      sha256sum "$root/lib/python/recovery/requirements.lock" || exit 1
+      printf 'python-3.14\n'
+    } | sha256sum | cut -d' ' -f1
+  ) || return 1
+  if pytest_venv_usable "$venv" && [ "$(cat "$stamp" 2>/dev/null)" = "$want" ]; then
+    printf '%s\n' "$venv/bin/python"
+    return 0
+  fi
+  if ! command -v uv >/dev/null 2>&1; then
+    if python3 -m pytest --version >/dev/null 2>&1; then
+      printf 'python3\n'
+      return 0
+    fi
+    printf 'gate: pytest is unavailable; install uv or pytest\n' >&2
+    return 1
+  fi
+  mkdir -p "$cache" || return 1
+  exec 6>"$cache/pytest-venv.lock" || return 1
+  if ! flock -w 600 6; then
+    printf 'gate: timed out waiting for the pytest environment lock\n' >&2
+    exec 6>&-
+    return 1
+  fi
+  if ! pytest_venv_usable "$venv" || [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
+    printf 'gate: preparing the pytest environment in %s\n' "$venv" >&2
+    # A rebuild without a stamp is never trusted, even if --clear leaves a
+    # dotfile behind.
+    rm -f "$stamp"
+    # 3.14, as ci.yml's setup-python: the tree's except clauses use its grammar.
+    if [ -d "$venv" ]; then
+      if ! uv venv --clear "$venv" --python 3.14 >/dev/null; then
+        exec 6>&-
+        return 1
+      fi
+    else
+      if ! uv venv "$venv" --python 3.14 >/dev/null; then
+        exec 6>&-
+        return 1
+      fi
+    fi
+    if ! uv pip install --python "$venv/bin/python" pytest \
+      -r "$root/lib/python/recovery/requirements.lock" >/dev/null; then
+      exec 6>&-
+      return 1
+    fi
+    # Written only after a full install: a partial venv has no stamp and is
+    # rebuilt on the next run rather than reported as ready.
+    if ! printf '%s\n' "$want" >"$stamp"; then
+      exec 6>&-
+      return 1
+    fi
+  fi
+  exec 6>&-
+  printf '%s\n' "$venv/bin/python"
+}
+
+run_pytest() { # <python> <directories>
+  pytest_python=$1
+  pytest_dirs=$2
+  pytest_rc=0
+  for dir in $pytest_dirs; do
+    # One invocation per tests directory, like CI: two apps ship a tests/
+    # test_proxy.py, and a multi-directory invocation maps both to the same
+    # module name.
+    printf 'gate: pytest %s\n' "$dir" >&2
+    "$pytest_python" -m pytest -q "$dir" || pytest_rc=1
+  done
+  return "$pytest_rc"
+}
+
+fold_pytest() { # <seconds> <exit> <directories> <total wall>
+  py_seconds=$1
+  py_exit=$2
+  py_dirs=$3
+  total_wall=$4
+  mkdir -p "$cache" || return 1
+  exec 7>"$cache/ledger.lock" || return 1
+  if ! flock -w 30 7; then
+    printf 'gate: could not lock the ledger; the pytest run is not recorded\n' >&2
+    exec 7>&-
+    return 1
+  fi
+  [ -s "$ledger" ] || printf '{"version":1,"suites":{}}\n' >"$ledger"
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  head=$(git -C "$root" rev-parse HEAD)
+  dirty=$(git -C "$root" status --porcelain | cksum | cut -d' ' -f1)
+  dirs_json=$(printf '%s\n' "$py_dirs" | sed '/^$/d' |
+    jq -R -s 'split("\n") | map(select(length > 0))')
+  jq --arg at "$now" --argjson seconds "$py_seconds" --argjson exit "$py_exit" \
+    --argjson dirs "$dirs_json" --argjson wall "$total_wall" \
+    --arg head "$head" --arg dirty "$dirty" '
+        .pytest = {last: {at: $at, seconds: $seconds, dirs: $dirs, exit: $exit}}
+        | .last = ((.last // {at: $at, source: "pytest", suites: 0, serial: 0})
+            | .at = $at
+            | .wall = $wall
+            | .exit = (if ($exit != 0 or ((.exit // 0) != 0)) then 1 else 0 end)
+            | .head = $head
+            | .dirty = $dirty
+            | .pytest_seconds = $seconds
+            | .pytest_dirs = ($dirs | length)
+            | .pytest_exit = $exit)' \
+    "$ledger" >"$scratch/ledger.tmp" &&
+    mv "$scratch/ledger.tmp" "$ledger"
+  py_fold=$?
+  exec 7>&-
+  return "$py_fold"
 }
 
 do_run() {
   build_plan
-  if [ -z "$(printf '%s' "$plan_suites" | tr -d '[:space:]')" ]; then
+  bats_plan=$(printf '%s' "$plan_suites" | tr -d '[:space:]')
+  py_plan=$(printf '%s' "$plan_pytest" | tr -d '[:space:]')
+  if [ -z "$bats_plan" ] && [ -z "$py_plan" ]; then
     printf 'gate: %s plan, nothing to run\n' "$plan_source"
     return 0
   fi
-  ordered=$(printf '%s\n' "$plan_suites" | order_suites)
-  count=$(printf '%s\n' "$ordered" | wc -l)
-  serial=$(printf '%s\n' "$ordered" | serial_seconds)
+  ordered=''
+  count=0
+  serial=0
+  if [ -n "$bats_plan" ]; then
+    ordered=$(printf '%s\n' "$plan_suites" | order_suites)
+    count=$(printf '%s\n' "$ordered" | wc -l)
+    serial=$(printf '%s\n' "$ordered" | serial_seconds)
+  fi
   if [ "$plan_source" = fallback ]; then
     printf 'gate: FALLBACK plan -- a changed path no row claims; running every suite\n' >&2
   fi
-  printf 'gate: %s plan, %s suites, %ss of recorded suite time\n' \
+  printf 'gate: %s plan, %s suites, %ss of recorded suite time' \
     "$plan_source" "$count" "$serial"
+  if [ -n "$py_plan" ]; then
+    printf ', %s pytest directories' \
+      "$(printf '%s\n' "$plan_pytest" | sed '/^$/d' | wc -l)"
+  fi
+  printf '\n'
   lock_worktree
   admit
   mkdir -p "$cache/runs" || exit 1
@@ -360,17 +541,37 @@ do_run() {
   PATH=$scratch:$PATH
   export PATH
   start=$(date +%s)
-  # The lock descriptors are ours, not the suites': a test that leaves a
-  # daemon behind must not hold the worktree or a machine slot for it.
-  # shellcheck disable=SC2086  # one suite path per line, deliberately unquoted
-  (
-    exec 8>&- 9>&-
-    exec bats "$@" $ordered
-  )
-  rc=$?
+  rc=0
+  if [ -n "$bats_plan" ]; then
+    # The lock descriptors are ours, not the suites': a test that leaves a
+    # daemon behind must not hold the worktree or a machine slot for it.
+    # shellcheck disable=SC2086  # one suite path per line, deliberately unquoted
+    (
+      exec 8>&- 9>&-
+      exec bats "$@" $ordered
+    )
+    bats_rc=$?
+    [ "$bats_rc" -ne 0 ] && rc=1
+    bats_wall=$(($(date +%s) - start))
+    fold_ledger "$rundir/report.xml" "$bats_wall" "$bats_rc" "$ordered" ||
+      printf 'gate: the ledger was not updated for the bats run\n' >&2
+  fi
+  if [ -n "$py_plan" ]; then
+    if ! pytest_python=$(ensure_pytest); then
+      fold_pytest 0 1 "$plan_pytest" "$(($(date +%s) - start))" ||
+        printf 'gate: the ledger was not updated for the pytest run\n' >&2
+      rc=1
+    else
+      py_start=$(date +%s)
+      py_rc=0
+      run_pytest "$pytest_python" "$plan_pytest" || py_rc=$?
+      [ "$py_rc" -ne 0 ] && rc=1
+      fold_pytest "$(($(date +%s) - py_start))" "$py_rc" "$plan_pytest" \
+        "$(($(date +%s) - start))" ||
+        printf 'gate: the ledger was not updated for the pytest run\n' >&2
+    fi
+  fi
   wall=$(($(date +%s) - start))
-  fold_ledger "$rundir/report.xml" "$wall" "$rc" "$ordered" ||
-    printf 'gate: the ledger was not updated for this run\n' >&2
   printf 'gate: %ss wall, exit %s\n' "$wall" "$rc"
   return "$rc"
 }
@@ -387,6 +588,13 @@ do_status() {
   jq -r '.last |
         "last run  \(.at)  \(.source) plan  \(.suites) suites  recorded suite time \(.serial)s  wall \(.wall)s  exit \(.exit)"' \
     "$ledger"
+  if jq -e '.pytest.last' "$ledger" >/dev/null 2>&1; then
+    jq -r '.pytest.last |
+          "pytest    \(.at)  \(.dirs | length) directories  \(.seconds)s  exit \(.exit)"' \
+      "$ledger"
+  else
+    printf 'pytest    no run recorded\n'
+  fi
   head=$(git -C "$root" rev-parse HEAD)
   dirty=$(git -C "$root" status --porcelain | cksum | cut -d' ' -f1)
   if [ "$(jq -r '.last.exit' "$ledger")" = 0 ] &&

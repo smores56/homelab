@@ -85,9 +85,10 @@ the table's safety net ran everything.
 (`lib/python/data_plane/tests/`, `apps/<package>/tests/`), selected by
 `pyproject.toml`; CI's one `check` job runs them when the diff touches a path
 pytest reads — `pyproject.toml`, anything under a `testpaths` root (`lib/python/`,
-`apps/`), or a pytest config file — and the local gate runs bats only. The
-recovery suite's tests need the versions
-`lib/python/recovery/requirements.lock` pins, which that job installs.
+`apps/`), or a pytest config file — and the local gate runs the same
+`tests/pytest-dirs.sh` selection through a cached uv environment. The recovery
+suite's tests need the versions `lib/python/recovery/requirements.lock` pins,
+which the environment installs.
 
 `git config core.hooksPath .githooks` installs the pre-push hook, which runs
 `tests/gate.sh run --base origin/main`. A push that updates `main` runs the
