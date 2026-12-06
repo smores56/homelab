@@ -30,7 +30,7 @@ setup() {
     # wifi one, and one ethernet device beside a wifi one. A wrong zone must not
     # reach the wifi pair, and the reapply must not touch its device.
     cat >"$work/bin/nmcli" <<'SH'
-#!/bin/sh
+#!/usr/bin/env bash
 printf 'nmcli %s\n' "$*" >>"$STUB_LOG"
 case ${1-} in
   -t)
@@ -49,7 +49,7 @@ exit 0
 SH
 
     cat >"$work/bin/firewall-cmd" <<'SH'
-#!/bin/sh
+#!/usr/bin/env bash
 printf 'firewall-cmd %s\n' "$*" >>"$STUB_LOG"
 [[ ${FAKE_FIREWALL_FAIL:-} == 1 ]] && exit 1
 exit 0
@@ -58,7 +58,7 @@ SH
     # Distinct values per key: a script that fetched the backup or read-only
     # pair would reach tofu with a different value than the one asserted.
     cat >"$work/bin/sops" <<'SH'
-#!/bin/sh
+#!/usr/bin/env bash
 printf 'sops %s\n' "$*" >>"$STUB_LOG"
 [[ ${FAKE_SOPS_EMPTY:-} == 1 ]] && exit 0
 case "$*" in
@@ -70,7 +70,7 @@ exit 0
 SH
 
     cat >"$work/bin/tofu" <<'SH'
-#!/bin/sh
+#!/usr/bin/env bash
 printf 'tofu %s AWS=%s/%s\n' "$*" "${AWS_ACCESS_KEY_ID:-}" "${AWS_SECRET_ACCESS_KEY:-}" >>"$STUB_LOG"
 exit 0
 SH
