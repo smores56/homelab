@@ -66,6 +66,9 @@ while IFS= read -r path; do
         break
       fi
       ;;
+    tests/fixtures/imap/*)
+      printf '%s\n' "apps/agent_media/tests" "lib/python/data_plane/tests" >>"$out"
+      ;;
     *.py)
       every=true
       break

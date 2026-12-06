@@ -61,6 +61,17 @@ class ListCorpusTests(unittest.TestCase):
                 data.append((bytes.fromhex(case["header_hex"]), bytes.fromhex(case["part_hex"])))
         self.assertEqual(list_folders(data), [])
 
+    def test_a_dropped_line_does_not_drop_the_others(self):
+        readable = CORPUS["list"][0]["line"].encode()
+        malformed = next(
+            case["line"].encode() for case in CORPUS["list"] if case.get("malformed")
+        )
+        unreadable = bytes.fromhex(CORPUS["non_utf8"][0]["line_hex"])
+        self.assertEqual(
+            [folder["name"] for folder in list_folders([malformed, readable, unreadable])],
+            [CORPUS["list"][0]["name"]],
+        )
+
     def test_astring_quoting_round_trips(self):
         for case in CORPUS["astring"]:
             with self.subTest(name=case["name"]):

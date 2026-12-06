@@ -59,9 +59,34 @@
   ],
   "literal": [
     {
-      "header": "(\\HasNoChildren) \"/\" {5}",
+      "header": "(\\HasNoChildren) \"/\" {1}",
       "part": "INBOX",
       "name": "INBOX"
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "Foo Bar",
+      "name": "Foo Bar"
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "a\"b\\c",
+      "name": "a\"b\\c"
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "a\r\n",
+      "name": "a\r\n"
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "\"INBOX\"",
+      "name": "\"INBOX\""
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1}",
+      "part": "Ünïcode",
+      "name": "Ünïcode"
     }
   ],
   "astring": [
