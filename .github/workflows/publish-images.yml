@@ -49,6 +49,7 @@ on:
       - "lib/python/data_plane/collectors/**"
       - "lib/python/data_plane/derived/**"
       - "apps/agent_proxy/proxy.py"
+      - "apps/_shared/proxy_core.py"
       - "hosts/server/scripts/github-backup/git.sh"
       - "hosts/server/scripts/github-backup/askpass.sh"
       - "hosts/server/scripts/source-watch.py"
