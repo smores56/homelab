@@ -35,7 +35,7 @@ needs `pg_restore`.
 | New 980 data LUKS passphrase | offline unlock of the data pool (`tank`) | T2 |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 |
 | sysext verity private key + certificate | re-signs a runtime extension by hand, and the public half is the only thing a host's merge trusts; the pair is CI's `SYSEXT_VERITY_KEY`/`SYSEXT_VERITY_CERT` | T11 |
-| Tang signing keys + thumbprint | the two `.jwk` files under `/var/db/tang`, as file attachments on this item, named exactly as `tangd-keygen` named them, with the advert thumbprint in a custom field. This is the second factor for every Clevis-bound disk; losing it means re-binding each token at a console (`hosts/tang/runbook.md` §5 and §11) | T5 |
+| Tang signing keys + thumbprint | every `.jwk` under `/var/db/tang` (two today; a rotation adds one until the old key is retired), as file attachments on this item, named exactly as `tangd-keygen` named them, with the advert thumbprint in a custom field. This is the second factor for every Clevis-bound disk; losing it means regenerating the set and re-binding each token at a console (`hosts/tang/runbook.md` §5) | T5 |
 | Restic password — new repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
 | Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 |
 | R2 read-only recovery token | sealed with the restic password in the edge's public blob (`docs/recovery.md`); cannot delete offsite data | T4 |
@@ -173,7 +173,11 @@ The standing drill uses only the new items and no smortress involvement:
 4. Download one file through `recovery.sammohr.dev` with smortress powered off,
    so the shared login and the read-only R2 token are proven rather than
    described (`docs/recovery.md`, "The drill: smortress powered off").
-5. Record the date in the table above and on the paper copy.
+5. With the Pi and smortress off, download the Tang attachments and run
+   `jose jwk thp -i <file>` on each: the thumbprint it prints must be the
+   item's custom-field value (and the name `tangd-keygen` gave the file). That
+   is the cold restore of the key set, and it needs neither host.
+6. Record the date in the table above and on the paper copy.
 
 The legacy pass: the same steps against the legacy HDD repository and the R2
 `restic-backup` bucket, using the legacy password and URIs, restoring one file

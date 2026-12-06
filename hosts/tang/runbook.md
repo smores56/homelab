@@ -130,12 +130,14 @@ sudo chmod 0644 /etc/homelab/expected-thumbprint
 
 ### Export the key set to the kit
 
-The card is not a backup, and the two files are the server's only copy: without
-them every Clevis-bound disk falls back to its passphrase at a console. Copy the
+The cards are a spare, not a backup, and without the key set every Clevis-bound
+disk falls back to the passphrase added in §1.6 at a console. Copy the set to the
+**homelab core recovery** Bitwarden item as file attachments, and put the advert
+thumbprint in a custom field. Attach every `.jwk` (a rotation leaves more than two
+until the old key is retired), never print a key, and keep each file's name: a
+leading `.` marks a key rotated and keeps it out of the advert. Copy the
 set to the **homelab core recovery** Bitwarden item as file attachments, and put
-the advert thumbprint in a custom field. Never print a key, and never rename one:
-`tangd-keygen` names each file after its own thumbprint, so a renamed copy is a
-different key and both would join the advert.
+the advert thumbprint in a custom field. Keep each file's name.
 
 ```sh
 # on the Pi: the file names are the set
@@ -144,26 +146,51 @@ sudo tang-show-keys 7654
 ```
 
 Attach every `.jwk` and record the thumbprint from the second command. The
-restore in §11 copies the files back under exactly those names; the drill's
-acceptance is this list and this thumbprint, line for line.
+restore in §11 copies the files back under exactly those names; the kit item's
+acceptance is the attachment names and the advert thumbprint, line for line.
 
 ### Re-bind a host when the key set is lost
 
 A lost key set is not a lost disk: the token stays bound and the offline
-passphrase is the way in. At a console, unlock with the passphrase, then replace
-the binding against a freshly generated key set (regenerate the Pi's keys first,
-§5, and restore them to the kit). `regen` keeps the slot and re-wraps its secret
-with the current Tang advert, so the old slot does not linger.
+passphrase is the way in. The host's root token is the SSS policy Ignition wrote
+(`hosts/server/ignition/smortress.bu`): Tang and TPM2, threshold 2, with the Tang
+key's thumbprint pinned. Re-binding must rebuild that policy and the pin, not a
+bare Tang token.
+
+Regenerate the server's keys first. `tangd-keygen` names each file after its
+thumbprint; the directory's current advert is the thumbprint to pin:
+
+```sh
+sudo install -d -m 0755 /var/db/tang
+sudo tangd-keygen /var/db/tang
+sudo chown tang:tang /var/db/tang/*.jwk
+sudo chmod 0440 /var/db/tang/*.jwk
+sudo restorecon -R /var/db/tang
+sudo tang-show-keys 7654
+```
+
+Two pins move with a regenerated key set, and a host that misses either fails
+closed: this Pi's greenboot check reads `/etc/homelab/expected-thumbprint`, and
+smortress's next install renders `hosts/server/ignition/operator/tang-thumbprint`
+into the Ignition config. Update both to the new thumbprint.
+
+Then, at a console on the host (the token needs the network to Tang), replace the
+slot. Options must precede the pins: `-k -` reads the existing passphrase from
+stdin, `-y` accepts the advert. Unbind the old slot first, then bind the SSS
+policy with the same threshold and the new thumbprint:
 
 ```sh
 sudo clevis luks list -d /dev/disk/by-partlabel/root
-sudo clevis luks regen -d /dev/disk/by-partlabel/root -s 1
-sudo clevis luks pass -d /dev/disk/by-partlabel/root
+sudo clevis luks unbind -d /dev/disk/by-partlabel/root -s <slot>
+sudo clevis luks bind -y -k - -d /dev/disk/by-partlabel/root sss \
+  '{"t":2,"pins":{"tang":[{"url":"http://10.0.0.193:7654","thp":"<new thumbprint>"}],"tpm2":{}}}'
+# prove it without a reboot; the volume key must never reach the terminal
+sudo clevis luks pass -d /dev/disk/by-partlabel/root -s <new slot> >/tmp/k
+sudo shred -u /tmp/k
 ```
 
-If the token itself is gone, bind a new one and remove the dead slot:
-`clevis luks bind -d /dev/disk/by-partlabel/root tang '{"url":"http://10.0.0.193:7654"}' -k -`,
-then `clevis luks unbind -d /dev/disk/by-partlabel/root -s <old slot>`.
+`clevis luks regen` is not used here: it re-encrypts the config `luks list`
+prints, which drops the `thp` pin, so a regen silently downgrades the binding.
 
 ## 6. The image
 
