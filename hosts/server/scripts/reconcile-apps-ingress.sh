@@ -5,6 +5,8 @@
 #
 # `apps-ingress@<name>` is a static template: `systemctl enable` has
 # nothing to hook, and the only code that starts an instance is the apps apply.
+# The plan this walks is that apply's output (`deploy-apps` writes it before this
+# unit runs at boot); this reconciles what exists and never derives a plan.
 # A reboot brings the tenant's containers back -- they are user units under a
 # lingering manager -- and leaves every `/apps/<name>` route answering nothing
 # until the next apps revision. Measured on 2026-11-25: the route stayed dead
