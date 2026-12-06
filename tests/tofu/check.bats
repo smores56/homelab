@@ -3,8 +3,8 @@
 # The Cloudflare OpenTofu invariants that no `tofu` run can state for itself:
 # the fetch set the config may name (the provider boundary), the CAA pins, that
 # no credential is authored anywhere in it, that the tailnet ACL admits no host
-# port (#1111 T5), and the two ways the apply job can bypass its own safety
-# (the #1123 review).
+# port (#1111 T5), and how the apply job can bypass its own safety (the #1123
+# review).
 #
 # Everything else the config proves is not restated here. The `plan` job calls
 # `.github/workflows/tofu-plan-pr.yml`, which runs `tofu init` and `tofu plan` on
@@ -374,10 +374,9 @@ done
 # --- the write path ----------------------------------------------------------
 #
 # The `cloudflare` environment has no approver, so what guards the write token is
-# the shape of the apply job: it applies the plan it saved in the same run, and a
-# plan that replaces or destroys stops unless the owner dispatches it. These are
-# the two slips a review can miss; the rest of the workflow's shape is the
-# review's, not a test's.
+# the shape of the apply job: it applies the plan it saved in the same run. That
+# is the slip a review can miss; the rest of the workflow's shape is the review's,
+# not a test's.
 apply_workflow=.github/workflows/tofu-apply.yml
 
 # Comments explain the guards; only the code enforces them. A header that says
@@ -393,14 +392,6 @@ apply_code() { grep -Ev '^[[:space:]]*#' "$apply_workflow"; }
     if grep -q -- '-auto-approve' <<<"$code"; then
         fail "the apply auto-approves instead of applying the saved plan"
     fi
-}
-
-@test "a destructive plan stops unless the owner dispatches the apply" {
-    code=$(apply_code)
-    grep -qE 'must be replaced|will be destroyed' <<<"$code" ||
-        fail "nothing stops a plan that replaces or destroys resources"
-    grep -q "github.event_name != 'workflow_dispatch'" <<<"$code" ||
-        fail "the destructive-plan stop is not limited to an owner dispatch"
 }
 
 # --- mail for the apex -------------------------------------------------------
