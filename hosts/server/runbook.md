@@ -1065,8 +1065,16 @@ Two nets, and greenboot owns both. The check in userspace is
 `/etc/greenboot/check/required.d/10-health.sh`, which sources this host's
 assertions from `/etc/greenboot/assertions.d/10-health.sh`: it waits up to 300 s
 for the pool to read `ONLINE` and for every unit in
-`/usr/share/homelab/deploy-units.txt` to be active, and the healthcheck's
+`/usr/share/homelab/greenboot-units.txt` to be active, and the healthcheck's
 drop-in raises the unit's timeout to 600 s so a slow boot is not a failed one.
+That list is the image half only. The data units (`sops-decrypt`, `crypttab-fix`,
+`data-init`, `zpool`, `zfs-ready@state-apps`, `quadlet-secrets`) are asserted by
+`/etc/greenboot/check/wanted.d/10-data.sh`, whose failure greenboot logs instead
+of spending the boot counter, and by `data-health.timer`, which probes the same
+six every fifteen minutes and pages when one is down. A LUKS or pool fault is not
+a deployment fault: a rollback would boot into the same fault until the counter
+ran out. `deploy-units.txt` remains the deploy ordering and wait list; the two
+greenboot lists together are exactly its lines.
 The counter is the net under a boot that never reaches userspace at all.
 
 - **Green**: the healthcheck exits 0, greenboot marks the deployment good and
@@ -1356,7 +1364,7 @@ sudo bootc status                                              # booted: the pre
 ```
 
 A slower variant that proves the same net without a drill file is masking one
-unit from `/usr/share/homelab/deploy-units.txt` (`sudo systemctl mask
+unit from `/usr/share/homelab/greenboot-units.txt` (`sudo systemctl mask
 user-password.service`) and rebooting; unmask it before the host is left
 alone. Either way, the rehearsal is done only when a green boot has put
 `boot_success=1 boot_counter=3` back (the observation step above) — that is the
@@ -2395,7 +2403,7 @@ to fill the machine, so it asks PID 1 for every name (`LoadState` — a Quadlet'
 unit has no file for the analyzer to read), starts the loadable set in one
 transaction, and counts the names it could not load or verify. Those count as a
 page, not a degraded boot: on the server greenboot's verdict is
-`deploy-units.txt`, which names no runtime unit. The edge's verdict probes the
+`greenboot-units.txt`, which names no runtime unit. The edge's verdict probes the
 services its payload carries, so a failed edge runtime unit is a boot failure as
 well.
 Read the failure and decide: the live plane is what a host has to run, and `.prev`
@@ -2792,8 +2800,8 @@ sudo grub2-editenv /boot/grub2/grubenv list        # boot_success=1, boot_counte
 ```
 
 **Do not enable `kernel.panic`**: a panic that reboots is only survivable while the
-counter is installed. `/usr/share/homelab/deploy-units.txt` is what "serving"
-means for this host. A boot that never reaches userspace spends one of the three
+counter is installed. `/usr/share/homelab/greenboot-units.txt` is what "serving"
+means for the image half of this host; the data half is `data-health.timer`. A boot that never reaches userspace spends one of the three
 attempts; **a host whose counter was never installed has neither rollback** and is
 a console recovery from the pre-reboot snapshot.
 

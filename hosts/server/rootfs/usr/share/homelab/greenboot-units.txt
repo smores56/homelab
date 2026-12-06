@@ -1,0 +1,22 @@
+# What greenboot's required check waits for before it marks a boot good.
+#
+# This is the image half of what "serving" means on this host: units the image
+# ships and starts at boot, whose absence is an image fault the boot counter can
+# fix by rolling back. It is deliberately not deploy-units.txt: that list is the
+# deploy ordering and wait list, and it also names the data units.
+#
+# A data unit is not here. A LUKS or pool fault is not the deployment's: a
+# rollback restarts the host into the same data fault until the counter runs
+# out. Those units are asserted by lib/greenboot/check/wanted.d/10-data.sh,
+# whose failure is logged rather than fatal, and by the smortress-data timer
+# probe, which pages.
+#
+# A line is only valid for a unit that stays active on a healthy host: a oneshot
+# with RemainAfterExit=yes, or a daemon. tailscale-up.service is absent for the
+# reason deploy-units.txt gives, and the terminal is a user unit.
+firewalld.service
+tailscaled.service
+apps-user.service
+apps-deny.service
+apps-egress.service
+user-password.service

@@ -33,7 +33,9 @@ cryptsetup-hdd.service                 # unlock the HDD Restic volume (best-effo
 # are what write them.
 sops-decrypt.service                   # SOPS ciphertext into /run/homelab/secrets
 quadlet-secrets.service                # the Podman secrets the application Quadlets declare
-user-password.service                  # re-apply the account password hash from ciphertext
+user-password.service                 # re-apply the account password hash from ciphertext
+data-health.service                   # probe the data plane; started by its timer
+data-health.timer                     # page a data fault the boot counter must not spend
 access-bootstrap.service               # first boot: wired SSH until the tailnet is joined
 tailscale-ssh-off.service              # keep Tailscale SSH disabled on this host
 apps-user.service                      # the rootless tenant user the containers run as

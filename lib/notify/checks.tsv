@@ -15,3 +15,4 @@ smortress-deploy	5m	15m	pushover:high,email	scripts/deploy-apps.sh
 smortress-restic	1h	45m	pushover:high,email	hosts/server/scripts/restic-verify.sh
 smoresnet-fleet	1d	6h	pushover:high,email	.github/workflows/verify-fleet.yml
 smoresnet-boot	1d	6h	pushover:emergency,email	lib/hosts.d/edge.env
+smortress-data	15m	45m	pushover:high,email	hosts/server/scripts/data-health.sh

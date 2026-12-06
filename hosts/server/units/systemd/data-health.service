@@ -1,0 +1,15 @@
+[Unit]
+Description=Probe the data plane and page when it is not serving
+# The page needs the network; the probe needs nothing else. OnFailure is not
+# used: this unit pages its own verdict with detail, so a failed run and a red
+# data plane are the same page.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# The script names its own check; the document is the host's staging path, the
+# same one every image unit reads.
+Environment=DEPLOY_PING_SECRET=/run/homelab/secrets/notifications.yaml
+ExecStart=/usr/libexec/data-health
+ReadOnlyPaths=-/run/homelab/secrets
