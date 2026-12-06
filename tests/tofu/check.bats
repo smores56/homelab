@@ -399,9 +399,10 @@ apply_code() { grep -Ev '^[[:space:]]*#' "$apply_workflow"; }
 # delivery path. What a plan cannot state is that the names are the ones a
 # client queries, that no second record answers at them (two apex TXTs are a
 # permerror, and two v=DMARC1 records are no policy at all), and that the
-# provider the DKIM and MTA-STS CNAMEs delegate to is the one the runbook
-# verifies. A provider datum that is internally consistent but unreachable is
-# green here, which is why the runbook, not this file, fetches it.
+# provider the DKIM CNAMEs delegate to is the one the runbook verifies, and that
+# the MTA-STS pointer names a document this repository serves rather than one a
+# provider declines to. A provider datum that is internally consistent but
+# unreachable is green here, which is why the runbook, not this file, fetches it.
 # Blocks are whitespace-collapsed so `tofu fmt`'s alignment is not measured.
 
 mail_block() {
@@ -447,13 +448,18 @@ mail_lacks() { ! mail_present "$1" | grep -qF -- "$2"; }
     eq "$(count 'v=DMARC1')" 1
 }
 
-# MTA-STS is absent on purpose: the provider's policy host answers with their
-# wildcard certificate, so no sender can fetch a policy (tofu/mail.tf explains
-# the fallback and the condition for restoring the pair). The assertion keeps a
-# later re-add from landing the pointer without the document.
-@test "no MTA-STS records are published until the provider serves a policy" {
-    hasnt '_mta-sts[.:]'
+# The provider serves a policy and a certificate for its own names only, so a
+# `mta-sts` CNAME to their host is a policy fetch every sender fails
+# (RFC 8461 §3.3); the edge answers the name instead
+# (hosts/edge/rootfs/usr/share/homelab/Caddyfile). This TXT is the pointer, and
+# the id it carries is the version a cached sender compares.
+@test "MTA-STS points at this repository's policy version" {
+    mail_has mta_sts 'name = "_mta-sts.${var.domain}"'
+    mail_has mta_sts 'v=STSv1; id=${local.mail_mta_sts_id}'
+    has 'mail_mta_sts_id = "'
+    # The policy host is an edge name, never a CNAME to the provider.
     hasnt 'name[[:space:]]*=[[:space:]]*"mta-sts\.'
+    hasnt 'mta-sts\.thundermail\.com'
 }
 
 @test "TLS reports go to postmaster at the apex" {
@@ -478,7 +484,7 @@ mail_lacks() { ! mail_present "$1" | grep -qF -- "$2"; }
 
 @test "no record type that cannot be proxied sets it anyway" {
     local type
-    for type in mx spf dmarc tls_rpt srv; do
+    for type in mx spf dmarc mta_sts tls_rpt srv; do
         mail_lacks "$type" 'proxied' ||
             fail "the $type record sets proxied"
     done

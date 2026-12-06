@@ -132,7 +132,8 @@ terminal.sammohr.dev {
 # (support.tb.pro, "What is MTA-STS, and when do I need to publish it?"): the
 # name a sending MTA fetches is `mta-sts.<domain>`, so answering it with a
 # certificate for that name is this box's job. The document is the provider's
-# content; the id in the `_mta-sts` TXT is ours, and both change together —
+# content; the id in the `_mta-sts` TXT (tofu/mail.tf) is ours, and both
+# change together —
 # that is what makes a sender holding a cached policy re-fetch. The name carries
 # `respond` and not a root: one path answers, everything else is a 404, so there
 # is no directory to browse and no second URL under a name a sender fetches
