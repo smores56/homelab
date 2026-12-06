@@ -1779,23 +1779,6 @@ The bridge those units used is still named `agent-waterfox.network` and renamed
 in a maintenance window, not here (see the issue that tracks it): Podman refuses
 two bridges on one subnet, so the old one has to be removed first.
 
-**The retired Brave collector's data is deleted only after that proof**, and by
-hand, because it is the irreversible half. The feed, the profile and the bridge are
-one unit of work:
-
-```sh
-# The account session is the browser's, and a copy of it is a copy of the login.
-sudo rm -rf /var/lib/agent/local/quarantine/brave-profile \
-  /var/lib/agent/local/quarantine/brave
-sudo rm -rf /var/lib/agent/feeds/brave
-sudo podman network rm systemd-agent-brave   # the old bridge, once nothing is on it
-```
-
-`brave.sync_seed` is still in the `agents.json` ciphertext: dropping the key needs
-the admin age identity, so run `sops unset secrets/agents.json '["brave"]'` from
-the operator store and commit it -- nothing decrypts or serves it in the meantime,
-because the index and the manifest no longer name an output for it.
-
 ### 5.8 Verify the browser UIs
 
 Each deployment is one process: `nanobot gateway` serves the agent loop, the WebUI

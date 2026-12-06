@@ -382,11 +382,10 @@ inputs_of() {
     run "$plan" --path apps/agent_proxy/proxy.py
     assert_success
     assert_equal "$output" "agent-runtime"$'\t'"images/agent-runtime/Containerfile"
-    run "$plan" --path lib/python/data_plane/collectors/raw/brave.py
+    run "$plan" --path lib/python/data_plane/collectors/raw/simplefin.py
     assert_output --partial 'agent-runtime'
-    # The Brave image is the browser alone: no COPY of the collector, so the
-    # collector's change is not a rebuild of it.
-    refute_output --partial 'brave'
+    # nanobot copies no collector, so a collector's change is not a rebuild of it.
+    refute_output --partial 'nanobot'
 }
 
 @test "the plan builds nothing for a change no image is built from" {
