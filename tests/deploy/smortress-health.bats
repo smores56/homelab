@@ -28,7 +28,7 @@ setup() {
     rm -rf "$bin" "$root"
     mkdir -p "$bin" "$root"
     printf '# a comment\n\nfirewalld.service\ntailscaled.service\n' >"$root/units.txt"
-    export GREENBOOT_DEPLOY_UNITS=$root/units.txt
+    export GREENBOOT_UNITS_FILE=$root/units.txt
     export GREENBOOT_SERVER_BUDGET=0
     export GREENBOOT_ASSERTIONS_DIR=$repo_root/lib/greenboot/assertions.d/server
     cat >"$bin/zpool" <<'STUB'
@@ -44,6 +44,11 @@ for argument; do last=$argument; done
 [[ " ${STUB_INACTIVE:-} " == *" $last "* ]] && exit 3
 exit 0
 STUB
+    cat >"$bin/cryptsetup" <<'STUB'
+#!/usr/bin/env bash
+[[ ${STUB_LUKS_DOWN:-0} == 1 ]] && exit 1
+exit 0
+STUB
     chmod 0755 "$bin"/*
     export PATH=$bin:$PATH
 }
@@ -53,10 +58,14 @@ STUB
     assert_success
 }
 
-@test "a pool that is not ONLINE fails the deployment" {
+# The pool is a data fault: rolling the image back cannot fix it, so the boot
+# verdict must pass and the non-fatal check must report it.
+@test "a pool that is not ONLINE is not the boot verdict's to fail" {
     STUB_POOL=DEGRADED run "$check"
+    assert_success
+    STUB_POOL=DEGRADED run "$wanted"
     assert_failure
-    assert_contains "$output" "zpool: DEGRADED"
+    assert_contains "$output" "zpool tank is DEGRADED"
 }
 
 @test "a unit the list names but is not active fails the deployment" {
@@ -115,4 +124,87 @@ STUB
         fail "the Containerfile does not enable greenboot-set-rollback-trigger.service: a deployment the bootloader dropped would boot again instead of being made permanent"
     grep -qF -- 'test -e /etc/systemd/system/ostree-finalize-staged.service.requires/greenboot-set-rollback-trigger.service' "$containerfile" ||
         fail "the build does not assert the rollback trigger dependency link"
+}
+
+# --- the data half (SDLC #1378, T3) ----------------------------------------
+
+required=hosts/server/rootfs/usr/share/homelab/greenboot-units.txt
+deploy=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
+wanted=lib/greenboot/check/wanted.d/10-data.sh
+probe=hosts/server/scripts/data-health.sh
+
+@test "the required list is the image-owned subset of the deploy wait list" {
+    while IFS= read -r unit; do
+        case $unit in '' | '#'*) continue ;; esac
+        grep -qxF -- "$unit" "$deploy" ||
+            fail "$unit is in greenboot-units.txt but not deploy-units.txt"
+    done <"$required"
+}
+
+@test "the data units do not spend the boot counter" {
+    for unit in \
+        sops-decrypt.service crypttab-fix.service data-init.service \
+        zpool.service 'zfs-ready@state-apps.service' quadlet-secrets.service \
+        user-password.service; do
+        ! grep -qxF -- "$unit" "$required" ||
+            fail "$unit is required: a LUKS or pool fault would roll the image back"
+    done
+}
+
+@test "the image ships the non-fatal data check and the timer that pages" {
+    [[ -x $wanted ]] || fail "$wanted is not executable"
+    grep -qF '/etc/greenboot/check/wanted.d/10-data.sh' "$containerfile" ||
+        fail "the image does not install the wanted.d check"
+    grep -qF 'data-health.timer' "$containerfile" ||
+        fail "the image does not enable the data-health timer"
+    grep -qP '^smortress-data\t' lib/notify/checks.tsv ||
+        fail "no smortress-data row declares the page"
+}
+
+@test "the wanted check passes on a serving host" {
+    run "$wanted"
+    assert_success
+}
+
+@test "the wanted check fails on a data unit that is down" {
+    STUB_INACTIVE=sops-decrypt.service run "$wanted"
+    assert_failure
+    assert_contains "$output" 'sops-decrypt.service is not active'
+}
+
+@test "the wanted check fails when LUKS is not open" {
+    STUB_LUKS_DOWN=1 run "$wanted"
+    assert_failure
+    assert_contains "$output" 'LUKS mapper data is not active'
+}
+
+ping_stub() {
+    cat >"$BATS_TEST_TMPDIR/ping" <<PING
+#!/usr/bin/env bash
+cat >"$BATS_TEST_TMPDIR/url.txt"
+printf 'ping %s\\n' "\${*}" >>"$BATS_TEST_TMPDIR/ping.log"
+exit 0
+PING
+    chmod 0755 "$BATS_TEST_TMPDIR/ping"
+    printf 'smortress-data: http://example.invalid/data\n' >"$BATS_TEST_TMPDIR/notifications.yaml"
+}
+
+@test "the data probe pages smortress-data when the pool is degraded" {
+    ping_stub
+    DEPLOY_PING_SECRET=$BATS_TEST_TMPDIR/notifications.yaml \
+        DEPLOY_CURL_BIN=$BATS_TEST_TMPDIR/ping \
+        STUB_POOL=DEGRADED run "$probe"
+    assert_failure
+    grep -qF 'http://example.invalid/data/fail' "$BATS_TEST_TMPDIR/url.txt" ||
+        fail "the probe did not page the failed check"
+}
+
+@test "the data probe pings success on a serving host" {
+    ping_stub
+    DEPLOY_PING_SECRET=$BATS_TEST_TMPDIR/notifications.yaml \
+        DEPLOY_CURL_BIN=$BATS_TEST_TMPDIR/ping \
+        run "$probe"
+    assert_success
+    grep -qF 'http://example.invalid/data' "$BATS_TEST_TMPDIR/url.txt" ||
+        fail "the probe did not ping the check"
 }

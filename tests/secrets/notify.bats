@@ -29,7 +29,7 @@ fixture() { # <dir>
 	cp "$repo_root/scripts/deploy-apps.sh" "$dir/scripts/"
 	cp "$repo_root/scripts/secrets-bundles.json" "$dir/scripts/"
 	cp "$repo_root/scripts/check/notify.sh" "$repo_root/scripts/check/lib.sh" "$dir/scripts/check/"
-	cp "$repo_root/hosts/server/scripts/restic-verify.sh" "$dir/hosts/server/scripts/"
+	cp "$repo_root/hosts/server/scripts/restic-verify.sh" "$repo_root/hosts/server/scripts/data-health.sh" "$dir/hosts/server/scripts/"
 	cp "$repo_root/hosts/server/rootfs/usr/share/homelab/secrets.manifest" \
 		"$dir/hosts/server/rootfs/usr/share/homelab/"
 	cp "$repo_root/.github/workflows/verify-fleet.yml" "$dir/.github/workflows/"
@@ -100,7 +100,7 @@ mutation_fails() { # <fragment> <mutation...>
 
 @test "a pinger that only mentions the check in a comment fails" {
 	mutation_fails 'never calls notify_ping' \
-		sed -i 's/^  notify_ping smortress-deploy success/  # notify_ping smortress-deploy success/' \
+		sed -i 's/^\( *\)notify_ping smortress-deploy/\1# notify_ping smortress-deploy/' \
 		scripts/deploy-apps.sh
 }
 

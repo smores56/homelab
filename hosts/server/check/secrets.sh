@@ -236,23 +236,23 @@ check "notifications is a manifest document" \
   grep -qE '^notifications\.yaml[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+document$' \
   hosts/server/rootfs/usr/share/homelab/secrets.manifest
 
-# The health list is only meaningful if every line is active on a healthy host:
+# The deploy wait list is only meaningful if every line is active on a healthy host:
 # a unit the image does not enable is inactive at every boot, and so is one that
 # skips itself through a negated condition (the enrollment unit, after its
 # marker). Both are a health check that rolls back every deployment.
 units_file=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
-check "the health list's unit file ships in the image" test -s "$units_file"
+check "the deploy wait list's unit file ships in the image" test -s "$units_file"
 check "the unit list is shipped by the rootfs copy" has 'COPY hosts/server/rootfs/ /' hosts/server/Containerfile
-check "the health list requires the decrypt step" grep -qxF 'sops-decrypt.service' "$units_file"
-check "the health list requires the pool" grep -qxF 'zpool.service' "$units_file"
+check "the deploy wait list requires the decrypt step" grep -qxF 'sops-decrypt.service' "$units_file"
+check "the deploy wait list requires the pool" grep -qxF 'zpool.service' "$units_file"
 # The units that hold the deploy secret are the update pair: their ping URL is
 # seeded by hand after the first landing, so a failed run there must page rather
 # than roll the host back onto an image that cannot deploy.
 if grep -vE '^[[:space:]]*#' "$units_file" |
   grep -qE '^(platform|apps)-update\.(service|timer)[[:space:]]*$'; then
-  bad "the health list requires no update unit (their secret is seeded after the first deploy)"
+  bad "the deploy wait list requires no update unit (their secret is seeded after the first deploy)"
 else
-  ok "the health list requires no update unit (their secret is seeded after the first deploy)"
+  ok "the deploy wait list requires no update unit (their secret is seeded after the first deploy)"
 fi
 # A unit that reads the tenant's plan must not be judged here: both of them exit 1
 # on an app definition, and `is-failed` on one would roll a healthy host back for

@@ -144,6 +144,7 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/reconcile-apps-ingress.sh \
      scripts/deploy-apps.sh scripts/deploy-page.sh scripts/update-restart.sh \
      hosts/server/scripts/user-password.sh \
+     hosts/server/scripts/data-health.sh \
      scripts/sysext-update.sh \
      /run/build/libexec/
 # Application Quadlets ride the runtime extension (SDLC #1286). The generator
@@ -191,6 +192,10 @@ COPY lib/greenboot/required.d/10-health.sh \
      /etc/greenboot/check/required.d/10-health.sh
 COPY lib/greenboot/assertions.d/server/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
+# The data units are asserted here, not in the required check: a wanted.d
+# failure is logged and does not spend the boot counter (SDLC #1378, T3).
+COPY lib/greenboot/check/wanted.d/10-data.sh \
+     /etc/greenboot/check/wanted.d/10-data.sh
 
 # The hosted-model proxy is a python program, not a shell helper, so it keeps its
 # name and needs its own mode: the libexec loop below only strips `.sh`.
@@ -230,7 +235,8 @@ RUN set -eux; \
     visudo -cf /etc/sudoers.d/10-human-gate; \
     visudo -cf /etc/sudoers.d/11-agent-socket; \
     visudo -cf /etc/sudoers.d/20-sops-env; \
-    chmod 0755 /etc/greenboot/check/required.d/10-health.sh; \
+    chmod 0755 /etc/greenboot/check/required.d/10-health.sh \
+      /etc/greenboot/check/wanted.d/10-data.sh; \
     chmod 0644 /etc/greenboot/assertions.d/10-health.sh; \
     rm -f /etc/sudoers.d/coreos-sudo-group
 
@@ -319,6 +325,7 @@ RUN set -eux; \
       zfs-zed.service \
       data-init.service \
       zpool.service \
+      data-health.timer \
       cryptsetup-hdd.service \
       access-bootstrap.service \
       crypttab-fix.service \

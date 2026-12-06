@@ -160,17 +160,27 @@ for spec in personal:local general:general; do
   # nanobot discovers skills under `$workspace/skills`, and the workspace is
   # /opt/data/workspace. The phase skills are the general deployment's: the
   # personal side has no GitHub identity and its local model is sized for the
-  # data plane. The source is the sdlc checkout mounted read-only at /srv/git,
-  # not a copy in this image. Seed it once (`cp -n`) so an agent edit survives a
-  # reboot; a platform change to a skill is a checkout update, not a silent
-  # overwrite of the live agent's copy.
+  # data plane. There is one copy, in the sdlc checkout mounted at /srv/git:
+  # the workspace path is a symlink, so an agent edit is a checkout edit that
+  # the agent commits and pushes. A real directory left by the old copy is
+  # moved aside once, never overwritten.
   if [[ $state == general ]]; then
-    install -d -o 1000 -g 1000 -m 0750 "$home/workspace" "$home/workspace/skills"
-    if [[ -d $sdlc_dir/skills ]]; then
-      cp -rn "$sdlc_dir/skills/." "$home/workspace/skills/"
-      chown -R 1000:1000 "$home/workspace/skills"
+    install -d -o 1000 -g 1000 -m 0750 "$home/workspace"
+    skills=$home/workspace/skills
+    target=$sdlc_dir/skills
+    if [[ ! -d $target ]]; then
+      echo "agent-config-seed: $target is missing; leaving the workspace skills alone" >&2
+    elif [[ -L $skills ]]; then
+      ln -sfn "$target" "$skills"
+      chown -h 1000:1000 "$skills"
     else
-      echo "agent-config-seed: $sdlc_dir/skills is missing; leaving the workspace skills alone" >&2
+      if [[ -e $skills ]]; then
+        backup=$home/workspace/skills.pre-symlink.$(date -u +%Y%m%dT%H%M%SZ)
+        mv "$skills" "$backup"
+        chown -R 1000:1000 "$backup"
+      fi
+      ln -s "$target" "$skills"
+      chown -h 1000:1000 "$skills"
     fi
   fi
 

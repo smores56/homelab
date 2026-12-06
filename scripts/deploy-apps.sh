@@ -13,9 +13,10 @@
 # commit recorded, so the next tick converges again instead of trusting it.
 #
 # The marker records convergence, not health: a container that starts and then
-# dies is the probe's business, and recovery is the next tenant commit. Nothing
-# here reverts, and `podman auto-update --rollback` covers only an image that
-# fails to start.
+# dies is the probe's business. One failed probe pages; two consecutive ones
+# revert once to the last commit whose probe passed (see handle_failure), and a
+# commit that already failed a revert is not re-applied. `podman auto-update
+# --rollback` still covers only an image that fails to start.
 #
 # Images are not its business: the rendered units carry a tag and
 # `AutoUpdate=registry`, and `podman auto-update` moves them independently.
@@ -42,6 +43,17 @@ lock_wait=${DEPLOY_LOCK_WAIT:-240}
 work_root=${DEPLOY_WORK_DIR:-/var/lib/homelab/deploy/work}
 plan_file=${DEPLOY_PLAN_FILE:-/var/lib/homelab/apps/plan.json}
 marker=${DEPLOY_MARKER:-/var/lib/homelab/apps/commit}
+# The converge is fix-forward, so one bad tenant commit is a page that stays red
+# until a human reverts. These three files make the tick do that once: the tip
+# the last good pass recorded, the count of consecutive failed probes, and the
+# commit it already reverted to (which stops a second automatic revert).
+previous_marker=${DEPLOY_PREVIOUS:-/var/lib/homelab/apps/previous}
+failure_counter=${DEPLOY_FAILURE_COUNTER:-/var/lib/homelab/apps/failed-ticks}
+reverted_marker=${DEPLOY_REVERTED:-/var/lib/homelab/apps/reverted-to}
+# The commit a revert moved away from. While it is still the tip, a tick pages
+# instead of re-applying it: without this the next tick would land the failed
+# tree again and the revert would be undone on every run.
+failed_marker=${DEPLOY_FAILED:-/var/lib/homelab/apps/failed}
 tip_url=${DEPLOY_APPS_TIP_URL:-https://api.github.com/repos/smores56/homelab-apps/commits/main}
 fetch_timeout=${DEPLOY_FETCH_TIMEOUT:-120}
 tenant_user=${DEPLOY_APPS_USER:-apps}
@@ -421,20 +433,37 @@ write_marker() { # <commit>
 
 count=0
 
-sync() {
-  local tip tree
-  take_lock
+sync() { # [<commit> [revert]]
+  local want=${1:-} revert=${2:-0} tip tree
+  # A revert runs inside the tick that holds the lock already; a second flock
+  # on the same file would wait for a process that is itself.
+  ((revert == 0)) && take_lock
   sweep_work
-  tip=$(apps_tip) || {
-    warn "cannot resolve the tenant tip from $tip_url"
+  if [[ -n $want ]]; then
+    tip=$want
+  else
+    tip=$(apps_tip) || {
+      warn "cannot resolve the tenant tip from $tip_url"
+      return 1
+    }
+  fi
+  # A tip this host already reverted from is not applied again; the page stays
+  # until the tenant's main moves past it.
+  if ((revert == 0)) && [[ $(read_state "$failed_marker") == "$tip" ]]; then
+    warn "homelab-apps $tip already failed a revert; not re-applying it"
     return 1
-  }
+  fi
   if [[ -f $marker ]] && [[ $(<"$marker") == "$tip" ]] && installed_has_plan; then
     say "homelab-apps $tip is already applied"
     # A no-op still moves images and probes: the tick that would otherwise go
     # quiet is exactly the one that has to notice an app went down.
     tenant_podman auto-update || warn "podman auto-update did not complete"
-    probe_plan "$plan_file" || return 1
+    if ! probe_plan "$plan_file"; then
+      local rc=0
+      handle_failure "$tip" "$revert" || rc=$?
+      return "$rc"
+    fi
+    record_success "$tip"
     ping_check
     return 0
   fi
@@ -465,9 +494,107 @@ sync() {
   write_marker "$tip"
   say "converged $count apps at homelab-apps $tip"
   # Health is observed, never recorded: the marker above says the tree landed,
-  # and a probe failure exits non-zero so OnFailure pages.
-  probe_plan "$plan_file" || return 1
+  # and a probe failure exits non-zero so OnFailure pages. Two consecutive
+  # failures are the automatic revert; one is only a page.
+  if ! probe_plan "$plan_file"; then
+    local rc=0
+    handle_failure "$tip" "$revert" || rc=$?
+    return "$rc"
+  fi
+  record_success "$tip"
+  # A new tip that serves is what ends a revert's record; a no-op tick at the
+  # reverted commit leaves it in place.
+  if ((revert == 0)); then
+    rm -f -- "$reverted_marker" "$failed_marker"
+  fi
   ping_check
+}
+
+# write_state <path> <value>: the same whole-file replace the marker uses, so an
+# interrupted tick never leaves half a commit id where the next one reads it.
+write_state() {
+  local tmp dir
+  dir=$(dirname -- "$1")
+  # Do not chmod an existing directory: the marker and tmpfiles own its mode.
+  [[ -d $dir ]] || install -d -m 0700 "$dir"
+  tmp=$(mktemp "$(dirname -- "$1")/.state.XXXXXX")
+  printf '%s\n' "$2" >"$tmp"
+  mv -f -- "$tmp" "$1"
+}
+
+read_state() { cat -- "$1" 2>/dev/null || true; }
+
+# A probe that passed is the tick's own reset: the counter is what "consecutive"
+# means. The reverted-to record outlives a successful revert so a host that
+# fails again pages instead of flapping; a forward tick that serves clears it.
+record_success() { # <tip>
+  rm -f -- "$failure_counter"
+  # `previous` is the last commit whose probe passed, never the marker: the
+  # marker records convergence, and a commit that converged and then failed is
+  # exactly the one a revert must not land.
+  write_state "$previous_marker" "$1"
+}
+
+# page_revert <failed> <reverted-to>: the page a revert sends, naming both
+# commits and the two residuals the operator has to know: the reverted tree is
+# not current main, and the image tag floats independently of the commit.
+page_revert() {
+  local body
+  body=$(mktemp) || return 0
+  {
+    printf 'homelab-apps reverted after two failed probes\n\n'
+    printf 'failed commit: %s\n' "$1"
+    printf 'reverted to:   %s\n\n' "$2"
+    printf 'The reverted commit is not current main. Images float on a tag with AutoUpdate=registry, so the running container image may still be the newer one.\n'
+  } >"$body"
+  notify_ping smortress-deploy fail --body "$body" || warn "the revert page did not send"
+  rm -f -- "$body"
+}
+
+# handle_failure <failed-commit> <is-revert>: count one failed tick and, at the
+# second consecutive one, re-run the same sync at `previous` exactly once.
+# Nothing here loops: a revert that also fails warns and returns, and a later
+# tick sees reverted-to and pages without trying again.
+handle_failure() {
+  local failed=$1 revert=${2:-0} ticks previous
+  if ((revert)); then
+    warn "homelab-apps $failed also failed its probe after the revert; not reverting again"
+    return 1
+  fi
+  ticks=$(read_state "$failure_counter")
+  ticks=${ticks:-0}
+  ticks=$((ticks + 1))
+  write_state "$failure_counter" "$ticks"
+  if ((ticks < 2)); then
+    warn "homelab-apps $failed failed its probe ($ticks tick); not reverting yet"
+    return 1
+  fi
+  previous=$(read_state "$previous_marker")
+  if [[ -z $previous || $previous == "$failed" ]]; then
+    warn "homelab-apps $failed failed its probe and there is no previous commit to revert to"
+    return 1
+  fi
+  if [[ $(read_state "$reverted_marker") == "$previous" ]]; then
+    warn "homelab-apps $failed failed its probe; already reverted to $previous, not reverting again"
+    return 1
+  fi
+  warn "homelab-apps $failed failed $ticks consecutive probes; reverting to $previous"
+  write_state "$reverted_marker" "$previous"
+  write_state "$failed_marker" "$failed"
+  # The revert runs in this shell, under this tick's lock and trap. Its work
+  # directory is not the one the EXIT trap knows, so it is removed here; the
+  # outer one is restored for the trap.
+  outer_work=$work
+  if sync "$previous" 1; then
+    page_revert "$failed" "$previous" reverted
+    rm -rf -- "${work:-}"
+    work=$outer_work
+    return 0
+  fi
+  page_revert "$failed" "$previous" failed
+  rm -rf -- "${work:-}"
+  work=$outer_work
+  return 1
 }
 
 # A marker without the units it describes is a restored or wiped tenant home,
