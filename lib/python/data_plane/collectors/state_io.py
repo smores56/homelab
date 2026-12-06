@@ -33,7 +33,6 @@ ABSENCE_PROVIDER_WINDOW = "provider-window"
 ABSENCE_NO_TOMBSTONE = "provider-supplies-no-tombstone"
 ABSENCE_RETENTION = "provider-retention-expiry"
 #: Set on a page the current enumeration did not see. It is the first time any
-#: pass saw the page missing, so the marker does not move on later runs.
 #: pass saw the object missing, so the marker does not move on later runs.
 ABSENT_SINCE = "absent_since"
 #: Why the object is absent. Never a synonym for "deleted": the only deletion
