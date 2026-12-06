@@ -28,9 +28,9 @@ EOF
 {"checks":[
  {"slug":"smortress-deploy","name":"smortress-deploy","timeout":300,"grace":900},
  {"slug":"smortress-restic","name":"smortress-restic","timeout":3600,"grace":2700},
- {"slug":"smortress-data","name":"smortress-data","timeout":900,"grace":2700},
  {"slug":"smoresnet-fleet","name":"smoresnet-fleet","timeout":86400,"grace":21600},
- {"slug":"smoresnet-boot","name":"smoresnet-boot","timeout":86400,"grace":21600}
+ {"slug":"smoresnet-boot","name":"smoresnet-boot","timeout":86400,"grace":21600},
+ {"slug":"smortress-data","name":"smortress-data","timeout":900,"grace":2700}
 ]}
 JSON
 	export HEALTHCHECKS_API_KEY=read-only-key CURL_BIN=$work/bin/curl
@@ -54,7 +54,8 @@ run_assert() {
 }
 
 @test "a declared check the account does not have fails" {
-	jq 'del(.checks[3])' "$work/account.json" >"$work/t" && mv "$work/t" "$work/account.json"
+	jq 'del(.checks[] | select(.slug == "smoresnet-boot"))' \
+		"$work/account.json" >"$work/t" && mv "$work/t" "$work/account.json"
 
 	run_assert
 	assert_failure
