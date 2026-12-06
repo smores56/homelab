@@ -443,6 +443,7 @@ unset _q
     apps/tinyfish_proxy/image/Containerfile &&
     grep -qF 'apps/_shared/proxy_core.py /app/apps/_shared/proxy_core.py' \
       apps/tinyfish_proxy/image/Containerfile &&
+    grep -qE '^    PYTHONPATH=/app$' apps/tinyfish_proxy/image/Containerfile &&
     grep -qxF 'ENTRYPOINT ["python3", "/app/apps/tinyfish_proxy/proxy.py"]' \
       apps/tinyfish_proxy/image/Containerfile
 }
