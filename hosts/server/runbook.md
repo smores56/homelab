@@ -2490,11 +2490,16 @@ directly:
   `/srv/calendar`, with its ledger at `/var/lib/agent/feeds/calendar`.
 
 **What proved the mailbox moved whole.** The staged pass finished at 74,330 pages
-across 6 folders, and its ledger was checked as a set difference against the
-migration's export before it was renamed into place: no message the export
-carried is missing from the feed. The live feed then reported `written: 13`
-(mail that arrived after staging), `objects: 74343`, `deleted: 0`, and no absent
-folders.
+across 6 folders and was promoted on its `ok` ledger and page count; the export's
+set difference was then closed against the live ledger: 74,316 distinct feed IDs
+against 74,256 distinct export IDs, and every one of the 14 unmatched export
+entries was a malformed extraction -- nine `...cid....@chat.expedia.com>` with a
+stray trailing `>`, five tails of a `Received:` header ending
+`...@content.travelers.com> by mail.us-east-1...`. Each was matched to its page by
+the clean ID (nine) or the unique `smtpplusmessageinspector.NNN` token in the 2021
+pages (five), so no message the export carried is missing from the feed. The live
+feed then reported `written: 13` (mail that arrived after staging), `objects:
+74343`, `deleted: 0`, and no absent folders.
 
 **The backup covers the post-swap layout.** The first `restic-backup ssd
 --unit feeds` after the swap wrote verified snapshot `09be84aa` (2026-12-06
