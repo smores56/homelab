@@ -171,11 +171,11 @@ admin_off() { grep -qE '^[[:space:]]*admin off[[:space:]]*$' "$caddyfile"; }
 # Every positive grep above still passes with one more site appended, and one
 # more site is a name published by accident. The list is the whole public set,
 # so adding a name is a change here and in the runbook together.
-exactly_five_names() {
+exactly_six_names() {
   local names
   names=$(grep -E '^[a-z0-9.-]+[[:space:]]*\{' "$caddyfile" |
     sed 's/[[:space:]]*{$//' | sort | tr '\n' ' ')
-  [[ $names == 'bootstrap.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev terminal.sammohr.dev ' ]]
+  [[ $names == 'bootstrap.sammohr.dev mta-sts.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev terminal.sammohr.dev ' ]]
 }
 
 # 443 on the host's own name carries the agent gateway APIs and /wallpapers/, so
@@ -682,11 +682,50 @@ terminal_block() {
 # The default is load-bearing: the image ships this file and the operator's env
 # file is rewritten by edge-bootstrap.sh, so a deploy that lands first must leave
 # Caddy able to start for the names that already work. An empty placeholder is a
-# Caddyfile that refuses to load, which is all five names dark.
+# Caddyfile that refuses to load, which is all six names dark.
 terminal_upstream() {
   local block
   block=$(terminal_block) || return 1
   [[ $block == *'reverse_proxy {$TERMINAL_UPSTREAM:https://terminal.invalid}'* ]]
+}
+
+mta_sts_block() {
+  awk '/^mta-sts\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
+    "$root/usr/share/homelab/Caddyfile"
+}
+
+# The heredoc's body, from its first line to the marker: the marker line is where
+# a status token would sit, and `POLICY 500` leaves every keyword in place.
+mta_sts_document() {
+  awk '/^[[:space:]]*respond \/\.well-known\/mta-sts\.txt <<POLICY$/ { f = 1; next }
+       f && /^POLICY$/ { exit }
+       f { print }' "$root/usr/share/homelab/Caddyfile"
+}
+
+# Thundermail publishes a policy and issues a certificate for its own names only,
+# and states custom-domain MTA-STS is not automated (support.tb.pro, "What is
+# MTA-STS, and when do I need to publish it?"), so the name a sender fetches is
+# this box's to answer. The document is a contract, not a set of keywords: a
+# status other than 200 is discarded (RFC 8461 §3.3), a second `mx` widens what
+# a sender in `enforce` accepts, and the id in the TXT is what makes a cached
+# sender re-fetch. Comparing the body whole is what keeps all three visible.
+mta_sts_policy() {
+  local block doc
+  block=$(mta_sts_block) || return 1
+  [[ -n $block ]] || return 1
+
+  doc=$(mta_sts_document) || return 1
+  [[ $doc == 'version: STSv1
+mode: testing
+max_age: 86400
+mx: mail.thundermail.com' ]] || return 1
+
+  # One path answers, and the name answers nothing else: the marker closes the
+  # document alone, the catch-all is a 404, and a proxy, a file root or a
+  # redirect here would be a second URL under a name fetched without credentials.
+  grep -qxF 'POLICY' <<<"$block" || return 1
+  grep -qE '^[[:space:]]*respond 404$' <<<"$block" || return 1
+  ! grep -qE '^[[:space:]]*(reverse_proxy|file_server|redir)\b' <<<"$block"
 }
 
 terminal_name_headers() {
@@ -719,9 +758,9 @@ recovery_blob() {
 # CNSA 2.0 does not approve P-256 leaves; every public name must ask for P-384.
 pq_certificates() {
   local file=$root/usr/share/homelab/Caddyfile
-  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 5 ] || return 1
-  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 5 ] || return 1
-  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 5 ]
+  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 6 ] || return 1
+  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 6 ] || return 1
+  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 6 ]
 }
 
 check 'the Caddyfile validates at build and before every start' caddyfile_validated
@@ -732,6 +771,7 @@ check 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
 check 'Caddy serves terminal.sammohr.dev' serves terminal.sammohr.dev
 check 'Caddy serves bootstrap.sammohr.dev' serves bootstrap.sammohr.dev
 check 'the bootstrap name redirects to the dotfiles script' bootstrap_redirect
+check 'Caddy serves mta-sts.sammohr.dev' serves mta-sts.sammohr.dev
 check 'the recovery blob is present and is ciphertext only' recovery_blob
 check 'Caddy proxies Immich to the Service upstream' proxies '{$IMMICH_UPSTREAM}'
 check 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}'
@@ -745,7 +785,8 @@ check 'the core limit is spelled the way systemd reads it' unit_limits_spelled_r
 check 'the reader mounts the view where the file server can see it' reader_mounts_on_the_host
 check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check 'Caddy has no admin API' admin_off
-check 'Caddy serves exactly the five public names' exactly_five_names
+check 'the MTA-STS name serves the provider policy and nothing else' mta_sts_policy
+check 'Caddy serves exactly the six public names' exactly_six_names
 check 'no site proxies 443' no_site_proxies_443
 check 'no site answers plain HTTP' no_plain_http_site
 check 'Caddy never binds port 80' no_port_80
