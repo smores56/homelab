@@ -204,3 +204,18 @@ PY
         assert grep -qF "\`$character\`" "$document"
     done
 }
+
+# Tang is the second factor for every Clevis-bound disk, and the Pi's card is not
+# a backup: the key set is escrowed in the kit and the runbook spends it (SDLC
+# #1378, T4).
+@test "the recovery kit escrows the Tang key set and how to restore it" {
+    assert grep -qF 'Tang signing keys + thumbprint' docs/recovery-kit.md
+    assert grep -qF 'tangd-keygen' docs/recovery-kit.md
+    key_section=$(sed -n '/^### Export the key set to the kit/,/^## 6/p' hosts/tang/runbook.md)
+    assert grep -qF 'homelab core recovery' <<<"$key_section"
+    assert grep -qF 'sha256sum /var/db/tang/*.jwk' <<<"$key_section"
+    assert grep -qF 'tang-show-keys 7654' <<<"$key_section"
+    rebind=$(sed -n '/^### Re-bind a host when the key set is lost/,/^## 6/p' hosts/tang/runbook.md)
+    assert grep -qF 'clevis luks regen' <<<"$rebind"
+    assert grep -qF 'clevis luks pass' <<<"$rebind"
+}

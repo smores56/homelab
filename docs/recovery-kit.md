@@ -35,6 +35,7 @@ needs `pg_restore`.
 | New 980 data LUKS passphrase | offline unlock of the data pool (`tank`) | T2 |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 |
 | sysext verity private key + certificate | re-signs a runtime extension by hand, and the public half is the only thing a host's merge trusts; the pair is CI's `SYSEXT_VERITY_KEY`/`SYSEXT_VERITY_CERT` | T11 |
+| Tang signing keys + thumbprint | the two `.jwk` files under `/var/db/tang`, as file attachments on this item, named exactly as `tangd-keygen` named them, with the advert thumbprint in a custom field. This is the second factor for every Clevis-bound disk; losing it means re-binding each token at a console (`hosts/tang/runbook.md` §5 and §11) | T5 |
 | Restic password — new repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
 | Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 |
 | R2 read-only recovery token | sealed with the restic password in the edge's public blob (`docs/recovery.md`); cannot delete offsite data | T4 |
@@ -59,9 +60,10 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | Unlock the laptop's disk and repair its sudo gate | `hosts/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo" |
 | Re-sign a derived image when CI is unavailable | `hosts/server/runbook.md`, "1.2 Sign and publish the image" |
 | Re-sign a runtime extension by hand, or retire the key that signed one | this page, "The runtime extension's key"; `hosts/server/runbook.md` §5.16 and §5.17 |
+| Restore the Tang key set, or re-bind a host after losing it | `hosts/tang/runbook.md`, "5. The Tang keys" and "11. The key-restore and cutover drill" |
 
 Bitwarden item: **homelab core recovery**. Custom fields for short values;
-attachments for files (age identity, host key, cosign key). The paper copy
+attachments for files (age identity, host key, cosign key, the Tang key set). The paper copy
 carries the passphrases and the item name, not the files.
 
 The current and the new root passphrases are separate rows on purpose: the old

@@ -128,6 +128,43 @@ echo '<thumbprint from step 1>' | sudo tee /etc/homelab/expected-thumbprint
 sudo chmod 0644 /etc/homelab/expected-thumbprint
 ```
 
+### Export the key set to the kit
+
+The card is not a backup, and the two files are the server's only copy: without
+them every Clevis-bound disk falls back to its passphrase at a console. Copy the
+set to the **homelab core recovery** Bitwarden item as file attachments, and put
+the advert thumbprint in a custom field. Never print a key, and never rename one:
+`tangd-keygen` names each file after its own thumbprint, so a renamed copy is a
+different key and both would join the advert.
+
+```sh
+# on the Pi: the file names are the set
+sudo sha256sum /var/db/tang/*.jwk
+sudo tang-show-keys 7654
+```
+
+Attach every `.jwk` and record the thumbprint from the second command. The
+restore in §11 copies the files back under exactly those names; the drill's
+acceptance is this list and this thumbprint, line for line.
+
+### Re-bind a host when the key set is lost
+
+A lost key set is not a lost disk: the token stays bound and the offline
+passphrase is the way in. At a console, unlock with the passphrase, then replace
+the binding against a freshly generated key set (regenerate the Pi's keys first,
+§5, and restore them to the kit). `regen` keeps the slot and re-wraps its secret
+with the current Tang advert, so the old slot does not linger.
+
+```sh
+sudo clevis luks list -d /dev/disk/by-partlabel/root
+sudo clevis luks regen -d /dev/disk/by-partlabel/root -s 1
+sudo clevis luks pass -d /dev/disk/by-partlabel/root
+```
+
+If the token itself is gone, bind a new one and remove the dead slot:
+`clevis luks bind -d /dev/disk/by-partlabel/root tang '{"url":"http://10.0.0.193:7654"}' -k -`,
+then `clevis luks unbind -d /dev/disk/by-partlabel/root -s <old slot>`.
+
 ## 6. The image
 
 ```sh
