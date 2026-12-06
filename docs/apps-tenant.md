@@ -271,7 +271,8 @@ designed for it.
    only the app whose tag digest moved is restarted, with the previous image
    rolled back when the new one fails to start. A tenant image that starts and
    then misbehaves is a revert of the tenant commit, never a host change: the
-   tenant's definition is the reviewed artifact. The host's own application
+   tenant's definition is the reviewed artifact, and the converge reverts it once
+   after two failed probes (below). The host's own application
    images follow the same float, and their restore point is the nightly
    pre-update snapshot of `state/*` (`hosts/server/runbook.md`, "Roll back an app
    update"). The commit marker is
@@ -280,17 +281,28 @@ designed for it.
    every planned app's loopback port on `127.0.0.1`.
 
 **The marker records convergence, never health.** A container that starts and then
-dies leaves the marker where it is and the probe is what reports it, and recovery
-is fix-forward: revert the tenant commit and the next tick converges to it. The
-converge reverts nothing — a run that dies mid-install leaves the previous commit
-recorded, so the next tick rewrites the same tree rather than trusting it.
+dies leaves the marker where it is and the probe is what reports it. A run that
+dies mid-install leaves the previous commit recorded, so the next tick rewrites
+the same tree rather than trusting it.
+
+The probe decides the revert. Consecutive failures are counted in
+`/var/lib/homelab/apps/probe-failures`; the first failure pages only. The second
+converges the commit in `/var/lib/homelab/apps/previous` — the marker's value
+before the failing tip landed — once, writes `reverted-to` and `reverted-from`,
+and pages with both SHAs. A successful probe clears the counter. A failure after
+that revert pages and does not revert again, and the reverted tip is not retried
+while `main` still names it, so the revert cannot flap. A tip that moves past the
+reverted one is a fresh attempt. Images float on `AutoUpdate=registry`, so the
+commit moves back while a tag may not have; the page names the residual.
 
 **A failed run pages.** The probe names every app it could not reach, the run exits
 non-zero, and `apps.service` carries
 `OnFailure=deploy-page@%n.service`: `deploy-page` reads the dead-man URL from
 `/run/homelab/secrets/notifications.yaml` and posts the failed unit with the
-tail of its status. A registry that is unreachable costs the tick, not the
-converge — the image moves on the next one.
+tail of its status. A revert posts its own page with the two commits, so a
+converge that stays on the previous commit is still a page and not a silent
+success. A registry that is unreachable costs the tick, not the converge — the
+image moves on the next one.
 
 **Quota is a boot input, not a converge step.** `apps-quota.service`
 applies the dataset quota and one project quota per planned app before the

@@ -13,12 +13,16 @@
 # commit recorded, so the next tick converges again instead of trusting it.
 #
 # The marker records convergence, not health: a container that starts and then
-# dies is the probe's business, and recovery is the next tenant commit. Nothing
-# here reverts, and `podman auto-update --rollback` covers only an image that
-# fails to start.
+# dies is the probe's business. A probe failure is counted in the tenant state
+# directory; the second consecutive failure converges the previous commit once,
+# records what it reverted to, and pages with both SHAs. A failure after that
+# revert pages and does not revert again, so a broken tip cannot flap. The
+# previous commit is the one the marker held before the failing tip landed.
 #
 # Images are not its business: the rendered units carry a tag and
-# `AutoUpdate=registry`, and `podman auto-update` moves them independently.
+# `AutoUpdate=registry`, and `podman auto-update` moves them independently. A
+# revert moves the commit, not the image, so a floated tag can stay moved; the
+# page names that residual.
 set -euo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -42,6 +46,12 @@ lock_wait=${DEPLOY_LOCK_WAIT:-240}
 work_root=${DEPLOY_WORK_DIR:-/var/lib/homelab/deploy/work}
 plan_file=${DEPLOY_PLAN_FILE:-/var/lib/homelab/apps/plan.json}
 marker=${DEPLOY_MARKER:-/var/lib/homelab/apps/commit}
+# The revert state lives beside the marker, on the dataset the unit may write.
+state_dir=${DEPLOY_STATE_DIR:-$(dirname -- "$marker")}
+previous_file=$state_dir/previous
+failures_file=$state_dir/probe-failures
+reverted_from_file=$state_dir/reverted-from
+reverted_to_file=$state_dir/reverted-to
 tip_url=${DEPLOY_APPS_TIP_URL:-https://api.github.com/repos/smores56/homelab-apps/commits/main}
 fetch_timeout=${DEPLOY_FETCH_TIMEOUT:-120}
 tenant_user=${DEPLOY_APPS_USER:-apps}
@@ -96,8 +106,9 @@ apps_tip() {
 
 fetch_tree() { # <commit> <dir>
   local archive=$2/tree.tar.gz dirs
+  local tarball_base=${DEPLOY_APPS_TARBALL_URL:-https://codeload.github.com/smores56/homelab-apps/tar.gz}
   "$curl_bin" --fail --silent --show-error --location --max-time "$fetch_timeout" \
-    -o "$archive" "${DEPLOY_APPS_TARBALL_URL:-https://codeload.github.com/smores56/homelab-apps/tar.gz/$1}" || return 1
+    -o "$archive" "$tarball_base/$1" || return 1
   "$tar_bin" --no-same-owner -xzf "$archive" -C "$2" || return 1
   mapfile -t dirs < <(find "$2" -mindepth 1 -maxdepth 1 -type d)
   # codeload answers with exactly one top-level directory. A second one is not a
@@ -358,21 +369,24 @@ converge() { # <render dir>
   previous_plan=''
   if [[ -f $plan_file ]]; then
     previous_plan=$(cat -- "$plan_file")
-    printf '%s\n' "$previous_plan" >"$previous_plan_file"
+    printf '%s\n' "$previous_plan" >"$previous_plan_file" || return 1
   fi
-  install_units "$1"
+  # Every step returns on failure: this function's caller is a `||` list, which
+  # turns errexit off, and a swallowed failure would write the marker over a
+  # half-applied tree.
+  install_units "$1" || return 1
   # The applier creates the data directory and its project quota. `Wants=` does
   # not re-run an active RemainAfterExit unit, so a new app needs this restart.
-  system_ctl restart "$quota_unit"
-  user_ctl daemon-reload
+  system_ctl restart "$quota_unit" || return 1
+  user_ctl daemon-reload || return 1
   # A rendered Quadlet is a generated unit: its [Install] section is what
   # starts it, and `enable` on one answers "does not exist". Restart is the
   # whole converge for an app.
   for installed_file in "${planned[@]}"; do
-    user_ctl restart "$installed_file.service"
+    user_ctl restart "$installed_file.service" || return 1
   done
   remove_departed "$1" "${planned[@]}"
-  system_ctl restart "$ingress_unit"
+  system_ctl restart "$ingress_unit" || return 1
   count=${#planned[@]}
 }
 
@@ -421,39 +435,49 @@ write_marker() { # <commit>
 
 count=0
 
-sync() {
-  local tip tree
-  take_lock
-  sweep_work
-  tip=$(apps_tip) || {
-    warn "cannot resolve the tenant tip from $tip_url"
-    return 1
-  }
-  if [[ -f $marker ]] && [[ $(<"$marker") == "$tip" ]] && installed_has_plan; then
-    say "homelab-apps $tip is already applied"
-    # A no-op still moves images and probes: the tick that would otherwise go
-    # quiet is exactly the one that has to notice an app went down.
-    tenant_podman auto-update || warn "podman auto-update did not complete"
-    probe_plan "$plan_file" || return 1
-    ping_check
-    return 0
-  fi
-  install -d -m 0700 "$work_root"
-  work=$(mktemp -d "$work_root/run.XXXXXX")
-  tree=$(fetch_tree "$tip" "$work") || return 1
-  local rc=0 secrets_file=''
+# State under the marker: the revert target, the consecutive failure count, and
+# the pair that says a revert already happened. One-line values keep the format
+# a caller can read back without a parser.
+read_state() { cat -- "$1" 2>/dev/null || true; }
+write_state() { # <file> <value>
+  install -d -m 0755 "$state_dir" || return 1
+  printf '%s\n' "$2" >"$1"
+}
+reset_failures() { rm -f -- "$failures_file"; }
+clear_revert() { rm -f -- "$failures_file" "$reverted_from_file" "$reverted_to_file"; }
+
+# The commit this host was serving before the next one lands is the revert
+# target. A first deploy has none, and a revert must not overwrite it with the
+# failing tip.
+record_previous() { # <next>
+  local old
+  old=$(read_state "$marker")
+  [[ -n $old && $old != "$1" ]] || return 0
+  write_state "$previous_file" "$old" ||
+    warn "could not record the previous commit at $previous_file"
+}
+
+# Apply one commit: fetch, decrypt, render, install and move images. Shared by
+# the forward converge and the one revert, so a revert runs exactly what a
+# converge runs. <record-previous> is 0 on the revert path.
+apply_commit() { # <commit> [<record-previous>]
+  local commit=$1 record=${2:-1} tree rc=0 secrets_file=''
+  install -d -m 0700 "$work_root" || return 1
+  [[ -z ${work:-} ]] || rm -rf -- "$work"
+  work=$(mktemp -d "$work_root/run.XXXXXX") || return 1
+  tree=$(fetch_tree "$commit" "$work") || return 1
   decrypt_secrets "$tree" "$work/secrets.json" || rc=$?
   case $rc in
     0) secrets_file=$work/secrets.json ;;
     10) ;; # a tenant that declares no secrets
     *) return 1 ;;
   esac
-  render_tree "$tree" "$work/render" "$secrets_file"
-  resolve_secret_files "$work/render/plan.json" "$secrets_file" "$work/secrets"
-  create_secrets "$work/render/plan.json" "$work/secrets"
-  # Not `|| return 1`: a `||` list turns errexit off for the whole function, and
-  # a failure inside converge would be swallowed until the marker.
-  converge "$work/render"
+  # `|| return 1` on every step: this function is called from a `||` list, so
+  # errexit is not what stops a half-applied tree here.
+  render_tree "$tree" "$work/render" "$secrets_file" || return 1
+  resolve_secret_files "$work/render/plan.json" "$secrets_file" "$work/secrets" || return 1
+  create_secrets "$work/render/plan.json" "$work/secrets" || return 1
+  converge "$work/render" || return 1
   if [[ -f $work/previous-plan.json ]]; then
     remove_unplanned_secrets "$work/render/plan.json" "$work/previous-plan.json" ||
       warn "some secrets were not removed"
@@ -462,12 +486,123 @@ sync() {
   # container, and rolls the previous image back when the new one does not start.
   # A registry that is unreachable costs the tick, not the converge.
   tenant_podman auto-update || warn "podman auto-update did not complete"
-  write_marker "$tip"
-  say "converged $count apps at homelab-apps $tip"
+  if ((record)); then
+    record_previous "$commit"
+  fi
+  write_marker "$commit" || return 1
+  say "converged $count apps at homelab-apps $commit"
+}
+
+# The page names both commits and the image residual; notify_ping is the same
+# dead-man check a clean tick pings.
+page_revert() { # <reverted> <failed> <verdict>
+  local reverted=$1 failed=$2 verdict=$3 body
+  body=$(mktemp) || {
+    warn "$verdict; failed homelab-apps $failed, reverted homelab-apps $reverted"
+    return 0
+  }
+  {
+    printf '%s\n\n' "$verdict"
+    printf 'failed:   homelab-apps %s\n' "$failed"
+    printf 'reverted: homelab-apps %s\n' "$reverted"
+    printf 'images float on AutoUpdate=registry: the commit moved, a tag may not have.\n'
+  } >"$body"
+  notify_ping smortress-deploy fail --body "$body"
+  rm -f -- "$body"
+}
+
+# A failed probe is counted, never written to the marker: the marker says what
+# landed. The second failure reverts once; a failure after that pages and stops.
+handle_probe_failure() { # <tip>
+  local tip=$1 failures previous
+  failures=$(read_state "$failures_file")
+  [[ $failures =~ ^[0-9]+$ ]] || failures=0
+  failures=$((failures + 1))
+  write_state "$failures_file" "$failures" ||
+    warn "could not record a probe failure at $failures_file"
+  if ((failures < 2)); then
+    warn "probe failed ($failures of 2); not reverting yet"
+    return 1
+  fi
+  previous=$(read_state "$previous_file")
+  if [[ -z $previous || $previous == "$tip" ]]; then
+    warn "probe failed twice and no previous commit is recorded; not reverting"
+    return 1
+  fi
+  warn "reverting homelab-apps $tip to $previous"
+  if ! apply_commit "$previous" 0; then
+    warn "revert to $previous failed; homelab-apps $tip is still installed"
+    page_revert "$previous" "$tip" "the revert did not land; $tip is still installed"
+    return 1
+  fi
+  write_state "$reverted_from_file" "$tip" ||
+    warn "could not record the reverted tip at $reverted_from_file"
+  write_state "$reverted_to_file" "$previous" ||
+    warn "could not record the revert target at $reverted_to_file"
+  if probe_plan "$plan_file"; then
+    warn "reverted homelab-apps $tip -> $previous; the reverted commit serves"
+    page_revert "$previous" "$tip" \
+      "reverted homelab-apps $tip -> $previous; the reverted commit serves"
+  else
+    warn "reverted homelab-apps $tip -> $previous; the reverted commit is also not serving"
+    page_revert "$previous" "$tip" \
+      "reverted homelab-apps $tip -> $previous; the reverted commit is also not serving"
+  fi
+  return 1
+}
+
+sync() {
+  local tip reverted_from reverted_to
+  take_lock
+  sweep_work
+  tip=$(apps_tip) || {
+    warn "cannot resolve the tenant tip from $tip_url"
+    return 1
+  }
+
+  reverted_from=$(read_state "$reverted_from_file")
+  reverted_to=$(read_state "$reverted_to_file")
+  if [[ -n $reverted_from && $reverted_from == "$tip" ]]; then
+    # The tip is one this host already reverted away from. Converging it again
+    # would flap; keep serving the reverted commit until main moves.
+    say "homelab-apps $tip was reverted to ${reverted_to:-unknown}; not retrying it"
+    tenant_podman auto-update || warn "podman auto-update did not complete"
+    if probe_plan "$plan_file"; then
+      reset_failures
+      return 0
+    fi
+    page_revert "${reverted_to:-unknown}" "$tip" "the reverted commit is still not serving"
+    return 1
+  fi
+  if [[ -n $reverted_from && $reverted_from != "$tip" ]]; then
+    # A human pushed a new tip: it is a fresh attempt, not the reverted one.
+    say "homelab-apps $tip moved past the reverted $reverted_from; trying it"
+    clear_revert
+  fi
+
+  if [[ -f $marker ]] && [[ $(<"$marker") == "$tip" ]] && installed_has_plan; then
+    say "homelab-apps $tip is already applied"
+    # A no-op still moves images and probes: the tick that would otherwise go
+    # quiet is exactly the one that has to notice an app went down.
+    tenant_podman auto-update || warn "podman auto-update did not complete"
+    if probe_plan "$plan_file"; then
+      reset_failures
+      ping_check
+      return 0
+    fi
+    handle_probe_failure "$tip"
+    return
+  fi
+
+  apply_commit "$tip" || return 1
   # Health is observed, never recorded: the marker above says the tree landed,
-  # and a probe failure exits non-zero so OnFailure pages.
-  probe_plan "$plan_file" || return 1
-  ping_check
+  # and a probe failure is the counter's and the page's, not the marker's.
+  if probe_plan "$plan_file"; then
+    reset_failures
+    ping_check
+    return 0
+  fi
+  handle_probe_failure "$tip"
 }
 
 # A marker without the units it describes is a restored or wiped tenant home,

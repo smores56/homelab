@@ -20,16 +20,22 @@ tip_url=https://api.invalid/repos/smores56/homelab-apps/commits/main
 tarball_url=https://codeload.invalid/smores56/homelab-apps/tar.gz
 apps_sync_bin=$BATS_FILE_TMPDIR/bin
 apps_sync_tarball=$BATS_FILE_TMPDIR/homelab-apps.tar.gz
+apps_sync_tarball_previous=$BATS_FILE_TMPDIR/homelab-apps-previous.tar.gz
 
 apps_sync_setup_file() {
 	local stage
 	stage=$BATS_FILE_TMPDIR/stage
 	mkdir -p "$apps_sync_bin" "$stage/homelab-apps-$tip/apps/alpha" \
-		"$stage/homelab-apps-$tip/apps/beta"
+		"$stage/homelab-apps-$tip/apps/beta" \
+		"$stage/homelab-apps-$previous/apps/alpha" \
+		"$stage/homelab-apps-$previous/apps/beta"
 	write_tenant_tree "$stage/homelab-apps-$tip"
+	write_tenant_tree "$stage/homelab-apps-$previous"
 	# The fetch is one tarball with one top-level directory, which is the shape
-	# codeload answers with; the program refuses anything else.
+	# codeload answers with; the program refuses anything else. The previous
+	# commit's tree is what a revert converges to, so it is a real second tarball.
 	tar -czf "$apps_sync_tarball" -C "$stage" "homelab-apps-$tip"
+	tar -czf "$apps_sync_tarball_previous" -C "$stage" "homelab-apps-$previous"
 	install_fake_curl
 	install_fake_tenant_ctl
 	install_fake_systemctl
@@ -49,7 +55,7 @@ apps_sync_setup() {
 	export DEPLOY_PLAN_FILE=$BATS_TEST_TMPDIR/var/apps/plan.json
 	export DEPLOY_MARKER=$BATS_TEST_TMPDIR/var/apps/commit
 	export DEPLOY_APPS_TIP_URL=$tip_url
-	export DEPLOY_APPS_TARBALL_URL=$tarball_url/$tip
+	export DEPLOY_APPS_TARBALL_URL=$tarball_url
 	export DEPLOY_CURL_BIN=$apps_sync_bin/curl
 	export DEPLOY_USER_CTL=$apps_sync_bin/tenant-ctl
 	export DEPLOY_SYSTEM_CTL=$apps_sync_bin/systemctl
@@ -57,6 +63,10 @@ apps_sync_setup() {
 	export FAKE_TIP=$tip
 	export FAKE_TIP_URL=$tip_url
 	export FAKE_TARBALL=$apps_sync_tarball
+	export FAKE_TARBALL_PREVIOUS=$apps_sync_tarball_previous
+	export FAKE_PREVIOUS=$previous
+	export FAKE_NOTIFY_BODY=$BATS_TEST_TMPDIR/notify-body
+	: >"$FAKE_NOTIFY_BODY"
 	export FAKE_CURL_LOG=$BATS_TEST_TMPDIR/curl.log
 	export TENANT_CTL_LOG=$BATS_TEST_TMPDIR/tenant.log
 	export SYSTEM_CTL_LOG=$BATS_TEST_TMPDIR/systemctl.log
@@ -65,6 +75,8 @@ apps_sync_setup() {
 	export DEPLOY_TENANT_CMD=$apps_sync_bin/tenant-ctl
 	export DEPLOY_PROBE_CMD=$apps_sync_bin/probe
 	export DEPLOY_AGE_KEY=$BATS_TEST_TMPDIR/age.txt
+	export DEPLOY_PING_SECRET=$BATS_TEST_TMPDIR/notifications.yaml
+	printf 'smortress-deploy: https://notify.invalid/smortress-deploy\n' >"$DEPLOY_PING_SECRET"
 	mkdir -p "$FAKE_SECRET_STORE"
 	printf 'AGE-SECRET-KEY-1\n' >"$DEPLOY_AGE_KEY"
 	unset FAKE_RESTART_EXIT FAKE_INGRESS_EXIT FAKE_DISABLE_EXIT FAKE_SOPS_JSON FAKE_PROBE_FAIL
@@ -89,14 +101,17 @@ EOF
 }
 
 # --- the fakes ---------------------------------------------------------------
-# `curl` answers the tip's JSON and serves the published tarball when the call
-# names an --output; any other URL is a fetch this suite never meant to make.
+# `curl` answers the tip's JSON, serves the commit's tarball when the call names
+# an --output, and records the notification the converge posts when it reverts.
+# Any other URL is a fetch this suite never meant to make.
 install_fake_curl() {
 	cat >"$apps_sync_bin/curl" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${FAKE_CURL_LOG:?}"
 out=
 url=
+config=0
+body=''
 while (($#)); do
     case $1 in
         -o | --output)
@@ -105,6 +120,15 @@ while (($#)); do
             ;;
         -H | --header | --max-time)
             shift 2
+            ;;
+        --data-binary)
+            body=${2#@}
+            shift 2
+            ;;
+        --config)
+            config=1
+            shift
+            [[ ${1:-} == - ]] && shift
             ;;
         -*)
             shift
@@ -115,8 +139,17 @@ while (($#)); do
             ;;
     esac
 done
+if ((config)); then
+    printf '%s\n' "$(cat)" >>"${FAKE_CURL_LOG:?}"
+    [[ -n $body && -r $body && -n ${FAKE_NOTIFY_BODY:-} ]] && cp -- "$body" "$FAKE_NOTIFY_BODY"
+    exit 0
+fi
 if [[ -n $out ]]; then
-    cp -- "${FAKE_TARBALL:?}" "$out"
+    if [[ -n ${FAKE_TARBALL_PREVIOUS:-} && ${url:-} == */"${FAKE_PREVIOUS:?}" ]]; then
+        cp -- "$FAKE_TARBALL_PREVIOUS" "$out"
+    else
+        cp -- "${FAKE_TARBALL:?}" "$out"
+    fi
     exit 0
 fi
 if [[ ${url:-} == "$FAKE_TIP_URL" ]]; then

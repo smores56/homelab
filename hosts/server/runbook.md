@@ -952,7 +952,11 @@ what they need; a hand run wants a terminal and `--no-pager`, not a variable.
 Two planes, two records: `bootc status` is the image a host runs, and
 `/var/lib/homelab/apps/commit` is the tenant revision the last converge landed.
 The marker records convergence, never health: an app that started and then died
-leaves the marker where it is, and the tick's probe is what notices.
+leaves the marker where it is, and the tick's probe is what notices. Two
+consecutive failed probes move the tenant back to
+`/var/lib/homelab/apps/previous` once, record `reverted-to` and `reverted-from`
+beside it, and page with both SHAs; a broken tip is not retried until the tenant's
+`main` moves. A failure after the revert pages and stops, so it cannot flap.
 
 `deploy-apps status` is read-only and takes no lock, so it answers while a sync is
 mid-converge: it prints the recorded commit and every app in the installed plan,
