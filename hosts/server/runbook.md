@@ -2496,6 +2496,13 @@ carried is missing from the feed. The live feed then reported `written: 13`
 (mail that arrived after staging), `objects: 74343`, `deleted: 0`, and no absent
 folders.
 
+**The backup covers the post-swap layout.** The first `restic-backup ssd
+--unit feeds` after the swap wrote verified snapshot `09be84aa` (2026-12-06
+03:11:53), and its drill restored 74,671 files (7.381 GiB) into `/email`,
+`/calendar` and `/lib/agent/feeds`. A restored page hashed identically to its
+live copy, and the restored mailbox document read 74,343 objects with `ok=true`
+against 74,343 live pages and 93 calendar pages.
+
 **There is no rename back.** The old pages and both ledgers were deleted with the
 rest of the leftovers, so the `feeds` snapshots taken for the migration are the
 only record of what the old provider served; they age out under retention.
