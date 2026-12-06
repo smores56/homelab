@@ -63,9 +63,7 @@ class ListCorpusTests(unittest.TestCase):
 
     def test_a_dropped_line_does_not_drop_the_others(self):
         readable = CORPUS["list"][0]["line"].encode()
-        malformed = next(
-            case["line"].encode() for case in CORPUS["list"] if case.get("malformed")
-        )
+        malformed = next(case["line"].encode() for case in CORPUS["list"] if case.get("malformed"))
         unreadable = bytes.fromhex(CORPUS["non_utf8"][0]["line_hex"])
         self.assertEqual(
             [folder["name"] for folder in list_folders([malformed, readable, unreadable])],
