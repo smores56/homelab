@@ -12,6 +12,7 @@ import json
 
 import pytest
 from data_plane.collectors import state as store
+from data_plane.collectors import state_ledger
 from data_plane.collectors.raw.feed import write_feed
 from data_plane.collectors.state import (
     ABSENCE_NO_TOMBSTONE,
@@ -149,7 +150,7 @@ def test_the_ledger_is_written_last(tmp_path, monkeypatch):
             raise PublishError("the ledger cannot be written")
         original(path, data)
 
-    monkeypatch.setattr(store, "write_atomic", refuse_the_ledger)
+    monkeypatch.setattr(state_ledger, "write_atomic", refuse_the_ledger)
     with feed(tmp_path) as state:
         state.put("a", b"two", {})
         with pytest.raises(PublishError):
