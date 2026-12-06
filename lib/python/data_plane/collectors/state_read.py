@@ -11,9 +11,10 @@ from collections.abc import Mapping
 from typing import Any
 
 from ..errors import ManifestError, ValidationError
+from .state_io import _FeedBase
 
 
-class Reading:
+class Reading(_FeedBase):
     """The read half of :class:`FeedState`."""
 
     def get(self, page: str) -> Mapping[str, Any] | None:

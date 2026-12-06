@@ -509,8 +509,10 @@ def _prior_headers(root: str | Path) -> dict[str, tuple[str, str, str]]:
             continue
         if not isinstance(record, Mapping) or not isinstance(record.get("path"), str):
             continue
-        known[record["path"]] = tuple(
-            str(record.get(field) or "") for field in ("from", "to", "subject")
+        known[record["path"]] = (
+            str(record.get("from") or ""),
+            str(record.get("to") or ""),
+            str(record.get("subject") or ""),
         )
     return known
 
@@ -771,7 +773,12 @@ class ImapMailbox(Mailbox):
         for line in data:
             # A name the server sent as a literal is still a LIST line; skipping
             # it dropped the folder it named without saying so.
-            head = line[0] if isinstance(line, tuple) else line
+            if isinstance(line, tuple):
+                head = line[0]
+            elif isinstance(line, bytes):
+                head = line
+            else:
+                continue
             if not isinstance(head, bytes):
                 continue
             if b"\\noselect" in head.lower():

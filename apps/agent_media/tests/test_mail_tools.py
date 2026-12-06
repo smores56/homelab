@@ -12,6 +12,7 @@ import json
 import os
 import tempfile
 import unittest
+from typing import Any, cast
 
 from sidecar_fixture import Sidecar
 
@@ -87,7 +88,7 @@ def _line(flags, name):
 
 
 class FailingLogin(FakeImap):
-    def login(self, _user, _password):
+    def login(self, user, password):
         raise imaplib.IMAP4.error("authentication failed")
 
 
@@ -155,9 +156,9 @@ class MailToolsTest(unittest.TestCase):
         clients = tools.Clients(
             immich=Immich("http://127.0.0.1:1", key_file),
             mail=mail,
-            sieve=object(),
-            mirror=object(),
-            caldav=object(),
+            sieve=cast(Any, object()),
+            mirror=cast(Any, object()),
+            caldav=cast(Any, object()),
         )
         sidecar = Sidecar(
             server.Settings(

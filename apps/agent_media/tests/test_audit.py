@@ -13,6 +13,7 @@ import os
 import tempfile
 import unittest
 from datetime import datetime
+from typing import Any, cast
 
 from fake_immich import FakeImmich
 from sidecar_fixture import Sidecar
@@ -197,13 +198,13 @@ class RegistryAuditTest(unittest.TestCase):
         self.assertIn("name is required", str(raised.exception))
 
 
-def _clients(client=None):
+def _clients(client: Any = None):
     return tools.Clients(
-        immich=client or _Client(),
-        mail=object(),
-        sieve=object(),
-        mirror=object(),
-        caldav=object(),
+        immich=cast(Any, client or _Client()),
+        mail=cast(Any, object()),
+        sieve=cast(Any, object()),
+        mirror=cast(Any, object()),
+        caldav=cast(Any, object()),
     )
 
 

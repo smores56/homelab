@@ -15,11 +15,19 @@ import socket
 import tempfile
 import threading
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 from unittest import mock
 
 from apps._shared import proxy_core
 
 CALLER_KEY = "caller-supplied-token"
+
+if TYPE_CHECKING:
+    # The shortcut is only for the checker: the contract is a mixin, and a real
+    # TestCase base would make pytest collect this class as a suite of its own.
+    from unittest import TestCase as _ContractBase
+else:
+    _ContractBase = object
 
 
 class FakeResponse:
@@ -83,7 +91,7 @@ class FakeConnection:
         self.closed = True
 
 
-class ProxyContract:
+class ProxyContract(_ContractBase):
     """The shared half of each proxy's suite; subclasses supply the pin.
 
     Required attributes on the subclass: ``proxy`` (the app module),
@@ -94,7 +102,7 @@ class ProxyContract:
     upstream and the server.
     """
 
-    proxy = None
+    proxy: Any = None
     pinned_key = "pinned-key-value"
     max_body = 4096
     response_body = b"{}"

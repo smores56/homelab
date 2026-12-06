@@ -48,7 +48,7 @@ class FakeImmich:
             do_PATCH = _handle
             do_DELETE = _handle
 
-            def log_message(self, *_args):
+            def log_message(self, format: str, *_args: object) -> None:
                 pass
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
+from typing import Any, cast
 from xml.etree import ElementTree
 
 from sidecar_fixture import Sidecar
@@ -132,7 +133,7 @@ class FakeCalDAV:
             def do_DELETE(self):
                 self._handle("DELETE")
 
-            def log_message(self, *_args):
+            def log_message(self, format: str, *_args: object) -> None:
                 pass
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -304,9 +305,9 @@ class CalendarToolsTest(unittest.TestCase):
     def start(self, fake, key_file):
         clients = tools.Clients(
             immich=Immich("http://127.0.0.1:1", key_file),
-            mail=object(),
-            sieve=object(),
-            mirror=object(),
+            mail=cast(Any, object()),
+            sieve=cast(Any, object()),
+            mirror=cast(Any, object()),
             caldav=CalDAV(fake.url, "smores@thundermail.com", key_file),
         )
         sidecar = Sidecar(

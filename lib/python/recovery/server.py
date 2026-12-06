@@ -12,6 +12,7 @@ import argparse
 import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import cast
 from urllib.parse import unquote, urlsplit
 
 from recovery.core import AuthResult, Config, Reader
@@ -75,7 +76,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @property
     def reader(self) -> Reader:
-        return self.server.reader  # type: ignore[attr-defined]
+        return cast("RecoveryServer", self.server).reader
 
     def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         sys.stderr.write(f"recovery {self.command} {code} {size} {_client_ip(self)}\n")

@@ -87,9 +87,10 @@ the table's safety net ran everything.
 `pyproject.toml`; CI's one `check` job runs them when the diff touches a path
 pytest reads — `pyproject.toml`, anything under a `testpaths` root (`lib/python/`,
 `apps/`), or a pytest config file — and the local gate runs the same
-`tests/pytest-dirs.sh` selection through a cached uv environment. The recovery
-suite's tests need the versions `lib/python/recovery/requirements.lock` pins,
-which the environment installs. A skip is not a pass: every suite that skips
+`tests/pytest-dirs.sh` selection through a cached uv environment. `uv.lock`
+pins the tools and the test dependencies; its dev group mirrors
+`lib/python/recovery/requirements.lock`, which the operator blob still reads.
+A skip is not a pass: every suite that skips
 needs a row in `tests/skips.tsv` (`suite<TAB>max<TAB>reason`), and
 `tests/skips.sh` fails a run that skips without one or over its budget.
 
@@ -113,13 +114,17 @@ through `tests/tags.sh`: one `check` job selects the suites a diff needs and
 runs exactly those files, so there is no per-area job list to keep in sync.
 
 The suites need the tools CI installs: on a fresh host run
-`scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH; it also fills
-`$XDG_DATA_HOME/bats` with the assertion libraries the `.bats` suites load.
+`scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH. That installs
+`uv`; the Python tools (`pytest`, `ruff`, `ty`) come from `uv.lock`, so run
+them as `uv run --frozen <tool>`. It also fills `$XDG_DATA_HOME/bats` with the
+assertion libraries the `.bats` suites load.
 
-The formatters are the tree's own: `ruff format` and `ruff check` for Python
-(`pyproject.toml`), `shfmt` for shell with the style `.editorconfig` gives it,
-and `tofu fmt -check -recursive tofu`. `tests/lint.bats` runs them, and CI's
-`check` job runs that suite whenever a path it covers changes.
+The formatters and checker are the tree's own: `uv run --frozen ruff format`
+and `uv run --frozen ruff check` for Python (`pyproject.toml`),
+`uv run --frozen ty check` for types, `shfmt` for shell with the style
+`.editorconfig` gives it, and `tofu fmt -check -recursive tofu`.
+`tests/lint.bats` runs them; `mise run ty` runs the type check alone, and CI's
+`check` job runs both whenever a path they cover changes.
 
 Behavioural suites are `.bats` files run by bats; a new one needs a row in
 `tests/tags.tsv` (the tag is its path under `tests/`), which `tests/tags.bats`

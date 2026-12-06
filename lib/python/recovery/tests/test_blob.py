@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from recovery.blob import (
     BlobError,
@@ -30,7 +31,7 @@ from recovery.blob import (
 STRONG = "correct horse battery staple anchor window"
 # Tests use a cheap KDF; production defaults are asserted separately.
 FAST = {"name": "scrypt", "n": 16384, "r": 8, "p": 1}
-PLAINTEXT = {
+PLAINTEXT: dict[str, Any] = {
     "repository": "s3:https://example.invalid/bucket/repo",
     "username": "sam@sammohr.dev",
     "restic_password": "repo-password",

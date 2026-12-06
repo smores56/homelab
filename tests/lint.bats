@@ -110,12 +110,17 @@ hosts/ @smores56
 }
 
 @test "the python is formatted with ruff" {
-    run ruff format --check .
+    run uv run --frozen ruff format --check .
     assert_success
 }
 
 @test "ruff finds nothing" {
-    run ruff check .
+    run uv run --frozen ruff check .
+    assert_success
+}
+
+@test "ty finds nothing" {
+    run uv run --frozen ty check
     assert_success
 }
 

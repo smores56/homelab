@@ -17,6 +17,7 @@ import socketserver
 import tempfile
 import threading
 import unittest
+from typing import Any, cast
 
 from sidecar_fixture import Sidecar
 
@@ -124,6 +125,7 @@ class FakeSieveServer:
                     writer.write(f"{{{len(data)}}}\r\n".encode() + data + b"\r\nOK\r\n")
             elif command in ("CHECKSCRIPT", "PUTSCRIPT"):
                 match = re.search(r"\{(\d+)(\+)?\}", line)
+                assert match is not None
                 size, non_synchronizing = int(match[1]), match[2]
                 self.literal_forms.append(match[0])
                 data = reader.read(size)
@@ -181,10 +183,10 @@ class SieveToolsTest(unittest.TestCase):
         )
         clients = tools.Clients(
             immich=Immich("http://127.0.0.1:1", key_file),
-            mail=object(),
+            mail=cast(Any, object()),
             sieve=sieve,
             mirror=Mirror(os.path.join(self.workdir, "media")),
-            caldav=object(),
+            caldav=cast(Any, object()),
         )
         sidecar = Sidecar(
             server.Settings(

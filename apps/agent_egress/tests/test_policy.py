@@ -170,7 +170,8 @@ class DocumentTest(unittest.TestCase):
     def test_the_policy_is_immutable(self) -> None:
         policy = Policy.from_document(a_policy(waterfox=["sync.services.mozilla.com:443"]))
         with self.assertRaises(AttributeError):
-            policy.allowlist("waterfox").add(("evil.example.com", 443))  # type: ignore[union-attr]
+            # The absent method is the assertion: a frozen set cannot be extended.
+            policy.allowlist("waterfox").add(("evil.example.com", 443))  # ty: ignore[missing-attribute]
 
 
 class StartupTest(unittest.TestCase):

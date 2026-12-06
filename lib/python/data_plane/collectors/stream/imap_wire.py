@@ -222,7 +222,11 @@ def message_header(raw: bytes) -> tuple[str, str, tuple[str, str, str]]:
     header = email.parser.BytesHeaderParser(policy=email.policy.default).parsebytes(raw)
     message_id = str(header.get("Message-ID") or header.get("Message-Id") or "").strip()
     date = str(header.get("Date") or "").strip()
-    summary = tuple(_header_text(header, field) for field in ("From", "To", "Subject"))
+    summary = (
+        _header_text(header, "From"),
+        _header_text(header, "To"),
+        _header_text(header, "Subject"),
+    )
     return message_id, date, summary
 
 

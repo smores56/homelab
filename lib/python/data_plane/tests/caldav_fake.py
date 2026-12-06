@@ -127,7 +127,7 @@ class FakeCalDAV:
             def do_GET(self) -> None:
                 self._handle("GET")
 
-            def log_message(self, *_args) -> None:
+            def log_message(self, format: str, *_args: object) -> None:
                 pass
 
         return Handler
