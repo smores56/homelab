@@ -378,9 +378,6 @@ RUN set -eux; \
       sysext-boot.service \
       sysext-first-boot.service \
       apps.timer \
-      agent-collect-finance.timer \
-      agent-collect-calendar.timer \
-      agent-mail-stream.service \
       var-lib-restic-ssd.mount \
       var-lib-restic-hdd.mount; \
     systemctl enable 'zfs-scrub-weekly@tank.timer'; \

@@ -180,8 +180,15 @@ readonly stream=hosts/server/units/systemd/agent-mail-stream.service
   grep -qE '^Restart=on-failure' "$stream" && grep -qE '^Type=simple' "$stream"
 }
 
-@test "the image enables the mail stream" {
-  grep -qF 'agent-mail-stream.service' hosts/server/Containerfile
+# SDLC #1335, T5: the collector plane rides the extension. The mail stream has an
+# [Install] section, so it starts from the tmpfiles link like the timers do.
+@test "the mail stream rides the extension and starts from its link" {
+  run grep -qF 'agent-mail-stream.service' hosts/server/Containerfile
+  assert_failure
+  grep -qxF 'L /etc/systemd/system/multi-user.target.wants/agent-mail-stream.service - - - - /usr/lib/systemd/system/agent-mail-stream.service' \
+    hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+  awk -F'\t' '$1 !~ /^[[:space:]]*(#|$)/ && $2 == "/usr/lib/systemd/system/agent-mail-stream.service" { found = 1 } END { exit !found }' \
+    hosts/server/sysext/payload.tsv
 }
 
 # SDLC #1335, T3: the Sync timer is the first collector unit to leave the image.

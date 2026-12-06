@@ -277,6 +277,57 @@ fi
 # this image are invisible to PID 1 until this runs.
 systemctl daemon-reload
 
+# A retired name is a unit the tree dropped and the image's enable list could not
+# remove (SDLC #1335): the /etc/systemd/system link outlived the unit file, and
+# systemd skips a link to nothing, so nothing failed and nothing cleaned it. The
+# list ships with the image; a run stops, disables and unlinks each name, and a
+# refusal counts like a failed start so the run pages once.
+retire_file=${SYSEXT_RETIRE_FILE:-/usr/share/homelab/sysext-retire.txt}
+systemd_etc=${SYSEXT_SYSTEMD_ETC:-/etc/systemd/system}
+if [[ -r $retire_file ]]; then
+  retired_count=0
+  while IFS=$'\t' read -r retired since; do
+    case $retired in '' | '#'*) continue ;; esac
+    # The tree retired the name; the extension on disk may not have caught up.
+    # Retiring one the merged plane still lists would unlink a unit that is the
+    # live plane's, so the run leaves it to the release that drops it.
+    if [[ -r $units_file ]] && grep -qxF -- "$retired" "$units_file"; then
+      say "$retired is retired from the tree but still shipped; not touched"
+      continue
+    fi
+    retired_count=$((retired_count + 1))
+    rc=0
+    timeout 60 systemctl stop "$retired" || rc=$?
+    # 5 is "Unit ... not loaded": PID 1 has no file for it, which is exactly the
+    # state a retired name is in after the boot that dropped it.
+    if ((rc == 0)); then
+      say "$retired (retired $since) is stopped"
+    elif ((rc != 5)); then
+      warn "$retired (retired $since) did not stop"
+      failed=$((failed + 1))
+    fi
+    rc=0
+    timeout 60 systemctl disable "$retired" || rc=$?
+    # A name PID 1 cannot load answers "does not exist" with a nonzero status and
+    # touches no link; anything else is a refusal worth the page. The status alone
+    # cannot tell them apart, so ask PID 1 what it knows.
+    if ((rc != 0)); then
+      load_state=$(systemctl show -p LoadState --value "$retired" 2>/dev/null || true)
+      if [[ ${load_state:-} != not-found ]]; then
+        warn "$retired (retired $since) did not disable"
+        failed=$((failed + 1))
+      fi
+    fi
+    # The link is the thing that outlives the file, so it goes by name: every
+    # wants/requires directory the image could have written, symlinks only.
+    while IFS= read -r link; do
+      rm -f -- "$link"
+      say "removed the retired link $link"
+    done < <(find "$systemd_etc" -maxdepth 2 -type l -name "$retired" 2>/dev/null || true)
+  done <"$retire_file"
+  say "retired names checked: $retired_count"
+fi
+
 # A reload makes a new unit visible and starts nothing, so a timer or oneshot the
 # extension ships would sit inactive until the next boot -- the reboot the plane
 # exists to remove. The extension names its own units; the image's tmpfiles wrote

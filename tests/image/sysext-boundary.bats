@@ -109,6 +109,17 @@ unit_host() { # <name>: a host whose list and manifest agree
     assert_output --partial 'boot.service is in'
 }
 
+# SDLC #1335, §4: a retired name is a link the host still carries for a unit no
+# artifact ships; a name that comes back is a rename that did not finish.
+@test "the boundary refuses a retired name the tree still ships" {
+    host=$(unit_host retired)
+    printf 'boot.service\t2026-12-04\n' >"$host/sysext/retire.list"
+    run "$boundary" --manifest "$host/sysext/payload.tsv" \
+        --image "$BATS_TEST_TMPDIR/retired.image"
+    assert_failure
+    assert_output --partial 'boot.service is retired and still shipped'
+}
+
 @test "the boundary refuses an allowlist line no unit backs" {
     host=$(unit_host stale)
     printf 'gone.service\t# moved last release\n' >>"$host/boot-units.list"

@@ -217,7 +217,7 @@ A change lands through its own artifact, never by an operator's hand:
   lives under `/usr/share`, and an image-shipped symlink is how a reader that
   insists on `/etc` finds it.
 
-Five artifacts keep the runtime plane honest, one owner each:
+Six artifacts keep the runtime plane honest, one owner each:
 
 - `hosts/<host>/sysext/payload.tsv` is the only list of what rides the extension:
   `<source> <destination>` per row, tab-separated, assembled by
@@ -231,6 +231,11 @@ Five artifacts keep the runtime plane honest, one owner each:
   has not run — and the line is deleted by the move. `lib/sysext/check-boundary.sh`
   and `scripts/check/publish-scope.sh` refuse a unit in both files and a unit in
   neither, and `deploy-units.txt` may not name a payload unit.
+- `hosts/<host>/sysext/retire.list` is the names the tree dropped and the
+  image's enable list could not remove: a rename leaves the old unit's
+  `/etc/systemd/system` link behind, and nothing else sweeps it. The updater
+  stops, disables and unlinks each name on its next run and pages if one
+  refuses; a retired name may exist nowhere in the tree.
 - `/usr/share/homelab/sysext-units.txt` is the staged units read back, written
   on every stage. The image cannot `systemctl enable` a unit it no longer ships,
   so each payload unit with an `[Install]` section gets its wants symlink from a

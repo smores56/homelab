@@ -1,0 +1,32 @@
+# Names the image used to enable and the tree no longer ships (SDLC #1335, §4).
+#
+# A unit deleted by a rename leaves its /etc/systemd/system link behind, pointing
+# at a file no deployment ships. systemd skips a dangling wants link, so the host
+# boots, but the link is a name still "enabled" that no tree answers for, and the
+# image's enable list is additive: nothing else ever removes it. The updater
+# stops, disables and unlinks each name here on its next run and counts a refusal
+# like a failed start, so it pages once.
+#
+# A name here must exist nowhere in the tree. A live unit is the image's
+# (boot-units.list) or the extension's (payload.tsv), and lib/sysext/check-boundary.sh
+# refuses a retired name that either one still ships.
+#
+# One name per line, tab-separated: <unit name>\t<the date it left>
+#
+# These eight are what the live host carried on 2026-12-06 (`find
+# /etc/systemd/system -xtype l`); each has a live name that replaced it. The list
+# is evidence, not a guess: a name the host never enabled needs no entry, and a
+# host that still carries one is caught by the next run either way.
+smortress-immich-dump.timer	2026-12-04
+smortress-repo-archive.timer	2026-12-04
+smortress-restic-backup-hdd.timer	2026-12-04
+smortress-restic-backup-r2.timer	2026-12-04
+smortress-restic-backup-ssd.timer	2026-12-04
+smortress-restic-init.service	2026-12-04
+smortress-restic-verify.timer	2026-12-04
+smortress-tailscale-serve.service	2026-12-04
+# The Waterfox stack the Sync collector replaced (740a9ee3, 2026-12-05): a timer,
+# its path unit and the seed service.
+agent-collect-waterfox.path	2026-12-05
+agent-collect-waterfox.timer	2026-12-05
+agent-waterfox-seed.service	2026-12-05

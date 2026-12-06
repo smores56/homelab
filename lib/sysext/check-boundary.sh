@@ -224,23 +224,29 @@ done <"$manifest"
 # directory comes from the manifest path, so the edge and the laptop -- which
 # carry no allowlist -- are not judged by this rule.
 host_dir=$(dirname -- "$(dirname -- "$(normpath "$manifest")")")
-boot_list=$host_dir/boot-units.list
 unit_dir=$host_dir/units/systemd
+boot_list=$host_dir/boot-units.list
+retire_list=$host_dir/sysext/retire.list
+
+# The payload's unit rows by the file name they install: a template, a timer and
+# a drop-in's fragment are each a name a unit file has.
+declare -A row_unit=()
+while IFS=$'\t' read -r _source dest; do
+  case $_source in '' | '#'*) continue ;; esac
+  # A destination ending in `/` keeps the source's basename, exactly as
+  # lib/sysext/prune-image.sh resolves it: the owner is the file the row
+  # installs, not the directory it names.
+  [[ $dest == */ ]] && dest="${dest}${_source##*/}"
+  [[ $(normpath "$dest") == /usr/lib/systemd/system/* ]] || continue
+  row_unit[${dest##*/}]=1
+done <"$manifest"
+
 if [[ -r $boot_list && -d $unit_dir ]]; then
-  declare -A owned=() row_unit=()
+  declare -A owned=()
   # A line is a unit name optionally followed by `#` and its reason.
   while IFS= read -r unit; do
     [[ -n $unit ]] && owned[$unit]=1
   done < <(awk '{ sub(/#.*/, ""); gsub(/[[:space:]]+$/, ""); if ($0 != "") print }' "$boot_list")
-  while IFS=$'\t' read -r _source dest; do
-    case $_source in '' | '#'*) continue ;; esac
-    # A destination ending in `/` keeps the source's basename, exactly as
-    # lib/sysext/prune-image.sh resolves it: the owner is the file the row
-    # installs, not the directory it names.
-    [[ $dest == */ ]] && dest="${dest}${_source##*/}"
-    [[ $(normpath "$dest") == /usr/lib/systemd/system/* ]] || continue
-    row_unit[${dest##*/}]=1
-  done <"$manifest"
   # A line no file backs is the stale half of a move: the allowlist would claim
   # a unit the image no longer ships.
   for unit in "${!owned[@]}"; do
@@ -262,4 +268,20 @@ if [[ -r $boot_list && -d $unit_dir ]]; then
     fi
   done < <(find "$unit_dir" -maxdepth 1 -type f | LC_ALL=C sort)
 fi
+
+# A retired name is no unit file in the tree and no payload row (SDLC #1335, §4):
+# it is a link the host still carries for a unit no artifact ships. A name that
+# comes back is a rename that did not finish, or a retired unit revived by
+# accident.
+if [[ -r $retire_list ]]; then
+  while IFS=$'\t' read -r retired _since; do
+    case $retired in '' | '#'*) continue ;; esac
+    if [[ -f $unit_dir/$retired || -n ${row_unit[$retired]:-} ]]; then
+      printf 'sysext-boundary: %s is retired and still shipped: %s\n' \
+        "$retired" "$retire_list" >&2
+      status=1
+    fi
+  done <"$retire_list"
+fi
+
 exit "$status"

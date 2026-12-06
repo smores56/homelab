@@ -1933,6 +1933,14 @@ To add a row, five edits and the checkers that hold them:
    `scripts/check/publish-scope.sh`. The manifest row is the routing statement;
    there is no second routing list to edit.
 
+A unit that leaves the tree -- a rename, a deleted collector -- is not finished
+by deleting its file: its `/etc/systemd/system` link outlives the unit, and the
+image's enable list is additive, so nothing else removes it. Add the old name to
+`hosts/server/sysext/retire.list`; the next updater run stops, disables and
+unlinks it and pages if one refuses, and `lib/sysext/check-boundary.sh` refuses a
+retired name the tree still ships. The live check is `systemctl is-enabled
+<name>`, which must answer `not-found` after that run.
+
 `bats tests/image/sysext-boundary.bats` holds the boundary, and
 `hosts/server/check.sh` holds the symlink and the timer's home. The first landing
 of the timer path on this host is still unproven; §5.15's merge is what has been

@@ -21,7 +21,7 @@ updater=scripts/sysext-update.sh
 setup() {
     stub=$BATS_TEST_TMPDIR/stub
     install -d "$stub" "$BATS_TEST_TMPDIR/ext" "$BATS_TEST_TMPDIR/release"
-    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,stopfail,verifyfail,triggered,requiredby,loadstate}
+    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,stopfail,disablefail,verifyfail,triggered,requiredby,loadstate}
     log=$BATS_TEST_TMPDIR/calls
     : >"$log"
     # curl serves the release directory by path, so a test says what was
@@ -124,6 +124,14 @@ case $verb in
         done
         exit 0
         ;;
+    disable)
+        # 3, not 1: `disable` answers a unit it cannot load with 1, which the
+        # updater treats as "no link to remove", so only a real refusal counts.
+        for unit; do
+            if [[ -e $STUB_UNIT_STATE/disablefail/$unit ]]; then exit 3; fi
+        done
+        exit 0
+        ;;
     restart)
         for unit; do
             if [[ -e $STUB_UNIT_STATE/fail/$unit ]]; then exit 1; fi
@@ -165,6 +173,9 @@ EOF
     # No image baseline unless a test stages one: a build with no signing key
     # ships none, and the boot path then falls back to what is on disk.
     export SYSEXT_BASELINE=$BATS_TEST_TMPDIR/baseline.raw
+    # No retirement list and no host /etc unless a test stages one.
+    export SYSEXT_RETIRE_FILE=$BATS_TEST_TMPDIR/retire.txt
+    export SYSEXT_SYSTEMD_ETC=$BATS_TEST_TMPDIR/etc/systemd/system
 }
 
 # ships <unit>...: the extension's manifest lists these units. The generated
@@ -527,6 +538,60 @@ merged() {
     assert_output --partial 'legacy.service is no longer shipped and did not stop'
     assert_output --partial 'units: 0 started, 1 failed'
     assert [ -s "$SYSEXT_DIR/server.sysext.raw.prev" ]
+}
+
+# SDLC #1335, §4: a name the tree retired still has the /etc link the image wrote
+# for it, and the image's enable list is additive, so nothing else removes it. The
+# updater stops, disables and unlinks each name and counts a refusal like a failed
+# start.
+retire() { # <unit> [date]
+    printf '%s\t%s\n' "$1" "${2:-2026-12-04}" >"$SYSEXT_RETIRE_FILE"
+}
+
+@test "a retired name is stopped, disabled and unlinked" {
+    install -d "$SYSEXT_SYSTEMD_ETC/timers.target.wants"
+    ln -s /usr/lib/systemd/system/old.timer "$SYSEXT_SYSTEMD_ETC/timers.target.wants/old.timer"
+    retire old.timer
+
+    run "$updater" --boot
+    assert_success
+    grep -qxF 'systemctl stop old.timer' "$log"
+    grep -qxF 'systemctl disable old.timer' "$log"
+    # -L, not -e: the link's target is gone, so -e is false either way.
+    assert [ ! -L "$SYSEXT_SYSTEMD_ETC/timers.target.wants/old.timer" ]
+    assert_output --partial 'old.timer (retired 2026-12-04) is stopped'
+    assert_output --partial 'removed the retired link'
+    assert_output --partial 'retired names checked: 1'
+}
+
+# The tree retired a name; the extension on disk may not have caught up. Retiring
+# one the merged plane still lists would unlink a unit the live plane needs.
+@test "a retired name the merged plane still ships is left alone" {
+    ships old.timer
+    retire old.timer
+
+    run "$updater" --boot
+    assert_success
+    refute grep -q 'systemctl disable old.timer' "$log"
+    assert_output --partial 'still shipped; not touched'
+}
+
+@test "a retired name that will not stop is counted and pages" {
+    retire old.timer
+    state stopfail old.timer
+
+    run "$updater" --boot
+    assert_failure
+    assert_output --partial 'old.timer (retired 2026-12-04) did not stop'
+}
+
+@test "a retired name that will not disable is counted and pages" {
+    retire old.timer
+    state disablefail old.timer
+
+    run "$updater" --boot
+    assert_failure
+    assert_output --partial 'old.timer (retired 2026-12-04) did not disable'
 }
 
 @test "a listed unit is verified before the reload starts it" {

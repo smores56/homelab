@@ -382,7 +382,9 @@ deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
 holds one dangling symlink per unit the new image no longer ships -- a renamed
 unit under `multi-user.target.wants/`, a retired timer under
 `timers.target.wants/`. systemd skips a dangling symlink, so nothing fails and
-nothing starts twice, and the operator may sweep them in the same window:
+nothing starts twice. The updater sweeps them: `hosts/server/sysext/retire.list`
+names each one, and the next run stops, disables and unlinks it. The same window
+can still sweep by hand, for a name the list does not carry yet:
 
 ```sh
 sudo find /etc/systemd/system -xtype l -delete
@@ -1698,8 +1700,9 @@ session and nothing in the tree references it any more.
 sudo rm -rf /var/lib/agent/local/quarantine/waterfox-profile \
   /var/lib/agent/local/quarantine/waterfox
 sudo rm -f /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
-# The units are gone from the payload, but bootc keeps no /etc symlink it wrote:
-# drop the dangling wants links so nothing tries to start a unit that is not there.
+# The units are gone from the tree and hosts/server/sysext/retire.list names them:
+# the updater stops, disables and unlinks each one on its next run. Until that run
+# a host can drop the links by hand.
 sudo find /etc/systemd/system -maxdepth 2 -name '*waterfox*' -print -delete
 sudo podman rm -f agent-waterfox 2>/dev/null || true
 ```
@@ -2338,6 +2341,14 @@ To add a row, five edits and the checkers that hold them:
    `.github/workflows/classify-push.yml`, which classifies the push's paths with
    `scripts/check/publish-scope.sh`. The manifest row is the routing statement;
    there is no second routing list to edit.
+
+A unit that leaves the tree -- a rename, a deleted collector -- is not finished
+by deleting its file: its `/etc/systemd/system` link outlives the unit, and the
+image's enable list is additive, so nothing else removes it. Add the old name to
+`hosts/server/sysext/retire.list`; the next updater run stops, disables and
+unlinks it and pages if one refuses, and `lib/sysext/check-boundary.sh` refuses a
+retired name the tree still ships. The live check is `systemctl is-enabled
+<name>`, which must answer `not-found` after that run.
 
 `bats tests/image/sysext-boundary.bats` holds the boundary, and
 `hosts/server/check.sh` holds the symlink and the timer's home. The first landing
