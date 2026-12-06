@@ -28,8 +28,8 @@ needs `pg_restore`.
 | HDD LUKS passphrase | opens `/var/backup` on a replacement host | 2026-11-15 (T0) |
 | 980 root LUKS passphrase (current install) | reads the legacy OS disk before it is wiped | 2026-11-15 (T0) |
 | 970 LUKS passphrase (current rollback disk) | opens the old-generation rollback before it is converted into the SSD repository | 2026-11-15 (T0) |
-| smortress SSH host private key | the host's SOPS age identity, and the identity a reinstall restores before sshd starts | 2026-11-15 (T0) |
-| SOPS admin age identity | decrypts the versioned secret files; passphrase-encrypted copy per machine | existing |
+| smortress SSH host private key | the host's SOPS age identity: the single `AGE-SECRET-KEY-PQ-` line in `/var/lib/homelab/age/keys.txt` (classic identity removed 2026-12-06), and the identity a reinstall restores before sshd starts | 2026-11-15 (T0) |
+| SOPS admin age identity | PQ only (`age1pq`): decrypts the versioned secret files; the passphrase-encrypted copy per machine holds one `AGE-SECRET-KEY-PQ-` line (classic line removed 2026-12-06) | existing |
 | YubiKey restore bundle (FIDO2 credential records) | FIDO2 credential handles; PIV keys cannot be exported and are unaffected | existing |
 | New 980 root LUKS passphrase | offline unlock of the new OS disk (Tang + TPM2 is the unattended path) | T2 |
 | New 980 data LUKS passphrase | offline unlock of the data pool (`tank`) | T2 |
