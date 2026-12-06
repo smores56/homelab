@@ -204,3 +204,23 @@ PY
         assert grep -qF "\`$character\`" "$document"
     done
 }
+
+# The Tang keys are the second factor in smortress's LUKS policy, and the Pi is
+# their only home until the kit carries them. The kit names the escrow item, and
+# the runbook has the export, the restore, and the re-bind that is the only way
+# back when the key is lost. Without both halves a dead Pi is a console rebuild.
+@test "the recovery kit escrows the Tang keys" {
+    kit=docs/recovery-kit.md
+    assert grep -qF 'Tang JWK' "$kit"
+    assert grep -qF '/var/db/tang' "$kit"
+    assert grep -qF 'tang-show-keys 7654' "$kit"
+}
+
+@test "the tang runbook exports, restores and re-binds the keys" {
+    runbook=hosts/tang/runbook.md
+    assert grep -qF '### Export the keys to the recovery kit' "$runbook"
+    assert grep -qF '### Restore the keys from the kit' "$runbook"
+    assert grep -qF '### Re-bind if the key is lost' "$runbook"
+    assert grep -qF 'tangd-keygen /var/db/tang' "$runbook"
+    assert grep -qF 'clevis luks bind' "$runbook"
+}

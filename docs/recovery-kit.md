@@ -31,6 +31,7 @@ needs `pg_restore`.
 | smortress SSH host private key | the host's SOPS age identity: the single `AGE-SECRET-KEY-PQ-` line in `/var/lib/homelab/age/keys.txt` (classic identity removed 2026-12-06), and the identity a reinstall restores before sshd starts | 2026-11-15 (T0) |
 | SOPS admin age identity | PQ only (`age1pq`): decrypts the versioned secret files; the passphrase-encrypted copy per machine holds one `AGE-SECRET-KEY-PQ-` line (classic line removed 2026-12-06) | existing |
 | YubiKey restore bundle (FIDO2 credential records) | FIDO2 credential handles; PIV keys cannot be exported and are unaffected | existing |
+| Tang JWK files + thumbprint | the two `/var/db/tang/*.jwk` files and the `tang-show-keys 7654` thumbprint: the Tang share of smortress's LUKS `sss` policy. Without them a lost Pi has no second factor and no unattended boot until the Clevis token is re-bound at a console | 2026-12-06 (T3) |
 | New 980 root LUKS passphrase | offline unlock of the new OS disk (Tang + TPM2 is the unattended path) | T2 |
 | New 980 data LUKS passphrase | offline unlock of the data pool (`tank`) | T2 |
 | cosign signing key | re-signs a derived image when CI is unavailable | T2 |
@@ -59,10 +60,13 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | Unlock the laptop's disk and repair its sudo gate | `hosts/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo" |
 | Re-sign a derived image when CI is unavailable | `hosts/server/runbook.md`, "1.2 Sign and publish the image" |
 | Re-sign a runtime extension by hand, or retire the key that signed one | this page, "The runtime extension's key"; `hosts/server/runbook.md` §5.16 and §5.17 |
+| Rebuild Tang from the escrowed keys, or re-bind smortress if they are lost | `hosts/tang/runbook.md`, "5. The Tang keys" |
 
 Bitwarden item: **homelab core recovery**. Custom fields for short values;
-attachments for files (age identity, host key, cosign key). The paper copy
-carries the passphrases and the item name, not the files.
+attachments for files (age identity, host key, cosign key, and the two Tang JWK
+files). The Tang thumbprint is a custom field, and the JWK attachments are named
+after it. The paper copy carries the passphrases and the item name, not the
+files.
 
 The current and the new root passphrases are separate rows on purpose: the old
 one unlocks the disk being wiped, the new one is generated at T2 and only

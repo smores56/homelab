@@ -103,30 +103,124 @@ LAN SSH open: it is the break-glass path when the tailnet is down.
 
 ## 5. The Tang keys
 
-The image carries none, and the socket serves nothing until they arrive.
+The image carries none, and the socket serves nothing until they arrive. The
+keys live only on the Pi, so the recovery kit has to carry them: without a copy a
+dead Pi loses the second factor and unattended boot until the Clevis token is
+re-bound at a console.
+
+### Export the keys to the recovery kit
+
+Take the two `.jwk` files and the thumbprint while the Pi still answers, and add
+them to the **homelab core recovery** item. Bitwarden encrypts attachments at
+rest, so the item is the escrow and the files never ride the repository.
 
 ```sh
-# on the old Pi, stream the two files (never print them)
-sudo tar -C /var/db/tang -cf - . | ssh smores@<new-host> 'sudo tar -C /var/db/tang -xf -'
-# then, on the new host
-sudo chown -R tang:tang /var/db/tang
-sudo chmod 0440 /var/db/tang/*.jwk
-sudo restorecon -R /var/db/tang
-sha256sum /var/db/tang/*.jwk       # must equal step 1, line for line
-sudo tang-show-keys 7654           # must equal step 1's thumbprint
+# on the operator machine, from the running Pi (never print the files)
+umask 077
+install -d -m 0700 /tmp/tang-export
+ssh smorespi -o User=root 'tar -C /var/db/tang -cf - .' |
+  tar -C /tmp/tang-export -xf -
+ssh smorespi -o User=root 'sha256sum /var/db/tang/*.jwk' >/tmp/tang-export/SHA256SUMS
+ssh smorespi -o User=root 'tang-show-keys 7654' >/tmp/tang-export/thumbprint
+```
+
+Attach both `.jwk` files, `SHA256SUMS` and `thumbprint` to the item, record the
+value of `thumbprint` as its custom field, then shred the local copy:
+
+```sh
+shred -u /tmp/tang-export/*
+rmdir /tmp/tang-export
 ```
 
 Copy names as well as bytes: `tangd-keygen` names each file after its
 thumbprint, and a second key under another name would join the advert.
+
+### Restore the keys from the kit
+
+A fresh card carries the image and no key, so the socket serves nothing until
+the escrowed files arrive. The names are the thumbprints, so keep them.
+
+```sh
+# on the operator machine, after downloading the attachments
+umask 077
+install -d -m 0700 /tmp/tang-restore
+cp /path/to/<thumbprint>.jwk /tmp/tang-restore/    # both .jwk files
+
+# on the new host
+sudo install -d -o tang -g tang -m 0755 /var/db/tang
+sudo install -o tang -g tang -m 0440 /tmp/tang-restore/*.jwk /var/db/tang/
+sudo restorecon -R /var/db/tang
+sha256sum /var/db/tang/*.jwk       # must equal SHA256SUMS, line for line
+sudo tang-show-keys 7654           # must equal the escrowed thumbprint
+```
 
 If the thumbprint is the expected one, stage it so greenboot checks it after
 every future boot:
 
 ```sh
 sudo install -d -m 0755 /etc/homelab
-echo '<thumbprint from step 1>' | sudo tee /etc/homelab/expected-thumbprint
-sudo chmod 0644 /etc/homelab/expected-thumbprint
+sudo install -m 0644 /tmp/tang-restore/thumbprint /etc/homelab/expected-thumbprint
+shred -u /tmp/tang-restore/*
+rmdir /tmp/tang-restore
 ```
+
+Streaming the directory between two live Pis is the same restore without the
+detour through the kit:
+
+```sh
+sudo tar -C /var/db/tang -cf - . | ssh smores@<new-host> 'sudo tar -C /var/db/tang -xf -'
+sudo chown -R tang:tang /var/db/tang
+sudo chmod 0440 /var/db/tang/*.jwk
+sudo restorecon -R /var/db/tang
+sha256sum /var/db/tang/*.jwk
+sudo tang-show-keys 7654
+```
+
+### Re-bind if the key is lost
+
+When no JWK survives, the key cannot be restored. Generate a new pair, record its
+thumbprint, and re-bind smortress's token at a console. This is the §8 exception,
+not the routine path.
+
+On the Pi:
+
+```sh
+sudo tangd-keygen /var/db/tang
+sudo chown -R tang:tang /var/db/tang
+sudo chmod 0440 /var/db/tang/*.jwk
+sudo restorecon -R /var/db/tang
+sudo tang-show-keys 7654           # the new thumbprint: record it
+```
+
+Stage the new thumbprint in the repository and on the Pi:
+
+```sh
+thumbprint=$(sudo tang-show-keys 7654 | head -n 1)
+sudo install -d -m 0755 /etc/homelab
+printf '%s\n' "$thumbprint" | sudo tee /etc/homelab/expected-thumbprint >/dev/null
+sudo chmod 0644 /etc/homelab/expected-thumbprint
+printf '%s\n' "$thumbprint" > hosts/server/ignition/operator/tang-thumbprint
+```
+
+On smortress, from a console with the offline passphrase, replace the token:
+
+```sh
+slot=$(sudo clevis luks list -d /dev/disk/by-partlabel/root | awk -F: 'NR==1 {print $1}')
+sudo clevis luks unbind -d /dev/disk/by-partlabel/root -s "$slot"
+sudo clevis luks bind -d /dev/disk/by-partlabel/root sss \
+  '{"t":2,"pins":{"tpm2":{"pcr_ids":"7"},"tang":{"url":"http://10.0.0.193:7654"}}}'
+```
+
+`clevis luks bind` asks for the existing passphrase; the data it writes is the
+new binding. Prove it before rebooting:
+
+```sh
+slot=$(sudo clevis luks list -d /dev/disk/by-partlabel/root | awk -F: 'NR==1 {print $1}')
+sudo clevis luks pass -d /dev/disk/by-partlabel/root -s "$slot" >/tmp/k
+sudo shred -u /tmp/k
+```
+
+Then run the export again, so the kit carries the key that is actually bound.
 
 ## 6. The image
 
