@@ -5,9 +5,11 @@ Description=Allow the agent model container to mmap the NVIDIA device nodes
 # node in the container's /dev tmpfs as container_file_t, and nvidia_container_t
 # has no `map` on that type, so llama.cpp opens the device, fails the mmap, and
 # CUDA reports no device -- while the server quietly runs on CPU and nvidia-smi
-# shows nothing. The rule is a file in the image; this unit only loads it, before
-# the one container that needs it, on every boot, because a base update can
-# recompile the policy store without it.
+# shows nothing. The rule is a file in the image and the image installs it at
+# build time (SDLC #1374); this unit converges the store before the one container
+# that needs it, writes only if the rule is missing, and retires the obsolete
+# agent-nvidia-map module that carries the same rule. A converged boot performs
+# no store write, so bootc's soft-reboot check keeps seeing the image's policy.
 ConditionPathExists=/usr/share/selinux/homelab/homelab.cil
 ConditionSecurity=selinux
 After=local-fs.target
@@ -19,7 +21,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/semodule -i /usr/share/selinux/homelab/homelab.cil
+ExecStart=/usr/libexec/selinux-policy-converge module
 TimeoutStartSec=120
 Restart=on-failure
 RestartSec=5

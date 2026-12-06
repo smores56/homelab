@@ -213,7 +213,7 @@ unset _q
 @test "the rule is loaded before the model server starts" {
   local map_unit=hosts/server/units/systemd/selinux-nvidia-map.service
   grep -qxF 'Before=agent-model.service' "$map_unit" &&
-    grep -qF 'semodule -i /usr/share/selinux/homelab/homelab.cil' "$map_unit" &&
+    grep -qxF 'ExecStart=/usr/libexec/selinux-policy-converge module' "$map_unit" &&
     grep -qE '^(Wants|Requires)=.*selinux-nvidia-map\.service' "$agent_model" &&
     grep -qE '^After=.*selinux-nvidia-map\.service' "$agent_model"
 }

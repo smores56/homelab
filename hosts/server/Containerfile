@@ -166,6 +166,7 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      scripts/deploy-apps.sh scripts/deploy-page.sh scripts/update-restart.sh \
      hosts/server/scripts/user-password.sh \
      hosts/server/scripts/data-health.sh \
+     hosts/server/scripts/selinux-policy-converge.sh \
      scripts/sysext-update.sh \
      /run/build/libexec/
 # Application Quadlets ride the runtime extension (SDLC #1286). The generator

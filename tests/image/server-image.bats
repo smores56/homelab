@@ -445,16 +445,23 @@ contains() {
 	fi
 
 	# The port label ships as its own unit and is installed by the directory COPY,
-	# enabled with its siblings: the bind needs a host label no unit file can carry,
-	# so the write is a boot step that runs before the proxy rather than build state.
+	# enabled with its siblings. The image bakes the labels into its store (SDLC
+	# #1374); the unit only converges a host whose store lost one, through the
+	# shared helper, so a healthy boot performs no write.
 	label=hosts/server/units/systemd/selinux-caddy-proxy.service
 	run test -s "$label"
 	assert_success
 	contains 'COPY hosts/server/units/systemd/ /usr/lib/systemd/system/' "$server_containerfile"
-	contains 'semanage port -a -t http_port_t -p tcp "$port"' "$label"
+	contains 'ExecStart=/usr/libexec/selinux-policy-converge ports' "$label"
 	# Both halves of the path: Caddy binds 8385 (name_bind) and forwards to the
 	# GUI's 8384 (name_connect), and each is denied without the http_port_t label.
-	contains 'for port in 8385 8384; do' "$label"
+	helper=hosts/server/scripts/selinux-policy-converge.sh
+	contains 'proxy_ports=(8385 8384)' "$helper"
+	contains 'semanage port -a -t http_port_t -p tcp "$port"' "$helper"
+	# The write is the helper's; the unit may not run it directly.
+	if grep -qE 'semanage port -[am]' "$label"; then
+		fail "$label writes a port label directly: the converge helper owns the write"
+	fi
 	# The label is written by a binary the base must carry; the image asserts it at
 	# build time rather than finding out at a boot that cannot bind.
 	contains 'test -x /usr/bin/semanage' "$server_containerfile"

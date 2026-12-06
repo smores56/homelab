@@ -52,6 +52,28 @@ check "no policy loader script ships" \
   test ! -e scripts/selinux-sudo-rssh-load.sh
 check "the image wires no policy loader" lacks 'selinux-sudo-rssh' hosts/server/Containerfile
 
+# The two boot units converge the image's policy store instead of writing it on
+# every boot (SDLC #1374): the image bakes homelab at 400 and the Caddy port
+# labels, and a healthy boot must leave /etc/selinux byte-identical to the
+# /usr/etc default so bootc can soft-reboot. A unit that ran the write itself
+# would rebuild the store every boot and undo that, so the writes live in the one
+# helper and both units only name it with their mode.
+check "the module unit converges rather than installs" \
+  has 'ExecStart=/usr/libexec/selinux-policy-converge module' \
+  hosts/server/units/systemd/selinux-nvidia-map.service
+check "the port unit converges rather than labels" \
+  has 'ExecStart=/usr/libexec/selinux-policy-converge ports' \
+  hosts/server/units/systemd/selinux-caddy-proxy.service
+check "the image installs the converge helper" \
+  has 'hosts/server/scripts/selinux-policy-converge.sh' hosts/server/Containerfile
+check "the converge helper is executable" test -x hosts/server/scripts/selinux-policy-converge.sh
+if grep -rqE '^Exec[A-Za-z]*=.*(semodule[[:space:]].*(-i|-r)([[:space:]]|$)|semanage[[:space:]]+port[[:space:]].*(-a|-m)([[:space:]]|$))' \
+  hosts/server/units/systemd/; then
+  bad "no boot unit writes the policy store unconditionally"
+else
+  ok "no boot unit writes the policy store unconditionally"
+fi
+
 # The retired TOTP stack may not leave a trace: the skill moved to a touch, and a
 # leftover usersfile, enrollment script or package reference would be state
 # nothing reads and the runbooks would still describe. A checker names the
