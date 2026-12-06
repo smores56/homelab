@@ -52,15 +52,16 @@ RUN git config --system --add safe.directory '*' \
     && git config --system user.name 'smores56-agent' \
     && git config --system user.email 'smores56-agent@users.noreply.github.com' \
     && git config --system credential.https://github.com.helper '!/usr/local/bin/agent-git-credential' \
-    && git config --system credential.https://github.com.useHttpPath false
+    && git config --system credential.https://github.com.useHttpPath true
 
 # The sdlc CLI is not baked in: the general deployment mounts `/srv/git` and the
 # wrapper runs `sdlc_issues.py` from the checkout there. That keeps one copy of
 # the CLI, in its own repository, and no build-time credential is involved. The
-# phase skills are seeded from the same checkout by `agent-config-seed.sh`; this
-# image only needs the CLI wrapper. The wrappers are the identity split -- `gh`
-# is the machine user, `sdlc` is smores56 -- and both read mounted files rather
-# than the gateway environment.
+# workspace skills path is a symlink to the same checkout's `skills/`; this image
+# only needs the CLI wrapper. The wrappers are the identity split -- `gh` is the
+# machine user, `sdlc` is smores56 -- and both read mounted files rather than the
+# gateway environment. Git uses the same split by path: the helper sends the sdlc
+# token only to `github.com/smores56/sdlc` and the machine token elsewhere.
 COPY images/nanobot/bin/gh /usr/local/bin/gh
 COPY images/nanobot/bin/sdlc /usr/local/bin/sdlc
 COPY images/nanobot/bin/agent-git-credential /usr/local/bin/agent-git-credential
