@@ -694,25 +694,38 @@ mta_sts_block() {
     "$root/usr/share/homelab/Caddyfile"
 }
 
+# The heredoc's body, from its first line to the marker: the marker line is where
+# a status token would sit, and `POLICY 500` leaves every keyword in place.
+mta_sts_document() {
+  awk '/^[[:space:]]*respond \/\.well-known\/mta-sts\.txt <<POLICY$/ { f = 1; next }
+       f && /^POLICY$/ { exit }
+       f { print }' "$root/usr/share/homelab/Caddyfile"
+}
+
 # Thundermail publishes a policy and issues a certificate for its own names only,
 # and states custom-domain MTA-STS is not automated (support.tb.pro, "What is
 # MTA-STS, and when do I need to publish it?"), so the name a sender fetches is
-# this box's to answer. The document has to be the provider's content — a policy
-# naming the wrong MX is worse than none, because a sender in `enforce` then
-# declines the real one — and it has to be the only thing on the name: no proxy
-# and no file root mean one path answers and every other is a 404.
+# this box's to answer. The document is a contract, not a set of keywords: a
+# status other than 200 is discarded (RFC 8461 §3.3), a second `mx` widens what
+# a sender in `enforce` accepts, and the id in the TXT is what makes a cached
+# sender re-fetch. Comparing the body whole is what keeps all three visible.
 mta_sts_policy() {
-  local block
+  local block doc
   block=$(mta_sts_block) || return 1
   [[ -n $block ]] || return 1
-  [[ $block == *'respond /.well-known/mta-sts.txt'* ]] || return 1
-  [[ $block == *'version: STSv1'* ]] || return 1
-  [[ $block == *'mode: testing'* ]] || return 1
-  [[ $block == *'max_age: 86400'* ]] || return 1
-  [[ $block == *'mx: mail.thundermail.com'* ]] || return 1
-  [[ $block == *'respond 404'* ]] || return 1
-  [[ $block != *'reverse_proxy'* ]] || return 1
-  [[ $block != *'file_server'* ]]
+
+  doc=$(mta_sts_document) || return 1
+  [[ $doc == 'version: STSv1
+mode: testing
+max_age: 86400
+mx: mail.thundermail.com' ]] || return 1
+
+  # One path answers, and the name answers nothing else: the marker closes the
+  # document alone, the catch-all is a 404, and a proxy, a file root or a
+  # redirect here would be a second URL under a name fetched without credentials.
+  grep -qxF 'POLICY' <<<"$block" || return 1
+  grep -qE '^[[:space:]]*respond 404$' <<<"$block" || return 1
+  ! grep -qE '^[[:space:]]*(reverse_proxy|file_server|redir)\b' <<<"$block"
 }
 
 terminal_name_headers() {

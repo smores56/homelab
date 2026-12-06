@@ -147,13 +147,14 @@ mta-sts.sammohr.dev {
 			disable_http_challenge
 		}
 	}
+	# Heredoc, not a quoted string: the document is what this block is for, and
+	# the blank line before the marker is its trailing newline (caddy strips one).
+	# RFC 8461 §3.2 makes the terminator optional, so that is shape, not a rule.
 	respond /.well-known/mta-sts.txt <<POLICY
 version: STSv1
 mode: testing
 max_age: 86400
 mx: mail.thundermail.com
-# The blank line above is the document's trailing newline: caddy strips one, so
-# removing it as stray whitespace drops the terminator silently.
 
 POLICY
 	respond 404

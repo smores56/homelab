@@ -115,6 +115,8 @@ the terminal name is renamed|Caddy serves terminal.sammohr.dev|hosts/edge/rootfs
 the MTA-STS name is renamed|Caddy serves mta-sts.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mta-sts\.sammohr\.dev#mta-sts.example.dev#
 the MTA-STS policy names the wrong MX|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mx: mail\.thundermail\.com$#mx: mail.example.com#
 the MTA-STS name answers every path|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^[[:space:]]*respond 404$##
+the MTA-STS document answers a status a sender discards|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^POLICY$#POLICY 500#
+the MTA-STS policy names a second MX|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mx: mail\.thundermail\.com$#mx: mail.thundermail.com\nmx: mail.example.com#
 the terminal proxies the host instead of its Service|Caddy proxies the terminal to the Service upstream|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy \{\$TERMINAL_UPSTREAM[^}]*\}#reverse_proxy https://smortress.example#
 the terminal name loses HSTS|the terminal name carries HSTS and noindex|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#Strict-Transport-Security#d
 the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
