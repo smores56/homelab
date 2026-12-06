@@ -1075,8 +1075,7 @@ to the boot after the update: read it without `-b` for the run that staged it.
 `TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. An
 update that fails pages: both update units carry `OnFailure=` to the page unit,
 which reads `/run/homelab/secrets/notifications.yaml`, so a host whose secret
-was never seeded says so in the journal instead of paging nowhere. The page
-names the host, the unit and its result.
+was never seeded says so in the journal instead of paging nowhere.
 
 A successful window ends with the restart it asked bootc for, and systemd sends
 that restart as `SIGTERM` to `platform-update.service`. The unit names the signal

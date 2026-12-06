@@ -268,8 +268,7 @@ trusts the repository, so the switch verifies the signature it pulls.
 
 **An update that fails pages.** The unit carries
 `OnFailure=deploy-page@%n.service`, which runs `/usr/libexec/deploy-page`: the
-page names the host, the failed unit and its result, and carries the tail of its
-status. The page unit is
+page names the failed unit and carries the tail of its status. The page unit is
 rendered into the image from `lib/systemd/units/deploy-page@.service.in`, the same body
 the server runs, with this host's values from `lib/hosts.d/edge.env`. Its
 dead-man URL is the operator's, staged on the box once and read from
