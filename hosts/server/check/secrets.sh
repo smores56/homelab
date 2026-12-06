@@ -427,7 +427,6 @@ declare -A unlisted_why=(
   ["selinux-caddy-proxy.service"]='ConditionSecurity on SELinux: without SELinux there is no port label to write and the unit is skipped, not failed, and a oneshot that stays active after success reads as running for the rest of the boot'
   ["sysext-first-boot.service"]='ConditionPathExists on the extension image: a host that has one is skipped at boot, and a host that does not is one merge away from the runtime plane, so either state is healthy'
   ["sysext-boot.service"]='applies the extension already on disk before timers.target, and pages through OnFailure when it cannot: an extension-plane fault belongs to the operator, and a rolled-back image would not have merged it either'
-  ["agent-mail-stream.service"]='a mail collector that cannot reach the provider is a feed that lags, not a host that failed to deploy: the pull, the TLS peer and the shared app password all fail downstream of this image, and a rollback would not create any of them'
   ["syncthing-gui-proxy.service"]='the loopback proxy in front of the Syncthing GUI (design #897, T1/T2): it is that GUI route, so a dead proxy is a URL that 502s, not a host that rolled back onto an image that deployed cleanly'
   # The boot counter's two units are boot plumbing, not serving signals: a host
   # that cannot write /boot has no counter, and greenboot journals that, but

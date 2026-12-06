@@ -42,6 +42,35 @@ required=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
     assert [ ! -e "$BATS_TEST_TMPDIR/root/usr/lib/systemd/system/work.service" ]
 }
 
+# A drop-in row is one fragment in a directory the image ships whole (SDLC
+# #1335). An empty `*.service.d/` left behind is a directory the next image's
+# fragments would land in beside a payload-owned unit, so the row takes the
+# directory with it -- but only when its file was the last content. A sibling the
+# image still owns is the image's.
+@test "a drop-in row removes the empty service.d directory" {
+    install -d "$BATS_TEST_TMPDIR/root/usr/lib/systemd/system/work@x.service.d"
+    printf '[Service]\n' >"$BATS_TEST_TMPDIR/root/usr/lib/systemd/system/work@x.service.d/10-collect.conf"
+    printf 'hosts/server/units/systemd/work@x.service.d/10-collect.conf\t/usr/lib/systemd/system/work@x.service.d/10-collect.conf\n' \
+        >"$BATS_TEST_TMPDIR/payload.tsv"
+
+    run "$prune" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --root "$BATS_TEST_TMPDIR/root"
+    assert_success
+    assert [ ! -e "$BATS_TEST_TMPDIR/root/usr/lib/systemd/system/work@x.service.d" ]
+}
+
+@test "a drop-in row leaves a service.d directory the image still fills" {
+    install -d "$BATS_TEST_TMPDIR/root/usr/lib/systemd/system/work@x.service.d"
+    printf '[Service]\n' >"$BATS_TEST_TMPDIR/root/usr/lib/systemd/system/work@x.service.d/10-collect.conf"
+    printf '[Service]\n' >"$BATS_TEST_TMPDIR/root/usr/lib/systemd/system/work@x.service.d/20-image.conf"
+    printf 'hosts/server/units/systemd/work@x.service.d/10-collect.conf\t/usr/lib/systemd/system/work@x.service.d/10-collect.conf\n' \
+        >"$BATS_TEST_TMPDIR/payload.tsv"
+
+    run "$prune" --manifest "$BATS_TEST_TMPDIR/payload.tsv" --root "$BATS_TEST_TMPDIR/root"
+    assert_success
+    assert [ ! -e "$BATS_TEST_TMPDIR/root/usr/lib/systemd/system/work@x.service.d/10-collect.conf" ]
+    assert [ -e "$BATS_TEST_TMPDIR/root/usr/lib/systemd/system/work@x.service.d/20-image.conf" ]
+}
+
 @test "a row the image does not have is tolerated" {
     install -d "$BATS_TEST_TMPDIR/root/usr/libexec"
     printf 'hosts/server/scripts/absent.sh\t/usr/libexec/absent\n' >"$BATS_TEST_TMPDIR/payload.tsv"

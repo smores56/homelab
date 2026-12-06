@@ -59,4 +59,12 @@ while IFS=$'\t' read -r source dest; do
   [[ $dest == /usr/* ]] || die "the image holds /usr only: $dest"
   [[ $dest == */ ]] && dest+=$(basename -- "$source")
   rm -f -- "${root%/}$dest"
+  # A drop-in row is one file in a directory the image ships whole, and an empty
+  # `*.service.d/` left behind is a directory the next image's fragments would
+  # land in beside a payload-owned unit (SDLC #1335). It is removed only when the
+  # row's file was its last content: a sibling the image still owns is the image's.
+  parent=$(dirname -- "${root%/}$dest")
+  if [[ $parent == *.d ]]; then
+    rmdir -- "$parent" 2>/dev/null || true
+  fi
 done <"$manifest"
