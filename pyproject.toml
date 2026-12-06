@@ -15,6 +15,9 @@ pythonpath = [".", "lib/python"]
 [tool.ruff]
 line-length = 100
 target-version = "py314"
+# Vendored verbatim from smores56/sdlc for the nanobot image; its formatting is
+# that repository's, and re-copying must not require a reformat here.
+extend-exclude = ["images/nanobot/sdlc"]
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, warnings, import order, pyupgrade and bugbear: the

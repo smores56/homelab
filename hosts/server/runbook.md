@@ -553,9 +553,10 @@ done
 
 ### 2.4 The machine user and its scoped token
 
-The general shell agents act on GitHub as a dedicated machine account, never as
+The general shell's `gh` acts on GitHub as a dedicated machine account, never as
 `smores56`, with a ceiling of Write: push branches, open pull requests, edit
-issues, and nothing else.
+issues, and nothing else. The one exception is `sdlc`, which acts as `smores56`
+with the fine-grained registry token in §2.6.
 
 1. Create the account in a browser, with an address that is not the owner's and not
    a `+` alias; enable TOTP 2FA, store the recovery codes, add no SSH key, OAuth
@@ -593,6 +594,19 @@ issues, and nothing else.
      --jq '.[] | select(.isArchived|not) | .name')
    ```
 
+4. Author the machine PAT into the host's SOPS bundle, as the operator:
+
+   ```sh
+   scripts/secrets-operator.sh edit agent-machine-github-token.yaml
+   scripts/secrets-operator.sh stage agent-machine-github-token.yaml
+   sudo systemctl restart quadlet-secrets.service agent-general.service
+   ```
+
+   The general agent's `gh` wrapper and its git credential helper read
+   `/run/secrets/agent-machine-github-token`; the gateway environment never
+   holds the value. `agent-general.service` mounts it; `agent-local.service`
+   mounts no token and its `gh` fails closed.
+
 ### 2.5 Prove the ceiling
 
 A plain `git push` authenticates as the owner even when the URL carries
@@ -626,10 +640,33 @@ copies:
 rm -f ~/.config/smores56-agent/owner-token ~/.config/smores56-agent/token
 ```
 
-Rotating the machine PAT is: revoke it as the machine user and create a
-replacement with scope `repo` only. It is an operator-held bootstrap credential,
-not a SOPS value: `agent-github-token.yaml` is `repo-archive.service`'s and must
-be a token owned by `smores56`.
+Rotating the machine PAT is: revoke it as the machine user, create a
+replacement with scope `repo` only, then `scripts/secrets-operator.sh edit
+agent-machine-github-token.yaml`, stage it, and restart `quadlet-secrets.service
+agent-general.service`. The operator's `~/.config/smores56-agent/token` is only
+for the probe above; the host's copy is the SOPS value.
+
+### 2.6 The sdlc token
+
+The general agent's `sdlc` command must act as `smores56`, not the machine user:
+approval is checked against the owner's login and the file registry belongs to
+the owner. A fine-grained PAT cannot be handed to another account, so this is
+`smores56`'s own token, scoped to one repository:
+
+- **Repository:** `smores56/sdlc` only.
+- **Permissions:** Metadata read, Issues read/write, Contents read/write. The
+  last one is for the file registry; do not widen it to other repositories.
+
+Author the replacement into `agents.json` and stage it; the general unit mounts
+`/run/secrets/sdlc-github-token` and the `sdlc` wrapper selects it for the CLI
+and its child `gh`. `gh` on its own still uses the machine token, because the
+`gh` wrapper respects an existing `GH_TOKEN`.
+
+```sh
+scripts/secrets-operator.sh edit sdlc-github-token.yaml
+scripts/secrets-operator.sh stage sdlc-github-token.yaml
+sudo systemctl restart quadlet-secrets.service agent-general.service
+```
 
 ## 3. Secrets and rotation
 
@@ -731,6 +768,10 @@ when it started, so the WebUI keeps accepting the old password until it restarts
 The password is written into the dataset config, so the agent process itself can
 read it; the boundary that matters is the mount and the network, not the login
 gate.
+
+The two GitHub credentials are not in this list: the machine PAT and the sdlc
+token are §2.4 and §2.6, and a rotation restarts `quadlet-secrets.service
+agent-general.service`.
 
 **The WebUI passwords sit inside a restorable dataset**, so they are in the Restic
 snapshots and in R2; they gate only their own deployment. The provider key is in

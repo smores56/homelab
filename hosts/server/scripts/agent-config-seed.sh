@@ -156,6 +156,18 @@ for spec in personal:local general:general; do
   # whole invocation on a fresh dataset.
   install -d -o 1000 -g 1000 -m 0750 "$home/.nanobot" "$home/.nanobot/updates"
 
+  # nanobot discovers skills under `$workspace/skills`, and the workspace is
+  # /opt/data/workspace. The phase skills are the general deployment's: the
+  # personal side has no GitHub identity and its local model is sized for the
+  # data plane. Seed the vendored copy once (`cp -n`) so an agent edit survives
+  # a reboot; a platform change to a skill is a re-copy commit, not a silent
+  # overwrite of the live agent's copy.
+  if [[ $state == general ]]; then
+    install -d -o 1000 -g 1000 -m 0750 "$home/workspace" "$home/workspace/skills"
+    cp -rn "$template_dir/skills/." "$home/workspace/skills/"
+    chown -R 1000:1000 "$home/workspace/skills"
+  fi
+
   # The collectors' quarantine and the derived index exist only on the personal
   # side: every raw collector is personal, and the general deployment has no
   # source to collect or index.

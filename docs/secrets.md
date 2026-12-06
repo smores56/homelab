@@ -40,7 +40,8 @@ while the two disagree.
 | `agent-thundermail-app-password.yaml` | `secrets/apps.json` key `agent.thundermail_app_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/repo-archive.service` |
-| `sdlc-github-token.yaml` | `secrets/agents.json` key `agent.sdlc_github_token`, value | `root:root` `0400` | staged: no consumer yet |
+| `agent-machine-github-token.yaml` | `secrets/agents.json` key `agent.machine_github_token`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
+| `sdlc-github-token.yaml` | `secrets/agents.json` key `agent.sdlc_github_token`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
@@ -73,6 +74,11 @@ Every row the list below does not name rotates with `edit + stage`.
   agent's credentials" — the writers restart before the containers that read
   them. `agent-hosted-key.yaml` reaches `agent-proxy.service` alone through
   `AGENT_PROXY_KEY_FILE`, never a gateway.
+- `agent-machine-github-token.yaml`: the `smores56-agent` machine user's
+  classic `repo` PAT. Revoke it as the machine user, issue a replacement with
+  `repo` only, then edit + stage; the general agent's `gh` wrapper and git
+  credential helper read the staged file. It is not the owner's token and it
+  cannot touch `.github/workflows/**`.
 - `agent-github-token.yaml`: revoke the PAT at GitHub, then edit + stage. The
   token must belong to `smores56` itself: the capture reads `/user/repos` for
   private repositories and the tool falls back to the public half of
@@ -83,12 +89,13 @@ Every row the list below does not name rotates with `edit + stage`.
   mounts that one file read-only; the capture hands it to `git` through
   `GIT_ASKPASS`. Neither a clone URL, the container's argv nor an archive
   `.git/config` ever holds it.
-- `sdlc-github-token.yaml`: revoke and issue a replacement, then edit + stage;
-  both tokens live in `agents.json`, so one stage covers the pair. A fine-grained
-  PAT belongs to the account that owns the repository, so this one is
-  `smores56`'s, cannot be handed to the machine user, and cannot be re-scoped.
-  The index marks it `staged`: the decrypt lands it and no host reader exists
-  until its consumer does.
+- `sdlc-github-token.yaml`: revoke and issue a replacement as `smores56`, then
+  edit + stage. A fine-grained PAT belongs to the account that owns the
+  repository, so this one is `smores56`'s and cannot be handed to the machine
+  user. Scope it to `smores56/sdlc` alone with Metadata read, Issues read/write,
+  and Contents read/write (the file registry needs the last one); the general
+  agent's `sdlc` wrapper selects it and passes it to the CLI's child `gh`. It is
+  not a general-purpose owner token.
 - `simplefin-access-url.yaml`: re-issue the access URL at SimpleFIN.
 
 ## The operator store
@@ -146,8 +153,9 @@ bundles the committed manifest names.
 - `/etc/homelab/secrets.manifest` is a copy — do not hand-edit it. Adding a secret is one commit: an index entry, its key in a bundle, and the consumer that reads it.
 - The ciphertext the image carries under `/etc/homelab/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
 - `boot.json["r2"]` is generated. A hand edit survives until the next `scripts/cloudflare-derive.sh` run.
-- Nothing about the agent's GitHub write path is a GitHub App, and no `github-*` logical host may come back: the dispatcher's systemd credentials are the only path.
-- An interactive session acts as `smores56`, the ruleset bypass actor. Only a general job gets the machine user, and the dispatcher, not the model, chooses the mount.
+- Nothing about the agent's GitHub write path is a GitHub App, and no `github-*` logical host may come back: the mounted token files and the wrapper scripts are the only path.
+- The general agent's `gh` is the machine user and its `sdlc` is `smores56`. The wrappers choose the token, not the model, and both token files are readable by the agent: the machine user's rulesets and the sdlc token's one-repository scope are what bound a leak.
+- The sdlc token is fine-grained to `smores56/sdlc` with Issues and Contents read/write, because the registry is moving to file-based state. It is not a general-purpose `smores56` token; do not widen it.
 - The machine user's PAT is classic and non-expiring: what bounds a leak is the rulesets and the absent `workflow` scope, not a lifetime.
 - The agent may restart its runtime; it may not re-pin it. Bumping `agent-runtime` or the server image is a pull request to this repository, and the required approving review makes that your merge.
 - The image signature policy on the laptop is the machine-local `/etc/containers/policy.json`: emptying it disables verification until the backup is restored, and it is the escape hatch of last resort.
