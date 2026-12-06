@@ -3,7 +3,7 @@
 The steps for the public VPS (`smoresnet`): render its Ignition, install it from the
 live ISO, bootstrap the values only a person can supply, and release a build. It
 runs the repository's own signed image and terminates TLS for `bootstrap`, `mta-sts`,
-`photos`, `opds`, `recovery` and `terminal`.
+`photos`, `opds` and `recovery`.
 
 **There are no provider snapshots and no API**: a rebuild from the live ISO is the
 only way back, so anything stateful that the image and `edge-bootstrap.sh` do not
@@ -514,7 +514,7 @@ floor. Caddy keeps an existing certificate until it renews, so a merge that
 changes the key type does not reissue immediately. Force it once:
 
 ```sh
-for name in bootstrap photos opds recovery terminal mta-sts; do
+for name in bootstrap photos opds recovery mta-sts; do
   sudo rm -rf /var/lib/caddy/.local/share/caddy/certificates/*/"$name.sammohr.dev"
 done
 sudo systemctl restart caddy.service
@@ -523,7 +523,7 @@ sudo systemctl restart caddy.service
 Prove the leaf is P-384 and the handshake is TLS 1.3:
 
 ```sh
-for name in bootstrap photos opds recovery terminal mta-sts; do
+for name in bootstrap photos opds recovery mta-sts; do
   echo | openssl s_client -connect "$name.sammohr.dev:443" -servername "$name.sammohr.dev" 2>/dev/null \
     | openssl x509 -noout -text | grep -E 'Public-Key|Signature Algorithm' | head -2
 done

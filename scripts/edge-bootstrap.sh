@@ -186,7 +186,6 @@ tailnet_domain=${SMORTRESS_FQDN#*.}
   die "SMORTRESS_FQDN '$SMORTRESS_FQDN' has no tailnet domain (want smortress.<tailnet>.ts.net)"
 IMMICH_UPSTREAM=https://immich.$tailnet_domain
 OPDS_UPSTREAM=https://opds.$tailnet_domain
-TERMINAL_UPSTREAM=https://terminal.$tailnet_domain
 
 # read_document: the secret document off stdin, into $offered.
 #
@@ -284,12 +283,12 @@ write_secrets() {
 
 # caddy_validate runs the unit's own ExecStartPre with the values about to be
 # installed, before the file they belong to is replaced: a bad environment must
-# never take down a proxy that is serving three public names. Caddy substitutes
+# never take down a proxy that is serving two public names. Caddy substitutes
 # the environment at parse time, so an exported value and the file it will read
 # are the same input.
 caddy_validate() {
   (
-    export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM TERMINAL_UPSTREAM
+    export SMORTRESS_FQDN EDGE_ACME_EMAIL IMMICH_UPSTREAM OPDS_UPSTREAM
     "$caddy_bin" validate --config "$caddy_config" --adapter caddyfile >/dev/null
   ) || die "$caddy_bin refused $caddy_config with these values; $site_env is unchanged"
 }
@@ -306,7 +305,6 @@ write_site_env() {
     printf 'EDGE_ACME_EMAIL=%s\n' "$EDGE_ACME_EMAIL"
     printf 'IMMICH_UPSTREAM=%s\n' "$IMMICH_UPSTREAM"
     printf 'OPDS_UPSTREAM=%s\n' "$OPDS_UPSTREAM"
-    printf 'TERMINAL_UPSTREAM=%s\n' "$TERMINAL_UPSTREAM"
   } >"$tmp" || {
     rm -f -- "$tmp"
     die "cannot write $tmp"

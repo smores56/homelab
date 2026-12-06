@@ -200,15 +200,6 @@ locals {
         dst = ["svc:opds"]
         ip  = ["443"]
       },
-      {
-        # The public terminal, the one Service here that ends in a shell rather
-        # than an application. The grant is deliberate and the narrowest that
-        # publishes the name: the login token is the gate, its reach is recorded
-        # in hosts/server/runbook.md, and nothing else on the host is admitted.
-        src = ["tag:vps"]
-        dst = ["svc:terminal"]
-        ip  = ["443"]
-      },
     ]
 
     # The advertisement is the host's own, so it approves itself: without an
@@ -276,14 +267,13 @@ locals {
         # comment above says they cannot; what matters is that this list and the
         # accept test below name every Service the edge is granted.
         src  = "tag:vps"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
       },
       {
-        # The edge's admitted set, one Service per grant. The terminal is here
-        # because terminal.sammohr.dev is Caddy proxying svc:terminal; a grant
-        # added above without a line here fails the policy save.
+        # The edge's admitted set, one Service per grant; a grant added above
+        # without a line here fails the policy save.
         src    = "tag:vps"
-        accept = ["svc:opds:443", "svc:immich:443", "svc:terminal:443"]
+        accept = ["svc:opds:443", "svc:immich:443"]
       },
       {
         # The names probe reaches, through the grants above, one port on each of
