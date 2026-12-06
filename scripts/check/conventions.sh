@@ -36,9 +36,12 @@ extensions='^(\.[a-z0-9]+)*$'
 
 # python_scope <path through this component>: Python's import syntax decides the
 # name below lib/python and below each application package, and an application's
-# image/ build context is not importable, so its own names are kebab.
+# image/ build context is not importable, so its own names are kebab. The
+# nanobot image vendors the sdlc CLI, whose modules keep the upstream
+# snake_case names.
 python_scope() {
   case $1 in
+    images/nanobot/sdlc | images/nanobot/sdlc/*) return 0 ;;
     lib/python | lib/python/*) return 0 ;;
     apps | apps/*/image | apps/*/image/*) return 1 ;;
     apps/*) return 0 ;;
