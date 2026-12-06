@@ -4,9 +4,9 @@
 #
 # The host trusts the sha256 published beside the image, installs it atomically,
 # and lets systemd-sysext verify the verity signature at merge. A merge that
-# fails pages and leaves the previous image beside the new one; nothing probes
-# the plane afterwards, because a boot that is unprepared is the safe failure and
-# a half-swapped one is not.
+# fails pages and leaves the previous image beside the new one. A merge that
+# reports success is read back once: systemd ignores a mismatched extension at
+# log_debug, so the merged release file is the only proof /usr moved.
 #
 # Applying the plane is a pass of its own (SDLC #1246): the reload, the verify and
 # the start of the units the extension ships run on a night the digest did not
@@ -1388,4 +1388,31 @@ ships_users() {
     assert_failure
     assert_output --partial 'the merge did not land'
     assert [ -e "$SYSEXT_DIR/server.sysext.raw.prev" ]
+}
+
+# A host with no extension and no baseline is the laptop's and a local edge
+# build's normal first state. `systemd-sysext refresh` over nothing succeeds,
+# and there is no plane to read back; demanding a release file would page every
+# boot until the first fetch.
+@test "the boot path with nothing to merge does not probe a plane" {
+    rm -f "$SYSEXT_PLANE_ROOT/usr/lib/extension-release.d/extension-release.server"
+
+    run "$updater" --boot
+    assert_success
+    assert_output --partial 'boot:'
+}
+
+# The pre-check passed and the merge ran, but the plane the probe reads back
+# carries a different release: a systemd that ignored the new image leaves the
+# old version, which must fail the run.
+@test "a merge that leaves another version fails the run" {
+    publish one
+    printf 'ID=fedora\nVERSION_ID=%s\n' \
+        "$(. /etc/os-release && printf '%s' "$VERSION_ID")" >"$BATS_TEST_TMPDIR/matching-release"
+    export STUB_DISSECT_RELEASE=$BATS_TEST_TMPDIR/matching-release
+    printf 'ID=fedora\nVERSION_ID=44\n' >"$SYSEXT_PLANE_ROOT/usr/lib/extension-release.d/extension-release.server"
+
+    run "$updater"
+    assert_failure
+    assert_output --partial "the merged plane is version '44'"
 }

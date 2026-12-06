@@ -7,10 +7,12 @@
 # inside the image at merge time against the trust store the image ships, and the
 # merge is the only thing that puts files under /usr.
 #
-# Nothing here probes the plane afterwards. A merge either verifies or it fails,
-# and a failure pages: a boot whose extension did not land is unprepared, which is
-# the safe failure, while a half-swapped one is not. The previous image stays
-# beside the new one so the operator has the rollback in hand.
+# A merge either verifies or it fails, and a failure pages: a boot whose
+# extension did not land is unprepared, which is the safe failure, while a
+# half-swapped one is not. The previous image stays beside the new one so the
+# operator has the rollback in hand. A merge that reports success is read back
+# once (probe_plane): systemd ignores an extension it cannot match at
+# log_debug, so the merged release file is the only signal that /usr moved.
 #
 #   sysext-update            the timer: fetch, install, merge, then apply
 #   sysext-update --boot     the boot unit: merge what is on disk, then apply
@@ -235,11 +237,17 @@ if ((boot)); then
   # nothing it replaces, and the timer's first install creates one. Written
   # beside the live file and renamed, as the fetch path does.
   baseline_installed=0
+  # Nothing merged is not a plane that failed to land: a host with no file and
+  # no baseline (the laptop's and a local edge build's normal first state) has
+  # nothing to probe, and demanding a release there would page every boot.
+  probe=0
+  [[ -f $installed ]] && probe=1
   if [[ ! -f $installed && -s $baseline ]]; then
     install -d -m 0755 "$dir"
     install -m 0644 -- "$baseline" "$installed.new"
     mv -f -- "$installed.new" "$installed"
     baseline_installed=1
+    probe=1
     say "installed the image's baseline $baseline"
   fi
   if ! merge_now; then
@@ -251,7 +259,9 @@ if ((boot)); then
     fi
     exit 1
   fi
-  probe_plane || exit 1
+  if ((probe)); then
+    probe_plane || exit 1
+  fi
   merged="boot: refreshed $installed"
 else
   work=$(mktemp -d "${TMPDIR:-/var/tmp}/sysext.XXXXXX")
