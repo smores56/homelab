@@ -1150,8 +1150,12 @@ systemctl status apps-user.service quadlet-secrets.service
 ```
 
 A run that fails partway leaves the marker where it was, so the next tick
-converges from the same commit. Recovery is fix-forward: revert the tenant commit
-and the next tick converges to it. The converge reboots nothing.
+converges from the same commit. One failed probe pages; the second consecutive
+one reverts to `/var/lib/homelab/apps/previous` (the last commit whose probe
+passed), records `reverted-to` and `failed`, and pages with both commits. A tick
+whose tip is still the failed commit pages instead of re-applying it. To recover
+by hand, land a fixed tenant commit; the failed-commit guard clears when a new
+tip serves. The converge reboots nothing.
 
 Images float. `image` is `repo:tag` and every rendered unit carries
 `AutoUpdate=registry`, so `podman auto-update` restarts only the app whose tag
@@ -1161,8 +1165,8 @@ A registry that is unreachable costs the tick, not the converge.
 The probe is the run's verdict: it connects to each planned app's loopback port,
 names every app that refuses, and fails the unit, which pages through
 `OnFailure=`. The marker records convergence, never health: an app that dies an
-hour later changes nothing on the host, and the next tick's probe is what
-reports it.
+hour later changes nothing until the next tick's probe reports it — and two
+failed ticks are the automatic revert, not an hour of silence.
 
 The converge reaches the tenant manager **as the tenant**, through `runuser` and
 `XDG_RUNTIME_DIR=/run/user/<uid>`. It does not use `systemctl --user

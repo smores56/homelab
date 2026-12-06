@@ -244,7 +244,9 @@ designed for it.
    empty commit.
 3. **Compare with the marker.** `/var/lib/homelab/apps/commit` holds the commit
    this host last converged to. Equal means the tree is already installed: the run
-   moves images, probes, pings the check, and writes nothing on the host.
+   moves images, probes and pings the check. A no-op that probes clean writes
+   nothing (it also refreshes `previous` to this tip); one that fails writes the
+   failure counter and can revert, below.
 4. **Fetch and render.** The commit's tarball comes from `codeload.github.com`
    into a `0700` work directory, and a tree with no `apps/` is refused — an
    operator who means to empty the tenant leaves the directory. `secrets/apps.json`

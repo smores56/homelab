@@ -8,6 +8,8 @@
 load ../helpers
 load ./apps-sync-lib
 
+newtip=3333333333333333333333333333333333333333
+
 setup_file() {
 	apps_sync_setup_file
 	# The revert fetches by commit, so the fake serves one tarball per sha. The
@@ -18,6 +20,8 @@ setup_file() {
 	mkdir -p "$stage"
 	cp -a "$BATS_FILE_TMPDIR/stage/homelab-apps-$tip" "$stage/homelab-apps-$previous"
 	tar -czf "$BATS_FILE_TMPDIR/tarballs/$previous.tar.gz" -C "$stage" "homelab-apps-$previous"
+	cp -a "$BATS_FILE_TMPDIR/stage/homelab-apps-$tip" "$stage/homelab-apps-$newtip"
+	tar -czf "$BATS_FILE_TMPDIR/tarballs/$newtip.tar.gz" -C "$stage" "homelab-apps-$newtip"
 }
 
 setup() {
@@ -64,9 +68,11 @@ EOF
 	export DEPLOY_PING_SECRET=$BATS_TEST_TMPDIR/notifications.yaml
 	printf 'smortress-deploy: http://example.invalid/deploy\n' >"$DEPLOY_PING_SECRET"
 	: >"$BATS_FILE_TMPDIR/page.log"
-	# The host was already serving the previous commit.
+	# The host was already serving the previous commit, and that commit's probe
+	# passed: `previous` is the last healthy tip, so it is seeded as one.
 	mkdir -p "$(dirname -- "$DEPLOY_MARKER")"
 	printf '%s\n' "$previous" >"$DEPLOY_MARKER"
+	printf '%s\n' "$previous" >"$DEPLOY_PREVIOUS"
 }
 
 @test "one failed probe pages and does not revert" {
@@ -82,7 +88,7 @@ EOF
 	FAKE_PROBE_FAIL_MARKER=$tip sync_run
 	assert_failure
 	FAKE_PROBE_FAIL_MARKER=$tip sync_run
-	assert_failure
+	assert_success
 	assert_equal "$(cat "$DEPLOY_MARKER")" "$previous"
 	assert_equal "$(cat "$DEPLOY_REVERTED")" "$previous"
 	grep -q "/$previous" "$FAKE_CURL_LOG"
@@ -116,4 +122,18 @@ EOF
 	assert_equal "$(cat "$DEPLOY_MARKER")" "$previous"
 	assert_equal "$(grep -c "/$previous" "$FAKE_CURL_LOG")" 1
 	assert_contains "$output" "already failed a revert"
+}
+
+# The marker records convergence, not health: a commit that converged and then
+# failed its probe is not a revert target. The next tick's revert must land the
+# last commit whose probe passed, even after a newer, also-failing tip landed.
+@test "a new tip after a failure reverts to the last healthy commit, not the failed one" {
+	FAKE_TIP=$tip FAKE_PROBE_FAIL_MARKER=$tip sync_run
+	assert_failure
+	FAKE_TIP=$newtip FAKE_PROBE_FAIL_MARKER=$newtip sync_run
+	assert_success
+	assert_equal "$(cat "$DEPLOY_MARKER")" "$previous"
+	assert_equal "$(cat "$DEPLOY_PREVIOUS")" "$previous"
+	grep -q "$newtip" "$BATS_FILE_TMPDIR/page.log"
+	grep -q "$previous" "$BATS_FILE_TMPDIR/page.log"
 }

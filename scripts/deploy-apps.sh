@@ -13,9 +13,10 @@
 # commit recorded, so the next tick converges again instead of trusting it.
 #
 # The marker records convergence, not health: a container that starts and then
-# dies is the probe's business, and recovery is the next tenant commit. Nothing
-# here reverts, and `podman auto-update --rollback` covers only an image that
-# fails to start.
+# dies is the probe's business. One failed probe pages; two consecutive ones
+# revert once to the last commit whose probe passed (see handle_failure), and a
+# commit that already failed a revert is not re-applied. `podman auto-update
+# --rollback` still covers only an image that fails to start.
 #
 # Images are not its business: the rendered units carry a tag and
 # `AutoUpdate=registry`, and `podman auto-update` moves them independently.
@@ -458,10 +459,11 @@ sync() { # [<commit> [revert]]
     # quiet is exactly the one that has to notice an app went down.
     tenant_podman auto-update || warn "podman auto-update did not complete"
     if ! probe_plan "$plan_file"; then
-      handle_failure "$tip" "$revert"
-      return 1
+      local rc=0
+      handle_failure "$tip" "$revert" || rc=$?
+      return "$rc"
     fi
-    record_success
+    record_success "$tip"
     ping_check
     return 0
   fi
@@ -489,22 +491,17 @@ sync() { # [<commit> [revert]]
   # container, and rolls the previous image back when the new one does not start.
   # A registry that is unreachable costs the tick, not the converge.
   tenant_podman auto-update || warn "podman auto-update did not complete"
-  # The commit this tick replaces is the revert target, and only a forward tick
-  # records it: a revert must keep the last good commit as `previous`, not the
-  # failed one it is replacing.
-  if ((revert == 0)) && [[ -f $marker ]] && [[ $(<"$marker") != "$tip" ]]; then
-    write_state "$previous_marker" "$(<"$marker")"
-  fi
   write_marker "$tip"
   say "converged $count apps at homelab-apps $tip"
   # Health is observed, never recorded: the marker above says the tree landed,
   # and a probe failure exits non-zero so OnFailure pages. Two consecutive
   # failures are the automatic revert; one is only a page.
   if ! probe_plan "$plan_file"; then
-    handle_failure "$tip" "$revert"
-    return 1
+    local rc=0
+    handle_failure "$tip" "$revert" || rc=$?
+    return "$rc"
   fi
-  record_success
+  record_success "$tip"
   # A new tip that serves is what ends a revert's record; a no-op tick at the
   # reverted commit leaves it in place.
   if ((revert == 0)); then
@@ -516,8 +513,10 @@ sync() { # [<commit> [revert]]
 # write_state <path> <value>: the same whole-file replace the marker uses, so an
 # interrupted tick never leaves half a commit id where the next one reads it.
 write_state() {
-  local tmp
-  install -d -m 0700 "$(dirname -- "$1")"
+  local tmp dir
+  dir=$(dirname -- "$1")
+  # Do not chmod an existing directory: the marker and tmpfiles own its mode.
+  [[ -d $dir ]] || install -d -m 0700 "$dir"
   tmp=$(mktemp "$(dirname -- "$1")/.state.XXXXXX")
   printf '%s\n' "$2" >"$tmp"
   mv -f -- "$tmp" "$1"
@@ -528,8 +527,12 @@ read_state() { cat -- "$1" 2>/dev/null || true; }
 # A probe that passed is the tick's own reset: the counter is what "consecutive"
 # means. The reverted-to record outlives a successful revert so a host that
 # fails again pages instead of flapping; a forward tick that serves clears it.
-record_success() {
+record_success() { # <tip>
   rm -f -- "$failure_counter"
+  # `previous` is the last commit whose probe passed, never the marker: the
+  # marker records convergence, and a commit that converged and then failed is
+  # exactly the one a revert must not land.
+  write_state "$previous_marker" "$1"
 }
 
 # page_revert <failed> <reverted-to>: the page a revert sends, naming both
@@ -578,8 +581,20 @@ handle_failure() {
   warn "homelab-apps $failed failed $ticks consecutive probes; reverting to $previous"
   write_state "$reverted_marker" "$previous"
   write_state "$failed_marker" "$failed"
-  page_revert "$failed" "$previous"
-  sync "$previous" 1
+  # The revert runs in this shell, under this tick's lock and trap. Its work
+  # directory is not the one the EXIT trap knows, so it is removed here; the
+  # outer one is restored for the trap.
+  outer_work=$work
+  if sync "$previous" 1; then
+    page_revert "$failed" "$previous" reverted
+    rm -rf -- "${work:-}"
+    work=$outer_work
+    return 0
+  fi
+  page_revert "$failed" "$previous" failed
+  rm -rf -- "${work:-}"
+  work=$outer_work
+  return 1
 }
 
 # A marker without the units it describes is a restored or wiped tenant home,
