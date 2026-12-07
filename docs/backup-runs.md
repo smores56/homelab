@@ -4,7 +4,8 @@ A backup run is one point in time. Every service the run covers is read from the
 same recursive `tank@run-<id>` snapshot, so a database and the files beside it
 cannot disagree about when they were taken. `hosts/server/scripts/run-lifecycle.sh`
 owns that snapshot and nothing else; the per-service restore point is the Restic
-plane's job.
+plane's job, and T6's `restic-backup@.service` is the caller that starts a run,
+marks each service complete and closes it.
 
 ## The id
 
@@ -52,10 +53,11 @@ a named run.
 ## What is not here
 
 The service backup itself — the Restic snapshot, its tags, freshness and
-retention — belongs to the service plane. This program gives it the snapshot to
-read and the `complete` call that closes the service's part of the run. Until
-that caller exists the template has no `[Install]` section and no timer, so a
-run starts only when something names one.
+retention — belongs to the service plane (`hosts/server/scripts/restic-backup.sh`
+and `restic-verify.sh`). This program gives it the snapshot to read and the
+`complete` call that closes the service's part of the run. The template still
+has no `[Install]` section and no timer: a run starts only when a unit names one,
+and `restic-backup@<backend>.service` is that caller.
 
 The operator commands, including every `sudo` step, are in
-`hosts/server/runbook.md` §6.2.
+`hosts/server/runbook.md` §6.4 and §6.5.

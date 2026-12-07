@@ -22,42 +22,23 @@ init=hosts/server/scripts/restic-init.sh
 feeds_drill=hosts/server/scripts/restic-feeds-drill.sh
 unit=photos
 
-# unit_paths <unit>: the recorded path set the storage table names for the unit,
-# as the snapshot carries it. The verifier compares a snapshot's paths against
-# exactly this list, so the fixture backs up this list and no copy of it.
-unit_paths() {
+# service_paths <service>: the recorded path set the storage table names for the
+# service, as the snapshot carries it. The verifier compares a snapshot's paths
+# against exactly this list, so the fixture backs up this list and no copy of it.
+service_paths() {
     (
         # shellcheck source=/dev/null
         source hosts/server/scripts/storage-layout.sh
-        unit_paths_json "$1" x | jq -r '.[]'
+        service_paths_for "$1"
     )
 }
 
-# stage_json <unit>: the same set as one JSON array, for a state document.
-stage_json() {
-    (
-        # shellcheck source=/dev/null
-        source hosts/server/scripts/storage-layout.sh
-        unit_paths_json "$1" x
-    )
-}
-
-# stage_binds <unit> <backend>: "<stage path>\t<scratch source>" per dataset. The
-# stage path is what a snapshot records (`/photos`, `/lib/immich/postgres`) and
-# does not exist on the test machine; production bind-mounts each dataset's
-# snapshot directory there in the restic container, and so does the fixture.
-stage_binds() {
-    (
-        # shellcheck source=/dev/null
-        source hosts/server/scripts/storage-layout.sh
-        local key
-        for key in $(unit_keys "$1"); do
-            source=$(dataset_mount_for "$key")/.zfs/snapshot/$2
-            relative=$(dataset_relative_for "$key")
-            [[ -z $relative ]] || source+=/$relative
-            printf '%s\t%s\n' "$(dataset_stage_path "$key")" "$source"
-        done
-    )
+# service_paths_json <service>: the same set as one JSON array.
+service_paths_json() {
+    local path
+    local -a paths=()
+    while IFS= read -r path; do paths+=("$path"); done < <(service_paths "$1")
+    jq -cn --args '$ARGS.positional' -- "${paths[@]}"
 }
 
 # The file's fixture: the secrets both scripts read, the HTTP stub the aggregate
@@ -110,7 +91,7 @@ STUB
     # gets the real binary here; a test points RESTIC_BIN at its recording copy.
     export RESTIC_BIN=$restic_real
     export PODMAN_BIN=$fixture/bin/podman RESTIC_IMAGE=example.invalid/restic/restic@sha256:test
-    export RESTIC_HOST=smortress STUB_CURL_EXIT=0
+    export RESTIC_HOST=smortress RUN_ID=ssd-20261206T000000Z STUB_CURL_EXIT=0
     export HOMELAB_SECRETS_DIR=$secrets RESTIC_PASSWORD_FILE=$secrets/restic-password.yaml
     export RESTIC_CACHE_DIR=$BATS_FILE_TMPDIR/cache
     # The host's own retry and deadline knobs are not under test, here or below.
@@ -189,7 +170,7 @@ STUB
     export RESTIC_CHECK_URL=https://healthcheck.invalid/ping/abc
     printf 'smortress-restic: %s\n' "$RESTIC_CHECK_URL" >"$work/notifications.yaml"
     export DEPLOY_PING_SECRET=$work/notifications.yaml DEPLOY_CURL_BIN=$fixture/bin/curl
-    export RESTIC_HOST=smortress CURL_BIN=$fixture/bin/curl CURL_LOG=$work/curl
+    export RESTIC_HOST=smortress RUN_ID=ssd-20261206T000000Z CURL_BIN=$fixture/bin/curl CURL_LOG=$work/curl
     export STUB_CURL_EXIT=0
     export RESTIC_BIN=$work/bin/restic RESTIC_CALL_LOG=$work/restic-calls
     : >"$RESTIC_CALL_LOG"
@@ -198,22 +179,23 @@ STUB
     export RESTIC_ATTEMPTS=1 RESTIC_RETRY_SLEEP_LOCAL=0
 }
 
-# seed_paths <backend>: the unit's staging tree for that backend, at the paths
+# seed_paths <backend>: the service's tree for that backend, at the stable paths
 # the storage table names. The recorded path set does not carry the backend, so
 # both repositories hold the same paths and each is backed up from its own tree.
 seed_paths() {
-    local stage source unit=${backup_unit:-$unit}
+    local path source service=${backup_unit:-$unit}
     pairs=()
     paths=()
-    while IFS=$'\t' read -r stage source; do
+    while IFS= read -r path; do
+        source=$work/live$path
         install -d -m 0755 "$source"
         printf 'fixture\n' >"$source/one.txt"
         # A case that needs a shape other than one.txt (the feeds drill) names
         # a function here; every other case leaves it unset.
-        [[ -z ${seed_extra:-} ]] || "$seed_extra" "$stage" "$source"
-        pairs+=("$stage" "$source")
-        paths+=("$stage")
-    done < <(stage_binds "$unit" "$1")
+        [[ -z ${seed_extra:-} ]] || "$seed_extra" "$path" "$source"
+        pairs+=("$path" "$source")
+        paths+=("$path")
+    done < <(service_paths "$service")
 }
 
 # back_up <backend> [<restic backup flag>...]: one snapshot of the unit's tree,
@@ -247,8 +229,8 @@ back_up() {
         env -u RESTIC_PASSWORD_FILE -u RESTIC_CACHE_DIR -u RESTIC_REPOSITORY \
         TMPDIR=/tmp RESTIC_PASSWORD="$(cat -- "$RESTIC_PASSWORD_FILE")" \
         chroot "$root" /restic --no-cache -r /repo backup \
-        --host "$RESTIC_HOST" --tag "unit:$unit" --tag "host:$RESTIC_HOST" \
-        --json "$@" "${paths[@]}" 2>"$stderr" >"$json" || rc=$?
+        --host "$RESTIC_HOST" --tag "run:$RUN_ID" --tag "unit:$unit" \
+        --tag "host:$RESTIC_HOST" --json "$@" "${paths[@]}" 2>"$stderr" >"$json" || rc=$?
     sid=$(jq -r 'select(.message_type == "summary") | .snapshot_id' "$json")
     rm -rf -- "$RESTIC_BASE/$backend/restic"
     cp -a -- "$root/repo" "$RESTIC_BASE/$backend/restic"
@@ -288,27 +270,27 @@ template_repository() {
     verified_id=$(cat -- "$template/$shape.id")
 }
 
-# seed_state <backend> <unit> <result> <snapshot>: the durable state and journal
-# a run with that result leaves, for the one unit under test. The path set is
-# the table's, which is what a successful run records.
+# seed_state <backend> <service> <result> <snapshot>: the durable state and
+# journal a run with that result leaves, for the one service under test. The
+# path set is the table's, which is what a successful run records, and the run
+# is the id the fixture's snapshots carry.
 seed_state() {
     local backend=$1 name=$2 result=$3 snap=$4 now
     now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     install -d -m 0700 "$state/state" "$state/journal"
-    jq -n --arg b "$backend" --arg u "$name" --arg now "$now" \
-        --arg result "$result" --arg snap "$snap" \
-        --argjson p "$(stage_json "$name")" '
-        {schema: 2, backend: $b, unit: $u, host: "smortress",
-         repository: "test",
-         paths: $p,
-         last_attempt: {n: 1, start: $now, end: $now, exit: 0,
+    jq -n --arg b "$backend" --arg s "$name" --arg now "$now" \
+        --arg result "$result" --arg snap "$snap" --arg run "$RUN_ID" \
+        --argjson p "$(service_paths_json "$name")" '
+        {schema: 3, backend: $b, service: $s, host: "smortress",
+         repository: "test", paths: $p, run: $run,
+         last_attempt: {n: 1, start: $now, end: $now, exit: 0, run: $run,
                         result: $result, reason: (if $result == "success" then "" else "exit-3" end),
                         snapshot: (if $result == "success" then $snap else null end)},
-         last_success: (if $result == "success" then {end: $now, snapshot: $snap} else null end),
+         last_success: (if $result == "success" then {end: $now, snapshot: $snap, run: $run} else null end),
          final: (if $result == "success" then {end: $now, snapshot: $snap} else null end),
          pending_reap: []}' >"$state/state/$backend-$name.json"
-    jq -cn --arg result "$result" --arg snap "$snap" '
-        {schema: 2, attempt: 1, result: $result,
+    jq -cn --arg result "$result" --arg snap "$snap" --arg run "$RUN_ID" '
+        {schema: 3, attempt: 1, result: $result, run: $run,
          snapshot: (if $result == "success" then $snap else null end)}' \
         >"$state/journal/$backend-$name.jsonl"
 }
@@ -339,7 +321,7 @@ page_entry() {
 seed_feeds_tree() {
     local stage=$1 root=$2 live carried a b
     case $stage in
-    /email)
+    /raw/email)
         # The mail pages are content-addressed: a folder ledger records the
         # address each message lives at, so the tree has a year directory and no
         # per-folder one.
@@ -350,7 +332,7 @@ seed_feeds_tree() {
             >"$root/2025/20250603T120000Z-2222222222222222.eml"
         feeds_email=$root
         ;;
-    /calendar)
+    /raw/calendar)
         install -d -m 0755 "$root/events"
         printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nUID:evt-1\r\nSUMMARY:listed\r\nEND:VCALENDAR\r\n' \
             >"$root/events/evt-1.ics"
@@ -358,7 +340,7 @@ seed_feeds_tree() {
             >"$root/events/evt-2.ics"
         feeds_calendar=$root
         ;;
-    /lib/state/agent/feeds)
+    /state/agent/feeds)
         [[ -n ${feeds_email:-} && -n ${feeds_calendar:-} ]] ||
             fail "the table seeded the feeds state before its page datasets"
         install -d -m 0755 "$root/calendar" "$root/mail/INBOX"
@@ -401,7 +383,7 @@ feeds_backup() {
     template_repository ssd
     back_up ssd
     unset seed_extra
-    verified_id=$(tag_verified_tree ssd "$sid" "$(stage_json feeds)")
+    verified_id=$(tag_verified_tree ssd "$sid" "$(service_paths_json feeds)")
     [[ -n $verified_id ]] || fail "the feeds snapshot was not tagged verified: $sid"
 }
 
@@ -441,12 +423,24 @@ verify_plane() { # the hourly evaluation, with the HTTP client stubbed
 # The engine puts --retry-lock between the repository and the subcommand.
 listings() { count_in "$RESTIC_CALL_LOG" "/$1/restic .* snapshots"; }
 
-# every_unit: the restore unit names of the storage table, one per line.
-every_unit() {
+# every_service: the service names of the storage table, one per line.
+every_service() {
     (
         # shellcheck source=/dev/null
         source hosts/server/scripts/storage-layout.sh
-        printf '%s\n' "${units[@]}"
+        printf '%s\n' "${services[@]}"
+    )
+}
+
+# every_hourly_service: the services the local (hourly) repositories cover.
+every_hourly_service() {
+    (
+        # shellcheck source=/dev/null
+        source hosts/server/scripts/storage-layout.sh
+        local service
+        for service in "${services[@]}"; do
+            [[ $(service_cadence_for "$service") == hourly ]] && printf '%s\n' "$service"
+        done
     )
 }
 
@@ -482,9 +476,9 @@ every_unit() {
     assert_equal "$(jq -r 'length' <<<"$listed")" 1
     assert_equal "$(jq -r '.[0].id' <<<"$listed")" "$verified_id"
     assert_equal "$(jq -r '.[0].tags | sort | join(",")' <<<"$listed")" \
-        "host:$RESTIC_HOST,unit:$unit,verified"
+        "host:$RESTIC_HOST,run:$RUN_ID,unit:$unit,verified"
     assert_equal "$(jq -c '.[0].paths | sort' <<<"$listed")" \
-        "$(unit_paths "$unit" | jq -R . | jq -s -c 'sort')"
+        "$(service_paths "$unit" | jq -R . | jq -s -c 'sort')"
 }
 
 @test "the verifier reports the tagged snapshot fresh on both local repositories" {
@@ -498,14 +492,14 @@ every_unit() {
     assert_equal "$rc" 0
     assert_equal "$(jq -r '.ssd.usable' <<<"$out")" true
     assert_equal "$(jq -r '.hdd.usable' <<<"$out")" true
-    assert_equal "$(jq -r '.ssd.units.photos.fresh' <<<"$out")" true
-    assert_equal "$(jq -r '.ssd.units.photos.reason' <<<"$out")" ok
-    assert_equal "$(jq -r '.ssd.units.photos.snapshot' <<<"$out")" "$ssd_id"
-    assert_equal "$(jq -r '.hdd.units.photos.snapshot' <<<"$out")" "$hdd_id"
-    # Every restore unit of the table is answered, and only the two local
+    assert_equal "$(jq -r '.ssd.services.photos.fresh' <<<"$out")" true
+    assert_equal "$(jq -r '.ssd.services.photos.reason' <<<"$out")" ok
+    assert_equal "$(jq -r '.ssd.services.photos.snapshot' <<<"$out")" "$ssd_id"
+    assert_equal "$(jq -r '.hdd.services.photos.snapshot' <<<"$out")" "$hdd_id"
+    # Every hourly service of the table is answered, and only the two local
     # repositories are in the payload.
-    assert_equal "$(jq -r '.ssd.units | length' <<<"$out")" \
-        "$(source hosts/server/scripts/storage-layout.sh && printf '%s\n' "${#units[@]}")"
+    assert_equal "$(jq -r '.ssd.services | length' <<<"$out")" \
+        "$(every_hourly_service | wc -l)"
     assert_equal "$(jq -r 'has("r2")' <<<"$out")" false
     # Read-only: the query never reached the HTTP client, and needs no URL.
     if [[ -s $CURL_LOG ]]; then
@@ -518,9 +512,9 @@ every_unit() {
 
     verify_local
     assert_equal "$rc" 0
-    assert_equal "$(jq -r '.ssd.units.photos.fresh' <<<"$out")" false
-    assert_equal "$(jq -r '.ssd.units.photos.reason' <<<"$out")" stale
-    assert_equal "$(jq -r '.ssd.units.photos.snapshot' <<<"$out")" "$verified_id"
+    assert_equal "$(jq -r '.ssd.services.photos.fresh' <<<"$out")" false
+    assert_equal "$(jq -r '.ssd.services.photos.reason' <<<"$out")" stale
+    assert_equal "$(jq -r '.ssd.services.photos.snapshot' <<<"$out")" "$verified_id"
 }
 
 @test "a newer unverified attempt is not fresh and the verified snapshot still stands" {
@@ -535,11 +529,11 @@ every_unit() {
 
     verify_local
     assert_equal "$rc" 0
-    assert_equal "$(jq -r '.ssd.units.photos.fresh' <<<"$out")" false
-    assert_equal "$(jq -r '.ssd.units.photos.reason' <<<"$out")" unverified
+    assert_equal "$(jq -r '.ssd.services.photos.fresh' <<<"$out")" false
+    assert_equal "$(jq -r '.ssd.services.photos.reason' <<<"$out")" unverified
     # The newest snapshot is what the verdict names: an older verified one does
     # not excuse a newer run that did not pass.
-    assert_equal "$(jq -r '.ssd.units.photos.snapshot' <<<"$out")" "$newer_id"
+    assert_equal "$(jq -r '.ssd.services.photos.snapshot' <<<"$out")" "$newer_id"
     # The verifier's own filter still offers exactly one recovery point.
     assert_equal "$(restic -r "$RESTIC_BASE/ssd/restic" snapshots --json --no-lock \
         --host "$RESTIC_HOST" --tag "unit:$unit,verified" 2>/dev/null |
@@ -549,7 +543,7 @@ every_unit() {
         jq -r '.[0].id')" "$verified_id"
 }
 
-@test "a healthy unit verifies in the aggregate evaluation" {
+@test "a healthy service verifies in the aggregate evaluation" {
     template_repository ssd
     seed_state ssd "$unit" success "$verified_id"
 
@@ -557,19 +551,21 @@ every_unit() {
     assert_contains "$out" "ok   ssd/$unit snapshot $verified_id"
 }
 
-# The hourly run judges every unit of every backend against the repository. One
-# listing answers all of them: restic reads the whole index for a listing
-# whatever the tag filter, so a listing per unit is the same read repeated once
-# per unit — 10 units, 2 local repositories, every hour (SDLC #1193).
-@test "one listing per backend answers every unit" {
+# The hourly run judges every service of every backend against the repository.
+# One listing answers all of them: restic reads the whole index for a listing
+# whatever the tag filter, so a listing per service is the same read repeated
+# once per service — a dozen services, 2 local repositories, every hour
+# (SDLC #1193).
+@test "one listing per backend answers every service" {
     template_repository ssd
     ssd_id=$verified_id
     template_repository hdd
     hdd_id=$verified_id
-    # Every unit of the table has durable state against the SSD repository. The
-    # ten the template holds no snapshot for are judged from the same listing and
-    # fail closed, which is what proves they were judged and not skipped.
-    for name in $(every_unit); do
+    # Every hourly service of the table has durable state against the SSD
+    # repository. The ones the template holds no snapshot for are judged from the
+    # same listing and fail closed, which is what proves they were judged and not
+    # skipped.
+    for name in $(every_hourly_service); do
         seed_state ssd "$name" success "$ssd_id"
     done
     seed_state hdd "$unit" success "$hdd_id"
@@ -579,14 +575,15 @@ every_unit() {
     assert_equal "$(listings ssd)" 1
     assert_equal "$(listings hdd)" 1
     assert_contains "$out" "ok   ssd/$unit snapshot $ssd_id"
-    # Every verdict the per-unit listings gave is still reported from the one.
-    for name in $(every_unit); do
+    # Every verdict the per-service listings gave is still reported from the one.
+    for name in $(every_hourly_service); do
         assert_contains "$out" "ssd/$name"
     done
-    # The units the template holds no snapshot for hold another unit's tree, and
-    # that still fails the path-set rule the partition must not have traded away.
+    # The services the template holds no snapshot for hold another service's
+    # tree, and that still fails the path-set rule the partition must not have
+    # traded away.
     assert_equal "$(grep -c 'recorded snapshot .* is not in ' <<<"$out")" \
-        "$(($(every_unit | wc -l) - 1))"
+        "$(($(every_hourly_service | wc -l) - 1))"
 }
 
 @test "a newer failed attempt fails the plane even with a recent success" {
@@ -618,7 +615,7 @@ every_unit() {
     # unit's tree: what the storage table names for this unit is what it must
     # hold, and an accepted wrong path set would restore the wrong data.
     backup_unit=books back_up ssd
-    verified_id=$(tag_verified_tree ssd "$sid" "$(stage_json books)")
+    verified_id=$(tag_verified_tree ssd "$sid" "$(service_paths_json books)")
     [[ -n $verified_id ]] || fail "the books snapshot was not tagged verified: $sid"
     seed_state ssd "$unit" success "$verified_id"
 
@@ -676,10 +673,10 @@ every_unit() {
     verify_local
     assert_equal "$rc" 0
     assert_equal "$(jq -r '.ssd.usable' <<<"$out")" false
-    assert_equal "$(jq -r '.ssd.units.photos.fresh' <<<"$out")" false
-    assert_equal "$(jq -r '.ssd.units.photos.reason' <<<"$out")" repository-unusable
+    assert_equal "$(jq -r '.ssd.services.photos.fresh' <<<"$out")" false
+    assert_equal "$(jq -r '.ssd.services.photos.reason' <<<"$out")" repository-unusable
     assert_equal "$(jq -r '.hdd.usable' <<<"$out")" true
-    assert_equal "$(jq -r '.hdd.units.photos.fresh' <<<"$out")" true
+    assert_equal "$(jq -r '.hdd.services.photos.fresh' <<<"$out")" true
 }
 
 @test "an uncreatable cache is a verdict, not a crash" {
@@ -691,7 +688,7 @@ every_unit() {
     assert_equal "$rc" 0
     # The verdict stays the JSON document a consumer parses.
     assert_equal "$(jq -r '.ssd.usable' <<<"$out")" false
-    assert_equal "$(jq -r '.ssd.units.photos.reason' <<<"$out")" repository-unusable
+    assert_equal "$(jq -r '.ssd.services.photos.reason' <<<"$out")" repository-unusable
     assert_contains "$(cat "$work/cache-stderr")" 'cannot create the restic cache'
 }
 
@@ -715,7 +712,7 @@ every_unit() {
 # the feeds dataset. The unit restores all three to one point in time
 # (design #1204, #1267).
 @test "feeds is the feeds dataset's own restore unit" {
-    assert_equal "$(unit_paths feeds)" $'/email\n/calendar\n/lib/state/agent/feeds'
+    assert_equal "$(service_paths feeds)" $'/raw/email\n/raw/calendar\n/state/agent/feeds'
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(unit_keys feeds)" $'raw/email\nraw/calendar\nstate/agent-feeds'
@@ -724,15 +721,20 @@ every_unit() {
 # A unit is only in the plane if the driver waits for its dataset and a timer
 # drives the driver. The timers are per backend, so all three cover the new unit.
 @test "the backup driver and every timer carry the feeds readiness instance" {
-    service=hosts/server/units/systemd/restic-backup@.service
+    service_unit=hosts/server/units/systemd/restic-backup@.service
     for key in After Wants; do
-        assert_contains "$(unit_directive "$service" "$key")" \
-            'zfs-ready@state.service'
-        assert_contains "$(unit_directive "$service" "$key")" \
-            'zfs-ready@raw-email.service'
-        assert_contains "$(unit_directive "$service" "$key")" \
-            'zfs-ready@raw-calendar.service'
+        for instance in raw-email raw-calendar state state-apps cache; do
+            assert_contains "$(unit_directive "$service_unit" "$key")" \
+                "zfs-ready@$instance.service"
+        done
     done
+    assert_contains "$(grep '^ExecStartPre=' "$service_unit")" \
+        '/usr/libexec/run-lifecycle begin %i'
+    assert_contains "$(grep '^ExecStopPost=' "$service_unit")" \
+        '/usr/libexec/run-lifecycle stop %i'
+    assert_contains "$(grep '^ExecStart=' "$service_unit")" \
+        '/usr/libexec/restic-backup %i'
+
     for backend in ssd hdd r2; do
         timer=hosts/server/units/systemd/restic-backup-$backend.timer
         assert_equal "$(grep -cE "^Unit=restic-backup@${backend}\\.service$" "$timer")" 1
@@ -748,8 +750,8 @@ every_unit() {
 
     verify_local
     assert_equal "$rc" 0
-    assert_equal "$(jq -r '.ssd.units.feeds.fresh' <<<"$out")" true
-    assert_equal "$(jq -r '.ssd.units.feeds.snapshot' <<<"$out")" "$verified_id"
+    assert_equal "$(jq -r '.ssd.services.feeds.fresh' <<<"$out")" true
+    assert_equal "$(jq -r '.ssd.services.feeds.snapshot' <<<"$out")" "$verified_id"
 }
 
 # The runbook drill is the only place an operator restores a feed by hand. It
@@ -775,8 +777,8 @@ every_unit() {
 
     # The drill bites: an empty absent_since is not a mark a reader can trust.
     jq '.pages["events/evt-2.ics"].absent_since = ""' \
-        "$drill_root/lib/state/agent/feeds/calendar/state.json" >"$work/broken.json" &&
-        mv "$work/broken.json" "$drill_root/lib/state/agent/feeds/calendar/state.json"
+        "$drill_root/state/agent/feeds/calendar/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$drill_root/state/agent/feeds/calendar/state.json"
     run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "calendar/events/evt-2.ics"
@@ -789,7 +791,7 @@ every_unit() {
     feeds_snapshot
 
     printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nUID:evt-2\r\nSUMMARY:edited\r\nEND:VCALENDAR\r\n' \
-        >"$drill_root/calendar/events/evt-2.ics"
+        >"$drill_root/raw/calendar/events/evt-2.ics"
     run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "does not match the ledger"
@@ -810,15 +812,15 @@ every_unit() {
 
     # The drill bites: a mailbox document that counts differently is a restore
     # whose two truths disagree.
-    jq '.folders.INBOX.objects = 3' "$drill_root/lib/state/agent/feeds/mail/state.json" >"$work/broken.json" &&
-        mv "$work/broken.json" "$drill_root/lib/state/agent/feeds/mail/state.json"
+    jq '.folders.INBOX.objects = 3' "$drill_root/state/agent/feeds/mail/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$drill_root/state/agent/feeds/mail/state.json"
     run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "counts.objects 2, mailbox document 3"
 
     jq '.folders.INBOX.objects = 2 | .folders.INBOX.uid = 9' \
-        "$drill_root/lib/state/agent/feeds/mail/state.json" >"$work/broken.json" &&
-        mv "$work/broken.json" "$drill_root/lib/state/agent/feeds/mail/state.json"
+        "$drill_root/state/agent/feeds/mail/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$drill_root/state/agent/feeds/mail/state.json"
     run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "watermark.uid 2, mailbox document 9"
@@ -831,7 +833,7 @@ every_unit() {
     feeds_snapshot
 
     printf 'From: one@example.invalid\r\nSubject: edited\r\n\r\nbody one\r\n' \
-        >"$drill_root/email/2025/20250603T080000Z-1111111111111111.eml"
+        >"$drill_root/raw/email/2025/20250603T080000Z-1111111111111111.eml"
     run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "mail/INBOX/2025/20250603T080000Z-1111111111111111.eml"

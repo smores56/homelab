@@ -50,9 +50,8 @@ setup() { rp_setup; }
     backup_with_two_verified_snapshots
     assert_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.final.snapshot')" newer2
-    staged=$(mount_for raw/photos)/.zfs/snapshot/ssd/photos
-    [[ ! -e $staged || -z $(ls -A "$staged" 2>/dev/null) ]] ||
-        fail "the staging snapshot survived the run"
+    [[ -d $(run_root_for raw) ]] ||
+        fail "the run snapshot the service read was removed"
 }
 
 # restic tag rewrites the snapshot, so the id changes; recording the pre-tag id
@@ -85,7 +84,7 @@ setup() { rp_setup; }
 # the next attempt (#138).
 @test "a write waits for a live lock instead of failing on it" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="waits1"
-    drive "$driver" ssd --unit photos --no-maintenance
+    drive "$driver" ssd --service photos --no-maintenance
     assert_logged '--retry-lock 2m backup' "$log/restic"
 }
 
@@ -111,7 +110,7 @@ setup() { rp_setup; }
 
 @test "a summary that reports errors fails the run and is never tagged" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="errors1" STUB_BACKUP_ERRORS=1 STUB_BACKUP_FILES=3
-    drive "$driver" ssd --unit photos --no-maintenance
+    drive "$driver" ssd --service photos --no-maintenance
     assert_not_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" failure
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" summary-errors
@@ -120,9 +119,9 @@ setup() { rp_setup; }
 }
 
 @test "a snapshot that archived no file from a non-empty dataset is not verified" {
-    seed_staged_tree raw/photos
+    seed_staged_tree photos
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="empty1" STUB_BACKUP_FILES=0
-    drive "$driver" ssd --unit photos --no-maintenance
+    drive "$driver" ssd --service photos --no-maintenance
     assert_not_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" empty-snapshot
     assert_equal "$(restic_state_json ssd-photos '.pending_reap[0]')" empty1
@@ -133,16 +132,16 @@ setup() { rp_setup; }
 # none. Every staged tree empty and no file archived is a snapshot of empty trees.
 @test "a genuinely empty dataset still archives and is verified" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="emptyok" STUB_BACKUP_FILES=0
-    drive "$driver" ssd --unit photos --no-maintenance
+    drive "$driver" ssd --service photos --no-maintenance
     assert_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" success
     assert_logged 'tag --add verified emptyok' "$log/restic"
 }
 
 @test "a summary with files and no error stays green" {
-    seed_staged_tree raw/photos
+    seed_staged_tree photos
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="clean1" STUB_BACKUP_FILES=42
-    drive "$driver" ssd --unit photos --no-maintenance
+    drive "$driver" ssd --service photos --no-maintenance
     assert_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" success
     assert_logged 'tag --add verified clean1' "$log/restic"

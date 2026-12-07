@@ -17,40 +17,26 @@ load ./restic-plane-lib
 setup_file() { rp_setup_file; }
 setup() { rp_setup; }
 
-@test "a stale staging snapshot is destroyed before the new one and does not block the run" {
-    run_with_stale_staging
-    assert_equal "$rc" 0
-    destroy_line=$(grep -n '^destroy tank/raw@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
-    snapshot_line=$(grep -n '^snapshot tank/raw@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
-    [[ -n $destroy_line && -n $snapshot_line ]] ||
-        fail "expected both a destroy and a snapshot: $(cat "$log/zfs")"
-    assert_equal "$((destroy_line < snapshot_line))" 1
-    refute_logged 'destroy .*@hdd' "$log/zfs"
+@test "the backup binds only the three run roots and never mutates ZFS" {
+    backup_exit_0
+    backup_run=$(grep ' backup --host' "$log/podman")
+    [[ -n $backup_run ]] || fail "the backup started no container"
+    for entry in raw:/raw state:/state state/apps:/state/apps; do
+        key=${entry%%:*}
+        stage=${entry#*:}
+        assert_contains "$backup_run" "--volume $(run_root_for "$key"):$stage:ro"
+    done
+    # The run snapshot is T5's; the driver reads it and nothing else. Three
+    # .zfs bind sources is the whole staging contract.
+    assert_equal "$(grep -o -- ".zfs/snapshot/run-$RUN_ID:[^ ]*" <<<"$backup_run" | wc -l)" 3
+    assert_equal "$(cat "$log/zfs")" ""
 }
 
-# The 2026-11-22 hdd/photos failure recorded "snapshot-reconcile" and nothing
-# else, because zfs's stderr went to /dev/null at every destroy site.
-@test "a stale snapshot that will not destroy fails the job and records zfs's message" {
-    run_with_busy_stale_snapshot
+@test "a missing run root fails the service before any container" {
+    run_with_missing_run_root
     assert_not_equal "$rc" 0
-    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" snapshot-reconcile
-    assert_contains "$out" "$busy"
-    assert_equal "$(grep -c '^destroy tank/raw@ssd' "$log/zfs" || true)" 2
-}
-
-# The staging snapshot this run created will not destroy either, but that is the
-# end-of-run cleanup: the backup itself succeeded.
-@test "a staging snapshot that will not destroy does not fail a good backup" {
-    run_with_failing_cleanup
-    assert_equal "$rc" 0
-    assert_contains "$out" "$busy"
-}
-
-@test "a failed readiness unit fails the job before any snapshot or backup" {
-    run_with_failing_readiness
-    assert_not_equal "$rc" 0
-    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" readiness
-    refute_logged 'zfs snapshot\|^backup ' "$log/zfs" "$log/restic"
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" run-snapshot-missing
+    refute_logged '^backup ' "$log/restic"
 }
 
 @test "an unmounted repository fails the job and nothing is written there" {
@@ -132,21 +118,15 @@ setup() { rp_setup; }
 
 # --- 6. the snapshot-internal path shape --------------------------------
 
-@test "raw datasets are recorded at the snapshot root and state under /lib" {
+@test "a service records its stable run-snapshot paths" {
     backup_exit_0
-    assert_logged '--one-file-system --json /photos /lib/state/immich/postgres /lib/state/immich/dumps' "$log/restic"
+    assert_logged '--one-file-system --json /raw/photos /state/immich' "$log/restic"
 }
 
 @test "the recorded path set names no host or ZFS path" {
     backup_exit_0
     assert_equal "$(restic_state_json ssd-photos '.paths | sort | join(",")')" \
-        "/lib/state/immich/dumps,/lib/state/immich/postgres,/photos"
-}
-
-@test "each dataset snapshot is bind-mounted at its stage path" {
-    backup_exit_0
-    assert_logged "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd/photos:/photos:ro" "$log/podman"
-    assert_logged "--volume $(mount_for state/immich-postgres)/.zfs/snapshot/ssd/immich/postgres:/lib/state/immich/postgres:ro" "$log/podman"
+        "/raw/photos,/state/immich"
 }
 
 @test "the backup runs the restic image, not a binary from the host" {
@@ -170,14 +150,14 @@ setup() { rp_setup; }
 
 # The stage binds are dataset roots owned by their service account at 0750, and a
 # root whose DAC_OVERRIDE is dropped is subject to that mode: every scan then
-# fails `open /lib/state/agent/general: permission denied` and the plane records an
+# fails `open /lib/agent/general: permission denied` and the plane records an
 # empty snapshot (extension d13fb9ed). The one capability is part of every run --
 # the local and r2 shapes, and the staged backup that consumes the dataset mounts
 # along with the unstaged calls around it.
 @test "every run adds back the one capability the read needs" {
     backup_exit_0
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="r2cap"
-    drive "$driver" r2 --unit photos --no-maintenance
+    drive "$driver" r2 --service photos --no-maintenance
     assert_equal "$rc" 0
     assert_logged ' backup --host' "$log/podman"
     runs=$(grep -c '^run ' "$log/podman")
@@ -202,7 +182,7 @@ setup() { rp_setup; }
 
 @test "the R2 backup binds the cache and the password file but no local repository" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=r2one
-    drive "$driver" r2 --unit photos --no-maintenance
+    drive "$driver" r2 --service photos --no-maintenance
     assert_equal "$rc" 0
     assert_logged "--volume $work/cache:$work/cache:rw" "$log/podman"
     # The password file itself: the R2 keys arrive through the environment, so
@@ -216,7 +196,7 @@ setup() { rp_setup; }
 
 @test "the R2 backup carries the credentials through the environment" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=r2two
-    drive "$driver" r2 --unit photos --no-maintenance
+    drive "$driver" r2 --service photos --no-maintenance
     assert_equal "$rc" 0
     for var in RESTIC_PASSWORD_FILE RESTIC_CACHE_DIR AWS_ACCESS_KEY_ID \
         AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION; do
@@ -227,7 +207,7 @@ setup() { rp_setup; }
 
 @test "a run without the pinned image fails the attempt and starts no container" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=should-not-happen
-    drive RESTIC_IMAGE= "$driver" ssd --unit photos --no-maintenance
+    drive RESTIC_IMAGE= "$driver" ssd --service photos --no-maintenance
     assert_not_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" engine-missing
     refute_logged '^run ' "$log/podman"
@@ -235,7 +215,7 @@ setup() { rp_setup; }
 
 @test "a run without podman fails the attempt and starts no container" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=should-not-happen
-    drive PODMAN_BIN=/nonexistent/podman "$driver" ssd --unit photos --no-maintenance
+    drive PODMAN_BIN=/nonexistent/podman "$driver" ssd --service photos --no-maintenance
     assert_not_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" engine-missing
     refute_logged '^run ' "$log/podman"
@@ -246,7 +226,7 @@ setup() { rp_setup; }
     # running, and a restic inside it holds the repository lock until its own
     # deadline. The trap kills it by the id in the cidfile.
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=stopped STUB_BACKUP_SLEEP=3
-    ("$driver" ssd --unit photos --no-maintenance) >"$work/stop.out" 2>&1 &
+    ("$driver" ssd --service photos --no-maintenance) >"$work/stop.out" 2>&1 &
     pid=$!
     for _ in $(seq 100); do
         grep -q '^run ' "$log/podman" && break
@@ -261,47 +241,27 @@ setup() { rp_setup; }
     assert_logged '^kill --signal=KILL restic-ssd-photos-' "$log/podman"
 }
 
-# A unit that a previous run left a snapshot for reaps it before the backup: an
-# unstaged restic call between the staging binds and the backup that consumes
-# them. While the staging state was shared, that call reassigned the flags and
-# removed the scratch directory, so the backup ran with no dataset mounts and a
-# cidfile in a directory that no longer existed -- any unit with a pending reap
-# failed forever after one interrupted attempt.
-@test "a unit with a snapshot to reap still backs up its dataset mounts" {
+# A service that a previous run left a snapshot for reaps it before the backup:
+# an unstaged restic call between the stage binds and the backup that consumes
+# them. The runner must keep the run-root mounts for the backup after its own
+# unstaged listing, or the backup archives an empty tree under the right names.
+@test "a service with a snapshot to reap still carries its run root binds" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=complete1 STUB_VERIFIED_ID=complete1v
     seed_restic_state ssd photos failure 3 incomplete1
     seed_pending_reap ssd photos incomplete1
-    drive "$driver" ssd --unit photos --no-maintenance
+    drive "$driver" ssd --service photos --no-maintenance
     assert_equal "$rc" 0
     assert_logged ' forget incomplete1' "$log/restic"
     backup_run=$(grep ' backup --host' "$log/podman")
     [[ -n $backup_run ]] || fail "the backup started no container"
-    assert_contains "$backup_run" \
-        "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd/photos:/photos:ro"
-    assert_contains "$backup_run" \
-        "--volume $(mount_for state/immich-postgres)/.zfs/snapshot/ssd/immich/postgres:/lib/state/immich/postgres:ro"
+    for entry in raw:/raw state:/state state/apps:/state/apps; do
+        key=${entry%%:*}
+        stage=${entry#*:}
+        assert_contains "$backup_run" "--volume $(run_root_for "$key"):$stage:ro"
+    done
     # The stub writes the cidfile where podman does and refuses a directory that
     # is gone, so a backup that reached restic had a cidfile whose parent existed.
     assert_contains "$backup_run" '--cidfile '
-}
-
-# A unit that fails after it has staged some of its datasets leaves a bind set
-# nobody consumes. The next unit in the same driver run must not inherit it: that
-# would mount another unit's tree at this one's stage path and record the wrong
-# data under the right path names.
-@test "a unit that fails mid-staging does not leak its mounts into the next unit" {
-    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=complete1 STUB_VERIFIED_ID=complete1v
-    # One driver run over the whole table: photos stages raw/photos first and then
-    # fails on its second dataset, and books is the next unit in the same process.
-    # The missing directory is Immich's dumps subtree of the state root snapshot;
-    # the state root itself is ready, so books can still stage its own subtree.
-    export STUB_SKIP_RELATIVE=immich/dumps
-    drive "$driver" ssd --no-maintenance
-    assert_not_equal "$rc" 0
-    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" snapshot-create
-    assert_equal "$(restic_state_json ssd-books '.last_attempt.result')" success
-    # photos never reached a container, so any /photos mount is the leak.
-    refute_logged "/.zfs/snapshot/ssd:/photos:ro" "$log/podman"
 }
 
 # bash defers a trap until the interrupted pipeline returns, so the handle the
@@ -313,7 +273,7 @@ setup() { rp_setup; }
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=stopped STUB_BACKUP_SLEEP=3
     seed_restic_state ssd photos failure 3 incomplete1
     seed_pending_reap ssd photos incomplete1
-    ("$driver" ssd --unit photos --no-maintenance) >"$work/stop.out" 2>&1 &
+    ("$driver" ssd --service photos --no-maintenance) >"$work/stop.out" 2>&1 &
     pid=$!
     for _ in $(seq 100); do
         grep -q ' backup --host' "$log/podman" && break
@@ -335,7 +295,7 @@ setup() { rp_setup; }
 @test "a timed-out run kills the container it started" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=slow STUB_BACKUP_SLEEP=5
     drive RESTIC_DEADLINE_LOCAL=1 RESTIC_DEADLINE_FIRST_LOCAL=1 \
-        "$driver" ssd --unit photos --no-maintenance
+        "$driver" ssd --service photos --no-maintenance
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" timeout
     assert_logged '^kill --signal=KILL stubcid$' "$log/podman"
 }

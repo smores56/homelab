@@ -7,7 +7,7 @@
 # defaults are the host paths, and a wrong override is a wrong host path, not a
 # way to skip a check.
 #
-# shellcheck disable=SC2034  # sourced library: consumers use a subset
+# shellcheck disable=SC2034,SC2154  # sourced library: consumers use a subset
 
 # The dataset and unit tables are the storage layout's, not a copy: a unit in
 # this plane is exactly an entry there.
@@ -22,6 +22,8 @@ backends=(ssd hdd r2)
 
 restic_base=${RESTIC_BASE:-/var/lib/restic}
 state_root=${RESTIC_STATE_ROOT:-/var/lib/homelab/restic}
+run_state_dir=${RUN_STATE_DIR:-/var/lib/homelab/run}
+run_lifecycle_bin=${RUN_LIFECYCLE_BIN:-/usr/libexec/run-lifecycle}
 secrets_dir=${HOMELAB_SECRETS_DIR:-/run/homelab/secrets}
 mountinfo=${RESTIC_MOUNTINFO:-/proc/self/mountinfo}
 
@@ -216,6 +218,118 @@ live_mount_for_snapshot_path() { # <snapshot path>
   esac
 }
 
+# --- services and run snapshots (SDLC #1380, T6) ---------------------------
+#
+# A service, not a dataset, is the backup unit now. Every service reads one
+# recursive `tank@run-<id>` snapshot through the three lifecycle roots; the
+# driver records only the service's stable snapshot paths and tags the restic
+# snapshot with the run and the service. The run itself is T5's
+# `run-lifecycle.sh`: this plane consumes the id it wrote and marks each
+# service complete, never creating or destroying the run snapshot.
+
+valid_run_id() { [[ ${1-} =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; }
+
+# The run a backend is backing up. The unit starts `run-lifecycle begin %i`,
+# which writes active/<scope>; RUN_ID is the test and manual-single-service
+# override so a caller that is already inside a run need not re-read the slot.
+resolve_run_id() { # <scope>
+  local scope=$1 file id
+  if [[ -n ${RUN_ID:-} ]]; then
+    valid_run_id "$RUN_ID" || {
+      warn "invalid RUN_ID: $RUN_ID"
+      return 1
+    }
+    printf '%s\n' "$RUN_ID"
+    return 0
+  fi
+  file=$run_state_dir/active/$scope
+  [[ -s $file ]] || return 1
+  id=$(cat -- "$file") || return 1
+  valid_run_id "$id" || return 1
+  printf '%s\n' "$id"
+}
+
+# The services a backend backs up, the same rule run-lifecycle used to open the
+# run: an hourly source takes hourly services, r2 takes every service, and a
+# daily service is skipped by the hourly local run because its scan does not fit
+# that window. RUN_SERVICES is the test cadence override.
+services_for_scope() { # <scope>
+  local scope=$1 service
+  if [[ -n ${RUN_SERVICES:-} ]]; then
+    for service in $RUN_SERVICES; do
+      printf '%s\n' "$service"
+    done
+    return 0
+  fi
+  for service in "${services[@]}"; do
+    if [[ $scope == r2 || $(service_cadence_for "$service") == hourly ]]; then
+      printf '%s\n' "$service"
+    fi
+  done
+}
+
+service_paths_json() { # <service>
+  local -a paths=()
+  local path
+  while IFS= read -r path; do
+    paths+=("$path")
+  done < <(service_paths_for "$1")
+  jq -cn --args '$ARGS.positional' -- "${paths[@]}"
+}
+
+# The stable path each lifecycle root is staged at. Cache has no entry: it is
+# never a backup root.
+declare -A run_root_stage=(
+  [raw]=/raw
+  [state]=/state
+  ["state/apps"]=/state/apps
+)
+run_root_stage_for() { printf '%s\n' "${run_root_stage[$1]:?unknown run root: $1}"; }
+
+# Where a stable snapshot path lives in the run snapshot on the host. The
+# driver's own guards read this (the container paths do not exist on the host);
+# a restore and the container see the same tree through stage_run_roots.
+run_snapshot_host_path() { # <run-id> <stable path>
+  local id=$1 path=$2 root
+  case $path in
+    /raw | /raw/*)
+      root=${lifecycle_mount[raw]:?unknown lifecycle root: raw}/.zfs/snapshot/run-$id
+      printf '%s%s\n' "$root" "${path#/raw}"
+      ;;
+    /state/apps | /state/apps/*)
+      root=${lifecycle_mount["state/apps"]:?unknown lifecycle root: state/apps}/.zfs/snapshot/run-$id
+      printf '%s%s\n' "$root" "${path#/state/apps}"
+      ;;
+    /state | /state/*)
+      root=${lifecycle_mount[state]:?unknown lifecycle root: state}/.zfs/snapshot/run-$id
+      printf '%s%s\n' "$root" "${path#/state}"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+# Bind the run snapshot's three roots at the stable paths a service's recorded
+# paths name. Parent before child, because /state/apps is a nested dataset whose
+# own snapshot must shadow the parent's empty mountpoint. Every lookup is touched
+# once: the .zfs automount is lazy, and restic would prune an untouched entry as
+# cross-device with --one-file-system.
+stage_run_roots() { # <run-id>
+  local id=$1 key source
+  for key in raw state state/apps; do
+    source=${lifecycle_mount[$key]:?unknown lifecycle root: $key}
+    source=$source/.zfs/snapshot/run-$id
+    if [[ ! -d $source ]]; then
+      warn "run snapshot is missing at $source"
+      return 1
+    fi
+    if ! with_deadline 60 ls -A "$source" >/dev/null 2>&1; then
+      warn "cannot read the run snapshot at $source"
+      return 1
+    fi
+    stage_bind_args "$(run_root_stage_for "$key")" "$source"
+  done
+}
+
 state_file_for() { printf '%s/state/%s-%s.json\n' "$state_root" "$1" "$2"; }
 journal_for() { printf '%s/journal/%s-%s.jsonl\n' "$state_root" "$1" "$2"; }
 lock_for() { printf '%s/locks/%s-%s.lock\n' "$state_root" "$1" "$2"; }
@@ -304,13 +418,13 @@ journal_append() {
 }
 
 state_init() {
-  local file=$1 backend=$2 unit=$3 repo=$4 paths_json=$5
+  local file=$1 backend=$2 service=$3 repo=$4 paths_json=$5
   [[ -s $file ]] && return 0
   local tmp
   tmp=$(mktemp "$state_root/state/.init.XXXXXX") || return 1
-  if ! jq -n --arg b "$backend" --arg u "$unit" --arg h "$restic_host" \
+  if ! jq -n --arg b "$backend" --arg s "$service" --arg h "$restic_host" \
     --arg r "$repo" --argjson p "$paths_json" \
-    '{schema:2,backend:$b,unit:$u,host:$h,repository:$r,paths:$p,
+    '{schema:3,backend:$b,service:$s,host:$h,repository:$r,paths:$p,run:null,
       last_attempt:null,last_success:null,final:null,pending_reap:[]}' >"$tmp"; then
     rm -f "$tmp"
     return 1
@@ -615,8 +729,8 @@ restic_run() {
     return 1
   }
   cidfile=$tmp/cid
-  # shellcheck disable=SC2154  # unit is the driver's, empty in verify/init/drill
-  name="restic-$backend-${unit:-driver}-$$-${tmp##*.}"
+  # shellcheck disable=SC2154  # service or unit is the driver's, empty in verify/init/drill
+  name="restic-$backend-${service:-${unit:-driver}}-$$-${tmp##*.}"
   if ! container_args run "$backend" "$name" "$cidfile"; then
     rm -rf -- "$tmp"
     warn "cannot prepare a restic container for $repo"

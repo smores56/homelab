@@ -11,7 +11,7 @@
 # so the operator restores the `feeds` unit with restic-restore-drill
 # first and points this at the result. The unit is three datasets (SDLC #1267):
 # the mail pages at <target>/email, the calendar pages at <target>/calendar, and
-# the ledgers at <target>/lib/state/agent/feeds. The drill is the second half of that
+# the ledgers at <target>/lib/agent/feeds. The drill is the second half of that
 # procedure: the restore command proves the bytes landed, this proves the marks
 # that make the provider's silence readable survived beside them, and that the
 # ledger still names the page the raw datasets hold.
@@ -91,9 +91,18 @@ done
 }
 [[ -d $target ]] || die "$target is not a restored feeds target"
 
-state_root=$target/lib/state/agent/feeds
-email_root=$target/email
-calendar_root=$target/calendar
+# A pre-service restore target keeps /email, /calendar and /lib/agent/feeds; the
+# service plane records /raw/... and /state/.... Accept both until the reader
+# migration (T7) drops the legacy family.
+if [[ -d $target/raw && -d $target/state ]]; then
+  state_root=$target/state/agent/feeds
+  email_root=$target/raw/email
+  calendar_root=$target/raw/calendar
+else
+  state_root=$target/lib/agent/feeds
+  email_root=$target/email
+  calendar_root=$target/calendar
+fi
 [[ -d $state_root ]] || die "$state_root is not the restored feed ledger tree"
 
 jq_bin=${JQ_BIN:-jq}

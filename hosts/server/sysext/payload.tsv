@@ -79,10 +79,10 @@ hosts/server/units/systemd/restic-verify.service	/usr/lib/systemd/system/restic-
 hosts/server/units/systemd/restic-verify.timer	/usr/lib/systemd/system/restic-verify.timer
 hosts/server/units/systemd/restic-init.service	/usr/lib/systemd/system/restic-init.service
 # The run lifecycle (SDLC #1380, T5): the program and the template that holds
-# one recursive run snapshot. The backup source that starts an instance and the
-# per-service backup that marks a service complete arrive with T6, so the
-# template has no [Install] section and no timer: nothing starts a run until a
-# caller names one.
+# one recursive run snapshot. T6's restic-backup@.service starts the template's
+# work with `begin`, marks each service complete through the driver, and closes
+# the run with `wait` or `finish`; the template itself has no [Install] section
+# and no timer, so nothing starts a run unless a caller names one.
 hosts/server/scripts/run-lifecycle.sh	/usr/libexec/run-lifecycle
 hosts/server/units/systemd/run-lifecycle@.service	/usr/lib/systemd/system/run-lifecycle@.service
 

@@ -233,3 +233,19 @@ PY
     assert grep -qF 'clevis luks pass -d /dev/disk/by-partlabel/root -s' hosts/tang/runbook.md
     assert grep -qF 'shred -u /tmp/k' hosts/tang/runbook.md
 }
+
+# A backup run is a service backup inside one snapshot, and the operator steps
+# are the ones that prove a restore point exists: the driver that runs it, the
+# lifecycle record that names it, the verifier that pages, and the retention
+# policy that keeps it. Each line here is a command the runbook must carry,
+# because nothing on the host runs these outside the timers.
+@test "the server runbook holds the service backup, verify and retention steps" {
+    runbook=hosts/server/runbook.md
+    assert grep -qF '6.5 Back up, verify and retain the services' "$runbook"
+    assert grep -qF 'sudo systemctl start restic-backup@ssd.service' "$runbook"
+    assert grep -qF 'sudo /usr/libexec/run-lifecycle status ssd' "$runbook"
+    assert grep -qF 'sudo /usr/libexec/restic-verify --no-ping' "$runbook"
+    assert grep -qF -- '--keep-daily 14 --keep-weekly 8' "$runbook"
+    assert grep -qF 'OnFailure=deploy-page@%n.service' "$runbook" ||
+        assert grep -qF 'deploy-page@%n.service' "$runbook"
+}

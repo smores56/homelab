@@ -547,6 +547,14 @@ declare -A lifecycle_mount=(
   ["state/apps"]=/var/lib/state/apps
   [cache]=/var/lib/cache
 )
+# Tests root the lifecycle roots in a scratch tree the same way they root the
+# operative datasets; nothing on the host sets STORAGE_MOUNT_ROOT.
+if [[ -n ${STORAGE_MOUNT_ROOT:-} ]]; then
+  for _layout_key in "${!lifecycle_mount[@]}"; do
+    lifecycle_mount[$_layout_key]=$STORAGE_MOUNT_ROOT${lifecycle_mount[$_layout_key]}
+  done
+  unset _layout_key
+fi
 declare -A lifecycle_class=(
   [raw]=raw
   [state]=state

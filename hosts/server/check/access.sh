@@ -263,6 +263,8 @@ check "HDD mount bounds the device wait" has 'JobTimeoutSec=45' hosts/server/uni
 check "HDD mount bounds the mount command" has 'TimeoutSec=30' hosts/server/units/systemd/var-lib-restic-hdd.mount
 
 backup_after=$(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' 'hosts/server/units/systemd/restic-backup@.service' | grep '^After=')
+# T4 probes each raw group, so the readiness instance comes from the operative
+# rows, not the lifecycle roots: the raw root has no instance of its own.
 for key in "${dataset_order[@]}"; do
   instance=$(readiness_instance "$key")
   if [[ $backup_after == *"zfs-ready@$instance.service"* ]]; then
@@ -272,6 +274,13 @@ for key in "${dataset_order[@]}"; do
   fi
 done
 check "backup driver requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' 'hosts/server/units/systemd/restic-backup@.service'
+check "backup driver opens the run before the services" has 'ExecStartPre=/usr/libexec/run-lifecycle begin %i' 'hosts/server/units/systemd/restic-backup@.service'
+check "backup driver closes the run on a stop" has 'ExecStopPost=/usr/libexec/run-lifecycle stop %i' 'hosts/server/units/systemd/restic-backup@.service'
+check "backup driver pages a failed service" has 'OnFailure=deploy-page@%n.service' 'hosts/server/units/systemd/restic-backup@.service'
+check "the driver marks each service complete" has 'run_lifecycle_bin' hosts/server/scripts/restic-backup.sh
+check "the driver stages only the run roots" has 'stage_run_roots' hosts/server/scripts/restic-backup.sh
+check "the verifier iterates the service table" has 'services_for_scope' hosts/server/scripts/restic-verify.sh
+check "the verifier requires the recorded run tag" has 'run:' hosts/server/scripts/restic-verify.sh
 check "verifier requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/restic-verify.service
 check "init requires the decrypt unit" grep -qE '^Requires=.*sops-decrypt\.service' hosts/server/units/systemd/restic-init.service
 

@@ -156,7 +156,7 @@ unset _unit
     assert_logged 'forget .*--keep-daily 14 --keep-weekly 8 --keep-monthly 12' "$log/restic"
 }
 
-@test "a unit with no recorded success gets one first attempt and records its failure" {
+@test "a service with no recorded success gets one first attempt and records its failure" {
     first_upload_failing
     assert_equal "$(grep -c ' backup --host' "$log/restic" || true)" 1
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" failure
@@ -164,18 +164,18 @@ unset _unit
 
 @test "the first upload can succeed" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="first1" STUB_VERIFIED_ID="first1v"
-    drive "$driver" ssd --unit photos --no-maintenance
+    drive "$driver" ssd --service photos --no-maintenance
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.result')" success
 }
 
-@test "a unit with a recorded success keeps the routine retries" {
+@test "a service with a recorded success keeps the routine retries" {
     first_upload_then_failing_routine
     assert_equal "$(grep -c ' backup --host' "$log/restic" || true)" 2
 }
 
 @test "a success against another repository does not count as a success" {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="first1" STUB_VERIFIED_ID="first1v"
-    drive "$driver" ssd --unit photos --no-maintenance
+    drive "$driver" ssd --service photos --no-maintenance
     # Same state, different repository: the recorded success proves nothing about
     # the repository this run writes, so it is a first upload again.
     : >"$log/restic"
@@ -184,11 +184,11 @@ unset _unit
         mv "$work/state/state/ssd-photos.json.tmp" "$work/state/state/ssd-photos.json"
     export STUB_BACKUP_EXIT=1 STUB_BACKUP_ID=""
     drive RESTIC_ATTEMPTS=2 RESTIC_ATTEMPTS_FIRST=1 \
-        "$driver" ssd --unit photos --no-maintenance
+        "$driver" ssd --service photos --no-maintenance
     assert_equal "$(grep -c ' backup --host' "$log/restic" || true)" 1
 }
 
-# The deadline varies per unit, which is what the run is actually given: the
+# The deadline varies per service, which is what the run is actually given: the
 # slow first upload outlives the routine deadline, the same slowness afterwards
 # does not.
 @test "a slow first upload is not killed by the routine deadline" {
@@ -200,17 +200,17 @@ unset _unit
 @test "a slow routine run keeps the tighter deadline" {
     slow_first_upload
     : >"$log/restic"
-    drive RESTIC_DEADLINE_LOCAL=2 "$driver" ssd --unit photos --no-maintenance
+    drive RESTIC_DEADLINE_LOCAL=2 "$driver" ssd --service photos --no-maintenance
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" timeout
 }
 
 @test "agent-local's routine run gets the long local deadline, the others keep the hourly one" {
     long_local_unit_seeded
     drive RESTIC_DEADLINE_LOCAL=2 RESTIC_DEADLINE_LOCAL_LONG=15 \
-        "$driver" ssd --unit agent-local --no-maintenance
+        "$driver" ssd --service agent-local --no-maintenance
     assert_equal "$(restic_state_json ssd-agent-local '.last_attempt.result')" success
     drive RESTIC_DEADLINE_LOCAL=2 RESTIC_DEADLINE_LOCAL_LONG=15 \
-        "$driver" ssd --unit photos --no-maintenance
+        "$driver" ssd --service photos --no-maintenance
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" timeout
 }
 

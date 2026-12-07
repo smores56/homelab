@@ -1,20 +1,41 @@
 [Unit]
-# Driver for one Restic backend: %i is ssd, hdd or r2. It runs every recovery
-# group for that backend, records each result independently, and only then
-# exits non-zero if anything failed.
-#
-# Readiness is per dataset, not per unit: a failed zfs-ready@<dataset> must fail
-# only that group's job. The unit therefore orders after every readiness
-# instance and the script itself re-checks the exact dataset before touching it.
-Description=Run due Restic backup jobs for the %i repository
-After=zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-books.service zfs-ready@raw-music.service zfs-ready@raw-wallpapers.service zfs-ready@raw-git.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@state.service zfs-ready@state-apps.service zfs-ready@raw-repo-archive.service zfs-ready@state-immich-media.service zfs-ready@state-agent-model.service \
-      restic-init.service \
-      var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
+# Driver for one Restic backend: %i is ssd, hdd or r2. Every service the backend
+# owes is backed up from the backend's recursive `tank@run-<id>` snapshot; the
+# run is opened before the driver and destroyed after it, whether the services
+# succeeded, failed or the unit was stopped.
+Description=Back up every due service from the %i run snapshot
+Documentation=https://github.com/smores56/homelab-platform
+# The run snapshot is recursive across the lifecycle datasets, so every one of
+# them must be mounted before `begin` takes it: a snapshot taken early would
+# capture the root filesystem beneath the mountpoint. The repository mounts and
+# the decrypted secrets are ordered in for the same reason the old driver did.
+# Readiness is per raw group (T4): zfs-ready maps `raw-<group>` onto the merged
+# `tank/raw`, and the root's own instance is never used.
+Requires=sops-decrypt.service zpool.service
+After=zpool.service \
+      zfs-ready@raw-files.service zfs-ready@raw-photos.service \
+      zfs-ready@raw-books.service zfs-ready@raw-music.service \
+      zfs-ready@raw-wallpapers.service zfs-ready@raw-git.service \
+      zfs-ready@raw-email.service zfs-ready@raw-calendar.service \
+      zfs-ready@raw-repo-archive.service \
+      zfs-ready@state.service zfs-ready@state-apps.service \
+      zfs-ready@state-immich-media.service zfs-ready@state-agent-model.service \
+      zfs-ready@cache.service \
+      restic-init.service var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
       sops-decrypt.service network-online.target
-Wants=zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-books.service zfs-ready@raw-music.service zfs-ready@raw-wallpapers.service zfs-ready@raw-git.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@state.service zfs-ready@state-apps.service zfs-ready@raw-repo-archive.service zfs-ready@state-immich-media.service zfs-ready@state-agent-model.service \
-      restic-init.service \
+Wants=zfs-ready@raw-files.service zfs-ready@raw-photos.service \
+      zfs-ready@raw-books.service zfs-ready@raw-music.service \
+      zfs-ready@raw-wallpapers.service zfs-ready@raw-git.service \
+      zfs-ready@raw-email.service zfs-ready@raw-calendar.service \
+      zfs-ready@raw-repo-archive.service \
+      zfs-ready@state.service zfs-ready@state-apps.service \
+      zfs-ready@state-immich-media.service zfs-ready@state-agent-model.service \
+      zfs-ready@cache.service restic-init.service \
       var-lib-restic-ssd.mount var-lib-restic-hdd.mount network-online.target
-Requires=sops-decrypt.service
+# A failed service left no restore point; the journal and the verifier are the
+# other places that show up, and this is the page while the timer is still the
+# only thing watching.
+OnFailure=deploy-page@%n.service
 
 [Service]
 # No HOME under systemd; restic needs an explicit cache directory.
@@ -26,14 +47,25 @@ Environment=RESTIC_CACHE_DIR=/var/cache/restic
 # runtime policy accepts only our signature, checked on that pull.
 Environment=RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest
 Type=oneshot
+# The run id is deterministic from the source and the UTC slot, so a retry
+# inside the slot resumes the same run. `begin` is idempotent; the driver marks
+# each successful service complete and, when it ran unfiltered, closes the run
+# with `wait` (success) or `finish` (a service already failed).
+ExecStartPre=/usr/libexec/run-lifecycle begin %i
 ExecStart=/usr/libexec/restic-backup %i
+# A stop must destroy the snapshot instead of leaving it held. T5's command
+# releases only this run's hold tag and destroys only names ending in
+# @run-<id>; it is idempotent after the driver closed the run itself.
+ExecStopPost=/usr/libexec/run-lifecycle stop %i
 # Safety net only: every restic, zfs and curl call has its own deadline in the
 # script, which is what turns a hang into a recorded failure. This bound has to
-# clear the worst single group rather than sit under it: a first r2 upload gets
-# one attempt of 32400 s (RESTIC_DEADLINE_FIRST_R2 x RESTIC_ATTEMPTS_FIRST),
-# plus 14400 s of repository maintenance and 3600 s of per-command slack. It
-# stays under the 86400 s daily r2 schedule, so a run this net does kill is
-# retried by the next daily timer instead of vanishing for a day.
+# clear the worst single service rather than sit under it: a first r2 upload
+# gets one attempt of 32400 s (RESTIC_DEADLINE_FIRST_R2 x
+# RESTIC_ATTEMPTS_FIRST), plus 14400 s of repository maintenance and 3600 s of
+# per-command slack. It stays under the 86400 s daily r2 schedule, so a run this
+# net does kill is retried by the next daily timer instead of vanishing.
 TimeoutStartSec=50400
 KillSignal=SIGTERM
 TimeoutStopSec=120
+UMask=0077
+User=root
