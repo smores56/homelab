@@ -88,12 +88,13 @@ hosts/tang/scripts/render-ignition.sh --check
 ```
 
 `--check` renders the document with butane and writes nothing. The write itself
-is one command: it downloads the URL pinned in `hosts/tang/pins.env`, verifies
-the bytes with `sha256sum -c`, renders the ignition, and only then opens the
-card. A checksum mismatch exits before `arm-image-installer` runs:
+is one command, run as root because `arm-image-installer` refuses a non-root
+caller: it downloads the URL pinned in `hosts/tang/pins.env`, verifies the
+bytes with `sha256sum -c`, renders the ignition, and only then opens the card. A
+checksum mismatch exits before `arm-image-installer` runs:
 
 ```sh
-hosts/tang/scripts/provision-sd.sh --media /dev/sdX
+sudo hosts/tang/scripts/provision-sd.sh --media /dev/sdX
 ```
 
 To fetch and verify the image without a card (the download pre-flight), omit
@@ -412,20 +413,23 @@ eyeballed.
 
 ```sh
 # on the operator machine, from the running Pi (never print the files)
-ssh smorespi -o User=root 'tar -C /var/db/tang -cf - .' | (umask 077; cat >/tmp/tang-keys.tar)
+ssh smorespi 'sudo tar -C /var/db/tang -cf - .' | (umask 077; cat >/tmp/tang-keys.tar)
 # after the swap, stream it to the booted drill host
-ssh smorespi -o User=root 'tar -C /var/db/tang -xf -' </tmp/tang-keys.tar
+ssh smorespi 'sudo tar -C /var/db/tang -xf -' </tmp/tang-keys.tar
 shred -u /tmp/tang-keys.tar
 ```
+
+SSH admits only `smores` (`10-hardening.conf`), so `tar` reaches the root-owned
+`/var/db/tang` through `sudo` on each Pi.
 
 Then, on the drill host (console or SSH), put the ownership, label and
 checksums right before the socket is trusted again:
 
 ```sh
 sudo chown -R tang:tang /var/db/tang
-sudo chmod 0440 /var/db/tang/*.jwk
+sudo sh -c 'chmod 0440 /var/db/tang/*.jwk /var/db/tang/.[!.]*.jwk 2>/dev/null'
 sudo restorecon -R /var/db/tang
-sha256sum /var/db/tang/*.jwk       # every line recorded in step 1
+sudo sh -c 'sha256sum /var/db/tang/*.jwk /var/db/tang/.[!.]*.jwk 2>/dev/null'   # every line recorded in step 1
 sudo tang-show-keys 7654           # the thumbprint recorded in step 1
 ```
 
