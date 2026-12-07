@@ -28,6 +28,8 @@ setup() { aq_setup; }
 # dataset, so the map is built once for the whole pass. A `declare -A` is local
 # to the scope bats sources this file into -- exactly the scope this loop runs
 # in -- and no test body reads it: a checker sources the table and builds its own.
+# shellcheck source=/dev/null
+source hosts/server/scripts/storage-layout.sh
 declare -A readiness_of_alias=()
 for _key in "${dataset_order[@]}"; do
   _mountpoint=${dataset_mount[$_key]}
@@ -40,6 +42,8 @@ for _key in "${dataset_order[@]}"; do
   esac
 done
 unset _key _mountpoint
+# The cache root is a lifecycle mount with no per-dataset row (SDLC #1380 T2).
+readiness_of_alias[${lifecycle_mount[cache]}]=cache
 
 requires_readiness() { # quadlet instance
   # shellcheck source=/dev/null
@@ -51,6 +55,7 @@ requires_readiness() { # quadlet instance
       readiness_of_alias[$alias]=${key//\//-}
     done < <(mountpoint_aliases "$key")
   done
+  readiness_of_alias[${lifecycle_mount[cache]}]=cache
   while IFS= read -r line; do
     case $line in
       Volume=*) ;;

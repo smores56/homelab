@@ -335,9 +335,39 @@ dataset_for_stage_path() { # path
 #: and the leading segment is always raw or state, so the mapping is reversible.
 readiness_instance() { printf '%s\n' "${1//\//-}"; }
 
-#: Dataset key from a readiness instance (`raw-files`, `state-immich-postgres`).
+#: Lifecycle roots that already have a mount to prove. Cache is the only one in
+#: the T2 migration; T3 and T4 attach state and raw and add their keys here.
+lifecycle_ready=(cache)
+is_lifecycle_ready() { # key
+  local key
+  for key in "${lifecycle_ready[@]}"; do
+    [[ $1 == "$key" ]] && return 0
+  done
+  return 1
+}
+
+#: The mountpoint a readiness instance proves, for a per-dataset key or a
+#: lifecycle root. Empty and non-zero for a key the table does not name.
+readiness_mountpoint() { # key
+  if [[ -n ${dataset_mount[$1]:-} ]]; then
+    mountpoint_for "$1"
+    return
+  fi
+  if is_lifecycle_ready "$1"; then
+    printf '%s\n' "${lifecycle_mount[$1]:?no lifecycle mount for: $1}"
+    return
+  fi
+  return 1
+}
+
+#: Dataset key from a readiness instance (`raw-files`, `state-immich-postgres`,
+#: `cache`). A lifecycle root is its own instance, because it has no slash.
 readiness_key() {
   local instance=$1 kind=${1%%-*}
+  is_lifecycle_ready "$instance" && {
+    printf '%s\n' "$instance"
+    return 0
+  }
   [[ $instance == *-* && ($kind == raw || $kind == state) ]] || return 1
   printf '%s/%s\n' "$kind" "${instance#*-}"
 }
@@ -493,9 +523,23 @@ declare -A path_owner=(
   ["/var/srv/repo-archive"]=smores:smores
   ["/var/srv/wallpapers"]=smores:smores
   ["/var/lib/state/apps"]=apps:apps
+  # The cache root is shared: uid 1000's services read their own trees and the
+  # tenant reaches its container storage under the same mount. The root and its
+  # parents therefore stay root-owned and traversable; only the tenant's own
+  # Podman storage is private to the tenant account.
+  ["/var/lib/cache"]=root:root
+  ["/var/lib/cache/agent"]=root:root
+  ["/var/lib/cache/apps"]=root:root
+  ["/var/lib/cache/immich"]=root:root
+  ["/var/lib/cache/apps/containers"]=apps:apps
 )
 declare -A path_mode=(
   ["/var/lib/state/apps"]=0700
+  ["/var/lib/cache"]=0755
+  ["/var/lib/cache/agent"]=0755
+  ["/var/lib/cache/apps"]=0755
+  ["/var/lib/cache/immich"]=0755
+  ["/var/lib/cache/apps/containers"]=0700
 )
 : "${path_owner_default:=1000:1000}"
 : "${path_mode_default:=0750}"
@@ -513,6 +557,39 @@ declare -A project_quota=(
   ["/var/lib/cache/apps/containers"]=100G
 )
 project_quota_for() { printf '%s\n' "${project_quota[$(path_canonical "$1")]:-}"; }
+
+#: Deterministic ZFS project ids for the cache subdirectories that carry a
+#: project quota. The id is per dataset, and every path here is under the one
+#: `tank/cache` dataset, so the range is distinct from the tenant plan's.
+declare -A project_id=(
+  ["/var/lib/cache/immich/media"]=7001
+  ["/var/lib/cache/apps/containers"]=7002
+)
+project_id_for() { printf '%s\n' "${project_id[$(path_canonical "$1")]:-}"; }
+
+#: The rebuildable trees the cache migration (SDLC #1380 T2) fills, keyed by
+#: the tree it moves. Sources are the live paths the previous layout uses; the
+#: targets are the cache paths the new units mount. `containers` is the tenant's
+#: rootless Podman storage, moved last by the migration script.
+declare -A cache_source_path=(
+  [model]=/var/lib/agent/model
+  ["immich-media"]=/var/lib/immich/media
+  [valkey]=/var/lib/immich/valkey
+  ["ml-cache"]=/var/lib/immich/ml-cache
+)
+declare -A cache_target_path=(
+  [model]=/var/lib/cache/agent/model
+  ["immich-media"]=/var/lib/cache/immich/media
+  [valkey]=/var/lib/cache/immich/valkey
+  ["ml-cache"]=/var/lib/cache/immich/ml-cache
+  [containers]=/var/lib/cache/apps/containers
+)
+#: The documented move order: the model and Immich's derived trees first, the
+#: tenant's container storage last, because a tenant converge may recreate its
+#: store until the new storage config is in place.
+cache_move_order=(model immich-media valkey ml-cache)
+cache_source_for() { printf '%s\n' "${cache_source_path[$1]:?unknown cache source: $1}"; }
+cache_target_for() { printf '%s\n' "${cache_target_path[$1]:?unknown cache target: $1}"; }
 
 #: Where each operative dataset's contents land. This is the migration map: it
 #: proves every tree this host holds has a target class before T2..T4 execute

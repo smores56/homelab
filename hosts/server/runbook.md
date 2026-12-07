@@ -1544,7 +1544,7 @@ containers, removed and recreated. Read the generator and the containers:
 journalctl -b | grep -i quadlet-generator
 journalctl -u smortress-sysext-update.service -n 20
 systemctl list-units --all 'immich-*' 'opdshelf*' 'syncthing*' 'navidrome*'
-sudo podman ps --format '{{.Names}}	{{.Status}}'
+sudo podman ps --format '{{.Names}} {{.Status}}'
 ```
 
 Read the generator's own errors first: a container whose network file is missing
@@ -1897,18 +1897,19 @@ repository and a memory directory in it.
 
 ### 5.9 Fetch the pinned model
 
-The model is in no backup: it is a blob a checksum re-derives. Fetch it once into
-`state/agent-model`, which the pool unit must have created and mounted.
+The model is in no backup: it is a blob a checksum re-derives. Fetch it once
+into the cache root, `tank/cache` at `/var/lib/cache`, which the pool unit and
+`zfs-ready@cache.service` must have mounted (the T2 migration creates it; §5.22).
 
 ```sh
-sudo chown 1000:1000 /var/lib/agent/model
-sudo curl -fL --retry 3 --continue-at - -o /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
+sudo install -d -m 0750 -o 1000 -g 1000 /var/lib/cache/agent/model
+sudo curl -fL --retry 3 --continue-at - -o /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
   'https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/resolve/main/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf?download=true'
-echo '36e99f1f56ca33cb356f19d7e3822938f65af1cde978ad13170238928d4c955f  /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part' \
+echo '36e99f1f56ca33cb356f19d7e3822938f65af1cde978ad13170238928d4c955f  /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part' \
   | sudo sha256sum -c -
-sudo mv /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
-        /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
-sudo chown 1000:1000 /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
+sudo mv /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
+        /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
+sudo chown 1000:1000 /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
 ```
 
 The size and the checksum are the pin (`16525559776` bytes). **The name must be
@@ -2759,6 +2760,144 @@ This is the OSTree backend's behaviour, and it is what the box reports today:
 backend `--soft-reboot=auto` leaves the deployment staged *without* a restart, so
 switching to it would require this section to change rather than the window
 quietly becoming a no-op.
+
+### 5.22 Move rebuildable data onto the cache root (#1380 T2)
+
+The cache root is `tank/cache` at `/var/lib/cache`. It holds the model blob,
+Immich's derived media, Valkey's append-only queue, Immich's machine-learning
+cache and the tenant's rootless Podman storage. Everything in it is rebuilt or
+re-fetched, never restored: no Restic repository walks `/var/lib/cache`, and the
+per-service project quotas are what keep a writer from filling the pool. The
+migration moves five trees in this order: model, Immich derived media, Valkey,
+ML cache, then the tenant store. A tree whose source is already empty is a
+previous run, not an error; a tree whose source and destination both hold bytes
+stops the script for a human to choose.
+
+The old datasets `state/agent-model` and `state/immich-media` stay mounted and
+empty after this procedure. They are destroyed in T9, after the full restore
+drill, not here. Cache is not a rollback point: the way back is to move the trees
+again (below) or, for the model and container images, to re-fetch and re-pull.
+
+The new image must be published and signed before the window. Hold the platform
+update so a deploy does not land between the move and the reboot:
+
+```sh
+sudo systemctl stop platform-update.timer
+sudo bootc status                    # the staged deployment names the branch image
+```
+
+Stop every writer. The model and the local gateway are stopped together; the
+tenant's manager is terminated rather than left to restart a container while its
+store moves:
+
+```sh
+sudo systemctl stop immich-server.service immich-machine-learning.service \
+  immich-valkey.service agent-model.service agent-local.service
+sudo systemctl stop apps.timer apps.service
+sudo loginctl terminate-user apps
+```
+
+Confirm nothing still writes the old trees:
+
+```sh
+sudo podman ps --format '{{.Names}}'          # immich and agent containers are gone
+sudo pgrep -a -u apps || echo "the tenant has no processes"
+```
+
+Read the plan before it changes anything. It names every source and destination
+in the order the script applies:
+
+```sh
+sudo hosts/server/scripts/migrate-cache.sh --dry-run
+```
+
+Apply the move. The script creates `tank/cache` at `/var/lib/cache` when it is
+absent, mounts it, and moves each tree's entries, leaving a source mountpoint in
+place and empty:
+
+```sh
+sudo hosts/server/scripts/migrate-cache.sh --apply
+```
+
+Apply the two project quotas from the storage table. `immich/media` is bounded at
+100G under project 7001; the tenant's Podman store is bounded at 100G under
+project 7002 on the same `tank/cache` dataset:
+
+```sh
+sudo hosts/server/scripts/apply-cache-quota.sh
+sudo hosts/server/scripts/apply-cache-quota.sh --check
+```
+
+Boot the image that ships the cache units. The data is already in place, so the
+new Quadlets start against it rather than against an empty mount:
+
+```sh
+sudo bootc upgrade --apply
+sudo systemctl reboot
+```
+
+After the reboot, prove the mount, the readiness unit and the quotas before
+starting anything:
+
+```sh
+sudo zfs list -H -o name,mountpoint,quota -r tank/cache
+sudo systemctl status zfs-ready@cache.service cache-quota.service --no-pager
+sudo zfs project -d /var/lib/cache/apps/containers
+sudo zfs get -H -o property,value all tank/cache | grep projectquota
+sudo hosts/server/scripts/migrate-cache.sh --verify
+```
+
+The readiness unit must be `active (exited)`, `zfs project -d` must print
+project `7002` with `P`, and the two `projectquota@` values must be non-zero. The
+verify run fails if any source still holds data or a destination is missing.
+
+Converge the tenant once by hand so its `storage.conf` is written as the tenant,
+then prove the store root it will use:
+
+```sh
+sudo systemctl start apps.service
+sudo runuser -u apps -- env XDG_RUNTIME_DIR="/run/user/$(id -u apps)" \
+  podman info --format '{{.Store.GraphRoot}}'
+```
+
+The printed path must be `/var/lib/cache/apps/containers`. Then start the
+application units and release the update timer:
+
+```sh
+sudo systemctl start immich-valkey.service immich-postgres.service \
+  immich-server.service immich-machine-learning.service
+sudo systemctl start agent-local.service agent-model.service
+sudo systemctl start apps.timer platform-update.timer
+```
+
+Prove the applications and one new upload, then record the result here:
+
+```sh
+sudo podman ps --format '{{.Names}} {{.Status}}'
+curl -fsS http://127.0.0.1:2283/server-info/ping
+sudo journalctl -u immich-server.service -b --no-pager | grep 'Media location'
+```
+
+**Rollback.** Stop the new image's writers first, then move every tree back. The
+script removes the tenant's `storage.conf` so the previous converge uses its old
+default store; the cache dataset and its quotas are left in place because the
+previous image does not read them:
+
+```sh
+sudo systemctl stop platform-update.timer
+sudo systemctl stop immich-server.service immich-machine-learning.service \
+  immich-valkey.service agent-model.service agent-local.service
+sudo systemctl stop apps.timer apps.service
+sudo loginctl terminate-user apps
+sudo hosts/server/scripts/migrate-cache.sh --rollback
+sudo bootc rollback
+sudo systemctl reboot
+```
+
+After the reboot the previous image's services read the old paths. If `bootc
+rollback` is unavailable, the same result is the reverse move plus the previous
+image's units; the model is re-fetched (§5.9) and the tenant re-pulls its images
+because cache is rebuildable, never restored.
 
 ## 6. Recover
 

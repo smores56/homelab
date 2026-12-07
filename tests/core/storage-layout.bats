@@ -733,6 +733,68 @@ SH
     done
 }
 
+@test "the cache move table covers every tree the design names" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${cache_move_order[*]}" "model immich-media valkey ml-cache"
+    bad=''
+    for key in "${cache_move_order[@]}"; do
+        [[ -n ${cache_source_path[$key]:-} ]] || bad="$bad $key(no source)"
+        [[ -n ${cache_target_path[$key]:-} ]] || bad="$bad $key(no target)"
+        [[ $(path_class_for "$(cache_target_for "$key")") == cache ]] ||
+            bad="$bad $key(not cache)"
+    done
+    assert_equal "$(cache_target_for containers)" /var/lib/cache/apps/containers
+    assert_equal "$(path_class_for "$(cache_target_for containers)")" cache
+    [[ -z $bad ]] || printf 'bad cache move:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+}
+
+@test "the cache root is traversable and the tenant store is private" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(path_owner_for /var/lib/cache)" root:root
+    assert_equal "$(path_mode_for /var/lib/cache)" 0755
+    assert_equal "$(path_owner_for /var/lib/cache/apps)" root:root
+    assert_equal "$(path_mode_for /var/lib/cache/apps)" 0755
+    assert_equal "$(path_owner_for /var/lib/cache/apps/containers)" apps:apps
+    assert_equal "$(path_mode_for /var/lib/cache/apps/containers)" 0700
+}
+
+@test "every quota'd cache path has a declared project id" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    bad=''
+    for path in "${!project_quota[@]}"; do
+        [[ $(path_class_for "$path") == cache ]] || continue
+        id=$(project_id_for "$path")
+        [[ $id =~ ^[0-9]+$ ]] || bad="$bad $path(no id)"
+        [[ $(project_quota_for "$path") =~ ^[0-9]+[KMGT]$ ]] || bad="$bad $path(quota)"
+    done
+    [[ -z $bad ]] || printf 'bad cache project:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+    assert_equal "$(project_id_for /var/lib/cache/immich/media)" 7001
+    assert_equal "$(project_id_for /var/lib/cache/apps/containers)" 7002
+}
+
+@test "the cache readiness instance is the lifecycle root" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(readiness_instance cache)" cache
+    assert_equal "$(readiness_key cache)" cache
+    assert_equal "$(readiness_mountpoint cache)" /var/lib/cache
+    assert_equal "$(readiness_mountpoint raw/files)" /var/srv/files
+    run readiness_mountpoint photos
+    assert_failure
+}
+
+@test "the cache targets keep the dataset migration targets" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(cache_target_for model)" "$(dataset_target_for state/agent-model)"
+    assert_equal "$(cache_target_for immich-media)" "$(dataset_target_for state/immich-media)"
+}
+
 @test "the service table replaces the restore units one for one" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
