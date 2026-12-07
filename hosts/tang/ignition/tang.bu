@@ -1,8 +1,12 @@
 # First-boot Ignition for smorespi, served once over the LAN and then removed.
 #
-# Butane (FCOS spec; Fedora IoT uses the same). The two values in double
+# Butane (FCOS spec; Fedora IoT uses the same). The three values in double
 # underscores are the operator's and are substituted on the machine that writes
 # the card -- never committed, and the served file is deleted afterwards:
+#
+#   __SMORES_PIV_9A_KEY__     the PIV 9a public key
+#   __SMORESNET_PSK__         the SmoresNet WiFi pre-shared key
+#   __SMORES_PASSWORD_HASH__  the smores account's sha512crypt hash
 #
 #   butane --pretty --strict hosts/tang/ignition/tang.bu >/tmp/tang.ign
 #
@@ -20,6 +24,9 @@ passwd:
       # The three PIV 9a public keys, one per line, as `ssh-ed25519 AAAA...`.
       ssh_authorized_keys:
         - __SMORES_PIV_9A_KEY__
+      # The runbook's sudo steps are over SSH, so the account needs a password
+      # even though the console is never used.
+      password_hash: '__SMORES_PASSWORD_HASH__'
 storage:
   files:
     # The WiFi profile carries zone=lan, which is what binds wlan0 to the zone

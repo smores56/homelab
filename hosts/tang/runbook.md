@@ -81,10 +81,12 @@ podman run --rm --privileged -v /dev:/dev -v "$PWD:/work" -w /work \
 ## 4. First boot
 
 The Ignition document carries the hostname, the `smores` user with the PIV 9a
-public keys, the `SmoresNet` WiFi keyfile with `zone=lan`, and sshd enabled.
-`hosts/tang/ignition/tang.bu` is the template; the PSK and the account hash are
-the operator's, are substituted on the machine that writes the card, and are
-never committed.
+public key and the account password hash, the `SmoresNet` WiFi keyfile with
+`zone=lan`, and sshd enabled. `hosts/tang/ignition/tang.bu` is the template; the
+PIV key, the PSK and the account hash are the operator's, are substituted on the
+machine that writes the card, and are never committed. The hash is
+`openssl passwd -6`'s output for the account the runbook's `sudo` steps
+authenticate.
 
 ```sh
 butane --pretty --strict hosts/tang/ignition/tang.bu >/tmp/tang.ign
