@@ -33,10 +33,11 @@ desktop session.
   ssh-agent, fonts, wallpapers, tokens and keys produced for the user, and the
   rootless desktop Quadlets that belong to an interactive session. None of it
   is a prerequisite for a host.
-- `/srv/git` on the server is the `raw/git` dataset: `hosts/server/scripts/init-zpool.sh`
-  creates it, owns it, and re-applies its ACL at every boot. `dotfiles` may
-  create the root on a host whose machine layer does not, and never takes
-  ownership of one that already exists.
+- `/srv/git` on the server is the `raw/git` directory inside the `tank/raw`
+  dataset: `hosts/server/scripts/init-zpool.sh` creates it, owns it, and
+  re-applies its ACL at every boot. `dotfiles` may create the root on a host
+  whose machine layer does not, and never takes ownership of one that already
+  exists.
 
 ## Naming
 
@@ -270,13 +271,13 @@ this page states the line they serve.
 
 ## Datasets
 
-`/srv` is the datasource tree and `/var/lib` is the service-state tree. A
-`raw/<group>` dataset holds only portable content -- original files, plain text
-and standard sidecars -- and every application keeps its state in a
-`state/<app>` dataset, and the tenant's own tree is `state/apps`.
-`hosts/server/scripts/storage-layout.sh` is the single
-table; `docs/datasets.md` states the rule, each dataset's layout, and the
-mutability a consumer's mount mode is checked against.
+`/srv` is the datasource tree and `/var/lib` is the service-state tree. The one
+`tank/raw` dataset behind `/srv` holds only portable content -- original files,
+plain text and standard sidecars -- with each `raw/<group>` a directory inside
+it; every application keeps its state in a `state/<app>` path, and the tenant's
+own tree is `state/apps`. `hosts/server/scripts/storage-layout.sh` is the single
+table; `docs/datasets.md` states the rule, each tree's layout, and the mutability
+a consumer's mount mode is checked against.
 
 ## Secrets
 

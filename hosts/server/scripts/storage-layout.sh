@@ -74,19 +74,51 @@ if [[ -n ${STORAGE_MOUNT_ROOT:-} ]]; then
   unset _layout_key
 fi
 
-#: Parent datasets. A ZFS child cannot exist without its parent, and neither
-#: parent is mounted: `/` is a plain filesystem, so the `raw` and `state`
-#: collections exist only as namespaces in the pool.
-dataset_parents=(raw state)
+#: Parent datasets. A ZFS child cannot exist without its parent, and `/` is a
+#: plain filesystem, so `state` exists only as a namespace in the pool. `raw` is
+#: a real dataset as of T4, created from `dataset_roots` below, not a parent.
+dataset_parents=(state)
 
-#: Creation order. Associative arrays have no order, and a deterministic
-#: init-zpool plan is what --print-plan and its test compare.
+#: Every path key in a deterministic order. A key is a dataset only when it is
+#: also in `dataset_roots`; the rest are directories inside their root.
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
   raw/email raw/calendar raw/repo-archive state/apps state/immich-postgres state/immich-dumps
   state/immich-media
   state/syncthing-config state/opdshelf state/navidrome
   state/agent-local state/agent-general state/agent-model state/agent-feeds
   state/agent-media)
+
+#: The datasets init-zpool creates, in creation order (SDLC #1380 T4). `raw` is
+#: the one dataset for `/var/srv`; the `raw/<group>` rows above are directories
+#: inside it. The state keys stay per-dataset until T3 folds them into
+#: `tank/state`. A key absent here is a directory, never a dataset.
+dataset_roots=(raw state/apps state/immich-postgres state/immich-dumps
+  state/immich-media state/syncthing-config state/opdshelf state/navidrome
+  state/agent-local state/agent-general state/agent-model state/agent-feeds
+  state/agent-media)
+
+#: The dataset that holds a key's contents. A raw group is a directory inside
+#: `tank/raw`; a key absent here is its own dataset.
+declare -A dataset_root=(
+  ["raw/files"]=raw
+  ["raw/photos"]=raw
+  ["raw/books"]=raw
+  ["raw/music"]=raw
+  ["raw/wallpapers"]=raw
+  ["raw/git"]=raw
+  ["raw/email"]=raw
+  ["raw/calendar"]=raw
+  ["raw/repo-archive"]=raw
+)
+dataset_root_for() { printf '%s\n' "${dataset_root[$1]:-$1}"; }
+
+#: The documented T4 merge order: smallest first, largest last. Photos (the
+#: photo library) and music are the two biggest trees; photos, the largest, is
+#: the final move. The migration measures the live `used` and uses this order
+#: only to break a tie, so a host whose sizes disagree still moves its largest
+#: dataset last.
+raw_merge_order=(raw/calendar raw/email raw/wallpapers raw/repo-archive raw/git
+  raw/books raw/files raw/music raw/photos)
 
 #: Dataset quotas. Until the core datasets carry a refreservation, a bounded set
 #: of writers is what stands between a full pool and a full disk. The tenant is
@@ -97,7 +129,6 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
 declare -A dataset_quota=(
   ["state/apps"]=200G
   ["state/immich-media"]=100G
-  ["raw/repo-archive"]=50G
 )
 
 #: Dataset root ownership and mode. Every core dataset belongs to uid 1000 and
@@ -170,6 +201,20 @@ dataset_owner_for() { printf '%s\n' "${dataset_root_owner[$1]:-$dataset_root_own
 dataset_mode_for() { printf '%s\n' "${dataset_root_mode[$1]:-$dataset_root_mode_default}"; }
 dataset_acl_for() { printf '%s\n' "${dataset_root_acl[$1]:-}"; }
 dataset_acl_default_for() { printf '%s\n' "${dataset_root_acl_default[$1]:-}"; }
+
+#: The ACL a directory gets from the raw/<group> row that still names its tree.
+#: init-zpool and the T4 migration apply it after the chmod that re-derives the
+#: mask; the row stays the one declaration of the grant.
+path_acl_for() { # path
+  local key
+  key=$(dataset_for_path "$1") || return 0
+  dataset_acl_for "$key"
+}
+path_acl_default_for() { # path
+  local key
+  key=$(dataset_for_path "$1") || return 0
+  dataset_acl_default_for "$key"
+}
 
 dataset_mutability_for() { printf '%s\n' "${dataset_mutability[$1]:-$dataset_mutability_default}"; }
 
@@ -289,6 +334,21 @@ state_parents=(/var/lib/immich /var/lib/syncthing /var/lib/agent)
 
 dataset_name() { printf '%s/%s\n' "$pool" "$1"; }
 mountpoint_for() { printf '%s\n' "${dataset_mount[$1]:?unknown dataset key: $1}"; }
+
+#: The root dataset for a key: `tank/raw` for every raw group, the key's own
+#: dataset otherwise. `dataset_name` keeps the legacy per-group name so the
+#: current restore plane still names a dataset that exists until T6 rewrites it.
+dataset_root_name() { dataset_name "$(dataset_root_for "$1")"; }
+
+#: The mountpoint of the dataset holding a key. The raw root is a lifecycle
+#: mount, not a dataset_mount row, because the group rows are paths inside it.
+dataset_root_mountpoint() { # dataset key
+  case $1 in
+    raw) printf '%s\n' "${lifecycle_mount[raw]}" ;;
+    *) mountpoint_for "$1" ;;
+  esac
+}
+dataset_mount_for() { dataset_root_mountpoint "$(dataset_root_for "$1")"; }
 
 #: The real host path, even when the tests have rooted the table in a scratch
 #: tree: the recorded snapshot path must not depend on STORAGE_MOUNT_ROOT.
@@ -513,6 +573,14 @@ declare -A project_quota=(
   ["/var/lib/cache/apps/containers"]=100G
 )
 project_quota_for() { printf '%s\n' "${project_quota[$(path_canonical "$1")]:-}"; }
+
+#: Stable ZFS project ids for the raw directories that carry a project quota.
+#: They are per dataset and outside the tenant plan's range. A path absent here
+#: has no quota.
+declare -A project_id=(
+  ["/var/srv/repo-archive"]=7010
+)
+project_id_for() { printf '%s\n' "${project_id[$(path_canonical "$1")]:-}"; }
 
 #: Where each operative dataset's contents land. This is the migration map: it
 #: proves every tree this host holds has a target class before T2..T4 execute

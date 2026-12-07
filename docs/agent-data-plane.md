@@ -22,7 +22,7 @@ once, by its collector, into a feed. Every mount below is read-only except
 | mail | `/opt/data/email/` | one file per message at `<YYYY>/<YYYYMMDDTHHMMSSZ>-<digest>.eml`, named by the message's own UTC date and its bytes, so a shell reads the tree in time order; the folder ledgers and `recent.jsonl` are under `/opt/data/feeds/mail/` |
 
 Every path a page file names is relative to its page tree, never the collector's
-own mount: `/var/srv/email` is the dataset behind `/opt/data/email`, `/var/srv/calendar`
+own mount: `/var/srv/email` is the directory behind `/opt/data/email`, `/var/srv/calendar`
 behind `/opt/data/calendar`, and the mail and calendar ledgers stay in
 `/var/lib/agent/feeds` behind `/opt/data/feeds`. A reader joins a page path to the
 tree it has.

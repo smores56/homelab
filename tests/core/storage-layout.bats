@@ -172,8 +172,8 @@ EOF
     # chmod re-derives the ACL mask, so a grant applied before it survives as an
     # entry with `#effective:r-x` -- which is exactly how the general plane lost
     # its write access. The line order is the property under test.
-    chmod_line=$(grep -n 'chmod "$(dataset_mode_for' hosts/server/scripts/init-zpool.sh | cut -d: -f1)
-    acl_line=$(grep -n 'setfacl -R -m "$acl"' hosts/server/scripts/init-zpool.sh | cut -d: -f1)
+    chmod_line=$(grep -n 'chmod "$(dataset_mode_for' hosts/server/scripts/init-zpool.sh | head -n1 | cut -d: -f1)
+    acl_line=$(grep -n 'setfacl -R -m "$acl"' hosts/server/scripts/init-zpool.sh | head -n1 | cut -d: -f1)
     [[ -n $chmod_line && -n $acl_line ]]
     [[ $acl_line -gt $chmod_line ]]
 }
@@ -245,11 +245,13 @@ EOF
 }
 
 # The one writer whose size nobody chooses: a capture that outgrows its quota must
-# fail a clone the unit reports, not fill the pool the whole host lives on.
-@test "the GitHub archive dataset carries its own quota" {
+# fail a clone the unit reports, not fill the pool the whole host lives on. After
+# T4 the archive is a directory inside tank/raw, so the bound is a project quota.
+@test "the GitHub archive directory carries a project quota" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "${dataset_quota[raw/repo-archive]:-}" 50G
+    assert_equal "${project_quota[/var/srv/repo-archive]:-}" 50G
+    assert_equal "$(project_id_for /var/srv/repo-archive)" 7010
 }
 
 # The table names the tenant account rather than an id, so init-zpool resolves
@@ -280,11 +282,13 @@ EOF
     assert_equal "$foreign" ""
 }
 
-@test "every dataset key has a declared parent dataset" {
+@test "every actual dataset has a declared parent dataset" {
+    # A direct pool child has no slash; every nested dataset names its parent.
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     orphans=''
-    for key in "${dataset_order[@]}"; do
+    for key in "${dataset_roots[@]}"; do
+        [[ $key == */* ]] || continue
         parent=${key%%/*}
         [[ " ${dataset_parents[*]} " == *" $parent "* ]] || orphans="$orphans $key"
     done
@@ -457,8 +461,8 @@ EOF
         printf '#!/bin/sh\necho "unexpected %s called" >&2\nexit 99\n' "$bin" >"$BATS_TEST_TMPDIR/$bin"
         chmod 0755 "$BATS_TEST_TMPDIR/$bin"
     done
-    expected=$(for key in "${dataset_order[@]}"; do
-        printf '%s %s\n' "$(dataset_name "$key")" "$(mountpoint_for "$key")"
+    expected=$(for key in "${dataset_roots[@]}"; do
+        printf '%s %s\n' "$(dataset_name "$key")" "$(dataset_root_mountpoint "$key")"
     done)
     run env PATH="$BATS_TEST_TMPDIR:$PATH" ZPOOL_DEVICE=/nonexistent \
         hosts/server/scripts/init-zpool.sh --print-plan
@@ -499,17 +503,20 @@ SH
     run env STUB_LOG="$BATS_TEST_TMPDIR/log" PATH="$BATS_TEST_TMPDIR/bin:$PATH" \
         ZPOOL_DEVICE="$BATS_TEST_TMPDIR/device" hosts/server/scripts/init-zpool.sh
     assert_success
-    raw_parent=$(grep -n '^zfs create -o mountpoint=none -o canmount=off tank/raw$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
+    raw_root=$(grep -n '^zfs create -o canmount=on -o mountpoint=/var/srv tank/raw$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
     state_parent=$(grep -n '^zfs create -o mountpoint=none -o canmount=off tank/state$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    first_child=$(grep -n '^zfs create -o canmount=on .* tank/raw/files$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    if [[ -n $raw_parent && -n $state_parent && -n $first_child ]] &&
-        ((raw_parent < first_child && state_parent < first_child)); then
+    state_child=$(grep -n '^zfs create -o canmount=on .* tank/state/apps$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
+    if [[ -n $raw_root && -n $state_parent && -n $state_child ]] &&
+        ((state_parent < state_child)); then
         ordered=true
     else
         cat "$BATS_TEST_TMPDIR/log" >&2
         ordered=false
     fi
     assert "$ordered"
+    # A raw group is a directory now; init-zpool must not create its dataset.
+    run grep -F 'tank/raw/files' "$BATS_TEST_TMPDIR/log"
+    assert_failure
 }
 
 @test "raw datasets are staged at the root and state under /lib" {
@@ -814,4 +821,66 @@ SH
     assert_equal "$(printf '%s\n' "$plan" | grep '^photos ')" \
         "photos hourly /raw/photos /state/immich /usr/libexec/immich-dump"
     assert_equal "$(service_plan)" "$plan"
+}
+
+# ---------------------------------------------------------------------------
+# T4: the raw groups are one dataset, tank/raw, mounted at /var/srv.
+# ---------------------------------------------------------------------------
+
+@test "the raw root is the only raw dataset and it holds every group" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${dataset_roots[0]}" raw
+    printf '%s\n' "${dataset_roots[@]}" | grep -qxF raw
+    for key in "${dataset_order[@]}"; do
+        [[ $key == raw/* ]] || continue
+        printf '%s\n' "${dataset_roots[@]}" | grep -qxF "$key" && fail "$key is still a dataset"
+        assert_equal "$(dataset_root_for "$key")" raw
+        assert_equal "$(dataset_root_name "$key")" tank/raw
+        assert_equal "$(dataset_mount_for "$key")" /var/srv
+    done
+}
+
+@test "the migration order moves the largest raw groups last" {
+    # The measured `used` decides; this list is the documented tie-break, so its
+    # tail is the expectation the runbook names.
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${#raw_merge_order[@]}" 9
+    assert_equal "${raw_merge_order[-2]}" raw/music
+    assert_equal "${raw_merge_order[-1]}" raw/photos
+    for key in "${dataset_order[@]}"; do
+        [[ $key == raw/* ]] || continue
+        printf '%s\n' "${raw_merge_order[@]}" | grep -qxF "$key" || fail "$key is not in the merge order"
+    done
+}
+
+@test "the raw git ACL stays declared for its directory" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(path_acl_for /var/srv/git)" 'u:1000:rwX,m::rwx'
+    assert_equal "$(path_acl_default_for /srv/git)" 'd:u:1000:rwX,d:m::rwx'
+}
+
+@test "init-zpool applies a raw project quota only when the root is mounted" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    run grep -F 'projectquota@$project=$quota' hosts/server/scripts/init-zpool.sh
+    assert_success
+    run grep -F '! mountpoint -q "$path"' hosts/server/scripts/init-zpool.sh
+    assert_success
+}
+
+@test "zfs-ready proves the raw root after a group dataset is turned off" {
+    run grep -F 'dataset_root_name "$key"' hosts/server/scripts/zfs-ready.sh
+    assert_success
+    run grep -F "canmount" hosts/server/scripts/zfs-ready.sh
+    assert_success
+}
+
+@test "the repo archive accepts the raw root as its mount after the merge" {
+    run grep -F 'REPO_ARCHIVE_RAW_ROOT:-/var/srv' hosts/server/scripts/repo-archive-capture.sh
+    assert_success
+    run grep -F 'is_mountpoint "$raw_root"' hosts/server/scripts/repo-archive-capture.sh
+    assert_success
 }
