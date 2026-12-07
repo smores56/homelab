@@ -1,8 +1,10 @@
 # The public edge (design #725): grey-cloud address records, one IPv4 each,
-# pointing at the VPS that terminates TLS for them. Grey cloud on purpose:
-# Cloudflare must not sit in the media path, and TLS-ALPN-01 needs the name to
-# answer directly. An explicit TTL rather than `ttl = 1`, which is the
-# proxied-record value and is rejected on a record Cloudflare does not proxy.
+# pointing at the VPS that terminates TLS for them. The set includes the zone
+# apex, which the record writes as the bare `domain`; every other name is a
+# subdomain. Grey cloud on purpose: Cloudflare must not sit in the media path,
+# and TLS-ALPN-01 needs the name to answer directly. An explicit TTL rather than
+# `ttl = 1`, which is the proxied-record value and is rejected on a record
+# Cloudflare does not proxy.
 #
 # The set is empty until `edge_ipv4` is set, so this resource is declared now
 # and applied at the cutover (tofu/cluster.tf, `edge_dns_hosts`). The proxied
@@ -15,7 +17,7 @@ resource "cloudflare_dns_record" "edge" {
   for_each = toset(local.edge_dns_hosts)
 
   zone_id = data.cloudflare_zone.this.zone_id
-  name    = "${each.value}.${var.domain}"
+  name    = each.value == "@" ? var.domain : "${each.value}.${var.domain}"
   type    = "A"
   content = var.edge_ipv4
   proxied = false
@@ -44,8 +46,9 @@ resource "cloudflare_dns_record" "edge" {
 # same issuer, and this policy already admits it.
 #
 # These two records authorize the unproxied names the edge's Caddy orders for
-# (`bootstrap`/`mta-sts`/`photos`/`opds`/`recovery`): grey-cloud records
-# the origin directly, so Let's Encrypt reads this set. A wildcard order is not
+# (`bootstrap`/`mta-sts`/`photos`/`opds`/`recovery`/`resume`/`keyboards`, and
+# the apex): grey-cloud records the origin directly, so Let's Encrypt reads this
+# set. A wildcard order is not
 # authorized by `issue`, hence the second tag. The two agent names the host's own
 # Caddy answered are gone with it, so this policy no longer has a tailnet-side
 # order to admit.
