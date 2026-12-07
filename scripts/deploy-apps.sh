@@ -186,10 +186,10 @@ decrypt_secrets() { # <tree> <out>
   }
   SOPS_AGE_KEY_FILE="$age_key" "$sops_bin" --decrypt --input-type json \
     --output-type json "$src" >"$2.tmp" || {
-      warn "cannot decrypt $src with $age_key"
-      rm -f -- "$2.tmp"
-      return 1
-    }
+    warn "cannot decrypt $src with $age_key"
+    rm -f -- "$2.tmp"
+    return 1
+  }
   chmod 0600 "$2.tmp" || return 1
   mv -f -- "$2.tmp" "$2" || return 1
 }
