@@ -63,7 +63,7 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | Unlock the laptop's disk and repair its sudo gate | `hosts/laptop/runbook.md`, "1. Enrol the key for disk unlock" and "2. The key for sudo" |
 | Re-sign a derived image when CI is unavailable | `hosts/server/runbook.md`, "1.2 Sign and publish the image" |
 | Re-sign a runtime extension by hand, or retire the key that signed one | this page, "The runtime extension's key"; `hosts/server/runbook.md` §5.16 and §5.17 |
-| Seed a rebuilt Tang from the kit, or re-bind a host after losing it | `hosts/tang/runbook.md`, "5. The Tang keys" and "11. The key-restore and cutover drill" |
+| Seed a rebuilt Tang from the kit, or re-bind a host after losing it | `hosts/tang/runbook.md`, "5. The Tang keys" ("Restore the key set from the kit") and "11. The key-restore and cutover drill" |
 
 Bitwarden item: **homelab core recovery**. Custom fields for short values;
 attachments for files (age identity, host key, cosign key, the Tang key set). The paper copy
@@ -179,9 +179,11 @@ The standing drill uses only the new items and no smortress involvement:
    so the shared login and the read-only R2 token are proven rather than
    described (`docs/recovery.md`, "The drill: smortress powered off").
 5. With the Pi and smortress off, download the Tang attachments and run
-   `jose jwk thp -i <file>` on each: the thumbprint it prints must be the
-   item's custom-field value (and the name `tangd-keygen` gave the file). That
-   is the cold restore of the key set, and it needs neither host.
+   `jose jwk thp -i <file>` on each advertised one: the thumbprint it prints must
+   be the item's custom-field value (and the name `tangd-keygen` gave the file).
+   A name starting with `.` is a key rotated out of the advert, so it has no
+   custom-field value to match; its presence is the check. That is the cold
+   restore of the key set, and it needs neither host.
 6. Record the date in the table above and on the paper copy.
 
 The legacy pass: the same steps against the legacy HDD repository and the R2

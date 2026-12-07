@@ -27,8 +27,10 @@ ssh smorespi -o User=root 'sha256sum /var/db/tang/*.jwk'
 ssh smorespi -o User=root 'tang-show-keys 7654'
 ```
 
-Record the two lines of `sha256sum` and the thumbprint from `tang-show-keys`.
-Compare the thumbprint with the value smortress was installed with:
+Record every `sha256sum` line — a retired key keeps a leading `.` and the glob
+hides it, so the set is every attachment, not two — and the thumbprint from
+`tang-show-keys`. Compare the thumbprint with the value smortress was installed
+with:
 
 ```sh
 cat /srv/git/github.com/smores56/homelab-platform/hosts/server/ignition/operator/tang-thumbprint
@@ -155,8 +157,9 @@ until the old key is retired), never print a key, and keep each file's name: a
 leading `.` marks a key rotated and keeps it out of the advert.
 
 ```sh
-# on the Pi: the file names are the set
+# on the Pi: the file names are the set, retired keys included
 sudo sha256sum /var/db/tang/*.jwk
+sudo sh -c 'cd /var/db/tang && sha256sum -- .[!.]*.jwk 2>/dev/null'   # rotated out of the advert
 sudo tang-show-keys 7654
 ```
 
@@ -176,6 +179,16 @@ including a leading `.` on a key retired out of the advert.
 umask 077
 install -d -m 0700 /tmp/tang-restore
 cp -a /path/to/attachments/. /tmp/tang-restore/
+```
+
+The rebuilt Pi has the image and no key, and the attachments are on the
+operator machine, so the set has to cross the wire before the install:
+
+```sh
+# on the operator machine, to the rebuilt Pi
+tar -C /tmp/tang-restore -cf - . |
+  ssh smorespi -o User=root 'umask 077; install -d -m 0700 /tmp/tang-restore &&
+    tar -C /tmp/tang-restore -xf -'
 ```
 
 On the rebuilt Pi:
@@ -412,7 +425,7 @@ checksums right before the socket is trusted again:
 sudo chown -R tang:tang /var/db/tang
 sudo chmod 0440 /var/db/tang/*.jwk
 sudo restorecon -R /var/db/tang
-sha256sum /var/db/tang/*.jwk       # the two lines recorded in step 1
+sha256sum /var/db/tang/*.jwk       # every line recorded in step 1
 sudo tang-show-keys 7654           # the thumbprint recorded in step 1
 ```
 
