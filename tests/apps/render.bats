@@ -206,6 +206,13 @@ registered() { # description command...
     contains "$out/alpha.container" 'Secret=app-alpha-api-key,type=mount,target=/run/secrets/api-key'
 }
 
+# crun 1.31 stopped creating a mounted secret's mount point on a read-only
+# rootfs (podman #30301), so the secret-bearing unit must carry the tmpfs.
+@test "a secret-bearing unit mounts /run/secrets as tmpfs" {
+    rendered
+    grep -qxF 'Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755' "$out/alpha.container"
+}
+
 @test "the unit is a rootless user unit" {
     rendered
     contains "$out/alpha.container" 'WantedBy=default.target'
