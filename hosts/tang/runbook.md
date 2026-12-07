@@ -315,7 +315,7 @@ sudo systemctl reboot         # only when smortress is not due to come up
 The signature is checked on that pull: `/etc/containers/policy.json` rejects by
 default, so an unsigned build of the repository never reaches the staged slot.
 
-After the reboot, greenboot runs `etc/greenboot/check/required.d/10-tang.sh`: an
+After the reboot, greenboot runs `/etc/greenboot/check/required.d/10-health.sh`: an
 empty key directory passes, and once keys exist the advert must answer and
 carry `/etc/homelab/expected-thumbprint`. A failure rolls the deployment back.
 
