@@ -472,6 +472,8 @@ declare -A unlisted_why=(
   ["zfs-ready@state-agent-model.service"]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
   ["zfs-ready@state-agent-feeds.service"]='mount probe for state/agent-feeds: a storage-plane fault must not roll the platform digest back'
   ["zfs-ready@state-agent-media.service"]='mount probe for state/agent-media: a storage-plane fault must not roll the platform digest back'
+  ["zfs-ready@cache.service"]='mount probe for cache: the model, Immich derived media and the tenant store are rebuildable, so an absent cache mount must not roll the platform digest back'
+  ["cache-quota.service"]='applies the cache project quotas: a bound on rebuildable data is a storage-plane fault, and a quota that cannot be set is journaled rather than spending the boot counter'
 )
 # Judge a candidate whatever kind of unit it is. A `.service` carries a `Type`; a
 # `.mount` or a `.socket` carries none and is long-running by definition, which is

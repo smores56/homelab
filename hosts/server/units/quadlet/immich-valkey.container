@@ -1,19 +1,17 @@
-# Immich's queue and cache. Append-only under /data/valkey on the photos group,
-# so a restart re-reads the queue instead of rebuilding it from the database.
-# Snapshots are off: Restic is the history, and an RDB dump inside the group
-# would only double the churn. Quadlet drops an empty Exec argument when it
-# re-serialises the command line, so `--save ""` has to be reached through a
-# shell: without that, valkey reads `--save --appendfsync ...` and refuses to
-# start.
+# Immich's queue and cache. Append-only under /data on the cache root, so a
+# restart re-reads the queue instead of rebuilding it from the database. Cache
+# is never backed up, so snapshots are off and an RDB dump would only add churn.
+# Quadlet drops an empty Exec argument when it re-serialises the command line,
+# so `--save ""` has to be reached through a shell: without that, valkey reads
+# `--save --appendfsync ...` and refuses to start.
 #
-# --dir is the dataset root, not a valkey/ subdirectory: valkey refuses to start
-# when its dir is missing, and a group restored from the logical dump has only
-# the library. The append-only files land in /data/appendonlydir, which valkey
+# --dir is the cache directory itself: valkey refuses to start when its dir is
+# missing, and the append-only files land in /data/appendonlydir, which valkey
 # creates itself.
 [Unit]
-Description=Immich Valkey queue (photos recovery group)
-Requires=sops-decrypt.service
-After=network-online.target sops-decrypt.service
+Description=Immich Valkey queue (cache root)
+Requires=sops-decrypt.service zfs-ready@cache.service
+After=network-online.target sops-decrypt.service zfs-ready@cache.service
 Wants=network-online.target
 
 [Container]
@@ -23,7 +21,7 @@ ContainerName=immich-valkey
 Network=immich.network
 User=1000:1000
 Exec=/bin/sh -c 'exec valkey-server --dir /data --appendonly yes --appendfsync everysec --save ""'
-Volume=/var/lib/immich/valkey:/data:z
+Volume=/var/lib/cache/immich/valkey:/data:z
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL

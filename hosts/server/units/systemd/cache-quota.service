@@ -1,0 +1,20 @@
+[Unit]
+# Bound the rebuildable cache before a consumer can fill it (SDLC #1380 T2).
+# The cache root is never backed up, so the project quotas are what keep Immich's
+# derived media and the tenant's rootless Podman store from filling the pool.
+Description=Apply the cache root's project quotas
+DefaultDependencies=no
+Requires=zfs-ready@cache.service
+After=zfs-ready@cache.service local-fs.target
+# Before logind: a tenant container must not start against an unbounded store.
+Conflicts=shutdown.target
+Before=systemd-logind.service shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/apply-cache-quota
+TimeoutStartSec=120
+
+[Install]
+WantedBy=sysinit.target

@@ -16,16 +16,14 @@ source "$layout"
 
 instance=${1:-}
 key=$(readiness_key "$instance") || {
-  echo "usage: zfs-ready <raw-|state-><name>" >&2
+  echo "usage: zfs-ready <raw|state>-<name> | cache" >&2
   exit 2
 }
-if [[ -z ${dataset_mount[$key]:-} ]]; then
+mountpoint=$(readiness_mountpoint "$key") || {
   echo "zfs-ready: unknown dataset: $key" >&2
   exit 2
-fi
-
+}
 dataset=$(dataset_name "$key")
-mountpoint=$(mountpoint_for "$key")
 
 if ! zfs list -H -o name "$dataset" >/dev/null 2>&1; then
   echo "zfs-ready: dataset $dataset does not exist" >&2
