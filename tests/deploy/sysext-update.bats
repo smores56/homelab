@@ -215,9 +215,18 @@ EOF
     export SYSEXT_PLANE_ROOT=$BATS_TEST_TMPDIR/plane
     plane_release=$BATS_TEST_TMPDIR/plane/usr/lib/extension-release.d/extension-release.server
     install -d "$(dirname -- "$plane_release")"
-    printf 'ID=fedora\nVERSION_ID=%s\n' \
-        "$(. /etc/os-release && printf '%s' "$VERSION_ID")" >"$plane_release"
+    host_release "$plane_release"
     export STUB_DISSECT_RELEASE=$plane_release
+}
+
+# host_release <file>: the extension-release the updater's pre-check matches
+# against /etc/os-release. Both fields come from the host, so the fixture is the
+# host's own stream on a Fedora box and on the Ubuntu CI runner alike.
+host_release() {
+    local id version
+    id=$(. /etc/os-release && printf '%s' "${ID:-}")
+    version=$(. /etc/os-release && printf '%s' "${VERSION_ID:-}")
+    printf 'ID=%s\nVERSION_ID=%s\n' "$id" "$version" >"$1"
 }
 
 # ships <unit>...: the extension's manifest lists these units. The generated
@@ -1378,8 +1387,7 @@ ships_users() {
 # leave the host serving the old flatcar version and report success.
 @test "a merge that lands no release file fails the run" {
     publish one
-    printf 'ID=fedora\nVERSION_ID=%s\n' \
-        "$(. /etc/os-release && printf '%s' "$VERSION_ID")" >"$BATS_TEST_TMPDIR/matching-release"
+    host_release "$BATS_TEST_TMPDIR/matching-release"
     export STUB_DISSECT_RELEASE=$BATS_TEST_TMPDIR/matching-release
     printf 'old\n' >"$SYSEXT_DIR/server.sysext.raw"
     rm -f "$SYSEXT_PLANE_ROOT/usr/lib/extension-release.d/extension-release.server"
@@ -1407,10 +1415,11 @@ ships_users() {
 # old version, which must fail the run.
 @test "a merge that leaves another version fails the run" {
     publish one
-    printf 'ID=fedora\nVERSION_ID=%s\n' \
-        "$(. /etc/os-release && printf '%s' "$VERSION_ID")" >"$BATS_TEST_TMPDIR/matching-release"
+    host_release "$BATS_TEST_TMPDIR/matching-release"
     export STUB_DISSECT_RELEASE=$BATS_TEST_TMPDIR/matching-release
-    printf 'ID=fedora\nVERSION_ID=44\n' >"$SYSEXT_PLANE_ROOT/usr/lib/extension-release.d/extension-release.server"
+    printf 'ID=%s\nVERSION_ID=44\n' \
+        "$(. /etc/os-release && printf '%s' "${ID:-}")" \
+        >"$SYSEXT_PLANE_ROOT/usr/lib/extension-release.d/extension-release.server"
 
     run "$updater"
     assert_failure

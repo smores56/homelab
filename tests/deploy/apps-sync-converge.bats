@@ -25,6 +25,13 @@ setup() { apps_sync_setup; }
 	assert_equal "$(stat -c %a "$DEPLOY_RUN_DIR")" 700
 }
 
+@test "the converge writes the tenant's cache storage config" {
+	sync_run
+	assert_success
+	conf=$BATS_TEST_TMPDIR/storage.conf
+	assert_equal "$(grep '^graphroot' "$conf")" 'graphroot = "/var/lib/cache/apps/containers"'
+}
+
 @test "every planned app is restarted as the tenant" {
 	sync_run
 	assert_success

@@ -215,9 +215,16 @@ mount_findings() { # tree
             return 1
         }
 
-        # The dataset that owns a mount source, longest match, or nothing.
+        # The dataset that owns a mount source, longest match, or nothing. The
+        # model lives on the cache root after T2; its recovery identity is still
+        # state/agent-model, which is what the writable check names.
         dataset_owner() {
-            local src=$1 key alias best='' owner_key
+            local src=$1 key alias best='' owner_key model_target
+            model_target=$(dataset_target_for state/agent-model)
+            if [[ -n $model_target && ($src == "$model_target" || $src == "$model_target"/*) ]]; then
+                printf 'state/agent-model\n'
+                return 0
+            fi
             for key in "${dataset_order[@]}"; do
                 for alias in $(mountpoint_aliases "$key"); do
                     if [[ $src == "$alias" || $src == "$alias"/* ]] &&
@@ -507,7 +514,7 @@ mutate() { # file perl-expression
 
 @test "model-mounted-writable is caught as agent-model-writable" {
     expect_finding model-mounted-writable 0 agent-model-writable \
-        mutate hosts/server/units/quadlet/agent-model.container 's|/var/lib/agent/model:/models:ro,z|/var/lib/agent/model:/models:z|'
+        mutate hosts/server/units/quadlet/agent-model.container 's|/var/lib/cache/agent/model:/models:ro,z|/var/lib/cache/agent/model:/models:z|'
 }
 
 @test "r2-timer-dropped is caught as plane-backend-missing" {

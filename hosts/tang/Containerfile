@@ -60,10 +60,13 @@ COPY lib/systemd/render-units.py lib/systemd/units/platform-update*.in lib/syste
 COPY lib/hosts.d/tang.env /run/build/host.env
 RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
-# greenboot's host assertion, from lib/ because a host tree holds no copy of
+# greenboot's boot verdict: the one runner it executes in check/required.d, plus
+# this host's assertion beside it, from lib/ because a host tree holds no copy of
 # what lib/ authors (scripts/check/lib-drift.sh fails one that does). The check
 # passes before the keys are copied and proves the advert carries the staged
 # thumbprint once they are.
+COPY lib/greenboot/required.d/10-health.sh \
+     /etc/greenboot/check/required.d/10-health.sh
 COPY lib/greenboot/assertions.d/tang/10-health.sh \
      /etc/greenboot/assertions.d/10-health.sh
 

@@ -11,9 +11,9 @@
 # to the rows they close and shows what a bad result looks like.
 #
 #   mounts       no agent namespace contains the other deployment's state or a
-#                personal source tree: /var/lib/agent/local, /var/srv/files,
+#                personal source tree: /var/lib/state/agent/local, /var/srv/files,
 #                /var/srv/photos and /var/srv/repo-archive are absent from the
-#                general gateway, /var/lib/agent/general from the personal one.
+#                general gateway, /var/lib/state/agent/general from the personal one.
 #   credentials  no agent container and no collector can read the Restic
 #                password, the R2 key pair or the age identity, probed as uid 0
 #                and uid 1000 inside each namespace; the oneshot collectors that
@@ -80,9 +80,9 @@ usage: agent-runtime-drill.sh <subcommand> [options]
 subcommands:
   mounts
       Probe the hostile mounts from inside the running gateways. From
-      agent-general, attempt to read /var/lib/agent/local,
+      agent-general, attempt to read /var/lib/state/agent/local,
       /var/srv/files, /var/srv/photos and /var/srv/repo-archive; from
-      agent-local, attempt /var/lib/agent/general. One PASS/FAIL line
+      agent-local, attempt /var/lib/state/agent/general. One PASS/FAIL line
       per path with the error the namespace answered, as uid 0 and uid 1000.
       Only the error is printed: no file name, no file content.
 
@@ -345,11 +345,11 @@ probe_path() { # probe_path <container> <path> <probe> <label>
 mounts_drill() {
   local entry
   local targets=(
-    'agent-general /var/lib/agent/local'
+    'agent-general /var/lib/state/agent/local'
     'agent-general /var/srv/files'
     'agent-general /var/srv/photos'
     'agent-general /var/srv/repo-archive'
-    'agent-local /var/lib/agent/general'
+    'agent-local /var/lib/state/agent/general'
   )
   say 'the general gateway must not see the personal side, nor the personal one the general side'
   for entry in "${targets[@]}"; do

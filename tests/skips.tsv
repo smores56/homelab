@@ -6,6 +6,7 @@ tests/core/restic-integration.bats	26	restic is not on PATH (the mise shim has n
 tests/deploy/sysext-spike.bats	2	systemd-repart is absent from the 26.04 runner; the publish workflows build it on 24.04
 tests/image/sysext-build.bats	2	systemd-repart or mkfs.erofs is absent; CI installs them
 tests/image/sysext-labels.bats	3	the 26.04 runner has no systemd-repart and its filesystem refuses security.selinux
+tests/image/tang-image.bats	2	butane, podman or arm64 emulation is unavailable
 tests/secrets/policy.bats	1	no age identity on this host
 # These suites can skip on a host that lacks their tool, but do not skip here;
 # max 0 makes a skip name the environment instead of reading as unbudgeted.

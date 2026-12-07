@@ -54,6 +54,15 @@ Derived state never appears in these trees: no `thumbs/`, `encoded-video/`,
 `/var/lib/state/syncthing/versions`). Hidden entries are part of a tree's format only
 where this table says so.
 
+## Cache
+
+`tank/cache` at `/var/lib/cache` holds only rebuildable data: the pinned model
+blob, Immich's derived media and machine-learning cache, Valkey's append-only
+queue and the tenant's rootless Podman store. It is a lifecycle root and never a
+backup root, so no Restic repository walks it. The paths are bounded by ZFS
+project quotas from `storage-layout.sh`, applied by `cache-quota.service`, and
+the demand is regenerated rather than restored.
+
 ## Enforcement
 
 `hosts/server/check.sh` derives every dataset mountpoint from the table and

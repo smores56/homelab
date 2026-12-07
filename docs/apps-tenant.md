@@ -28,6 +28,10 @@ what the converge does when it lands a tenant revision.
   data, SOPS identities, or the agent workspace.
 - Each app writes exactly one directory, `/var/lib/state/apps/<name>`, mounted at `/data`
   with `:Z` so Podman relabels it into that container's MCS pair.
+- The tenant's rootless Podman storage is `/var/lib/cache/apps/containers`, the
+  quota'd cache directory from the storage table (SDLC #1380 T2). The converge
+  writes `$HOME/.config/containers/storage.conf` as the tenant, so the store is
+  rebuildable and never enters a Restic snapshot.
 
 ## The plan
 

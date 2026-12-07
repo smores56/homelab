@@ -1,10 +1,13 @@
-# First-boot Ignition for smorespi, served once over the LAN and then removed.
+# First-boot Ignition for smorespi, rendered by hosts/tang/scripts/render-ignition.sh
+# and embedded in the card by hosts/tang/scripts/provision-sd.sh.
 #
-# Butane (FCOS spec; Fedora IoT uses the same). The two values in double
-# underscores are the operator's and are substituted on the machine that writes
-# the card -- never committed, and the served file is deleted afterwards:
+# Butane (FCOS spec; Fedora IoT uses the same). The values in double underscores
+# are the operator's; the renderer reads them from
+# hosts/tang/ignition/operator/ (gitignored), writes the document mode 0600, and
+# leaves no server behind:
 #
-#   butane --pretty --strict hosts/tang/ignition/tang.bu >/tmp/tang.ign
+#   hosts/tang/scripts/render-ignition.sh --check
+#   hosts/tang/scripts/render-ignition.sh --output /tmp/tang.ign
 #
 # The hostname is in the image (etc/hostname = smorespi), the sshd policy ships
 # with the image, and no key material of any kind is here: the Tang keys are
@@ -20,6 +23,9 @@ passwd:
       # The three PIV 9a public keys, one per line, as `ssh-ed25519 AAAA...`.
       ssh_authorized_keys:
         - __SMORES_PIV_9A_KEY__
+      # The runbook's sudo steps are over SSH, so the account needs a password
+      # even though the console is never used.
+      password_hash: '__SMORES_PASSWORD_HASH__'
 storage:
   files:
     # The WiFi profile carries zone=lan, which is what binds wlan0 to the zone
