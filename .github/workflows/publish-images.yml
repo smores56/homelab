@@ -8,8 +8,8 @@
 # -- is `publish-image.yml`'s, unchanged for every row.
 #
 # What one caller costs is trigger precision: `on.push.paths` is a property of the
-# workflow, not of a row, so the filter below is the union of the six trees and
-# a change to one of them would republish all six. The `plan` job closes that
+# workflow, not of a row, so the filter below is the union of every row's tree and
+# a change to one of them would republish all of them. The `plan` job closes that
 # gap: it reads the changed paths out of the push, maps each one onto the rows
 # whose build inputs it matches (scripts/publish-plan.sh holds the rows and each
 # Containerfile's COPY sources), and feeds the resulting matrix to the publishing
@@ -61,10 +61,13 @@ on:
       - "images/nanobot/bin/agent-git-credential"
       - "images/nanobot/bin/gh"
       - "images/nanobot/bin/sdlc"
+      - "images/personal-site/Containerfile"
+      - "images/personal-site/Caddyfile"
+      - "images/personal-site/site/**"
       - "apps/tinyfish_proxy/image/Containerfile"
       - "apps/tinyfish_proxy/proxy.py"
       # Every row builds with the repository root as its context, so the
-      # builder's exclusions are part of all six.
+      # builder's exclusions are part of every row.
       - ".dockerignore"
       # The action that signs every pushed digest, and the definitions every row
       # is built, signed and proven through: a fix there republishes all of them,
