@@ -132,12 +132,13 @@ POLICY
 	respond 404
 }
 
-# The personal site. Unlike the proxied names above, its bytes are image content:
-# hosts/edge/Containerfile copies hosts/edge/personal-site/ to /srv/personal-site/
-# and this block serves that directory directly. The site is static, so it needs
-# no Service and no upstream; a change to the bytes is an image rebuild and a
-# deploy. The CSP, Referrer-Policy and X-Content-Type-Options values are the ones
-# the retired personal-site image's Caddyfile carried.
+# The personal site. Unlike the proxied names above, its bytes are extension
+# content: hosts/edge/sysext/payload.tsv stages hosts/edge/personal-site/ at
+# /usr/share/personal-site/ and this block serves that directory directly. The
+# site is static, so it needs no Service and no upstream; a change to the bytes
+# is a signed merge, not a reboot. The CSP, Referrer-Policy and
+# X-Content-Type-Options values are the ones the retired personal-site image's
+# Caddyfile carried.
 sammohr.dev {
 	tls {
 		key_type p384
@@ -147,7 +148,7 @@ sammohr.dev {
 		}
 	}
 	encode zstd gzip
-	root * /srv/personal-site
+	root * /usr/share/personal-site
 	header {
 		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		Referrer-Policy "strict-origin-when-cross-origin"

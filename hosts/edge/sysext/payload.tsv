@@ -10,6 +10,11 @@
 # units that serve it, not the box's boot contract. A route change is then a
 # signed extension and a merge, not an image rebuild, a reboot and greenboot's
 # judgement of a boot that changed nothing but a config line.
+
+# The apex site's static bytes are extension content on the same terms: the rows
+# below place hosts/edge/personal-site/ under /usr/share/personal-site/, which
+# the Caddyfile's apex block serves. A content change is a signed merge, not an
+# image rebuild and a reboot.
 #
 # What stays in the image, and why:
 #
@@ -37,3 +42,9 @@ hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service	/usr/lib/systemd/syst
 hosts/edge/rootfs/usr/lib/systemd/system/recovery.service	/usr/lib/systemd/system/recovery.service
 hosts/edge/rootfs/usr/share/homelab/Caddyfile	/usr/share/homelab/Caddyfile
 hosts/edge/rootfs/usr/libexec/caddy-apply	/usr/libexec/caddy-apply
+hosts/edge/personal-site/index.html	/usr/share/personal-site/index.html
+hosts/edge/personal-site/style.css	/usr/share/personal-site/style.css
+hosts/edge/personal-site/favicon.ico	/usr/share/personal-site/favicon.ico
+hosts/edge/personal-site/collage.jpg	/usr/share/personal-site/collage.jpg
+hosts/edge/personal-site/collage-small.jpg	/usr/share/personal-site/collage-small.jpg
+hosts/edge/personal-site/fonts/work-sans-latin.woff2	/usr/share/personal-site/fonts/work-sans-latin.woff2

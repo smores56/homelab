@@ -135,12 +135,13 @@ stays up — the same allowance is why this box advertises no exit node.
 
 ## The personal site on the apex
 
-`sammohr.dev` is the personal site, and its bytes are image content:
-`hosts/edge/Containerfile` copies `hosts/edge/personal-site/` to
-`/srv/personal-site/`, and the Caddyfile's apex block serves that directory with
-`file_server` and the CSP, Referrer-Policy and X-Content-Type-Options headers
-the retired personal-site image carried. There is no Service, no upstream and no
-runtime config: changing the site is an image rebuild and a deploy.
+`sammohr.dev` is the personal site, and its bytes are extension content:
+`hosts/edge/sysext/payload.tsv` stages `hosts/edge/personal-site/` at
+`/usr/share/personal-site/`, and the Caddyfile's apex block serves that
+directory with `file_server` and the CSP, Referrer-Policy and
+X-Content-Type-Options headers the retired personal-site image carried. There is
+no Service, no upstream and no runtime config: changing the site is a signed
+merge, not a reboot.
 
 Two names are redirects rather than content: `resume.sammohr.dev` answers `302`
 to the PDF on the resume repository's latest release, and

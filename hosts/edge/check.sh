@@ -694,19 +694,28 @@ personal_site_block() {
     "$root/usr/share/homelab/Caddyfile"
 }
 
-# The apex is the one public name with no upstream: its bytes are the image's,
-# served from the directory the Containerfile copies them to. The three headers
-# are the values the retired personal-site image's Caddyfile carried.
+# The apex is the one public name with no upstream: its bytes are the extension's,
+# served from the directory the payload rows install. The three headers are the
+# values the retired personal-site image's Caddyfile carried.
 personal_site_serves() {
-  local block
+  local block served file rel site=hosts/edge/personal-site
   block=$(personal_site_block) || return 1
   [[ -n $block ]] || return 1
-  grep -qE '^[[:space:]]*root \* /srv/personal-site$' <<<"$block" || return 1
+  served=$(sed -nE 's#^[[:space:]]*root \* (/[^[:space:]]+)[[:space:]]*$#\1#p' <<<"$block")
+  [[ $served == /usr/share/personal-site ]] || return 1
   grep -qE '^[[:space:]]*file_server$' <<<"$block" || return 1
   grep -qF 'Content-Security-Policy "default-src '\''self'\''; img-src '\''self'\'' data:; style-src '\''self'\''; base-uri '\''none'\''; form-action '\''none'\''; frame-ancestors '\''none'\''"' <<<"$block" || return 1
   grep -qF 'Referrer-Policy "strict-origin-when-cross-origin"' <<<"$block" || return 1
   grep -qF 'X-Content-Type-Options "nosniff"' <<<"$block" || return 1
-  ! grep -qF 'reverse_proxy' <<<"$block"
+  ! grep -qF 'reverse_proxy' <<<"$block" || return 1
+  # The served directory is the extension's, so every byte under it is a payload
+  # row at the path Caddy reads. A root the manifest does not back would serve an
+  # empty page on a box whose image no longer carries the site.
+  $doctrine || return 0
+  while IFS= read -r file; do
+    rel=${file#"$repo/$site/"}
+    payload_has_row "$payload" "$site/$rel" "$served/$rel" || return 1
+  done < <(find "$repo/$site" -type f)
 }
 
 resume_redirect() {
@@ -803,7 +812,7 @@ check 'Caddy serves bootstrap.sammohr.dev' serves bootstrap.sammohr.dev
 check 'the bootstrap name redirects to the dotfiles script' bootstrap_redirect
 check 'Caddy serves mta-sts.sammohr.dev' serves mta-sts.sammohr.dev
 check 'Caddy serves sammohr.dev' serves sammohr.dev
-check 'the apex serves the image-personal-site bytes' personal_site_serves
+check 'the apex serves the personal-site bytes' personal_site_serves
 check 'Caddy serves resume.sammohr.dev' serves resume.sammohr.dev
 check 'the resume name redirects to the release asset' resume_redirect
 check 'Caddy serves keyboards.sammohr.dev' serves keyboards.sammohr.dev

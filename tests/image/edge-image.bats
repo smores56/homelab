@@ -121,9 +121,9 @@ the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs
 the bootstrap name is renamed|Caddy serves bootstrap.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^bootstrap\.sammohr\.dev#bootstrap.example.dev#
 the bootstrap redirect stops pointing at the script|the bootstrap name redirects to the dotfiles script|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#scripts/bootstrap\.sh 302#scripts/other.sh 302#
 the apex name is renamed|Caddy serves sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^sammohr\.dev \{#sammohr.example.dev {#
-the apex serves the wrong root|the apex serves the image-personal-site bytes|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#root \* /srv/personal-site#root * /srv/public#
-the apex stops serving files|the apex serves the image-personal-site bytes|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#^[[:space:]]*file_server$#d
-the apex drops its Content-Security-Policy|the apex serves the image-personal-site bytes|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#Content-Security-Policy#d
+the apex serves the wrong root|the apex serves the personal-site bytes|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#root \* /usr/share/personal-site#root * /srv/public#
+the apex stops serving files|the apex serves the personal-site bytes|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#^[[:space:]]*file_server$#d
+the apex drops its Content-Security-Policy|the apex serves the personal-site bytes|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#Content-Security-Policy#d
 the resume name is renamed|Caddy serves resume.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^resume\.sammohr\.dev#resume.example.dev#
 the resume redirect answers a permanent code|the resume name redirects to the release asset|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#samuel-mohr-resume\.pdf 302#samuel-mohr-resume.pdf 301#
 the resume redirect points at another asset|the resume name redirects to the release asset|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#releases/latest/download/samuel-mohr-resume\.pdf#releases/latest/download/other.pdf#
@@ -185,6 +185,7 @@ the file server leaves loopback|the copyparty unit serves the view read-only fro
 the build stops staging the payload to parse it|the Caddyfile validates at build and before every start|hosts/edge/Containerfile|sed|\#stage.sh --manifest /run/build/payload.abs.tsv#d
 the image ships no baseline CI could fill|the image ships the baseline CI signs for it|hosts/edge/Containerfile|sed|\#^COPY build/baseline/ /run/build/baseline/#d
 the extension stops shipping the caddy runtime|the extension ships the Caddy runtime|hosts/edge/sysext/payload.tsv|sed|s#^hosts/edge/rootfs/usr/share/homelab/Caddyfile.*##
+the apex serves bytes no payload row carries|the apex serves the personal-site bytes|hosts/edge/sysext/payload.tsv|sed|s#^hosts/edge/personal-site/.*##
 the extension ships the recovery blob|the extension never ships the recovery blob|hosts/edge/sysext/payload.tsv|append|hosts/edge/rootfs/usr/share/homelab/recovery.secret /usr/share/homelab/recovery.secret
 the image enables a unit the extension ships|the image keeps the boot contract and drops what the extension ships|hosts/edge/Containerfile|sed|s#^      firewall-zones\.service#      copyparty.service \\\n      firewall-zones.service#
 the wants symlink is not written|the file server and the reader start from the wants symlinks|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^L[[:space:]]+/etc/systemd/system/multi-user.target.wants/recovery.service#d

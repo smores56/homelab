@@ -90,11 +90,6 @@ RUN set -eux; \
 # manifest names are authored in this same tree and pruned back out below: the
 # extension is where they ship.
 COPY hosts/edge/rootfs/ /
-# The personal site is static bytes, not runtime configuration: it stays image
-# content beside the rootfs rather than riding the extension, and Caddy serves
-# it from /srv/personal-site (the Caddyfile's `root`). Keeping it out of /usr
-# makes the one delivery the image the site's bytes are built into.
-COPY hosts/edge/personal-site/ /srv/personal-site/
 # The platform plane is rendered, not copied: one authored body per role lives in
 # lib/systemd/units/ with {{token}} where a host differs, and this host's values
 # in lib/hosts.d/. Only {{token}} and the two block forms are substituted, so the
