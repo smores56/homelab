@@ -96,6 +96,15 @@ jobs:
         with:
           python-version: "3.14"
 
+      # The runner image ships an older shfmt, which indents `|| {`
+      # continuations differently and cannot parse the array globs in
+      # lib/sysext. Pin the version mise.toml names, so the gate means the
+      # same thing on the runner and on a machine.
+      - name: install the pinned shfmt
+        run: |
+          go install mvdan.cc/sh/v3/cmd/shfmt@v3.15.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
       - name: install the sysext tools
         # systemd-repart for the recipe, setfiles/matchpathcon/getfattr for the
         # payload labeler (lib/sysext/label.sh).

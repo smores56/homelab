@@ -11,3 +11,9 @@ run = "TMPDIR=/var/tmp tests/gate.sh run --base origin/main"
 [tasks.ty]
 description = "Type-check the tree with ty"
 run = "uv run --frozen ty check"
+
+# CI installs this exact shfmt; the runner image ships an older one, and the two
+# indent `|| {` continuations differently, so lint.bats failed only on the
+# runner. Pin the version the gate is written against on both sides.
+[tools]
+shfmt = "3.15.0"
