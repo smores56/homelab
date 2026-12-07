@@ -178,8 +178,8 @@ a browser:
 
 ```sh
 findmnt /run/recovery/mnt          # the restic FUSE mount, mounted on the host
-sudo ls /run/recovery/view         # /photos, /books, /lib, ... one per dataset path
-sudo ls /run/recovery/view/photos | head
+sudo ls /run/recovery/view         # /raw, /state, ... one per service path
+sudo ls /run/recovery/view/raw | head
 ```
 
 `/lock` is how the mount is dropped without a reboot -- authenticated, so it is
