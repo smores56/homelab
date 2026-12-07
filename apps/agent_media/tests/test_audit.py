@@ -271,7 +271,7 @@ class StateDirSettingTest(unittest.TestCase):
             self.assertEqual(json.loads(handle.readline())["tool"], "immich_album_create")
 
     def test_the_default_dataset_is_the_sidecar_state_dir(self):
-        self.assertEqual(server.Settings.from_env({}).state_dir, "/var/lib/agent/media")
+        self.assertEqual(server.Settings.from_env({}).state_dir, "/var/lib/state/agent/media")
 
     def test_the_environment_names_the_state_dir(self):
         settings = server.Settings.from_env({"AGENT_MEDIA_STATE_DIR": "/tmp/media"})

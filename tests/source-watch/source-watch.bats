@@ -111,13 +111,13 @@ PY
   assert_success
   # The feed directory is inside the state dataset, so the unit has to wait for
   # it as well as for the roots; config seeding creates the directory itself.
-  run grep -F 'zfs-ready@state-agent-local.service' "$quadlet"
+  run grep -F 'zfs-ready@state.service' "$quadlet"
   assert_success
   run grep -F 'agent-config.service' "$quadlet"
   assert_success
   # One write path, and it is mounted on its own rather than the dataset it lives
   # in: the rest of that dataset is config.json and the WebUI password.
-  run grep -x 'Volume=/var/lib/agent/local/watch:/var/lib/agent/local/watch:rw' "$quadlet"
+  run grep -x 'Volume=/var/lib/state/agent/local/watch:/var/lib/state/agent/local/watch:rw' "$quadlet"
   assert_success
   run grep -x 'Volume=/srv/files:/srv/files:ro' "$quadlet"
   assert_success

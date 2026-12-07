@@ -71,32 +71,49 @@ the digest is signed and verified -- and `:latest` is what this host tracks.
 
 Two cards, never one: the old card is the rollback and is never written.
 
+Stage the operator inputs the renderer reads -- gitignored, and read from
+`hosts/tang/ignition/operator/`. The PIV 9a public keys are the same ones that
+open smores, the PSK is the SmoresNet one, and the hash is the `smores`
+account's sha512crypt hash (the value `smores.password_hash` holds in
+`secrets/boot.json`):
+
 ```sh
-podman run --rm --privileged -v /dev:/dev -v "$PWD:/work" -w /work \
-  registry.fedoraproject.org/fedora:45 \
-  sh -c 'dnf -y install arm-image-installer && arm-image-installer \
-    --image=Fedora-IoT-raw-45-*.aarch64.raw.xz --target=rpi3 --media=/dev/sdX --resizefs'
+install -d -m 0700 hosts/tang/ignition/operator
+$EDITOR hosts/tang/ignition/operator/piv-9a-key     # one `ssh-ed25519 ...` per line
+printf '%s\n' '<SmoresNet PSK>' > hosts/tang/ignition/operator/wifi-psk
+(umask 077; openssl passwd -6 > hosts/tang/ignition/operator/password-hash)
+hosts/tang/scripts/render-ignition.sh --check
 ```
+
+`--check` renders the document with butane and writes nothing. The write itself
+is one command: it downloads the URL pinned in `hosts/tang/pins.env`, verifies
+the bytes with `sha256sum -c`, renders the ignition, and only then opens the
+card. A checksum mismatch exits before `arm-image-installer` runs:
+
+```sh
+hosts/tang/scripts/provision-sd.sh --media /dev/sdX
+```
+
+To fetch and verify the image without a card (the download pre-flight), omit
+`--media`. `arm-image-installer` is the Fedora package; the script refuses if it
+is not on PATH. The installer embeds the rendered document at
+`/ignition/config.ign` and adds `ignition.config.file=/ignition/config.ign` to
+the boot arguments, so first boot needs no network server.
 
 ## 4. First boot
 
-The Ignition document carries the hostname, the `smores` user with the PIV 9a
-public keys, the `SmoresNet` WiFi keyfile with `zone=lan`, and sshd enabled.
-`hosts/tang/ignition/tang.bu` is the template; the PSK and the account hash are
-the operator's, are substituted on the machine that writes the card, and are
-never committed.
+The Ignition document is the rendered one from §3: the hostname, the `smores`
+user with the PIV 9a public keys and the account hash, the `SmoresNet` WiFi
+keyfile with `zone=lan`, and sshd enabled. It is embedded in the card; there is
+no server and no `ignition.config.url=` step.
 
-```sh
-butane --pretty --strict hosts/tang/ignition/tang.bu >/tmp/tang.ign
-python3 -m http.server 8000 --directory /tmp    # served once, from the LAN
-```
-
-At the U-Boot prompt, add the kernel argument (the extlinux entry on the boot
-partition carries the same line for later boots):
-
-```
-ignition.config.url=http://10.0.0.2:8000/tang.ign
-```
+`arm-image-installer` wrote `ignition.firstboot=1
+ignition.config.file=/ignition/config.ign` into the boot partition, so U-Boot
+needs no added kernel argument. If the card was written by hand instead, embed
+the rendered document at `/ignition/config.ign` and use the same
+`ignition.config.file`, or serve it for exactly one boot and point first boot at
+it with `ignition.config.url=http://<operator>:<port>/tang.ign`; remove the
+served or embedded document after the first boot.
 
 Confirm the board boots, the WiFi associates, and `ssh smores` works. Keep the
 LAN SSH open: it is the break-glass path when the tailnet is down.
@@ -313,7 +330,7 @@ sudo systemctl reboot         # only when smortress is not due to come up
 The signature is checked on that pull: `/etc/containers/policy.json` rejects by
 default, so an unsigned build of the repository never reaches the staged slot.
 
-After the reboot, greenboot runs `etc/greenboot/check/required.d/10-tang.sh`: an
+After the reboot, greenboot runs `/etc/greenboot/check/required.d/10-health.sh`: an
 empty key directory passes, and once keys exist the advert must answer and
 carry `/etc/homelab/expected-thumbprint`. A failure rolls the deployment back.
 

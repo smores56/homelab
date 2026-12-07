@@ -19,10 +19,10 @@ set -euo pipefail
 
 zfs_bin=${ZFS_BIN:-zfs}
 podman_bin=${PODMAN_BIN:-podman}
-# The namespace dataset init-zpool creates with mountpoint=none, canmount=off
-# (hosts/server/scripts/storage-layout.sh, dataset_parents): every `state/*`
-# dataset is a child of it, so `-r` is one point in time across all of them, and a
-# child cannot exist without it.
+# The state root dataset init-zpool mounts at /var/lib/state
+# (hosts/server/scripts/storage-layout.sh): every state service is a directory in
+# it and `state/apps` is its one child dataset, so `-r` is one point in time
+# across all of them.
 state_dataset=${STATE_DATASET:-tank/state}
 hold=${SNAPSHOT_HOLD:-autoupdate}
 keep=${SNAPSHOT_KEEP:-3}

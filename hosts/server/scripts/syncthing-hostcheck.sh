@@ -16,7 +16,7 @@
 # this unit instead of leaving the route up on a false assumption.
 set -euo pipefail
 
-config=${SYNCTHING_CONFIG:-/var/lib/syncthing/config/config.xml}
+config=${SYNCTHING_CONFIG:-/var/lib/state/syncthing/config/config.xml}
 gui=${SYNCTHING_GUI:-http://127.0.0.1:8384}
 attempts=${SYNCTHING_ATTEMPTS:-60}
 pause=${SYNCTHING_PAUSE:-5}

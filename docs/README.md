@@ -6,7 +6,7 @@ the runbook for the host it operates on.
 | Document | What it is |
 | --- | --- |
 | `conventions.md` | The rules the four homelab repositories share: the machine/human boundary, naming, layout, and secrets. Read it before adding a path or a file. |
-| `datasets.md` | What a `raw/` dataset may hold, what belongs in `state/`, and the mount rule that enforces it. |
+| `datasets.md` | What a `raw/` tree may hold, what belongs in `state/`, and the mount rule that enforces it. |
 | `backup-runs.md` | The run-id snapshot lifecycle: the deterministic id, the hook, the hold, the retry window, the three destroy paths, and the service backup that closes each run. |
 | `recovery-kit.md` | What has to survive every machine, and the drill that proves it. Start here. |
 | `apps-tenant.md` | The `homelab-apps` tenant contract: what a merge may change and what it may not. |

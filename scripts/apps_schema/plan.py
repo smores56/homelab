@@ -11,7 +11,7 @@ from typing import Any
 MARKER = "# Rendered from apps/"
 INTERNAL_NETWORK = "apps"
 
-DATA_ROOT = Path("/var/lib/apps")
+DATA_ROOT = Path("/var/lib/state/apps")
 QUOTA_DEFAULT = "1G"
 PROJECT_MIN = 1
 PROJECT_MAX = 2**32 - 1

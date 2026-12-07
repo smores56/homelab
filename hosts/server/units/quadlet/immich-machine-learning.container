@@ -5,7 +5,8 @@
 # inside a recovery point would only inflate it.
 [Unit]
 Description=Immich machine learning worker
-After=network-online.target
+Requires=zfs-ready@cache.service
+After=network-online.target zfs-ready@cache.service
 Wants=network-online.target
 
 [Container]
@@ -23,7 +24,7 @@ Environment=HF_HUB_CACHE=/cache/huggingface/hub
 Environment=HF_XET_CACHE=/cache/huggingface/xet
 Environment=MACHINE_LEARNING_MODEL_REVISION=v2
 Environment=TZ=UTC
-Volume=/var/lib/immich/ml-cache:/cache:z
+Volume=/var/lib/cache/immich/ml-cache:/cache:z
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL

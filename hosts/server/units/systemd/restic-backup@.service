@@ -9,12 +9,27 @@ Documentation=https://github.com/smores56/homelab-platform
 # them must be mounted before `begin` takes it: a snapshot taken early would
 # capture the root filesystem beneath the mountpoint. The repository mounts and
 # the decrypted secrets are ordered in for the same reason the old driver did.
+# Readiness is per raw group (T4): zfs-ready maps `raw-<group>` onto the merged
+# `tank/raw`, and the root's own instance is never used.
 Requires=sops-decrypt.service zpool.service
-After=zpool.service zfs-ready@raw.service zfs-ready@state.service \
-      zfs-ready@state-apps.service zfs-ready@cache.service \
+After=zpool.service \
+      zfs-ready@raw-files.service zfs-ready@raw-photos.service \
+      zfs-ready@raw-books.service zfs-ready@raw-music.service \
+      zfs-ready@raw-wallpapers.service zfs-ready@raw-git.service \
+      zfs-ready@raw-email.service zfs-ready@raw-calendar.service \
+      zfs-ready@raw-repo-archive.service \
+      zfs-ready@state.service zfs-ready@state-apps.service \
+      zfs-ready@state-immich-media.service zfs-ready@state-agent-model.service \
+      zfs-ready@cache.service \
       restic-init.service var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
       sops-decrypt.service network-online.target
-Wants=zfs-ready@raw.service zfs-ready@state.service zfs-ready@state-apps.service \
+Wants=zfs-ready@raw-files.service zfs-ready@raw-photos.service \
+      zfs-ready@raw-books.service zfs-ready@raw-music.service \
+      zfs-ready@raw-wallpapers.service zfs-ready@raw-git.service \
+      zfs-ready@raw-email.service zfs-ready@raw-calendar.service \
+      zfs-ready@raw-repo-archive.service \
+      zfs-ready@state.service zfs-ready@state-apps.service \
+      zfs-ready@state-immich-media.service zfs-ready@state-agent-model.service \
       zfs-ready@cache.service restic-init.service \
       var-lib-restic-ssd.mount var-lib-restic-hdd.mount network-online.target
 # A failed service left no restore point; the journal and the verifier are the

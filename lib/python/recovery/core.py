@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from recovery.blob import BlobError, decrypt_blob, read_blob
-from recovery.snapshots import Snapshot, select_latest
+from recovery.snapshots import Snapshot, select_latest, view_paths
 
 
 class AuthResult(Enum):
@@ -313,27 +313,30 @@ class Reader:
         return snapshots
 
     def _build_view(self, latest: dict[str, Snapshot]) -> None:
-        """Link every dataset of each unit's snapshot at its own stage path.
+        """Link every service tree at its stable path.
 
-        One snapshot can name several units, so a shared snapshot is linked
-        once. Intermediate directories are real: `/lib` holds the roots of units
-        whose snapshots differ, which one symlinked leaf could not.
+        One snapshot can name several services, so a shared snapshot is linked
+        once. Intermediate directories are real: `/state` holds the roots of
+        services whose snapshots differ, which one symlinked leaf could not. A
+        pre-migration snapshot is linked at its stable path but reads the path
+        the snapshot recorded.
         """
         for snapshot in dict.fromkeys(latest.values()):
-            # A pre-#1144 snapshot records host paths: linking it would expose
-            # the host and double every dataset under the new stage paths.
-            if any("/.zfs/snapshot/" in path for path in snapshot.paths):
+            pairs = view_paths(snapshot)
+            # A host path the table does not name drops the whole snapshot: a
+            # partial tree is not a recovery point.
+            if pairs is None:
                 continue
             base = self.mnt / "ids" / snapshot.short_id
-            for path in snapshot.paths:
-                leaf = self.view / path.lstrip("/")
+            for view, source in pairs:
+                leaf = self.view / view.lstrip("/")
                 # One level at a time: neither makedirs nor a recursive mkdir
                 # carries the mode to the levels it creates.
                 parent = self.view
                 for part in leaf.parent.relative_to(self.view).parts:
                     parent = parent / part
                     parent.mkdir(mode=0o700, exist_ok=True)
-                leaf.symlink_to(base / path.lstrip("/"))
+                leaf.symlink_to(base / source.lstrip("/"))
 
     def _stop_process_locked(self) -> None:
         process = self._process
@@ -372,6 +375,6 @@ class Reader:
 
     # -- the view's read side ----------------------------------------------
 
-    def snapshot(self, unit_name: str) -> Snapshot | None:
+    def snapshot(self, service_name: str) -> Snapshot | None:
         with self._state_lock:
-            return self._snapshots.get(unit_name)
+            return self._snapshots.get(service_name)

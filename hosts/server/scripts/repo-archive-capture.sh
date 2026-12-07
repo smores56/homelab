@@ -14,6 +14,8 @@
 set -euo pipefail
 
 root=${REPO_ARCHIVE_ROOT:-/var/srv/repo-archive}
+# The raw root is the mount after T4; the archive is a directory inside it.
+raw_root=${REPO_ARCHIVE_RAW_ROOT:-/var/srv}
 out=$root/github
 manifest=$out/manifest.json
 mountinfo=${REPO_ARCHIVE_MOUNTINFO:-/proc/self/mountinfo}
@@ -101,8 +103,12 @@ if ! command -v "$podman_bin" >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! is_mountpoint "$root"; then
-  echo "repo-archive-capture: $root is not a mountpoint; refusing to capture into the root filesystem" >&2
+# Before T4 the archive is its own dataset mount; after it the group is a
+# directory inside the raw root and that root is the mount that keeps the write
+# off the root filesystem.
+if ! is_mountpoint "$root" &&
+  ! { [[ $root == "$raw_root"/* ]] && is_mountpoint "$raw_root"; }; then
+  echo "repo-archive-capture: $root is not a mountpoint and $raw_root is not a mountpoint; refusing to capture into the root filesystem" >&2
   exit 1
 fi
 if ! read -r root_uid root_gid root_mode < <("$stat_bin" -c '%u %g %a' -- "$root") ||

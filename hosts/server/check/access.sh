@@ -183,11 +183,21 @@ for q in "${quadlets[@]}"; do
   # The generator's RequiresMountsFor is satisfied by an empty directory; the
   # readiness instance is what checks /proc/self/mountinfo. Every volume that is
   # a dataset in the storage table must therefore have its instance required
-  # here, and a volume that is not a dataset (a cache, valkey's AOF) has none.
+  # here; a volume outside every mounted tree has none.
   while IFS= read -r volume; do
     instance=${mount_to_instance[$volume]:-}
     [[ -n $instance ]] || continue
     check "$q requires zfs-ready@$instance" grep -qE "^Requires=.*zfs-ready@$instance\.service" "$q"
+  done < <(sed -n 's|^Volume=\([^:]*\).*|\1|p' "$q" | sort -u)
+  # The cache lifecycle root has no per-dataset row yet (SDLC #1380 T2), so its
+  # readiness is a prefix rule rather than a table lookup: every consumer of a
+  # path under /var/lib/cache must require the cache probe.
+  while IFS= read -r volume; do
+    case $volume in
+      /var/lib/cache | /var/lib/cache/*)
+        check "$q requires zfs-ready@cache" grep -qE '^Requires=.*zfs-ready@cache\.service' "$q"
+        ;;
+    esac
   done < <(sed -n 's|^Volume=\([^:]*\).*|\1|p' "$q" | sort -u)
 done
 
@@ -200,6 +210,8 @@ while IFS= read -r finding; do
 done < <(dataset_mount_findings hosts/server/units/quadlet)
 
 check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/server/units/systemd/zfs-ready@.service'
+check "image enables the cache readiness probe" has 'zfs-ready@cache.service' hosts/server/Containerfile
+check "image enables the cache quota unit" has 'cache-quota.service' hosts/server/Containerfile
 # /usr/local is a symlink into /var on bootc: a helper installed there does not
 # exist at runtime, which is how the first install failed with 203/EXEC.
 check "no unit runs from /usr/local" lacks '/usr/local/libexec' hosts/server/units/systemd/
@@ -251,7 +263,9 @@ check "HDD mount bounds the device wait" has 'JobTimeoutSec=45' hosts/server/uni
 check "HDD mount bounds the mount command" has 'TimeoutSec=30' hosts/server/units/systemd/var-lib-restic-hdd.mount
 
 backup_after=$(sed -e :a -e '/\\$/N; s/\\\n/ /; ta' 'hosts/server/units/systemd/restic-backup@.service' | grep '^After=')
-for key in "${lifecycle_order[@]}"; do
+# T4 probes each raw group, so the readiness instance comes from the operative
+# rows, not the lifecycle roots: the raw root has no instance of its own.
+for key in "${dataset_order[@]}"; do
   instance=$(readiness_instance "$key")
   if [[ $backup_after == *"zfs-ready@$instance.service"* ]]; then
     ok "backup driver is ordered after zfs-ready@$instance"

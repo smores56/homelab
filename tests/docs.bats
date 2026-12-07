@@ -175,7 +175,7 @@ load helpers
     # unit itself: the document cannot name a path nobody mounts, and a
     # mount added without a read path in the document fails here.
     mapfile -t mounted < <(
-        grep -hoE '^Volume=/srv/(photos|music):[^:]+:ro$|^Volume=/var/lib/agent/feeds:[^:]+:ro$' \
+        grep -hoE '^Volume=/srv/(photos|music):[^:]+:ro$|^Volume=/var/lib/state/agent/feeds:[^:]+:ro$' \
             hosts/server/units/quadlet/agent-local.container |
             sed 's/^Volume=[^:]*://; s/:ro$//' | sort -u
     )

@@ -481,7 +481,7 @@ check "the tenant id is allocated, not demanded" \
 check "the tenant dataset owner is the account name" test "$(dataset_owner_for state/apps)" = apps:apps
 check "the image ships no per-uid manager drop-in" lacks 'user@1001.service.d' hosts/server/Containerfile
 check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' hosts/server/Containerfile
-for gate in apps-deny apps-user apps-egress apps-quota; do
+for gate in apps-deny apps-user apps-egress apps-quota cache-quota; do
   check "$gate finishes before a user manager can start" \
     grep -q '^Before=.*systemd-logind.service' "hosts/server/units/systemd/$gate.service"
 done
@@ -541,7 +541,7 @@ check "the converge's default run directory is that runtime directory" \
 greenboot_units=hosts/server/rootfs/usr/share/homelab/greenboot-units.txt
 deploy_units=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 verdict_data_units=(sops-decrypt.service crypttab-fix.service data-init.service
-  zpool.service zfs-ready@state-apps.service quadlet-secrets.service
+  zpool.service zfs-ready@state.service zfs-ready@state-apps.service quadlet-secrets.service
   user-password.service)
 if [[ ! -r $greenboot_units ]]; then
   bad "the boot verdict has a list: $greenboot_units is missing"
