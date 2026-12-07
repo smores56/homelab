@@ -1,0 +1,26 @@
+# The agent-proxy image: the only process that holds the hosted provider key.
+#
+# The proxy is the shared stdlib-only core plus this repository's pin, so the
+# image is the pinned interpreter and two files -- no package manager, no index
+# URL and no dependency: a rebuild has to produce the same bytes as the reviewed
+# one. The key is mounted read-only at start and is never a build input.
+#
+# The base is pinned by digest, not tagged. A tag would move under the next
+# build, and the digest this repository signs and points the tenant definition
+# at would then name different bytes than the ones that were reviewed. This is
+# the shared python:3.13-slim digest; bump it deliberately, in one change,
+# everywhere it is pinned.
+FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
+
+COPY apps/agent_proxy/proxy.py /app/apps/agent_proxy/proxy.py
+COPY apps/_shared/proxy_core.py /app/apps/_shared/proxy_core.py
+
+# A numeric uid with no passwd entry: nothing in this image is written at
+# runtime, and the key is mounted read-only at start.
+USER 1000:1000
+
+ENTRYPOINT ["python3", "/app/apps/agent_proxy/proxy.py"]

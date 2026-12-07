@@ -39,6 +39,7 @@ on:
       - "apps/agent_egress/**"
       - "apps/agent_media/image/Containerfile"
       - "apps/agent_media/**"
+      - "apps/agent_proxy/image/Containerfile"
       - "images/agent-runtime/Containerfile"
       # agent-runtime is the one image whose sources live outside its own tree:
       # the data-plane package's module trees (never its tests), the agent proxy,
