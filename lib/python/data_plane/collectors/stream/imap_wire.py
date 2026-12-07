@@ -105,6 +105,13 @@ _LIST_NAME = re.compile(
     rb'^(?:\([^)]*\)|NIL)\s+(?:"(?:[^"\\]|\\.)*"|NIL)\s+(?:"((?:[^"\\]|\\.)*)"|([^\s"]+))\s*$',
     re.I,
 )
+#: The head ``imaplib`` pairs with a literal name. The literal is the name, but
+#: the head must still be a LIST prefix: a tuple-shaped answer that is not one
+#: names no folder this collector can trust.
+_LIST_LITERAL_HEAD = re.compile(
+    rb'^(?:\([^)]*\)|NIL)\s+(?:"(?:[^"\\]|\\.)*"|NIL)\s+\{\d+\}\s*$',
+    re.I,
+)
 _LIST_ESCAPE = re.compile(rb"\\(.)")
 _LINE_UID = re.compile(rb"\bUID (\d+)\b")
 _LINE_FLAGS = re.compile(rb"FLAGS \(([^)]*)\)")
@@ -404,7 +411,12 @@ def _list_name(line: bytes | tuple[bytes, bytes]) -> str:
     """
 
     if isinstance(line, tuple):
-        if len(line) != 2 or not isinstance(line[1], bytes):
+        if (
+            len(line) != 2
+            or not isinstance(line[0], bytes)
+            or not isinstance(line[1], bytes)
+            or _LIST_LITERAL_HEAD.match(line[0]) is None
+        ):
             raise PublishError(f"IMAP LIST returned a literal this collector cannot read: {line!r}")
         return _list_text(line[1])
     if not isinstance(line, bytes):

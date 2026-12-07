@@ -46,11 +46,20 @@ class ListCorpusTests(unittest.TestCase):
         self.assertEqual(list_folders(lines), [])
 
     def test_a_literal_is_the_name(self):
-        data = [(case["header"].encode(), case["part"].encode()) for case in CORPUS["literal"]]
+        cases = [case for case in CORPUS["literal"] if not case.get("malformed")]
+        data = [(case["header"].encode(), case["part"].encode()) for case in cases]
         self.assertEqual(
             [folder["name"] for folder in list_folders(data)],
-            [case["name"] for case in CORPUS["literal"]],
+            [case["name"] for case in cases],
         )
+
+    def test_malformed_literals_are_dropped(self):
+        data = [
+            (case["header"].encode(), case["part"].encode())
+            for case in CORPUS["literal"]
+            if case.get("malformed")
+        ]
+        self.assertEqual(list_folders(data), [])
 
     def test_a_name_it_cannot_decode_is_dropped(self):
         data = []

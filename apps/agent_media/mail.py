@@ -34,7 +34,7 @@ SYSTEM_NAMES = frozenset(
 )
 
 _LIST_LINE = re.compile(
-    r'^\((?P<flags>[^)]*)\)\s+(?P<delimiter>NIL|"(?:[^"\\]|\\.)*")\s+'
+    r'^(?:\((?P<flags>[^)]*)\)|NIL)\s+(?P<delimiter>NIL|"(?:[^"\\]|\\.)*")\s+'
     r'(?P<name>"(?:[^"\\]|\\.)*"|[^\s"]+)\s*$',
     re.I,
 )
@@ -42,7 +42,7 @@ _LIST_LINE = re.compile(
 # then the ``{n}`` marker. The literal itself is the name, never a token to
 # reparse -- a name containing a quote or CR/LF would match as a shorter folder.
 _LIST_HEAD = re.compile(
-    r'^\((?P<flags>[^)]*)\)\s+(?P<delimiter>NIL|"(?:[^"\\]|\\.)*")\s+(?:\{\d+\})?\s*$',
+    r'^(?:\((?P<flags>[^)]*)\)|NIL)\s+(?P<delimiter>NIL|"(?:[^"\\]|\\.)*")\s+\{\d+\}\s*$',
     re.I,
 )
 _LITERAL = re.compile(r"\{\d+\}$")
@@ -89,11 +89,15 @@ def _folder(raw):
             if len(raw) != 2:
                 return None
             header, literal = raw
-            header = header if isinstance(header, str) else header.decode("utf-8")
-            name = literal if isinstance(literal, str) else literal.decode("utf-8")
-            match = _LIST_HEAD.match(header)
+            # The wire hands a literal over as bytes; a pair of anything else
+            # is not a LIST datum, and the literal is the name whatever the
+            # header says.
+            if not isinstance(header, bytes) or not isinstance(literal, bytes):
+                return None
+            match = _LIST_HEAD.match(header.decode("utf-8", "replace"))
             if match is None:
                 return None
+            name = literal.decode("utf-8")
         else:
             line = raw.decode("utf-8") if isinstance(raw, bytes) else raw
             match = _LIST_LINE.match(line)
@@ -104,7 +108,7 @@ def _folder(raw):
         # A name this client cannot decode is one it will not act on; decoding
         # with replacement would act on a different folder.
         return None
-    flags = match["flags"].split()
+    flags = (match["flags"] or "").split()
     return {
         "name": name,
         "flags": flags,

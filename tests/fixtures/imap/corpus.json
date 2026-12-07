@@ -33,6 +33,14 @@
       "name": "NIL"
     },
     {
+      "line": "NIL \"/\" \"INBOX\"",
+      "name": "INBOX"
+    },
+    {
+      "line": "NIL NIL \"INBOX\"",
+      "name": "INBOX"
+    },
+    {
       "line": "(\\HasNoChildren) \"/\" \"INBOX\"\r",
       "name": "INBOX"
     },
@@ -87,6 +95,26 @@
       "header": "(\\HasNoChildren) \"/\" {1}",
       "part": "Ünïcode",
       "name": "Ünïcode"
+    },
+    {
+      "header": "NIL \"/\" {1}",
+      "part": "INBOX",
+      "name": "INBOX"
+    },
+    {
+      "header": "garbage",
+      "part": "INBOX",
+      "malformed": true
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\"",
+      "part": "INBOX",
+      "malformed": true
+    },
+    {
+      "header": "(\\HasNoChildren) \"/\" {1} extra",
+      "part": "INBOX",
+      "malformed": true
     }
   ],
   "astring": [
