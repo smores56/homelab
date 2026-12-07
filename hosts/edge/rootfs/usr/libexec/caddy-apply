@@ -12,11 +12,11 @@
 #   2. load -- `systemctl restart caddy.service`, not a reload: the file sets
 #      `admin off`, the packaged unit's ExecReload is cleared with the rest of
 #      its Exec lines, and a reload would be a success that changed nothing.
-#   3. probe -- the public names answer with the answer each one owns, on
-#      the box's own 443, through the same handler a stranger reaches. A name
-#      that does not answer is a counted failure. The recovery name is proved by
-#      the reader's realm and not by its status: 401 is what any challenge
-#      answers, and `Basic realm="Smores recovery"` is the reader's own.
+#   3. probe -- the names this deployment owns answer with the answer each one
+#      owns, on the box's own 443, through the same handler a stranger reaches.
+#      A name that does not answer fails the run. The names proxied to smortress
+#      are probed once and reported as advisory: their status is the upstream's,
+#      and a sleeping server is not this config's fault.
 #
 # scripts/sysext-update.sh runs this only on a night its merge replaced the
 # image, and the host's facts name it (SYSEXT_APPLY_HOOK, lib/hosts.d/edge.env)
@@ -36,7 +36,7 @@ curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/usr/share/homelab/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
-names=(photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev bootstrap.sammohr.dev sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev)
+names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev)
 
 # The operator's file carries the ACME address and the Service upstreams, so it
 # is part of whether the config parses at all. Without it caddy.service is
@@ -66,13 +66,45 @@ set +a
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/caddy-apply.XXXXXX")
 trap 'find "$work" -mindepth 1 -delete; rmdir "$work"' EXIT
 
-# probe <name>: the status code, with the body and headers kept beside it. A
-# connection that never completes is 000, which no signature below accepts.
+# probe <name> [path]: the status code, with the body and headers kept beside
+# it. A connection that never completes is 000, which no signature below
+# accepts. `path` is the one endpoint a name answers when its root is
+# deliberately not the served document.
 probe() {
-  "$curl_bin" --silent --show-error --max-time 20 \
-    --resolve "$1:443:$address" \
-    --output "$work/$1.body" --dump-header "$work/$1.hdr" \
-    --write-out '%{http_code}' "https://$1/" || printf '000'
+  local name=$1 path=${2:-/} code
+  code=$("$curl_bin" --silent --show-error --max-time 20 \
+    --resolve "$name:443:$address" \
+    --output "$work/$name.body" --dump-header "$work/$name.hdr" \
+    --write-out '%{http_code}' "https://$name$path") || code=000
+  printf '%s' "${code:-000}"
+}
+
+# A name whose certificate is still being issued answers 000 for a few seconds
+# after the restart: Caddy has the route but the ACME order has not landed yet.
+# Retry that answer, never a wrong one, so a correct config is not failed by a
+# slow order. The budget is a test knob; the unit supplies none.
+probe_retry_seconds=${CADDY_PROBE_RETRY_SECONDS:-10}
+
+# probe_retry <name> [path]: probe until the answer is not 000 or the budget ends.
+probe_retry() {
+  local name=$1 path=${2:-/} code deadline
+  deadline=$((SECONDS + probe_retry_seconds))
+  while :; do
+    code=$(probe "$name" "$path")
+    [[ $code == 000 ]] || {
+      printf '%s' "$code"
+      return
+    }
+    ((SECONDS < deadline)) || {
+      printf '%s' "$code"
+      return
+    }
+    sleep 1
+  done
+}
+
+location() {
+  sed -n 's/^[Ll]ocation: *//p' "$work/$1.hdr" | tr -d '\r' | head -n1
 }
 
 passed=0
@@ -86,80 +118,72 @@ bad() {
   warn "FAIL $1${2:+: $2}"
 }
 
-# The signatures are scripts/verify-fleet.sh's edge class, asked from the
-# box itself: Immich answers with its own page, OPDShelf with an auth challenge,
-# and the recovery reader with the realm its name exists to be.
-code=$(probe photos.sammohr.dev)
-if [[ $code =~ ^[23][0-9][0-9]$ ]]; then
-  ok "photos.sammohr.dev answers ($code)"
-else
-  bad "photos.sammohr.dev answers" "got '$code'"
-fi
+# expect_status <name> <expected> <label> [path]: the name answers the status it
+# owns. A 000 is retried as a certificate still being issued; anything else is a
+# wrong answer and fails at once.
+expect_status() {
+  local name=$1 expect=$2 label=$3 path=${4:-/} code
+  code=$(probe_retry "$name" "$path")
+  if [[ $code == "$expect" ]]; then
+    ok "$name $label ($code)"
+  else
+    bad "$name $label" "got '$code', expected $expect"
+  fi
+}
 
-code=$(probe opds.sammohr.dev)
-if [[ $code == 401 ]] && grep -qi '^www-authenticate:' "$work/opds.sammohr.dev.hdr"; then
-  ok "opds.sammohr.dev answers with an auth challenge ($code)"
-else
-  bad "opds.sammohr.dev answers with an auth challenge" "got '$code'"
-fi
+# expect_redirect <name> <expected status> <expected Location> <label>: a
+# redirect is right only when both the status and the target are the ones the
+# Caddyfile declares, so a drifted target fails here rather than at a reader.
+expect_redirect() {
+  local name=$1 expect=$2 target=$3 label=$4 code loc
+  code=$(probe_retry "$name")
+  loc=$(location "$name")
+  if [[ $code == "$expect" && $loc == "$target" ]]; then
+    ok "$name $label ($code)"
+  else
+    bad "$name $label" "got '$code' to '$loc'"
+  fi
+}
 
-code=$(probe recovery.sammohr.dev)
-if [[ $code == 401 ]] &&
-  grep -qi '^www-authenticate: *Basic realm="Smores recovery"' "$work/recovery.sammohr.dev.hdr"; then
-  ok "recovery.sammohr.dev answers with the reader's Basic challenge ($code)"
-else
-  bad "recovery.sammohr.dev answers with the reader's Basic challenge" \
-    "got '$code' and '$(grep -i '^www-authenticate:' "$work/recovery.sammohr.dev.hdr" 2>/dev/null | tr -d '\r')'"
-fi
+# The names this deployment owns: its static apex, its redirects including the
+# www name, the bootstrap installer and the MTA-STS policy. A wrong status or
+# target here is this repository's fault, so it fails the apply.
+expect_status sammohr.dev 200 'serves the personal site'
+expect_redirect resume.sammohr.dev 302 \
+  'https://github.com/smores56/resume/releases/latest/download/samuel-mohr-resume.pdf' \
+  'answers the resume redirect'
+expect_redirect keyboards.sammohr.dev 301 'https://github.com/smores56/keyboards' \
+  'answers the keyboards redirect'
+expect_redirect www.sammohr.dev 301 'https://sammohr.dev/' 'answers the apex redirect'
+# The bootstrap target is the dotfiles repository's, so it is asserted in
+# hosts/edge/check.sh where the boundary exception lives; here the name only has
+# to answer the installer redirect rather than a page.
+expect_status bootstrap.sammohr.dev 302 'answers the installer redirect'
+expect_status mta-sts.sammohr.dev 200 'serves the MTA-STS policy' /.well-known/mta-sts.txt
 
-# The redirect's target is asserted in hosts/edge/check.sh; here the name only
-# has to answer the redirect rather than a page.
-code=$(probe bootstrap.sammohr.dev)
-if [[ $code == 302 ]]; then
-  ok "bootstrap.sammohr.dev answers the installer redirect ($code)"
-else
-  bad "bootstrap.sammohr.dev answers the installer redirect" "got '$code'"
-fi
+# The names Caddy proxies to smortress: one request each, reported with the
+# answer it gave, and never counted as a failure. The status is the upstream's,
+# and a sleeping Immich or a migration still running cannot be fixed by rolling
+# the edge back. An upstream's answer is diagnostic only, so it gets a short
+# timeout of its own rather than paying an owned name's --max-time.
+advisory=()
+advisory_timeout=3
+probe_advisory() {
+  local name=$1 code
+  code=$("$curl_bin" --silent --show-error --max-time "$advisory_timeout" \
+    --resolve "$name:443:$address" \
+    --output "$work/$name.body" --dump-header "$work/$name.hdr" \
+    --write-out '%{http_code}' "https://$name/") || code=000
+  advisory+=("$name ${code:-000}")
+}
+probe_advisory photos.sammohr.dev
+probe_advisory opds.sammohr.dev
+probe_advisory recovery.sammohr.dev
 
-# The personal site is served from the image's own bytes; a page that answers is
-# the proof that the root and the file server are where the Caddyfile says.
-code=$(probe sammohr.dev)
-if [[ $code =~ ^[23][0-9][0-9]$ ]]; then
-  ok "sammohr.dev serves the personal site ($code)"
-else
-  bad "sammohr.dev serves the personal site" "got '$code'"
-fi
-
-# The two link names answer a redirect and carry the Location the Caddyfile
-# declares, so a wrong target is a failure here rather than a reader's surprise.
-code=$(probe resume.sammohr.dev)
-location=$(sed -n 's/^[Ll]ocation: *//p' "$work/resume.sammohr.dev.hdr" | tr -d '\r' | head -n1)
-if [[ $code == 302 && $location == 'https://github.com/smores56/resume/releases/latest/download/samuel-mohr-resume.pdf' ]]; then
-  ok "resume.sammohr.dev answers the resume redirect ($code)"
-else
-  bad "resume.sammohr.dev answers the resume redirect" "got '$code' to '$location'"
-fi
-
-code=$(probe keyboards.sammohr.dev)
-location=$(sed -n 's/^[Ll]ocation: *//p' "$work/keyboards.sammohr.dev.hdr" | tr -d '\r' | head -n1)
-if [[ $code == 301 && $location == 'https://github.com/smores56/keyboards' ]]; then
-  ok "keyboards.sammohr.dev answers the keyboards redirect ($code)"
-else
-  bad "keyboards.sammohr.dev answers the keyboards redirect" "got '$code' to '$location'"
-fi
-
-# The www name answers the apex with the request path kept: the Location is the
-# apex plus the path asked for, so a dropped path is a failure here.
-code=$(probe www.sammohr.dev)
-location=$(sed -n 's/^[Ll]ocation: *//p' "$work/www.sammohr.dev.hdr" | tr -d '\r' | head -n1)
-if [[ $code == 301 && $location == 'https://sammohr.dev/' ]]; then
-  ok "www.sammohr.dev answers the apex redirect ($code)"
-else
-  bad "www.sammohr.dev answers the apex redirect" "got '$code' to '$location'"
-fi
-
+advisory_line="proxied to smortress (advisory): ${advisory[*]}"
 if ((failed > 0)); then
-  warn "$failed of ${#names[@]} public names did not answer; the merged config is loaded, and .prev stays beside it"
+  warn "$failed of ${#names[@]} owned names did not answer; the merged config is loaded, and .prev stays beside it"
+  warn "$advisory_line"
   exit 1
 fi
-say "caddy is serving the merged config: ${#names[@]} public names answered"
+say "caddy is serving the merged config: ${#names[@]} owned names answered; $advisory_line"

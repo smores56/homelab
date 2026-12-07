@@ -61,7 +61,7 @@ while (($#)); do
         *) url=$1; shift ;;
     esac
 done
-[[ ${url#https://} == "${name%%:*}/" ]] || exit 9
+[[ ${url#https://} == "${name%%:*}"/* ]] || exit 9
 # The resolve value is name:port:address; a test keys its answers by name:port.
 key=${name%:*}
 printf 'body of %s\n' "$url" >"$out"
@@ -95,6 +95,7 @@ all_names_answer() {
     answer opds.sammohr.dev 401 'WWW-Authenticate: Basic realm="OPDShelf"'
     answer recovery.sammohr.dev 401 'WWW-Authenticate: Basic realm="Smores recovery", charset="UTF-8"'
     answer bootstrap.sammohr.dev 302
+    answer mta-sts.sammohr.dev 200
     answer sammohr.dev 200
     answer resume.sammohr.dev 302 \
         'Location: https://github.com/smores56/resume/releases/latest/download/samuel-mohr-resume.pdf'
@@ -117,10 +118,13 @@ all_names_answer() {
         -lt "$(grep -n '^curl ' "$log" | head -n1 | cut -d: -f1)" ]
     # Every probe is the box's own 443, so the answer is the handler a stranger
     # reaches and not a DNS or hairpin detour.
-    for name in photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev bootstrap.sammohr.dev sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev; do
+    for name in sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev; do
         grep -qF -- "--resolve $name:443:127.0.0.1" "$log"
     done
-    assert_output --partial '8 public names answered'
+    # The policy is the one endpoint the name answers; its root is a 404.
+    grep -qF 'https://mta-sts.sammohr.dev/.well-known/mta-sts.txt' "$log"
+    assert_output --partial '6 owned names answered'
+    assert_output --partial 'photos.sammohr.dev 200'
 }
 
 @test "a config that does not parse never replaces the running one" {
@@ -142,28 +146,90 @@ all_names_answer() {
     refute grep -q 'systemctl reload' "$log"
 }
 
-@test "a name that answers nothing stops the run and names itself" {
+@test "an owned name that answers wrong stops the run and names itself" {
     all_names_answer
-    answer photos.sammohr.dev 502
+    answer sammohr.dev 502
 
     run "$apply"
     assert_failure
-    assert_output --partial 'photos.sammohr.dev'
-    # The other names are still asked: one run says everything that is broken.
-    grep -qF -- '--resolve opds.sammohr.dev:443:127.0.0.1' "$log"
-    grep -qF -- '--resolve recovery.sammohr.dev:443:127.0.0.1' "$log"
-    assert_output --partial '1 of 8 public names'
+    assert_output --partial 'sammohr.dev'
+    # The other owned names are still asked: one run says everything that is
+    # broken, and .prev stays beside the merged file.
+    grep -qF -- '--resolve resume.sammohr.dev:443:127.0.0.1' "$log"
+    grep -qF -- '--resolve mta-sts.sammohr.dev:443:127.0.0.1' "$log"
+    assert_output --partial '1 of 6 owned names'
+    assert_output --partial '.prev stays beside it'
 }
 
-# 401 is what any challenge answers, so the recovery name is proved by the
-# reader's own realm: another Basic realm on the name is a different gate.
-@test "the recovery name is proved by its realm, not its status" {
+# The names Caddy proxies to smortress are advisory: their status is the
+# upstream's, so one request each is reported and never fails the apply.
+@test "the smortress upstreams are advisory: 502 is reported, never fatal" {
     all_names_answer
-    answer recovery.sammohr.dev 401 'WWW-Authenticate: Basic realm="something else"'
+    answer photos.sammohr.dev 502
+    answer opds.sammohr.dev 502
+    answer recovery.sammohr.dev 502
 
     run "$apply"
-    assert_failure
-    assert_output --partial 'recovery.sammohr.dev'
+    assert_success
+    assert_output --partial 'photos.sammohr.dev 502'
+    assert_output --partial 'opds.sammohr.dev 502'
+    assert_output --partial 'recovery.sammohr.dev 502'
+    for name in photos opds recovery; do
+        assert_equal "$(grep -cF -- "--resolve $name.sammohr.dev:443:127.0.0.1" "$log")" 1
+    done
+}
+
+# The advisory names answer a diagnostic only, so their timeout is short: three
+# unresponsive upstreams must not add an owned name's timeout to a green apply.
+@test "the advisory probes use a short timeout" {
+    all_names_answer
+
+    run "$apply"
+    assert_success
+    for name in photos opds recovery; do
+        grep -qF -- "--max-time 3 --resolve $name.sammohr.dev:443:127.0.0.1" "$log"
+    done
+}
+
+# A name whose certificate is still being issued answers 000 for a few seconds
+# after the restart; the probe retries that rather than failing a correct config.
+@test "a certificate still being issued is retried, not failed" {
+    all_names_answer
+    cat >"$stub/curl" <<'EOF'
+#!/usr/bin/env bash
+printf 'curl %s\n' "$*" >>"$STUB_LOG"
+out='' hdr='' url='' name=''
+while (($#)); do
+    case $1 in
+        --output) out=$2; shift 2 ;;
+        --dump-header) hdr=$2; shift 2 ;;
+        --write-out | --max-time) shift 2 ;;
+        --resolve) name=$2; shift 2 ;;
+        -*) shift ;;
+        *) url=$1; shift ;;
+    esac
+done
+printf 'body of %s\n' "$url" >"$out"
+: >"$hdr"
+key=${name%:*}
+if [[ $key == www.sammohr.dev ]]; then
+    attempts=$(cat "$STUB_ANSWERS/www.attempt" 2>/dev/null || printf 0)
+    if ((attempts < 2)); then
+        printf '%s\n' "$((attempts + 1))" >"$STUB_ANSWERS/www.attempt"
+        exit 7
+    fi
+fi
+read -r code <"$STUB_ANSWERS/$key"
+[[ -r $STUB_ANSWERS/$key.headers ]] && cat "$STUB_ANSWERS/$key.headers" >"$hdr"
+printf '%s' "$code"
+EOF
+    chmod +x "$stub/curl"
+    export CADDY_PROBE_RETRY_SECONDS=3
+
+    run "$apply"
+    assert_success
+    assert_output --partial 'ok www.sammohr.dev answers the apex redirect (301)'
+    assert_output --partial '6 owned names answered'
 }
 
 # The two redirect names are proved by their exact Location as well as their
@@ -197,6 +263,18 @@ all_names_answer() {
     run "$apply"
     assert_failure
     assert_output --partial 'www.sammohr.dev'
+}
+
+@test "the owned set contains no smortress-proxied name" {
+    # photos, opds and recovery proxy to smortress. An owned probe of one would
+    # put an upstream's status back into the apply verdict.
+    for name in photos opds recovery; do
+        refute grep -qE "^[[:space:]]*(expect_status|expect_redirect) $name\.sammohr\.dev " "$apply"
+        assert grep -qF "probe_advisory $name.sammohr.dev" "$apply"
+    done
+    for name in sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev; do
+        assert grep -qE "^[[:space:]]*expect_(status|redirect) $name " "$apply"
+    done
 }
 
 @test "a box with no operator environment has nothing to apply" {
