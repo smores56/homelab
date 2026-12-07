@@ -218,18 +218,40 @@ PY
 }
 
 # Tang is the second factor for every Clevis-bound disk, and the card is a spare
-# rather than a backup: the key set is escrowed in the kit, the runbook spends it,
-# and the kit's drill proves the attachments cold (SDLC #1378, T5).
-@test "the recovery kit escrows the Tang key set and how to restore it" {
-    assert grep -qF 'Tang signing keys + thumbprint' docs/recovery-kit.md
-    assert grep -qF 'named exactly as `tangd-keygen` named them' docs/recovery-kit.md
-    assert grep -qF 'with the advert thumbprint in a custom field' docs/recovery-kit.md
+# rather than a backup: the kit manifest names what the item carries, and the
+# runbook spends it by seeding a rebuilt server from the attachments. A row that
+# leaves the manifest leaves the only copy of the key set behind it (SDLC #1462).
+@test "the kit manifest lists the Tang JWK escrow" {
+    manifest=$(sed -n '/^## Items$/,/^## Where each row is used$/p' docs/recovery-kit.md)
+    row=$(grep -F '| Tang JWK key set + thumbprint |' <<<"$manifest")
+    assert test -n "$row"
+    assert grep -qF '`/var/db/tang`' <<<"$row"
+    assert grep -qF 'signing key' <<<"$row"
+    assert grep -qF 'private `d`' <<<"$row"
+    assert grep -qF 'file attachments' <<<"$row"
+    assert grep -qF 'custom field' <<<"$row"
+    # The drill proves the attachments cold; its verifier stays in the kit.
     assert grep -qF 'jose jwk thp' docs/recovery-kit.md
-    assert grep -qF 'Restore the Tang key set, or re-bind a host after losing it' docs/recovery-kit.md
-    assert grep -qF 'tangd-keygen /var/db/tang' hosts/tang/runbook.md
-    bind=$(grep -A1 'clevis luks bind' hosts/tang/runbook.md)
+}
+
+@test "the tang runbook exports, restores and re-binds the keys" {
+    runbook=hosts/tang/runbook.md
+    export_section=$(sed -n '/^### Export the key set to the kit$/,/^### Restore the key set from the kit$/p' "$runbook")
+    assert grep -qF 'homelab core recovery' <<<"$export_section"
+    assert grep -qF 'sha256sum /var/db/tang/*.jwk' <<<"$export_section"
+    assert grep -qF 'tang-show-keys 7654' <<<"$export_section"
+    restore=$(sed -n '/^### Restore the key set from the kit$/,/^### Re-bind a host when the key set is lost$/p' "$runbook")
+    assert grep -qF 'homelab core recovery' <<<"$restore"
+    assert grep -qF 'install -d -o tang -g tang -m 0750 /var/db/tang' <<<"$restore"
+    assert grep -qF "find /tmp/tang-restore -maxdepth 1 -type f -name '*.jwk'" <<<"$restore"
+    assert grep -qF 'restorecon -R /var/db/tang' <<<"$restore"
+    assert grep -qF 'tang-show-keys 7654' <<<"$restore"
+    assert grep -qF '/etc/homelab/expected-thumbprint' <<<"$restore"
+    rebind=$(sed -n '/^### Re-bind a host when the key set is lost$/,/^## 6/p' "$runbook")
+    assert grep -qF 'tangd-keygen /var/db/tang' <<<"$rebind"
+    bind=$(grep -A1 'clevis luks bind' <<<"$rebind")
     assert grep -qF 'clevis luks bind -y -k -' <<<"$bind"
     assert grep -qF '"thp"' <<<"$bind"
-    assert grep -qF 'clevis luks pass -d /dev/disk/by-partlabel/root -s' hosts/tang/runbook.md
-    assert grep -qF 'shred -u /tmp/k' hosts/tang/runbook.md
+    assert grep -qF 'clevis luks pass -d /dev/disk/by-partlabel/root -s' <<<"$rebind"
+    assert grep -qF 'shred -u /tmp/k' <<<"$rebind"
 }

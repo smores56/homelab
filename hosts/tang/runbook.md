@@ -135,9 +135,7 @@ disk falls back to the passphrase added in §1.6 at a console. Copy the set to t
 **homelab core recovery** Bitwarden item as file attachments, and put the advert
 thumbprint in a custom field. Attach every `.jwk` (a rotation leaves more than two
 until the old key is retired), never print a key, and keep each file's name: a
-leading `.` marks a key rotated and keeps it out of the advert. Copy the
-set to the **homelab core recovery** Bitwarden item as file attachments, and put
-the advert thumbprint in a custom field. Keep each file's name.
+leading `.` marks a key rotated and keeps it out of the advert.
 
 ```sh
 # on the Pi: the file names are the set
@@ -146,8 +144,48 @@ sudo tang-show-keys 7654
 ```
 
 Attach every `.jwk` and record the thumbprint from the second command. The
-restore in §11 copies the files back under exactly those names; the kit item's
+restore below copies the files back under exactly those names; the kit item's
 acceptance is the attachment names and the advert thumbprint, line for line.
+
+### Restore the key set from the kit
+
+A fresh card carries the image and no key, so the socket serves nothing until
+the kit's attachments arrive. Download every `.jwk` from the
+**homelab core recovery** item; the names are the thumbprints, so keep them,
+including a leading `.` on a key retired out of the advert.
+
+```sh
+# on the operator machine, after downloading the attachments
+umask 077
+install -d -m 0700 /tmp/tang-restore
+cp -a /path/to/attachments/. /tmp/tang-restore/
+```
+
+On the rebuilt Pi:
+
+```sh
+sudo install -d -o tang -g tang -m 0750 /var/db/tang
+sudo find /tmp/tang-restore -maxdepth 1 -type f -name '*.jwk' \
+  -exec install -o tang -g tang -m 0440 {} /var/db/tang/ \;
+sudo restorecon -R /var/db/tang
+ls -A /var/db/tang                    # every attachment, names unchanged
+sudo tang-show-keys 7654              # the thumbprint in the custom field
+```
+
+The two checks are the kit's acceptance: `/var/db/tang` holds the attachment
+names, and the advertised thumbprint is the custom-field value. When both match,
+stage the thumbprint for greenboot as step 5 does:
+
+```sh
+sudo install -d -m 0755 /etc/homelab
+echo '<thumbprint from the kit>' | sudo tee /etc/homelab/expected-thumbprint
+sudo chmod 0644 /etc/homelab/expected-thumbprint
+find /tmp/tang-restore -type f -exec shred -u {} +
+rmdir /tmp/tang-restore
+```
+
+`clevis luks pass` is the next proof on a host that is already bound; a rebuilt
+Pi whose key set changed is the re-bind below, not this restore.
 
 ### Re-bind a host when the key set is lost
 
