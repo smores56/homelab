@@ -19,6 +19,21 @@ else
   bad "the base is a Fedora IoT arm64 release tag and Tailscale is hash-pinned"
 fi
 
+# The install media is pinned by URL and hash together, and provision-sd.sh is
+# the only writer: a URL without its hash would download a moving compose, and a
+# hash without the URL would name bytes no operator can fetch.
+if media=$(bash -c 'set -euo pipefail; source "$1"; printf "%s %s\n" "$FEDORA_IOT_RAW_URL" "$FEDORA_IOT_RAW_SHA256"' _ pins.env 2>/dev/null); then
+  read -r raw_url raw_sha <<<"$media"
+  if [[ $raw_url =~ ^https://download\.fedoraproject\.org/pub/alt/iot/[0-9]+/IoT/aarch64/images/Fedora-IoT-raw-[0-9]+-[0-9.]+\.aarch64\.raw\.xz$ ]] &&
+    [[ $raw_sha =~ ^[0-9a-f]{64}$ ]]; then
+    ok "the install media is pinned by URL and sha256"
+  else
+    bad "the install media is pinned by URL and sha256" "$media"
+  fi
+else
+  bad "the install media is pinned by URL and sha256"
+fi
+
 # shellcheck disable=SC2016 # the literal ${TAILSCALE_VERSION} is what must appear
 if grep -qF 'dnf5 -y --setopt=install_weak_deps=False install tang' Containerfile &&
   grep -q 'tailscale_${TAILSCALE_VERSION}_arm64.tgz' Containerfile &&

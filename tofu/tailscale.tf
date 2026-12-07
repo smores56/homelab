@@ -77,6 +77,15 @@ locals {
         dst    = ["tag:vps:22"]
       },
       {
+        # Tang's management path (hosts/tang/runbook.md §9): the owner reaches
+        # the Pi's sshd and nothing else. Tang itself stays on the LAN, because
+        # smortress's initrd cannot reach the tailnet and the tailscale zone
+        # carries no 7654.
+        action = "accept"
+        src    = ["group:owner"]
+        dst    = ["tag:pi:22"]
+      },
+      {
         # Syncthing syncs between the laptops and the host. It is not HTTP, so
         # Serve cannot front it; the port is in the tailscale firewalld zone.
         action = "accept"
@@ -239,6 +248,9 @@ locals {
       # owner may apply, so the VPS joins with its own key and the owner group
       # owns the tag; nothing else in the tailnet may carry it.
       "tag:vps" = ["group:owner"]
+      # The Tang Pi. Its auth key is minted for tag:pi and nothing else carries
+      # the tag; the ACL gives the owner 22 on it and no other port.
+      "tag:pi" = ["group:owner"]
       # The host's own tag. The ACL cannot name a device by hostname (the
       # validator wants an address), and a hosts alias pins the tailnet IP, so
       # the destination is a tag: it survives a reinstall that hands the node a
@@ -253,11 +265,11 @@ locals {
     tests = [
       {
         src    = var.tailscale_login
-        accept = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
+        accept = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
       },
       {
         src  = "tag:untrusted"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
       },
       {
         # The edge reaches no host port at all. Its destinations are Service names
@@ -267,7 +279,7 @@ locals {
         # comment above says they cannot; what matters is that this list and the
         # accept test below name every Service the edge is granted.
         src  = "tag:vps"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:pi:22", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
       },
       {
         # The edge's admitted set, one Service per grant; a grant added above
@@ -290,7 +302,7 @@ locals {
         # edge login any rule admits -- the edge's login included, which is what
         # keeps the probe a reader of Services rather than a way into a host.
         src  = "tag:probe"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22"]
       },
     ]
   }
