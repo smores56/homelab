@@ -36,7 +36,7 @@ curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/usr/share/homelab/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
-names=(photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev bootstrap.sammohr.dev sammohr.dev resume.sammohr.dev keyboards.sammohr.dev)
+names=(photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev bootstrap.sammohr.dev sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev)
 
 # The operator's file carries the ACME address and the Service upstreams, so it
 # is part of whether the config parses at all. Without it caddy.service is
@@ -146,6 +146,16 @@ if [[ $code == 301 && $location == 'https://github.com/smores56/keyboards' ]]; t
   ok "keyboards.sammohr.dev answers the keyboards redirect ($code)"
 else
   bad "keyboards.sammohr.dev answers the keyboards redirect" "got '$code' to '$location'"
+fi
+
+# The www name answers the apex with the request path kept: the Location is the
+# apex plus the path asked for, so a dropped path is a failure here.
+code=$(probe www.sammohr.dev)
+location=$(sed -n 's/^[Ll]ocation: *//p' "$work/www.sammohr.dev.hdr" | tr -d '\r' | head -n1)
+if [[ $code == 301 && $location == 'https://sammohr.dev/' ]]; then
+  ok "www.sammohr.dev answers the apex redirect ($code)"
+else
+  bad "www.sammohr.dev answers the apex redirect" "got '$code' to '$location'"
 fi
 
 if ((failed > 0)); then

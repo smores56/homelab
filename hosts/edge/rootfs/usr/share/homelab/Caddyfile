@@ -157,6 +157,21 @@ sammohr.dev {
 	file_server
 }
 
+# The www name is a redirect, not a second site: it answers one status and
+# Location and carries no page a crawler could index. The path is preserved, so
+# a deep link on either name reaches the same place on the apex.
+www.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header X-Robots-Tag noindex
+	redir https://sammohr.dev{uri} 301
+}
+
 # The resume and keyboard links are redirects, not content: each name answers one
 # status and Location and carries no page a crawler could index.
 resume.sammohr.dev {

@@ -99,6 +99,7 @@ all_names_answer() {
     answer resume.sammohr.dev 302 \
         'Location: https://github.com/smores56/resume/releases/latest/download/samuel-mohr-resume.pdf'
     answer keyboards.sammohr.dev 301 'Location: https://github.com/smores56/keyboards'
+    answer www.sammohr.dev 301 'Location: https://sammohr.dev/'
 }
 
 @test "the merged config is validated, loaded and only then proved" {
@@ -116,10 +117,10 @@ all_names_answer() {
         -lt "$(grep -n '^curl ' "$log" | head -n1 | cut -d: -f1)" ]
     # Every probe is the box's own 443, so the answer is the handler a stranger
     # reaches and not a DNS or hairpin detour.
-    for name in photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev bootstrap.sammohr.dev sammohr.dev resume.sammohr.dev keyboards.sammohr.dev; do
+    for name in photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev bootstrap.sammohr.dev sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev; do
         grep -qF -- "--resolve $name:443:127.0.0.1" "$log"
     done
-    assert_output --partial '7 public names answered'
+    assert_output --partial '8 public names answered'
 }
 
 @test "a config that does not parse never replaces the running one" {
@@ -151,7 +152,7 @@ all_names_answer() {
     # The other names are still asked: one run says everything that is broken.
     grep -qF -- '--resolve opds.sammohr.dev:443:127.0.0.1' "$log"
     grep -qF -- '--resolve recovery.sammohr.dev:443:127.0.0.1' "$log"
-    assert_output --partial '1 of 7 public names'
+    assert_output --partial '1 of 8 public names'
 }
 
 # 401 is what any challenge answers, so the recovery name is proved by the
@@ -185,6 +186,17 @@ all_names_answer() {
     run "$apply"
     assert_failure
     assert_output --partial 'keyboards.sammohr.dev'
+}
+
+# The www redirect keeps the request path, so the Location is the apex plus the
+# path the probe asked for; a target that drifted fails here.
+@test "the www redirect is pinned to the apex path" {
+    all_names_answer
+    answer www.sammohr.dev 301 'Location: https://sammohr.dev/other'
+
+    run "$apply"
+    assert_failure
+    assert_output --partial 'www.sammohr.dev'
 }
 
 @test "a box with no operator environment has nothing to apply" {

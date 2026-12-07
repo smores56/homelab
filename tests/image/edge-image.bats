@@ -128,8 +128,11 @@ the resume name is renamed|Caddy serves resume.sammohr.dev|hosts/edge/rootfs/usr
 the resume redirect answers a permanent code|the resume name redirects to the release asset|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#samuel-mohr-resume\.pdf 302#samuel-mohr-resume.pdf 301#
 the resume redirect points at another asset|the resume name redirects to the release asset|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#releases/latest/download/samuel-mohr-resume\.pdf#releases/latest/download/other.pdf#
 the keyboards name is renamed|Caddy serves keyboards.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^keyboards\.sammohr\.dev#keyboards.example.dev#
+the www name is renamed|Caddy serves www.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^www\.sammohr\.dev#www.example.dev#
 the keyboards redirect answers a temporary code|the keyboards name redirects to the repository|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#smores56/keyboards 301#smores56/keyboards 302#
 the keyboards redirect points at another repository|the keyboards name redirects to the repository|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#smores56/keyboards#smores56/other#
+the www redirect answers a temporary code|the www name redirects to the apex, path preserved|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#sammohr\.dev\{uri\} 301#sammohr.dev{uri} 302#
+the www redirect points at another host|the www name redirects to the apex, path preserved|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#https://sammohr\.dev\{uri\}#https://example.dev{uri}#
 Immich proxies the host instead of its Service|Caddy proxies Immich to the Service upstream|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy \{\$IMMICH_UPSTREAM\}#reverse_proxy https://smortress.example#
 OPDShelf proxies the host instead of its Service|Caddy proxies OPDShelf to the Service upstream|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#reverse_proxy \{\$OPDS_UPSTREAM\}#reverse_proxy https://smortress.example#
 the recovery reader leaves loopback|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#forward_auth 127.0.0.1:9898#forward_auth 127.0.0.1:9999#
@@ -141,7 +144,7 @@ the /tar handler comes back|Caddy serves the recovery view from the local file s
 the recovery name is indexable again|Caddy serves the recovery view from the local file server|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#X-Robots-Tag noindex#d
 the HTTP-01 challenge comes back|Caddy never answers the HTTP-01 challenge|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#disable_http_challenge#d
 the admin API comes back|Caddy has no admin API|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#admin off#d
-a ninth public name is added|Caddy serves exactly the eight public names|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|extra.sammohr.dev {
+a tenth public name is added|Caddy serves exactly the nine public names|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|extra.sammohr.dev {
 a site proxies 443|no site proxies 443|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|:443 {
 a site answers plain HTTP|no site answers plain HTTP|hosts/edge/rootfs/usr/share/homelab/Caddyfile|append|http://photos.sammohr.dev {
 Caddy redirects from 80 again|Caddy never binds port 80|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#auto_https disable_redirects#d
