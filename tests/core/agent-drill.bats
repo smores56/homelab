@@ -156,7 +156,7 @@ mounts_plans() { # <path>
     grep -qF -- "$1" <<<"$out"
 }
 
-for path in /var/lib/state/agent/local /var/lib/state/agent/general /var/srv/files \
+for path in /var/lib/agent/local /var/lib/agent/general /var/srv/files \
     /var/srv/photos /var/srv/repo-archive; do
     register "dry-run mounts plans $path" mounts_plans "$path"
 done
