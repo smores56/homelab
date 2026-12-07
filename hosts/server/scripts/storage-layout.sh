@@ -382,9 +382,10 @@ dataset_root_name() { dataset_name "$(dataset_root_for "$1")"; }
 
 #: The mountpoint of the dataset holding a key. The raw root is a lifecycle
 #: mount, not a dataset_mount row, because the group rows are paths inside it.
+#: It takes the same STORAGE_MOUNT_ROOT prefix the table applies to its rows.
 dataset_root_mountpoint() { # dataset key
   case $1 in
-    raw) printf '%s\n' "${lifecycle_mount[raw]}" ;;
+    raw) printf '%s\n' "${STORAGE_MOUNT_ROOT:-}${lifecycle_mount[raw]}" ;;
     *) mountpoint_for "$1" ;;
   esac
 }
