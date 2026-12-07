@@ -11,10 +11,6 @@ class DataPlaneError(Exception):
     """Base class for every data-plane failure."""
 
 
-class ContractError(DataPlaneError):
-    """A contract value or declaration does not match its declared shape."""
-
-
 class ValidationError(DataPlaneError):
     """An input record or manifest does not match the declared schema."""
 

@@ -9,8 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .errors import ContractError
-
 
 @dataclass(frozen=True)
 class FidelityLimit:
@@ -18,9 +16,3 @@ class FidelityLimit:
 
     field: str
     reason: str
-
-    def validate(self) -> None:
-        if not self.field.strip():
-            raise ContractError("fidelity limit has an empty field")
-        if not self.reason.strip():
-            raise ContractError(f"fidelity limit {self.field!r} has no reason")
