@@ -1,8 +1,0 @@
-# The static site image: site/ is the whole artifact, and Caddy is the server.
-# The security headers that used to live in Cloudflare's docs/_headers are in
-# Caddyfile beside this file. Every publish row builds with the repository root
-# as its context, so the COPY paths carry the image's directory as well.
-FROM docker.io/library/caddy:2-alpine
-
-COPY images/personal-site/Caddyfile /etc/caddy/Caddyfile
-COPY images/personal-site/site/ /srv/site/

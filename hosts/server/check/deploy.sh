@@ -83,16 +83,10 @@ else
 fi
 
 # The deploy plane is boot contract by construction -- the update units, the
-# counter, the apps timer, the host facts and the boot ciphertext are what a
-# deploy switches to -- so a file it ships that the classifier calls neither (or
-# runtime alone) is a deploy that would land on a host still running the previous
-# build's copy, because the image is the only delivery for it.
-#
-# The tenant converge (`apps.service`/`apps.timer`) is not in this set: it rides
-# the extension (SDLC #1335, T6). The plan it applies lives in another repository
-# and moves at its own tip, so the wiring that applies it is runtime policy; the
-# update plane's own units stay here, because the thing that lands a release
-# cannot be delivered by the release it lands.
+# counter, the host facts and the boot ciphertext are what a deploy switches to
+# -- so a file it ships that the classifier calls neither (or runtime alone) is a
+# deploy that would land on a host still running the previous build's copy,
+# because the image is the only delivery for it.
 deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh \
@@ -166,14 +160,11 @@ done <"$sysext_manifest"
 # fourth core route and the only one that is not a loopback port: an absolute
 # directory target on 443 makes Serve publish it as static files, and a client
 # that carries no credential fetches it as `<tailnet>/wallpapers/`. The route
-# therefore has to be declared here rather than in a runbook, and the stale-route
-# pruning has to stay scoped to the tenant paths.
+# therefore has to be declared here rather than in a runbook.
 serve_script=hosts/server/scripts/tailscale-serve.sh
 check "Serve declares the wallpaper library as static files" \
   has "serve --bg --https=443 --set-path=/wallpapers \"\$wallpapers\"" "$serve_script"
 check "the wallpaper library is the dataset mount point" has 'WALLPAPERS_DIR:-/srv/wallpapers' "$serve_script"
-check "stale-route pruning only considers tenant handlers" \
-  has 'select(startswith("/apps/"))' "$serve_script"
 # Declarative in this script is not declarative in tailscaled: a handler keeps
 # answering after the declaration that made it is gone, so a port that a later
 # version stops declaring -- the two host ports the edge read before it used the
@@ -472,19 +463,10 @@ else
   bad "the tailscale zone opens only Syncthing's two ports" "$zone_ports"
 fi
 
-# The apps tenant (#726) is named everywhere and numbered nowhere. sysusers
-# allocates its id, so anything that named 1001 — the dataset owner, the user
-# manager drop-ins — went stale the moment the id moved, silently.
-check "the tenant id is allocated, not demanded" \
-  grep -qx 'u apps - "apps tenant" /var/home/apps /usr/sbin/nologin' \
-  hosts/server/rootfs/etc/sysusers.d/apps.conf
-check "the tenant dataset owner is the account name" test "$(dataset_owner_for state/apps)" = apps:apps
 check "the image ships no per-uid manager drop-in" lacks 'user@1001.service.d' hosts/server/Containerfile
 check "the image ships no per-uid slice drop-in" lacks 'user-1001.slice.d' hosts/server/Containerfile
-for gate in apps-deny apps-user apps-egress apps-quota cache-quota; do
-  check "$gate finishes before a user manager can start" \
-    grep -q '^Before=.*systemd-logind.service' "hosts/server/units/systemd/$gate.service"
-done
+check "the cache quota finishes before a user manager can start" \
+  grep -q '^Before=.*systemd-logind.service' hosts/server/units/systemd/cache-quota.service
 
 # The COPY-coverage half of the publish split is scripts/check/publish-scope.sh's
 # above: it derives the image's set from these same COPY lines, subtracts the
@@ -520,18 +502,6 @@ check "every COPY source in the edge Containerfile exists" copy_sources_exist ho
 # Repository-wide CI rules that new files must not evade.
 probe "workflow actions are SHA-pinned" scripts/check/action-pins.sh
 probe "PR workflows hold no secrets" scripts/check/pr-secret-boundary.sh
-check "the image installs the converge program" \
-  has 'scripts/deploy-apps.sh' hosts/server/Containerfile
-
-# The converge takes its lock in the runtime directory, and that directory is the
-# only path under /run the unit's sandbox opens for writing: a unit and a program
-# naming different ones is a converge that cannot take its first lock. Both are
-# type names -- the host is the namespace, so neither carries one.
-check "the converge locks inside the apps unit's runtime directory" \
-  grep -qx 'RuntimeDirectory=deploy' hosts/server/units/systemd/apps.service
-check "the converge's default run directory is that runtime directory" \
-  has 'run_dir=${DEPLOY_RUN_DIR:-/run/deploy}' scripts/deploy-apps.sh
-
 # The boot verdict is its own list (SDLC #1378, T3). greenboot-units.txt names
 # only the image-owned units: a data fault must not spend the boot counter,
 # because a rollback boots into the same LUKS or pool failure until the counter

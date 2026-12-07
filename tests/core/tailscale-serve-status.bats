@@ -18,19 +18,18 @@ setup() { ts_setup; }
 
 status_fail_run() {
     reset_case
-    plan_with "$(jq -cn --argjson a "$(app_entry alpha 21234 4001 1G internet)" '{alpha: $a}')" >"$plan"
     status_fail=1
     drive
 }
 
-@test "an unreadable status still applies the plan" {
+@test "an unreadable status still declares the core routes" {
     status_fail_run
     assert_equal "$rc" 0
 }
 
-@test "the core route, the wallpaper route and the app route are declared without status" {
+@test "the core route and the wallpaper route are declared without status" {
     status_fail_run
-    if [[ $(grep -c -- '--bg --https=' "$log") != $(($(core_route_count) + 2)) ]]; then
+    if [[ $(grep -c -- '--bg --https=' "$log") != $(($(core_route_count) + 1)) ]]; then
         cat "$log" >&2
         return 1
     fi

@@ -2,9 +2,8 @@
 
 ## Hard rules
 
-- This repository is human-merge only. Agents push to `smores56/homelab-apps`;
-  platform changes arrive as pull requests from a fork, which never receive the
-  `cloudflare` environment or any secret.
+- This repository is human-merge only. Platform changes arrive as pull requests
+  from a fork, which never receive the `cloudflare` environment or any secret.
 - No secrets in git, in manifests, or in workflow files. Secrets are SOPS+age
   ciphertext under `secrets/` and are decrypted at boot or by the operator; CI
   references none.
@@ -60,11 +59,10 @@
 - Reachability is Tailscale Serve on the tailnet; nothing binds a public port.
   Cloudflare OpenTofu (`tofu/`) owns the zone, and the VPS runs this
   repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).
-- `apps/` holds the source and unit tests of what ships. Deploys are pull-only
-  and timer-triggered: the `platform-update.timer` unit itself runs
-  `bootc switch` for the platform plane, and `scripts/deploy-apps.sh` converges
-  the unprivileged `homelab-apps` tenant every five minutes
-  (`docs/apps-tenant.md`). greenboot owns the boot verdict.
+- `apps/` holds the source and unit tests of the image packages. Deploys are
+  pull-only and timer-triggered: the `platform-update.timer` unit itself runs
+  `bootc switch` for the platform plane, and `sysext-update.timer` merges the
+  signed runtime plane. greenboot owns the boot verdict.
 
 ## Before you commit
 

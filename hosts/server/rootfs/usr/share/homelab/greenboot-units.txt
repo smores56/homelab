@@ -19,6 +19,3 @@
 # the counter after all.
 firewalld.service
 tailscaled.service
-apps-user.service
-apps-deny.service
-apps-egress.service

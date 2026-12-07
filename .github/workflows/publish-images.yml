@@ -62,9 +62,6 @@ on:
       - "images/nanobot/bin/agent-git-credential"
       - "images/nanobot/bin/gh"
       - "images/nanobot/bin/sdlc"
-      - "images/personal-site/Containerfile"
-      - "images/personal-site/Caddyfile"
-      - "images/personal-site/site/**"
       - "apps/tinyfish_proxy/image/Containerfile"
       - "apps/tinyfish_proxy/proxy.py"
       # Every row builds with the repository root as its context, so the

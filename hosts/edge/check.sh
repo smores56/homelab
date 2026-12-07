@@ -171,11 +171,11 @@ admin_off() { grep -qE '^[[:space:]]*admin off[[:space:]]*$' "$caddyfile"; }
 # Every positive grep above still passes with one more site appended, and one
 # more site is a name published by accident. The list is the whole public set,
 # so adding a name is a change here and in the runbook together.
-exactly_five_names() {
+exactly_eight_names() {
   local names
   names=$(grep -E '^[a-z0-9.-]+[[:space:]]*\{' "$caddyfile" |
     sed 's/[[:space:]]*{$//' | sort | tr '\n' ' ')
-  [[ $names == 'bootstrap.sammohr.dev mta-sts.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev ' ]]
+  [[ $names == 'bootstrap.sammohr.dev keyboards.sammohr.dev mta-sts.sammohr.dev opds.sammohr.dev photos.sammohr.dev recovery.sammohr.dev resume.sammohr.dev sammohr.dev ' ]]
 }
 
 # 443 on the host's own name carries the agent gateway APIs and /wallpapers/, so
@@ -654,22 +654,65 @@ payload_units_start_from_tmpfiles() {
 # `/raw` and `/tar` are that handler's prefixed path and the reader's own archive
 # stream. Any of them back is a second way to the corpus, in a site whose only
 # gate is the one `forward_auth` above it.
+recovery_block() {
+  awk '/^recovery\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
+    "$root/usr/share/homelab/Caddyfile"
+}
+
 local_recovery() {
-  local file=$root/usr/share/homelab/Caddyfile
-  grep -qF 'forward_auth 127.0.0.1:9898' "$file" || return 1
-  grep -qF 'uri /auth' "$file" || return 1
-  grep -qF 'reverse_proxy 127.0.0.1:9898' "$file" || return 1
-  grep -qF 'reverse_proxy 127.0.0.1:3923' "$file" || return 1
-  grep -qF 'X-Robots-Tag noindex' "$file" || return 1
-  grep -qF 'Cache-Control "private, no-store"' "$file" || return 1
+  local block
+  block=$(recovery_block) || return 1
+  [[ -n $block ]] || return 1
+  grep -qF 'forward_auth 127.0.0.1:9898' <<<"$block" || return 1
+  grep -qF 'uri /auth' <<<"$block" || return 1
+  grep -qF 'reverse_proxy 127.0.0.1:9898' <<<"$block" || return 1
+  grep -qF 'reverse_proxy 127.0.0.1:3923' <<<"$block" || return 1
+  grep -qF 'X-Robots-Tag noindex' <<<"$block" || return 1
+  grep -qF 'Cache-Control "private, no-store"' <<<"$block" || return 1
   # The family password stops at the gate: the file server has no accounts.
-  grep -qF 'header_up -Authorization' "$file" || return 1
-  ! grep -qF 'file_server' "$file" || return 1
-  # The bootstrap redirect's URL contains `//raw`, so the guard reads the file
-  # without that one line; it is about a Caddy `/raw` route, not a URL.
-  ! grep -vF 'redir https://raw.githubusercontent.com' "$file" | grep -qF '/raw' || return 1
-  ! grep -qF '/tar' "$file" || return 1
-  ! grep -qF 'RECOVERY_UPSTREAM' "$file"
+  grep -qF 'header_up -Authorization' <<<"$block" || return 1
+  ! grep -qF 'file_server' <<<"$block" || return 1
+  ! grep -qF '/raw' <<<"$block" || return 1
+  ! grep -qF '/tar' <<<"$block" || return 1
+  ! grep -qF 'RECOVERY_UPSTREAM' <<<"$block"
+}
+
+personal_site_block() {
+  awk '/^sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
+    "$root/usr/share/homelab/Caddyfile"
+}
+
+# The apex is the one public name with no upstream: its bytes are the image's,
+# served from the directory the Containerfile copies them to. The three headers
+# are the values the retired personal-site image's Caddyfile carried.
+personal_site_serves() {
+  local block
+  block=$(personal_site_block) || return 1
+  [[ -n $block ]] || return 1
+  grep -qE '^[[:space:]]*root \* /srv/personal-site$' <<<"$block" || return 1
+  grep -qE '^[[:space:]]*file_server$' <<<"$block" || return 1
+  grep -qF 'Content-Security-Policy "default-src '\''self'\''; img-src '\''self'\'' data:; style-src '\''self'\''; base-uri '\''none'\''; form-action '\''none'\''; frame-ancestors '\''none'\''"' <<<"$block" || return 1
+  grep -qF 'Referrer-Policy "strict-origin-when-cross-origin"' <<<"$block" || return 1
+  grep -qF 'X-Content-Type-Options "nosniff"' <<<"$block" || return 1
+  ! grep -qF 'reverse_proxy' <<<"$block"
+}
+
+resume_redirect() {
+  local block
+  block=$(awk '/^resume\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
+    "$root/usr/share/homelab/Caddyfile") || return 1
+  [[ -n $block ]] || return 1
+  grep -qF 'header X-Robots-Tag noindex' <<<"$block" || return 1
+  grep -qE '^[[:space:]]*redir https://github\.com/smores56/resume/releases/latest/download/samuel-mohr-resume\.pdf 302$' <<<"$block"
+}
+
+keyboards_redirect() {
+  local block
+  block=$(awk '/^keyboards\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
+    "$root/usr/share/homelab/Caddyfile") || return 1
+  [[ -n $block ]] || return 1
+  grep -qF 'header X-Robots-Tag noindex' <<<"$block" || return 1
+  grep -qE '^[[:space:]]*redir https://github\.com/smores56/keyboards 301$' <<<"$block"
 }
 
 mta_sts_block() {
@@ -734,9 +777,9 @@ recovery_blob() {
 # CNSA 2.0 does not approve P-256 leaves; every public name must ask for P-384.
 pq_certificates() {
   local file=$root/usr/share/homelab/Caddyfile
-  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 5 ] || return 1
-  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 5 ] || return 1
-  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 5 ]
+  [ "$(grep -c '^[[:space:]]*tls {' "$file")" -eq 8 ] || return 1
+  [ "$(grep -c '^[[:space:]]*key_type p384$' "$file")" -eq 8 ] || return 1
+  [ "$(grep -c '^[[:space:]]*protocols tls1\.2 tls1\.3$' "$file")" -eq 8 ]
 }
 
 check 'the Caddyfile validates at build and before every start' caddyfile_validated
@@ -747,6 +790,12 @@ check 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
 check 'Caddy serves bootstrap.sammohr.dev' serves bootstrap.sammohr.dev
 check 'the bootstrap name redirects to the dotfiles script' bootstrap_redirect
 check 'Caddy serves mta-sts.sammohr.dev' serves mta-sts.sammohr.dev
+check 'Caddy serves sammohr.dev' serves sammohr.dev
+check 'the apex serves the image-personal-site bytes' personal_site_serves
+check 'Caddy serves resume.sammohr.dev' serves resume.sammohr.dev
+check 'the resume name redirects to the release asset' resume_redirect
+check 'Caddy serves keyboards.sammohr.dev' serves keyboards.sammohr.dev
+check 'the keyboards name redirects to the repository' keyboards_redirect
 check 'the recovery blob is present and is ciphertext only' recovery_blob
 check 'Caddy proxies Immich to the Service upstream' proxies '{$IMMICH_UPSTREAM}'
 check 'Caddy proxies OPDShelf to the Service upstream' proxies '{$OPDS_UPSTREAM}'
@@ -759,7 +808,7 @@ check 'the reader mounts the view where the file server can see it' reader_mount
 check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check 'Caddy has no admin API' admin_off
 check 'the MTA-STS name serves the provider policy and nothing else' mta_sts_policy
-check 'Caddy serves exactly the five public names' exactly_five_names
+check 'Caddy serves exactly the eight public names' exactly_eight_names
 check 'no site proxies 443' no_site_proxies_443
 check 'no site answers plain HTTP' no_plain_http_site
 check 'Caddy never binds port 80' no_port_80

@@ -26,7 +26,6 @@ fixture() { # <dir>
 	cp "$repo_root/lib/shell/tsv.bash" "$dir/lib/shell/"
 	cp "$repo_root/lib/hosts.d/"*.env "$dir/lib/hosts.d/"
 	cp "$repo_root/scripts/lib/notify.sh" "$dir/scripts/lib/"
-	cp "$repo_root/scripts/deploy-apps.sh" "$dir/scripts/"
 	cp "$repo_root/scripts/secrets-bundles.json" "$dir/scripts/"
 	cp "$repo_root/scripts/check/notify.sh" "$repo_root/scripts/check/lib.sh" "$dir/scripts/check/"
 	cp "$repo_root/hosts/server/scripts/restic-verify.sh" "$repo_root/hosts/server/scripts/data-health.sh" "$dir/hosts/server/scripts/"
@@ -78,8 +77,8 @@ mutation_fails() { # <fragment> <mutation...>
 
 @test "a call site naming an undeclared check fails" {
 	mutation_fails 'every pinger names a declared check' \
-		sed -i 's/notify_ping smortress-deploy success/notify_ping ghost-check success/' \
-		scripts/deploy-apps.sh
+		sed -i 's/notify_ping smortress-data success/notify_ping ghost-check success/' \
+		hosts/server/scripts/data-health.sh
 }
 
 @test "a host told to page an undeclared check fails" {
@@ -100,8 +99,8 @@ mutation_fails() { # <fragment> <mutation...>
 
 @test "a pinger that only mentions the check in a comment fails" {
 	mutation_fails 'never calls notify_ping' \
-		sed -i 's/^\( *\)notify_ping smortress-deploy/\1# notify_ping smortress-deploy/' \
-		scripts/deploy-apps.sh
+		sed -i 's/^\( *\)notify_ping smortress-data/\1# notify_ping smortress-data/' \
+		hosts/server/scripts/data-health.sh
 }
 
 @test "a check that lost its second transport fails" {

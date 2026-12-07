@@ -49,7 +49,7 @@ guard_on() {  # guard_on <actor> <path...>: the guard's status and output
 }
 
 @test "another actor may land a diff that touches none of the guarded paths" {
-    guard_on someone docs/apps-tenant.md scripts/deploy-update.sh
+    guard_on someone docs/secrets.md scripts/deploy-update.sh
     assert_success
     assert_output ''
 }
@@ -61,7 +61,7 @@ guard_on() {  # guard_on <actor> <path...>: the guard's status and output
 }
 
 @test "one guarded path among many fails the guard" {
-    guard_on someone docs/apps-tenant.md tests/tags.tsv scripts/deploy-update.sh
+    guard_on someone docs/secrets.md tests/tags.tsv scripts/deploy-update.sh
     assert_failure 1
 }
 

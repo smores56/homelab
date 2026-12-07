@@ -42,9 +42,8 @@ extensions='^(\.[a-z0-9]+)*$'
 python_scope() {
   case $1 in
     lib/python | lib/python/*) return 0 ;;
-    # The app schema is a Python package beside its command; import syntax names
-    # its modules the same way it names a package under lib/python.
-    scripts/apps_schema | scripts/apps_schema/*) return 0 ;;
+    # An application package under apps/ is importable Python; its image build
+    # context is not, so names there stay kebab.
     apps | apps/*/image | apps/*/image/*) return 1 ;;
     apps/*) return 0 ;;
   esac

@@ -2,8 +2,8 @@
 
 The steps for the public VPS (`smoresnet`): render its Ignition, install it from the
 live ISO, bootstrap the values only a person can supply, and release a build. It
-runs the repository's own signed image and terminates TLS for `bootstrap`, `mta-sts`,
-`photos`, `opds` and `recovery`.
+runs the repository's own signed image and terminates TLS for `sammohr.dev`,
+`bootstrap`, `mta-sts`, `photos`, `opds`, `recovery`, `resume` and `keyboards`.
 
 **There are no provider snapshots and no API**: a rebuild from the live ISO is the
 only way back, so anything stateful that the image and `edge-bootstrap.sh` do not
@@ -132,6 +132,30 @@ which one stopped.
 **10 TB/month is a null-route, not a throttle**: over the allowance RackNerd
 suspends the service, which takes both public names down while every tailnet route
 stays up — the same allowance is why this box advertises no exit node.
+
+## The personal site on the apex
+
+`sammohr.dev` is the personal site, and its bytes are image content:
+`hosts/edge/Containerfile` copies `hosts/edge/personal-site/` to
+`/srv/personal-site/`, and the Caddyfile's apex block serves that directory with
+`file_server` and the CSP, Referrer-Policy and X-Content-Type-Options headers
+the retired personal-site image carried. There is no Service, no upstream and no
+runtime config: changing the site is an image rebuild and a deploy.
+
+Two names are redirects rather than content: `resume.sammohr.dev` answers `302`
+to the PDF on the resume repository's latest release, and
+`keyboards.sammohr.dev` answers `301` to the keyboards repository. Both carry
+`X-Robots-Tag noindex`.
+
+The apex currently resolves at Cloudflare; ACME still needs the name to point at
+this box before it can issue the certificate, exactly as for every other public
+name. Prove the three names from a checkout:
+
+```sh
+curl -fsS https://sammohr.dev/ | head
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://resume.sammohr.dev/
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://keyboards.sammohr.dev/
+```
 
 ## The recovery reader on this box
 
@@ -350,8 +374,10 @@ config under `/usr` while Caddy is running, so the updater runs
 `/usr/libexec/caddy-apply` after it starts what the extension ships:
 `caddy validate` parses the merged file with `/etc/caddy/site.env`, the unit is
 restarted to load it (the file sets `admin off`, so a reload would change
-nothing), and `photos`, `opds` and `recovery` are asked for the answer each one
-owns. A step that fails is counted and the run exits nonzero into
+nothing), and `photos`, `opds`, `recovery`, `sammohr.dev`, `resume` and
+`keyboards` are asked for the answer each one owns. The apex must answer a page,
+and each redirect must answer its exact status and `Location`.
+ A step that fails is counted and the run exits nonzero into
 `OnFailure=deploy-page@%n.service`; nothing is rolled back and `.prev` stays
 beside the installed extension.
 
@@ -455,7 +481,7 @@ operator's: this runbook carries no ping URL, auth key or recovery blob.
 
 #### 1. Preflight and back up
 
-Inventory the old deployment, prove DNS for all five names, record the three
+Inventory the old deployment, prove DNS for every public name, record the three
 acceptance codes, and read the extension state before changing anything. The
 old box does not serve `bootstrap` or `mta-sts`, so those two are checked for
 DNS here and for certificates in step 4.
@@ -476,16 +502,18 @@ sudo tailscale status --json
 ```
 
 ```sh
-for name in bootstrap photos opds recovery mta-sts; do
+for name in bootstrap photos opds recovery mta-sts resume keyboards; do
   printf '%-10s %s\n' "$name" "$(dig +short "$name.sammohr.dev")"
 done
+printf '%-10s %s\n' sammohr.dev "$(dig +short sammohr.dev)"
+
 for name in photos opds recovery; do
   printf '%-10s ' "$name"
   curl -sS -o /dev/null -w '%{http_code}\n' "https://$name.sammohr.dev"
 done
 ```
 
-Expected: five A records at the edge's IPv4 (`tofu/terraform.tfvars`,
+Expected: the public names' A records at the edge's IPv4 (`tofu/terraform.tfvars`,
 `edge_ipv4`), and `photos` 200, `opds` 401, `recovery` 401. Confirm the current
 `smoresnet-boot` healthchecks check and keep its ping URL at hand; the old line
 may point at a different check, and the URL is never committed.
@@ -684,15 +712,20 @@ Expected: the booted deployment names `edge:latest`; both timers are active;
 healthcheck is `success`/`0`.
 
 ```sh
-for name in bootstrap photos opds recovery mta-sts; do
+for name in bootstrap photos opds recovery mta-sts resume keyboards; do
   printf '%-10s %s\n' "$name" "$(dig +short "$name.sammohr.dev")"
 done
+printf '%-10s %s\n' sammohr.dev "$(dig +short sammohr.dev)"
+
 for name in photos opds recovery; do
   printf '%-10s ' "$name"
   curl -sS -o /dev/null -w '%{http_code}\n' "https://$name.sammohr.dev"
 done
 printf '%-10s ' bootstrap
 curl -sS -o /dev/null -w '%{http_code}\n' https://bootstrap.sammohr.dev
+curl -sS -o /dev/null -w '%{http_code}\n' https://sammohr.dev/
+curl -sS -o /dev/null -w '%{http_code}\n' https://resume.sammohr.dev/
+curl -sS -o /dev/null -w '%{http_code}\n' https://keyboards.sammohr.dev/
 curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
 scripts/verify-fleet.sh
 ```
@@ -824,7 +857,7 @@ floor. Caddy keeps an existing certificate until it renews, so a merge that
 changes the key type does not reissue immediately. Force it once:
 
 ```sh
-for name in bootstrap photos opds recovery mta-sts; do
+for name in bootstrap photos opds recovery mta-sts resume keyboards sammohr; do
   sudo rm -rf /var/lib/caddy/.local/share/caddy/certificates/*/"$name.sammohr.dev"
 done
 sudo systemctl restart caddy.service
@@ -833,7 +866,7 @@ sudo systemctl restart caddy.service
 Prove the leaf is P-384 and the handshake is TLS 1.3:
 
 ```sh
-for name in bootstrap photos opds recovery mta-sts; do
+for name in bootstrap photos opds recovery mta-sts resume keyboards sammohr; do
   echo | openssl s_client -connect "$name.sammohr.dev:443" -servername "$name.sammohr.dev" 2>/dev/null \
     | openssl x509 -noout -text | grep -E 'Public-Key|Signature Algorithm' | head -2
 done

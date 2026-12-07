@@ -344,7 +344,7 @@ IMG
 # and a service the image installs (through a directory COPY here) is shadowed
 # by /run/systemd/generator. The file-name comparison cannot see that.
 @test "the boundary refuses a payload Quadlet whose generated unit the image installs" {
-    printf 'hosts/server/units/quadlet/pattern.container\t/usr/share/containers/systemd/apps.container\n' \
+    printf 'hosts/server/units/quadlet/pattern.container\t/usr/share/containers/systemd/syncthing-gui-proxy.container\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
     cat >"$BATS_TEST_TMPDIR/image" <<'IMG'
 FROM scratch
@@ -353,7 +353,7 @@ IMG
     run "$boundary" --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --image "$BATS_TEST_TMPDIR/image"
     assert_failure
-    assert_output --partial 'apps.service'
+    assert_output --partial 'syncthing-gui-proxy.service'
 }
 
 # The podman naming rule has three copies (the stager, the updater, this check).

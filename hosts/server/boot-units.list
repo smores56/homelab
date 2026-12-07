@@ -36,19 +36,12 @@ quadlet-secrets.service                # the Podman secrets the application Quad
 user-password.service                  # re-apply the account password hash from ciphertext
 access-bootstrap.service               # first boot: wired SSH until the tailnet is joined
 tailscale-ssh-off.service              # keep Tailscale SSH disabled on this host
-apps-user.service                      # the rootless tenant user the containers run as
 
 # What the containers need before they start.
 nvidia-cdi.service                     # NVIDIA CDI spec for the rootful Quadlets
 selinux-nvidia-map.service             # SELinux allow rule for the model container's device mmap
 selinux-caddy-proxy.service            # SELinux labels on the GUI proxy's loopback ports
 
-# The tenant's gate and the user it runs as: `sysinit.target` units ordered before
-# logind. The merge lands after sysinit, so the extension cannot own them without
-# opening the window between boot and the merge (SDLC #1335, T6).
-apps-deny.service                      # the deny-all table, installed before any tenant process
-apps-egress.service                    # the egress allow-list that replaces it
-apps-quota.service                     # dataset and project quotas, before logind
 cache-quota.service                    # cache project quotas, before any cache consumer
 # Not moved yet: the image still ships these, and the line goes with the move.
 syncthing-gui-proxy.service            # the GUI's loopback proxy: image machinery, not a tenant unit, so it stays

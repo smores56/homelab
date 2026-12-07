@@ -132,6 +132,56 @@ POLICY
 	respond 404
 }
 
+# The personal site. Unlike the proxied names above, its bytes are image content:
+# hosts/edge/Containerfile copies hosts/edge/personal-site/ to /srv/personal-site/
+# and this block serves that directory directly. The site is static, so it needs
+# no Service and no upstream; a change to the bytes is an image rebuild and a
+# deploy. The CSP, Referrer-Policy and X-Content-Type-Options values are the ones
+# the retired personal-site image's Caddyfile carried.
+sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	encode zstd gzip
+	root * /srv/personal-site
+	header {
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Content-Type-Options "nosniff"
+	}
+	file_server
+}
+
+# The resume and keyboard links are redirects, not content: each name answers one
+# status and Location and carries no page a crawler could index.
+resume.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header X-Robots-Tag noindex
+	redir https://github.com/smores56/resume/releases/latest/download/samuel-mohr-resume.pdf 302
+}
+
+keyboards.sammohr.dev {
+	tls {
+		key_type p384
+		protocols tls1.2 tls1.3
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header X-Robots-Tag noindex
+	redir https://github.com/smores56/keyboards 301
+}
+
 # The bootstrap installer: `curl -fsSL https://bootstrap.sammohr.dev | sh` reads
 # dotfiles' scripts/bootstrap.sh. The script is the dotfiles repository's, so
 # this name redirects rather than carrying a copy that would drift; main is what

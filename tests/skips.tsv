@@ -1,7 +1,6 @@
 # Skip budgets, suite<TAB>max<TAB>reason. A suite that skips at all must have a
 # row here, and no suite may exceed its max. These are the counts this host
 # reaches when a tool is absent; CI installs the tools and skips fewer.
-tests/core/apps-egress.bats	5	nft cannot parse the rules on this host
 tests/core/restic-integration.bats	26	restic is not on PATH (the mise shim has no version)
 tests/deploy/sysext-spike.bats	2	systemd-repart is absent from the 26.04 runner; the publish workflows build it on 24.04
 tests/image/sysext-build.bats	2	systemd-repart or mkfs.erofs is absent; CI installs them

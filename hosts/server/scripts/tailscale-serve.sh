@@ -8,10 +8,7 @@
 # subpath: the name is the interface, and the per-port host routes that stood in
 # for it until every client had moved are gone (task #1030). 443 is the host's own
 # name, and what lives there has no root path to itself -- the wallpaper tree is a
-# static directory under `/wallpapers`, and tenant apps from `homelab-apps` get
-# one `/apps/<name>` path each. Tenant loopback ports come from the rendered plan, never from a
-# definition, and every path the plan no longer names is removed, including when
-# the tenant is empty.
+# static directory under `/wallpapers`.
 #
 # The wallpaper library is a fourth core route and the only one with no
 # application behind it: `/srv/wallpapers` is a directory, so Serve publishes it
@@ -35,10 +32,8 @@ set -euo pipefail
 
 # The CLI is the base image's, behind /usr/libexec/tailscale-cli, the wrapper
 # that execs /usr/bin/tailscale (SDLC #1299, T14). The wrapper rides the
-# extension; this script stays on the host, where jq and the plan verifier are.
+# extension; this script stays on the host, where jq is.
 tailscale_bin=${TAILSCALE_BIN:-/usr/libexec/tailscale-cli}
-schema=${APPS_SCHEMA:-/usr/libexec/apps-schema}
-plan=${APPS_PLAN:-/var/lib/homelab/apps/plan.json}
 wallpapers=${WALLPAPERS_DIR:-/srv/wallpapers}
 
 fail() {
@@ -61,45 +56,13 @@ command -v jq >/dev/null 2>&1 || fail "jq is missing"
 # `svc:sync` Service below. The wallpaper library is absent here: it is a
 # directory published as static files under a path on 443, not a loopback port
 # with a root path.
-#
-# The two former agent gateway paths (/apps/agent-local, /apps/agent-general) are
-# gone with the Hermes runtime. nanobot serves its WebUI on the two Services
-# below and exposes no OpenAI-compatible API, so a path prefix on 443 has nothing
-# to answer; pruning removes the handlers a box still carries.
 declare -A core_routes=(
   [443]=2283
 )
 
-# Validate the whole plan through the shipped verifier before touching Serve:
-# a plan that names a foreign path, a malformed entry or an out-of-range port
-# must leave the previous routes untouched, not apply half of it. The verifier
-# is the renderer's own, so the two definitions cannot drift apart.
-declare -A app_routes=()
-plan_ok=true
-if [[ -e $plan ]]; then
-  if [[ ! -f $plan ]] || ! "$schema" verify-plan --plan "$plan"; then
-    # A bad plan must not take the core applications' routes down with it: the
-    # declarations below still run, and the unit fails afterwards.
-    plan_ok=false
-    echo "tailscale-serve: $plan is not a valid tenant plan; core routes only" >&2
-  elif ! rows=$(jq -r '(.apps // {}) | to_entries[]
-      | [.value.basePath, (.value.loopbackPort | tostring)] | @tsv' "$plan"); then
-    plan_ok=false
-    echo "tailscale-serve: could not read $plan; core routes only" >&2
-  else
-    if $plan_ok; then
-      while IFS=$'\t' read -r path port; do
-        [[ -n $path && -n $port ]] || continue
-        app_routes[$path]=$port
-      done <<<"$rows"
-    fi
-  fi
-fi
-
-# Core ingress first: whatever is wrong with the tenant plan or the Serve
-# status, the core applications, the two nanobot WebUIs and the wallpaper tree
-# must stay reachable. Nothing below this point may run before
-# these declarations.
+# Core ingress first: whatever is wrong with the Serve status, the core
+# applications, the two nanobot WebUIs and the wallpaper tree must stay
+# reachable. Nothing below this point may run before these declarations.
 for https in "${!core_routes[@]}"; do
   backend=http://127.0.0.1:${core_routes[$https]}
   if ! "$tailscale_bin" serve --bg --https="$https" "$backend"; then
@@ -107,8 +70,7 @@ for https in "${!core_routes[@]}"; do
   fi
 done
 
-# The wallpaper library is declared here, with the rest of the core ingress, so
-# a tenant plan that cannot be read or verified still leaves that route up. The
+# The wallpaper library is declared here, with the rest of the core ingress. The
 # directory has to exist when Serve is asked for it -- Serve stats the target
 # and rejects it otherwise -- which is what makes a missing dataset a failed
 # unit rather than an empty listing.
@@ -155,10 +117,10 @@ if ! "$tailscale_bin" serve --bg --service=svc:sync --https=443 http://127.0.0.1
   fail "could not advertise the Syncthing GUI Service on svc:sync https/443"
 fi
 
-# The status is only needed to prune stale app routes; if it cannot be read,
-# declare the plan's routes anyway and leave the pruning to a later run.
+# The status is only needed to prune retired routes; if it cannot be read,
+# declare the core routes anyway and leave the pruning to a later run.
 status=$("$tailscale_bin" serve status --json) || {
-  echo "tailscale-serve: could not read Serve status; not pruning app routes" >&2
+  echo "tailscale-serve: could not read Serve status; not pruning retired routes" >&2
   status='{}'
 }
 
@@ -171,18 +133,17 @@ status=$("$tailscale_bin" serve status --json) || {
 # edge used (8446 and 8447) left when the edge started reading the Services.
 #
 # Every https port in the status is stale unless core_routes names it. 443 is
-# exempt: that is the tenant root, where the wallpaper tree and the tenant apps
-# live, and it never retires by dropping an entry. Only `Web` is read: `Services`
-# are the per-app names, which the loop below reconciles and are not a host port. Same guard as the `/apps/` prune
-# below -- a plan that did not verify leaves the pruning to a run that can read it.
+# exempt: that is where the wallpaper tree lives, and it never retires by
+# dropping an entry. Only `Web` is read: `Services` are the per-app names, which
+# the loop below reconciles and are not a host port.
+prune_ok=true
 while IFS= read -r port; do
-  $plan_ok || break
   [[ -n $port ]] || continue
   [[ $port == 443 ]] && continue
   [[ -n ${core_routes[$port]+x} ]] && continue
   if ! "$tailscale_bin" serve --https="$port" off; then
     echo "tailscale-serve: could not turn off the stale route https/$port" >&2
-    plan_ok=false
+    prune_ok=false
     break
   fi
 done < <(
@@ -207,46 +168,18 @@ done < <(
 # ports are the loop above.
 declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:agent svc:sync svc:terminal)
 while IFS= read -r name; do
-  $plan_ok || break
   [[ -n $name ]] || continue
   [[ " ${declared_services[*]} " == *" $name "* ]] && continue
   if ! "$tailscale_bin" serve clear "$name"; then
     echo "tailscale-serve: could not clear the stale Service $name" >&2
-    plan_ok=false
+    prune_ok=false
     break
   fi
 done < <(
   jq -r '[.Services // {} | keys[] | sub(":[0-9]+$"; "")] | unique[]' \
     <<<"$status" 2>/dev/null || true
 )
-
-# An app that left the plan, or the whole tenant, leaves no route behind. Only
-# `/apps/` handlers on 443 are ours: the root paths belong to the core apps and
-# `/wallpapers` is not under that prefix, so both survive every prune.
-while IFS= read -r path; do
-  $plan_ok || break
-  [[ -n $path ]] || continue
-  [[ -n ${app_routes[$path]+x} ]] && continue
-  if ! "$tailscale_bin" serve --https=443 --set-path="$path" off; then
-    echo "tailscale-serve: could not remove the stale route $path" >&2
-    plan_ok=false
-    break
-  fi
-done < <(
-  jq -r '.Web // {} | to_entries[]
-    | select(.key | endswith(":443"))
-    | .value.Handlers // {} | keys[]
-    | select(startswith("/apps/"))' <<<"$status" 2>/dev/null || true
-)
-
-$plan_ok || fail "$plan is not a valid tenant plan"
-
-for path in "${!app_routes[@]}"; do
-  backend=http://127.0.0.1:${app_routes[$path]}
-  if ! "$tailscale_bin" serve --bg --https=443 --set-path="$path" "$backend"; then
-    fail "could not serve $backend on https/443$path"
-  fi
-done
+$prune_ok || fail "Serve could not reconcile a retired route"
 
 # The zellij web terminal (#954, #1058), declared last of every route: `fail()`
 # aborts the script, so a terminal the tailnet will not take must not cost a

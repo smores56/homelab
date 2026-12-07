@@ -30,3 +30,14 @@ smortress-tailscale-serve.service	2026-12-04
 agent-collect-waterfox.path	2026-12-05
 agent-collect-waterfox.timer	2026-12-05
 agent-waterfox-seed.service	2026-12-05
+# The apps tenant plane, removed with its source repository (2026-12-07). These
+# are every enabled unit the image and the extension used to ship for it; the
+# timer, the boot gates and the boot reconcile carried /etc links.
+apps.timer	2026-12-07
+apps.service	2026-12-07
+apps-ingress@.service	2026-12-07
+apps-ingress-reconcile.service	2026-12-07
+apps-user.service	2026-12-07
+apps-quota.service	2026-12-07
+apps-deny.service	2026-12-07
+apps-egress.service	2026-12-07

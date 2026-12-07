@@ -317,10 +317,9 @@ write_site_env() {
   mv -f -- "$tmp" "$site_env" || die "cannot install $site_env"
 }
 
-# state.json is what `scripts/deploy-apps.sh status` and the runbook read for the
-# commit and the digests, and neither can derive them from a box whose record is
-# empty. This is what records them, once; the apps commit the daily role compares
-# is its own record, written by the first apply.
+# state.json is what the update status and the runbook read for the commit and the
+# digests, and neither can derive them from a box whose record is empty. This is
+# what records them, once.
 #
 # The commit is not in the bootc JSON: bootc reports the digest, the ostree
 # checksum and the image's version, and the commit lives in the revision label of

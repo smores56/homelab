@@ -124,6 +124,10 @@ def normalize(target: str, doc: Path) -> tuple[str, str] | None:
     return None
 
 
+# The reboot replay freezes the paths of past pushes verbatim: a file a later
+# commit deleted is history, not a reference a reader can follow.
+HISTORICAL = {"tests/fixtures/reboot-replay.tsv"}
+
 TOP_LEVEL = {entry.name for entry in ROOT.iterdir()}
 
 
@@ -161,6 +165,8 @@ def failures() -> list[tuple[str, str]]:
     bad: set[tuple[str, str]] = set()
     files = tracked()
     for rel in files:
+        if rel in HISTORICAL:
+            continue
         path = ROOT / rel
         if not path.exists() or path.is_symlink():
             # A deleted-but-not-yet-committed file has nothing to check, and a

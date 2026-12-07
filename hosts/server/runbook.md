@@ -162,12 +162,12 @@ Expect both markers and `disabled` twice. `scripts/verify-image.sh` must print
 `verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
 tag.
 
-**The image ships no runtime plane.** The collectors, the apps converge and the
-tenant Quadlets, the Restic plane, the tailnet Serve reconciler, the Immich dump,
-the GitHub capture and the pre-update snapshot all arrive with the first
-`sysext-first-boot.service` fetch (§5.17), not with the image. The image's units
-are exactly `hosts/server/boot-units.list` — storage, the decrypted secrets, the
-tailnet, greenboot, the update units and `apps-user`; everything else in
+**The image ships no runtime plane.** The collectors, the Restic plane, the
+tailnet Serve reconciler, the Immich dump, the GitHub capture and the
+pre-update snapshot all arrive with the first `sysext-first-boot.service` fetch
+(§5.17), not with the image. The image's units are exactly
+`hosts/server/boot-units.list` — storage, the decrypted secrets, the tailnet,
+greenboot and the update units; everything else in
 `hosts/server/sysext/payload.tsv` is the extension's. Prove it after the first
 boot with the check in §5.17.
 
@@ -457,7 +457,7 @@ up on an empty pool.
 <!-- names:legacy -->
 ```sh
 # Quiesce the writers: zpool export refuses a busy dataset by name.
-sudo systemctl stop apps.service apps.timer repo-archive.timer immich-dump.timer \
+sudo systemctl stop repo-archive.timer immich-dump.timer \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer
 
 # The restore point. A recursive snapshot renames with the pool, so this is
@@ -517,7 +517,7 @@ drill above proves.
 
 **This is the state window (SDLC #1380 T3).** It folds the per-service state
 datasets into one `tank/state` dataset at `/var/lib/state`; `state/apps` stays a
-child dataset because the tenant's ownership and quota are a hard boundary. The
+child dataset on its own mountpoint. The
 old datasets and their snapshots stay in place until the restore drill in §1.16,
 so this window is reversible. The cache-bound trees (Immich derived media and the
 model blob) are T2's window and are not touched here.
@@ -527,8 +527,8 @@ The new image's units read the new paths, so the copy happens before the switch
 and nothing starts between the two.
 
 ```sh
-# 1. Quiesce every writer. The tenants and every state service are stopped.
-sudo systemctl stop apps.timer apps.service apps-ingress-reconcile.service \
+# 1. Quiesce every writer. Every state service is stopped.
+sudo systemctl stop \
   immich-dump.timer immich-server.service immich-postgres.service \
   immich-valkey.service immich-machine-learning.service syncthing.service \
   navidrome.service opdshelf.service agent-config.service source-watch.service \
@@ -545,7 +545,7 @@ sudo zfs set mountpoint=/var/lib/state tank/state
 sudo zfs set canmount=on tank/state
 sudo zfs mount tank/state
 
-# 4. The tenant tree stays a child; it moves under the root as a dataset.
+# 4. The state/apps dataset stays a child; it moves under the root.
 sudo zfs unmount tank/state/apps
 sudo zfs set mountpoint=/var/lib/state/apps tank/state/apps
 sudo zfs mount tank/state/apps
@@ -576,7 +576,7 @@ done
 ```
 
 Disable the per-service readiness instances the old image enabled. The template
-stays, but the new image enables only `zfs-ready@state` and the tenant child:
+stays, but the new image enables only `zfs-ready@state` and `zfs-ready@state-apps`:
 
 ```sh
 sudo systemctl disable --now zfs-ready@state-immich-postgres.service \
@@ -600,8 +600,7 @@ window if the boot is bad: the copied source datasets are still whole.
 
 ```sh
 # Rollback, in this order. Stop the new units first.
-sudo systemctl stop apps.timer apps.service apps-ingress-reconcile.service \
-  immich-dump.timer immich-server.service immich-postgres.service \
+sudo systemctl stop immich-dump.timer immich-server.service immich-postgres.service \
   immich-valkey.service immich-machine-learning.service syncthing.service \
   navidrome.service opdshelf.service agent-config.service source-watch.service \
   agent-local.service agent-general.service agent-media.service agent-model.service
@@ -693,13 +692,13 @@ for p in main 'smores/*' 'refs/pull/*/merge'; do
     repos/smores56/homelab-platform/environments/cloudflare-plan/deployment-branch-policies \
     -f name="$p" -f type=branch
 done
-for e in cloudflare cloudflare-plan server-image agent-probe; do
+for e in cloudflare cloudflare-plan server-image; do
   printf '%-16s ' "$e"
   GH_TOKEN="$OWNER" gh api \
     "repos/smores56/homelab-platform/environments/$e/deployment-branch-policies" \
     --jq '[.branch_policies[].name] | join(",")'
 done
-# expect: cloudflare main / cloudflare-plan main,smores/*,refs/pull/*/merge / server-image main / agent-probe main
+# expect: cloudflare main / cloudflare-plan main,smores/*,refs/pull/*/merge / server-image main
 ```
 
 ### 2.4 The machine user and its scoped token
@@ -758,14 +757,6 @@ with the fine-grained registry token in §2.6.
    holds the value. `agent-general.service` mounts it; `agent-local.service`
    mounts no token and its `gh` fails closed.
 
-   The same PAT is the scheduled probe's credential: store it in the
-   `agent-probe` environment §2.3 creates with a `main`-only policy, so no
-   pull-request run and no branch dispatch can resolve it
-   (`.github/workflows/agent-tenant-probe.yml`).
-
-   ```sh
-   gh secret set AGENT_MACHINE_GITHUB_TOKEN --env agent-probe < ~/.config/smores56-agent/token
-   ```
 
 ### 2.5 Prove the ceiling
 
@@ -804,7 +795,7 @@ Rotating the machine PAT is: revoke it as the machine user, create a
 replacement with scope `repo` only, then `scripts/secrets-operator.sh edit
 agent-machine-github-token.yaml`, stage it, and restart `quadlet-secrets.service
 agent-general.service`. The operator's `~/.config/smores56-agent/token` is only
-for the probe above; the host's copy is the SOPS value.
+for the ceiling proof above; the host's copy is the SOPS value.
 
 ### 2.6 The sdlc token
 
@@ -1068,12 +1059,12 @@ One sitting, in this order — step 1 can block everything after it.
 
 ### 4.3 Create the deploy plane's check
 
-One dead-man check covers the deploy plane: a clean converge pings it, and a run
-of either deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
+One dead-man check covers the deploy plane: a clean platform update pings it, and
+a run of a deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
 `notifications` in `secrets/boot.json`, which the decrypt unit writes to
 `/run/homelab/secrets/notifications.yaml`, and `deploy-page` reads that key
 from there. Give the check a period and grace that outlast
-one converge tick, and seed the secret the way 3.2 seeds any other:
+one update window, and seed the secret the way 3.2 seeds any other:
 
 ```sh
 sops secrets/boot.json                     # notifications: smortress-deploy: <ping url>
@@ -1083,56 +1074,18 @@ sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && ech
 ```
 
 The test proves the file is there and non-empty, and nothing in that sequence
-prints the URL. Then prove the page once: stop the tenant's one app, wait for the
-next tick, read the page, and put the app back.
-
-```sh
-unit=$(sudo jq -r '.apps | to_entries[0].value.unitName' /var/lib/homelab/apps/plan.json)
-# The manager is reached as the tenant; `--machine=` is the path that fails (#1097).
-tenant_ctl() { sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user "$@"; }
-tenant_ctl stop "${unit%.container}.service"
-journalctl -u apps -n 5 --no-pager   # within five minutes
-tenant_ctl start "${unit%.container}.service"
-```
-
-The journal line names the app and the port it could not reach
-(`<app> is not accepting connections on 127.0.0.1:<port>`), and the page carries
-the failed unit with the tail of its status.
-
-**Use that `runuser` form, not `systemctl --user --machine=apps@.host`.** The
-machine route also reaches the manager, and it is a second bus route (machined)
-with its own failure mode; the converge and its probe both reach the tenant as the
-tenant, with its own runtime directory as the bus address, so the command you run
-by hand is the one the deploy runs.
-
-**Do not capture that call's stdout.** A command substitution gives the child a
-pipe, sd-bus reads a pipe as its cue to run the verb through
-`systemd-run --pipe`, and a system service may not: the call fails with
-`Failed to set unit properties: Bad message` or `Transport endpoint is not
-connected` while the tenant manager is healthy. The scripts journal or redirect
-what they need; a hand run wants a terminal and `--no-pager`, not a variable.
+prints the URL.
 
 ### 4.4 The operator's view of the deploy state
 
-Two planes, two records: `bootc status` is the image a host runs, and
-`/var/lib/homelab/apps/commit` is the tenant revision the last converge landed.
-The marker records convergence, never health: an app that started and then died
-leaves the marker where it is, and the tick's probe is what notices.
-
-`deploy-apps status` is read-only and takes no lock, so it answers while a sync is
-mid-converge: it prints the recorded commit and every app in the installed plan,
-and names each app whose loopback port refuses a connection.
+`bootc status` is the image a host runs. The platform update journals the
+deployment it staged or switched to, and the timers below are the only schedules
+that move it.
 
 ```sh
-deploy-apps status
 sudo bootc status
-journalctl -u apps -u platform-update --no-pager -n 50
+journalctl -u platform-update -b --no-pager -n 50
 ```
-
-The converge journal names the commit it landed, every app it wrote, and the app
-it could not reach; `podman auto-update` prints the container it restarted for a
-tag whose digest moved. The platform plane writes nothing of its own: `bootc
-switch` journals into its unit.
 
 Run repository commands only from the operator checkout
 (`/var/home/smores/homelab-platform`): `/srv/git/…` is the agent workspace, and
@@ -1196,25 +1149,17 @@ so it is the only schedule an application image moves on, and a bad image is a
 rollback to that snapshot (5.12). It is not `Persistent=` either: a host that was
 off is not owed an update, and a missed run must not fire during a restore drill.
 
-`apps.timer` fires every five minutes (`OnBootSec=5min`,
-`OnUnitActiveSec=5min`) and starts `apps.service`, which runs
-`/usr/libexec/deploy-apps sync`. The converge compares the tenant's `main` with
-the commit this host last landed, and on a match it moves images, probes,
-pings the check and does nothing else; 4.8 is what a differing commit does.
-
 ```sh
-systemctl list-timers platform-update.timer state-snapshot.timer apps.timer
-systemctl status platform-update.service state-snapshot.service apps.service
-journalctl -u platform-update.service -u state-snapshot.service -u apps.service -b --no-pager
+systemctl list-timers platform-update.timer state-snapshot.timer
+systemctl status platform-update.service state-snapshot.service
+journalctl -u platform-update.service -u state-snapshot.service -b --no-pager
 ```
 
-The converge takes the one lock (`/run/deploy/deploy.lock`), so a
-hand-started run waits behind a tick rather than racing it. The platform update is
-the only half that reboots: `bootc upgrade --apply` restarts or reboots into the
-deployment it staged -- that is what bootc's `--apply` is -- so the 03:00 window
-boots the new image, greenboot judges that boot, and the next converge runs inside
-the boot that verdict kept. The platform unit's `-b` journal line therefore belongs
-to the boot after the update: read it without `-b` for the run that staged it.
+The platform update is what reboots: `bootc upgrade --apply` restarts or reboots
+into the deployment it staged -- that is what bootc's `--apply` is -- so the
+03:00 window boots the new image and greenboot judges that boot. The platform
+unit's `-b` journal line therefore belongs to the boot after the update: read it
+without `-b` for the run that staged it.
 
 `TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. An
 update that fails pages: both update units carry `OnFailure=` to the page unit,
@@ -1275,94 +1220,13 @@ by publishing a new image, and the rollback only puts the previous one back.
 
 ### 4.7 A restored or rebuilt host
 
-There is no deploy record to seed. `bootc status` is the image the host runs, and
-`/var/lib/homelab/apps/commit` is the tenant revision: it sits on `/var`, outside
-every recovery group because it is rebuildable. A host without one converges on
-its first tick, and a host holding a marker for a commit the tenant has moved past
-converges on the same tick.
+There is no deploy record to seed: `bootc status` is the image the host runs, and
+the platform update and the runtime extension are pull-only, so a restored host
+reaches the same state on its next window and merge.
 
 ```sh
 sudo bootc status --json | jq -r '.status.booted.image.imageDigest'
-sudo systemctl start apps      # the first converge after a restore
-deploy-apps status
 ```
-
-**Do not hand-edit the marker**: the converge writes it, last, once every unit and
-secret in the plan is installed.
-
-### 4.8 The apps converge
-
-A merge to `homelab-apps` `main` is the normal path, and nobody runs the converge
-by hand inside it: the five-minute tick resolves that repository's tip and
-converges only when the tip is not the commit `/var/lib/homelab/apps/commit`
-records. One run writes every `.container` and `.network` from the rendered tree
-into the tenant's unit directory, installs the plan at
-`/var/lib/homelab/apps/plan.json`, creates or replaces each planned Podman
-secret, restarts `apps-ingress-reconcile`, reloads the tenant manager,
-runs `enable --now` and then `restart` for every planned app, stops and deletes a
-unit the plan no longer defines, removes the secrets that left the plan, runs
-`podman auto-update`, and writes the marker last. Convergence is total: any tree
-change restarts every planned app once. The contract is in `docs/apps-tenant.md`.
-
-```sh
-sudo systemctl start apps      # a oneshot, queued behind the timer
-deploy-apps status
-journalctl -u apps -n 50 --no-pager
-systemctl status apps-user.service quadlet-secrets.service
-```
-
-A run that fails partway leaves the marker where it was, so the next tick
-converges from the same commit. One failed probe pages; the second consecutive
-one reverts to `/var/lib/homelab/apps/previous` (the last commit whose probe
-passed), records `reverted-to` and `failed`, and pages with both commits. A tick
-whose tip is still the failed commit pages instead of re-applying it. To recover
-by hand, land a fixed tenant commit; the failed-commit guard clears when a new
-tip serves. The converge reboots nothing.
-
-Images float. `image` is `repo:tag` and every rendered unit carries
-`AutoUpdate=registry`, so `podman auto-update` restarts only the app whose tag
-digest moved, and rolls the previous image back when the new one fails to start.
-A registry that is unreachable costs the tick, not the converge.
-
-The probe is the run's verdict: it connects to each planned app's loopback port,
-names every app that refuses, and fails the unit, which pages through
-`OnFailure=`. The marker records convergence, never health: an app that dies an
-hour later changes nothing until the next tick's probe reports it — and two
-failed ticks are the automatic revert, not an hour of silence.
-
-The converge reaches the tenant manager **as the tenant**, through `runuser` and
-`XDG_RUNTIME_DIR=/run/user/<uid>`. It does not use `systemctl --user
---machine=apps@.host`: that path asks PID1 to start a transient unit, and after a
-rootless podman pull this host refuses it with `Failed to set unit properties: Bad
-message`, then `Transport endpoint is not connected` (#1097). A control call the
-manager does not answer fails the run with the previous revision still serving,
-and a port that never answers fails it without a second page. Diagnose:
-
-```sh
-uid=$(id -u apps)
-systemctl status "user@$uid.service"
-ls -ld "/run/user/$uid" "/run/user/$uid/systemd/private"
-journalctl -u apps -n 50 --no-pager | grep -iE 'tenant manager|reset|transport'
-sudo runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$uid" systemctl --user is-system-running
-```
-
-That call runs from the operator's shell. Prove the same call is allowed from a
-system service with the converge's sandbox before relying on a deploy:
-
-```sh
-sudo systemd-run --quiet --wait --collect --unit=apps-tenant-probe \
-  -p User=root -p UMask=0077 -p ProtectSystem=strict -p ProtectHome=read-only \
-  -p PrivateTmp=yes -p NoNewPrivileges=no \
-  -p ReadWritePaths=/var/home/apps -p ReadWritePaths=/run/user \
-  -- /bin/bash -c 'runuser -u apps -- env -u DBUS_SESSION_BUS_ADDRESS \
-    "XDG_RUNTIME_DIR=/run/user/$(id -u apps)" systemctl --user is-system-running'
-```
-
-`running` is the proof; anything else is the fault to fix before a deploy. If
-that last call answers `running`, the manager is reachable and the next tick uses
-the same path; if it does not, fix the manager or its runtime directory first.
-`sudo systemctl start apps` is the same tenant call, not a transport
-workaround, and it is only for an operator-initiated converge.
 
 ### 4.9 Serve routes
 
@@ -1436,26 +1300,20 @@ counter or the update units.
 #### Observation — safe, after every deploy
 
 ```sh
-systemctl list-timers platform-update.timer apps.timer
-# NEXT 03:00 for the platform, NEXT within five minutes for the converge, LAST
-# the last real run
-sudo journalctl -u platform-update.service -u apps.service --no-pager
-# one `bootc switch` per platform run, one converge per apps run, and no
-# `Failed with result 'exit-code'`; no `-b`, because a platform run that
-# switched is journaled in the boot it left
+systemctl list-timers platform-update.timer
+# NEXT 03:00 for the platform, LAST the last real run
+sudo journalctl -u platform-update.service --no-pager
+# one `bootc switch` per platform run, and no `Failed with result 'exit-code'`;
+# no `-b`, because a platform run that switched is journaled in the boot it left
 sudo bootc status
 # booted: the deployment the host runs; staged: empty until a window pulls again
-deploy-apps status
-# the recorded commit, one line per planned app, and a probe failure if one
-# refuses its port
 sudo grub2-editenv /boot/grub2/grubenv list
 # boot_success=1 boot_counter=3 and no `default` line — the counter at rest
 ```
 
 The platform unit's `-b` output is empty after a 03:00 run that switched and
 rebooted: its lines belong to the boot it left, so read it without `-b` for the
-last window. The converge has no window of its own — it runs inside whichever
-boot is current — so its `-b` output is every tick of this boot.
+last window.
 
 **The green verdict** is `systemctl show -p Result -p ExecMainStatus
 greenboot-healthcheck.service` reading `Result=success` and `ExecMainStatus=0`
@@ -1472,18 +1330,6 @@ the journal (`10-health: <unit>: not active`, `10-health: zpool: <health>`, then
 `10-health: this deployment is not serving; greenboot will roll it back`), no arm
 in that boot, and `boot_counter` left to be spent; greenboot records the verdict
 and reboots, and after the attempts the rollback entry is what boots.
-
-#### The first converge after the image lands
-
-The first sync rewrites every installed unit and restarts every app once, so read
-more than the exit status:
-
-```sh
-sudo journalctl -u apps --no-pager -n 60
-# `deploy-apps: converged <n> apps at homelab-apps <commit>`, and no probe line
-deploy-apps status
-curl -fsS https://smortress.<tailnet>.ts.net/apps/<name>/ | head
-```
 
 #### Rollback rehearsal — spare host or maintenance window
 
@@ -1553,7 +1399,7 @@ red for hours (`#1220`).
 
 | check | period / grace | answered by | pushover |
 | --- | --- | --- | --- |
-| `smortress-deploy` | 5m / 15m | the converge tick, and `deploy-page` on a failed unit | high |
+| `smortress-deploy` | 5m / 15m | the platform update and `deploy-page` on a failed unit | high |
 | `smortress-restic` | 1h / 45m | `restic-verify.timer` at `*:40` | high |
 | `smoresnet-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
 | `smoresnet-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
@@ -2216,7 +2062,7 @@ Take a rollback point and stop the application:
 
 ```sh
 # The instance is the destination, not the unit: %i is ssd, hdd or r2, and one
-# run covers every recovery group, apps among them.
+# run covers every recovery group.
 sudo systemctl start restic-backup@ssd.service   # and wait for its verified tag
 sudo systemctl stop immich-server.service immich-machine-learning.service \
   immich-postgres.service immich-valkey.service
@@ -2391,11 +2237,11 @@ no plane to read back and is not a failure.
 
 A fresh install has no runtime plane until that landing. The image's units are
 exactly `hosts/server/boot-units.list` — storage, the decrypted secrets, the
-tailnet, greenboot, the update units and `apps-user`; everything else
+tailnet, greenboot and the update units; everything else
 (`hosts/server/sysext/payload.tsv`) is the extension's: the collector timers and
-their template, the apps converge and the tenant Quadlets, the Restic plane, the
-tailnet Serve reconciler, the Immich dump, the GitHub capture, the pre-update
-snapshot and the retired-name list. The first boot with a network runs
+their template, the Restic plane, the tailnet Serve reconciler, the Immich dump,
+the GitHub capture, the pre-update snapshot and the retired-name list. The first
+boot with a network runs
 `sysext-first-boot.service` — the same fetch the timer would do, bounded at five
 minutes — and installs the release; a boot with no network leaves the host on the
 image alone until a boot with one. That is the accepted gap: none of the missing
@@ -2406,11 +2252,9 @@ what the rest of the procedure needs). Prove the plane arrived:
 systemctl status sysext-first-boot.service --no-pager | grep -E 'Active: active \(exited\)'
 sudo sha256sum /var/lib/extensions/server.sysext.raw
 systemctl list-timers 'agent-collect-*' --all --no-pager
-systemctl is-enabled apps.timer apps-ingress-reconcile.service
 ```
 
-`list-timers` naming the three collector timers and `is-enabled` answering
-`enabled` for the converge tick and the reconcile are the live check: those units
+`list-timers` naming the three collector timers is the live check: those units
 are the extension's, so they can only answer once the release merged. A host that
 answers `not found` is a host before that landing, not a broken one.
 
@@ -2878,14 +2722,13 @@ quietly becoming a no-op.
 ### 5.22 Move rebuildable data onto the cache root (#1380 T2)
 
 The cache root is `tank/cache` at `/var/lib/cache`. It holds the model blob,
-Immich's derived media, Valkey's append-only queue, Immich's machine-learning
-cache and the tenant's rootless Podman storage. Everything in it is rebuilt or
-re-fetched, never restored: no Restic repository walks `/var/lib/cache`, and the
-per-service project quotas are what keep a writer from filling the pool. The
-migration moves five trees in this order: model, Immich derived media, Valkey,
-ML cache, then the tenant store. A tree whose source is already empty is a
-previous run, not an error; a tree whose source and destination both hold bytes
-stops the script for a human to choose.
+Immich's derived media, Valkey's append-only queue and Immich's machine-learning
+cache. Everything in it is rebuilt or re-fetched, never restored: no Restic
+repository walks `/var/lib/cache`, and the per-service project quotas are what
+keep a writer from filling the pool. The migration moves four trees in this
+order: model, Immich derived media, Valkey, ML cache. A tree whose source is
+already empty is a previous run, not an error; a tree whose source and
+destination both hold bytes stops the script for a human to choose.
 
 The old datasets `state/agent-model` and `state/immich-media` stay mounted and
 empty after this procedure. They are destroyed in T9, after the full restore
@@ -2900,22 +2743,17 @@ sudo systemctl stop platform-update.timer
 sudo bootc status                    # the staged deployment names the branch image
 ```
 
-Stop every writer. The model and the local gateway are stopped together; the
-tenant's manager is terminated rather than left to restart a container while its
-store moves:
+Stop every writer. The model and the local gateway are stopped together:
 
 ```sh
 sudo systemctl stop immich-server.service immich-machine-learning.service \
   immich-valkey.service agent-model.service agent-local.service
-sudo systemctl stop apps.timer apps.service
-sudo loginctl terminate-user apps
 ```
 
 Confirm nothing still writes the old trees:
 
 ```sh
 sudo podman ps --format '{{.Names}}'          # immich and agent containers are gone
-sudo pgrep -a -u apps || echo "the tenant has no processes"
 ```
 
 Read the plan before it changes anything. It names every source and destination
@@ -2933,9 +2771,8 @@ place and empty:
 sudo hosts/server/scripts/migrate-cache.sh --apply
 ```
 
-Apply the two project quotas from the storage table. `immich/media` is bounded at
-100G under project 7001; the tenant's Podman store is bounded at 100G under
-project 7002 on the same `tank/cache` dataset:
+Apply the project quotas from the storage table. `immich/media` is bounded at
+100G under project 7001 on the `tank/cache` dataset:
 
 ```sh
 sudo hosts/server/scripts/apply-cache-quota.sh
@@ -2956,32 +2793,21 @@ starting anything:
 ```sh
 sudo zfs list -H -o name,mountpoint,quota -r tank/cache
 sudo systemctl status zfs-ready@cache.service cache-quota.service --no-pager
-sudo zfs project -d /var/lib/cache/apps/containers
 sudo zfs get -H -o property,value all tank/cache | grep projectquota
 sudo hosts/server/scripts/migrate-cache.sh --verify
 ```
 
-The readiness unit must be `active (exited)`, `zfs project -d` must print
-project `7002` with `P`, and the two `projectquota@` values must be non-zero. The
-verify run fails if any source still holds data or a destination is missing.
+The readiness unit must be `active (exited)` and every `projectquota@` value must
+be non-zero. The verify run fails if any source still holds data or a destination
+is missing.
 
-Converge the tenant once by hand so its `storage.conf` is written as the tenant,
-then prove the store root it will use:
-
-```sh
-sudo systemctl start apps.service
-sudo runuser -u apps -- env XDG_RUNTIME_DIR="/run/user/$(id -u apps)" \
-  podman info --format '{{.Store.GraphRoot}}'
-```
-
-The printed path must be `/var/lib/cache/apps/containers`. Then start the
-application units and release the update timer:
+Then start the application units and release the update timer:
 
 ```sh
 sudo systemctl start immich-valkey.service immich-postgres.service \
   immich-server.service immich-machine-learning.service
 sudo systemctl start agent-local.service agent-model.service
-sudo systemctl start apps.timer platform-update.timer
+sudo systemctl start platform-update.timer
 ```
 
 Prove the applications and one new upload, then record the result here:
@@ -2993,16 +2819,13 @@ sudo journalctl -u immich-server.service -b --no-pager | grep 'Media location'
 ```
 
 **Rollback.** Stop the new image's writers first, then move every tree back. The
-script removes the tenant's `storage.conf` so the previous converge uses its old
-default store; the cache dataset and its quotas are left in place because the
-previous image does not read them:
+cache dataset and its quotas are left in place because the previous image does
+not read them:
 
 ```sh
 sudo systemctl stop platform-update.timer
 sudo systemctl stop immich-server.service immich-machine-learning.service \
   immich-valkey.service agent-model.service agent-local.service
-sudo systemctl stop apps.timer apps.service
-sudo loginctl terminate-user apps
 sudo hosts/server/scripts/migrate-cache.sh --rollback
 sudo bootc rollback
 sudo systemctl reboot
@@ -3010,8 +2833,8 @@ sudo systemctl reboot
 
 After the reboot the previous image's services read the old paths. If `bootc
 rollback` is unavailable, the same result is the reverse move plus the previous
-image's units; the model is re-fetched (§5.9) and the tenant re-pulls its images
-because cache is rebuildable, never restored.
+image's units; the model is re-fetched (§5.9) because cache is rebuildable,
+never restored.
 
 ### 5.23 Merge the raw groups into `tank/raw` (SDLC #1380 T4)
 
@@ -3042,7 +2865,7 @@ sudo systemctl stop \
   immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service navidrome.service opdshelf.service pattern.service \
   syncthing.service agent-local.service agent-general.service agent-config.service \
-  source-watch.service repo-archive.service apps.service tailscale-serve.service \
+  source-watch.service repo-archive.service tailscale-serve.service \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
   restic-verify.timer
 ```
@@ -3099,8 +2922,8 @@ sudo systemctl start \
   agent-config.service agent-local.service agent-general.service source-watch.service \
   syncthing.service opdshelf.service pattern.service navidrome.service \
   immich-postgres.service immich-valkey.service immich-machine-learning.service \
-  immich-server.service apps.service tailscale-serve.service \
-  repo-archive.timer apps.timer \
+  immich-server.service tailscale-serve.service \
+  repo-archive.timer \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer restic-verify.timer
 sudo systemctl start platform-update.timer
 sudo systemctl status immich-server.service navidrome.service syncthing.service --no-pager
@@ -3117,7 +2940,7 @@ sudo systemctl stop \
   immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service navidrome.service opdshelf.service pattern.service \
   syncthing.service agent-local.service agent-general.service agent-config.service \
-  source-watch.service repo-archive.service apps.service tailscale-serve.service \
+  source-watch.service repo-archive.service tailscale-serve.service \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
   restic-verify.timer
 repo=/srv/git/github.com/smores56/homelab-platform
@@ -3127,8 +2950,8 @@ sudo systemctl start \
   agent-config.service agent-local.service agent-general.service source-watch.service \
   syncthing.service opdshelf.service pattern.service navidrome.service \
   immich-postgres.service immich-valkey.service immich-machine-learning.service \
-  immich-server.service apps.service tailscale-serve.service \
-  repo-archive.timer apps.timer \
+  immich-server.service tailscale-serve.service \
+  repo-archive.timer \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer restic-verify.timer
 sudo systemctl start platform-update.timer
 ```
@@ -3156,7 +2979,7 @@ for unit in files photos books music wallpapers git apps repo-archive feeds agen
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
-# operator's trees, the tenant's own, and the capture archive.
+# operator's trees, the state/apps dataset, and the capture archive.
 sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,feeds,agent-local,agent-general,agent-media}
 sudo chown -R smores:smores "$drill"/{wallpapers,git,repo-archive}
 sudo chown -R apps:apps "$drill/apps"
@@ -3195,8 +3018,8 @@ A snapshot records raw groups at `/<group>` and service state at
 `/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
 (`/var/srv/photos` -> `/photos`, `/var/lib/state/immich/postgres` ->
 `/lib/immich/postgres`). An `apps` snapshot taken before #1216 records the
-tenant tree at `/apps`, which the table no longer maps: restore it by hand into
-`/var/lib/state/apps` as `apps:apps` 0700. Before 2026-11-30 a snapshot recorded
+state/apps dataset at `/apps`, which the table no longer maps: restore it by hand
+into `/var/lib/state/apps` as `apps:apps` 0700. Before 2026-11-30 a snapshot recorded
 `<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
 coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old

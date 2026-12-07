@@ -199,36 +199,15 @@ for program in scripts/*.sh scripts/check/*.sh hosts/server/scripts/*.sh hosts/s
 done
 check "the loop installs every staged helper 0755" \
   has 'install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"' hosts/server/Containerfile
-# The deploy's own programs: every shell helper goes through the `.sh` loop.
-for program in deploy-apps deploy-page; do
-  check "the image installs scripts/$program.sh" has "scripts/$program.sh" hosts/server/Containerfile
-done
-# deploy-apps has no unit of its own: the apps role runs it, and it reaches its
-# tools through the library's one resolver.
-check "the resolver searches /usr/libexec" has '/usr/libexec' scripts/deploy-apps.sh
+# The deploy's own program: every shell helper goes through the `.sh` loop.
+check "the image installs scripts/deploy-page.sh" \
+  has 'scripts/deploy-page.sh' hosts/server/Containerfile
 
 # The units the image starts at boot: the counter arm unit and the daily update
 # timer.
 for unit in boot-counter-arm.service platform-update.timer; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
-# The converge tick is a timer and a timer-triggered oneshot: starting the timer
-# is the whole delivery, because a timer nothing starts never fires. It rides the
-# extension (SDLC #1335, T6), so the tmpfiles link is the delivery and the image
-# names no unit it no longer ships.
-check "the extension's symlink starts the converge timer" \
-  has 'L /etc/systemd/system/timers.target.wants/apps.timer - - - - /usr/lib/systemd/system/apps.timer' \
-  hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-check "the converge timer starts the converge unit" \
-  grep -qxF 'Unit=apps.service' hosts/server/units/systemd/apps.timer
-# Fail-safe: the converge unit may not become a greenboot requirement (asserted
-# where the health list is read). A tenant-side fault must cost a page, never a
-# rollback of a healthy host image.
-check "the converge unit is not ordered into the boot" \
-  lacks 'boot-complete.target' hosts/server/units/systemd/apps.service
-check "the converge unit pages on failure" \
-  grep -qxF 'OnFailure=deploy-page@%n.service' hosts/server/units/systemd/apps.service
-
 # The notify document is one `check: url` line per pinger: the helper reads a
 # key, so a `value` entry would hand it a bare url and the key it needs would be
 # gone.
@@ -249,24 +228,11 @@ check "the deploy wait list requires the pool" grep -qxF 'zpool.service' "$units
 # seeded by hand after the first landing, so a failed run there must page rather
 # than roll the host back onto an image that cannot deploy.
 if grep -vE '^[[:space:]]*#' "$units_file" |
-  grep -qE '^(platform|apps)-update\.(service|timer)[[:space:]]*$'; then
+  grep -qE '^platform-update\.(service|timer)[[:space:]]*$'; then
   bad "the deploy wait list requires no update unit (their secret is seeded after the first deploy)"
 else
   ok "the deploy wait list requires no update unit (their secret is seeded after the first deploy)"
 fi
-# A unit that reads the tenant's plan must not be judged here: both of them exit 1
-# on an app definition, and `is-failed` on one would roll a healthy host back for
-# an app's fault.
-for unit in tailscale-serve.service apps-quota.service \
-  apps-ingress-reconcile.service; do
-  check "the health list judges no unit that reads the tenant's plan: $unit" lacks "$unit" "$units_file"
-done
-# The prober is the other half of the same split, and it must fail safe: the
-# oneshot reads `inactive` between runs and the timer may be failed for a
-# tenant's fault, so either one in this list would roll back a healthy host.
-for unit in apps.service apps.timer; do
-  check "the health list requires no converge unit: $unit" lacks_line "$unit" "$units_file"
-done
 while IFS= read -r unit; do
   [[ -n $unit ]] || continue
   pattern="(^|[[:space:]])${unit//./\\.}([[:space:]]|;)"
@@ -450,8 +416,7 @@ declare -A unlisted_why=(
   # the extension ships them, so they are no candidate here -- a key for one would
   # be a stale exemption, and this table judges only what the image starts.
   # The readiness instances are one mount probe per dataset: a dataset that is
-  # not mounted is a storage-plane fault no image rollback can fix, and the tenant
-  # apply chain in particular is ordered after state-apps.
+  # not mounted is a storage-plane fault no image rollback can fix.
   ["zfs-ready@raw-files.service"]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
   ["zfs-ready@raw-photos.service"]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
   ["zfs-ready@raw-books.service"]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
@@ -463,7 +428,7 @@ declare -A unlisted_why=(
   ["zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
   ["zfs-ready@state-immich-media.service"]='mount probe for state/immich-media: derived media is rebuilt from the originals, so an absent mount must not roll the platform digest back'
   ["zfs-ready@state-agent-model.service"]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@cache.service"]='mount probe for cache: the model, Immich derived media and the tenant store are rebuildable, so an absent cache mount must not roll the platform digest back'
+  ["zfs-ready@cache.service"]='mount probe for cache: the model and Immich derived media are rebuildable, so an absent cache mount must not roll the platform digest back'
   ["cache-quota.service"]='applies the cache project quotas: a bound on rebuildable data is a storage-plane fault, and a quota that cannot be set is journaled rather than spending the boot counter'
 )
 # Judge a candidate whatever kind of unit it is. A `.service` carries a `Type`; a
@@ -484,18 +449,6 @@ while IFS= read -r unit; do
   # The deploy units are the third exclusion the list header names: their secrets
   # are seeded by hand after the first landing, so none of them is a serving signal
   # and none is judgeable here. Their timers are outside the suffix filter above.
-  # And the plan readers plus the prober: their failures belong to the tenant, so
-  # none may decide the platform digest. The prober's timer is outside the suffix
-  # filter above and its oneshot reads `inactive` between runs, so neither is a
-  # candidate here; this case states that for the service the filter now reaches.
-  # The Serve reconciler reads the plan too, but it rides the extension
-  # (SDLC #1241): the image enables no unit it does not ship, so it never reaches
-  # this loop and a key for it here would be a decision nothing reads.
-  case $unit in
-    apps-quota.service | \
-      apps-ingress-reconcile.service | \
-      apps.service) continue ;;
-  esac
   consulted[$unit]=1
   if grep -qxF -- "$unit" "$units_file" || [[ -n ${unlisted_why[$unit]:-} ]]; then
     ok "the health list accounts for the enabled unit: $unit"

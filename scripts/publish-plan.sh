@@ -125,7 +125,6 @@ rows=(
   'agent-proxy|apps/agent_proxy/image/Containerfile'
   'agent-runtime|images/agent-runtime/Containerfile'
   'nanobot|images/nanobot/Containerfile'
-  'personal-site|images/personal-site/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy/image/Containerfile'
 )
 

@@ -153,10 +153,8 @@ dataset_relative_for() { # key
 }
 
 #: Dataset quotas. Until the core datasets carry a refreservation, a bounded set
-#: of writers is what stands between a full pool and a full disk. The tenant is
-#: one of them, and each app gets its own project quota inside it
-#: (hosts/server/scripts/apply-apps-quota.sh). The other is the GitHub capture:
-#: it is the only unattended, internet-driven writer into a raw dataset, and it
+#: of writers is what stands between a full pool and a full disk. The GitHub
+#: capture is the unattended, internet-driven writer into a raw dataset, and it
 #: is the only one whose size the operator does not choose.
 declare -A dataset_quota=(
   ["state/apps"]=200G
@@ -164,8 +162,7 @@ declare -A dataset_quota=(
 )
 
 #: Dataset root ownership and mode. Every core dataset belongs to uid 1000 and
-#: is 0750, so the unprivileged tenant user cannot read application data; the
-#: tenant's own dataset belongs to the tenant and is private to it.
+#: is 0750; a dataset an application owns is private to its account.
 declare -A dataset_root_owner=(
   # No container writes these, so the operator owns them outright. Without an
   # entry they take the numeric default, which is uid 1000 -- `core` on this

@@ -110,7 +110,7 @@ require_stopped() {
   local unit bad=''
   for unit in immich-server.service immich-machine-learning.service \
     immich-valkey.service agent-model.service agent-local.service \
-    apps.timer apps.service platform-update.timer; do
+    platform-update.timer; do
     "$systemctl_bin" is-active --quiet "$unit" 2>/dev/null && bad="$bad $unit"
   done
   if id -u "$tenant_user" >/dev/null 2>&1; then

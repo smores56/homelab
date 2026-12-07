@@ -3,24 +3,20 @@
 # than one suite calls. Split out of tests/core/tailscale-serve.bats so the
 # suites run as parallel files; sourced with `load ./tailscale-serve-lib`.
 #
-# Serve is the tenant's only ingress. The core applications own their root
-# paths, the wallpaper tree is a static `/wallpapers` route, and each
-# `homelab-apps` app gets one `/apps/<name>` path on 443 pointing at the loopback
-# port the renderer assigned. Three suites prove the declaration
-# half without a tailnet: the core routes, the prune a missing plan makes, and
-# that an unreadable status costs no route. `tailscale-serve-reconcile` proves
-# the rest over the whole route set at once -- every table entry declared once,
-# in the Serve state, pruned or not, and every route no table names retired --
-# so a new Service is a row in its table, not a new file.
+# Serve is the server's built-in ingress. The core applications own their root
+# paths and the wallpaper tree is a static `/wallpapers` route. The suites prove
+# the declaration half without a tailnet: the core routes and that an unreadable
+# status costs no route. `tailscale-serve-reconcile` proves the rest over the
+# whole route set at once -- every table entry declared once, in the Serve state,
+# pruned or not, and every route no table names retired -- so a new Service is a
+# row in its table, not a new file.
 #
 # `repo_root` comes from tests/helpers.bash, which every section file loads, so a
 # check of this file alone cannot see where it comes from.
 # shellcheck disable=SC2154,SC2034
 
 script=hosts/server/scripts/tailscale-serve.sh
-digest=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-
-# The fake, the Serve state and the plan are per test, not per file: each @test
+# The fake and the Serve state are per test, not per file: each @test
 # runs in its own process and ts_setup writes the fake into that process's
 # scratch dir. A section file calls this wrapper because every file has one, and
 # anything a run could share once would be built here.
@@ -31,7 +27,6 @@ ts_setup_file() { :; }
 ts_setup() {
 	tmp=$BATS_TEST_TMPDIR
 	status=$tmp/status.json
-	plan=$tmp/plan.json
 	log=$tmp/log
 	# The wallpaper library is a dataset mount on the host; the case points the
 	# script at a scratch directory so the declaration is exercised offline.
@@ -172,7 +167,6 @@ SH
 drive() {
 	local -a vars=(
 		FAKE_LOG="$log" FAKE_STATUS="$status" TAILSCALE_BIN="$tmp/tailscale"
-		APPS_PLAN="$plan" APPS_SCHEMA="$repo_root/scripts/apps-schema.py"
 		WALLPAPERS_DIR="${wallpapers_dir:-$wallpapers}"
 	)
 	if [[ -n $status_fail ]]; then
@@ -194,31 +188,13 @@ drive() {
 	out=$(env "${vars[@]}" bash "$script" 2>"$tmp/stderr") || rc=$?
 }
 
-app_entry() { # name port project quota egress
-	jq -cn --arg n "$1" --argjson port "$2" --argjson project "$3" \
-		--arg quota "$4" --arg digest "$digest" --arg egress "$5" '{
-            image: "ghcr.io/example/\($n):latest",
-            basePath: "/apps/\($n)",
-            dataPath: "/var/lib/state/apps/\($n)",
-            loopbackPort: $port,
-            projectId: $project,
-            quota: $quota,
-            network: (if $egress == "none" then "apps" else "pasta" end),
-            mcs: "s0:c1,c2",
-            secretNames: {},
-            unitName: "\($n).container"
-        }'
-}
-plan_with() { jq -cn --argjson apps "$1" '{version: 1, apps: $apps}'; }
-
 core_status() {
 	cat >"$status" <<'EOF'
 {
   "TCP": {"443": {"HTTPS": true}},
   "Web": {
     "host:443": {"Handlers": {
-      "/": {"Proxy": "http://127.0.0.1:2283"},
-      "/apps/agent-ui-general": {"Proxy": "http://127.0.0.1:18007"}}}
+      "/": {"Proxy": "http://127.0.0.1:2283"}}}
   }
 }
 EOF
@@ -226,7 +202,6 @@ EOF
 
 reset_case() {
 	: >"$log"
-	rm -f "$plan"
 	core_status
 }
 
@@ -268,8 +243,7 @@ serves() { # port path target: a handler the Serve state carries
 	fi
 }
 
-# The run a host with no tenant plan makes, and the one every core case below
-# shares: the plan is absent, so only the core ingress can be declared.
+# The run every core case below shares: only the core ingress is declared.
 core_run() {
 	reset_case
 	drive

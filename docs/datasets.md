@@ -71,8 +71,7 @@ the demand is regenerated rather than restored.
 `hosts/server/check/access.sh` fails a Quadlet under
 `hosts/server/units/quadlet/` that mounts an immutable dataset read-write, that
 mounts a `/srv` path no dataset row covers, that names an unclean source path,
-or that hides a volume in `PodmanArgs=`, where the table cannot see it. The
-tenant's rendered Quadlets are validated by `scripts/apps-schema.py` instead.
+or that hides a volume in `PodmanArgs=`, where the table cannot see it.
 `dataset_mount_findings`, `dataset_volume_finding` and `dataset_for_path` in the
 table are the same rule the check calls, and `tests/core/storage-layout.bats`
 tests them directly with fixture Quadlets.

@@ -6,7 +6,6 @@ other documents link to this page instead of restating it.
 | Scope | Repository |
 | --- | --- |
 | Machine: what must run headless or be advertised by a host | `homelab-platform` |
-| Tenant: the applications and the images they build | `homelab-apps` |
 | Human-interactive environment | `dotfiles` |
 | Archived predecessor of the platform image | `smorespro-image` |
 
@@ -45,7 +44,7 @@ Snake case only where Python's import syntax requires it; kebab case for every
 other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case`
-  (`lib/python/<package>/`, `apps/<package>/tests/`, `scripts/apps_schema/`).
+  (`lib/python/<package>/`, `apps/<package>/tests/`).
 - Executable programs in any language: kebab (`scripts/check/doc-refs.py`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
@@ -275,7 +274,7 @@ this page states the line they serve.
 one `tank/raw` dataset behind `/srv` holds only portable content -- original
 files, plain text and standard sidecars -- with each `raw/<group>` a directory
 inside it; every application keeps its state in a directory under the one
-`state` dataset, and the tenant's own tree is the `state/apps` child.
+`state` dataset.
 `hosts/server/scripts/storage-layout.sh` is the single
 table; `docs/datasets.md` states the rule, each tree's layout, and the mutability
 a consumer's mount mode is checked against.
@@ -286,8 +285,8 @@ All SOPS ciphertext is JSON, one file per consumer domain, with one registry of
 what each file holds.
 
 - Platform: `secrets/boot.json`, `secrets/apps.json`, `secrets/agents.json`,
-  `secrets/cloudflare.json`. `dotfiles` holds one file for its own domain,
-  `homelab-apps` holds the tenant ciphertext, and both use the same layout.
+  `secrets/cloudflare.json`. `dotfiles` holds one file for its own domain, and
+  both use the same layout.
 - `secrets/index.json` is the owner and consumer registry: every output names
   its bundle, key, consumer, owner, group, mode, and output shape. The rendered
   manifest is never hand-edited.

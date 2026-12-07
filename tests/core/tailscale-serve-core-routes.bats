@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# Serve's core routes exist on a host with no tenant plan: 443 fronts Immich, and
-# no application keeps a per-port route of its own.
+# Serve's core routes exist: 443 fronts Immich, and no application keeps a
+# per-port route of its own.
 #
 # One file of the suite that was tests/core/tailscale-serve.bats, split so bats
 # can run the sections as parallel files (a file is one job). The fake, the Serve
@@ -17,7 +17,7 @@ setup() { ts_setup; }
 
 # --- core routes always exist -------------------------------------------------
 
-@test "a host with no tenant plan still declares the core routes" {
+@test "the core routes are declared" {
     core_run
     assert_equal "$rc" 0
 }

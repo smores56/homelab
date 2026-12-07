@@ -445,7 +445,7 @@ tests/core/storage-layout.bats"
 @test "a documentation change selects the docs suite" {
     # tests/docs.bats checks every markdown link and anchor, which is all a
     # docs-only commit can break; `none` used to swallow it and run nothing.
-    run sh "$tags_sh" docs/apps-tenant.md
+    run sh "$tags_sh" docs/backup-runs.md
     assert_output "tests/docs.bats"
 }
 

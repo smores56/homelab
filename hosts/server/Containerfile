@@ -161,10 +161,8 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/open-hdd.sh scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      hosts/server/scripts/fix-crypttab.sh \
      hosts/server/scripts/quadlet-secrets.sh \
-     hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/apply-cache-quota.sh \
-     hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
-     hosts/server/scripts/reconcile-apps-ingress.sh \
-     scripts/deploy-apps.sh scripts/deploy-page.sh scripts/update-restart.sh \
+     hosts/server/scripts/apply-cache-quota.sh \
+     scripts/deploy-page.sh scripts/update-restart.sh \
      hosts/server/scripts/user-password.sh \
      hosts/server/scripts/data-health.sh \
      hosts/server/scripts/selinux-policy-converge.sh \
@@ -230,8 +228,6 @@ COPY lib/greenboot/check/wanted.d/10-data.sh \
 # change to them rebuilds that container image instead of this one. Every Quadlet
 # that runs them rides the runtime extension besides
 # (hosts/server/sysext/payload.tsv, SDLC #1241).
-COPY scripts/apps-schema.py /usr/libexec/apps-schema
-COPY scripts/apps_schema/ /usr/libexec/apps_schema/
 COPY scripts/secrets-index.py /usr/libexec/secrets-index
 # The GitHub capture's own git and credential helper (SDLC #1198) are
 # agent-runtime content (SDLC #1240), with the tool they wrap: the capture runs
@@ -247,7 +243,7 @@ COPY scripts/secrets-index.py /usr/libexec/secrets-index
 RUN set -eux; \
     for f in /run/build/libexec/*.sh; do install -m 0755 "$f" "/usr/libexec/$(basename "${f%.sh}")"; done; \
     rm -rf /run/build/libexec; \
-    chmod 0755 /usr/libexec/apps-schema /usr/libexec/secrets-index \
+    chmod 0755 /usr/libexec/secrets-index \
       /usr/libexec/boot-counter; \
     chmod 0644 /usr/share/homelab/secrets.index.json; \
     chmod 0644 /etc/pki/containers/homelab.pub /usr/share/homelab/secrets.manifest; \
@@ -377,10 +373,6 @@ RUN set -eux; \
       nvidia-cdi.service \
       selinux-nvidia-map.service \
       selinux-caddy-proxy.service \
-      apps-user.service \
-      apps-quota.service \
-      apps-deny.service \
-      apps-egress.service \
       syncthing-gui-proxy.service \
       platform-update.timer \
       sysext-update.timer \
@@ -430,8 +422,7 @@ RUN set -eux; \
       *) echo "BASE_IMAGE must be a tagged reference: ${BASE_IMAGE}" >&2; exit 1 ;; \
     esac; \
     test -n "${BASE_DIGEST}" || { echo "BASE_DIGEST is empty: the image would not record the base it was built on" >&2; exit 1; }; \
-    command -v python3 >/dev/null || { echo "the image has no python3 for the apps schema" >&2; exit 1; }; \
-    test -d /usr/libexec/apps_schema || { echo "the apps schema package is missing beside its command" >&2; exit 1; }; \
+    command -v python3 >/dev/null || { echo "the image has no python3 for its rendered helpers" >&2; exit 1; }; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     test -e /etc/systemd/system/timers.target.wants/platform-update.timer || { echo "the platform update timer is not enabled: nothing would land a merge" >&2; exit 1; }; \

@@ -469,8 +469,8 @@ check "tmpfiles no longer creates a sudo usersfile directory" \
 #
 # The regex is the rule, not a description of today's tree: another registry, a
 # version tag and a digest all fail the same assertion, which is what keeps
-# `docs/apps-tenant.md`'s `podman auto-update` convergence from silently covering
-# only the images that happened to be written the new way.
+# `podman auto-update` from silently covering only the images that happened to be
+# written the new way.
 app_image_refs_float() { # <file>...
   local file ref bad=0
   for file in "$@"; do

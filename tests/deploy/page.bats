@@ -42,18 +42,18 @@ EOF
 }
 
 @test "the page posts the failure to the check and names the unit" {
-	run "$page" apps.service
+	run "$page" example.service
 	assert_success
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/abc/fail"'
-	assert_equal "$(head -n 1 -- "$work/curl.body")" "apps.service failed"
-	grep -q "unit apps.service is failed" "$work/curl.body"
+	assert_equal "$(head -n 1 -- "$work/curl.body")" "example.service failed"
+	grep -q "unit example.service is failed" "$work/curl.body"
 }
 
 @test "--ok reports the success to the same check" {
-	run "$page" --ok apps.service
+	run "$page" --ok example.service
 	assert_success
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/abc"'
-	assert_equal "$(head -n 1 -- "$work/curl.body")" "apps.service ok"
+	assert_equal "$(head -n 1 -- "$work/curl.body")" "example.service ok"
 }
 
 @test "a host pages the key it owns, not another host's" {
@@ -67,7 +67,7 @@ EOF
 @test "a host with no ping url pages nothing" {
 	export DEPLOY_PING_SECRET=$work/missing.yaml
 
-	run "$page" apps.service
+	run "$page" example.service
 	assert_success
 	[[ ! -e $work/curl.args ]]
 	assert_output --partial "not paging"
@@ -76,7 +76,7 @@ EOF
 @test "an empty ping url pages nothing" {
 	printf 'smortress-deploy:\n' >"$DEPLOY_PING_SECRET"
 
-	run "$page" apps.service
+	run "$page" example.service
 	assert_success
 	[[ ! -e $work/curl.args ]]
 }
@@ -84,7 +84,7 @@ EOF
 @test "a unit with no check key pages nothing" {
 	unset DEPLOY_PING_KEY
 
-	run "$page" apps.service
+	run "$page" example.service
 	assert_success
 	[[ ! -e $work/curl.args ]]
 	assert_output --partial "no DEPLOY_PING_KEY"

@@ -6,8 +6,8 @@
 # is the same for every entry, so this is one suite and a new Service is a row in
 # the table below, not a new file.
 #
-# It also holds the refusals: a plan the verifier rejects applies nothing, and a
-# port or Service the tailnet refuses stops the reconcile and fails the run.
+# It also holds the refusals: a port or Service the tailnet refuses stops the
+# reconcile and fails the run.
 #
 # The fake, the Serve state, the drivers and the case helpers are in
 # tests/core/tailscale-serve-lib.bash.
@@ -83,7 +83,7 @@ host_handler() { # port path -> Proxy or Path
 
 # Every host route the tables declare is in the state with its backend, and the
 # wallpaper directory is the only static one. Used by the refusals below, where
-# the claim is that core ingress held whatever the tenant plan cost.
+# the claim is that core ingress held whatever a refused route cost.
 core_ingress_holds() {
     while IFS=' ' read -r port backend; do
         [[ -n $port ]] || continue
@@ -230,7 +230,7 @@ core_ingress_holds() {
 
 # --- ordering the reconcile depends on --------------------------------------
 #
-# Core ingress is declared before anything a plan or a tailnet can refuse, and
+# Core ingress is declared before anything a tailnet can refuse, and
 # the terminal last: `fail()` aborts the script, so a refused route must cost
 # only the routes declared after it.
 
@@ -266,66 +266,6 @@ core_ingress_holds() {
         printf 'terminal at %q, last other route at %q\n' "$terminal_line" "$last_other" >&2
         return 1
     fi
-}
-
-# --- the tenant plan ---------------------------------------------------------
-
-plan_run() { # a valid plan of two apps
-    reset_case
-    plan_with "$(jq -cn --argjson a "$(app_entry alpha 21234 4001 1G internet)" \
-        --argjson b "$(app_entry beta 22999 4002 1G internet)" '{alpha: $a, beta: $b}')" >"$plan"
-    drive
-}
-
-@test "a valid plan applies and every app gets one declaration and one route" {
-    plan_run
-    assert_equal "$rc" 0
-    bad=()
-    while IFS=$'\t' read -r path port; do
-        [[ -n $path && -n $port ]] || continue
-        got=$(grep -cF -- "serve --bg --https=443 --set-path=$path http://127.0.0.1:$port" "$log" || true)
-        [[ $got == 1 ]] || bad+=("$path declared $got times, want 1")
-        state=$(served host:443 | grep -E -- "^$path " || true)
-        [[ $state == "$path http://127.0.0.1:$port" ]] || bad+=("$path -> '$state'")
-    done < <(jq -r '(.apps // {}) | to_entries[]
-        | [.value.basePath, (.value.loopbackPort | tostring)] | @tsv' "$plan")
-    report_bad
-}
-
-# The state of a host that carried two app routes the plan no longer names.
-prune_run() {
-    reset_case
-    jq '.Web["host:443"].Handlers["/apps/removed"] = {"Proxy": "http://127.0.0.1:21000"}
-        | .Web["host:443"].Handlers["/apps/gamma"] = {"Proxy": "http://127.0.0.1:21555"}' \
-        "$status" >"$tmp/s" && mv "$tmp/s" "$status"
-    plan_with "$(jq -cn --argjson a "$(app_entry alpha 21234 4001 1G internet)" '{alpha: $a}')" >"$plan"
-    drive
-}
-
-@test "an app that left the plan loses its route and every declared route survives" {
-    prune_run
-    assert_equal "$rc" 0
-    bad=()
-    gone=$(served host:443 | grep -E -- '^/apps/(removed|gamma) ' || true)
-    [[ -z $gone ]] || bad+=("still served: $gone")
-    core_ingress_holds
-    [[ $(static_served host:443 /wallpapers/) == "$wallpapers" ]] || bad+=("the wallpaper route lost")
-    while IFS=$'\t' read -r path port; do
-        [[ -n $path ]] || continue
-        [[ $(served host:443) == *"$path http://127.0.0.1:$port"* ]] || bad+=("$path was not applied")
-    done < <(jq -r '(.apps // {}) | to_entries[]
-        | [.value.basePath, (.value.loopbackPort | tostring)] | @tsv' "$plan")
-    report_bad
-}
-
-@test "a prune removes /apps/ handlers and declares no inbound forward" {
-    prune_run
-    offs=$(grep -E -- ' off$' "$log" || true)
-    if grep -qv -- '--set-path=/apps/' <<<"$offs"; then
-        printf '%s\n' "$offs" >&2
-        return 1
-    fi
-    refute grep -qF -- '--tcp=' "$log"
 }
 
 # The hosted proxy spends the provider key, so no tailnet path may reach it.
@@ -414,10 +354,7 @@ off_fail_run() { # a port the tailnet refuses to retire
     off_fail_run
     expect_failure
     assert_contains "$(cat "$tmp/stderr")" 'could not turn off the stale route https/9999'
-    if grep -qE -- '--set-path=/apps/.* off$' "$log"; then
-        grep -E -- ' off$' "$log" >&2
-        return 1
-    fi
+    refute grep -qE -- 'serve clear ' "$log"
 }
 
 # --- the Services no declaration makes --------------------------------------
@@ -471,10 +408,6 @@ clear_fail_run() { # a Service the tailnet refuses to clear
     clear_fail_run
     expect_failure
     assert_contains "$(cat "$tmp/stderr")" 'could not clear the stale Service svc:agent-ui'
-    if grep -qE -- '--set-path=/apps/.* off$' "$log"; then
-        grep -E -- ' off$' "$log" >&2
-        return 1
-    fi
 }
 
 # --- the wallpaper route's own refusals --------------------------------------
@@ -505,45 +438,12 @@ clear_fail_run() { # a Service the tailnet refuses to clear
     report_bad
 }
 
-# --- a plan the verifier refuses ---------------------------------------------
-#
-# Every malformed plan fails closed: nothing of it is applied, and the core
-# ingress the declarations above it made is still there. The bodies are the
-# verifier's contract, driven through the script so the refusal is the script's.
-
-@test "a plan the verifier refuses applies nothing and leaves the core ingress" {
-    bad=()
-    while IFS= read -r body; do
-        [[ -n $body ]] || continue
-        reset_case
-        printf '%s\n' "$body" >"$plan"
-        drive
-        ((rc != 0)) || bad+=("applied a plan: $body")
-        tenant=$(grep -E -- '(--set-path=/apps/| off)' "$log" || true)
-        [[ -z $tenant ]] || bad+=("$body changed an app route: $tenant")
-        core_ingress_holds
-        [[ $(static_served host:443 /wallpapers/) == "$wallpapers" ]] ||
-            bad+=("$body cost the wallpaper route")
-    done <<'EOF'
-[]
-{"apps": {"alpha": {"basePath": "/elsewhere", "loopbackPort": 21234, "projectId": 4001, "quota": "1G"}}}
-{"apps": {"alpha": {"basePath": "/apps/beta", "loopbackPort": 21234, "projectId": 4001, "quota": "1G"}}}
-{"apps": {"alpha": {"basePath": "/apps/alpha", "loopbackPort": 2283, "projectId": 4001, "quota": "1G"}}}
-{"apps": {"alpha": {"basePath": "/apps/alpha", "loopbackPort": "21234", "projectId": 4001, "quota": "1G"}}}
-{"apps": {"../etc": {"basePath": "/apps/../etc", "loopbackPort": 21234, "projectId": 4001, "quota": "1G"}}}
-{"apps": {"alpha": "x"}}
-not json
-EOF
-    report_bad
-}
-
 @test "a refused terminal Service fails the run and costs no other route" {
     reset_case
-    plan_with "$(jq -cn --argjson a "$(app_entry alpha 21234 4001 1G internet)" '{alpha: $a}')" >"$plan"
     service_name_fail=svc:terminal
     drive
     assert_equal "$rc" 1
-    serves host:443 /apps/alpha http://127.0.0.1:21234
+    serves host:443 / http://127.0.0.1:2283
     if [[ -n $(service_served svc:terminal:443) ]]; then
         service_served svc:terminal:443 >&2
         return 1

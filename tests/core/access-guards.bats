@@ -211,33 +211,3 @@ guard_run() {
     run cat "$STUB_LOG"
     assert_line 'firewall-cmd --reload'
 }
-
-@test "the probe refuses an unknown argument with usage" {
-    run bash scripts/agent-tenant-pr-probe.sh --bogus
-    assert_failure 2
-    assert_output --partial 'usage: scripts/agent-tenant-pr-probe.sh'
-}
-
-@test "the probe refuses a token file that is not 0600" {
-    printf 'token' >"$work/token"
-    chmod 0644 "$work/token"
-    run env SMORES56_AGENT_TOKEN_FILE="$work/token" bash scripts/agent-tenant-pr-probe.sh
-    assert_failure 1
-    assert_output --partial 'token mode is not 0600'
-}
-
-@test "the scheduled tenant probe is read-only and never on a pull request" {
-    workflow=.github/workflows/agent-tenant-probe.yml
-    assert test -f "$workflow"
-    assert grep -qF 'schedule:' "$workflow"
-    assert grep -qF 'workflow_dispatch:' "$workflow"
-    refute grep -qF 'pull_request' "$workflow"
-    assert grep -qF 'environment: agent-probe' "$workflow"
-    assert grep -qF 'AGENT_MACHINE_GITHUB_TOKEN' "$workflow"
-    assert grep -qF 'scripts/agent-tenant-pr-probe.sh' "$workflow"
-    refute grep -qE 'agent-tenant-pr-probe\.sh[[:space:]]+--merge' "$workflow"
-    # The secret is referenced once, where the job binds it to the environment;
-    # the run block only reads that variable and never echoes it.
-    assert_equal "$(grep -cF 'secrets.AGENT_MACHINE_GITHUB_TOKEN' "$workflow")" 1
-    assert grep -qF 'SMORES56_AGENT_TOKEN_FILE=$token_file' "$workflow"
-}

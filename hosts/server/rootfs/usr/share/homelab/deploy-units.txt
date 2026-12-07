@@ -12,14 +12,6 @@
 # would roll back every deploy on a healthy host. The tailnet is asserted through
 # tailscaled instead.
 #
-# No unit that reads the tenant's plan is listed either: `tailscale-serve`
-# exits 1 on a plan it cannot parse and `apps-quota` on an invalid plan
-# or a quota it cannot apply, so either one in this list would let an app
-# definition roll back a healthy host -- the coupling the converge tick exists to
-# remove. Whether the tenant serves is the tick's own verdict: it probes every
-# planned app's loopback port and pages when one refuses, and a plan the quota
-# unit rejects is journaled by that unit, not rolled back here.
-#
 # The deploy's own units are deliberately absent (both timers and the oneshots
 # they start): their secret is seeded by hand after the first landing
 # (hosts/server/runbook.md), and a missing one must page rather than roll the host
@@ -40,8 +32,5 @@ data-init.service
 zpool.service
 zfs-ready@state.service
 zfs-ready@state-apps.service
-apps-user.service
-apps-deny.service
-apps-egress.service
 quadlet-secrets.service
 user-password.service

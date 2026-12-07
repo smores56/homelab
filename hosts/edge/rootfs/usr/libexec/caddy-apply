@@ -36,7 +36,7 @@ curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/usr/share/homelab/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
-names=(photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev bootstrap.sammohr.dev)
+names=(photos.sammohr.dev opds.sammohr.dev recovery.sammohr.dev bootstrap.sammohr.dev sammohr.dev resume.sammohr.dev keyboards.sammohr.dev)
 
 # The operator's file carries the ACME address and the Service upstreams, so it
 # is part of whether the config parses at all. Without it caddy.service is
@@ -119,6 +119,33 @@ if [[ $code == 302 ]]; then
   ok "bootstrap.sammohr.dev answers the installer redirect ($code)"
 else
   bad "bootstrap.sammohr.dev answers the installer redirect" "got '$code'"
+fi
+
+# The personal site is served from the image's own bytes; a page that answers is
+# the proof that the root and the file server are where the Caddyfile says.
+code=$(probe sammohr.dev)
+if [[ $code =~ ^[23][0-9][0-9]$ ]]; then
+  ok "sammohr.dev serves the personal site ($code)"
+else
+  bad "sammohr.dev serves the personal site" "got '$code'"
+fi
+
+# The two link names answer a redirect and carry the Location the Caddyfile
+# declares, so a wrong target is a failure here rather than a reader's surprise.
+code=$(probe resume.sammohr.dev)
+location=$(sed -n 's/^[Ll]ocation: *//p' "$work/resume.sammohr.dev.hdr" | tr -d '\r' | head -n1)
+if [[ $code == 302 && $location == 'https://github.com/smores56/resume/releases/latest/download/samuel-mohr-resume.pdf' ]]; then
+  ok "resume.sammohr.dev answers the resume redirect ($code)"
+else
+  bad "resume.sammohr.dev answers the resume redirect" "got '$code' to '$location'"
+fi
+
+code=$(probe keyboards.sammohr.dev)
+location=$(sed -n 's/^[Ll]ocation: *//p' "$work/keyboards.sammohr.dev.hdr" | tr -d '\r' | head -n1)
+if [[ $code == 301 && $location == 'https://github.com/smores56/keyboards' ]]; then
+  ok "keyboards.sammohr.dev answers the keyboards redirect ($code)"
+else
+  bad "keyboards.sammohr.dev answers the keyboards redirect" "got '$code' to '$location'"
 fi
 
 if ((failed > 0)); then

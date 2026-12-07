@@ -21,7 +21,7 @@ load helpers
 @test "the server runbook holds the daily deploy and greenboot rollback drill" {
     runbook=hosts/server/runbook.md
     assert grep -qF '4.10 Daily deploy and greenboot rollback drill' "$runbook"
-    for timer in platform-update.timer apps.timer; do
+    for timer in platform-update.timer state-snapshot.timer; do
         assert grep -qF "$timer" "$runbook"
     done
     assert grep -qF 'grub2-editenv /boot/grub2/grubenv list' "$runbook"
@@ -54,7 +54,7 @@ load helpers
     assert grep -qF 'The image ships no runtime plane' "$runbook"
     assert grep -qF 'sysext-first-boot.service' "$runbook"
     assert grep -qF "systemctl list-timers 'agent-collect-*'" "$runbook"
-    assert grep -qF 'apps-ingress-reconcile.service' "$runbook"
+    assert grep -qF 'agent-collect-sync.timer' "$runbook"
     assert grep -qF 'hosts/server/boot-units.list' "$runbook"
 }
 
@@ -120,7 +120,7 @@ load helpers
     for page in $tracked; do
         assert grep -qF "\`${page#docs/}\`" docs/README.md
     done
-    assert grep -qF 'Nine pages.' docs/README.md
+    assert grep -qF 'Eight pages.' docs/README.md
 }
 
 @test "the recovery kit holds the extension key and how to retire it" {
