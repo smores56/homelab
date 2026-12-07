@@ -24,6 +24,7 @@ core/raw-root-migration	tests/core/raw-root-migration.bats tests/helpers.bash ho
 core/state-root-migration	tests/core/state-root-migration.bats tests/helpers.bash hosts/server/scripts/migrate-state-root.sh hosts/server/scripts/storage-layout.sh hosts/server/runbook.md
 core/backup-plane-layout	tests/core/backup-plane-layout.bats tests/helpers.bash hosts/server/scripts/storage-layout.sh
 core/backup-plane-run	tests/core/backup-plane-run.bats tests/helpers.bash hosts/server/scripts/run-lifecycle.sh hosts/server/scripts/storage-layout.sh hosts/server/units/systemd/run-lifecycle@.service hosts/server/sysext/payload.tsv
+core/recovery-paths	tests/core/recovery-paths.bats tests/helpers.bash docs/recovery.md docs/recovery-kit.md hosts/edge/runbook.md hosts/server/scripts/storage-layout.sh lib/python/recovery/snapshots.py lib/python/recovery/core.py
 core/immich-media-split	tests/core/immich-media-split.bats hosts/server/scripts/immich-media-split.sh
 core/cache-quota	tests/core/cache-quota.bats tests/helpers.bash hosts/server/scripts/apply-cache-quota.sh hosts/server/scripts/storage-layout.sh hosts/server/units/systemd/cache-quota.service
 core/cache-migration	tests/core/cache-migration.bats tests/helpers.bash hosts/server/scripts/migrate-cache.sh hosts/server/scripts/storage-layout.sh hosts/server/runbook.md

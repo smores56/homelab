@@ -97,21 +97,86 @@ copyparty's; the reader never serves a file.
 
 ## The view
 
-Every tree has one path: a snapshot records raw groups at `/<group>`
-(`/photos`, `/books`) and service state at `/lib/<path>`
-(`/lib/opdshelf`, `/lib/immich/postgres`), so the friendly view *is* the
-snapshot's own namespace and nothing is translated. The restore units
-therefore union without a collision. What a raw tree may contain, and what
-must live in a state tree instead, is `docs/datasets.md`.
+Every service has one path. A snapshot records the service's raw trees at
+`/raw/<group>` (`/raw/photos`, `/raw/books`) and its service state at
+`/state/<path>` (`/state/opdshelf`, `/state/immich`), the stable names
+`hosts/server/scripts/storage-layout.sh` declares. The friendly view *is* that
+namespace and nothing is translated, so the services' snapshots union without a
+collision. What a raw tree may contain, and what must live in a state tree
+instead, is `docs/datasets.md`.
 
-For each unit the reader takes the newest snapshot tagged `verified` off the one
-repository-wide mount and symlinks every path of it to
-`/run/recovery/view/... -> /run/recovery/mnt/ids/<short_id>/...`. Intermediate
-directories are real and mode 0700 because `/lib` is shared by units whose
-snapshots differ; only the leaves are symlinks. A snapshot still carrying the
-pre-2026-11-30 `<mountpoint>/.zfs/snapshot/<backend>` paths is skipped whole, so
-a unit with no new-family snapshot is absent rather than exposing host paths or a
-second copy of its data.
+| service | snapshot paths | live paths |
+| --- | --- | --- |
+| `files` | `/raw/files`, `/state/syncthing` | `/var/srv/files`, `/var/lib/state/syncthing` |
+| `photos` | `/raw/photos`, `/state/immich` | `/var/srv/photos`, `/var/lib/state/immich` |
+| `books` | `/raw/books`, `/state/opdshelf` | `/var/srv/books`, `/var/lib/state/opdshelf` |
+| `music` | `/raw/music`, `/state/navidrome` | `/var/srv/music`, `/var/lib/state/navidrome` |
+| `wallpapers` | `/raw/wallpapers` | `/var/srv/wallpapers` |
+| `git` | `/raw/git` | `/var/srv/git` |
+| `apps` | `/state/apps` | `/var/lib/state/apps` |
+| `repo-archive` | `/raw/repo-archive` | `/var/srv/repo-archive` |
+| `feeds` | `/raw/email`, `/raw/calendar`, `/state/agent/feeds` | `/var/srv/email`, `/var/srv/calendar`, `/var/lib/state/agent/feeds` |
+| `agent-media` | `/state/agent/media` | `/var/lib/state/agent/media` |
+| `agent-local` | `/state/agent/local` | `/var/lib/state/agent/local` |
+| `agent-general` | `/state/agent/general` | `/var/lib/state/agent/general` |
+
+For each service the reader takes the newest snapshot tagged `unit:<service>`
+and `verified` off the one repository-wide mount and symlinks every snapshot
+path of it to `/run/recovery/view/... -> /run/recovery/mnt/ids/<short_id>/...`.
+Intermediate directories are real and mode 0700 because `/state` is shared by
+services whose snapshots differ; only the leaves are symlinks.
+
+A snapshot taken before SDLC #1380 moved the trees onto `/raw` and `/state`
+records the old namespace. The reader maps it before linking, so a service with
+only a pre-migration snapshot is still present and served at the same paths:
+
+| legacy snapshot path | view path |
+| --- | --- |
+| `/photos` | `/raw/photos` |
+| `/books` | `/raw/books` |
+| `/files` | `/raw/files` |
+| `/music` | `/raw/music` |
+| `/wallpapers` | `/raw/wallpapers` |
+| `/git` | `/raw/git` |
+| `/email` | `/raw/email` |
+| `/calendar` | `/raw/calendar` |
+| `/repo-archive` | `/raw/repo-archive` |
+| `/lib/apps` | `/state/apps` |
+| `/lib/immich/postgres` | `/state/immich/postgres` |
+| `/lib/immich/dumps` | `/state/immich/dumps` |
+| `/lib/syncthing/config` | `/state/syncthing/config` |
+| `/lib/opdshelf` | `/state/opdshelf` |
+| `/lib/navidrome` | `/state/navidrome` |
+| `/lib/agent/local` | `/state/agent/local` |
+| `/lib/agent/general` | `/state/agent/general` |
+| `/lib/agent/feeds` | `/state/agent/feeds` |
+| `/lib/agent/media` | `/state/agent/media` |
+| `/lib/state/apps` | `/state/apps` |
+| `/lib/state/immich/postgres` | `/state/immich/postgres` |
+| `/lib/state/immich/dumps` | `/state/immich/dumps` |
+| `/lib/state/syncthing/config` | `/state/syncthing/config` |
+| `/lib/state/opdshelf` | `/state/opdshelf` |
+| `/lib/state/navidrome` | `/state/navidrome` |
+| `/lib/state/agent/local` | `/state/agent/local` |
+| `/lib/state/agent/general` | `/state/agent/general` |
+| `/lib/state/agent/feeds` | `/state/agent/feeds` |
+| `/lib/state/agent/media` | `/state/agent/media` |
+
+The last ten rows are the window between the state move and the service plane:
+the snapshots taken there record the new `/var/lib/state` tree with `/var/lib`
+dropped, so `/lib/state/opdshelf` is the same tree as `/state/opdshelf`.
+
+The mapped paths are the service paths above: `/state/immich/postgres` is one
+tree inside the `photos` service's `/state/immich`, and `/state/syncthing/config`
+one tree inside `files`' `/state/syncthing`. A live path the table does not
+name has no row, so it is never mapped.
+
+Before 2026-11-30 a snapshot recorded `<mountpoint>/.zfs/snapshot/<backend>`.
+The reader strips that suffix to the mountpoint and applies the same table, so
+the content lands at the stable path. A host path the table does not name --
+cache, for example -- drops the whole snapshot, so a service with no mappable
+snapshot is absent rather than exposing host paths or a second copy of its
+data.
 
 The view being symlinks that resolve outside the served volume root is
 load-bearing, and it is measured against the shipped copyparty (v1.20.26): a
@@ -243,8 +308,8 @@ journalctl -b -u recovery.service -u copyparty.service -n 30 --no-pager
 
 mount | grep recovery/mnt              # the restic FUSE mount, on the host
 findmnt /run/recovery/mnt              # same answer, without reading prose
-sudo ls /run/recovery/view             # /photos, /books, /lib, ...
-sudo ls /run/recovery/view/photos | head
+sudo ls /run/recovery/view             # /raw, /state, ... one per service path
+sudo ls /run/recovery/view/raw | head
 ```
 
 `401` unauthenticated is "the gate works", not a failure: greenboot's edge
@@ -328,9 +393,9 @@ curl -sI https://recovery.sammohr.dev | head -3     # 401 + the Basic challenge
 Then, from a machine that is not smortress, in a browser:
 
 1. Open `https://recovery.sammohr.dev`, enter `sam@sammohr.dev` and the family
-   password. The first page is the complete tree: every dataset at its own path
-   under `/`, and each service's state under `/lib`.
-2. Download one file from a large dataset, cancel it halfway, start it again and
+   password. The first page is the complete tree: every service at its own path
+   under `/raw`, and each service's state under `/state`.
+2. Download one file from a large raw tree, cancel it halfway, start it again and
    confirm it resumes rather than restarts.
 3. Download one folder and confirm the archive contains its files.
 4. Mount the site over WebDAV (Cyberduck or a file manager) and copy one file.
