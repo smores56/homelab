@@ -274,3 +274,85 @@ JSON
     assert_failure
     assert_output --partial "no advertised signing key"
 }
+
+# --- the provisioning path ----------------------------------------------------
+
+provisioner=hosts/tang/scripts/provision-sd.sh
+renderer=hosts/tang/scripts/render-ignition.sh
+
+@test "the provisioning script verifies before it writes" {
+    run grep -qF 'sha256sum -c -' "$provisioner"
+    assert_success
+    run grep -qF 'arm-image-installer --image=' "$provisioner"
+    assert_success
+    verify_line=$(grep -n 'sha256sum -c -' "$provisioner" | head -1 | cut -d: -f1)
+    install_line=$(grep -n 'arm-image-installer --image=' "$provisioner" | head -1 | cut -d: -f1)
+    [ "$verify_line" -lt "$install_line" ]
+}
+
+@test "the provisioning script refuses a bad checksum before writing" {
+    local dir=$BATS_TEST_TMPDIR/provision
+    local bad=$dir/bad.raw.xz marker=$dir/installer-called
+    mkdir -p "$dir/bin"
+    printf 'not the pinned image\n' >"$bad"
+    cat >"$dir/bin/arm-image-installer" <<'STUB'
+#!/usr/bin/env bash
+: >"${INSTALLER_MARKER:?}"
+STUB
+    chmod +x "$dir/bin/arm-image-installer"
+    run env PATH="$dir/bin:$PATH" INSTALLER_MARKER="$marker" \
+        "$provisioner" --image "$bad" --media "$dir/not-a-device"
+    assert_failure
+    assert_output --partial "refusing to write"
+    assert_output --partial "does not match the pinned sha256"
+    [ ! -e "$marker" ]
+}
+
+# The operator inputs are never committed, so the renderer is tested with a
+# fixture directory: two PIV keys, a PSK and a sha512crypt hash. The assertions
+# read the rendered document, so a placeholder butane renders literally fails.
+@test "the renderer writes the ignition from operator inputs" {
+    command -v "${BUTANE:-butane}" >/dev/null 2>&1 || skip 'butane is not installed on this host'
+    local dir=$BATS_TEST_TMPDIR/operator out=$BATS_TEST_TMPDIR/tang.ign hash wifi
+    hash='$6$synthetic$'"$(printf 'a%.0s' {1..86})"
+    mkdir -p "$dir"
+    {
+        printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOne homelab-fixture-one'
+        printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureTwo homelab-fixture-two'
+    } >"$dir/piv-9a-key"
+    printf '%s\n' 'synthetic-smoresnet-psk' >"$dir/wifi-psk"
+    printf '%s\n' "$hash" >"$dir/password-hash"
+    run "$renderer" --operator-dir "$dir" --output "$out"
+    assert_success
+    run grep -qF 'homelab-fixture-one' "$out"
+    assert_success
+    run grep -qF 'homelab-fixture-two' "$out"
+    assert_success
+    wifi=$(python3 - "$out" <<'PY'
+import base64
+import gzip
+import json
+import sys
+
+config = json.load(open(sys.argv[1]))
+for entry in config["storage"]["files"]:
+    if entry["path"].endswith("SmoresNet.nmconnection"):
+        raw = base64.b64decode(entry["contents"]["source"].split(",", 1)[1])
+        print(gzip.decompress(raw).decode() if raw[:2] == b"\x1f\x8b" else raw.decode())
+PY
+    )
+    assert_contains "$wifi" 'synthetic-smoresnet-psk'
+    run grep -qF "$hash" "$out"
+    assert_success
+    run grep -qE '__[A-Z0-9_]+__' "$out"
+    assert_failure
+    [ "$(stat -c %a "$out")" = 600 ]
+}
+
+@test "the renderer refuses a missing operator input" {
+    local dir=$BATS_TEST_TMPDIR/no-inputs
+    mkdir -p "$dir"
+    run "$renderer" --operator-dir "$dir" --output "$BATS_TEST_TMPDIR/never.ign"
+    assert_failure
+    assert_output --partial "missing or empty operator input"
+}
