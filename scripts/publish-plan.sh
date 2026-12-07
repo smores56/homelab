@@ -3,7 +3,7 @@
 #
 # One matrix caller builds every application image, and `on.push.paths` is a
 # property of the workflow rather than of a row: the filter can only say "an app
-# tree changed", so a run that reads the filter alone rebuilds all six images
+# tree changed", so a run that reads the filter alone rebuilds every image
 # for any one of them. This program answers the per-row question -- given the
 # paths a push changed, which rows are built from one of them -- and
 # publish-images.yml feeds its answer to the matrix job.
@@ -124,6 +124,7 @@ rows=(
   'agent-media|apps/agent_media/image/Containerfile'
   'agent-runtime|images/agent-runtime/Containerfile'
   'nanobot|images/nanobot/Containerfile'
+  'personal-site|images/personal-site/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy/image/Containerfile'
 )
 

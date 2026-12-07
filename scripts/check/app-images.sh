@@ -31,6 +31,7 @@ declared=(
   'agent-media|apps/agent_media|apps/agent_media/image/Containerfile'
   'agent-runtime|standalone|images/agent-runtime/Containerfile'
   'nanobot|standalone|images/nanobot/Containerfile'
+  'personal-site|standalone|images/personal-site/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy|apps/tinyfish_proxy/image/Containerfile'
 )
 
