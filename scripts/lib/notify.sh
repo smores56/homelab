@@ -37,7 +37,7 @@ notify_url() { # <key> [file]
   # and not a url: strip it before the value is trusted.
   url=$(sed -n "s/^[[:space:]]*${key}[[:space:]]*:[[:space:]]*//p" "$file" 2>/dev/null |
     head -n 1 | sed -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//' \
-    -e 's/^["'\'']//' -e 's/["'\'']$//')
+      -e 's/^["'\'']//' -e 's/["'\'']$//')
   [[ -n $url ]] || return 1
   printf '%s\n' "$url"
 }
@@ -87,8 +87,8 @@ notify_ping() { # <key> <success|fail|start> [--body FILE] [--require]
   # status would make every caller's failure path a retry loop.
   printf 'url = "%s"\n' "$url" |
     "${DEPLOY_CURL_BIN:-curl}" "${args[@]}" >/dev/null || {
-    warn "could not notify '$key' ($action)"
-    return "$require"
-  }
+      warn "could not notify '$key' ($action)"
+      return "$require"
+    }
   return 0
 }

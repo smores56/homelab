@@ -414,9 +414,9 @@ cmd_begin() {
         hold: $hold, services: $services, hooks_done: false,
         hook_failed: [], completed: [], outcome: null, finished: null}' \
       >"$file.tmp" || {
-      rm -f "$file.tmp"
-      return 1
-    }
+        rm -f "$file.tmp"
+        return 1
+      }
     chmod 0600 "$file.tmp" && mv -f "$file.tmp" "$file" || return 1
     # The pointer precedes the snapshot so a stop that arrives between the two
     # still finds the run and destroys whatever exists.

@@ -28,18 +28,18 @@ cd "$repo_root" || return 1
 # assert_contains <haystack> <needle>: for output a suite captured itself
 # (assert_output reads only `$output`, which `run` fills).
 assert_contains() {
-    if [[ $1 != *"$2"* ]]; then
-        printf 'missing %q in:\n%s\n' "$2" "$1" >&2
-        return 1
-    fi
+	if [[ $1 != *"$2"* ]]; then
+		printf 'missing %q in:\n%s\n' "$2" "$1" >&2
+		return 1
+	fi
 }
 
 # count_in <file> <pattern>: how many lines carry the pattern. A file the subject
 # never wrote is zero calls, not a reader error.
 count_in() {
-    local n
-    n=$(grep -c -- "$2" "$1" 2>/dev/null) || n=${n:-0}
-    printf '%s\n' "${n:-0}"
+	local n
+	n=$(grep -c -- "$2" "$1" 2>/dev/null) || n=${n:-0}
+	printf '%s\n' "${n:-0}"
 }
 
 # expect_failure [<detail file>]: the last run failed. The run's own output is
@@ -48,13 +48,13 @@ count_in() {
 # only its exit code. `rc` and `out` are what a suite's driver set.
 # shellcheck disable=SC2154
 expect_failure() {
-    ((rc != 0)) && return 0
-    if [[ -n ${1:-} ]]; then
-        cat "$1" >&2 || true
-    else
-        printf '%s\n' "$out" >&2
-    fi
-    return 1
+	((rc != 0)) && return 0
+	if [[ -n ${1:-} ]]; then
+		cat "$1" >&2 || true
+	else
+		printf '%s\n' "$out" >&2
+	fi
+	return 1
 }
 
 # register <description> <command...>: a @test a suite generates in a loop —
@@ -67,22 +67,22 @@ expect_failure() {
 # costs one fork per registered test (97 per app-quadlets test, which hung the
 # gate). tests/tags.bats holds this table to the `# bats file_tags=` lines.
 register() {
-    # A nested suite's area is its first directory at any depth: matching
-    # `*/tests/*/*.bats` in a `case` would stop at two levels and drop a deeper
-    # suite into the `lint` default, where its tests run in the wrong job.
-    local rel=${BATS_TEST_FILENAME##*tests/}
-    if [[ $rel == */* ]]; then
-        tag=${rel%%/*}
-    else
-        case $rel in
-            lint.bats | tags.bats | ci-gate.bats | gate.bats) tag=lint ;;
-            docs.bats) tag=docs ;;
-            actionlint.bats) tag=actionlint ;;
-            tofu-fmt.bats) tag=tofu ;;
-            *) tag=lint ;;
-        esac
-    fi
-    bats_test_function --tags "$tag" --description "$1" -- "${@:2}"
+	# A nested suite's area is its first directory at any depth: matching
+	# `*/tests/*/*.bats` in a `case` would stop at two levels and drop a deeper
+	# suite into the `lint` default, where its tests run in the wrong job.
+	local rel=${BATS_TEST_FILENAME##*tests/}
+	if [[ $rel == */* ]]; then
+		tag=${rel%%/*}
+	else
+		case $rel in
+		lint.bats | tags.bats | ci-gate.bats | gate.bats) tag=lint ;;
+		docs.bats) tag=docs ;;
+		actionlint.bats) tag=actionlint ;;
+		tofu-fmt.bats) tag=tofu ;;
+		*) tag=lint ;;
+		esac
+	fi
+	bats_test_function --tags "$tag" --description "$1" -- "${@:2}"
 }
 
 # bats identifies a test by its command and arguments, so both must be unique:
@@ -98,8 +98,8 @@ register_skip() { register "$1" bats_skip "$1" "$2"; }
 # from lib/systemd/units/ and that host's facts, so a suite that asserts on one
 # renders it the same way instead of grepping a copy the tree no longer holds.
 render_plane() {
-    python3 lib/systemd/render-units.py --facts "lib/hosts.d/$1.env" \
-        --templates lib/systemd/units --out "$2"
+	python3 lib/systemd/render-units.py --facts "lib/hosts.d/$1.env" \
+		--templates lib/systemd/units --out "$2"
 }
 
 # stub_podman <path>: every container these units run is `podman run` of a pinned
@@ -122,9 +122,9 @@ render_plane() {
 # there too: a runner that removed a directory another call still pointed at has
 # to be caught by the test, not papered over.
 stub_podman() { # <path>
-    local path=$1
-    mkdir -p "$(dirname -- "$path")"
-    cat >"$path" <<'STUB'
+	local path=$1
+	mkdir -p "$(dirname -- "$path")"
+	cat >"$path" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${PODMAN_LOG:-/dev/null}"
 case ${1:-} in
@@ -154,5 +154,5 @@ done
 printf 'podman stub: run without --entrypoint\n' >&2
 exit 1
 STUB
-    chmod 0755 "$path"
+	chmod 0755 "$path"
 }
