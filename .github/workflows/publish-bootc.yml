@@ -244,11 +244,13 @@ jobs:
             laptop) . lib/hosts.d/laptop.env ;;
             tang) . lib/hosts.d/tang.env ;;
           esac
-          # One tag. `latest` is each host's handle for an update: the server's
+          # Two tags. `latest` is each host's handle for an update: the server's
           # operator runs `bootc switch` and `bootc upgrade` against it, the edge
           # adopts it once and follows it every night, the laptop's `bootc switch`
-          # takes it, and the Pi's window stages it. There is no per-run tag: GHCR
-          # history keeps the digest, and the image label records the revision.
+          # takes it, and the Pi's window stages it. The dated tag is the
+          # immutable rollback handle: UTC to the second, so two publishes on one
+          # day cannot collide and lexical order is chronological. It never moves;
+          # `latest` remains the only tag a host follows.
           #
           # The tag moves only from main, and only on the first attempt -- a
           # rerun is the one way to walk it backwards -- except for the laptop,
@@ -288,6 +290,9 @@ jobs:
             } >>"$GITHUB_OUTPUT"
             exit 0
           fi
+          dated="${IMAGE_REPO}:$(date -u +%Y%m%dT%H%M%SZ)"
+          podman tag "${IMAGE_REPO}:latest" "$dated"
+          podman push --authfile "$authfile" "$dated"
           podman push --authfile "$authfile" --digestfile "$RUNNER_TEMP/digest" \
             "${IMAGE_REPO}:latest"
           digest=$(cat "$RUNNER_TEMP/digest")
@@ -295,6 +300,7 @@ jobs:
           {
             echo "repo=${IMAGE_REPO}"
             echo "digest=${digest}"
+            echo "tag=${dated}"
           } >>"$GITHUB_OUTPUT"
       - name: sign and verify the pushed digest
         # A run that did not publish has no digest to sign, and the signature is
@@ -311,6 +317,7 @@ jobs:
           IMAGE: ${{ inputs.image }}
           IMAGE_REPO: ${{ steps.push.outputs.repo }}
           DIGEST: ${{ steps.push.outputs.digest }}
+          TAG: ${{ steps.push.outputs.tag }}
         run: |
           set -euo pipefail
           # The summary is the operator's copy of the reference a host tracks, so
@@ -348,7 +355,7 @@ jobs:
             echo "not published: built only"
             exit 0
           fi
-          # The push moved the tag; this proves the tag resolves to the manifest
+          # The pushes moved the tags; this proves each resolves to the manifest
           # that was signed, rather than to one a concurrent run pushed in
           # between. Publishing is serialised per image by this definition's
           # concurrency group, so the only way it differs is a bug here.
@@ -358,10 +365,21 @@ jobs:
             echo "::error::latest resolves to $latest_digest, not $DIGEST"
             exit 1
           fi
+          if [[ -n ${TAG:-} ]]; then
+            dated_digest=$(skopeo inspect --format '{{.Digest}}' \
+              "docker://${TAG}")
+            if [[ $dated_digest != "$DIGEST" ]]; then
+              echo "::error::${TAG} resolves to $dated_digest, not $DIGEST"
+              exit 1
+            fi
+          fi
           {
             echo "### $title"
             echo
             echo "- \`${IMAGE_REPO}:latest\` ($handle)"
+            if [[ -n ${TAG:-} ]]; then
+              echo "- \`${TAG}\` (dated rollback handle)"
+            fi
             echo "- \`${IMAGE_REPO}@${DIGEST}\`"
             echo
             echo "$hint"
