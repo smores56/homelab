@@ -87,7 +87,7 @@ for q in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.net
   unit=${q#hosts/server/units/quadlet/}
   [[ $unit == pattern.container ]] && continue
   check "the extension ships hosts/server/units/quadlet/$unit" \
-    payload_ships "/usr/share/containers/systemd/$unit"
+    payload_ships "$sysext_manifest" "/usr/share/containers/systemd/$unit"
 done
 # crun 1.31 stopped creating the mount point of a mounted secret when the
 # container root filesystem is read-only (podman #30301), so every delivery that
@@ -110,7 +110,7 @@ for unit in quadlet-secrets.service tailscale-serve.service \
   boot-counter-arm.service; do
   # A unit the payload ships is started by the tmpfiles symlink deploy.sh asserts:
   # the image cannot enable a unit it no longer has (SDLC #1239, #1241).
-  if payload_ships "/usr/lib/systemd/system/$unit"; then
+  if payload_ships "$sysext_manifest" "/usr/lib/systemd/system/$unit"; then
     ok "the extension ships $unit"
   else
     check "image enables $unit" has "$unit" hosts/server/Containerfile
@@ -182,7 +182,7 @@ for program in $(libexec_programs hosts/server/units hosts/server/rootfs scripts
     ok "the runtime image installs /usr/libexec/$program"
   elif grep -qF "hosts/server/scripts/$program.sh" hosts/server/Containerfile; then
     ok "the image installs /usr/libexec/$program from the host tree"
-  elif payload_ships "/usr/libexec/$program"; then
+  elif payload_ships "$sysext_manifest" "/usr/libexec/$program"; then
     ok "the extension ships /usr/libexec/$program ($sysext_manifest)"
   else
     check "the image installs /usr/libexec/$program" has "scripts/$program.sh" hosts/server/Containerfile

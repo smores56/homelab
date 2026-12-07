@@ -127,7 +127,7 @@ fi
 # merged, and it is asserted there. A timer in neither place fails here.
 for timer in hosts/server/units/systemd/*.timer; do
   unit=${timer#hosts/server/units/systemd/}
-  if payload_ships "/usr/lib/systemd/system/$unit"; then
+  if payload_ships "$sysext_manifest" "/usr/lib/systemd/system/$unit"; then
     continue
   fi
   pattern="^[[:space:]]*${unit//./\\.}([[:space:]]|;)"
@@ -445,7 +445,7 @@ else
   ok "the runtime image ships no test suite"
 fi
 check "the browsing gate's proxy ships in the extension" \
-  payload_ships '/usr/share/containers/systemd/agent-egress-proxy.container'
+  payload_ships "$sysext_manifest" '/usr/share/containers/systemd/agent-egress-proxy.container'
 check "Syncthing's sync port is permitted on the tailscale zone" \
   has '<port port="22000" protocol="tcp"/>' hosts/server/rootfs/etc/firewalld/zones/tailscale.xml
 check "Syncthing's QUIC port is permitted on the tailscale zone" \

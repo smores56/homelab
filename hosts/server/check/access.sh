@@ -343,7 +343,7 @@ check "the plane never names the legacy R2 bucket" lacks 'restic-backup' hosts/s
 for unit in restic-backup-ssd.timer restic-backup-hdd.timer \
   restic-backup-r2.timer restic-verify.timer \
   restic-init.service; do
-  if payload_ships "/usr/lib/systemd/system/$unit"; then
+  if payload_ships "$sysext_manifest" "/usr/lib/systemd/system/$unit"; then
     ok "the extension ships $unit"
   else
     check "image enables $unit" has "$unit" hosts/server/Containerfile

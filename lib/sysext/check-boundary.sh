@@ -37,6 +37,8 @@ set -euo pipefail
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=/dev/null
 source "$self_dir/../shell/tsv.bash"
+# shellcheck source=/dev/null
+source "$self_dir/../shell/payload.bash"
 
 usage() {
   printf 'usage: %s --manifest <path> --image <path> [--boundary <path>]\n' "${0##*/}" >&2
@@ -185,7 +187,7 @@ while IFS= read -r path; do
   fi
 done < <(installed_paths)
 
-manifest_rows=$(tsv_rows "$manifest" 2) || die "malformed manifest: $manifest"
+manifest_rows=$(payload_rows "$manifest") || die "malformed manifest: $manifest"
 while IFS=$'\t' read -r source dest; do
   [[ -n $source ]] || continue
   name=$(basename -- "$(normpath "${dest%/}")")
@@ -238,10 +240,6 @@ retire_list=$host_dir/sysext/retire.list
 declare -A row_unit=()
 while IFS=$'\t' read -r _source dest; do
   [[ -n $_source ]] || continue
-  # A destination ending in `/` keeps the source's basename, exactly as
-  # lib/sysext/prune-image.sh resolves it: the owner is the file the row
-  # installs, not the directory it names.
-  [[ $dest == */ ]] && dest="${dest}${_source##*/}"
   [[ $(normpath "$dest") == /usr/lib/systemd/system/* ]] || continue
   row_unit[${dest##*/}]=1
 done <<<"$manifest_rows"
