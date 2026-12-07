@@ -23,6 +23,7 @@ core/storage-layout	tests/core/storage-layout.bats tests/helpers.bash hosts/serv
 core/immich-media-split	tests/core/immich-media-split.bats hosts/server/scripts/immich-media-split.sh
 core/immich-dump	tests/core/immich-dump.bats tests/helpers.bash hosts/server/scripts/immich-dump.sh hosts/server/units/systemd/immich-dump.service hosts/server/units/systemd/immich-dump.timer hosts/server/sysext/payload.tsv
 core/state-snapshot	tests/core/state-snapshot.bats tests/helpers.bash hosts/server/scripts/state-snapshot.sh hosts/server/units/systemd/state-snapshot.service hosts/server/units/systemd/state-snapshot.timer hosts/server/sysext/payload.tsv hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+core/run-lifecycle	tests/core/run-lifecycle.bats tests/helpers.bash hosts/server/scripts/run-lifecycle.sh hosts/server/scripts/storage-layout.sh hosts/server/units/systemd/run-lifecycle@.service hosts/server/sysext/payload.tsv
 core/selinux-policy	tests/core/selinux-policy.bats	tests/helpers.bash	hosts/server/scripts/selinux-policy-converge.sh	hosts/server/units/systemd/selinux-nvidia-map.service	hosts/server/units/systemd/selinux-caddy-proxy.service	hosts/server/boot-units.list
 core/check	tests/core/check.bats tests/helpers.bash hosts/server/rootfs/usr/share/homelab/secrets.manifest hosts/server/runbook.md
 core/operator-access	tests/core/operator-access.bats tests/helpers.bash scripts/operator-access.sh hosts/server/runbook.md

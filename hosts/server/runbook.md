@@ -3019,6 +3019,73 @@ usable history, and the ref count is what `manifest.json` recorded for it. If
 `grep -r` ever finds the PAT under `/var/srv/repo-archive`, the shim did not run
 and that is a fault to report, not a rotation to do.
 
+### 6.2 Keep, inspect and clear a backup run
+
+A run is one recursive `tank@run-<id>` snapshot held while every service in it
+is backed up. The id is `<scope>-<UTC slot>` (`ssd` and `hdd` hourly, `r2` daily),
+so it is safe to compute again after a crash. `hosts/server/scripts/run-lifecycle.sh`
+and `hosts/server/units/systemd/run-lifecycle@.service` are the whole mechanism;
+`docs/backup-runs.md` states the lifecycle. A backup source starts an instance,
+and the three outcomes destroy the snapshot on their own; the commands below are
+for a run that is still in flight, or for one whose driver died before it could
+destroy.
+
+Read the active run. The state file is also the list of services this run still
+owes, and the deadline is the end of the retry window; it never moves.
+
+```sh
+sudo /usr/libexec/run-lifecycle status ssd
+sudo jq -r '.run_id, .deadline, (.services - .completed - .hook_failed)[]' \
+  /var/lib/homelab/run/state/"$(sudo cat /var/lib/homelab/run/active/ssd)".json
+sudo zfs list -H -o name -t snapshot -r tank | grep '@run-'
+sudo zfs holds -H tank@run-<id>          # one line per dataset, tag run-<id>
+```
+
+Complete one service by hand only when its backup has actually finished; the id
+is the active scope's, and marking a service the run has not covered is what
+`complete` refuses when the service is not in `.services`.
+
+```sh
+sudo /usr/libexec/run-lifecycle complete ssd files
+```
+
+Stop the run. `ExecStopPost` destroys the snapshot and releases the hold; a
+SIGTERM that reaches the script does the same through its own trap.
+
+```sh
+sudo systemctl stop run-lifecycle@ssd.service
+sudo /usr/libexec/run-lifecycle status ssd    # no active run
+sudo zfs list -H -o name -t snapshot -r tank | grep '@run-ssd-' || echo "destroyed"
+```
+
+Destroy one named run by hand when its driver is gone. `success` and `failure`
+destroy the same set; the outcome only names what the record says happened. The
+command releases only that run's `run-<id>` tag and destroys only snapshots whose
+name ends in `@run-<id>`.
+
+```sh
+sudo /usr/libexec/run-lifecycle finish <run-id> failure
+sudo /usr/libexec/run-lifecycle finish <run-id> failure    # idempotent
+```
+
+If the state file is gone too, release and destroy by the exact id in two steps.
+**Never use a wildcard here**: `tank@run-*` would take every run's snapshot,
+including one another source is still using. Read the names `zfs holds` printed
+and pass each one; the recursive destroy then takes its children.
+
+```sh
+sudo zfs holds -H tank@run-<id>
+sudo zfs release run-<id> tank@run-<id> tank/raw@run-<id> \
+  tank/state@run-<id> tank/state/apps@run-<id> tank/cache@run-<id>
+sudo zfs destroy -r tank@run-<id>
+```
+
+`begin` is idempotent: starting the same slot again finds the snapshot and its
+holds and runs no hook twice, so a retry is safe. A hook that fails still leaves
+the snapshot; it is the crash-consistent fallback, and the run ends failed after
+the other services finish. A run that never completes is destroyed at the end of
+its fixed retry window, so the hold cannot outlive the run.
+
 ## 7. Tailnet and access
 
 ### 7.1 The web terminal

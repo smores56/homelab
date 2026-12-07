@@ -1,0 +1,33 @@
+[Unit]
+Description=Hold one ZFS run snapshot for a backup run and destroy it on completion
+Documentation=https://github.com/smores56/homelab-platform
+# The run snapshot is recursive across the lifecycle datasets, so every one of
+# them must be mounted before the snapshot: a run that started early would
+# capture the root filesystem beneath the mountpoint. The readiness instances
+# arrive with the cache, state and raw migrations (#1402, #1403, #1404); the
+# hooks read application state, so the decrypted secrets are ordered in too.
+Requires=sops-decrypt.service zpool.service
+After=zpool.service zfs-ready@raw.service zfs-ready@state.service \
+      zfs-ready@state-apps.service zfs-ready@cache.service \
+      restic-init.service var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
+      sops-decrypt.service network-online.target
+Wants=zfs-ready@raw.service zfs-ready@state.service zfs-ready@state-apps.service \
+      zfs-ready@cache.service restic-init.service \
+      var-lib-restic-ssd.mount var-lib-restic-hdd.mount network-online.target
+# A run that fails is a missing restore point; the journal is the only other
+# place that shows up.
+OnFailure=deploy-page@%n.service
+
+[Service]
+Type=oneshot
+# %i is the backup source, ssd, hdd or r2. The run id is deterministic from the
+# source and the UTC slot, so a retry inside the slot resumes the same run.
+ExecStartPre=/usr/libexec/run-lifecycle begin %i
+ExecStart=/usr/libexec/run-lifecycle wait %i
+# A stop must destroy the snapshot instead of leaving it held: `wait` traps
+# SIGTERM and destroys, and this is the net for a kill that outran the trap.
+KillSignal=SIGTERM
+TimeoutStopSec=120
+ExecStopPost=/usr/libexec/run-lifecycle stop %i
+UMask=0077
+User=root

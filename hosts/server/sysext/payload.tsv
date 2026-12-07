@@ -78,6 +78,13 @@ hosts/server/units/systemd/restic-backup-r2.timer	/usr/lib/systemd/system/restic
 hosts/server/units/systemd/restic-verify.service	/usr/lib/systemd/system/restic-verify.service
 hosts/server/units/systemd/restic-verify.timer	/usr/lib/systemd/system/restic-verify.timer
 hosts/server/units/systemd/restic-init.service	/usr/lib/systemd/system/restic-init.service
+# The run lifecycle (SDLC #1380, T5): the program and the template that holds
+# one recursive run snapshot. The backup source that starts an instance and the
+# per-service backup that marks a service complete arrive with T6, so the
+# template has no [Install] section and no timer: nothing starts a run until a
+# caller names one.
+hosts/server/scripts/run-lifecycle.sh	/usr/libexec/run-lifecycle
+hosts/server/units/systemd/run-lifecycle@.service	/usr/lib/systemd/system/run-lifecycle@.service
 
 # The Immich dump is the second payload (SDLC #1240, T5 slice 3). It is a
 # workload job, not boot contract: the timer fires at 21:00 and a dump that did
