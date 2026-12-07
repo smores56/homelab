@@ -4,10 +4,10 @@
 #
 # The CLI is not in this image. The general deployment mounts `/srv/git`, and
 # this runs the checkout's own `sdlc_issues.py`, so the source of truth is
-# smores56/sdlc rather than a copy here. A missing checkout fails closed.
+# smores56/ai-sdlc rather than a copy here. A missing checkout fails closed.
 set -eu
 
-sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}
+sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/ai-sdlc}
 script=$sdlc_dir/sdlc_issues.py
 [ -r "$script" ] || {
 	printf 'sdlc: %s is unreadable; the sdlc checkout is not mounted\n' "$script" >&2

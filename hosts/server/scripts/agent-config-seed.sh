@@ -24,7 +24,7 @@ set -euo pipefail
 
 secrets_dir=${HOMELAB_SECRETS_DIR:-/run/homelab/secrets}
 template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/usr/share/homelab/agent}
-sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}
+sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/ai-sdlc}
 agent_root=${SMORTRESS_AGENT_ROOT:-/var/lib/state/agent}
 
 die() {

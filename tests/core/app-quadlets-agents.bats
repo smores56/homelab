@@ -630,7 +630,7 @@ unset _model_context
   local d=$BATS_TEST_TMPDIR
   printf 'machine-token\n' >"$d/machine"
   run env GH_TOKEN_FILE="$d/machine" sh -c \
-    'printf "protocol=https\nhost=github.com\npath=smores56/sdlc.git\n\n" | images/nanobot/bin/agent-git-credential get'
+    'printf "protocol=https\nhost=github.com\npath=smores56/ai-sdlc.git\n\n" | images/nanobot/bin/agent-git-credential get'
   assert_success
   assert_output 'username=x-access-token
 password=machine-token'
@@ -644,7 +644,7 @@ password=machine-token'
 @test "the sdlc wrapper reads the checkout and names no token file" {
   ! grep -qF '/run/secrets/' images/nanobot/bin/sdlc &&
     ! grep -q 'GH_TOKEN' images/nanobot/bin/sdlc &&
-    grep -qF 'sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}' images/nanobot/bin/sdlc &&
+    grep -qF 'sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/ai-sdlc}' images/nanobot/bin/sdlc &&
     grep -qF '[ -r "$script" ]' images/nanobot/bin/sdlc &&
     grep -qF 'exec python3 "$script" "$@"' images/nanobot/bin/sdlc
 }
@@ -655,11 +655,11 @@ password=machine-token'
     grep -qF 'exec /usr/bin/gh "$@"' images/nanobot/bin/gh
 }
 
-# nanobot discovers `$workspace/skills`; the seed links it at the sdlc checkout
+# nanobot discovers `$workspace/skills`; the seed links it at the ai-sdlc checkout
 # so an agent edit is a checkout edit the agent commits, never a second copy.
 @test "the seed links the general workspace at the sdlc checkout" {
   ! test -d hosts/server/rootfs/usr/share/homelab/agent/skills &&
-    grep -qF 'sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}' "$seed_script" &&
+    grep -qF 'sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/ai-sdlc}' "$seed_script" &&
     grep -qF 'target=$sdlc_dir/skills' "$seed_script" &&
     grep -qF 'leaving the workspace skills alone' "$seed_script" &&
     grep -qF 'if [[ $state == general ]]; then' "$seed_script" &&

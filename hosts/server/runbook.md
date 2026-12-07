@@ -804,7 +804,7 @@ the `sdlc` CLI and git all authenticate with the mounted machine token; there is
 no second token and no owner identity inside the agent.
 
 The CLI is not in the image. The general deployment mounts `/srv/git` and the
-wrapper runs `/srv/git/github.com/smores56/sdlc/sdlc_issues.py`. The general
+wrapper runs `/srv/git/github.com/smores56/ai-sdlc/sdlc_issues.py`. The general
 workspace's `skills/` is a symlink to that checkout's `skills/`, so an agent
 edit is a checkout edit, not a copy in the state dataset. The agent commits and
 pushes there with the machine credential. A missing checkout warns and leaves
@@ -817,10 +817,10 @@ fast-forwards the checkout; the symlink follows it.
 
 ```sh
 # Agent skill edit: edit through the workspace symlink, then commit/push.
-git -C /srv/git/github.com/smores56/sdlc status --short
-git -C /srv/git/github.com/smores56/sdlc add skills/<name>
-git -C /srv/git/github.com/smores56/sdlc commit -m 'docs(skills): ...'
-git -C /srv/git/github.com/smores56/sdlc push
+git -C /srv/git/github.com/smores56/ai-sdlc status --short
+git -C /srv/git/github.com/smores56/ai-sdlc add skills/<name>
+git -C /srv/git/github.com/smores56/ai-sdlc commit -m 'docs(skills): ...'
+git -C /srv/git/github.com/smores56/ai-sdlc push
 ```
 
 ## 3. Secrets and rotation
