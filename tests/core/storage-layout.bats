@@ -533,3 +533,285 @@ SH
         seen+="$path "
     done
 }
+
+# ---------------------------------------------------------------------------
+# Target lifecycle layout (SDLC #1380, T1). These tests describe the layout
+# T2..T4 migrate onto; the operative per-dataset tests above still prove the
+# host that boots today.
+# ---------------------------------------------------------------------------
+
+@test "the lifecycle layout is raw, state, the apps child, and cache" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${lifecycle_order[*]}" "raw state state/apps cache"
+    assert_equal "${lifecycle_mount[raw]}" /var/srv
+    assert_equal "${lifecycle_mount[state]}" /var/lib/state
+    assert_equal "${lifecycle_mount[state/apps]}" /var/lib/state/apps
+    assert_equal "${lifecycle_mount[cache]}" /var/lib/cache
+    assert_equal "${lifecycle_class[raw]}" raw
+    assert_equal "${lifecycle_class[state]}" state
+    assert_equal "${lifecycle_class[state/apps]}" state
+    assert_equal "${lifecycle_class[cache]}" cache
+    # Only the tenant boundary nests; every other lifecycle root is a child of
+    # the pool.
+    assert_equal "${lifecycle_parent[state/apps]}" state
+    assert_equal "${lifecycle_parent[raw]:-}" ""
+    assert_equal "${lifecycle_parent[state]:-}" ""
+    assert_equal "${lifecycle_parent[cache]:-}" ""
+}
+
+@test "the lifecycle plan is deterministic and names each dataset once" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(lifecycle_plan)" \
+        $'tank/raw /var/srv raw\ntank/state /var/lib/state state\ntank/state/apps /var/lib/state/apps state\ntank/cache /var/lib/cache cache'
+}
+
+@test "sourcing the table twice reproduces the plans byte for byte" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    lifecycle_before=$(lifecycle_plan)
+    service_plan_before=$(service_plan)
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${#lifecycle_order[@]}" 4
+    assert_equal "$(lifecycle_plan)" "$lifecycle_before"
+    assert_equal "$(service_plan)" "$service_plan_before"
+}
+
+@test "a path resolves to its lifecycle class by the longest root" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(path_class_for /var/srv)" raw
+    assert_equal "$(path_class_for /var/srv/photos/2024)" raw
+    assert_equal "$(path_class_for /srv/files/todos)" raw
+    assert_equal "$(path_class_for /srv)" raw
+    assert_equal "$(path_class_for /var/lib/state)" state
+    assert_equal "$(path_class_for /var/lib/state/apps/site)" state
+    assert_equal "$(path_class_for /var/lib/state/immich/postgres)" state
+    assert_equal "$(path_class_for /var/lib/cache)" cache
+    assert_equal "$(path_class_for /var/lib/cache/apps/containers)" cache
+    run path_class_for /var/lib/other
+    assert_failure
+    run path_class_for /srv-extra
+    assert_failure
+}
+
+@test "mutability follows the path class and the user content rule" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(path_mutability_for /var/srv/files)" user-mutable
+    assert_equal "$(path_mutability_for /srv/photos)" user-mutable
+    assert_equal "$(path_mutability_for /var/srv/books/title/x.epub)" user-mutable
+    assert_equal "$(path_mutability_for /var/srv/git)" user-mutable
+    assert_equal "$(path_mutability_for /var/srv/email)" user-mutable
+    assert_equal "$(path_mutability_for /var/srv/calendar)" user-mutable
+    assert_equal "$(path_mutability_for /var/srv/music)" immutable
+    assert_equal "$(path_mutability_for /var/srv/wallpapers)" immutable
+    assert_equal "$(path_mutability_for /var/srv/repo-archive)" immutable
+    assert_equal "$(path_mutability_for /var/lib/state/apps)" mutable
+    assert_equal "$(path_mutability_for /var/lib/cache/immich/media)" rebuildable
+}
+
+@test "the target ownership keeps the operator and tenant boundaries" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(path_owner_for /var/srv/git)" smores:smores
+    assert_equal "$(path_owner_for /srv/repo-archive)" smores:smores
+    assert_equal "$(path_owner_for /var/srv/wallpapers)" smores:smores
+    assert_equal "$(path_owner_for /var/lib/state/apps)" apps:apps
+    assert_equal "$(path_owner_for /var/srv/photos)" 1000:1000
+    assert_equal "$(path_mode_for /var/lib/state/apps)" 0700
+    assert_equal "$(path_mode_for /var/srv/photos)" 0750
+}
+
+@test "every project quota is well formed and on a classified path" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    bad=''
+    for path in "${!project_quota[@]}"; do
+        [[ ${project_quota[$path]} =~ ^[0-9]+[KMGT]$ ]] || bad="$bad $path(${project_quota[$path]})"
+        path_class_for "$path" >/dev/null || bad="$bad $path(no class)"
+    done
+    [[ -z $bad ]] || printf 'bad project quota:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+}
+
+@test "the tenant container storage is a quota'd cache path" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(path_class_for /var/lib/cache/apps/containers)" cache
+    assert_equal "$(project_quota_for /var/lib/cache/apps/containers)" 100G
+    run path_backed_up /var/lib/cache/apps/containers
+    assert_failure
+}
+
+@test "the tenant and the bounded writers keep their project quotas" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(project_quota_for /var/lib/state/apps)" 200G
+    assert_equal "$(project_quota_for /var/srv/repo-archive)" 50G
+    assert_equal "$(project_quota_for /var/lib/cache/immich/media)" 100G
+}
+
+@test "every operative dataset has one target path and class" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    declare -A seen=()
+    bad=''
+    for key in "${dataset_order[@]}"; do
+        target=$(dataset_target_for "$key") || {
+            bad="$bad $key(no target)"
+            continue
+        }
+        [[ -z ${seen[$target]:-} ]] || bad="$bad $key(duplicate $target)"
+        seen[$target]=$key
+        class=$(path_class_for "$target") || {
+            bad="$bad $key(no class for $target)"
+            continue
+        }
+        case $key in
+            raw/*) want=raw ;;
+            state/immich-media | state/agent-model) want=cache ;;
+            state/*) want=state ;;
+        esac
+        [[ $class == "$want" ]] || bad="$bad $key($class, want $want)"
+        mount=''
+        for lifecycle in "${lifecycle_order[@]}"; do
+            root=${lifecycle_mount[$lifecycle]}
+            [[ $target == "$root" || $target == "$root"/* ]] && mount=$lifecycle
+        done
+        [[ -n $mount ]] || bad="$bad $key($target outside every lifecycle root)"
+    done
+    for key in "${!dataset_target_path[@]}"; do
+        [[ -n ${dataset_mount[$key]:-} ]] || bad="$bad $key(unknown dataset)"
+    done
+    [[ -z $bad ]] || printf 'bad migration target:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+}
+
+@test "derived media and the model blob move to cache, not state" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_target_for state/immich-media)" /var/lib/cache/immich/media
+    assert_equal "$(path_class_for "$(dataset_target_for state/immich-media)")" cache
+    assert_equal "$(dataset_target_for state/agent-model)" /var/lib/cache/agent/model
+    assert_equal "$(path_class_for "$(dataset_target_for state/agent-model)")" cache
+}
+
+@test "cache is a lifecycle root but never a backup root" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${backup_roots[*]}" "/var/srv /var/lib/state"
+    assert_equal "${cache_roots[*]}" "/var/lib/cache"
+    for root in "${cache_roots[@]}"; do
+        run path_backed_up "$root"
+        assert_failure
+        run path_backed_up "$root/apps/containers"
+        assert_failure
+    done
+    run path_backed_up /srv/photos
+    assert_success
+    run path_backed_up /var/lib/state/apps
+    assert_success
+    run path_backed_up /var/lib/other
+    assert_failure
+}
+
+@test "a service path translates to its live backup path" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(snapshot_path_live /raw)" /var/srv
+    assert_equal "$(snapshot_path_live /raw/photos)" /var/srv/photos
+    assert_equal "$(snapshot_path_live /state)" /var/lib/state
+    assert_equal "$(snapshot_path_live /state/apps)" /var/lib/state/apps
+    assert_equal "$(snapshot_path_live /state/immich/postgres)" /var/lib/state/immich/postgres
+    run snapshot_path_live /cache/immich/media
+    assert_failure
+    for entry in "${lifecycle_snapshot_roots[@]}"; do
+        [[ ${entry#*:} != /var/lib/cache* ]] || fail "a snapshot root names cache"
+    done
+}
+
+@test "the service table replaces the restore units one for one" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${services[*]}" "${units[*]}"
+}
+
+@test "every service path is a backed-up raw or state path" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    bad=''
+    for service in "${services[@]}"; do
+        count=0
+        while IFS= read -r path; do
+            count=$((count + 1))
+            [[ $path == /raw/* || $path == /state/* ]] || bad="$bad $service:$path(not stable)"
+            live=$(snapshot_path_live "$path") || {
+                bad="$bad $service:$path(no live path)"
+                continue
+            }
+            path_class_for "$live" >/dev/null || bad="$bad $service:$path(no class)"
+            path_backed_up "$live" || bad="$bad $service:$path(cache)"
+        done < <(service_paths_for "$service")
+        ((count > 0)) || bad="$bad $service(no paths)"
+    done
+    [[ -z $bad ]] || printf 'bad service path:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+}
+
+@test "no snapshot path belongs to two services" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    declare -A seen=()
+    bad=''
+    for service in "${services[@]}"; do
+        while IFS= read -r path; do
+            [[ -z ${seen[$path]:-} ]] || bad="$bad $path(${seen[$path]},$service)"
+            seen[$path]=$service
+        done < <(service_paths_for "$service")
+    done
+    [[ -z $bad ]] || printf 'shared snapshot path:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+}
+
+@test "every service has a cadence and only declared hooks" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    bad=''
+    for service in "${services[@]}"; do
+        case $(service_cadence_for "$service") in
+            hourly | daily) ;;
+            *) bad="$bad $service($(service_cadence_for "$service"))" ;;
+        esac
+    done
+    [[ -z $bad ]] || printf 'bad cadence:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+    assert_equal "$(service_cadence_for photos)" hourly
+    assert_equal "$(service_cadence_for music)" daily
+    assert_equal "$(service_cadence_for repo-archive)" daily
+    assert_equal "$(service_hook_for photos)" /usr/libexec/immich-dump
+    assert_equal "$(service_hook_for files)" ""
+}
+
+@test "the declared hook is shipped at the path the table names" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    hook=$(service_hook_for photos)
+    [[ -n $hook ]]
+    run grep -F "hosts/server/scripts/immich-dump.sh"$'\t'"$hook" hosts/server/sysext/payload.tsv
+    assert_success
+}
+
+@test "the service plan is stable and names every service once" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    plan=$(service_plan)
+    assert_equal "$(printf '%s\n' "$plan" | grep -c .)" "${#services[@]}"
+    assert_equal "$(printf '%s\n' "$plan" | head -n 1)" \
+        "files hourly /raw/files /state/syncthing"
+    assert_equal "$(printf '%s\n' "$plan" | grep '^photos ')" \
+        "photos hourly /raw/photos /state/immich /usr/libexec/immich-dump"
+    assert_equal "$(service_plan)" "$plan"
+}

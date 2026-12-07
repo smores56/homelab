@@ -2,14 +2,20 @@
 # The one storage table for smortress (SDLC #701, T6 of the data plane).
 #
 # Sourced by init-zpool, zfs-ready and restic-plane-common; never run on its
-# own. Data is laid out by kind: `raw/<group>` datasets hold the files the
-# system exists to serve, and `state/<app>` datasets hold the service state
-# that cannot be rebuilt from them. Everything else under /var/lib is
-# rebuildable and has no dataset, no snapshot and no backup.
+# own. The per-dataset rows below describe the host that boots today: data is
+# laid out by kind, `raw/<group>` datasets hold the files the system exists to
+# serve, `state/<app>` datasets hold the service state that cannot be rebuilt
+# from them, and everything else under /var/lib is rebuildable. They stay
+# operative until the migrations in SDLC #1380 land.
 #
-# A unit is the backup and restore unit: one application, and the fixed set of
-# datasets restored together. One Restic snapshot names every dataset path in
-# the unit, so a restore takes one point in time.
+# The lifecycle tables at the bottom of this file are the target those
+# migrations move onto: three lifecycle datasets, path classes, project quotas,
+# the service table and the structural cache exclusion. T1 states them only;
+# nothing here creates, mounts or moves a dataset.
+#
+# A unit is the current backup and restore unit: one application and the fixed
+# set of datasets restored together. The target keeps the service as that unit
+# but makes a run the consistency boundary.
 #
 # shellcheck disable=SC2034  # sourced library: consumers use a subset
 
@@ -370,4 +376,255 @@ mountpoint_aliases() { # key
   case $mountpoint in
     */var/srv/*) printf '%s\n' "${mountpoint/\/var\/srv//srv}" ;;
   esac
+}
+
+# ---------------------------------------------------------------------------
+# Target lifecycle layout (SDLC #1380, T1).
+#
+# The per-dataset tables above still drive init-zpool, zfs-ready, the checks and
+# the Restic plane, so they must not change until T2..T4 migrate the host onto
+# the roots below, in the order cache, state, raw. The tables here are the
+# authoritative description those migrations and the run/service plane (T5,
+# T6) are written against. Do not feed a lifecycle row to init-zpool: creating
+# or mounting one is a migration step with a window and a rollback.
+# ---------------------------------------------------------------------------
+
+#: Lifecycle datasets in creation order. `raw`, `state` and `cache` are direct
+#: children of the pool; `state/apps` is the one child dataset because the
+#: tenant's ownership and quota are a hard boundary.
+lifecycle_order=(raw state state/apps cache)
+declare -A lifecycle_mount=(
+  [raw]=/var/srv
+  [state]=/var/lib/state
+  ["state/apps"]=/var/lib/state/apps
+  [cache]=/var/lib/cache
+)
+declare -A lifecycle_class=(
+  [raw]=raw
+  [state]=state
+  ["state/apps"]=state
+  [cache]=cache
+)
+#: An entry here names a lifecycle dataset's parent; a missing key is a direct
+#: child of the pool. Only the tenant boundary is allowed to nest.
+declare -A lifecycle_parent=(
+  ["state/apps"]=state
+)
+
+#: The deterministic plan a renderer prints: dataset, mountpoint and class in
+#: creation order. Re-sourcing this file reproduces it byte for byte.
+lifecycle_plan() {
+  local key
+  for key in "${lifecycle_order[@]}"; do
+    printf '%s %s %s\n' \
+      "$(dataset_name "$key")" \
+      "${lifecycle_mount[$key]:?unknown lifecycle dataset: $key}" \
+      "${lifecycle_class[$key]:?no class for lifecycle dataset: $key}"
+  done
+}
+
+#: `/srv` is the same tree as `/var/srv` (the ostree symlink), so every lookup
+#: canonicalises the alias before matching.
+path_canonical() { # path
+  local path=$1
+  case $path in
+    /srv | /srv/*) printf '/var/srv%s\n' "${path#/srv}" ;;
+    *) printf '%s\n' "$path" ;;
+  esac
+}
+
+#: What a path is for. The longest matching root wins. A path outside every
+#: root is not storage this host owns.
+declare -A path_class=(
+  ["/var/srv"]=raw
+  ["/var/lib/state"]=state
+  ["/var/lib/cache"]=cache
+)
+path_class_for() { # path
+  local path root best='' found=''
+  path=$(path_canonical "$1")
+  for root in "${!path_class[@]}"; do
+    [[ $path == "$root" || $path == "$root"/* ]] || continue
+    if [[ -z $best || ${#root} -gt ${#best} ]]; then
+      best=$root
+      found=${path_class[$root]}
+    fi
+  done
+  [[ -n $best ]] || return 1
+  printf '%s\n' "$found"
+}
+
+#: Raw paths an application may write user-facing content into; every other raw
+#: path is immutable. State is application state and is writable by definition;
+#: cache is rebuildable and never enters a snapshot.
+declare -A path_mutability=(
+  ["/var/srv/files"]=user-mutable
+  ["/var/srv/photos"]=user-mutable
+  ["/var/srv/books"]=user-mutable
+  ["/var/srv/git"]=user-mutable
+  ["/var/srv/email"]=user-mutable
+  ["/var/srv/calendar"]=user-mutable
+)
+path_mutability_for() { # path
+  local path root best='' found='' class
+  path=$(path_canonical "$1")
+  class=$(path_class_for "$path") || return 1
+  case $class in
+    raw)
+      for root in "${!path_mutability[@]}"; do
+        [[ $path == "$root" || $path == "$root"/* ]] || continue
+        if [[ -z $best || ${#root} -gt ${#best} ]]; then
+          best=$root
+          found=${path_mutability[$root]}
+        fi
+      done
+      printf '%s\n' "${found:-immutable}"
+      ;;
+    state) printf 'mutable\n' ;;
+    cache) printf 'rebuildable\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+#: Root ownership and mode. The defaults are the core owner and the mode the
+#: tenant cannot read; `state/apps` is the tenant's own tree.
+declare -A path_owner=(
+  ["/var/srv/git"]=smores:smores
+  ["/var/srv/repo-archive"]=smores:smores
+  ["/var/srv/wallpapers"]=smores:smores
+  ["/var/lib/state/apps"]=apps:apps
+)
+declare -A path_mode=(
+  ["/var/lib/state/apps"]=0700
+)
+: "${path_owner_default:=1000:1000}"
+: "${path_mode_default:=0750}"
+path_owner_for() { printf '%s\n' "${path_owner[$(path_canonical "$1")]:-$path_owner_default}"; }
+path_mode_for() { printf '%s\n' "${path_mode[$(path_canonical "$1")]:-$path_mode_default}"; }
+
+#: Project quotas on directories, not datasets. The values bound what ZFS
+#: accounts to the path's project; the appended per-app quotas stay in the
+#: tenant plan. `cache/apps/containers` is the tenant's rootless Podman storage
+#: and is bounded here rather than left to fill the cache root.
+declare -A project_quota=(
+  ["/var/lib/state/apps"]=200G
+  ["/var/srv/repo-archive"]=50G
+  ["/var/lib/cache/immich/media"]=100G
+  ["/var/lib/cache/apps/containers"]=100G
+)
+project_quota_for() { printf '%s\n' "${project_quota[$(path_canonical "$1")]:-}"; }
+
+#: Where each operative dataset's contents land. This is the migration map: it
+#: proves every tree this host holds has a target class before T2..T4 execute
+#: the move.
+declare -A dataset_target_path=(
+  ["raw/files"]=/var/srv/files
+  ["raw/photos"]=/var/srv/photos
+  ["raw/books"]=/var/srv/books
+  ["raw/music"]=/var/srv/music
+  ["raw/wallpapers"]=/var/srv/wallpapers
+  ["raw/git"]=/var/srv/git
+  ["raw/email"]=/var/srv/email
+  ["raw/calendar"]=/var/srv/calendar
+  ["raw/repo-archive"]=/var/srv/repo-archive
+  ["state/apps"]=/var/lib/state/apps
+  ["state/immich-postgres"]=/var/lib/state/immich/postgres
+  ["state/immich-dumps"]=/var/lib/state/immich/dumps
+  ["state/immich-media"]=/var/lib/cache/immich/media
+  ["state/syncthing-config"]=/var/lib/state/syncthing/config
+  ["state/opdshelf"]=/var/lib/state/opdshelf
+  ["state/navidrome"]=/var/lib/state/navidrome
+  ["state/agent-local"]=/var/lib/state/agent/local
+  ["state/agent-general"]=/var/lib/state/agent/general
+  ["state/agent-model"]=/var/lib/cache/agent/model
+  ["state/agent-feeds"]=/var/lib/state/agent/feeds
+  ["state/agent-media"]=/var/lib/state/agent/media
+)
+dataset_target_for() { printf '%s\n' "${dataset_target_path[$1]:?unknown dataset key: $1}"; }
+
+#: The only roots a backup may walk. Cache is a lifecycle root on purpose, not
+#: a backup root: excluding it by class is what keeps it out of every snapshot,
+#: including the tenant's rebuildable container storage.
+backup_roots=(/var/srv /var/lib/state)
+cache_roots=(/var/lib/cache)
+path_backed_up() { # path
+  local class
+  class=$(path_class_for "$(path_canonical "$1")") || return 1
+  [[ $class != cache ]]
+}
+
+#: The stable paths a run snapshot exposes to a service. The first segment is
+#: the lifecycle and the rest is the path inside that lifecycle root; cache has
+#: no entry because it is never staged.
+lifecycle_snapshot_roots=(
+  /raw:/var/srv
+  /state:/var/lib/state
+)
+snapshot_path_live() { # /raw/<group> or /state/<service>
+  local path=$1 entry prefix live
+  for entry in "${lifecycle_snapshot_roots[@]}"; do
+    prefix=${entry%%:*}
+    live=${entry#*:}
+    [[ $path == "$prefix" || $path == "$prefix"/* ]] || continue
+    printf '%s%s\n' "$live" "${path#"$prefix"}"
+    return 0
+  done
+  return 1
+}
+
+#: Services in backup order, one restic snapshot each per run. A service names
+#: stable snapshot paths, so a cache path can never enter the table. The service
+#: set is the current restore-unit set: the migration must not lose a recovery
+#: point, only stop tying it to a dataset.
+services=(files photos books music wallpapers git apps repo-archive feeds agent-media
+  agent-local agent-general)
+declare -A service_paths=(
+  [files]="/raw/files /state/syncthing"
+  [photos]="/raw/photos /state/immich"
+  [books]="/raw/books /state/opdshelf"
+  [music]="/raw/music /state/navidrome"
+  [wallpapers]="/raw/wallpapers"
+  [git]="/raw/git"
+  [apps]="/state/apps"
+  ["repo-archive"]="/raw/repo-archive"
+  [feeds]="/raw/email /raw/calendar /state/agent/feeds"
+  ["agent-media"]="/state/agent/media"
+  ["agent-local"]="/state/agent/local"
+  ["agent-general"]="/state/agent/general"
+)
+#: A hook writes a consistent dump into the service's state tree before the
+#: snapshot. A hook failure fails that service; the ZFS snapshot remains the
+#: crash-consistent fallback.
+declare -A service_hook=(
+  [photos]=/usr/libexec/immich-dump
+)
+#: Default cadence. A raw-only service whose scan cannot fit the hourly budget
+#: is marked daily and skipped by the hourly run.
+declare -A service_cadence=(
+  [music]=daily
+  ["repo-archive"]=daily
+)
+: "${service_cadence_default:=hourly}"
+
+service_paths_for() { # service
+  local -a paths
+  read -ra paths <<<"${service_paths[$1]:?unknown service: $1}"
+  printf '%s\n' "${paths[@]}"
+}
+service_hook_for() { printf '%s\n' "${service_hook[$1]:-}"; }
+service_cadence_for() { printf '%s\n' "${service_cadence[$1]:-$service_cadence_default}"; }
+
+#: The deterministic service plan a renderer prints: name, cadence, snapshot
+#: paths and an optional hook, one service per line.
+service_plan() {
+  local service path hook
+  for service in "${services[@]}"; do
+    printf '%s %s' "$service" "$(service_cadence_for "$service")"
+    while IFS= read -r path; do
+      printf ' %s' "$path"
+    done < <(service_paths_for "$service")
+    hook=$(service_hook_for "$service")
+    [[ -z $hook ]] || printf ' %s' "$hook"
+    printf '\n'
+  done
 }
