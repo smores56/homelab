@@ -334,14 +334,18 @@ rollback entry when they run out.
 **A green verdict** is `greenboot-healthcheck.service` exiting 0, with the arm
 unit active in the same boot; the edge's check is
 `/etc/greenboot/check/required.d/10-health.sh` over this box's assertions
-(`/etc/greenboot/assertions.d/10-health.sh`): `photos.sammohr.dev` answering
-`200`, `opds.sammohr.dev` answering `401`, `recovery.sammohr.dev` answering
-`401` (a reader that will not start fails the boot), `caddy` active, and the
-tailnet joined — inside a 60 s budget. **A red verdict** is that unit exiting non-zero
-with the check's own report lines (`10-health: photos.sammohr.dev: answered
-<code>, expected 200`, `10-health: caddy: not active`, `10-health: tailscale: not
-joined within 60s`, then `10-health: this deployment is not serving; greenboot
-will roll it back`), no arm in that boot, and the counter left to be spent.
+(`/etc/greenboot/assertions.d/10-health.sh`): `bootstrap.sammohr.dev` answering
+`302`, `sammohr.dev` answering `200`, `resume.sammohr.dev` answering `302`,
+`keyboards.sammohr.dev` answering `301`, `mta-sts.sammohr.dev` answering `200`
+for its policy path, `caddy` active, and the tailnet joined — inside a 60 s
+budget. The names Caddy proxies to smortress (`photos.sammohr.dev`,
+`opds.sammohr.dev`, `recovery.sammohr.dev`) are probed once and printed as
+advisory lines; their status is the upstream's, so it never fails the boot. **A
+red verdict** is that unit exiting non-zero with the check's own report lines
+(`10-health: sammohr.dev: answered <code>, expected 200`, `10-health: caddy: not
+active`, `10-health: tailscale: not joined within 60s`, then `10-health: this
+deployment is not serving; greenboot will roll it back`), no arm in that boot,
+and the counter left to be spent.
 
 Prove it on a host that has just booted:
 

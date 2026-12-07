@@ -309,10 +309,11 @@ sudo ls /run/recovery/view             # /raw, /state, ... one per service path
 sudo ls /run/recovery/view/raw | head
 ```
 
-`401` unauthenticated is "the gate works", not a failure: greenboot's edge
-assertion expects exactly that, and `scripts/verify-fleet.sh` asserts it with the
-Basic challenge from outside. A `502` here is the reader or the file server, not
-the network; a `200` before anyone logged in is the gate missing.
+`401` unauthenticated is "the gate works", not a failure: the edge's greenboot
+check reports the name as an advisory probe (it never fails the boot), and
+`scripts/verify-fleet.sh` asserts it with the Basic challenge from outside. A
+`502` here is the reader or the file server, not the network; a `200` before
+anyone logged in is the gate missing.
 
 ## Rotation
 
@@ -373,8 +374,9 @@ is why a single shared password is accountable here.
 - **A single `restic mount` is a single point of failure.** The unit restarts and
   the next authenticated request unlocks again; the edge has 4 GB and the mount
   measured 391 MiB after browsing the photos tree. A reader that will not start
-  at all fails the edge's greenboot assertion on `recovery.sammohr.dev` and the
-  deployment is rolled back, which is a different failure from a dead mount.
+  at all answers `502`, which the edge's greenboot check reports as an advisory
+  line rather than rolling the deployment back; the failure is caught by
+  `scripts/verify-fleet.sh` and the drill below, not by the boot verdict.
 
 ## The drill: smortress powered off
 
