@@ -157,8 +157,11 @@ sysext_shared=.github/workflows/publish-sysext.yml
 containerfile=hosts/$host/Containerfile
 manifest=hosts/$host/sysext/payload.tsv
 # One malformed row must fail the classifier, not empty the payload sets the
-# process substitutions below read.
-[[ -r $manifest ]] && { tsv_rows "$manifest" 2 >/dev/null || die "malformed payload manifest: $manifest"; }
+# process substitutions below read. The validated rows are kept once, so the
+# owner loop reads the same parse rather than the manifest a second time.
+if [[ -r $manifest ]]; then
+  manifest_rows=$(tsv_rows "$manifest" 2) || die "malformed payload manifest: $manifest"
+fi
 for file in "$containerfile" "$image_workflow"; do
   [[ -r $file ]] || die "cannot read $file"
 done
@@ -467,7 +470,7 @@ if [[ -r hosts/$host/boot-units.list && -d hosts/$host/units/systemd ]]; then
       [[ $dest == */ ]] && dest="${dest}${source##*/}"
       [[ $dest == /usr/lib/systemd/system/* ]] || continue
       unit_row[${dest##*/}]=1
-    done <"$manifest"
+    done <<<"$manifest_rows"
   fi
   while IFS= read -r file; do
     unit=${file##*/}

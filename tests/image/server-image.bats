@@ -51,6 +51,17 @@ contains() {
 	assert_success
 }
 
+# The deploy checks read the payload manifest once, through the validated parse,
+# and the loop over its rows consumes that parse. A hand-parse beside the
+# validated rows is the stale reader the migration closes (SDLC #21): it skips
+# only an empty source, so a leading-space comment with a tab is read as a row.
+@test "the deploy checks read the payload manifest through the validated parse" {
+	local deploy=hosts/server/check/deploy.sh
+	contains 'manifest_rows=$(tsv_rows "$sysext_manifest" 2)' "$deploy"
+	contains 'done <<<"$manifest_rows"' "$deploy"
+	refute grep -qF 'done <"$sysext_manifest"' "$deploy"
+}
+
 # --check only validates the Butane source with the pinned binary; the two forms
 # differ in whether the autorebase units survive, so both are the group's claim.
 @test "the synthetic render passes --check, stock and FCOS media" {

@@ -154,7 +154,7 @@ while IFS=$'\t' read -r source dest; do
     check "the extension's symlink starts $unit" \
       grep -qxF "L /etc/systemd/system/$target.wants/$unit - - - - $dest" "$sysext_tmpfiles"
   done
-done <"$sysext_manifest"
+done <<<"$manifest_rows"
 
 # Serve topology (review finding G1 of design #748). The wallpaper library is the
 # fourth core route and the only one that is not a loopback port: an absolute

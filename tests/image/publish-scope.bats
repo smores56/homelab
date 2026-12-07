@@ -57,8 +57,15 @@ scope_fixture() { # <name>: prints the fixture repo's path
 	: >"$repo/hosts/server/units/systemd/boot.service"
 	: >"$repo/hosts/server/units/systemd/moved.service"
 	printf 'boot.service\n' >"$repo/hosts/server/boot-units.list"
-	printf 'hosts/server/units/systemd/moved.service\t/usr/lib/systemd/system/moved.service\n' \
+	# The owner loop reads the validated parse, never the manifest itself: the
+	# leading-space comment carries a tab and a unit-like second field, and the
+	# row ends in CRLF. A raw loop reads the comment as boot.service's owner and
+	# loses moved.service to the trailing CR; both verdicts are unchanged here
+	# (SDLC #21).
+	printf 'hosts/server/units/systemd/moved.service\t/usr/lib/systemd/system/moved.service\r\n' \
 		>"$repo/hosts/server/sysext/payload.tsv"
+	printf '  # boot.service is the image\047s\t/usr/lib/systemd/system/boot.service\n' \
+		>>"$repo/hosts/server/sysext/payload.tsv"
 	printf 'FROM scratch\n' >"$repo/.github/workflows/publish-sysext.yml"
 	for artifact in image sysext; do
 		{
