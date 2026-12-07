@@ -113,7 +113,6 @@ instead, is `docs/datasets.md`.
 | `music` | `/raw/music`, `/state/navidrome` | `/var/srv/music`, `/var/lib/state/navidrome` |
 | `wallpapers` | `/raw/wallpapers` | `/var/srv/wallpapers` |
 | `git` | `/raw/git` | `/var/srv/git` |
-| `apps` | `/state/apps` | `/var/lib/state/apps` |
 | `repo-archive` | `/raw/repo-archive` | `/var/srv/repo-archive` |
 | `feeds` | `/raw/email`, `/raw/calendar`, `/state/agent/feeds` | `/var/srv/email`, `/var/srv/calendar`, `/var/lib/state/agent/feeds` |
 | `agent-media` | `/state/agent/media` | `/var/lib/state/agent/media` |
@@ -141,7 +140,6 @@ only a pre-migration snapshot is still present and served at the same paths:
 | `/email` | `/raw/email` |
 | `/calendar` | `/raw/calendar` |
 | `/repo-archive` | `/raw/repo-archive` |
-| `/lib/apps` | `/state/apps` |
 | `/lib/immich/postgres` | `/state/immich/postgres` |
 | `/lib/immich/dumps` | `/state/immich/dumps` |
 | `/lib/syncthing/config` | `/state/syncthing/config` |
@@ -151,7 +149,6 @@ only a pre-migration snapshot is still present and served at the same paths:
 | `/lib/agent/general` | `/state/agent/general` |
 | `/lib/agent/feeds` | `/state/agent/feeds` |
 | `/lib/agent/media` | `/state/agent/media` |
-| `/lib/state/apps` | `/state/apps` |
 | `/lib/state/immich/postgres` | `/state/immich/postgres` |
 | `/lib/state/immich/dumps` | `/state/immich/dumps` |
 | `/lib/state/syncthing/config` | `/state/syncthing/config` |
@@ -162,7 +159,7 @@ only a pre-migration snapshot is still present and served at the same paths:
 | `/lib/state/agent/feeds` | `/state/agent/feeds` |
 | `/lib/state/agent/media` | `/state/agent/media` |
 
-The last ten rows are the window between the state move and the service plane:
+The last nine rows are the window between the state move and the service plane:
 the snapshots taken there record the new `/var/lib/state` tree with `/var/lib`
 dropped, so `/lib/state/opdshelf` is the same tree as `/state/opdshelf`.
 

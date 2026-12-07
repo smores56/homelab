@@ -282,7 +282,6 @@ service_paths_json() { # <service>
 declare -A run_root_stage=(
   [raw]=/raw
   [state]=/state
-  ["state/apps"]=/state/apps
 )
 run_root_stage_for() { printf '%s\n' "${run_root_stage[$1]:?unknown run root: $1}"; }
 
@@ -296,10 +295,6 @@ run_snapshot_host_path() { # <run-id> <stable path>
       root=${lifecycle_mount[raw]:?unknown lifecycle root: raw}/.zfs/snapshot/run-$id
       printf '%s%s\n' "$root" "${path#/raw}"
       ;;
-    /state/apps | /state/apps/*)
-      root=${lifecycle_mount["state/apps"]:?unknown lifecycle root: state/apps}/.zfs/snapshot/run-$id
-      printf '%s%s\n' "$root" "${path#/state/apps}"
-      ;;
     /state | /state/*)
       root=${lifecycle_mount[state]:?unknown lifecycle root: state}/.zfs/snapshot/run-$id
       printf '%s%s\n' "$root" "${path#/state}"
@@ -308,14 +303,13 @@ run_snapshot_host_path() { # <run-id> <stable path>
   esac
 }
 
-# Bind the run snapshot's three roots at the stable paths a service's recorded
-# paths name. Parent before child, because /state/apps is a nested dataset whose
-# own snapshot must shadow the parent's empty mountpoint. Every lookup is touched
-# once: the .zfs automount is lazy, and restic would prune an untouched entry as
-# cross-device with --one-file-system.
+# Bind the run snapshot's lifecycle roots at the stable paths a service's
+# recorded paths name. Every lookup is touched once: the .zfs automount is lazy,
+# and restic would prune an untouched entry as cross-device with
+# --one-file-system.
 stage_run_roots() { # <run-id>
   local id=$1 key source
-  for key in raw state state/apps; do
+  for key in raw state; do
     source=${lifecycle_mount[$key]:?unknown lifecycle root: $key}
     source=$source/.zfs/snapshot/run-$id
     if [[ ! -d $source ]]; then

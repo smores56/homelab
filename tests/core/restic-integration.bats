@@ -723,7 +723,7 @@ every_hourly_service() {
 @test "the backup driver and every timer carry the feeds readiness instance" {
     service_unit=hosts/server/units/systemd/restic-backup@.service
     for key in After Wants; do
-        for instance in raw-email raw-calendar state state-apps cache; do
+        for instance in raw-email raw-calendar state cache; do
             assert_contains "$(unit_directive "$service_unit" "$key")" \
                 "zfs-ready@$instance.service"
         done

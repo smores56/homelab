@@ -39,11 +39,10 @@ declare -A dataset_mount=(
   ["raw/calendar"]=/var/srv/calendar
   ["raw/repo-archive"]=/var/srv/repo-archive
   # The state root (SDLC #1380 T3): one dataset at /var/lib/state. Every state
-  # service's contents live in a directory under it; only the tenant boundary
-  # keeps a child dataset. The cache-bound state datasets below are moved by T2
-  # and keep their old paths until that migration lands.
+  # service's contents live in a directory under it. The cache-bound state
+  # datasets below are moved by T2 and keep their old paths until that migration
+  # lands.
   ["state"]=/var/lib/state
-  ["state/apps"]=/var/lib/state/apps
   ["state/immich-postgres"]=/var/lib/state/immich/postgres
   ["state/immich-dumps"]=/var/lib/state/immich/dumps
   # Immich's derived media: thumbnails, transcodes, upload staging, avatars and
@@ -87,7 +86,7 @@ dataset_parents=(state)
 #: Every table key in a deterministic order: data paths then state services.
 #: Associative arrays have no order, and the per-unit paths are compared.
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
-  raw/email raw/calendar raw/repo-archive state state/apps state/immich-postgres
+  raw/email raw/calendar raw/repo-archive state state/immich-postgres
   state/immich-dumps
   state/immich-media
   state/syncthing-config state/opdshelf state/navidrome
@@ -99,11 +98,10 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
 #: directories inside it. The state services folded into `tank/state` in
 #: SDLC #1380 T3, so a state key missing here is a directory inside the state
 #: root dataset. `dataset_roots` is what init-zpool creates and what a readiness
-#: unit probes; `dataset_order` is every path a unit or a Quadlet may name.
-#: `state/apps` stays a child dataset because the tenant's ownership and quota
-#: are a hard boundary; the two cache-bound state datasets keep their rows until
-#: T2 moves them under the cache root.
-dataset_roots=(raw state state/apps state/immich-media state/agent-model)
+#: unit probes; `dataset_order` is every path a unit or a Quadlet may name. The
+#: two cache-bound state datasets keep their rows until T2 moves them under the
+#: cache root.
+dataset_roots=(raw state state/immich-media state/agent-model)
 
 #: The dataset that holds a key's contents. A raw group is a directory inside
 #: `tank/raw` and a state service is a directory inside `tank/state`; a key
@@ -157,7 +155,6 @@ dataset_relative_for() { # key
 #: capture is the unattended, internet-driven writer into a raw dataset, and it
 #: is the only one whose size the operator does not choose.
 declare -A dataset_quota=(
-  ["state/apps"]=200G
   ["state/immich-media"]=100G
 )
 
@@ -171,16 +168,13 @@ declare -A dataset_root_owner=(
   ["raw/git"]=smores:smores
   ["raw/repo-archive"]=smores:smores
   ["raw/wallpapers"]=smores:smores
-  # The tenant account by name, never by id: systemd-sysusers allocates the id,
-  # so a number here would hand /var/lib/state/apps to whoever holds it after the account
-  # is recreated. init-zpool resolves the name when it chowns, and the pool unit
-  # is ordered After=systemd-sysusers.service for exactly that reason — it sets
-  # DefaultDependencies=no, so nothing would otherwise order it there.
-  ["state/apps"]=apps:apps
+  # The operator is named rather than numbered: systemd-sysusers allocates the
+  # id, so a number here would go stale. init-zpool resolves the name when it
+  # chowns, and the pool unit is ordered After=systemd-sysusers.service for
+  # exactly that reason — it sets DefaultDependencies=no, so nothing would
+  # otherwise order it there.
 )
-declare -A dataset_root_mode=(
-  ["state/apps"]=0700
-)
+declare -A dataset_root_mode=()
 : "${dataset_root_owner_default:=1000:1000}"
 : "${dataset_root_mode_default:=0750}"
 
@@ -331,7 +325,6 @@ declare -A unit_datasets=(
   [music]="raw/music state/navidrome"
   [wallpapers]="raw/wallpapers"
   [git]="raw/git"
-  [apps]="state/apps"
   ["repo-archive"]="raw/repo-archive"
   # A gateway's state is its sessions, its memory and its skills: not derivable
   # from anything else on the host, so it is a recovery point. The model file is
@@ -347,7 +340,7 @@ declare -A unit_datasets=(
   # copy of a script this system keeps, and the audit log is append-only.
   ["agent-media"]="state/agent-media"
 )
-units=(files photos books music wallpapers git apps repo-archive feeds agent-media agent-local
+units=(files photos books music wallpapers git repo-archive feeds agent-media agent-local
   agent-general)
 
 #: Datasets deliberately in no unit. state/agent-model holds one 15.4 GiB GGUF
@@ -356,7 +349,7 @@ units=(files photos books music wallpapers git apps repo-archive feeds agent-med
 #: snapshot and in R2, for no restore value at all. A restore that needs it runs
 #: the fetch; the gateway cannot start without it, which is loud and correct.
 #: The state root itself is a container: each service's directory is restored by
-#: its unit, and `state/apps` is the one child dataset with a unit of its own.
+#: its unit.
 dataset_unrestored=(state/agent-model state/immich-media state)
 
 #: Directories outside the state root that a remaining state dataset mounts
@@ -433,8 +426,7 @@ dataset_for_stage_path() { # path
 #: State services share the root dataset's instance (`state`), so they are
 #: ordered after one probe; a raw group keeps its own instance (`raw-files`)
 #: because the Quadlets name it and zfs-ready maps it to `tank/raw` after the T4
-#: merge; only the tenant child and the not-yet-migrated cache datasets keep
-#: their own instances.
+#: merge; only the not-yet-migrated cache datasets keep their own instances.
 readiness_instance() {
   local root
   root=$(dataset_root_for "$1")
@@ -470,9 +462,9 @@ readiness_mountpoint() { # key
   return 1
 }
 
-#: Dataset key from a readiness instance (`raw-files`, `state`, `state-apps`,
-#: `cache`). A lifecycle root is its own instance because it has no slash; a
-#: state service shares the root dataset's instance among the actual datasets.
+#: Dataset key from a readiness instance (`raw-files`, `state`, `cache`). A
+#: lifecycle root is its own instance because it has no slash; a state service
+#: shares the root dataset's instance among the actual datasets.
 readiness_key() {
   local instance=$1 key
   is_lifecycle_ready "$instance" && {
@@ -535,13 +527,11 @@ mountpoint_aliases() { # key
 # ---------------------------------------------------------------------------
 
 #: Lifecycle datasets in creation order. `raw`, `state` and `cache` are direct
-#: children of the pool; `state/apps` is the one child dataset because the
-#: tenant's ownership and quota are a hard boundary.
-lifecycle_order=(raw state state/apps cache)
+#: children of the pool; no lifecycle dataset nests.
+lifecycle_order=(raw state cache)
 declare -A lifecycle_mount=(
   [raw]=/var/srv
   [state]=/var/lib/state
-  ["state/apps"]=/var/lib/state/apps
   [cache]=/var/lib/cache
 )
 # Tests root the lifecycle roots in a scratch tree the same way they root the
@@ -555,14 +545,11 @@ fi
 declare -A lifecycle_class=(
   [raw]=raw
   [state]=state
-  ["state/apps"]=state
   [cache]=cache
 )
 #: An entry here names a lifecycle dataset's parent; a missing key is a direct
-#: child of the pool. Only the tenant boundary is allowed to nest.
-declare -A lifecycle_parent=(
-  ["state/apps"]=state
-)
+#: child of the pool. Nothing nests today.
+declare -A lifecycle_parent=()
 
 #: The deterministic plan a renderer prints: dataset, mountpoint and class in
 #: creation order. Re-sourcing this file reproduces it byte for byte.
@@ -639,30 +626,23 @@ path_mutability_for() { # path
   esac
 }
 
-#: Root ownership and mode. The defaults are the core owner and the mode the
-#: tenant cannot read; `state/apps` is the tenant's own tree.
+#: Root ownership and mode. The defaults are the core owner and the mode an
+#: unprivileged account cannot read.
 declare -A path_owner=(
   ["/var/srv/git"]=smores:smores
   ["/var/srv/repo-archive"]=smores:smores
   ["/var/srv/wallpapers"]=smores:smores
-  ["/var/lib/state/apps"]=apps:apps
-  # The cache root is shared: uid 1000's services read their own trees and the
-  # tenant reaches its container storage under the same mount. The root and its
-  # parents therefore stay root-owned and traversable; only the tenant's own
-  # Podman storage is private to the tenant account.
+  # The cache root is shared: uid 1000's services read their own trees under the
+  # same mount. The root and its parents therefore stay root-owned and
+  # traversable.
   ["/var/lib/cache"]=root:root
   ["/var/lib/cache/agent"]=root:root
-  ["/var/lib/cache/apps"]=root:root
   ["/var/lib/cache/immich"]=root:root
-  ["/var/lib/cache/apps/containers"]=apps:apps
 )
 declare -A path_mode=(
-  ["/var/lib/state/apps"]=0700
   ["/var/lib/cache"]=0755
   ["/var/lib/cache/agent"]=0755
-  ["/var/lib/cache/apps"]=0755
   ["/var/lib/cache/immich"]=0755
-  ["/var/lib/cache/apps/containers"]=0700
 )
 : "${path_owner_default:=1000:1000}"
 : "${path_mode_default:=0750}"
@@ -670,31 +650,25 @@ path_owner_for() { printf '%s\n' "${path_owner[$(path_canonical "$1")]:-$path_ow
 path_mode_for() { printf '%s\n' "${path_mode[$(path_canonical "$1")]:-$path_mode_default}"; }
 
 #: Project quotas on directories, not datasets. The values bound what ZFS
-#: accounts to the path's project; the appended per-app quotas stay in the
-#: tenant plan. `cache/apps/containers` is the tenant's rootless Podman storage
-#: and is bounded here rather than left to fill the cache root.
+#: accounts to the path's project.
 declare -A project_quota=(
-  ["/var/lib/state/apps"]=200G
   ["/var/srv/repo-archive"]=50G
   ["/var/lib/cache/immich/media"]=100G
-  ["/var/lib/cache/apps/containers"]=100G
 )
 project_quota_for() { printf '%s\n' "${project_quota[$(path_canonical "$1")]:-}"; }
 
 #: Stable ZFS project ids for the directories that carry a project quota. They
-#: are per dataset and outside the tenant plan's range; every cache path is under
-#: the one `tank/cache` dataset, and the raw archive lives under `tank/raw`.
+#: are per dataset and outside every service's own range; every cache path is
+#: under the one `tank/cache` dataset, and the raw archive lives under `tank/raw`.
 declare -A project_id=(
   ["/var/lib/cache/immich/media"]=7001
-  ["/var/lib/cache/apps/containers"]=7002
   ["/var/srv/repo-archive"]=7010
 )
 project_id_for() { printf '%s\n' "${project_id[$(path_canonical "$1")]:-}"; }
 
 #: The rebuildable trees the cache migration (SDLC #1380 T2) fills, keyed by
 #: the tree it moves. Sources are the live paths the previous layout uses; the
-#: targets are the cache paths the new units mount. `containers` is the tenant's
-#: rootless Podman storage, moved last by the migration script.
+#: targets are the cache paths the new units mount.
 declare -A cache_source_path=(
   [model]=/var/lib/agent/model
   ["immich-media"]=/var/lib/immich/media
@@ -706,11 +680,8 @@ declare -A cache_target_path=(
   ["immich-media"]=/var/lib/cache/immich/media
   [valkey]=/var/lib/cache/immich/valkey
   ["ml-cache"]=/var/lib/cache/immich/ml-cache
-  [containers]=/var/lib/cache/apps/containers
 )
-#: The documented move order: the model and Immich's derived trees first, the
-#: tenant's container storage last, because a tenant converge may recreate its
-#: store until the new storage config is in place.
+#: The documented move order: the model and Immich's derived trees, largest last.
 cache_move_order=(model immich-media valkey ml-cache)
 cache_source_for() { printf '%s\n' "${cache_source_path[$1]:?unknown cache source: $1}"; }
 cache_target_for() { printf '%s\n' "${cache_target_path[$1]:?unknown cache target: $1}"; }
@@ -729,7 +700,6 @@ declare -A dataset_target_path=(
   ["raw/calendar"]=/var/srv/calendar
   ["raw/repo-archive"]=/var/srv/repo-archive
   ["state"]=/var/lib/state
-  ["state/apps"]=/var/lib/state/apps
   ["state/immich-postgres"]=/var/lib/state/immich/postgres
   ["state/immich-dumps"]=/var/lib/state/immich/dumps
   ["state/immich-media"]=/var/lib/cache/immich/media
@@ -745,8 +715,7 @@ declare -A dataset_target_path=(
 dataset_target_for() { printf '%s\n' "${dataset_target_path[$1]:?unknown dataset key: $1}"; }
 
 #: The only roots a backup may walk. Cache is a lifecycle root on purpose, not
-#: a backup root: excluding it by class is what keeps it out of every snapshot,
-#: including the tenant's rebuildable container storage.
+#: a backup root: excluding it by class is what keeps it out of every snapshot.
 backup_roots=(/var/srv /var/lib/state)
 cache_roots=(/var/lib/cache)
 path_backed_up() { # path
@@ -778,7 +747,7 @@ snapshot_path_live() { # /raw/<group> or /state/<service>
 #: stable snapshot paths, so a cache path can never enter the table. The service
 #: set is the current restore-unit set: the migration must not lose a recovery
 #: point, only stop tying it to a dataset.
-services=(files photos books music wallpapers git apps repo-archive feeds agent-media
+services=(files photos books music wallpapers git repo-archive feeds agent-media
   agent-local agent-general)
 declare -A service_paths=(
   [files]="/raw/files /state/syncthing"
@@ -787,7 +756,6 @@ declare -A service_paths=(
   [music]="/raw/music /state/navidrome"
   [wallpapers]="/raw/wallpapers"
   [git]="/raw/git"
-  [apps]="/state/apps"
   ["repo-archive"]="/raw/repo-archive"
   [feeds]="/raw/email /raw/calendar /state/agent/feeds"
   ["agent-media"]="/state/agent/media"

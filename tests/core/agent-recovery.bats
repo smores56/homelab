@@ -398,7 +398,7 @@ plane_findings() { # tree work
         export STORAGE_MOUNT_ROOT=$mnt
         # shellcheck source=/dev/null
         source "$tree/hosts/server/scripts/storage-layout.sh"
-        for key in raw state state/apps; do
+        for key in raw state; do
             install -d -m 0755 "${lifecycle_mount[$key]}/.zfs/snapshot/run-$RUN_ID"
         done
     )

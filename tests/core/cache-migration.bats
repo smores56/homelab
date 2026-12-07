@@ -17,23 +17,16 @@ setup() {
     export CACHE_DATASET=tank/cache
     export MIGRATE_DATASET=0
     export MIGRATE_ALLOW_ACTIVE=1
-    export TENANT_USER=nobody
     export MODEL_SOURCE=$root/old/model
     export IMMICH_MEDIA_SOURCE=$root/old/media
     export VALKEY_SOURCE=$root/old/valkey
     export ML_CACHE_SOURCE=$root/old/ml-cache
-    export TENANT_HOME=$root/tenanthome
-    export TENANT_STORAGE_SOURCE=$root/old/containers
     mkdir -p "$MODEL_SOURCE" "$IMMICH_MEDIA_SOURCE/thumbs" \
-        "$VALKEY_SOURCE/appendonlydir" "$ML_CACHE_SOURCE/hub" \
-        "$TENANT_STORAGE_SOURCE/overlay" "$TENANT_HOME/.config/containers"
+        "$VALKEY_SOURCE/appendonlydir" "$ML_CACHE_SOURCE/hub"
     printf 'model\n' >"$MODEL_SOURCE/model.gguf"
     printf 'thumb\n' >"$IMMICH_MEDIA_SOURCE/thumbs/t.jpg"
     printf 'aof\n' >"$VALKEY_SOURCE/appendonlydir/appendonly.aof"
     printf 'cache\n' >"$ML_CACHE_SOURCE/hub/blob"
-    printf 'layer\n' >"$TENANT_STORAGE_SOURCE/overlay/layer"
-    printf '[storage]\ngraphroot = "/var/lib/cache/apps/containers"\n' \
-        >"$TENANT_HOME/.config/containers/storage.conf"
 }
 
 @test "the plan names the moves in order and changes nothing" {
@@ -43,7 +36,6 @@ setup() {
     assert_output --partial "plan: immich-media $IMMICH_MEDIA_SOURCE -> $CACHE_ROOT/immich/media"
     assert_output --partial "plan: valkey $VALKEY_SOURCE -> $CACHE_ROOT/immich/valkey"
     assert_output --partial "plan: ml-cache $ML_CACHE_SOURCE -> $CACHE_ROOT/immich/ml-cache"
-    assert_output --partial "plan: containers $TENANT_STORAGE_SOURCE -> $CACHE_ROOT/apps/containers"
     [ -f "$MODEL_SOURCE/model.gguf" ]
     [ ! -e "$CACHE_ROOT" ]
 }
@@ -55,9 +47,7 @@ setup() {
     [ -f "$CACHE_ROOT/immich/media/thumbs/t.jpg" ]
     [ -f "$CACHE_ROOT/immich/valkey/appendonlydir/appendonly.aof" ]
     [ -f "$CACHE_ROOT/immich/ml-cache/hub/blob" ]
-    [ -f "$CACHE_ROOT/apps/containers/overlay/layer" ]
     [ -d "$MODEL_SOURCE" ] && [ -z "$(ls -A "$MODEL_SOURCE")" ]
-    [ -d "$TENANT_STORAGE_SOURCE" ] && [ -z "$(ls -A "$TENANT_STORAGE_SOURCE")" ]
 }
 
 @test "a second apply is a no-op" {
@@ -94,7 +84,7 @@ setup() {
     assert_output --partial "migrate-cache: verify passed"
 }
 
-@test "rollback moves every tree back and removes the tenant storage config" {
+@test "rollback moves every tree back" {
     run bash "$script" --apply
     assert_success
     run bash "$script" --rollback
@@ -103,8 +93,6 @@ setup() {
     [ -f "$IMMICH_MEDIA_SOURCE/thumbs/t.jpg" ]
     [ -f "$VALKEY_SOURCE/appendonlydir/appendonly.aof" ]
     [ -f "$ML_CACHE_SOURCE/hub/blob" ]
-    [ -f "$TENANT_STORAGE_SOURCE/overlay/layer" ]
-    [ ! -e "$TENANT_HOME/.config/containers/storage.conf" ]
     assert_output --partial "rollback move complete"
 }
 

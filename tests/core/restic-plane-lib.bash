@@ -236,7 +236,7 @@ STUB
         [[ $(service_cadence_for "$service") == hourly ]] && hourly_services+=" $service"
     done
     run_roots=''
-    for key in raw state state/apps; do run_roots+=" $key=${lifecycle_mount[$key]}"; done
+    for key in raw state; do run_roots+=" $key=${lifecycle_mount[$key]}"; done
     export fx rp_service_paths hourly_services run_roots
 }
 
@@ -313,7 +313,6 @@ run_path_for() {
     case $1 in
     /raw) printf '%s\n' "$(run_root_for raw)" ;;
     /raw/*) printf '%s\n' "$(run_root_for raw)/${1#/raw/}" ;;
-    /state/apps) printf '%s\n' "$(run_root_for state/apps)" ;;
     /state) printf '%s\n' "$(run_root_for state)" ;;
     /state/*) printf '%s\n' "$(run_root_for state)/${1#/state/}" ;;
     *) return 1 ;;
@@ -420,7 +419,7 @@ maintenance_twice() {
 }
 # --- 2. the run snapshot is the only staging ---------------------------
 run_with_missing_run_root() {
-    rm -rf "$(run_root_for state/apps)"
+    rm -rf "$(run_root_for state)"
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="should-not-happen"
     drive "$driver" ssd --service photos --no-maintenance
 }

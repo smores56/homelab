@@ -4,7 +4,7 @@
 Every dataset lives on the one pool, `tank`; the pool name is not part of a
 dataset's identity. All raw content is in one dataset, `tank/raw`, mounted at
 `/var/srv`; a `raw/<group>` below is a directory inside it. Service state is in
-`tank/state`, with `tank/state/apps` as the tenant's child dataset.
+`tank/state`, one directory per service.
 `hosts/server/scripts/storage-layout.sh`
 is the single table that names every dataset and state path, its mountpoint,
 owner, mode, quota and restore unit. This page states what a raw tree may
@@ -21,9 +21,7 @@ own state in a directory under `tank/state` (`/var/lib/state/<service>`).
 That is a rule about content, not about writers. An application that writes an
 original, an upload or a sidecar is writing user content; an application that
 writes a database, a cover cache, a thumbnail or a version history is keeping
-state. The `state/apps` tenant tree (`/var/lib/state/apps`) is the one place
-where per-application state is opaque by design, and the one state child
-dataset: the tenant's ownership and quota are a hard boundary.
+state under its own directory in the state tree.
 
 ## Mutability
 

@@ -70,7 +70,7 @@ case ${1-} in
         snap=${3-}
         printf '%s\n' "$snap" >>"$ZFS_STATE"
         suffix=${snap#*@}
-        for child in tank/raw tank/state tank/state/apps tank/cache; do
+        for child in tank/raw tank/state tank/cache; do
             printf '%s@%s\n' "$child" "$suffix" >>"$ZFS_STATE"
         done
         ;;

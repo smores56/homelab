@@ -92,8 +92,7 @@ for key in "${dataset_roots[@]}"; do
   if mountpoint -q "$mountpoint"; then
     # A core dataset belongs to uid 1000: it is what lets a restored tree be
     # written without a manual chown. Restic still reads as root. The mode is
-    # 0750 so the tenant user cannot read it; the tenant's own dataset belongs
-    # to the tenant account and is 0700.
+    # 0750 so an unprivileged account cannot read it.
     chown "$(dataset_owner_for "$key")" "$mountpoint"
     chmod "$(dataset_mode_for "$key")" "$mountpoint"
     # Only now, and never before: chmod re-derives the ACL mask, so a grant
@@ -105,8 +104,8 @@ for key in "${dataset_roots[@]}"; do
       setfacl -R -m "$acl" -- "$mountpoint"
       setfacl -R -m "$(dataset_acl_default_for "$key")" -- "$mountpoint"
     fi
-    # Only the tenant's dataset has a quota in the table today; the applier
-    # re-asserts it at every deploy, this makes the first boot match.
+    # A dataset with a quota in the table gets it at first boot; the applier
+    # re-asserts it at every deploy.
     if [[ -n ${dataset_quota[$key]:-} ]]; then
       zfs set "quota=${dataset_quota[$key]}" "$dataset"
     fi

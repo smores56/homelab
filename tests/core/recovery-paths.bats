@@ -102,9 +102,9 @@ for line in text[text.index(header) :].splitlines()[2:]:
     mapped = view_path(old)
     assert mapped == new, f"{old}: the reader maps {mapped}, the document says {new}"
     rows.append((old, new))
-assert len(rows) == 29, f"documented {len(rows)} legacy rows, expected 29"
+assert len(rows) == 27, f"documented {len(rows)} legacy rows, expected 27"
 print(f"legacy-ok {len(rows)}")
 PY
 	assert_success
-	assert_contains "$output" "legacy-ok 29"
+	assert_contains "$output" "legacy-ok 27"
 }

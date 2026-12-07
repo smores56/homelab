@@ -576,7 +576,7 @@ done
 ```
 
 Disable the per-service readiness instances the old image enabled. The template
-stays, but the new image enables only `zfs-ready@state` and `zfs-ready@state-apps`:
+stays, but the new image enables only `zfs-ready@state`:
 
 ```sh
 sudo systemctl disable --now zfs-ready@state-immich-postgres.service \
@@ -593,8 +593,7 @@ sudo bootc upgrade --apply
 sudo systemctl reboot
 ```
 
-After the boot, `zfs-ready@state.service` and `zfs-ready@state-apps.service` are
-active, every service mounts its directory under `/var/lib/state`, and
+After the boot, `zfs-ready@state.service` is active, every service mounts its directory under `/var/lib/state`, and
 `state-snapshot.timer` snapshots the one recursive state tree. Roll back the
 window if the boot is bad: the copied source datasets are still whole.
 
@@ -2119,14 +2118,13 @@ sudo systemctl daemon-reload
 sudo systemctl start sysext-spike.service
 systemctl is-active sysext-spike.service
 sudo systemd-sysusers; echo "sysusers=$?"
-getent passwd apps
 sudo systemctl restart user-password; echo "password=$?"
 sudo journalctl -u user-password -b --no-pager | tail -10
 ```
 
 Expected: `Merged extensions into '/usr'`; `sysext-spike.service` is `active`;
-`systemd-sysusers` exits 0; `apps` resolves. The sysext does not overlay `/etc`,
-so the password unit's failure must be its own input
+`systemd-sysusers` exits 0. The sysext does not overlay `/etc`, so the password
+unit's failure must be its own input
 (`smores-password-hash.yaml` missing or not sha512crypt), never
 `Permission denied`. Record both exit codes and the journal line.
 
@@ -2942,6 +2940,46 @@ sudo systemctl start platform-update.timer
 writes made into the merged directories after the forward move; the legacy
 datasets are the previous image's state, which is what a rollback restores.
 
+### 5.24 Retire the apps account and its datasets
+
+Only a host installed before 2026-12-07 has the tenant account. A fresh install
+has none of it, and the migration verifies clean without changing anything. The
+account, the `state/apps` dataset and the tenant's cache tree are all that
+remained of the retired tenant plane; the image no longer creates or enables
+any of them, and `systemd-sysusers` never removes an account by itself.
+
+Stop the update timers and every application writer first. The migration refuses
+to run while a process is still using the account, so stop it before the plan:
+
+```sh
+sudo systemctl stop platform-update.timer restic-backup-ssd.timer \
+  restic-backup-hdd.timer restic-backup-r2.timer
+```
+
+Read the plan. It names the account, both trees and the stale readiness instance:
+
+```sh
+sudo hosts/server/scripts/migrate-apps-removal.sh
+```
+
+Apply it. The default deletes the two trees; `--reown` keeps the bytes and hands
+them to root instead. Both remove the account, disable the old
+the retired readiness instance and never reuse the uid:
+
+```sh
+sudo hosts/server/scripts/migrate-apps-removal.sh --apply
+sudo hosts/server/scripts/migrate-apps-removal.sh --verify
+```
+
+The verify run fails unless the account is gone, the readiness instance is
+disabled, and `tank/state/apps` and `/var/lib/cache/apps` are absent (or
+root-owned after `--reown`). Record the result here and restart the timers:
+
+```sh
+sudo systemctl start platform-update.timer restic-backup-ssd.timer \
+  restic-backup-hdd.timer restic-backup-r2.timer
+```
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
@@ -2957,14 +2995,13 @@ sudo systemctl stop immich-server.service immich-machine-learning.service immich
 # own. The three restic units name the same `:latest`, which the mirror moves.
 restic_image=ghcr.io/smores56/homelab-platform/restic:latest
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books music wallpapers git apps repo-archive feeds agent-local agent-general agent-media; do
+for unit in files photos books music wallpapers git repo-archive feeds agent-local agent-general agent-media; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
-# operator's trees, the state/apps dataset, and the capture archive.
+# operator's trees and the capture archive.
 sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,feeds,agent-local,agent-general,agent-media}
 sudo chown -R smores:smores "$drill"/{wallpapers,git,repo-archive}
-sudo chown -R apps:apps "$drill/apps"
 sudo chcon -R -t container_file_t "$drill"
 ```
 
@@ -2999,9 +3036,7 @@ which is a folder inside the drill rather than the host's library tree.
 A snapshot records raw groups at `/<group>` and service state at
 `/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
 (`/var/srv/photos` -> `/photos`, `/var/lib/state/immich/postgres` ->
-`/lib/immich/postgres`). An `apps` snapshot taken before #1216 records the
-state/apps dataset at `/apps`, which the table no longer maps: restore it by hand
-into `/var/lib/state/apps` as `apps:apps` 0700. Before 2026-11-30 a snapshot recorded
+`/lib/immich/postgres`). Before 2026-11-30 a snapshot recorded
 `<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
 coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old
@@ -3258,7 +3293,7 @@ and pass each one; the recursive destroy then takes its children.
 ```sh
 sudo zfs holds -H tank@run-<id>
 sudo zfs release run-<id> tank@run-<id> tank/raw@run-<id> \
-  tank/state@run-<id> tank/state/apps@run-<id> tank/cache@run-<id>
+  tank/state@run-<id> tank/cache@run-<id>
 sudo zfs destroy -r tank@run-<id>
 ```
 
@@ -3277,7 +3312,7 @@ or `finish` (a service already failed); `ExecStopPost` destroys the snapshot on
 a stop. A service's Restic snapshot carries `run:<id>`, `unit:<service>` and
 `host:smortress`, and only becomes `verified` after its summary passes. The
 lifecycle datasets must already be mounted (the per-group `zfs-ready@raw-<group>`
-probes, `@state`, `@state-apps`, `@cache`); T2–T4 are the live migrations that
+probes, `@state`, `@cache`); T2–T4 are the live migrations that
 create them, and a
 host without them fails a service as `run-snapshot-missing` instead of walking a
 live tree.

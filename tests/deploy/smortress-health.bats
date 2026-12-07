@@ -144,10 +144,17 @@ probe=hosts/server/scripts/data-health.sh
 @test "the data units do not spend the boot counter" {
     for unit in \
         sops-decrypt.service crypttab-fix.service data-init.service \
-        zpool.service 'zfs-ready@state-apps.service' quadlet-secrets.service \
+        zpool.service zfs-ready@state.service quadlet-secrets.service \
         user-password.service; do
         ! grep -qxF -- "$unit" "$required" ||
             fail "$unit is required: a LUKS or pool fault would roll the image back"
+    done
+}
+
+@test "the retired tenant readiness instance is named nowhere" {
+    for file in "$required" "$deploy" "$wanted" "$probe"; do
+        ! grep -qF 'zfs-ready@state-apps' "$file" ||
+            fail "$file still names the retired tenant readiness instance"
     done
 }
 

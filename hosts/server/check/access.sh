@@ -88,6 +88,18 @@ if git grep -qF -e 'pam_oath' -e 'users.oath' -e 'HOTP/T30' -- . \
 else
   ok "no TOTP artifact is left anywhere"
 fi
+# The retired tenant account must not come back. systemd-sysusers never removes
+# an account, so a stale entry would allocate the id again on the next boot and
+# hand the old tree to whoever holds it; a dataset row or a readiness instance
+# would make a reader believe a tenant still exists.
+check "no sysusers entry creates the retired tenant" \
+  test ! -e hosts/server/rootfs/etc/sysusers.d/apps.conf
+check "the storage table names no tenant dataset" lacks 'state/apps' hosts/server/scripts/storage-layout.sh
+check "the storage table names no tenant owner" lacks 'apps:apps' hosts/server/scripts/storage-layout.sh
+check "the image enables no tenant readiness instance" lacks 'zfs-ready@state-apps' hosts/server/Containerfile
+check "the deploy wait list names no tenant readiness instance" \
+  lacks 'zfs-ready@state-apps' hosts/server/rootfs/usr/share/homelab/deploy-units.txt
+
 # Neither the old PIN database nor a usersfile may enter the repository: anything
 # the agent account can read is a factor an agent holds.
 if git ls-files | grep -qE 'sudopin|users\.oath|\.db$'; then

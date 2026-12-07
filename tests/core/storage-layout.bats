@@ -204,16 +204,15 @@ EOF
     assert_equal "$(dataset_owner_for raw/wallpapers)" smores:smores
 }
 
-@test "the tenant dataset belongs to the tenant account by name" {
+@test "the retired tenant dataset is gone from every table" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_owner_for state/apps)" apps:apps
-}
-
-@test "the tenant dataset is private to the tenant" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_mode_for state/apps)" 0700
+    run test -z "${dataset_mount[state/apps]:-}"
+    assert_success
+    run test -z "${dataset_quota[state/apps]:-}"
+    assert_success
+    run test -z "${dataset_root_owner[state/apps]:-}"
+    assert_success
 }
 
 @test "every ownership override names a known dataset" {
@@ -239,11 +238,6 @@ EOF
     assert_equal "$orphans" ""
 }
 
-@test "the tenant dataset carries its own quota" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "${dataset_quota[state/apps]:-}" 200G
-}
 
 # The one writer whose size nobody chooses: a capture that outgrows its quota must
 # fail a clone the unit reports, not fill the pool the whole host lives on. After
@@ -255,9 +249,9 @@ EOF
     assert_equal "$(project_id_for /var/srv/repo-archive)" 7010
 }
 
-# The table names the tenant account rather than an id, so init-zpool resolves
-# it when it chowns. That only works if the account exists by then, and the pool
-# unit sets DefaultDependencies=no, so the ordering has to be explicit.
+# The table names the operator rather than an id, so init-zpool resolves it when
+# it chowns. That only works if the account exists by then, and the pool unit
+# sets DefaultDependencies=no, so the ordering has to be explicit.
 @test "the pool unit is ordered after the account owner exists" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
@@ -474,7 +468,7 @@ EOF
 # init-zpool must create the collection datasets before any child: a child
 # cannot exist without its parent, and the failure is a bare
 # "parent does not exist" on a host that is already in the window.
-@test "init-zpool creates the collection datasets before their children" {
+@test "init-zpool creates the roots before any child" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     mkdir -p "$BATS_TEST_TMPDIR/bin"
@@ -506,15 +500,15 @@ SH
     assert_success
     raw_root=$(grep -n '^zfs create -o canmount=on -o mountpoint=/var/srv tank/raw$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
     state_root=$(grep -n '^zfs create -o canmount=on -o mountpoint=/var/lib/state tank/state$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    state_child=$(grep -n '^zfs create -o canmount=on .* tank/state/apps$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    if [[ -n $raw_root && -n $state_root && -n $state_child ]] &&
-        ((raw_root < state_root && state_root < state_child)); then
+    if [[ -n $raw_root && -n $state_root ]] && ((raw_root < state_root)); then
         ordered=true
     else
         cat "$BATS_TEST_TMPDIR/log" >&2
         ordered=false
     fi
     assert "$ordered"
+    run grep -F 'tank/state/apps' "$BATS_TEST_TMPDIR/log"
+    assert_failure
     # A raw group is a directory now; init-zpool must not create its dataset.
     run grep -F 'tank/raw/files' "$BATS_TEST_TMPDIR/log"
     assert_failure
@@ -542,14 +536,13 @@ SH
     done
 }
 
-@test "the state root owns every state service except the tenant child" {
-    # SDLC #1380 T3 folded the per-service state datasets into tank/state. Only
-    # state/apps stays a child dataset; the cache-bound two are T2's rows.
+@test "the state root owns every state service" {
+    # SDLC #1380 T3 folded the per-service state datasets into tank/state. The
+    # cache-bound two are T2's rows.
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(mountpoint_for state)" /var/lib/state
     assert_equal "$(dataset_name state)" tank/state
-    assert_equal "$(dataset_root_for state/apps)" state/apps
     assert_equal "$(dataset_root_for state/immich-postgres)" state
     assert_equal "$(dataset_name state/immich-postgres)" tank/state
     assert_equal "$(dataset_mount_for state/immich-postgres)" /var/lib/state
@@ -560,7 +553,6 @@ SH
         case $key in
             state/immich-media | state/agent-model) continue ;;
             state) continue ;;
-            state/apps) continue ;;
             state/*) ;;
             *) continue ;;
         esac
@@ -571,21 +563,20 @@ SH
     assert_equal "$bad" ""
 }
 
-@test "the state root and the tenant child keep their own readiness units" {
+@test "the state root and its services share one readiness unit" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(readiness_instance state)" state
     assert_equal "$(readiness_key state)" state
-    assert_equal "$(readiness_instance state/apps)" state-apps
-    assert_equal "$(readiness_key state-apps)" state/apps
     assert_equal "$(readiness_instance state/agent-feeds)" state
+    run readiness_key state-apps
+    assert_failure
 }
 
 @test "the state root and its services are staged under /lib/state" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(dataset_stage_path state)" /lib/state
-    assert_equal "$(dataset_stage_path state/apps)" /lib/state/apps
     assert_equal "$(dataset_stage_path state/navidrome)" /lib/state/navidrome
 }
 
@@ -613,31 +604,24 @@ SH
 # host that boots today.
 # ---------------------------------------------------------------------------
 
-@test "the lifecycle layout is raw, state, the apps child, and cache" {
+@test "the lifecycle layout is raw, state and cache" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "${lifecycle_order[*]}" "raw state state/apps cache"
+    assert_equal "${lifecycle_order[*]}" "raw state cache"
     assert_equal "${lifecycle_mount[raw]}" /var/srv
     assert_equal "${lifecycle_mount[state]}" /var/lib/state
-    assert_equal "${lifecycle_mount[state/apps]}" /var/lib/state/apps
     assert_equal "${lifecycle_mount[cache]}" /var/lib/cache
     assert_equal "${lifecycle_class[raw]}" raw
     assert_equal "${lifecycle_class[state]}" state
-    assert_equal "${lifecycle_class[state/apps]}" state
     assert_equal "${lifecycle_class[cache]}" cache
-    # Only the tenant boundary nests; every other lifecycle root is a child of
-    # the pool.
-    assert_equal "${lifecycle_parent[state/apps]}" state
-    assert_equal "${lifecycle_parent[raw]:-}" ""
-    assert_equal "${lifecycle_parent[state]:-}" ""
-    assert_equal "${lifecycle_parent[cache]:-}" ""
+    assert_equal "${#lifecycle_parent[@]}" 0
 }
 
 @test "the lifecycle plan is deterministic and names each dataset once" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(lifecycle_plan)" \
-        $'tank/raw /var/srv raw\ntank/state /var/lib/state state\ntank/state/apps /var/lib/state/apps state\ntank/cache /var/lib/cache cache'
+        $'tank/raw /var/srv raw\ntank/state /var/lib/state state\ntank/cache /var/lib/cache cache'
 }
 
 @test "sourcing the table twice reproduces the plans byte for byte" {
@@ -647,7 +631,7 @@ SH
     service_plan_before=$(service_plan)
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "${#lifecycle_order[@]}" 4
+    assert_equal "${#lifecycle_order[@]}" 3
     assert_equal "$(lifecycle_plan)" "$lifecycle_before"
     assert_equal "$(service_plan)" "$service_plan_before"
 }
@@ -660,10 +644,10 @@ SH
     assert_equal "$(path_class_for /srv/files/todos)" raw
     assert_equal "$(path_class_for /srv)" raw
     assert_equal "$(path_class_for /var/lib/state)" state
-    assert_equal "$(path_class_for /var/lib/state/apps/site)" state
+    assert_equal "$(path_class_for /var/lib/state/immich/site)" state
     assert_equal "$(path_class_for /var/lib/state/immich/postgres)" state
     assert_equal "$(path_class_for /var/lib/cache)" cache
-    assert_equal "$(path_class_for /var/lib/cache/apps/containers)" cache
+    assert_equal "$(path_class_for /var/lib/cache/immich/media)" cache
     run path_class_for /var/lib/other
     assert_failure
     run path_class_for /srv-extra
@@ -682,7 +666,7 @@ SH
     assert_equal "$(path_mutability_for /var/srv/music)" immutable
     assert_equal "$(path_mutability_for /var/srv/wallpapers)" immutable
     assert_equal "$(path_mutability_for /var/srv/repo-archive)" immutable
-    assert_equal "$(path_mutability_for /var/lib/state/apps)" mutable
+    assert_equal "$(path_mutability_for /var/lib/state/agent/feeds)" mutable
     assert_equal "$(path_mutability_for /var/lib/cache/immich/media)" rebuildable
 }
 
@@ -692,10 +676,10 @@ SH
     assert_equal "$(path_owner_for /var/srv/git)" smores:smores
     assert_equal "$(path_owner_for /srv/repo-archive)" smores:smores
     assert_equal "$(path_owner_for /var/srv/wallpapers)" smores:smores
-    assert_equal "$(path_owner_for /var/lib/state/apps)" apps:apps
     assert_equal "$(path_owner_for /var/srv/photos)" 1000:1000
-    assert_equal "$(path_mode_for /var/lib/state/apps)" 0700
     assert_equal "$(path_mode_for /var/srv/photos)" 0750
+    run test -z "${path_owner[/var/lib/state/apps]:-}"
+    assert_success
 }
 
 @test "every project quota is well formed and on a classified path" {
@@ -710,19 +694,20 @@ SH
     assert_equal "$bad" ""
 }
 
-@test "the tenant container storage is a quota'd cache path" {
+@test "the retired tenant rows are gone from the quota tables" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(path_class_for /var/lib/cache/apps/containers)" cache
-    assert_equal "$(project_quota_for /var/lib/cache/apps/containers)" 100G
-    run path_backed_up /var/lib/cache/apps/containers
-    assert_failure
+    run test -z "$(project_quota_for /var/lib/state/apps)"
+    assert_success
+    run test -z "$(project_quota_for /var/lib/cache/apps/containers)"
+    assert_success
+    run test -z "$(project_id_for /var/lib/cache/apps/containers)"
+    assert_success
 }
 
-@test "the tenant and the bounded writers keep their project quotas" {
+@test "the bounded writers keep their project quotas" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(project_quota_for /var/lib/state/apps)" 200G
     assert_equal "$(project_quota_for /var/srv/repo-archive)" 50G
     assert_equal "$(project_quota_for /var/lib/cache/immich/media)" 100G
 }
@@ -781,12 +766,12 @@ SH
     for root in "${cache_roots[@]}"; do
         run path_backed_up "$root"
         assert_failure
-        run path_backed_up "$root/apps/containers"
+        run path_backed_up "$root/immich/media"
         assert_failure
     done
     run path_backed_up /srv/photos
     assert_success
-    run path_backed_up /var/lib/state/apps
+    run path_backed_up /var/lib/state/opdshelf
     assert_success
     run path_backed_up /var/lib/other
     assert_failure
@@ -798,7 +783,6 @@ SH
     assert_equal "$(snapshot_path_live /raw)" /var/srv
     assert_equal "$(snapshot_path_live /raw/photos)" /var/srv/photos
     assert_equal "$(snapshot_path_live /state)" /var/lib/state
-    assert_equal "$(snapshot_path_live /state/apps)" /var/lib/state/apps
     assert_equal "$(snapshot_path_live /state/immich/postgres)" /var/lib/state/immich/postgres
     run snapshot_path_live /cache/immich/media
     assert_failure
@@ -818,21 +802,19 @@ SH
         [[ $(path_class_for "$(cache_target_for "$key")") == cache ]] ||
             bad="$bad $key(not cache)"
     done
-    assert_equal "$(cache_target_for containers)" /var/lib/cache/apps/containers
-    assert_equal "$(path_class_for "$(cache_target_for containers)")" cache
     [[ -z $bad ]] || printf 'bad cache move:%s\n' "$bad" >&2
     assert_equal "$bad" ""
 }
 
-@test "the cache root is traversable and the tenant store is private" {
+@test "the cache root is traversable" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(path_owner_for /var/lib/cache)" root:root
     assert_equal "$(path_mode_for /var/lib/cache)" 0755
-    assert_equal "$(path_owner_for /var/lib/cache/apps)" root:root
-    assert_equal "$(path_mode_for /var/lib/cache/apps)" 0755
-    assert_equal "$(path_owner_for /var/lib/cache/apps/containers)" apps:apps
-    assert_equal "$(path_mode_for /var/lib/cache/apps/containers)" 0700
+    run test -z "${path_owner[/var/lib/cache/apps]:-}"
+    assert_success
+    run test -z "${path_owner[/var/lib/cache/apps/containers]:-}"
+    assert_success
 }
 
 @test "every quota'd cache path has a declared project id" {
@@ -848,7 +830,6 @@ SH
     [[ -z $bad ]] || printf 'bad cache project:%s\n' "$bad" >&2
     assert_equal "$bad" ""
     assert_equal "$(project_id_for /var/lib/cache/immich/media)" 7001
-    assert_equal "$(project_id_for /var/lib/cache/apps/containers)" 7002
 }
 
 @test "the cache readiness instance is the lifecycle root" {

@@ -76,7 +76,7 @@ case ${1-} in
         snap=${3-}
         printf '%s\n' "$snap" >>"$ZFS_STATE"
         suffix=${snap#*@}
-        for child in tank/raw tank/state tank/state/apps tank/cache; do
+        for child in tank/raw tank/state tank/cache; do
             printf '%s@%s\n' "$child" "$suffix" >>"$ZFS_STATE"
         done
         ;;
@@ -144,8 +144,8 @@ run_lifecycle() {
     id=$output
     assert_equal "$(count_in "$RUN_HOOK_LOG" '^photos ')" 1
     assert_equal "$(count_in "$ZFS_LOG" "snapshot -r tank@run-$id")" 1
-    assert_equal "$(count_in "$ZFS_STATE" "@run-$id\$")" 5
-    assert_equal "$(count_in "$ZFS_HOLDS" "run-$id")" 5
+    assert_equal "$(count_in "$ZFS_STATE" "@run-$id\$")" 4
+    assert_equal "$(count_in "$ZFS_HOLDS" "run-$id")" 4
 
     # A retry inside the same slot resumes the run: no second hook, no second
     # snapshot, no second hold.
@@ -154,7 +154,7 @@ run_lifecycle() {
     assert_output "$id"
     assert_equal "$(count_in "$RUN_HOOK_LOG" '^photos ')" 1
     assert_equal "$(count_in "$ZFS_LOG" "snapshot -r tank@run-$id")" 1
-    assert_equal "$(count_in "$ZFS_HOLDS" "run-$id")" 5
+    assert_equal "$(count_in "$ZFS_HOLDS" "run-$id")" 4
 }
 
 @test "the retry window is fixed at begin and does not extend" {

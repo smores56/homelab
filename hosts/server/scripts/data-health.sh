@@ -32,7 +32,6 @@ for unit in \
   crypttab-fix.service \
   data-init.service \
   zpool.service \
-  zfs-ready@state-apps.service \
   quadlet-secrets.service; do
   systemctl is-active --quiet "$unit" || problems+=("$unit is not active")
 done

@@ -21,14 +21,14 @@ setup() { rp_setup; }
     backup_exit_0
     backup_run=$(grep ' backup --host' "$log/podman")
     [[ -n $backup_run ]] || fail "the backup started no container"
-    for entry in raw:/raw state:/state state/apps:/state/apps; do
+    for entry in raw:/raw state:/state; do
         key=${entry%%:*}
         stage=${entry#*:}
         assert_contains "$backup_run" "--volume $(run_root_for "$key"):$stage:ro"
     done
-    # The run snapshot is T5's; the driver reads it and nothing else. Three
+    # The run snapshot is T5's; the driver reads it and nothing else. Two
     # .zfs bind sources is the whole staging contract.
-    assert_equal "$(grep -o -- ".zfs/snapshot/run-$RUN_ID:[^ ]*" <<<"$backup_run" | wc -l)" 3
+    assert_equal "$(grep -o -- ".zfs/snapshot/run-$RUN_ID:[^ ]*" <<<"$backup_run" | wc -l)" 2
     assert_equal "$(cat "$log/zfs")" ""
 }
 
@@ -254,7 +254,7 @@ setup() { rp_setup; }
     assert_logged ' forget incomplete1' "$log/restic"
     backup_run=$(grep ' backup --host' "$log/podman")
     [[ -n $backup_run ]] || fail "the backup started no container"
-    for entry in raw:/raw state:/state state/apps:/state/apps; do
+    for entry in raw:/raw state:/state; do
         key=${entry%%:*}
         stage=${entry#*:}
         assert_contains "$backup_run" "--volume $(run_root_for "$key"):$stage:ro"

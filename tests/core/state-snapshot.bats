@@ -25,7 +25,7 @@ setup() {
     # and a podman one; the per-tool logs stay for the assertions that read one.
     export CALL_LOG="$work/calls.log"
     export ZFS_STATE="$work/snapshots"
-    export ZFS_CHILDREN="apps immich-postgres navidrome"
+    export ZFS_CHILDREN="immich-postgres navidrome"
     export PODMAN_PS="$work/ps"
     export PODMAN_UPDATE_RC=0
     record="$work/records"
@@ -138,8 +138,8 @@ nights() { # the distinct dates the pool still holds
 @test "every snapshot the run takes is held" {
     run_snapshot
     assert_equal "$rc" 0
-    assert_equal "$(grep -c '^zfs hold autoupdate tank/state' "$ZFS_LOG")" 4
-    assert_equal "$(grep -c '^zfs hold autoupdate tank/state/' "$ZFS_LOG")" 3
+    assert_equal "$(grep -c '^zfs hold autoupdate tank/state' "$ZFS_LOG")" 3
+    assert_equal "$(grep -c '^zfs hold autoupdate tank/state/' "$ZFS_LOG")" 2
 }
 
 @test "three nights are kept and the older ones released then destroyed" {
@@ -150,8 +150,8 @@ nights() { # the distinct dates the pool still holds
     assert_equal "$rc" 0
     # One night is the unit of retention, so the whole oldest set goes, not one
     # dataset of it.
-    assert_equal "$(grep -c '^zfs release autoupdate tank/state.*preupdate-20261201' "$ZFS_LOG")" 4
-    assert_equal "$(grep -c '^zfs destroy tank/state.*preupdate-20261201' "$ZFS_LOG")" 4
+    assert_equal "$(grep -c '^zfs release autoupdate tank/state.*preupdate-20261201' "$ZFS_LOG")" 3
+    assert_equal "$(grep -c '^zfs destroy tank/state.*preupdate-20261201' "$ZFS_LOG")" 3
     assert_equal "$(nights)" '20261202 20261203 20261204'
     refute grep -qE '(release|destroy) .*preupdate-2026120[234]' "$ZFS_LOG"
 }
@@ -179,7 +179,7 @@ nights() { # the distinct dates the pool still holds
     # later in the same run, and the hold is what says so.
     assert_equal "$(nights)" '20261204'
     refute grep -qE '^(zfs (release|destroy)) ' "$ZFS_LOG"
-    assert_equal "$(grep -c '^zfs hold autoupdate' "$ZFS_LOG")" 4
+    assert_equal "$(grep -c '^zfs hold autoupdate' "$ZFS_LOG")" 3
 }
 
 @test "a second run on the same night reuses the snapshot instead of failing" {

@@ -39,21 +39,16 @@ layout_assoc() {
         _ "$layout" "$1" "$2"
 }
 
-@test "the lifecycle plan is the four datasets T2, T3 and T4 migrate onto" {
+@test "the lifecycle plan is the three datasets T2, T3 and T4 migrate onto" {
     run layout_fn lifecycle_plan
     assert_success
     assert_output "tank/raw /var/srv raw
 tank/state /var/lib/state state
-tank/state/apps /var/lib/state/apps state
 tank/cache /var/lib/cache cache"
 }
 
-@test "only the tenant boundary nests inside a lifecycle dataset" {
-    assert_equal "$(layout_keys lifecycle_parent)" "state/apps"
-    assert_equal "$(layout_assoc lifecycle_parent state/apps)" "state"
-    root=$(layout_assoc lifecycle_mount state)
-    child=$(layout_assoc lifecycle_mount state/apps)
-    [[ $child == "$root"/* ]] || fail "$child is not under $root"
+@test "no lifecycle dataset nests inside another" {
+    assert_equal "$(layout_keys lifecycle_parent)" ""
 }
 
 @test "every operative dataset lands under the lifecycle class its target declares" {
@@ -88,9 +83,6 @@ tank/cache /var/lib/cache cache"
         "/var/lib/state/navidrome"
     assert_equal "$(layout_fn dataset_target_for raw/photos)" "/var/srv/photos"
     assert_equal "$(layout_fn dataset_target_for raw/repo-archive)" "/var/srv/repo-archive"
-    # T2's tenant Podman storage is a quota'd cache subdirectory, not a backup
-    # root and not a dataset.
-    assert_equal "$(layout_fn project_quota_for /var/lib/cache/apps/containers)" 100G
     assert_equal "$(layout_fn project_quota_for /var/lib/cache/immich/media)" 100G
 }
 
@@ -104,13 +96,11 @@ tank/cache /var/lib/cache cache"
 /var/lib/state"
     assert_equal "$(layout_array cache_roots)" "/var/lib/cache"
 
-    run layout_fn path_backed_up /var/lib/cache/apps/containers
-    assert_failure
     run layout_fn path_backed_up /var/lib/cache/immich/media
     assert_failure
     run layout_fn path_backed_up /var/srv/photos
     assert_success
-    run layout_fn path_backed_up /var/lib/state/apps
+    run layout_fn path_backed_up /var/lib/state/opdshelf
     assert_success
 }
 
@@ -126,9 +116,9 @@ tank/cache /var/lib/cache cache"
     done < <(layout_array services)
 }
 
-# The stable paths T6 stages at /raw, /state and /state/apps, and the reader T7
-# resolves, are the same paths: every service path maps to a live lifecycle
-# path, and no service can name the cache root.
+# The stable paths T6 stages at /raw and /state, and the reader T7 resolves, are
+# the same paths: every service path maps to a live lifecycle path, and no
+# service can name the cache root.
 @test "the stager and the reader share stable paths, and no service path reaches cache" {
     while IFS= read -r service; do
         while IFS= read -r path; do
@@ -146,13 +136,12 @@ tank/cache /var/lib/cache cache"
     done < <(layout_array services)
 }
 
-# The three roots T6 binds are the T1 snapshot roots plus the tenant child T1
-# declares. The cache lifecycle root has no staged path, and the reader T7
-# exposes the same /raw and /state names.
-@test "the staging roots are raw, state and state/apps, with no cache root" {
+# The two roots T6 binds are the T1 snapshot roots. The cache lifecycle root has
+# no staged path, and the reader T7 exposes the same /raw and /state names.
+@test "the staging roots are raw and state, with no cache root" {
     assert_equal "$(layout_array lifecycle_snapshot_roots)" "/raw:/var/srv
 /state:/var/lib/state"
-    assert_equal "$(layout_fn snapshot_path_live /state/apps)" "/var/lib/state/apps"
+    assert_equal "$(layout_fn snapshot_path_live /state/immich/postgres)" "/var/lib/state/immich/postgres"
     assert_equal "$(layout_fn snapshot_path_live /raw/photos)" "/var/srv/photos"
     run layout_fn snapshot_path_live /cache
     assert_failure

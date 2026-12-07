@@ -12,9 +12,8 @@
 # A service is one row in the storage table: its stable snapshot paths are read
 # from the recursive tank@run-<id> snapshot, and one Restic snapshot carries
 # `run:<id>` and `unit:<service>` (plus `host:<host>`, `verified` once it has
-# passed). Staging binds only the three lifecycle roots at /raw, /state and
-# /state/apps; there is no per-dataset bind and the driver never creates or
-# destroys the run snapshot. A successful service is marked complete with
+# passed). Staging binds the lifecycle roots at /raw and /state; there is no
+# per-dataset bind and the driver never creates or destroys the run snapshot. A successful service is marked complete with
 # `run-lifecycle complete`, and the unit's `wait` closes the run.
 # shellcheck disable=SC2154  # variables and helpers come from restic-plane-common
 # shellcheck disable=SC2016  # jq programs are single-quoted on purpose: jq expands $name, not the shell
@@ -198,8 +197,8 @@ reap_pending() {
 # files in it. The run root binds are still mounted while the attempt is in
 # flight -- the runner consumes them at the backup call -- so a genuinely empty
 # service is the only tree that may legitimately archive no file at all. Files,
-# not entries: restic's summary counts files, and the tenant tree holds one
-# empty directory per app before anything writes, so an entry-only check called
+# not entries: restic's summary counts files, and a state tree holds one empty
+# directory per service before anything writes, so an entry-only check called
 # every such capture an empty snapshot.
 staged_tree_has_entries() {
   local path host
@@ -255,8 +254,8 @@ attempt_locked() {
 
   reap_pending || true
 
-  # The run snapshot is the one consistency boundary: bind its three lifecycle
-  # roots at /raw, /state and /state/apps and record only this service's paths.
+  # The run snapshot is the one consistency boundary: bind its lifecycle roots
+  # at /raw and /state and record only this service's paths.
   if ! stage_run_roots "$run_id"; then
     fail_attempt run-snapshot-missing
     return 1

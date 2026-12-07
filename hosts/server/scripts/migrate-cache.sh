@@ -8,13 +8,9 @@
 #   2. Immich derived media   /var/lib/immich/media     -> /var/lib/cache/immich/media
 #   3. Valkey's AOF           /var/lib/immich/valkey    -> /var/lib/cache/immich/valkey
 #   4. Immich ML cache        /var/lib/immich/ml-cache  -> /var/lib/cache/immich/ml-cache
-#   5. tenant Podman storage  <tenant home>/.local/share/containers/storage
-#                                                     -> /var/lib/cache/apps/containers
 #
-# The tenant storage is last: the converge writes the tenant's storage.conf, and
-# a store recreated before that config lands would hide the move. Cache is
-# rebuildable and never enters a snapshot; the runbook says what to re-fetch or
-# re-pull instead of pretending this is a backup.
+# Cache is rebuildable and never enters a snapshot; the runbook says what to
+# re-fetch or re-pull instead of pretending this is a backup.
 #
 #   migrate-cache.sh --dry-run     # the plan, nothing created or moved (default)
 #   migrate-cache.sh --apply       # create tank/cache if absent, then move
@@ -42,21 +38,11 @@ cache_root=${CACHE_ROOT:-${lifecycle_mount[cache]}}
 dataset=${CACHE_DATASET:-$(dataset_name cache)}
 create_dataset=${MIGRATE_DATASET:-1}
 allow_active=${MIGRATE_ALLOW_ACTIVE:-0}
-tenant_user=${TENANT_USER:-apps}
 
 model_source=${MODEL_SOURCE:-$(cache_source_for model)}
 immich_media_source=${IMMICH_MEDIA_SOURCE:-$(cache_source_for immich-media)}
 valkey_source=${VALKEY_SOURCE:-$(cache_source_for valkey)}
 ml_cache_source=${ML_CACHE_SOURCE:-$(cache_source_for ml-cache)}
-
-if [[ -n ${TENANT_STORAGE_SOURCE:-} ]]; then
-  tenant_home=${TENANT_HOME:-}
-  tenant_source=$TENANT_STORAGE_SOURCE
-else
-  tenant_home=${TENANT_HOME:-$(getent passwd "$tenant_user" 2>/dev/null | cut -d: -f6)}
-  tenant_home=${tenant_home:-${DEPLOY_APPS_HOME:-/var/home/apps}}
-  tenant_source=$tenant_home/.local/share/containers/storage
-fi
 
 die() {
   printf 'migrate-cache: %s\n' "$*" >&2
@@ -113,10 +99,6 @@ require_stopped() {
     platform-update.timer; do
     "$systemctl_bin" is-active --quiet "$unit" 2>/dev/null && bad="$bad $unit"
   done
-  if id -u "$tenant_user" >/dev/null 2>&1; then
-    "$systemctl_bin" is-active --quiet "user@$(id -u "$tenant_user").service" 2>/dev/null &&
-      bad="$bad user@$(id -u "$tenant_user").service"
-  fi
   [[ -z $bad ]] || die "still active:$bad; stop them before the move"
 }
 
@@ -177,7 +159,6 @@ model|$model_source|$(cache_target_live model)
 immich-media|$immich_media_source|$(cache_target_live immich-media)
 valkey|$valkey_source|$(cache_target_live valkey)
 ml-cache|$ml_cache_source|$(cache_target_live ml-cache)
-containers|$tenant_source|$(cache_target_live containers)
 EOF
 }
 
@@ -194,8 +175,6 @@ apply_forward() {
     "$valkey_source" "$(cache_target_for valkey)"
   move_tree ml-cache "$ml_cache_source" "$(cache_target_live ml-cache)" \
     "$ml_cache_source" "$(cache_target_for ml-cache)"
-  move_tree containers "$tenant_source" "$(cache_target_live containers)" \
-    "$tenant_source" "$(cache_target_for containers)"
   say "migrate-cache: forward move complete; apply the cache quotas next"
 }
 
@@ -205,8 +184,6 @@ apply_forward() {
 apply_reverse() {
   require_stopped
   preflight_moves
-  move_tree containers "$(cache_target_live containers)" "$tenant_source" \
-    "$(cache_target_for containers)" "$(cache_target_for containers)"
   move_tree ml-cache "$(cache_target_live ml-cache)" "$ml_cache_source" \
     "$(cache_target_for ml-cache)" "$ml_cache_source"
   move_tree valkey "$(cache_target_live valkey)" "$valkey_source" \
@@ -215,16 +192,6 @@ apply_reverse() {
     "$(cache_target_for immich-media)" "$immich_media_source"
   move_tree model "$(cache_target_live model)" "$model_source" \
     "$(cache_target_for model)" "$model_source"
-  # The previous image does not read a tenant storage config, and leaving the
-  # cache path behind would send the old converge's podman at an empty tree.
-  if [[ -n $tenant_home && -e $tenant_home/.config/containers/storage.conf ]]; then
-    if ((EUID == 0)) && id -u "$tenant_user" >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
-      runuser -u "$tenant_user" -- rm -f -- "$tenant_home/.config/containers/storage.conf"
-    else
-      rm -f -- "$tenant_home/.config/containers/storage.conf"
-    fi
-    say "removed the tenant storage config at $tenant_home/.config/containers/storage.conf"
-  fi
   say "migrate-cache: rollback move complete; boot the previous image next"
 }
 
@@ -234,7 +201,6 @@ plan() {
   say "plan: immich-media $immich_media_source -> $(cache_target_live immich-media)"
   say "plan: valkey $valkey_source -> $(cache_target_live valkey)"
   say "plan: ml-cache $ml_cache_source -> $(cache_target_live ml-cache)"
-  say "plan: containers $tenant_source -> $(cache_target_live containers)"
 }
 
 # A source that still holds bytes is a move that did not finish; an absent
@@ -259,18 +225,6 @@ verify() {
   verify_one immich-media "$immich_media_source" "$(cache_target_live immich-media)" || bad=1
   verify_one valkey "$valkey_source" "$(cache_target_live valkey)" || bad=1
   verify_one ml-cache "$ml_cache_source" "$(cache_target_live ml-cache)" || bad=1
-  verify_one containers "$tenant_source" "$(cache_target_live containers)" || bad=1
-  if [[ -n $tenant_home ]]; then
-    local conf=$tenant_home/.config/containers/storage.conf
-    if [[ -e $conf ]]; then
-      if ! grep -qF "graphroot = \"$(cache_target_for containers)\"" "$conf"; then
-        say "containers: $conf does not point at $(cache_target_for containers)"
-        bad=1
-      fi
-    else
-      say "containers: warning: $conf is absent; the converge writes it at the next sync"
-    fi
-  fi
   ((bad == 0)) || die "verify found an unfinished move"
   say "migrate-cache: verify passed"
 }

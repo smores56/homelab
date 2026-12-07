@@ -91,29 +91,26 @@ quota_run() {
 quota_of() { cat "$state/quota/tank_cache.projectquota@$1" 2>/dev/null; }
 project_of() { cat "$state/project/$1" 2>/dev/null; }
 
-@test "apply creates the two cache directories private to their owners" {
+@test "apply creates the cache directory private to its owner" {
     quota_run || { cat "$work/stderr" >&2; return 1; }
     [ -d "$cache/immich/media" ]
-    [ -d "$cache/apps/containers" ]
-    assert_equal "$(stat -c %a "$cache/apps/containers")" 700
+    [ ! -e "$cache/apps" ]
+    assert_equal "$(stat -c %a "$cache/immich/media")" 750
 }
 
 @test "apply stamps a stable project id with the inherit flag" {
     quota_run
     assert_equal "$(project_of media)" '7001 P'
-    assert_equal "$(project_of containers)" '7002 P'
 }
 
-@test "apply sets both quotas in exact bytes on the cache dataset" {
+@test "apply sets the quota in exact bytes on the cache dataset" {
     quota_run
     assert_equal "$(quota_of 7001)" $((100 * 1024 ** 3))
-    assert_equal "$(quota_of 7002)" $((100 * 1024 ** 3))
 }
 
 @test "the project command is recursive" {
     quota_run
     grep -q -- '-p 7001 -r -s' "$log"
-    grep -q -- '-p 7002 -r -s' "$log"
 }
 
 @test "a second apply is a no-op" {
@@ -130,7 +127,7 @@ project_of() { cat "$state/project/$1" 2>/dev/null; }
     quota_run
     run quota_run --check
     assert_success
-    grep -q 'all 2 cache paths match' "$work/stdout"
+    grep -q 'all 1 cache paths match' "$work/stdout"
 }
 
 @test "check reports a wrong quota" {
