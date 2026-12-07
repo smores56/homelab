@@ -72,6 +72,11 @@ def render_unit(name: str, data: dict[str, Any], loopback: int, level: tuple[int
     ]
     for key in sorted(data.get("env", {})):
         lines.append(f"Environment={key}={data['env'][key]}")
+    if data.get("secrets"):
+        # crun 1.31 stopped creating a mounted secret's mount point on a
+        # read-only rootfs, so the directory the secret lands in is a tmpfs
+        # (podman #30301).
+        lines.append("Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755")
     for secret in sorted(data.get("secrets", [])):
         lines.append(f"Secret=app-{name}-{secret},type=mount,target=/run/secrets/{secret}")
     lines += [
