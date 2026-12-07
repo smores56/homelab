@@ -54,7 +54,8 @@ run_assert() {
 }
 
 @test "a declared check the account does not have fails" {
-	jq 'del(.checks[3])' "$work/account.json" >"$work/t" && mv "$work/t" "$work/account.json"
+	jq 'del(.checks[] | select(.slug == "smoresnet-boot"))' \
+		"$work/account.json" >"$work/t" && mv "$work/t" "$work/account.json"
 
 	run_assert
 	assert_failure
