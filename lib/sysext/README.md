@@ -550,7 +550,7 @@ git push
 
 nanobot reads its WebUI password from `channels.websocket.tokenIssueSecret`, which
 `agent-config.service` rewrites into
-`/var/lib/agent/{local,general}/config.json` at every start from the decrypted
+`/var/lib/state/agent/{local,general}/config.json` at every start from the decrypted
 `agent-ui-*-password` secret. The hosted provider key never enters either agent:
 it is `agent-hosted-key`, mounted by `agent-proxy.service` alone. A rotation
 therefore reaches nothing until the writer restarts first and the containers that
@@ -994,7 +994,7 @@ A dead proxy or a failed enforcement is a GUI nobody can open. This hand recover
 is a stopgap, because a reboot re-runs the enforcement and the Serve producer:
 
 ```sh
-key=$(sudo sed -n 's:.*<apikey>\(.*\)</apikey>.*:\1:p' /var/lib/syncthing/config/config.xml)
+key=$(sudo sed -n 's:.*<apikey>\(.*\)</apikey>.*:\1:p' /var/lib/state/syncthing/config/config.xml)
 sudo curl -fsS -X PATCH -H "X-API-Key: $key" -H 'Content-Type: application/json' \
   -d '{"insecureSkipHostcheck": true}' http://127.0.0.1:8384/rest/config/gui
 sudo tailscale serve --bg --https=10000 http://127.0.0.1:8384
@@ -1341,7 +1341,7 @@ seed unit refreshes that one field at every boot. `200` on the proxy's
 ciphertext still holds the seeded random value.
 
 ```sh
-sudo rm /var/lib/agent/local/config.json
+sudo rm /var/lib/state/agent/local/config.json
 sudo systemctl restart agent-config.service agent-local.service
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18003/v1/models
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/
@@ -1463,8 +1463,8 @@ sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
 password reached the process, so read the seeded config (which must be `0600`):
 
 ```sh
-sudo stat -c '%u:%g %a' /var/lib/agent/local/config.json
-sudo sed -n 's/.*"tokenIssueSecret": "\(.*\)".*/secret present/p' /var/lib/agent/local/config.json
+sudo stat -c '%u:%g %a' /var/lib/state/agent/local/config.json
+sudo sed -n 's/.*"tokenIssueSecret": "\(.*\)".*/secret present/p' /var/lib/state/agent/local/config.json
 sudo podman exec agent-local python3 -c \
   'import socket; socket.create_connection(("1.1.1.1", 443), 3)'; echo "exit=$?"
 ```
@@ -1544,9 +1544,9 @@ copy removed; the seed unit recreates it and refreshes the WebUI password from t
 secret in the same pass. Nothing in the seeded document is migrated in place.
 
 ```sh
-sudo rm /var/lib/agent/local/config.json
+sudo rm /var/lib/state/agent/local/config.json
 sudo systemctl restart agent-config.service agent-local.service
-sudo python3 -c 'import json; c=json.load(open("/var/lib/agent/local/config.json")); print(c["agents"]["defaults"]["provider"], c["agents"]["defaults"]["model"])'
+sudo python3 -c 'import json; c=json.load(open("/var/lib/state/agent/local/config.json")); print(c["agents"]["defaults"]["provider"], c["agents"]["defaults"]["model"])'
 sudo journalctl -u agent-local.service -n 20 --no-pager
 ```
 
@@ -1626,7 +1626,7 @@ What an agent reads, per source, is written once in
 [`docs/agent-data-plane.md`](../../docs/agent-data-plane.md): the libraries at
 `/srv/photos` and `/srv/music`, and the four API sources as feeds under
 `/opt/data/feeds` in the personal agent. The host side of every feed is
-`/var/lib/agent/feeds`.
+`/var/lib/state/agent/feeds`.
 
 A feed is current when its own `state.json` is fresh: it is written last and
 replaced whole, so its presence is the promise that the pages beside it are all
@@ -1634,9 +1634,9 @@ there. Mail's is the mailbox document, and `ok: false` or a folder whose `run_at
 is newer than the top-level one is a pass that did not finish the mailbox:
 
 ```sh
-sudo jq -r '.run_at, .ok, (.folders | keys | join(","))' /var/lib/agent/feeds/mail/state.json
-sudo head -c 200 /var/lib/agent/feeds/mail/recent.jsonl; echo
-sudo jq -r '[.run_at, .counts.objects, .watermark] | @json' /var/lib/agent/feeds/mail/INBOX/state.json
+sudo jq -r '.run_at, .ok, (.folders | keys | join(","))' /var/lib/state/agent/feeds/mail/state.json
+sudo head -c 200 /var/lib/state/agent/feeds/mail/recent.jsonl; echo
+sudo jq -r '[.run_at, .counts.objects, .watermark] | @json' /var/lib/state/agent/feeds/mail/INBOX/state.json
 ```
 
 Read it from where the agent reads it, and prove it read-only at the same time: a
@@ -2036,10 +2036,10 @@ which is a folder inside the drill rather than the host's library tree.
 
 A snapshot records raw datasets at `/<group>` and service state at
 `/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
-(`/var/srv/photos` -> `/photos`, `/var/lib/immich/postgres` ->
+(`/var/srv/photos` -> `/photos`, `/var/lib/state/immich/postgres` ->
 `/lib/immich/postgres`). An `apps` snapshot taken before #1216 records the
 tenant tree at `/apps`, which the table no longer maps: restore it by hand into
-`/var/lib/apps` as `apps:apps` 0700. Before 2026-11-30 a snapshot recorded
+`/var/lib/state/apps` as `apps:apps` 0700. Before 2026-11-30 a snapshot recorded
 `<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
 coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old
@@ -2093,7 +2093,7 @@ feed. Restore the unit and let the drill read the marks:
 restic_image=ghcr.io/smores56/homelab-platform/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
-sudo /usr/libexec/restic-feeds-drill "$drill/feeds/lib/agent/feeds"
+sudo /usr/libexec/restic-feeds-drill "$drill/feeds/lib/state/agent/feeds"
 ```
 
 The first command restores the verified `feeds` snapshot into a scratch tree and

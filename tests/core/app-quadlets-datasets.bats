@@ -18,7 +18,7 @@ setup() { aq_setup; }
 # 6. The logical Immich dump lands in the photos unit's dump dataset and
 #    completes before the daily offsite snapshot.
 @test "immich dump writes inside the photos unit" {
-  grep -q '/var/lib/immich/dumps' hosts/server/scripts/immich-dump.sh
+  grep -q '/var/lib/state/immich/dumps' hosts/server/scripts/immich-dump.sh
 }
 
 calendar_hour() { # timer
@@ -102,8 +102,21 @@ unset _dump_at _r2_at
 
 # The readiness instances the image has to enable and the backup driver has to
 # wait for. The shell suite read this list off init-zpool's plan; the plan is
-# printed from the storage table, so the table answers the same.
-instances=$( (source hosts/server/scripts/storage-layout.sh; printf '%s\n' "${dataset_order[@]}") | tr / -)
+# printed from the storage table, so the table answers the same. T4 probes each
+# raw group rather than the raw root, because zfs-ready maps the group's
+# instance onto the merged `tank/raw` and the root's own instance is never used.
+instances=$( (
+  source hosts/server/scripts/storage-layout.sh
+  for key in "${dataset_roots[@]}"; do
+    if [[ $key == raw ]]; then
+      for group in "${dataset_order[@]}"; do
+        [[ $group == raw/* ]] && readiness_instance "$group"
+      done
+    else
+      readiness_instance "$key"
+    fi
+  done
+) | sort -u)
 
 image_enables_readiness_instance() { # instance
   grep -q "zfs-ready@$1.service" hosts/server/Containerfile
@@ -123,9 +136,9 @@ unset _instance
 # Derived media is rebuildable, so it lives in its own unrestored dataset and
 # never in the raw snapshot. The raw tree sits exactly where the storage
 # template expects the library directory, so every original keeps its path.
-@test "immich keeps derived media out of the raw library" {
+@test "immich keeps derived media on the cache root and out of the raw library" {
   grep -q '^Environment=IMMICH_MEDIA_LOCATION=/data$' hosts/server/units/quadlet/immich-server.container &&
-    grep -q '^Volume=/var/lib/immich/media:/data:z$' hosts/server/units/quadlet/immich-server.container &&
+    grep -q '^Volume=/var/lib/cache/immich/media:/data:z$' hosts/server/units/quadlet/immich-server.container &&
     grep -q '^Volume=/srv/photos:/data/library:z$' hosts/server/units/quadlet/immich-server.container &&
-    grep -q '^Requires=.*zfs-ready@state-immich-media.service' hosts/server/units/quadlet/immich-server.container
+    grep -q '^Requires=.*zfs-ready@cache.service' hosts/server/units/quadlet/immich-server.container
 }

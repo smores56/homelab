@@ -20,12 +20,12 @@ setup() { rp_setup; }
 @test "a stale staging snapshot is destroyed before the new one and does not block the run" {
     run_with_stale_staging
     assert_equal "$rc" 0
-    destroy_line=$(grep -n '^destroy tank/raw/photos@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
-    snapshot_line=$(grep -n '^snapshot tank/raw/photos@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
+    destroy_line=$(grep -n '^destroy tank/raw@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
+    snapshot_line=$(grep -n '^snapshot tank/raw@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
     [[ -n $destroy_line && -n $snapshot_line ]] ||
         fail "expected both a destroy and a snapshot: $(cat "$log/zfs")"
     assert_equal "$((destroy_line < snapshot_line))" 1
-    refute_logged 'destroy tank/raw/photos@hdd\|destroy tank/raw/books@ssd' "$log/zfs"
+    refute_logged 'destroy .*@hdd' "$log/zfs"
 }
 
 # The 2026-11-22 hdd/photos failure recorded "snapshot-reconcile" and nothing
@@ -35,7 +35,7 @@ setup() { rp_setup; }
     assert_not_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" snapshot-reconcile
     assert_contains "$out" "$busy"
-    assert_equal "$(grep -c '^destroy tank/raw/photos@ssd' "$log/zfs" || true)" 2
+    assert_equal "$(grep -c '^destroy tank/raw@ssd' "$log/zfs" || true)" 2
 }
 
 # The staging snapshot this run created will not destroy either, but that is the
@@ -134,19 +134,19 @@ setup() { rp_setup; }
 
 @test "raw datasets are recorded at the snapshot root and state under /lib" {
     backup_exit_0
-    assert_logged '--one-file-system --json /photos /lib/immich/postgres /lib/immich/dumps' "$log/restic"
+    assert_logged '--one-file-system --json /photos /lib/state/immich/postgres /lib/state/immich/dumps' "$log/restic"
 }
 
 @test "the recorded path set names no host or ZFS path" {
     backup_exit_0
     assert_equal "$(restic_state_json ssd-photos '.paths | sort | join(",")')" \
-        "/lib/immich/dumps,/lib/immich/postgres,/photos"
+        "/lib/state/immich/dumps,/lib/state/immich/postgres,/photos"
 }
 
 @test "each dataset snapshot is bind-mounted at its stage path" {
     backup_exit_0
-    assert_logged "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd:/photos:ro" "$log/podman"
-    assert_logged "--volume $(mount_for state/immich-postgres)/.zfs/snapshot/ssd:/lib/immich/postgres:ro" "$log/podman"
+    assert_logged "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd/photos:/photos:ro" "$log/podman"
+    assert_logged "--volume $(mount_for state/immich-postgres)/.zfs/snapshot/ssd/immich/postgres:/lib/state/immich/postgres:ro" "$log/podman"
 }
 
 @test "the backup runs the restic image, not a binary from the host" {
@@ -170,7 +170,7 @@ setup() { rp_setup; }
 
 # The stage binds are dataset roots owned by their service account at 0750, and a
 # root whose DAC_OVERRIDE is dropped is subject to that mode: every scan then
-# fails `open /lib/agent/general: permission denied` and the plane records an
+# fails `open /lib/state/agent/general: permission denied` and the plane records an
 # empty snapshot (extension d13fb9ed). The one capability is part of every run --
 # the local and r2 shapes, and the staged backup that consumes the dataset mounts
 # along with the unstaged calls around it.
@@ -277,9 +277,9 @@ setup() { rp_setup; }
     backup_run=$(grep ' backup --host' "$log/podman")
     [[ -n $backup_run ]] || fail "the backup started no container"
     assert_contains "$backup_run" \
-        "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd:/photos:ro"
+        "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd/photos:/photos:ro"
     assert_contains "$backup_run" \
-        "--volume $(mount_for state/immich-postgres)/.zfs/snapshot/ssd:/lib/immich/postgres:ro"
+        "--volume $(mount_for state/immich-postgres)/.zfs/snapshot/ssd/immich/postgres:/lib/state/immich/postgres:ro"
     # The stub writes the cidfile where podman does and refuses a directory that
     # is gone, so a backup that reached restic had a cidfile whose parent existed.
     assert_contains "$backup_run" '--cidfile '
@@ -293,10 +293,12 @@ setup() { rp_setup; }
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID=complete1 STUB_VERIFIED_ID=complete1v
     # One driver run over the whole table: photos stages raw/photos first and then
     # fails on its second dataset, and books is the next unit in the same process.
-    export STUB_READY_FAIL_INSTANCE=state-immich-postgres
+    # The missing directory is Immich's dumps subtree of the state root snapshot;
+    # the state root itself is ready, so books can still stage its own subtree.
+    export STUB_SKIP_RELATIVE=immich/dumps
     drive "$driver" ssd --no-maintenance
     assert_not_equal "$rc" 0
-    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" readiness
+    assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" snapshot-create
     assert_equal "$(restic_state_json ssd-books '.last_attempt.result')" success
     # photos never reached a container, so any /photos mount is the leak.
     refute_logged "/.zfs/snapshot/ssd:/photos:ro" "$log/podman"

@@ -16,16 +16,35 @@ source "$layout"
 
 instance=${1:-}
 key=$(readiness_key "$instance") || {
-  echo "usage: zfs-ready <raw-|state-><name>" >&2
+  echo "usage: zfs-ready <raw|state>-<name> | cache" >&2
   exit 2
 }
-if [[ -z ${dataset_mount[$key]:-} ]]; then
+mountpoint=$(readiness_mountpoint "$key") || {
   echo "zfs-ready: unknown dataset: $key" >&2
   exit 2
-fi
+}
 
-dataset=$(dataset_name "$key")
+# The legacy per-group name is spelled here, not by dataset_name: T4 keeps
+# `dataset_name` resolving through `dataset_root`, and the check below needs the
+# dataset that actually exists to decide whether the merge has happened.
+dataset=$(printf '%s/%s\n' "$pool" "$key")
 mountpoint=$(mountpoint_for "$key")
+
+# T4 merges each raw group into tank/raw. Before the migration the per-group
+# dataset is mounted and is the thing to prove; after it the dataset is
+# canmount=off and the group is a directory inside the raw root, so the root
+# mount is the proof. A legacy dataset that is canmount=on but not mounted is
+# still a fault and falls through to the check below.
+if [[ $key == raw/* ]]; then
+  legacy_canmount=''
+  if zfs list -H -o name "$dataset" >/dev/null 2>&1; then
+    legacy_canmount=$(zfs get -H -o value canmount "$dataset" 2>/dev/null || true)
+  fi
+  if [[ -z $legacy_canmount || $legacy_canmount == off ]]; then
+    dataset=$(dataset_root_name "$key")
+    mountpoint=$(dataset_mount_for "$key")
+  fi
+fi
 
 if ! zfs list -H -o name "$dataset" >/dev/null 2>&1; then
   echo "zfs-ready: dataset $dataset does not exist" >&2

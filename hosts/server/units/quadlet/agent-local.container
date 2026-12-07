@@ -32,7 +32,7 @@
 # The libraries and the API sources are the rest of the data plane (design
 # #1204, #1267). /srv/photos and /srv/music are mounted where they already live,
 # read-only: they are Restic-backed trees, and a shell that could edit one is a
-# mount that contradicts every backup policy it has. /var/lib/agent/feeds holds
+# mount that contradicts every backup policy it has. /var/lib/state/agent/feeds holds
 # finance and browsing pages plus every source's ledger; mail and calendar pages are
 # the /srv/email and /srv/calendar datasets below. All four are read-only to the
 # agent: a nested read-only bind under /opt/data, so the deeper mount wins at the
@@ -40,8 +40,8 @@
 # replaces no longer exists.
 [Unit]
 Description=nanobot personal agent (local model, no egress)
-Requires=zfs-ready@state-agent-local.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@state-agent-feeds.service sops-decrypt.service agent-config.service
-After=network-online.target zfs-ready@state-agent-local.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service zfs-ready@state-agent-feeds.service sops-decrypt.service agent-config.service agent-model.service
+Requires=zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service sops-decrypt.service agent-config.service
+After=network-online.target zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service sops-decrypt.service agent-config.service agent-model.service
 Wants=network-online.target agent-model.service
 
 [Container]
@@ -57,7 +57,7 @@ Environment=HOME=/opt/data
 # the publish is loopback-only.
 Environment=NANOBOT_CHANNELS__WEBSOCKET__HOST=0.0.0.0
 Environment=TZ=America/New_York
-Volume=/var/lib/agent/local:/opt/data:z
+Volume=/var/lib/state/agent/local:/opt/data:z
 # The personal plane. No :z: the dataset keeps its container_file_t label, and a
 # relabel on a Syncthing folder would churn a tree this unit does not own.
 Volume=/srv/files:/srv/files:ro
@@ -72,9 +72,9 @@ Volume=/srv/files/vault:/srv/files/vault:ro
 Volume=/srv/photos:/srv/photos:ro
 Volume=/srv/music:/srv/music:ro
 # The API feeds: one read-only copy per source, written by the collectors under
-# /var/lib/agent/feeds and never by this container. Mail and calendar keep only
+# /var/lib/state/agent/feeds and never by this container. Mail and calendar keep only
 # their ledgers here; their pages are the two raw datasets below.
-Volume=/var/lib/agent/feeds:/opt/data/feeds:ro
+Volume=/var/lib/state/agent/feeds:/opt/data/feeds:ro
 # Mail and calendar pages, read-only at the kernel: the collectors write them,
 # and an agent that could edit one would be writing into a Restic-backed raw
 # dataset.

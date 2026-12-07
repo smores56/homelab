@@ -17,8 +17,8 @@
 # Navidrome uses to build its absolute URLs.
 [Unit]
 Description=Navidrome music server (music recovery group)
-Requires=zfs-ready@raw-music.service zfs-ready@state-navidrome.service
-After=network-online.target zfs-ready@raw-music.service zfs-ready@state-navidrome.service
+Requires=zfs-ready@raw-music.service zfs-ready@state.service
+After=network-online.target zfs-ready@raw-music.service zfs-ready@state.service
 Wants=network-online.target
 
 [Container]
@@ -39,7 +39,7 @@ Environment=ND_ENABLEINSIGHTSCOLLECTOR=false
 Environment=ND_ENFORCENONROOTUSER=true
 Environment=TZ=UTC
 Volume=/srv/music:/music:ro,z
-Volume=/var/lib/navidrome:/data:z
+Volume=/var/lib/state/navidrome:/data:z
 Tmpfs=/tmp:rw,size=64m
 Tmpfs=/cache:rw,size=512m
 PublishPort=127.0.0.1:4533:4533

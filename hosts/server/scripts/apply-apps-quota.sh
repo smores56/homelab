@@ -153,7 +153,7 @@ for index in "${!names[@]}"; do
   bytes=${quotas[$index]}
   dir=$apps_root/$name
 
-  # The tenant owns /var/lib/apps and can replace an entry with a symlink; a root
+  # The tenant owns /var/lib/state/apps and can replace an entry with a symlink; a root
   # applier must never stamp, chown or create through one, so the guard runs
   # before any write.
   resolved_root=$(readlink -f -- "$apps_root")

@@ -293,7 +293,8 @@ attempt_locked() {
   fi
   for key in $(unit_keys "$unit"); do
     dataset=$(dataset_name "$key")
-    mountpoint=$(mountpoint_for "$key")
+    mountpoint=$(dataset_mount_for "$key")
+    relative=$(dataset_relative_for "$key")
     # Readiness is the dataset, not the directory: zfs-ready checks the exact
     # mountinfo entry, so an empty root-filesystem path cannot pass.
     if ! "$zfs_ready_bin" "$(readiness_instance "$key")" >/dev/null 2>&1; then
@@ -305,11 +306,20 @@ attempt_locked() {
       return 1
     fi
     stage=$(dataset_stage_path "$key")
-    snapshot_paths+=("$mountpoint/.zfs/snapshot/$backend")
+    source=$mountpoint/.zfs/snapshot/$backend
+    # A state service is a directory inside the state root dataset, so stage
+    # only its own subtree of the root's snapshot.
+    [[ -z $relative ]] || source+=/$relative
+    snapshot_paths+=("$source")
     recorded_paths+=("$stage")
-    stage_bind_args "$stage" "$mountpoint/.zfs/snapshot/$backend"
+    stage_bind_args "$stage" "$source"
     staging_snapshots+=("$dataset@$backend")
   done
+  # Two state services can share the state root dataset (Immich's database and
+  # dumps); the staging snapshot is taken once per dataset.
+  if ((${#staging_snapshots[@]} > 1)); then
+    mapfile -t staging_snapshots < <(printf '%s\n' "${staging_snapshots[@]}" | awk '!seen[$0]++')
+  fi
   paths_json=$(jq -cn --args '$ARGS.positional' -- "${recorded_paths[@]}")
   if [[ $backend != r2 ]] && ! is_mountpoint "$restic_base/$backend"; then
     fail_attempt repo-not-mounted

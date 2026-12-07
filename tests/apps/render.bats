@@ -165,7 +165,7 @@ registered() { # description command...
 
 @test "the only bind is the app data directory, relabelled" {
     rendered
-    contains "$out/alpha.container" 'Volume=/var/lib/apps/alpha:/data:Z'
+    contains "$out/alpha.container" 'Volume=/var/lib/state/apps/alpha:/data:Z'
 }
 
 @test "the root filesystem is read-only" {
