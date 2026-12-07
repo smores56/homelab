@@ -22,6 +22,8 @@ set -euo pipefail
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=/dev/null
 source "$self_dir/../shell/tsv.bash"
+# shellcheck source=/dev/null
+source "$self_dir/../shell/payload.bash"
 
 usage() {
   printf 'usage: %s --manifest <path> --root <dir>\n' "${0##*/}" >&2
@@ -57,12 +59,11 @@ done
 [[ -r $manifest ]] || die "no payload manifest: $manifest"
 [[ -d $root ]] || die "no image root: $root"
 
-rows=$(tsv_rows "$manifest" 2) || die "malformed manifest: $manifest"
+rows=$(payload_rows "$manifest") || die "malformed manifest: $manifest"
 while IFS=$'\t' read -r source dest; do
+  # The empty table's here-string still reads one empty row.
   [[ -n $source ]] || continue
-  [[ -n $dest ]] || die "row without a destination: $source"
   [[ $dest == /usr/* ]] || die "the image holds /usr only: $dest"
-  [[ $dest == */ ]] && dest+=$(basename -- "$source")
   rm -f -- "${root%/}$dest"
   # A drop-in row is one file in a directory the image ships whole, and an empty
   # `*.service.d/` left behind is a directory the next image's fragments would

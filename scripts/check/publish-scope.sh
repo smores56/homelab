@@ -142,7 +142,7 @@ repo=$(git rev-parse --show-toplevel) || die 'not a git checkout'
 cd "$repo" || die "cannot enter $repo"
 # The shared reader travels with the checker, not with the tree it inspects.
 # shellcheck source=/dev/null
-source "$(dirname -- "${BASH_SOURCE[0]}")/../../lib/shell/tsv.bash"
+source "$(dirname -- "${BASH_SOURCE[0]}")/../../lib/shell/payload.bash"
 # The trigger's own definition is an input to its artifact, whichever file the
 # comparison happens to read: a fix to a workflow must republish what it builds,
 # or the last artifact built from the old definition stays current.
@@ -160,7 +160,7 @@ manifest=hosts/$host/sysext/payload.tsv
 # process substitutions below read. The validated rows are kept once, so the
 # owner loop reads the same parse rather than the manifest a second time.
 if [[ -r $manifest ]]; then
-  manifest_rows=$(tsv_rows "$manifest" 2) || die "malformed payload manifest: $manifest"
+  manifest_rows=$(payload_rows "$manifest") || die "malformed payload manifest: $manifest"
 fi
 for file in "$containerfile" "$image_workflow"; do
   [[ -r $file ]] || die "cannot read $file"
@@ -197,16 +197,6 @@ copy_sources() {
       }
     }
   ' "$1"
-}
-
-# payload_sources: the manifest's left column, one source path per row.
-payload_sources() {
-  local source dest rows
-  rows=$(tsv_rows "$1" 2) || return 1
-  while IFS=$'\t' read -r source dest; do
-    [[ -n $source && -n $dest ]] || continue
-    printf '%s\n' "$source"
-  done <<<"$rows"
 }
 
 declare -A payload_source=()
@@ -463,11 +453,9 @@ if [[ -r hosts/$host/boot-units.list && -d hosts/$host/units/systemd ]]; then
   done < <(awk '{ sub(/#.*/, ""); gsub(/[[:space:]]+$/, ""); if ($0 != "") print }' \
     "hosts/$host/boot-units.list")
   if $has_extension; then
-    while IFS=$'\t' read -r source dest; do
-      case $source in '' | '#'*) continue ;; esac
-      # A trailing slash keeps the source's basename, as prune-image.sh resolves
-      # it: the owner is the file the row installs.
-      [[ $dest == */ ]] && dest="${dest}${source##*/}"
+    while IFS=$'\t' read -r _source dest; do
+      # payload_rows already resolved a trailing-slash destination to the source
+      # basename, so this is the file the row installs.
       [[ $dest == /usr/lib/systemd/system/* ]] || continue
       unit_row[${dest##*/}]=1
     done <<<"$manifest_rows"

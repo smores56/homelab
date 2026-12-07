@@ -229,7 +229,8 @@ PY
 }
 
 # A tab in the destination would split one path into two fields for a reader of
-# the digest, which would then hash a different file.
+# the digest, which would then hash a different file. The reader's exact arity
+# refuses the row -- the tab is a third field -- so the stager never sees it.
 @test "the stager refuses a destination with a tab" {
     printf 'hosts/server/units/quadlet/a.container\t/usr/share/containers/systemd/a.container\tb.container\n' \
         >"$BATS_TEST_TMPDIR/payload.tsv"
@@ -237,7 +238,8 @@ PY
     run lib/sysext/stage.sh --manifest "$BATS_TEST_TMPDIR/payload.tsv" \
         --out "$BATS_TEST_TMPDIR/out"
     assert_failure 2
-    assert_output --partial 'control character in destination'
+    assert_output --partial 'malformed manifest'
+    assert_output --partial '3 fields, expected 2'
 }
 
 # A row the generator turns into no unit has nothing to restart, so it is not in

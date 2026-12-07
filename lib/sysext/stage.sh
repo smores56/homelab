@@ -47,6 +47,8 @@ set -euo pipefail
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=/dev/null
 source "$self_dir/../shell/tsv.bash"
+# shellcheck source=/dev/null
+source "$self_dir/../shell/payload.bash"
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 
@@ -120,18 +122,16 @@ generated_unit() {
 }
 
 install -d "$out/usr"
-rows=$(tsv_rows "$manifest" 2) || die "malformed manifest: $manifest"
+rows=$(payload_rows "$manifest") || die "malformed manifest: $manifest"
 while IFS=$'\t' read -r source dest; do
+  # The empty table's here-string still reads one empty row.
   [[ -n $source ]] || continue
-  [[ -n $dest ]] || die "row without a destination: $source"
-  # A tab or a newline in the destination forges the digest's field boundary: a
-  # reader would split one path into two fields and hash a different file.
-  case $dest in *$'\t'* | *$'\n'*) die "control character in destination: $source" ;; esac
+  # A tab or newline in the destination would forge the digest's field boundary;
+  # the exact arity in payload_rows refuses it as a third field before this loop.
   path=$repo/$source
   [[ $source == /* ]] && path=$source
   [[ -e $path ]] || die "missing source: $source"
   [[ $dest == /usr/* ]] || die "the payload holds /usr only: $dest"
-  [[ $dest == */ ]] && dest+=$(basename -- "$path")
   install -D -m "$(stat -c %a -- "$path")" "$path" "$out$dest"
   # The row is the repository's copy, not whatever an earlier layer left there:
   # the pair's RPM also ships /usr/share/umbriel/config.toml, and a row that did

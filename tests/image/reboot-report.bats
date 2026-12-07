@@ -161,7 +161,7 @@ make_repo() {
 		"$repo/.github/workflows" "$repo/tests"
 	printf 'FROM scratch\nCOPY hosts/server/rootfs/ /\nCOPY hosts/server/sysext/payload.tsv /tmp/payload.tsv\n' \
 		>"$repo/hosts/server/Containerfile"
-	printf 'hosts/server/rootfs/usr/share/homelab/sysext/units/x.container\t/usr/lib/extension-release.d\t0644\n' \
+	printf 'hosts/server/rootfs/usr/share/homelab/sysext/units/x.container\t/usr/lib/extension-release.d\n' \
 		>"$repo/hosts/server/sysext/payload.tsv"
 	# The caller must delegate to the classifier, and a host with a payload has
 	# both a caller and the shared definition for its extension.

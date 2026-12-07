@@ -20,7 +20,7 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 # shellcheck source=/dev/null
 source "$repo/hosts/server/scripts/storage-layout.sh"
 # shellcheck source=/dev/null
-source "$repo/lib/shell/tsv.bash"
+source "$repo/lib/shell/payload.bash"
 declare -A mount_to_instance=()
 for _key in "${dataset_order[@]}"; do
   for _alias in $(mountpoint_aliases "$_key"); do
@@ -69,20 +69,6 @@ count() { grep -cF -- "$1" "$2" || true; }
 # the stager reads it.
 sysext_manifest=hosts/server/sysext/payload.tsv
 sysext_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-payload_destinations() { # <manifest>
-  local source dest rows
-  rows=$(tsv_rows "$1" 2) || return 1
-  while IFS=$'\t' read -r source dest; do
-    [[ -n $source && -n $dest ]] || continue
-    [[ $dest == */ ]] && dest+=${source##*/}
-    printf '%s\n' "$dest"
-  done <<<"$rows"
-}
-payload_ships() { # <destination>
-  # A process substitution, not a pipe: `grep -q` closes early and pipefail
-  # would read the producer's SIGPIPE as "not shipped".
-  grep -qxF -- "$1" < <(payload_destinations "$sysext_manifest")
-}
 probe() {
   local name=$1
   shift

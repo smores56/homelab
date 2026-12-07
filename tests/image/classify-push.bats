@@ -84,7 +84,7 @@ setup() {
 		"$fix/.github/workflows" "$fix/tests"
 	printf 'FROM scratch\nCOPY hosts/server/rootfs/ /\nCOPY hosts/server/sysext/payload.tsv /tmp/payload.tsv\n' \
 		>"$fix/hosts/server/Containerfile"
-	printf 'hosts/server/rootfs/usr/share/homelab/sysext/units/x.container\t/usr/lib/extension-release.d\t0644\n' \
+	printf 'hosts/server/rootfs/usr/share/homelab/sysext/units/x.container\t/usr/lib/extension-release.d\n' \
 		>"$fix/hosts/server/sysext/payload.tsv"
 	for wf in publish-server-image publish-server-sysext publish-sysext; do
 		printf 'jobs:\n  publish:\n    uses: ./.github/workflows/classify-push.yml\n' \
