@@ -33,8 +33,9 @@ fixture() {
     cp -a hosts/edge/. "$dir/hosts/edge/"
     cp lib/pins.env "$dir/lib/"
     # the plane is rendered from these at check time, so a mutation of either
-    # has to reach the checker
-    cp -a lib/hosts.d lib/systemd "$dir/lib/"
+    # has to reach the checker; the payload rows read the table through this
+    # checkout's reader
+    cp -a lib/hosts.d lib/systemd lib/shell "$dir/lib/"
     cp scripts/build-image.sh "$dir/scripts/"
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"
     cp .github/workflows/publish-bootc.yml "$dir/.github/workflows/"

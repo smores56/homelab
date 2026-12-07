@@ -99,7 +99,7 @@ check "the publish stages the release into the payload" \
 check "the build no longer resolves zellij" lacks 'ZELLIJ_' scripts/build-image.sh
 check "the Containerfile takes no zellij argument" lacks 'ZELLIJ_BUILD_TAG' hosts/server/Containerfile
 check "the payload carries the terminal user units" \
-  has '/usr/lib/systemd/user/zellij-web.service' hosts/server/sysext/payload.tsv
+  payload_ships hosts/server/sysext/payload.tsv /usr/lib/systemd/user/zellij-web.service
 check "the terminal wants links come from tmpfiles" \
   has 'L /etc/systemd/user/default.target.wants/zellij-web.service' \
   hosts/server/rootfs/etc/tmpfiles.d/homelab.conf

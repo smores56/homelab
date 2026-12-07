@@ -593,15 +593,23 @@ copyparty_smoke_at_build() {
 # reader's own program and blob -- and stops shipping these rows with
 # lib/sysext/prune-image.sh, so no file is in two planes at once.
 payload=$repo/hosts/edge/sysext/payload.tsv
+# The two rows that read the table go through the one reader, which lives in the
+# checkout; inside the image there is nothing to source and check_build skips
+# them.
+if $doctrine; then
+  # shellcheck source=/dev/null
+  source "$repo/lib/shell/payload.bash"
+fi
 
 payload_ships_the_caddy_runtime() {
-  local row tab=$'\t'
+  local row source dest tab=$'\t'
   for row in \
     "hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service${tab}/usr/lib/systemd/system/copyparty.service" \
     "hosts/edge/rootfs/usr/lib/systemd/system/recovery.service${tab}/usr/lib/systemd/system/recovery.service" \
     "hosts/edge/rootfs/usr/share/homelab/Caddyfile${tab}/usr/share/homelab/Caddyfile" \
     "hosts/edge/rootfs/usr/libexec/caddy-apply${tab}/usr/libexec/caddy-apply"; do
-    grep -qxF -- "$row" "$payload" || return 1
+    IFS=$tab read -r source dest <<<"$row"
+    payload_has_row "$payload" "$source" "$dest" || return 1
   done
 }
 
@@ -612,7 +620,11 @@ payload_ships_the_caddy_runtime() {
 # the config is all the extension ships of the recovery plane.
 payload_never_carries_the_recovery_blob() {
   # The comment above explains the blob by name; only a row ships it.
-  ! grep -qF 'recovery.secret' <(grep -vE '^[[:space:]]*#' -- "$payload") &&
+  # payload_rows refuses a malformed table, and a refused read is not a clean
+  # bill: a row that cannot be parsed fails here instead of reading as "no blob".
+  local rows
+  rows=$(payload_rows "$payload") || return 1
+  ! grep -qF 'recovery.secret' <<<"$rows" &&
     [[ -f $root/usr/share/homelab/recovery.secret ]]
 }
 

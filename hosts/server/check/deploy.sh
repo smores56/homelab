@@ -201,7 +201,7 @@ check "the terminal unit execs no home path" \
   bash -c '! grep -E "^Exec(Start|StartPost)=" "$1" | grep -qE "%h/|/home/|\$HOME"' _ "$zellij_unit"
 missing=''
 for unit in zellij-web.service zellij-main.service zellij-main.timer; do
-  grep -qF "/usr/lib/systemd/user/$unit" hosts/server/sysext/payload.tsv ||
+  payload_ships hosts/server/sysext/payload.tsv "/usr/lib/systemd/user/$unit" ||
     missing+="$unit "
 done
 if [[ -z $missing ]]; then
