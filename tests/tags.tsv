@@ -105,5 +105,5 @@ deploy/page	tests/deploy/page.bats tests/helpers.bash scripts/deploy-page.sh scr
 deploy/notify	tests/deploy/notify.bats tests/helpers.bash scripts/lib/notify.sh scripts/lib/log.sh
 image/plane-render	tests/image/plane-render.bats tests/helpers.bash lib/systemd/* lib/hosts.d/*
 image/plane-graph	tests/image/plane-graph.bats tests/helpers.bash lib/systemd/* lib/hosts.d/* scripts/check/plane-graph.sh scripts/check/lib.sh hosts/*/Containerfile hosts/edge/unit-paths.tsv hosts/edge/runbook.md hosts/server/rootfs/usr/share/homelab/secrets.manifest
-core/tsv	tests/core/tsv.bats tests/helpers.bash lib/shell/tsv.bash lib/sysext/stage.sh lib/sysext/prune-image.sh lib/sysext/check-boundary.sh scripts/sysext-update.sh scripts/check/notify.sh scripts/notify-sync.sh scripts/check/publish-scope.sh hosts/server/check.sh hosts/server/check/deploy.sh
+core/tsv	tests/core/tsv.bats tests/helpers.bash lib/shell/tsv.bash lib/sysext/stage.sh lib/sysext/prune-image.sh lib/sysext/check-boundary.sh scripts/sysext-update.sh scripts/check/notify.sh scripts/notify-sync.sh scripts/check/publish-scope.sh hosts/server/check.sh hosts/server/check/deploy.sh lib/shell/payload.bash
 core/payload	tests/core/payload.bats tests/helpers.bash lib/shell/payload.bash lib/shell/tsv.bash
