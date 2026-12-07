@@ -3013,6 +3013,130 @@ rollback` is unavailable, the same result is the reverse move plus the previous
 image's units; the model is re-fetched (§5.9) and the tenant re-pulls its images
 because cache is rebuildable, never restored.
 
+### 5.23 Merge the raw groups into `tank/raw` (SDLC #1380 T4)
+
+`tank/raw` is the one dataset behind `/var/srv` now, and every raw group is a
+directory inside it. The migration copies each group from a recursive snapshot
+into the parent, verifies the copy, and then sets the legacy per-group dataset
+`canmount=off`. It moves the smallest group first and the largest last, measured
+from the live `used`: `music` is next-to-last and the photo library, `photos`, is
+the final move. A legacy dataset is never destroyed here; it and its snapshot are
+the rollback until the restore drill in T9 passes.
+
+**Precondition.** The booted image is the one with this section's table
+(`sudo bootc status` names the deployment), and the service-based Restic plane
+(SDLC #1380 T5/T6) is deployed. The old per-group driver stages
+`<mountpoint>/.zfs/snapshot`, which a merged group no longer has; a backup run
+between this move and T6 fails that group rather than reading the wrong tree.
+Hold the deploy so the image cannot move under the window:
+
+```sh
+sudo systemctl stop platform-update.timer
+```
+
+Stop every writer and reader of the raw tree. The migration script refuses to
+run while any of these is active, and the list is the same list:
+
+```sh
+sudo systemctl stop \
+  immich-server.service immich-machine-learning.service immich-postgres.service \
+  immich-valkey.service navidrome.service opdshelf.service pattern.service \
+  syncthing.service agent-local.service agent-general.service agent-config.service \
+  source-watch.service repo-archive.service apps.service tailscale-serve.service \
+  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
+  restic-verify.timer
+```
+
+Prove the copy has room before it starts. The target lives in the same pool as
+the source, so the pool must hold the live bytes while both copies exist; the
+script repeats this check and refuses a pool that is too full:
+
+```sh
+sudo zfs list -H -o name,used,avail -r tank/raw
+sudo zfs get -H -o value available tank
+```
+
+Read the measured order and the plan. Nothing is created or moved by this step:
+
+```sh
+repo=/srv/git/github.com/smores56/homelab-platform
+git -C "$repo" pull --ff-only
+sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --plan
+```
+
+Apply it. The script takes `tank/raw@pre-t4-merge` once, copies from each group's
+snapshot, verifies names, types and sizes, and turns the legacy dataset off:
+
+```sh
+repo=/srv/git/github.com/smores56/homelab-platform
+sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --apply
+```
+
+Verify the result, then prove it from the host's own tools:
+
+```sh
+repo=/srv/git/github.com/smores56/homelab-platform
+sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --verify
+sudo zfs list -H -o name,canmount,mountpoint -r tank/raw | sort
+findmnt -T /var/srv -o TARGET,SOURCE,FSTYPE
+sudo find /srv/photos -mindepth 1 -maxdepth 1 | head
+sudo getfacl -p /srv/git | head
+sudo zfs project -d /srv/repo-archive
+sudo zfs get -H -p -o value projectquota@7010 tank/raw
+```
+
+`findmnt` must name `tank/raw` at `/var/srv`; every legacy dataset must read
+`canmount=off`; each group directory must hold its files; `/srv/git` must carry
+the operator's writable ACL; and the archive's project quota must be
+`53687091200` bytes (50 GiB). A failure here is the stop point: run the rollback
+below, re-enable `platform-update.timer`, and report the failing command with its
+output. Do not delete a legacy dataset to make a check pass.
+
+Start the writers again, in dependency order, and re-enable the deploy:
+
+```sh
+sudo systemctl start \
+  agent-config.service agent-local.service agent-general.service source-watch.service \
+  syncthing.service opdshelf.service pattern.service navidrome.service \
+  immich-postgres.service immich-valkey.service immich-machine-learning.service \
+  immich-server.service apps.service tailscale-serve.service \
+  repo-archive.timer apps.timer \
+  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer restic-verify.timer
+sudo systemctl start platform-update.timer
+sudo systemctl status immich-server.service navidrome.service syncthing.service --no-pager
+```
+
+**Rollback.** The legacy datasets still hold the originals. Stop the same writers,
+turn them back on, and start the writers again; the copied directories stay in
+place, hidden under the remounted trees, because a later forward run resumes from
+the same snapshot rather than guessing which copy won:
+
+```sh
+sudo systemctl stop platform-update.timer
+sudo systemctl stop \
+  immich-server.service immich-machine-learning.service immich-postgres.service \
+  immich-valkey.service navidrome.service opdshelf.service pattern.service \
+  syncthing.service agent-local.service agent-general.service agent-config.service \
+  source-watch.service repo-archive.service apps.service tailscale-serve.service \
+  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
+  restic-verify.timer
+repo=/srv/git/github.com/smores56/homelab-platform
+sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --rollback
+findmnt -T /srv/photos -o TARGET,SOURCE,FSTYPE
+sudo systemctl start \
+  agent-config.service agent-local.service agent-general.service source-watch.service \
+  syncthing.service opdshelf.service pattern.service navidrome.service \
+  immich-postgres.service immich-valkey.service immich-machine-learning.service \
+  immich-server.service apps.service tailscale-serve.service \
+  repo-archive.timer apps.timer \
+  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer restic-verify.timer
+sudo systemctl start platform-update.timer
+```
+
+`findmnt -T /srv/photos` must name `tank/raw/photos` again. The rollback loses
+writes made into the merged directories after the forward move; the legacy
+datasets are the previous image's state, which is what a rollback restores.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
@@ -3067,7 +3191,7 @@ which is a folder inside the drill rather than the host's library tree.
 
 ### 6.1a Retire the old snapshot path family
 
-A snapshot records raw datasets at `/<group>` and service state at
+A snapshot records raw groups at `/<group>` and service state at
 `/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
 (`/var/srv/photos` -> `/photos`, `/var/lib/state/immich/postgres` ->
 `/lib/immich/postgres`). An `apps` snapshot taken before #1216 records the

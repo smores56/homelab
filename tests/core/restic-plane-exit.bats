@@ -50,7 +50,7 @@ setup() { rp_setup; }
     backup_with_two_verified_snapshots
     assert_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.final.snapshot')" newer2
-    staged=$(mount_for raw/photos)/.zfs/snapshot/ssd
+    staged=$(mount_for raw/photos)/.zfs/snapshot/ssd/photos
     [[ ! -e $staged || -z $(ls -A "$staged" 2>/dev/null) ]] ||
         fail "the staging snapshot survived the run"
 }

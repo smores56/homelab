@@ -79,10 +79,10 @@ if [[ -n ${STORAGE_MOUNT_ROOT:-} ]]; then
   unset _layout_key
 fi
 
-#: Parent datasets. A ZFS child cannot exist without its parent. `raw` is a
-#: namespace because T4 has not mounted it yet; `state` is a real dataset now,
-#: so only its children need it as a parent.
-dataset_parents=(raw state)
+#: Parent datasets. A ZFS child cannot exist without its parent. `raw` and
+#: `state` are both real datasets in `dataset_roots` now, so neither is a
+#: namespace parent; the list stays for the datasets that still need one.
+dataset_parents=(state)
 
 #: Every table key in a deterministic order: data paths then state services.
 #: Associative arrays have no order, and the per-unit paths are compared.
@@ -94,21 +94,30 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
   state/agent-local state/agent-general state/agent-model state/agent-feeds
   state/agent-media)
 
-#: Keys that are actual ZFS datasets, in creation order. A key missing here is a
-#: directory inside the state root dataset: the state services folded into it in
-#: SDLC #1380 T3. `dataset_roots` is what init-zpool creates and what a readiness
+#: Keys that are actual ZFS datasets, in creation order. `raw` is the one
+#: dataset for `/var/srv` (SDLC #1380 T4); its `raw/<group>` rows above are
+#: directories inside it. The state services folded into `tank/state` in
+#: SDLC #1380 T3, so a state key missing here is a directory inside the state
+#: root dataset. `dataset_roots` is what init-zpool creates and what a readiness
 #: unit probes; `dataset_order` is every path a unit or a Quadlet may name.
 #: `state/apps` stays a child dataset because the tenant's ownership and quota
 #: are a hard boundary; the two cache-bound state datasets keep their rows until
 #: T2 moves them under the cache root.
-dataset_roots=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
-  raw/email raw/calendar raw/repo-archive state state/apps state/immich-media
-  state/agent-model)
+dataset_roots=(raw state state/apps state/immich-media state/agent-model)
 
-#: The dataset that holds a key's contents. A key absent here is its own dataset.
-#: Every other state service is a directory inside the state root, so readiness
-#: and snapshots resolve to `state` rather than to a per-service dataset.
+#: The dataset that holds a key's contents. A raw group is a directory inside
+#: `tank/raw` and a state service is a directory inside `tank/state`; a key
+#: absent here is its own dataset.
 declare -gA dataset_root=(
+  ["raw/files"]=raw
+  ["raw/photos"]=raw
+  ["raw/books"]=raw
+  ["raw/music"]=raw
+  ["raw/wallpapers"]=raw
+  ["raw/git"]=raw
+  ["raw/email"]=raw
+  ["raw/calendar"]=raw
+  ["raw/repo-archive"]=raw
   ["state/immich-postgres"]=state
   ["state/immich-dumps"]=state
   ["state/syncthing-config"]=state
@@ -122,16 +131,23 @@ declare -gA dataset_root=(
 
 dataset_root_for() { printf '%s\n' "${dataset_root[$1]:-$1}"; }
 
-#: The real mountpoint of the dataset holding a key. A state service is a
-#: directory, so its `.zfs` tree is the root dataset's, not its own path's.
-dataset_mount_for() { mountpoint_for "$(dataset_root_for "$1")"; }
+#: The documented T4 merge order: smallest first, largest last. Photos (the
+#: photo library) and music are the two biggest trees; photos, the largest, is
+#: the final move. The migration measures the live `used` and uses this order
+#: only to break a tie, so a host whose sizes disagree still moves its largest
+#: dataset last.
+raw_merge_order=(raw/calendar raw/email raw/wallpapers raw/repo-archive raw/git
+  raw/books raw/files raw/music raw/photos)
 
 #: A key's path below its dataset's mountpoint, empty for the dataset root
 #: itself. Snapshots stage this subdirectory at the key's own stage path.
 dataset_relative_for() { # key
   local path root
   path=$(mountpoint_real "$1") || return 1
-  root=$(mountpoint_real "$(dataset_root_for "$1")") || return 1
+  # The root mount may be a lifecycle root (`raw`) with no dataset_mount row,
+  # so resolve it through dataset_mount_for rather than mountpoint_real.
+  root=$(dataset_mount_for "$1") || return 1
+  root=${root#"${STORAGE_MOUNT_ROOT:-}"}
   [[ $path != "$root" ]] || return 0
   printf '%s\n' "${path#"$root"/}"
 }
@@ -145,7 +161,6 @@ dataset_relative_for() { # key
 declare -A dataset_quota=(
   ["state/apps"]=200G
   ["state/immich-media"]=100G
-  ["raw/repo-archive"]=50G
 )
 
 #: Dataset root ownership and mode. Every core dataset belongs to uid 1000 and
@@ -218,6 +233,20 @@ dataset_owner_for() { printf '%s\n' "${dataset_root_owner[$1]:-$dataset_root_own
 dataset_mode_for() { printf '%s\n' "${dataset_root_mode[$1]:-$dataset_root_mode_default}"; }
 dataset_acl_for() { printf '%s\n' "${dataset_root_acl[$1]:-}"; }
 dataset_acl_default_for() { printf '%s\n' "${dataset_root_acl_default[$1]:-}"; }
+
+#: The ACL a directory gets from the raw/<group> row that still names its tree.
+#: init-zpool and the T4 migration apply it after the chmod that re-derives the
+#: mask; the row stays the one declaration of the grant.
+path_acl_for() { # path
+  local key
+  key=$(dataset_for_path "$1") || return 0
+  dataset_acl_for "$key"
+}
+path_acl_default_for() { # path
+  local key
+  key=$(dataset_for_path "$1") || return 0
+  dataset_acl_default_for "$key"
+}
 
 dataset_mutability_for() { printf '%s\n' "${dataset_mutability[$1]:-$dataset_mutability_default}"; }
 
@@ -346,6 +375,22 @@ state_plain_dirs=(/var/lib/state/syncthing/versions)
 dataset_name() { printf '%s/%s\n' "$pool" "$(dataset_root_for "$1")"; }
 mountpoint_for() { printf '%s\n' "${dataset_mount[$1]:?unknown dataset key: $1}"; }
 
+#: The root dataset for a key: `tank/raw` for every raw group, the key's own
+#: dataset otherwise. `dataset_name` resolves through `dataset_root`, so this
+#: spells the dataset that actually exists for a legacy per-group key.
+dataset_root_name() { dataset_name "$(dataset_root_for "$1")"; }
+
+#: The mountpoint of the dataset holding a key. The raw root is a lifecycle
+#: mount, not a dataset_mount row, because the group rows are paths inside it.
+#: It takes the same STORAGE_MOUNT_ROOT prefix the table applies to its rows.
+dataset_root_mountpoint() { # dataset key
+  case $1 in
+    raw) printf '%s\n' "${STORAGE_MOUNT_ROOT:-}${lifecycle_mount[raw]}" ;;
+    *) mountpoint_for "$1" ;;
+  esac
+}
+dataset_mount_for() { dataset_root_mountpoint "$(dataset_root_for "$1")"; }
+
 #: The real host path, even when the tests have rooted the table in a scratch
 #: tree: the recorded snapshot path must not depend on STORAGE_MOUNT_ROOT.
 mountpoint_real() { # key
@@ -389,12 +434,15 @@ dataset_for_stage_path() { # path
 
 #: systemd instance name for a dataset key. `/` cannot appear in an instance.
 #: State services share the root dataset's instance (`state`), so they are
-#: ordered after one probe; only the tenant child and the not-yet-migrated cache
-#: datasets keep their own instances.
+#: ordered after one probe; a raw group keeps its own instance (`raw-files`)
+#: because the Quadlets name it and zfs-ready maps it to `tank/raw` after the T4
+#: merge; only the tenant child and the not-yet-migrated cache datasets keep
+#: their own instances.
 readiness_instance() {
   local root
   root=$(dataset_root_for "$1")
   case $root in
+    raw) printf '%s\n' "${1//\//-}" ;;
     state) printf 'state\n' ;;
     *) printf '%s\n' "${root//\//-}" ;;
   esac
@@ -628,12 +676,13 @@ declare -A project_quota=(
 )
 project_quota_for() { printf '%s\n' "${project_quota[$(path_canonical "$1")]:-}"; }
 
-#: Deterministic ZFS project ids for the cache subdirectories that carry a
-#: project quota. The id is per dataset, and every path here is under the one
-#: `tank/cache` dataset, so the range is distinct from the tenant plan's.
+#: Stable ZFS project ids for the directories that carry a project quota. They
+#: are per dataset and outside the tenant plan's range; every cache path is under
+#: the one `tank/cache` dataset, and the raw archive lives under `tank/raw`.
 declare -A project_id=(
   ["/var/lib/cache/immich/media"]=7001
   ["/var/lib/cache/apps/containers"]=7002
+  ["/var/srv/repo-archive"]=7010
 )
 project_id_for() { printf '%s\n' "${project_id[$(path_canonical "$1")]:-}"; }
 

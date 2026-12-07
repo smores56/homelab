@@ -418,7 +418,7 @@ run_with_stale_staging() {
 # else, because zfs's stderr went to /dev/null at every destroy site.
 run_with_busy_stale_snapshot() {
 	export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="complete3" STUB_ZFS_LIST_EXIT=0 STUB_ZFS_DESTROY_EXIT=1
-	busy="cannot destroy 'tank/raw/photos@ssd': dataset is busy"
+	busy="cannot destroy 'tank/raw@ssd': dataset is busy"
 	export STUB_ZFS_STDERR=$busy
 	drive "$driver" ssd --unit photos --no-maintenance
 }
@@ -426,7 +426,7 @@ run_with_busy_stale_snapshot() {
 # end-of-run cleanup: the backup itself succeeded.
 run_with_failing_cleanup() {
 	export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="complete4" STUB_ZFS_LIST_EXIT=1 STUB_ZFS_DESTROY_FAIL_LATE=1
-	busy="cannot destroy 'tank/raw/photos@ssd': dataset is busy"
+	busy="cannot destroy 'tank/raw@ssd': dataset is busy"
 	export STUB_ZFS_STDERR=$busy
 	drive "$driver" ssd --unit photos --no-maintenance
 }

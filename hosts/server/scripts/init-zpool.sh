@@ -20,7 +20,7 @@ readonly device=${ZPOOL_DEVICE:-/dev/mapper/data}
 
 if [[ ${1:-} == --print-plan ]]; then
   for key in "${dataset_roots[@]}"; do
-    printf '%s %s\n' "$(dataset_name "$key")" "$(mountpoint_for "$key")"
+    printf '%s %s\n' "$(dataset_name "$key")" "$(dataset_root_mountpoint "$key")"
   done
   exit 0
 fi
@@ -61,8 +61,9 @@ zfs set "aclmode=$dataset_acl_mode" "$pool"
 # history is rebuilt, not restored, so it gets no dataset and no snapshot.
 install -d -m 0755 /var/srv "${state_parents[@]}"
 
-# A namespace parent has no mountpoint of its own. `raw` stays one until T4
-# mounts it; `state` is a real dataset now and is created in the loop below.
+# A namespace parent has no mountpoint of its own. A parent that is also a
+# dataset root is skipped here and created by the loop below, so the real
+# `state` dataset is never made a namespace first.
 for parent in "${dataset_parents[@]}"; do
   if printf '%s\n' "${dataset_roots[@]}" | grep -qx -- "$parent"; then
     continue
@@ -72,9 +73,12 @@ for parent in "${dataset_parents[@]}"; do
   fi
 done
 
+# The roots only: a raw group is a directory inside `tank/raw`, and the legacy
+# per-group datasets are not created (or re-enabled) any more. A legacy dataset
+# that already exists keeps its own canmount until the T4 migration turns it off.
 for key in "${dataset_roots[@]}"; do
   dataset=$(dataset_name "$key")
-  mountpoint=$(mountpoint_for "$key")
+  mountpoint=$(dataset_root_mountpoint "$key")
   if ! zfs list -H -o name "$dataset" >/dev/null 2>&1; then
     zfs create -o canmount=on -o mountpoint="$mountpoint" "$dataset"
   else
@@ -109,6 +113,31 @@ for key in "${dataset_roots[@]}"; do
   else
     echo "init-zpool: $dataset is not mounted at $mountpoint" >&2
     exit 1
+  fi
+done
+
+# The raw groups are directories inside the one raw dataset now. Give each the
+# ownership, mode and ACL its table row declares, whether it is the legacy
+# dataset's mounted root before the T4 migration or a directory after it. A
+# project quota is stamped on the directory only when the raw root is what is
+# mounted; a legacy dataset keeps the dataset quota it already carries.
+for key in "${raw_merge_order[@]}"; do
+  path=$(mountpoint_for "$key")
+  install -d -m "$(dataset_mode_for "$key")" -- "$path"
+  chown "$(dataset_owner_for "$key")" -- "$path"
+  chmod "$(dataset_mode_for "$key")" -- "$path"
+  if acl=$(dataset_acl_for "$key") && [[ -n $acl ]]; then
+    setfacl -R -m "$acl" -- "$path"
+    setfacl -R -m "$(dataset_acl_default_for "$key")" -- "$path"
+  fi
+  if quota=$(project_quota_for "$path") && [[ -n $quota ]] && ! mountpoint -q "$path"; then
+    project=$(project_id_for "$path")
+    [[ -n $project ]] || {
+      echo "init-zpool: no project id for $path" >&2
+      exit 1
+    }
+    zfs project -p "$project" -r -s "$path"
+    zfs set "projectquota@$project=$quota" "$(dataset_root_name "$key")"
   fi
 done
 

@@ -20,12 +20,12 @@ setup() { rp_setup; }
 @test "a stale staging snapshot is destroyed before the new one and does not block the run" {
     run_with_stale_staging
     assert_equal "$rc" 0
-    destroy_line=$(grep -n '^destroy tank/raw/photos@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
-    snapshot_line=$(grep -n '^snapshot tank/raw/photos@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
+    destroy_line=$(grep -n '^destroy tank/raw@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
+    snapshot_line=$(grep -n '^snapshot tank/raw@ssd' "$log/zfs" | head -n1 | cut -d: -f1)
     [[ -n $destroy_line && -n $snapshot_line ]] ||
         fail "expected both a destroy and a snapshot: $(cat "$log/zfs")"
     assert_equal "$((destroy_line < snapshot_line))" 1
-    refute_logged 'destroy tank/raw/photos@hdd\|destroy tank/raw/books@ssd' "$log/zfs"
+    refute_logged 'destroy .*@hdd' "$log/zfs"
 }
 
 # The 2026-11-22 hdd/photos failure recorded "snapshot-reconcile" and nothing
@@ -35,7 +35,7 @@ setup() { rp_setup; }
     assert_not_equal "$rc" 0
     assert_equal "$(restic_state_json ssd-photos '.last_attempt.reason')" snapshot-reconcile
     assert_contains "$out" "$busy"
-    assert_equal "$(grep -c '^destroy tank/raw/photos@ssd' "$log/zfs" || true)" 2
+    assert_equal "$(grep -c '^destroy tank/raw@ssd' "$log/zfs" || true)" 2
 }
 
 # The staging snapshot this run created will not destroy either, but that is the
@@ -145,7 +145,7 @@ setup() { rp_setup; }
 
 @test "each dataset snapshot is bind-mounted at its stage path" {
     backup_exit_0
-    assert_logged "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd:/photos:ro" "$log/podman"
+    assert_logged "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd/photos:/photos:ro" "$log/podman"
     assert_logged "--volume $(mount_for state/immich-postgres)/.zfs/snapshot/ssd/immich/postgres:/lib/state/immich/postgres:ro" "$log/podman"
 }
 
@@ -277,7 +277,7 @@ setup() { rp_setup; }
     backup_run=$(grep ' backup --host' "$log/podman")
     [[ -n $backup_run ]] || fail "the backup started no container"
     assert_contains "$backup_run" \
-        "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd:/photos:ro"
+        "--volume $(mount_for raw/photos)/.zfs/snapshot/ssd/photos:/photos:ro"
     assert_contains "$backup_run" \
         "--volume $(mount_for state/immich-postgres)/.zfs/snapshot/ssd/immich/postgres:/lib/state/immich/postgres:ro"
     # The stub writes the cidfile where podman does and refuses a directory that

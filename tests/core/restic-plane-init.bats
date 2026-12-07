@@ -123,12 +123,25 @@ source hosts/server/scripts/storage-layout.sh
 
 backup_service=hosts/server/units/systemd/restic-backup@.service
 
+# T4 keeps the readiness instance per raw group even though the group is a
+# directory inside one dataset, so the unit names `raw-files` and the like; the
+# root's own instance is never used. The actual datasets keep one check each.
+_readiness_keys=()
 for _key in "${dataset_roots[@]}"; do
+    if [[ $_key == raw ]]; then
+        for _group in "${dataset_order[@]}"; do
+            [[ $_group == raw/* ]] && _readiness_keys+=("$_group")
+        done
+    else
+        _readiness_keys+=("$_key")
+    fi
+done
+for _key in "${_readiness_keys[@]}"; do
     _instance=$(readiness_instance "$_key")
     register "the backup driver is ordered after zfs-ready@$_instance" \
         ordered_after_zfs_ready "$_instance"
 done
-unset _key _instance
+unset _key _group _instance _readiness_keys
 
 for _unit in var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
     restic-init.service restic-backup-ssd.timer \

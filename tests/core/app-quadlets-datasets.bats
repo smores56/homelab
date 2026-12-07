@@ -102,8 +102,21 @@ unset _dump_at _r2_at
 
 # The readiness instances the image has to enable and the backup driver has to
 # wait for. The shell suite read this list off init-zpool's plan; the plan is
-# printed from the storage table, so the table answers the same.
-instances=$( (source hosts/server/scripts/storage-layout.sh; for key in "${dataset_roots[@]}"; do readiness_instance "$key"; done) | sort -u)
+# printed from the storage table, so the table answers the same. T4 probes each
+# raw group rather than the raw root, because zfs-ready maps the group's
+# instance onto the merged `tank/raw` and the root's own instance is never used.
+instances=$( (
+  source hosts/server/scripts/storage-layout.sh
+  for key in "${dataset_roots[@]}"; do
+    if [[ $key == raw ]]; then
+      for group in "${dataset_order[@]}"; do
+        [[ $group == raw/* ]] && readiness_instance "$group"
+      done
+    else
+      readiness_instance "$key"
+    fi
+  done
+) | sort -u)
 
 image_enables_readiness_instance() { # instance
   grep -q "zfs-ready@$1.service" hosts/server/Containerfile
