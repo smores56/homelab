@@ -27,8 +27,10 @@ ssh smorespi -o User=root 'sha256sum /var/db/tang/*.jwk'
 ssh smorespi -o User=root 'tang-show-keys 7654'
 ```
 
-Record the two lines of `sha256sum` and the thumbprint from `tang-show-keys`.
-Compare the thumbprint with the value smortress was installed with:
+Record every `sha256sum` line — a retired key keeps a leading `.` and the glob
+hides it, so the set is every attachment, not two — and the thumbprint from
+`tang-show-keys`. Compare the thumbprint with the value smortress was installed
+with:
 
 ```sh
 cat /srv/git/github.com/smores56/homelab-platform/hosts/server/ignition/operator/tang-thumbprint
@@ -152,19 +154,68 @@ disk falls back to the passphrase added in §1.6 at a console. Copy the set to t
 **homelab core recovery** Bitwarden item as file attachments, and put the advert
 thumbprint in a custom field. Attach every `.jwk` (a rotation leaves more than two
 until the old key is retired), never print a key, and keep each file's name: a
-leading `.` marks a key rotated and keeps it out of the advert. Copy the
-set to the **homelab core recovery** Bitwarden item as file attachments, and put
-the advert thumbprint in a custom field. Keep each file's name.
+leading `.` marks a key rotated and keeps it out of the advert.
 
 ```sh
-# on the Pi: the file names are the set
+# on the Pi: the file names are the set, retired keys included
 sudo sha256sum /var/db/tang/*.jwk
+sudo sh -c 'cd /var/db/tang && sha256sum -- .[!.]*.jwk 2>/dev/null'   # rotated out of the advert
 sudo tang-show-keys 7654
 ```
 
 Attach every `.jwk` and record the thumbprint from the second command. The
-restore in §11 copies the files back under exactly those names; the kit item's
+restore below copies the files back under exactly those names; the kit item's
 acceptance is the attachment names and the advert thumbprint, line for line.
+
+### Restore the key set from the kit
+
+A fresh card carries the image and no key, so the socket serves nothing until
+the kit's attachments arrive. Download every `.jwk` from the
+**homelab core recovery** item; the names are the thumbprints, so keep them,
+including a leading `.` on a key retired out of the advert.
+
+```sh
+# on the operator machine, after downloading the attachments
+umask 077
+install -d -m 0700 /tmp/tang-restore
+cp -a /path/to/attachments/. /tmp/tang-restore/
+```
+
+The rebuilt Pi has the image and no key, and the attachments are on the
+operator machine, so the set has to cross the wire before the install:
+
+```sh
+# on the operator machine, to the rebuilt Pi
+tar -C /tmp/tang-restore -cf - . |
+  ssh smorespi -o User=root 'umask 077; install -d -m 0700 /tmp/tang-restore &&
+    tar -C /tmp/tang-restore -xf -'
+```
+
+On the rebuilt Pi:
+
+```sh
+sudo install -d -o tang -g tang -m 0750 /var/db/tang
+sudo find /tmp/tang-restore -maxdepth 1 -type f -name '*.jwk' \
+  -exec install -o tang -g tang -m 0440 {} /var/db/tang/ \;
+sudo restorecon -R /var/db/tang
+ls -A /var/db/tang                    # every attachment, names unchanged
+sudo tang-show-keys 7654              # the thumbprint in the custom field
+```
+
+The two checks are the kit's acceptance: `/var/db/tang` holds the attachment
+names, and the advertised thumbprint is the custom-field value. When both match,
+stage the thumbprint for greenboot as step 5 does:
+
+```sh
+sudo install -d -m 0755 /etc/homelab
+echo '<thumbprint from the kit>' | sudo tee /etc/homelab/expected-thumbprint
+sudo chmod 0644 /etc/homelab/expected-thumbprint
+find /tmp/tang-restore -type f -exec shred -u {} +
+rmdir /tmp/tang-restore
+```
+
+`clevis luks pass` is the next proof on a host that is already bound; a rebuilt
+Pi whose key set changed is the re-bind below, not this restore.
 
 ### Re-bind a host when the key set is lost
 
@@ -374,7 +425,7 @@ checksums right before the socket is trusted again:
 sudo chown -R tang:tang /var/db/tang
 sudo chmod 0440 /var/db/tang/*.jwk
 sudo restorecon -R /var/db/tang
-sha256sum /var/db/tang/*.jwk       # the two lines recorded in step 1
+sha256sum /var/db/tang/*.jwk       # every line recorded in step 1
 sudo tang-show-keys 7654           # the thumbprint recorded in step 1
 ```
 
