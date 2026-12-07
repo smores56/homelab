@@ -161,7 +161,8 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/open-hdd.sh scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      hosts/server/scripts/fix-crypttab.sh \
      hosts/server/scripts/quadlet-secrets.sh \
-     hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
+     hosts/server/scripts/apply-apps-quota.sh hosts/server/scripts/apply-cache-quota.sh \
+     hosts/server/scripts/provision-apps-user.sh hosts/server/scripts/serve-apps-ingress.sh \
      hosts/server/scripts/reconcile-apps-ingress.sh \
      scripts/deploy-apps.sh scripts/deploy-page.sh scripts/update-restart.sh \
      hosts/server/scripts/user-password.sh \
@@ -365,18 +366,13 @@ RUN set -eux; \
       zfs-ready@raw-git.service \
       zfs-ready@raw-email.service \
       zfs-ready@raw-calendar.service \
+      zfs-ready@state.service \
       zfs-ready@state-apps.service \
       zfs-ready@raw-repo-archive.service \
-      zfs-ready@state-immich-postgres.service \
-      zfs-ready@state-immich-dumps.service zfs-ready@state-immich-media.service \
-      zfs-ready@state-syncthing-config.service \
-      zfs-ready@state-opdshelf.service \
-      zfs-ready@state-navidrome.service \
-      zfs-ready@state-agent-local.service \
-      zfs-ready@state-agent-general.service \
+      zfs-ready@state-immich-media.service \
       zfs-ready@state-agent-model.service \
-      zfs-ready@state-agent-feeds.service \
-      zfs-ready@state-agent-media.service \
+      zfs-ready@cache.service \
+      cache-quota.service \
       quadlet-secrets.service \
       nvidia-cdi.service \
       selinux-nvidia-map.service \

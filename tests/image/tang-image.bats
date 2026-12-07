@@ -57,6 +57,7 @@ the update unit applies what it staged|the update unit only stages a deployment|
 the vendor updater stops being masked|the update unit only stages a deployment|hosts/tang/Containerfile|s#systemctl mask bootc-fetch-apply-updates.timer ##
 a token lands in the tree|no private key or token in the tree|hosts/tang/rootfs/etc/ssh/sshd_config.d/10-hardening.conf|a # tskey-abc
 the greenboot check stops reading the advert|greenboot passes an empty key directory and checks the advert once keys exist|lib/greenboot/assertions.d/tang/10-health.sh|s#tang-show-keys 7654#true#
+the greenboot runner stops shipping|the Containerfile installs the greenboot runner at /etc/greenboot/check/required.d/10-health.sh|hosts/tang/Containerfile|s#/etc/greenboot/check/required.d/10-health.sh#/etc/greenboot/assertions.d/10-health.sh#
 the policy table names another key|the host rejects by default and trusts only the platform repository under the tang key|lib/containers/policy.d/tang.json|s#/etc/pki/containers/homelab.pub#/etc/pki/containers/other.pub#
 EOF
 }
@@ -96,4 +97,262 @@ EOF
     assert_success
     run grep -q 'fedora-iot:\[0-9\]+-aarch64' scripts/build-image.sh
     assert_success
+}
+
+# --- the offline artifact proof ------------------------------------------------
+
+tang_template=hosts/tang/ignition/tang.bu
+butane=${BUTANE:-butane}
+tang_key_fixture='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOnlyForButaneValidation homelab-fixture'
+tang_hash_fixture='$6$synthetic$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+tang_psk_fixture=synthetic-smoresnet-psk
+
+# render_tang <output>: substitute the three operator values, then let butane
+# validate the spec. Every assertion below reads the rendered document, because
+# a placeholder that butane renders literally is invisible to a grep of the
+# template.
+render_tang() {
+    local out=$1 work=$BATS_TEST_TMPDIR/tang.bu
+    sed -e "s|__SMORES_PIV_9A_KEY__|$tang_key_fixture|g" \
+        -e "s|__SMORESNET_PSK__|$tang_psk_fixture|g" \
+        -e "s|__SMORES_PASSWORD_HASH__|$tang_hash_fixture|g" \
+        "$tang_template" >"$work"
+    "$butane" --pretty --strict "$work" >"$out"
+}
+
+@test "the template carries every operator placeholder" {
+    for placeholder in __SMORES_PIV_9A_KEY__ __SMORESNET_PSK__ __SMORES_PASSWORD_HASH__; do
+        run grep -qF "$placeholder" "$tang_template"
+        assert_success
+    done
+}
+
+@test "butane renders the tang ignition from substituted operator values" {
+    command -v "$butane" >/dev/null 2>&1 || skip 'butane is not installed on this host'
+    local out=$BATS_TEST_TMPDIR/tang.ign report
+    run render_tang "$out"
+    assert_success
+    report=$(python3 - "$out" "$tang_key_fixture" "$tang_hash_fixture" "$tang_psk_fixture" <<'PY'
+import base64
+import gzip
+import json
+import re
+import sys
+import urllib.parse
+
+path, key, password_hash, psk = sys.argv[1:]
+config = json.load(open(path))
+text = open(path).read()
+problems = []
+
+
+def inlined(entry):
+    # butane embeds an inline file verbatim or gzipped; both spellings are the
+    # file's own bytes.
+    source = entry.get("contents", {}).get("source", "")
+    if source.startswith("data:;base64,"):
+        raw = base64.b64decode(source[len("data:;base64,") :])
+        return gzip.decompress(raw).decode() if raw[:2] == b"\x1f\x8b" else raw.decode()
+    if source.startswith("data:,"):
+        return urllib.parse.unquote(source[len("data:,") :])
+    return ""
+
+
+users = config.get("passwd", {}).get("users", [])
+if [user.get("name") for user in users] != ["smores"]:
+    problems.append(f"accounts are {[user.get('name') for user in users]}, want ['smores']")
+if not users:
+    problems.append("no smores account")
+else:
+    user = users[0]
+    if user.get("passwordHash") != password_hash:
+        problems.append(f"passwordHash is {user.get('passwordHash')!r}, want the substituted hash")
+    if user.get("sshAuthorizedKeys") != [key]:
+        problems.append(f"sshAuthorizedKeys are {user.get('sshAuthorizedKeys')!r}, want the PIV key")
+
+files = {entry.get("path"): entry for entry in config.get("storage", {}).get("files", [])}
+wifi = files.get("/etc/NetworkManager/system-connections/SmoresNet.nmconnection")
+if wifi is None:
+    problems.append("the SmoresNet keyfile is missing")
+else:
+    inline = inlined(wifi)
+    for want in ("zone=lan", f"psk={psk}"):
+        if want not in inline:
+            problems.append(f"the SmoresNet keyfile does not carry {want}")
+
+units = {unit.get("name"): unit for unit in config.get("systemd", {}).get("units", [])}
+for name in ("sshd.service", "tangd.socket"):
+    if not units.get(name, {}).get("enabled"):
+        problems.append(f"{name} is not enabled")
+
+if re.search(r"__[A-Z0-9_]+__", text):
+    problems.append("an operator placeholder is still in the rendered document")
+
+print("\n".join(problems))
+PY
+)
+    assert_equal "$report" ""
+}
+
+# The base is arm64 by tag, so proving it carries bootc needs an arm64-capable
+# host: native on the Pi's architecture, emulated elsewhere. A host that cannot
+# run the image skips with the reason, and a pull failure skips rather than
+# turning an offline gate into a registry test.
+@test "the pinned Fedora IoT base carries /usr/bin/bootc" {
+    command -v podman >/dev/null 2>&1 || skip 'podman is not installed on this host'
+    case $(uname -m) in
+        aarch64 | arm64) ;;
+        x86_64 | amd64)
+            grep -qs '^enabled$' /proc/sys/fs/binfmt_misc/qemu-aarch64 ||
+                skip 'arm64 emulation is not registered with binfmt_misc'
+            ;;
+        *) skip "this host cannot run the arm64 base ($(uname -m))" ;;
+    esac
+    local base
+    base=$(bash -c 'set -eu; source hosts/tang/pins.env; printf "%s\n" "$BASE_IMAGE"')
+    if ! podman image exists "$base"; then
+        podman pull --platform linux/arm64 "$base" >/dev/null 2>&1 ||
+            skip "the arm64 base could not be pulled on this host"
+    fi
+    run podman run --rm --platform linux/arm64 "$base" test -x /usr/bin/bootc
+    assert_success
+}
+
+# --- the thumbprint the staged keys carry --------------------------------------
+
+# A real P-521 signing key and exchange key, with their RFC 7638 SHA-256
+# thumbprints. The runbook pins one advertised signing thumbprint in
+# /etc/homelab/expected-thumbprint, and tangd-keygen names each file after its
+# own; the checker derives both from the files rather than trusting a hand copy.
+tang_checker=hosts/tang/scripts/expected-thumbprint.py
+tang_signing_thp=9zCJgoh544L7g3JzABp_Ypp0K7s31cYB5Eh1NiuRUVE
+tang_exchange_thp=_yhz0I6vSGupRMsRm0iqjyKSgo3LPkeZAwgkBQ7mnKM
+
+staged_keys() { # <dir> <signing file name>
+    local dir=$1 name=$2
+    mkdir -p "$dir"
+    cat >"$dir/$name" <<'JSON'
+{"alg":"ES512","crv":"P-521","d":"ANF04zfIVxNldUi3xBgJnuIxLoXIxkBna13yXHg4AZ6ZAnsUJOjSDEM5ffFE77LOzQBZAAfV-Z6FFeH9c9GNH15h","key_ops":["sign","verify"],"kty":"EC","x":"AFtTx0lQyEyhofuF5b08vskNAhxTRwapc1d3DfUSu2QVm2Ug3VPB8RStOkepQ5BHpak12n_vYpe9tXqK30YbM2MI","y":"ARvBXebens3f14B5n2g-4P1F60t0tWK7exIdSbiPcpHhdH_KulT0kZHKgRlnklDbcZRDLE-0MZOhLjmmLToJtUIy"}
+JSON
+    cat >"$dir/$tang_exchange_thp.jwk" <<'JSON'
+{"alg":"ECMR","crv":"P-521","d":"ACrmjv0t1j3lppaA_xPk8IrgXfHm4uhAXCwm6Co_2anjiW9c2GTxME37TXYR7HD72nzINRPJ6GjgcoX1WbLgXDSp","key_ops":["deriveKey"],"kty":"EC","x":"AfXhF3hF3iJWcRTca7lrK0Pcp4JoFbnCMvVTs0NrSPG5Kj1iHQjzlyL1vckvhNuKEXtFl4iCg0iyTLqNEPtLgK0u","y":"ADuu6MOER_hsrBhNwzXUgA9iAkyzXh3vqv1ZAiwQm7ekdkXnTA6AFdEwO5gvFqLpRL-cFVhVid6_CAkjntQNzS6v"}
+JSON
+}
+
+@test "the thumbprint check ties the staged signing key to the expected file" {
+    local dir=$BATS_TEST_TMPDIR/keys expected=$BATS_TEST_TMPDIR/expected-thumbprint
+    staged_keys "$dir" "$tang_signing_thp.jwk"
+    printf '%s\n' "$tang_signing_thp" >"$expected"
+    run python3 "$tang_checker" --keys-dir "$dir" --expected "$expected"
+    assert_success
+    assert_output --partial "$tang_signing_thp matches $tang_signing_thp.jwk"
+}
+
+@test "the thumbprint check refuses a pin no staged signing key carries" {
+    local dir=$BATS_TEST_TMPDIR/keys expected=$BATS_TEST_TMPDIR/expected-thumbprint
+    staged_keys "$dir" "$tang_signing_thp.jwk"
+    printf '%s\n' "$tang_exchange_thp" >"$expected"
+    run python3 "$tang_checker" --keys-dir "$dir" --expected "$expected"
+    assert_failure
+    assert_output --partial "advertised signing keys carry $tang_signing_thp"
+}
+
+@test "the thumbprint check refuses a key named away from its thumbprint" {
+    local dir=$BATS_TEST_TMPDIR/keys expected=$BATS_TEST_TMPDIR/expected-thumbprint
+    staged_keys "$dir" renamed.jwk
+    printf '%s\n' "$tang_signing_thp" >"$expected"
+    run python3 "$tang_checker" --keys-dir "$dir" --expected "$expected"
+    assert_failure
+    assert_output --partial "renamed.jwk is named renamed but its thumbprint is $tang_signing_thp"
+}
+
+@test "the thumbprint check keeps a rotated key out of the advert" {
+    local dir=$BATS_TEST_TMPDIR/keys expected=$BATS_TEST_TMPDIR/expected-thumbprint
+    staged_keys "$dir" ".$tang_signing_thp.jwk"
+    printf '%s\n' "$tang_signing_thp" >"$expected"
+    run python3 "$tang_checker" --keys-dir "$dir" --expected "$expected"
+    assert_failure
+    assert_output --partial "no advertised signing key"
+}
+
+# --- the provisioning path ----------------------------------------------------
+
+provisioner=hosts/tang/scripts/provision-sd.sh
+renderer=hosts/tang/scripts/render-ignition.sh
+
+@test "the provisioning script verifies before it writes" {
+    run grep -qF 'sha256sum -c -' "$provisioner"
+    assert_success
+    run grep -qF 'arm-image-installer --image=' "$provisioner"
+    assert_success
+    verify_line=$(grep -n 'sha256sum -c -' "$provisioner" | head -1 | cut -d: -f1)
+    install_line=$(grep -n 'arm-image-installer --image=' "$provisioner" | head -1 | cut -d: -f1)
+    [ "$verify_line" -lt "$install_line" ]
+}
+
+@test "the provisioning script refuses a bad checksum before writing" {
+    local dir=$BATS_TEST_TMPDIR/provision
+    local bad=$dir/bad.raw.xz marker=$dir/installer-called
+    mkdir -p "$dir/bin"
+    printf 'not the pinned image\n' >"$bad"
+    cat >"$dir/bin/arm-image-installer" <<'STUB'
+#!/usr/bin/env bash
+: >"${INSTALLER_MARKER:?}"
+STUB
+    chmod +x "$dir/bin/arm-image-installer"
+    run env PATH="$dir/bin:$PATH" INSTALLER_MARKER="$marker" \
+        "$provisioner" --image "$bad" --media "$dir/not-a-device"
+    assert_failure
+    assert_output --partial "refusing to write"
+    assert_output --partial "does not match the pinned sha256"
+    [ ! -e "$marker" ]
+}
+
+# The operator inputs are never committed, so the renderer is tested with a
+# fixture directory: two PIV keys, a PSK and a sha512crypt hash. The assertions
+# read the rendered document, so a placeholder butane renders literally fails.
+@test "the renderer writes the ignition from operator inputs" {
+    command -v "${BUTANE:-butane}" >/dev/null 2>&1 || skip 'butane is not installed on this host'
+    local dir=$BATS_TEST_TMPDIR/operator out=$BATS_TEST_TMPDIR/tang.ign hash wifi
+    hash='$6$synthetic$'"$(printf 'a%.0s' {1..86})"
+    mkdir -p "$dir"
+    {
+        printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOne homelab-fixture-one'
+        printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureTwo homelab-fixture-two'
+    } >"$dir/piv-9a-key"
+    printf '%s\n' 'synthetic-smoresnet-psk' >"$dir/wifi-psk"
+    printf '%s\n' "$hash" >"$dir/password-hash"
+    run "$renderer" --operator-dir "$dir" --output "$out"
+    assert_success
+    run grep -qF 'homelab-fixture-one' "$out"
+    assert_success
+    run grep -qF 'homelab-fixture-two' "$out"
+    assert_success
+    wifi=$(python3 - "$out" <<'PY'
+import base64
+import gzip
+import json
+import sys
+
+config = json.load(open(sys.argv[1]))
+for entry in config["storage"]["files"]:
+    if entry["path"].endswith("SmoresNet.nmconnection"):
+        raw = base64.b64decode(entry["contents"]["source"].split(",", 1)[1])
+        print(gzip.decompress(raw).decode() if raw[:2] == b"\x1f\x8b" else raw.decode())
+PY
+    )
+    assert_contains "$wifi" 'synthetic-smoresnet-psk'
+    run grep -qF "$hash" "$out"
+    assert_success
+    run grep -qE '__[A-Z0-9_]+__' "$out"
+    assert_failure
+    [ "$(stat -c %a "$out")" = 600 ]
+}
+
+@test "the renderer refuses a missing operator input" {
+    local dir=$BATS_TEST_TMPDIR/no-inputs
+    mkdir -p "$dir"
+    run "$renderer" --operator-dir "$dir" --output "$BATS_TEST_TMPDIR/never.ign"
+    assert_failure
+    assert_output --partial "missing or empty operator input"
 }

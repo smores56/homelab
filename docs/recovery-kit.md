@@ -40,7 +40,7 @@ runbook named below is where each row is spent.
 | sysext verity private key + certificate | re-signs a runtime extension by hand, and the public half is the only thing a host's merge trusts; the pair is CI's `SYSEXT_VERITY_KEY`/`SYSEXT_VERITY_CERT` | T11 |
 | Tang JWK key set + thumbprint | every `.jwk` under `/var/db/tang`, as file attachments on this item with names unchanged: the signing key whose private `d` signs the advert, the exchange key whose private `d` derives the Clevis secret, and any retired key (leading `.`) a still-bound token names. The advert thumbprint is a custom field. This is the second factor for every Clevis-bound disk; losing it means regenerating the set and re-binding each token at a console (`hosts/tang/runbook.md` §5) | T5 |
 | Restic password — new repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, decrypted at boot, opens `ssd`, `hdd` and `r2` | T3 |
-| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. A snapshot names raw datasets at `/<group>` and service state at `/lib/<path>`, the real mountpoint with `/var/srv` or `/var` dropped (`/photos`, `/lib/immich/postgres`); snapshots taken before 2026-11-30, or not yet retired by server runbook §6.1a, keep `<mountpoint>/.zfs/snapshot/<backend>`, and a restore reads the snapshot's own paths | T3 |
+| Repository URIs — new | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. One snapshot is one service, tagged `unit:<service>` and `run:<id>`, and records that service's stable paths: `/raw/<group>` and `/state/<path>` (`/raw/photos`, `/state/immich`), the names `hosts/server/scripts/storage-layout.sh` declares. A snapshot from before SDLC #1380 T2..T4 recorded `/<group>` and `/lib/<path>` (`/photos`, `/lib/immich/postgres`), and one from before 2026-11-30 recorded `<mountpoint>/.zfs/snapshot/<backend>`; the reader maps both to the stable paths (`docs/recovery.md`), and a restore reads the snapshot's own paths | T3 |
 | R2 read-only recovery token | sealed with the restic password in the edge's public blob (`docs/recovery.md`); cannot delete offsite data | T4 |
 | Recovery login | `recovery.sammohr.dev`: no Cloudflare account or login, and no setup beyond the URL. The username is `sam@sammohr.dev`; the family password is the only credential, and it is also what decrypts the blob that holds the restic password and the read-only R2 token | T4 |
 | RackNerd ctrl login + 2FA recovery codes | the only way to reinstall the edge VPS or open its console; without them a dead edge is a support ticket | T1 |
@@ -56,7 +56,7 @@ Every item is only real when a procedure spends it. The runbook that spends it:
 | --- | --- |
 | Reinstall smortress from the image, and the passphrases the install adds | `hosts/server/runbook.md`, "1. Install the server from the image" |
 | Unlock a disk by hand when Tang and TPM2 are both unavailable | `hosts/server/runbook.md`, "1.6 Add the offline recovery passphrases" |
-| Restore a dataset or an application from Restic | `hosts/server/runbook.md`, "6.1 Restore an application by hand" |
+| Restore a service from Restic | `hosts/server/runbook.md`, "6.1 Restore an application by hand" |
 | Read the backups without smortress, through the reader on the edge | `docs/recovery.md`, and `hosts/edge/runbook.md`, "The recovery reader on this box" |
 | Rebuild the edge VPS from the image and its Caddy data directory | `hosts/edge/runbook.md`, "Install the edge from the live ISO" and "Bootstrap the fresh edge" |
 | Rejoin the edge to the tailnet with a new `tag:vps` key | `hosts/edge/runbook.md`, "Bootstrap the fresh edge" |
@@ -79,18 +79,20 @@ way, with the data key file as the existing key.
 
 Three destinations and nothing else: `ssd` and `hdd` are local repositories on
 their own disks (`/var/lib/restic/ssd`, `/var/lib/restic/hdd`) and `r2` is the
-bucket above. One password opens all three. The units are the layout's, not a
-second list, and the timers beside them carry the schedule;
-`hosts/server/runbook.md` §4.11 Notifications states the verify run's. The units
-and the scripts that own them are in `hosts/server/scripts/` and
-`hosts/server/units/systemd/`; `hosts/server/runbook.md` "6.1 Restore an
-application by hand" is the procedure.
+bucket above. One password opens all three. A backup run is one recursive
+`tank@run-<id>` snapshot; every service in it is read from that one point in
+time and is its own Restic snapshot, tagged `unit:<service>` and `run:<id>`.
+The services are the layout's, not a second list, and the timers beside them
+carry the schedule; `hosts/server/runbook.md` §4.11 Notifications states the
+verify run's. The units and the scripts that own them are in
+`hosts/server/scripts/` and `hosts/server/units/systemd/`;
+`hosts/server/runbook.md` "6.1 Restore an application by hand" is the procedure.
 
 Two couplings this plane does not have, and did not regain:
 
 - **No progress publisher.** No unit, script or timer publishes restic progress
   anywhere, and no state file decides whether a backup is healthy. Each job
-  writes its own per-unit result and attempt journal;
+  writes its own per-service result and attempt journal;
   `restic-verify.timer` reads those, decides freshness from what the
   repositories actually contain, and pings its own Healthchecks check
   (`restic` in the `notifications` document) with that one verdict. What a person browses is the
@@ -170,8 +172,8 @@ The standing drill uses only the new items and no smortress involvement:
 1. On a machine that is not smortress, with only kit material, install restic
    from the kit's tool line and open each of the three new repositories; list
    snapshots from each.
-2. Restore one file from each destination and one application dataset, e.g.
-   `/var/lib/data/books`, on the restored side of the SSD.
+2. Restore one file from each destination and one service, e.g. `books`, whose
+   snapshot path is `/raw/books`, on the restored side of the SSD.
 3. Confirm the restored file contents, not just the exit status.
 4. Download one file through `recovery.sammohr.dev` with smortress powered off,
    so the shared login and the read-only R2 token are proven rather than

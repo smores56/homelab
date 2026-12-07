@@ -254,7 +254,7 @@ default_target() {
     drill ssd books
     assert_equal "$rc" 0
     grep -qF '/books -> /var/srv/books' "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
-    grep -qF '/lib/opdshelf -> /var/lib/opdshelf' "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
+    grep -qF '/lib/state/opdshelf -> /var/lib/state/opdshelf' "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
 }
 
 @test "an explicit legacy snapshot still drills and maps its old paths" {

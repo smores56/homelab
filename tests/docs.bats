@@ -120,7 +120,7 @@ load helpers
     for page in $tracked; do
         assert grep -qF "\`${page#docs/}\`" docs/README.md
     done
-    assert grep -qF 'Eight pages.' docs/README.md
+    assert grep -qF 'Nine pages.' docs/README.md
 }
 
 @test "the recovery kit holds the extension key and how to retire it" {
@@ -175,7 +175,7 @@ load helpers
     # unit itself: the document cannot name a path nobody mounts, and a
     # mount added without a read path in the document fails here.
     mapfile -t mounted < <(
-        grep -hoE '^Volume=/srv/(photos|music):[^:]+:ro$|^Volume=/var/lib/agent/feeds:[^:]+:ro$' \
+        grep -hoE '^Volume=/srv/(photos|music):[^:]+:ro$|^Volume=/var/lib/state/agent/feeds:[^:]+:ro$' \
             hosts/server/units/quadlet/agent-local.container |
             sed 's/^Volume=[^:]*://; s/:ro$//' | sort -u
     )

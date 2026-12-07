@@ -106,7 +106,7 @@ DEFAULT_EXCLUDE = (
 DEBOUNCE_SECONDS = 1.0
 
 DEFAULT_ROOTS = "/usr/share/homelab/agent/watch-roots.json"
-DEFAULT_FEED = "/var/lib/agent/local/watch/changes.jsonl"
+DEFAULT_FEED = "/var/lib/state/agent/local/watch/changes.jsonl"
 
 libc = ctypes.CDLL(None, use_errno=True)
 

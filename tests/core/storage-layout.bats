@@ -64,7 +64,8 @@ load ../helpers
     assert_equal "$(dataset_for_path /srv/files/todos)" raw/files
     assert_equal "$(dataset_for_path /srv/email/INBOX)" raw/email
     assert_equal "$(dataset_for_path /var/srv/calendar/primary)" raw/calendar
-    assert_equal "$(dataset_for_path /var/lib/immich/postgres)" state/immich-postgres
+    assert_equal "$(dataset_for_path /var/lib/state/immich/postgres)" state/immich-postgres
+    assert_equal "$(dataset_for_path /var/lib/state/agent/local)" state/agent-local
     run dataset_for_path /srv/not-a-dataset
     assert_failure
     # A shared prefix is not a match: /srv/files-extra is nobody's tree.
@@ -100,7 +101,7 @@ load ../helpers
     run dataset_volume_allowed 'Volume=/var/lib/immich/ml-cache:/cache:z'
     assert_success
     # A state dataset is application state by definition, so it is writable.
-    run dataset_volume_allowed 'Volume=/var/lib/agent/local:/opt/data:z'
+    run dataset_volume_allowed 'Volume=/var/lib/state/agent/local:/opt/data:z'
     assert_success
     # An unclean source is nobody's dataset and must not read as allowed.
     run dataset_volume_allowed 'Volume=/var/./srv/music:/m:z'
@@ -172,8 +173,8 @@ EOF
     # chmod re-derives the ACL mask, so a grant applied before it survives as an
     # entry with `#effective:r-x` -- which is exactly how the general plane lost
     # its write access. The line order is the property under test.
-    chmod_line=$(grep -n 'chmod "$(dataset_mode_for' hosts/server/scripts/init-zpool.sh | cut -d: -f1)
-    acl_line=$(grep -n 'setfacl -R -m "$acl"' hosts/server/scripts/init-zpool.sh | cut -d: -f1)
+    chmod_line=$(grep -n 'chmod "$(dataset_mode_for' hosts/server/scripts/init-zpool.sh | head -n1 | cut -d: -f1)
+    acl_line=$(grep -n 'setfacl -R -m "$acl"' hosts/server/scripts/init-zpool.sh | head -n1 | cut -d: -f1)
     [[ -n $chmod_line && -n $acl_line ]]
     [[ $acl_line -gt $chmod_line ]]
 }
@@ -245,11 +246,13 @@ EOF
 }
 
 # The one writer whose size nobody chooses: a capture that outgrows its quota must
-# fail a clone the unit reports, not fill the pool the whole host lives on.
-@test "the GitHub archive dataset carries its own quota" {
+# fail a clone the unit reports, not fill the pool the whole host lives on. After
+# T4 the archive is a directory inside tank/raw, so the bound is a project quota.
+@test "the GitHub archive directory carries a project quota" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "${dataset_quota[raw/repo-archive]:-}" 50G
+    assert_equal "${project_quota[/var/srv/repo-archive]:-}" 50G
+    assert_equal "$(project_id_for /var/srv/repo-archive)" 7010
 }
 
 # The table names the tenant account rather than an id, so init-zpool resolves
@@ -274,17 +277,19 @@ EOF
             /var/srv/* | /var/lib/*) ;;
             *) foreign="$foreign $key->$mountpoint" ;;
         esac
-        [[ $key == raw/* || $key == state/* ]] || foreign="$foreign $key"
+        [[ $key == raw/* || $key == state || $key == state/* ]] || foreign="$foreign $key"
     done
     [[ -z $foreign ]] || printf 'outside both roots:%s\n' "$foreign" >&2
     assert_equal "$foreign" ""
 }
 
-@test "every dataset key has a declared parent dataset" {
+@test "every actual dataset has a declared parent dataset" {
+    # A direct pool child has no slash; every nested dataset names its parent.
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     orphans=''
-    for key in "${dataset_order[@]}"; do
+    for key in "${dataset_roots[@]}"; do
+        [[ $key == */* ]] || continue
         parent=${key%%/*}
         [[ " ${dataset_parents[*]} " == *" $parent "* ]] || orphans="$orphans $key"
     done
@@ -385,11 +390,11 @@ EOF
 @test "state/agent-feeds is a feed dataset with its own restore unit" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(mountpoint_for state/agent-feeds)" /var/lib/agent/feeds
+    assert_equal "$(mountpoint_for state/agent-feeds)" /var/lib/state/agent/feeds
     assert_equal "$(printf '%s\n' "${dataset_order[@]}" | grep -cx state/agent-feeds)" 1
     assert_equal "$(printf '%s\n' "${units[@]}" | grep -cx feeds)" 1
     assert_equal "$(unit_keys feeds)" $'raw/email\nraw/calendar\nstate/agent-feeds'
-    assert_equal "$(readiness_instance state/agent-feeds)" state-agent-feeds
+    assert_equal "$(readiness_instance state/agent-feeds)" state
 }
 
 # Readiness instances are reversible, because a unit file cannot carry a slash.
@@ -397,7 +402,7 @@ EOF
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     mapping=''
-    for key in "${dataset_order[@]}"; do
+    for key in "${dataset_roots[@]}"; do
         instance=$(readiness_instance "$key")
         [[ $(readiness_key "$instance") == "$key" ]] || mapping="$mapping $key"
     done
@@ -457,8 +462,8 @@ EOF
         printf '#!/bin/sh\necho "unexpected %s called" >&2\nexit 99\n' "$bin" >"$BATS_TEST_TMPDIR/$bin"
         chmod 0755 "$BATS_TEST_TMPDIR/$bin"
     done
-    expected=$(for key in "${dataset_order[@]}"; do
-        printf '%s %s\n' "$(dataset_name "$key")" "$(mountpoint_for "$key")"
+    expected=$(for key in "${dataset_roots[@]}"; do
+        printf '%s %s\n' "$(dataset_name "$key")" "$(dataset_root_mountpoint "$key")"
     done)
     run env PATH="$BATS_TEST_TMPDIR:$PATH" ZPOOL_DEVICE=/nonexistent \
         hosts/server/scripts/init-zpool.sh --print-plan
@@ -499,17 +504,20 @@ SH
     run env STUB_LOG="$BATS_TEST_TMPDIR/log" PATH="$BATS_TEST_TMPDIR/bin:$PATH" \
         ZPOOL_DEVICE="$BATS_TEST_TMPDIR/device" hosts/server/scripts/init-zpool.sh
     assert_success
-    raw_parent=$(grep -n '^zfs create -o mountpoint=none -o canmount=off tank/raw$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    state_parent=$(grep -n '^zfs create -o mountpoint=none -o canmount=off tank/state$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    first_child=$(grep -n '^zfs create -o canmount=on .* tank/raw/files$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    if [[ -n $raw_parent && -n $state_parent && -n $first_child ]] &&
-        ((raw_parent < first_child && state_parent < first_child)); then
+    raw_root=$(grep -n '^zfs create -o canmount=on -o mountpoint=/var/srv tank/raw$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
+    state_root=$(grep -n '^zfs create -o canmount=on -o mountpoint=/var/lib/state tank/state$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
+    state_child=$(grep -n '^zfs create -o canmount=on .* tank/state/apps$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
+    if [[ -n $raw_root && -n $state_root && -n $state_child ]] &&
+        ((raw_root < state_root && state_root < state_child)); then
         ordered=true
     else
         cat "$BATS_TEST_TMPDIR/log" >&2
         ordered=false
     fi
     assert "$ordered"
+    # A raw group is a directory now; init-zpool must not create its dataset.
+    run grep -F 'tank/raw/files' "$BATS_TEST_TMPDIR/log"
+    assert_failure
 }
 
 @test "raw datasets are staged at the root and state under /lib" {
@@ -517,10 +525,10 @@ SH
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(dataset_stage_path raw/photos)" /photos
     assert_equal "$(dataset_stage_path raw/repo-archive)" /repo-archive
-    assert_equal "$(dataset_stage_path state/immich-postgres)" /lib/immich/postgres
-    assert_equal "$(dataset_stage_path state/opdshelf)" /lib/opdshelf
+    assert_equal "$(dataset_stage_path state/immich-postgres)" /lib/state/immich/postgres
+    assert_equal "$(dataset_stage_path state/opdshelf)" /lib/state/opdshelf
     assert_equal "$(dataset_for_stage_path /photos)" raw/photos
-    assert_equal "$(dataset_for_stage_path /lib/immich/postgres)" state/immich-postgres
+    assert_equal "$(dataset_for_stage_path /lib/state/immich/postgres)" state/immich-postgres
 }
 
 @test "stage paths are unique" {
@@ -532,6 +540,71 @@ SH
         if [[ $seen == *" $path "* ]]; then fail "duplicate stage path $path"; fi
         seen+="$path "
     done
+}
+
+@test "the state root owns every state service except the tenant child" {
+    # SDLC #1380 T3 folded the per-service state datasets into tank/state. Only
+    # state/apps stays a child dataset; the cache-bound two are T2's rows.
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(mountpoint_for state)" /var/lib/state
+    assert_equal "$(dataset_name state)" tank/state
+    assert_equal "$(dataset_root_for state/apps)" state/apps
+    assert_equal "$(dataset_root_for state/immich-postgres)" state
+    assert_equal "$(dataset_name state/immich-postgres)" tank/state
+    assert_equal "$(dataset_mount_for state/immich-postgres)" /var/lib/state
+    assert_equal "$(dataset_relative_for state/immich-postgres)" immich/postgres
+    assert_equal "$(readiness_instance state/immich-postgres)" state
+    bad=''
+    for key in "${dataset_order[@]}"; do
+        case $key in
+            state/immich-media | state/agent-model) continue ;;
+            state) continue ;;
+            state/apps) continue ;;
+            state/*) ;;
+            *) continue ;;
+        esac
+        [[ $(dataset_root_for "$key") == state ]] || bad="$bad $key"
+        [[ $(mountpoint_for "$key") == /var/lib/state/* ]] || bad="$bad $key(path)"
+    done
+    [[ -z $bad ]] || printf 'not in the state root:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+}
+
+@test "the state root and the tenant child keep their own readiness units" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(readiness_instance state)" state
+    assert_equal "$(readiness_key state)" state
+    assert_equal "$(readiness_instance state/apps)" state-apps
+    assert_equal "$(readiness_key state-apps)" state/apps
+    assert_equal "$(readiness_instance state/agent-feeds)" state
+}
+
+@test "the state root and its services are staged under /lib/state" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_stage_path state)" /lib/state
+    assert_equal "$(dataset_stage_path state/apps)" /lib/state/apps
+    assert_equal "$(dataset_stage_path state/navidrome)" /lib/state/navidrome
+}
+
+@test "every plain directory the boot creates sits inside the state root" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert test "${#state_plain_dirs[@]}" -gt 0
+    for path in "${state_plain_dirs[@]}"; do
+        [[ $path == /var/lib/state/* ]] || {
+            printf 'plain state directory outside the root: %s\n' "$path" >&2
+            return 1
+        }
+    done
+}
+
+@test "the state root is declared as a migration target" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_target_for state)" /var/lib/state
 }
 
 # ---------------------------------------------------------------------------
@@ -672,6 +745,7 @@ SH
         }
         case $key in
             raw/*) want=raw ;;
+            state) want=state ;;
             state/immich-media | state/agent-model) want=cache ;;
             state/*) want=state ;;
         esac
@@ -731,6 +805,68 @@ SH
     for entry in "${lifecycle_snapshot_roots[@]}"; do
         [[ ${entry#*:} != /var/lib/cache* ]] || fail "a snapshot root names cache"
     done
+}
+
+@test "the cache move table covers every tree the design names" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${cache_move_order[*]}" "model immich-media valkey ml-cache"
+    bad=''
+    for key in "${cache_move_order[@]}"; do
+        [[ -n ${cache_source_path[$key]:-} ]] || bad="$bad $key(no source)"
+        [[ -n ${cache_target_path[$key]:-} ]] || bad="$bad $key(no target)"
+        [[ $(path_class_for "$(cache_target_for "$key")") == cache ]] ||
+            bad="$bad $key(not cache)"
+    done
+    assert_equal "$(cache_target_for containers)" /var/lib/cache/apps/containers
+    assert_equal "$(path_class_for "$(cache_target_for containers)")" cache
+    [[ -z $bad ]] || printf 'bad cache move:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+}
+
+@test "the cache root is traversable and the tenant store is private" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(path_owner_for /var/lib/cache)" root:root
+    assert_equal "$(path_mode_for /var/lib/cache)" 0755
+    assert_equal "$(path_owner_for /var/lib/cache/apps)" root:root
+    assert_equal "$(path_mode_for /var/lib/cache/apps)" 0755
+    assert_equal "$(path_owner_for /var/lib/cache/apps/containers)" apps:apps
+    assert_equal "$(path_mode_for /var/lib/cache/apps/containers)" 0700
+}
+
+@test "every quota'd cache path has a declared project id" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    bad=''
+    for path in "${!project_quota[@]}"; do
+        [[ $(path_class_for "$path") == cache ]] || continue
+        id=$(project_id_for "$path")
+        [[ $id =~ ^[0-9]+$ ]] || bad="$bad $path(no id)"
+        [[ $(project_quota_for "$path") =~ ^[0-9]+[KMGT]$ ]] || bad="$bad $path(quota)"
+    done
+    [[ -z $bad ]] || printf 'bad cache project:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+    assert_equal "$(project_id_for /var/lib/cache/immich/media)" 7001
+    assert_equal "$(project_id_for /var/lib/cache/apps/containers)" 7002
+}
+
+@test "the cache readiness instance is the lifecycle root" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(readiness_instance cache)" cache
+    assert_equal "$(readiness_key cache)" cache
+    assert_equal "$(readiness_mountpoint cache)" /var/lib/cache
+    assert_equal "$(readiness_mountpoint raw/files)" /var/srv/files
+    run readiness_mountpoint photos
+    assert_failure
+}
+
+@test "the cache targets keep the dataset migration targets" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(cache_target_for model)" "$(dataset_target_for state/agent-model)"
+    assert_equal "$(cache_target_for immich-media)" "$(dataset_target_for state/immich-media)"
 }
 
 @test "the service table replaces the restore units one for one" {
@@ -814,4 +950,66 @@ SH
     assert_equal "$(printf '%s\n' "$plan" | grep '^photos ')" \
         "photos hourly /raw/photos /state/immich /usr/libexec/immich-dump"
     assert_equal "$(service_plan)" "$plan"
+}
+
+# ---------------------------------------------------------------------------
+# T4: the raw groups are one dataset, tank/raw, mounted at /var/srv.
+# ---------------------------------------------------------------------------
+
+@test "the raw root is the only raw dataset and it holds every group" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${dataset_roots[0]}" raw
+    printf '%s\n' "${dataset_roots[@]}" | grep -qxF raw
+    for key in "${dataset_order[@]}"; do
+        [[ $key == raw/* ]] || continue
+        printf '%s\n' "${dataset_roots[@]}" | grep -qxF "$key" && fail "$key is still a dataset"
+        assert_equal "$(dataset_root_for "$key")" raw
+        assert_equal "$(dataset_root_name "$key")" tank/raw
+        assert_equal "$(dataset_mount_for "$key")" /var/srv
+    done
+}
+
+@test "the migration order moves the largest raw groups last" {
+    # The measured `used` decides; this list is the documented tie-break, so its
+    # tail is the expectation the runbook names.
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "${#raw_merge_order[@]}" 9
+    assert_equal "${raw_merge_order[-2]}" raw/music
+    assert_equal "${raw_merge_order[-1]}" raw/photos
+    for key in "${dataset_order[@]}"; do
+        [[ $key == raw/* ]] || continue
+        printf '%s\n' "${raw_merge_order[@]}" | grep -qxF "$key" || fail "$key is not in the merge order"
+    done
+}
+
+@test "the raw git ACL stays declared for its directory" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(path_acl_for /var/srv/git)" 'u:1000:rwX,m::rwx'
+    assert_equal "$(path_acl_default_for /srv/git)" 'd:u:1000:rwX,d:m::rwx'
+}
+
+@test "init-zpool applies a raw project quota only when the root is mounted" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    run grep -F 'projectquota@$project=$quota' hosts/server/scripts/init-zpool.sh
+    assert_success
+    run grep -F '! mountpoint -q "$path"' hosts/server/scripts/init-zpool.sh
+    assert_success
+}
+
+@test "zfs-ready proves the raw root after a group dataset is turned off" {
+    run grep -F 'dataset_root_name "$key"' hosts/server/scripts/zfs-ready.sh
+    assert_success
+    run grep -F "canmount" hosts/server/scripts/zfs-ready.sh
+    assert_success
+}
+
+@test "the repo archive accepts the raw root as its mount after the merge" {
+    run grep -F 'REPO_ARCHIVE_RAW_ROOT:-/var/srv' hosts/server/scripts/repo-archive-capture.sh
+    assert_success
+    run grep -F 'is_mountpoint "$raw_root"' hosts/server/scripts/repo-archive-capture.sh
+    assert_success
 }
