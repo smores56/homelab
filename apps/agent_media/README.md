@@ -88,7 +88,7 @@ it. A name that is not registered is a startup error. The server's Quadlet
 enables the seven album tools; an edited list reaches the process on restart, and
 the change is reviewed here rather than in the agent's config.
 
-`AGENT_MEDIA_STATE_DIR` defaults to `/var/lib/agent/media`. It holds
+`AGENT_MEDIA_STATE_DIR` defaults to `/var/lib/state/agent/media`. It holds
 `audit.jsonl`, one line per mutating tool call naming the tool, its declared
 targets and the outcome (`ok`, `failed`, or `partial` when the change landed
 but its mirror could not be refreshed), and `sieve/` with a copy of every

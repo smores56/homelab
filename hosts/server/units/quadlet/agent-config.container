@@ -44,10 +44,10 @@
 # nothing else is mounted writable.
 [Unit]
 Description=Seed the agent configs and their WebUI passwords
-Requires=zfs-ready@state-agent-local.service zfs-ready@state-agent-general.service
+Requires=zfs-ready@state.service
 Requires=zfs-ready@raw-git.service
 Requires=sops-decrypt.service
-After=zfs-ready@state-agent-local.service zfs-ready@state-agent-general.service
+After=zfs-ready@state.service
 After=zfs-ready@raw-git.service
 After=sops-decrypt.service
 Before=agent-local.service agent-general.service
@@ -65,8 +65,8 @@ Entrypoint=/usr/libexec/agent-config-seed
 # host; [Service] would set podman's own umask and leave the container on 0022.
 PodmanArgs=--umask 0077
 # The two datasets the seed writes, both at the mountpoint the script names.
-Volume=/var/lib/agent/local:/var/lib/agent/local:rw
-Volume=/var/lib/agent/general:/var/lib/agent/general:rw
+Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw
+Volume=/var/lib/state/agent/general:/var/lib/state/agent/general:rw
 # The sdlc checkout supplies the phase skills for the general deployment; the
 # seed links the workspace at that checkout. It is read-only here: the checkout
 # itself belongs to the operator and the agent, never to this seed.

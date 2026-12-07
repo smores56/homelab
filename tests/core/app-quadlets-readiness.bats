@@ -31,15 +31,16 @@ setup() { aq_setup; }
 declare -A readiness_of_alias=()
 for _key in "${dataset_order[@]}"; do
   _mountpoint=${dataset_mount[$_key]}
-  readiness_of_alias[$_mountpoint]=${_key//\//-}
+  _instance=$(readiness_instance "$_key")
+  readiness_of_alias[$_mountpoint]=$_instance
   case $_mountpoint in
     # The two spellings `mountpoint_aliases` prints. A checker calls that helper
     # rather than restating the rule, so a disagreement shows up as a failure
     # rather than as a quiet mis-mapping.
-    */var/srv/*) readiness_of_alias[${_mountpoint/\/var\/srv//srv}]=${_key//\//-} ;;
+    */var/srv/*) readiness_of_alias[${_mountpoint/\/var\/srv//srv}]=$_instance ;;
   esac
 done
-unset _key _mountpoint
+unset _key _mountpoint _instance
 
 requires_readiness() { # quadlet instance
   # shellcheck source=/dev/null
@@ -48,7 +49,7 @@ requires_readiness() { # quadlet instance
   local -A readiness_of_alias=()
   for key in "${dataset_order[@]}"; do
     while IFS= read -r alias; do
-      readiness_of_alias[$alias]=${key//\//-}
+      readiness_of_alias[$alias]=$(readiness_instance "$key")
     done < <(mountpoint_aliases "$key")
   done
   while IFS= read -r line; do

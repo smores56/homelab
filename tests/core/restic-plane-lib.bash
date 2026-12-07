@@ -178,6 +178,12 @@ case $1 in
     done
     [[ -n $mp ]] || { printf 'zfs stub: unknown dataset %s\n' "$key" >&2; exit 1; }
     install -d -m 0755 "$STORAGE_MOUNT_ROOT$mp/.zfs/snapshot/$name"
+    # A state service stages its own directory of the root dataset's snapshot.
+    for e in ${RP_RELATIVES:-}; do
+      [[ ${e%%|*} == "$key" ]] || continue
+      [[ ${e#*|} == "${STUB_SKIP_RELATIVE:-}" ]] && continue
+      install -d -m 0755 "$STORAGE_MOUNT_ROOT$mp/.zfs/snapshot/$name/${e#*|}"
+    done
     exit 0
     ;;
 esac
@@ -232,12 +238,17 @@ STUB
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     mounts=''
-    for key in "${dataset_order[@]}"; do mounts+=" $key=${dataset_mount[$key]}"; done
+    for key in "${dataset_roots[@]}"; do mounts+=" $key=$(dataset_mount_for "$key")"; done
     unit_keys=''
     for unit in "${units[@]}"; do unit_keys+=" $unit=${unit_datasets[$unit]// /,}"; done
     stages=''
-    for key in "${dataset_order[@]}"; do stages+=" $key=$(dataset_stage_path "$key")"; done
-    export fx mounts unit_keys stages
+    relatives=''
+    for key in "${dataset_order[@]}"; do
+        stages+=" $key=$(dataset_stage_path "$key")"
+        relative=$(dataset_relative_for "$key")
+        [[ -z $relative ]] || relatives+=" $(dataset_root_for "$key")|$relative"
+    done
+    export fx mounts unit_keys stages relatives
 }
 
 # Every scratch tree is per test: each @test runs in its own process and the file
@@ -278,7 +289,8 @@ rp_setup() {
     export RESTIC_CACHE_DIR=$work/cache
     export HOMELAB_SECRETS_DIR=$fx/secrets RESTIC_MOUNTINFO=$work/mountinfo
     export STORAGE_MOUNT_ROOT=$work
-    export RP_MOUNTS="$mounts" RP_UNIT_KEYS="$unit_keys" RP_STAGES="$stages"
+    export RP_MOUNTS="$mounts" RP_UNIT_KEYS="$unit_keys" RP_STAGES="$stages" \
+        RP_RELATIVES="$relatives"
     export RESTIC_ATTEMPTS=1 RESTIC_RETRY_SLEEP_LOCAL=0 RESTIC_RETRY_SLEEP_R2=0
     export RESTIC_LOCK_WAIT=5 RESTIC_DEADLINE_LOCAL=20 RESTIC_DEADLINE_R2=20
     export RESTIC_DEADLINE_MAINTENANCE=20
@@ -293,14 +305,25 @@ drive() {
 
 restic_state_json() { jq -r "$2" "$work/state/state/$1.json" 2>/dev/null; }
 
-# mount_for <dataset key>: this test's scratch mountpoint for a dataset.
+# mount_for <dataset key>: this test's scratch mountpoint for the dataset that
+# holds the key. A state service shares the state root's .zfs tree.
 mount_for() {
-    local entry
+    local entry root
+    root=$( (source hosts/server/scripts/storage-layout.sh; dataset_root_for "$1") )
     for entry in $mounts; do
-        [[ ${entry%%=*} == "$1" ]] && { printf '%s\n' "$work${entry#*=}"; return 0; }
+        [[ ${entry%%=*} == "$root" ]] && { printf '%s\n' "$work${entry#*=}"; return 0; }
     done
     printf 'unknown dataset: %s\n' "$1" >&2
     return 1
+}
+
+# relative_for <dataset key>: the key's directory below its dataset mountpoint.
+relative_for() {
+    (
+        # shellcheck source=/dev/null
+        source hosts/server/scripts/storage-layout.sh
+        dataset_relative_for "$1"
+    )
 }
 
 # assert_logged <pattern> <file>: the run wrote a line matching it.
@@ -313,6 +336,7 @@ assert_logged() { grep -q -- "$1" "$2" || fail "$2 has no line matching: $1"; }
 seed_staged_tree() {
     local path
     path=$(mount_for "$1")/.zfs/snapshot/${2:-ssd}
+    [[ -z $(relative_for "$1") ]] || path+=/$(relative_for "$1")
     install -d -m 0755 "$path"
     printf 'original\n' >"$path/IMG_0001.jpg"
 }

@@ -19,7 +19,7 @@ source "$layout"
 readonly device=${ZPOOL_DEVICE:-/dev/mapper/data}
 
 if [[ ${1:-} == --print-plan ]]; then
-  for key in "${dataset_order[@]}"; do
+  for key in "${dataset_roots[@]}"; do
     printf '%s %s\n' "$(dataset_name "$key")" "$(mountpoint_for "$key")"
   done
   exit 0
@@ -57,18 +57,22 @@ zpool set cachefile=none "$pool"
 # above, a pool imported from disk does not. Children inherit either way.
 zfs set "aclmode=$dataset_acl_mode" "$pool"
 
-# Parents of state datasets are plain directories: a cache or a version history
-# is rebuilt, not restored, so it gets no dataset and no snapshot.
+# Parents of state datasets that are plain directories: a cache or a version
+# history is rebuilt, not restored, so it gets no dataset and no snapshot.
 install -d -m 0755 /var/srv "${state_parents[@]}"
 
-# A child cannot be created before its parent, and neither parent is mounted.
+# A namespace parent has no mountpoint of its own. `raw` stays one until T4
+# mounts it; `state` is a real dataset now and is created in the loop below.
 for parent in "${dataset_parents[@]}"; do
+  if printf '%s\n' "${dataset_roots[@]}" | grep -qx -- "$parent"; then
+    continue
+  fi
   if ! zfs list -H -o name "$pool/$parent" >/dev/null 2>&1; then
     zfs create -o mountpoint=none -o canmount=off "$pool/$parent"
   fi
 done
 
-for key in "${dataset_order[@]}"; do
+for key in "${dataset_roots[@]}"; do
   dataset=$(dataset_name "$key")
   mountpoint=$(mountpoint_for "$key")
   if ! zfs list -H -o name "$dataset" >/dev/null 2>&1; then
@@ -108,4 +112,22 @@ for key in "${dataset_order[@]}"; do
   fi
 done
 
-echo "init-zpool: $pool is present with ${#dataset_order[@]} datasets and ${#units[@]} restore units"
+# The state services are directories inside the state dataset, not datasets of
+# their own (SDLC #1380 T3). Create only the ones that are not a dataset root;
+# the state root is mounted by the loop above, so these land on it.
+for key in "${dataset_order[@]}"; do
+  [[ $(dataset_root_for "$key") != "$key" ]] || continue
+  mountpoint=$(mountpoint_for "$key")
+  install -d -m "$(dataset_mode_for "$key")" -- "$mountpoint"
+  chown "$(dataset_owner_for "$key")" "$mountpoint"
+done
+
+# tmpfiles runs before the pool in the boot transaction, so a directory it
+# creates inside /var/lib/state would be hidden by the state dataset's mount.
+# Re-create the plain directories after the mount instead.
+if ((${#state_plain_dirs[@]})); then
+  install -d -m 0750 -- "${state_plain_dirs[@]}"
+  chown "$dataset_root_owner_default" "${state_plain_dirs[@]}"
+fi
+
+echo "init-zpool: $pool is present with ${#dataset_roots[@]} datasets and ${#units[@]} restore units"

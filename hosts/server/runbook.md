@@ -513,6 +513,120 @@ before the new image boots, export `tank` and import it back under its old name;
 the new image boots, the way back is the pre-rename snapshot, which is what the
 drill above proves.
 
+### 1.15 Migrate the state root
+
+**This is the state window (SDLC #1380 T3).** It folds the per-service state
+datasets into one `tank/state` dataset at `/var/lib/state`; `state/apps` stays a
+child dataset because the tenant's ownership and quota are a hard boundary. The
+old datasets and their snapshots stay in place until the restore drill in §1.16,
+so this window is reversible. The cache-bound trees (Immich derived media and the
+model blob) are T2's window and are not touched here.
+
+Run it on the image that still boots the old layout, with every writer stopped.
+The new image's units read the new paths, so the copy happens before the switch
+and nothing starts between the two.
+
+```sh
+# 1. Quiesce every writer. The tenants and every state service are stopped.
+sudo systemctl stop apps.timer apps.service apps-ingress-reconcile.service \
+  immich-dump.timer immich-server.service immich-postgres.service \
+  immich-valkey.service immich-machine-learning.service syncthing.service \
+  navidrome.service opdshelf.service agent-config.service source-watch.service \
+  agent-local.service agent-general.service agent-media.service agent-model.service \
+  agent-collect-sync.timer agent-collect-calendar.timer agent-collect-finance.timer \
+  agent-mail-stream.service state-snapshot.timer repo-archive.timer \
+  restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer
+
+# 2. The restore point. Every old state child is in the recursive snapshot.
+sudo zfs snapshot -r tank@pre-state-root
+
+# 3. Make tank/state the mounted state root. It was a namespace dataset.
+sudo zfs set mountpoint=/var/lib/state tank/state
+sudo zfs set canmount=on tank/state
+sudo zfs mount tank/state
+
+# 4. The tenant tree stays a child; it moves under the root as a dataset.
+sudo zfs unmount tank/state/apps
+sudo zfs set mountpoint=/var/lib/state/apps tank/state/apps
+sudo zfs mount tank/state/apps
+
+# 5. Copy every state service's contents into its directory under the root.
+sudo hosts/server/scripts/migrate-state-root.sh --apply
+sudo hosts/server/scripts/migrate-state-root.sh --verify
+```
+
+The script copies; it never deletes a source. A re-run skips a service whose
+completion marker is present, and a non-empty destination with no marker is
+refused. Prove the database came across before going on:
+
+```sh
+sudo test -s /var/lib/state/immich/postgres/PG_VERSION   # a cluster, not an empty directory
+sudo find /var/lib/state -mindepth 1 -maxdepth 2 -type d | sort
+```
+
+Now retire the old datasets so the next boot cannot mount them over the new
+tree. Their data and snapshots remain for the rollback:
+
+```sh
+for ds in immich-postgres immich-dumps syncthing-config opdshelf navidrome \
+  agent-local agent-general agent-feeds agent-media; do
+  sudo zfs unmount "tank/state/$ds" 2>/dev/null || true
+  sudo zfs set canmount=off "tank/state/$ds"
+done
+```
+
+Disable the per-service readiness instances the old image enabled. The template
+stays, but the new image enables only `zfs-ready@state` and the tenant child:
+
+```sh
+sudo systemctl disable --now zfs-ready@state-immich-postgres.service \
+  zfs-ready@state-immich-dumps.service zfs-ready@state-syncthing-config.service \
+  zfs-ready@state-opdshelf.service zfs-ready@state-navidrome.service \
+  zfs-ready@state-agent-local.service zfs-ready@state-agent-general.service \
+  zfs-ready@state-agent-feeds.service zfs-ready@state-agent-media.service
+```
+
+Stage the image that names the state root and reboot (§1.12):
+
+```sh
+sudo bootc upgrade --apply
+sudo systemctl reboot
+```
+
+After the boot, `zfs-ready@state.service` and `zfs-ready@state-apps.service` are
+active, every service mounts its directory under `/var/lib/state`, and
+`state-snapshot.timer` snapshots the one recursive state tree. Roll back the
+window if the boot is bad: the copied source datasets are still whole.
+
+```sh
+# Rollback, in this order. Stop the new units first.
+sudo systemctl stop apps.timer apps.service apps-ingress-reconcile.service \
+  immich-dump.timer immich-server.service immich-postgres.service \
+  immich-valkey.service immich-machine-learning.service syncthing.service \
+  navidrome.service opdshelf.service agent-config.service source-watch.service \
+  agent-local.service agent-general.service agent-media.service agent-model.service
+sudo zfs unmount /var/lib/state/apps
+sudo zfs set mountpoint=/var/lib/apps tank/state/apps
+sudo zfs set canmount=on tank/state/apps
+sudo zfs mount tank/state/apps
+for ds in immich-postgres immich-dumps syncthing-config opdshelf navidrome \
+  agent-local agent-general agent-feeds agent-media; do
+  sudo zfs set canmount=on "tank/state/$ds"
+  sudo zfs mount "tank/state/$ds"
+done
+# The old image's per-service readiness instances were disabled in step 7.
+sudo systemctl enable zfs-ready@state-immich-postgres.service \
+  zfs-ready@state-immich-dumps.service zfs-ready@state-syncthing-config.service \
+  zfs-ready@state-opdshelf.service zfs-ready@state-navidrome.service \
+  zfs-ready@state-agent-local.service zfs-ready@state-agent-general.service \
+  zfs-ready@state-agent-feeds.service zfs-ready@state-agent-media.service
+sudo bootc rollback
+sudo systemctl reboot
+```
+
+The copied directories under `/var/lib/state` stay on the pool for a retry; the
+old datasets are the live tree again after the rollback boot.
+
 ## 2. GitHub: identity, environments, and tokens
 
 ### 2.1 The `cloudflare` environment secret
@@ -810,7 +924,7 @@ git push
 
 nanobot reads its WebUI password from `channels.websocket.tokenIssueSecret`, which
 `agent-config.service` rewrites into
-`/var/lib/agent/{local,general}/config.json` at every start from the decrypted
+`/var/lib/state/agent/{local,general}/config.json` at every start from the decrypted
 `agent-ui-*-password` secret. The hosted provider key never enters either agent:
 it is `agent-hosted-key`, mounted by `agent-proxy.service` alone. A rotation
 therefore reaches nothing until the writer restarts first and the containers that
@@ -1303,7 +1417,7 @@ A dead proxy or a failed enforcement is a GUI nobody can open. This hand recover
 is a stopgap, because a reboot re-runs the enforcement and the Serve producer:
 
 ```sh
-key=$(sudo sed -n 's:.*<apikey>\(.*\)</apikey>.*:\1:p' /var/lib/syncthing/config/config.xml)
+key=$(sudo sed -n 's:.*<apikey>\(.*\)</apikey>.*:\1:p' /var/lib/state/syncthing/config/config.xml)
 sudo curl -fsS -X PATCH -H "X-API-Key: $key" -H 'Content-Type: application/json' \
   -d '{"insecureSkipHostcheck": true}' http://127.0.0.1:8384/rest/config/gui
 sudo tailscale serve --bg --https=10000 http://127.0.0.1:8384
@@ -1657,7 +1771,7 @@ seed unit refreshes that one field at every boot. `200` on the proxy's
 ciphertext still holds the seeded random value.
 
 ```sh
-sudo rm /var/lib/agent/local/config.json
+sudo rm /var/lib/state/agent/local/config.json
 sudo systemctl restart agent-config.service agent-local.service
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18003/v1/models
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/
@@ -1770,13 +1884,13 @@ a session that `check-session` in this container calls valid:
 # The directory agent-config-seed creates at 0700; make it now if this host has
 # not booted with the unit yet, because Podman would create a root-owned one.
 sudo install -d -o 1000 -g 1000 -m 0700 \
-  /var/lib/agent/local/quarantine/firefox-sync
+  /var/lib/state/agent/local/quarantine/firefox-sync
 sudo podman run --rm -it \
   --network systemd-agent-waterfox \
   --env HTTPS_PROXY=http://10.89.74.2:3128 \
   --user 1000:1000 --read-only --cap-drop=all --security-opt no-new-privileges \
   --tmpfs /tmp:rw,size=32m \
-  --volume /var/lib/agent/local/quarantine/firefox-sync:/sync:z \
+  --volume /var/lib/state/agent/local/quarantine/firefox-sync:/sync:z \
   --entrypoint /bin/sh \
   ghcr.io/smores56/homelab-platform/agent-runtime:latest
 # inside the container, where the password never becomes an argument of podman
@@ -1831,9 +1945,9 @@ session and nothing in the tree references it any more.
 ```sh
 # The profile holds `signedInUser.json`, `logins.json` and `key4.db`: deleting it
 # revokes this host from the account by removing the only copy of its session.
-sudo rm -rf /var/lib/agent/local/quarantine/waterfox-profile \
-  /var/lib/agent/local/quarantine/waterfox
-sudo rm -f /var/lib/agent/local/quarantine/waterfox-seed.tar.gz
+sudo rm -rf /var/lib/state/agent/local/quarantine/waterfox-profile \
+  /var/lib/state/agent/local/quarantine/waterfox
+sudo rm -f /var/lib/state/agent/local/quarantine/waterfox-seed.tar.gz
 # The units are gone from the tree and hosts/server/sysext/retire.list names them:
 # the updater stops, disables and unlinks each one on its next run. Until that run
 # a host can drop the links by hand.
@@ -1870,8 +1984,8 @@ sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
 password reached the process, so read the seeded config (which must be `0600`):
 
 ```sh
-sudo stat -c '%u:%g %a' /var/lib/agent/local/config.json
-sudo sed -n 's/.*"tokenIssueSecret": "\(.*\)".*/secret present/p' /var/lib/agent/local/config.json
+sudo stat -c '%u:%g %a' /var/lib/state/agent/local/config.json
+sudo sed -n 's/.*"tokenIssueSecret": "\(.*\)".*/secret present/p' /var/lib/state/agent/local/config.json
 sudo podman exec agent-local python3 -c \
   'import socket; socket.create_connection(("1.1.1.1", 443), 3)'; echo "exit=$?"
 ```
@@ -1950,9 +2064,9 @@ copy removed; the seed unit recreates it and refreshes the WebUI password from t
 secret in the same pass. Nothing in the seeded document is migrated in place.
 
 ```sh
-sudo rm /var/lib/agent/local/config.json
+sudo rm /var/lib/state/agent/local/config.json
 sudo systemctl restart agent-config.service agent-local.service
-sudo python3 -c 'import json; c=json.load(open("/var/lib/agent/local/config.json")); print(c["agents"]["defaults"]["provider"], c["agents"]["defaults"]["model"])'
+sudo python3 -c 'import json; c=json.load(open("/var/lib/state/agent/local/config.json")); print(c["agents"]["defaults"]["provider"], c["agents"]["defaults"]["model"])'
 sudo journalctl -u agent-local.service -n 20 --no-pager
 ```
 
@@ -2044,7 +2158,7 @@ What an agent reads, per source, is written once in
 `/srv/photos` and `/srv/music`; finance and browsing as feeds under
 `/opt/data/feeds`; and mail and calendar as pages under `/opt/data/email` and
 `/opt/data/calendar`, with their ledgers still under `/opt/data/feeds`. The host
-side of the ledgers is `/var/lib/agent/feeds`; the pages are the `/srv/email` and
+side of the ledgers is `/var/lib/state/agent/feeds`; the pages are the `/srv/email` and
 `/srv/calendar` datasets.
 
 A feed is current when its own `state.json` is fresh: it is written last and
@@ -2053,9 +2167,9 @@ there. Mail's is the mailbox document, and `ok: false` or a folder whose `run_at
 is newer than the top-level one is a pass that did not finish the mailbox:
 
 ```sh
-sudo jq -r '.run_at, .ok, (.folders | keys | join(","))' /var/lib/agent/feeds/mail/state.json
-sudo head -c 200 /var/lib/agent/feeds/mail/recent.jsonl; echo
-sudo jq -r '[.run_at, .counts.objects, .watermark] | @json' /var/lib/agent/feeds/mail/INBOX/state.json
+sudo jq -r '.run_at, .ok, (.folders | keys | join(","))' /var/lib/state/agent/feeds/mail/state.json
+sudo head -c 200 /var/lib/state/agent/feeds/mail/recent.jsonl; echo
+sudo jq -r '[.run_at, .counts.objects, .watermark] | @json' /var/lib/state/agent/feeds/mail/INBOX/state.json
 ```
 
 Read it from where the agent reads it, and prove it read-only at the same time: a
@@ -2531,7 +2645,7 @@ procedure into a record. Watch it with the three commands at the top.
 
 The image ships the split: the collectors write mail pages to `/srv/email` and
 calendar pages to `/srv/calendar`, and keep only ledgers in
-`/var/lib/agent/feeds`. The existing pages must move before the new units start,
+`/var/lib/state/agent/feeds`. The existing pages must move before the new units start,
 or the first pass refuses every ledger whose page file is not in the page tree.
 
 The units are the image's: `Containerfile` copies `hosts/server/units/` and the
@@ -2562,13 +2676,13 @@ Verify:
 ```sh
 sudo find /srv/email -name '*.eml' | wc -l
 sudo find /srv/calendar -name '*.ics' | wc -l
-sudo jq -r '.run_at' /var/lib/agent/feeds/mail/state.json
+sudo jq -r '.run_at' /var/lib/state/agent/feeds/mail/state.json
 sudo journalctl -u agent-mail-stream -b --no-pager | tail -20
 ```
 
 The first pass reconciles the ledgers against the moved pages and writes nothing
 for a page both already hold. `/srv/calendar/events` rolls back as a move,
-back to `/var/lib/agent/feeds/calendar/events`. The mail pages do not: they are
+back to `/var/lib/state/agent/feeds/calendar/events`. The mail pages do not: they are
 year directories named by each message's own date and bytes, so rolling back to a
 deployment that predates that layout is the `feeds` snapshot from §5.20 plus a
 `git revert` of the deployment, never a `mv`.
@@ -2604,7 +2718,7 @@ curl -sS -X POST http://agent-media:18010/mcp \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sieve_script_list","arguments":{}}}'
 # expect every provisioned name with only main active
-sudo ls -l /var/lib/agent/media/sieve /var/lib/agent/media/audit.jsonl
+sudo ls -l /var/lib/state/agent/media/sieve /var/lib/state/agent/media/audit.jsonl
 ```
 
 `main` is trusted to keep its includes: the agent owns that script, and a
@@ -2617,9 +2731,9 @@ went with the host state it ran against. Both collectors read Thundermail
 directly:
 
 - `agent-mail-stream.service` streams the mailbox's own IMAPS into `/srv/email`,
-  with its ledger at `/var/lib/agent/feeds/mail`.
+  with its ledger at `/var/lib/state/agent/feeds/mail`.
 - `agent-collect@calendar.service` reads the same account's CalDAV into
-  `/srv/calendar`, with its ledger at `/var/lib/agent/feeds/calendar`.
+  `/srv/calendar`, with its ledger at `/var/lib/state/agent/feeds/calendar`.
 
 **What proved the mailbox moved whole.** The staged pass finished at 74,330 pages
 across 6 folders and was promoted on its `ok` ledger and page count; the export's
@@ -2636,7 +2750,7 @@ feed then reported `written: 13` (mail that arrived after staging), `objects:
 **The backup covers the post-swap layout.** The first `restic-backup ssd
 --unit feeds` after the swap wrote verified snapshot `09be84aa` (2026-12-06
 03:11:53), and its drill restored 74,671 files (7.381 GiB) into `/email`,
-`/calendar` and `/lib/agent/feeds`. A restored page hashed identically to its
+`/calendar` and `/lib/state/agent/feeds`. A restored page hashed identically to its
 live copy, and the restored mailbox document read 74,343 objects with `ok=true`
 against 74,343 live pages and 93 calendar pages.
 
@@ -2655,12 +2769,12 @@ bridge nor the old calendar client.
 ```sh
 # 1. The mailbox total, from the document the live feed writes.
 sudo jq -r '"\( [.folders[].objects] | add ) messages in \(.folders | length) folders, ok=\(.ok)"' \
-  /var/lib/agent/feeds/mail/state.json
+  /var/lib/state/agent/feeds/mail/state.json
 # 2. A message that has to be there, by its subject, in the newest 5000.
-sudo grep -c '<the subject of a message you know>' /var/lib/agent/feeds/mail/recent.jsonl
+sudo grep -c '<the subject of a message you know>' /var/lib/state/agent/feeds/mail/recent.jsonl
 # 3. The calendar's collections, and a page for every object.
 sudo jq -r '"\(.watermark.collections) collections, \(.counts.objects) objects"' \
-  /var/lib/agent/feeds/calendar/state.json
+  /var/lib/state/agent/feeds/calendar/state.json
 sudo find /srv/calendar -name '*.ics' | wc -l
 ```
 ### 5.21 Soft reboot: what it resets, and forcing a full one
@@ -2816,10 +2930,10 @@ which is a folder inside the drill rather than the host's library tree.
 
 A snapshot records raw datasets at `/<group>` and service state at
 `/lib/<path>` — the real mountpoint with `/var/srv` or `/var` dropped
-(`/var/srv/photos` -> `/photos`, `/var/lib/immich/postgres` ->
+(`/var/srv/photos` -> `/photos`, `/var/lib/state/immich/postgres` ->
 `/lib/immich/postgres`). An `apps` snapshot taken before #1216 records the
 tenant tree at `/apps`, which the table no longer maps: restore it by hand into
-`/var/lib/apps` as `apps:apps` 0700. Before 2026-11-30 a snapshot recorded
+`/var/lib/state/apps` as `apps:apps` 0700. Before 2026-11-30 a snapshot recorded
 `<mountpoint>/.zfs/snapshot/<backend>`. A snapshot is immutable, so both families
 coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old
@@ -2880,7 +2994,7 @@ sudo /usr/libexec/restic-feeds-drill "$drill/feeds"
 The first command restores the verified `feeds` snapshot into a scratch tree and
 prints the live mountpoint each of the unit's three datasets belongs to: the
 drill reads the mail pages at `$drill/feeds/email`, the calendar pages at
-`$drill/feeds/calendar`, and the ledgers at `$drill/feeds/lib/agent/feeds`. The
+`$drill/feeds/calendar`, and the ledgers at `$drill/feeds/lib/state/agent/feeds`. The
 second exits non-zero unless all three agree. (a) At least one page the provider
 stopped listing in `calendar`, `finance` or `browsing` is still `present: true`
 with an `absent_since` and one of the three reasons — `provider-window`,

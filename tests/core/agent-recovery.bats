@@ -157,11 +157,9 @@ plan_findings() { # tree
       $0 ~ "^" key "=" { on = 1; sub("^" key "=", "") }
       on { printf "%s ", $0; if ($0 !~ /\\[[:space:]]*$/) exit }' "$1"
     }
-    for key in state-agent-local state-agent-general; do
-        for prefix in After Wants; do
-            [[ $(unit_value "$tree/hosts/server/units/systemd/restic-backup@.service" "$prefix") == *"zfs-ready@$key.service"* ]] ||
-                emit plane-readiness-missing "$prefix lacks zfs-ready@$key"
-        done
+    for prefix in After Wants; do
+        [[ $(unit_value "$tree/hosts/server/units/systemd/restic-backup@.service" "$prefix") == *"zfs-ready@state.service"* ]] ||
+            emit plane-readiness-missing "$prefix lacks zfs-ready@state"
     done
 
     # Retention is per unit and iterates the table. A skip list is how an agent
@@ -344,7 +342,14 @@ case $1 in
     source "$STORAGE_LAYOUT"
     key=${2#"$pool"/}
     key=${key%@*}
-    install -d -m 0755 "$(mountpoint_for "$key")/.zfs/snapshot/${2##*@}"
+    mp=$(mountpoint_for "$key")
+    install -d -m 0755 "$mp/.zfs/snapshot/${2##*@}"
+    # A state service stages its own directory of the root dataset's snapshot.
+    for other in "${dataset_order[@]}"; do
+      [[ $(dataset_root_for "$other") == "$key" ]] || continue
+      relative=$(dataset_relative_for "$other")
+      [[ -z $relative ]] || install -d -m 0755 "$mp/.zfs/snapshot/${2##*@}/$relative"
+    done
     ;;
 esac
 STUB
@@ -412,7 +417,7 @@ plane_findings() { # tree work
             fi
             got=$(jq -r '.last_attempt.result' "$state")
             [[ $got == success ]] || emit plane-unit-failed "$backend/$unit: $got"
-            expected=/lib/agent/${unit#agent-}
+            expected=/lib/state/agent/${unit#agent-}
             got=$(jq -r '.paths | join(",")' "$state")
             [[ $got == "$expected" ]] || emit plane-paths-not-exact "$backend/$unit: $got"
         done
@@ -486,13 +491,13 @@ mutate() { # file perl-expression
 
 @test "general-mounts-personal-state is caught as agent-mount-cross" {
     expect_finding general-mounts-personal-state 0 agent-mount-cross \
-        sh -c 'printf "Volume=/var/lib/agent/local:/personal:ro\n" >> hosts/server/units/quadlet/agent-general.container'
+        sh -c 'printf "Volume=/var/lib/state/agent/local:/personal:ro\n" >> hosts/server/units/quadlet/agent-general.container'
 }
 
 @test "collector-writes-to-the-general-group is caught as agent-mount-cross" {
     expect_finding collector-writes-to-the-general-group 0 agent-mount-cross \
         mutate hosts/server/units/systemd/agent-collect@.service \
-        's|/var/lib/agent/feeds:/feeds:z|/var/lib/agent/general/feeds:/feeds:z|'
+        's|/var/lib/state/agent/feeds:/feeds:z|/var/lib/state/agent/general/feeds:/feeds:z|'
 }
 
 @test "nameless-unit-mounts-agent-state is caught as agent-mount-unclassified" {
@@ -512,7 +517,7 @@ mutate() { # file perl-expression
 
 @test "readiness-order-dropped is caught as plane-readiness-missing" {
     expect_finding readiness-order-dropped 0 plane-readiness-missing \
-        mutate hosts/server/units/systemd/restic-backup@.service 's/ zfs-ready\@state-agent-general\.service//g'
+        mutate hosts/server/units/systemd/restic-backup@.service 's/ zfs-ready\@state\.service//g'
 }
 
 @test "retention-skips-an-agent-group is caught as plane-retention-skipped" {
@@ -524,7 +529,7 @@ mutate() { # file perl-expression
 @test "drill-restores-over-live-state is caught as agent-restore-in-place" {
     expect_finding drill-restores-over-live-state 0 agent-restore-in-place \
         mutate hosts/server/scripts/restic-restore-drill.sh \
-        's|for candidate in /var/lib/restic/hdd /var/lib/restic/ssd; do|for candidate in /var/lib/agent/local /var/lib/restic/ssd; do|'
+        's|for candidate in /var/lib/restic/hdd /var/lib/restic/ssd; do|for candidate in /var/lib/state/agent/local /var/lib/restic/ssd; do|'
 }
 
 # ------------------------------------------------------------ the good tree

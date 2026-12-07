@@ -52,7 +52,7 @@ tmpfiles_creates_for_uid_1000() { # dir
   assert_equal "$mode/$owner/$group" "0750/1000/1000"
 }
 
-for _dir in /var/lib/immich/ml-cache /var/lib/immich/valkey /var/lib/syncthing/versions; do
+for _dir in /var/lib/immich/ml-cache /var/lib/immich/valkey /var/lib/state/syncthing/versions; do
   registered "tmpfiles creates $_dir for uid 1000" tmpfiles_creates_for_uid_1000 "$_dir"
 done
 unset _dir

@@ -92,13 +92,13 @@ gateway_network() { # quadlet
 # the feed a nested read-only bind: the deeper mount wins at the kernel, the same
 # shape the vault uses under /srv/files.
 @test "the personal gateway mounts the libraries and the feeds read-only" {
-  run grep -qxF 'Volume=/var/lib/agent/local:/opt/data:z' "$agent_local"
+  run grep -qxF 'Volume=/var/lib/state/agent/local:/opt/data:z' "$agent_local"
   assert_success
   run grep -qxF 'Volume=/srv/photos:/srv/photos:ro' "$agent_local"
   assert_success
   run grep -qxF 'Volume=/srv/music:/srv/music:ro' "$agent_local"
   assert_success
-  run grep -qxF 'Volume=/var/lib/agent/feeds:/opt/data/feeds:ro' "$agent_local"
+  run grep -qxF 'Volume=/var/lib/state/agent/feeds:/opt/data/feeds:ro' "$agent_local"
   assert_success
   # A bind over a mountpoint whose dataset is not up yet is an empty directory:
   # the agent would read a library or a feed that is not there and say nothing.
@@ -106,7 +106,7 @@ gateway_network() { # quadlet
   assert_success
   run grep -F 'zfs-ready@raw-music.service' "$agent_local"
   assert_success
-  run grep -F 'zfs-ready@state-agent-feeds.service' "$agent_local"
+  run grep -F 'zfs-ready@state.service' "$agent_local"
   assert_success
 }
 
@@ -128,7 +128,7 @@ volume_host_paths() { # quadlet -> one host path per Volume= line
       return 1
     fi
   done < <(sed -n 's/^Volume=//p' "$agent_local" |
-    grep -E '^/srv/(files|photos|music)|^/var/lib/agent/feeds')
+    grep -E '^/srv/(files|photos|music)|^/var/lib/state/agent/feeds')
 }
 
 # The replica is the thing this feature deletes: it is a second copy the agent
@@ -544,13 +544,13 @@ unset _model_context
 # which is the only reason it exists as its own unit -- and the uid and mount set
 # that let it chown what it writes.
 @test "the seed quadlet orders the datasets before the gateways and runs as root" {
-  grep -qE '^Requires=.*zfs-ready@state-agent-local\.service.*zfs-ready@state-agent-general\.service' "$seed_quadlet" &&
+  grep -qE '^Requires=.*zfs-ready@state\.service' "$seed_quadlet" &&
     grep -qE '^After=.*sops-decrypt\.service' "$seed_quadlet" &&
     grep -qxF 'Before=agent-local.service agent-general.service' "$seed_quadlet" &&
     grep -qxF 'Type=oneshot' "$seed_quadlet" &&
     grep -qxF 'RemainAfterExit=yes' "$seed_quadlet" &&
-    grep -qxF 'Volume=/var/lib/agent/local:/var/lib/agent/local:rw' "$seed_quadlet" &&
-    grep -qxF 'Volume=/var/lib/agent/general:/var/lib/agent/general:rw' "$seed_quadlet" &&
+    grep -qxF 'Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw' "$seed_quadlet" &&
+    grep -qxF 'Volume=/var/lib/state/agent/general:/var/lib/state/agent/general:rw' "$seed_quadlet" &&
     grep -qxF 'Volume=/run/homelab/secrets:/run/homelab/secrets:ro' "$seed_quadlet" &&
     grep -qxF 'ReadOnly=true' "$seed_quadlet" &&
     # No User=: the seed chowns to 1000:1000.
@@ -587,7 +587,7 @@ unset _model_context
   # directory a unit mounts with `:z`, because a collector's root is read-only and
   # Podman refuses a missing host path -- creates neither directory either. This
   # is the tripwire: re-adding either one to a unit or to the seed fails here.
-  run grep -rqE -- '/var/lib/agent/local/(sources|replica)' hosts/server/units/
+  run grep -rqE -- '/var/lib/state/agent/local/(sources|replica)' hosts/server/units/
   assert_failure
   run grep -qF '"$home/sources"' "$seed_script"
   assert_failure
@@ -677,7 +677,7 @@ password=machine-token'
   for q in "$agent_local" "$agent_general"; do
     grep -qxF 'Exec=--home /opt/data gateway --foreground' "$q" &&
       grep -qxF 'Environment=HOME=/opt/data' "$q" &&
-      grep -q '^Volume=/var/lib/agent/' "$q" || return 1
+      grep -q '^Volume=/var/lib/state/agent/' "$q" || return 1
   done
 }
 

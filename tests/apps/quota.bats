@@ -118,7 +118,7 @@ app_entry() { # name port project quota
         --arg quota "$4" --arg digest "$digest" '{
             image: "ghcr.io/example/\($n):latest",
             basePath: "/apps/\($n)",
-            dataPath: "/var/lib/apps/\($n)",
+            dataPath: "/var/lib/state/apps/\($n)",
             loopbackPort: $port,
             projectId: $project,
             quota: $quota,

@@ -4,8 +4,8 @@
 # must refuse instead of writing a restore point nobody can read, and the file
 # the success path leaves behind.
 #
-# The script's guards read two absolute dataset paths (/var/lib/immich/postgres,
-# /var/lib/immich/dumps) because a dataset's mountpoint is host state, so every
+# The script's guards read two absolute dataset paths (/var/lib/state/immich/postgres,
+# /var/lib/state/immich/dumps) because a dataset's mountpoint is host state, so every
 # case runs it in a user and mount namespace whose /var/lib is a fresh tmpfs:
 # the dataset paths exist there and this machine is untouched. The scratch dumps
 # tree is bind-mounted at the dataset path, so what the script wrote can be read
@@ -96,10 +96,10 @@ run_dump() {
         DUMP_SRC="$dumps" SCRIPT="$script" "$@" \
         sh -c '
             mount -t tmpfs tmpfs /var/lib || exit 90
-            mkdir -p /var/lib/immich/dumps || exit 91
-            [ "$PGDIR" = 0 ] || mkdir -p /var/lib/immich/postgres || exit 91
+            mkdir -p /var/lib/state/immich/dumps || exit 91
+            [ "$PGDIR" = 0 ] || mkdir -p /var/lib/state/immich/postgres || exit 91
             if [ "$BIND" = 1 ]; then
-                mount --bind "$DUMP_SRC" /var/lib/immich/dumps || exit 92
+                mount --bind "$DUMP_SRC" /var/lib/state/immich/dumps || exit 92
             fi
             umask 0077
             exec bash "$SCRIPT"
@@ -162,7 +162,7 @@ run_dump() {
     exec_rc=1
     run_dump
     assert_equal "$rc" 1
-    assert_contains "$out" "pg_dump failed; /var/lib/immich/dumps/immich.dump is unchanged"
+    assert_contains "$out" "pg_dump failed; /var/lib/state/immich/dumps/immich.dump is unchanged"
     assert_equal "$(cat -- "$dumps/immich.dump")" yesterday
     # The temporary name is removed, so the next run starts from a clean tree.
     run ls -A -- "$dumps"
@@ -184,7 +184,7 @@ run_dump() {
     run_dump
     assert_equal "$rc" 0
     bytes=$(wc -c <"$stream")
-    assert_contains "$out" "immich-dump: wrote /var/lib/immich/dumps/immich.dump ($bytes bytes)"
+    assert_contains "$out" "immich-dump: wrote /var/lib/state/immich/dumps/immich.dump ($bytes bytes)"
     # 0600 is the unit's UMask=0077 at work, and the directory is the script's.
     assert_equal "$(stat -c %a -- "$dumps/immich.dump")" 600
     assert_equal "$(stat -c %a -- "$dumps")" 700

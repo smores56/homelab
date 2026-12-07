@@ -36,8 +36,8 @@
 # scopes are the real bound.
 [Unit]
 Description=nanobot general agent (hosted model via the proxy)
-Requires=zfs-ready@state-agent-general.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service quadlet-secrets.service agent-config.service
-After=network-online.target zfs-ready@state-agent-general.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service quadlet-secrets.service agent-config.service agent-proxy.service tinyfish-proxy.service
+Requires=zfs-ready@state.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service quadlet-secrets.service agent-config.service
+After=network-online.target zfs-ready@state.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service quadlet-secrets.service agent-config.service agent-proxy.service tinyfish-proxy.service
 Wants=network-online.target agent-proxy.service tinyfish-proxy.service
 
 [Container]
@@ -56,7 +56,7 @@ Environment=HOME=/opt/data
 # the publish is loopback-only.
 Environment=NANOBOT_CHANNELS__WEBSOCKET__HOST=0.0.0.0
 Environment=TZ=UTC
-Volume=/var/lib/agent/general:/opt/data:z
+Volume=/var/lib/state/agent/general:/opt/data:z
 Volume=/srv/git:/srv/git
 Volume=/srv/books:/srv/books
 # The machine user's classic repo PAT and smores56's fine-grained sdlc PAT. The
