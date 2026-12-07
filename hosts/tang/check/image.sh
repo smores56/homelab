@@ -168,6 +168,15 @@ else
   bad "greenboot passes an empty key directory and checks the advert once keys exist"
 fi
 
+# The runner is the program greenboot executes; installing only the assertion
+# leaves it outside required.d, so the boot would be judged by nothing.
+if grep -qF 'lib/greenboot/required.d/10-health.sh' Containerfile &&
+  grep -qF '/etc/greenboot/check/required.d/10-health.sh' Containerfile; then
+  ok "the Containerfile installs the greenboot runner at /etc/greenboot/check/required.d/10-health.sh"
+else
+  bad "the Containerfile installs the greenboot runner at /etc/greenboot/check/required.d/10-health.sh"
+fi
+
 # --- the policy the host trusts its own updates with ---------------------------
 
 table="$repo/lib/containers/policy.d/tang.json"

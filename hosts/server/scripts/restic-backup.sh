@@ -475,9 +475,9 @@ run_attempt() {
                        end: null, exit: null, result: "running",
                        reason: "", snapshot: null}' \
     --arg start "$start" || {
-    warn "$backend/$unit: cannot record a running attempt"
-    return 1
-  }
+      warn "$backend/$unit: cannot record a running attempt"
+      return 1
+    }
 
   attempt_start=$start
   exec {lock_fd}>"$lock"
