@@ -321,20 +321,33 @@ inputs_of() {
 }
 
 @test "the bootc summary reports the digest the push published" {
-    # One tag. The push moves `latest` and the `--digestfile` it wrote is the
-    # only other handle, so the summary quotes that digest and names the tag it
-    # moved: the step used to carry a per-run tag through a second output, and
-    # splitting the step without it left `$image` unbound under set -u after
-    # `latest` had already moved.
+    # Two tags. The push moves `latest` and also writes a dated rollback tag,
+    # and the `--digestfile` it wrote is the immutable handle both name. The
+    # summary quotes that digest and names both tags; the step used to carry a
+    # per-run tag through a second output, and splitting the step without it
+    # left `$image` unbound under set -u after `latest` had already moved.
     contains 'echo "digest=${digest}"' "$bootc"
     contains 'DIGEST: ${{ steps.push.outputs.digest }}' "$bootc"
     contains 'echo "pin: ${IMAGE_REPO}:latest"' "$bootc"
     contains 'echo "digest: ${IMAGE_REPO}@${DIGEST}"' "$bootc"
 }
 
+@test "every bootc publish also pushes a dated rollback tag" {
+    # UTC to the second, so two publishes on one day cannot collide and the
+    # tags sort chronologically. It is one code path for all four images, and
+    # `latest` remains the only tag a host follows.
+    contains 'dated="${IMAGE_REPO}:$(date -u +%Y%m%dT%H%M%SZ)"' "$bootc"
+    contains 'podman tag "${IMAGE_REPO}:latest" "$dated"' "$bootc"
+    contains 'podman push --authfile "$authfile" "$dated"' "$bootc"
+    contains 'echo "tag=${dated}"' "$bootc"
+    contains 'TAG: ${{ steps.push.outputs.tag }}' "$bootc"
+    contains 'echo "- \`${TAG}\` (dated rollback handle)"' "$bootc"
+}
+
 @test "no publish tags an image with the commit" {
-    # `sha-<12>` is gone (design #1272): the digest is the immutable handle and
-    # `latest` the only tag, so a run cannot publish a reference no host follows.
+    # `sha-<12>` is gone (design #1272): the digest is the immutable handle,
+    # `latest` moves, and the dated tag records the publish, so a run cannot
+    # publish a commit-shaped reference no host follows.
     for workflow in "$reusable" "$bootc"; do
         run grep -cF 'sha-${GITHUB_SHA' "$workflow"
         assert_output 0

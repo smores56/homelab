@@ -188,9 +188,9 @@ for var in "${pins[@]}"; do
   }
 done
 
-# One tag, the one a host follows: publishing moves `latest` and nothing else,
-# so the local build is tagged with it and what the publish job pushes is what
-# this command just built.
+# The build tags the one tag a host follows: publishing moves `latest` and
+# derives the dated rollback tag from the same image, so what the publish job
+# pushes is what this command just built.
 tag=latest
 image="${target_repo}:${tag}"
 
