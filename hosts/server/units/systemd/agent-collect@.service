@@ -91,7 +91,7 @@ ExecStart=/usr/bin/podman run --rm --replace --name agent-collect-%i \
   --tmpfs /tmp:rw,size=16m \
   $AGENT_COLLECT_FLAGS \
   $AGENT_COLLECT_SOURCE \
-  --volume /var/lib/agent/feeds:/feeds:z \
+  --volume /var/lib/state/agent/feeds:/feeds:z \
   $AGENT_COLLECT_ENV \
   --entrypoint python3 \
   $AGENT_COLLECT_IMAGE \

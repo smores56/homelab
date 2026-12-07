@@ -38,8 +38,8 @@ readonly collector_template=hosts/server/units/systemd/agent-collect@.service
 
 @test "the finance instance writes the feed and projects it into the personal index" {
   grep -qF -- '--feed /feeds/finance' "$finance_frag" &&
-    grep -qF -- '--volume /var/lib/agent/feeds:/feeds:ro' "$finance_frag" &&
-    grep -qF -- '--volume /var/lib/agent/local/index:/index:z' "$finance_frag" &&
+    grep -qF -- '--volume /var/lib/state/agent/feeds:/feeds:ro' "$finance_frag" &&
+    grep -qF -- '--volume /var/lib/state/agent/local/index:/index:z' "$finance_frag" &&
     grep -qF -- '--out /index/hledger/finance.journal' "$finance_frag"
 }
 
@@ -151,7 +151,7 @@ readonly stream=hosts/server/units/systemd/agent-mail-stream.service
   # would run once at boot and race the first pass. The feed the stream commits
   # is what the agent reads (SDLC #1209): there is no replica and no view.
   assert_equal "$(grep -cE '^ExecStart=' "$stream")" 1
-  grep -qF -- '--volume /var/lib/agent/feeds:/feeds:z' "$stream" &&
+  grep -qF -- '--volume /var/lib/state/agent/feeds:/feeds:z' "$stream" &&
     ! grep -rqF 'publish_mail' lib/python/data_plane/
 }
 

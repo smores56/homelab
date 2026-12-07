@@ -41,8 +41,8 @@
 # has to stay `active` for the proxy's Requires= to mean anything.
 [Unit]
 Description=Turn the Syncthing GUI's host check back on
-Requires=zfs-ready@state-syncthing-config.service
-After=network.target zfs-ready@state-syncthing-config.service
+Requires=zfs-ready@state.service
+After=network.target zfs-ready@state.service
 After=syncthing.service
 Wants=network.target syncthing.service
 
@@ -55,7 +55,7 @@ Network=host
 # that boots a gateway; this is one script and needs none of it.
 Entrypoint=/usr/libexec/syncthing-hostcheck
 User=1000:1000
-Volume=/var/lib/syncthing/config:/var/lib/syncthing/config:ro
+Volume=/var/lib/state/syncthing/config:/var/lib/state/syncthing/config:ro
 ReadOnly=true
 NoNewPrivileges=true
 DropCapability=ALL

@@ -74,6 +74,22 @@ tenant_home() {
   printf '%s\n' "${home:-${DEPLOY_APPS_HOME:-/var/home/apps}}"
 }
 unit_dir=${DEPLOY_UNIT_DIR:-$(tenant_home)/.config/containers/systemd}
+# The rootless Podman store lives on the cache root (SDLC #1380 T2). Root never
+# opens a path under the tenant's home: the converge writes the file as the
+# tenant, exactly as it writes the rendered Quadlets.
+containers_dir=$(dirname -- "$unit_dir")
+storage_conf=${DEPLOY_STORAGE_CONF:-$containers_dir/storage.conf}
+storage_conf_source=${DEPLOY_STORAGE_CONF_SOURCE:-}
+if [[ -z $storage_conf_source ]]; then
+  for _candidate in "$self_dir/../hosts/server/rootfs/usr/share/homelab/apps-storage.conf" \
+    /usr/share/homelab/apps-storage.conf; do
+    if [[ -r $_candidate ]]; then
+      storage_conf_source=$_candidate
+      break
+    fi
+  done
+  unset _candidate
+fi
 
 work=
 # The work directory holds the decrypted tenant secrets, so it must not outlive
@@ -297,6 +313,13 @@ install_units() { # <render dir>
   # units, so a symlink the tenant plants cannot redirect a root write into the
   # rootful generator.
   tenant_mkdir "$unit_dir"
+  [[ -r ${storage_conf_source:-} ]] ||
+    {
+      warn "the tenant storage config source is missing: ${storage_conf_source:-<none>}"
+      return 1
+    }
+  tenant_mkdir "$containers_dir"
+  tenant_write "$storage_conf_source" "$storage_conf"
   for file in "$1"/*.container "$1"/*.network; do
     [[ -e $file ]] || continue
     tenant_write "$file" "$unit_dir/$(basename -- "$file")"

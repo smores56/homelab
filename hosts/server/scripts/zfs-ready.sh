@@ -16,16 +16,16 @@ source "$layout"
 
 instance=${1:-}
 key=$(readiness_key "$instance") || {
-  echo "usage: zfs-ready <raw-|state-><name>" >&2
+  echo "usage: zfs-ready <raw|state>-<name> | cache" >&2
   exit 2
 }
-if [[ -z ${dataset_mount[$key]:-} ]]; then
+mountpoint=$(readiness_mountpoint "$key") || {
   echo "zfs-ready: unknown dataset: $key" >&2
   exit 2
-fi
+}
 
 # The legacy per-group name is spelled here, not by dataset_name: T4 keeps
-# dataset_name on the legacy mapping until T6, and the check below needs the
+# `dataset_name` resolving through `dataset_root`, and the check below needs the
 # dataset that actually exists to decide whether the merge has happened.
 dataset=$(printf '%s/%s\n' "$pool" "$key")
 mountpoint=$(mountpoint_for "$key")

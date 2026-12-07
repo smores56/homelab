@@ -41,9 +41,9 @@
 # mount set, the read-only root and the dropped capability set, not a domain.
 [Unit]
 Description=Append agent source changes to the JSONL feed
-Requires=zfs-ready@raw-files.service zfs-ready@state-agent-local.service
+Requires=zfs-ready@raw-files.service zfs-ready@state.service
 Requires=agent-config.service
-After=zfs-ready@raw-files.service zfs-ready@state-agent-local.service
+After=zfs-ready@raw-files.service zfs-ready@state.service
 After=agent-config.service
 ConditionPathIsDirectory=/srv/files
 StartLimitIntervalSec=300
@@ -57,7 +57,7 @@ ContainerName=source-watch
 # that boots a gateway and would ignore a program it does not know. This is one
 # script and needs none of it.
 Entrypoint=/usr/libexec/source-watch
-Exec=--roots /usr/share/homelab/agent/watch-roots.json --feed /var/lib/agent/local/watch/changes.jsonl
+Exec=--roots /usr/share/homelab/agent/watch-roots.json --feed /var/lib/state/agent/local/watch/changes.jsonl
 User=1000:1000
 # The feed is the file the agent reads, and it is written as this umask. It is
 # podman's `--umask` and not the `Umask=` key: podman's [Container] group only
@@ -69,7 +69,7 @@ User=1000:1000
 # default of 0022 -- the feed would be created 0644.
 PodmanArgs=--umask 0077
 # No `:z` on either: see the label note above.
-Volume=/var/lib/agent/local/watch:/var/lib/agent/local/watch:rw
+Volume=/var/lib/state/agent/local/watch:/var/lib/state/agent/local/watch:rw
 Volume=/srv/files:/srv/files:ro
 # The one file that names the roots, from the bootc image's rootfs: the roots are
 # what this host declares, and the watcher has no reason to read the rest of that

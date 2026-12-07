@@ -353,11 +353,11 @@ done
 # list is what keeps the probe a reader of Services rather than the first of
 # several ports a tagged node could open.
 @test "a test proves the probe reaches no host port" {
-    has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22"\]'
+    has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22"\]'
 }
 
 @test "a test proves every admitted port reaches the owner" {
-    has 'accept[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"\]'
+    has 'accept[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"\]'
 }
 
 # Two entries for the edge: one accepting exactly the Services its grants admit,
@@ -368,7 +368,24 @@ done
 }
 
 @test "a test proves a tagged device reaches none of them" {
-    has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]'
+    has 'deny[[:space:]]*=[[:space:]]*\["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]'
+}
+
+# The Tang Pi (hosts/tang/runbook.md §9): the owner reaches its sshd and nothing
+# else, and the tag is owned by the group that mints its auth key. Tang stays on
+# the LAN, so no rule names 7654 and the tailnet zone carries none.
+@test "the policy admits the owner to the Tang Pi's sshd only" {
+    has 'dst[[:space:]]*=[[:space:]]*\["tag:pi:22"\]'
+    hasnt 'tag:pi:(443|7654)'
+}
+
+@test "tag:pi is owned by the owner group" {
+    has '"tag:pi"[[:space:]]*=[[:space:]]*\["group:owner"\]'
+}
+
+@test "the LAN reservation names the Tang address" {
+    has 'hostname[[:space:]]*=[[:space:]]*"smorespi"'
+    has 'address[[:space:]]*=[[:space:]]*"10\.0\.0\.193"'
 }
 
 # --- the write path ----------------------------------------------------------

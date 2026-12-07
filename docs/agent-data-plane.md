@@ -24,7 +24,7 @@ once, by its collector, into a feed. Every mount below is read-only except
 Every path a page file names is relative to its page tree, never the collector's
 own mount: `/var/srv/email` is the directory behind `/opt/data/email`, `/var/srv/calendar`
 behind `/opt/data/calendar`, and the mail and calendar ledgers stay in
-`/var/lib/agent/feeds` behind `/opt/data/feeds`. A reader joins a page path to the
+`/var/lib/state/agent/feeds` behind `/opt/data/feeds`. A reader joins a page path to the
 tree it has.
 
 These feeds are the only copy of their source: a page a collector stops

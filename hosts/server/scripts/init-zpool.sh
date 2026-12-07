@@ -57,13 +57,17 @@ zpool set cachefile=none "$pool"
 # above, a pool imported from disk does not. Children inherit either way.
 zfs set "aclmode=$dataset_acl_mode" "$pool"
 
-# Parents of state datasets are plain directories: a cache or a version history
-# is rebuilt, not restored, so it gets no dataset and no snapshot.
+# Parents of state datasets that are plain directories: a cache or a version
+# history is rebuilt, not restored, so it gets no dataset and no snapshot.
 install -d -m 0755 /var/srv "${state_parents[@]}"
 
-# A child cannot be created before its parent, and the remaining parent is a
-# namespace, not a mount.
+# A namespace parent has no mountpoint of its own. A parent that is also a
+# dataset root is skipped here and created by the loop below, so the real
+# `state` dataset is never made a namespace first.
 for parent in "${dataset_parents[@]}"; do
+  if printf '%s\n' "${dataset_roots[@]}" | grep -qx -- "$parent"; then
+    continue
+  fi
   if ! zfs list -H -o name "$pool/$parent" >/dev/null 2>&1; then
     zfs create -o mountpoint=none -o canmount=off "$pool/$parent"
   fi
@@ -136,5 +140,23 @@ for key in "${raw_merge_order[@]}"; do
     zfs set "projectquota@$project=$quota" "$(dataset_root_name "$key")"
   fi
 done
+
+# The state services are directories inside the state dataset, not datasets of
+# their own (SDLC #1380 T3). Create only the ones that are not a dataset root;
+# the state root is mounted by the loop above, so these land on it.
+for key in "${dataset_order[@]}"; do
+  [[ $(dataset_root_for "$key") != "$key" ]] || continue
+  mountpoint=$(mountpoint_for "$key")
+  install -d -m "$(dataset_mode_for "$key")" -- "$mountpoint"
+  chown "$(dataset_owner_for "$key")" "$mountpoint"
+done
+
+# tmpfiles runs before the pool in the boot transaction, so a directory it
+# creates inside /var/lib/state would be hidden by the state dataset's mount.
+# Re-create the plain directories after the mount instead.
+if ((${#state_plain_dirs[@]})); then
+  install -d -m 0750 -- "${state_plain_dirs[@]}"
+  chown "$dataset_root_owner_default" "${state_plain_dirs[@]}"
+fi
 
 echo "init-zpool: $pool is present with ${#dataset_roots[@]} datasets and ${#units[@]} restore units"

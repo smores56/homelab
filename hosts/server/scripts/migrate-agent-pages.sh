@@ -19,7 +19,7 @@
 # (state.json, recent.jsonl, the per-folder ledgers) are never moved.
 set -euo pipefail
 
-feeds=${FEEDS_ROOT:-/var/lib/agent/feeds}
+feeds=${FEEDS_ROOT:-/var/lib/state/agent/feeds}
 email=${EMAIL_ROOT:-/var/srv/email}
 calendar=${CALENDAR_ROOT:-/var/srv/calendar}
 owner=${PAGE_OWNER:-1000:1000}
