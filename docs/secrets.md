@@ -41,7 +41,6 @@ while the two disagree.
 | `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/repo-archive.service` |
 | `agent-machine-github-token.yaml` | `secrets/agents.json` key `agent.machine_github_token`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `sdlc-github-token.yaml` | `secrets/agents.json` key `agent.sdlc_github_token`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
@@ -76,7 +75,7 @@ Every row the list below does not name rotates with `edit + stage`.
   `AGENT_PROXY_KEY_FILE`, never a gateway.
 - `agent-machine-github-token.yaml`: the `smores56-agent` machine user's
   classic `repo` PAT. Revoke it as the machine user, issue a replacement with
-  `repo` only, then edit + stage; the general agent's `gh` wrapper and git
+  `repo` only, then edit + stage; the general agent's `gh`, `sdlc` CLI and git
   credential helper read the staged file. The same value is the `agent-probe`
   Actions environment secret `AGENT_MACHINE_GITHUB_TOKEN`, which the scheduled
   read-only tenant probe reads (`hosts/server/runbook.md`, "The machine user
@@ -93,13 +92,6 @@ Every row the list below does not name rotates with `edit + stage`.
   mounts that one file read-only; the capture hands it to `git` through
   `GIT_ASKPASS`. Neither a clone URL, the container's argv nor an archive
   `.git/config` ever holds it.
-- `sdlc-github-token.yaml`: revoke and issue a replacement as `smores56`, then
-  edit + stage. A fine-grained PAT belongs to the account that owns the
-  repository, so this one is `smores56`'s and cannot be handed to the machine
-  user. Scope it to `smores56/sdlc` alone with Metadata read, Issues read/write,
-  and Contents read/write (the file registry needs the last one); the general
-  agent's `sdlc` wrapper selects it and passes it to the CLI's child `gh`. It is
-  not a general-purpose owner token.
 - `simplefin-access-url.yaml`: re-issue the access URL at SimpleFIN.
 
 ## The operator store
@@ -159,8 +151,7 @@ bundles the committed manifest names.
 - The ciphertext the image carries under `/etc/homelab/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
 - `boot.json["r2"]` is generated. A hand edit survives until the next `scripts/cloudflare-derive.sh` run.
 - Nothing about the agent's GitHub write path is a GitHub App, and no `github-*` logical host may come back: the mounted token files and the wrapper scripts are the only path.
-- The general agent's `gh` is the machine user and its `sdlc` is `smores56`. The wrappers choose the token, not the model, and both token files are readable by the agent: the machine user's rulesets and the sdlc token's one-repository scope are what bound a leak.
-- The sdlc token is fine-grained to `smores56/sdlc` with Issues and Contents read/write, because the registry is moving to file-based state. It is not a general-purpose `smores56` token; do not widen it.
+- The general agent has one GitHub identity: the machine user. `gh`, the `sdlc` CLI and git all use the machine PAT, and it is readable by the agent; the machine user's rulesets are what bound a leak.
 - The machine user's PAT is classic and non-expiring: what bounds a leak is the rulesets and the absent `workflow` scope, not a lifetime.
 - The agent may restart its runtime; it may not re-pin it. Bumping `agent-runtime` or the server image is a pull request to this repository, and the required approving review makes that your merge.
 - The image signature policy on the laptop is the machine-local `/etc/containers/policy.json`: emptying it disables verification until the backup is restored, and it is the escape hatch of last resort.

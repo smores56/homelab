@@ -705,8 +705,8 @@ done
 
 The general shell's `gh` acts on GitHub as a dedicated machine account, never as
 `smores56`, with a ceiling of Write: push branches, open pull requests, edit
-issues, and nothing else. The one exception is `sdlc`, which acts as `smores56`
-with the fine-grained registry token in §2.6.
+issues, and nothing else. The `sdlc` CLI is not an exception: it runs as the
+same machine user.
 
 1. Create the account in a browser, with an address that is not the owner's and not
    a `+` alias; enable TOTP 2FA, store the recovery codes, add no SSH key, OAuth
@@ -797,30 +797,19 @@ agent-machine-github-token.yaml`, stage it, and restart `quadlet-secrets.service
 agent-general.service`. The operator's `~/.config/smores56-agent/token` is only
 for the ceiling proof above; the host's copy is the SOPS value.
 
-### 2.6 The sdlc token
+### 2.6 The sdlc CLI and the single identity
 
-The general agent's `sdlc` command must act as `smores56`, not the machine user:
-approval is checked against the owner's login and the file registry belongs to
-the owner. A fine-grained PAT cannot be handed to another account, so this is
-`smores56`'s own token, scoped to one repository:
-
-- **Repository:** `smores56/sdlc` only.
-- **Permissions:** Metadata read, Issues read/write, Contents read/write. The
-  last one is for the file registry; do not widen it to other repositories.
-
-Author the replacement into `agents.json` and stage it; the general unit mounts
-`/run/secrets/sdlc-github-token` and the `sdlc` wrapper selects it for the CLI
-and its child `gh`. `gh` on its own still uses the machine token, because the
-`gh` wrapper respects an existing `GH_TOKEN`.
+The general agent has one GitHub identity, the machine user §2.4 creates. `gh`,
+the `sdlc` CLI and git all authenticate with the mounted machine token; there is
+no second token and no owner identity inside the agent.
 
 The CLI is not in the image. The general deployment mounts `/srv/git` and the
 wrapper runs `/srv/git/github.com/smores56/sdlc/sdlc_issues.py`. The general
 workspace's `skills/` is a symlink to that checkout's `skills/`, so an agent
-edit is a checkout edit, not a copy in the state dataset. The git credential
-helper sends the sdlc token only to `github.com/smores56/sdlc` and the machine
-token everywhere else; the agent commits and pushes there. A missing checkout
-warns and leaves the existing workspace path alone, and `sdlc` exits non-zero;
-it never falls back to a stale vendored copy.
+edit is a checkout edit, not a copy in the state dataset. The agent commits and
+pushes there with the machine credential. A missing checkout warns and leaves
+the existing workspace path alone, and `sdlc` exits non-zero; it never falls
+back to a stale vendored copy.
 
 The first start after this change moves an old real `skills/` directory to
 `skills.pre-symlink.<utc>` and creates the link. The hourly `git-fetch.timer`
@@ -832,12 +821,6 @@ git -C /srv/git/github.com/smores56/sdlc status --short
 git -C /srv/git/github.com/smores56/sdlc add skills/<name>
 git -C /srv/git/github.com/smores56/sdlc commit -m 'docs(skills): ...'
 git -C /srv/git/github.com/smores56/sdlc push
-```
-
-```sh
-scripts/secrets-operator.sh edit sdlc-github-token.yaml
-scripts/secrets-operator.sh stage sdlc-github-token.yaml
-sudo systemctl restart quadlet-secrets.service agent-general.service
 ```
 
 ## 3. Secrets and rotation
@@ -941,9 +924,8 @@ The password is written into the dataset config, so the agent process itself can
 read it; the boundary that matters is the mount and the network, not the login
 gate.
 
-The two GitHub credentials are not in this list: the machine PAT and the sdlc
-token are §2.4 and §2.6, and a rotation restarts `quadlet-secrets.service
-agent-general.service`.
+The machine GitHub token is not in this list: it is §2.4, and a rotation
+restarts `quadlet-secrets.service agent-general.service`.
 
 **The WebUI passwords sit inside a restorable dataset**, so they are in the Restic
 snapshots and in R2; they gate only their own deployment. The provider key is in

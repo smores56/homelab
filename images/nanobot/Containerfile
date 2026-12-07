@@ -58,10 +58,9 @@ RUN git config --system --add safe.directory '*' \
 # wrapper runs `sdlc_issues.py` from the checkout there. That keeps one copy of
 # the CLI, in its own repository, and no build-time credential is involved. The
 # workspace skills path is a symlink to the same checkout's `skills/`; this image
-# only needs the CLI wrapper. The wrappers are the identity split -- `gh` is the
-# machine user, `sdlc` is smores56 -- and both read mounted files rather than the
-# gateway environment. Git uses the same split by path: the helper sends the sdlc
-# token only to `github.com/smores56/sdlc` and the machine token elsewhere.
+# only needs the CLI wrapper. There is one GitHub identity: `gh`, the sdlc CLI
+# and git all authenticate as the machine user from the mounted machine token,
+# never from the gateway environment.
 COPY images/nanobot/bin/gh /usr/local/bin/gh
 COPY images/nanobot/bin/sdlc /usr/local/bin/sdlc
 COPY images/nanobot/bin/agent-git-credential /usr/local/bin/agent-git-credential

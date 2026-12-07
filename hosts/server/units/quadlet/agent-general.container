@@ -28,12 +28,10 @@
 # trees already carry container_file_t, so neither bind relabels: a `:z` would
 # rewrite the label of a tree a Syncthing or a git service also owns.
 #
-# The two GitHub credentials are mounted as files, not environment: `gh` and the
-# git credential helper read the machine token, and the `sdlc` wrapper reads the
-# sdlc token and passes it to the CLI's child gh. The gateway process itself
-# holds neither. Both are smores56-agent's classic repo PAT and smores56's
-# fine-grained sdlc PAT; the wrappers are the identity split, and the token
-# scopes are the real bound.
+# The GitHub credential is mounted as a file, not environment: `gh`, the git
+# credential helper and the `sdlc` CLI all read the machine token. The gateway
+# process itself does not hold it. The token is smores56-agent's classic repo
+# PAT; the machine user's rulesets are the real bound.
 [Unit]
 Description=nanobot general agent (hosted model via the proxy)
 Requires=zfs-ready@state.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service quadlet-secrets.service agent-config.service
@@ -59,12 +57,10 @@ Environment=TZ=UTC
 Volume=/var/lib/state/agent/general:/opt/data:z
 Volume=/srv/git:/srv/git
 Volume=/srv/books:/srv/books
-# The machine user's classic repo PAT and smores56's fine-grained sdlc PAT. The
-# general shell can read them (the model is trusted with the write path), so a
-# prompt-injected turn can exfiltrate them; the machine user's rulesets and the
-# sdlc token's one-repo scope are what bound that.
+# The machine user's classic repo PAT. The general shell can read it (the model
+# is trusted with the write path), so a prompt-injected turn can exfiltrate it;
+# the machine user's rulesets are what bound that.
 Secret=agent-machine-github-token,type=mount,target=/run/secrets/agent-machine-github-token,uid=1000,gid=1000,mode=0400
-Secret=sdlc-github-token,type=mount,target=/run/secrets/sdlc-github-token,uid=1000,gid=1000,mode=0400
 Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
 PublishPort=127.0.0.1:18007:8765
 ReadOnly=false

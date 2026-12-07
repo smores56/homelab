@@ -344,16 +344,15 @@ unset _q
   ! grep -q '^Secret=' hosts/server/units/quadlet/agent-local.container
 }
 
-# The general deployment is the only one with a GitHub identity. The tokens are
-# mounted files the wrappers read; the personal deployment has no token and no
-# egress, so it never gets them. quadlet-secrets is the writer both mounts depend
+# The general deployment is the only one with a GitHub identity. The token is a
+# mounted file the wrappers read; the personal deployment has no token and no
+# egress, so it never gets one. quadlet-secrets is the writer the mount depends
 # on, and the tmpfs is where the read-only root can still create the mount point.
-@test "agent-general mounts the two GitHub token files and agent-local mounts none" {
-  local secret
-  for secret in agent-machine-github-token sdlc-github-token; do
-    grep -qxF "Secret=$secret,type=mount,target=/run/secrets/$secret,uid=1000,gid=1000,mode=0400" \
-      "$agent_general"
-  done
+@test "agent-general mounts the machine GitHub token file and agent-local mounts none" {
+  grep -qxF "Secret=agent-machine-github-token,type=mount,target=/run/secrets/agent-machine-github-token,uid=1000,gid=1000,mode=0400" \
+    "$agent_general"
+  run grep -qE '^Secret=.*sdlc' "$agent_general"
+  assert_failure
   run grep -q '^Secret=' "$agent_local"
   assert_failure
   grep -q '^Tmpfs=/run/secrets:' "$agent_general"
@@ -613,9 +612,8 @@ unset _model_context
     grep -qxF 'ENTRYPOINT ["/opt/nanobot/bin/nanobot"]' images/nanobot/Containerfile
 }
 
-# The image split: `gh` is the machine user, `sdlc` is smores56, and git pushes
-# with the machine user's credential. The wrappers read mounted files, so the
-# gateway environment never holds either token.
+# One GitHub identity: `gh`, the sdlc CLI and git all push as the machine user
+# from the mounted machine token, so the gateway environment never holds it.
 @test "the nanobot image ships gh, the sdlc wrapper and the identity wrappers" {
   grep -qxF '      gh \' images/nanobot/Containerfile &&
     ! grep -qF 'images/nanobot/sdlc' images/nanobot/Containerfile &&
@@ -628,24 +626,24 @@ unset _model_context
     grep -qF "user.email 'smores56-agent@users.noreply.github.com'" images/nanobot/Containerfile
 }
 
-@test "the git credential helper sends the sdlc token only to smores56/sdlc" {
+@test "the git credential helper always answers with the machine token" {
   local d=$BATS_TEST_TMPDIR
   printf 'machine-token\n' >"$d/machine"
-  printf 'sdlc-token\n' >"$d/sdlc"
-  run env GH_TOKEN_FILE="$d/machine" SDLC_GH_TOKEN_FILE="$d/sdlc" sh -c \
+  run env GH_TOKEN_FILE="$d/machine" sh -c \
     'printf "protocol=https\nhost=github.com\npath=smores56/sdlc.git\n\n" | images/nanobot/bin/agent-git-credential get'
   assert_success
   assert_output 'username=x-access-token
-password=sdlc-token'
-  run env GH_TOKEN_FILE="$d/machine" SDLC_GH_TOKEN_FILE="$d/sdlc" sh -c \
+password=machine-token'
+  run env GH_TOKEN_FILE="$d/machine" sh -c \
     'printf "protocol=https\nhost=github.com\npath=smores56/other.git\n\n" | images/nanobot/bin/agent-git-credential get'
   assert_success
   assert_output 'username=x-access-token
 password=machine-token'
 }
 
-@test "the sdlc wrapper reads the checkout and always selects the sdlc token" {
-  grep -qF 'SDLC_GH_TOKEN_FILE:-/run/secrets/sdlc-github-token' images/nanobot/bin/sdlc &&
+@test "the sdlc wrapper reads the checkout and names no token file" {
+  ! grep -qF '/run/secrets/' images/nanobot/bin/sdlc &&
+    ! grep -q 'GH_TOKEN' images/nanobot/bin/sdlc &&
     grep -qF 'sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}' images/nanobot/bin/sdlc &&
     grep -qF '[ -r "$script" ]' images/nanobot/bin/sdlc &&
     grep -qF 'exec python3 "$script" "$@"' images/nanobot/bin/sdlc

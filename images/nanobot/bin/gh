@@ -1,8 +1,7 @@
 #!/bin/sh
 # The general agent's gh: authenticate as the machine user unless the caller
-# already supplied GH_TOKEN (the sdlc wrapper does, so its child gh stays on
-# smores56). The token is a mounted file; the gateway's own environment never
-# holds it.
+# already supplied GH_TOKEN. The token is a mounted file; the gateway's own
+# environment never holds it.
 set -eu
 
 if [ -z "${GH_TOKEN:-}" ]; then
