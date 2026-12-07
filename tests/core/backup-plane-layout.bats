@@ -66,13 +66,14 @@ tank/cache /var/lib/cache cache"
         raw/*) want=raw ;;
         # T2 moves the rebuildable state trees onto the cache root.
         state/immich-media | state/agent-model) want=cache ;;
-        state/*) want=state ;;
+        state | state/*) want=state ;;
         *) fail "unexpected dataset key $key" ;;
         esac
         assert_equal "$class" "$want"
         case $want in
         raw) [[ $target == /var/srv/* ]] || fail "$key lands outside raw: $target" ;;
-        state) [[ $target == /var/lib/state/* ]] || fail "$key lands outside state: $target" ;;
+        state) [[ $target == /var/lib/state || $target == /var/lib/state/* ]] ||
+            fail "$key lands outside state: $target" ;;
         cache) [[ $target == /var/lib/cache/* ]] || fail "$key lands outside cache: $target" ;;
         esac
     done < <(layout_array dataset_order)

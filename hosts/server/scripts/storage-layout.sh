@@ -37,32 +37,37 @@ declare -A dataset_mount=(
   # state/agent-feeds (#1267).
   ["raw/email"]=/var/srv/email
   ["raw/calendar"]=/var/srv/calendar
-  ["state/apps"]=/var/lib/apps
   ["raw/repo-archive"]=/var/srv/repo-archive
-  ["state/immich-postgres"]=/var/lib/immich/postgres
-  ["state/immich-dumps"]=/var/lib/immich/dumps
+  # The state root (SDLC #1380 T3): one dataset at /var/lib/state. Every state
+  # service's contents live in a directory under it; only the tenant boundary
+  # keeps a child dataset. The cache-bound state datasets below are moved by T2
+  # and keep their old paths until that migration lands.
+  ["state"]=/var/lib/state
+  ["state/apps"]=/var/lib/state/apps
+  ["state/immich-postgres"]=/var/lib/state/immich/postgres
+  ["state/immich-dumps"]=/var/lib/state/immich/dumps
   # Immich's derived media: thumbnails, transcodes, upload staging, avatars and
   # its own database dumps. Rebuilt from the originals, so it is unrestored.
   ["state/immich-media"]=/var/lib/immich/media
-  ["state/syncthing-config"]=/var/lib/syncthing/config
-  ["state/opdshelf"]=/var/lib/opdshelf
+  ["state/syncthing-config"]=/var/lib/state/syncthing/config
+  ["state/opdshelf"]=/var/lib/state/opdshelf
   # Navidrome's database: playlists, play counts, users and shares, none of
   # which the library files regenerate.
-  ["state/navidrome"]=/var/lib/navidrome
-  # Agent deployments (SDLC #711): one state dataset per gateway, and one for the
+  ["state/navidrome"]=/var/lib/state/navidrome
+  # Agent deployments (SDLC #711): one state tree per gateway, and one for the
   # 15.4 GiB model file the personal gateway's server loads.
-  ["state/agent-local"]=/var/lib/agent/local
-  ["state/agent-general"]=/var/lib/agent/general
+  ["state/agent-local"]=/var/lib/state/agent/local
+  ["state/agent-general"]=/var/lib/state/agent/general
   ["state/agent-model"]=/var/lib/agent/model
   # The four API feeds (design #1204, #1267): finance and browsing pages live here
   # with the ledgers and absence history for all four; mail and calendar pages
   # are the raw datasets beside it. Absence history cannot be rebuilt from a
   # provider's current window, so it is state rather than a cache.
-  ["state/agent-feeds"]=/var/lib/agent/feeds
+  ["state/agent-feeds"]=/var/lib/state/agent/feeds
   # The sidecar's audit log and Sieve mirror (SDLC #1266). The mirror is the
   # only copy this system keeps of a script, and the audit is append-only, so
   # both are state and one restore unit; nothing else on the host mounts it.
-  ["state/agent-media"]=/var/lib/agent/media
+  ["state/agent-media"]=/var/lib/state/agent/media
 )
 
 #: Tests run this exact table against a scratch tree. Nothing on the host sets
@@ -74,19 +79,62 @@ if [[ -n ${STORAGE_MOUNT_ROOT:-} ]]; then
   unset _layout_key
 fi
 
-#: Parent datasets. A ZFS child cannot exist without its parent, and neither
-#: parent is mounted: `/` is a plain filesystem, so the `raw` and `state`
-#: collections exist only as namespaces in the pool.
+#: Parent datasets. A ZFS child cannot exist without its parent. `raw` is a
+#: namespace because T4 has not mounted it yet; `state` is a real dataset now,
+#: so only its children need it as a parent.
 dataset_parents=(raw state)
 
-#: Creation order. Associative arrays have no order, and a deterministic
-#: init-zpool plan is what --print-plan and its test compare.
+#: Every table key in a deterministic order: data paths then state services.
+#: Associative arrays have no order, and the per-unit paths are compared.
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
-  raw/email raw/calendar raw/repo-archive state/apps state/immich-postgres state/immich-dumps
+  raw/email raw/calendar raw/repo-archive state state/apps state/immich-postgres
+  state/immich-dumps
   state/immich-media
   state/syncthing-config state/opdshelf state/navidrome
   state/agent-local state/agent-general state/agent-model state/agent-feeds
   state/agent-media)
+
+#: Keys that are actual ZFS datasets, in creation order. A key missing here is a
+#: directory inside the state root dataset: the state services folded into it in
+#: SDLC #1380 T3. `dataset_roots` is what init-zpool creates and what a readiness
+#: unit probes; `dataset_order` is every path a unit or a Quadlet may name.
+#: `state/apps` stays a child dataset because the tenant's ownership and quota
+#: are a hard boundary; the two cache-bound state datasets keep their rows until
+#: T2 moves them under the cache root.
+dataset_roots=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
+  raw/email raw/calendar raw/repo-archive state state/apps state/immich-media
+  state/agent-model)
+
+#: The dataset that holds a key's contents. A key absent here is its own dataset.
+#: Every other state service is a directory inside the state root, so readiness
+#: and snapshots resolve to `state` rather than to a per-service dataset.
+declare -gA dataset_root=(
+  ["state/immich-postgres"]=state
+  ["state/immich-dumps"]=state
+  ["state/syncthing-config"]=state
+  ["state/opdshelf"]=state
+  ["state/navidrome"]=state
+  ["state/agent-local"]=state
+  ["state/agent-general"]=state
+  ["state/agent-feeds"]=state
+  ["state/agent-media"]=state
+)
+
+dataset_root_for() { printf '%s\n' "${dataset_root[$1]:-$1}"; }
+
+#: The real mountpoint of the dataset holding a key. A state service is a
+#: directory, so its `.zfs` tree is the root dataset's, not its own path's.
+dataset_mount_for() { mountpoint_for "$(dataset_root_for "$1")"; }
+
+#: A key's path below its dataset's mountpoint, empty for the dataset root
+#: itself. Snapshots stage this subdirectory at the key's own stage path.
+dataset_relative_for() { # key
+  local path root
+  path=$(mountpoint_real "$1") || return 1
+  root=$(mountpoint_real "$(dataset_root_for "$1")") || return 1
+  [[ $path != "$root" ]] || return 0
+  printf '%s\n' "${path#"$root"/}"
+}
 
 #: Dataset quotas. Until the core datasets carry a refreservation, a bounded set
 #: of writers is what stands between a full pool and a full disk. The tenant is
@@ -112,7 +160,7 @@ declare -A dataset_root_owner=(
   ["raw/repo-archive"]=smores:smores
   ["raw/wallpapers"]=smores:smores
   # The tenant account by name, never by id: systemd-sysusers allocates the id,
-  # so a number here would hand /var/lib/apps to whoever holds it after the account
+  # so a number here would hand /var/lib/state/apps to whoever holds it after the account
   # is recreated. init-zpool resolves the name when it chowns, and the pool unit
   # is ordered After=systemd-sysusers.service for exactly that reason — it sets
   # DefaultDependencies=no, so nothing would otherwise order it there.
@@ -214,7 +262,7 @@ dataset_volume_finding() { # volume-line
     esac
     return 0
   fi
-  [[ $key == state/* ]] && return 0
+  [[ $key == state || $key == state/* ]] && return 0
   [[ $(dataset_mutability_for "$key") == user-mutable ]] && return 0
   [[ ,$options, == *,ro,* ]] && return 0
   printf '%s is immutable' "$key"
@@ -281,13 +329,21 @@ units=(files photos books music wallpapers git apps repo-archive feeds agent-med
 #: checksum: backing it up would put a reconstructable artefact in every Restic
 #: snapshot and in R2, for no restore value at all. A restore that needs it runs
 #: the fetch; the gateway cannot start without it, which is loud and correct.
-dataset_unrestored=(state/agent-model state/immich-media)
+#: The state root itself is a container: each service's directory is restored by
+#: its unit, and `state/apps` is the one child dataset with a unit of its own.
+dataset_unrestored=(state/agent-model state/immich-media state)
 
-#: Directories that must exist for the state datasets to mount. They are not
-#: datasets themselves: a cache or a version history is rebuilt, not restored.
-state_parents=(/var/lib/immich /var/lib/syncthing /var/lib/agent)
+#: Directories outside the state root that a remaining state dataset mounts
+#: under. The state root is a dataset now, so its children need no host-side
+#: parent; the two cache-bound datasets still do until T2 moves them.
+state_parents=(/var/lib/immich /var/lib/agent)
 
-dataset_name() { printf '%s/%s\n' "$pool" "$1"; }
+#: Plain directories inside the state root, re-created by init-zpool after the
+#: dataset is mounted: tmpfiles runs before the pool in the boot transaction, so
+#: an entry there would land on the root filesystem and be hidden by the mount.
+state_plain_dirs=(/var/lib/state/syncthing/versions)
+
+dataset_name() { printf '%s/%s\n' "$pool" "$(dataset_root_for "$1")"; }
 mountpoint_for() { printf '%s\n' "${dataset_mount[$1]:?unknown dataset key: $1}"; }
 
 #: The real host path, even when the tests have rooted the table in a scratch
@@ -331,9 +387,18 @@ dataset_for_stage_path() { # path
   return 1
 }
 
-#: systemd instance name for a dataset key. `/` cannot appear in an instance,
-#: and the leading segment is always raw or state, so the mapping is reversible.
-readiness_instance() { printf '%s\n' "${1//\//-}"; }
+#: systemd instance name for a dataset key. `/` cannot appear in an instance.
+#: State services share the root dataset's instance (`state`), so they are
+#: ordered after one probe; only the tenant child and the not-yet-migrated cache
+#: datasets keep their own instances.
+readiness_instance() {
+  local root
+  root=$(dataset_root_for "$1")
+  case $root in
+    state) printf 'state\n' ;;
+    *) printf '%s\n' "${root//\//-}" ;;
+  esac
+}
 
 #: Lifecycle roots that already have a mount to prove. Cache is the only one in
 #: the T2 migration; T3 and T4 attach state and raw and add their keys here.
@@ -360,16 +425,21 @@ readiness_mountpoint() { # key
   return 1
 }
 
-#: Dataset key from a readiness instance (`raw-files`, `state-immich-postgres`,
-#: `cache`). A lifecycle root is its own instance, because it has no slash.
+#: Dataset key from a readiness instance (`raw-files`, `state`, `state-apps`,
+#: `cache`). A lifecycle root is its own instance because it has no slash; a
+#: state service shares the root dataset's instance among the actual datasets.
 readiness_key() {
-  local instance=$1 kind=${1%%-*}
+  local instance=$1 key
   is_lifecycle_ready "$instance" && {
     printf '%s\n' "$instance"
     return 0
   }
-  [[ $instance == *-* && ($kind == raw || $kind == state) ]] || return 1
-  printf '%s/%s\n' "$kind" "${instance#*-}"
+  for key in "${dataset_roots[@]}"; do
+    [[ $(readiness_instance "$key") == "$instance" ]] || continue
+    printf '%s\n' "$key"
+    return 0
+  done
+  return 1
 }
 
 #: Every dataset the given unit restores, one key per line.
@@ -604,6 +674,7 @@ declare -A dataset_target_path=(
   ["raw/email"]=/var/srv/email
   ["raw/calendar"]=/var/srv/calendar
   ["raw/repo-archive"]=/var/srv/repo-archive
+  ["state"]=/var/lib/state
   ["state/apps"]=/var/lib/state/apps
   ["state/immich-postgres"]=/var/lib/state/immich/postgres
   ["state/immich-dumps"]=/var/lib/state/immich/dumps

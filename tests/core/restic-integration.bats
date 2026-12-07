@@ -52,8 +52,10 @@ stage_binds() {
         source hosts/server/scripts/storage-layout.sh
         local key
         for key in $(unit_keys "$1"); do
-            printf '%s\t%s/.zfs/snapshot/%s\n' \
-                "$(dataset_stage_path "$key")" "$(mountpoint_for "$key")" "$2"
+            source=$(dataset_mount_for "$key")/.zfs/snapshot/$2
+            relative=$(dataset_relative_for "$key")
+            [[ -z $relative ]] || source+=/$relative
+            printf '%s\t%s\n' "$(dataset_stage_path "$key")" "$source"
         done
     )
 }
@@ -356,7 +358,7 @@ seed_feeds_tree() {
             >"$root/events/evt-2.ics"
         feeds_calendar=$root
         ;;
-    /lib/agent/feeds)
+    /lib/state/agent/feeds)
         [[ -n ${feeds_email:-} && -n ${feeds_calendar:-} ]] ||
             fail "the table seeded the feeds state before its page datasets"
         install -d -m 0755 "$root/calendar" "$root/mail/INBOX"
@@ -713,7 +715,7 @@ every_unit() {
 # the feeds dataset. The unit restores all three to one point in time
 # (design #1204, #1267).
 @test "feeds is the feeds dataset's own restore unit" {
-    assert_equal "$(unit_paths feeds)" $'/email\n/calendar\n/lib/agent/feeds'
+    assert_equal "$(unit_paths feeds)" $'/email\n/calendar\n/lib/state/agent/feeds'
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(unit_keys feeds)" $'raw/email\nraw/calendar\nstate/agent-feeds'
@@ -725,7 +727,7 @@ every_unit() {
     service=hosts/server/units/systemd/restic-backup@.service
     for key in After Wants; do
         assert_contains "$(unit_directive "$service" "$key")" \
-            'zfs-ready@state-agent-feeds.service'
+            'zfs-ready@state.service'
         assert_contains "$(unit_directive "$service" "$key")" \
             'zfs-ready@raw-email.service'
         assert_contains "$(unit_directive "$service" "$key")" \
@@ -773,8 +775,8 @@ every_unit() {
 
     # The drill bites: an empty absent_since is not a mark a reader can trust.
     jq '.pages["events/evt-2.ics"].absent_since = ""' \
-        "$drill_root/lib/agent/feeds/calendar/state.json" >"$work/broken.json" &&
-        mv "$work/broken.json" "$drill_root/lib/agent/feeds/calendar/state.json"
+        "$drill_root/lib/state/agent/feeds/calendar/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$drill_root/lib/state/agent/feeds/calendar/state.json"
     run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "calendar/events/evt-2.ics"
@@ -808,15 +810,15 @@ every_unit() {
 
     # The drill bites: a mailbox document that counts differently is a restore
     # whose two truths disagree.
-    jq '.folders.INBOX.objects = 3' "$drill_root/lib/agent/feeds/mail/state.json" >"$work/broken.json" &&
-        mv "$work/broken.json" "$drill_root/lib/agent/feeds/mail/state.json"
+    jq '.folders.INBOX.objects = 3' "$drill_root/lib/state/agent/feeds/mail/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$drill_root/lib/state/agent/feeds/mail/state.json"
     run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "counts.objects 2, mailbox document 3"
 
     jq '.folders.INBOX.objects = 2 | .folders.INBOX.uid = 9' \
-        "$drill_root/lib/agent/feeds/mail/state.json" >"$work/broken.json" &&
-        mv "$work/broken.json" "$drill_root/lib/agent/feeds/mail/state.json"
+        "$drill_root/lib/state/agent/feeds/mail/state.json" >"$work/broken.json" &&
+        mv "$work/broken.json" "$drill_root/lib/state/agent/feeds/mail/state.json"
     run bash "$feeds_drill" "$drill_root"
     assert_failure
     assert_output --partial "watermark.uid 2, mailbox document 9"

@@ -64,7 +64,8 @@ load ../helpers
     assert_equal "$(dataset_for_path /srv/files/todos)" raw/files
     assert_equal "$(dataset_for_path /srv/email/INBOX)" raw/email
     assert_equal "$(dataset_for_path /var/srv/calendar/primary)" raw/calendar
-    assert_equal "$(dataset_for_path /var/lib/immich/postgres)" state/immich-postgres
+    assert_equal "$(dataset_for_path /var/lib/state/immich/postgres)" state/immich-postgres
+    assert_equal "$(dataset_for_path /var/lib/state/agent/local)" state/agent-local
     run dataset_for_path /srv/not-a-dataset
     assert_failure
     # A shared prefix is not a match: /srv/files-extra is nobody's tree.
@@ -100,7 +101,7 @@ load ../helpers
     run dataset_volume_allowed 'Volume=/var/lib/immich/ml-cache:/cache:z'
     assert_success
     # A state dataset is application state by definition, so it is writable.
-    run dataset_volume_allowed 'Volume=/var/lib/agent/local:/opt/data:z'
+    run dataset_volume_allowed 'Volume=/var/lib/state/agent/local:/opt/data:z'
     assert_success
     # An unclean source is nobody's dataset and must not read as allowed.
     run dataset_volume_allowed 'Volume=/var/./srv/music:/m:z'
@@ -274,7 +275,7 @@ EOF
             /var/srv/* | /var/lib/*) ;;
             *) foreign="$foreign $key->$mountpoint" ;;
         esac
-        [[ $key == raw/* || $key == state/* ]] || foreign="$foreign $key"
+        [[ $key == raw/* || $key == state || $key == state/* ]] || foreign="$foreign $key"
     done
     [[ -z $foreign ]] || printf 'outside both roots:%s\n' "$foreign" >&2
     assert_equal "$foreign" ""
@@ -385,11 +386,11 @@ EOF
 @test "state/agent-feeds is a feed dataset with its own restore unit" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(mountpoint_for state/agent-feeds)" /var/lib/agent/feeds
+    assert_equal "$(mountpoint_for state/agent-feeds)" /var/lib/state/agent/feeds
     assert_equal "$(printf '%s\n' "${dataset_order[@]}" | grep -cx state/agent-feeds)" 1
     assert_equal "$(printf '%s\n' "${units[@]}" | grep -cx feeds)" 1
     assert_equal "$(unit_keys feeds)" $'raw/email\nraw/calendar\nstate/agent-feeds'
-    assert_equal "$(readiness_instance state/agent-feeds)" state-agent-feeds
+    assert_equal "$(readiness_instance state/agent-feeds)" state
 }
 
 # Readiness instances are reversible, because a unit file cannot carry a slash.
@@ -397,7 +398,7 @@ EOF
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     mapping=''
-    for key in "${dataset_order[@]}"; do
+    for key in "${dataset_roots[@]}"; do
         instance=$(readiness_instance "$key")
         [[ $(readiness_key "$instance") == "$key" ]] || mapping="$mapping $key"
     done
@@ -457,7 +458,7 @@ EOF
         printf '#!/bin/sh\necho "unexpected %s called" >&2\nexit 99\n' "$bin" >"$BATS_TEST_TMPDIR/$bin"
         chmod 0755 "$BATS_TEST_TMPDIR/$bin"
     done
-    expected=$(for key in "${dataset_order[@]}"; do
+    expected=$(for key in "${dataset_roots[@]}"; do
         printf '%s %s\n' "$(dataset_name "$key")" "$(mountpoint_for "$key")"
     done)
     run env PATH="$BATS_TEST_TMPDIR:$PATH" ZPOOL_DEVICE=/nonexistent \
@@ -500,10 +501,11 @@ SH
         ZPOOL_DEVICE="$BATS_TEST_TMPDIR/device" hosts/server/scripts/init-zpool.sh
     assert_success
     raw_parent=$(grep -n '^zfs create -o mountpoint=none -o canmount=off tank/raw$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    state_parent=$(grep -n '^zfs create -o mountpoint=none -o canmount=off tank/state$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
+    state_root=$(grep -n '^zfs create -o canmount=on -o mountpoint=/var/lib/state tank/state$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
     first_child=$(grep -n '^zfs create -o canmount=on .* tank/raw/files$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
-    if [[ -n $raw_parent && -n $state_parent && -n $first_child ]] &&
-        ((raw_parent < first_child && state_parent < first_child)); then
+    state_child=$(grep -n '^zfs create -o canmount=on .* tank/state/apps$' "$BATS_TEST_TMPDIR/log" | cut -d: -f1)
+    if [[ -n $raw_parent && -n $state_root && -n $first_child && -n $state_child ]] &&
+        ((raw_parent < first_child && state_root < state_child)); then
         ordered=true
     else
         cat "$BATS_TEST_TMPDIR/log" >&2
@@ -517,10 +519,10 @@ SH
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(dataset_stage_path raw/photos)" /photos
     assert_equal "$(dataset_stage_path raw/repo-archive)" /repo-archive
-    assert_equal "$(dataset_stage_path state/immich-postgres)" /lib/immich/postgres
-    assert_equal "$(dataset_stage_path state/opdshelf)" /lib/opdshelf
+    assert_equal "$(dataset_stage_path state/immich-postgres)" /lib/state/immich/postgres
+    assert_equal "$(dataset_stage_path state/opdshelf)" /lib/state/opdshelf
     assert_equal "$(dataset_for_stage_path /photos)" raw/photos
-    assert_equal "$(dataset_for_stage_path /lib/immich/postgres)" state/immich-postgres
+    assert_equal "$(dataset_for_stage_path /lib/state/immich/postgres)" state/immich-postgres
 }
 
 @test "stage paths are unique" {
@@ -532,6 +534,71 @@ SH
         if [[ $seen == *" $path "* ]]; then fail "duplicate stage path $path"; fi
         seen+="$path "
     done
+}
+
+@test "the state root owns every state service except the tenant child" {
+    # SDLC #1380 T3 folded the per-service state datasets into tank/state. Only
+    # state/apps stays a child dataset; the cache-bound two are T2's rows.
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(mountpoint_for state)" /var/lib/state
+    assert_equal "$(dataset_name state)" tank/state
+    assert_equal "$(dataset_root_for state/apps)" state/apps
+    assert_equal "$(dataset_root_for state/immich-postgres)" state
+    assert_equal "$(dataset_name state/immich-postgres)" tank/state
+    assert_equal "$(dataset_mount_for state/immich-postgres)" /var/lib/state
+    assert_equal "$(dataset_relative_for state/immich-postgres)" immich/postgres
+    assert_equal "$(readiness_instance state/immich-postgres)" state
+    bad=''
+    for key in "${dataset_order[@]}"; do
+        case $key in
+            state/immich-media | state/agent-model) continue ;;
+            state) continue ;;
+            state/apps) continue ;;
+            state/*) ;;
+            *) continue ;;
+        esac
+        [[ $(dataset_root_for "$key") == state ]] || bad="$bad $key"
+        [[ $(mountpoint_for "$key") == /var/lib/state/* ]] || bad="$bad $key(path)"
+    done
+    [[ -z $bad ]] || printf 'not in the state root:%s\n' "$bad" >&2
+    assert_equal "$bad" ""
+}
+
+@test "the state root and the tenant child keep their own readiness units" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(readiness_instance state)" state
+    assert_equal "$(readiness_key state)" state
+    assert_equal "$(readiness_instance state/apps)" state-apps
+    assert_equal "$(readiness_key state-apps)" state/apps
+    assert_equal "$(readiness_instance state/agent-feeds)" state
+}
+
+@test "the state root and its services are staged under /lib/state" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_stage_path state)" /lib/state
+    assert_equal "$(dataset_stage_path state/apps)" /lib/state/apps
+    assert_equal "$(dataset_stage_path state/navidrome)" /lib/state/navidrome
+}
+
+@test "every plain directory the boot creates sits inside the state root" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert test "${#state_plain_dirs[@]}" -gt 0
+    for path in "${state_plain_dirs[@]}"; do
+        [[ $path == /var/lib/state/* ]] || {
+            printf 'plain state directory outside the root: %s\n' "$path" >&2
+            return 1
+        }
+    done
+}
+
+@test "the state root is declared as a migration target" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_target_for state)" /var/lib/state
 }
 
 # ---------------------------------------------------------------------------
@@ -672,6 +739,7 @@ SH
         }
         case $key in
             raw/*) want=raw ;;
+            state) want=state ;;
             state/immich-media | state/agent-model) want=cache ;;
             state/*) want=state ;;
         esac

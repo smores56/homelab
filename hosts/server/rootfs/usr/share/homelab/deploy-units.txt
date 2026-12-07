@@ -38,6 +38,7 @@ tailscaled.service
 crypttab-fix.service
 data-init.service
 zpool.service
+zfs-ready@state.service
 zfs-ready@state-apps.service
 apps-user.service
 apps-deny.service

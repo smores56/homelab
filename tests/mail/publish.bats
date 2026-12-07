@@ -247,7 +247,7 @@ PY
 }
 
 @test "the unit mounts the feed and page datasets and roots the stream in both" {
-    grep -qF -- '--volume /var/lib/agent/feeds:/feeds:z' "$unit" &&
+    grep -qF -- '--volume /var/lib/state/agent/feeds:/feeds:z' "$unit" &&
         grep -qF -- '--volume /srv/email:/pages:z' "$unit" &&
         grep -qF -- '-m data_plane.collectors.stream --root /feeds/mail --pages-root /pages' "$unit" &&
         assert_equal "$(grep -cE '^ExecStart=' "$unit")" 1 &&

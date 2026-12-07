@@ -541,7 +541,7 @@ check "the converge's default run directory is that runtime directory" \
 greenboot_units=hosts/server/rootfs/usr/share/homelab/greenboot-units.txt
 deploy_units=hosts/server/rootfs/usr/share/homelab/deploy-units.txt
 verdict_data_units=(sops-decrypt.service crypttab-fix.service data-init.service
-  zpool.service zfs-ready@state-apps.service quadlet-secrets.service
+  zpool.service zfs-ready@state.service zfs-ready@state-apps.service quadlet-secrets.service
   user-password.service)
 if [[ ! -r $greenboot_units ]]; then
   bad "the boot verdict has a list: $greenboot_units is missing"

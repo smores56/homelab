@@ -38,7 +38,7 @@ ExecStart=/usr/bin/podman run --rm --pull=always --replace --name agent-mail-str
   # read-only rootfs (podman #30301): the directory is a tmpfs first.
   --tmpfs /run/secrets:rw,nosuid,nodev,mode=0755 \
   --secret agent-thundermail-app-password,type=mount,uid=1000,gid=1000,mode=0400 \
-  --volume /var/lib/agent/feeds:/feeds:z \
+  --volume /var/lib/state/agent/feeds:/feeds:z \
   --volume /srv/email:/pages:z \
   --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
   --env PYTHONDONTWRITEBYTECODE=1 \

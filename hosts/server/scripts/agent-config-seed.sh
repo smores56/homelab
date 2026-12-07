@@ -25,7 +25,7 @@ set -euo pipefail
 secrets_dir=${HOMELAB_SECRETS_DIR:-/run/homelab/secrets}
 template_dir=${SMORTRESS_AGENT_TEMPLATE_DIR:-/usr/share/homelab/agent}
 sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/sdlc}
-agent_root=${SMORTRESS_AGENT_ROOT:-/var/lib/agent}
+agent_root=${SMORTRESS_AGENT_ROOT:-/var/lib/state/agent}
 
 die() {
   echo "agent-config-seed: $*" >&2
@@ -148,7 +148,7 @@ for spec in personal:local general:general; do
   #
   # `sources/` is not created: nothing publishes a view into it any more -- the
   # mail stream (SDLC #1209) and the finance, browsing and calendar collectors write
-  # their feeds under /var/lib/agent/feeds -- and the watcher no longer watches
+  # their feeds under /var/lib/state/agent/feeds -- and the watcher no longer watches
   # it. A feed's own `state.json` is its change channel (design #1204,
   # docs/agent-data-plane.md).
   install -d -o 1000 -g 1000 -m 0750 "$home/watch"

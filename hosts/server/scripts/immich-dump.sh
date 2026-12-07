@@ -8,10 +8,10 @@
 set -euo pipefail
 
 container=${IMMICH_PG_CONTAINER:-immich-postgres}
-out_dir=${IMMICH_DUMP_DIR:-/var/lib/immich/dumps}
+out_dir=${IMMICH_DUMP_DIR:-/var/lib/state/immich/dumps}
 podman_bin=${PODMAN_BIN:-podman}
 
-if [[ ! -d /var/lib/immich/postgres ]] || ! mountpoint -q /var/lib/immich/dumps; then
+if [[ ! -d /var/lib/state/immich/postgres ]] || ! mountpoint -q /var/lib/state/immich/dumps; then
   echo "immich-dump: the postgres or dumps dataset is not mounted" >&2
   exit 1
 fi

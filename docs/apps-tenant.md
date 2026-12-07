@@ -11,7 +11,7 @@ what the converge does when it lands a tenant revision.
 - One unprivileged, login-less user `apps` whose id `systemd-sysusers`
   allocates, home `/var/home/apps`, with linger in tmpfiles so its user manager
   starts at boot. Nothing names the id: the egress ruleset, the tmpfiles
-  entries, the rendered Quadlets and `/var/lib/apps` all name the account. A fixed
+  entries, the rendered Quadlets and `/var/lib/state/apps` all name the account. A fixed
   id was the older model and it failed silently — sysusers allocates the next
   free uid when the demand cannot be met, and every numeric reference (a dataset
   owner, a `user@<uid>` drop-in) then points at somebody else or at nothing.
@@ -19,14 +19,14 @@ what the converge does when it lands a tenant revision.
   (`start:count`) and refuses one that overlaps another account. Root never
   writes inside the tenant's home: the tenant owns that tree, and a root
   `install`/`chown` there would follow a symlink the tenant planted.
-- `state/apps` (`/var/lib/apps`) is one recovery group and belongs to the tenant
+- `state/apps` (`/var/lib/state/apps`) is one recovery group and belongs to the tenant
   account by name (`apps:apps`), mode 0700; `init-zpool` resolves the name when
   it chowns, which is why the pool unit is ordered after `systemd-sysusers`.
   It is application state, not a datasource, so it is a `state/` dataset and
   every raw dataset stays readable content (`docs/datasets.md`). Every core
   dataset is 0750 and owned by uid 1000, so the tenant cannot read application
   data, SOPS identities, or the agent workspace.
-- Each app writes exactly one directory, `/var/lib/apps/<name>`, mounted at `/data`
+- Each app writes exactly one directory, `/var/lib/state/apps/<name>`, mounted at `/data`
   with `:Z` so Podman relabels it into that container's MCS pair.
 - The tenant's rootless Podman storage is `/var/lib/cache/apps/containers`, the
   quota'd cache directory from the storage table (SDLC #1380 T2). The converge
@@ -181,7 +181,7 @@ name the account, which nft resolves when it loads the file, and the placeholder
 unit is `Before=apps-egress.service` so the allow-list can never land
 first and be overwritten by the placeholder. They carry `DefaultDependencies=no`,
 so nothing else would order them there; the pool unit carries the same sysusers
-ordering for the same reason, since it chowns `/var/lib/apps` to the account name.
+ordering for the same reason, since it chowns `/var/lib/state/apps` to the account name.
 
 The gate is that ordering, not a drop-in on the tenant's user manager. Each
 prerequisite is `Before=systemd-logind.service`, so a lingering user manager —

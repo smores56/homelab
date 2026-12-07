@@ -18,7 +18,7 @@ After=systemd-cryptsetup@data.service cryptsetup.target zfs-import-scan.service
 Requires=data-init.service
 After=data-init.service
 # init-zpool chowns each dataset root to an account *name* — the tenant's, for
-# /var/lib/apps — so systemd-sysusers has to have allocated it before the pool is
+# /var/lib/state/apps — so systemd-sysusers has to have allocated it before the pool is
 # created. DefaultDependencies=no would otherwise leave the two unordered, and a
 # name that does not resolve aborts dataset creation.
 Wants=systemd-sysusers.service

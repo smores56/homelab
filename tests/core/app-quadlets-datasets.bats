@@ -18,7 +18,7 @@ setup() { aq_setup; }
 # 6. The logical Immich dump lands in the photos unit's dump dataset and
 #    completes before the daily offsite snapshot.
 @test "immich dump writes inside the photos unit" {
-  grep -q '/var/lib/immich/dumps' hosts/server/scripts/immich-dump.sh
+  grep -q '/var/lib/state/immich/dumps' hosts/server/scripts/immich-dump.sh
 }
 
 calendar_hour() { # timer
@@ -103,7 +103,7 @@ unset _dump_at _r2_at
 # The readiness instances the image has to enable and the backup driver has to
 # wait for. The shell suite read this list off init-zpool's plan; the plan is
 # printed from the storage table, so the table answers the same.
-instances=$( (source hosts/server/scripts/storage-layout.sh; printf '%s\n' "${dataset_order[@]}") | tr / -)
+instances=$( (source hosts/server/scripts/storage-layout.sh; for key in "${dataset_roots[@]}"; do readiness_instance "$key"; done) | sort -u)
 
 image_enables_readiness_instance() { # instance
   grep -q "zfs-ready@$1.service" hosts/server/Containerfile

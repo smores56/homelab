@@ -21,8 +21,8 @@
 
 [Unit]
 Description=Smortress application Quadlet pattern (books raw group)
-Requires=zfs-ready@raw-books.service zfs-ready@state-opdshelf.service sops-decrypt.service
-After=network-online.target zfs-ready@raw-books.service zfs-ready@state-opdshelf.service sops-decrypt.service
+Requires=zfs-ready@raw-books.service zfs-ready@state.service sops-decrypt.service
+After=network-online.target zfs-ready@raw-books.service zfs-ready@state.service sops-decrypt.service
 Wants=network-online.target
 
 [Container]

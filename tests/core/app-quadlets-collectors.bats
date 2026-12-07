@@ -52,7 +52,7 @@ collector_schedules=(
 # the calendar pass writes itself (the pages are the provider's own bytes, so its
 # mount is the one that is not `:ro`).
 collector_shapes=(
-  "sync|none||agent-waterfox-network.service|browsing-sync --records /sync/history.json --feed /feeds/browsing|/var/lib/agent/local/quarantine/firefox-sync/session.secret|/var/lib/agent/local/quarantine/firefox-sync:/sync:ro"
+  "sync|none||agent-waterfox-network.service|browsing-sync --records /sync/history.json --feed /feeds/browsing|/var/lib/state/agent/local/quarantine/firefox-sync/session.secret|/var/lib/state/agent/local/quarantine/firefox-sync:/sync:ro"
   "calendar|systemd-agent-collect|agent-thundermail-app-password|sops-decrypt.service quadlet-secrets.service agent-collect-network.service|thundermail --url https://mail.thundermail.com/dav/cal/ --user smores@thundermail.com --key-file /run/secrets/agent-thundermail-app-password --feed /feeds/calendar --pages /pages||/srv/calendar:/pages:z"
   "finance|systemd-agent-collect|simplefin-access-url|sops-decrypt.service quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance||"
 )
@@ -235,7 +235,7 @@ collector_stages() { # instance -> number of stages the merged unit runs
 
 @test "the template's collection stage is the only one, and the feed is its one writable mount" {
   assert_equal "$(grep -cE '^ExecStart=' "$template")" 1
-  grep -qF -- '--volume /var/lib/agent/feeds:/feeds:z' "$template"
+  grep -qF -- '--volume /var/lib/state/agent/feeds:/feeds:z' "$template"
   # One writable mount, the feed: a collection stage can add read-only mounts but
   # never a second place to write. The replica tree it used to share is deleted
   # (SDLC #1212), and `--root` went with the store behind it.
@@ -444,12 +444,12 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   # running as uid 1000 does not have.
   local frag
   frag=$(drop_in sync)
-  grep -qF -- '--volume /var/lib/agent/local/quarantine/firefox-sync:/sync:z' "$frag"
+  grep -qF -- '--volume /var/lib/state/agent/local/quarantine/firefox-sync:/sync:z' "$frag"
   grep -qF -- '--sessionfile /sync/session.secret' "$frag"
   assert_equal "$(grep -cE -- '--volume [^ ]*:z' "$frag")" 1
   # One directory, both stages: the account's document is staged where the
   # session is, so the collection stage mounts the same path read-only.
-  grep -qF -- 'AGENT_COLLECT_SOURCE=--volume /var/lib/agent/local/quarantine/firefox-sync:/sync:ro' \
+  grep -qF -- 'AGENT_COLLECT_SOURCE=--volume /var/lib/state/agent/local/quarantine/firefox-sync:/sync:ro' \
     "$frag"
 }
 

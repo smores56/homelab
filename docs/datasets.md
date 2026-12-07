@@ -1,11 +1,12 @@
 # Datasets
 
-`/srv` is the datasource tree and `/var/lib` is the service-state tree. Every
-dataset lives on the one pool, `tank`; the pool name is not part of a dataset's
-identity, so a dataset is always `tank/raw/<group>` or `tank/state/<app>`.
-`hosts/server/scripts/storage-layout.sh` is the single table that names every
-dataset, its mountpoint, owner, mode, quota and restore unit. This page states
-what a dataset may contain and the one property a consumer's mount mode follows.
+`/srv` is the datasource tree and `/var/lib/state` is the service-state tree.
+Every dataset lives on the one pool, `tank`. `tank/raw/<group>` holds one raw
+group, `tank/state` holds every service's state as a directory, and
+`tank/state/apps` is the tenant's one child dataset. `hosts/server/scripts/storage-layout.sh` is the single table that names every
+dataset and state path, its mountpoint, owner, mode, quota and restore unit. This
+page states what a dataset may contain and the one property a consumer's mount
+mode follows.
 
 ## The rule
 
@@ -13,13 +14,14 @@ A `raw/<group>` dataset holds only what a human or another tool can read without
 the application that wrote it: original files in standard formats, plain text,
 and standard sidecars (`.xmp`). It never holds a database, a cache, a blob
 store, a version history or other tool-private state. An application keeps its
-own state in a `state/<app>` dataset.
+own state in a directory under `tank/state` (`/var/lib/state/<service>`).
 
 That is a rule about content, not about writers. An application that writes an
 original, an upload or a sidecar is writing user content; an application that
 writes a database, a cover cache, a thumbnail or a version history is keeping
-state and does so in its own dataset. The `state/apps` tenant tree is the one
-place where per-application state is opaque by design.
+state. The `state/apps` tenant tree (`/var/lib/state/apps`) is the one place
+where per-application state is opaque by design, and the one state child
+dataset: the tenant's ownership and quota are a hard boundary.
 
 ## Mutability
 
@@ -49,7 +51,7 @@ transcodes, upload staging, avatars and Immich's own database dumps -- lives in
 Derived state never appears in these trees: no `thumbs/`, `encoded-video/`,
 `upload/`, `profile/` or `backups/` under `raw/photos`; no `.opdshelf/` under
 `raw/books`; no `.stversions` under `raw/files` (Syncthing writes versions to
-`/var/lib/syncthing/versions`). Hidden entries are part of a tree's format only
+`/var/lib/state/syncthing/versions`). Hidden entries are part of a tree's format only
 where this table says so.
 
 ## Cache

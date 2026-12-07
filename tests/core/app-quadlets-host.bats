@@ -54,7 +54,7 @@ tmpfiles_creates_for_uid_1000() { # dir
 
 for _dir in /var/lib/cache/agent/model /var/lib/cache/immich/media \
     /var/lib/cache/immich/ml-cache /var/lib/cache/immich/valkey \
-    /var/lib/syncthing/versions; do
+    /var/lib/state/syncthing/versions; do
   registered "tmpfiles creates $_dir for uid 1000" tmpfiles_creates_for_uid_1000 "$_dir"
 done
 unset _dir

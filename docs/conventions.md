@@ -270,10 +270,10 @@ this page states the line they serve.
 
 ## Datasets
 
-`/srv` is the datasource tree and `/var/lib` is the service-state tree. A
+`/srv` is the datasource tree and `/var/lib/state` is the service-state tree. A
 `raw/<group>` dataset holds only portable content -- original files, plain text
-and standard sidecars -- and every application keeps its state in a
-`state/<app>` dataset, and the tenant's own tree is `state/apps`.
+and standard sidecars -- every application keeps its state in a directory under
+the one `state` dataset, and the tenant's own tree is the `state/apps` child.
 `hosts/server/scripts/storage-layout.sh` is the single
 table; `docs/datasets.md` states the rule, each dataset's layout, and the
 mutability a consumer's mount mode is checked against.
