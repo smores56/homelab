@@ -182,6 +182,7 @@ installs hosts/tang/Containerfile \
   'lib/systemd/units/tailscale-up.service.in' \
   'lib/systemd/units/firewall-tailscale.service.in' \
   lib/hosts.d/tang.env \
+  lib/greenboot/required.d/10-health.sh \
   lib/greenboot/assertions.d/tang/10-health.sh \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
