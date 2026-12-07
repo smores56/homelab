@@ -3019,7 +3019,7 @@ usable history, and the ref count is what `manifest.json` recorded for it. If
 `grep -r` ever finds the PAT under `/var/srv/repo-archive`, the shim did not run
 and that is a fault to report, not a rotation to do.
 
-### 6.2 Keep, inspect and clear a backup run
+### 6.4 Keep, inspect and clear a backup run
 
 A run is one recursive `tank@run-<id>` snapshot held while every service in it
 is backed up. The id is `<scope>-<UTC slot>` (`ssd` and `hdd` hourly, `r2` daily),
@@ -3085,6 +3085,81 @@ holds and runs no hook twice, so a retry is safe. A hook that fails still leaves
 the snapshot; it is the crash-consistent fallback, and the run ends failed after
 the other services finish. A run that never completes is destroyed at the end of
 its fixed retry window, so the hold cannot outlive the run.
+
+### 6.5 Back up, verify and retain the services
+
+T6 turns the backup unit into the service. `restic-backup@<backend>.service`
+starts `run-lifecycle begin`, backs up every due service from that one recursive
+snapshot, marks each success complete, and closes the run with `wait` (success)
+or `finish` (a service already failed); `ExecStopPost` destroys the snapshot on
+a stop. A service's Restic snapshot carries `run:<id>`, `unit:<service>` and
+`host:smortress`, and only becomes `verified` after its summary passes. The
+lifecycle datasets must already be mounted (`zfs-ready@raw`, `@state`,
+`@state-apps`, `@cache`); T2–T4 are the live migrations that create them, and a
+host without them fails a service as `run-snapshot-missing` instead of walking a
+live tree.
+
+Run one backend now (the timers do the same: ssd and hdd hourly at :05, r2 daily
+at midnight). The command is a `sudo` step:
+
+```sh
+sudo systemctl start restic-backup@ssd.service
+sudo journalctl -u restic-backup@ssd.service -n 80 --no-pager
+sudo /usr/libexec/run-lifecycle status ssd
+```
+
+Read one service's durable result. The state names the run and the snapshot the
+verifier will judge; the journal is the append-only completion trail.
+
+```sh
+sudo jq '{service,run,result:.last_attempt.result,reason:.last_attempt.reason,snapshot:.final.snapshot}' \
+  /var/lib/homelab/restic/state/ssd-photos.json
+sudo tail -n 1 /var/lib/homelab/restic/journal/ssd-photos.jsonl
+```
+
+List the verified snapshots for a service and the tags that make it a recovery
+point. Every command runs the signed mirror, never the host binary:
+
+```sh
+sudo RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest bash -c '
+  source /usr/libexec/restic-plane-common
+  load_backend_env ssd
+  repo=$(repo_for ssd)
+  restic_run 600 "$repo" 0 snapshots --json --no-lock --host smortress \
+    --tag "unit:photos,verified" \
+    | jq -r ".[] | [.id, (.tags | join(\",\")), (.paths | join(\",\"))] | @tsv"'
+```
+
+The verifier is the freshness and paging check. It judges every service the
+backend owes, fails closed on a missing state, a failed latest attempt, a
+snapshot absent from the repository, a missing `run:`/`unit:`/`host:` tag, a
+wrong path set or an age past the service's budget, and pages the one
+`smortress-restic` check with a body naming each failed service. The timer runs
+at :40; run it by hand after a deploy or a manual backup:
+
+```sh
+sudo /usr/libexec/restic-verify --no-ping   # report only, no page
+sudo /usr/libexec/restic-verify             # report and ping smortress-restic
+```
+
+Retention is repository-wide and runs once a day from the same driver:
+`forget --tag "unit:<service>,verified" --keep-daily 14 --keep-weekly 8
+--keep-monthly 12` for every service, then one `prune`, and a weekly
+`check --read-data-subset=1/30`. The stamps are
+`/var/lib/homelab/restic/maintenance/<backend>.daily` and `.check`; the log is
+`/var/lib/homelab/restic/maintenance/<backend>.log`. The daily services
+(`music`, `repo-archive`) are skipped by the hourly local runs and are covered by
+the daily r2 run, so their ssd/hdd verdicts are absent rather than stale.
+
+```sh
+sudo grep -E 'forget|prune|check' /var/lib/homelab/restic/maintenance/ssd.log | tail -n 20
+sudo stat -c '%n %y' /var/lib/homelab/restic/maintenance/ssd.*
+```
+
+A failed backup unit pages `deploy-page@%n.service`; the per-service detail is
+in the journal and in the verifier's failure body. To clear a run a stopped or
+crashed driver left behind, use §6.4's `run-lifecycle stop`/`finish`; never
+remove a `tank@run-*` snapshot by wildcard.
 
 ## 7. Tailnet and access
 

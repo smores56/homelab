@@ -15,54 +15,56 @@ load ./restic-plane-lib
 setup_file() { rp_setup_file; }
 setup() { rp_setup; }
 
-# --- 5b. a unit that gained a dataset reconciles its recorded paths --------
+# --- 5b. a service that gained a path reconciles its recorded set --------
 #
 # The verifier reads .paths from the state the backup driver wrote, because that
-# is the set actually archived. When a dataset joins a unit after it has run,
+# is the set actually archived. When a path joins a service after it has run,
 # the stored set is stale until the next successful run. Without the rewrite the
-# verifier keeps comparing new snapshots against the old paths and the unit can
-# never be fresh again, which holds every deploy.
-@test "a unit whose dataset set changed backs up and records the set it archived" {
+# verifier keeps comparing new snapshots against the old paths and the service
+# can never be fresh again, which holds every deploy.
+@test "a service whose path set changed backs up and records the set it archived" {
     stale_recorded_path_set
     export STUB_BACKUP_ID=reconcile1 STUB_BACKUP_TREE=treeR
-    drive "$driver" ssd --unit music --no-maintenance
+    drive "$driver" ssd --service photos --no-maintenance
     assert_equal "$rc" 0
-    assert_equal "$(jq -c '.paths | sort' "$work/state/state/ssd-music.json")" \
-        "$(unit_paths music ssd | jq -c 'sort')"
+    assert_equal "$(jq -c '.paths | sort' "$work/state/state/ssd-photos.json")" \
+        "$(service_paths photos | jq -c 'sort')"
 }
 
 # --- 5c. a stale recorded path set is not called fresh ---------------------
 #
 # The local query prefers the state's recorded set while it still matches the
-# table. After a dataset joins a unit and before its first new-family backup,
+# table. After a path joins a service and before its first new-family backup,
 # the recorded set is stale; using it would report a pre-change snapshot as
-# fresh while the new dataset has never been backed up.
+# fresh while the new path has never been backed up.
 @test "a snapshot from the old path family is not fresh" {
     stale_recorded_path_set
     STUB_SNAPSHOTS_JSON=$(jq -cn --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-        --arg p "$(mount_for raw/music)/.zfs/snapshot/ssd" '
-        [{id: "oldfam", time: $t, hostname: "smortress", paths: [$p],
-          tags: ["unit:music", "host:smortress", "verified"]}]')
+        --arg run "$RUN_ID" '
+        [{id: "oldfam", time: $t, hostname: "smortress", paths: ["/photos"],
+          tags: ["run:" + $run, "unit:photos", "host:smortress", "verified"]}]')
     export STUB_SNAPSHOTS_JSON
     drive hosts/server/scripts/restic-verify.sh --local --json
-    assert_equal "$(jq -r '.ssd.units.music.fresh' <<<"$out")" false
+    assert_equal "$(jq -r '.ssd.services.photos.fresh' <<<"$out")" false
 }
 
-# --- 5d. one listing answers every unit ----------------------------------
+# --- 5d. one listing answers every service -------------------------------
 #
-# The hourly evaluation judges every unit against every backend. restic answers
-# a listing from the repository's whole index whatever tag filter it carries, so
-# the verifier lists each backend once and partitions that listing by the `unit:`
-# tag: one read where a query per unit made eleven (SDLC #1193). Every unit of
-# the table is fresh here, which is the run the host makes when the plane is
-# healthy — the per-unit verdicts have to survive the partition, not just the
-# read count.
-@test "the aggregate evaluation lists each backend once for every unit" {
-    local entry backend
-    for entry in $unit_keys; do
-        for backend in ssd hdd r2; do
-            seed_restic_state "$backend" "${entry%%=*}"
-        done
+# The hourly evaluation judges every service against every backend. restic
+# answers a listing from the repository's whole index whatever tag filter it
+# carries, so the verifier lists each backend once and partitions that listing
+# by the `unit:` tag: one read where a query per service made a dozen (SDLC
+# #1193). Every due service is fresh here, which is the run the host makes when
+# the plane is healthy — the per-service verdicts have to survive the partition,
+# not just the read count.
+@test "the aggregate evaluation lists each backend once for every service" {
+    local service
+    for service in $hourly_services; do
+        seed_restic_state ssd "$service"
+        seed_restic_state hdd "$service"
+    done
+    for service in $rp_service_paths; do
+        seed_restic_state r2 "${service%%=*}"
     done
     drive hosts/server/scripts/restic-verify.sh --no-ping
     assert_equal "$rc" 0
@@ -71,5 +73,5 @@ setup() { rp_setup; }
     assert_equal "$(count_in "$log/restic" '/hdd/restic .* snapshots')" 1
     assert_equal "$(count_in "$log/restic" 's3:.* snapshots')" 1
     assert_contains "$out" "ok   ssd/photos snapshot strepo"
-    assert_contains "$out" "ok   hdd/music snapshot strepo"
+    assert_contains "$out" "ok   hdd/books snapshot strepo"
 }

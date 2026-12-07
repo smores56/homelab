@@ -157,31 +157,31 @@ plan_findings() { # tree
       $0 ~ "^" key "=" { on = 1; sub("^" key "=", "") }
       on { printf "%s ", $0; if ($0 !~ /\\[[:space:]]*$/) exit }' "$1"
     }
-    for key in state-agent-local state-agent-general; do
+    for key in raw state state-apps cache; do
         for prefix in After Wants; do
             [[ $(unit_value "$tree/hosts/server/units/systemd/restic-backup@.service" "$prefix") == *"zfs-ready@$key.service"* ]] ||
                 emit plane-readiness-missing "$prefix lacks zfs-ready@$key"
         done
     done
 
-    # Retention is per unit and iterates the table. A skip list is how an agent
-    # group silently stops being forgettable.
+    # Retention is per service and iterates the table. A skip list is how an
+    # agent's service silently stops being forgettable.
     local forget
     forget=$(awk '
-    $0 ~ /for g in/ && $0 ~ /units\[@\]/ { on = 1 }
+    $0 ~ /for service in/ && $0 ~ /services\[@\]/ { on = 1 }
     on { print }
     on && /^[[:space:]]*done$/ { exit }' "$tree/hosts/server/scripts/restic-backup.sh")
-    if [[ $forget != *'unit:$g,verified'* ]] || [[ $forget == *continue* ]]; then
+    if [[ $forget != *'unit:$service,verified'* ]] || [[ $forget == *continue* ]]; then
         emit plane-retention-skipped
     fi
 
-    # The verifier must join every destination with every unit from the same
-    # table. A stale copy of the unit list is how a group loses its freshness
-    # alarm without any unit changing.
+    # The verifier must join every destination with every service from the same
+    # table. A stale copy of the service list is how an agent loses its freshness
+    # alarm without any service changing.
     local verify=$tree/hosts/server/scripts/restic-verify.sh
     grep -q 'restic-plane-common' "$verify" || emit plane-verify-skipped 'the verifier does not source the plane vocabulary'
     grep -q 'for backend in "${backends\[@\]}"' "$verify" || emit plane-verify-skipped 'the verifier does not iterate backends'
-    grep -q 'for unit in "${units\[@\]}"' "$verify" || emit plane-verify-skipped 'the verifier does not iterate units'
+    grep -q 'for service in \$(services_for_scope "$backend")' "$verify" || emit plane-verify-skipped 'the verifier does not iterate services'
 
     grep -qE 'agent-local|agent-general' \
         "$tree"/hosts/server/scripts/restic-{backup,verify,init,restore-drill,feeds-drill}.sh &&
@@ -329,8 +329,8 @@ case $cmd in
   cat) printf '{"tree":"tree-%s"}\n' "$STUB_UNIT" ;;
   tag | forget | prune | check | unlock) ;;
   snapshots)
-    printf '[{"id":"tagged-%s","tree":"tree-%s","time":"2026-01-01T00:00:00Z","hostname":"smortress","paths":[],"tags":["unit:%s","host:smortress","verified"]}]\n' \
-      "$STUB_UNIT" "$STUB_UNIT" "$STUB_UNIT"
+    printf '[{"id":"tagged-%s","tree":"tree-%s","time":"2026-01-01T00:00:00Z","hostname":"smortress","paths":[],"tags":["run:%s","unit:%s","host:smortress","verified"]}]\n' \
+      "$STUB_UNIT" "$STUB_UNIT" "$STUB_RUN_ID" "$STUB_UNIT"
     ;;
   *) printf 'unexpected restic command: %s\n' "$cmd" >&2; exit 2 ;;
 esac
@@ -352,6 +352,11 @@ STUB
 #!/usr/bin/env bash
 exit 0
 STUB
+    cat >"$bin/run-lifecycle" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STUB_LOG/run-lifecycle"
+exit 0
+STUB
     # The engine runs in the pinned restic container, so `podman run` is what has
     # to exec the restic stub; the stub itself is the shared one.
     stub_podman "$bin/podman"
@@ -360,6 +365,7 @@ STUB
 
 plane_findings() { # tree work
     local tree=$1 work=$2 backend unit state expected got rc
+    RUN_ID=ssd-20261206T000000Z
     local mnt=$work/mnt
     install -d -m 0700 "$work/repos/ssd" "$work/repos/hdd" "$work/secrets" \
         "$work/log" "$work/cache"
@@ -372,17 +378,16 @@ plane_findings() { # tree work
         "$work/repos/ssd" "$work/repos/hdd" >"$work/mountinfo"
     install_stubs "$work"
 
-    # Every dataset mount and its `.zfs/snapshot` directory, from the tree's own
-    # table: the driver refuses a group whose snapshot directory is absent, and a
-    # fixture that removes or renames a dataset must change this tree too.
+    # The run snapshot roots the driver reads, from the tree's own lifecycle
+    # table: a fixture that removes a root must change this tree too.
     rm -rf "$mnt"
     install -d -m 0755 "$mnt"
     (
         export STORAGE_MOUNT_ROOT=$mnt
         # shellcheck source=/dev/null
         source "$tree/hosts/server/scripts/storage-layout.sh"
-        for key in "${dataset_order[@]}"; do
-            install -d -m 0755 "$(mountpoint_for "$key")/.zfs/snapshot"
+        for key in raw state state/apps; do
+            install -d -m 0755 "${lifecycle_mount[$key]}/.zfs/snapshot/run-$RUN_ID"
         done
     )
 
@@ -392,19 +397,20 @@ plane_findings() { # tree work
             rc=0
             env \
                 PATH="$work/bin:$PATH" \
-                STUB_LOG="$work/log" STUB_UNIT="$unit" \
+                STUB_LOG="$work/log" STUB_UNIT="$unit" STUB_RUN_ID="$RUN_ID" \
                 STORAGE_LAYOUT="$tree/hosts/server/scripts/storage-layout.sh" STORAGE_MOUNT_ROOT="$mnt" \
                 RESTIC_BIN="$work/bin/restic" PODMAN_BIN="$work/bin/podman" \
                 RESTIC_IMAGE=example.invalid/restic/restic@sha256:test \
                 ZFS_BIN="$work/bin/zfs" \
                 ZFS_READY_BIN="$work/bin/zfs-ready" CURL_BIN="$work/bin/zfs-ready" \
+                RUN_ID="$RUN_ID" RUN_LIFECYCLE_BIN="$work/bin/run-lifecycle" \
                 RESTIC_BASE="$work/repos" RESTIC_STATE_ROOT="$work/state-$backend" \
                 RESTIC_CACHE_DIR="$work/cache" HOMELAB_SECRETS_DIR="$work/secrets" \
                 RESTIC_MOUNTINFO="$work/mountinfo" \
                 RESTIC_ATTEMPTS=1 RESTIC_RETRY_SLEEP_LOCAL=0 RESTIC_RETRY_SLEEP_R2=0 \
                 RESTIC_LOCK_WAIT=5 RESTIC_DEADLINE_LOCAL=20 RESTIC_DEADLINE_R2=20 \
                 bash "$tree/hosts/server/scripts/restic-backup.sh" "$backend" \
-                --unit "$unit" --no-maintenance >"$work/last" 2>&1 || rc=$?
+                --service "$unit" --no-maintenance >"$work/last" 2>&1 || rc=$?
             state=$work/state-$backend/state/$backend-$unit.json
             if [[ ! -r $state ]]; then
                 emit plane-unit-missing "$backend/$unit (exit $rc: $(tail -n1 "$work/last"))"
@@ -412,7 +418,7 @@ plane_findings() { # tree work
             fi
             got=$(jq -r '.last_attempt.result' "$state")
             [[ $got == success ]] || emit plane-unit-failed "$backend/$unit: $got"
-            expected=/lib/agent/${unit#agent-}
+            expected=/state/agent/${unit#agent-}
             got=$(jq -r '.paths | join(",")' "$state")
             [[ $got == "$expected" ]] || emit plane-paths-not-exact "$backend/$unit: $got"
         done
@@ -512,13 +518,13 @@ mutate() { # file perl-expression
 
 @test "readiness-order-dropped is caught as plane-readiness-missing" {
     expect_finding readiness-order-dropped 0 plane-readiness-missing \
-        mutate hosts/server/units/systemd/restic-backup@.service 's/ zfs-ready\@state-agent-general\.service//g'
+        mutate hosts/server/units/systemd/restic-backup@.service 's/ zfs-ready\@state\.service//g'
 }
 
 @test "retention-skips-an-agent-group is caught as plane-retention-skipped" {
     expect_finding retention-skips-an-agent-group 0 plane-retention-skipped \
         mutate hosts/server/scripts/restic-backup.sh \
-        's/(for g in "\$\{units\[@\]\}"; do\n)/$1    [[ $g == agent-general ]] \&\& continue\n/'
+        's/(for service in "\$\{services\[@\]\}"; do\n)/$1    [[ $service == agent-general ]] \&\& continue\n/'
 }
 
 @test "drill-restores-over-live-state is caught as agent-restore-in-place" {

@@ -4,7 +4,8 @@ Documentation=https://github.com/smores56/homelab-platform
 # The run snapshot is recursive across the lifecycle datasets, so every one of
 # them must be mounted before the snapshot: a run that started early would
 # capture the root filesystem beneath the mountpoint. The readiness instances
-# arrive with the cache, state and raw migrations (#1402, #1403, #1404); the
+# arrive with the cache, state and raw migrations (#1402, #1403, #1404), and
+# restic-backup@ repeats the same ordering because it starts `begin` itself; the
 # hooks read application state, so the decrypted secrets are ordered in too.
 Requires=sops-decrypt.service zpool.service
 After=zpool.service zfs-ready@raw.service zfs-ready@state.service \

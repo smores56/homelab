@@ -100,10 +100,12 @@ unset _dump_at _r2_at
   grep -q -- '--dir /data --appendonly yes' hosts/server/units/quadlet/immich-valkey.container
 }
 
-# The readiness instances the image has to enable and the backup driver has to
-# wait for. The shell suite read this list off init-zpool's plan; the plan is
-# printed from the storage table, so the table answers the same.
+# The readiness instances the image has to enable and the ones the backup
+# driver has to wait for. The image still enables the operative per-dataset
+# instances; T6's driver orders after the lifecycle roots it reads, which are
+# the target the migrations move onto.
 instances=$( (source hosts/server/scripts/storage-layout.sh; printf '%s\n' "${dataset_order[@]}") | tr / -)
+lifecycle_instances=$( (source hosts/server/scripts/storage-layout.sh; printf '%s\n' "${lifecycle_order[@]}") | tr / -)
 
 image_enables_readiness_instance() { # instance
   grep -q "zfs-ready@$1.service" hosts/server/Containerfile
@@ -115,6 +117,8 @@ backup_driver_waits_for_readiness_instance() { # instance
 
 for _instance in $instances; do
   registered "image enables zfs-ready@$_instance" image_enables_readiness_instance "$_instance"
+done
+for _instance in $lifecycle_instances; do
   registered "backup driver is ordered after zfs-ready@$_instance" \
     backup_driver_waits_for_readiness_instance "$_instance"
 done
