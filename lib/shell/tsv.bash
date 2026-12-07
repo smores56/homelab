@@ -12,19 +12,28 @@
 # Comments and blank lines are skipped here, never at the call site: a table
 # that documents itself in place is still one table.
 #
-#   tsv_rows <file> [min] [max]    validate arity, print the rows
-#   tsv_column <file> <n>          print field <n> of every row
+#   tsv_rows [--numbered] <file> [min] [max]    validate arity, print the rows
+#   tsv_column <file> <n>                       print field <n> of every row
 #
 # `min` defaults to 1 and `max` to no bound, so `tsv_rows <file> 2` accepts two
 # or more fields and `tsv_rows <file> 2 2` is exactly two.
 
-# tsv_rows <file> [min] [max]
+# tsv_rows [--numbered] <file> [min] [max]
 #
 # Prints every row after its comments and blanks, so a caller can keep a plain
 # `while IFS=$'\t' read -r ...` loop over the output. A row outside the arity
 # prints "<file>:<line>: <n> fields, expected <m>" to stderr and fails the
 # call, as does a row that begins with a tab.
+#
+# `--numbered` prefixes each row with "<line>\t", so a caller that has to name
+# the line a row came from reads one validated pass instead of parsing the file
+# again for line numbers.
 tsv_rows() {
+	local numbered=0
+	if [[ ${1-} == --numbered ]]; then
+		numbered=1
+		shift
+	fi
 	local file=$1 min=${2:-1} max=${3:-0}
 	local line fields stripped expected lineno=0
 	if [[ ! -r $file ]]; then
@@ -59,7 +68,11 @@ tsv_rows() {
 			printf '%s:%d: %d fields, expected %s\n' "$file" "$lineno" "$fields" "$expected" >&2
 			return 1
 		fi
-		printf '%s\n' "$line"
+		if ((numbered)); then
+			printf '%d\t%s\n' "$lineno" "$line"
+		else
+			printf '%s\n' "$line"
+		fi
 	done <"$file"
 }
 
