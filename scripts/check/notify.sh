@@ -129,8 +129,12 @@ for name in "${!declared[@]}"; do
       # says only {{PLANE_PING_KEY}}, so the fact is the pinger.
       grep -qxF "PLANE_PING_KEY=$name" "$repo/$pinger" ||
         fail "every declared check has a pinger" "$pinger does not set PLANE_PING_KEY=$name"
+    # `grep -q` exits at the match and closes the pipe, so the comment filter
+    # feeding it is killed by SIGPIPE whenever the scheduler lets the reader
+    # finish first; under `pipefail` that 141 reads as "no pinger" on a file
+    # that names it. Reading to EOF keeps the pipeline's status the match's.
     elif ! grep -vE '^[[:space:]]*#' "$repo/$pinger" |
-      grep -qE "notify_ping[[:space:]]+$name([^a-z0-9._-]|\$)"; then
+      grep -E "notify_ping[[:space:]]+$name([^a-z0-9._-]|\$)" >/dev/null; then
       fail "every declared check has a pinger" "$pinger never calls notify_ping $name"
     fi
   done
