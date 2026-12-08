@@ -82,11 +82,11 @@ require_quiescent() {
   [[ -n $uid ]] || die "cannot resolve the uid of $user"
   if command -v pgrep >/dev/null 2>&1; then
     if pgrep -u "$uid" >/dev/null 2>&1; then
-      die "processes still run as $user"
+      die "processes still run as $user; stop user@$uid.service and loginctl disable-linger $user"
     fi
   elif command -v ps >/dev/null 2>&1; then
     if [[ -n $(ps -u "$uid" -o pid= 2>/dev/null) ]]; then
-      die "processes still run as $user"
+      die "processes still run as $user; stop user@$uid.service and loginctl disable-linger $user"
     fi
   else
     die "neither pgrep nor ps is installed; cannot prove $user is idle"
