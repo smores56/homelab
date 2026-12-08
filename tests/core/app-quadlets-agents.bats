@@ -662,6 +662,7 @@ password=machine-token'
     grep -qF 'sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/ai-sdlc}' "$seed_script" &&
     grep -qF 'target=$sdlc_dir/skills' "$seed_script" &&
     grep -qF 'leaving the workspace skills alone' "$seed_script" &&
+    grep -qF 'rm -f "$skills"' "$seed_script" &&
     grep -qF 'if [[ $state == general ]]; then' "$seed_script" &&
     grep -qF 'ln -s "$target" "$skills"' "$seed_script" &&
     grep -qF 'skills.pre-symlink.' "$seed_script" &&
