@@ -35,8 +35,8 @@ Description=Collect %i into its feed
 # dataset readiness units and the agent config come before all of them. Any
 # further ordering -- the source dataset, the collectors' network, the sealed
 # session -- is per instance, in the drop-in.
-Requires=zfs-ready@state-agent-local.service zfs-ready@state-agent-feeds.service agent-config.service
-After=zfs-ready@state-agent-local.service zfs-ready@state-agent-feeds.service agent-config.service
+Requires=zfs-ready@state.service agent-config.service
+After=zfs-ready@state.service agent-config.service
 
 [Service]
 Type=oneshot
