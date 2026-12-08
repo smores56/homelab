@@ -169,10 +169,14 @@ for spec in personal:local general:general; do
     skills=$home/workspace/skills
     target=$sdlc_dir/skills
     if [[ ! -d $target ]]; then
-      echo "agent-config-seed: $target is missing; leaving the workspace skills alone" >&2
       # nanobot mkdirs this path with exist_ok=True at every start, which still
       # raises EEXIST on a dangling link: drop it so the runtime creates the dir.
-      if [[ -L $skills ]]; then rm -f "$skills"; fi
+      if [[ -L $skills ]]; then
+        echo "agent-config-seed: $target is missing; dropping the stale workspace skills link" >&2
+        rm -f "$skills"
+      else
+        echo "agent-config-seed: $target is missing; leaving the workspace skills alone" >&2
+      fi
     elif [[ -L $skills ]]; then
       ln -sfn "$target" "$skills"
       chown -h 1000:1000 "$skills"
