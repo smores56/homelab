@@ -7,15 +7,14 @@
 # Syncthing is the file plane's second copy. It is a user service, so the unit
 # is enabled globally at build time: there is no logged-in user to preset it
 # for, and without the symlink the first login would start nothing. The folder
-# root and the todo directory are tmpfiles entries so bootc regenerates them
-# with the right owner instead of carrying unpacked /var content in the image.
+# lives in the owner's ~/Sync, which dotfiles creates; the image declares no
+# /var/srv/files, since nothing here writes a $HOME path or a share in its place.
 if grep -qE '^ +(.* )?syncthing[ ;]' Containerfile &&
   grep -q 'systemctl --global enable syncthing.service' Containerfile &&
-  grep -qxF 'd /var/srv/files 0700 smores smores -' rootfs/usr/lib/tmpfiles.d/homelab.conf &&
-  grep -qxF 'd /var/srv/files/todos 0700 smores smores -' rootfs/usr/lib/tmpfiles.d/homelab.conf; then
-  ok "syncthing is installed, enabled globally, and the file roots are declared"
+  ! grep -q '/var/srv/files' rootfs/usr/lib/tmpfiles.d/homelab.conf; then
+  ok "syncthing is installed and enabled globally, and the image declares no file root"
 else
-  bad "syncthing is installed, enabled globally, and the file roots are declared"
+  bad "syncthing is installed and enabled globally, and the image declares no file root"
 fi
 
 # The Noctalia Tailnet widget runs the CLI as smores. Tailscale only persists

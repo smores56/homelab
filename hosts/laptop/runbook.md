@@ -222,14 +222,27 @@ starts at the first login with nothing to type. The GUI is loopback only:
    with the address `tcp://smortress:22000`. Tailscale must be up: the ACL admits
    22000 only on the tailnet.
 2. Accept the laptop on the smortress GUI and share the one folder with it as
-   Send & Receive: ID `files`, path `/srv/files`, holding `todos/`, `notes/` and
-   `vault/`.
+   Send & Receive: ID `files` (`/srv/files` there), holding `todos/`, `notes/`
+   and `vault/`. Accept it on the laptop at `~/Sync`, the dir dotfiles creates.
 3. Check it without the GUI. The first sync is about 5.1G; subsequent ones are
    incremental.
 
 ```sh
 systemctl --user status syncthing
-ls -ld /var/srv/files /var/srv/files/todos
+ls -ld ~/Sync ~/Sync/todos
+```
+
+A laptop that still serves the folder from `/var/srv/files` moves it once. Both
+paths are on `/var` (check that `findmnt -T /var/srv/files` and
+`findmnt -T ~/Sync` name the same source, or the `mv` copies), and `~/Sync` must
+not exist yet, so remove the empty dir dotfiles made:
+
+```sh
+systemctl --user stop syncthing
+rmdir ~/Sync
+sudo mv /var/srv/files ~/Sync
+syncthing cli config folders files path set ~/Sync
+systemctl --user start syncthing
 ```
 
 **Never run the old per-directory layout (`notes` and `vault` as two folders) on one
