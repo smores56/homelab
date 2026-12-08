@@ -404,6 +404,22 @@ EOF
     assert_equal "$mapping" ""
 }
 
+# The image enables one unit per raw group (`zfs-ready@raw-photos`), and the
+# table's roots name only `raw`, so a group's instance must resolve from the
+# full order rather than from the roots.
+@test "every raw group's readiness instance maps back to its key" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    mapping=''
+    for key in "${dataset_order[@]}"; do
+        [[ $key == raw/* ]] || continue
+        instance=$(readiness_instance "$key")
+        [[ $(readiness_key "$instance") == "$key" ]] || mapping="$mapping $key"
+    done
+    [[ -z $mapping ]] || printf 'does not map back:%s\n' "$mapping" >&2
+    assert_equal "$mapping" ""
+}
+
 @test "a slashless instance is rejected" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
@@ -570,6 +586,8 @@ SH
     assert_equal "$(readiness_key state)" state
     assert_equal "$(readiness_instance state/agent-feeds)" state
     run readiness_key state-apps
+    assert_failure
+    run readiness_key state-agent-feeds
     assert_failure
 }
 

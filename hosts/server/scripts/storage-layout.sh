@@ -464,14 +464,18 @@ readiness_mountpoint() { # key
 
 #: Dataset key from a readiness instance (`raw-files`, `state`, `cache`). A
 #: lifecycle root is its own instance because it has no slash; a state service
-#: shares the root dataset's instance among the actual datasets.
+#: shares the root dataset's instance among the actual datasets. The order comes
+#: first because it names every unit's key, a raw group included (`raw-photos`),
+#: while the roots name only `raw`; the roots follow for the instances the order
+#: omits, and first match wins either way, so `state` resolves to the state root
+#: ahead of the services that share its instance.
 readiness_key() {
   local instance=$1 key
   is_lifecycle_ready "$instance" && {
     printf '%s\n' "$instance"
     return 0
   }
-  for key in "${dataset_roots[@]}"; do
+  for key in "${dataset_order[@]}" "${dataset_roots[@]}"; do
     [[ $(readiness_instance "$key") == "$instance" ]] || continue
     printf '%s\n' "$key"
     return 0
