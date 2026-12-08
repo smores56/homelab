@@ -236,6 +236,10 @@ COPY hosts/laptop/rootfs/ /
 # the kernel keyring has no cert for a runtime extension (SDLC #1344).
 COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
 COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/
+# The zone installer is the tree's one shared firewall unit (lib/systemd/units/
+# firewall-zones.service.in); it is copied beside the update pair so this host
+# renders it rather than shipping a second body of the same name.
+COPY lib/systemd/units/firewall-zones.service.in /run/build/units/
 COPY lib/hosts.d/laptop.env /run/build/host.env
 RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
@@ -306,6 +310,7 @@ RUN set -eux; \
       greetd.service \
       dp-edid-reprobe.service \
       firewalld.service \
+      firewall-zones.service \
       power-profiles-daemon.service \
       thermald.service \
       plymouth-start.service \
@@ -343,6 +348,17 @@ RUN set -eux; \
     test -e /etc/systemd/system/timers.target.wants/platform-update.timer; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer; \
     test ! -e /usr/lib/systemd/system/deploy-page@.service
+
+# The firewall zone is a file the host owns no copy of: firewalld reads /etc and
+# /etc is never overlaid, so the image ships the zone and a unit installs it
+# before firewalld starts. The two asserts are what the enable cannot say -- that
+# the installer made it in and is executable, and that the enable is wanted by
+# firewalld rather than by a target, so a host that disabled firewalld does not
+# run a unit writing a file nothing reads.
+RUN set -eux; \
+    test -x /usr/libexec/firewall-zones; \
+    test -e /etc/systemd/system/firewalld.service.wants/firewall-zones.service; \
+    test ! -e /usr/share/homelab/firewalld/zones/tailscale.xml
 
 # Syncthing is a user service, so it is enabled globally rather than through the
 # system-unit list: a bootc build has no logged-in user to preset it for, and a

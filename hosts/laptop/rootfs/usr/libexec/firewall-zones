@@ -1,0 +1,9 @@
+#!/bin/sh
+# Install the laptop's firewalld zone where firewalld reads it. The image ships
+# it under /usr/share because /etc is never overlaid, so the copy is the only
+# way the running host gets it, and a unit ordered before firewalld is what
+# makes the first packet after boot meet the zone rather than a reload nobody
+# thinks to run.
+set -eu
+
+install -D -m 0644 /usr/share/homelab/firewalld/zones/public.xml /etc/firewalld/zones/public.xml
