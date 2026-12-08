@@ -255,8 +255,9 @@ PY
 }
 
 @test "the feed waits for the dataset it writes" {
-    grep -qE '^Requires=.*zfs-ready@state-agent-feeds\.service' "$unit" &&
-        grep -qE '^After=.*zfs-ready@state-agent-feeds\.service' "$unit"
+    # One state root, one probe: T3 gives every state/* key the `state` instance.
+    grep -qE '^Requires=.*zfs-ready@state\.service' "$unit" &&
+        grep -qE '^After=.*zfs-ready@state\.service' "$unit"
 }
 
 @test "there is no publisher left beside the feed" {

@@ -250,10 +250,10 @@ collector_stages() { # instance -> number of stages the merged unit runs
 }
 
 @test "the template waits for its datasets and the agent config" {
-  grep -qE '^Requires=.*zfs-ready@state-agent-local\.service' "$template" &&
-    grep -qE '^After=.*zfs-ready@state-agent-local\.service' "$template" &&
-    grep -qE '^Requires=.*zfs-ready@state-agent-feeds\.service' "$template" &&
-    grep -qE '^After=.*zfs-ready@state-agent-feeds\.service' "$template" &&
+  # T3 merged every state dataset under tank/state, so there is one probe to
+  # wait for: a per-dataset instance is one systemd can never start.
+  grep -qE '^Requires=.*zfs-ready@state\.service' "$template" &&
+    grep -qE '^After=.*zfs-ready@state\.service' "$template" &&
     grep -qE '^Requires=.*agent-config\.service' "$template" &&
     grep -qE '^After=.*agent-config\.service' "$template"
 }

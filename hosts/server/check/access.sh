@@ -222,6 +222,27 @@ while IFS= read -r finding; do
 done < <(dataset_mount_findings hosts/server/units/quadlet)
 
 check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/server/units/systemd/zfs-ready@.service'
+# T3 merged the state datasets into one root, so every state key shares the
+# `state` probe: a unit that still requires `zfs-ready@state-<name>` waits on an
+# instance the table cannot produce, and the consumer fails to start. The volume
+# loop above reads only units/quadlet, so the system units get their own sweep.
+declare -A ready_instances=()
+for _key in "${dataset_order[@]}"; do
+  ready_instances[$(readiness_instance "$_key")]=1
+done
+for _key in "${lifecycle_ready[@]}"; do
+  ready_instances[$_key]=1
+done
+unset _key
+while IFS= read -r unit; do
+  while IFS= read -r named; do
+    if [[ -n ${ready_instances[$named]:-} ]]; then
+      ok "$unit requires zfs-ready@$named, a table instance"
+    else
+      bad "$unit requires zfs-ready@$named, which no dataset key produces"
+    fi
+  done < <(grep -oE 'zfs-ready@[A-Za-z0-9_-]+' "$unit" | sed 's/zfs-ready@//' | sort -u)
+done < <(ls hosts/server/units/systemd/*.service)
 check "image enables the cache readiness probe" has 'zfs-ready@cache.service' hosts/server/Containerfile
 check "image enables the cache quota unit" has 'cache-quota.service' hosts/server/Containerfile
 # /usr/local is a symlink into /var on bootc: a helper installed there does not
