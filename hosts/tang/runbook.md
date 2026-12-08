@@ -175,7 +175,7 @@ the recorded value.
   printf '%s\n' '<thumbprint from §1>' >/tmp/tang-restore.expected
   python3 hosts/tang/scripts/expected-thumbprint.py \
     --keys-dir /tmp/tang-restore --expected /tmp/tang-restore.expected
-  tar -C /tmp/tang-restore -cf /tmp/tang-keys.tar .
+  tar -C /tmp/tang-restore -cf - . >/tmp/tang-keys.tar   # the set, names unchanged
   scp /tmp/tang-keys.tar smores@10.0.0.193:/tmp/tang-keys.tar
   shred -u /tmp/tang-keys.tar
 )
