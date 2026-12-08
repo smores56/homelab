@@ -806,9 +806,11 @@ The CLI is not in the image. The general deployment mounts `/srv/git` and the
 wrapper runs `/srv/git/github.com/smores56/ai-sdlc/sdlc_issues.py`. The general
 workspace's `skills/` is a symlink to that checkout's `skills/`, so an agent
 edit is a checkout edit, not a copy in the state dataset. The agent commits and
-pushes there with the machine credential. A missing checkout warns and leaves
-the existing workspace path alone, and `sdlc` exits non-zero; it never falls
-back to a stale vendored copy.
+pushes there with the machine credential. A missing checkout warns and removes a
+workspace `skills/` that is a symlink, so nanobot can create a real directory
+instead of crash-looping on the dangling link; the next seed run with the
+checkout present links it again. `sdlc` exits non-zero; it never falls back to a
+stale vendored copy.
 
 The first start after this change moves an old real `skills/` directory to
 `skills.pre-symlink.<utc>` and creates the link. The hourly `git-fetch.timer`
