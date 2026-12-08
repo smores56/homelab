@@ -2984,6 +2984,17 @@ sudo systemctl stop platform-update.timer restic-backup-ssd.timer \
   restic-backup-hdd.timer restic-backup-r2.timer
 ```
 
+Then stop the tenant's own user manager, which nothing above touches. Linger
+keeps `user@<uid>.service` running around a lone systemd and dbus with no login
+behind it, the migration refuses while it is active, and only disabling linger
+keeps it down after the reboot. The uid is the account's own, `id -u apps`
+(972 on the live host):
+
+```sh
+sudo loginctl disable-linger apps
+sudo systemctl stop user@972.service
+```
+
 Read the plan. It names the account, both trees and the stale readiness instance:
 
 ```sh
