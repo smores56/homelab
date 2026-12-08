@@ -263,9 +263,9 @@ contains() {
 # for an interface that a box with no auth key never creates.
 @test "the edge firewall is reasserted by units, before firewalld and after tailscaled" {
 	contains 'Before=firewalld.service' \
-		"$edge_rootfs/usr/lib/systemd/system/firewall-zones.service"
+		lib/systemd/units/firewall-zones.service.in
 	contains 'ExecStart=/usr/libexec/firewall-zones' \
-		"$edge_rootfs/usr/lib/systemd/system/firewall-zones.service"
+		lib/systemd/units/firewall-zones.service.in
 	contains '/etc/firewalld/zones/' "$edge_rootfs/usr/libexec/firewall-zones"
 	contains 'DefaultZone=drop' "$edge_rootfs/usr/libexec/firewall-zones"
 	# NetworkManager re-asserts the zone it reads from the connection profile, so

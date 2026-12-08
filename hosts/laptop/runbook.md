@@ -219,8 +219,11 @@ starts at the first login with nothing to type. The GUI is loopback only:
 `http://127.0.0.1:8384`.
 
 1. Add smortress as a device by the ID its own GUI shows under Actions → Show ID,
-   with the address `tcp://smortress:22000`. Tailscale must be up: the ACL admits
-   22000 only on the tailnet.
+   with the address `tcp://smortress:22000`. The identity is
+   `/var/lib/state/syncthing/config` on the server: if that dataset is not the
+   mount there, Syncthing generates a fresh ID and every peer silently stops
+   matching, so check `findmnt -T /var/lib/state/syncthing/config` before adding
+   the device.
 2. Accept the laptop on the smortress GUI and share the one folder with it as
    Send & Receive: ID `files` (`/srv/files` there), holding `todos/`, `notes/`
    and `vault/`. Accept it on the laptop at `~/Sync`, the dir dotfiles creates.
@@ -231,6 +234,14 @@ starts at the first login with nothing to type. The GUI is loopback only:
 systemctl --user status syncthing
 ls -ld ~/Sync ~/Sync/todos
 ```
+
+The LAN is the path that works. The image's public zone opens 22000/tcp and
+22000/udp, so a peer on the same network dials in directly; `tailscale0` is in no
+zone because tailscaled runs with `netfilter-mode=on` and its own rules accept
+the tailnet, gated by the ACL. The ACL does not admit smortress → laptop on 22000
+today, so an off-LAN laptop syncs through a relay — slower, and still correct.
+Both ends dialing out is what made a closed port look healthy: the phone's
+connections are `tcp-client`, so only the LAN rule ever mattered.
 
 A laptop that still serves the folder from `/var/srv/files` moves it once. Both
 paths are on `/var` (check that `findmnt -T /var/srv/files` and

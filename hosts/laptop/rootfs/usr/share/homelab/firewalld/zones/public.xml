@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Public</short>
+  <description>The base's public zone with Syncthing's port added. The service list is the base package's -- ssh, mdns, dhcpv6-client -- and is written out here rather than left to it, so the one difference is readable in the tree; the image check fails when a base that adds or drops a service leaves this file behind. The port is what the file plane needs on a LAN: without it a peer on the same network cannot dial in and both sides relay, and only outbound dials (the phone, the tailnet) ever looked healthy. tailscale0 is deliberately in no zone: tailscaled runs with netfilter-mode=on and its own rules accept the tailnet path, so that path is gated by the tailnet ACL and firewalld here owns the wired and wireless interfaces alone.</description>
+  <service name="ssh"/>
+  <service name="mdns"/>
+  <service name="dhcpv6-client"/>
+  <port port="22000" protocol="tcp"/>
+  <port port="22000" protocol="udp"/>
+  <forward/>
+</zone>

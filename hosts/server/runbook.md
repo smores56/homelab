@@ -1255,6 +1255,31 @@ curl -fsS -o /dev/null -w '%{http_code}\n' https://sync.<tailnet>.ts.net/rest/no
 tailscale serve status                              # no :10000 entry
 ```
 
+The identity and the peer list live in `/var/lib/state/syncthing/config`, and
+they are only there while `tank/state/syncthing-config` is mounted at that path.
+A child dataset still mounted at the pre-T3 `/var/lib/syncthing/config` leaves
+the path the unit reads as a plain directory on `tank/state`: Syncthing starts
+against it, generates a certificate, and its device ID changes, which makes every
+peer's record stale while the GUI and the LAN listener still look healthy. Read a
+device-ID mismatch as this first:
+
+```sh
+findmnt -T /var/lib/state/syncthing/config      # want tank/state/syncthing-config, not tank/state
+zfs list -o name,mountpoint tank/state/syncthing-config
+```
+
+The recovery is a copy of the real tree onto the path the unit reads, with the
+daemon stopped so it cannot write into the directory being replaced:
+
+```sh
+sudo systemctl stop syncthing.service
+sudo rsync -a --delete /var/lib/syncthing/config/ /var/lib/state/syncthing/config/
+sudo systemctl start syncthing.service
+```
+
+The old ID is back afterwards, so no peer needs re-adding. Keep the legacy mount
+until a sync cycle is clean, then retire it with `sudo zfs set canmount=off`.
+
 A route that still answers on `10000` is a stale handler:
 `sudo systemctl start tailscale-serve.service` retires it, or do it by
 hand with `tailscale serve --https=10000 off`.

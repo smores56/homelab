@@ -17,6 +17,41 @@ else
   bad "syncthing is installed and enabled globally, and the image declares no file root"
 fi
 
+# The zone is the image's, not the base's: firewalld reads /etc and /etc is never
+# overlaid, so the tree ships the zone and a unit installs it before firewalld
+# starts. Syncthing needs 22000 on the LAN -- a peer that cannot dial in leaves
+# both ends relaying, and outbound-only dials look healthy while it happens --
+# while the tailnet stays Tailscale's: netfilter-mode=on means its own rules
+# accept tailscale0, gated by the tailnet ACL, so no zone may bind that
+# interface.
+zone=rootfs/usr/share/homelab/firewalld/zones/public.xml
+unit=$repo/lib/systemd/units/firewall-zones.service.in
+if grep -qF '<port port="22000" protocol="tcp"/>' "$zone" &&
+  grep -qF '<port port="22000" protocol="udp"/>' "$zone" &&
+  grep -qF '<service name="ssh"/>' "$zone" &&
+  grep -qF '<service name="mdns"/>' "$zone" &&
+  grep -qF '<service name="dhcpv6-client"/>' "$zone"; then
+  ok "the laptop's public zone opens Syncthing's port and keeps the base's services"
+else
+  bad "the laptop's public zone opens Syncthing's port and keeps the base's services"
+fi
+if grep -qF 'install -D -m 0644 /usr/share/homelab/firewalld/zones/public.xml /etc/firewalld/zones/public.xml' \
+  rootfs/usr/libexec/firewall-zones &&
+  grep -qxF 'Before=firewalld.service' "$unit" &&
+  grep -qxF 'WantedBy=firewalld.service' "$unit" &&
+  grep -qxF 'ExecStart=/usr/libexec/firewall-zones' "$unit" &&
+  grep -qF 'lib/systemd/units/firewall-zones.service.in' Containerfile &&
+  grep -qF 'firewall-zones.service' Containerfile; then
+  ok "the zone is installed before firewalld starts, and the image enables that unit"
+else
+  bad "the zone is installed before firewalld starts, and the image enables that unit"
+fi
+if grep -rqF 'interface name="tailscale0"' rootfs/usr/share/homelab/firewalld/ 2>/dev/null; then
+  bad "no shipped zone binds tailscale0, which Tailscale's own rules own"
+else
+  ok "no shipped zone binds tailscale0, which Tailscale's own rules own"
+fi
+
 # The Noctalia Tailnet widget runs the CLI as smores. Tailscale only persists
 # the operator preference once a profile exists: an ExecStartPost on
 # tailscaled runs before the first login, and the root-run first `tailscale up`
