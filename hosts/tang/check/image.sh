@@ -174,13 +174,16 @@ rm -rf "$plane" "$templates"
 # --- greenboot ----------------------------------------------------------------
 
 gb=$repo/lib/greenboot/assertions.d/tang/10-health.sh
-if [[ -x $gb ]] &&
+if [[ -f $gb ]] &&
+  grep -qE '^assertions\(\)' "$gb" &&
+  grep -qE '^check_name=' "$gb" &&
+  grep -qE '^budget=' "$gb" &&
   grep -qF 'no keys staged yet' "$gb" &&
   grep -qF 'tang-show-keys 7654' "$gb" &&
   grep -qF '/etc/homelab/expected-thumbprint' "$gb"; then
-  ok "greenboot passes an empty key directory and checks the advert once keys exist"
+  ok "greenboot's tang assertion defines assertions() and checks the advert once keys exist"
 else
-  bad "greenboot passes an empty key directory and checks the advert once keys exist"
+  bad "greenboot's tang assertion defines assertions() and checks the advert once keys exist"
 fi
 
 # The runner is the program greenboot executes; installing only the assertion

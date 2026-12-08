@@ -349,7 +349,7 @@ if grep -qE 'smortress|smorespro|smoresnet|sammohr' "$runner"; then
 else
   ok 'the greenboot check carries no host'
 fi
-for host in server edge; do
+for host in server edge tang; do
   dir=$lib/greenboot/assertions.d/$host
   count=$(find "$dir" -maxdepth 1 -name '*.sh' -type f 2>/dev/null | wc -l)
   if [[ $count == 1 ]]; then

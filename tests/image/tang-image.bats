@@ -56,7 +56,8 @@ the bind unit stops waiting for the join|the bind unit runs the helper for the t
 the update unit applies what it staged|the update unit only stages a deployment|lib/hosts.d/tang.env|s#^PLANE_UPGRADE_ARGS=""#PLANE_UPGRADE_ARGS=" --apply"#
 the vendor updater stops being masked|the update unit only stages a deployment|hosts/tang/Containerfile|s#systemctl mask bootc-fetch-apply-updates.timer ##
 a token lands in the tree|no private key or token in the tree|hosts/tang/rootfs/etc/ssh/sshd_config.d/10-hardening.conf|a # tskey-abc
-the greenboot check stops reading the advert|greenboot passes an empty key directory and checks the advert once keys exist|lib/greenboot/assertions.d/tang/10-health.sh|s#tang-show-keys 7654#true#
+the greenboot check stops reading the advert|greenboot's tang assertion defines assertions() and checks the advert once keys exist|lib/greenboot/assertions.d/tang/10-health.sh|s#tang-show-keys 7654#true#
+the greenboot assertion stops defining assertions()|greenboot's tang assertion defines assertions() and checks the advert once keys exist|lib/greenboot/assertions.d/tang/10-health.sh|s#^assertions() {#assertions_gone() {#
 the greenboot runner stops shipping|the Containerfile installs the greenboot runner at /etc/greenboot/check/required.d/10-health.sh|hosts/tang/Containerfile|s#/etc/greenboot/check/required.d/10-health.sh#/etc/greenboot/assertions.d/10-health.sh#
 the policy table names another key|the host rejects by default and trusts only the platform repository under the tang key|lib/containers/policy.d/tang.json|s#/etc/pki/containers/homelab.pub#/etc/pki/containers/other.pub#
 EOF
@@ -97,6 +98,88 @@ EOF
     assert_success
     run grep -q 'fedora-iot:\[0-9\]+-aarch64' scripts/build-image.sh
     assert_success
+}
+
+# The shared runner sources the assertion and calls assertions(); a file without
+# it makes the runner exit 1 after every keyed boot. These tests drive the real
+# runner against the real assertion with curl and tang-show-keys stubbed, so the
+# green and red verdicts are the ones a boot produces.
+
+tang_greenboot_env() {
+    local bin=$BATS_TEST_TMPDIR/bin root=$BATS_TEST_TMPDIR/greenboot-root
+    rm -rf "$bin" "$root"
+    mkdir -p "$bin" "$root/keys"
+    cat >"$bin/curl" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STUB_LOG"
+exit "${STUB_CURL_EXIT:-0}"
+STUB
+    cat >"$bin/tang-show-keys" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "${STUB_TANG_KEYS:-}"
+exit "${STUB_TANG_EXIT:-0}"
+STUB
+    chmod 0755 "$bin"/*
+    export STUB_LOG=$BATS_TEST_TMPDIR/probes
+    : >"$STUB_LOG"
+    export PATH=$bin:$PATH
+    export GREENBOOT_ASSERTIONS_DIR=$repo_root/lib/greenboot/assertions.d/tang
+    export GREENBOOT_TANG_BUDGET=0
+    export GREENBOOT_TANG_KEYS_DIR=$root/keys
+    export GREENBOOT_TANG_EXPECTED=$root/expected-thumbprint
+}
+
+@test "greenboot passes a fresh tang host with no key staged" {
+    tang_greenboot_env
+    run lib/greenboot/required.d/10-health.sh
+    assert_success
+    assert_contains "$output" "10-tang-health: no keys staged yet"
+    assert_equal "$(wc -l <"$STUB_LOG")" 0
+}
+
+@test "greenboot passes when the advert carries the staged thumbprint" {
+    tang_greenboot_env
+    thp=fixture-thumbprint
+    touch "$GREENBOOT_TANG_KEYS_DIR/$thp.jwk"
+    printf '%s\n' "$thp" >"$GREENBOOT_TANG_EXPECTED"
+    STUB_TANG_KEYS=$thp run lib/greenboot/required.d/10-health.sh
+    assert_success
+    assert_contains "$output" "10-tang-health: advert answers"
+}
+
+@test "greenboot fails a keyed host with no staged thumbprint" {
+    tang_greenboot_env
+    touch "$GREENBOOT_TANG_KEYS_DIR/any.jwk"
+    STUB_TANG_KEYS=any run lib/greenboot/required.d/10-health.sh
+    assert_failure
+    assert_contains "$output" "expected"
+    assert_contains "$output" "expected-thumbprint is empty or missing"
+}
+
+@test "greenboot fails a keyed host whose advert does not answer" {
+    tang_greenboot_env
+    touch "$GREENBOOT_TANG_KEYS_DIR/any.jwk"
+    printf '%s\n' any >"$GREENBOOT_TANG_EXPECTED"
+    STUB_CURL_EXIT=22 run lib/greenboot/required.d/10-health.sh
+    assert_failure
+    assert_contains "$output" "10-tang-health: advert: did not answer on 7654"
+}
+
+@test "greenboot fails an advert that lacks the staged thumbprint" {
+    tang_greenboot_env
+    thp=fixture-thumbprint
+    touch "$GREENBOOT_TANG_KEYS_DIR/$thp.jwk"
+    printf '%s\n' other-thumbprint >"$GREENBOOT_TANG_EXPECTED"
+    STUB_TANG_KEYS=$thp run lib/greenboot/required.d/10-health.sh
+    assert_failure
+    assert_contains "$output" "does not carry the staged thumbprint other-thumbprint"
+}
+
+@test "the tang assertion is data the shared runner can call" {
+    assertions=lib/greenboot/assertions.d/tang/10-health.sh
+    grep -qE '^assertions\(\)' "$assertions" || fail "$assertions defines no assertions()"
+    grep -qE '^check_name=' "$assertions" || fail "$assertions names no check"
+    grep -qE '^budget=' "$assertions" || fail "$assertions sets no budget"
 }
 
 # --- the offline artifact proof ------------------------------------------------

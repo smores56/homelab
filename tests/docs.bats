@@ -106,6 +106,10 @@ load helpers
     assert grep -qF 'tang-show-keys 7654' <<<"$drill"
     assert grep -qF '/etc/homelab/expected-thumbprint' <<<"$drill"
     assert grep -qF 'clevis luks pass -d /dev/disk/by-partlabel/root' <<<"$drill"
+    assert grep -qF 'chmod 0400 /run/root-clevis.key' <<<"$drill"
+    assert grep -qF 'shred -u /run/root-clevis.key' <<<"$drill"
+    assert grep -qF 'greenboot-healthcheck.service' <<<"$drill"
+    assert grep -qF '/etc/homelab/tailscale-authkey' <<<"$drill"
     assert grep -qF 'curl -fsS http://10.0.0.193:7654/adv' <<<"$drill"
 }
 
@@ -253,7 +257,9 @@ PY
     assert grep -qF 'clevis luks bind -y -k -' <<<"$bind"
     assert grep -qF '"thp"' <<<"$bind"
     assert grep -qF 'clevis luks pass -d /dev/disk/by-partlabel/root -s' <<<"$rebind"
-    assert grep -qF 'shred -u /tmp/k' <<<"$rebind"
+    assert grep -qF 'chmod 0400 /run/root-clevis.key' <<<"$rebind"
+    assert grep -qF 'shred -u /run/root-clevis.key' <<<"$rebind"
+    refute grep -qF '>/tmp/k' <<<"$rebind"
 }
 
 # A backup run is a service backup inside one snapshot, and the operator steps

@@ -7,6 +7,13 @@ smortress's LUKS `sss` policy (Tang + TPM2 on PCR 7, threshold 2).
 The machine name is `smorespi`; the host tree is named by role, `hosts/tang`,
 the way `hosts/server` is `smortress`.
 
+The board runs Debian today. This page is the first install of the image, in the
+order an operator runs it, and then the way back: the rollback is software and
+needs no old SD card. The Debian card is the abort while it is still in the
+board, and it is retired once the drill in §11 passes. Every `sudo` step below
+is run by a person at a console or an interactive SSH session; nothing on the Pi
+runs this page.
+
 ## What must not change
 
 - The URL, the port and the two JWK files. The Clevis token in smortress's LUKS
@@ -18,205 +25,204 @@ the way `hosts/server` is `smortress`.
 
 ## 1. Before the change
 
-On this machine:
+The Debian Pi is not this repository's system: its account and its keys are the
+operator's. Reach it at its console, or over SSH with an account and password it
+admits; do not count on the repository's keys there. The reads below change
+nothing.
 
 ```sh
-homelab=/srv/git/github.com/smores56/homelab-platform
-ssh smorespi -o User=root 'sh -c "cat /etc/os-release; dpkg -l tang | tail -1"'
-ssh smorespi -o User=root 'sha256sum /var/db/tang/*.jwk'
-ssh smorespi -o User=root 'tang-show-keys 7654'
+# at the Debian Pi's console
+cat /etc/os-release
+dpkg -l tang | tail -1
+sudo sh -c 'sha256sum /var/db/tang/*.jwk /var/db/tang/.[!.]*.jwk 2>/dev/null'
+sudo tang-show-keys 7654
+lsblk -dno NAME,SERIAL,SIZE,TRAN
 ```
 
-Record every `sha256sum` line — a retired key keeps a leading `.` and the glob
-hides it, so the set is every attachment, not two — and the thumbprint from
-`tang-show-keys`. Compare the thumbprint with the value smortress was installed
-with:
+Record every `sha256sum` line -- a retired key keeps a leading `.` and the glob
+hides it, so the set is every attachment, not two -- the thumbprint from
+`tang-show-keys`, and the Debian card's serial (or, if the reader reports none,
+its model and size). The serial is what step 3 refuses to write. Compare the
+thumbprint with the value smortress was installed with, on the operator machine:
 
 ```sh
-cat /srv/git/github.com/smores56/homelab-platform/hosts/server/ignition/operator/tang-thumbprint
+# on the operator machine
+homelab=/srv/git/github.com/smores56/homelab-platform
+cd "$homelab"
+cat hosts/server/ignition/operator/tang-thumbprint
 ```
 
 They must match. If they do not, stop: the binding and the server disagree
 about which key is the estate's, and copying either one forward would break an
 unattended boot.
 
-Then prove smortress still has its way in without Tang:
+Then prove smortress still has its way in without Tang. The keyslot listing
+alone is not the proof; the passphrase has to open the volume:
 
 ```sh
+# on smortress
 sudo cryptsetup luksDump /dev/disk/by-partlabel/root | sed -n '/^Keyslots:/,/^Tokens:/p'
+sudo cryptsetup open --test-passphrase /dev/disk/by-partlabel/root
 ```
 
-A passphrase keyslot has to be there beside the Clevis token. If it is not, add
-it first (`hosts/server/runbook.md` §1.6) — without it this change has no
-fallback.
-
-## 2. Build and publish
-
-```sh
-cd "$homelab"
-git switch main && git pull --ff-only
-scripts/build-image.sh tang          # local proof; needs podman and binfmt for arm64
-```
-
-CI publishes on any change under `hosts/tang/`, or by hand:
-
-```sh
-gh workflow run publish-tang-image.yml
-gh run watch
-```
-
-The run summary names the signed digest and the tag it moved. It builds on an
-arm64 runner because the base is arm64 by tag, and it moves `:latest` only after
-the digest is signed and verified -- and `:latest` is what this host tracks.
-
-## 3. The SD card
-
-Two cards, never one: the old card is the rollback and is never written.
-
-Stage the operator inputs the renderer reads -- gitignored, and read from
-`hosts/tang/ignition/operator/`. The PIV 9a public keys are the same ones that
-open smores, the PSK is the SmoresNet one, and the hash is the `smores`
-account's sha512crypt hash (the value `smores.password_hash` holds in
-`secrets/boot.json`):
-
-```sh
-install -d -m 0700 hosts/tang/ignition/operator
-$EDITOR hosts/tang/ignition/operator/piv-9a-key     # one `ssh-ed25519 ...` per line
-printf '%s\n' '<SmoresNet PSK>' > hosts/tang/ignition/operator/wifi-psk
-(umask 077; openssl passwd -6 > hosts/tang/ignition/operator/password-hash)
-hosts/tang/scripts/render-ignition.sh --check
-```
-
-`--check` renders the document with butane and writes nothing. The write itself
-is one command, run as root because `arm-image-installer` refuses a non-root
-caller: it downloads the URL pinned in `hosts/tang/pins.env`, verifies the
-bytes with `sha256sum -c`, renders the ignition, and only then opens the card. A
-checksum mismatch exits before `arm-image-installer` runs:
-
-```sh
-sudo hosts/tang/scripts/provision-sd.sh --media /dev/sdX
-```
-
-To fetch and verify the image without a card (the download pre-flight), omit
-`--media`. `arm-image-installer` is the Fedora package; the script refuses if it
-is not on PATH. The installer embeds the rendered document at
-`/ignition/config.ign` and adds `ignition.config.file=/ignition/config.ign` to
-the boot arguments, so first boot needs no network server.
-
-## 4. First boot
-
-The Ignition document is the rendered one from §3: the hostname, the `smores`
-user with the PIV 9a public keys and the account hash, the `SmoresNet` WiFi
-keyfile with `zone=lan`, and sshd enabled. It is embedded in the card; there is
-no server and no `ignition.config.url=` step.
-
-`arm-image-installer` wrote `ignition.firstboot=1
-ignition.config.file=/ignition/config.ign` into the boot partition, so U-Boot
-needs no added kernel argument. If the card was written by hand instead, embed
-the rendered document at `/ignition/config.ign` and use the same
-`ignition.config.file`, or serve it for exactly one boot and point first boot at
-it with `ignition.config.url=http://<operator>:<port>/tang.ign`; remove the
-served or embedded document after the first boot.
-
-Confirm the board boots, the WiFi associates, and `ssh smores` works. Keep the
-LAN SSH open: it is the break-glass path when the tailnet is down.
-
-## 5. The Tang keys
-
-The image carries none, and the socket serves nothing until they arrive.
-
-```sh
-# on the old Pi, stream the two files (never print them)
-sudo tar -C /var/db/tang -cf - . | ssh smores@<new-host> 'sudo tar -C /var/db/tang -xf -'
-# then, on the new host
-sudo chown -R tang:tang /var/db/tang
-sudo chmod 0440 /var/db/tang/*.jwk
-sudo restorecon -R /var/db/tang
-sha256sum /var/db/tang/*.jwk       # must equal step 1, line for line
-sudo tang-show-keys 7654           # must equal step 1's thumbprint
-```
-
-Copy names as well as bytes: `tangd-keygen` names each file after its
-thumbprint, and a second key under another name would join the advert.
-
-If the thumbprint is the expected one, stage it so greenboot checks it after
-every future boot:
-
-```sh
-sudo install -d -m 0755 /etc/homelab
-echo '<thumbprint from step 1>' | sudo tee /etc/homelab/expected-thumbprint
-sudo chmod 0644 /etc/homelab/expected-thumbprint
-```
+A passphrase keyslot has to be there beside the Clevis token, and
+`--test-passphrase` has to exit 0. If the keyslot is missing, add it first
+(`hosts/server/runbook.md` §1.6) -- without it this change has no fallback. If
+the passphrase does not open the volume, stop and restore it from the kit.
 
 ### Export the key set to the kit
 
-The cards are a spare, not a backup, and without the key set every Clevis-bound
-disk falls back to the passphrase added in §1.6 at a console. Copy the set to the
-**homelab core recovery** Bitwarden item as file attachments, and put the advert
-thumbprint in a custom field. Attach every `.jwk` (a rotation leaves more than two
-until the old key is retired), never print a key, and keep each file's name: a
-leading `.` marks a key rotated and keeps it out of the advert.
+The Debian card is a spare, not a backup, and the card that replaces it carries
+no key. Copy the set to the **homelab core recovery** Bitwarden item as file
+attachments before the Debian card leaves the board, and put the advert
+thumbprint in a custom field. Attach every `.jwk` (a rotation leaves more than
+two until the old key is retired), never print a key, and keep each file's name:
+a leading `.` marks a key rotated and keeps it out of the advert.
+
+The archive is made as root on the Debian Pi, written to a file so the binary
+tar stream never crosses a TTY, then read by the operator account. `ssh -t` is
+what lets `sudo` prompt; no step here assumes passwordless sudo. Record the set
+and the advert again from the Pi side before the archive is made:
 
 ```sh
-# on the Pi: the file names are the set, retired keys included
+# at the Debian Pi's console: the file names are the set, retired keys included
 sudo sha256sum /var/db/tang/*.jwk
 sudo sh -c 'cd /var/db/tang && sha256sum -- .[!.]*.jwk 2>/dev/null'   # rotated out of the advert
 sudo tang-show-keys 7654
 ```
 
-Attach every `.jwk` and record the thumbprint from the second command. The
-restore below copies the files back under exactly those names; the kit item's
-acceptance is the attachment names and the advert thumbprint, line for line.
+```sh
+# on the operator machine, from the Debian Pi
+(
+  set -euo pipefail
+  umask 077
+  trap 'ssh -t smorespi "sudo shred -u /run/tang-keys.tar 2>/dev/null || true"' EXIT
+  ssh -t smorespi 'sudo sh -c "tar -C /var/db/tang -cf - . > /run/tang-keys.tar && chown $(id -un) /run/tang-keys.tar && chmod 0400 /run/tang-keys.tar"'
+  install -d -m 0700 /tmp/tang-export
+  scp smorespi:/run/tang-keys.tar /tmp/tang-export/tang-keys.tar
+  ssh -t smorespi 'sudo shred -u /run/tang-keys.tar'
+  tar -C /tmp/tang-export -xf /tmp/tang-export/tang-keys.tar
+  shred -u /tmp/tang-export/tang-keys.tar
+)
+```
+
+Then compare the local copies with the values recorded above and attach every
+`.jwk` to the kit item under exactly the names `ls -A` prints:
+
+```sh
+# on the operator machine
+ls -A /tmp/tang-export
+shopt -s nullglob dotglob
+keys=(/tmp/tang-export/*.jwk)
+shopt -u nullglob dotglob
+((${#keys[@]})) || { echo "no .jwk exported"; exit 1; }
+sha256sum "${keys[@]}"
+```
+
+A missing or extra line is a failed export: stop, do not attach a partial set,
+and do not shred the local copies until Bitwarden reports every attachment
+uploaded. The kit item's acceptance is the attachment names, the `sha256sum`
+lines and the advert thumbprint, line for line.
+
+```sh
+# on the operator machine, after the uploads are confirmed
+find /tmp/tang-export -type f -exec shred -u {} +
+rmdir /tmp/tang-export
+```
+
+### Escrow the rebuild inputs
+
+The renderer reads three operator files from `hosts/tang/ignition/operator/`
+(gitignored), and a rebuilt card needs all three before `provision-sd.sh` will
+write it. The PIV 9a public keys are the ones that open smores and can be
+re-derived from the YubiKeys. The WiFi PSK and the `smores` account hash cannot:
+the PSK is the SmoresNet one, and the hash is `["smores"]["password_hash"]` in
+`secrets/boot.json`. Attach both files to the **homelab core recovery** item now,
+names unchanged, so the rebuild path in §11 does not depend on a working
+`secrets/` checkout:
+
+```sh
+# on the operator machine, in the repository
+ls -l hosts/tang/ignition/operator/piv-9a-key \
+  hosts/tang/ignition/operator/wifi-psk \
+  hosts/tang/ignition/operator/password-hash
+sha256sum hosts/tang/ignition/operator/wifi-psk \
+  hosts/tang/ignition/operator/password-hash
+```
+
+Attach `wifi-psk` and `password-hash` from that directory to the kit item, and
+record the two `sha256sum` lines with the advert thumbprint. Never print either
+value; §11 compares the kit copies against those hashes before the card is wiped.
 
 ### Restore the key set from the kit
 
-A fresh card carries the image and no key, so the socket serves nothing until
-the kit's attachments arrive. Download every `.jwk` from the
-**homelab core recovery** item; the names are the thumbprints, so keep them,
-including a leading `.` on a key retired out of the advert.
+The rebuilt Pi has the image and no key, and the attachments are on the
+operator machine, so the set has to cross the wire before the install. Download
+every `.jwk` from the **homelab core recovery** item; the names are the
+thumbprints, so keep them, including a leading `.` on a key retired out of the
+advert. Prove the kit copy cold, before it crosses the wire: the checker derives
+each thumbprint from the file and requires one advertised signing key to carry
+the recorded value.
 
 ```sh
 # on the operator machine, after downloading the attachments
-umask 077
-install -d -m 0700 /tmp/tang-restore
-cp -a /path/to/attachments/. /tmp/tang-restore/
+(
+  set -euo pipefail
+  umask 077
+  trap 'shred -u /tmp/tang-keys.tar 2>/dev/null || true' EXIT
+  install -d -m 0700 /tmp/tang-restore
+  cp -a /path/to/attachments/. /tmp/tang-restore/
+  printf '%s\n' '<thumbprint from §1>' >/tmp/tang-restore.expected
+  python3 hosts/tang/scripts/expected-thumbprint.py \
+    --keys-dir /tmp/tang-restore --expected /tmp/tang-restore.expected
+  tar -C /tmp/tang-restore -cf /tmp/tang-keys.tar .
+  scp /tmp/tang-keys.tar smores@10.0.0.193:/tmp/tang-keys.tar
+  shred -u /tmp/tang-keys.tar
+)
 ```
 
-The rebuilt Pi has the image and no key, and the attachments are on the
-operator machine, so the set has to cross the wire before the install:
+On the Pi, extract the archive as root into a private directory, install only
+the `.jwk` files with Tang's ownership, and prove the names, checksums and
+advert:
 
 ```sh
-# on the operator machine, to the rebuilt Pi
-tar -C /tmp/tang-restore -cf - . |
-  ssh smorespi -o User=root 'umask 077; install -d -m 0700 /tmp/tang-restore &&
-    tar -C /tmp/tang-restore -xf -'
-```
-
-On the rebuilt Pi:
-
-```sh
+# on the Pi
+sudo sh -c 'umask 077; install -d -m 0700 /tmp/tang-restore && tar -C /tmp/tang-restore -xf /tmp/tang-keys.tar && shred -u /tmp/tang-keys.tar'
 sudo install -d -o tang -g tang -m 0750 /var/db/tang
 sudo find /tmp/tang-restore -maxdepth 1 -type f -name '*.jwk' \
   -exec install -o tang -g tang -m 0440 {} /var/db/tang/ \;
 sudo restorecon -R /var/db/tang
 ls -A /var/db/tang                    # every attachment, names unchanged
+sudo sh -c 'sha256sum /var/db/tang/*.jwk /var/db/tang/.[!.]*.jwk 2>/dev/null'   # every line from §1
 sudo tang-show-keys 7654              # the thumbprint in the custom field
 ```
 
-The two checks are the kit's acceptance: `/var/db/tang` holds the attachment
-names, and the advertised thumbprint is the custom-field value. When both match,
-stage the thumbprint for greenboot as step 5 does:
+When both checks match, stage the thumbprint for greenboot and prove it from
+the files before the next boot. The checker is a script, so copy it to the Pi
+and run it there; it must print `<thumbprint> matches <file>.jwk`.
 
 ```sh
+# on the operator machine
+scp hosts/tang/scripts/expected-thumbprint.py smores@10.0.0.193:/tmp/expected-thumbprint.py
+```
+
+```sh
+# on the Pi
 sudo install -d -m 0755 /etc/homelab
 echo '<thumbprint from the kit>' | sudo tee /etc/homelab/expected-thumbprint
 sudo chmod 0644 /etc/homelab/expected-thumbprint
-find /tmp/tang-restore -type f -exec shred -u {} +
-rmdir /tmp/tang-restore
+sudo python3 /tmp/expected-thumbprint.py
+rm -f /tmp/expected-thumbprint.py
+sudo find /tmp/tang-restore -type f -exec shred -u {} +
+sudo rmdir /tmp/tang-restore
 ```
 
-`clevis luks pass` is the next proof on a host that is already bound; a rebuilt
-Pi whose key set changed is the re-bind below, not this restore.
+```sh
+# on the operator machine
+find /tmp/tang-restore -type f -exec shred -u {} +
+rm -f /tmp/tang-restore.expected
+rmdir /tmp/tang-restore
+```
 
 ### Re-bind a host when the key set is lost
 
@@ -230,7 +236,8 @@ Regenerate the server's keys first. `tangd-keygen` names each file after its
 thumbprint; the directory's current advert is the thumbprint to pin:
 
 ```sh
-sudo install -d -m 0755 /var/db/tang
+# on the Pi
+sudo install -d -o tang -g tang -m 0750 /var/db/tang
 sudo tangd-keygen /var/db/tang
 sudo chown tang:tang /var/db/tang/*.jwk
 sudo chmod 0440 /var/db/tang/*.jwk
@@ -249,201 +256,618 @@ stdin, `-y` accepts the advert. Unbind the old slot first, then bind the SSS
 policy with the same threshold and the new thumbprint:
 
 ```sh
+# at smortress's console
 sudo clevis luks list -d /dev/disk/by-partlabel/root
 sudo clevis luks unbind -d /dev/disk/by-partlabel/root -s <slot>
 sudo clevis luks bind -y -k - -d /dev/disk/by-partlabel/root sss \
   '{"t":2,"pins":{"tang":[{"url":"http://10.0.0.193:7654","thp":"<new thumbprint>"}],"tpm2":{}}}'
-# prove it without a reboot; the volume key must never reach the terminal
-sudo clevis luks pass -d /dev/disk/by-partlabel/root -s <new slot> >/tmp/k
-sudo shred -u /tmp/k
+# prove it without a reboot; the volume key never lands in a world-readable file
+slot=$(sudo clevis luks list -d /dev/disk/by-partlabel/root | awk -F: 'NR==1 {print $1}')
+test -n "$slot"
+sudo sh -c "clevis luks pass -d /dev/disk/by-partlabel/root -s $slot >/run/root-clevis.key && chmod 0400 /run/root-clevis.key"
+sudo test -s /run/root-clevis.key
+sudo shred -u /run/root-clevis.key
 ```
 
 `clevis luks regen` is not used here: it re-encrypts the config `luks list`
 prints, which drops the `thp` pin, so a regen silently downgrades the binding.
 
-## 6. The image
+## 2. Build and publish
 
 ```sh
+# on the operator machine, in the repository
+cd "$homelab"
+git switch main && git pull --ff-only
+scripts/build-image.sh tang          # local proof; needs podman and binfmt for arm64
+```
+
+CI publishes on any change under `hosts/tang/`, or by hand:
+
+```sh
+# on the operator machine
+gh workflow run publish-tang-image.yml
+gh run watch
+```
+
+The run summary names the signed digest, `:latest`, and a dated tag
+(`ghcr.io/smores56/homelab-platform/tang:YYYYMMDDTHHMMSSZ`) as the immutable
+rollback handle (`.github/workflows/publish-bootc.yml`). Record the dated tag
+with the thumbprint; §5 uses it to make the rollback target a Tang image, and
+§7 switches back to it. The run builds on an arm64 runner because the base is
+arm64 by tag, and it moves `:latest` only after the digest is signed and verified
+-- and `:latest` is what this host tracks.
+
+## 3. The SD card
+
+One card is written, and it is a spare. The Debian card stays in the powered-off
+board as the abort and is never written. Do not put the Debian card in the
+operator machine's reader, and do not remove it from the board until the spare
+has been written and is ready to take its place.
+
+Stage the operator inputs the renderer reads -- gitignored, and read from
+`hosts/tang/ignition/operator/`. On a rebuild these come from the kit; on the
+first install they are the files §1 escrowed. The PIV 9a public keys are the same
+ones that open smores, the PSK is the SmoresNet one, and the hash is the `smores`
+account's sha512crypt hash (the value `smores.password_hash` holds in
+`secrets/boot.json`):
+
+```sh
+# on the operator machine, in the repository
+install -d -m 0700 hosts/tang/ignition/operator
+$EDITOR hosts/tang/ignition/operator/piv-9a-key     # one `ssh-ed25519 ...` per line
+cp /path/to/kit/wifi-psk hosts/tang/ignition/operator/wifi-psk
+cp /path/to/kit/password-hash hosts/tang/ignition/operator/password-hash
+chmod 0600 hosts/tang/ignition/operator/wifi-psk \
+  hosts/tang/ignition/operator/password-hash
+hosts/tang/scripts/render-ignition.sh --check
+```
+
+`--check` renders the document with butane and writes nothing. Name the card
+first; the installer wants the block device, not a partition. The write refuses
+a card with no serial and a card whose serial is the Debian card's, so the abort
+path cannot be the target:
+
+```sh
+# on the operator machine
+lsblk -dno NAME,SERIAL,MODEL,SIZE,TRAN
+debian_serial='<serial recorded in §1>'
+target=/dev/sdX
+case $debian_serial in *'<'*|*'>'*)
+  echo "fill in the serial recorded in §1"; exit 1;; esac
+test -n "$debian_serial"
+test -n "$(lsblk -dno SERIAL "$target" | tr -d '[:space:]')" ||
+  { echo "no serial on $target: stop, use a reader that reports one"; exit 1; }
+test "$(lsblk -dno SERIAL "$target" | tr -d '[:space:]')" != "$debian_serial" ||
+  { echo "refusing to write the Debian abort card"; exit 1; }
+sudo hosts/tang/scripts/provision-sd.sh --media "$target"
+```
+
+The script downloads the URL pinned in `hosts/tang/pins.env`, verifies the bytes
+with `sha256sum -c`, renders the ignition, and only then opens the card. A
+checksum mismatch exits before `arm-image-installer` runs. To fetch and verify
+the image without a card (the download pre-flight), omit `--media`.
+`arm-image-installer` is the Fedora package; the script refuses if it is not on
+PATH. The installer embeds the rendered document with `--ignition`, so first
+boot needs no network server.
+
+## 4. First boot
+
+Power the Debian Pi off and put the new card in the same board: the MAC, the
+DHCP reservation and `10.0.0.193` follow the board, not the card.
+
+The Ignition document is the rendered one from §3: the hostname, the `smores`
+user with the PIV 9a public keys and the account hash, the `SmoresNet` WiFi
+keyfile with `zone=lan`, and sshd enabled. It is embedded in the card; there is
+no server and no `ignition.config.url=` step.
+
+The stock Fedora IoT image boots with no Tang: the package and the repository's
+configuration arrive with the derived image in §5, and the ignition's
+`tangd.socket` enable is a dangling link until then. A board that does not reach
+this point has touched nothing in the estate; put the Debian card back and read
+the console.
+
+A fresh card makes its own SSH host key, so drop the old entries before the
+first session:
+
+```sh
+# on the operator machine
+ssh-keygen -R smorespi
+ssh-keygen -R 10.0.0.193
+ssh smores@10.0.0.193
+```
+
+Then, on the Pi:
+
+```sh
+# on the Pi
+hostnamectl --static                              # smorespi
+nmcli -t -f NAME,DEVICE connection show --active  # SmoresNet on wlan0
+ip -4 addr show wlan0                             # 10.0.0.193
+```
+
+Keep the LAN SSH open: it is the break-glass path when the tailnet is down.
+
+## 5. The image and the Tang keys
+
+The stock image is the platform; this repository's image is the Tang server. The
+first switch has one trap: `bootc switch --enforce-container-sigpolicy` uses the
+running host's `/etc/containers/policy.json`, and stock Fedora IoT ships a policy
+whose default is `insecureAcceptAnything`. Stage this repository's policy, its
+key and the registries.d entry first, exactly as `hosts/laptop/switch.md` does,
+then switch.
+
+### Stage the signature policy
+
+Render the policy on the operator machine from the same halves the image build
+uses, and copy it, the public key and the registries.d entry to the Pi:
+
+```sh
+# on the operator machine, in the repository
+(
+  set -euo pipefail
+  tmp=$(mktemp -d)
+  lib/containers/render-policy.sh tang >"$tmp/policy.json"
+  install -m 0644 lib/containers/cosign.pub "$tmp/homelab.pub"
+  install -m 0644 lib/containers/registries.d/ghcr.io-homelab.yaml "$tmp/ghcr.io-homelab.yaml"
+  # jq is installed by the derived image, not by stock IoT, so the policy is
+  # proved here, on the machine that has it, and the Pi only compares bytes.
+  jq -e '.default[0].type == "reject"' "$tmp/policy.json" >/dev/null
+  jq -e --arg k "$tmp/homelab.pub" \
+    '.transports.docker["ghcr.io/smores56/homelab-platform"][0]
+     | .type == "sigstoreSigned" and .keyPath == $k
+       and .signedIdentity.type == "matchRepository"' \
+    "$tmp/policy.json" >/dev/null
+  grep -q 'use-sigstore-attachments: true' "$tmp/ghcr.io-homelab.yaml"
+  scp "$tmp/policy.json" "$tmp/homelab.pub" "$tmp/ghcr.io-homelab.yaml" \
+    smores@10.0.0.193:/tmp/
+  rm -rf "$tmp"
+)
+```
+
+```sh
+# on the Pi, through a TTY so sudo can prompt
+sudo install -d -m 0755 /etc/pki/containers /etc/containers/registries.d
+sudo install -o root -g root -m 0644 /tmp/homelab.pub /etc/pki/containers/homelab.pub
+sudo install -o root -g root -m 0644 /tmp/ghcr.io-homelab.yaml /etc/containers/registries.d/ghcr.io-homelab.yaml
+sudo install -o root -g root -m 0644 /tmp/policy.json /etc/containers/policy.json
+# The installed files must be the bytes just verified on the operator machine.
+sudo cmp /tmp/policy.json /etc/containers/policy.json &&
+  sudo cmp /tmp/ghcr.io-homelab.yaml /etc/containers/registries.d/ghcr.io-homelab.yaml &&
+  sudo cmp /tmp/homelab.pub /etc/pki/containers/homelab.pub &&
+  echo policy-in-force
+rm -f /tmp/policy.json /tmp/homelab.pub /tmp/ghcr.io-homelab.yaml
+```
+
+The operator block's jq and grep were the proof that this policy rejects by
+default and names this key and repository; `policy-in-force` on the Pi proves
+those exact bytes are in place. Anything less means the stock policy is still in
+effect and `bootc switch --enforce-container-sigpolicy` would not enforce a
+signature.
+
+### Switch the image, and make the rollback target a Tang image
+
+The first switch's rollback target is the Tang-less stock image. Do not restore
+the keys yet. Switch to `:latest` once, then to the run's dated tag and back, so
+the deployment under the booted one is a Tang image before any key exists:
+
+```sh
+# on the Pi
 sudo bootc switch --enforce-container-sigpolicy \
   ghcr.io/smores56/homelab-platform/tang:latest
 sudo systemctl reboot
 ```
 
-That one line is also the migration for a Pi whose deployment was pinned to a
-digest: after it, `bootc upgrade` follows `:latest` and nothing has to be resolved
-by hand again.
+After the reboot `bootc status` names the new deployment and
+`systemctl status tangd.socket` is active; the socket serves an empty advert.
+Now make the dated tag the deployment below it:
 
-After the reboot: `bootc status` names the new deployment, `systemctl status
-tangd.socket` is active, and `tang-show-keys 7654` is unchanged. The host now
-updates itself: the platform update timer stages a deployment every Sunday at
-04:30, and nothing reboots on its own.
-
-### Moving the state into the homelab namespace
-
-The paths the fleet shares are named `homelab` now. Tang's files are the operator's
-and never image content, so they move by hand: the key and the thumbprint live under
-`/etc/homelab`, the enrolment marker under `/var/lib/homelab`, and the stage-only
-updater's state under `/var/lib/homelab/update`. Move them in the switch window,
-before the first boot that runs the new units:
-
-<!-- names:legacy -->
 ```sh
-sudo install -d -m 0755 /etc/homelab /var/lib/homelab
-sudo mv /etc/tang/. /etc/homelab/           # tailscale-authkey, expected-thumbprint
-sudo rmdir /etc/tang                        # fails if a file was left behind: read `ls -A`
-sudo mv /var/lib/tang/tailscale-enrolled /var/lib/homelab/tailscale-enrolled
-sudo rmdir /var/lib/tang
-sudo mv /var/lib/tang-update /var/lib/homelab/update
-sudo systemctl restart tailscale-up.service firewall-tailscale.service
-tailscale status
+# on the Pi
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/tang:<dated-tag>
+sudo systemctl reboot
+sudo bootc status
 ```
 
-**The thumbprint file is what greenboot reads after every boot**, at
-`/etc/homelab/expected-thumbprint`: a move that misses it turns a healthy Tang into a
-failed boot. The Tang keys themselves are not in any of these directories -- they stay
-in `/var/db/tang`, where `tangd` reads them.
+`bootc status` must show the dated tag booted and the `:latest` Tang deployment
+below it. Then stage `:latest` again, but do not reboot yet; the keyed reboot
+after the restore boots it, leaving the dated Tang deployment as the rollback
+target:
 
-**The WiFi profile's zone is `lan` now.** firewalld names a zone after the file
-the image ships, so the profile the ignition wrote has to be re-pointed in the
-same window: a profile bound to a zone the image no longer ships lands `wlan0`
-in Fedora's default zone, and Tang is unreachable at the first unattended boot.
-
-<!-- names:legacy -->
 ```sh
-# the saved profile said zone=tang, which this image no longer has
-sudo nmcli connection modify SmoresNet connection.zone lan
-sudo nmcli connection up SmoresNet
-sudo firewall-cmd --get-active-zones       # wlan0 under lan
+# on the Pi
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/tang:latest
+sudo bootc status
 ```
 
-**The units the previous image enabled are still linked in `/etc`.** A
-deployment replaces `/usr` and keeps `/etc`, so `/etc/systemd/system/*.wants/`
-holds one dangling symlink per unit the new image no longer ships -- a renamed
-unit under `multi-user.target.wants/`, a retired timer under
-`timers.target.wants/`. systemd skips a dangling symlink, so nothing fails and
-nothing starts twice, and the operator may sweep them in the same window:
+Do not restore keys unless the booted deployment is a Tang image and the switch
+to `:latest` is staged. A stock deployment under the booted one is the state
+that can strand the Pi with no `tangd` and no `platform-update.timer`.
+
+### Restore the key set from the kit
+
+The image carries no key and the socket serves an empty advertisement until the
+set arrives. The kit is the transfer: the set was exported in §1. Follow
+"Restore the key set from the kit" above, then reboot to prove the keyed state:
 
 ```sh
-sudo find /etc/systemd/system -xtype l -delete
+# on the Pi
+sudo systemctl reboot
 ```
 
-## 7. The cutover
+After the reboot, §10's green verdict is the proof; then `tang-show-keys 7654`
+and the advert answer from the booted `:latest` deployment.
 
-1. Power the old Pi off; swap the new card into the same board (the MAC, the
-   DHCP reservation and `10.0.0.193` follow it).
-2. From smortress: `curl -fsS http://10.0.0.193:7654/adv` returns the advert and
-   carries the thumbprint.
-3. Prove the existing binding without rebooting:
+### Re-bind a host when the key set is lost
+
+See the re-bind procedure in §1. It applies after §5 has switched the image and
+before the cutover; it is the only path that changes the estate's Tang key.
+
+## 6. The cutover
+
+The board is the new Pi and the Debian card is out. The cutover is smortress's
+next boot: prove the Pi from smortress, and only then reboot. §11 is the
+rehearsal; run it before this section.
+
+1. The advert answers and carries the thumbprint smortress was installed with:
 
 ```sh
-sudo clevis luks pass -d /dev/disk/by-partlabel/root -s <slot> >/tmp/k
-sudo shred -u /tmp/k
+# on smortress
+curl -fsS http://10.0.0.193:7654/adv -o /tmp/adv.json
+jose fmt -j /tmp/adv.json -g payload -y -o - | jose jwk thp -i - -a S256 | head -n1
+rm -f /tmp/adv.json
+cat /srv/git/github.com/smores56/homelab-platform/hosts/server/ignition/operator/tang-thumbprint
 ```
 
-4. Reboot smortress inside the window. It must unlock through Clevis. A
-   passphrase prompt means Tang did not answer: unlock by hand and roll back.
-5. Keep the old card for at least one successful boot cycle.
+Both lines must print the same thumbprint. A different one is a key-set error,
+not a cutover error: restore from the kit (§5) and repeat §11.
 
-## 8. Rollback
-
-Power off, put the old card back, power on. The MAC and the address follow the
-board, so Tang returns with the same key and the same binding, and smortress
-boots unattended again. Do not re-bind smortress to a new key: that is a console
-operation with the passphrase and it is only the answer when the old card is
-gone.
-
-## 9. The tailnet
-
-Management only; Tang never listens there.
+2. Prove the existing binding without rebooting. The recovered volume key is
+   root-only while it exists and is destroyed immediately:
 
 ```sh
+# on smortress
+slot=$(sudo clevis luks list -d /dev/disk/by-partlabel/root | awk -F: 'NR==1 {print $1}')
+test -n "$slot"
+sudo sh -c "clevis luks pass -d /dev/disk/by-partlabel/root -s $slot >/run/root-clevis.key && chmod 0400 /run/root-clevis.key"
+sudo test -s /run/root-clevis.key
+sudo shred -u /run/root-clevis.key
+```
+
+3. Reboot smortress inside the window. It must unlock through Clevis, with no
+   passphrase prompt. A prompt means Tang did not answer: unlock by hand with
+   the offline passphrase (§1), and fix the Pi before the next boot. Do not
+   re-bind smortress.
+
+4. Keep the Debian card until §11 has passed and this boot has come up; then it
+   is retired (§7). The boot after the cutover is greenboot's to judge (§10).
+
+## 7. Rollback
+
+The way back is software, and it needs neither the Debian card nor a second Pi.
+Three levers, in the order to try them: the deployment the host boots, the dated
+tag for a named build, and the pinned card plus the kit for a rebuild.
+
+### A deployment that booted badly
+
+greenboot judges every boot of the image (§10). A red boot returns the previous
+deployment. Because §5 put the dated Tang deployment below the booted one before
+the keys were staged, that previous deployment is a Tang image: it has `tangd`,
+the update timer and the same key set, so a rollback keeps the Tang role. A
+deployment that boots but serves the wrong advert is the same lever, taken by
+hand before the next boot:
+
+```sh
+# on the Pi
+sudo bootc status                  # booted, staged and rollback deployments
+sudo bootc rollback                # the previous Tang deployment becomes the default
+sudo systemctl reboot
+```
+
+After the reboot:
+
+```sh
+# on the Pi
+sudo bootc status
+sudo tang-show-keys 7654           # unchanged: the keys are in /var, not the image
+curl -fsS http://127.0.0.1:7654/adv >/dev/null && echo advert-answers
+sudo test -s /etc/homelab/expected-thumbprint || echo "restore the thumbprint from the kit (§5)"
+sudo test -s /etc/homelab/tailscale-authkey || echo "mint and re-apply the tailnet key (§8)"
+```
+
+`bootc rollback` boots the previous deployment, and `/etc` is reconciled against
+that deployment's own defaults: a file an operator added after it was published
+is not guaranteed to survive. The dated Tang deployment was published before §5
+staged `/etc/homelab/expected-thumbprint` and before §8 minted
+`/etc/homelab/tailscale-authkey`, so a rollback can leave the host keyed but
+unable to prove its advert, or off the tailnet: re-apply both after the reboot.
+`/var/db/tang` and `/var/lib/homelab/tailscale-enrolled` are host state and do
+survive. A later pin update leaves a stale thumbprint the same way — re-apply it
+whenever the dated tag is first booted. If the advert is wrong because the keys
+are wrong, a rollback does not fix it: restore the set from the kit (§5), do not
+re-bind.
+
+A fixed image is the way out of the loop: the Sunday window stages `:latest`
+again, so a red boot that is not followed by a publish is a host that fails the
+same boot next week. Publish the fix, then stage and reboot when smortress is
+not due.
+
+### A bad `:latest`
+
+The publish run retains an immutable dated tag beside `:latest` (§2). Switch to
+the last good one by name, prove it, and switch back to `:latest` when a good
+build is published:
+
+```sh
+# on the Pi
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/tang:<dated-tag>
+sudo systemctl reboot
+sudo bootc status                  # the deployment names the dated tag
+sudo tang-show-keys 7654
+```
+
+The switch verifies the signature through the policy, like every pull. The tag is
+the run Summary's "dated rollback handle" line, recorded at publish time. A host
+left on it follows that tag forever -- `bootc upgrade` re-resolves the
+deployment's own reference -- so switch back once the fix lands:
+
+```sh
+# on the Pi
+sudo bootc switch --enforce-container-sigpolicy \
+  ghcr.io/smores56/homelab-platform/tang:latest
+sudo bootc status
+```
+
+If that switch stages a different image, reboot and prove the advert again.
+
+### A lost or destroyed card
+
+The card carries no key and the image carries no key: the pinned media, the
+signed image and the kit are the whole rebuild. Use the same card, or any card
+large enough for the pinned image; do not reach for the Debian card.
+
+```sh
+# on the operator machine, with the Pi powered off
+sudo hosts/tang/scripts/provision-sd.sh --media /dev/sdX
+```
+
+Then §4 (first boot), §5 (policy, the two switches, the key restore from the kit,
+the expected thumbprint), and the adverts: `tang-show-keys` is §1's thumbprint and
+`curl` answers on `7654`. §11 is this path run end to end before the cutover.
+
+### The Debian card
+
+The Debian card is not any of these. While it is still in the board it is the
+abort for a first boot that does not reach the network: put it back and nothing
+in the estate has changed. It is never the card §3 or §11 writes. After smortress
+has booted through the new Pi once and §11 has passed, it is retired; it holds
+nothing this page needs, because the kit holds the key set and the rebuild
+inputs, and the repository holds the image.
+
+## 8. The tailnet
+
+Management only; Tang never listens there. The key is minted for `tag:pi`
+(`tofu/tailscale.tf`), which admits `22` for the owner and nothing else.
+
+```sh
+# on the Pi
 sudo install -d -m 0755 /etc/homelab
 sudo sh -c 'umask 077; cat > /etc/homelab/tailscale-authkey'   # paste the key, then Ctrl-D
 sudo systemctl restart tailscale-up.service firewall-tailscale.service
 tailscale status
 ```
 
-The ACL entry is `tag:pi` with `22` for the owner and nothing else
-(`tofu/tailscale.tf`). Once `ssh smorespi` has survived a reboot, the LAN SSH
-may be closed; keep it while the tailnet is being proved.
+Once `ssh smorespi` has survived a reboot, the LAN SSH may be closed; keep it
+while the tailnet is being proved. A re-imaged card loses
+`/etc/homelab/tailscale-authkey` and `/var/lib/homelab/tailscale-enrolled`: mint
+a fresh key for `tag:pi` and repeat this section, including the keyed reboot.
 
-## 10. Updating
+## 9. Updating
 
 This host stages and a person reboots -- the fleet's update rule, stated once in
-`docs/conventions.md` ("Delivery").
+`docs/conventions.md` ("Delivery"). `platform-update.timer` fires Sunday at
+04:30, after smortress and the edge; its whole command is `bootc upgrade`, which
+stages the deployment the tag names and stops.
 
 ```sh
-sudo bootc upgrade --check     # read-only: has the tag moved?
+# on the Pi
+systemctl list-timers platform-update.timer
+sudo bootc upgrade --check      # read-only: has the tag moved?
 sudo systemctl start platform-update.service
-sudo bootc status             # the staged deployment
-sudo systemctl reboot         # only when smortress is not due to come up
+sudo bootc status               # the staged deployment
+sudo systemctl reboot           # only when smortress is not due to come up
 ```
 
 The signature is checked on that pull: `/etc/containers/policy.json` rejects by
 default, so an unsigned build of the repository never reaches the staged slot.
+A host switched to a dated tag (§7) follows that tag until it is switched back
+to `:latest`.
 
-After the reboot, greenboot runs `/etc/greenboot/check/required.d/10-health.sh`: an
-empty key directory passes, and once keys exist the advert must answer and
-carry `/etc/homelab/expected-thumbprint`. A failure rolls the deployment back.
+## 10. The boot verdict
+
+The image installs the shared runner at
+`/etc/greenboot/check/required.d/10-health.sh` and this host's assertion at
+`/etc/greenboot/assertions.d/10-health.sh`; the assertion defines `assertions()`,
+`check_name=10-tang-health` and a 60 s budget, so the shared runner executes it
+inside the unit's 90 s default. An empty key directory passes -- the documented
+first state -- and the journal carries `10-tang-health: no keys staged yet`.
+Once an advertised signing key exists, the advert must answer on 7654 and carry
+`/etc/homelab/expected-thumbprint`.
+
+```sh
+# on the Pi
+systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service
+journalctl -b -u greenboot-healthcheck.service --no-pager
+sudo bootc status
+```
+
+Green is `Result=success`, `ExecMainStatus=0` and the assertion's closing
+`10-tang-health: advert answers`. Red is `Result=exit-code` and either
+`10-tang-health: advert: did not answer on 7654` or
+`10-tang-health: advert: does not carry the staged thumbprint <want>`, followed
+by `10-health: this deployment is not serving; greenboot will roll it back`.
+Then the previous deployment boots; §7 explains why that deployment is a Tang
+image. This host pages nothing: the journal and the next boot are the record.
 
 ## 11. The key-restore and cutover drill
 
-Rehearse both halves on a second SD card before the old one is the only copy: a
-card that boots this repository's image and serves the estate's key, and a
-cutover that proves smortress's Clevis binding without touching its disk. The
-card is the only thing that changes; the board, the MAC and `10.0.0.193` follow
-it.
+Run this before §6, with the Debian card still aside and smortress not yet
+rebooted. The drill proves the facts the cutover rests on: the kit alone restores
+the key set, a keyed reboot reaches green, the tailnet key can be re-provisioned
+after the re-image, and the Pi answers smortress's binding. It writes the same
+spare card §3 wrote, never the Debian card.
 
-The drill card is flashed and provisioned as steps 3, 4 and 6 do. A card
-straight from step 3 has no `smores` user, no WiFi profile and no repository
-image, so it both cannot be reached and serves nothing; and a fresh card makes
-its own SSH host key, which the old entry in `known_hosts` will reject:
+### Verify the kit before the card is wiped
+
+Download the kit's attachments to the operator machine and prove them before
+`provision-sd.sh` wipes the card. The JWK set must derive the recorded
+thumbprint, the WiFi PSK and password hash must be the files the renderer will
+read, and the card's serial must not be the Debian card's.
 
 ```sh
-ssh-keygen -R smorespi
+# on the operator machine, after downloading the JWK attachments and the two
+# rebuild inputs from the homelab core recovery item
+(
+  set -euo pipefail
+  umask 077
+  install -d -m 0700 /tmp/tang-restore /tmp/tang-kit
+  cp -a /path/to/jwk-attachments/. /tmp/tang-restore/
+  cp /path/to/wifi-psk /tmp/tang-kit/wifi-psk
+  cp /path/to/password-hash /tmp/tang-kit/password-hash
+  printf '%s\n' '<thumbprint from §1>' >/tmp/tang-restore.expected
+  python3 hosts/tang/scripts/expected-thumbprint.py \
+    --keys-dir /tmp/tang-restore --expected /tmp/tang-restore.expected
+  shopt -s nullglob dotglob
+  keys=(/tmp/tang-restore/*.jwk)
+  shopt -u nullglob dotglob
+  ((${#keys[@]})) || { echo "no .jwk in the kit"; exit 1; }
+  sha256sum "${keys[@]}"
+  sha256sum /tmp/tang-kit/wifi-psk /tmp/tang-kit/password-hash
+  cmp /tmp/tang-kit/wifi-psk hosts/tang/ignition/operator/wifi-psk
+  cmp /tmp/tang-kit/password-hash hosts/tang/ignition/operator/password-hash
+)
 ```
+
+The JWK `sha256sum` lines must be §1's lines, the two rebuild-input hashes must
+match the lines recorded in §1, and both `cmp` calls must exit 0. A missing
+attachment or a mismatch stops the drill before the card is touched.
 
 ### Key restore
 
-A fresh card carries the image and no key, so the socket serves nothing until
-the two files arrive. Take the archive off the running Pi first, while it still
-answers, then put it on the card that booted in its place; the drill's
-acceptance is the values recorded in step 1, compared line for line rather than
-eyeballed.
+Re-run §3's card write on the same spare card, with the serial guard, then boot
+it (§4) and switch it exactly as §5 does -- policy, `:latest`, the dated tag,
+and `:latest` staged -- so the booted deployment is a Tang image and the dated
+Tang deployment is the rollback target. Restore the set from the kit with the
+same commands as §5. The drill's acceptance is §1's `sha256sum` lines,
+`tang-show-keys 7654` and the staged thumbprint.
 
 ```sh
-# on the operator machine, from the running Pi (never print the files)
-ssh smorespi 'sudo tar -C /var/db/tang -cf - .' | (umask 077; cat >/tmp/tang-keys.tar)
-# after the swap, stream it to the booted drill host
-ssh smorespi 'sudo tar -C /var/db/tang -xf -' </tmp/tang-keys.tar
-shred -u /tmp/tang-keys.tar
+# on the operator machine: the export half, proving the card still serves the
+# set before it is wiped
+(
+  set -euo pipefail
+  umask 077
+  install -d -m 0700 /tmp/tang-export
+  trap 'ssh -t smorespi "sudo shred -u /run/tang-keys.tar 2>/dev/null || true"' EXIT
+  ssh -t smorespi 'sudo sh -c "tar -C /var/db/tang -cf - . > /run/tang-keys.tar && chown $(id -un) /run/tang-keys.tar && chmod 0400 /run/tang-keys.tar"'
+  scp smorespi:/run/tang-keys.tar /tmp/tang-export/tang-keys.tar
+  ssh -t smorespi 'sudo shred -u /run/tang-keys.tar'
+  tar -C /tmp/tang-export -xf /tmp/tang-export/tang-keys.tar
+  shred -u /tmp/tang-export/tang-keys.tar
+  # A set with no retired key has no hidden match; nullglob keeps that from
+  # failing the block under set -e.
+  shopt -s nullglob dotglob
+  exported=(/tmp/tang-export/*.jwk)
+  shopt -u nullglob dotglob
+  ((${#exported[@]})) || { echo "no .jwk exported"; exit 1; }
+  sha256sum "${exported[@]}"
+)
 ```
 
-SSH admits only `smores` (`10-hardening.conf`), so `tar` reaches the root-owned
-`/var/db/tang` through `sudo` on each Pi.
-
-Then, on the drill host (console or SSH), put the ownership, label and
-checksums right before the socket is trusted again:
+Only after that output matches §1, power the Pi off, insert the spare card in the
+operator reader, re-check the serial guard from §3, and write it:
 
 ```sh
-sudo chown -R tang:tang /var/db/tang
-sudo sh -c 'chmod 0440 /var/db/tang/*.jwk /var/db/tang/.[!.]*.jwk 2>/dev/null'
-sudo restorecon -R /var/db/tang
-sudo sh -c 'sha256sum /var/db/tang/*.jwk /var/db/tang/.[!.]*.jwk 2>/dev/null'   # every line recorded in step 1
-sudo tang-show-keys 7654           # the thumbprint recorded in step 1
+# on the operator machine
+debian_serial='<serial recorded in §1>'
+target=/dev/sdX
+test -n "$debian_serial"
+test -n "$(lsblk -dno SERIAL "$target" | tr -d '[:space:]')" ||
+  { echo "no serial on $target: stop"; exit 1; }
+test "$(lsblk -dno SERIAL "$target" | tr -d '[:space:]')" != "$debian_serial" ||
+  { echo "refusing to write the Debian abort card"; exit 1; }
+sudo hosts/tang/scripts/provision-sd.sh --media "$target"
 ```
 
-The thumbprint is a name as well as a value: `tangd-keygen` names each file
-after its thumbprint, so a copy that renames a file changes the key set the
-advert carries. Compare the names too.
-
-Stage the thumbprint the boot checks against, as step 5 does:
+Boot it (§4), stage the policy and switch as §5 does, then restore the key set
+with the §5 commands. The checker has to be on the Pi for the staged-thumbprint
+proof:
 
 ```sh
+# on the operator machine
+scp hosts/tang/scripts/expected-thumbprint.py smores@10.0.0.193:/tmp/expected-thumbprint.py
+```
+
+On the Pi, after the restore, the checks are the ones §5 required:
+
+```sh
+# on the Pi
+ls -A /var/db/tang
+sudo sh -c 'sha256sum /var/db/tang/*.jwk /var/db/tang/.[!.]*.jwk 2>/dev/null'   # every line from §1
+sudo tang-show-keys 7654           # the thumbprint from §1
 sudo install -d -m 0755 /etc/homelab
-echo '<thumbprint from step 1>' | sudo tee /etc/homelab/expected-thumbprint
+echo '<thumbprint from §1>' | sudo tee /etc/homelab/expected-thumbprint
 sudo chmod 0644 /etc/homelab/expected-thumbprint
+sudo python3 /tmp/expected-thumbprint.py
+sudo find /tmp/tang-restore -type f -exec shred -u {} +
+sudo rmdir /tmp/tang-restore
 ```
+
+```sh
+# on the operator machine
+find /tmp/tang-restore -type f -exec shred -u {} +
+rm -f /tmp/tang-restore.expected
+rmdir /tmp/tang-restore
+```
+
+### Tailnet after the re-image
+
+The re-image wiped `/etc/homelab/tailscale-authkey` and
+`/var/lib/homelab/tailscale-enrolled`. Repeat §8 with a fresh `tag:pi` key
+before the keyed reboot, so the drill proves the management path the rebuilt
+host will use:
+
+```sh
+# on the Pi
+sudo install -d -m 0755 /etc/homelab
+sudo sh -c 'umask 077; cat > /etc/homelab/tailscale-authkey'   # paste the fresh tag:pi key, then Ctrl-D
+sudo systemctl restart tailscale-up.service firewall-tailscale.service
+tailscale status
+```
+
+### Keyed reboot and green
+
+Reboot the rebuilt host and prove the keyed boot reaches green; this is the boot
+the cutover depends on. The dated switch earlier already proved `bootc`, and this
+reboot proves greenboot against the restored advert:
+
+```sh
+# on the Pi
+sudo systemctl reboot
+# after the reboot
+systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service
+journalctl -b -u greenboot-healthcheck.service --no-pager
+sudo bootc status
+sudo tang-show-keys 7654
+curl -fsS http://127.0.0.1:7654/adv >/dev/null && echo advert-answers
+```
+
+Green is §10's verdict, with `10-tang-health: advert answers` in the journal and
+`bootc status` naming the booted `:latest` deployment over the dated Tang
+deployment. A red verdict means the kit or the restore is wrong: stop, do not
+reboot smortress, and fix the rebuild before repeating this section.
 
 ### Cutover rehearsal
 
@@ -451,13 +875,31 @@ With the restored card in the board and the old card kept aside, prove the
 advert from smortress, then the binding, without a reboot:
 
 ```sh
-curl -fsS http://10.0.0.193:7654/adv   # the advert answers and carries the thumbprint
-sudo clevis luks pass -d /dev/disk/by-partlabel/root -s <slot> >/tmp/k
-sudo shred -u /tmp/k
+# on smortress
+curl -fsS http://10.0.0.193:7654/adv -o /tmp/adv.json
+jose fmt -j /tmp/adv.json -g payload -y -o - | jose jwk thp -i - -a S256 | head -n1
+rm -f /tmp/adv.json
+slot=$(sudo clevis luks list -d /dev/disk/by-partlabel/root | awk -F: 'NR==1 {print $1}')
+test -n "$slot"
+sudo sh -c "clevis luks pass -d /dev/disk/by-partlabel/root -s $slot >/run/root-clevis.key && chmod 0400 /run/root-clevis.key"
+sudo test -s /run/root-clevis.key
+sudo shred -u /run/root-clevis.key
 ```
 
-An advert that does not answer or a refused `clevis luks pass` is the drill
-failing: power off and put the old card back (step 8). The reboot is the last step -- boot
-smortress inside the window as step 7 does and confirm it unlocks through Clevis
-with no passphrase prompt -- and the old card is kept for one full boot cycle
-after that.
+The advert's thumbprint must be §1's, and `clevis luks pass` must exit 0 without
+a prompt. A non-answering advert or a refused pass is the drill failing: keep the
+Pi as it is, do not reboot smortress, and fix the rebuild before repeating this
+section.
+
+### Rollback rehearsal
+
+The drill exercised the levers the cutover needs: the card was written from
+pinned media and seeded from the kit, the two switches made the dated Tang
+deployment the rollback target, and the keyed reboot proved greenboot against
+the restored advert. Nothing above used the Debian card.
+
+The one lever not exercised until the first update is greenboot's automatic
+return of a red derived deployment. Rehearse it in a maintenance window after
+the first staged update, on a Pi whose advert is already good: a red boot
+returns the previous Tang deployment with the same key set, and the dated tag
+remains the named handle if it does not.
