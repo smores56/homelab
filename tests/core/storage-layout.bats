@@ -861,6 +861,41 @@ SH
     assert_failure
 }
 
+# The image enables `zfs-ready@cache`, and the lifecycle table is the only place
+# that names the cache root: a mountpoint resolved from `dataset_mount` alone
+# dies on `:?` before the mount is ever checked, so the unit fails on a host
+# where `tank/cache` is mounted exactly where the table says it is.
+@test "zfs-ready proves the cache lifecycle root from the lifecycle mount" {
+    root=$BATS_TEST_TMPDIR/root
+    bin=$BATS_TEST_TMPDIR/bin
+    mkdir -p "$root/var/lib/cache" "$bin"
+    cat >"$bin/zfs" <<'STUB'
+#!/usr/bin/env bash
+# One dataset exists, is mounted, and reports the lifecycle mountpoint.
+case $1 in
+list) [[ $* == *tank/cache* ]] ;;
+get)
+    [[ ${*: -1} == tank/cache ]] || exit 1
+    case $5 in
+    mounted) printf 'yes\n' ;;
+    mountpoint) printf '%s\n' "$ZFS_STUB_MOUNTPOINT" ;;
+    canmount) printf 'on\n' ;;
+    *) exit 1 ;;
+    esac
+    ;;
+*) exit 1 ;;
+esac
+STUB
+    chmod +x "$bin/zfs"
+    printf '1 1 0:1 / %s rw - zfs tank/cache rw\n' "$root/var/lib/cache" >"$BATS_TEST_TMPDIR/mountinfo"
+    run env PATH="$bin:$PATH" STORAGE_MOUNT_ROOT=$root \
+        ZFS_STUB_MOUNTPOINT=$root/var/lib/cache \
+        ZFS_READY_MOUNTINFO=$BATS_TEST_TMPDIR/mountinfo \
+        "$repo_root/hosts/server/scripts/zfs-ready.sh" cache
+    refute_output --partial "unknown dataset key"
+    assert_success
+}
+
 @test "the cache targets keep the dataset migration targets" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh

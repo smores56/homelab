@@ -19,6 +19,10 @@ key=$(readiness_key "$instance") || {
   echo "usage: zfs-ready <raw|state>-<name> | cache" >&2
   exit 2
 }
+# This is the mountpoint the check below compares against, and it is never
+# re-resolved: a lifecycle root (`cache`) is named by the lifecycle table alone,
+# so a second lookup through `mountpoint_for` would fail the unit before the
+# mount is ever checked.
 mountpoint=$(readiness_mountpoint "$key") || {
   echo "zfs-ready: unknown dataset: $key" >&2
   exit 2
@@ -28,7 +32,6 @@ mountpoint=$(readiness_mountpoint "$key") || {
 # `dataset_name` resolving through `dataset_root`, and the check below needs the
 # dataset that actually exists to decide whether the merge has happened.
 dataset=$(printf '%s/%s\n' "$pool" "$key")
-mountpoint=$(mountpoint_for "$key")
 
 # T4 merges each raw group into tank/raw. Before the migration the per-group
 # dataset is mounted and is the thing to prove; after it the dataset is
