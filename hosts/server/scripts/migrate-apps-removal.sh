@@ -28,6 +28,8 @@ cache_root=${CACHE_ROOT:-/var/lib/cache}
 cache_tree=${APPS_CACHE_TREE:-$cache_root/apps}
 cache_dataset=${CACHE_DATASET:-tank/cache}
 cache_project=${APPS_CACHE_PROJECT:-7002}
+sysusers_dir=${SYSUSERS_DIR:-/etc/sysusers.d}
+sysusers_unit=$sysusers_dir/smortress-apps.conf
 zfs_bin=${ZFS:-zfs}
 systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 userdel_bin=${USERDEL:-userdel}
@@ -137,6 +139,36 @@ remove_user() {
   say "removed the $user account"
 }
 
+sysusers_present() {
+  local path
+  if [[ -e $sysusers_unit ]]; then
+    printf '%s\n' "$sysusers_unit"
+  fi
+  shopt -s nullglob
+  for path in "$sysusers_unit".bak-*; do
+    printf '%s\n' "$path"
+  done
+  shopt -u nullglob
+}
+
+# A sysusers unit recreates the account on the next boot, so removing the
+# account alone is not a retirement: the unit and every dated backup of it go
+# too, or systemd-sysusers puts the account back at the reboot.
+remove_sysusers_unit() {
+  local stale=()
+  if [[ -e $sysusers_unit ]]; then
+    stale+=("$sysusers_unit")
+  fi
+  shopt -s nullglob
+  stale+=("$sysusers_unit".bak-*)
+  shopt -u nullglob
+  if ((${#stale[@]} == 0)); then
+    return 0
+  fi
+  rm -f -- "${stale[@]}" || die "could not remove $sysusers_unit"
+  say "removed $sysusers_unit"
+}
+
 delete_state_dataset() {
   dataset_exists || return 0
   if command -v mountpoint >/dev/null 2>&1 && mountpoint -q "$state_mount"; then
@@ -181,11 +213,15 @@ reown_cache_tree() {
 }
 
 verify_absence() {
-  local bad=0
+  local bad=0 path
   if user_exists; then
     say "$user still exists"
     bad=1
   fi
+  while IFS= read -r path; do
+    say "$path still exists"
+    bad=1
+  done < <(sysusers_present)
   if readiness_enabled; then
     say "zfs-ready@state-apps.service is still enabled"
     bad=1
@@ -203,11 +239,15 @@ verify_absence() {
 }
 
 verify_reown() {
-  local bad=0
+  local bad=0 path
   if user_exists; then
     say "$user still exists"
     bad=1
   fi
+  while IFS= read -r path; do
+    say "$path still exists"
+    bad=1
+  done < <(sysusers_present)
   if readiness_enabled; then
     say "zfs-ready@state-apps.service is still enabled"
     bad=1
@@ -268,6 +308,11 @@ plan() {
   else
     say "plan: the $user account is absent"
   fi
+  if [[ -n $(sysusers_present) ]]; then
+    say "plan: remove $sysusers_unit and its dated backups"
+  else
+    say "plan: $sysusers_unit is absent"
+  fi
   say "run with --apply to delete, or --reown to keep the bytes"
 }
 
@@ -292,6 +337,7 @@ if ((apply || reown)); then
     delete_cache_tree
     delete_state_dataset
   fi
+  remove_sysusers_unit
   remove_user
   say "migrate-apps-removal: done; verify with --verify (or --reown --verify)"
   exit 0

@@ -282,13 +282,17 @@ PY
 # installed before 2026-12-07 keeps `user@<uid>.service` up on linger alone,
 # and the retirement script refuses while it is active -- so the section must
 # name the stop, the uid it needs, and the disable that keeps it down after the
-# reboot, rather than leaving the operator at that refusal.
-@test "the server runbook stops the tenant's user manager before retiring it" {
+# reboot, rather than leaving the operator at that refusal. The sysusers unit is
+# the other half: it survives in /etc and recreates the account at the next
+# boot, so the section must name the unit and its dated backups too.
+@test "the server runbook stops the user manager and names the sysusers unit" {
     runbook=hosts/server/runbook.md
     section=$(sed -n '/^### 5\.24 Retire the apps account and its datasets$/,/^## 6\. Recover$/p' "$runbook")
     assert grep -qF 'sudo loginctl disable-linger apps' <<<"$section"
     assert grep -qF 'sudo systemctl stop user@972.service' <<<"$section"
     assert grep -qF 'id -u apps' <<<"$section"
+    assert grep -qF '/etc/sysusers.d/smortress-apps.conf' <<<"$section"
+    assert grep -qF '.bak-*' <<<"$section"
 }
 
 # The state window stops every writer before it copies, and two of the writers
