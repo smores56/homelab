@@ -169,7 +169,7 @@ no pull_request workflow runs the image area|a pull_request workflow runs this c
 the platform timer is no longer enabled|the daily platform update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*platform-update\.timer#d
 the platform timer goes back to a quarter-hour poll|the daily platform update ships|lib/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
 the edge stops applying its update|the daily platform update ships|lib/hosts.d/edge.env|sed|s#^PLANE_UPGRADE_ARGS=" --apply --soft-reboot=auto"#PLANE_UPGRADE_ARGS=""#
-the soft reboot is required rather than optional|the daily platform update ships|lib/hosts.d/edge.env|sed|s#--soft-reboot=auto#--soft-reboot=required#
+the window demands a soft reboot it may not be able to take|the daily platform update ships|lib/hosts.d/edge.env|sed|s#--soft-reboot=auto#--soft-reboot=required#
 the expected restart is a failure again|the daily platform update ships|lib/systemd/units/platform-update.service.in|sed|\#^SuccessExitStatus=SIGTERM#d
 the vendor update timer is not masked|the daily platform update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
 the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^d /var/lib/caddy #d

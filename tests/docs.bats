@@ -179,6 +179,21 @@ load helpers
 	assert grep -qF -- '--soft-reboot required' <<<"$section"
 }
 
+# The shared token grep above passed an edge runbook that named none of the
+# levers: both pages run the window, but only the edge states the bare command's
+# no-op, `required`'s non-guard, and where `capable` is decided. The edge gets
+# its own slice so a sentence dropped from its section fails here.
+@test "the edge runbook says what a soft reboot needs and where capable is decided" {
+	runbook=hosts/edge/runbook.md
+	section=$(sed -n '/^### Soft reboot, and forcing a full one/,/^### Move the box into the homelab namespace/p' "$runbook")
+	assert grep -qF '`systemctl soft-reboot` on its own does nothing' <<<"$section"
+	assert grep -qF 'Only `bootc upgrade --apply` or `bootc switch --apply`' <<<"$section"
+	assert grep -qF 'prepares `/run/nextroot`' <<<"$section"
+	assert grep -qF '`required` is not a guard' <<<"$section"
+	assert grep -qF '`capable` is decided at staging by comparing the booted `/etc/selinux`' <<<"$section"
+	assert grep -qF "store with the incoming image's" <<<"$section"
+}
+
 # `ostree-finalize-staged` relinks the booted policy at every shutdown that
 # finalizes a staged deployment, soft reboot included, so a moved mtime is the
 # normal path and not the divergence §5.21 warns about. The distinction is
