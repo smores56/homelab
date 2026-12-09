@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Export the operator's declared home state into the pooled state dataset
+# (features/home-state).
+#
+# `/var/home` is a root-filesystem path with no dataset and no quota, so the
+# `home_state` class names the heaps nobody can reproduce and the directory each
+# one is captured to. This program is the only writer of those directories: it
+# reads the class rather than naming either path, copies each source with `rsync
+# -a` (the token store stays ciphertext on disk, never decrypted here) and
+# deletes only inside the target it owns.
+# shellcheck disable=SC2154  # the table and its helpers come from storage-layout.sh
+set -euo pipefail
+
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+layout=${STORAGE_LAYOUT:-$here/storage-layout}
+[[ -r $layout ]] || layout=$layout.sh
+# shellcheck source=/dev/null
+source "$layout"
+
+rsync_bin=${RSYNC_BIN:-rsync}
+home_root=$home_state_root
+
+die() {
+  printf 'home-state-snapshot: %s\n' "$*" >&2
+  exit 1
+}
+
+# A host that has not created the operator's home yet has nothing to capture;
+# the class's rows are paths under it, so a missing root is an empty run, not a
+# failed one.
+[[ -d $home_root ]] || exit 0
+command -v "$rsync_bin" >/dev/null 2>&1 ||
+  die "$rsync_bin is not installed; the capture copies with it"
+
+# The capture belongs to the account that owns the home and the state root, read
+# from the home rather than named a second time. A test runs unprivileged and
+# already owns its scratch tree, so the chown is the root unit's alone.
+owner=$(stat -c '%u:%g' -- "$home_root") || die "cannot read the owner of $home_root"
+rsync_args=(-a --delete)
+if ((EUID == 0)); then
+  rsync_args+=(--chown="$owner")
+fi
+
+for source in "${!home_state[@]}"; do
+  [[ -d $source ]] || continue
+  target=$(home_state_capture_for "$source")
+  install -d -m 0700 "$target"
+  if ((EUID == 0)); then
+    chown "$owner" -- "$target"
+  fi
+  "$rsync_bin" "${rsync_args[@]}" "$source/" "$target/" ||
+    die "cannot capture $source into $target"
+done

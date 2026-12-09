@@ -118,6 +118,7 @@ instead, is `docs/datasets.md`.
 | `agent-media` | `/state/agent/media` | `/var/lib/state/agent/media` |
 | `agent-local` | `/state/agent/local` | `/var/lib/state/agent/local` |
 | `agent-general` | `/state/agent/general` | `/var/lib/state/agent/general` |
+| `home` | `/state/home` | `/var/lib/state/home` |
 
 For each service the reader takes the newest snapshot tagged `unit:<service>`
 and `verified` off the one repository-wide mount and symlinks every snapshot

@@ -1,0 +1,28 @@
+[Unit]
+Description=Capture the operator's declared home state into the state dataset
+Documentation=https://github.com/smores56/homelab-platform
+# The target is a directory in the pooled state dataset, so the mount must be
+# proved first: the same path on an unmounted dataset is the root filesystem.
+Requires=zfs-ready@state.service
+# The rows are written by user units under the owner's manager (zellij keeps its
+# resurrection data and token store there), so the manager is ordered before the
+# run. `%h` is not this unit's -- a system unit's is /root -- and the class
+# carries the real absolute source paths.
+After=zfs-ready@state.service user@1000.service
+# A capture that cannot run leaves the restore point stale, and the journal is
+# the only other place that shows up.
+OnFailure=deploy-page@%n.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/home-state-snapshot
+# The source is bounded by the class and the copy is incremental, but a run
+# against a wedged home filesystem must be cut rather than left to compete with
+# the next tick.
+TimeoutStartSec=300
+UMask=0077
+# Root: the target is inside the root-owned state mount, and the copy hands each
+# target to the account the home names. Token material is copied as ciphertext.
+User=root

@@ -399,6 +399,17 @@ EOF
     assert_equal "$(service_paths_for repo-archive)" /raw/repo-archive
 }
 
+@test "home restores the capture directory as a service" {
+    # `/var/home` is a reserved stage path and no dataset row covers it, so the
+    # capture is a directory inside the pooled state root. The unit key is the
+    # service row the backup and verify planes walk.
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(service_paths_for home)" /state/home
+    assert_equal "$(printf '%s\n' "${units[@]}" | grep -cx home)" 1
+    assert_equal "$(printf '%s\n' "${services[@]}" | grep -cx home)" 1
+}
+
 @test "email and calendar pages are raw datasets" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh

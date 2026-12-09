@@ -66,6 +66,7 @@ case $1 in
         while IFS= read -r p; do
             [ -z "$p" ] && continue
             mkdir -p "$target$p"
+            printf 'captured\n' >"$target$p/captured"
         done <<<"${FAKE_STAGING_PATHS:-}"
         printf 'known\n' >"$target/known.txt" ;;
     *) printf 'fake restic: unexpected command: %s\n' "$*" >&2; exit 2 ;;
@@ -293,6 +294,27 @@ default_target() {
         find "$target" -maxdepth 4 >&2 || true
         return 1
     fi
+}
+
+# The operator's home state is captured into `/state/home`, one service directory
+# holding the resurrection cache and the token store. A drill that names `home`
+# returns both captured trees, not one of them.
+@test "the home drill restores both captured paths" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    home_paths=$(service_paths_for home)
+    home_paths_json=$(printf '%s\n' "$home_paths" | jq -R . | jq -s -c .)
+    staging=$(printf '%s\n' "$home_paths/zellij-cache" "$home_paths/zellij-tokens")
+    snapshot_paths=$home_paths_json
+    drill ssd home
+    assert_equal "$rc" 0
+    target=$(find "$tmp/drill_root" -mindepth 1 -maxdepth 1 -type d -name 'ssd-home-*' -print -quit)
+    for captured in zellij-cache zellij-tokens; do
+        if [[ ! -f $target$home_paths/$captured/captured ]]; then
+            find "$target" -maxdepth 4 >&2 || true
+            return 1
+        fi
+    done
 }
 
 # --- an unknown method is a usage error, not a silent default ---------------

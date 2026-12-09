@@ -107,3 +107,65 @@ unit_dir() { # dir name environment
     assert_success
     assert_output --partial "out of scope"
 }
+
+@test "the capture program reads the class instead of naming the paths again" {
+    # The class is the one spelling of both the source and its capture
+    # directory: a program that carried either path could not follow a row added
+    # to the table later.
+    program=hosts/server/scripts/home-state-snapshot.sh
+    run grep -nF '/var/home/smores' "$program"
+    assert_failure
+    run grep -nF '/var/lib/state/home/' "$program"
+    assert_failure
+    assert grep -qF 'for source in "${!home_state[@]}"' "$program"
+    assert grep -qF 'home_state_capture_for' "$program"
+}
+
+@test "the capture copies every row into its declared directory" {
+    # The test roots the class's home and capture the same way HOME_STATE_ROOT
+    # roots the measured home, and stubs rsync so the copy needs no host binary.
+    home=$BATS_TEST_TMPDIR/home
+    capture=$BATS_TEST_TMPDIR/capture
+    bin=$BATS_TEST_TMPDIR/bin
+    mkdir -p "$home/.cache/zellij" "$home/.local/share/zellij" "$bin"
+    printf 'session\n' >"$home/.cache/zellij/snapshot"
+    printf 'tokens\n' >"$home/.local/share/zellij/tokens.db"
+    cat >"$bin/rsync" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+source=${@: -2:1}
+target=${@: -1}
+find "$target" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+cp -a "$source." "$target/"
+SH
+    chmod +x "$bin/rsync"
+
+    run env HOME_STATE_ROOT="$home" HOME_STATE_CAPTURE_ROOT="$capture" \
+        RSYNC_BIN="$bin/rsync" bash hosts/server/scripts/home-state-snapshot.sh
+    assert_success
+    [ -f "$capture/zellij-cache/snapshot" ]
+    [ -f "$capture/zellij-tokens/tokens.db" ]
+
+    # A second run removes what the source no longer holds, inside the target.
+    rm "$home/.cache/zellij/snapshot"
+    printf 'stale\n' >"$capture/zellij-cache/stale"
+    run env HOME_STATE_ROOT="$home" HOME_STATE_CAPTURE_ROOT="$capture" \
+        RSYNC_BIN="$bin/rsync" bash hosts/server/scripts/home-state-snapshot.sh
+    assert_success
+    [ ! -e "$capture/zellij-cache/stale" ]
+    [ -f "$capture/zellij-tokens/tokens.db" ]
+}
+
+@test "the capture unit and timer ride the extension beside the other capture timers" {
+    service=hosts/server/units/systemd/home-state-snapshot.service
+    timer=hosts/server/units/systemd/home-state-snapshot.timer
+    assert grep -qxF 'ExecStart=/usr/libexec/home-state-snapshot' "$service"
+    # The sources are written by the owner's user units, so the service orders
+    # after the manager that runs them; `%h` is not a system unit's home.
+    assert grep -qE '^After=.*user@1000\.service' "$service"
+    assert grep -qxF 'Requires=zfs-ready@state.service' "$service"
+    assert grep -qxF 'Unit=home-state-snapshot.service' "$timer"
+    assert grep -qF 'home-state-snapshot.sh	/usr/libexec/home-state-snapshot' hosts/server/sysext/payload.tsv
+    assert grep -qF 'home-state-snapshot.timer - - - - /usr/lib/systemd/system/home-state-snapshot.timer' \
+        hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
+}

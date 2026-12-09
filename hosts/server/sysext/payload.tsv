@@ -132,6 +132,15 @@ hosts/server/scripts/state-snapshot.sh	/usr/libexec/state-snapshot
 hosts/server/units/systemd/state-snapshot.service	/usr/lib/systemd/system/state-snapshot.service
 hosts/server/units/systemd/state-snapshot.timer	/usr/lib/systemd/system/state-snapshot.timer
 
+# The operator's home capture (features/home-state). `/var/home` is a reserved
+# stage path and no dataset covers it, so the class's rows export into the pooled
+# state root and the `home` restore unit walks the result. It is a workload job,
+# not boot contract, and its timer starts from a tmpfiles link like the other
+# captures above.
+hosts/server/scripts/home-state-snapshot.sh	/usr/libexec/home-state-snapshot
+hosts/server/units/systemd/home-state-snapshot.service	/usr/lib/systemd/system/home-state-snapshot.service
+hosts/server/units/systemd/home-state-snapshot.timer	/usr/lib/systemd/system/home-state-snapshot.timer
+
 # The collector plane (SDLC #1335, T3 and T5). The Sync timer was the pilot; the
 # template, the other two timers, all three drop-ins and the mail stream follow.
 # Nothing in this plane is boot contract: the timer is the whole unit and the

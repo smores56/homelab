@@ -526,7 +526,7 @@ mutate() { # file perl-expression
 # finding that names it.
 @test "drop-general-unit is caught as agent-unit-missing" {
     expect_finding drop-general-unit 1 agent-unit-missing \
-        mutate hosts/server/scripts/storage-layout.sh 's/ agent-general\)/)/'
+        mutate hosts/server/scripts/storage-layout.sh 's/ agent-general\b//g'
 }
 
 @test "general-gains-a-personal-dataset is caught as agent-general-personal" {

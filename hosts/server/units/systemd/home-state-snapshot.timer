@@ -1,0 +1,16 @@
+[Unit]
+Description=Capture the operator's declared home state on a clock
+
+[Timer]
+# The hourly Restic run binds its snapshot at :05; the capture is small (2G plus
+# 256M at the class's bounds) and is written first, so the backup carries this
+# hour's state rather than the last one's.
+OnCalendar=*-*-* *:00:00
+AccuracySec=1m
+# Not persistent: a missed hourly tick is not a gap, and a catch-up run must not
+# fire in the middle of a restore.
+Persistent=false
+Unit=home-state-snapshot.service
+
+[Install]
+WantedBy=timers.target

@@ -3547,9 +3547,9 @@ has a live session behind it.
 
 `~smores/.cache/zellij` (zellij's resurrection data) and `~smores/.local/share`
 (the web terminal's token store) live on the root filesystem, outside every
-dataset. `task:declare-home-state` is expected to declare both as `home_state`
-rows, and the `home` restore unit is expected to return each from its capture
-directory under `/var/lib/state/home`.
+dataset. `task:declare-home-state` declares both as `home_state` rows, and the
+`home` restore unit returns each from its capture directory under
+`/var/lib/state/home`.
 
 **A restore recreates a session empty.** Only the saved layout returns: panes,
 the processes in them and their scrollback are gone, so every pane starts a new
@@ -3568,9 +3568,10 @@ Store the printed token in the password manager again, never in this repository.
 **`~/.ssh` is neither backed up nor restored**, and re-provisioning it is an ssh
 decision outside this procedure.
 
-**The capture is expected from `task:capture-home-state` and has not landed.**
-Until it does, `/var/lib/state/home` is empty to the backup plane and a `home`
-restore has nothing to return.
+`task:capture-home-state` captures both rows into `/var/lib/state/home` on
+`home-state-snapshot.timer`, and the `home` restore unit returns that directory.
+Until the first capture has run, the directory is empty to the backup plane and
+a `home` restore has nothing to return.
 
 ### 7.2 Sudo: one touch on the forwarded agent
 

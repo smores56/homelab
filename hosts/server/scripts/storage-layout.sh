@@ -337,6 +337,18 @@ if [[ -n ${HOME_STATE_ROOT:-} && $home_state_root != /var/home/smores ]]; then
   unset _home_key
 fi
 
+#: The capture root the rows land under. A test roots it in a scratch tree so the
+#: capture program can be driven without writing the live dataset; on the host it
+#: is the one pooled path the class names.
+home_state_capture_root=${HOME_STATE_CAPTURE_ROOT:-/var/lib/state/home}
+if [[ -n ${HOME_STATE_CAPTURE_ROOT:-} && $home_state_capture_root != /var/lib/state/home ]]; then
+  for _home_key in "${!home_state[@]}"; do
+    _home_row=${home_state[$_home_key]}
+    home_state[$_home_key]="${_home_row%% *} $home_state_capture_root${_home_row#* /var/lib/state/home}"
+  done
+  unset _home_key _home_row
+fi
+
 #: The class row that contains a path, as `<row><TAB><bound> <capture>`. The
 #: longest row wins, so a nested row is not attributed to its parent. A path
 #: under `/var/home` outside every row fails.
@@ -760,7 +772,7 @@ dataset_mount_findings() { # quadlet-dir
 #: Restore units, in backup order. `services` and `service_paths` are the one
 #: table that names what each unit restores; a unit key is only membership.
 units=(files photos books music wallpapers git repo-archive feeds agent-media agent-local
-  agent-general)
+  agent-general home)
 
 #: Datasets deliberately in no unit. The state root itself is a container:
 #: each service's directory is restored by its unit. The model blob and Immich's
@@ -1149,7 +1161,7 @@ snapshot_path_live() { # /raw/<group> or /state/<service>
 #: set is the current restore-unit set: the migration must not lose a recovery
 #: point, only stop tying it to a dataset.
 services=(files photos books music wallpapers git repo-archive feeds agent-media
-  agent-local agent-general)
+  agent-local agent-general home)
 declare -A service_paths=(
   [files]="/raw/files /state/syncthing"
   [photos]="/raw/photos /state/immich"
@@ -1162,6 +1174,10 @@ declare -A service_paths=(
   ["agent-media"]="/state/agent/media"
   ["agent-local"]="/state/agent/local"
   ["agent-general"]="/state/agent/general"
+  # The operator's home state is a capture directory inside the pooled state
+  # root, not the root itself: /var/home is a reserved stage path and no dataset
+  # row covers it.
+  [home]="/state/home"
 )
 #: A hook writes a consistent dump into the service's state tree before the
 #: snapshot. A hook failure fails that service; the ZFS snapshot remains the
