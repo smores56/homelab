@@ -85,41 +85,78 @@ layout_findings() { # tree
         # shellcheck source=/dev/null
         source "$1/hosts/server/scripts/storage-layout.sh"
 
+        # The dataset a live path belongs to, longest match, or nothing.
+        dataset_key_for() { # live path
+            local live=$1 key alias best='' owner=''
+            for key in "${dataset_order[@]}"; do
+                for alias in $(mountpoint_aliases "$key"); do
+                    if [[ $live == "$alias" || $live == "$alias"/* ]] &&
+                        ((${#alias} > ${#best})); then
+                        best=$alias
+                        owner=$key
+                    fi
+                done
+            done
+            [[ -n $owner ]] && printf '%s\n' "$owner"
+        }
+
+        # The dataset keys a unit's service paths cover. A path with no live
+        # mapping or no owning dataset is printed with a leading `?`.
+        unit_dataset_keys() { # unit
+            local path live key
+            while IFS= read -r path; do
+                live=$(snapshot_path_live "$path") || { printf '?%s\n' "$path"; continue; }
+                key=$(dataset_key_for "$live") || { printf '?%s\n' "$path"; continue; }
+                printf '%s\n' "$key"
+            done < <(service_paths_for "$1")
+        }
+
         for spec in agent-local:state/agent-local agent-general:state/agent-general; do
             unit=${spec%%:*}
             want=${spec#*:}
-            if [[ -z ${unit_datasets[$unit]:-} ]] ||
+            if [[ -z ${service_paths[$unit]:-} ]] ||
                 ! printf '%s\n' "${units[@]}" | grep -qx -- "$unit"; then
                 emit agent-unit-missing "$unit"
                 continue
             fi
-            got=$(unit_keys "$unit" | paste -sd' ')
+            got=$(unit_dataset_keys "$unit" | paste -sd' ')
             if [[ $got != "$want" ]]; then
                 emit agent-unit-not-united "$unit restores: $got"
-                [[ $unit == agent-general ]] && emit agent-general-personal "$got"
+            fi
+            if [[ $unit == agent-general ]]; then
+                while IFS= read -r key; do
+                    [[ " ${personal_datasets[*]} " == *" $key "* ]] && emit agent-general-personal "$got"
+                done < <(unit_dataset_keys "$unit")
             fi
         done
 
         for key in state/agent-local state/agent-general; do
             owners=()
             for unit in "${units[@]}"; do
-                unit_keys "$unit" | grep -qx -- "$key" && owners+=("$unit")
+                unit_dataset_keys "$unit" | grep -qx -- "$key" && owners+=("$unit")
             done
             ((${#owners[@]} <= 1)) || emit agent-dataset-shared "$key in ${owners[*]}"
         done
 
         for unit in "${units[@]}"; do
             while IFS= read -r key; do
+                if [[ $key == \?* ]]; then
+                    emit agent-unit-unknown-dataset "$unit: ${key#\?}"
+                    continue
+                fi
                 [[ -n ${dataset_mount[$key]:-} ]] || emit agent-unit-unknown-dataset "$unit: $key"
                 [[ $key == state/agent-model ]] && emit agent-model-in-unit "$unit"
-            done < <(unit_keys "$unit")
+            done < <(unit_dataset_keys "$unit")
         done
 
-        # A unit that snapshots a dataset which contains another unit's dataset
-        # would capture both in one snapshot and break the boundary.
+        # A service whose live path contains another service's path would
+        # capture both in one snapshot and break the boundary.
         declared=()
         for unit in "${units[@]}"; do
-            while IFS= read -r key; do declared+=("$key"); done < <(unit_keys "$unit")
+            while IFS= read -r path; do
+                live=$(snapshot_path_live "$path") || continue
+                declared+=("$live")
+            done < <(service_paths_for "$unit")
         done
         for a in "${declared[@]}"; do
             for b in "${declared[@]}"; do
@@ -494,12 +531,12 @@ mutate() { # file perl-expression
 
 @test "general-gains-a-personal-dataset is caught as agent-general-personal" {
     expect_finding general-gains-a-personal-dataset 1 agent-general-personal \
-        mutate hosts/server/scripts/storage-layout.sh 's/\["agent-general"\]="state\/agent-general"/["agent-general"]="state\/agent-general raw\/files"/'
+        mutate hosts/server/scripts/storage-layout.sh 's/\["agent-general"\]="\/state\/agent\/general"/["agent-general"]="\/state\/agent\/general \/raw\/files"/'
 }
 
 @test "personal-takes-the-general-dataset is caught as agent-dataset-shared" {
     expect_finding personal-takes-the-general-dataset 1 agent-dataset-shared \
-        mutate hosts/server/scripts/storage-layout.sh 's/\["agent-local"\]="state\/agent-local"/["agent-local"]="state\/agent-local state\/agent-general"/'
+        mutate hosts/server/scripts/storage-layout.sh 's/\["agent-local"\]="\/state\/agent\/local"/["agent-local"]="\/state\/agent\/local \/state\/agent\/general"/'
 }
 
 @test "general-mounts-personal-state is caught as agent-mount-cross" {

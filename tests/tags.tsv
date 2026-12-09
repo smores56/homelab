@@ -35,7 +35,7 @@ core/selinux-policy	tests/core/selinux-policy.bats	tests/helpers.bash	hosts/serv
 core/check	tests/core/check.bats tests/helpers.bash hosts/server/rootfs/usr/share/homelab/secrets.manifest hosts/server/runbook.md
 core/operator-access	tests/core/operator-access.bats tests/helpers.bash scripts/operator-access.sh hosts/server/runbook.md
 core/access-guards	tests/core/access-guards.bats tests/helpers.bash scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh scripts/tofu-cloudflare.sh hosts/server/runbook.md docs/secrets.md hosts/server/scripts/storage-layout.sh hosts/server/check/access.sh
-core/restic-drill	tests/core/restic-drill.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/restic-restore-drill.sh
+core/restic-drill	tests/core/restic-drill.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/restic-restore-drill.sh hosts/server/scripts/storage-layout.sh
 core/repo-archive	tests/core/repo-archive.bats tests/helpers.bash hosts/server/scripts/repo-archive-capture.sh hosts/server/scripts/github-backup/* hosts/server/units/systemd/repo-archive.*
 core/agent-drill	tests/core/agent-drill.bats tests/helpers.bash scripts/agent-runtime-drill.sh
 core/tailscale-serve-reconcile	tests/core/tailscale-serve-reconcile.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh tofu/tailscale.tf

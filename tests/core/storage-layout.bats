@@ -313,57 +313,63 @@ EOF
     assert_equal "$orphans" ""
 }
 
-# One raw dataset, one unit: a dataset restored by two units would be
-# snapshotted twice with two retention histories.
-@test "no dataset belongs to two units" {
+# One live tree, one unit: a path restored by two units would be snapshotted
+# twice with two retention histories.
+@test "no live restore path belongs to two units" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     declare -A seen=()
     duplicates=''
     for unit in "${units[@]}"; do
-        while IFS= read -r key; do
-            [[ -z ${seen[$key]:-} ]] || duplicates="$duplicates $key"
-            seen[$key]=$unit
-        done < <(unit_keys "$unit")
+        while IFS= read -r path; do
+            live=$(snapshot_path_live "$path") || continue
+            [[ -z ${seen[$live]:-} ]] || duplicates="$duplicates $live"
+            seen[$live]=$unit
+        done < <(service_paths_for "$unit")
     done
     [[ -z $duplicates ]] || printf 'in two units:%s\n' "$duplicates" >&2
     assert_equal "$duplicates" ""
 }
 
-# A dataset in no unit is a declared decision, not an omission: the state root
-# is a container whose service directories are restored by their units. It must
-# be listed in dataset_unrestored and nowhere else.
-@test "every dataset is restored by a unit or declared unrestorable" {
+# A dataset covered by no service path is a declared decision, not an omission:
+# the state root is a container whose service directories are restored by their
+# services. It must be listed in dataset_unrestored and nowhere else.
+@test "every dataset is covered by a service path or declared unrestorable" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    declare -A seen=()
-    for unit in "${units[@]}"; do
-        while IFS= read -r key; do
-            seen[$key]=$unit
-        done < <(unit_keys "$unit")
-    done
     missing=''
     for key in "${dataset_order[@]}"; do
         [[ " ${dataset_unrestored[*]:-} " == *" $key "* ]] && continue
-        [[ -n ${seen[$key]:-} ]] || missing="$missing $key"
+        mountpoint=$(mountpoint_for "$key")
+        covered=0
+        for unit in "${units[@]}"; do
+            while IFS= read -r path; do
+                live=$(snapshot_path_live "$path") || continue
+                [[ $mountpoint == "$live" || $mountpoint == "$live"/* ]] && {
+                    covered=1
+                    break 2
+                }
+            done < <(service_paths_for "$unit")
+        done
+        ((covered)) || missing="$missing $key"
     done
     [[ -z $missing ]] || printf 'no unit restores:%s\n' "$missing" >&2
     assert_equal "$missing" ""
 }
 
-@test "a dataset in no unit is known and in no unit" {
+@test "an unrestorable dataset is mounted and covered by no service path" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    declare -A seen=()
-    for unit in "${units[@]}"; do
-        while IFS= read -r key; do
-            seen[$key]=$unit
-        done < <(unit_keys "$unit")
-    done
     orphans=''
     for key in "${dataset_unrestored[@]}"; do
         [[ -n ${dataset_mount[$key]:-} ]] || orphans="$orphans $key"
-        [[ -z ${seen[$key]:-} ]] || orphans="$orphans $key"
+        mountpoint=$(mountpoint_for "$key")
+        for unit in "${units[@]}"; do
+            while IFS= read -r path; do
+                live=$(snapshot_path_live "$path") || continue
+                [[ $mountpoint == "$live" || $mountpoint == "$live"/* ]] && orphans="$orphans $key"
+            done < <(service_paths_for "$unit")
+        done
     done
     [[ -z $orphans ]] || printf 'unrestorable but restored or unmounted:%s\n' "$orphans" >&2
     assert_equal "$orphans" ""
@@ -378,19 +384,19 @@ EOF
 @test "files pairs the vault with Syncthing state" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(unit_keys files)" $'raw/files\nstate/syncthing-config'
+    assert_equal "$(service_paths_for files)" $'/raw/files\n/state/syncthing'
 }
 
-@test "photos pairs the library with its database and dumps" {
+@test "photos pairs the library with the Immich state tree" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(unit_keys photos)" $'raw/photos\nstate/immich-postgres\nstate/immich-dumps'
+    assert_equal "$(service_paths_for photos)" $'/raw/photos\n/state/immich'
 }
 
 @test "repo-archive restores without state" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(unit_keys repo-archive)" raw/repo-archive
+    assert_equal "$(service_paths_for repo-archive)" /raw/repo-archive
 }
 
 @test "email and calendar pages are raw datasets" {
@@ -409,7 +415,7 @@ EOF
     assert_equal "$(mountpoint_for state/agent-feeds)" /var/lib/state/agent/feeds
     assert_equal "$(printf '%s\n' "${dataset_order[@]}" | grep -cx state/agent-feeds)" 1
     assert_equal "$(printf '%s\n' "${units[@]}" | grep -cx feeds)" 1
-    assert_equal "$(unit_keys feeds)" $'raw/email\nraw/calendar\nstate/agent-feeds'
+    assert_equal "$(service_paths_for feeds)" $'/raw/email\n/raw/calendar\n/state/agent/feeds'
     assert_equal "$(readiness_instance state/agent-feeds)" state
 }
 
@@ -641,11 +647,11 @@ SH
 @test "stage paths are unique" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    local key path seen=' '
+    local key path seen_paths=' '
     for key in "${dataset_order[@]}"; do
         path=$(dataset_stage_path "$key") || fail "no stage path for $key"
-        if [[ $seen == *" $path "* ]]; then fail "duplicate stage path $path"; fi
-        seen+="$path "
+        if [[ $seen_paths == *" $path "* ]]; then fail "duplicate stage path $path"; fi
+        seen_paths+="$path "
     done
 }
 

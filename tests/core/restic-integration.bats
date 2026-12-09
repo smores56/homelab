@@ -713,9 +713,6 @@ every_hourly_service() {
 # (design #1204, #1267).
 @test "feeds is the feeds dataset's own restore unit" {
     assert_equal "$(service_paths feeds)" $'/raw/email\n/raw/calendar\n/state/agent/feeds'
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(unit_keys feeds)" $'raw/email\nraw/calendar\nstate/agent-feeds'
 }
 
 # A unit is only in the plane if the driver waits for its dataset and a timer

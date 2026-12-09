@@ -129,6 +129,17 @@ setup() { rp_setup; }
         "/raw/photos,/state/immich"
 }
 
+# Syncthing's version history is a plain directory beside its config under the
+# state root, so the service records the directory that holds both. A path named
+# after the config dataset alone would leave the history out of every snapshot.
+@test "the files service records the whole Syncthing state directory" {
+    export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="complete1"
+    drive "$driver" ssd --service files --no-maintenance
+    assert_equal "$rc" 0
+    assert_equal "$(restic_state_json ssd-files '.paths | sort | join(",")')" \
+        "/raw/files,/state/syncthing"
+}
+
 @test "the backup runs the restic image, not a binary from the host" {
     backup_exit_0
     assert_logged "--entrypoint /usr/bin/restic $RESTIC_IMAGE -r $repos/ssd/restic --retry-lock 2m backup" "$log/podman"

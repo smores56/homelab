@@ -241,23 +241,15 @@ is_mountpoint() {
   awk -v p="$path" '$5 == p { found = 1 } END { exit !found }' "$mountinfo"
 }
 
-# The paths a snapshot records: one per dataset in table order, raw data at the
-# root and service state under /lib. The backup passes these to restic and a
-# restore reads the same list back. The backend is accepted but unused: the
-# recorded name no longer carries the repository it landed in.
-unit_recorded_paths() { # unit backend
-  local key
-  for key in $(unit_keys "$1"); do
-    dataset_stage_path "$key"
-  done
-}
-
-# Where a recorded snapshot path lives on the host: a current stage path maps
-# through the table, a legacy .zfs/snapshot path carries its mountpoint.
+# Where a recorded snapshot path lives on the host: the snapshot names the
+# service directory (`/raw/...`, `/state/...`), while a legacy .zfs/snapshot
+# path carries its mountpoint and an old dataset-stage path maps through the
+# table.
 live_mount_for_snapshot_path() { # <snapshot path>
   local key
   case $1 in
     */.zfs/snapshot/*) printf '%s\n' "${1%%/.zfs/snapshot/*}" ;;
+    /raw | /raw/* | /state | /state/*) snapshot_path_live "$1" ;;
     *)
       key=$(dataset_for_stage_path "$1") || return 1
       mountpoint_for "$key"

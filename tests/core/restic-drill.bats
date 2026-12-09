@@ -15,9 +15,11 @@ script=hosts/server/scripts/restic-restore-drill.sh
 setup_file() {
     # shellcheck source=/dev/null
     source hosts/server/scripts/restic-plane-common.sh
-    book_paths=$(unit_recorded_paths books ssd)
+    book_paths=$(service_paths_for books)
     book_paths_json=$(printf '%s\n' "$book_paths" | jq -R . | jq -s -c .)
-    export book_paths book_paths_json
+    files_paths=$(service_paths_for files)
+    files_paths_json=$(printf '%s\n' "$files_paths" | jq -R . | jq -s -c .)
+    export book_paths book_paths_json files_paths files_paths_json
 }
 
 # Every fixture is per test: each @test runs in its own process, so nothing may
@@ -253,8 +255,8 @@ default_target() {
 @test "each recorded path prints the live mountpoint it belongs to" {
     drill ssd books
     assert_equal "$rc" 0
-    grep -qF '/books -> /var/srv/books' "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
-    grep -qF '/lib/state/opdshelf -> /var/lib/state/opdshelf' "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
+    grep -qF '/raw/books -> /var/srv/books' "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
+    grep -qF '/state/opdshelf -> /var/lib/state/opdshelf' "$tmp/stderr" || { cat "$tmp/stderr" >&2; return 1; }
 }
 
 @test "an explicit legacy snapshot still drills and maps its old paths" {
@@ -269,6 +271,28 @@ default_target() {
     snapshot_paths='[]'
     drill ssd books
     [[ $rc -ne 0 ]]
+}
+
+# Syncthing's version history is a plain directory beside its config, both under
+# the state root. A restore table keyed by the config dataset names only the
+# config, so the history is missing from the restored tree.
+@test "the files drill restores Syncthing version history beside its config" {
+    version_id=1680000001
+    # The staged tree is the unit's recorded paths plus the two children of the
+    # Syncthing state directory, when the table names that directory.
+    syncthing_dir=$(printf '%s\n' "$files_paths" | grep -x '/state/syncthing' || true)
+    staging=$files_paths
+    if [[ -n $syncthing_dir ]]; then
+        staging+=$'\n'"$syncthing_dir/config"$'\n'"$syncthing_dir/versions/$version_id"
+    fi
+    snapshot_paths=$files_paths_json
+    drill ssd files
+    assert_equal "$rc" 0
+    target=$(find "$tmp/drill_root" -mindepth 1 -maxdepth 1 -type d -name 'ssd-files-*' -print -quit)
+    if [[ ! -d $target/state/syncthing/versions/$version_id ]]; then
+        find "$target" -maxdepth 4 >&2 || true
+        return 1
+    fi
 }
 
 # --- an unknown method is a usage error, not a silent default ---------------

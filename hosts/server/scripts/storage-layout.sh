@@ -593,29 +593,8 @@ dataset_mount_findings() { # quadlet-dir
   done
 }
 
-#: Restore units, in backup order, and the datasets each one restores together.
-declare -A unit_datasets=(
-  [files]="raw/files state/syncthing-config"
-  [photos]="raw/photos state/immich-postgres state/immich-dumps"
-  [books]="raw/books state/opdshelf"
-  [music]="raw/music state/navidrome"
-  [wallpapers]="raw/wallpapers"
-  [git]="raw/git"
-  ["repo-archive"]="raw/repo-archive"
-  # A gateway's state is its sessions, its memory and its skills: not derivable
-  # from anything else on the host, so it is a recovery point. The model file is
-  # not (see dataset_unrestored).
-  ["agent-local"]="state/agent-local"
-  ["agent-general"]="state/agent-general"
-  # The feed's state is its ledgers and absence history; mail and calendar
-  # pages are the raw datasets beside it. The four API sources are still the
-  # only copy of what they hold, so the feed is a recovery point of its own
-  # rather than riding on a gateway's state.
-  ["feeds"]="raw/email raw/calendar state/agent-feeds"
-  # The sidecar's dataset is its own recovery point: the Sieve mirror is the only
-  # copy of a script this system keeps, and the audit log is append-only.
-  ["agent-media"]="state/agent-media"
-)
+#: Restore units, in backup order. `services` and `service_paths` are the one
+#: table that names what each unit restores; a unit key is only membership.
 units=(files photos books music wallpapers git repo-archive feeds agent-media agent-local
   agent-general)
 
@@ -759,30 +738,6 @@ readiness_key() {
     return 0
   done
   return 1
-}
-
-#: Every dataset the given unit restores, one key per line.
-unit_keys() {
-  local key
-  for key in ${unit_datasets[$1]:?unknown unit: $1}; do
-    printf '%s\n' "$key"
-  done
-}
-
-#: The unit's recorded path set as a JSON array. Raw datasets are the snapshot
-#: root; state datasets are under /lib. The backend argument is unused: the
-#: recorded path no longer carries the repository it landed in.
-unit_paths_json() { # unit backend
-  local -a paths
-  local key
-  for key in $(unit_keys "$1"); do
-    paths+=("$(dataset_stage_path "$key")")
-  done
-  if ((${#paths[@]} == 0)); then
-    printf '[]\n'
-    return 0
-  fi
-  jq -cn --args '$ARGS.positional' -- "${paths[@]}"
 }
 
 #: Every path a consumer may name for a dataset. `/srv` is a symlink to
