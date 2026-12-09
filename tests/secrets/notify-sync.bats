@@ -88,16 +88,16 @@ run_assert() {
 }
 
 @test "an undeclared check in the account is a note, not a failure" {
-	jq '.checks += [{"slug":"old-backrest","name":"backrest-watchdog","timeout":300,"grace":600}]' \
+	jq '.checks += [{"slug":"old-watchdog","name":"retired-watchdog","timeout":300,"grace":600}]' \
 		"$work/account.json" >"$work/t" && mv "$work/t" "$work/account.json"
 
 	run_assert
 	assert_success
-	assert_output --partial "note old-backrest"
+	assert_output --partial "note old-watchdog"
 }
 
 @test "--strict turns an undeclared check into a failure" {
-	jq '.checks += [{"slug":"old-backrest","name":"backrest-watchdog","timeout":300,"grace":600}]' \
+	jq '.checks += [{"slug":"old-watchdog","name":"retired-watchdog","timeout":300,"grace":600}]' \
 		"$work/account.json" >"$work/t" && mv "$work/t" "$work/account.json"
 
 	run_assert --strict

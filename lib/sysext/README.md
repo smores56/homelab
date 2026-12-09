@@ -987,7 +987,7 @@ One plane, declared in `lib/notify/checks.tsv` and gated by
 `scripts/check/notify.sh`: every ping goes through `scripts/lib/notify.sh`, and a
 check's name is its key in the `notifications` document, its row in that file, and
 its name in the account. A pinger that dies fails the pull request instead of
-aging red in the dashboard — the failure that left `backrest-watchdog` and `apps`
+aging red in the dashboard — the failure that left two retired checks and `apps`
 red for hours (`#1220`).
 
 | check | period / grace | answered by | pushover |

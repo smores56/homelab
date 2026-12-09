@@ -5,8 +5,8 @@
 #
 # lib/notify/checks.tsv says which checks this repository answers, how often, and
 # who answers them. Nothing else in the tree proves that the declaration and the
-# code still describe each other: on 2026-12-01 two checks (backrest-watchdog,
-# apps) had no program left behind them at all, and the only place that showed it
+# code still describe each other: on 2026-12-01 two checks, `apps` among them,
+# had no program left behind them at all, and the only place that showed it
 # was two red rows in a web dashboard nobody was watching. This is the check that
 # would have failed the pull request that orphaned them.
 #
