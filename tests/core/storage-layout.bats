@@ -481,6 +481,81 @@ EOF
     assert_output "$expected"
 }
 
+# The cache root is a lifecycle root that init-zpool creates from dataset_roots.
+# It has no dataset_mount row: its mountpoint, owner and mode come from the
+# lifecycle and path tables, and it is never staged or restored.
+@test "the cache root is created from dataset_roots, not a dataset row" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    printf '%s\n' "${dataset_roots[@]}" | grep -qxF cache || fail "cache is not a dataset root"
+    assert_equal "$(dataset_root_mountpoint cache)" /var/lib/cache
+    assert_equal "${dataset_mount[cache]:-}" ''
+    # The shared cache root is root:root 0755 in path_owner/path_mode, not the
+    # tenant-owned 1000:1000 0750 dataset default.
+    assert_equal "$(dataset_owner_for cache)" root:root
+    assert_equal "$(dataset_mode_for cache)" 0755
+}
+
+@test "cache is not a stageable dataset" {
+    # A dataset_mount row would give cache a stage path and force it into
+    # dataset_unrestored, changing the answer for every "is this a dataset"
+    # reader. The root stays out of all three tables.
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    printf '%s\n' "${dataset_order[@]}" | grep -qxF cache && fail "cache is in dataset_order"
+    for key in "${dataset_order[@]}"; do
+        [[ $(dataset_stage_path "$key") == /lib/cache ]] && fail "$key stages at /lib/cache"
+    done
+    run dataset_for_stage_path /lib/cache
+    assert_failure
+}
+
+@test "init-zpool creates the cache lifecycle root" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    mkdir -p "$BATS_TEST_TMPDIR/bin"
+    touch "$BATS_TEST_TMPDIR/device"
+    cat >"$BATS_TEST_TMPDIR/bin/zfs" <<'SH'
+#!/bin/sh
+echo "zfs $*" >>"$STUB_LOG"
+case $1 in
+  list) exit 1 ;;
+  *) exit 0 ;;
+esac
+SH
+    cat >"$BATS_TEST_TMPDIR/bin/zpool" <<'SH'
+#!/bin/sh
+echo "zpool $*" >>"$STUB_LOG"
+case $1 in
+  list) exit 1 ;;
+  *) exit 0 ;;
+esac
+SH
+    for bin in blkid install chown chmod setfacl; do
+        printf '#!/bin/sh\nexit 0\n' >"$BATS_TEST_TMPDIR/bin/$bin"
+    done
+    printf '#!/bin/sh\nexit 0\n' >"$BATS_TEST_TMPDIR/bin/mountpoint"
+    chmod 0755 "$BATS_TEST_TMPDIR/bin"/*
+
+    run env STUB_LOG="$BATS_TEST_TMPDIR/log" PATH="$BATS_TEST_TMPDIR/bin:$PATH" \
+        ZPOOL_DEVICE="$BATS_TEST_TMPDIR/device" hosts/server/scripts/init-zpool.sh
+    assert_success
+    run grep -F 'zfs create -o canmount=on -o mountpoint=/var/lib/cache tank/cache' "$BATS_TEST_TMPDIR/log"
+    assert_success
+}
+
+# The four cache writers mount rebuildable paths. They pass because cache is
+# rebuildable and outside every dataset row, not because a row claims them.
+@test "the cache volumes still obey the mount rule" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    for path in /var/lib/cache/agent/model /var/lib/cache/immich/ml-cache \
+        /var/lib/cache/immich/media /var/lib/cache/immich/valkey; do
+        run dataset_volume_allowed "Volume=$path:/data:z"
+        assert_success
+    done
+}
+
 # init-zpool must create the collection datasets before any child: a child
 # cannot exist without its parent, and the failure is a bare
 # "parent does not exist" on a host that is already in the window.

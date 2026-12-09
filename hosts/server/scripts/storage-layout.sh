@@ -98,10 +98,11 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
 #: directories inside it. The state services folded into `tank/state` in
 #: SDLC #1380 T3, so a state key missing here is a directory inside the state
 #: root dataset. `dataset_roots` is what init-zpool creates and what a readiness
-#: unit probes; `dataset_order` is every path a unit or a Quadlet may name. The
-#: two cache-bound state datasets keep their rows until T2 moves them under the
-#: cache root.
-dataset_roots=(raw state state/immich-media state/agent-model)
+#: unit probes; `dataset_order` is every path a unit or a Quadlet may name.
+#: `cache` is a lifecycle root created here with no dataset_mount row, so it is
+#: never staged or restored. The two cache-bound state datasets keep their rows
+#: until T2 moves them under the cache root.
+dataset_roots=(raw state cache state/immich-media state/agent-model)
 
 #: The dataset that holds a key's contents. A raw group is a directory inside
 #: `tank/raw` and a state service is a directory inside `tank/state`; a key
@@ -220,8 +221,27 @@ declare -A dataset_root_acl_default=(
   ["raw/git"]='d:u:1000:rwX,d:m::rwx'
 )
 
-dataset_owner_for() { printf '%s\n' "${dataset_root_owner[$1]:-$dataset_root_owner_default}"; }
-dataset_mode_for() { printf '%s\n' "${dataset_root_mode[$1]:-$dataset_root_mode_default}"; }
+#: A lifecycle root has no dataset table row: its owner and mode are the path
+#: table's. The shared cache root is root:root 0755, while the dataset default
+#: would chown it to the tenant and chmod it 0750 at every boot.
+dataset_owner_for() { # dataset key
+  local mountpoint
+  if [[ -n ${lifecycle_mount[$1]:-} ]]; then
+    mountpoint=$(dataset_root_mountpoint "$1")
+    path_owner_for "${mountpoint#"${STORAGE_MOUNT_ROOT:-}"}"
+    return 0
+  fi
+  printf '%s\n' "${dataset_root_owner[$1]:-$dataset_root_owner_default}"
+}
+dataset_mode_for() { # dataset key
+  local mountpoint
+  if [[ -n ${lifecycle_mount[$1]:-} ]]; then
+    mountpoint=$(dataset_root_mountpoint "$1")
+    path_mode_for "${mountpoint#"${STORAGE_MOUNT_ROOT:-}"}"
+    return 0
+  fi
+  printf '%s\n' "${dataset_root_mode[$1]:-$dataset_root_mode_default}"
+}
 dataset_acl_for() { printf '%s\n' "${dataset_root_acl[$1]:-}"; }
 dataset_acl_default_for() { printf '%s\n' "${dataset_root_acl_default[$1]:-}"; }
 
@@ -370,14 +390,16 @@ mountpoint_for() { printf '%s\n' "${dataset_mount[$1]:?unknown dataset key: $1}"
 #: spells the dataset that actually exists for a legacy per-group key.
 dataset_root_name() { dataset_name "$(dataset_root_for "$1")"; }
 
-#: The mountpoint of the dataset holding a key. The raw root is a lifecycle
-#: mount, not a dataset_mount row, because the group rows are paths inside it.
-#: It takes the same STORAGE_MOUNT_ROOT prefix the table applies to its rows.
+#: The mountpoint of the dataset holding a key. A lifecycle root takes its
+#: mount from lifecycle_mount, not a dataset_mount row: the raw group rows are
+#: paths inside the raw root, and cache has no stage path at all. It takes the
+#: same STORAGE_MOUNT_ROOT prefix the tables apply to their rows.
 dataset_root_mountpoint() { # dataset key
-  case $1 in
-    raw) printf '%s\n' "${STORAGE_MOUNT_ROOT:-}${lifecycle_mount[raw]}" ;;
-    *) mountpoint_for "$1" ;;
-  esac
+  if [[ -n ${lifecycle_mount[$1]:-} ]]; then
+    printf '%s\n' "${STORAGE_MOUNT_ROOT:-}${lifecycle_mount[$1]}"
+    return 0
+  fi
+  mountpoint_for "$1"
 }
 dataset_mount_for() { dataset_root_mountpoint "$(dataset_root_for "$1")"; }
 
@@ -526,8 +548,9 @@ mountpoint_aliases() { # key
 # the Restic plane, so they must not change until T2..T4 migrate the host onto
 # the roots below, in the order cache, state, raw. The tables here are the
 # authoritative description those migrations and the run/service plane (T5,
-# T6) are written against. Do not feed a lifecycle row to init-zpool: creating
-# or mounting one is a migration step with a window and a rollback.
+# T6) are written against. `cache` is in `dataset_roots`, so init-zpool creates
+# it as a lifecycle root; the per-dataset tables above still name the trees T2
+# has not moved yet.
 # ---------------------------------------------------------------------------
 
 #: Lifecycle datasets in creation order. `raw`, `state` and `cache` are direct
