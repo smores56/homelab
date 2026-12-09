@@ -96,13 +96,13 @@ sudo tang-show-keys 7654
 (
   set -euo pipefail
   umask 077
-  trap 'ssh -t smorespi "sudo shred -u /run/tang-keys.tar 2>/dev/null || true"' EXIT
-  ssh -t smorespi 'sudo sh -c "tar -C /var/db/tang -cf - . > /run/tang-keys.tar && chown $(id -un) /run/tang-keys.tar && chmod 0400 /run/tang-keys.tar"'
+  trap 'ssh -t smorespi "sudo shred -u /run/jwk-set.tar 2>/dev/null || true"' EXIT
+  ssh -t smorespi 'sudo sh -c "tar -C /var/db/tang -cf - . > /run/jwk-set.tar && chown $(id -un) /run/jwk-set.tar && chmod 0400 /run/jwk-set.tar"'
   install -d -m 0700 /tmp/tang-export
-  scp smorespi:/run/tang-keys.tar /tmp/tang-export/tang-keys.tar
-  ssh -t smorespi 'sudo shred -u /run/tang-keys.tar'
-  tar -C /tmp/tang-export -xf /tmp/tang-export/tang-keys.tar
-  shred -u /tmp/tang-export/tang-keys.tar
+  scp smorespi:/run/jwk-set.tar /tmp/tang-export/jwk-set.tar
+  ssh -t smorespi 'sudo shred -u /run/jwk-set.tar'
+  tar -C /tmp/tang-export -xf /tmp/tang-export/jwk-set.tar
+  shred -u /tmp/tang-export/jwk-set.tar
 )
 ```
 
@@ -169,15 +169,15 @@ the recorded value.
 (
   set -euo pipefail
   umask 077
-  trap 'shred -u /tmp/tang-keys.tar 2>/dev/null || true' EXIT
+  trap 'shred -u /tmp/jwk-set.tar 2>/dev/null || true' EXIT
   install -d -m 0700 /tmp/tang-restore
   cp -a /path/to/attachments/. /tmp/tang-restore/
   printf '%s\n' '<thumbprint from §1>' >/tmp/tang-restore.expected
   python3 hosts/tang/scripts/expected-thumbprint.py \
     --keys-dir /tmp/tang-restore --expected /tmp/tang-restore.expected
-  tar -C /tmp/tang-restore -cf - . >/tmp/tang-keys.tar   # the set, names unchanged
-  scp /tmp/tang-keys.tar smores@10.0.0.193:/tmp/tang-keys.tar
-  shred -u /tmp/tang-keys.tar
+  tar -C /tmp/tang-restore -cf - . >/tmp/jwk-set.tar   # the set, names unchanged
+  scp /tmp/jwk-set.tar smores@10.0.0.193:/tmp/jwk-set.tar
+  shred -u /tmp/jwk-set.tar
 )
 ```
 
@@ -187,7 +187,7 @@ advert:
 
 ```sh
 # on the Pi
-sudo sh -c 'umask 077; install -d -m 0700 /tmp/tang-restore && tar -C /tmp/tang-restore -xf /tmp/tang-keys.tar && shred -u /tmp/tang-keys.tar'
+sudo sh -c 'umask 077; install -d -m 0700 /tmp/tang-restore && tar -C /tmp/tang-restore -xf /tmp/jwk-set.tar && shred -u /tmp/jwk-set.tar'
 sudo install -d -o tang -g tang -m 0750 /var/db/tang
 sudo find /tmp/tang-restore -maxdepth 1 -type f -name '*.jwk' \
   -exec install -o tang -g tang -m 0440 {} /var/db/tang/ \;
@@ -770,12 +770,12 @@ same commands as §5. The drill's acceptance is §1's `sha256sum` lines,
   set -euo pipefail
   umask 077
   install -d -m 0700 /tmp/tang-export
-  trap 'ssh -t smorespi "sudo shred -u /run/tang-keys.tar 2>/dev/null || true"' EXIT
-  ssh -t smorespi 'sudo sh -c "tar -C /var/db/tang -cf - . > /run/tang-keys.tar && chown $(id -un) /run/tang-keys.tar && chmod 0400 /run/tang-keys.tar"'
-  scp smorespi:/run/tang-keys.tar /tmp/tang-export/tang-keys.tar
-  ssh -t smorespi 'sudo shred -u /run/tang-keys.tar'
-  tar -C /tmp/tang-export -xf /tmp/tang-export/tang-keys.tar
-  shred -u /tmp/tang-export/tang-keys.tar
+  trap 'ssh -t smorespi "sudo shred -u /run/jwk-set.tar 2>/dev/null || true"' EXIT
+  ssh -t smorespi 'sudo sh -c "tar -C /var/db/tang -cf - . > /run/jwk-set.tar && chown $(id -un) /run/jwk-set.tar && chmod 0400 /run/jwk-set.tar"'
+  scp smorespi:/run/jwk-set.tar /tmp/tang-export/jwk-set.tar
+  ssh -t smorespi 'sudo shred -u /run/jwk-set.tar'
+  tar -C /tmp/tang-export -xf /tmp/tang-export/jwk-set.tar
+  shred -u /tmp/tang-export/jwk-set.tar
   # A set with no retired key has no hidden match; nullglob keeps that from
   # failing the block under set -e.
   shopt -s nullglob dotglob
