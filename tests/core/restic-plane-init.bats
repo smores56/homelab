@@ -37,7 +37,7 @@ setup() { rp_setup; }
     local scripts=$work/row-scripts
     install -d -m 0755 "$scripts"
     cp hosts/server/scripts/restic-init.sh hosts/server/scripts/restic-plane-common.sh "$scripts/"
-    sed -i "s#^[[:space:]]*\[ssd\]=.*#  [ssd]='var-lib-restic-ssd.mount|restic-ssd|ssd/custom|hourly'#" \
+    sed -i "s#^[[:space:]]*\[ssd\]=.*#  [ssd]='var-lib-restic-ssd.mount|restic-ssd|ssd/custom|weekly|10%,20GiB|-'#" \
         "$scripts/restic-plane-common.sh"
     drive STUB_CAT_EXIT=0 "$scripts/restic-init.sh" ssd
     assert_equal "$rc" 0

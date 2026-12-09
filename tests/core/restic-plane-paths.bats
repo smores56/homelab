@@ -91,7 +91,7 @@ field_of() { # <backend> <field>
 @test "every backend carries a complete repository row" {
     local backend field
     for backend in ssd hdd r2; do
-        for field in mount_unit identity path cadence; do
+        for field in mount_unit identity path cadence capacity repository_id; do
             run field_of "$backend" "$field"
             assert_success
             [[ -n $output ]] || fail "$backend carries no $field"
@@ -118,6 +118,14 @@ field_of() { # <backend> <field>
         _ "$common"
     assert_failure
     assert_output --partial "ssd: repository row has no cadence"
+    [[ -n $output ]] || fail "a short row printed an empty value"
+}
+
+@test "a row that stops before the declared repository id fails instead of skipping the check" {
+    run bash -c 'source "$1"; repository_inventory[ssd]="var-lib-restic-ssd.mount|restic-ssd|ssd/restic|weekly|10%,20GiB"; repository_field ssd repository_id' \
+        _ "$common"
+    assert_failure
+    assert_output --partial "ssd: repository row has no repository_id"
     [[ -n $output ]] || fail "a short row printed an empty value"
 }
 

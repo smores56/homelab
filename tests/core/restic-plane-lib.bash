@@ -81,7 +81,10 @@ case $cmd in
     fi
     exit "${STUB_TAG_EXIT:-0}" ;;
   cat)
-    printf '{"tree":"%s"}\n' "${STUB_BACKUP_TREE:-tree1}"
+    # The verifier's identity check reads the repository's own id. The other
+    # callers only use `cat config` as an init probe, so an id is harmless.
+    printf '{"id":"%s","tree":"%s"}\n' "${STUB_REPO_ID:-stubrepo}" \
+      "${STUB_BACKUP_TREE:-tree1}"
     exit "${STUB_CAT_EXIT:-0}" ;;
   snapshots)
     if [[ -n ${STUB_SNAPSHOTS_JSON:-} ]]; then
@@ -194,6 +197,21 @@ printf '%s\n' "$url" >>"$STUB_LOG/curl-urls"
 exit "${STUB_CURL_EXIT:-0}"
 STUB
 
+    # The verifier measures a destination's free space. A test runner's disk is
+    # not the fixture, so the default is a healthy 50% free and 50 GiB; a case
+    # that needs a breached floor sets STUB_DF_OUTPUT.
+    cat >"$fx/bin/df" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STUB_LOG/df"
+if [[ -n ${STUB_DF_OUTPUT:-} ]]; then
+  printf '%s\n' "$STUB_DF_OUTPUT"
+  exit "${STUB_DF_EXIT:-0}"
+fi
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+printf '/dev/stub 104857600 52428800 52428800 50%% /stub\n'
+exit 0
+STUB
+
     # The secret pipeline's decrypt: a fixed plaintext per bundle, except that
     # STUB_SOPS_PLAINTEXT makes it emit a document of the caller's choosing, which
     # is how the two-key value case is reached.
@@ -250,7 +268,7 @@ rp_setup() {
     log=$work/log
     mkdir -p "$log" "$work/cache"
     install -d -m 0700 "$work/state"
-    for f in restic podman zfs curl-urls ready snapshots run-lifecycle; do : >"$log/$f"; done
+    for f in restic podman zfs curl-urls ready snapshots run-lifecycle df; do : >"$log/$f"; done
 
     # One run snapshot root per lifecycle dataset. The driver reads only these
     # three, so the fixture creates exactly them (the cache root is never staged).
@@ -429,6 +447,19 @@ run_with_unmounted_repository() {
     export STUB_BACKUP_EXIT=0 STUB_BACKUP_ID="should-not-happen"
     drive "$driver" ssd --service photos --no-maintenance
 }
+# seed_maintenance <backend>: a fresh weekly integrity stamp and a successful
+# result, the state run_maintenance leaves after a healthy day. The verifier
+# ages the stamp against the row's cadence, so every seeded backend needs one.
+seed_maintenance() {
+    local backend=$1 stamp
+    install -d -m 0700 "$work/state/maintenance" "$work/state/state"
+    stamp=$work/state/maintenance/$backend.check
+    printf '%s\n' "$(date -u +%s)" >"$stamp"
+    chmod 0600 "$stamp"
+    jq -cn --arg b "$backend" --arg end "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        '{schema:1,backend:$b,end:$end,exit:0,result:"success"}' \
+        >"$work/state/state/$backend-maintenance.json"
+}
 # seed_restic_state <backend> <service> [<result>] [<exit>] [<snapshot>]:
 # one service's status file and journal, as a run with that result leaves them.
 seed_restic_state() {
@@ -448,6 +479,7 @@ seed_restic_state() {
     jq -cn --arg result "${3:-success}" --arg snap "${5:-strepo}" --arg run "$RUN_ID" \
         '{schema:3, attempt:1, result:$result, snapshot:$snap, run:$run}' \
         >"$work/state/journal/$backend-$service.jsonl"
+    seed_maintenance "$backend"
 }
 # seed_pending_reap <backend> <service> <snapshot id>: the state an interrupted
 # attempt leaves plus the listing the reap reads. Only an id the state recorded

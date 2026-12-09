@@ -17,6 +17,15 @@
 # by its `unit:` tag, so the verdicts do not multiply with the size of the
 # service table.
 #
+# Each backend is also judged once before its services: free space below the
+# row's capacity floor, a maintenance check stamp older than twice the row's
+# cadence, a maintenance result that recorded failure, and a repository id that
+# is not the one the row declares. These are destination facts, so one page
+# names them once instead of once per service. The checks are read-only (df,
+# stat, `restic cat config --no-lock`); the verifier writes nothing to the
+# repository, the state tree or /var/cache and runs where the cache is not
+# writable.
+#
 # The local mode answers a pre-update freshness question: per service, per local
 # repository, is the newest snapshot for this host and this service's path set
 # tagged `verified` and inside the max age. It is read-only -- no ping, no
@@ -434,6 +443,127 @@ if [[ $mode == local ]]; then
   exit 0
 fi
 
+# --- destination signals ------------------------------------------------------
+#
+# Free space, maintenance and the repository's own id are properties of the
+# backend, not of a service: one evaluation per backend, before its service
+# loop, so a full disk pages once with the measurement instead of once per
+# service. Every read here is read-only -- df, stat and `restic cat config
+# --no-lock` -- so the verifier still runs where /var/cache is not writable.
+
+cadence_seconds() { # <hourly|daily|weekly>
+  case $1 in
+    hourly) printf '3600\n' ;;
+    daily) printf '86400\n' ;;
+    weekly) printf '604800\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+# A stamp written by a previous maintenance run is aged from its mtime; an
+# unreadable or empty stamp is "never ran", which the caller reports.
+file_age_seconds() { # <file>
+  local file=$1 mtime
+  mtime=$(stat -c %Y "$file" 2>/dev/null) || return 1
+  [[ $mtime =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$(($(now_epoch) - mtime))"
+}
+
+check_capacity() { # <backend>
+  local backend=$1 floor floor_pct floor_gib mountpoint out
+  local avail capacity free_pct free_gib
+  if ! floor=$(repository_field "$backend" capacity 2>/dev/null); then
+    fail "$backend: repository row has no capacity floor"
+    return
+  fi
+  # A remote repository has no host disk to measure.
+  [[ $floor == - ]] && return 0
+  floor_pct=${floor%%,*}
+  floor_pct=${floor_pct%\%}
+  floor_gib=${floor#*,}
+  floor_gib=${floor_gib%GiB}
+  if [[ ! $floor_pct =~ ^[0-9]+$ || ! $floor_gib =~ ^[0-9]+$ ]]; then
+    fail "$backend: capacity floor '$floor' is not '<percent>%,<GiB>GiB'"
+    return
+  fi
+  mountpoint=$restic_base/$backend
+  # df on an unmounted path measures whatever filesystem holds the mountpoint,
+  # which is how a missing disk would be reported as healthy capacity.
+  if ! is_mountpoint "$mountpoint"; then
+    fail "$backend: repository mount $mountpoint is not mounted"
+    return
+  fi
+  if ! out=$(with_deadline 60 df -P -k "$mountpoint" 2>/dev/null); then
+    fail "$backend: cannot measure free space at $mountpoint"
+    return
+  fi
+  read -r _ _ _ avail capacity _ <<<"$(tail -n1 <<<"$out")"
+  if [[ ! $avail =~ ^[0-9]+$ || ! $capacity =~ ^[0-9]+%$ ]]; then
+    fail "$backend: unreadable df output for $mountpoint"
+    return
+  fi
+  free_pct=$((100 - ${capacity%\%}))
+  free_gib=$((avail / 1024 / 1024))
+  if ((free_pct < floor_pct)); then
+    fail "$backend: free space ${free_pct}% on $mountpoint is below the floor ${floor_pct}%"
+  fi
+  if ((free_gib < floor_gib)); then
+    fail "$backend: free space ${free_gib} GiB on $mountpoint is below the floor ${floor_gib} GiB"
+  fi
+}
+
+check_maintenance() { # <backend>
+  local backend=$1 cadence cadence_s limit stamp result_file result end age
+  if ! cadence=$(repository_field "$backend" cadence 2>/dev/null); then
+    fail "$backend: repository row has no cadence"
+    return
+  fi
+  if ! cadence_s=$(cadence_seconds "$cadence"); then
+    fail "$backend: unknown maintenance cadence '$cadence'"
+    return
+  fi
+  # The result says whether the run that checked the repository succeeded; the
+  # stamp says whether that check has run recently. A failure is reported the
+  # day it happens, a missing check when it is older than twice the cadence.
+  result_file=$state_root/state/$backend-maintenance.json
+  if [[ -r $result_file ]]; then
+    result=$(jq -r '.result // ""' "$result_file" 2>/dev/null) || result=""
+    end=$(jq -r '.end // "unknown"' "$result_file" 2>/dev/null) || end=unknown
+    if [[ $result == failure ]]; then
+      fail "$backend: maintenance recorded failure at $end"
+    fi
+  fi
+  stamp=$(maintenance_stamp "$backend" check)
+  if [[ ! -s $stamp ]] || ! age=$(file_age_seconds "$stamp"); then
+    fail "$backend: no maintenance check stamp at $stamp"
+    return
+  fi
+  limit=$((2 * cadence_s))
+  if ((age > limit)); then
+    fail "$backend: maintenance check stamp is ${age}s old (maximum ${limit}s)"
+  fi
+}
+
+check_identity() { # <backend> <repo>
+  local backend=$1 repo=$2 expected actual
+  if ! expected=$(repository_field "$backend" repository_id 2>/dev/null); then
+    fail "$backend: repository row has no repository id"
+    return
+  fi
+  # `-` is "not declared yet": there is nothing to compare against, and
+  # inventing an id is how a reformatted disk would pass.
+  [[ $expected == - ]] && return 0
+  if ! actual=$(restic_run "$(job_deadline "$backend")" "$repo" 0 \
+    cat config --no-lock 2>/dev/null | jq -r '.id // empty' 2>/dev/null) ||
+    [[ -z $actual ]]; then
+    fail "$backend: cannot read the repository id from $repo"
+    return
+  fi
+  if [[ $actual != "$expected" ]]; then
+    fail "$backend: repository id $actual does not match the declared $expected"
+  fi
+}
+
 for backend in "${backends[@]}"; do
   if ! repo=$(repo_for "$backend" 2>/dev/null); then
     fail "$backend: repository is not configured"
@@ -443,6 +573,9 @@ for backend in "${backends[@]}"; do
     fail "$backend: credentials are not configured"
     continue
   fi
+  check_capacity "$backend"
+  check_maintenance "$backend"
+  check_identity "$backend" "$repo"
   for service in $(services_for_scope "$backend"); do
     check_service "$backend" "$service" "$repo"
   done
