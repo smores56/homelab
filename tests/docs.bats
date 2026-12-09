@@ -165,6 +165,20 @@ load helpers
 	done
 }
 
+# `systemctl soft-reboot` looks like the lever and is not: bootc is what prepares
+# /run/nextroot, and `required` does not guard an unchanged spec. The runbook must
+# say both, and give the deliberate proof (the booted digest staged as a new
+# spec), so an operator does not read a no-op as a failed experiment.
+@test "the server runbook says what a soft reboot needs and how to prove one" {
+	runbook=hosts/server/runbook.md
+	section=$(sed -n '/^### 5\.21/,/^### 5\.22/p' "$runbook")
+	assert grep -qF 'A bare `systemctl soft-reboot` does nothing' <<<"$section"
+	assert grep -qF 'bootc prepares `/run/nextroot`' <<<"$section"
+	assert grep -qF '`required` is not a guard' <<<"$section"
+	assert grep -qF 'a digest-only reference' <<<"$section"
+	assert grep -qF -- '--soft-reboot required' <<<"$section"
+}
+
 # The window's own restart is SIGTERM to a oneshot. Both runbooks must say that
 # the expected teardown is success and that a stop the operator asked for pages
 # nobody; a reader who reads a failed job as a page, or a stop as a failure,

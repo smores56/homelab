@@ -2716,6 +2716,32 @@ window behind). The weekly report reads it when it is handed the file --
 that host's `/var/lib/homelab/update/restarts.tsv` copied off the box. The CI
 run cannot reach a host, so its issues say `unknown` rather than guess.
 
+#### Proving a soft reboot by hand
+
+A bare `systemctl soft-reboot` does nothing here. It re-executes PID 1 from the
+root the host already booted, so `SoftRebootsCount` stayed 0, the boot id did
+not move and `/run/nextroot` was never created (measured 2026-12-09).
+bootc prepares `/run/nextroot` when it applies a staged deployment, so only a
+`bootc upgrade --apply` or `bootc switch --apply` can take the userspace restart.
+`required` is not a guard. Against an unchanged spec, `bootc switch --apply
+--soft-reboot required` printed `Image specification is unchanged.` and took the
+ordinary full reboot (`boot_id 90c0faeb…` to `58ece24b…`, `SoftRebootsCount`
+still 0): `required` governs the fallback only once a deployment is actually
+staged. To prove the capability deliberately, stage the digest the host already
+booted as a digest-only reference -- the same commit under a different spec --
+and apply it:
+
+```sh
+digest=$(sudo bootc status --json | jq -r '.status.booted.image.imageDigest')
+sudo bootc switch --apply --soft-reboot required \
+  "ghcr.io/smores56/homelab-platform/server@$digest"
+```
+
+That run prints `Staged deployment is soft-reboot capable, preparing for
+soft-reboot...`, `SoftRebootsCount` goes 0 -> 1 and the boot id does not move.
+The store is not part of it: `/etc` and `/usr/etc` `policy.35` stay
+byte-identical across the soft reboot (`ef644c69…` both sides, 2026-12-09).
+
 Force a full reboot when the question is the kernel:
 
 ```sh
