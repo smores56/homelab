@@ -390,28 +390,49 @@ if [[ -r $retire_file ]]; then
       continue
     fi
     retired_count=$((retired_count + 1))
-    rc=0
-    timeout 60 systemctl stop "$retired" || rc=$?
-    # 5 is "Unit ... not loaded": PID 1 has no file for it, which is exactly the
-    # state a retired name is in after the boot that dropped it.
-    if ((rc == 0)); then
-      say "$retired (retired $since) is stopped"
-    elif ((rc != 5)); then
-      warn "$retired (retired $since) did not stop"
-      failed=$((failed + 1))
-    fi
-    rc=0
-    timeout 60 systemctl disable "$retired" || rc=$?
-    # A name PID 1 cannot load answers "does not exist" with a nonzero status and
-    # touches no link; anything else is a refusal worth the page. The status alone
-    # cannot tell them apart, so ask PID 1 what it knows.
-    if ((rc != 0)); then
-      load_state=$(systemctl show -p LoadState --value "$retired" 2>/dev/null || true)
-      if [[ ${load_state:-} != not-found ]]; then
-        warn "$retired (retired $since) did not disable"
+    # A template's own name is not a unit: systemd refuses it with "missing the
+    # instance name" for a stop and for a disable alike, and a refusal counts, so
+    # a retired `@.` name paged on every host that ever had one (2026-12-08,
+    # apps-ingress@.service, which failed the boot unit). The instances are what
+    # a stop or a disable reaches, so the name expands to the loaded ones, and a
+    # template with none has nothing to do.
+    targets=("$retired")
+    case $retired in *@.*)
+      targets=()
+      while read -r target _; do
+        [[ -n $target ]] || continue
+        targets+=("$target")
+      done < <(systemctl list-units --all --plain --no-legend \
+        "${retired/@./@*}" 2>/dev/null || true)
+      if ((${#targets[@]} == 0)); then
+        say "$retired (retired $since) is a template with no instances"
+      fi
+      ;;
+    esac
+    for target in "${targets[@]}"; do
+      rc=0
+      timeout 60 systemctl stop "$target" || rc=$?
+      # 5 is "Unit ... not loaded": PID 1 has no file for it, which is exactly the
+      # state a retired name is in after the boot that dropped it.
+      if ((rc == 0)); then
+        say "$target (retired $since) is stopped"
+      elif ((rc != 5)); then
+        warn "$target (retired $since) did not stop"
         failed=$((failed + 1))
       fi
-    fi
+      rc=0
+      timeout 60 systemctl disable "$target" || rc=$?
+      # A name PID 1 cannot load answers "does not exist" with a nonzero status and
+      # touches no link; anything else is a refusal worth the page. The status alone
+      # cannot tell them apart, so ask PID 1 what it knows.
+      if ((rc != 0)); then
+        load_state=$(systemctl show -p LoadState --value "$target" 2>/dev/null || true)
+        if [[ ${load_state:-} != not-found ]]; then
+          warn "$target (retired $since) did not disable"
+          failed=$((failed + 1))
+        fi
+      fi
+    done
     # The link is the thing that outlives the file, so it goes by name: every
     # wants/requires directory the image could have written, symlinks only.
     while IFS= read -r link; do
