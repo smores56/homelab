@@ -545,7 +545,7 @@ unset _model_context
 @test "the seed quadlet orders the datasets before the gateways and runs as root" {
   grep -qE '^Requires=.*zfs-ready@state\.service' "$seed_quadlet" &&
     grep -qE '^After=.*sops-decrypt\.service' "$seed_quadlet" &&
-    grep -qxF 'Before=agent-local.service agent-general.service' "$seed_quadlet" &&
+    grep -qxF 'Before=agent-local.service agent-general.service agent-opencode.service' "$seed_quadlet" &&
     grep -qxF 'Type=oneshot' "$seed_quadlet" &&
     grep -qxF 'RemainAfterExit=yes' "$seed_quadlet" &&
     grep -qxF 'Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw' "$seed_quadlet" &&
@@ -645,6 +645,9 @@ password=machine-token'
   ! grep -qF '/run/secrets/' images/nanobot/bin/sdlc &&
     ! grep -q 'GH_TOKEN' images/nanobot/bin/sdlc &&
     grep -qF 'sdlc_dir=${SDLC_SOURCE_DIR:-/srv/git/github.com/smores56/ai-sdlc}' images/nanobot/bin/sdlc &&
+    grep -qF 'sdlc_state=${SDLC_STATE_DIR:-/srv/git/github.com/smores56/ai-sdlc-state}' images/nanobot/bin/sdlc &&
+    grep -qF 'AI_SDLC_STATE=$sdlc_state' images/nanobot/bin/sdlc &&
+    grep -qF 'for module in sdlc_commands.py sdlc_issues.py; do' images/nanobot/bin/sdlc &&
     grep -qF '[ -r "$script" ]' images/nanobot/bin/sdlc &&
     grep -qF 'exec python3 "$script" "$@"' images/nanobot/bin/sdlc
 }

@@ -815,7 +815,8 @@ the `sdlc` CLI and git all authenticate with the mounted machine token; there is
 no second token and no owner identity inside the agent.
 
 The CLI is not in the image. The general deployment mounts `/srv/git` and the
-wrapper runs `/srv/git/github.com/smores56/ai-sdlc/sdlc_issues.py`. The general
+wrapper runs `/srv/git/github.com/smores56/ai-sdlc/sdlc_commands.py` (the older
+`sdlc_issues.py` name is still accepted for a checkout that has not moved). The general
 workspace's `skills/` is a symlink to that checkout's `skills/`, so an agent
 edit is a checkout edit, not a copy in the state dataset. The agent commits and
 pushes there with the machine credential. A missing checkout warns and removes a
@@ -3733,6 +3734,77 @@ owner, so the tool's release channel is trusted to replace a binary that runs as
 alternative. The session store under `~/.local/share/opencode` is outside every
 dataset and every `home_state` row, so a reinstall loses the history even though
 a reboot does not.
+
+### 7.4 OpenCode in the agent sandbox
+
+The phone app's long-term home is `agent-opencode`, a sibling of `agent-general`
+on `agent-general.network` (SDLC agent sandbox). The host user service above is
+the rollback and is retired after the container has served a full week; until
+then it keeps port 49374 and its own `~/.local/share/opencode`, and the
+container keeps 49375 and `/var/lib/state/agent/general/opencode`. They cannot
+share a port or a session store.
+
+The image is `ghcr.io/smores56/homelab-platform/agent-opencode:latest`, built
+from the signed `agent-runtime` image plus the OpenCode release pinned in
+`lib/pins.env` and the machine-user wrappers. `publish-images.yml` builds and
+signs it on a merge that touches `images/agent-opencode/**`; a manual publish
+uses the same workflow and the `server-image` environment:
+
+```sh
+gh workflow run publish-images.yml
+gh run watch "$(gh run list --workflow=publish-images.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+```
+
+The Quadlet and its config ride the runtime extension. The config is the
+merged `/usr/share/homelab/agent/opencode/opencode.json`, mounted read-only; the
+sessions are the dataset subdirectory the config seed creates. The server
+password is the general deployment's UI password secret, mounted as
+`/run/secrets/opencode-server-password`; the machine GitHub token is the same
+file `agent-general` mounts. The model and TinyFish traffic go through
+`agent-proxy:18003` and `tinyfish-proxy:18009` by container name, so no provider
+key is mounted into this container.
+
+Before the container can find the sdlc CLI and its state, both checkouts must be
+siblings under `/srv/git/github.com/smores56`. The `sdlc` wrapper defaults
+`AI_SDLC_STATE` to the `ai-sdlc-state` sibling; set `SDLC_STATE_DIR` to point at
+another tree:
+
+```sh
+sudo -u smores -H git -C /srv/git/github.com/smores56 clone https://github.com/smores56/ai-sdlc.git
+sudo -u smores -H git -C /srv/git/github.com/smores56 clone https://github.com/smores56/ai-sdlc-state.git
+```
+
+Install/restart the Quadlet and prove the session store and the two trees:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl restart agent-opencode.service
+sudo systemctl is-active agent-opencode.service
+sudo podman exec agent-opencode git -C /srv/git/github.com/smores56/homelab-platform status --short
+sudo podman exec -w /srv/git/github.com/smores56/ai-sdlc agent-opencode sdlc next
+sudo ls -l /var/lib/state/agent/general/opencode/data/opencode/opencode.db
+```
+
+The loopback health check uses the same basic-auth shape as the host service.
+The secret file is root-only, so read it in the substitution rather than on the
+command line:
+
+```sh
+sudo sh -c 'curl -fsS -u "opencode:$(cat /run/homelab/secrets/agent-ui-general-password.yaml)" \
+  http://127.0.0.1:49375/api/info'
+tailscale serve status --json | jq '.Services["svc:opencode:443"]'
+```
+
+Pair the phone against the Service name, not the loopback address, so the app
+stores the tailnet URL. The link is one-time and expires in five minutes:
+
+```sh
+sudo podman exec agent-opencode opencode pair --url https://opencode.<tailnet>.ts.net
+```
+
+`svc:opencode` now points at 49375. Rolling this step back is reverting this
+change and restarting `tailscale-serve.service`; the host user service and its
+timer are still installed until the retire task.
 
 ## 8. Decommission evidence
 

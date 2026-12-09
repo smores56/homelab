@@ -118,10 +118,10 @@ if ! "$tailscale_bin" serve --bg --service=svc:sync --https=443 http://127.0.0.1
 fi
 
 # OpenCode's server (runbook §7.3): the phone app pairs against the Service
-# name, and the server binds 127.0.0.1 itself. The binary is the operator's, so
-# a missing install skips that unit rather than failing this reconcile; the
-# route is still declared because the name is what the phone stores.
-if ! "$tailscale_bin" serve --bg --service=svc:opencode --https=443 http://127.0.0.1:49374; then
+# name. The container publishes 127.0.0.1:49375 and binds the wildcard address
+# inside its own network namespace; the host user service still owns 49374 and
+# has no route, so the name and the port cannot be served by the wrong process.
+if ! "$tailscale_bin" serve --bg --service=svc:opencode --https=443 http://127.0.0.1:49375; then
   fail "could not advertise the OpenCode server on svc:opencode https/443"
 fi
 

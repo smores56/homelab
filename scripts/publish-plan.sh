@@ -124,8 +124,17 @@ rows=(
   'agent-media|apps/agent_media/image/Containerfile'
   'agent-proxy|apps/agent_proxy/image/Containerfile'
   'agent-runtime|images/agent-runtime/Containerfile'
+  'agent-opencode|images/agent-opencode/Containerfile'
   'nanobot|images/nanobot/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy/image/Containerfile'
+)
+
+# A derived image's Dockerfile names its base by tag, which COPY reads cannot
+# see. The base tag moves whenever the base row's bytes move, so the derived row
+# is built from every input of the base row too; otherwise a runtime fix would
+# never reach the image that runs on top of it.
+declare -A derives_from=(
+  ["images/agent-opencode/Containerfile"]=images/agent-runtime/Containerfile
 )
 
 # copy_sources <dockerfile>: every repository path the Containerfile copies, at
@@ -152,9 +161,11 @@ copy_sources() {
 }
 
 # row_inputs <dockerfile>: the patterns a change has to match to rebuild the
-# image, one per line.
+# image, one per line. A derived row also reads its base row's inputs: the FROM
+# tag names no repository path, so this map is the only way the copy sources
+# under the base are visible to the row built on top of it.
 row_inputs() {
-  local dockerfile=$1 token source
+  local dockerfile=$1 token source base
   printf '%s\n' "$dockerfile"
   while IFS= read -r token; do
     [[ -n $token ]] || continue
@@ -165,6 +176,10 @@ row_inputs() {
       printf '%s\n' "$source"
     fi
   done < <(copy_sources "$dockerfile")
+  base=${derives_from[$dockerfile]:-}
+  if [[ -n $base && $base != "$dockerfile" ]]; then
+    row_inputs "$base"
+  fi
   printf '%s\n' "${shared_inputs[@]}"
 }
 
@@ -178,17 +193,22 @@ done
 
 # selected <path>: the indexes of the rows this path belongs to.
 selected() {
-  local path=$1 i pattern
+  local path=$1 i pattern found
   for i in "${!names[@]}"; do
+    found=0
+    # Read every pattern: breaking on the first match closes the producer early,
+    # and a derived row's recursive input list writes more than one line.
     while IFS= read -r pattern; do
       [[ -n $pattern ]] || continue
       # shellcheck disable=SC2254  # the pattern is a glob by design
       case $path in $pattern)
-        printf '%s\n' "$i"
-        break
+        found=1
         ;;
       esac
     done < <(row_inputs "${dockerfiles[i]}")
+    if ((found)); then
+      printf '%s\n' "$i"
+    fi
   done
 }
 

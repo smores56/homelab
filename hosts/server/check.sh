@@ -84,3 +84,5 @@ source "$repo/hosts/server/check/access.sh"
 source "$repo/hosts/server/check/secrets.sh"
 # shellcheck source=/dev/null
 source "$repo/hosts/server/check/deploy.sh"
+# shellcheck source=/dev/null
+source "$repo/hosts/server/check/agent-opencode.sh"
