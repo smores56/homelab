@@ -3543,6 +3543,35 @@ limit or lockout**: treat the token as the whole boundary. Escalation inside a
 web pane has no forwarded agent to ask for the tap unless §7.2's stable socket
 has a live session behind it.
 
+#### Restore the operator's home state
+
+`~smores/.cache/zellij` (zellij's resurrection data) and `~smores/.local/share`
+(the web terminal's token store) live on the root filesystem, outside every
+dataset. `task:declare-home-state` is expected to declare both as `home_state`
+rows, and the `home` restore unit is expected to return each from its capture
+directory under `/var/lib/state/home`.
+
+**A restore recreates a session empty.** Only the saved layout returns: panes,
+the processes in them and their scrollback are gone, so every pane starts a new
+shell. `zellij-main.timer` brings `smortress` back either way.
+
+The token store returns whatever tokens it held at capture, and a token does not
+expire; a revoked or lost one is re-minted by the documented command:
+
+```sh
+sudo -u smores -H /usr/bin/zellij web --create-token --token-name operator
+sudo -u smores -H /usr/bin/zellij web --list-tokens
+```
+
+Store the printed token in the password manager again, never in this repository.
+
+**`~/.ssh` is neither backed up nor restored**, and re-provisioning it is an ssh
+decision outside this procedure.
+
+**The capture is expected from `task:capture-home-state` and has not landed.**
+Until it does, `/var/lib/state/home` is empty to the backup plane and a `home`
+restore has nothing to return.
+
 ### 7.2 Sudo: one touch on the forwarded agent
 
 `ssh -A smortress` forwards the client's agent, which holds the touch-required

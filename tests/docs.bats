@@ -42,6 +42,22 @@ load helpers
     assert grep -qF 'server.sysext.raw.prev' "$runbook"
 }
 
+# `/var/home` is outside every dataset, so the web terminal's token store and
+# zellij's resurrection cache are only recoverable from the `home` capture. A
+# restore that promises the session back without saying its panes are empty, or
+# a token store without its re-mint command, leaves the operator at an
+# unauthorized login. The section must also say what no restore returns:
+# `~/.ssh` is the ssh plane's call, and the capture itself is not landed yet.
+@test "the server runbook says what a home restore returns and what is re-minted" {
+    runbook=hosts/server/runbook.md
+    section=$(sed -n '/^#### Restore the operator.s home state$/,/^### 7\.2/p' "$runbook")
+    assert grep -qF '/var/lib/state/home' <<<"$section"
+    assert grep -qF 'recreates a session empty' <<<"$section"
+    assert grep -qF 'sudo -u smores -H /usr/bin/zellij web --create-token --token-name operator' <<<"$section"
+    assert grep -qF '/.ssh` is neither backed up nor restored' <<<"$section"
+    assert grep -qF 'task:capture-home-state' <<<"$section"
+}
+
 # Verity has no revocation list, so the kit item and the retirement order are the
 # whole recovery for a leaked signing key. Both halves are checked: the private
 # key's two homes, and the anchor path the image installs it as.
