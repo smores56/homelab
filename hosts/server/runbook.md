@@ -2985,7 +2985,10 @@ Only a host installed before 2026-12-07 has the tenant account. A fresh install
 has none of it, and the migration verifies clean without changing anything. The
 account, the `state/apps` dataset and the tenant's cache tree are all that
 remained of the retired tenant plane; the image no longer creates or enables
-any of them, and `systemd-sysusers` never removes an account by itself.
+any of them, and `systemd-sysusers` never removes an account by itself. The old
+image's sysusers unit survives in `/etc/sysusers.d`, which bootc never overlays,
+and it recreates the account at the next boot unless the retirement removes it
+too.
 
 Stop the update timers and every application writer first. The migration refuses
 to run while a process is still using the account, so stop it before the plan:
@@ -3006,24 +3009,26 @@ sudo loginctl disable-linger apps
 sudo systemctl stop user@972.service
 ```
 
-Read the plan. It names the account, both trees and the stale readiness instance:
+Read the plan. It names the account, its sysusers unit, both trees and the
+stale readiness instance:
 
 ```sh
 sudo hosts/server/scripts/migrate-apps-removal.sh
 ```
 
 Apply it. The default deletes the two trees; `--reown` keeps the bytes and hands
-them to root instead. Both remove the account, disable the old
-the retired readiness instance and never reuse the uid:
+them to root instead. Both remove the account and its sysusers unit, disable the
+retired readiness instance and never reuse the uid:
 
 ```sh
 sudo hosts/server/scripts/migrate-apps-removal.sh --apply
 sudo hosts/server/scripts/migrate-apps-removal.sh --verify
 ```
 
-The verify run fails unless the account is gone, the readiness instance is
-disabled, and `tank/state/apps` and `/var/lib/cache/apps` are absent (or
-root-owned after `--reown`). Record the result here and restart the timers:
+The verify run fails unless the account is gone, `/etc/sysusers.d/smortress-apps.conf`
+and its `.bak-*` backups are gone, the readiness instance is disabled, and
+`tank/state/apps` and `/var/lib/cache/apps` are absent (or root-owned after
+`--reown`). Record the result here and restart the timers:
 
 ```sh
 sudo systemctl start platform-update.timer restic-backup-ssd.timer \

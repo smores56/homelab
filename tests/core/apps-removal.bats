@@ -21,7 +21,8 @@ setup() {
     export APPS_CACHE_DATASET=tank/cache
     export APPS_CACHE_PROJECT=7002
     export MIGRATE_ALLOW_ACTIVE=1
-    mkdir -p "$APPS_STATE_MOUNT" "$APPS_CACHE_TREE/immich/media"
+    export SYSUSERS_DIR=$root/etc/sysusers.d
+    mkdir -p "$APPS_STATE_MOUNT" "$APPS_CACHE_TREE/immich/media" "$SYSUSERS_DIR"
     printf 'blob\n' >"$APPS_CACHE_TREE/immich/media/blob"
     printf 'tank/state/apps\ntank/cache\n' >"$root/datasets"
     printf '1G\n' >"$root/quota"
@@ -110,4 +111,51 @@ SH
     assert [ -n "$destroy_line" ]
     assert [ "$quota_line" -lt "$tree_line" ]
     assert [ "$tree_line" -lt "$destroy_line" ]
+}
+
+# The sysusers unit is what recreates the account: `systemd-sysusers` runs on
+# every boot, so a retirement that only removed the account left the account
+# itself behind on the next reboot. Verify must fail on the unit alone, with the
+# account and both trees already gone.
+@test "verify fails while the sysusers unit can recreate the account" {
+    rm -rf "$APPS_CACHE_TREE"
+    : >"$ZFS_DATASETS"
+    printf 'u apps - "apps tenant"\n' >"$SYSUSERS_DIR/smortress-apps.conf"
+    run bash "$script" --verify
+    assert_failure
+    assert_output --partial "$SYSUSERS_DIR/smortress-apps.conf still exists"
+}
+
+@test "apply removes the sysusers unit that would recreate the account" {
+    printf 'u apps - "apps tenant"\n' >"$SYSUSERS_DIR/smortress-apps.conf"
+    run bash "$script" --apply
+    assert_success
+    assert [ ! -e "$SYSUSERS_DIR/smortress-apps.conf" ]
+}
+
+# A dated backup is the same unit one boot away from being installed.
+@test "verify fails on a dated backup of the sysusers unit" {
+    rm -rf "$APPS_CACHE_TREE"
+    : >"$ZFS_DATASETS"
+    stale="$SYSUSERS_DIR/smortress-apps.conf.bak-20261119-021233"
+    printf 'u apps - "apps tenant"\n' >"$stale"
+    run bash "$script" --verify
+    assert_failure
+    assert_output --partial "$stale still exists"
+}
+
+@test "apply removes a dated backup of the sysusers unit" {
+    stale="$SYSUSERS_DIR/smortress-apps.conf.bak-20261119-021233"
+    printf 'u apps - "apps tenant"\n' >"$stale"
+    run bash "$script" --apply
+    assert_success
+    assert [ ! -e "$stale" ]
+}
+
+@test "verify passes when the account and the sysusers unit are gone" {
+    rm -rf "$APPS_CACHE_TREE"
+    : >"$ZFS_DATASETS"
+    run bash "$script" --verify
+    assert_success
+    assert_output --partial "verify passed"
 }
