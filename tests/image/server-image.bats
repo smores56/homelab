@@ -400,16 +400,23 @@ contains() {
 # The Syncthing GUI's route goes through a loopback proxy and nothing else (design
 # #897, T1/T2). Serve forwards the client's Host unchanged, so the route reaches the
 # GUI through a proxy that rewrites that header; the GUI's own check is on, enforced
-# at every boot. What makes it true is four shipped pieces -- three of them this
-# image's, and the enforcement itself the runtime image's, run as a Quadlet of the
-# runtime extension (SDLC #1241) -- and this pins all of them plus the build gate
-# that proves the config parses: a Caddyfile that does not would be a crash-loop on
-# the box, not a failed review.
+# at every boot. What makes it true is four shipped pieces -- the Caddyfile and the
+# port label this image's, the proxy and the enforcement the runtime extension's,
+# the latter a Quadlet of the runtime image (SDLC #1241) -- and this pins all of
+# them plus the build gate that proves the config parses: a Caddyfile that does
+# not would be a crash-loop on the box, not a failed review.
 @test "the server image ships a loopback proxy in front of the Syncthing GUI" {
 	contains 'dnf5 -y --setopt=install_weak_deps=False install caddy' "$server_containerfile"
 	contains 'caddy validate --config /usr/share/homelab/syncthing-gui.Caddyfile' \
 		"$server_containerfile"
-	contains '      syncthing-gui-proxy.service \' "$server_containerfile"
+	# The proxy Requires= the host check, which only the extension merges in, so
+	# the proxy rides the extension too: the post-merge start pass starts both in
+	# one transaction, and the image's enable list cannot name it (2026-12-09).
+	if grep -qF 'syncthing-gui-proxy.service' "$server_containerfile"; then
+		fail "the server image still enables the GUI proxy: it requires a payload unit"
+	fi
+	run grep -F 'hosts/server/units/systemd/syncthing-gui-proxy.service' hosts/server/sysext/payload.tsv
+	assert_success
 	contains '      selinux-caddy-proxy.service \' "$server_containerfile"
 	# The enforcement is the runtime image's: the proxy's Requires= names a unit a
 	# Quadlet of that image generates, and the bootc image ships neither the program

@@ -106,6 +106,14 @@ hosts/server/scripts/tailscale-serve.sh	/usr/libexec/tailscale-serve
 hosts/server/scripts/tailscale-cli.sh	/usr/libexec/tailscale-cli
 hosts/server/units/systemd/tailscale-serve.service	/usr/lib/systemd/system/tailscale-serve.service
 
+# The GUI proxy follows the host check it Requires= (design #897, T2). The check
+# is a Quadlet of this plane, so the image cannot start a unit that requires it in
+# the multi-user transaction it builds before the merge: the job is dropped
+# silently and the route stays down (2026-12-09). The proxy is the payload's too,
+# started by the updater's post-merge pass beside the check; a dead proxy is a
+# broken route, not boot contract, so nothing greenboot asks for lives here.
+hosts/server/units/systemd/syncthing-gui-proxy.service	/usr/lib/systemd/system/syncthing-gui-proxy.service
+
 # The GitHub capture (SDLC #1240). Its program and its units ride the extension
 # for the same reason as the Restic plane's: the tool it drives is content of the
 # pinned runtime image, and a capture fault must page, not roll the platform

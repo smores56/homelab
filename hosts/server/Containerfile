@@ -372,7 +372,6 @@ RUN set -eux; \
       nvidia-cdi.service \
       selinux-nvidia-map.service \
       selinux-caddy-proxy.service \
-      syncthing-gui-proxy.service \
       platform-update.timer \
       sysext-update.timer \
       sysext-boot.service \
