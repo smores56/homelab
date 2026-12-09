@@ -1,14 +1,17 @@
 # Datasets
 
-`/srv` is the datasource tree and `/var/lib/state` is the service-state tree.
-Every dataset lives on the one pool, `tank`; the pool name is not part of a
-dataset's identity. All raw content is in one dataset, `tank/raw`, mounted at
-`/var/srv`; a `raw/<group>` below is a directory inside it. Service state is in
-`tank/state`, one directory per service.
-`hosts/server/scripts/storage-layout.sh`
-is the single table that names every dataset and state path, its mountpoint,
-owner, mode, quota and restore unit. This page states what a raw tree may
-contain and the one property a consumer's mount mode follows.
+The pool `tank` has three lifecycle roots, each a direct child: `tank/raw` at
+`/var/srv` (the datasource tree), `tank/state` at `/var/lib/state` (service
+state) and `tank/cache` at `/var/lib/cache` (rebuildable data). A `raw/<group>`,
+`state/<service>` or `cache/<tree>` below one is a directory inside that root,
+not a dataset of its own; the pool name is not part of a dataset's identity.
+All raw content is in `tank/raw`; service state is in `tank/state`, one
+directory per service. `hosts/server/scripts/storage-layout.sh` is the single
+table that names every dataset and state path, its mountpoint, owner, mode,
+quota and restore unit. There is one restore table: `service_paths`, which names
+the stable snapshot paths (`/raw/...`, `/state/...`) each Restic service walks; a
+cache path can never enter it. This page states what a raw tree may contain and
+the one property a consumer's mount mode follows.
 
 ## The rule
 
@@ -45,8 +48,10 @@ writable by definition.
 
 `raw/photos` is exposed at `/data/library`, exactly where Immich's storage
 template expects the library directory. Its derived media -- thumbnails,
-transcodes, upload staging, avatars and Immich's own database dumps -- lives in
-`state/immich-media`, an unrestored dataset, so it never enters a raw snapshot.
+transcodes, upload staging and avatars -- lives on the cache root at
+`/var/lib/cache/immich/media`, so it never enters a raw snapshot and is never
+restored. Immich's database dumps are state, not derived media: they live under
+`/var/lib/state/immich/dumps` and are restored with the postgres cluster.
 
 Derived state never appears in these trees: no `thumbs/`, `encoded-video/`,
 `upload/`, `profile/` or `backups/` under `raw/photos`; no `.opdshelf/` under
@@ -56,12 +61,23 @@ where this table says so.
 
 ## Cache
 
-`tank/cache` at `/var/lib/cache` holds only rebuildable data: the pinned model
-blob, Immich's derived media and machine-learning cache, Valkey's append-only
-queue and the tenant's rootless Podman store. It is a lifecycle root and never a
+`tank/cache` at `/var/lib/cache` is the third of the pool's three lifecycle
+roots, after `tank/raw` at `/var/srv` and `tank/state` at `/var/lib/state`. It
+holds only rebuildable data: the pinned model blob at
+`/var/lib/cache/agent/model`, Immich's derived media and machine-learning cache
+at `/var/lib/cache/immich/media` and `/var/lib/cache/immich/ml-cache`, and
+Valkey's append-only queue at `/var/lib/cache/immich/valkey`. Each is a
+directory inside the root, not a dataset row. It is a lifecycle root and never a
 backup root, so no Restic repository walks it. The paths are bounded by ZFS
 project quotas from `storage-layout.sh`, applied by `cache-quota.service`, and
 the demand is regenerated rather than restored.
+
+The declared non-dataset write locations are `host_write_roots` in the same
+table: control, repository, cache and sysext -- `/var/lib/homelab`,
+`/var/lib/restic`, `/var/cache/restic` and `/var/lib/extensions`. That inventory
+is enumeration, not protection: it names the paths a unit or a script may write
+that are neither a dataset nor a restore unit, and a path the walk cannot see is
+not therefore refused.
 
 ## Enforcement
 

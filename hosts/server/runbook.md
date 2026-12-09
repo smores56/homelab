@@ -513,18 +513,20 @@ before the new image boots, export `tank` and import it back under its old name;
 the new image boots, the way back is the pre-rename snapshot, which is what the
 drill above proves.
 
-### 1.15 Migrate the state root
+### 1.15 Migrate the state root (completed 2026-12-09 — cannot be re-run)
 
-**This is the state window (SDLC #1380 T3).** It folds the per-service state
-datasets into one `tank/state` dataset at `/var/lib/state`; `state/apps` stays a
-child dataset on its own mountpoint. The
-old datasets and their snapshots stay in place until the restore drill in §1.16,
-so this window is reversible. The cache-bound trees (Immich derived media and the
-model blob) are T2's window and are not touched here.
+**This was the state window (SDLC #1380 T3), completed on 2026-12-09. It cannot
+be re-run: `tank/state` is the mounted state root and the copy script is gone
+(`fdbcdbaa`).** It folded the per-service state datasets into one `tank/state`
+dataset at `/var/lib/state`. The old datasets and their snapshots stayed in
+place until the restore drill in §1.16, so the window was reversible. The
+cache-bound trees (Immich derived media and the model blob) were T2's window and
+were not touched here.
 
-Run it on the image that still boots the old layout, with every writer stopped.
-The new image's units read the new paths, so the copy happens before the switch
-and nothing starts between the two.
+The steps below are the record of what was performed on the old-layout image,
+with every writer stopped. The new image's units read the new paths, so the copy
+happened before the switch and nothing started between the two. Steps that no
+longer apply are marked.
 
 ```sh
 # 1. Quiesce every writer. Every state service is stopped.
@@ -548,10 +550,8 @@ sudo zfs set mountpoint=/var/lib/state tank/state
 sudo zfs set canmount=on tank/state
 sudo zfs mount tank/state
 
-# 4. The state/apps dataset stays a child; it moves under the root.
-sudo zfs unmount tank/state/apps
-sudo zfs set mountpoint=/var/lib/state/apps tank/state/apps
-sudo zfs mount tank/state/apps
+# 4. No longer applies. `state/apps` was the retired tenant's own dataset and is
+#    absent from every table; nothing moved under the root here. Skip the step.
 ```
 
 Step 3 is for the pre-T3 layout only, where `tank/state` was a namespace dataset
@@ -560,9 +560,10 @@ at `/var/lib/state`, so `zfs set mountpoint` refuses with `cannot unmount
 '/var/lib/state': pool or dataset is busy`; skip the step rather than retrying
 it, and carry on from step 4, because everything after it works on a mounted root.
 
-The script copies; it never deletes a source. A re-run skips a service whose
-completion marker is present, and a non-empty destination with no marker is
-refused. Prove the database came across before going on:
+Step 5 was the copy: `migrate-state-root.sh --apply` copied each service's
+contents into its directory under the root, and `--verify` proved the result.
+The script was deleted in `fdbcdbaa` with no remaining caller, so the step
+cannot be run again; the probes below are what it checked.
 
 ```sh
 sudo test -s /var/lib/state/immich/postgres/PG_VERSION   # a cluster, not an empty directory
@@ -598,9 +599,11 @@ sudo bootc upgrade --apply
 sudo systemctl reboot
 ```
 
-After the boot, `zfs-ready@state.service` is active, every service mounts its directory under `/var/lib/state`, and
-`state-snapshot.timer` snapshots the one recursive state tree. Roll back the
-window if the boot is bad: the copied source datasets are still whole.
+After the boot, `zfs-ready@state.service` is active, every state service keeps
+its directory under `/var/lib/state`, the cache-bound writers mount under
+`/var/lib/cache`, and `state-snapshot.timer` snapshots the one recursive state
+tree. Roll back the window if the boot is bad: the copied source datasets are
+still whole.
 
 ```sh
 # Rollback, in this order. Stop the new units first.
@@ -610,10 +613,8 @@ sudo systemctl stop immich-dump.timer immich-server.service immich-postgres.serv
   navidrome.service opdshelf.service agent-config.service source-watch.service \
   agent-proxy.service agent-egress-proxy.service \
   agent-local.service agent-general.service agent-media.service agent-model.service
-sudo zfs unmount /var/lib/state/apps
-sudo zfs set mountpoint=/var/lib/apps tank/state/apps
-sudo zfs set canmount=on tank/state/apps
-sudo zfs mount tank/state/apps
+# `state/apps` was the tenant's dataset and is retired (§5.24); it is not part of
+# this rollback.
 for ds in immich-postgres immich-dumps syncthing-config opdshelf navidrome \
   agent-local agent-general agent-feeds agent-media; do
   sudo zfs set canmount=on "tank/state/$ds"
@@ -2745,10 +2746,12 @@ order: model, Immich derived media, Valkey, ML cache. A tree whose source is
 already empty is a previous run, not an error; a tree whose source and
 destination both hold bytes stops the script for a human to choose.
 
-The old datasets `state/agent-model` and `state/immich-media` stay mounted and
-empty after this procedure. They are destroyed in T9, after the full restore
-drill, not here. Cache is not a rollback point: the way back is to move the trees
-again (below) or, for the model and container images, to re-fetch and re-pull.
+The old datasets `state/agent-model` and `state/immich-media` were left mounted
+and empty as this window's drain targets and dropped from every table in
+`fdbcdbaa`; `snapshots.py`'s `LEGACY_LIVE_PATHS` keeps pre-fold snapshots
+readable until retention has cycled past 2026-12-09. Cache is not a rollback
+point: the way back is to move the trees again (below) or, for the model and
+container images, to re-fetch and re-pull.
 
 The new image must be published and signed before the window. Hold the platform
 update so a deploy does not land between the move and the reboot:

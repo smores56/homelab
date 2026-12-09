@@ -304,7 +304,7 @@ PY
 # while it is, leaving the operator stopped mid-window.
 @test "the state window quiesces the agent proxies and skips a completed switch" {
     runbook=hosts/server/runbook.md
-    section=$(sed -n '/^### 1\.15 Migrate the state root$/,/^## 2\. GitHub/p' "$runbook")
+    section=$(sed -n '/^### 1\.15 Migrate the state root/,/^## 2\. GitHub/p' "$runbook")
     assert grep -qF 'agent-proxy.service' <<<"$section"
     assert grep -qF 'agent-egress-proxy.service' <<<"$section"
     rollback=$(sed -n '/^# Rollback, in this order\./,/^```$/p' <<<"$section")
@@ -317,4 +317,34 @@ PY
         return 1
     }
     assert grep -qF 'already mounted' <<<"$section"
+}
+
+# The fold left the pool with three lifecycle roots and one restore table, and
+# the storage page is where a reader learns the difference between a root and a
+# dataset row. The cache section also names the write roots outside every
+# dataset: that list is an inventory, not a boundary a writer cannot cross.
+@test "the datasets page names the three roots, the write roots and the restore table" {
+    page=docs/datasets.md
+    section=$(sed -n '/^## Cache$/,/^## /p' "$page")
+    for root in tank/raw tank/state tank/cache; do
+        assert grep -qF "$root" <<<"$section"
+    done
+    assert grep -qF 'host_write_roots' <<<"$section"
+    assert grep -qF 'control, repository, cache and sysext' <<<"$section"
+    assert grep -qF 'enumeration, not protection' <<<"$section"
+    assert grep -qF 'one restore table' "$page"
+    assert grep -qF '`service_paths`' "$page"
+    refute grep -qF 'unrestored dataset' "$page"
+}
+
+# §1.15 is the only record of the un-fold, so it stays in the runbook. It is
+# history now: the heading says it completed and cannot be re-run, and no
+# remaining step names the paths the fold retired.
+@test "the state-root window is marked completed and names no retired path" {
+    runbook=hosts/server/runbook.md
+    section=$(sed -n '/^### 1\.15 Migrate the state root/,/^## 2\. GitHub/p' "$runbook")
+    assert grep -qF 'completed 2026-12-09' <<<"$section"
+    assert grep -qF 'cannot be re-run' <<<"$section"
+    refute grep -qF '/var/lib/state/apps' <<<"$section"
+    refute grep -qF '/var/lib/immich/postgres' <<<"$section"
 }
