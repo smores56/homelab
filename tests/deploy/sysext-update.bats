@@ -21,7 +21,7 @@ updater=scripts/sysext-update.sh
 setup() {
     stub=$BATS_TEST_TMPDIR/stub
     install -d "$stub" "$BATS_TEST_TMPDIR/ext" "$BATS_TEST_TMPDIR/release"
-    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,stopfail,disablefail,verifyfail,triggered,requiredby,loadstate}
+    install -d "$BATS_TEST_TMPDIR/state"/{enabled,active,fail,stopfail,disablefail,verifyfail,triggered,requiredby,loadstate,loaded}
     log=$BATS_TEST_TMPDIR/calls
     : >"$log"
     # curl serves the release directory by path, so a test says what was
@@ -112,6 +112,24 @@ if [[ $verb == show ]]; then
             printf 'loaded\n'
         fi
     fi
+    exit 0
+fi
+# `list-units` answers the loaded units a glob names, one row per unit as the
+# host prints them. The pattern is the last argument; the flags carry no values.
+if [[ $verb == list-units ]]; then
+    pattern=''
+    while (($#)); do
+        case $1 in
+            -*) shift ;;
+            *) pattern=$1; shift ;;
+        esac
+    done
+    for unit in "$STUB_UNIT_STATE"/loaded/*; do
+        unit=${unit##*/}
+        [[ -e $STUB_UNIT_STATE/loaded/$unit ]] || continue
+        [[ -z $pattern || $unit == $pattern ]] || continue
+        printf '%s loaded active running %s\n' "$unit" "$unit"
+    done
     exit 0
 fi
 while (($#)) && [[ $1 == -* ]]; do
@@ -643,6 +661,46 @@ retire() { # <unit> [date]
     run "$updater" --boot
     assert_failure
     assert_output --partial 'old.timer (retired 2026-12-04) did not disable'
+}
+
+# A template's own name is not a unit: systemd answers it "missing the instance
+# name" for both a stop and a disable, and the run counted each refusal, so a
+# retired template failed the boot unit on every host that ever had the tenant
+# (2026-12-08, apps-ingress@.service, live on smortress).
+@test "a retired template with no instances is not stopped or disabled by name" {
+    retire apps-ingress@.service 2026-12-07
+
+    run "$updater" --boot
+    assert_success
+    refute grep -q 'systemctl stop apps-ingress@.service' "$log"
+    refute grep -q 'systemctl disable apps-ingress@.service' "$log"
+    assert_output --partial 'apps-ingress@.service (retired 2026-12-07) is a template with no instances'
+    assert_output --partial 'retired names checked: 1'
+}
+
+@test "a retired template stops and disables the instances it has" {
+    retire apps-ingress@.service 2026-12-07
+    state loaded apps-ingress@personal-site.service
+    state active apps-ingress@personal-site.service
+
+    run "$updater" --boot
+    assert_success
+    grep -qxF 'systemctl stop apps-ingress@personal-site.service' "$log"
+    grep -qxF 'systemctl disable apps-ingress@personal-site.service' "$log"
+    refute grep -q 'systemctl stop apps-ingress@.service' "$log"
+    assert_output --partial 'apps-ingress@personal-site.service (retired 2026-12-07) is stopped'
+}
+
+# Expanding a template keeps the run's one page per run: an instance that refuses
+# its stop is still a failure.
+@test "a retired template's instance that will not stop is counted and pages" {
+    retire apps-ingress@.service 2026-12-07
+    state loaded apps-ingress@personal-site.service
+    state stopfail apps-ingress@personal-site.service
+
+    run "$updater" --boot
+    assert_failure
+    assert_output --partial 'apps-ingress@personal-site.service (retired 2026-12-07) did not stop'
 }
 
 @test "a listed unit is verified before the reload starts it" {
