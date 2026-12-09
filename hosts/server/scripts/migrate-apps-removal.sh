@@ -137,13 +137,34 @@ remove_user() {
   say "removed the $user account"
 }
 
-delete_state_dataset() {
-  dataset_exists || return 0
-  if command -v mountpoint >/dev/null 2>&1 && mountpoint -q "$state_mount"; then
-    "$zfs_bin" unmount "$state_dataset" || die "could not unmount $state_dataset"
+# A destroy takes the dataset but leaves its mountpoint as a plain directory.
+# Remove that directory only when it is empty: a live mount, a non-directory or
+# any entry under it means the path is not the retired dataset's own, so fail
+# and keep the bytes rather than deleting what a wrong mount filled in.
+remove_state_mountpoint() {
+  [[ -e $state_mount || -L $state_mount ]] || return 0
+  if [[ ! -d $state_mount || -L $state_mount ]]; then
+    die "$state_mount is not a plain directory; refusing to remove it"
   fi
-  "$zfs_bin" destroy "$state_dataset" || die "could not destroy $state_dataset"
-  say "destroyed $state_dataset"
+  if command -v mountpoint >/dev/null 2>&1 && mountpoint -q "$state_mount"; then
+    die "$state_mount is still a mountpoint"
+  fi
+  if [[ -n $(find "$state_mount" -mindepth 1 -print -quit 2>/dev/null) ]]; then
+    die "$state_mount is not empty; refusing to remove it"
+  fi
+  rmdir -- "$state_mount" || die "could not remove $state_mount"
+  say "removed $state_mount"
+}
+
+delete_state_dataset() {
+  if dataset_exists; then
+    if command -v mountpoint >/dev/null 2>&1 && mountpoint -q "$state_mount"; then
+      "$zfs_bin" unmount "$state_dataset" || die "could not unmount $state_dataset"
+    fi
+    "$zfs_bin" destroy "$state_dataset" || die "could not destroy $state_dataset"
+    say "destroyed $state_dataset"
+  fi
+  remove_state_mountpoint
 }
 
 delete_cache_tree() {
@@ -192,6 +213,10 @@ verify_absence() {
   fi
   if dataset_exists; then
     say "$state_dataset still exists"
+    bad=1
+  fi
+  if [[ -e $state_mount || -L $state_mount ]]; then
+    say "$state_mount still exists"
     bad=1
   fi
   if [[ -e $cache_tree ]]; then
@@ -261,6 +286,9 @@ plan() {
       say "plan: destroy $state_dataset at $state_mount"
     else
       say "plan: $state_dataset is absent"
+    fi
+    if [[ -e $state_mount || -L $state_mount ]]; then
+      say "plan: remove the $state_mount mountpoint when it is empty"
     fi
   fi
   if user_exists; then

@@ -111,3 +111,40 @@ SH
     assert [ "$quota_line" -lt "$tree_line" ]
     assert [ "$tree_line" -lt "$destroy_line" ]
 }
+
+@test "verify fails while the empty retired mountpoint remains" {
+    # A destroy takes the dataset and leaves its mountpoint as a plain empty
+    # directory; that leftover is exactly what verify has to catch.
+    printf 'tank/cache\n' >"$ZFS_DATASETS"
+    rm -rf -- "$APPS_CACHE_TREE"
+    run bash "$script" --verify
+    assert_failure
+    assert_output --partial "$APPS_STATE_MOUNT still exists"
+}
+
+@test "verify passes once the retired mountpoint is gone" {
+    printf 'tank/cache\n' >"$ZFS_DATASETS"
+    rm -rf -- "$APPS_CACHE_TREE" "$APPS_STATE_MOUNT"
+    run bash "$script" --verify
+    assert_success
+}
+
+@test "plan names the empty mountpoint it will remove" {
+    run bash "$script"
+    assert_success
+    assert_output --partial "plan: remove the $APPS_STATE_MOUNT mountpoint"
+}
+
+@test "apply removes the empty mountpoint the destroy leaves behind" {
+    run bash "$script" --apply
+    assert_success
+    assert [ ! -e "$APPS_STATE_MOUNT" ]
+}
+
+@test "apply refuses to remove a non-empty mountpoint" {
+    printf 'keep\n' >"$APPS_STATE_MOUNT/keep"
+    run bash "$script" --apply
+    assert_failure
+    assert_output --partial "$APPS_STATE_MOUNT is not empty"
+    assert [ -f "$APPS_STATE_MOUNT/keep" ]
+}
