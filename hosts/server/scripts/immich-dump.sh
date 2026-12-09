@@ -32,7 +32,10 @@ fi
 
 install -d -m 0700 "$out_dir"
 final=$out_dir/immich.dump
-tmp=$out_dir/immich.dump.tmp
+# Two backends can fire this hook in the same minute, so each invocation stages
+# under its own name: a shared one let one run's rename or EXIT trap delete the
+# file the other was still validating.
+tmp=$(mktemp --tmpdir="$out_dir" immich.dump.XXXXXX)
 trap 'rm -f "$tmp"' EXIT
 
 # Per-attempt deadline; the unit's TimeoutStartSec is the outer bound.

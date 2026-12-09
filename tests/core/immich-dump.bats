@@ -69,6 +69,9 @@ case $1 in
         ;;
     exec)
         cat "$PG_DUMP_STREAM" || exit 66
+        # A case that runs two dumps at once holds each invocation here long
+        # enough for both to be staging a file at the same moment.
+        sleep "${PG_DUMP_SLEEP:-0}"
         exit "${PODMAN_EXEC_RC:-0}"
         ;;
 esac
@@ -93,7 +96,14 @@ STUB
 run_dump() {
     [ -z "$no_sandbox" ] || skip "$no_sandbox"
     rc=0
-    out=$(unshare -rm env PATH="$bin:$PATH" \
+    out=$(dump_in_namespace "$@" 2>&1) || rc=$?
+}
+
+# dump_in_namespace [<VAR=value>...]: the script in a fresh user and mount
+# namespace, its streams unmerged on stdout so a case can capture one run or
+# start several. The extra arguments are environment assignments for `env`.
+dump_in_namespace() {
+    unshare -rm env PATH="$bin:$PATH" \
         PODMAN_LOG="$podman_log" TIMEOUT_LOG="$timeout_log" \
         PG_DUMP_STREAM="$stream" PODMAN_EXISTS_RC="$exists_rc" \
         PODMAN_EXEC_RC="$exec_rc" STATE_MOUNTED="$state_mounted" \
@@ -112,7 +122,7 @@ run_dump() {
             fi
             umask "${DUMP_UMASK:-0077}"
             exec bash "$SCRIPT"
-        ' 2>&1) || rc=$?
+        '
 }
 
 @test "the dump is pg_dump -Fc --no-owner -U immich immich in the postgres container" {
@@ -205,6 +215,32 @@ run_dump() {
     assert_equal "$(cat -- "$dumps/immich.dump")" yesterday
     run ls -A -- "$dumps"
     assert_output immich.dump
+}
+
+@test "two concurrent dumps each stage their own file" {
+    # Both Restic backends fire their hook in the same minute, so the script runs
+    # twice at once. The fake pg_dump holds each invocation long enough that the
+    # two are staging files at the same moment, which is where a shared staging
+    # name corrupted the other run's validation.
+    [ -z "$no_sandbox" ] || skip "$no_sandbox"
+    rc_a=0 rc_b=0
+    dump_in_namespace PG_DUMP_SLEEP=1 >"$work/a.out" 2>&1 &
+    pid_a=$!
+    dump_in_namespace PG_DUMP_SLEEP=2 >"$work/b.out" 2>&1 &
+    pid_b=$!
+    wait "$pid_a" || rc_a=$?
+    wait "$pid_b" || rc_b=$?
+    if ((rc_a != 0 || rc_b != 0)); then
+        printf 'run A rc=%d\n%s\nrun B rc=%d\n%s\n' \
+            "$rc_a" "$(cat -- "$work/a.out")" "$rc_b" "$(cat -- "$work/b.out")" >&2
+    fi
+    assert_equal "$rc_a" 0
+    assert_equal "$rc_b" 0
+    run head -c 5 "$dumps/immich.dump"
+    assert_output PGDMP
+    assert_equal "$(cat -- "$dumps/immich.dump")" "$(cat -- "$stream")"
+    run find "$dumps" -name '*.tmp' -print
+    assert_output ''
 }
 
 @test "the success path writes immich.dump 0600 and removes the .tmp" {
