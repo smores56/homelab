@@ -3338,11 +3338,14 @@ sudo zfs list -H -o name -t snapshot -r tank | grep '@run-ssd-' || echo "destroy
 Destroy one named run by hand when its driver is gone. `success` and `failure`
 destroy the same set; the outcome only names what the record says happened. The
 command releases only that run's `run-<id>` tag and destroys only snapshots whose
-name ends in `@run-<id>`.
+name ends in `@run-<id>`. A live run is `stop`'s job: `finish` refuses an active
+run unless you add its scope, and it refuses an id whose record names a different
+scope, so a typo or another source's `RUN_ID` cannot take a live run down.
 
 ```sh
 sudo /usr/libexec/run-lifecycle finish <run-id> failure
 sudo /usr/libexec/run-lifecycle finish <run-id> failure    # idempotent
+sudo /usr/libexec/run-lifecycle finish <run-id> failure ssd  # live run
 ```
 
 If the state file is gone too, release and destroy by the exact id in two steps.
@@ -3363,13 +3366,15 @@ it starts the next attempt as `<slot-id>-r1` (then `-r2`, …) from the existing
 records and any surviving snapshot, with a fresh snapshot and hold under that
 id; it does not reopen the failed id. The retry window is never extended: each
 attempt has its own fixed deadline, and a retry is a new run, not a longer
-window. A successful or stopped slot refuses a new attempt. A `wait` or `finish`
-still holding an old attempt's id cannot destroy the retry; the ids differ, and
-`finish` has nothing left to destroy once the old snapshot is gone. A hook that
-fails still leaves the snapshot; it is the crash-consistent fallback, and the
-run ends failed after the other services finish. A run that never completes is
-destroyed at the end of its fixed retry window, so the hold cannot outlive the
-run.
+window. A successful or stopped slot refuses a new attempt, and `begin` exits
+nonzero so the unit fails with that reason. A `finish` still holding an old
+attempt's id cannot destroy the retry: the ids differ, and it has nothing left to
+destroy once the old snapshot is gone. A `wait` that started for an older attempt
+re-reads `active/<scope>` and returns without touching the retry; `stop` always
+resolves the current pointer. A hook that fails still leaves the snapshot; it is
+the crash-consistent fallback, and the run ends failed after the other services
+finish. A run that never completes is destroyed at the end of its fixed retry
+window, so the hold cannot outlive the run.
 
 ### 6.5 Back up, verify and retain the services
 

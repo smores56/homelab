@@ -577,7 +577,7 @@ main() {
   # already failed instead of sitting out the rest of the retry window.
   if ((${#service_filter[@]} == 0)); then
     if ((failed)); then
-      "$run_lifecycle_bin" finish "$run_id" failure || failed=1
+      "$run_lifecycle_bin" finish "$run_id" failure "$backend" || failed=1
     else
       "$run_lifecycle_bin" wait "$backend" || failed=1
     fi

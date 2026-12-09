@@ -129,7 +129,6 @@ run_lifecycle() {
     run run_lifecycle id hdd "$epoch"
     assert_success
     assert_output 'hdd-20261206T050000Z'
-    # Every second inside the slot names the same run.
     run run_lifecycle id hdd "$((epoch + 59))"
     assert_output 'hdd-20261206T050000Z'
     run run_lifecycle id hdd "$((epoch + 3600))"
@@ -250,9 +249,9 @@ run_lifecycle() {
     run run_lifecycle begin ssd
     assert_success
     id=$output
-    run run_lifecycle finish "$id" failure
+    run run_lifecycle finish "$id" failure ssd
     assert_success
-    run run_lifecycle finish "$id" failure
+    run run_lifecycle finish "$id" failure ssd
     assert_success
     run grep -F "@run-$id" "$ZFS_STATE"
     assert_failure
@@ -265,7 +264,7 @@ run_lifecycle() {
     run run_lifecycle begin ssd
     assert_success
     first=$output
-    run run_lifecycle finish "$first" failure
+    run run_lifecycle finish "$first" failure ssd
     assert_success
 
     run run_lifecycle begin ssd
@@ -295,7 +294,7 @@ run_lifecycle() {
     run run_lifecycle begin ssd
     assert_success
     first=$output
-    run run_lifecycle finish "$first" failure
+    run run_lifecycle finish "$first" failure ssd
     assert_success
     run run_lifecycle begin ssd
     assert_success
@@ -303,7 +302,7 @@ run_lifecycle() {
     assert [ "$retry" != "$first" ]
 
     # The dead attempt's id still names its old record, not the live attempt.
-    run run_lifecycle finish "$first" failure
+    run run_lifecycle finish "$first" failure ssd
     assert_success
     assert_equal "$(count_in "$ZFS_STATE" "@run-$retry\$")" 4
     assert_equal "$(count_in "$ZFS_HOLDS" "run-$retry")" 4
@@ -323,7 +322,8 @@ run_lifecycle() {
     assert_success
 
     run run_lifecycle begin ssd
-    assert_success
+    assert_failure
+    assert_output --partial "already success"
     assert [ ! -e "$RUN_STATE_DIR/state/$id-r1.json" ]
     assert [ ! -e "$RUN_STATE_DIR/active/ssd" ]
     run grep -F "@run-" "$ZFS_STATE"
@@ -341,7 +341,8 @@ run_lifecycle() {
     assert_output stopped
 
     run run_lifecycle begin ssd
-    assert_success
+    assert_failure
+    assert_output --partial "already stopped"
     assert [ ! -e "$RUN_STATE_DIR/state/$id-r1.json" ]
     assert [ ! -e "$RUN_STATE_DIR/active/ssd" ]
     run grep -F "@run-" "$ZFS_STATE"
@@ -374,7 +375,7 @@ SH
     done
     assert [ -s "$work/sleep.log" ]
 
-    run run_lifecycle finish "$first" failure
+    run run_lifecycle finish "$first" failure ssd
     assert_success
     run run_lifecycle begin ssd
     assert_success
@@ -394,7 +395,7 @@ SH
     run run_lifecycle begin ssd
     assert_success
     first=$output
-    run run_lifecycle finish "$first" failure
+    run run_lifecycle finish "$first" failure ssd
     assert_success
     run run_lifecycle begin ssd
     assert_success
@@ -434,7 +435,8 @@ SH
 
     unset ZFS_FAIL_DESTROY
     run run_lifecycle begin ssd
-    assert_success
+    assert_failure
+    assert_output --partial "already stopped"
     assert [ ! -e "$RUN_STATE_DIR/state/$id-r1.json" ]
     run jq -r .status "$RUN_STATE_DIR/state/$id.json"
     assert_output stopped
@@ -445,7 +447,7 @@ SH
     run run_lifecycle begin ssd
     assert_success
     first=$output
-    run run_lifecycle finish "$first" failure
+    run run_lifecycle finish "$first" failure ssd
     assert_success
     run run_lifecycle begin ssd
     assert_success
@@ -465,6 +467,81 @@ SH
     assert_equal "$(count_in "$ZFS_STATE" "@run-$next\$")" 4
     assert_equal "$(count_in "$ZFS_HOLDS" "run-$retry\$")" 4
     assert_equal "$(count_in "$ZFS_HOLDS" "run-$next\$")" 4
+}
+
+@test "a failed verdict write never leaves a destroyed snapshot with a running record" {
+    export RUN_SERVICES=files
+    real_mktemp=$(command -v mktemp)
+    cat >"$bin/mktemp" <<SH
+#!/usr/bin/env bash
+if [[ \${1-} == */.state.* && -e "$work/fail-state-write" ]]; then
+    exit 1
+fi
+exec "$real_mktemp" "\$@"
+SH
+    chmod 0755 "$bin/mktemp"
+
+    run run_lifecycle begin ssd
+    assert_success
+    id=$output
+    : >"$work/fail-state-write"
+    run run_lifecycle finish "$id" failure ssd
+    assert_failure
+
+    # Either state is safe: fully resumable, or terminal with no snapshot.
+    # The mix the check refuses is snapshot gone while the record says running.
+    status=$(jq -r .status "$RUN_STATE_DIR/state/$id.json")
+    pointer=$(cat "$RUN_STATE_DIR/active/ssd" 2>/dev/null || true)
+    snapshots=$(count_in "$ZFS_STATE" "@run-$id\$")
+    if [[ $status == running ]]; then
+        assert_equal "$pointer" "$id"
+        assert_equal "$snapshots" 4
+    else
+        assert_equal "$status" failure
+        assert_equal "$pointer" ""
+        assert_equal "$snapshots" 0
+    fi
+}
+
+@test "finish refuses a live run without its scope" {
+    export RUN_SERVICES=files
+    run run_lifecycle begin hdd
+    assert_success
+    id=$output
+
+    run run_lifecycle finish "$id" failure
+    assert_failure
+    assert_output --partial "active hdd run"
+    assert_equal "$(cat "$RUN_STATE_DIR/active/hdd")" "$id"
+    assert_equal "$(count_in "$ZFS_STATE" "@run-$id\$")" 4
+}
+
+@test "finish refuses an id from another scope" {
+    export RUN_SERVICES=files
+    run run_lifecycle begin hdd
+    assert_success
+    id=$output
+
+    run run_lifecycle finish "$id" failure ssd
+    assert_failure
+    assert_output --partial "does not belong to scope ssd"
+    assert_equal "$(cat "$RUN_STATE_DIR/active/hdd")" "$id"
+    assert_equal "$(count_in "$ZFS_STATE" "@run-$id\$")" 4
+}
+
+@test "finish refuses a record whose scope disagrees with its id" {
+    export RUN_SERVICES=files
+    run run_lifecycle begin hdd
+    assert_success
+    id=$output
+    file=$RUN_STATE_DIR/state/$id.json
+    jq '.scope = "ssd"' "$file" >"$file.next" && mv "$file.next" "$file"
+
+    run run_lifecycle finish "$id" failure
+    assert_failure
+    assert_output --partial "recorded under scope ssd"
+    assert_equal "$(cat "$RUN_STATE_DIR/active/hdd")" "$id"
+    assert_equal "$(count_in "$ZFS_STATE" "@run-$id\$")" 4
 }
 
 @test "a local run covers the hourly services and r2 covers all of them" {

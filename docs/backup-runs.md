@@ -34,9 +34,11 @@ holds and does neither again. A second `begin` after a failed attempt starts the
 next attempt under `<slot-id>-r<N>`, with a fresh snapshot and hold under that
 id, and points `active/<scope>` at it. A successful slot and a deliberately
 stopped slot are not retried: there is nothing to recover, and a stop is an
-operator decision rather than a fault the timer may undo. A hook that fails
-records the service as failed and pages; the snapshot is still taken, because
-the crash-consistent tree is the fallback the design chose.
+operator decision rather than a fault the timer may undo. `begin` exits nonzero
+with the slot's outcome there, so a unit fails at its precondition instead of
+starting a driver that reports "no active run". A hook that fails records the
+service as failed and pages; the snapshot is still taken, because the
+crash-consistent tree is the fallback the design chose.
 
 `wait` holds until every service in the run has marked itself with `complete`,
 or until that attempt's retry window ends. The deadline is fixed when each
@@ -52,7 +54,10 @@ service is complete. Failure destroys when a hook failed or the window expired
 with a service missing. Stop destroys when the unit is stopped. Each releases
 only the run's own hold tag and destroys only snapshots whose name ends in
 `@run-<id>`, so another run, a pre-update snapshot or a rollback point is never
-in scope.
+in scope. `finish <run-id>` refuses a live run unless the caller also names its
+scope, and refuses an id whose record names a different scope. If the terminal
+verdict cannot be written, `finish` leaves the record, pointer and snapshot
+intact; it never destroys a snapshot while the record still says running.
 
 ## State
 

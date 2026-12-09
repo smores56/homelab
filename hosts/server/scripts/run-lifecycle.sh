@@ -13,7 +13,7 @@
 #   run-lifecycle complete <run-id> <service>  mark one service finished
 #   run-lifecycle wait <scope>                hold until done or the window ends
 #   run-lifecycle stop <scope>                destroy after a stop; idempotent
-#   run-lifecycle finish <run-id> <outcome>   destroy one named run; idempotent
+#   run-lifecycle finish <run-id> <outcome> [<scope>]  destroy one named run; idempotent
 #   run-lifecycle status <scope>              the active (or last) run state
 #
 # <scope> is a backup source, ssd, hdd or r2. The slot id is
@@ -70,7 +70,9 @@ usage: run-lifecycle <id|begin|complete|wait|stop|finish|status> <scope|run-id> 
   complete <run-id> <service>  mark one service finished (idempotent)
   wait <scope>                destroy on completion or at the window's end
   stop <scope>                destroy after a stop (idempotent)
-  finish <run-id> <outcome>   destroy one named run: success, failure or stop
+  finish <run-id> <outcome> [<scope>]
+                              destroy one named run: success, failure or stop
+                              (<scope> is required while the run is active)
   status <scope>              print the active (or last) run state
 EOF
   exit 2
@@ -180,6 +182,9 @@ state_write() { # <file> <jq program> [jq args...]
 
 # Take the scope lock for the duration of one command. `finish` is the only
 # writer a stop and a wait can race on, so every mutation passes through here.
+# A timeout runs no command at all: the state is untouched, so a finish that
+# times out leaves record, pointer and snapshot intact -- a resumable run,
+# never a destroyed snapshot beside a record that still says running.
 with_lock() { # <scope> <command...>
   local scope=$1
   shift
@@ -300,23 +305,24 @@ finish_run() { # <run-id> <success|failure|stopped>
   file=$(state_file "$id")
 
   finish_locked() {
-    local rc=0 recorded=1
+    local rc=0
     if [[ -s $file ]]; then
-      # The verdict lands before the destroy and does not depend on it: a
-      # failed destroy must not leave a stopped run looking live, or the next
-      # begin would resume (and re-snapshot) a run an operator stopped.
+      # The verdict must be durable before anything is destroyed. If it cannot
+      # be written, leave the run fully resumable on purpose: record running,
+      # pointer and snapshot all intact. Destroying here would leave a running
+      # record with no snapshot, which the next begin would resume across two
+      # points in time.
       if ! state_write "$file" \
         '.status = $o | .outcome = $o | .finished = $t' \
         --arg o "$outcome" --arg t "$(now_iso)"; then
         warn "cannot record the $outcome outcome for $id"
-        recorded=0
-        rc=1
+        return 1
       fi
     fi
     destroy_run "$id" || rc=1
-    # The pointer is cleared under the same lock, and only once the terminal
-    # verdict is on disk: a record that still says running keeps its pointer.
-    ((recorded)) && clear_active "$id"
+    # The pointer is cleared under the same lock, after the terminal verdict is
+    # on disk; a failed destroy still leaves a closed run behind.
+    clear_active "$id"
     return "$rc"
   }
 
@@ -478,10 +484,11 @@ cmd_begin() {
           ;;
         *)
           # Success and a deliberate stop are closed slots: the next timer slot
-          # is the next run, and a stop is not undone by the timer.
-          say "run $id is already $st; the next slot starts a new run"
-          printf '%s\n' "$id"
-          return 0
+          # is the next run, and a stop is not undone by the timer. Fail the
+          # precondition so the unit names the real reason instead of starting a
+          # driver that then reports "no active run".
+          warn "run $id is already $st; the next slot starts a new run"
+          return 1
           ;;
       esac
     fi
@@ -698,7 +705,7 @@ cmd_stop() {
 }
 
 cmd_finish() {
-  local id=${1-} outcome=${2-}
+  local id=${1-} outcome=${2-} asked=${3-} scope file record_scope active
   [[ -n $id && -n $outcome ]] || usage
   case $outcome in
     success | failure | stop | stopped) ;;
@@ -707,6 +714,36 @@ cmd_finish() {
       return 2
       ;;
   esac
+  valid_id "$id" || {
+    warn "invalid run id: $id"
+    return 2
+  }
+  scope=${id%%-*}
+  if [[ -n $asked ]]; then
+    valid_scope "$asked" || {
+      warn "invalid scope: $asked"
+      return 2
+    }
+    if [[ $asked != "$scope" ]]; then
+      warn "run $id does not belong to scope $asked"
+      return 2
+    fi
+  fi
+  file=$(state_file "$id")
+  if [[ -s $file ]]; then
+    record_scope=$(jq -r '.scope // ""' "$file" 2>/dev/null) || record_scope=""
+    if [[ -n $record_scope && $record_scope != "$scope" ]]; then
+      warn "run $id is recorded under scope $record_scope, not $scope"
+      return 2
+    fi
+  fi
+  # A live run is stopped by scope. Finishing it by id needs the caller to
+  # name that scope, so a driver holding another source's RUN_ID cannot quietly
+  # destroy that source's live run.
+  if active=$(resolve_active "$scope") && [[ $active == "$id" && -z $asked ]]; then
+    warn "run $id is the active $scope run; pass the scope to finish it"
+    return 1
+  fi
   [[ $outcome == stop ]] && outcome=stopped
   finish_run "$id" "$outcome"
 }
