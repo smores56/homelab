@@ -96,6 +96,7 @@ case ${1-} in
         mv "$ZFS_HOLDS.tmp" "$ZFS_HOLDS"
         ;;
     destroy)
+        [[ ${ZFS_FAIL_DESTROY:-0} == 0 ]] || exit 1
         if [[ ${2-} == -r ]]; then
             snap=${3-}
         else
@@ -190,7 +191,7 @@ run_lifecycle() {
     run run_lifecycle begin ssd
     assert_success
     id=$output
-    run run_lifecycle complete ssd files
+    run run_lifecycle complete "$id" files
     assert_success
     run run_lifecycle wait ssd
     assert_success
@@ -316,7 +317,7 @@ run_lifecycle() {
     run run_lifecycle begin ssd
     assert_success
     id=$output
-    run run_lifecycle complete ssd files
+    run run_lifecycle complete "$id" files
     assert_success
     run run_lifecycle wait ssd
     assert_success
@@ -386,6 +387,84 @@ SH
     assert_equal "$(count_in "$ZFS_HOLDS" "run-$retry")" 4
     run jq -r .status "$RUN_STATE_DIR/state/$retry.json"
     assert_output running
+}
+
+@test "a mark from a dead attempt does not count in the retry" {
+    export RUN_SERVICES=files
+    run run_lifecycle begin ssd
+    assert_success
+    first=$output
+    run run_lifecycle finish "$first" failure
+    assert_success
+    run run_lifecycle begin ssd
+    assert_success
+    retry=$output
+
+    # The dead driver still holds the dead attempt's id.
+    run run_lifecycle complete "$first" files
+    assert_failure
+    run jq -r '.completed | length' "$RUN_STATE_DIR/state/$retry.json"
+    assert_output 0
+    # The old scope-shaped call is not a run id either.
+    run run_lifecycle complete ssd files
+    assert_failure
+    run jq -r '.completed | length' "$RUN_STATE_DIR/state/$retry.json"
+    assert_output 0
+
+    # The live attempt's own id is the only mark that counts.
+    run run_lifecycle complete "$retry" files
+    assert_success
+    run jq -c '.completed' "$RUN_STATE_DIR/state/$retry.json"
+    assert_output '["files"]'
+}
+
+@test "a failed destroy still closes the run and the next begin refuses" {
+    export RUN_SERVICES=files
+    export ZFS_FAIL_DESTROY=1
+    run run_lifecycle begin ssd
+    assert_success
+    id=$output
+    run run_lifecycle stop ssd
+    assert_failure
+
+    # The verdict is terminal even though the snapshot could not be destroyed.
+    run jq -r .status "$RUN_STATE_DIR/state/$id.json"
+    assert_output stopped
+    assert [ ! -e "$RUN_STATE_DIR/active/ssd" ]
+
+    unset ZFS_FAIL_DESTROY
+    run run_lifecycle begin ssd
+    assert_success
+    assert [ ! -e "$RUN_STATE_DIR/state/$id-r1.json" ]
+    run jq -r .status "$RUN_STATE_DIR/state/$id.json"
+    assert_output stopped
+}
+
+@test "a surviving retry snapshot is never re-minted" {
+    export RUN_SERVICES=files
+    run run_lifecycle begin ssd
+    assert_success
+    first=$output
+    run run_lifecycle finish "$first" failure
+    assert_success
+    run run_lifecycle begin ssd
+    assert_success
+    retry=$output
+    assert_equal "$retry" "$first-r1"
+
+    # Lose the retry's record and the pointer, not its held snapshot.
+    rm -f "$RUN_STATE_DIR/state/$retry.json" "$RUN_STATE_DIR/active/ssd"
+    run run_lifecycle begin ssd
+    assert_success
+    next=$output
+
+    # The surviving @run-<slot>-r1 is a used number: start r2, keep r1's hold.
+    assert_equal "$next" "$first-r2"
+    assert [ ! -e "$RUN_STATE_DIR/state/$first-r1.json" ]
+    assert_equal "$(count_in "$ZFS_STATE" "@run-$retry\$")" 4
+    assert_equal "$(count_in "$ZFS_STATE" "@run-$next\$")" 4
+    assert_equal "$(count_in "$ZFS_HOLDS" "run-$retry\$")" 4
+    assert_equal "$(count_in "$ZFS_HOLDS" "run-$next\$")" 4
 }
 
 @test "a local run covers the hourly services and r2 covers all of them" {

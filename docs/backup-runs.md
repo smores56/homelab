@@ -14,7 +14,8 @@ day, and the slot is the epoch rounded down before it is formatted. The slot id
 is a pure function of the scope and the time, so two invocations in one slot
 name the same slot. A retry after a failed attempt is a new run in that slot,
 `<slot-id>-r<N>` (`-r1`, `-r2`, …), with its own record, snapshot and hold; `N`
-is one more than the highest existing attempt, so a retry never reuses an id.
+is one more than the highest attempt seen in the slot's records and surviving
+snapshots, so a retry never reuses an id even when a record was lost.
 The slot id never names a second attempt, which is what lets a writer still
 holding the dead attempt's id run harmlessly while the retry is live. Nothing
 random and no pid reaches the name, so it is safe to compute again after a
@@ -60,16 +61,17 @@ is the record, one per attempt, with `attempt` 0 for the slot's first run and
 `N` for `<slot-id>-r<N>`; `active/<scope>` points at the run a stop should
 destroy, and `last/<scope>` keeps the last id so a second `wait` reports the same
 verdict. The state is a record, not the source of truth: the ZFS snapshot list
-is what `destroy_run` acts on, and a missing state file does not stop it from
-destroying a named run.
+is what `destroy_run` acts on and what a retry counts, so a missing state file
+neither stops a named destroy nor lets a retry re-mint an id whose snapshot
+still exists.
 
 ## What is not here
 
 The service backup itself — the Restic snapshot, its tags, freshness and
 retention — belongs to the service plane (`hosts/server/scripts/restic-backup.sh`
 and `restic-verify.sh`). This program gives it the snapshot to read and the
-`complete` call that closes the service's part of the run. The template still
-has no `[Install]` section and no timer: a run starts only when a unit names one,
+`complete <run-id>` call that closes the service's part of the run. The template
+still has no `[Install]` section and no timer: a run starts only when a unit names one,
 and `restic-backup@<backend>.service` is that caller.
 
 The operator commands, including every `sudo` step, are in

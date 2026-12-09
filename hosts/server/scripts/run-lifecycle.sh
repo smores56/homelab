@@ -10,7 +10,7 @@
 #
 #   run-lifecycle id <scope> [<epoch>]        deterministic run id for a slot
 #   run-lifecycle begin <scope> [<epoch>]     hooks, snapshot, hold; idempotent
-#   run-lifecycle complete <scope> <service>  mark one service finished
+#   run-lifecycle complete <run-id> <service>  mark one service finished
 #   run-lifecycle wait <scope>                hold until done or the window ends
 #   run-lifecycle stop <scope>                destroy after a stop; idempotent
 #   run-lifecycle finish <run-id> <outcome>   destroy one named run; idempotent
@@ -67,7 +67,7 @@ usage: run-lifecycle <id|begin|complete|wait|stop|finish|status> <scope|run-id> 
 
   id <scope> [<epoch>]        print the deterministic id for the slot
   begin <scope> [<epoch>]     run hooks, snapshot, hold (idempotent)
-  complete <scope> <service>  mark one service finished (idempotent)
+  complete <run-id> <service>  mark one service finished (idempotent)
   wait <scope>                destroy on completion or at the window's end
   stop <scope>                destroy after a stop (idempotent)
   finish <run-id> <outcome>   destroy one named run: success, failure or stop
@@ -100,8 +100,9 @@ slot_seconds() {
   fi
 }
 
-# The run id is a pure function of the scope and the UTC slot: two invocations
-# inside one slot name one run, and the same inputs reproduce it byte for byte.
+# The slot id is a pure function of the scope and the UTC slot: two invocations
+# inside one slot name the same slot (the first attempt), and the same inputs
+# reproduce it byte for byte.
 run_id_for() { # <scope> <epoch>
   local scope=$1 epoch=$2 slot seconds
   seconds=$(slot_seconds "$scope")
@@ -210,8 +211,8 @@ held() { # <snapshot> <tag>
 }
 
 # Create the one recursive snapshot and hold every name in it. Every step is a
-# no-op when it is already true, so a retry inside the slot resumes rather than
-# taking a second point in time.
+# no-op when it is already true, so resuming an attempt never takes a second
+# point in time. A retry has a new id and therefore its own snapshot.
 ensure_snapshot_and_holds() { # <run-id>
   local id=$1 tag="run-$1" snapshot="$pool@run-$1" snap
   if ! snapshot_exists "$snapshot"; then
@@ -297,17 +298,29 @@ finish_run() { # <run-id> <success|failure|stopped>
   esac
   ensure_dirs
   file=$(state_file "$id")
-  if ! with_lock "${id%%-*}" destroy_run "$id"; then
-    return 1
-  fi
-  if [[ -s $file ]]; then
-    state_write "$file" \
-      '.status = $o | .outcome = $o | .finished = $t' \
-      --arg o "$outcome" --arg t "$(now_iso)" ||
-      warn "cannot record the $outcome outcome for $id"
-  fi
-  clear_active "$id"
-  return 0
+
+  finish_locked() {
+    local rc=0 recorded=1
+    if [[ -s $file ]]; then
+      # The verdict lands before the destroy and does not depend on it: a
+      # failed destroy must not leave a stopped run looking live, or the next
+      # begin would resume (and re-snapshot) a run an operator stopped.
+      if ! state_write "$file" \
+        '.status = $o | .outcome = $o | .finished = $t' \
+        --arg o "$outcome" --arg t "$(now_iso)"; then
+        warn "cannot record the $outcome outcome for $id"
+        recorded=0
+        rc=1
+      fi
+    fi
+    destroy_run "$id" || rc=1
+    # The pointer is cleared under the same lock, and only once the terminal
+    # verdict is on disk: a record that still says running keeps its pointer.
+    ((recorded)) && clear_active "$id"
+    return "$rc"
+  }
+
+  with_lock "${id%%-*}" finish_locked
 }
 
 resolve_active() { # <scope>
@@ -340,13 +353,29 @@ retry_number() { # <state file> <slot-id>
   printf '%s\n' "$n"
 }
 
-latest_attempt_id() { # <slot-id>
-  local slot=$1 file n max=0
+# Every retry number the slot has already used, from its records and from any
+# surviving @run-<slot>-r<N> snapshot. A lost record must not let begin re-mint
+# an id and reuse the point in time its hold still pins.
+slot_retry_numbers() { # <slot-id>
+  local slot=$1 file snap n
   for file in "$state_dir"/state/"$slot"-r*.json; do
     [[ -e $file ]] || continue
-    n=$(retry_number "$file" "$slot") || continue
-    ((n > max)) && max=$n
+    retry_number "$file" "$slot" || continue
   done
+  while IFS= read -r snap; do
+    [[ $snap == *"@run-$slot"-r* ]] || continue
+    n=${snap##*"@run-$slot"-r}
+    [[ $n =~ ^[1-9][0-9]*$ ]] || continue
+    printf '%s\n' "$n"
+  done < <("$zfs_bin" list -H -o name -t snapshot -r "$pool" 2>/dev/null || true)
+}
+
+latest_attempt_id() { # <slot-id>
+  local slot=$1 n max=0
+  while IFS= read -r n; do
+    [[ $n =~ ^[1-9][0-9]*$ ]] || continue
+    ((n > max)) && max=$n
+  done < <(slot_retry_numbers "$slot")
   if ((max > 0)); then
     printf '%s-r%s\n' "$slot" "$max"
   else
@@ -424,7 +453,13 @@ cmd_begin() {
     id=$latest
     attempt=0
     file=$(state_file "$id")
-    if [[ -s $file ]]; then
+    if [[ $latest != "$slot_id" && ! -s $file ]]; then
+      # The retry survives only as a held snapshot: start past its number
+      # rather than re-mint the id and reuse the old point in time.
+      attempt=$(next_attempt_number "$slot_id")
+      id="$slot_id-r$attempt"
+      file=$(state_file "$id")
+    elif [[ -s $file ]]; then
       st=$(jq -r .status "$file" 2>/dev/null) || st=""
       case $st in
         running)
@@ -527,10 +562,10 @@ run_hooks() { # <state file> <run-id> <service...>
 }
 
 cmd_complete() {
-  local scope=${1-} service=${2-} id file
-  [[ -n $scope && -n $service ]] || usage
-  valid_scope "$scope" || {
-    warn "invalid scope: $scope"
+  local id=${1-} service=${2-} scope file active
+  [[ -n $id && -n $service ]] || usage
+  valid_id "$id" || {
+    warn "invalid run id: $id"
     return 2
   }
   valid_service "$service" || {
@@ -538,10 +573,7 @@ cmd_complete() {
     return 2
   }
   ensure_dirs
-  id=$(resolve_active "$scope") || {
-    warn "no active run for $scope"
-    return 1
-  }
+  scope=${id%%-*}
   file=$(state_file "$id")
   [[ -s $file ]] || {
     warn "no state for run $id"
@@ -552,6 +584,16 @@ cmd_complete() {
     return 1
   fi
   complete_locked() {
+    # The mark names the attempt it belongs to. A driver that was superseded
+    # while it read still holds the dead id: that mark is not the live run's.
+    active=$(resolve_active "$scope") || {
+      warn "no active run for $scope"
+      return 1
+    }
+    if [[ $active != "$id" ]]; then
+      warn "run $id is not active; ignoring the mark"
+      return 1
+    fi
     state_write "$file" '.completed = ((.completed + [$s]) | unique)' --arg s "$service"
   }
   with_lock "$scope" complete_locked

@@ -3317,12 +3317,13 @@ sudo zfs list -H -o name -t snapshot -r tank | grep '@run-'
 sudo zfs holds -H tank@run-<id>          # one line per dataset, tag run-<id>
 ```
 
-Complete one service by hand only when its backup has actually finished; the id
-is the active scope's, and marking a service the run has not covered is what
-`complete` refuses when the service is not in `.services`.
+Complete one service by hand only when its backup has actually finished; pass the
+run id the active pointer names, and marking a service the run has not covered
+is what `complete` refuses when the service is not in `.services`.
 
 ```sh
-sudo /usr/libexec/run-lifecycle complete ssd files
+sudo /usr/libexec/run-lifecycle complete \
+  "$(sudo cat /var/lib/homelab/run/active/ssd)" files
 ```
 
 Stop the run. `ExecStopPost` destroys the snapshot and releases the hold; a
@@ -3359,15 +3360,16 @@ sudo zfs destroy -r tank@run-<id>
 `begin` is idempotent while an attempt is running: starting the same slot again
 finds the snapshot and its holds and runs no hook twice. After a failed attempt
 it starts the next attempt as `<slot-id>-r1` (then `-r2`, …) from the existing
-records, with a fresh snapshot and hold under that id; it does not reopen the
-failed id. The retry window is never extended: each attempt has its own fixed
-deadline, and a retry is a new run, not a longer window. A successful or stopped
-slot refuses a new attempt. A `wait` or `finish` still holding an old attempt's
-id cannot destroy the retry; the ids differ, and `finish` has nothing left to
-destroy once the old snapshot is gone. A hook that fails still leaves the
-snapshot; it is the crash-consistent fallback, and the run ends failed after the
-other services finish. A run that never completes is destroyed at the end of its fixed retry
-window, so the hold cannot outlive the run.
+records and any surviving snapshot, with a fresh snapshot and hold under that
+id; it does not reopen the failed id. The retry window is never extended: each
+attempt has its own fixed deadline, and a retry is a new run, not a longer
+window. A successful or stopped slot refuses a new attempt. A `wait` or `finish`
+still holding an old attempt's id cannot destroy the retry; the ids differ, and
+`finish` has nothing left to destroy once the old snapshot is gone. A hook that
+fails still leaves the snapshot; it is the crash-consistent fallback, and the
+run ends failed after the other services finish. A run that never completes is
+destroyed at the end of its fixed retry window, so the hold cannot outlive the
+run.
 
 ### 6.5 Back up, verify and retain the services
 
