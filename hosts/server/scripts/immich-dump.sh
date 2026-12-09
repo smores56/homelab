@@ -6,6 +6,8 @@
 # did: a failed dump leaves yesterday's file in place instead of truncating it.
 # Retention is Restic's history, not this job's; the file name is stable.
 set -euo pipefail
+# The dump file is root-only whatever umask the hook runs under.
+umask 077
 
 container=${IMMICH_PG_CONTAINER:-immich-postgres}
 out_dir=${IMMICH_DUMP_DIR:-/var/lib/state/immich/dumps}

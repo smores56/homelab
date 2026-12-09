@@ -85,10 +85,11 @@ STUB
     chmod 0755 "$bin/podman" "$bin/timeout"
 }
 
-# run_dump [<VAR=value>...]: the script under the unit's own umask, in the
-# namespace. `pgdir` decides whether the postgres dataset is there, `bind`
-# whether the dumps tree is mounted; extra arguments are environment for the
-# script itself. `rc` and `out` are what the cases assert on.
+# run_dump [<VAR=value>...]: the script under the unit's own umask (0077 unless
+# a case sets DUMP_UMASK), in the namespace. `pgdir` decides whether the
+# postgres dataset is there, `bind` whether the dumps tree is mounted; extra
+# arguments are environment for the script itself. `rc` and `out` are what the
+# cases assert on.
 run_dump() {
     [ -z "$no_sandbox" ] || skip "$no_sandbox"
     rc=0
@@ -109,7 +110,7 @@ run_dump() {
             if [ "$BIND" = 1 ]; then
                 mount --bind "$DUMP_SRC" /var/lib/state/immich/dumps || exit 92
             fi
-            umask 0077
+            umask "${DUMP_UMASK:-0077}"
             exec bash "$SCRIPT"
         ' 2>&1) || rc=$?
 }
@@ -211,12 +212,21 @@ run_dump() {
     assert_equal "$rc" 0
     bytes=$(wc -c <"$stream")
     assert_contains "$out" "immich-dump: wrote /var/lib/state/immich/dumps/immich.dump ($bytes bytes)"
-    # 0600 is the unit's UMask=0077 at work, and the directory is the script's.
+    # 0600 is the script's own umask at work, and the directory is the script's.
     assert_equal "$(stat -c %a -- "$dumps/immich.dump")" 600
     assert_equal "$(stat -c %a -- "$dumps")" 700
     assert_equal "$(cat -- "$dumps/immich.dump")" "$(cat -- "$stream")"
     run ls -A -- "$dumps"
     assert_output immich.dump
+}
+
+@test "the success path writes immich.dump 0600 under a caller umask 022" {
+    run_dump DUMP_UMASK=0022
+    assert_equal "$rc" 0
+    # The hook may run under a looser umask than the unit's; the file must not
+    # inherit it, and the directory keeps the mode the script installs.
+    assert_equal "$(stat -c %a -- "$dumps/immich.dump")" 600
+    assert_equal "$(stat -c %a -- "$dumps")" 700
 }
 
 @test "the dump lands at the dumps path and nowhere else" {
@@ -229,7 +239,7 @@ run_dump() {
     [[ $out != *PGDMP* ]] || fail "the dump reached stdout"
 }
 
-@test "the unit supplies the umask the 0600 depends on" {
+@test "the unit ships its own UMask=0077 beside the script's" {
     run grep -x 'UMask=0077' "$unit"
     assert_success
     run grep -x 'ExecStart=/usr/libexec/immich-dump' "$unit"
