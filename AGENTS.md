@@ -3,7 +3,11 @@
 ## Hard rules
 
 - This repository is human-merge only. Platform changes arrive as pull requests
-  from a fork, which never receive the `cloudflare` environment or any secret.
+  from a branch in this repository; a pull request receives no secret beyond the
+  default `GITHUB_TOKEN` and the read-only plan credentials, and the write
+  `cloudflare` environment remains on `main`. A pull request that changes
+  `.github/` or `scripts/` is refused a plan and needs the owner's bypass after
+  a human read.
 - No secrets in git, in manifests, or in workflow files. Secrets are SOPS+age
   ciphertext under `secrets/` and are decrypted at boot or by the operator; CI
   references none.
