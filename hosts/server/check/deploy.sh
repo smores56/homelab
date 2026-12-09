@@ -234,6 +234,49 @@ else
   ok "the terminal has no system unit"
 fi
 
+# The phone app's OpenCode server (runbook §7.3) is the owner's too, but its
+# binary is deliberately not a shipped artifact: the operator installs it with
+# OpenCode's curl installer, which is also the upgrade path, and the unit skips
+# a host that has not run it. What the tree can hold is the unit shape and the
+# enablement the image writes for it.
+opencode_unit=hosts/server/rootfs/usr/lib/systemd/user/opencode.service
+opencode_update=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service
+opencode_timer=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer
+check "the OpenCode unit runs the owner's installed server" \
+  grep -qx "ExecStart=/bin/sh -c 'exec %h/.opencode/bin/opencode serve --service'" "$opencode_unit"
+check "the OpenCode unit pins the owner" \
+  grep -qx 'ConditionUser=smores' "$opencode_unit"
+check "the OpenCode unit skips a host that has not run the installer" \
+  grep -qx 'ConditionPathExists=%h/.opencode/bin/opencode' "$opencode_unit"
+check "the OpenCode unit resolves the owner's tools through the shims" \
+  grep -q '%h/.local/share/mise/shims' "$opencode_unit"
+check "the OpenCode update service is the installer's own upgrade" \
+  grep -qx "ExecStart=-/bin/sh -c 'exec %h/.opencode/bin/opencode upgrade --method curl'" "$opencode_update"
+check "the OpenCode update timer fires weekly" \
+  grep -qx 'OnCalendar=Sun \*-\*-\* 04:00:00' "$opencode_timer"
+check "the OpenCode update timer pins the owner" \
+  grep -qx 'ConditionUser=smores' "$opencode_timer"
+missing=''
+for unit in opencode.service opencode-update.service opencode-update.timer; do
+  payload_ships hosts/server/sysext/payload.tsv "/usr/lib/systemd/user/$unit" ||
+    missing+="$unit "
+done
+if [[ -z $missing ]]; then
+  ok "the extension ships the OpenCode user units"
+else
+  bad "the extension ships the OpenCode user units" "missing: $missing"
+fi
+missing=''
+for link in default.target.wants/opencode.service timers.target.wants/opencode-update.timer; do
+  grep -qF "L /etc/systemd/user/$link" \
+    hosts/server/rootfs/etc/tmpfiles.d/homelab.conf || missing+="$link "
+done
+if [[ -z $missing ]]; then
+  ok "the image writes the OpenCode wants links from tmpfiles"
+else
+  bad "the image writes the OpenCode wants links from tmpfiles" "missing: $missing"
+fi
+
 # The web terminal's panes have no session of their own to forward an agent, so
 # the touch factor needs a stable name for whatever sshd last published.
 agent_sock=hosts/server/rootfs/usr/libexec/ssh-agent-sock

@@ -155,6 +155,14 @@ locals {
         ip  = ["443"]
       },
       {
+        # The phone app's OpenCode server (runbook §7.3), owner-only: a paired
+        # session runs tools as the owner, so the tailnet group is the first
+        # gate and the server password is the second.
+        src = ["group:owner"]
+        dst = ["svc:opencode"]
+        ip  = ["443"]
+      },
+      {
         # The names probe, from `.github/workflows/verify-fleet.yml`: a node
         # carrying tag:probe for the length of one run resolves the six names,
         # verifies each certificate and reads each application's status class. It
@@ -222,6 +230,7 @@ locals {
         "svc:assistant" = ["tag:smortress"]
         "svc:agent"     = ["tag:smortress"]
         "svc:sync"      = ["tag:smortress"]
+        "svc:opencode"  = ["tag:smortress"]
         "svc:terminal"  = ["tag:smortress"]
       }
     }
@@ -265,11 +274,11 @@ locals {
     tests = [
       {
         src    = var.tailscale_login
-        accept = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
+        accept = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:opencode:443"]
       },
       {
         src  = "tag:untrusted"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:opencode:443"]
       },
       {
         # The edge reaches no host port at all. Its destinations are Service names
@@ -279,7 +288,7 @@ locals {
         # comment above says they cannot; what matters is that this list and the
         # accept test below name every Service the edge is granted.
         src  = "tag:vps"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:pi:22", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:pi:22", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:opencode:443"]
       },
       {
         # The edge's admitted set, one Service per grant; a grant added above
@@ -331,7 +340,7 @@ resource "tailscale_acl" "this" {
   # names a tag no device carries and a service the tailnet does not have, and
   # the validator refuses it: the route would close in the same apply that opens
   # it.
-  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.agent, tailscale_service.sync, tailscale_service.terminal]
+  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.agent, tailscale_service.sync, tailscale_service.terminal, tailscale_service.opencode]
 
   # This resource is the whole policy, not a patch: the provider refuses to
   # replace a policy it did not write unless that is said out loud, and the
@@ -412,5 +421,17 @@ resource "tailscale_service" "terminal" {
   count = var.tailnet == "" ? 0 : 1
 
   name  = "svc:terminal"
+  ports = ["tcp:443"]
+}
+
+# The phone app's OpenCode server (runbook §7.3): it binds 127.0.0.1:49374 as
+# the owner and Serve terminates TLS for the Service name, so
+# `https://opencode.<tailnet>.ts.net/` is the URL the app stores. Owner-only and
+# never probed: a paired session runs tools as the owner, and the server
+# password is the second gate behind the tailnet grant.
+resource "tailscale_service" "opencode" {
+  count = var.tailnet == "" ? 0 : 1
+
+  name  = "svc:opencode"
   ports = ["tcp:443"]
 }

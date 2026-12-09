@@ -169,6 +169,16 @@ hosts/server/rootfs/usr/lib/systemd/user/zellij-main.service	/usr/lib/systemd/us
 hosts/server/rootfs/usr/lib/systemd/user/zellij-main.timer	/usr/lib/systemd/user/zellij-main.timer
 hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service	/usr/lib/systemd/user/zellij-web.service
 
+# The phone app's OpenCode server (runbook §7.3) is the owner's too, and for
+# the same reason: it runs tools as the owner from the owner's home. The binary
+# is deliberately not a row -- the operator installs it with OpenCode's curl
+# installer, which is also the upgrade path, so a release is the tool's and not
+# this plane's. The unit skips a host that has not run the installer, and the
+# weekly timer is what moves the installed copy.
+hosts/server/rootfs/usr/lib/systemd/user/opencode.service	/usr/lib/systemd/user/opencode.service
+hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service	/usr/lib/systemd/user/opencode-update.service
+hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer	/usr/lib/systemd/user/opencode-update.timer
+
 # The retired names (SDLC #1335, §4) ride the extension too, and for the same
 # reason a unit does: the sweep is a runtime-plane action, so a name added to
 # the list lands on the next merge and not on the next image boot. The updater
