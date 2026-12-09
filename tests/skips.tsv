@@ -13,6 +13,6 @@ tests/actionlint.bats	1	actionlint is absent; CI runs this suite without it
 tests/core/agent-drill.bats	2	the suite is running as root
 tests/core/agent-recovery.bats	0	recovery tools are absent
 tests/core/immich-dump.bats	0	immich tools are absent
-tests/core/app-quadlets-generator.bats	25	podman is absent; one skip per quadlet file
+tests/core/app-quadlets-generator.bats	26	podman is absent; one skip per quadlet file
 tests/deploy/sysext-update.bats	0	sysext tools are absent
 tests/tofu-fmt.bats	1	tofu is absent; CI installs it for this group

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "agent-proxy/nw-flash",
+  "providers": {
+    "agent-proxy": {
+      "name": "Agent proxy",
+      "package": "@ai-sdk/openai-compatible",
+      "settings": {
+        "baseURL": "http://agent-proxy:18003/v1",
+        "apiKey": "none"
+      },
+      "models": {
+        "nw-flash": {
+          "modelID": "nw-flash",
+          "name": "Neuralwatt NW Flash"
+        },
+        "nw-small-flex": {
+          "modelID": "nw-small-flex",
+          "name": "Neuralwatt NW Small Flex"
+        }
+      }
+    }
+  },
+  "agents": {
+    "title": {
+      "model": "agent-proxy/nw-small-flex"
+    }
+  },
+  "mcp": {
+    "servers": {
+      "tinyfish": {
+        "type": "remote",
+        "url": "http://tinyfish-proxy:18009/mcp"
+      }
+    }
+  },
+  "websearch": false,
+  "skills": [
+    "/opt/opencode-skills"
+  ],
+  "plugins": [
+    "@hueyexe/opencode-ensemble@0.21.5"
+  ]
+}

@@ -55,7 +55,8 @@ RUN git config --system --add safe.directory '*' \
     && git config --system credential.https://github.com.useHttpPath true
 
 # The sdlc CLI is not baked in: the general deployment mounts `/srv/git` and the
-# wrapper runs `sdlc_issues.py` from the checkout there. That keeps one copy of
+# wrapper runs `sdlc_commands.py` from the checkout there (or the older
+# `sdlc_issues.py` on a checkout that has not moved). That keeps one copy of
 # the CLI, in its own repository, and no build-time credential is involved. The
 # workspace skills path is a symlink to the same checkout's `skills/`; this image
 # only needs the CLI wrapper. There is one GitHub identity: `gh`, the sdlc CLI

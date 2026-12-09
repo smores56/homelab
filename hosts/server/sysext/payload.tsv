@@ -59,6 +59,10 @@ hosts/server/units/quadlet/agent-general.network	/usr/share/containers/systemd/a
 hosts/server/units/quadlet/agent-model.container	/usr/share/containers/systemd/agent-model.container
 hosts/server/units/quadlet/agent-local.container	/usr/share/containers/systemd/agent-local.container
 hosts/server/units/quadlet/agent-general.container	/usr/share/containers/systemd/agent-general.container
+hosts/server/units/quadlet/agent-opencode.container	/usr/share/containers/systemd/agent-opencode.container
+# The code agent's OpenCode config rides the extension with the Quadlet that
+# mounts it, so the read-only mount and the unit that names it arrive together.
+hosts/server/sysext/opencode/opencode.json	/usr/share/homelab/agent/opencode/opencode.json
 hosts/server/units/quadlet/agent-proxy.container	/usr/share/containers/systemd/agent-proxy.container
 hosts/server/units/quadlet/tinyfish-proxy.container	/usr/share/containers/systemd/tinyfish-proxy.container
 hosts/server/units/quadlet/agent-collect.network	/usr/share/containers/systemd/agent-collect.network

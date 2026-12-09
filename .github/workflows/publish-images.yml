@@ -41,6 +41,7 @@ on:
       - "apps/agent_media/**"
       - "apps/agent_proxy/image/Containerfile"
       - "images/agent-runtime/Containerfile"
+      - "images/agent-opencode/**"
       # agent-runtime is the one image whose sources live outside its own tree:
       # the data-plane package's module trees (never its tests), the agent proxy,
       # and the programs the host tree hands it (SDLC #1240, #1241).

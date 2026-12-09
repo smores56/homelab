@@ -1,0 +1,90 @@
+# The code agent's server: OpenCode in the agent-general sandbox, a sibling of
+# the nanobot gateway on the same bridge.
+#
+# The boundary is the mounts. `/srv/git` and `/srv/books` are the two live trees
+# the agent writes; the session store is the detached general state dataset under
+# `/var/lib/state/agent/general/opencode`, so a restart keeps history and the
+# host user service's `~/.local/share/opencode` is never shared. The estate's
+# OpenCode config rides the runtime extension and is mounted read-only, and the ai-sdlc
+# checkout's skills are a read-only view of `/srv/git` at a second path. There is
+# no host home, no `/run/user`, no 1Password app socket and no container runtime
+# socket.
+#
+# The server password is a Podman secret (the general deployment's UI password
+# until a dedicated ciphertext is provisioned), read by the image's entrypoint
+# and never baked into the image or this unit. The machine GitHub token is the
+# same file agent-general mounts; the wrappers in the image read it. The hosted
+# model and TinyFish are reached through the two loopback proxies by container
+# name, so this container holds neither provider key.
+#
+# The publish is loopback-only and tailscale-serve names it `svc:opencode`. The
+# retired host service keeps its own 49374 port and its own session store until
+# the retire task; this container uses 49375 and the state volume, so the two
+# cannot collide.
+[Unit]
+Description=OpenCode server in the agent-general sandbox
+Requires=zfs-ready@state.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service quadlet-secrets.service agent-config.service
+After=network-online.target zfs-ready@state.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service quadlet-secrets.service agent-config.service agent-proxy.service tinyfish-proxy.service
+Wants=network-online.target agent-proxy.service tinyfish-proxy.service
+
+[Container]
+Image=ghcr.io/smores56/homelab-platform/agent-opencode:latest
+AutoUpdate=registry
+ContainerName=agent-opencode
+Network=agent-general.network
+User=1000:1000
+# The session database, logs, caches and plugin cache all live on the volume;
+# HOME is inside it so an agent-writable `~` never points at the host.
+Environment=HOME=/var/lib/opencode
+Environment=XDG_DATA_HOME=/var/lib/opencode/data
+Environment=XDG_CACHE_HOME=/var/lib/opencode/cache
+Environment=XDG_STATE_HOME=/var/lib/opencode/state
+# The config is the estate's reviewed file, mounted read-only from the
+# extension's merged tree (`/usr/share/homelab/agent/opencode`). `OPENCODE_CONFIG`
+# names the file directly so the directory layout on the host is free to change
+# without moving the read-only mount.
+Environment=OPENCODE_CONFIG=/opt/opencode-config/opencode.json
+Environment=OPENCODE_SERVER_PASSWORD_FILE=/run/secrets/opencode-server-password
+# The updates task owns a volume-resident updater; this slice runs the pinned
+# image binary and must not let OpenCode rewrite itself at startup.
+Environment=OPENCODE_DISABLE_AUTOUPDATE=true
+Environment=TZ=UTC
+# The published port is DNATed to eth0 inside this container, so the server
+# binds the container address rather than loopback. It is not a host listener:
+# the publish is loopback-only.
+Exec=serve --hostname 0.0.0.0 --port 49375
+WorkingDir=/srv/git
+# The release binary and the wrappers are image content; `/opt/opencode-config`
+# is the extension's reviewed config, read-only, and `/opt/opencode-skills` is
+# the ai-sdlc checkout's skills tree as a read-only view. The writable paths are
+# exactly the session volume and the two live data trees.
+Volume=/var/lib/state/agent/general/opencode:/var/lib/opencode:rw,z
+Volume=/srv/git:/srv/git
+Volume=/srv/books:/srv/books
+Volume=/usr/share/homelab/agent/opencode:/opt/opencode-config:ro
+Volume=/srv/git/github.com/smores56/ai-sdlc/skills:/opt/opencode-skills:ro
+# The general deployment's WebUI password is the OpenCode server password until
+# a dedicated ciphertext exists; the image's entrypoint reads the mounted file.
+Secret=agent-ui-general-password,type=mount,target=/run/secrets/opencode-server-password,uid=1000,gid=1000,mode=0400
+# The machine user's PAT, the same secret agent-general mounts. The image's gh and
+# git credential helper read it; the provider keys are never mounted here.
+Secret=agent-machine-github-token,type=mount,target=/run/secrets/agent-machine-github-token,uid=1000,gid=1000,mode=0400
+Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
+Tmpfs=/tmp
+# The base image declares VOLUME /opt/data for the Hermes gateway, which this
+# container does not run; without this a podman-created anonymous volume would
+# appear on every start and outlive the container's lifetime bookkeeping.
+Tmpfs=/opt/data
+PublishPort=127.0.0.1:49375:49375
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+# 143 is SIGTERM, which a deliberate stop sends: not a failure.
+SuccessExitStatus=143
+Restart=on-failure
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

@@ -41,6 +41,7 @@ readonly app_quadlets=(
 	hosts/server/units/quadlet/agent-model.container
 	hosts/server/units/quadlet/agent-local.container
 	hosts/server/units/quadlet/agent-general.container
+	hosts/server/units/quadlet/agent-opencode.container
 	hosts/server/units/quadlet/agent-proxy.container
 	hosts/server/units/quadlet/tinyfish-proxy.container
 	hosts/server/units/quadlet/agent-media.container
@@ -48,6 +49,13 @@ readonly app_quadlets=(
 
 readonly image_interpreters=(/bin/sh /bin/bash /usr/bin/python3 /usr/bin/env /usr/bin/sh)
 readonly runtime_containerfile=images/agent-runtime/Containerfile
+# The derived images a Quadlet may exec a program from: the runtime base and the
+# code agent's image built on it. A path in either is image content for the
+# delivery check; the other images are not searched.
+readonly baked_containerfiles=(
+	images/agent-runtime/Containerfile
+	images/agent-opencode/Containerfile
+)
 
 # The file-scope sources below exist only to enumerate the items a register loop
 # fans over, never to serve a test body. The loops parse those tables directly
@@ -106,11 +114,14 @@ declares_exactly_one_network() { # quadlet
 readonly seed_script=hosts/server/scripts/agent-config-seed.sh
 readonly seed_quadlet=hosts/server/units/quadlet/agent-config.container
 
-runtime_image_paths() { # the destinations the runtime image COPYs into place
-	awk '/^COPY / { line = $0
-                 while (line ~ /\\$/) { getline nxt; line = line " " nxt }
-                 n = split(line, f, /[[:space:]]+/)
-                 if (f[n] ~ /^\//) print f[n] }' "$runtime_containerfile"
+runtime_image_paths() { # the destinations the runtime images COPY into place
+	local containerfile
+	for containerfile in "${baked_containerfiles[@]}"; do
+		awk '/^COPY / { line = $0
+                     while (line ~ /\\$/) { getline nxt; line = line " " nxt }
+                     n = split(line, f, /[[:space:]]+/)
+                     if (f[n] ~ /^\//) print f[n] }' "$containerfile"
+	done
 }
 
 baked_by_runtime_image() { # path

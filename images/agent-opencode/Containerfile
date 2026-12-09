@@ -1,0 +1,51 @@
+# The code agent's image (SDLC: agent sandbox, agent-opencode-live): the
+# agent-runtime image with one pinned OpenCode binary and the machine-user
+# toolchain the general deployment already uses.
+#
+# The base is the runtime image this repository builds and signs, so the
+# collector/proxy code and the Debian userland are the same bytes every other
+# agent-plane container runs; only the agent itself is added here. The publish
+# workflow passes no build arguments, so the ARG defaults below are the only pin
+# the published image sees, and tests/core/app-quadlets-images.bats holds them to
+# lib/pins.env. A retagged or replaced upstream asset fails the checksum rather
+# than running.
+FROM ghcr.io/smores56/homelab-platform/agent-runtime:latest
+
+ARG OPENCODE_VERSION=v2.5.0
+ARG OPENCODE_SHA256=2f98ccdfaeb230b02cefc2088cf550bd35bc4e25118d1e4def4da953acd3e128
+
+# The release tarball contains one dynamically linked binary. The base is
+# Debian 13 with the glibc it links against, and the build proves the bytes the
+# server will exec answer `--version` before the image can be pushed.
+RUN set -eux; \
+    curl -fsSLo /tmp/opencode.tar.gz \
+      "https://github.com/anomalyco/opencode/releases/download/${OPENCODE_VERSION}/opencode-linux-x64.tar.gz"; \
+    echo "${OPENCODE_SHA256}  /tmp/opencode.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/opencode.tar.gz -C /tmp; \
+    install -m 0755 /tmp/opencode /usr/local/bin/opencode; \
+    rm -rf /tmp/opencode /tmp/opencode.tar.gz; \
+    test "$(HOME=/tmp opencode --version)" = "opencode ${OPENCODE_VERSION}"
+
+# The machine-user GitHub identity and the sdlc wrapper are the general
+# deployment's, not a second copy: the OpenCode shell edits /srv/git and pushes
+# as smores56-agent from the mounted token, and `sdlc` runs the checkout's own
+# CLI (`sdlc_commands.py`, with the older `sdlc_issues.py` name still accepted).
+# The wrappers never carry a token: gh reads /run/secrets/agent-machine-github-token
+# and git calls the same helper.
+COPY images/nanobot/bin/gh images/nanobot/bin/sdlc images/nanobot/bin/agent-git-credential \
+     /usr/local/bin/
+COPY images/agent-opencode/entrypoint.sh /usr/local/bin/agent-opencode
+RUN set -eux; \
+    chmod 0755 /usr/local/bin/gh /usr/local/bin/sdlc \
+      /usr/local/bin/agent-git-credential /usr/local/bin/agent-opencode; \
+    git config --system user.name 'smores56-agent'; \
+    git config --system user.email 'smores56-agent@users.noreply.github.com'; \
+    git config --system credential.https://github.com.helper '!/usr/local/bin/agent-git-credential'; \
+    git config --system credential.https://github.com.useHttpPath true
+
+# The runtime base's s6 entrypoint boots a nanobot gateway; this container is one
+# program. The wrapper reads the server password from its Podman-secret mount
+# (never from the image) and then execs OpenCode. The image also declares the
+# platform uid, so a manual `podman run` without `--user` is still unprivileged.
+USER 1000:1000
+ENTRYPOINT ["/usr/local/bin/agent-opencode"]
