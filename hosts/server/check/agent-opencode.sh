@@ -75,6 +75,8 @@ check "the image sets the machine git identity" \
 check "the image installs the git credential helper" \
   has "credential.https://github.com.helper '!/usr/local/bin/agent-git-credential'" \
   "$agent_opencode_containerfile"
+check "the image trusts the mounted repositories" \
+  has "git config --system --add safe.directory '*'" "$agent_opencode_containerfile"
 check "the image entrypoint reads the password secret" \
   has 'OPENCODE_SERVER_PASSWORD=$(cat "$password_file")' "$agent_opencode_entrypoint"
 check "the image entrypoint never bakes the password" no_literal_password
