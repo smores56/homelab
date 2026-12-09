@@ -68,10 +68,11 @@ case $1 in
         exit "${PODMAN_EXISTS_RC:-0}"
         ;;
     exec)
-        cat "$PG_DUMP_STREAM" || exit 66
-        # A case that runs two dumps at once holds each invocation here long
-        # enough for both to be staging a file at the same moment.
+        # A case that runs two invocations at once holds the first here long
+        # enough that the second is still waiting on the lock when it finishes;
+        # the sleep comes before the stream so the dump is not written early.
         sleep "${PG_DUMP_SLEEP:-0}"
+        cat "$PG_DUMP_STREAM" || exit 66
         exit "${PODMAN_EXEC_RC:-0}"
         ;;
 esac
@@ -196,6 +197,8 @@ dump_in_namespace() {
 
 @test "a failed pg_dump leaves yesterday's dump in place" {
     printf 'yesterday\n' >"$dumps/immich.dump"
+    # A real previous dump is a day old, not one written this second.
+    touch -d '1 day ago' "$dumps/immich.dump"
     exec_rc=1
     run_dump
     assert_equal "$rc" 1
@@ -203,28 +206,31 @@ dump_in_namespace() {
     assert_equal "$(cat -- "$dumps/immich.dump")" yesterday
     # The temporary name is removed, so the next run starts from a clean tree.
     run ls -A -- "$dumps"
-    assert_output immich.dump
+    assert_output "immich.dump
+immich.dump.lock"
 }
 
 @test "a stream that is not a custom archive fails the run and keeps the old dump" {
     printf 'yesterday\n' >"$dumps/immich.dump"
+    touch -d '1 day ago' "$dumps/immich.dump"
     printf -- '--\npg_dump: error: connection to server failed\n' >"$stream"
     run_dump
     assert_equal "$rc" 1
     assert_contains "$out" "immich-dump: pg_dump output is not a custom-format archive"
     assert_equal "$(cat -- "$dumps/immich.dump")" yesterday
     run ls -A -- "$dumps"
-    assert_output immich.dump
+    assert_output "immich.dump
+immich.dump.lock"
 }
 
-@test "two concurrent dumps each stage their own file" {
-    # Both Restic backends fire their hook in the same minute, so the script runs
-    # twice at once. The fake pg_dump holds each invocation long enough that the
-    # two are staging files at the same moment, which is where a shared staging
-    # name corrupted the other run's validation.
+@test "two concurrent runs dump once and the waiter reuses the finished file" {
+    # Both local Restic backends fire their hook in the same minute, so the script
+    # runs twice at once. The first to take the lock dumps; the second waits on
+    # it, finds the file the first renamed into place, and exits without running
+    # pg_dump a second time.
     [ -z "$no_sandbox" ] || skip "$no_sandbox"
     rc_a=0 rc_b=0
-    dump_in_namespace PG_DUMP_SLEEP=1 >"$work/a.out" 2>&1 &
+    dump_in_namespace PG_DUMP_SLEEP=2 >"$work/a.out" 2>&1 &
     pid_a=$!
     dump_in_namespace PG_DUMP_SLEEP=2 >"$work/b.out" 2>&1 &
     pid_b=$!
@@ -236,11 +242,29 @@ dump_in_namespace() {
     fi
     assert_equal "$rc_a" 0
     assert_equal "$rc_b" 0
-    run head -c 5 "$dumps/immich.dump"
-    assert_output PGDMP
+    # Exactly one pg_dump across the pair.
+    run grep -c $'^argv\texec\timmich-postgres\tpg_dump\t' "$podman_log"
+    assert_output 1
+    # Exactly one run names the file it reused, and it is the finished dump.
+    run grep -h 'reusing' "$work/a.out" "$work/b.out"
+    assert_output 'immich-dump: reusing /var/lib/state/immich/dumps/immich.dump written while this run waited'
     assert_equal "$(cat -- "$dumps/immich.dump")" "$(cat -- "$stream")"
-    run find "$dumps" -name '*.tmp' -print
-    assert_output ''
+}
+
+@test "a lock wait that times out is an error, not a silent skip" {
+    # A sibling that never releases the lock must not turn into a second dump or
+    # a stale reuse: the run fails and says which wait it gave up on.
+    [ -z "$no_sandbox" ] || skip "$no_sandbox"
+    exec 9>"$dumps/immich.dump.lock"
+    flock --exclusive 9
+    run_dump IMMICH_DUMP_LOCK_WAIT=1
+    flock --unlock 9
+    exec 9>&-
+    assert_equal "$rc" 1
+    assert_contains "$out" "immich-dump: timed out after 1s waiting for the lock on /var/lib/state/immich/dumps/immich.dump; not dumping"
+    # The guard ran, but no dump was attempted.
+    run cat -- "$podman_log"
+    assert_output "$(printf 'argv\tcontainer\texists\timmich-postgres')"
 }
 
 @test "the success path writes immich.dump 0600 and removes the .tmp" {
@@ -253,7 +277,8 @@ dump_in_namespace() {
     assert_equal "$(stat -c %a -- "$dumps")" 700
     assert_equal "$(cat -- "$dumps/immich.dump")" "$(cat -- "$stream")"
     run ls -A -- "$dumps"
-    assert_output immich.dump
+    assert_output "immich.dump
+immich.dump.lock"
 }
 
 @test "the success path writes immich.dump 0600 under a caller umask 022" {
@@ -268,9 +293,12 @@ dump_in_namespace() {
 @test "the dump lands at the dumps path and nowhere else" {
     run_dump
     assert_equal "$rc" 0
-    # One dump artifact in the whole scratch tree, under its final name.
-    run find "$work" -name 'immich.dump*'
+    # One dump artifact in the whole scratch tree, under its final name; the
+    # lock beside it is coordination state, not a dump.
+    run find "$work" -name 'immich.dump*' ! -name 'immich.dump.lock'
     assert_output "$dumps/immich.dump"
+    run test -f "$dumps/immich.dump.lock"
+    assert_success
     # The bytes reached the file, not the run's own stdout.
     [[ $out != *PGDMP* ]] || fail "the dump reached stdout"
 }

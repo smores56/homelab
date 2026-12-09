@@ -32,9 +32,33 @@ fi
 
 install -d -m 0700 "$out_dir"
 final=$out_dir/immich.dump
-# Two backends can fire this hook in the same minute, so each invocation stages
-# under its own name: a shared one let one run's rename or EXIT trap delete the
-# file the other was still validating.
+# Both local backends fire this hook in the same wall-clock slot, so the pair
+# races for one lock: the winner dumps, the loser waits and reuses the file the
+# winner renames into place. The lock lives beside the dump (root-only, inside
+# the mounted dataset) because the sibling it coordinates with reads that same
+# dataset; /run would not be shared with a restore.
+lock=$out_dir/immich.dump.lock
+# A waiter may wait as long as the winner's own pg_dump deadline (1740 s): past
+# that the sibling has failed, and a second dump would only overrun the unit.
+# This leaves the unit's TimeoutStartSec=1800 s room to report the timeout.
+lock_wait=${IMMICH_DUMP_LOCK_WAIT:-1740}
+# The instant this run started waiting. A file whose mtime is at or after it was
+# written by a sibling that finished while we waited; an older one is yesterday's
+# dump and must not be reported as fresh.
+wait_started=$(date +%s)
+# The inherited descriptor holds the lock until this script exits; it is kept
+# open across the rename below on purpose (see there).
+exec {lock_fd}>"$lock"
+if ! flock --exclusive --timeout "$lock_wait" "$lock_fd"; then
+  echo "immich-dump: timed out after ${lock_wait}s waiting for the lock on $final; not dumping" >&2
+  exit 1
+fi
+if [[ -e $final ]] && (($(stat -c %Y -- "$final") >= wait_started)); then
+  echo "immich-dump: reusing $final written while this run waited"
+  exit 0
+fi
+# Stage under a temporary name and rename only after validation: a failed
+# attempt leaves yesterday's dump in place.
 tmp=$(mktemp --tmpdir="$out_dir" immich.dump.XXXXXX)
 trap 'rm -f "$tmp"' EXIT
 
@@ -50,5 +74,8 @@ if ! head -c 5 "$tmp" | grep -q PGDMP; then
   exit 1
 fi
 mv -f "$tmp" "$final"
+# The lock is still held here: mv is atomic, so a waiter that acquires the lock
+# after this rename sees the finished file and reuses it. Releasing it earlier
+# would let that waiter test the previous file's mtime and start a second dump.
 trap - EXIT
 echo "immich-dump: wrote $final ($(stat -c %s "$final") bytes)"
