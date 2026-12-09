@@ -2660,16 +2660,26 @@ the image bakes the local `homelab` module at priority 400 and the 8384/8385
 `http_port_t` labels and links the store before it ships. The image default under
 `/usr/etc` and a healthy host's `/etc` are then byte-identical. The two boot
 units (`selinux-nvidia-map.service` and `selinux-caddy-proxy.service`) only
-invoke `/usr/libexec/selinux-policy-converge`: a converged host reads the store
-and writes nothing. The first deployment that carries this change still takes
-one full reboot, because the policy the old host booted differs from the new
-image default; after that boot the two copies must match (§1.13).
+invoke `/usr/libexec/selinux-policy-converge`, whose own transaction is
+conditional: it writes only a missing module or port label, logs why, and
+reloads the policy before the container starts, so a converged host adds
+nothing. The first deployment that carries this change still takes one full
+reboot, because the policy the old host booted differs from the new image
+default; after that boot the two copies must match (§1.13).
 
-A converge repair is exceptional, not a steady state. The helper writes only a
-missing module or port label, logs why, and reloads the policy before the
-container starts; because the write changes the booted `policy.35`, the next
-window may fall back to a full reboot. A repair that recurs names an image
-defect — fix the image, do not teach the host to write at every boot.
+The file is nonetheless relinked at every shutdown that finalizes a staged
+deployment.
+`ostree-finalize-staged` relinks `/etc/selinux/targeted/policy/policy.35`
+while it finalizes the staged deployment, on the soft-reboot path included,
+so the mtime moves while the bytes do not change. A fresh mtime on
+`policy.35` is expected and is not the divergence this section warns about;
+divergence is a changed module set, port label, boolean or file-contexts entry
+-- the store's contents, not the file's timestamp.
+
+A converge repair is exceptional, not a steady state. Because the write changes
+the booted `policy.35`, the next window may fall back to a full reboot. A
+repair that recurs names an image defect — fix the image, do not teach the host
+to write at every boot.
 
 Local `/etc/selinux` edits are not stable across soft reboots. `semodule -i`,
 `semanage port -a/-m`, `setsebool -P` or `semanage fcontext` writes the host's

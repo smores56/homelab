@@ -179,6 +179,20 @@ load helpers
 	assert grep -qF -- '--soft-reboot required' <<<"$section"
 }
 
+# `ostree-finalize-staged` relinks the booted policy at every shutdown that
+# finalizes a staged deployment, soft reboot included, so a moved mtime is the
+# normal path and not the divergence §5.21 warns about. The distinction is
+# pinned so an operator reads a fresh mtime as a relink (bytes unchanged) and
+# goes looking for a changed module set, port label, boolean or file-contexts
+# entry only when the store's contents actually differ.
+@test "the server runbook separates the policy relink from a divergence" {
+	runbook=hosts/server/runbook.md
+	section=$(sed -n '/^### 5\.21/,/^### 5\.22/p' "$runbook")
+	assert grep -qF '`ostree-finalize-staged` relinks `/etc/selinux/targeted/policy/policy.35`' <<<"$section"
+	assert grep -qF 'the bytes do not change' <<<"$section"
+	assert grep -qF 'a changed module set, port label, boolean or file-contexts entry' <<<"$section"
+}
+
 # The window's own restart is SIGTERM to a oneshot. Both runbooks must say that
 # the expected teardown is success and that a stop the operator asked for pages
 # nobody; a reader who reads a failed job as a page, or a stop as a failure,
