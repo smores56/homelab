@@ -119,6 +119,7 @@ SH
 # account and both trees already gone.
 @test "verify fails while the sysusers unit can recreate the account" {
     rm -rf "$APPS_CACHE_TREE"
+    rm -rf -- "$APPS_STATE_MOUNT"
     : >"$ZFS_DATASETS"
     printf 'u apps - "apps tenant"\n' >"$SYSUSERS_DIR/smortress-apps.conf"
     run bash "$script" --verify
@@ -136,6 +137,7 @@ SH
 # A dated backup is the same unit one boot away from being installed.
 @test "verify fails on a dated backup of the sysusers unit" {
     rm -rf "$APPS_CACHE_TREE"
+    rm -rf -- "$APPS_STATE_MOUNT"
     : >"$ZFS_DATASETS"
     stale="$SYSUSERS_DIR/smortress-apps.conf.bak-20261119-021233"
     printf 'u apps - "apps tenant"\n' >"$stale"
@@ -152,10 +154,48 @@ SH
     assert [ ! -e "$stale" ]
 }
 
-@test "verify passes when the account and the sysusers unit are gone" {
+@test "verify passes when the account, the sysusers unit and the mountpoint are gone" {
     rm -rf "$APPS_CACHE_TREE"
+    rm -rf -- "$APPS_STATE_MOUNT"
     : >"$ZFS_DATASETS"
     run bash "$script" --verify
     assert_success
     assert_output --partial "verify passed"
+}
+
+@test "verify fails while the empty retired mountpoint remains" {
+    # A destroy takes the dataset and leaves its mountpoint as a plain empty
+    # directory; that leftover is exactly what verify has to catch.
+    printf 'tank/cache\n' >"$ZFS_DATASETS"
+    rm -rf -- "$APPS_CACHE_TREE"
+    run bash "$script" --verify
+    assert_failure
+    assert_output --partial "$APPS_STATE_MOUNT still exists"
+}
+
+@test "verify passes once the retired mountpoint is gone" {
+    printf 'tank/cache\n' >"$ZFS_DATASETS"
+    rm -rf -- "$APPS_CACHE_TREE" "$APPS_STATE_MOUNT"
+    run bash "$script" --verify
+    assert_success
+}
+
+@test "plan names the empty mountpoint it will remove" {
+    run bash "$script"
+    assert_success
+    assert_output --partial "plan: remove the $APPS_STATE_MOUNT mountpoint"
+}
+
+@test "apply removes the empty mountpoint the destroy leaves behind" {
+    run bash "$script" --apply
+    assert_success
+    assert [ ! -e "$APPS_STATE_MOUNT" ]
+}
+
+@test "apply refuses to remove a non-empty mountpoint" {
+    printf 'keep\n' >"$APPS_STATE_MOUNT/keep"
+    run bash "$script" --apply
+    assert_failure
+    assert_output --partial "$APPS_STATE_MOUNT is not empty"
+    assert [ -f "$APPS_STATE_MOUNT/keep" ]
 }
