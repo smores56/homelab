@@ -48,9 +48,10 @@ Environment=RESTIC_CACHE_DIR=/var/cache/restic
 Environment=RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest
 Type=oneshot
 # The slot id is deterministic from the source and the UTC slot; a retry after a
-# failed attempt is a new run id in the same slot. `begin` is idempotent; the
-# driver marks each successful service complete and, when it ran unfiltered,
-# closes the run with `wait` (success) or `finish` (a service already failed).
+# failed attempt is a new run id in the same slot. `begin` resumes a running
+# attempt and refuses a closed one with a nonzero exit; the driver marks each
+# successful service complete and, when it ran unfiltered, closes the run with
+# `wait` (success) or `finish` (a service already failed).
 ExecStartPre=/usr/libexec/run-lifecycle begin %i
 ExecStart=/usr/libexec/restic-backup %i
 # A stop must destroy the snapshot instead of leaving it held. T5's command

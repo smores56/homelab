@@ -9,7 +9,7 @@
 # exactly once on success, failure or stop.
 #
 #   run-lifecycle id <scope> [<epoch>]        deterministic run id for a slot
-#   run-lifecycle begin <scope> [<epoch>]     hooks, snapshot, hold; idempotent
+#   run-lifecycle begin <scope> [<epoch>]     resume a running run; refuse a closed one
 #   run-lifecycle complete <run-id> <service>  mark one service finished
 #   run-lifecycle wait <scope>                hold until done or the window ends
 #   run-lifecycle stop <scope>                destroy after a stop; idempotent
@@ -66,7 +66,7 @@ usage() {
 usage: run-lifecycle <id|begin|complete|wait|stop|finish|status> <scope|run-id> [args]
 
   id <scope> [<epoch>]        print the deterministic id for the slot
-  begin <scope> [<epoch>]     run hooks, snapshot, hold (idempotent)
+  begin <scope> [<epoch>]     resume a running run; refuse a closed one
   complete <run-id> <service>  mark one service finished (idempotent)
   wait <scope>                destroy on completion or at the window's end
   stop <scope>                destroy after a stop (idempotent)
@@ -701,11 +701,14 @@ cmd_stop() {
     say "no active run for $scope"
     return 0
   fi
-  finish_run "$id" stopped
+  if ! finish_run "$id" stopped; then
+    warn "stop for $id did not complete; check status $scope before the next timer"
+    return 1
+  fi
 }
 
 cmd_finish() {
-  local id=${1-} outcome=${2-} asked=${3-} scope file record_scope active
+  local id=${1-} outcome=${2-} asked=${3-} scope file record_scope record_status active
   [[ -n $id && -n $outcome ]] || usage
   case $outcome in
     success | failure | stop | stopped) ;;
@@ -741,8 +744,14 @@ cmd_finish() {
   # name that scope, so a driver holding another source's RUN_ID cannot quietly
   # destroy that source's live run.
   if active=$(resolve_active "$scope") && [[ $active == "$id" && -z $asked ]]; then
-    warn "run $id is the active $scope run; pass the scope to finish it"
-    return 1
+    # The pointer alone does not make a run live: a driver killed after it
+    # wrote the verdict leaves the pointer but a terminal record. Only a
+    # record that still says running needs the caller to name its scope.
+    record_status=$(jq -r '.status // ""' "$file" 2>/dev/null) || record_status=""
+    if [[ $record_status == running ]]; then
+      warn "run $id is the active $scope run; pass the scope to finish it"
+      return 1
+    fi
   fi
   [[ $outcome == stop ]] && outcome=stopped
   finish_run "$id" "$outcome"

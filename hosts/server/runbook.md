@@ -3338,9 +3338,11 @@ sudo zfs list -H -o name -t snapshot -r tank | grep '@run-ssd-' || echo "destroy
 Destroy one named run by hand when its driver is gone. `success` and `failure`
 destroy the same set; the outcome only names what the record says happened. The
 command releases only that run's `run-<id>` tag and destroys only snapshots whose
-name ends in `@run-<id>`. A live run is `stop`'s job: `finish` refuses an active
-run unless you add its scope, and it refuses an id whose record names a different
-scope, so a typo or another source's `RUN_ID` cannot take a live run down.
+name ends in `@run-<id>`. A still-running run is `stop`'s job: `finish` refuses
+an active run unless you add its scope, and it refuses an id whose record names a
+different scope, so a typo or another source's `RUN_ID` cannot take a live run
+down. A run whose driver wrote a terminal verdict but died before destroying has
+a terminal record, so `finish <run-id> failure` works without the scope.
 
 ```sh
 sudo /usr/libexec/run-lifecycle finish <run-id> failure
@@ -3348,30 +3350,36 @@ sudo /usr/libexec/run-lifecycle finish <run-id> failure    # idempotent
 sudo /usr/libexec/run-lifecycle finish <run-id> failure ssd  # live run
 ```
 
-If the state file is gone too, release and destroy by the exact id in two steps.
+If the verdict cannot be written at all (the state directory is unwritable) or
+the state file is already gone, remove the pointer and the record when present,
+then release and destroy by the exact id. Leaving either behind makes the next
+`begin` resume the id after its snapshot is gone, which is the two-points-in-time
+mix this path exists to avoid.
 **Never use a wildcard here**: `tank@run-*` would take every run's snapshot,
 including one another source is still using. Read the names `zfs holds` printed
 and pass each one; the recursive destroy then takes its children.
 
 ```sh
+sudo rm -f /var/lib/homelab/run/active/<scope> \
+  /var/lib/homelab/run/state/<id>.json
 sudo zfs holds -H tank@run-<id>
 sudo zfs release run-<id> tank@run-<id> tank/raw@run-<id> \
   tank/state@run-<id> tank/cache@run-<id>
 sudo zfs destroy -r tank@run-<id>
 ```
 
-`begin` is idempotent while an attempt is running: starting the same slot again
-finds the snapshot and its holds and runs no hook twice. After a failed attempt
-it starts the next attempt as `<slot-id>-r1` (then `-r2`, …) from the existing
-records and any surviving snapshot, with a fresh snapshot and hold under that
-id; it does not reopen the failed id. The retry window is never extended: each
-attempt has its own fixed deadline, and a retry is a new run, not a longer
-window. A successful or stopped slot refuses a new attempt, and `begin` exits
-nonzero so the unit fails with that reason. A `finish` still holding an old
-attempt's id cannot destroy the retry: the ids differ, and it has nothing left to
-destroy once the old snapshot is gone. A `wait` that started for an older attempt
-re-reads `active/<scope>` and returns without touching the retry; `stop` always
-resolves the current pointer. A hook that fails still leaves the snapshot; it is
+`begin` resumes a running attempt: starting the same slot again finds the
+snapshot and its holds and runs no hook twice. It refuses a closed slot (success
+or stopped) with a nonzero exit and the outcome in the message. After a failed
+attempt it starts the next attempt as `<slot-id>-r1` (then `-r2`, …) from the
+existing records and any surviving snapshot, with a fresh snapshot and hold
+under that id; it does not reopen the failed id. The retry window is never
+extended: each attempt has its own fixed deadline, and a retry is a new run, not
+a longer window. A successful or stopped slot is not retried. A `finish` still
+holding an old attempt's id cannot destroy the retry: the ids differ, and it has
+nothing left to destroy once the old snapshot is gone. A `wait` that started for
+an older attempt re-reads `active/<scope>` and returns without touching the
+retry; `stop` always resolves the current pointer. A hook that fails still leaves the snapshot; it is
 the crash-consistent fallback, and the run ends failed after the other services
 finish. A run that never completes is destroyed at the end of its fixed retry
 window, so the hold cannot outlive the run.

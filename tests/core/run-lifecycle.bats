@@ -516,6 +516,27 @@ SH
     assert_equal "$(count_in "$ZFS_STATE" "@run-$id\$")" 4
 }
 
+@test "finish destroys a dead run by id alone" {
+    export RUN_SERVICES=files
+    run run_lifecycle begin ssd
+    assert_success
+    id=$output
+    file=$RUN_STATE_DIR/state/$id.json
+
+    # The driver wrote the verdict and died before destroying: the pointer and
+    # the snapshot remain, but the record is terminal, not running.
+    jq '.status = "failure" | .outcome = "failure"
+        | .finished = "2026-12-09T02:00:00Z"' "$file" >"$file.next" &&
+        mv "$file.next" "$file"
+
+    run run_lifecycle finish "$id" failure
+    assert_success
+    assert [ ! -e "$RUN_STATE_DIR/active/ssd" ]
+    assert_equal "$(count_in "$ZFS_STATE" "@run-$id\$")" 0
+    run jq -r .status "$file"
+    assert_output failure
+}
+
 @test "finish refuses an id from another scope" {
     export RUN_SERVICES=files
     run run_lifecycle begin hdd

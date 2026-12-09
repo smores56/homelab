@@ -27,10 +27,10 @@ crash.
 
 ## The lifecycle
 
-`begin` is idempotent while an attempt is running. It runs every declared
-service hook once, takes `zfs snapshot -r tank@run-<id>`, and puts the run's hold
-tag on every snapshot in the set; a second `begin` finds the snapshot and the
-holds and does neither again. A second `begin` after a failed attempt starts the
+`begin` resumes a running attempt. The first `begin` runs every declared service
+hook once, takes `zfs snapshot -r tank@run-<id>`, and puts the run's hold tag on
+every snapshot in the set; a second `begin` finds the snapshot and the holds and
+does neither again. A second `begin` after a failed attempt starts the
 next attempt under `<slot-id>-r<N>`, with a fresh snapshot and hold under that
 id, and points `active/<scope>` at it. A successful slot and a deliberately
 stopped slot are not retried: there is nothing to recover, and a stop is an
