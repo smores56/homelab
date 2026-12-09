@@ -304,6 +304,272 @@ dataset_volume_allowed() { # volume-line
   [[ -z $(dataset_volume_finding "$1") ]]
 }
 
+#: Host write roots: places a unit or a script may write that are neither a
+#: dataset nor a restore unit. This is an inventory, not a sandbox: the walk
+#: below sees a literal path in a unit directive or a script's `--volume`, and
+#: nothing else -- a computed path, a shell line in ExecStartPost and a podman
+#: invocation outside hosts/server/scripts/* stay invisible.
+declare -A host_write_roots=(
+  # Control-plane state: the Restic plane's own bookkeeping, the pre-update
+  # record and the host's secret ciphertext. None of it is application data a
+  # restore unit walks, and none of it is a dataset the pool can stage.
+  ["/var/lib/homelab"]=control
+  # The local Restic repositories on the ext4 backup devices. They are the
+  # destination a restore reads, not a source a restore unit writes, and the
+  # mount units own the device, not ZFS.
+  ["/var/lib/restic"]=repository
+  # Restic's scratch cache, declared with CacheDirectory=. It is rebuildable, so
+  # it is neither a dataset nor something a restore unit would recover.
+  ["/var/cache/restic"]=cache
+  # systemd-sysext's extension store, declared with StateDirectory=extensions.
+  # The runtime plane owns it; it is not application data and has no restore
+  # unit.
+  ["/var/lib/extensions"]=sysext
+)
+
+#: Real writes outside every root above that are not storage: /boot and /sysroot
+#: are the bootc deployment platform-update writes, /tmp and /var/tmp are
+#: scratch. Naming them is the allowance, not a silent exclusion.
+#: `/run/homelab/secrets` (a tmpfs sops-decrypt rebuilds every boot) and
+#: `/etc/{luks,crypttab}` (provisioning) are deliberately outside this table.
+declare -A host_write_allowance=(
+  ["/boot"]=platform-update
+  ["/sysroot"]=platform-update
+  ["/tmp"]=scratch
+  ["/var/tmp"]=scratch
+)
+
+#: The class a host write root gives a path, longest match wins.
+host_write_root_for() { # path
+  local path root best='' found=''
+  path=$(path_canonical "$1")
+  for root in "${!host_write_roots[@]}"; do
+    [[ $path == "$root" || $path == "$root"/* ]] || continue
+    if [[ -z $best || ${#root} -gt ${#best} ]]; then
+      best=$root
+      found=${host_write_roots[$root]}
+    fi
+  done
+  [[ -n $best ]] || return 1
+  printf '%s\n' "$found"
+}
+
+#: The allowance a path falls under, longest match wins.
+host_write_allowance_for() { # path
+  local path root best='' found=''
+  path=$(path_canonical "$1")
+  for root in "${!host_write_allowance[@]}"; do
+    [[ $path == "$root" || $path == "$root"/* ]] || continue
+    if [[ -z $best || ${#root} -gt ${#best} ]]; then
+      best=$root
+      found=${host_write_allowance[$root]}
+    fi
+  done
+  [[ -n $best ]] || return 1
+  printf '%s\n' "$found"
+}
+
+#: True when a path is a declared write location. A write must sit under a
+#: dataset mount, a lifecycle mount, a host write root or the operator's home.
+host_write_allowed() { # path
+  local path root mount
+  path=$(path_canonical "$1")
+  [[ $path == /var/home || $path == /var/home/* ]] && return 0
+  host_write_root_for "$path" >/dev/null && return 0
+  host_write_allowance_for "$path" >/dev/null && return 0
+  dataset_for_path "$path" >/dev/null && return 0
+  for root in "${lifecycle_order[@]}"; do
+    mount=$(dataset_root_mountpoint "$root")
+    [[ $path == "$mount" ]] && return 0
+    # Cache is the lifecycle root with no dataset rows: every tree under it is
+    # rebuildable. Raw and state name their subtrees in dataset_order, so an
+    # unlisted /srv path is not covered by the raw root.
+    [[ ${lifecycle_class[$root]:-} == cache && $path == "$mount"/* ]] && return 0
+  done
+  return 1
+}
+
+#: Why a path is not a declared write location, or nothing when it is. This is
+#: the reason a unit or script finding prints.
+write_path_finding() { # path
+  local path=$1
+  path=$(path_canonical "$path")
+  host_write_allowed "$path" && return 0
+  printf '%s is not a declared write root' "$path"
+}
+
+#: One logical systemd line per output line: continuations joined, comment
+#: lines skipped. A comment in the middle of a continuation leaves the buffer
+#: intact, which is how a unit with a note between arguments reads.
+unit_logical_lines() { # file
+  local line buf=''
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line#"${line%%[![:space:]]*}"}
+    case $line in
+      \#* | \;*) continue ;;
+    esac
+    if [[ $line == *\\ ]]; then
+      buf+=${line%\\}' '
+      continue
+    fi
+    printf '%s%s\n' "$buf" "$line"
+    buf=''
+  done <"$1"
+  [[ -z $buf ]] || printf '%s\n' "$buf"
+}
+
+#: The volume flags a podman command line carries, as `<flag><TAB><spec>`. The
+#: forms are the ones this repository uses; a variable in an argument names no
+#: path here, so a computed mount stays invisible.
+podman_volume_specs() { # command-line
+  local line=$1 i
+  local -a args
+  line=${line//--volume=/--volume }
+  line=${line//--mount=/--mount }
+  line=${line//-v=/-v }
+  read -ra args <<<"$line"
+  for ((i = 0; i < ${#args[@]}; i++)); do
+    case ${args[$i]} in
+      --volume | -v | --mount)
+        [[ -n ${args[$((i + 1))]:-} ]] || continue
+        printf '%s\t%s\n' "${args[$i]}" "${args[$((i + 1))]}"
+        ((i++))
+        ;;
+    esac
+  done
+}
+
+#: The host source a volume spec writes, or nothing when it is read-only, a
+#: named volume, or not an absolute host path. `kind` is --volume (the default)
+#: or --mount.
+volume_host_source() { # spec [kind]
+  local spec=$1 kind=${2:---volume} source opts f
+  local -a fields
+  spec=${spec//\"/}
+  spec=${spec//\'/}
+  if [[ $kind == --mount ]]; then
+    local type='' src='' ro=0
+    IFS=, read -ra fields <<<"$spec"
+    for f in "${fields[@]}"; do
+      case $f in
+        type=*) type=${f#type=} ;;
+        source=* | src=*) src=${f#*=} ;;
+        ro | readonly | ro=* | readonly=*) ro=1 ;;
+      esac
+    done
+    [[ $type == bind && $ro -eq 0 && $src == /* ]] || return 0
+    printf '%s\n' "$src"
+    return 0
+  fi
+  [[ $spec == *:* ]] || return 0
+  source=${spec%%:*}
+  opts=${spec##*:}
+  [[ $source == /* ]] || return 0
+  [[ ,$opts, == *,ro,* || ,$opts, == *,readonly,* ]] && return 0
+  printf '%s\n' "$source"
+}
+
+#: Every write a unit performs outside a declared root, one finding per line:
+#: `<file>: <line>: <reason>`. The walk covers the write-bearing systemd
+#: directives, Quadlet volumes and the podman argv of ExecStart lines. Read-only
+#: sources are not writes and are skipped.
+unit_write_findings() { # unit-dir...
+  local file line directive values value path finding spec flag
+  local -a paths
+  while IFS= read -r file; do
+    while IFS= read -r line; do
+      case $line in
+        Volume=*)
+          path=$(volume_host_source "${line#Volume=}") || path=''
+          [[ -z $path ]] && continue
+          finding=$(write_path_finding "$path")
+          [[ -n $finding ]] && printf '%s: %s: %s\n' "$file" "$line" "$finding"
+          ;;
+        ReadWritePaths=*)
+          values=${line#ReadWritePaths=}
+          read -ra paths <<<"$values"
+          for value in "${paths[@]}"; do
+            value=${value#-}
+            [[ $value == /* ]] || continue
+            finding=$(write_path_finding "$value")
+            [[ -n $finding ]] && printf '%s: %s: %s\n' "$file" "$line" "$finding"
+          done
+          ;;
+        StateDirectory=* | CacheDirectory=*)
+          directive=${line%%=*}
+          values=${line#*=}
+          read -ra paths <<<"$values"
+          for value in "${paths[@]}"; do
+            value=${value#-}
+            value=${value%%:*}
+            case $directive in
+              StateDirectory) path=/var/lib/$value ;;
+              CacheDirectory) path=/var/cache/$value ;;
+            esac
+            [[ $value == /* ]] && path=$value
+            finding=$(write_path_finding "$path")
+            [[ -n $finding ]] && printf '%s: %s: %s\n' "$file" "$line" "$finding"
+          done
+          ;;
+        WorkingDirectory=*)
+          path=${line#WorkingDirectory=}
+          path=${path#-}
+          [[ $path == /* ]] || continue
+          finding=$(write_path_finding "$path")
+          [[ -n $finding ]] && printf '%s: %s: %s\n' "$file" "$line" "$finding"
+          ;;
+        PodmanArgs=*)
+          while IFS=$'\t' read -r flag spec; do
+            path=$(volume_host_source "$spec" "$flag") || path=''
+            [[ -z $path ]] && continue
+            finding=$(write_path_finding "$path")
+            [[ -n $finding ]] && printf '%s: %s: %s\n' "$file" "$line" "$finding"
+          done < <(podman_volume_specs "${line#PodmanArgs=}")
+          ;;
+        ExecStart=* | ExecStartPre=* | ExecStartPost=*)
+          [[ $line == *podman* ]] || continue
+          while IFS=$'\t' read -r flag spec; do
+            path=$(volume_host_source "$spec" "$flag") || path=''
+            [[ -z $path ]] && continue
+            finding=$(write_path_finding "$path")
+            [[ -n $finding ]] && printf '%s: %s: %s\n' "$file" "$line" "$finding"
+          done < <(podman_volume_specs "$line")
+          ;;
+      esac
+    done < <(unit_logical_lines "$file")
+  done < <(find "$@" -type f | sort)
+  return 0
+}
+
+#: Every read-write `--volume` in a directory of scripts that breaks the write
+#: table, one finding per line. This is the narrow second resolver: the capture
+#: mounts its dataset with a volume flag no systemd directive carries, and a
+#: read-write mount of an immutable tree is a finding.
+script_write_findings() { # script-dir...
+  local dir file spec path finding key
+  while IFS= read -r dir; do
+    while IFS= read -r file; do
+      while IFS= read -r spec; do
+        spec=${spec#--volume}
+        spec=${spec#=}
+        spec=${spec# }
+        path=$(volume_host_source "$spec") || path=''
+        [[ -z $path ]] && continue
+        if ! host_write_allowed "$path"; then
+          printf '%s: --volume %s: %s is not a declared write root\n' \
+            "$file" "$spec" "$(path_canonical "$path")"
+          continue
+        fi
+        key=$(dataset_for_path "$path") || continue
+        [[ $key == state || $key == state/* ]] && continue
+        [[ $(dataset_mutability_for "$key") == user-mutable ]] && continue
+        printf '%s: --volume %s: %s is immutable\n' "$file" "$spec" "$key"
+      done < <(grep -oE -- "--volume[= ]+\"?[^\"' )]+\"?" "$file" || true)
+    done < <(find "$dir" -maxdepth 1 -name '*.sh' -type f | sort)
+  done < <(printf '%s\n' "$@")
+  return 0
+}
+
 #: Every mount in a directory of Quadlets that breaks the table, one finding per
 #: line: `<file>: <volume line>: <reason>`. Empty output means every dataset is
 #: mounted by its class. A volume passed through PodmanArgs is invisible to the

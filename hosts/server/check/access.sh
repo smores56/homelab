@@ -221,6 +221,19 @@ while IFS= read -r finding; do
   bad "$finding"
 done < <(dataset_mount_findings hosts/server/units/quadlet)
 
+# The mount rule above reads only Quadlet Volume= lines. A systemd unit writes
+# through ReadWritePaths=, StateDirectory=, CacheDirectory=, WorkingDirectory=,
+# the podman argv of ExecStart, and a script through its own --volume flags, and
+# every one of those paths must land in a declared root: a dataset mount, a
+# lifecycle mount, a host_write_roots entry or /var/home. This is enumeration,
+# not protection -- a computed path stays invisible (features/write-path).
+while IFS= read -r finding; do
+  bad "$finding"
+done < <(unit_write_findings hosts/server/units/quadlet hosts/server/units/systemd lib/systemd/units)
+while IFS= read -r finding; do
+  bad "$finding"
+done < <(script_write_findings hosts/server/scripts)
+
 check "readiness unit exists" has 'ExecStart=/usr/libexec/zfs-ready %i' 'hosts/server/units/systemd/zfs-ready@.service'
 # T3 merged the state datasets into one root, so every state key shares the
 # `state` probe: a unit that still requires `zfs-ready@state-<name>` waits on an

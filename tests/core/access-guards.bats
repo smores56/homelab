@@ -211,3 +211,103 @@ guard_run() {
     run cat "$STUB_LOG"
     assert_line 'firewall-cmd --reload'
 }
+
+# The write walk (SDLC features/write-path). Every write a unit or a script
+# performs must land in a declared root: a dataset mount, a lifecycle mount, a
+# host_write_roots entry or /var/home. Read-only sources are not writes and are
+# not walked. A systemd-only or Quadlet-only view misses these; the two suites
+# below are the enumeration, not protection.
+@test "a ReadWritePaths= under an unlisted root is a finding" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    dir=$BATS_TEST_TMPDIR/units
+    mkdir -p "$dir"
+    cat >"$dir/bad.service" <<'EOF'
+[Service]
+ReadWritePaths=/srv/unlisted
+EOF
+    run unit_write_findings "$dir"
+    assert_success
+    assert_output --partial "/srv/unlisted"
+    assert_output --partial "not a declared write root"
+}
+
+@test "a podman --volume under an unlisted root is a finding" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    dir=$BATS_TEST_TMPDIR/units
+    mkdir -p "$dir"
+    cat >"$dir/bad.service" <<'EOF'
+[Service]
+ExecStart=/usr/bin/podman run --rm --volume /var/lib/unlisted:/data:rw image
+EOF
+    run unit_write_findings "$dir"
+    assert_success
+    assert_output --partial "/var/lib/unlisted"
+    assert_output --partial "not a declared write root"
+}
+
+@test "a unit write under each declared class resolves" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(host_write_root_for /var/lib/homelab/update)" control
+    assert_equal "$(host_write_root_for /var/lib/restic/ssd)" repository
+    assert_equal "$(host_write_root_for /var/cache/restic)" cache
+    assert_equal "$(host_write_root_for /var/lib/extensions)" sysext
+    dir=$BATS_TEST_TMPDIR/units
+    mkdir -p "$dir"
+    cat >"$dir/good.service" <<'EOF'
+[Service]
+ReadWritePaths=/var/lib/homelab/update /var/lib/restic/ssd /var/cache/restic /var/lib/extensions
+ReadWritePaths=/srv/music /var/lib/state/agent/local /var/lib/cache/agent/model /var/home/smores/notes
+StateDirectory=homelab/update
+CacheDirectory=restic
+WorkingDirectory=/var/lib/state/agent/local
+ExecStart=/usr/bin/podman run --rm --volume /var/lib/state/agent/feeds:/feeds:z image
+EOF
+    run unit_write_findings "$dir"
+    assert_success
+    assert_output ""
+}
+
+@test "read-only sources are not writes and are not walked" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    dir=$BATS_TEST_TMPDIR/units
+    mkdir -p "$dir"
+    cat >"$dir/good.service" <<'EOF'
+[Service]
+ExecStart=/usr/bin/podman run --rm --volume /srv/music:/music:ro --volume /usr/share/homelab/agent:/agent:ro image
+EOF
+    cat >"$dir/good.container" <<'EOF'
+[Container]
+Volume=/srv/books:/books:ro,z
+Volume=/usr/share/homelab/agent:/agent:ro
+EOF
+    run unit_write_findings "$dir"
+    assert_success
+    assert_output ""
+}
+
+@test "a read-write script mount of an immutable tree is a finding" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    dir=$BATS_TEST_TMPDIR/scripts
+    mkdir -p "$dir"
+    printf '%s\n' 'podman run --rm --volume /srv/music:/music:rw image' >"$dir/bad.sh"
+    run script_write_findings "$dir"
+    assert_success
+    assert_output --partial "/srv/music"
+    assert_output --partial "raw/music is immutable"
+}
+
+@test "a read-write script mount of a user-mutable tree resolves" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    dir=$BATS_TEST_TMPDIR/scripts
+    mkdir -p "$dir"
+    printf '%s\n' 'podman run --rm --volume /srv/repo-archive:/archive:rw image' >"$dir/good.sh"
+    run script_write_findings "$dir"
+    assert_success
+    assert_output ""
+}
