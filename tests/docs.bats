@@ -290,3 +290,16 @@ PY
     assert grep -qF 'sudo systemctl stop user@972.service' <<<"$section"
     assert grep -qF 'id -u apps' <<<"$section"
 }
+
+# The state window stops every writer before it copies, and two of the writers
+# the current image runs hold `/var/lib/state/agent/*`: the agent's own proxies.
+# The switch to a mounted root is also conditional, because a host already on
+# this image has `tank/state` mounted and `zfs set mountpoint` refuses while it
+# is, leaving the operator stopped mid-window.
+@test "the state window quiesces the agent proxies and skips a completed switch" {
+    runbook=hosts/server/runbook.md
+    section=$(sed -n '/^### 1\.15 Migrate the state root$/,/^## 2\. GitHub/p' "$runbook")
+    assert grep -qF 'agent-proxy.service' <<<"$section"
+    assert grep -qF 'agent-egress-proxy.service' <<<"$section"
+    assert grep -qF 'already mounted' <<<"$section"
+}

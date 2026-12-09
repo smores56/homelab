@@ -532,6 +532,7 @@ sudo systemctl stop \
   immich-dump.timer immich-server.service immich-postgres.service \
   immich-valkey.service immich-machine-learning.service syncthing.service \
   navidrome.service opdshelf.service agent-config.service source-watch.service \
+  agent-proxy.service agent-egress-proxy.service \
   agent-local.service agent-general.service agent-media.service agent-model.service \
   agent-collect-sync.timer agent-collect-calendar.timer agent-collect-finance.timer \
   agent-mail-stream.service state-snapshot.timer repo-archive.timer \
@@ -541,6 +542,8 @@ sudo systemctl stop \
 sudo zfs snapshot -r tank@pre-state-root
 
 # 3. Make tank/state the mounted state root. It was a namespace dataset.
+#    A host on this image already has it mounted: read the pair, skip on yes.
+sudo zfs get -H -o value mountpoint,mounted tank/state
 sudo zfs set mountpoint=/var/lib/state tank/state
 sudo zfs set canmount=on tank/state
 sudo zfs mount tank/state
@@ -554,6 +557,12 @@ sudo zfs mount tank/state/apps
 sudo hosts/server/scripts/migrate-state-root.sh --apply
 sudo hosts/server/scripts/migrate-state-root.sh --verify
 ```
+
+Step 3 is for the pre-T3 layout only, where `tank/state` was a namespace dataset
+(`canmount=off`). On a host already running this image the dataset is already mounted
+at `/var/lib/state`, so `zfs set mountpoint` refuses with `cannot unmount
+'/var/lib/state': pool or dataset is busy`; skip the step rather than retrying
+it, and carry on from step 4, because everything after it works on a mounted root.
 
 The script copies; it never deletes a source. A re-run skips a service whose
 completion marker is present, and a non-empty destination with no marker is
