@@ -9,11 +9,16 @@ marks each service complete and closes it.
 
 ## The id
 
-A run id is `<scope>-<UTC slot>`: `ssd` and `hdd` slot to the hour, `r2` to the
-day, and the slot is the epoch rounded down before it is formatted. The id is a
-pure function of the scope and the time, so two invocations in one slot name one
-run and a retry resumes it. Nothing random and no pid reaches the name, which is
-what makes the name safe to compute again after a crash.
+A slot id is `<scope>-<UTC slot>`: `ssd` and `hdd` slot to the hour, `r2` to the
+day, and the slot is the epoch rounded down before it is formatted. The slot id
+is a pure function of the scope and the time, so two invocations in one slot
+name the same slot. A retry after a failed attempt is a new run in that slot,
+`<slot-id>-r<N>` (`-r1`, `-r2`, …), with its own record, snapshot and hold; `N`
+is one more than the highest existing attempt, so a retry never reuses an id.
+The slot id never names a second attempt, which is what lets a writer still
+holding the dead attempt's id run harmlessly while the retry is live. Nothing
+random and no pid reaches the name, so it is safe to compute again after a
+crash.
 
 ```sh
 /usr/libexec/run-lifecycle id hdd
@@ -21,17 +26,24 @@ what makes the name safe to compute again after a crash.
 
 ## The lifecycle
 
-`begin` is idempotent. It runs every declared service hook once, takes
-`zfs snapshot -r tank@run-<id>`, and puts the run's hold tag on every snapshot in
-the set. A second `begin` in the same slot finds the snapshot and the holds and
-does neither again. A hook that fails records the service as failed and pages;
-the snapshot is still taken, because the crash-consistent tree is the fallback
-the design chose.
+`begin` is idempotent while an attempt is running. It runs every declared
+service hook once, takes `zfs snapshot -r tank@run-<id>`, and puts the run's hold
+tag on every snapshot in the set; a second `begin` finds the snapshot and the
+holds and does neither again. A second `begin` after a failed attempt starts the
+next attempt under `<slot-id>-r<N>`, with a fresh snapshot and hold under that
+id, and points `active/<scope>` at it. A successful slot and a deliberately
+stopped slot are not retried: there is nothing to recover, and a stop is an
+operator decision rather than a fault the timer may undo. A hook that fails
+records the service as failed and pages; the snapshot is still taken, because
+the crash-consistent tree is the fallback the design chose.
 
 `wait` holds until every service in the run has marked itself with `complete`,
-or until the run's retry window ends. The deadline is fixed when the run begins
-and is never extended, so a retry loop cannot hold blocks forever. A service
-that fails backs up again from the same snapshot while the window is open.
+or until that attempt's retry window ends. The deadline is fixed when each
+attempt begins and is never extended: a retry is a different run with its own
+window, not a longer one. A service that fails backs up again from the same
+snapshot while that attempt's window is open. A `wait` whose run is no longer
+named by `active/<scope>` returns without destroying anything, so a writer from
+the attempt it replaced cannot close the retry.
 
 The three destroy paths are one function: success, failure and stop differ in the
 outcome recorded, not in what they leave behind. Success destroys after every
@@ -44,11 +56,12 @@ in scope.
 ## State
 
 The run writes under `/var/lib/homelab/run` (root, `0700`): `state/<id>.json`
-is the record, `active/<scope>` points at the run a stop should destroy, and
-`last/<scope>` keeps the last id so a second `wait` reports the same verdict. The
-state is a record, not the source of truth: the ZFS snapshot list is what
-`destroy_run` acts on, and a missing state file does not stop it from destroying
-a named run.
+is the record, one per attempt, with `attempt` 0 for the slot's first run and
+`N` for `<slot-id>-r<N>`; `active/<scope>` points at the run a stop should
+destroy, and `last/<scope>` keeps the last id so a second `wait` reports the same
+verdict. The state is a record, not the source of truth: the ZFS snapshot list
+is what `destroy_run` acts on, and a missing state file does not stop it from
+destroying a named run.
 
 ## What is not here
 

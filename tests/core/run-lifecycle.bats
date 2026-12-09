@@ -259,6 +259,135 @@ run_lifecycle() {
     assert_success
 }
 
+@test "a failed slot retries as a new run with its own snapshot and hold" {
+    export RUN_SERVICES=files
+    run run_lifecycle begin ssd
+    assert_success
+    first=$output
+    run run_lifecycle finish "$first" failure
+    assert_success
+
+    run run_lifecycle begin ssd
+    assert_success
+    retry=$output
+    assert [ "$retry" != "$first" ]
+    assert_equal "$retry" "$first-r1"
+    assert_equal "$(cat "$RUN_STATE_DIR/active/ssd")" "$retry"
+    run jq -r .status "$RUN_STATE_DIR/state/$retry.json"
+    assert_output running
+    run jq -r .attempt "$RUN_STATE_DIR/state/$retry.json"
+    assert_output 1
+    run jq -c '.completed, .hook_failed' "$RUN_STATE_DIR/state/$retry.json"
+    assert_output $'[]\n[]'
+
+    # The new attempt takes its own snapshot and hold; the failed attempt's are
+    # already gone, so nothing is pinned twice.
+    assert_equal "$(count_in "$ZFS_STATE" "@run-$retry\$")" 4
+    assert_equal "$(count_in "$ZFS_HOLDS" "run-$retry")" 4
+    run grep -qxF "tank@run-$first" "$ZFS_STATE"
+    assert_failure
+    assert_equal "$(count_in "$ZFS_HOLDS" "run-$first\$")" 0
+}
+
+@test "a stale finish cannot destroy a new attempt" {
+    export RUN_SERVICES=files
+    run run_lifecycle begin ssd
+    assert_success
+    first=$output
+    run run_lifecycle finish "$first" failure
+    assert_success
+    run run_lifecycle begin ssd
+    assert_success
+    retry=$output
+    assert [ "$retry" != "$first" ]
+
+    # The dead attempt's id still names its old record, not the live attempt.
+    run run_lifecycle finish "$first" failure
+    assert_success
+    assert_equal "$(count_in "$ZFS_STATE" "@run-$retry\$")" 4
+    assert_equal "$(count_in "$ZFS_HOLDS" "run-$retry")" 4
+    run jq -r .status "$RUN_STATE_DIR/state/$retry.json"
+    assert_output running
+    assert_equal "$(cat "$RUN_STATE_DIR/active/ssd")" "$retry"
+}
+
+@test "a successful slot is not retried" {
+    export RUN_SERVICES=files
+    run run_lifecycle begin ssd
+    assert_success
+    id=$output
+    run run_lifecycle complete ssd files
+    assert_success
+    run run_lifecycle wait ssd
+    assert_success
+
+    run run_lifecycle begin ssd
+    assert_success
+    assert [ ! -e "$RUN_STATE_DIR/state/$id-r1.json" ]
+    assert [ ! -e "$RUN_STATE_DIR/active/ssd" ]
+    run grep -F "@run-" "$ZFS_STATE"
+    assert_failure
+}
+
+@test "a stopped slot is not retried" {
+    export RUN_SERVICES=files
+    run run_lifecycle begin ssd
+    assert_success
+    id=$output
+    run run_lifecycle stop ssd
+    assert_success
+    run jq -r .status "$RUN_STATE_DIR/state/$id.json"
+    assert_output stopped
+
+    run run_lifecycle begin ssd
+    assert_success
+    assert [ ! -e "$RUN_STATE_DIR/state/$id-r1.json" ]
+    assert [ ! -e "$RUN_STATE_DIR/active/ssd" ]
+    run grep -F "@run-" "$ZFS_STATE"
+    assert_failure
+}
+
+@test "a waiting run follows the active pointer instead of a captured id" {
+    export RUN_SERVICES=files
+    export RUN_RETRY_WINDOW=3
+    export RUN_POLL_SECONDS=1
+    real_sleep=$(command -v sleep)
+    cat >"$bin/sleep" <<SH
+#!/usr/bin/env bash
+printf 'sleep\n' >>"$work/sleep.log"
+exec "$real_sleep" "\$@"
+SH
+    chmod 0755 "$bin/sleep"
+    : >"$work/sleep.log"
+
+    run run_lifecycle begin ssd
+    assert_success
+    first=$output
+
+    run_lifecycle wait ssd >"$work/wait.out" 2>&1 &
+    wait_pid=$!
+    # The first sleep proves the wait has read the pointer and entered its poll.
+    for ((i = 0; i < 100; i++)); do
+        [[ -s $work/sleep.log ]] && break
+        sleep 0.05
+    done
+    assert [ -s "$work/sleep.log" ]
+
+    run run_lifecycle finish "$first" failure
+    assert_success
+    run run_lifecycle begin ssd
+    assert_success
+    retry=$output
+    wait "$wait_pid" || true
+
+    assert [ "$retry" != "$first" ]
+    assert_equal "$(cat "$RUN_STATE_DIR/active/ssd")" "$retry"
+    assert_equal "$(count_in "$ZFS_STATE" "@run-$retry\$")" 4
+    assert_equal "$(count_in "$ZFS_HOLDS" "run-$retry")" 4
+    run jq -r .status "$RUN_STATE_DIR/state/$retry.json"
+    assert_output running
+}
+
 @test "a local run covers the hourly services and r2 covers all of them" {
     run run_lifecycle begin hdd
     assert_success

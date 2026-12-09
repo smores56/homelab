@@ -36,8 +36,9 @@ OnFailure=deploy-page@%n.service
 
 [Service]
 Type=oneshot
-# %i is the backup source, ssd, hdd or r2. The run id is deterministic from the
-# source and the UTC slot, so a retry inside the slot resumes the same run.
+# %i is the backup source, ssd, hdd or r2. The slot id is deterministic from the
+# source and the UTC slot; a retry after a failed attempt is a new run id in the
+# same slot, with its own snapshot and hold.
 ExecStartPre=/usr/libexec/run-lifecycle begin %i
 ExecStart=/usr/libexec/run-lifecycle wait %i
 # A stop must destroy the snapshot instead of leaving it held: `wait` traps

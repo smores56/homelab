@@ -3294,8 +3294,12 @@ and that is a fault to report, not a rotation to do.
 ### 6.4 Keep, inspect and clear a backup run
 
 A run is one recursive `tank@run-<id>` snapshot held while every service in it
-is backed up. The id is `<scope>-<UTC slot>` (`ssd` and `hdd` hourly, `r2` daily),
-so it is safe to compute again after a crash. `hosts/server/scripts/run-lifecycle.sh`
+is backed up. The slot id is `<scope>-<UTC slot>` (`ssd` and `hdd` hourly, `r2`
+daily), so it is safe to compute again after a crash. A retry after a failed
+attempt is a new run in the same slot, `<slot-id>-r<N>`: it gets its own
+snapshot, hold and fixed window, and the failed attempt's id never names it. A
+successful slot and a stopped slot are not retried; a stop is an operator
+decision, not a fault. `hosts/server/scripts/run-lifecycle.sh`
 and `hosts/server/units/systemd/run-lifecycle@.service` are the whole mechanism;
 `docs/backup-runs.md` states the lifecycle. A backup source starts an instance,
 and the three outcomes destroy the snapshot on their own; the commands below are
@@ -3352,11 +3356,18 @@ sudo zfs release run-<id> tank@run-<id> tank/raw@run-<id> \
 sudo zfs destroy -r tank@run-<id>
 ```
 
-`begin` is idempotent: starting the same slot again finds the snapshot and its
-holds and runs no hook twice, so a retry is safe. A hook that fails still leaves
-the snapshot; it is the crash-consistent fallback, and the run ends failed after
-the other services finish. A run that never completes is destroyed at the end of
-its fixed retry window, so the hold cannot outlive the run.
+`begin` is idempotent while an attempt is running: starting the same slot again
+finds the snapshot and its holds and runs no hook twice. After a failed attempt
+it starts the next attempt as `<slot-id>-r1` (then `-r2`, …) from the existing
+records, with a fresh snapshot and hold under that id; it does not reopen the
+failed id. The retry window is never extended: each attempt has its own fixed
+deadline, and a retry is a new run, not a longer window. A successful or stopped
+slot refuses a new attempt. A `wait` or `finish` still holding an old attempt's
+id cannot destroy the retry; the ids differ, and `finish` has nothing left to
+destroy once the old snapshot is gone. A hook that fails still leaves the
+snapshot; it is the crash-consistent fallback, and the run ends failed after the
+other services finish. A run that never completes is destroyed at the end of its fixed retry
+window, so the hold cannot outlive the run.
 
 ### 6.5 Back up, verify and retain the services
 
