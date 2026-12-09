@@ -42,8 +42,9 @@ ExecStartPost=-/usr/libexec/deploy-page --ok %n
 #
 # PLANE_UPGRADE_ARGS is the host's: ` --apply --soft-reboot=auto` on the servers,
 # where the restart belongs to the window -- bootc takes it only when the run
-# staged something, and a soft reboot keeps a kernel that did not change while a
-# changed one still takes the full reboot; empty on the laptop and tang, where
+# staged something, and a soft reboot keeps a kernel that did not change and a
+# store that matches the incoming image, while a changed kernel or store still
+# takes the full reboot; empty on the laptop and tang, where
 # the staged deployment waits for a person.
 {{#ifset PLANE_UPGRADE_ARGS}}
 # The restart this window takes is recorded, because a soft reboot kills this unit

@@ -757,11 +757,12 @@ systemctl status platform-update.service
 journalctl -u platform-update.service -b --no-pager
 ```
 
-The switch is what reboots: `bootc switch --apply` restarts or reboots into the
-new deployment -- that is what bootc's `--apply` is -- so the 03:00 window boots
-the new image and greenboot judges that boot. The platform unit's `-b` journal
-line therefore belongs to the boot after the switch: read it without `-b` for the
-run that switched.
+The switch is what restarts: `bootc switch --apply` restarts into the new
+deployment in userspace when the deployment is soft-reboot capable, and takes
+the full boot otherwise; either way the 03:00 window applies the new image and
+greenboot judges the next boot. On the soft path `-b` still covers the switch,
+because a soft reboot keeps the boot id, so the platform unit's `-b` journal line
+includes the run that switched.
 
 `TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. A
 switch that fails pages: both update units carry `OnFailure=` to the page unit,

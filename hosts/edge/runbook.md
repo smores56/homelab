@@ -444,13 +444,38 @@ deployment, and then a green boot after the removal that puts
 ### Soft reboot, and forcing a full one
 
 `platform-update.service` runs `bootc upgrade --apply --soft-reboot=auto`: a
-deployment that can take a soft reboot -- same kernel, initramfs, kargs, SELinux
-policy, bootloader -- restarts userspace instead of the box, and one that cannot
-(kernel, module, sysctl or policy change) takes the full reboot as before.
+deployment that can take a soft reboot -- same kernel, initramfs, kargs and
+bootloader, and an SELinux store that matches the incoming image's -- restarts
+userspace instead of the box, and one that cannot takes the full reboot as
+before. `capable` is decided at staging by comparing the booted `/etc/selinux`
+store with the incoming image's, not by tree identity: the same tree with a
+different store is not capable, and that store forces the full boot even with an
+identical kernel.
 
 Every process ends either way: the units, the runtime extension's Caddy, the
 containers and the outbound mail queue restart. The kernel, its modules, sysctls
 and firmware survive a soft reboot and are not reset by it.
+
+`systemctl soft-reboot` on its own does nothing: PID 1 re-execs from the root
+already booted, `SoftRebootsCount` stays 0, the boot id does not move and no
+`/run/nextroot` appears. Only `bootc upgrade --apply` or `bootc switch --apply`
+prepares `/run/nextroot` and takes the userspace restart.
+
+`required` is not a guard. Against an unchanged spec, `bootc switch --apply
+--soft-reboot required` prints `Image specification is unchanged.` and takes the
+ordinary full reboot; `required` governs only the fallback once a deployment is
+staged. To prove the capability deliberately, stage the digest the host already
+booted as a digest-only reference -- the same commit under a different spec --
+and apply it:
+
+```sh
+digest=$(sudo bootc status --json | jq -r '.status.booted.image.imageDigest')
+sudo bootc switch --apply --soft-reboot required \
+  "ghcr.io/smores56/homelab-platform/edge@$digest"
+```
+
+That run prints `Staged deployment is soft-reboot capable, preparing for
+soft-reboot...`, `SoftRebootsCount` moves and the boot id does not.
 
 The window records which happened in `/var/lib/homelab/update/restarts.tsv`
 (`soft`, `full` or `none`, one window behind; `systemctl show -p

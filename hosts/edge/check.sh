@@ -475,7 +475,8 @@ update_timer=$plane_units/platform-update.timer
 platform_update_ships() {
   # One command, and it resolves nothing: the deployment tracks the published
   # tag, so `bootc upgrade` pulls the reference the host already boots and
-  # `--apply` reboots only when the run staged something. A `skopeo inspect` or a
+  # `--apply` restarts only when the run staged something -- in userspace on a
+  # capable deployment, the full boot otherwise. A `skopeo inspect` or a
   # `bootc switch` here is the digest-pinned pipeline this host retired.
   grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$update_service" || return 1
   ! grep -qE 'skopeo|bootc switch' "$update_service" || return 1

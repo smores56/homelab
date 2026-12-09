@@ -189,12 +189,13 @@ A change lands through its own artifact, never by an operator's hand:
 - A boot change is a merge: `platform-update.timer` runs `bootc upgrade` in the
   host's window, and every image tracks `<IMAGE_REPO>:latest`, so the run stages
   whatever the publisher signed last and does nothing at all when the tag has not
-  moved. `--apply` reboots into what the run staged, and only then -- the server
-  and the edge. The laptop and the tang host pass no argument: they stage, and the
-  person reboots, because neither may vanish on a timer (a laptop mid-session, a
-  Tang server while smortress reboots). `bootc upgrade --check` is the read-only
-  probe on every host: it pulls metadata, changes no deployment, and answers
-  whether the tag has moved. greenboot judges the boot that follows
+  moved. `--apply` restarts into what the run staged, and only then -- in
+  userspace on a soft-reboot capable deployment, the full boot otherwise -- the
+  server and the edge. The laptop and the tang host pass no argument: they stage,
+  and the person reboots, because neither may vanish on a timer (a laptop
+  mid-session, a Tang server while smortress reboots). `bootc upgrade --check` is
+  the read-only probe on every host: it pulls metadata, changes no deployment,
+  and answers whether the tag has moved. greenboot judges the boot that follows
   (`hosts/server/runbook.md` §4.5, §4.6), and the signature is checked on every
   pull: `/etc/containers/policy.json` rejects by default.
 - A runtime change is one signed DDI per host, built by that host's

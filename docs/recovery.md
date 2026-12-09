@@ -284,8 +284,9 @@ with `/lock`, a reader restart or a reboot.
 
 The daily `platform-update.timer` (03:30) is the only deploy path: the
 deployment tracks the published `edge:latest` tag, so the timer runs `bootc
-upgrade --apply`, which stages what the tag names and reboots into it only when
-the run staged something -- so the reader, the file server, the Caddyfile and the
+upgrade --apply --soft-reboot=auto`, which stages what the tag names and
+restarts into it only when the run staged something, in userspace when the
+deployment allows it -- so the reader, the file server, the Caddyfile and the
 blob move together with the image. Nothing on the box polls GitHub.
 
 ```sh
