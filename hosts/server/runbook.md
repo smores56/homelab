@@ -3025,8 +3025,8 @@ sudo hosts/server/scripts/migrate-apps-removal.sh --apply
 sudo hosts/server/scripts/migrate-apps-removal.sh --verify
 ```
 
-The verify run fails unless the account is gone, `/etc/sysusers.d/smortress-apps.conf`
-and its `.bak-*` backups are gone, the readiness instance is disabled, and
+The verify run fails unless the account is gone, the tenant's sysusers unit under
+`/etc/sysusers.d` and its `.bak-*` backups are gone, the readiness instance is disabled, and
 `tank/state/apps` and `/var/lib/cache/apps` are absent (or root-owned after
 `--reown`). Record the result here and restart the timers:
 

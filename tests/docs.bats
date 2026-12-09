@@ -291,7 +291,7 @@ PY
     assert grep -qF 'sudo loginctl disable-linger apps' <<<"$section"
     assert grep -qF 'sudo systemctl stop user@972.service' <<<"$section"
     assert grep -qF 'id -u apps' <<<"$section"
-    assert grep -qF '/etc/sysusers.d/smortress-apps.conf' <<<"$section"
+    assert grep -qF '/etc/sysusers.d' <<<"$section"
     assert grep -qF '.bak-*' <<<"$section"
 }
 
