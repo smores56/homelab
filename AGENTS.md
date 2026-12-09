@@ -6,8 +6,8 @@
   from a branch in this repository; a pull request receives no secret beyond the
   default `GITHUB_TOKEN` and the read-only plan credentials, and the write
   `cloudflare` environment remains on `main`. A pull request that changes
-  `.github/` or `scripts/` is refused a plan and needs the owner's bypass after
-  a human read.
+  `.github/` or `scripts/` plans only when the actor is the owner; that review
+  is the gate.
 - No secrets in git, in manifests, or in workflow files. Secrets are SOPS+age
   ciphertext under `secrets/` and are decrypted at boot or by the operator; CI
   references none.

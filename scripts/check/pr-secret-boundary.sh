@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Static assertion for the fork-PR secret boundary (SDLC #576, relaxed by #622).
+# Static assertion for the PR secret boundary (SDLC #576, relaxed by #622).
 #
-# Fork pull requests run with a read-only GITHUB_TOKEN and no other secrets, so
-# a `secrets.*` reference inside a `pull_request`-triggered workflow is dead
-# code at best and a latent exfiltration path at worst. One file is exempt:
+# A pull request runs with a read-only GITHUB_TOKEN; a fork PR gets no other
+# secrets, and a same-repo PR reaches only the read-only plan pair. A
+# `secrets.*` reference inside a `pull_request`-triggered workflow is dead code
+# at best and a latent exfiltration path at worst. One file is exempt:
 # `tofu-plan-pr.yml` makes the merge an informed approval by planning on the
 # PR, and it may hold only the read-only pair plus a Tailscale OAuth client of
 # its own that reads and cannot write (`TAILSCALE_PLAN_OAUTH_CLIENT_*`: design
@@ -110,7 +111,7 @@ if [[ -f $exempt ]]; then
     fi
   }
   require "fork-only"
-  require "ci-change-refused"
+  require "ci-change-owner-only"
   require "exec-refused"
   require "json-config-refused"
   require "provider-allowlist"
@@ -126,7 +127,7 @@ if [[ -f $exempt ]]; then
 fi
 
 if ((status != 0)); then
-  echo "fork PRs must not reach any secret except the read-only GITHUB_TOKEN, the read-only tofu plan pair and the plan's read-only Tailscale OAuth client" >&2
+  echo "PR workflows must not reach any secret except the read-only GITHUB_TOKEN, the read-only tofu plan pair and the plan's read-only Tailscale OAuth client" >&2
   exit 1
 fi
 

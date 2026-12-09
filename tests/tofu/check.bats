@@ -79,6 +79,19 @@ registered() { # description command...
     register "$escaped" "${@:2}"
 }
 
+# --- the pre-merge plan guard ------------------------------------------------
+# The plan runs the head's workflow with the read-only plan credentials. A CI
+# change is allowed only from the owner, matching the actor check ci.yml applies
+# to its own definition.
+@test "the plan guard admits a CI change only from the owner" {
+    local workflow=.github/workflows/tofu-plan-pr.yml
+    grep -qF 'ACTOR: ${{ github.actor }}' "$workflow" &&
+        grep -qF 'OWNER: ${{ github.repository_owner }}' "$workflow" &&
+        grep -qF 'if [[ $ACTOR != "$OWNER" ]]; then' "$workflow" &&
+        grep -qF 'only the owner may plan a CI change' "$workflow" &&
+        grep -qF '# guard: ci-change-owner-only' "$workflow"
+}
+
 # --- CAA ---------------------------------------------------------------------
 # Two unpinned records (design #842 T4): the policy names the CA and the account
 # is deliberately absent, because the edge's Caddy account is disposable and a
