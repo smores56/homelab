@@ -147,8 +147,9 @@ declared_services() {
 @test "a service the source does not select cannot be marked complete" {
     run run_lifecycle begin hdd
     assert_success
+    id=$output
     # music is daily, so the hourly local run never contains it.
-    run run_lifecycle complete hdd music
+    run run_lifecycle complete "$id" music
     assert_failure
     assert_output --partial "music is not due"
     run run_lifecycle stop hdd
@@ -169,7 +170,7 @@ declared_services() {
     run grep -F "@run-$id" "$ZFS_STATE"
     assert_success
 
-    run run_lifecycle complete ssd files
+    run run_lifecycle complete "$id" files
     assert_success
     run run_lifecycle wait ssd
     assert_failure
@@ -186,7 +187,7 @@ declared_services() {
     run run_lifecycle begin ssd
     assert_success
     id=$output
-    run run_lifecycle complete ssd files
+    run run_lifecycle complete "$id" files
     assert_success
     run run_lifecycle wait ssd
     assert_failure

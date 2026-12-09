@@ -14,7 +14,7 @@
 # `run:<id>` and `unit:<service>` (plus `host:<host>`, `verified` once it has
 # passed). Staging binds the lifecycle roots at /raw and /state; there is no
 # per-dataset bind and the driver never creates or destroys the run snapshot. A successful service is marked complete with
-# `run-lifecycle complete`, and the unit's `wait` closes the run.
+# `run-lifecycle complete <run-id>`, and the unit's `wait` closes the run.
 # shellcheck disable=SC2154  # variables and helpers come from restic-plane-common
 # shellcheck disable=SC2016  # jq programs are single-quoted on purpose: jq expands $name, not the shell
 set -euo pipefail
@@ -565,7 +565,7 @@ main() {
       failed=1
       continue
     fi
-    if ! "$run_lifecycle_bin" complete "$backend" "$service"; then
+    if ! "$run_lifecycle_bin" complete "$run_id" "$service"; then
       warn "$backend/$service: snapshot recorded but run-lifecycle did not accept it"
       failed=1
     fi
@@ -577,7 +577,7 @@ main() {
   # already failed instead of sitting out the rest of the retry window.
   if ((${#service_filter[@]} == 0)); then
     if ((failed)); then
-      "$run_lifecycle_bin" finish "$run_id" failure || failed=1
+      "$run_lifecycle_bin" finish "$run_id" failure "$backend" || failed=1
     else
       "$run_lifecycle_bin" wait "$backend" || failed=1
     fi
