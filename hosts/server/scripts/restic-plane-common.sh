@@ -49,6 +49,17 @@ cache_dir=${RESTIC_CACHE_DIR:-/var/cache/restic}
 # from this plane.
 r2_repository='s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress'
 
+# One row per backend: mount unit | device identity | repository path | cadence.
+# A local repository's path is below $restic_base; r2 carries its full URI,
+# because its repository is not a host path, and `-` is the same "not a host
+# path" marker for its mount unit. Every field is required: repository_field
+# errors on a missing row or field instead of returning an empty path.
+declare -A repository_inventory=(
+  [ssd]='var-lib-restic-ssd.mount|restic-ssd|ssd/restic|hourly'
+  [hdd]='var-lib-restic-hdd.mount|restic-hdd|hdd/restic|hourly'
+  [r2]="-|homelab-restic|$r2_repository|daily"
+)
+
 # Per-attempt deadlines, not per-job ones: every command gets its own bound so
 # a hung zfs, restic or curl becomes a recorded failure instead of a wedged
 # unit. A local attempt has to fit inside the hourly schedule; an R2 attempt has
@@ -147,13 +158,49 @@ yaml_value() {
   ' "$file"
 }
 
-repo_for() {
-  case $1 in
-    ssd) printf '%s/ssd/restic\n' "$restic_base" ;;
-    hdd) printf '%s/hdd/restic\n' "$restic_base" ;;
-    r2) printf '%s\n' "$r2_repository" ;;
-    *) return 2 ;;
+# repository_field <backend> <field>: the only reader of the inventory above. An
+# unknown backend or field is an error, never an empty value: a caller that got
+# "" would go on to spell a repository path that writes somewhere wrong.
+repository_field() {
+  local backend=${1-} field=${2-} row part
+  local -a fields
+  if [[ -z ${repository_inventory[$backend]+set} ]]; then
+    warn "unknown repository backend: $backend"
+    return 2
+  fi
+  case $field in
+    mount_unit | identity | path | cadence) ;;
+    *)
+      warn "$backend: unknown repository field: $field"
+      return 2
+      ;;
   esac
+  row=${repository_inventory[$backend]}
+  IFS='|' read -r -a fields <<<"$row"
+  case $field in
+    mount_unit) part=${fields[0]-} ;;
+    identity) part=${fields[1]-} ;;
+    path) part=${fields[2]-} ;;
+    cadence) part=${fields[3]-} ;;
+  esac
+  if [[ ${#fields[@]} -ne 4 || -z $part ]]; then
+    warn "$backend: repository row has no $field"
+    return 2
+  fi
+  printf '%s\n' "$part"
+}
+
+# A local repository is a path below $restic_base; a row whose mount unit is `-`
+# is remote and already carries its full repository URI.
+repo_for() {
+  local backend=$1 path mount
+  path=$(repository_field "$backend" path 2>/dev/null) || return 2
+  mount=$(repository_field "$backend" mount_unit 2>/dev/null) || return 2
+  if [[ $mount == - ]]; then
+    printf '%s\n' "$path"
+  else
+    printf '%s/%s\n' "$restic_base" "$path"
+  fi
 }
 
 # Credentials reach restic through the environment, never argv or the journal.

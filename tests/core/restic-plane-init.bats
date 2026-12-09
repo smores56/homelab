@@ -29,6 +29,21 @@ setup() { rp_setup; }
     assert_not_equal "$rc" 0
 }
 
+# The row is the only source of the repository path. Rewriting it in a copy of
+# the scripts proves init reads it: a path init hardcoded instead would still be
+# the fixture's `ssd/restic`, and the row's `ssd/custom` would never appear.
+@test "init takes its repository path from the backend's row" {
+    init_fixture
+    local scripts=$work/row-scripts
+    install -d -m 0755 "$scripts"
+    cp hosts/server/scripts/restic-init.sh hosts/server/scripts/restic-plane-common.sh "$scripts/"
+    sed -i "s#^[[:space:]]*\[ssd\]=.*#  [ssd]='var-lib-restic-ssd.mount|restic-ssd|ssd/custom|hourly'#" \
+        "$scripts/restic-plane-common.sh"
+    drive STUB_CAT_EXIT=0 "$scripts/restic-init.sh" ssd
+    assert_equal "$rc" 0
+    assert_contains "$out" "ssd: $repos/ssd/custom is already initialised"
+}
+
 @test "sops-decrypt writes a value secret and keeps a document verbatim" {
     decrypt_listed_set
     assert_equal "$rc" 0

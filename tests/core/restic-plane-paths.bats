@@ -75,3 +75,61 @@ setup() { rp_setup; }
     assert_contains "$out" "ok   ssd/photos snapshot strepo"
     assert_contains "$out" "ok   hdd/books snapshot strepo"
 }
+
+# --- 5e. one inventory row is the only spelling of a destination ---------
+#
+# A path each script concatenates for itself is how the reader and the writer
+# drift apart. Every backend's row is the one source of its repository path: a
+# missing row and a field the row does not carry are errors, never the empty
+# string that would become a silently wrong path.
+common=hosts/server/scripts/restic-plane-common.sh
+
+field_of() { # <backend> <field>
+    bash -c 'source "$1"; repository_field "$2" "$3"' _ "$common" "$1" "$2"
+}
+
+@test "every backend carries a complete repository row" {
+    local backend field
+    for backend in ssd hdd r2; do
+        for field in mount_unit identity path cadence; do
+            run field_of "$backend" "$field"
+            assert_success
+            [[ -n $output ]] || fail "$backend carries no $field"
+        done
+    done
+}
+
+@test "a backend with no row fails instead of printing an empty path" {
+    run field_of archive path
+    assert_failure
+    assert_output --partial "unknown repository backend: archive"
+    [[ -n $output ]] || fail "a missing row printed an empty value"
+}
+
+@test "a field the row does not carry fails" {
+    run field_of ssd colour
+    assert_failure
+    assert_output --partial "unknown repository field: colour"
+    [[ -n $output ]] || fail "an unknown field printed an empty value"
+}
+
+@test "a row that does not carry the field fails instead of returning empty" {
+    run bash -c 'source "$1"; repository_inventory[ssd]="var-lib-restic-ssd.mount|restic-ssd|ssd/restic"; repository_field ssd cadence' \
+        _ "$common"
+    assert_failure
+    assert_output --partial "ssd: repository row has no cadence"
+    [[ -n $output ]] || fail "a short row printed an empty value"
+}
+
+@test "the composed repository path is the row's path below restic_base" {
+    local backend expected
+    for backend in ssd hdd; do
+        expected=$RESTIC_BASE/$(field_of "$backend" path)
+        run bash -c 'source "$1"; repo_for "$2"' _ "$common" "$backend"
+        assert_success
+        assert_output "$expected"
+    done
+    run bash -c 'source "$1"; repo_for r2' _ "$common"
+    assert_success
+    assert_output "$(field_of r2 path)"
+}

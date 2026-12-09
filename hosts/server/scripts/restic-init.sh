@@ -52,15 +52,22 @@ else
 fi
 
 init_backend() {
-  local backend=$1 repo=$2 rc
+  local backend=$1 repo=$2 rc mount_unit mountpoint
   if ! load_backend_env "$backend"; then
     warn "$backend: repository or credentials are not configured; skipping init"
     return 0
   fi
 
-  if [[ $backend != r2 ]] && ! is_mountpoint "$restic_base/$backend"; then
-    warn "$backend: $restic_base/$backend is not a mountpoint; refusing to initialise"
-    return 1
+  # The row names the mount unit; a local repository is below its mountpoint, so
+  # the gate reads the same path the repository came from. A remote row carries
+  # `-` and has no mount to prove.
+  mount_unit=$(repository_field "$backend" mount_unit) || return 1
+  if [[ $mount_unit != - ]]; then
+    mountpoint=$(dirname -- "$repo")
+    if ! is_mountpoint "$mountpoint"; then
+      warn "$backend: $mountpoint is not a mountpoint; refusing to initialise"
+      return 1
+    fi
   fi
 
   if restic_run "$(job_deadline "$backend")" "$repo" 0 cat config \
