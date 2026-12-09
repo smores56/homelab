@@ -166,6 +166,79 @@ unit_host() { # <name>: a host whose list and manifest agree
         "$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt"
 }
 
+# A unit the image enables enters the multi-user transaction, which PID 1 builds
+# before the extension merges. A Requires= on a unit only the extension ships
+# therefore drops the job before it starts: the unit ends inactive and not
+# failed, so nothing pages (2026-12-09, boots fe690ff0 and 835ccdd1). The rule
+# that keeps it from coming back: an image unit requires image units, and a unit
+# that needs a payload unit rides the extension too, where the post-merge start
+# pass starts both in one transaction after the merge put the requirement on
+# disk. The wants link is what makes `is-enabled` true for that pass, so the
+# proxy's start path is asserted with the list it appears in.
+boot_names() { # <list>: every unit name, without its `#` reason
+    awk '{ sub(/#.*/, ""); gsub(/[[:space:]]+$/, ""); if ($0 != "") print }' "$1"
+}
+
+requires_of() { # <unit file>: every Requires= name, continuations joined
+    awk '
+        /^[[:space:]]*#/ { next }
+        {
+            line = $0
+            sub(/[[:space:]]+$/, "", line)
+            if (line ~ /\\$/) { sub(/\\$/, "", line); buf = buf line " "; next }
+            buf = buf line
+            if (buf ~ /^[[:space:]]*Requires[[:space:]]*=/) {
+                sub(/^[^=]*=/, "", buf)
+                n = split(buf, names, /[[:space:]]+/)
+                for (i = 1; i <= n; i++) if (names[i] != "") print names[i]
+            }
+            buf = ""
+        }' "$1"
+}
+
+@test "every unit the image enables can satisfy its Requires= after the merge" {
+    run "$stage" --host server --out "$BATS_TEST_TMPDIR/out"
+    assert_success
+    local staged=$BATS_TEST_TMPDIR/out/usr/share/homelab/sysext-units.txt
+    local list=hosts/server/boot-units.list offenders='' unit dep
+    while IFS= read -r unit; do
+        while IFS= read -r dep; do
+            [[ -n $dep ]] || continue
+            # A requirement the image ships is there before the transaction.
+            if grep -qxF -- "$dep" <(boot_names "$list"); then
+                continue
+            fi
+            # A requirement no artifact ships is systemd's business, not this one.
+            if ! grep -qxF -- "$dep" "$staged"; then
+                continue
+            fi
+            # The requirement is payload-only: the requiring unit must ride the
+            # extension too, or its start job has nothing to resolve against.
+            if ! grep -qxF -- "$unit" "$staged"; then
+                offenders+="$unit Requires=$dep, which only the extension ships, and the post-merge start pass does not name $unit"$'\n'
+            fi
+        done < <(requires_of "hosts/server/units/systemd/$unit")
+    done < <(boot_names "$list")
+    if [[ -n $offenders ]]; then
+        printf '%s' "$offenders" >&2
+        fail "an image-enabled unit cannot start before the merge"
+    fi
+    # The proxy needs the host check, a Quadlet the extension generates, so the
+    # proxy rides the extension too: the start pass names it beside hostcheck,
+    # and the image's tmpfiles link is what makes that pass see it enabled while
+    # the unit file is still dangling.
+    grep -qxF 'syncthing-gui-proxy.service' "$staged" ||
+        fail "the proxy is not started after the merge it needs"
+    grep -qxF 'syncthing-hostcheck.service' "$staged" ||
+        fail "the host check is not started after the merge"
+    if grep -qxF 'syncthing-gui-proxy.service' <(boot_names "$list"); then
+        fail "the proxy is still image-owned beside its payload requirement"
+    fi
+    grep -qxF 'L /etc/systemd/system/multi-user.target.wants/syncthing-gui-proxy.service - - - - /usr/lib/systemd/system/syncthing-gui-proxy.service' \
+        hosts/server/rootfs/etc/tmpfiles.d/homelab.conf ||
+        fail "the proxy has no wants link for the post-merge start pass"
+}
+
 # `daemon-reload` makes a new unit visible and starts nothing, so the updater
 # starts what the extension ships and the image enabled. The staged tree names
 # those units, and a payload row is the only place the list comes from. A row is
