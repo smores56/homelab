@@ -304,6 +304,170 @@ dataset_volume_allowed() { # volume-line
   [[ -z $(dataset_volume_finding "$1") ]]
 }
 
+#: The operator's session state (features/home-state). `/var/home` is a
+#: root-filesystem path: no dataset row covers it and no project quota can bound
+#: it, so this class names the two heaps nobody can reproduce, the growth bound
+#: each must stay under and the capture directory its state lands in under the
+#: pooled state root. A row's value is `<bound> <capture>`; the bound is what the
+#: access check measures, and the capture is what the home capture unit copies
+#: (tasks/capture-home-state). Keep the class small: a derived path or a tree
+#: already symlinked into a backed-up raw tree stays out, and
+#: `home_state_refusal` is the reason the check prints when it refuses one.
+declare -A home_state=(
+  # Zellij's resurrection data: layouts, scrollback and the session snapshot.
+  # Nothing else on the host can regenerate a session, so it is the one cache
+  # that is operator state.
+  ["/var/home/smores/.cache/zellij"]="2G /var/lib/state/home/zellij-cache"
+  # The web terminal's login token database (`tokens.db`, 0600 in its own
+  # directory). A token is cheap to re-mint but every browser session holding one
+  # dies with the store, so the capture returns it rather than the operator
+  # re-enrolling.
+  ["/var/home/smores/.local/share/zellij"]="256M /var/lib/state/home/zellij-tokens"
+)
+
+#: The operator home the class is rooted at. Nothing on the host sets it; a test
+#: roots a scratch home the same way `STORAGE_MOUNT_ROOT` roots the datasets, so
+#: the access check can measure a fixture without touching the live one.
+home_state_root=${HOME_STATE_ROOT:-/var/home/smores}
+if [[ -n ${HOME_STATE_ROOT:-} && $home_state_root != /var/home/smores ]]; then
+  for _home_key in "${!home_state[@]}"; do
+    home_state["$home_state_root${_home_key#/var/home/smores}"]=${home_state[$_home_key]}
+    unset 'home_state[$_home_key]'
+  done
+  unset _home_key
+fi
+
+#: The class row that contains a path, as `<row><TAB><bound> <capture>`. The
+#: longest row wins, so a nested row is not attributed to its parent. A path
+#: under `/var/home` outside every row fails.
+home_state_row_for() { # path
+  local path root best='' found=''
+  path=$(path_canonical "$1")
+  for root in "${!home_state[@]}"; do
+    [[ $path == "$root" || $path == "$root"/* ]] || continue
+    if [[ -z $best || ${#root} -gt ${#best} ]]; then
+      best=$root
+      found=${home_state[$root]}
+    fi
+  done
+  [[ -n $best ]] || return 1
+  printf '%s\t%s\n' "$best" "$found"
+}
+
+home_state_bound_for() { # path
+  local row
+  row=$(home_state_row_for "$1") || return 1
+  row=${row#*$'\t'}
+  printf '%s\n' "${row%% *}"
+}
+
+home_state_capture_for() { # path
+  local row
+  row=$(home_state_row_for "$1") || return 1
+  row=${row#*$'\t'}
+  printf '%s\n' "${row#* }"
+}
+
+#: True when a directory has a declared row at or beneath it. A unit names an
+#: XDG root (`%h/.cache`), not the heap it keeps there, so coverage is a prefix
+#: test in this direction: no row beneath the root means the capture would miss
+#: whatever the unit writes.
+home_state_covered_by() { # dir
+  local dir=$1 row
+  dir=$(path_canonical "$dir")
+  for row in "${!home_state[@]}"; do
+    [[ $row == "$dir" || $row == "$dir"/* ]] && return 0
+  done
+  return 1
+}
+
+#: Why a path must not enter the class, or nothing when it may. These are the
+#: two kinds the design keeps out: derived state a toolchain rebuilds and a tree
+#: that is already a symlink into a backed-up raw dataset. The names are checked
+#: even where no home exists, because the access check runs in CI too.
+home_state_refusal() { # path
+  local path target
+  path=$(path_canonical "$1")
+  case $path in
+    "$home_state_root/.local/bin" | "$home_state_root/.local/bin/"* | \
+      "$home_state_root/.local/share/mise" | "$home_state_root/.local/share/mise/"*)
+      printf 'derived from the toolchain, not operator state'
+      return 0
+      ;;
+    "$home_state_root/.ssh" | "$home_state_root/.ssh/"*)
+      printf 'out of scope: an ssh decision, neither captured nor restored'
+      return 0
+      ;;
+  esac
+  target=$(readlink -f -- "$1" 2>/dev/null) || target=''
+  case $target in
+    /var/srv/git | /var/srv/git/*)
+      printf 'a symlink into raw/git, which is already backed up'
+      return 0
+      ;;
+    /var/srv/files | /var/srv/files/*)
+      printf 'a symlink into raw/files, which is already backed up'
+      return 0
+      ;;
+  esac
+  case $path in
+    "$home_state_root/Repos" | "$home_state_root/Repos/"*)
+      printf 'a symlink into raw/git, which is already backed up'
+      ;;
+    "$home_state_root/Sync" | "$home_state_root/Sync/"*)
+      printf 'a symlink into raw/files, which is already backed up'
+      ;;
+  esac
+}
+
+#: A size in the table's human form (`2G`, `256M`) as bytes. A bare number is
+#: already bytes, which is what `du -sb` and the tests hand the finding.
+home_state_bytes() { # size
+  local size=$1 number unit factor
+  case $size in
+    '') return 1 ;;
+    *[!0-9]*)
+      unit=${size: -1}
+      number=${size%?}
+      [[ $number =~ ^[0-9]+$ ]] || return 1
+      case $unit in
+        K) factor=1024 ;;
+        M) factor=1048576 ;;
+        G) factor=1073741824 ;;
+        T) factor=1099511627776 ;;
+        *) return 1 ;;
+      esac
+      printf '%s\n' $((number * factor))
+      ;;
+    *) printf '%s\n' "$size" ;;
+  esac
+}
+
+#: Why a path under `/var/home` is outside the bounded class, or nothing when it
+#: is inside it. An unlisted path is a finding with or without a size; a listed
+#: path is one only when its measured size exceeds the row's bound. A path
+#: outside `/var/home` belongs to another class and is not this function's
+#: business.
+home_state_finding() { # path [size]
+  local path=$1 size=${2:-} row bound refusal
+  path=$(path_canonical "$path")
+  case $path in
+    "$home_state_root" | "$home_state_root/"*) ;;
+    *) return 0 ;;
+  esac
+  if ! row=$(home_state_row_for "$path"); then
+    refusal=$(home_state_refusal "$path")
+    printf '%s is %s' "$path" "${refusal:-not a declared home_state path}"
+    return 0
+  fi
+  [[ -n $size ]] || return 0
+  bound=$(home_state_bound_for "$path")
+  if (($(home_state_bytes "$size") > $(home_state_bytes "$bound"))); then
+    printf '%s is %s, over its %s bound' "$path" "$size" "$bound"
+  fi
+  return 0
+}
+
 #: Host write roots: places a unit or a script may write that are neither a
 #: dataset nor a restore unit. This is an inventory, not a sandbox: the walk
 #: below sees a literal path in a unit directive or a script's `--volume`, and
