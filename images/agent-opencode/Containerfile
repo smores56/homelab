@@ -40,6 +40,7 @@ RUN set -eux; \
       /usr/local/bin/agent-git-credential /usr/local/bin/agent-opencode; \
     git config --system user.name 'smores56-agent'; \
     git config --system user.email 'smores56-agent@users.noreply.github.com'; \
+    git config --system --add safe.directory '*'; \
     git config --system credential.https://github.com.helper '!/usr/local/bin/agent-git-credential'; \
     git config --system credential.https://github.com.useHttpPath true
 
