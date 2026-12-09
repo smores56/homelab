@@ -323,7 +323,9 @@ sudo zpool export tank   # before reinstalling over a host that still boots
 ### 1.12 Move a running host to a newer build
 
 The deployment tracks the published tag, so the update is one command, and
-`--apply` reboots only when the run staged something:
+`--apply` restarts only when the run staged something -- in userspace when the
+deployment allows a soft reboot, the full boot otherwise. The recipe below takes
+that same path:
 
 ```sh
 sudo bootc upgrade --apply
@@ -404,7 +406,9 @@ sudo find /etc/systemd/system -xtype l -delete
 the image's `/etc/selinux` store, then links it with `semodule -N --refresh`
 (`hosts/server/Containerfile`). bootc generates `/usr/etc` from that store, so a
 fresh deployment's default and a healthy host's `/etc/selinux` are the same
-bytes; ostree's deployment finalizer finds nothing to rebuild.
+bytes. ostree's deployment finalizer has nothing to rebuild, though it relinks
+`policy.35` while it finalizes a staged deployment: the mtime moves and the
+sha256 does not.
 `selinux-nvidia-map.service` and `selinux-caddy-proxy.service` no longer write on
 every boot: both invoke `/usr/libexec/selinux-policy-converge`, which reads the
 store and repairs only a missing piece.
@@ -1147,11 +1151,15 @@ systemctl status platform-update.service state-snapshot.service
 journalctl -u platform-update.service -u state-snapshot.service -b --no-pager
 ```
 
-The platform update is what reboots: `bootc upgrade --apply` restarts or reboots
-into the deployment it staged -- that is what bootc's `--apply` is -- so the
-03:00 window boots the new image and greenboot judges that boot. The platform
-unit's `-b` journal line therefore belongs to the boot after the update: read it
-without `-b` for the run that staged it.
+The platform update is what restarts: `bootc upgrade --apply` hands the staged
+deployment to a userspace restart when it is soft-reboot capable and takes a
+full boot when it is not -- that is what bootc's `--apply` is -- so the 03:00
+window ends in a fresh userspace either way, and greenboot judges that boot.
+
+A soft reboot keeps `_BOOT_ID`, so the platform unit's `-b` journal line covers
+both the run that staged the deployment and the userspace that restarted: read
+it with `-b` in that window. Only a full-reboot window puts the run in the
+previous boot, where the journal shows it without `-b`.
 
 `TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. An
 update that fails pages: both update units carry `OnFailure=` to the page unit,
@@ -2749,8 +2757,9 @@ sudo bootc switch --apply --soft-reboot required \
 
 That run prints `Staged deployment is soft-reboot capable, preparing for
 soft-reboot...`, `SoftRebootsCount` goes 0 -> 1 and the boot id does not move.
-The store is not part of it: `/etc` and `/usr/etc` `policy.35` stay
-byte-identical across the soft reboot (`ef644c69…` both sides, 2026-12-09).
+The content is not part of it: `/etc` and `/usr/etc` `policy.35` keep the same
+bytes across the soft reboot (`ef644c69…` both sides, 2026-12-09), while
+`ostree-finalize-staged` moves only the mtime.
 
 Force a full reboot when the question is the kernel:
 

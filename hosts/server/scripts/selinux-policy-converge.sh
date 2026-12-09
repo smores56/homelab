@@ -2,8 +2,10 @@
 # Converge the host's SELinux policy store to the image's, writing only a piece
 # that is missing. The image installs the local `homelab` module at priority 400
 # and the two Caddy port labels at build time (SDLC #1374), so a healthy boot
-# reads the store and exits without a write: the booted /etc/selinux then stays
-# byte-identical to the image default under /usr/etc, and bootc can soft-reboot.
+# reads the store and exits without a write: the booted /etc/selinux keeps the
+# image default's bytes under /usr/etc, the pair bootc compares at staging
+# before it calls a deployment soft-reboot capable. The finalizer's relink moves
+# only the mtime.
 #
 #   selinux-policy-converge module
 #   selinux-policy-converge ports

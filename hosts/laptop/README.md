@@ -90,7 +90,8 @@ the run stages a deployment and returns. `platform-update.timer` is the one
 trigger: `OnCalendar=daily` and `Persistent=true`, because a laptop that is shut
 or asleep at its window is the normal case rather than an outage.
 `ostree-finalize-staged` applies the staged deployment at the next shutdown a
-person asked for.
+person asked for, and relinks the SELinux policy store while it does, so a moved
+`policy.35` mtime after that shutdown is expected and is not a local write.
 
 The base's own updaters are both masked at build time. The vendor
 `bootc-fetch-apply-updates.timer` is `bootc upgrade --apply` an hour after boot

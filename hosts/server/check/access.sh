@@ -54,10 +54,12 @@ check "the image wires no policy loader" lacks 'selinux-sudo-rssh' hosts/server/
 
 # The two boot units converge the image's policy store instead of writing it on
 # every boot (SDLC #1374): the image bakes homelab at 400 and the Caddy port
-# labels, and a healthy boot must leave /etc/selinux byte-identical to the
-# /usr/etc default so bootc can soft-reboot. A unit that ran the write itself
-# would rebuild the store every boot and undo that, so the writes live in the one
-# helper and both units only name it with their mode.
+# labels, and a healthy boot leaves /etc/selinux byte-identical to the /usr/etc
+# default -- the bytes bootc compares against the staged image's at staging
+# before it calls a deployment soft-reboot capable. The finalizer relinks the
+# file either way, so the mtime is not the evidence. A unit that ran the write
+# itself would rebuild the store every boot and undo that, so the writes live in
+# the one helper and both units only name it with their mode.
 check "the module unit converges rather than installs" \
   has 'ExecStart=/usr/libexec/selinux-policy-converge module' \
   hosts/server/units/systemd/selinux-nvidia-map.service

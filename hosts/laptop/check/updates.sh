@@ -5,11 +5,13 @@
 
 # The laptop never reboots itself: the rendered platform-update.service runs the
 # plain `bootc upgrade`, so a run stages a deployment and returns, and
-# ostree-finalize-staged applies it at a shutdown a person asked for. A user unit
-# tells that person it is waiting. The live half -- `systemctl list-timers`
-# naming platform-update.timer, `rpm-ostree status` showing a staged deployment,
-# the notification in a fresh session -- is a publish and a reboot, and is
-# written down in runbook.md.
+# ostree-finalize-staged applies it at a shutdown a person asked for, relinking
+# the SELinux policy store as it does -- a moved policy.35 mtime after that
+# shutdown is expected, not a local write. A user unit tells that person it is
+# waiting. The live half -- `systemctl list-timers` naming
+# platform-update.timer, `rpm-ostree status` showing a staged deployment, the
+# notification in a fresh session -- is a publish and a reboot, and is written
+# down in runbook.md.
 
 # The update path is the platform's, not the base's. The unit is rendered from
 # lib/systemd/units/platform-update.service.in, so the tree cannot read it: what

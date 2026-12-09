@@ -314,7 +314,9 @@ sudo zpool export tank   # before reinstalling over a host that still boots
 ### 1.12 Move a running host to a newer build
 
 The deployment tracks the published tag, so the update is one command, and
-`--apply` reboots only when the run staged something:
+`--apply` restarts only when the run staged something -- in userspace when the
+deployment allows a soft reboot, the full boot otherwise. The recipe below takes
+that same path:
 
 ```sh
 sudo bootc upgrade --apply
