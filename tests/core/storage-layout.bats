@@ -215,6 +215,22 @@ EOF
     assert_success
 }
 
+@test "the datasets the fold left behind are retired from every table" {
+    # The writers moved to /var/lib/cache, so a row here would create, mount,
+    # chmod and quota a tree nothing reads.
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    for key in state/immich-media state/agent-model; do
+        run test -z "${dataset_mount[$key]:-}"
+        assert_success
+        printf '%s\n' "${dataset_order[@]}" | grep -qxF "$key" && fail "$key is still in dataset_order"
+        printf '%s\n' "${dataset_roots[@]}" | grep -qxF "$key" && fail "$key is still a dataset root"
+        printf '%s\n' "${dataset_unrestored[@]}" | grep -qxF "$key" && fail "$key is still declared unrestored"
+        run test -z "${dataset_quota[$key]:-}"
+        assert_success
+    done
+}
+
 @test "every ownership override names a known dataset" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
@@ -308,9 +324,9 @@ EOF
     assert_equal "$duplicates" ""
 }
 
-# A dataset in no unit is a declared decision, not an omission: state/agent-model
-# holds a 15.4 GiB model blob that section 40.7 of the manual re-downloads and
-# verifies by checksum. It must be listed in dataset_unrestored and nowhere else.
+# A dataset in no unit is a declared decision, not an omission: the state root
+# is a container whose service directories are restored by their units. It must
+# be listed in dataset_unrestored and nowhere else.
 @test "every dataset is restored by a unit or declared unrestorable" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
@@ -347,10 +363,10 @@ EOF
     assert_equal "$orphans" ""
 }
 
-@test "the model blob and the name service state carry no restore unit" {
+@test "the state root carries no restore unit" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "${dataset_unrestored[0]:-}" state/agent-model
+    assert_equal "${dataset_unrestored[*]:-}" state
 }
 
 @test "files pairs the vault with Syncthing state" {
@@ -642,7 +658,6 @@ SH
     bad=''
     for key in "${dataset_order[@]}"; do
         case $key in
-            state/immich-media | state/agent-model) continue ;;
             state) continue ;;
             state/*) ;;
             *) continue ;;
@@ -824,7 +839,6 @@ SH
         case $key in
             raw/*) want=raw ;;
             state) want=state ;;
-            state/immich-media | state/agent-model) want=cache ;;
             state/*) want=state ;;
         esac
         [[ $class == "$want" ]] || bad="$bad $key($class, want $want)"
@@ -840,15 +854,6 @@ SH
     done
     [[ -z $bad ]] || printf 'bad migration target:%s\n' "$bad" >&2
     assert_equal "$bad" ""
-}
-
-@test "derived media and the model blob move to cache, not state" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_target_for state/immich-media)" /var/lib/cache/immich/media
-    assert_equal "$(path_class_for "$(dataset_target_for state/immich-media)")" cache
-    assert_equal "$(dataset_target_for state/agent-model)" /var/lib/cache/agent/model
-    assert_equal "$(path_class_for "$(dataset_target_for state/agent-model)")" cache
 }
 
 @test "cache is a lifecycle root but never a backup root" {
@@ -971,11 +976,11 @@ STUB
     assert_success
 }
 
-@test "the cache targets keep the dataset migration targets" {
+@test "the cache targets name the published paths" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(cache_target_for model)" "$(dataset_target_for state/agent-model)"
-    assert_equal "$(cache_target_for immich-media)" "$(dataset_target_for state/immich-media)"
+    assert_equal "$(cache_target_for model)" /var/lib/cache/agent/model
+    assert_equal "$(cache_target_for immich-media)" /var/lib/cache/immich/media
 }
 
 @test "the service table replaces the restore units one for one" {

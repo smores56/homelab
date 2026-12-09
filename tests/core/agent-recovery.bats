@@ -220,7 +220,7 @@ mount_findings() { # tree
         # state/agent-model, which is what the writable check names.
         dataset_owner() {
             local src=$1 key alias best='' owner_key model_target
-            model_target=$(dataset_target_for state/agent-model)
+            model_target=$(cache_target_for model)
             if [[ -n $model_target && ($src == "$model_target" || $src == "$model_target"/*) ]]; then
                 printf 'state/agent-model\n'
                 return 0

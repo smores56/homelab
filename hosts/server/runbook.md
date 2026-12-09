@@ -552,10 +552,6 @@ sudo zfs mount tank/state
 sudo zfs unmount tank/state/apps
 sudo zfs set mountpoint=/var/lib/state/apps tank/state/apps
 sudo zfs mount tank/state/apps
-
-# 5. Copy every state service's contents into its directory under the root.
-sudo hosts/server/scripts/migrate-state-root.sh --apply
-sudo hosts/server/scripts/migrate-state-root.sh --verify
 ```
 
 Step 3 is for the pre-T3 layout only, where `tank/state` was a namespace dataset

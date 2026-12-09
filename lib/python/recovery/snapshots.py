@@ -30,6 +30,11 @@ class Snapshot:
 #: under `/lib`, so both its live trees are keys. The values are the service
 #: paths `hosts/server/scripts/storage-layout.sh` declares; a tree the table
 #: does not back up has no entry and is never mapped.
+#:
+#: Keep the map until retention (`--keep-daily 14 --keep-weekly 8
+#: --keep-monthly 12`, restic-plane-common.sh) has cycled past 2026-12-09:
+#: dropping it earlier would make `view_paths` return None for a snapshot still
+#: inside the repositories.
 LEGACY_LIVE_PATHS = {
     "/var/srv/files": "/raw/files",
     "/var/srv/photos": "/raw/photos",

@@ -39,25 +39,18 @@ declare -A dataset_mount=(
   ["raw/calendar"]=/var/srv/calendar
   ["raw/repo-archive"]=/var/srv/repo-archive
   # The state root (SDLC #1380 T3): one dataset at /var/lib/state. Every state
-  # service's contents live in a directory under it. The cache-bound state
-  # datasets below are moved by T2 and keep their old paths until that migration
-  # lands.
+  # service's contents live in a directory under it.
   ["state"]=/var/lib/state
   ["state/immich-postgres"]=/var/lib/state/immich/postgres
   ["state/immich-dumps"]=/var/lib/state/immich/dumps
-  # Immich's derived media: thumbnails, transcodes, upload staging, avatars and
-  # its own database dumps. Rebuilt from the originals, so it is unrestored.
-  ["state/immich-media"]=/var/lib/immich/media
   ["state/syncthing-config"]=/var/lib/state/syncthing/config
   ["state/opdshelf"]=/var/lib/state/opdshelf
   # Navidrome's database: playlists, play counts, users and shares, none of
   # which the library files regenerate.
   ["state/navidrome"]=/var/lib/state/navidrome
-  # Agent deployments (SDLC #711): one state tree per gateway, and one for the
-  # 15.4 GiB model file the personal gateway's server loads.
+  # Agent deployments (SDLC #711): one state tree per gateway.
   ["state/agent-local"]=/var/lib/state/agent/local
   ["state/agent-general"]=/var/lib/state/agent/general
-  ["state/agent-model"]=/var/lib/agent/model
   # The four API feeds (design #1204, #1267): finance and browsing pages live here
   # with the ledgers and absence history for all four; mail and calendar pages
   # are the raw datasets beside it. Absence history cannot be rebuilt from a
@@ -87,11 +80,8 @@ dataset_parents=(state)
 #: Associative arrays have no order, and the per-unit paths are compared.
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
   raw/email raw/calendar raw/repo-archive state state/immich-postgres
-  state/immich-dumps
-  state/immich-media
-  state/syncthing-config state/opdshelf state/navidrome
-  state/agent-local state/agent-general state/agent-model state/agent-feeds
-  state/agent-media)
+  state/immich-dumps state/syncthing-config state/opdshelf state/navidrome
+  state/agent-local state/agent-general state/agent-feeds state/agent-media)
 
 #: Keys that are actual ZFS datasets, in creation order. `raw` is the one
 #: dataset for `/var/srv` (SDLC #1380 T4); its `raw/<group>` rows above are
@@ -100,9 +90,8 @@ dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
 #: root dataset. `dataset_roots` is what init-zpool creates and what a readiness
 #: unit probes; `dataset_order` is every path a unit or a Quadlet may name.
 #: `cache` is a lifecycle root created here with no dataset_mount row, so it is
-#: never staged or restored. The two cache-bound state datasets keep their rows
-#: until T2 moves them under the cache root.
-dataset_roots=(raw state cache state/immich-media state/agent-model)
+#: never staged or restored.
+dataset_roots=(raw state cache)
 
 #: The dataset that holds a key's contents. A raw group is a directory inside
 #: `tank/raw` and a state service is a directory inside `tank/state`; a key
@@ -152,12 +141,11 @@ dataset_relative_for() { # key
 }
 
 #: Dataset quotas. Until the core datasets carry a refreservation, a bounded set
-#: of writers is what stands between a full pool and a full disk. The GitHub
-#: capture is the unattended, internet-driven writer into a raw dataset, and it
-#: is the only one whose size the operator does not choose.
-declare -A dataset_quota=(
-  ["state/immich-media"]=100G
-)
+#: of writers is what stands between a full pool and a full disk. A row here
+#: bounds a whole dataset; the writers whose size the operator does not choose
+#: are bounded per directory with `project_quota` instead, so nothing sets one
+#: here today.
+declare -A dataset_quota=()
 
 #: Dataset root ownership and mode. Every core dataset belongs to uid 1000 and
 #: is 0750; a dataset an application owns is private to its account.
@@ -363,18 +351,18 @@ declare -A unit_datasets=(
 units=(files photos books music wallpapers git repo-archive feeds agent-media agent-local
   agent-general)
 
-#: Datasets deliberately in no unit. state/agent-model holds one 15.4 GiB GGUF
-#: blob that hosts/server/runbook.md, "Fetch the pinned model" re-downloads and verifies by
-#: checksum: backing it up would put a reconstructable artefact in every Restic
-#: snapshot and in R2, for no restore value at all. A restore that needs it runs
-#: the fetch; the gateway cannot start without it, which is loud and correct.
-#: The state root itself is a container: each service's directory is restored by
-#: its unit.
-dataset_unrestored=(state/agent-model state/immich-media state)
+#: Datasets deliberately in no unit. The state root itself is a container:
+#: each service's directory is restored by its unit. The model blob and Immich's
+#: derived media moved to the cache root (SDLC #1380 T2), which no repository
+#: walks: the model is re-fetched by checksum and the media is rebuilt from the
+#: originals, so backing either up would add no restore value.
+dataset_unrestored=(state)
 
-#: Directories outside the state root that a remaining state dataset mounts
-#: under. The state root is a dataset now, so its children need no host-side
-#: parent; the two cache-bound datasets still do until T2 moves them.
+#: Directories outside the state root that the cache rollback drains into. The
+#: state root is a dataset now, so its children need no host-side parent; these
+#: two are the targets `migrate-cache.sh` moves the T2 trees back to (runbook
+#: §5.22). Keep them until the cache rollback window has closed (2026-12-09):
+#: removing them would turn that rollback into a 15 GiB write onto `/`.
 state_parents=(/var/lib/immich /var/lib/agent)
 
 #: Plain directories inside the state root, re-created by init-zpool after the
@@ -729,13 +717,11 @@ declare -A dataset_target_path=(
   ["state"]=/var/lib/state
   ["state/immich-postgres"]=/var/lib/state/immich/postgres
   ["state/immich-dumps"]=/var/lib/state/immich/dumps
-  ["state/immich-media"]=/var/lib/cache/immich/media
   ["state/syncthing-config"]=/var/lib/state/syncthing/config
   ["state/opdshelf"]=/var/lib/state/opdshelf
   ["state/navidrome"]=/var/lib/state/navidrome
   ["state/agent-local"]=/var/lib/state/agent/local
   ["state/agent-general"]=/var/lib/state/agent/general
-  ["state/agent-model"]=/var/lib/cache/agent/model
   ["state/agent-feeds"]=/var/lib/state/agent/feeds
   ["state/agent-media"]=/var/lib/state/agent/media
 )

@@ -16,8 +16,7 @@ After=zpool.service \
       zfs-ready@raw-wallpapers.service zfs-ready@raw-git.service \
       zfs-ready@raw-email.service zfs-ready@raw-calendar.service \
       zfs-ready@raw-repo-archive.service \
-      zfs-ready@state.service zfs-ready@state-immich-media.service \
-      zfs-ready@state-agent-model.service \
+      zfs-ready@state.service \
       zfs-ready@cache.service \
       restic-init.service var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
       sops-decrypt.service network-online.target
@@ -26,8 +25,7 @@ Wants=zfs-ready@raw-files.service zfs-ready@raw-photos.service \
       zfs-ready@raw-wallpapers.service zfs-ready@raw-git.service \
       zfs-ready@raw-email.service zfs-ready@raw-calendar.service \
       zfs-ready@raw-repo-archive.service \
-      zfs-ready@state.service zfs-ready@state-immich-media.service \
-      zfs-ready@state-agent-model.service \
+      zfs-ready@state.service \
       zfs-ready@cache.service restic-init.service \
       var-lib-restic-ssd.mount var-lib-restic-hdd.mount network-online.target
 # A run that fails is a missing restore point; the journal is the only other

@@ -59,8 +59,6 @@ tank/cache /var/lib/cache cache"
             fail "target $target for $key is outside every lifecycle root"
         case $key in
         raw/*) want=raw ;;
-        # T2 moves the rebuildable state trees onto the cache root.
-        state/immich-media | state/agent-model) want=cache ;;
         state | state/*) want=state ;;
         *) fail "unexpected dataset key $key" ;;
         esac
@@ -74,11 +72,7 @@ tank/cache /var/lib/cache cache"
     done < <(layout_array dataset_order)
 }
 
-@test "the T2 cache, T3 state and T4 raw migration targets are exact" {
-    assert_equal "$(layout_fn dataset_target_for state/agent-model)" \
-        "/var/lib/cache/agent/model"
-    assert_equal "$(layout_fn dataset_target_for state/immich-media)" \
-        "/var/lib/cache/immich/media"
+@test "the state and raw migration targets are exact" {
     assert_equal "$(layout_fn dataset_target_for state/navidrome)" \
         "/var/lib/state/navidrome"
     assert_equal "$(layout_fn dataset_target_for raw/photos)" "/var/srv/photos"

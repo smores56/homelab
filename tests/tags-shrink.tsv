@@ -118,3 +118,8 @@ deploy/apps-sync-sweep	tests/deploy/apps-sync-lib.bash	the apps tenant plane was
 deploy/apps-sync-sweep	tests/deploy/apps-sync-sweep.bats	the apps tenant plane was removed (2026-12-07)
 deploy/apps-sync-sweep	tests/helpers.bash	the apps tenant plane was removed (2026-12-07)
 secrets/notify	scripts/deploy-apps.sh	the apps tenant plane was removed (2026-12-07)
+core/state-root-migration	tests/core/state-root-migration.bats	the T3 state-root migration is retired (2026-12-09)
+core/state-root-migration	tests/helpers.bash	the T3 state-root migration is retired (2026-12-09)
+core/state-root-migration	hosts/server/scripts/migrate-state-root.sh	the T3 state-root migration is retired (2026-12-09)
+core/state-root-migration	hosts/server/scripts/storage-layout.sh	the T3 state-root migration is retired (2026-12-09)
+core/state-root-migration	hosts/server/runbook.md	the T3 state-root migration is retired (2026-12-09)

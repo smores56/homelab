@@ -425,8 +425,6 @@ declare -A unlisted_why=(
   ["zfs-ready@raw-email.service"]='mount probe for raw/email: a storage-plane fault must not roll the platform digest back'
   ["zfs-ready@raw-calendar.service"]='mount probe for raw/calendar: a storage-plane fault must not roll the platform digest back'
   ["zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@state-immich-media.service"]='mount probe for state/immich-media: derived media is rebuilt from the originals, so an absent mount must not roll the platform digest back'
-  ["zfs-ready@state-agent-model.service"]='mount probe for state/agent-model: a storage-plane fault must not roll the platform digest back'
   ["zfs-ready@cache.service"]='mount probe for cache: the model and Immich derived media are rebuildable, so an absent cache mount must not roll the platform digest back'
   ["cache-quota.service"]='applies the cache project quotas: a bound on rebuildable data is a storage-plane fault, and a quota that cannot be set is journaled rather than spending the boot counter'
 )
