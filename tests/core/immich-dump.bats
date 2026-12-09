@@ -4,15 +4,16 @@
 # must refuse instead of writing a restore point nobody can read, and the file
 # the success path leaves behind.
 #
-# The script's guards read two absolute dataset paths (/var/lib/state/immich/postgres,
-# /var/lib/state/immich/dumps) because a dataset's mountpoint is host state, so every
+# The script's guard reads the absolute state root (/var/lib/state) and the
+# directories under it, because a dataset's mountpoint is host state, so every
 # case runs it in a user and mount namespace whose /var/lib is a fresh tmpfs:
-# the dataset paths exist there and this machine is untouched. The scratch dumps
-# tree is bind-mounted at the dataset path, so what the script wrote can be read
-# back afterwards and the directory is a real mount; a case that wants it
-# refused simply leaves the mount out and the real `mountpoint` says so. Only
-# podman and `timeout` are stubs, and both only record what they were asked; the
-# `stat` that reports the file's size in the summary line is the real one.
+# the state root and its directories exist there and this machine is untouched.
+# The state root is a tmpfs of its own unless a case asks for an unmounted one,
+# so the real `mountpoint` answers for it; the scratch dumps tree is bind-mounted
+# at the dumps path so what the script wrote can be read back afterwards, and a
+# case that only wants the directories leaves the bind out. Only podman and
+# `timeout` are stubs, and both only record what they were asked; the `stat` that
+# reports the file's size in the summary line is the real one.
 #
 #   bats tests/core/immich-dump.bats
 load ../helpers
@@ -43,9 +44,11 @@ setup() {
     : >"$podman_log"
     : >"$timeout_log"
     printf 'PGDMP fake custom-format archive payload\n' >"$stream"
-    # The scenario a case varies: the dataset directory, the mount, and how the
-    # two stubs answer.
+    # The scenario a case varies: the state root's mount, the directories under
+    # it, and how the two stubs answer.
+    state_mounted=1
     pgdir=1
+    dumpsdir=1
     bind=1
     exists_rc=0
     exec_rc=0
@@ -92,11 +95,16 @@ run_dump() {
     out=$(unshare -rm env PATH="$bin:$PATH" \
         PODMAN_LOG="$podman_log" TIMEOUT_LOG="$timeout_log" \
         PG_DUMP_STREAM="$stream" PODMAN_EXISTS_RC="$exists_rc" \
-        PODMAN_EXEC_RC="$exec_rc" PGDIR="$pgdir" BIND="$bind" \
+        PODMAN_EXEC_RC="$exec_rc" STATE_MOUNTED="$state_mounted" \
+        PGDIR="$pgdir" DUMPSDIR="$dumpsdir" BIND="$bind" \
         DUMP_SRC="$dumps" SCRIPT="$script" "$@" \
         sh -c '
             mount -t tmpfs tmpfs /var/lib || exit 90
-            mkdir -p /var/lib/state/immich/dumps || exit 91
+            mkdir -p /var/lib/state || exit 91
+            if [ "$STATE_MOUNTED" = 1 ]; then
+                mount -t tmpfs tmpfs /var/lib/state || exit 90
+            fi
+            [ "$DUMPSDIR" = 0 ] || mkdir -p /var/lib/state/immich/dumps || exit 91
             [ "$PGDIR" = 0 ] || mkdir -p /var/lib/state/immich/postgres || exit 91
             if [ "$BIND" = 1 ]; then
                 mount --bind "$DUMP_SRC" /var/lib/state/immich/dumps || exit 92
@@ -130,21 +138,39 @@ run_dump() {
     assert_equal "$(stat -c %a "$work/elsewhere/immich.dump")" 600
 }
 
-@test "the script refuses when the postgres dataset is not mounted" {
-    pgdir=0
+@test "the script refuses when the state root is not a mounted dataset" {
+    state_mounted=0
     run_dump
     assert_equal "$rc" 1
-    assert_contains "$out" "immich-dump: the postgres or dumps dataset is not mounted"
+    assert_contains "$out" "immich-dump: /var/lib/state is not a mounted dataset; refusing to write the dump to the root filesystem"
     # Nothing was asked of podman, and no file was created for it to fill.
     assert_equal "$(cat -- "$podman_log")" ''
 }
 
-@test "the script refuses a dumps path that is not a mountpoint" {
+@test "the script refuses when a directory under a mounted state root is missing" {
+    pgdir=0
+    run_dump
+    assert_equal "$rc" 1
+    assert_contains "$out" "immich-dump: the immich postgres or dumps directory is missing under /var/lib/state"
+    assert_equal "$(cat -- "$podman_log")" ''
+
+    pgdir=1
+    dumpsdir=0
+    # No bind: it would need the very directory the case leaves out.
     bind=0
     run_dump
     assert_equal "$rc" 1
-    assert_contains "$out" "immich-dump: the postgres or dumps dataset is not mounted"
+    assert_contains "$out" "immich-dump: the immich postgres or dumps directory is missing under /var/lib/state"
     assert_equal "$(cat -- "$podman_log")" ''
+}
+
+@test "a dumps directory that is no mount of its own does not stop the dump" {
+    # SDLC #1380 folded the state root into one dataset: immich/dumps is an
+    # ordinary directory now, so a plain one under a mounted root is healthy.
+    bind=0
+    run_dump
+    assert_equal "$rc" 0
+    assert_contains "$out" "immich-dump: wrote /var/lib/state/immich/dumps/immich.dump"
 }
 
 @test "the script refuses a container that does not exist" {
