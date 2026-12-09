@@ -1,22 +1,30 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # helpers and globals come from the entrypoint
-# The code agent's slice of the sandbox (SDLC: agent sandbox, agent-opencode-live).
+# The code agent's slice of the sandbox (SDLC: agent sandbox, agent-opencode-live
+# and agent-opencode-updates).
 #
 # What this proves is the difference between the phone app on the host and the
 # same app behind the container boundary: the image is the signed runtime plus a
-# pinned OpenCode release, the Quadlet joins the general bridge with only the
-# two live data trees and a detached session volume writable, the config and
-# skills are read-only, the server password is a Podman secret, and the only
-# Serve route for `svc:opencode` is the container's loopback publish. The host
-# user service may stay until the retire task; the port and the session store
-# are what keep it from being the process the app reaches.
+# checksum-pinned bootstrap, the running tree lives in the mounted /opt/opencode
+# volume, the startup updater checks the official release and keeps the previous
+# tree as last-good, the Quadlet joins the general bridge with only the two live
+# data trees and the state datasets writable, the config and skills are
+# read-only, the server password is a Podman secret, and the only Serve route for
+# `svc:opencode` is the container's loopback publish. The host user service and
+# its weekly updater may stay until the retire task; the port and the session
+# store are what keep it from being the process the app reaches.
 
 agent_opencode_quadlet=hosts/server/units/quadlet/agent-opencode.container
 agent_opencode_containerfile=images/agent-opencode/Containerfile
 agent_opencode_entrypoint=images/agent-opencode/entrypoint.sh
+agent_opencode_update=images/agent-opencode/update.sh
+agent_opencode_wrapper=images/agent-opencode/opencode.sh
+agent_opencode_seed=hosts/server/scripts/agent-config-seed.sh
 agent_opencode_config=hosts/server/sysext/opencode/opencode.json
 agent_opencode_serve=hosts/server/scripts/tailscale-serve.sh
 host_opencode_service=hosts/server/rootfs/usr/lib/systemd/user/opencode.service
+host_opencode_update=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service
+host_opencode_timer=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer
 
 # The directives, not the comments: the unit explains the retired port and the
 # things it must never mount, so a whole-file grep would fail on its own prose.
@@ -28,6 +36,14 @@ lacks_directive() { ! agent_opencode_directives | grep -qF -- "$1"; }
 json_ok() { jq -e . "$1" >/dev/null; }
 no_literal_password() {
   ! grep -qE 'OPENCODE_SERVER_PASSWORD=[^$]' "$agent_opencode_entrypoint"
+}
+# ordered_before <needle> <needle> <file>: the first line comes first. The
+# updater's safety is its order -- verify, then rename -- so the check reads the
+# source positions instead of trusting a nearby comment.
+ordered_before() {
+  first=$(grep -nF -- "$1" "$3" | head -n 1 | cut -d: -f1)
+  second=$(grep -nF -- "$2" "$3" | head -n 1 | cut -d: -f1)
+  [ -n "$first" ] && [ -n "$second" ] && [ "$first" -lt "$second" ]
 }
 
 # --- the image ---------------------------------------------------------------
@@ -58,10 +74,21 @@ check "the image downloads the pinned release" \
 check "the image verifies the release checksum" \
   has 'echo "${OPENCODE_SHA256}  /tmp/opencode.tar.gz" | sha256sum -c -' "$agent_opencode_containerfile"
 check "the image proves the binary version at build time" \
-  has 'test "$(HOME=/tmp opencode --version)" = "opencode ${OPENCODE_VERSION}"' \
+  has 'test "$(HOME=/tmp /usr/lib/opencode/bootstrap/bin/opencode --version)" =' \
   "$agent_opencode_containerfile"
-check "the image installs the binary where the entrypoint execs it" \
-  has 'install -m 0755 /tmp/opencode /usr/local/bin/opencode' "$agent_opencode_containerfile"
+check "the image installs the bootstrap outside the writable volume" \
+  has 'install -D -m 0755 /tmp/opencode /usr/lib/opencode/bootstrap/bin/opencode' \
+  "$agent_opencode_containerfile"
+check "the image does not install the running tree on its read-only root" \
+  lacks 'install -m 0755 /tmp/opencode /usr/local/bin/opencode' "$agent_opencode_containerfile"
+check "the image ships the volume entrypoint" \
+  has 'images/agent-opencode/entrypoint.sh /usr/local/bin/agent-opencode' "$agent_opencode_containerfile"
+check "the image ships the volume updater" \
+  has 'images/agent-opencode/update.sh /usr/local/bin/agent-opencode-update' "$agent_opencode_containerfile"
+check "the image ships the opencode exec wrapper" \
+  has 'images/agent-opencode/opencode.sh /usr/local/bin/opencode' "$agent_opencode_containerfile"
+check "the image installs the updater and wrapper executable" \
+  has '/usr/local/bin/agent-opencode-update /usr/local/bin/opencode' "$agent_opencode_containerfile"
 check "the image's default user is the platform uid" \
   grep -qxF 'USER 1000:1000' "$agent_opencode_containerfile"
 check "the image ships the machine gh wrapper" \
@@ -82,6 +109,62 @@ check "the image entrypoint reads the password secret" \
 check "the image entrypoint never bakes the password" no_literal_password
 check "the image is not built from the host home" \
   lacks '/home/' "$agent_opencode_containerfile"
+
+# --- the volume updater ------------------------------------------------------
+#
+# The image is a bootstrap and an updater; the running tree is the volume. The
+# update source is the official anomalyco/opencode release API and its GitHub
+# release asset, and the gate below the version check is the rename order:
+# every failure must happen before current becomes last-good.
+
+check "the updater reads the official anomalyco release API" \
+  has 'release_api=${OPENCODE_RELEASE_API:-https://api.github.com/repos/anomalyco/opencode/releases/latest}' \
+  "$agent_opencode_update"
+check "the updater downloads from the official release host" \
+  has 'release_base=${OPENCODE_RELEASE_BASE:-https://github.com/anomalyco/opencode/releases/download}' \
+  "$agent_opencode_update"
+check "the updater names the linux-x64 release asset" \
+  has 'asset_name=${OPENCODE_RELEASE_ASSET:-opencode-linux-x64.tar.gz}' \
+  "$agent_opencode_update"
+check "the updater stages downloads in the volume" \
+  has 'scratch=$volume/scratch' "$agent_opencode_update"
+check "the updater verifies the release checksum when GitHub publishes one" \
+  has 'printf '\''%s  %s\n'\'' "$digest" "$asset" | sha256sum -c -' \
+  "$agent_opencode_update"
+check "the updater requires --version to name the release tag" \
+  has 'actual=$(tree_version "$tree")' "$agent_opencode_update"
+check "the updater verifies the new tree before the swap" \
+  ordered_before 'actual=$(tree_version "$tree")' \
+  'mv "$volume/current" "$volume/last-good"' "$agent_opencode_update"
+check "the updater keeps the previous tree as last-good" \
+  has 'mv "$volume/current" "$volume/last-good"' "$agent_opencode_update"
+check "the updater carries the plugin cache into the new tree" \
+  has 'cp -R "$volume/current/cache" "$tree/cache"' "$agent_opencode_update"
+check "the updater falls back to last-good before the bootstrap" \
+  has 'if tree_ok "$volume/last-good"; then' "$agent_opencode_update"
+check "the updater writes no session state" lacks '/var/lib/opencode' "$agent_opencode_update"
+
+# --- the entrypoint ----------------------------------------------------------
+
+check "the entrypoint bounds the startup update" \
+  has 'timeout --kill-after=5 "$update_timeout" "$update_bin"' "$agent_opencode_entrypoint"
+check "the entrypoint treats a failed update as non-fatal" \
+  has 'startup update failed or timed out; starting the last runnable tree' \
+  "$agent_opencode_entrypoint"
+check "the entrypoint falls back across current, last-good and bootstrap" \
+  has 'for candidate in "$volume/running" "$volume/current" "$volume/last-good" "$bootstrap"' \
+  "$agent_opencode_entrypoint"
+check "the entrypoint execs the selected tree" \
+  has 'exec "$tree/bin/opencode" "$@"' "$agent_opencode_entrypoint"
+check "the entrypoint keeps plugin packages inside the selected tree" \
+  has 'export XDG_CACHE_HOME="$tree/cache"' "$agent_opencode_entrypoint"
+check "the entrypoint exports the selected tree on PATH" \
+  has 'export PATH="$tree/bin:$PATH"' "$agent_opencode_entrypoint"
+check "the opencode wrapper execs the selected tree" \
+  has 'exec "$tree/bin/opencode" "$@"' "$agent_opencode_wrapper"
+check "the opencode wrapper tries the selected tree first" \
+  has 'for candidate in "$volume/running" "$volume/current" "$volume/last-good" "$bootstrap"' \
+  "$agent_opencode_wrapper"
 
 # --- the Quadlet -------------------------------------------------------------
 
@@ -116,6 +199,15 @@ check "agent-opencode mounts /srv/books read-write" \
 check "agent-opencode mounts the general session volume" \
   grep -qxF 'Volume=/var/lib/state/agent/general/opencode:/var/lib/opencode:rw,z' \
   "$agent_opencode_quadlet"
+check "agent-opencode mounts the running tree volume" \
+  grep -qxF 'Volume=/var/lib/state/agent/general/opencode/opt/opencode:/opt/opencode:rw,z' \
+  "$agent_opencode_quadlet"
+check "agent-opencode names the running tree volume" \
+  grep -qxF 'Environment=OPENCODE_VOLUME=/opt/opencode' "$agent_opencode_quadlet"
+check "agent-opencode leaves plugin cache selection to the entrypoint" \
+  lacks_directive 'XDG_CACHE_HOME='
+check "agent-opencode disables OpenCode's own autoupdate" \
+  grep -qxF 'Environment=OPENCODE_DISABLE_AUTOUPDATE=true' "$agent_opencode_quadlet"
 check "agent-opencode mounts the estate config read-only" \
   grep -qxF 'Volume=/usr/share/homelab/agent/opencode:/opt/opencode-config:ro' \
   "$agent_opencode_quadlet"
@@ -123,8 +215,9 @@ check "agent-opencode mounts the sdlc skills read-only" \
   grep -qxF 'Volume=/srv/git/github.com/smores56/ai-sdlc/skills:/opt/opencode-skills:ro' \
   "$agent_opencode_quadlet"
 check "agent-opencode's session dir is created by the config seed" \
-  has 'install -d -o 1000 -g 1000 -m 0750 "$home/opencode"' \
-  hosts/server/scripts/agent-config-seed.sh
+  has 'install -d -o 1000 -g 1000 -m 0750 "$home/opencode"' "$agent_opencode_seed"
+check "agent-opencode's running tree dir is created by the config seed" \
+  has 'install -d -o 1000 -g 1000 -m 0750 "$home/opencode/opt/opencode"' "$agent_opencode_seed"
 check "agent-config starts before the OpenCode server" \
   has 'Before=agent-local.service agent-general.service agent-opencode.service' \
   hosts/server/units/quadlet/agent-config.container
@@ -192,6 +285,8 @@ check "no Serve route points at the host service port" lacks '127.0.0.1:49374' "
 check "the Serve prune list names svc:opencode" \
   grep -qE '^declared_services=\(.*[[:space:]]svc:opencode[[:space:]]' "$agent_opencode_serve"
 check "the host service stays until the retire task" test -s "$host_opencode_service"
+check "the host updater stays until the retire task" test -s "$host_opencode_update"
+check "the host updater timer stays until the retire task" test -s "$host_opencode_timer"
 check "the host service keeps its own session store" \
   grep -q "serve --service" "$host_opencode_service"
 check "the host service does not mount the container store" \

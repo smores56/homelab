@@ -161,6 +161,13 @@ for spec in personal:local general:general; do
   # there; the seed makes the directory in the dataset, before the Quadlet
   # starts, at the same ownership as the rest of the agent state.
   install -d -o 1000 -g 1000 -m 0750 "$home/opencode"
+  # The running OpenCode tree and its last-good copy are a nested volume in the
+  # same dataset. It is the general deployment's alone (the sibling container is
+  # the only reader), and a missing source would be a root-owned directory the
+  # updater cannot seed.
+  if [[ $state == general ]]; then
+    install -d -o 1000 -g 1000 -m 0750 "$home/opencode/opt/opencode"
+  fi
 
   # nanobot discovers skills under `$workspace/skills`, and the workspace is
   # /opt/data/workspace. The phase skills are the general deployment's: the
