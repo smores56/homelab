@@ -1,0 +1,30 @@
+[Unit]
+# Replace the operator-installed OpenCode binary with the newest release
+# (runbook §7.3). The tool's curl installation is the upgrade path; pinning a
+# version in this repository would turn every OpenCode release into an image
+# release, and the phone app is expected to follow the tool.
+#
+# The running server keeps the inode it started with, so an update lands on the
+# next restart and never interrupts a session mid-call. The timer is weekly;
+# `opencode upgrade` is a no-op when the binary is already current.
+Description=Update the owner's OpenCode installation
+ConditionUser=smores
+ConditionPathExists=%h/.opencode/bin/opencode
+# A failed download is logged, not paged: the timer tries again next week, and
+# the server keeps running the copy it has. The updater's user pass also starts
+# this unit after a merge (it starts every listed user unit), so a boot-time
+# update is the same best-effort run.
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+# The installer's own method, so the upgrade replaces the home binary rather
+# than looking for a package manager this host does not run. The leading `-`
+# makes the run best-effort: a network failure must not page, because the
+# running server is already serving the old binary.
+ExecStart=-/bin/sh -c 'exec %h/.opencode/bin/opencode upgrade --method curl'
+# A release download is hundreds of megabytes; the default 90s would fail a
+# slow but healthy upgrade.
+TimeoutStartSec=600
+Environment=PATH=%h/.local/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin

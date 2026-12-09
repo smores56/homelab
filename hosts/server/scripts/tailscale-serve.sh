@@ -117,6 +117,14 @@ if ! "$tailscale_bin" serve --bg --service=svc:sync --https=443 http://127.0.0.1
   fail "could not advertise the Syncthing GUI Service on svc:sync https/443"
 fi
 
+# OpenCode's server (runbook §7.3): the phone app pairs against the Service
+# name, and the server binds 127.0.0.1 itself. The binary is the operator's, so
+# a missing install skips that unit rather than failing this reconcile; the
+# route is still declared because the name is what the phone stores.
+if ! "$tailscale_bin" serve --bg --service=svc:opencode --https=443 http://127.0.0.1:49374; then
+  fail "could not advertise the OpenCode server on svc:opencode https/443"
+fi
+
 # The status is only needed to prune retired routes; if it cannot be read,
 # declare the core routes anyway and leave the pruning to a later run.
 status=$("$tailscale_bin" serve status --json) || {
@@ -166,7 +174,7 @@ done < <(
 # `svc:agent` and other recordings of it `svc:agent:443`, so a key is reduced to the
 # name it holds before it is compared. Only `Services` is read here -- the host
 # ports are the loop above.
-declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:agent svc:sync svc:terminal)
+declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:agent svc:sync svc:opencode svc:terminal)
 while IFS= read -r name; do
   [[ -n $name ]] || continue
   [[ " ${declared_services[*]} " == *" $name "* ]] && continue

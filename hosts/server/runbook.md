@@ -3656,6 +3656,84 @@ SSH_AUTH_SOCK=/run/user/$(id -u)/agent-forwarded ssh-add -l
 exposure `ssh -A` creates, narrowed to touch-required keys, and reachable by
 anyone holding the terminal token. It is a deliberate trade, not a side effect.
 
+### 7.3 OpenCode for the phone app
+
+`https://opencode.<tailnet>.ts.net/` is OpenCode's V2 server, paired with the
+OpenCode app. `opencode.service` is a machine-owned user unit for the same
+reason the terminal is one: the server runs tools as the owner from the owner's
+home, and SELinux allows the owner's login domain to execute a home binary where
+a system service would be denied. The binary is not the image's or the
+extension's: the operator installs it with OpenCode's curl installer, which is
+the installation `opencode upgrade` moves, and the unit runs
+`~/.opencode/bin/opencode serve --service`. `ConditionPathExists` makes a host
+that has not run the installer skip the unit instead of crash-looping, and
+`opencode-update.timer` runs `opencode upgrade` weekly. The extension ships the
+units, the image's tmpfiles fragment writes their wants links, and linger starts
+the owner's manager at boot, so a merge lands them without a reboot. Serve
+terminates TLS for `svc:opencode`. The Service itself is declared in
+`tofu/tailscale.tf`; apply the tailnet policy before the host's reconciler runs,
+or the first advertise fails until the Service exists.
+
+Install and configure it as the owner, not root: the binary, the service config
+and the session database all follow `HOME`, and `-H` is what makes that the
+owner's home. Stop the unit before the `service set` commands: changing a
+setting stops the background server itself, and a systemd-owned server would be
+restarted by `Restart=always` before the new config is in place.
+
+```sh
+sudo -u smores -H sh -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  systemctl --user stop opencode.service
+sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set port 49374
+sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set password "$(openssl rand -hex 24)"
+sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set env NEURALWATT_API_KEY '<value>'
+sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set env TINYFISH_API_KEY '<value>'
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  systemctl --user start opencode.service
+```
+
+The two provider keys are the same pair the desktop's service carries; the
+values come from the password manager and never from this repository. The
+password is the second gate after the tailnet, and a paired app stays signed in
+until it changes, so store it in the password manager.
+
+Pair the phone from the owner's account. The link is one-time and expires in
+five minutes; `--url` makes it name the Service instead of localhost, so the app
+stores the tailnet URL.
+
+```sh
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  /var/home/smores/.opencode/bin/opencode pair \
+  --url https://opencode.<tailnet>.ts.net
+```
+
+The host-local proof is the server, its owner and the Service, in that order:
+
+```sh
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  systemctl --user is-active opencode.service
+sudo -u smores -H sh -c 'curl -fsS -u "opencode:$(jq -r .password "$HOME/.config/opencode/service.json")" \
+  http://127.0.0.1:49374/api/info'
+tailscale serve status --json | jq '.Services["svc:opencode:443"]'
+```
+
+**The server is the owner's full tool environment, not a sandbox.** A paired
+session can read and write everything the `smores` account can, including
+`~/Repos`, `~/.ssh` and the decrypted secrets the owner can reach, and it can run
+any program the owner can. The tailnet grant is owner-only and the password is
+the second gate, so treat the pairing as an SSH key: rotate the password, which
+signs every paired session out, when a device is lost. It is tailnet-only and
+the public edge does not proxy it.
+
+`opencode-update.timer` replaces the binary every Sunday; the running server
+keeps the inode it started with, so the new version lands on
+`systemctl --user restart opencode.service`. The timer runs the upgrade as the
+owner, so the tool's release channel is trusted to replace a binary that runs as
+`smores`; stopping the timer and installing a version by hand is the pinned
+alternative. The session store under `~/.local/share/opencode` is outside every
+dataset and every `home_state` row, so a reinstall loses the history even though
+a reboot does not.
+
 ## 8. Decommission evidence
 
 ### 8.1 Retire the Cloudflare SSH route
