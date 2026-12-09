@@ -237,31 +237,36 @@ verify_reown() {
 }
 
 plan() {
+  if readiness_enabled; then
+    say "plan: disable zfs-ready@state-apps.service"
+  fi
+  if ((reown)); then
+    if dataset_exists; then
+      say "plan: keep $state_dataset and re-own $state_mount to root"
+    else
+      say "plan: $state_dataset is absent"
+    fi
+    if [[ -e $cache_tree ]]; then
+      say "plan: keep $cache_tree and re-own it to root"
+    else
+      say "plan: $cache_tree is absent"
+    fi
+  else
+    if [[ -e $cache_tree ]]; then
+      say "plan: remove $cache_tree and clear projectquota@$cache_project"
+    else
+      say "plan: $cache_tree is absent"
+    fi
+    if dataset_exists; then
+      say "plan: destroy $state_dataset at $state_mount"
+    else
+      say "plan: $state_dataset is absent"
+    fi
+  fi
   if user_exists; then
     say "plan: remove the $user account"
   else
     say "plan: the $user account is absent"
-  fi
-  if dataset_exists; then
-    if ((reown)); then
-      say "plan: keep $state_dataset and re-own $state_mount to root"
-    else
-      say "plan: destroy $state_dataset at $state_mount"
-    fi
-  else
-    say "plan: $state_dataset is absent"
-  fi
-  if [[ -e $cache_tree ]]; then
-    if ((reown)); then
-      say "plan: keep $cache_tree and re-own it to root"
-    else
-      say "plan: remove $cache_tree and clear projectquota@$cache_project"
-    fi
-  else
-    say "plan: $cache_tree is absent"
-  fi
-  if readiness_enabled; then
-    say "plan: disable zfs-ready@state-apps.service"
   fi
   say "run with --apply to delete, or --reown to keep the bytes"
 }
@@ -284,8 +289,8 @@ if ((apply || reown)); then
     reown_state_dataset
     reown_cache_tree
   else
-    delete_state_dataset
     delete_cache_tree
+    delete_state_dataset
   fi
   remove_user
   say "migrate-apps-removal: done; verify with --verify (or --reown --verify)"

@@ -62,6 +62,16 @@ case $1 in
 esac
 SH
     chmod +x "$bin/zfs"
+    # The tree removal has no argv of its own, so it lands in the same log the
+    # fake zfs writes: a suite can assert where it fell among the zfs calls.
+    real_rm=$(command -v rm)
+    cat >"$bin/rm" <<SH
+#!/usr/bin/env bash
+printf 'rm %s\n' "\$*" >>"\$ZFS_LOG"
+exec $real_rm "\$@"
+SH
+    chmod +x "$bin/rm"
+    export PATH="$bin:$PATH"
     # The account is absent, so no user manager or removal is in play.
     printf '#!/bin/sh\nexit 1\n' >"$bin/getent"
     printf '#!/bin/sh\nexit 1\n' >"$bin/systemctl"
@@ -87,4 +97,17 @@ SH
     assert_success
     assert_equal "$(count_in "$ZFS_LOG" '^set \|^inherit ')" 0
     assert [ ! -e "$APPS_CACHE_TREE" ]
+}
+
+@test "apply clears the cache before it destroys the state dataset" {
+    run bash "$script" --apply
+    assert_success
+    quota_line=$(grep -n -- '^set projectquota@7002=none tank/cache$' "$ZFS_LOG" | cut -d: -f1)
+    tree_line=$(grep -n -- "^rm -rf -- $APPS_CACHE_TREE$" "$ZFS_LOG" | cut -d: -f1)
+    destroy_line=$(grep -n -- '^destroy tank/state/apps$' "$ZFS_LOG" | cut -d: -f1)
+    assert [ -n "$quota_line" ]
+    assert [ -n "$tree_line" ]
+    assert [ -n "$destroy_line" ]
+    assert [ "$quota_line" -lt "$tree_line" ]
+    assert [ "$tree_line" -lt "$destroy_line" ]
 }
