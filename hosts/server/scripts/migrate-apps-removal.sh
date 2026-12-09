@@ -149,9 +149,11 @@ delete_state_dataset() {
 delete_cache_tree() {
   local quota
   if cache_dataset_exists; then
+    # A project quota is a user property with no inheritable parent, so
+    # `zfs inherit` refuses it as invalid; only an explicit `=none` clears it.
     quota=$("$zfs_bin" get -H -o value "projectquota@$cache_project" "$cache_dataset" 2>/dev/null || true)
     if [[ -n $quota && $quota != '-' ]]; then
-      "$zfs_bin" inherit "projectquota@$cache_project" "$cache_dataset" ||
+      "$zfs_bin" set "projectquota@$cache_project=none" "$cache_dataset" ||
         die "could not clear projectquota@$cache_project on $cache_dataset"
     fi
   fi

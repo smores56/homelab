@@ -1,0 +1,90 @@
+#!/usr/bin/env bats
+# bats file_tags=core
+# The one-time apps retirement (2026-12-07): the account, the state dataset and
+# the tenant's cache tree go, and the project quota that named the tenant is
+# cleared from `tank/cache`. Everything is rooted under $BATS_TEST_TMPDIR, and
+# the fake `zfs` refuses an inherit of a quota property the way the real one
+# does, so no pool, account or systemd is touched.
+#
+#   bats tests/core/apps-removal.bats
+load ../helpers
+
+script=hosts/server/scripts/migrate-apps-removal.sh
+
+setup() {
+    [ -r "$script" ]
+    root=$BATS_TEST_TMPDIR
+    export APPS_USER=apps
+    export APPS_STATE_DATASET=tank/state/apps
+    export APPS_STATE_MOUNT=$root/var/lib/state/apps
+    export APPS_CACHE_TREE=$root/var/lib/cache/apps
+    export APPS_CACHE_DATASET=tank/cache
+    export APPS_CACHE_PROJECT=7002
+    export MIGRATE_ALLOW_ACTIVE=1
+    mkdir -p "$APPS_STATE_MOUNT" "$APPS_CACHE_TREE/immich/media"
+    printf 'blob\n' >"$APPS_CACHE_TREE/immich/media/blob"
+    printf 'tank/state/apps\ntank/cache\n' >"$root/datasets"
+    printf '1G\n' >"$root/quota"
+    install_zfs
+}
+
+# The fake keeps the two facts the migration reads -- which datasets exist and
+# what the quota holds -- and records every argv in $ZFS_LOG, so a suite can
+# assert the property call rather than the script's own report of it. `inherit`
+# fails as it does on zfs 2.4: `projectquota@<id>` is a user property with no
+# inheritable parent, so `zfs inherit` reports it as invalid.
+install_zfs() {
+    bin=$root/bin
+    mkdir -p "$bin"
+    export ZFS_LOG=$root/zfs.log
+    export ZFS_DATASETS=$root/datasets
+    export ZFS_QUOTA_FILE=$root/quota
+    cat >"$bin/zfs" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >>"$ZFS_LOG"
+case $1 in
+    list)
+        grep -qxF -- "${*: -1}" "$ZFS_DATASETS" && printf '%s\n' "${*: -1}" || exit 1 ;;
+    holds) exit 0 ;;
+    get) cat "$ZFS_QUOTA_FILE" ;;
+    destroy)
+        grep -vxF -- "$2" "$ZFS_DATASETS" >"$ZFS_DATASETS.tmp" || true
+        mv "$ZFS_DATASETS.tmp" "$ZFS_DATASETS" ;;
+    set)
+        case ${3%%=*} in
+            projectquota@*) printf -- '-\n' >"$ZFS_QUOTA_FILE" ;;
+        esac ;;
+    inherit)
+        printf "invalid property '%s'\n" "$2" >&2
+        exit 2 ;;
+    *) exit 2 ;;
+esac
+SH
+    chmod +x "$bin/zfs"
+    # The account is absent, so no user manager or removal is in play.
+    printf '#!/bin/sh\nexit 1\n' >"$bin/getent"
+    printf '#!/bin/sh\nexit 1\n' >"$bin/systemctl"
+    chmod +x "$bin/getent" "$bin/systemctl"
+    export ZFS=$bin/zfs
+    export GETENT=$bin/getent
+    export SYSTEMCTL_BIN=$bin/systemctl
+}
+
+@test "apply clears the tenant's project quota with set, not inherit" {
+    run bash "$script" --apply
+    assert_success
+    refute_output --partial "could not clear projectquota@7002"
+    assert_equal "$(count_in "$ZFS_LOG" '^inherit ')" 0
+    assert_equal "$(count_in "$ZFS_LOG" '^set projectquota@7002=none tank/cache$')" 1
+    assert [ ! -e "$APPS_CACHE_TREE" ]
+    assert_equal "$(count_in "$ZFS_DATASETS" '^tank/state/apps$')" 0
+}
+
+@test "a quota that is already cleared is left alone" {
+    printf -- '-\n' >"$ZFS_QUOTA_FILE"
+    run bash "$script" --apply
+    assert_success
+    assert_equal "$(count_in "$ZFS_LOG" '^set \|^inherit ')" 0
+    assert [ ! -e "$APPS_CACHE_TREE" ]
+}
