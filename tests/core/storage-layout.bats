@@ -49,9 +49,9 @@ load ../helpers
     assert_equal "$(dataset_mutability_for raw/git)" user-mutable
     assert_equal "$(dataset_mutability_for raw/email)" user-mutable
     assert_equal "$(dataset_mutability_for raw/calendar)" user-mutable
+    assert_equal "$(dataset_mutability_for raw/repo-archive)" user-mutable
     assert_equal "$(dataset_mutability_for raw/music)" immutable
     assert_equal "$(dataset_mutability_for raw/wallpapers)" immutable
-    assert_equal "$(dataset_mutability_for raw/repo-archive)" immutable
 }
 
 @test "a mount path resolves to the dataset that contains it" {
@@ -92,6 +92,12 @@ load ../helpers
     run dataset_volume_allowed 'Volume=/srv/music:/music:z'
     assert_failure
     run dataset_volume_allowed 'Volume=/srv/wallpapers:/data:rw'
+    assert_failure
+    # raw/repo-archive carries a capture's originals, so a read-write mount is
+    # allowed; raw/music stays a finding in either spelling.
+    run dataset_volume_allowed 'Volume=/var/srv/repo-archive:/archive:rw,z'
+    assert_success
+    run dataset_volume_allowed 'Volume=/var/srv/music:/music:rw,z'
     assert_failure
     # user-mutable datasets may be written, and a non-dataset cache passes.
     run dataset_volume_allowed 'Volume=/srv/photos:/data/library:z'
@@ -771,11 +777,25 @@ SH
     assert_equal "$(path_mutability_for /var/srv/git)" user-mutable
     assert_equal "$(path_mutability_for /var/srv/email)" user-mutable
     assert_equal "$(path_mutability_for /var/srv/calendar)" user-mutable
+    assert_equal "$(path_mutability_for /var/srv/repo-archive)" user-mutable
     assert_equal "$(path_mutability_for /var/srv/music)" immutable
     assert_equal "$(path_mutability_for /var/srv/wallpapers)" immutable
-    assert_equal "$(path_mutability_for /var/srv/repo-archive)" immutable
     assert_equal "$(path_mutability_for /var/lib/state/agent/feeds)" mutable
     assert_equal "$(path_mutability_for /var/lib/cache/immich/media)" rebuildable
+}
+
+@test "the dataset and path mutability tables agree on every shared key" {
+    # Two tables describe what an application may write and nothing cross-checks
+    # them, so a row added to one and forgotten in the other would be a silent
+    # contradiction. A dataset's mountpoint is the key they share.
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    for key in "${!dataset_mutability[@]}"; do
+        path=${dataset_mount[$key]:-}
+        [[ -n $path ]] || continue
+        assert_equal "$(path_mutability_for "$path")" "${dataset_mutability[$key]}" \
+            "dataset_mutability[$key] disagrees with path_mutability[$path]"
+    done
 }
 
 @test "the target ownership keeps the operator and tenant boundaries" {

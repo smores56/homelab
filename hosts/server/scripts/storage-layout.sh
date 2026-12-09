@@ -150,10 +150,11 @@ declare -A dataset_quota=()
 #: Dataset root ownership and mode. Every core dataset belongs to uid 1000 and
 #: is 0750; a dataset an application owns is private to its account.
 declare -A dataset_root_owner=(
-  # No container writes these, so the operator owns them outright. Without an
-  # entry they take the numeric default, which is uid 1000 -- `core` on this
-  # host, not the operator -- and init-zpool chowns every dataset root at each
-  # boot, so the operator's access has to be re-applied by hand every time.
+  # An account writes these trees, but no container writes them as itself, so
+  # the operator owns them outright. Without an entry they take the numeric
+  # default, which is uid 1000 -- `core` on this host, not the operator -- and
+  # init-zpool chowns every dataset root at each boot, so the operator's access
+  # has to be re-applied by hand every time.
   ["raw/git"]=smores:smores
   ["raw/repo-archive"]=smores:smores
   ["raw/wallpapers"]=smores:smores
@@ -183,6 +184,7 @@ declare -A dataset_mutability=(
   ["raw/git"]=user-mutable
   ["raw/email"]=user-mutable
   ["raw/calendar"]=user-mutable
+  ["raw/repo-archive"]=user-mutable
 )
 : "${dataset_mutability_default:=immutable}"
 
@@ -619,6 +621,7 @@ declare -A path_mutability=(
   ["/var/srv/git"]=user-mutable
   ["/var/srv/email"]=user-mutable
   ["/var/srv/calendar"]=user-mutable
+  ["/var/srv/repo-archive"]=user-mutable
 )
 path_mutability_for() { # path
   local path root best='' found='' class
