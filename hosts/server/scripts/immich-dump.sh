@@ -11,8 +11,16 @@ container=${IMMICH_PG_CONTAINER:-immich-postgres}
 out_dir=${IMMICH_DUMP_DIR:-/var/lib/state/immich/dumps}
 podman_bin=${PODMAN_BIN:-podman}
 
-if [[ ! -d /var/lib/state/immich/postgres ]] || ! mountpoint -q /var/lib/state/immich/dumps; then
-  echo "immich-dump: the postgres or dumps dataset is not mounted" >&2
+state_root=/var/lib/state
+# The whole state root is one dataset (SDLC #1380), and immich/dumps is an
+# ordinary directory inside it: a dump written while the pool is not mounted
+# would land on the root filesystem, so the root's own mount is the proof.
+if ! mountpoint -q "$state_root"; then
+  echo "immich-dump: $state_root is not a mounted dataset; refusing to write the dump to the root filesystem" >&2
+  exit 1
+fi
+if [[ ! -d $state_root/immich/postgres ]] || [[ ! -d $state_root/immich/dumps ]]; then
+  echo "immich-dump: the immich postgres or dumps directory is missing under $state_root" >&2
   exit 1
 fi
 if ! "$podman_bin" container exists "$container"; then
