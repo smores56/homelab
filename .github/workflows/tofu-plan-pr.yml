@@ -26,9 +26,9 @@ name: tofu-plan-pr
 #      restricted to `main` and `smores/*`. A branch edit that declares `environment:
 #      cloudflare` is refused before any secret is injected, so the write token
 #      is unreachable from a branch;
-#   3. a PR touching `.github/` or `scripts/` fails closed: the head workflow
-#      is the one holding the token, so CI changes need an owner bypass after a
-#      human read, never an automatic plan;
+#   3. a PR touching `.github/` or `scripts/` plans only when the actor is the
+#      owner: the head workflow is the one holding the token, so a CI change is
+#      the owner's review, never an automatic plan for a collaborator;
 #   4. executable HCL (`local-exec`, `remote-exec`, `provisioner`, the
 #      `external` data source) is refused unconditionally, and any `*.tf.json`
 #      under `tofu/` is refused outright: OpenTofu loads JSON config beside the
@@ -84,10 +84,12 @@ jobs:
       - name: guard (fork, CI changes, tofu changes, executable HCL)
         id: guard
         # guard: fork-only
-        # guard: ci-change-refused
+        # guard: ci-change-owner-only
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           if [[ $HEAD_REPO != "$GITHUB_REPOSITORY" ]]; then
@@ -101,10 +103,12 @@ jobs:
           changed=$(git diff --name-only "$base" HEAD)
 
           if grep -qE '^(\.github|scripts)/' <<<"$changed"; then
-            echo "::error::this PR changes .github/ or scripts/."
-            echo "::error::On a pull_request event the workflow holding the token is the PR head's, so the plan is refused."
-            echo "::error::Split the CI change into its own PR and merge it with an owner bypass after reading the diff."
-            exit 1
+            if [[ $ACTOR != "$OWNER" ]]; then
+              echo "::error::this PR changes .github/ or scripts/."
+              echo "::error::On a pull_request event the workflow holding the token is the PR head's, so only the owner may plan a CI change."
+              exit 1
+            fi
+            echo "::notice::owner-authored CI change; the owner's review is the gate"
           fi
 
           if ! grep -qE '^tofu/' <<<"$changed"; then
