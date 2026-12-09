@@ -293,13 +293,24 @@ PY
 
 # The state window stops every writer before it copies, and two of the writers
 # the current image runs hold `/var/lib/state/agent/*`: the agent's own proxies.
-# The switch to a mounted root is also conditional, because a host already on
-# this image has `tank/state` mounted and `zfs set mountpoint` refuses while it
-# is, leaving the operator stopped mid-window.
+# The rollback runs against the path they were pointed at after the forward step
+# moved it, so its stop list must name them again or a proxy keeps writing on the
+# folding tree. The switch to a mounted root is also conditional, because a host
+# already on this image has `tank/state` mounted and `zfs set mountpoint` refuses
+# while it is, leaving the operator stopped mid-window.
 @test "the state window quiesces the agent proxies and skips a completed switch" {
     runbook=hosts/server/runbook.md
     section=$(sed -n '/^### 1\.15 Migrate the state root$/,/^## 2\. GitHub/p' "$runbook")
     assert grep -qF 'agent-proxy.service' <<<"$section"
     assert grep -qF 'agent-egress-proxy.service' <<<"$section"
+    rollback=$(sed -n '/^# Rollback, in this order\./,/^```$/p' <<<"$section")
+    missing=
+    for unit in agent-proxy.service agent-egress-proxy.service; do
+        grep -qF -- "$unit" <<<"$rollback" || missing="$missing $unit"
+    done
+    [[ -z $missing ]] || {
+        printf 'rollback stop list omits:%s\n' "$missing" >&2
+        return 1
+    }
     assert grep -qF 'already mounted' <<<"$section"
 }

@@ -608,9 +608,11 @@ window if the boot is bad: the copied source datasets are still whole.
 
 ```sh
 # Rollback, in this order. Stop the new units first.
+# The proxies write the moved state tree, so stop them before the services they front.
 sudo systemctl stop immich-dump.timer immich-server.service immich-postgres.service \
   immich-valkey.service immich-machine-learning.service syncthing.service \
   navidrome.service opdshelf.service agent-config.service source-watch.service \
+  agent-proxy.service agent-egress-proxy.service \
   agent-local.service agent-general.service agent-media.service agent-model.service
 sudo zfs unmount /var/lib/state/apps
 sudo zfs set mountpoint=/var/lib/apps tank/state/apps
