@@ -138,6 +138,15 @@ else
   bad "the desktop apps and previews ride the extension"
 fi
 
+# The closure keeps a dependency subpackage the app's name prefixes: dolphin
+# links to dolphin-libs and vlc's GUI is vlc-gui-qt. A bare `-$pkg-*` delete
+# takes them from the image too, leaving a library neither side carries.
+if grep -qF 'rm -f /tmp/deps/"$pkg"-[0-9]*.rpm' Containerfile; then
+  ok "the image deletes only the named RPMs, not their dependency subpackages"
+else
+  bad "the image deletes only the named RPMs, not their dependency subpackages"
+fi
+
 # Thunderbird ships /etc defaults and Evince needs a compiled GSettings schema,
 # so both stay image packages rather than extension payloads.
 if grep -qE '^ +(.* )?thunderbird evince[ ;]' Containerfile; then
