@@ -100,6 +100,7 @@ fi
 if grep -qxF 'umbriel-nightly' sysext/packages.txt &&
   grep -qxF 'xdg-desktop-portal-umbriel-nightly' sysext/packages.txt &&
   grep -qF 'COPY hosts/laptop/sysext/packages.txt' Containerfile &&
+  grep -qF 'download --arch="$(uname -m)" --arch=noarch' Containerfile &&
   ! grep -qE '^ +(.* )?umbriel-nightly[ ;]' Containerfile &&
   ! grep -q 'test -x /usr/bin/umbriel' Containerfile &&
   ! grep -qE '^ +niri[ ;]' Containerfile; then

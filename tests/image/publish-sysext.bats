@@ -151,6 +151,14 @@ recipe=lib/sysext/build.sh
     grep -qF 'cmp -s -- "$path" "$out$dest"' lib/sysext/stage.sh
 }
 
+@test "noarch payloads resolve alongside the host architecture" {
+    # dnf5's --arch is a filter, not a fallback: without noarch the terminfo
+    # package is invisible and the whole publish stops.
+    grep -qF 'download --arch "$arch" --arch noarch' lib/sysext/terra-pair.sh
+    grep -qF '*.noarch' lib/sysext/terra-pair.sh
+    grep -qF 'download --arch="$(uname -m)" --arch=noarch' hosts/laptop/Containerfile
+}
+
 @test "the publish proves the pair against the image the host runs" {
     grep -qF 'ldd "$file"' "$workflow"
     grep -qF '"$IMAGE_REPO:latest"' "$workflow"

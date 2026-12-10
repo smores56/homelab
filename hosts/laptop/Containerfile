@@ -176,7 +176,7 @@ RUN set -eux; \
 RUN set -eux; \
     pkgs=$(grep -vE '^[[:space:]]*(#|$)' /run/build/packages.txt); \
     install -d /tmp/deps; \
-    dnf5 -y --setopt=install_weak_deps=False download --arch="$(uname -m)" --resolve --destdir=/tmp/deps $pkgs; \
+    dnf5 -y --setopt=install_weak_deps=False download --arch="$(uname -m)" --arch=noarch --resolve --destdir=/tmp/deps $pkgs; \
     for pkg in $pkgs; do rm -f /tmp/deps/"$pkg"-*.rpm; done; \
     rpm --import "/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$(rpm -E %fedora)-$(uname -m)"; \
     dnf5 -y --setopt=install_weak_deps=False --setopt=localpkg_gpgcheck=True --disablerepo='*' install /tmp/deps/*.rpm; \

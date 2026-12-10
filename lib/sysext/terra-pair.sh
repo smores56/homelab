@@ -100,7 +100,7 @@ rpm --import "$repository/key"
 # its own dnf5 from the same table, so downloading it here would ship a second
 # copy of files the merge must not shadow.
 dnf5 -y --setopt=install_weak_deps=False --releasever "$releasever" \
-  download --arch "$arch" --destdir "$work" "${names[@]}"
+  download --arch "$arch" --arch noarch --destdir "$work" "${names[@]}"
 
 install -d "$payload/usr" "$(dirname -- "$nevra")"
 resolved=()
@@ -121,8 +121,9 @@ for name in "${names[@]}"; do
   resolved+=("$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' "$rpmfile")")
   # The DDI's ARCHITECTURE is the builder's `uname -m` (lib/sysext/build.sh), so a
   # package resolved for another architecture would produce an extension that never
-  # merges -- silently, because the merge only compares strings.
-  [[ ${resolved[-1]} == *."$arch" ]] ||
+  # merges -- silently, because the merge only compares strings. A noarch package
+  # is architecture-independent and merges on every host.
+  [[ ${resolved[-1]} == *."$arch" || ${resolved[-1]} == *.noarch ]] ||
     die "$name resolved for ${resolved[-1]} on this $arch run"
 done
 
