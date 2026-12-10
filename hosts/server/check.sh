@@ -7,11 +7,12 @@
 #
 # This file is the driver and the only entry point: it derives the repository
 # root, sources the storage table and the pins every section reads, defines the
-# `ok`/`FAIL` helpers, and sources each `check/` section in the order below. An
-# assertion lives in the section that owns it -- image and Containerfile in
-# image.sh, the sudo and access surface in access.sh, the secrets layout in
-# secrets.sh, the deploy plane in deploy.sh -- and this file holds none of its
-# own.
+# `ok`/`FAIL` helpers, sources each `check/` section in the order below and
+# exits on their verdict. An assertion lives in the section that owns it --
+# image and Containerfile in image.sh, the sudo and access surface in access.sh,
+# the secrets layout in secrets.sh, the agent-general bridge's egress policy in
+# agent-egress.sh, the deploy plane in deploy.sh -- and this file holds only the
+# verdict.
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -85,4 +86,16 @@ source "$repo/hosts/server/check/secrets.sh"
 # shellcheck source=/dev/null
 source "$repo/hosts/server/check/deploy.sh"
 # shellcheck source=/dev/null
+source "$repo/hosts/server/check/agent-egress.sh"
+# shellcheck source=/dev/null
 source "$repo/hosts/server/check/agent-opencode.sh"
+
+# The verdict belongs to the entry point: an assertion in a section sourced
+# after the deploy section would print FAIL and still leave the exit status
+# zero, because deploy's verdict ran before it. Every section above has run by
+# the time these two lines decide the gate.
+if ((fail)); then
+  echo "server image static checks failed" >&2
+  exit 1
+fi
+echo "server image static checks passed"
