@@ -1,18 +1,18 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # helpers and globals come from the entrypoint
-# The code agent's slice of the sandbox (SDLC: agent sandbox, agent-opencode-live
-# and agent-opencode-updates).
+# The code agent's slice of the sandbox (SDLC: agent sandbox, agent-opencode-live,
+# agent-opencode-updates and agent-opencode-retire-host).
 #
-# What this proves is the difference between the phone app on the host and the
-# same app behind the container boundary: the image is the signed runtime plus a
-# checksum-pinned bootstrap, the running tree lives in the mounted /opt/opencode
-# volume, the startup updater checks the official release and keeps the previous
-# tree as last-good, the Quadlet joins the general bridge with only the two live
-# data trees and the state datasets writable, the config and skills are
-# read-only, the server password is a Podman secret, and the only Serve route for
-# `svc:opencode` is the container's loopback publish. The host user service and
-# its weekly updater may stay until the retire task; the port and the session
-# store are what keep it from being the process the app reaches.
+# What this proves is the phone app behind the container boundary: the image is
+# the signed runtime plus a checksum-pinned bootstrap, the running tree lives in
+# the mounted /opt/opencode volume, the startup updater checks the official
+# release and keeps the previous tree as last-good, the Quadlet joins the general
+# bridge with only the two live data trees and the state datasets writable, the
+# config and skills are read-only, the server password is a Podman secret, and
+# the only Serve route for `svc:opencode` is the container's loopback publish on
+# 49375. The host user service, its 49374 port and its
+# `~/.local/share/opencode` store are retired: no file, payload row or wants
+# link installs them, and the runbook §7.4 carries the live-host cleanup.
 
 agent_opencode_quadlet=hosts/server/units/quadlet/agent-opencode.container
 agent_opencode_containerfile=images/agent-opencode/Containerfile
@@ -22,9 +22,11 @@ agent_opencode_wrapper=images/agent-opencode/opencode.sh
 agent_opencode_seed=hosts/server/scripts/agent-config-seed.sh
 agent_opencode_config=hosts/server/sysext/opencode/opencode.json
 agent_opencode_serve=hosts/server/scripts/tailscale-serve.sh
+# The retired host user units, kept as paths so their absence is the assertion.
 host_opencode_service=hosts/server/rootfs/usr/lib/systemd/user/opencode.service
 host_opencode_update=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service
 host_opencode_timer=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer
+does_not_ship() { ! payload_ships "$sysext_manifest" "$1"; }
 
 # The directives, not the comments: the unit explains the retired port and the
 # things it must never mount, so a whole-file grep would fail on its own prose.
@@ -279,19 +281,29 @@ check "the extension ships agent-opencode.container" \
   payload_ships "$sysext_manifest" '/usr/share/containers/systemd/agent-opencode.container'
 check "the extension ships the OpenCode config with the unit" \
   payload_ships "$sysext_manifest" '/usr/share/homelab/agent/opencode/opencode.json'
-check "svc:opencode points at the container's loopback publish" \
-  has '--service=svc:opencode --https=443 http://127.0.0.1:49375' "$agent_opencode_serve"
+check "svc:opencode points once at the container's loopback publish" \
+  test "$(grep -cF -- '--service=svc:opencode --https=443 http://127.0.0.1:49375' "$agent_opencode_serve")" -eq 1
 check "no Serve route points at the host service port" lacks '127.0.0.1:49374' "$agent_opencode_serve"
 check "the Serve prune list names svc:opencode" \
   grep -qE '^declared_services=\(.*[[:space:]]svc:opencode[[:space:]]' "$agent_opencode_serve"
-check "the host service stays until the retire task" test -s "$host_opencode_service"
-check "the host updater stays until the retire task" test -s "$host_opencode_update"
-check "the host updater timer stays until the retire task" test -s "$host_opencode_timer"
-check "the host service keeps its own session store" \
-  grep -q "serve --service" "$host_opencode_service"
-check "the host service does not mount the container store" \
-  lacks '/var/lib/state/agent/general/opencode' "$host_opencode_service"
-check "the host service does not name the container port" lacks '49375' "$host_opencode_service"
+check "the retired host OpenCode service file is absent" \
+  no_file_exists "$host_opencode_service"
+check "the retired host OpenCode updater file is absent" \
+  no_file_exists "$host_opencode_update"
+check "the retired host OpenCode timer file is absent" \
+  no_file_exists "$host_opencode_timer"
+check "the extension ships no retired host OpenCode service" \
+  does_not_ship '/usr/lib/systemd/user/opencode.service'
+check "the extension ships no retired host OpenCode updater" \
+  does_not_ship '/usr/lib/systemd/user/opencode-update.service'
+check "the extension ships no retired host OpenCode timer" \
+  does_not_ship '/usr/lib/systemd/user/opencode-update.timer'
+check "the image writes no retired host OpenCode wants link" \
+  lacks '/etc/systemd/user/default.target.wants/opencode.service' "$sysext_tmpfiles"
+check "the image writes no retired host OpenCode timer link" \
+  lacks '/etc/systemd/user/timers.target.wants/opencode-update.timer' "$sysext_tmpfiles"
+check "agent-opencode keeps the retired host session store out" \
+  lacks_directive '.local/share/opencode'
 check "the sdlc wrapper prefers the current CLI module" \
   has 'for module in sdlc_commands.py sdlc_issues.py; do' images/nanobot/bin/sdlc
 check "the sdlc wrapper names the state checkout" \

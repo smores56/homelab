@@ -3660,89 +3660,50 @@ anyone holding the terminal token. It is a deliberate trade, not a side effect.
 ### 7.3 OpenCode for the phone app
 
 `https://opencode.<tailnet>.ts.net/` is OpenCode's V2 server, paired with the
-OpenCode app. `opencode.service` is a machine-owned user unit for the same
-reason the terminal is one: the server runs tools as the owner from the owner's
-home, and SELinux allows the owner's login domain to execute a home binary where
-a system service would be denied. The binary is not the image's or the
-extension's: the operator installs it with OpenCode's curl installer, which is
-the installation `opencode upgrade` moves, and the unit runs
-`~/.opencode/bin/opencode serve --service`. `ConditionPathExists` makes a host
-that has not run the installer skip the unit instead of crash-looping, and
-`opencode-update.timer` runs `opencode upgrade` weekly. The extension ships the
-units, the image's tmpfiles fragment writes their wants links, and linger starts
-the owner's manager at boot, so a merge lands them without a reboot. Serve
-terminates TLS for `svc:opencode`. The Service itself is declared in
-`tofu/tailscale.tf`; apply the tailnet policy before the host's reconciler runs,
-or the first advertise fails until the Service exists.
+OpenCode app, and the server is `agent-opencode` in the agent sandbox (§7.4).
+Serve terminates TLS for `svc:opencode` and forwards to the container's loopback
+publish on 49375; once the host retirement in §7.4 has run, the host has no
+OpenCode listener, no user unit and no `~/.local/share/opencode` session store.
 
-Install and configure it as the owner, not root: the binary, the service config
-and the session database all follow `HOME`, and `-H` is what makes that the
-owner's home. Stop the unit before the `service set` commands: changing a
-setting stops the background server itself, and a systemd-owned server would be
-restarted by `Restart=always` before the new config is in place.
+The Service is declared in `tofu/tailscale.tf`; apply the tailnet policy before
+the host's reconciler runs, or the first advertise fails until the Service
+exists.
+
+Pair the phone against the Service name, not the loopback address, so the app
+stores the tailnet URL. The link is one-time and expires in five minutes:
 
 ```sh
-sudo -u smores -H sh -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'
-sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
-  systemctl --user stop opencode.service
-sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set port 49374
-sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set password "$(openssl rand -hex 24)"
-sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set env NEURALWATT_API_KEY '<value>'
-sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set env TINYFISH_API_KEY '<value>'
-sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
-  systemctl --user start opencode.service
+sudo podman exec agent-opencode opencode pair --url https://opencode.<tailnet>.ts.net
 ```
 
-The two provider keys are the same pair the desktop's service carries; the
-values come from the password manager and never from this repository. The
-password is the second gate after the tailnet, and a paired app stays signed in
-until it changes, so store it in the password manager.
-
-Pair the phone from the owner's account. The link is one-time and expires in
-five minutes; `--url` makes it name the Service instead of localhost, so the app
-stores the tailnet URL.
+The host-local proof is the container, its loopback port and the Service, in
+that order. The secret file is root-only, so read it in the substitution rather
+than on the command line:
 
 ```sh
-sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
-  /var/home/smores/.opencode/bin/opencode pair \
-  --url https://opencode.<tailnet>.ts.net
-```
-
-The host-local proof is the server, its owner and the Service, in that order:
-
-```sh
-sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
-  systemctl --user is-active opencode.service
-sudo -u smores -H sh -c 'curl -fsS -u "opencode:$(jq -r .password "$HOME/.config/opencode/service.json")" \
-  http://127.0.0.1:49374/api/info'
+sudo systemctl is-active agent-opencode.service
+sudo sh -c 'curl -fsS -u "opencode:$(cat /run/homelab/secrets/agent-ui-general-password.yaml)" \
+  http://127.0.0.1:49375/api/info'
 tailscale serve status --json | jq '.Services["svc:opencode:443"]'
 ```
 
-**The server is the owner's full tool environment, not a sandbox.** A paired
-session can read and write everything the `smores` account can, including
-`~/Repos`, `~/.ssh` and the decrypted secrets the owner can reach, and it can run
-any program the owner can. The tailnet grant is owner-only and the password is
+**The server is the sandbox's tool environment, not the host's.** A paired
+session reads and writes `/srv/git`, `/srv/books` and the general session dataset
+through the container's mounts; it cannot read `~/Repos`, `~/.ssh` or the
+owner's decrypted secrets. The tailnet grant is owner-only and the password is
 the second gate, so treat the pairing as an SSH key: rotate the password, which
 signs every paired session out, when a device is lost. It is tailnet-only and
 the public edge does not proxy it.
 
-`opencode-update.timer` replaces the binary every Sunday; the running server
-keeps the inode it started with, so the new version lands on
-`systemctl --user restart opencode.service`. The timer runs the upgrade as the
-owner, so the tool's release channel is trusted to replace a binary that runs as
-`smores`; stopping the timer and installing a version by hand is the pinned
-alternative. The session store under `~/.local/share/opencode` is outside every
-dataset and every `home_state` row, so a reinstall loses the history even though
-a reboot does not.
-
 ### 7.4 OpenCode in the agent sandbox
 
-The phone app's long-term home is `agent-opencode`, a sibling of `agent-general`
-on `agent-general.network` (SDLC agent sandbox). The host user service above is
-the rollback and is retired after the container has served a full week; until
-then it keeps port 49374 and its own `~/.local/share/opencode`, and the
-container keeps 49375 and `/var/lib/state/agent/general/opencode`. They cannot
-share a port or a session store.
+The phone app's server is `agent-opencode`, a sibling of `agent-general` on
+`agent-general.network` (SDLC agent sandbox). The host user service and its
+weekly updater are retired from the tree: after the cleanup below, nothing on
+the host listens on 49374 or writes `~/.local/share/opencode` any more, and the
+container keeps 49375 and `/var/lib/state/agent/general/opencode`. This section
+is the container's shape, update path and retirement cleanup; pairing and the
+route proof are §7.3.
 
 The OpenCode install is not image content. `/opt/opencode` is a nested volume in
 the same dataset (`/var/lib/state/agent/general/opencode/opt/opencode`): the
@@ -3818,26 +3779,61 @@ sudo sh -c 'cd /var/lib/state/agent/general/opencode/opt/opencode &&
 sudo systemctl start agent-opencode.service
 ```
 
-The loopback health check uses the same basic-auth shape as the host service.
-The secret file is root-only, so read it in the substitution rather than on the
-command line:
+The loopback health check and the phone pairing are §7.3.
+
+`svc:opencode` points at 49375. Rolling this step back is reverting this change
+and restarting `tailscale-serve.service`; do not restore the host user service
+as a fallback, because that is the second listener and second session store this
+change removes.
+
+#### Retiring the host service on the live host
+
+The host user service and its weekly updater are no longer image or extension
+content: the three unit files, their payload rows and the tmpfiles wants links
+are gone, and no live host boots them. The host that ran them before the merge
+may still have the owner's manager holding `opencode.service` running from its
+deleted file, so stop it once as the owner. Run the first block **before** the
+merge that removes the files, while the unit still exists; if the merge already
+landed, the stop may answer "Unit opencode.service could not be found" and there
+is nothing left to stop.
+
+From the owner's account on smortress (`ssh smortress` as `smores`):
 
 ```sh
-sudo sh -c 'curl -fsS -u "opencode:$(cat /run/homelab/secrets/agent-ui-general-password.yaml)" \
-  http://127.0.0.1:49375/api/info'
+systemctl --user stop opencode.service opencode-update.timer opencode-update.service
+systemctl --user disable opencode.service opencode-update.timer
+rm -f ~/.config/systemd/user/default.target.wants/opencode.service \
+  ~/.config/systemd/user/timers.target.wants/opencode-update.timer
+```
+
+After the merge has removed the three files, reload the owner's manager and
+remove the global wants links the old image wrote under `/etc/systemd/user`:
+
+```sh
+systemctl --user daemon-reload
+sudo rm -f /etc/systemd/user/default.target.wants/opencode.service \
+  /etc/systemd/user/timers.target.wants/opencode-update.timer
+systemctl --user status opencode.service opencode-update.timer
+```
+
+Both status lines must say the units could not be found.
+
+Prove the port and the route: nothing listens on 49374, the container owns
+49375, and Serve still names the container:
+
+```sh
+ss -ltn | grep 49374 || echo "no host OpenCode listener"
+sudo systemctl is-active agent-opencode.service
 tailscale serve status --json | jq '.Services["svc:opencode:443"]'
 ```
 
-Pair the phone against the Service name, not the loopback address, so the app
-stores the tailnet URL. The link is one-time and expires in five minutes:
+Once the phone has paired with the container and any history on the host has
+been exported, the old installer and session store are dead weight. Removing
+them does not touch the container's dataset:
 
 ```sh
-sudo podman exec agent-opencode opencode pair --url https://opencode.<tailnet>.ts.net
+rm -rf ~/.opencode ~/.local/share/opencode
 ```
-
-`svc:opencode` now points at 49375. Rolling this step back is reverting this
-change and restarting `tailscale-serve.service`; the host user service and its
-timer are still installed until the retire task.
 
 ## 8. Decommission evidence
 
