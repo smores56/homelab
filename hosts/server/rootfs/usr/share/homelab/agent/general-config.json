@@ -37,7 +37,8 @@
         "url": "http://tinyfish-proxy:18009/mcp",
         "enabled_tools": [
           "search",
-          "fetch_content"
+          "fetch_content",
+          "run_web_automation"
         ],
         "tool_timeout": 60
       }

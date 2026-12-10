@@ -9,8 +9,8 @@
 # that joins the bridge, the bridge's own subnet and DNS are allowed, both
 # proxies keep working, public egress keeps working, and the tailnet, RFC1918,
 # link-local and loopback destinations are dropped. The live reachability proof
-# from agent-general, agent-opencode and the future agent-browser is §7.5 of the
-# runbook; this section holds the tree to the mechanism the boot uses.
+# from agent-general and agent-opencode is §7.5 of the runbook; this section
+# holds the tree to the mechanism the boot uses.
 
 agent_egress_script=hosts/server/scripts/agent-general-egress.sh
 agent_egress_policy=hosts/server/rootfs/usr/share/homelab/nftables/agent-general.nft
@@ -173,5 +173,7 @@ check "the runbook names the egress helper" \
   has 'agent-general-egress' "$agent_egress_runbook"
 check "the runbook's live check reads the table" \
   has 'nft list table inet agent_general_egress' "$agent_egress_runbook"
-check "the runbook proves the policy from all three containers" \
-  has 'agent-browser' "$agent_egress_runbook"
+check "the runbook proves the policy from both agent containers" \
+  has 'for c in agent-general agent-opencode; do' "$agent_egress_runbook"
+check "the runbook does not name the dropped browser sidecar" \
+  lacks 'agent-browser' "$agent_egress_runbook"
