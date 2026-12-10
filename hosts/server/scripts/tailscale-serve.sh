@@ -119,8 +119,8 @@ fi
 
 # OpenCode's server (runbook §7.3): the phone app pairs against the Service
 # name. The container publishes 127.0.0.1:49375 and binds the wildcard address
-# inside its own network namespace; the host user service still owns 49374 and
-# has no route, so the name and the port cannot be served by the wrong process.
+# inside its own network namespace; the host user service and its 49374 port are
+# retired, so this Service and the container are the only pair.
 if ! "$tailscale_bin" serve --bg --service=svc:opencode --https=443 http://127.0.0.1:49375; then
   fail "could not advertise the OpenCode server on svc:opencode https/443"
 fi

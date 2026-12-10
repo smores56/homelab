@@ -4,7 +4,7 @@
 # The boundary is the mounts. `/srv/git` and `/srv/books` are the two live trees
 # the agent writes; the session store is the detached general state dataset under
 # `/var/lib/state/agent/general/opencode`, so a restart keeps history and the
-# host user service's `~/.local/share/opencode` is never shared. The running
+# retired host's `~/.local/share/opencode` is never shared. The running
 # OpenCode tree is a second volume from the same dataset: the image only ships a
 # bootstrap, and `agent-opencode-update` seeds `/opt/opencode`, upgrades it from
 # the official release, and keeps the previous tree as `last-good`. The estate's
@@ -21,9 +21,10 @@
 # name, so this container holds neither provider key.
 #
 # The publish is loopback-only and tailscale-serve names it `svc:opencode`. The
-# retired host service keeps its own 49374 port and its own session store until
-# the retire task; this container uses 49375 and the state volume, so the two
-# cannot collide.
+# host user service and its 49374 port are retired, and its
+# `~/.local/share/opencode` session store is never mounted; this container uses
+# 49375 and the state volume, so there is no second listener or second store to
+# collide with.
 [Unit]
 Description=OpenCode server in the agent-general sandbox
 Requires=zfs-ready@state.service zfs-ready@raw-git.service zfs-ready@raw-books.service sops-decrypt.service quadlet-secrets.service agent-config.service
