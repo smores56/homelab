@@ -95,6 +95,12 @@ curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 
 install -m 0644 -- "$repository/terra.repo" /etc/yum.repos.d/terra.repo
 install -m 0644 -- "$repository/key" "/etc/pki/rpm-gpg/RPM-GPG-KEY-terra$releasever"
 rpm --import "$repository/key"
+# The table carries Fedora packages as well as Terra's (the desktop apps and
+# their preview stack). Import the release key the base image ships the same way
+# the image build does, or the signature check below rejects every Fedora RPM.
+fedora_key="/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-$(uname -m)"
+[[ -r $fedora_key ]] || die "no Fedora release key: $fedora_key"
+rpm --import "$fedora_key"
 
 # The listed packages only: the dependency closure is the image's, resolved by
 # its own dnf5 from the same table, so downloading it here would ship a second

@@ -159,6 +159,13 @@ recipe=lib/sysext/build.sh
     grep -qF 'download --arch="$(uname -m)" --arch=noarch' hosts/laptop/Containerfile
 }
 
+@test "Fedora-signed payloads import the release key before checksig" {
+    # The table carries Fedora packages too. Terra's key alone leaves them
+    # untrusted, and the publish stops on the first one.
+    grep -qF 'RPM-GPG-KEY-fedora-$releasever-$(uname -m)' lib/sysext/terra-pair.sh
+    grep -qF 'rpm --import "$fedora_key"' lib/sysext/terra-pair.sh
+}
+
 @test "the publish proves the pair against the image the host runs" {
     grep -qF 'ldd "$file"' "$workflow"
     grep -qF '"$IMAGE_REPO:latest"' "$workflow"
