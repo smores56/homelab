@@ -15,9 +15,9 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 
 | File | Owns |
 | --- | --- |
-| `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, and the NymVPN pin a refresh edits. The shared CI pins (cosign) keep one copy in `lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
-| `Containerfile` | the derived image: one explicit package set, config copy, unit enables, `bootc container lint` |
-| `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login` and `sudo` PAM stacks, the FIDO2 mapping the `sudo` stack reads, and the session-start reminder |
+| `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual 1Password and Waterfox pins. The shared CI pins (cosign) keep one copy in `lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
+| `Containerfile` | the derived image: one explicit package set, the hash-pinned 1Password RPM and Waterfox tarball, config copy, unit enables, `bootc container lint` |
+| `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the FIDO2 mapping they read, the 1Password policy and browser allowlist, the native Waterfox desktop entry and native-messaging manifests, and the session-start reminder |
 | `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the Terra pair, `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
 | `scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
 | `scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
@@ -197,12 +197,21 @@ from Fedora 45 updates at the same moment; the image's
 `/usr/share/image-manifest/package-manifest` are how a given build is identified
 after the fact.
 
-Two exceptions, both absent from Fedora:
+Four exceptions, all absent from Fedora:
 
 - NymVPN publishes no RPM (`.deb`, AUR, AppImage, Flatpak and a shell installer
   only), so the Containerfile vendors the pinned release tarball: the daemon and
   the CLI, checked against the per-architecture sha256 in `pins.env`.
   `scripts/refresh-pins.sh` is what moves that pin.
+- 1Password publishes an RPM but no Fedora package, and its Flatpak cannot use
+  system authentication, the browser link or the SSH agent. The image installs
+  the native, hash-pinned stable-channel RPM; `rootfs/` replaces the generated
+  policy and browser allowlist with this host's user and Waterfox. The pin is
+  manual.
+- Waterfox publishes no RPM. The image unpacks its hash-pinned release tarball
+  into `/opt/waterfox` because a Flatpak browser cannot connect to the native
+  1Password app; the same `~/.waterfox` profile the Flatpak used carries over.
+  The pin is manual.
 - Zellij publishes no RPM, and the release that carries `zellij remote` is not
   out yet: `smores56/zellij-build` builds an upstream commit plus its patch
   series and publishes the GNU tarball, the only build with the desktop

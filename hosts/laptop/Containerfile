@@ -7,11 +7,18 @@
 #
 # The base is the moving fedora-bootc release tag, resolved to a digest at build
 # time. Everything added here is a distribution package from that base's Fedora
-# repositories, the configuration under rootfs/, or one of three documented
-# exceptions: NymVPN's release tarball, the GNU Zellij build, and Terra's
-# nightly Umbriel and portal; none of them is a Fedora package, and only
-# Terra's pair is an RPM. No image signing key, secret or per-machine state
-# enters the image.
+# repositories, the configuration under rootfs/, or one of five documented
+# exceptions: NymVPN's release tarball, the GNU Zellij build, Terra's nightly
+# Umbriel and portal, 1Password's vendor RPM, and Waterfox's release tarball.
+# None of them is a Fedora package; Terra's pair and 1Password are RPMs. No
+# image signing key, secret or per-machine state enters the image.
+#
+# 1Password is the one GUI app in the image rather than a Flatpak. Its Linux
+# system authentication is a polkit/PAM path, and the Flatpak supports neither
+# that nor the browser/SSH-agent integrations, so the native RPM is the only
+# install that can unlock with the same YubiKey as sudo. Waterfox is native for
+# the other half of that link: 1Password's own documentation says a Flatpak
+# browser cannot talk to the native app. Both are pinned in pins.env.
 
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
@@ -31,6 +38,13 @@ ARG NYM_SHA256_ARM64
 # tarball like tang does.
 ARG TAILSCALE_VERSION
 ARG TAILSCALE_SHA256_AMD64
+# 1Password's stable-channel RPM and Waterfox's self-contained tarball are
+# pinned by version and hash; both vendors publish a channel, not a Fedora
+# package. Only the laptop's x86_64 build carries them.
+ARG ONEPASSWORD_VERSION
+ARG ONEPASSWORD_SHA256_AMD64
+ARG WATERFOX_VERSION
+ARG WATERFOX_SHA256_AMD64
 
 LABEL org.opencontainers.image.title="smorespro image" \
       org.opencontainers.image.description="Fedora bootc base with an Umbriel session for the smorespro laptop" \
@@ -96,6 +110,10 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # terminal truncates; the package supplies /usr/bin/wl-copy and
 # /usr/bin/wl-paste, which the build asserts below.
 #
+# xwayland-satellite is explicit: it used to arrive in Terra's pair dependency
+# closure, but the current pair no longer pulls it and the session's rootless
+# Xwayland path needs /usr/bin/xwayland-satellite, which the build asserts.
+#
 # dbus-tools supplies /usr/bin/dbus-update-activation-environment, which
 # start-umbriel calls to copy WAYLAND_DISPLAY, DISPLAY, XDG_CURRENT_DESKTOP,
 # XDG_SESSION_TYPE and UMBRIEL_SOCKET into the session bus's activation
@@ -147,7 +165,7 @@ RUN set -eux; \
 
 RUN set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
-      noctalia greetd dbus-tools xorg-x11-server-Xwayland \
+      noctalia greetd dbus-tools xorg-x11-server-Xwayland xwayland-satellite \
       xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-gnome \
       pipewire wireplumber pipewire-alsa pipewire-pulseaudio pipewire-utils alsa-ucm rtkit \
       speech-dispatcher speech-dispatcher-espeak-ng speech-dispatcher-utils \
@@ -175,6 +193,67 @@ RUN set -eux; \
     rm -rf /var/cache/dnf /var/cache/libdnf5 /var/cache/libX11 /var/cache/swcatalog \
       /var/lib/dnf /var/cache/ldconfig /var/log/dnf5.log /var/log/dnf5.log.*; \
     rm -rf /run/dnf /run/selinux-policy /run/tuned
+
+# 1Password's native RPM is the only install that supports system
+# authentication, the browser extension's link to the app and the SSH agent;
+# the Flatpak's sandbox breaks all three. The RPM is downloaded at the pinned
+# version, verified against pins.env, and installed with dnf5 so its Fedora
+# dependency closure resolves. The %post creates the onepassword groups, the
+# polkit action, /etc/1password/custom_allowed_browsers, and the setuid
+# chrome-sandbox / setgid BrowserSupport modes; the asserts below prove what the
+# image must keep. The vendor repo file is removed: bootc updates this host, not
+# dnf. rootfs/ then overwrites the policy and allowlist with this host's user
+# and browser.
+RUN set -eux; \
+    case "$(uname -m)" in \
+      x86_64) op_sha="${ONEPASSWORD_SHA256_AMD64}" ;; \
+      *) echo "no 1Password RPM for $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    getent group onepassword >/dev/null || groupadd --system --gid 960 onepassword; \
+    getent group onepassword-mcp >/dev/null || groupadd --system --gid 961 onepassword-mcp; \
+    curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 600 \
+      -o /tmp/1password.rpm \
+      "https://downloads.1password.com/linux/rpm/stable/x86_64/1password-${ONEPASSWORD_VERSION}.x86_64.rpm"; \
+    printf '%s  %s\n' "$op_sha" /tmp/1password.rpm | sha256sum -c -; \
+    dnf5 -y --setopt=install_weak_deps=False install /tmp/1password.rpm; \
+    rm -f /tmp/1password.rpm /etc/yum.repos.d/1password.repo; \
+    dnf5 clean all; \
+    rm -rf /run/dnf /var/cache/libdnf5 /var/lib/dnf /var/log/dnf5.log /var/log/dnf5.log.*; \
+    test -x /opt/1Password/1password; \
+    test -x /usr/bin/1password; \
+    test -s /etc/1password/custom_allowed_browsers; \
+    test -s /usr/share/polkit-1/actions/com.1password.1Password.policy; \
+    test "$(getent group onepassword | cut -d: -f3)" = 960; \
+    test "$(getent group onepassword-mcp | cut -d: -f3)" = 961; \
+    test "$(stat -c %a /opt/1Password/chrome-sandbox)" = 4755; \
+    test "$(stat -c %G /opt/1Password/1Password-BrowserSupport)" = onepassword; \
+    test "$(stat -c %G /opt/1Password/1password-mcp)" = onepassword-mcp
+
+# Waterfox is self-contained; it needs no RPM dependency closure beyond the
+# GTK3/NSS stack 1Password already pulled. The tarball is verified, unpacked
+# into /opt, and symlinked; the desktop file and native-messaging manifests are
+# rootfs/ files because they are this host's configuration, not the vendor's.
+RUN set -eux; \
+    case "$(uname -m)" in \
+      x86_64) wf_arch=x86_64; wf_sha="${WATERFOX_SHA256_AMD64}" ;; \
+      *) echo "no Waterfox tarball for $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 600 \
+      -o /tmp/waterfox.tar.bz2 \
+      "https://cdn.waterfox.com/waterfox/releases/${WATERFOX_VERSION}/Linux_${wf_arch}/waterfox-${WATERFOX_VERSION}.tar.bz2"; \
+    printf '%s  %s\n' "$wf_sha" /tmp/waterfox.tar.bz2 | sha256sum -c -; \
+    mkdir -p /opt/waterfox; \
+    tar -xjf /tmp/waterfox.tar.bz2 -C /tmp; \
+    cp -a /tmp/waterfox/. /opt/waterfox/; \
+    ln -sfn /opt/waterfox/waterfox /usr/bin/waterfox; \
+    for size in 16 22 24 32 48 64 128 256; do \
+      install -D -m 0644 "/opt/waterfox/browser/chrome/icons/default/default${size}.png" \
+        "/usr/share/icons/hicolor/${size}x${size}/apps/waterfox.png"; \
+    done; \
+    rm -rf /tmp/waterfox /tmp/waterfox.tar.bz2; \
+    test -x /opt/waterfox/waterfox; \
+    test "$(/opt/waterfox/waterfox --version | head -n1)" = "BrowserWorks Waterfox ${WATERFOX_VERSION}"; \
+    ! ldd /opt/waterfox/waterfox-bin | grep -q 'not found'
 
 # Tailscale v1.106 is the first release with the hybrid ML-KEM-768 WireGuard
 # handshake, and Fedora 45 ships 1.102.5. The package stays for the unit it
