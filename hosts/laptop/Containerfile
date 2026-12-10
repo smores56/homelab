@@ -7,18 +7,22 @@
 #
 # The base is the moving fedora-bootc release tag, resolved to a digest at build
 # time. Everything added here is a distribution package from that base's Fedora
-# repositories, the configuration under rootfs/, or one of five documented
+# repositories, the configuration under rootfs/, or one of six documented
 # exceptions: NymVPN's release tarball, the GNU Zellij build, Terra's nightly
-# Umbriel, portal and Ghostty, 1Password's vendor RPM, and Waterfox's release
-# tarball. None of them is a Fedora package; Terra's packages and 1Password are
-# RPMs. No image signing key, secret or per-machine state enters the image.
+# Umbriel, portal and Ghostty, RPM Fusion's Steam and Discord, 1Password's
+# vendor RPM, and Waterfox's release tarball. None of them is a Fedora package;
+# Terra's packages, RPM Fusion's pair and 1Password are RPMs. No image signing
+# key, secret or per-machine state enters the image.
 #
-# 1Password is the one GUI app in the image rather than a Flatpak. Its Linux
-# system authentication is a polkit/PAM path, and the Flatpak supports neither
-# that nor the browser/SSH-agent integrations, so the native RPM is the only
-# install that can unlock with the same YubiKey as sudo. Waterfox is native for
-# the other half of that link: 1Password's own documentation says a Flatpak
-# browser cannot talk to the native app. Both are pinned in pins.env.
+# 1Password, Steam and Discord are the GUI apps the image owns rather than
+# Flatpaks. 1Password's Linux system authentication is a polkit/PAM path, and
+# the Flatpak supports neither that nor the browser/SSH-agent integrations, so
+# the native RPM is the only install that can unlock with the same YubiKey as
+# sudo. Waterfox is native for the other half of that link: 1Password's own
+# documentation says a Flatpak browser cannot talk to the native app. Both are
+# pinned in pins.env. Steam and Discord are RPM Fusion's native packages: the
+# 32-bit closure, controller rules and host audio are the integration a sandbox
+# cannot provide, and both clients update themselves after the image seeds them.
 #
 # Ghostty is the backup terminal and rides the runtime extension with Zellij:
 # the image installs its Fedora dependency closure (gtk4-layer-shell and
@@ -179,6 +183,29 @@ RUN set -eux; \
     rm -rf /tmp/deps; \
     dnf5 -y remove terra-release terra-gpg-keys; \
     rm -f /etc/yum.repos.d/terra.repo /etc/pki/rpm-gpg/RPM-GPG-KEY-terra*; \
+    dnf5 clean all
+
+# Steam and Discord are RPM Fusion nonfree: neither is a Fedora package, and
+# both are proprietary clients whose host integration is the reason to run them
+# natively. The release RPM carries the repo files and key; the image installs
+# it, uses the repo, then removes the release package so only the apps and their
+# rpmdb key remain. Steam's 32-bit closure is the image's; both clients update
+# themselves after the image seeds them. steam-devices is Fedora's controller
+# rule set, not an RPM Fusion package.
+RUN set -eux; \
+    releasever="$(rpm -E %fedora)"; \
+    curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 120 \
+      -o /tmp/rpmfusion-nonfree-release.rpm \
+      "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${releasever}.noarch.rpm"; \
+    mkdir -p /tmp/rpmfusion; \
+    cd /tmp/rpmfusion; \
+    rpm2cpio /tmp/rpmfusion-nonfree-release.rpm | cpio -idm --quiet; \
+    rpm --import "/tmp/rpmfusion/usr/share/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-nonfree-fedora-${releasever}"; \
+    dnf5 -y --setopt=install_weak_deps=False \
+      --setopt=localpkg_gpgcheck=True install /tmp/rpmfusion-nonfree-release.rpm; \
+    dnf5 -y --setopt=install_weak_deps=False install steam steam-devices discord; \
+    dnf5 -y remove rpmfusion-nonfree-release; \
+    rm -rf /tmp/rpmfusion /tmp/rpmfusion-nonfree-release.rpm; \
     dnf5 clean all
 
 RUN set -eux; \
@@ -614,6 +641,16 @@ RUN set -eux; \
 RUN set -eux; \
     test -f /usr/lib64/libgtk4-layer-shell.so.0; \
     rpm -q ncurses-term >/dev/null
+
+# Steam and Discord: RPM Fusion's packages, with the 32-bit closure and the
+# controller rules that are the integration the native clients need. Assert the
+# binaries, Steam's udev rules, and both desktop entries.
+RUN set -eux; \
+    test -x /usr/bin/steam; \
+    test -x /usr/bin/discord; \
+    test -f /usr/lib/udev/rules.d/60-steam-input.rules; \
+    test -e /usr/share/applications/steam.desktop; \
+    test -e /usr/share/applications/discord.desktop
 
 # The activation-environment import start-umbriel performs, and the one command
 # it calls: dbus-broker ships the daemon and the launch helper, never the

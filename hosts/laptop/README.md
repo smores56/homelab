@@ -16,7 +16,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | File | Owns |
 | --- | --- |
 | `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual 1Password and Waterfox pins. The shared CI pins (cosign) keep one copy in `lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
-| `Containerfile` | the derived image: one explicit package set, the hash-pinned 1Password RPM and Waterfox tarball, config copy, unit enables, `bootc container lint` |
+| `Containerfile` | the derived image: one explicit package set, RPM Fusion's Steam and Discord, the hash-pinned 1Password RPM and Waterfox tarball, config copy, unit enables, `bootc container lint` |
 | `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the FIDO2 mapping they read, the 1Password policy and browser allowlist, the native Waterfox desktop entry and native-messaging manifests, and the session-start reminder |
 | `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the Terra package set (the Umbriel pair and Ghostty), `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
 | `scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
@@ -198,7 +198,7 @@ from Fedora 45 updates at the same moment; the image's
 `/usr/share/image-manifest/package-manifest` are how a given build is identified
 after the fact.
 
-Five exceptions, all absent from Fedora:
+Six exceptions, all absent from Fedora:
 
 - NymVPN publishes no RPM (`.deb`, AUR, AppImage, Flatpak and a shell installer
   only), so the Containerfile vendors the pinned release tarball: the daemon and
@@ -223,6 +223,10 @@ Five exceptions, all absent from Fedora:
   Zellij, and the image installs its Fedora dependency closure (`gtk4-layer-shell`
   and `ncurses-term`) so the publish's `ldd` gate passes. Its palette, font and
   opacity are a dotfile.
+- Steam and Discord are RPM Fusion nonfree packages. The image installs the
+  release package to trust the repo, installs `steam`, `steam-devices` and
+  `discord`, then removes the release package; the 32-bit closure and the udev
+  rules stay. Both clients update themselves after that.
 
 ImageMagick and jq come from Fedora; Dolphin is a Flatpak from the dotfiles'
 desktop lane.
