@@ -109,6 +109,19 @@ else
   bad "the image resolves the pair's closure; the sysext carries the pair"
 fi
 
+# Ghostty rides the extension with Zellij: the image carries its Fedora
+# dependency closure, and the extension carries the Terra RPM. The publish's
+# ldd gate is what proves the split holds.
+if grep -qxF 'ghostty' sysext/packages.txt &&
+  grep -qxF 'ghostty-terminfo' sysext/packages.txt &&
+  grep -qE '^ +(.* )?gtk4-layer-shell[ ;]' Containerfile &&
+  grep -qE '^ +(.* )?ncurses-term[ ;]' Containerfile &&
+  ! grep -q 'test -x /usr/bin/ghostty' Containerfile; then
+  ok "the backup terminal rides the extension with its closure in the image"
+else
+  bad "the backup terminal rides the extension with its closure in the image"
+fi
+
 # start-umbriel copies the session variables into the D-Bus activation
 # environment with dbus-update-activation-environment. The base ships
 # dbus-broker alone, so a missing dbus-tools leaves the bus on its launch-time

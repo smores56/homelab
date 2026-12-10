@@ -12,6 +12,7 @@
 #
 # The compositor and its portal are the other kind of row (SDLC #1265): their
 # package names live in packages.txt, the publish resolves Terra's current signed
-# pair and extracts it with lib/sysext/rpm-payload.sh, and these rows are layered
-# over that tree afterwards -- so the config above wins over the RPM's own copy.
+# packages and extracts them with lib/sysext/rpm-payload.sh, and these rows are
+# layered over that tree afterwards -- so the config above wins over the RPM's
+# own copy.
 hosts/laptop/sysext/usr/share/umbriel/config.toml	/usr/share/umbriel/config.toml

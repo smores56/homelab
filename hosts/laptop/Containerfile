@@ -9,9 +9,9 @@
 # time. Everything added here is a distribution package from that base's Fedora
 # repositories, the configuration under rootfs/, or one of five documented
 # exceptions: NymVPN's release tarball, the GNU Zellij build, Terra's nightly
-# Umbriel and portal, 1Password's vendor RPM, and Waterfox's release tarball.
-# None of them is a Fedora package; Terra's pair and 1Password are RPMs. No
-# image signing key, secret or per-machine state enters the image.
+# Umbriel, portal and Ghostty, 1Password's vendor RPM, and Waterfox's release
+# tarball. None of them is a Fedora package; Terra's packages and 1Password are
+# RPMs. No image signing key, secret or per-machine state enters the image.
 #
 # 1Password is the one GUI app in the image rather than a Flatpak. Its Linux
 # system authentication is a polkit/PAM path, and the Flatpak supports neither
@@ -19,6 +19,12 @@
 # install that can unlock with the same YubiKey as sudo. Waterfox is native for
 # the other half of that link: 1Password's own documentation says a Flatpak
 # browser cannot talk to the native app. Both are pinned in pins.env.
+#
+# Ghostty is the backup terminal and rides the runtime extension with Zellij:
+# the image installs its Fedora dependency closure (gtk4-layer-shell and
+# ncurses-term), and the extension carries Terra's RPM. A terminal update then
+# needs no image rebuild or reboot; the tradeoff is that a failed extension
+# merge takes both terminals with it.
 
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
@@ -116,6 +122,10 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # shows an error instead of its window. The AppImage updates itself in $HOME,
 # so the image owns only this compatibility layer; the launcher is a dotfile.
 #
+# gtk4-layer-shell and ncurses-term are Ghostty's dependency closure. The
+# extension carries the Terra RPM; the image owns the two Fedora packages the
+# publish's ldd gate resolves against it.
+#
 # xwayland-satellite is explicit: it used to arrive in Terra's pair dependency
 # closure, but the current pair no longer pulls it and the session's rootless
 # Xwayland path needs /usr/bin/xwayland-satellite, which the build asserts.
@@ -131,10 +141,12 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # source for the compositor and its portal, and it is a build-time source: the
 # image downloads the pair to resolve and install their dependency closure,
 # then removes the pair's RPMs and Terra itself. The runtime sysext carries the
-# compositor and portal files. The repo file and the key that verifies it both
-# come from Terra's own source: terra.repo points gpgkey at a file only
-# terra-gpg-keys installs, so the key has to be in place before the transaction
-# that installs it, or dnf5 cannot read the repository at all.
+# compositor and portal files. Ghostty is the third Terra package: its RPM is
+# removed with the pair's and the extension carries it, while the image
+# installs only its Fedora dependency closure. The repo file and the key that
+# verifies it both come from Terra's own source: terra.repo points gpgkey at a
+# file only terra-gpg-keys installs, so the key has to be in place before the
+# transaction that installs it, or dnf5 cannot read the repository at all.
 COPY hosts/laptop/sysext/packages.txt /run/build/packages.txt
 RUN set -eux; \
     releasever="$(rpm -E %fedora)"; \
@@ -146,10 +158,10 @@ RUN set -eux; \
       "https://raw.githubusercontent.com/terrapkg/packages/f${releasever}/anda/terra/gpg-keys/RPM-GPG-KEY-terra${releasever}"; \
     dnf5 -y --setopt=install_weak_deps=False install terra-release terra-gpg-keys
 
-# The pair's dependency closure: dnf5 resolves what the compositor and portal
-# need, the pair's own RPMs are deleted, and the rest install. The image never
-# carries a compositor or portal file; the sysext does. Terra leaves with the
-# transaction.
+# The Terra packages' dependency closure: dnf5 resolves what the compositor,
+# portal and Ghostty need, their own RPMs are deleted, and the rest install.
+# The image never carries a compositor, portal or Ghostty file; the sysext
+# does. Terra leaves with the transaction.
 #
 # localpkg_gpgcheck verifies a local RPM against the rpmdb's keys, and the base
 # imports none of the Fedora ones -- dnf5 reads them from the repository's
@@ -179,6 +191,7 @@ RUN set -eux; \
       libva-intel-media-driver \
       default-fonts-core-sans glibc-langpack-en dconf gsettings-desktop-schemas \
       gnome-keyring libsecret flatpak \
+      gtk4-layer-shell ncurses-term \
       fuse fuse-libs \
       NetworkManager-wifi NetworkManager-bluetooth wpa_supplicant bluez \
       iwlwifi-mld-firmware \
@@ -595,6 +608,12 @@ RUN set -eux; \
 RUN set -eux; \
     test -f /usr/lib64/libfuse.so.2; \
     test -x /usr/bin/fusermount
+
+# Ghostty rides the extension: the image carries the Fedora closure the
+# publish's ldd gate resolves, not the binary or its desktop entry.
+RUN set -eux; \
+    test -f /usr/lib64/libgtk4-layer-shell.so.0; \
+    rpm -q ncurses-term >/dev/null
 
 # The activation-environment import start-umbriel performs, and the one command
 # it calls: dbus-broker ships the daemon and the launch helper, never the

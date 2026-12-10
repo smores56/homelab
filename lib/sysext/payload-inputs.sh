@@ -3,16 +3,17 @@
 #
 #   lib/sysext/payload-inputs.sh --host laptop
 #
-# The publish publishes this beside the resolved pair, in the same one-line
-# `nevra` asset, so the next run can tell "nothing changed" from "the pair did
-# not move but a row, a recipe fix or the host facts did". Without it a change
-# that reaches only the extension would compare equal to the published pair and
-# never ship: the image prunes the payload rows, so nothing else carries them.
+# The publish publishes this beside the resolved package set, in the same
+# one-line `nevra` asset, so the next run can tell "nothing changed" from "the
+# set did not move but a row, a recipe fix or the host facts did". Without it a
+# change that reaches only the extension would compare equal to the published
+# set and never ship: the image prunes the payload rows, so nothing else carries
+# them.
 #
 # What is in it, and why each is an input to the DDI:
 #
 #   * every file under hosts/<host>/sysext/ -- the manifest and the files it
-#     names (the pair's package table too);
+#     names (the package table too);
 #   * lib/sysext/*.sh -- the stager, the resolver, the builder and the labeler;
 #   * lib/hosts.d/<host>.env -- the release file's ID, version and the
 #     capability the boot fetch waits for;

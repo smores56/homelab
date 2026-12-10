@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Resolve Terra's current signed pair into a sysext payload (SDLC #1265).
+# Resolve Terra's current signed package set into a sysext payload (SDLC #1265).
 #
 #   lib/sysext/terra-pair.sh --releasever 45 --arch x86_64 \
 #     --packages hosts/laptop/sysext/packages.txt \
 #     --payload <dir> --nevra <file>
 #
 # Terra publishes a nightly snapshot and prunes the NEVRA it superseded, so the
-# pair is resolved from its repodata at build time rather than pinned. The RPM
+# packages are resolved from its repodata at build time rather than pinned. The RPM
 # signature is the authenticity check -- the key comes from Terra's own source,
 # the way the image build fetches it -- and the sha256 the extraction re-verifies
 # is the bytes that signature vouched for.
@@ -95,9 +95,9 @@ install -m 0644 -- "$repository/terra.repo" /etc/yum.repos.d/terra.repo
 install -m 0644 -- "$repository/key" "/etc/pki/rpm-gpg/RPM-GPG-KEY-terra$releasever"
 rpm --import "$repository/key"
 
-# The pair only: the dependency closure is the image's, resolved by its own dnf5
-# from the same pair, so downloading it here would ship a second copy of files
-# the merge must not shadow.
+# The listed packages only: the dependency closure is the image's, resolved by
+# its own dnf5 from the same table, so downloading it here would ship a second
+# copy of files the merge must not shadow.
 dnf5 -y --setopt=install_weak_deps=False --releasever "$releasever" \
   download --arch "$arch" --destdir "$work" "${names[@]}"
 
@@ -119,7 +119,7 @@ for name in "${names[@]}"; do
   cp -a -- "$work/extract/$name/usr/." "$payload/usr/"
   resolved+=("$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' "$rpmfile")")
   # The DDI's ARCHITECTURE is the builder's `uname -m` (lib/sysext/build.sh), so a
-  # pair resolved for another architecture would produce an extension that never
+  # package resolved for another architecture would produce an extension that never
   # merges -- silently, because the merge only compares strings.
   [[ ${resolved[-1]} == *."$arch" ]] ||
     die "$name resolved for ${resolved[-1]} on this $arch run"
