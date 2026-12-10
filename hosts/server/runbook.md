@@ -3744,11 +3744,21 @@ then it keeps port 49374 and its own `~/.local/share/opencode`, and the
 container keeps 49375 and `/var/lib/state/agent/general/opencode`. They cannot
 share a port or a session store.
 
+The OpenCode install is not image content. `/opt/opencode` is a nested volume in
+the same dataset (`/var/lib/state/agent/general/opencode/opt/opencode`): the
+image ships only a checksum-pinned bootstrap under `/usr/lib/opencode/bootstrap`,
+and `agent-opencode-update` seeds `current/`, upgrades it from the official
+`anomalyco/opencode` release, and keeps the previous tree as `last-good/`. The
+plugin cache lives inside the selected tree, so plugins move and roll back with
+the binary. The updater runs as uid 1000, writes only this volume, and is bounded
+by `OPENCODE_UPDATE_TIMEOUT` (60 seconds by default); the entrypoint starts the
+last runnable tree when the release check, download or `--version` check fails.
+
 The image is `ghcr.io/smores56/homelab-platform/agent-opencode:latest`, built
-from the signed `agent-runtime` image plus the OpenCode release pinned in
-`lib/pins.env` and the machine-user wrappers. `publish-images.yml` builds and
-signs it on a merge that touches `images/agent-opencode/**`; a manual publish
-uses the same workflow and the `server-image` environment:
+from the signed `agent-runtime` image plus the bootstrap pin and the machine-user
+wrappers. `publish-images.yml` builds and signs it on a merge that touches
+`images/agent-opencode/**`; a manual publish uses the same workflow and the
+`server-image` environment:
 
 ```sh
 gh workflow run publish-images.yml
@@ -3757,8 +3767,9 @@ gh run watch "$(gh run list --workflow=publish-images.yml --limit 1 --json datab
 
 The Quadlet and its config ride the runtime extension. The config is the
 merged `/usr/share/homelab/agent/opencode/opencode.json`, mounted read-only; the
-sessions are the dataset subdirectory the config seed creates. The server
-password is the general deployment's UI password secret, mounted as
+sessions are the dataset subdirectory the config seed creates, and the running
+tree and its `last-good` copy are the `opt/opencode` directory beside it. The
+server password is the general deployment's UI password secret, mounted as
 `/run/secrets/opencode-server-password`; the machine GitHub token is the same
 file `agent-general` mounts. The model and TinyFish traffic go through
 `agent-proxy:18003` and `tinyfish-proxy:18009` by container name, so no provider
@@ -3783,6 +3794,28 @@ sudo systemctl is-active agent-opencode.service
 sudo podman exec agent-opencode git -C /srv/git/github.com/smores56/homelab-platform status --short
 sudo podman exec -w /srv/git/github.com/smores56/ai-sdlc agent-opencode sdlc next
 sudo ls -l /var/lib/state/agent/general/opencode/data/opencode/opencode.db
+```
+
+The startup update is best effort: its log says whether it installed a release
+or kept the previous tree, and `opencode --version` is the version the running
+server execs. `running` is the selected tree (`current` or `last-good`):
+
+```sh
+sudo podman logs agent-opencode 2>&1 | grep agent-opencode-update
+sudo podman exec agent-opencode opencode --version
+sudo readlink -f /var/lib/state/agent/general/opencode/opt/opencode/running
+sudo ls -l /var/lib/state/agent/general/opencode/opt/opencode/
+```
+
+A failed update leaves both trees in place and is not a service failure. To roll
+the running version back by hand, stop the unit, put `last-good` back at
+`current`, and start it; the next start still checks for a newer release:
+
+```sh
+sudo systemctl stop agent-opencode.service
+sudo sh -c 'cd /var/lib/state/agent/general/opencode/opt/opencode &&
+  rm -rf failed && mv current failed && mv last-good current'
+sudo systemctl start agent-opencode.service
 ```
 
 The loopback health check uses the same basic-auth shape as the host service.

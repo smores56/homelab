@@ -4,11 +4,14 @@
 # The boundary is the mounts. `/srv/git` and `/srv/books` are the two live trees
 # the agent writes; the session store is the detached general state dataset under
 # `/var/lib/state/agent/general/opencode`, so a restart keeps history and the
-# host user service's `~/.local/share/opencode` is never shared. The estate's
-# OpenCode config rides the runtime extension and is mounted read-only, and the ai-sdlc
-# checkout's skills are a read-only view of `/srv/git` at a second path. There is
-# no host home, no `/run/user`, no 1Password app socket and no container runtime
-# socket.
+# host user service's `~/.local/share/opencode` is never shared. The running
+# OpenCode tree is a second volume from the same dataset: the image only ships a
+# bootstrap, and `agent-opencode-update` seeds `/opt/opencode`, upgrades it from
+# the official release, and keeps the previous tree as `last-good`. The estate's
+# OpenCode config rides the runtime extension and is mounted read-only, and the
+# ai-sdlc checkout's skills are a read-only view of `/srv/git` at a second path.
+# There is no host home, no `/run/user`, no 1Password app socket and no container
+# runtime socket.
 #
 # The server password is a Podman secret (the general deployment's UI password
 # until a dedicated ciphertext is provisioned), read by the image's entrypoint
@@ -33,11 +36,12 @@ AutoUpdate=registry
 ContainerName=agent-opencode
 Network=agent-general.network
 User=1000:1000
-# The session database, logs, caches and plugin cache all live on the volume;
-# HOME is inside it so an agent-writable `~` never points at the host.
+# The session database, logs and caches all live on the volume; HOME is inside
+# it so an agent-writable `~` never points at the host. XDG_CACHE_HOME is not set
+# here: OpenCode keeps its plugin packages there, and the entrypoint points it
+# inside whichever tree it selected so the plugin set rolls back with the binary.
 Environment=HOME=/var/lib/opencode
 Environment=XDG_DATA_HOME=/var/lib/opencode/data
-Environment=XDG_CACHE_HOME=/var/lib/opencode/cache
 Environment=XDG_STATE_HOME=/var/lib/opencode/state
 # The config is the estate's reviewed file, mounted read-only from the
 # extension's merged tree (`/usr/share/homelab/agent/opencode`). `OPENCODE_CONFIG`
@@ -45,9 +49,10 @@ Environment=XDG_STATE_HOME=/var/lib/opencode/state
 # without moving the read-only mount.
 Environment=OPENCODE_CONFIG=/opt/opencode-config/opencode.json
 Environment=OPENCODE_SERVER_PASSWORD_FILE=/run/secrets/opencode-server-password
-# The updates task owns a volume-resident updater; this slice runs the pinned
-# image binary and must not let OpenCode rewrite itself at startup.
+# The volume-resident updater owns the switch; the running binary must not also
+# rewrite itself at startup.
 Environment=OPENCODE_DISABLE_AUTOUPDATE=true
+Environment=OPENCODE_VOLUME=/opt/opencode
 Environment=TZ=UTC
 # The published port is DNATed to eth0 inside this container, so the server
 # binds the container address rather than loopback. It is not a host listener:
@@ -57,8 +62,14 @@ WorkingDir=/srv/git
 # The release binary and the wrappers are image content; `/opt/opencode-config`
 # is the extension's reviewed config, read-only, and `/opt/opencode-skills` is
 # the ai-sdlc checkout's skills tree as a read-only view. The writable paths are
-# exactly the session volume and the two live data trees.
+# exactly the session volume, the running/previous OpenCode trees and plugins,
+# and the two live data trees.
 Volume=/var/lib/state/agent/general/opencode:/var/lib/opencode:rw,z
+# The running tree, its last-good copy and the plugin cache are one nested
+# volume inside the session dataset, so one snapshot restores the server state
+# and the OpenCode release it was running together. The image only carries the
+# checksum-pinned bootstrap; the entrypoint seeds and updates this tree.
+Volume=/var/lib/state/agent/general/opencode/opt/opencode:/opt/opencode:rw,z
 Volume=/srv/git:/srv/git
 Volume=/srv/books:/srv/books
 Volume=/usr/share/homelab/agent/opencode:/opt/opencode-config:ro
