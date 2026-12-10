@@ -67,6 +67,60 @@ COPY images/nanobot/bin/sdlc /usr/local/bin/sdlc
 COPY images/nanobot/bin/agent-git-credential /usr/local/bin/agent-git-credential
 RUN chmod 0755 /usr/local/bin/gh /usr/local/bin/sdlc /usr/local/bin/agent-git-credential
 
+# The scoped 1Password CLI (SDLC: agent sandbox, agent-scoped-op), the same pin
+# and the same wrapper the runtime image carries: the binary under
+# /usr/lib/1password and /usr/local/bin/op reading the mounted service-account
+# token. The personal deployment runs this image too but mounts no token, so op
+# fails closed there rather than finding a personal account.
+ARG OP_VERSION=2.43.0
+ARG OP_SHA256=bf8618bc435d44f024459f31c7e6c55f7497dcc4f05caf0168c59edd1facc751
+RUN set -eux; \
+    curl -fsSLo /tmp/op.zip \
+      "https://cache.agilebits.com/dist/1P/op2/pkg/v${OP_VERSION}/op_linux_amd64_v${OP_VERSION}.zip"; \
+    echo "${OP_SHA256}  /tmp/op.zip" | sha256sum -c -; \
+    python3 -m zipfile -e /tmp/op.zip /tmp/op; \
+    install -D -m 0755 /tmp/op/op /usr/lib/1password/op; \
+    rm -rf /tmp/op /tmp/op.zip; \
+    test "$(/usr/lib/1password/op --version)" = "${OP_VERSION}"
+
+# The same wrapper body as images/agent-runtime, written here for the same
+# reason: the publish plan derives inputs from COPY sources, and the image suite
+# compares the two here-documents so they cannot drift.
+RUN cat > /usr/local/bin/op <<'OP_WRAPPER'
+#!/bin/sh
+# The agents' op: authenticate as the scoped 1Password service account. The token
+# is a mounted file, so no agent's environment holds it and a process table never
+# shows it; the wrapper reads it only for the op process it execs.
+#
+# The real binary is under /usr/lib/1password, not on PATH, so nothing runs it
+# around this wrapper. A deployment without the mount (the personal agent) fails
+# closed instead of falling back to a personal account: there is none in either
+# image.
+set -eu
+
+# The CLI's daemon socket and cache are runtime state, not configuration: keep
+# them in the container's /tmp so the agent's state dataset never holds a socket
+# (a snapshot/backup of that dataset would only have to skip one).
+if [ -z "${OP_CONFIG_DIR:-}" ]; then
+	OP_CONFIG_DIR=/tmp/op-config
+	mkdir -p -m 0700 "$OP_CONFIG_DIR"
+	export OP_CONFIG_DIR
+fi
+
+if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
+	token_file=${OP_SERVICE_ACCOUNT_TOKEN_FILE:-/run/secrets/agent-1password-service-account}
+	[ -r "$token_file" ] || {
+		printf 'op: %s is unreadable; the service-account token is not mounted\n' "$token_file" >&2
+		exit 1
+	}
+	OP_SERVICE_ACCOUNT_TOKEN=$(cat "$token_file")
+	export OP_SERVICE_ACCOUNT_TOKEN
+fi
+
+exec /usr/lib/1password/op "$@"
+OP_WRAPPER
+RUN chmod 0755 /usr/local/bin/op
+
 # A venv, not the system interpreter: PEP 668 and distro packages cannot
 # interfere, and the runtime is one directory to inspect. The tokenizer cache is
 # populated here because the personal deployment has no egress: a runtime

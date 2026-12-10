@@ -81,6 +81,9 @@ Secret=agent-ui-general-password,type=mount,target=/run/secrets/opencode-server-
 # The machine user's PAT, the same secret agent-general mounts. The image's gh and
 # git credential helper read it; the provider keys are never mounted here.
 Secret=agent-machine-github-token,type=mount,target=/run/secrets/agent-machine-github-token,uid=1000,gid=1000,mode=0400
+# The scoped 1Password service account, the same secret agent-general mounts. The
+# op wrapper reads this mount; the token is never an environment value.
+Secret=agent-1password-service-account,type=mount,target=/run/secrets/agent-1password-service-account,uid=1000,gid=1000,mode=0400
 Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
 Tmpfs=/tmp
 # The base image declares VOLUME /opt/data for the Hermes gateway, which this

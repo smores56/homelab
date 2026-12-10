@@ -61,6 +61,9 @@ Volume=/srv/books:/srv/books
 # is trusted with the write path), so a prompt-injected turn can exfiltrate it;
 # the machine user's rulesets are what bound that.
 Secret=agent-machine-github-token,type=mount,target=/run/secrets/agent-machine-github-token,uid=1000,gid=1000,mode=0400
+# The scoped 1Password service account: a dedicated, read-only vault, not the
+# human's. The op wrapper reads this mount; no environment holds the token.
+Secret=agent-1password-service-account,type=mount,target=/run/secrets/agent-1password-service-account,uid=1000,gid=1000,mode=0400
 Tmpfs=/run/secrets:rw,nosuid,nodev,mode=0755
 PublishPort=127.0.0.1:18007:8765
 ReadOnly=false

@@ -80,6 +80,66 @@ RUN set -eux; \
       /usr/local/share/bash-completion/completions/todo.sh; \
     rm -rf /tmp/todo.tgz "/tmp/todo.txt_cli-${TODOTXT_VERSION}"
 
+# The scoped 1Password CLI (SDLC: agent sandbox, agent-scoped-op). The service
+# account's token is a mounted secret; this image carries the binary under
+# /usr/lib/1password and a wrapper at /usr/local/bin/op that reads the mount, so
+# the gateway environment never holds the token. 1Password publishes the Linux
+# CLI only as a zip, so the extraction uses the base's python rather than adding
+# unzip to the runtime.
+#
+# The pin lives in lib/pins.env as well: the publish workflow passes no build
+# argument, so these ARG defaults are the only pin the signed image sees.
+ARG OP_VERSION=2.43.0
+ARG OP_SHA256=bf8618bc435d44f024459f31c7e6c55f7497dcc4f05caf0168c59edd1facc751
+RUN set -eux; \
+    curl -fsSLo /tmp/op.zip \
+      "https://cache.agilebits.com/dist/1P/op2/pkg/v${OP_VERSION}/op_linux_amd64_v${OP_VERSION}.zip"; \
+    echo "${OP_SHA256}  /tmp/op.zip" | sha256sum -c -; \
+    python3 -m zipfile -e /tmp/op.zip /tmp/op; \
+    install -D -m 0755 /tmp/op/op /usr/lib/1password/op; \
+    rm -rf /tmp/op /tmp/op.zip; \
+    test "$(/usr/lib/1password/op --version)" = "${OP_VERSION}"
+
+# The wrapper is a here-document, not a file beside this Containerfile: the
+# publish plan reads an image's inputs off every COPY source, so a separate
+# wrapper would be a path the workflow's trigger filter has to name as well.
+# The one instruction keeps the wrapper and the pin in the file the row already
+# tracks. images/nanobot carries the same body; the image suite compares them.
+RUN cat > /usr/local/bin/op <<'OP_WRAPPER'
+#!/bin/sh
+# The agents' op: authenticate as the scoped 1Password service account. The token
+# is a mounted file, so no agent's environment holds it and a process table never
+# shows it; the wrapper reads it only for the op process it execs.
+#
+# The real binary is under /usr/lib/1password, not on PATH, so nothing runs it
+# around this wrapper. A deployment without the mount (the personal agent) fails
+# closed instead of falling back to a personal account: there is none in either
+# image.
+set -eu
+
+# The CLI's daemon socket and cache are runtime state, not configuration: keep
+# them in the container's /tmp so the agent's state dataset never holds a socket
+# (a snapshot/backup of that dataset would only have to skip one).
+if [ -z "${OP_CONFIG_DIR:-}" ]; then
+	OP_CONFIG_DIR=/tmp/op-config
+	mkdir -p -m 0700 "$OP_CONFIG_DIR"
+	export OP_CONFIG_DIR
+fi
+
+if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
+	token_file=${OP_SERVICE_ACCOUNT_TOKEN_FILE:-/run/secrets/agent-1password-service-account}
+	[ -r "$token_file" ] || {
+		printf 'op: %s is unreadable; the service-account token is not mounted\n' "$token_file" >&2
+		exit 1
+	}
+	OP_SERVICE_ACCOUNT_TOKEN=$(cat "$token_file")
+	export OP_SERVICE_ACCOUNT_TOKEN
+fi
+
+exec /usr/lib/1password/op "$@"
+OP_WRAPPER
+RUN chmod 0755 /usr/local/bin/op
+
 # The Mozilla Sync reader the browsing collector pulls history through. The
 # browser is gone (SDLC: a headless Waterfox never initializes Weave in the
 # container), so this static build is what opens the account's history
