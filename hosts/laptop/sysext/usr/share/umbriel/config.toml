@@ -6,13 +6,12 @@
 autostart = ["noctalia"]
 
 [keybinds]
-# Each of these is installed by the Containerfile or, for the browser and the
-# file manager, by the dotfiles' desktop lane: zellij, Waterfox, Dolphin, and
-# the noctalia shipped alongside Umbriel.
+# Zellij and Dolphin ride the runtime extension; Waterfox and Noctalia are image
+# packages. The dotfiles own only this key table.
 "Mod+T" = { action = "spawn zellij terminal -c main", repeat = false }
 "Mod+Return" = { action = "spawn zellij terminal -c main", repeat = false }
-"Mod+B" = "spawn flatpak run net.waterfox.waterfox"
-"Mod+D" = "spawn flatpak run org.kde.dolphin"
+"Mod+B" = "spawn waterfox"
+"Mod+D" = "spawn dolphin"
 "Mod+Space" = "spawn noctalia msg panel-toggle launcher"
 "Mod+L" = "spawn noctalia msg session lock"
 "Mod+Shift+E" = "session-quit skip-confirmation"

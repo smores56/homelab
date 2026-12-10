@@ -334,8 +334,8 @@ units and the fallback config. The design is in `README.md`.
 systemd-sysext status
 #   laptop        /var/lib/extensions/laptop.sysext.raw
 #                 /usr/bin/start-umbriel  (the host fact SYSEXT_REQUIRED)
-rpm -qa | grep -E 'umbriel|portal-umbriel'
-#   the pair is not an RPM install: it lives in the DDI, so this prints nothing
+rpm -qa | grep -E 'umbriel|portal-umbriel|ghostty'
+#   none is an RPM install: they live in the DDI, so this prints nothing
 journalctl -u sysext-update.service -b   # the last nightly run
 ```
 

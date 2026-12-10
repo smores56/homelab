@@ -1,8 +1,28 @@
-# The pair the laptop's runtime sysext carries (SDLC #1265). Two callers read it:
-# the image build downloads these with dnf5 --resolve to install their Fedora
-# dependency closure, then deletes the pair's own RPMs, and the sysext publish
-# resolves the current signed NEVRAs and extracts the pair into the payload. The
-# names live here, never on a Containerfile instruction line, so the boundary
-# check sees no collision with the payload rows.
+# The packages the laptop's runtime sysext carries (SDLC #1265). Two callers
+# read it: the image build downloads these with dnf5 --resolve to install their
+# Fedora dependency closure, then deletes the packages' own RPMs, and the sysext
+# publish resolves the current signed NEVRAs and extracts them into the payload.
+# Fedora names resolve from the release repos; Terra names need the Terra repo.
+# The names live here, never on a Containerfile instruction line, so the
+# boundary check sees no collision with the payload rows.
 umbriel-nightly
 xdg-desktop-portal-umbriel-nightly
+# The backup terminal. The image carries gtk4-layer-shell and ncurses-term, the
+# Fedora closure the publish's ldd gate resolves; the extension carries these.
+ghostty
+ghostty-terminfo
+# The desktop apps and the file browser's preview stack. Their main RPMs carry
+# no /etc defaults or GSettings schemas, so the extension can own them; the
+# image owns only their dependency closure. Sushi is the Space Quick Look;
+# kio-extras and the thumbnailers feed Dolphin's own previews. adw-gtk3-theme
+# is the GTK3 dark base the native GTK3 apps select; it was a Flatpak extension
+# before the sandbox left.
+krita
+vlc
+transmission-gtk
+dolphin
+kio-extras
+ffmpegthumbs
+kdegraphics-thumbnailers
+sushi
+adw-gtk3-theme

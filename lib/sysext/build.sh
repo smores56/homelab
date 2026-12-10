@@ -106,7 +106,7 @@ stage=$(mktemp -d "$out/.stage.XXXXXX")
 trap 'find "$stage" -mindepth 1 -delete' EXIT
 install -d "$stage/usr"
 cp -a "$source/usr/." "$stage/usr/"
-# The payload is the pair Terra built for the architecture it was downloaded on,
+# The payload is the package set Terra built for the architecture it was downloaded on,
 # so a DDI built here is for this machine's architecture and says so: the merge
 # matches ARCHITECTURE by exact string, and a sysext with no ARCHITECTURE merges
 # onto any machine, including one whose binaries cannot run.

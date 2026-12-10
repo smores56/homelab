@@ -27,8 +27,8 @@ else
 fi
 
 if grep -qF 'spawn zellij terminal -c main' sysext/usr/share/umbriel/config.toml 2>/dev/null &&
-  grep -qF 'spawn flatpak run net.waterfox.waterfox' sysext/usr/share/umbriel/config.toml &&
-  grep -qF 'spawn flatpak run org.kde.dolphin' sysext/usr/share/umbriel/config.toml &&
+  grep -qF 'spawn waterfox' sysext/usr/share/umbriel/config.toml &&
+  grep -qF 'spawn dolphin' sysext/usr/share/umbriel/config.toml &&
   ! grep -q 'wezterm' sysext/usr/share/umbriel/config.toml; then
   ok "the fallback session opens its apps"
 else
@@ -58,18 +58,17 @@ else
   bad "the image ships the PulseAudio server the session's clients expect"
 fi
 
-# Waterfox is a Flatpak, and the sandbox needs three things from the host for
-# speech synthesis: the client library the freedesktop runtime does not ship,
-# the espeak-ng module behind the daemon, and a socket the user manager starts
-# at login. The package enables only its system unit, so the global enable is
-# part of the fix rather than a detail of the package's scriptlets.
+# Waterfox is native now, and speech synthesis still needs the host's client
+# library, the espeak-ng module behind the daemon, and a socket the user
+# manager starts at login. The package enables only its system unit, so the
+# global enable is part of the fix rather than a detail of the scriptlets.
 if grep -qE '^ +(.* )?speech-dispatcher speech-dispatcher-espeak-ng' Containerfile &&
   grep -q 'systemctl --global enable .*speech-dispatcher.socket' Containerfile &&
   grep -q 'test -f /usr/lib64/libspeechd.so.2' Containerfile &&
   grep -q 'test -x /usr/lib64/speech-dispatcher-modules/sd_espeak-ng' Containerfile; then
-  ok "the image gives the Flatpak browser a speech-dispatcher to talk to"
+  ok "the image gives the browser a speech-dispatcher to talk to"
 else
-  bad "the image gives the Flatpak browser a speech-dispatcher to talk to"
+  bad "the image gives the browser a speech-dispatcher to talk to"
 fi
 
 # Intel Xe has no VA-API driver in mesa: iHD is a separate package. Without it
@@ -107,6 +106,43 @@ if grep -qxF 'umbriel-nightly' sysext/packages.txt &&
   ok "the image resolves the pair's closure; the sysext carries the pair"
 else
   bad "the image resolves the pair's closure; the sysext carries the pair"
+fi
+
+# Ghostty rides the extension with Zellij: the image carries its Fedora
+# dependency closure, and the extension carries the Terra RPM. The publish's
+# ldd gate is what proves the split holds.
+if grep -qxF 'ghostty' sysext/packages.txt &&
+  grep -qxF 'ghostty-terminfo' sysext/packages.txt &&
+  grep -qE '^ +(.* )?gtk4-layer-shell[ ;]' Containerfile &&
+  grep -qE '^ +(.* )?ncurses-term[ ;]' Containerfile &&
+  ! grep -q 'test -x /usr/bin/ghostty' Containerfile; then
+  ok "the backup terminal rides the extension with its closure in the image"
+else
+  bad "the backup terminal rides the extension with its closure in the image"
+fi
+
+# The desktop apps ride the extension with the preview stack: their main RPMs
+# carry no /etc defaults or GSettings schemas, so the image owns only their
+# dependency closure. Sushi is the Space Quick Look; kio-extras and the
+# thumbnailers feed Dolphin's own previews.
+apps_ok=1
+for pkg in krita vlc transmission-gtk dolphin kio-extras ffmpegthumbs \
+  kdegraphics-thumbnailers sushi adw-gtk3-theme; do
+  grep -qxF "$pkg" sysext/packages.txt || apps_ok=0
+done
+if ((apps_ok)) &&
+  ! grep -qE '^ +(.* )?(krita|vlc|transmission-gtk|dolphin|sushi)[ ;]' Containerfile; then
+  ok "the desktop apps and previews ride the extension"
+else
+  bad "the desktop apps and previews ride the extension"
+fi
+
+# Thunderbird ships /etc defaults and Evince needs a compiled GSettings schema,
+# so both stay image packages rather than extension payloads.
+if grep -qE '^ +(.* )?thunderbird evince[ ;]' Containerfile; then
+  ok "the /etc and GSettings apps stay in the image"
+else
+  bad "the /etc and GSettings apps stay in the image"
 fi
 
 # start-umbriel copies the session variables into the D-Bus activation

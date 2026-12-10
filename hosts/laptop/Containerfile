@@ -7,18 +7,28 @@
 #
 # The base is the moving fedora-bootc release tag, resolved to a digest at build
 # time. Everything added here is a distribution package from that base's Fedora
-# repositories, the configuration under rootfs/, or one of five documented
+# repositories, the configuration under rootfs/, or one of six documented
 # exceptions: NymVPN's release tarball, the GNU Zellij build, Terra's nightly
-# Umbriel and portal, 1Password's vendor RPM, and Waterfox's release tarball.
-# None of them is a Fedora package; Terra's pair and 1Password are RPMs. No
-# image signing key, secret or per-machine state enters the image.
+# Umbriel, portal and Ghostty, RPM Fusion's Steam and Discord, 1Password's
+# vendor RPM, and Waterfox's release tarball. None of them is a Fedora package;
+# Terra's packages, RPM Fusion's pair and 1Password are RPMs. No image signing
+# key, secret or per-machine state enters the image.
 #
-# 1Password is the one GUI app in the image rather than a Flatpak. Its Linux
-# system authentication is a polkit/PAM path, and the Flatpak supports neither
-# that nor the browser/SSH-agent integrations, so the native RPM is the only
-# install that can unlock with the same YubiKey as sudo. Waterfox is native for
-# the other half of that link: 1Password's own documentation says a Flatpak
-# browser cannot talk to the native app. Both are pinned in pins.env.
+# 1Password, Steam and Discord are the GUI apps the image owns rather than
+# Flatpaks. 1Password's Linux system authentication is a polkit/PAM path, and
+# the Flatpak supports neither that nor the browser/SSH-agent integrations, so
+# the native RPM is the only install that can unlock with the same YubiKey as
+# sudo. Waterfox is native for the other half of that link: 1Password's own
+# documentation says a Flatpak browser cannot talk to the native app. Both are
+# pinned in pins.env. Steam and Discord are RPM Fusion's native packages: the
+# 32-bit closure, controller rules and host audio are the integration a sandbox
+# cannot provide, and both clients update themselves after the image seeds them.
+#
+# Ghostty is the backup terminal and rides the runtime extension with Zellij:
+# the image installs its Fedora dependency closure (gtk4-layer-shell and
+# ncurses-term), and the extension carries Terra's RPM. A terminal update then
+# needs no image rebuild or reboot; the tradeoff is that a failed extension
+# merge takes both terminals with it.
 
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
@@ -89,14 +99,13 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # fallback is a log line rather than an error. The package's scriptlet presets
 # pipewire-pulse.socket for every user, so nothing goes in rootfs/.
 #
-# speech-dispatcher is the host half of speech synthesis. Waterfox's Flatpak
-# dlopens libspeechd.so.2, which the freedesktop runtime does not ship, and
-# connects to $XDG_RUNTIME_DIR/speech-dispatcher, a directory its metadata
-# mounts; the client library arrives with the daemon (speech-dispatcher-libs),
-# and the espeak-ng engine is a package of its own. The socket needs the explicit
-# --global enable below: the package's scriptlet enables only the system daemon,
-# and a Flatpak browser cannot start a host unit. speech-dispatcher-utils is
-# spd-say, the one command that proves the setup speaks without a browser.
+# speech-dispatcher is the host half of speech synthesis. Waterfox dlopens
+# libspeechd.so.2 and connects to $XDG_RUNTIME_DIR/speech-dispatcher; the client
+# library arrives with the daemon (speech-dispatcher-libs), and the espeak-ng
+# engine is a package of its own. The socket needs the explicit --global enable
+# below: the package's scriptlet enables only the system daemon, and a browser
+# does not start the unit itself. speech-dispatcher-utils is spd-say, the one
+# command that proves the setup speaks without a browser.
 #
 # libva-intel-media-driver is iHD, and mesa ships no VA-API driver for Xe.
 # Without it vaInitialize fails and Chromium loses the platform decoder
@@ -110,11 +119,16 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # terminal truncates; the package supplies /usr/bin/wl-copy and
 # /usr/bin/wl-paste, which the build asserts below.
 #
-# fuse and fuse-libs are FUSE 2 for the OpenCode desktop AppImage. Its runtime
-# dlopens libfuse.so.2 and execs fusermount, while Fedora 45 ships only FUSE 3
-# (fuse3 and fuse-common). Without the pair the AppImage refuses to mount and
-# shows an error instead of its window. The AppImage updates itself in $HOME,
-# so the image owns only this compatibility layer; the launcher is a dotfile.
+# fuse and fuse-libs are FUSE 2 for the AppImages (OpenCode, Obsidian and
+# GIMP). Their runtime dlopens libfuse.so.2 and execs fusermount, while Fedora
+# 45 ships only FUSE 3 (fuse3 and fuse-common). Without the pair the AppImage
+# refuses to mount and shows an error instead of its window. The apps update
+# themselves in $HOME, so the image owns only this compatibility layer; the
+# launchers are dotfiles.
+#
+# gtk4-layer-shell and ncurses-term are Ghostty's dependency closure. The
+# extension carries the Terra RPM; the image owns the two Fedora packages the
+# publish's ldd gate resolves against it.
 #
 # xwayland-satellite is explicit: it used to arrive in Terra's pair dependency
 # closure, but the current pair no longer pulls it and the session's rootless
@@ -131,10 +145,12 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # source for the compositor and its portal, and it is a build-time source: the
 # image downloads the pair to resolve and install their dependency closure,
 # then removes the pair's RPMs and Terra itself. The runtime sysext carries the
-# compositor and portal files. The repo file and the key that verifies it both
-# come from Terra's own source: terra.repo points gpgkey at a file only
-# terra-gpg-keys installs, so the key has to be in place before the transaction
-# that installs it, or dnf5 cannot read the repository at all.
+# compositor and portal files. Ghostty is the third Terra package: its RPM is
+# removed with the pair's and the extension carries it, while the image
+# installs only its Fedora dependency closure. The repo file and the key that
+# verifies it both come from Terra's own source: terra.repo points gpgkey at a
+# file only terra-gpg-keys installs, so the key has to be in place before the
+# transaction that installs it, or dnf5 cannot read the repository at all.
 COPY hosts/laptop/sysext/packages.txt /run/build/packages.txt
 RUN set -eux; \
     releasever="$(rpm -E %fedora)"; \
@@ -146,10 +162,10 @@ RUN set -eux; \
       "https://raw.githubusercontent.com/terrapkg/packages/f${releasever}/anda/terra/gpg-keys/RPM-GPG-KEY-terra${releasever}"; \
     dnf5 -y --setopt=install_weak_deps=False install terra-release terra-gpg-keys
 
-# The pair's dependency closure: dnf5 resolves what the compositor and portal
-# need, the pair's own RPMs are deleted, and the rest install. The image never
-# carries a compositor or portal file; the sysext does. Terra leaves with the
-# transaction.
+# The extension packages' dependency closure: dnf5 resolves what the compositor,
+# portal, terminal and desktop apps need, their own RPMs are deleted, and the
+# rest install. The image never carries an extension app file; the sysext does.
+# Terra leaves with the transaction.
 #
 # localpkg_gpgcheck verifies a local RPM against the rpmdb's keys, and the base
 # imports none of the Fedora ones -- dnf5 reads them from the repository's
@@ -169,6 +185,32 @@ RUN set -eux; \
     rm -f /etc/yum.repos.d/terra.repo /etc/pki/rpm-gpg/RPM-GPG-KEY-terra*; \
     dnf5 clean all
 
+# Steam and Discord are RPM Fusion nonfree: neither is a Fedora package, and
+# both are proprietary clients whose host integration is the reason to run them
+# natively. The release RPM carries the repo files and key; the image installs
+# it, uses the repo, then removes the release package so only the apps and their
+# rpmdb key remain. Steam's 32-bit closure is the image's; both clients update
+# themselves after the image seeds them. steam-devices is Fedora's controller
+# rule set, not an RPM Fusion package.
+RUN set -eux; \
+    releasever="$(rpm -E %fedora)"; \
+    curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 120 \
+      -o /tmp/rpmfusion-nonfree-release.rpm \
+      "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${releasever}.noarch.rpm"; \
+    mkdir -p /tmp/rpmfusion; \
+    cd /tmp/rpmfusion; \
+    rpm2cpio /tmp/rpmfusion-nonfree-release.rpm | cpio -idm --quiet; \
+    rpm --import "/tmp/rpmfusion/usr/share/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-nonfree-fedora-${releasever}"; \
+    dnf5 -y --setopt=install_weak_deps=False \
+      --setopt=localpkg_gpgcheck=True install /tmp/rpmfusion-nonfree-release.rpm; \
+    dnf5 -y --setopt=install_weak_deps=False install steam steam-devices discord; \
+    dnf5 -y remove rpmfusion-nonfree-release; \
+    rm -rf /tmp/rpmfusion /tmp/rpmfusion-nonfree-release.rpm; \
+    dnf5 clean all
+
+# flatpak stays for one transitional image: the native apps arrive in this same
+# update, then the user Flatpaks are uninstalled after their profiles migrate.
+# Remove flatpak and the /var/lib/flatpak tmpfiles entry once they are gone.
 RUN set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
       noctalia greetd dbus-tools xorg-x11-server-Xwayland xwayland-satellite \
@@ -179,6 +221,8 @@ RUN set -eux; \
       libva-intel-media-driver \
       default-fonts-core-sans glibc-langpack-en dconf gsettings-desktop-schemas \
       gnome-keyring libsecret flatpak \
+      thunderbird evince \
+      gtk4-layer-shell ncurses-term \
       fuse fuse-libs \
       NetworkManager-wifi NetworkManager-bluetooth wpa_supplicant bluez \
       iwlwifi-mld-firmware \
@@ -458,8 +502,8 @@ RUN set -eux; \
 # repository and no pin.
 #
 # speech-dispatcher.socket is the same kind of unit for a different reason: its
-# package scriptlet enables only the system daemon, and a Flatpak browser cannot
-# start a host unit, so the socket has to exist from the user manager's first
+# package scriptlet enables only the system daemon, and a browser does not start
+# the unit itself, so the socket has to exist from the user manager's first
 # start.
 RUN set -eux; \
     systemctl --global enable syncthing.service speech-dispatcher.socket
@@ -549,10 +593,9 @@ RUN set -eux; \
     test -f /usr/lib/systemd/user/pipewire-pulse.socket; \
     test -L /etc/systemd/user/sockets.target.wants/pipewire-pulse.socket
 
-# Speech synthesis: the Flatpak browser loads the client library the freedesktop
-# runtime does not ship and talks to this host's daemon socket, so the library,
-# the engine module and the socket's enable are all load-bearing. spd-say is the
-# check that speaks without a browser.
+# Speech synthesis: Waterfox loads the client library and talks to this host's
+# daemon socket, so the library, the engine module and the socket's enable are
+# all load-bearing. spd-say is the check that speaks without a browser.
 RUN set -eux; \
     test -f /usr/lib64/libspeechd.so.2; \
     test -x /usr/lib64/speech-dispatcher-modules/sd_espeak-ng; \
@@ -589,12 +632,28 @@ RUN set -eux; \
     test -x /usr/bin/wl-copy; \
     test -x /usr/bin/wl-paste
 
-# FUSE 2 for the OpenCode desktop AppImage: its runtime dlopens the library and
-# execs the helper, and both are silent when missing -- the AppImage just
-# refuses to mount. Assert the pair the runtime calls.
+# FUSE 2 for the AppImages: their runtime dlopens the library and execs the
+# helper, and both are silent when missing -- the AppImage just refuses to
+# mount. Assert the pair the runtime calls.
 RUN set -eux; \
     test -f /usr/lib64/libfuse.so.2; \
     test -x /usr/bin/fusermount
+
+# Ghostty rides the extension: the image carries the Fedora closure the
+# publish's ldd gate resolves, not the binary or its desktop entry.
+RUN set -eux; \
+    test -f /usr/lib64/libgtk4-layer-shell.so.0; \
+    rpm -q ncurses-term >/dev/null
+
+# Steam and Discord: RPM Fusion's packages, with the 32-bit closure and the
+# controller rules that are the integration the native clients need. Assert the
+# binaries, Steam's udev rules, and both desktop entries.
+RUN set -eux; \
+    test -x /usr/bin/steam; \
+    test -x /usr/bin/discord; \
+    test -f /usr/lib/udev/rules.d/60-steam-input.rules; \
+    test -e /usr/share/applications/steam.desktop; \
+    test -e /usr/share/applications/discord.desktop
 
 # The activation-environment import start-umbriel performs, and the one command
 # it calls: dbus-broker ships the daemon and the launch helper, never the
