@@ -94,7 +94,7 @@ refute_grep() {
 
 @test "the policy is sourced from the bridge and not from a container" {
   local unit
-  for unit in agent-general agent-opencode agent-proxy tinyfish-proxy; do
+  for unit in agent-general agent-proxy tinyfish-proxy; do
     grep -qxF 'Network=agent-general.network' "hosts/server/units/quadlet/$unit.container"
   done
   refute_grep -qE 'iifname|oifname|agent-browser|agent-local' "$policy"

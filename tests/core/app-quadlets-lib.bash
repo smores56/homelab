@@ -41,7 +41,6 @@ readonly app_quadlets=(
 	hosts/server/units/quadlet/agent-model.container
 	hosts/server/units/quadlet/agent-local.container
 	hosts/server/units/quadlet/agent-general.container
-	hosts/server/units/quadlet/agent-opencode.container
 	hosts/server/units/quadlet/agent-proxy.container
 	hosts/server/units/quadlet/tinyfish-proxy.container
 	hosts/server/units/quadlet/agent-media.container
@@ -49,12 +48,10 @@ readonly app_quadlets=(
 
 readonly image_interpreters=(/bin/sh /bin/bash /usr/bin/python3 /usr/bin/env /usr/bin/sh)
 readonly runtime_containerfile=images/agent-runtime/Containerfile
-# The derived images a Quadlet may exec a program from: the runtime base and the
-# code agent's image built on it. A path in either is image content for the
-# delivery check; the other images are not searched.
+# The derived images a Quadlet may exec a program from. A path in one is image
+# content for the delivery check; the other images are not searched.
 readonly baked_containerfiles=(
 	images/agent-runtime/Containerfile
-	images/agent-opencode/Containerfile
 )
 
 # The file-scope sources below exist only to enumerate the items a register loop

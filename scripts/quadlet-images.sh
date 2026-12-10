@@ -71,10 +71,6 @@ app_images=(
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
   'agent-runtime|built:images/agent-runtime/Containerfile'
-  # The code agent's OpenCode server (SDLC: agent sandbox). Built here from the
-  # runtime image plus the pinned OpenCode release and the machine-user
-  # toolchain; the base is the signed runtime row above, never an upstream tag.
-  'agent-opencode|built:images/agent-opencode/Containerfile'
   # nanobot, the agent runtime both deployments run. Built here,
   # not mirrored: the pinned wheel and its tokenizer cache are baked in so the
   # sealed personal deployment never fetches at start.

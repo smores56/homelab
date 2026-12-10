@@ -229,19 +229,6 @@ built_row_probe() {
     done
 }
 
-@test "the agent-opencode OpenCode ARG defaults are lib/pins.env" {
-    # The same publish contract as the runtime image: the workflow passes no
-    # build argument, so the Containerfile defaults are the pin the signed image
-    # carries and the checksum a retagged release must fail.
-    local containerfile=images/agent-opencode/Containerfile var want got
-    for var in VERSION SHA256; do
-        got=$(sed -n "s/^ARG OPENCODE_${var}=//p" "$containerfile")
-        want=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "${!2}"' _ \
-            lib/pins.env "OPENCODE_${var}")
-        assert_equal "$got" "$want"
-    done
-}
-
 @test "the op ARG defaults are lib/pins.env in both agent images" {
     # The scoped 1Password CLI is the one external tool both agent images install:
     # the runtime image and the nanobot image. Neither publish path passes a build

@@ -424,10 +424,10 @@ resource "tailscale_service" "terminal" {
   ports = ["tcp:443"]
 }
 
-# The phone app's OpenCode server (runbook §7.3): the agent-opencode container
-# publishes 127.0.0.1:49375 and Serve terminates TLS for the Service name, so
+# The phone app's OpenCode server (runbook §7.3): the host user service binds
+# 127.0.0.1:49374 and Serve terminates TLS for the Service name, so
 # `https://opencode.<tailnet>.ts.net/` is the URL the app stores. Owner-only and
-# never probed: a paired session runs tools as the agent, and the server
+# never probed: a paired session runs tools as the owner, and the server
 # password is the second gate behind the tailnet grant.
 resource "tailscale_service" "opencode" {
   count = var.tailnet == "" ? 0 : 1

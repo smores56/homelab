@@ -118,10 +118,9 @@ if ! "$tailscale_bin" serve --bg --service=svc:sync --https=443 http://127.0.0.1
 fi
 
 # OpenCode's server (runbook §7.3): the phone app pairs against the Service
-# name. The container publishes 127.0.0.1:49375 and binds the wildcard address
-# inside its own network namespace; the host user service and its 49374 port are
-# retired, so this Service and the container are the only pair.
-if ! "$tailscale_bin" serve --bg --service=svc:opencode --https=443 http://127.0.0.1:49375; then
+# name. The host user service binds 127.0.0.1:49374 from the owner's home, so
+# this Service and that unit are the only pair.
+if ! "$tailscale_bin" serve --bg --service=svc:opencode --https=443 http://127.0.0.1:49374; then
   fail "could not advertise the OpenCode server on svc:opencode https/443"
 fi
 

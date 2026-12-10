@@ -1729,10 +1729,10 @@ red is the same install, then restart decrypt, quadlet-secrets and agent-config,
 then start the units.
 
 **The scoped 1Password service account is one token, one mount.** `agent-general`
-and `agent-opencode` mount `agent-1password-service-account` as a 0400 file;
-`/usr/local/bin/op` reads that file and execs `/usr/lib/1password/op` with
-`OP_SERVICE_ACCOUNT_TOKEN` in that one process's environment. Neither image has a
-personal account config, a `~/.config/op`, or a 1Password app socket, and the
+mounts `agent-1password-service-account` as a 0400 file; `/usr/local/bin/op`
+reads that file and execs `/usr/lib/1password/op` with
+`OP_SERVICE_ACCOUNT_TOKEN` in that one process's environment. The image has no
+personal account config, no `~/.config/op` and no 1Password app socket, and the
 personal deployment mounts no token, so `op` fails closed there instead of
 finding an identity.
 
@@ -1750,14 +1750,15 @@ Stage it before the image lands, for the same reason as the search key: the
 image's manifest names the output, so a staged `agents.json` without the key
 fails `sops-decrypt` and takes every unit that requires it down. `stage` names
 the consumers to restart; a running container keeps the secret value it was
-created with, so a rotation needs both agent units restarted, not just decrypt.
+created with, so a rotation needs the general agent unit restarted, not just
+decrypt.
 
-The proof is from both containers: the service account answers, a dedicated-vault
-item reads, and a vault it was not granted does not. Substitute the dedicated
-vault's name and a real item reference:
+The proof is from the general agent container: the service account answers, a
+dedicated-vault item reads, and a vault it was not granted does not. Substitute
+the dedicated vault's name and a real item reference:
 
 ```sh
-for c in agent-general agent-opencode; do
+for c in agent-general; do
   echo "== $c: identity and vaults"
   sudo podman exec "$c" op whoami
   sudo podman exec "$c" op vault list
@@ -3719,179 +3720,145 @@ anyone holding the terminal token. It is a deliberate trade, not a side effect.
 ### 7.3 OpenCode for the phone app
 
 `https://opencode.<tailnet>.ts.net/` is OpenCode's V2 server, paired with the
-OpenCode app, and the server is `agent-opencode` in the agent sandbox (§7.4).
-Serve terminates TLS for `svc:opencode` and forwards to the container's loopback
-publish on 49375; once the host retirement in §7.4 has run, the host has no
-OpenCode listener, no user unit and no `~/.local/share/opencode` session store.
+OpenCode app. The server is a machine-owned user unit, `opencode.service`, that
+runs the owner's installed binary from the owner's home; SELinux allows the
+owner's login domain to execute a home binary where a system service would be
+denied. The binary is not image or extension content: it is installed with
+OpenCode's curl installer at `~/.opencode/bin/opencode`, and `opencode upgrade`
+is its upgrade path. The unit runs `serve --service`, which reads
+`~/.config/opencode/service.json` for the port, the password and the provider
+environment. `ConditionPathExists` makes a host that has not run the installer
+skip the unit instead of crash-looping. The extension ships the unit, the image's
+tmpfiles fragment writes its wants link, and linger starts the owner's manager at
+boot, so a merge lands it without a reboot. `opencode-update.timer` runs
+`opencode upgrade --method curl` weekly; a running server keeps the inode it
+started with, so the new version lands on the next restart. Serve terminates TLS
+for `svc:opencode` and forwards to `127.0.0.1:49374`.
 
 The Service is declared in `tofu/tailscale.tf`; apply the tailnet policy before
 the host's reconciler runs, or the first advertise fails until the Service
 exists.
 
-Pair the phone against the Service name, not the loopback address, so the app
-stores the tailnet URL. The link is one-time and expires in five minutes:
+Install and configure it as the owner, not root: the binary, the service config
+and the session database all follow `HOME`, and `-H` is what makes that the
+owner's home. Stop the unit before the `service set` commands: changing a
+setting stops the background server itself, and a systemd-owned server would be
+restarted by `Restart=always` before the new config is in place. On a host whose
+`service.json` already exists, skip the password line to keep paired clients
+working; otherwise generate one and update the dotfiles secret below.
 
 ```sh
-sudo podman exec agent-opencode opencode pair --url https://opencode.<tailnet>.ts.net
+sudo -u smores -H sh -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  systemctl --user stop opencode.service
+sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set port 49374
+sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set password "$(openssl rand -hex 24)"
+sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set env NEURALWATT_API_KEY '<value>'
+sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set env TINYFISH_API_KEY '<value>'
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  systemctl --user start opencode.service
 ```
 
-The host-local proof is the container, its loopback port and the Service, in
-that order. The secret file is root-only, so read it in the substitution rather
-than on the command line:
+The two provider keys are the same pair the desktop's service carries; the
+values come from the password manager and never from this repository. The
+password is the second gate after the tailnet, and a paired app stays signed in
+until it changes, so store it in the password manager. The dotfiles shim reads
+the password from `~/.config/opencode/remote-password` on the laptops; after
+changing the service password, update the dotfiles secret that feeds that file,
+run the dotfiles decrypt script, and re-pair any device that already held the
+old password.
+
+Pair the phone from the owner's account. The link is one-time and expires in
+five minutes; `--url` makes it name the Service instead of localhost, so the app
+stores the tailnet URL.
 
 ```sh
-sudo systemctl is-active agent-opencode.service
-sudo sh -c 'curl -fsS -u "opencode:$(cat /run/homelab/secrets/agent-ui-general-password.yaml)" \
-  http://127.0.0.1:49375/api/info'
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  /var/home/smores/.opencode/bin/opencode pair \
+  --url https://opencode.<tailnet>.ts.net
+```
+
+The host-local proof is the server, its owner and the Service, in that order:
+
+```sh
+sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+  systemctl --user is-active opencode.service
+sudo -u smores -H sh -c 'curl -fsS -u "opencode:$(jq -r .password "$HOME/.config/opencode/service.json")" \
+  http://127.0.0.1:49374/api/info'
 tailscale serve status --json | jq '.Services["svc:opencode"]'
 ```
 
-**The server is the sandbox's tool environment, not the host's.** A paired
-session reads and writes `/srv/git`, `/srv/books` and the general session dataset
-through the container's mounts; it cannot read `~/Repos`, `~/.ssh` or the
-owner's decrypted secrets. The tailnet grant is owner-only and the password is
+**The server is the owner's full tool environment, not a sandbox.** A paired
+session can read and write everything the `smores` account can, including
+`~/Repos`, `~/.ssh` and the decrypted secrets the owner can reach, and it can run
+any program the owner can. The tailnet grant is owner-only and the password is
 the second gate, so treat the pairing as an SSH key: rotate the password, which
 signs every paired session out, when a device is lost. It is tailnet-only and
 the public edge does not proxy it.
 
-### 7.4 OpenCode in the agent sandbox
+The session store is `~/.local/share/opencode/opencode.db`; it is outside every
+dataset and every `home_state` row, so a reinstall loses the history even though
+a reboot does not. Export anything worth keeping before replacing the install.
 
-The phone app's server is `agent-opencode`, a sibling of `agent-general` on
-`agent-general.network` (SDLC agent sandbox). The host user service and its
-weekly updater are retired from the tree: after the cleanup below, nothing on
-the host listens on 49374 or writes `~/.local/share/opencode` any more, and the
-container keeps 49375 and `/var/lib/state/agent/general/opencode`. This section
-is the container's shape, update path and retirement cleanup; pairing and the
-route proof are §7.3.
+### 7.4 Why OpenCode is not in the agent sandbox
 
-The OpenCode install is not image content. `/opt/opencode` is a nested volume in
-the same dataset (`/var/lib/state/agent/general/opencode/opt/opencode`): the
-image ships only a checksum-pinned bootstrap under `/usr/lib/opencode/bootstrap`,
-and `agent-opencode-update` seeds `current/`, upgrades it from the official
-`anomalyco/opencode` release, and keeps the previous tree as `last-good/`. The
-plugin cache lives inside the selected tree, so plugins move and roll back with
-the binary. The updater runs as uid 1000, writes only this volume, and is bounded
-by `OPENCODE_UPDATE_TIMEOUT` (60 seconds by default); the entrypoint starts the
-last runnable tree when the release check, download or `--version` check fails.
+The phone app's server used to be `agent-opencode`, a container on
+`agent-general.network`. It was retired because the sandbox's boundary was the
+problem: a session could reach only the container's mounts, its tool set and its
+provider proxies, not the owner's home, SSH agent, 1Password socket or the
+libraries the owner's shell actually uses. The host user service is the server
+now, and the container, its image, its config and its session volume are gone
+from the tree. The container is retired on the live host by the next extension
+merge; the manual cleanup below is for a host that still has it.
 
-The image is `ghcr.io/smores56/homelab-platform/agent-opencode:latest`, built
-from the signed `agent-runtime` image plus the bootstrap pin and the machine-user
-wrappers. `publish-images.yml` builds and signs it on a merge that touches
-`images/agent-opencode/**`; a manual publish uses the same workflow and the
-`server-image` environment:
-
-```sh
-gh workflow run publish-images.yml
-gh run watch "$(gh run list --workflow=publish-images.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
-```
-
-The Quadlet and its config ride the runtime extension. The config is the
-merged `/usr/share/homelab/agent/opencode/opencode.json`, mounted read-only; the
-sessions are the dataset subdirectory the config seed creates, and the running
-tree and its `last-good` copy are the `opt/opencode` directory beside it. The
-server password is the general deployment's UI password secret, mounted as
-`/run/secrets/opencode-server-password`; the machine GitHub token is the same
-file `agent-general` mounts. The model and TinyFish traffic go through
-`agent-proxy:18003` and `tinyfish-proxy:18009` by container name, so no provider
-key is mounted into this container.
-
-Before the container can find the sdlc CLI and its state, both checkouts must be
-siblings under `/srv/git/github.com/smores56`. The `sdlc` wrapper defaults
-`AI_SDLC_STATE` to the `ai-sdlc-state` sibling; set `SDLC_STATE_DIR` to point at
-another tree:
-
-```sh
-sudo -u smores -H git -C /srv/git/github.com/smores56 clone https://github.com/smores56/ai-sdlc.git
-sudo -u smores -H git -C /srv/git/github.com/smores56 clone https://github.com/smores56/ai-sdlc-state.git
-```
-
-Install/restart the Quadlet and prove the session store and the two trees:
-
-```sh
-sudo systemctl daemon-reload
-sudo systemctl restart agent-opencode.service
-sudo systemctl is-active agent-opencode.service
-sudo podman exec agent-opencode git -C /srv/git/github.com/smores56/homelab-platform status --short
-sudo podman exec -w /srv/git/github.com/smores56/ai-sdlc agent-opencode sdlc next
-sudo ls -l /var/lib/state/agent/general/opencode/data/opencode/opencode.db
-```
-
-The startup update is best effort: its log says whether it installed a release
-or kept the previous tree, and `opencode --version` is the version the running
-server execs. `running` is the selected tree (`current` or `last-good`):
-
-```sh
-sudo podman logs agent-opencode 2>&1 | grep agent-opencode-update
-sudo podman exec agent-opencode opencode --version
-sudo readlink -f /var/lib/state/agent/general/opencode/opt/opencode/running
-sudo ls -l /var/lib/state/agent/general/opencode/opt/opencode/
-```
-
-A failed update leaves both trees in place and is not a service failure. To roll
-the running version back by hand, stop the unit, put `last-good` back at
-`current`, and start it; the next start still checks for a newer release:
+Stop the unit before the merge removes the Quadlet, or the stop may answer
+"Unit agent-opencode.service could not be found" and there is nothing left to
+stop:
 
 ```sh
 sudo systemctl stop agent-opencode.service
-sudo sh -c 'cd /var/lib/state/agent/general/opencode/opt/opencode &&
-  rm -rf failed && mv current failed && mv last-good current'
-sudo systemctl start agent-opencode.service
+sudo systemctl disable agent-opencode.service 2>/dev/null || true
 ```
 
-The loopback health check and the phone pairing are §7.3.
+The container's paired clients hold the container's server password. To keep
+them working across the switch, stop the host unit and set its password to the
+same value before the Serve route moves: `opencode service set password
+"$(cat ~/.config/opencode/remote-password)"` as the owner. Otherwise re-pair the
+phone after the switch.
 
-`svc:opencode` points at 49375. Rolling this step back is reverting this change
-and restarting `tailscale-serve.service`; do not restore the host user service
-as a fallback, because that is the second listener and second session store this
-change removes.
-
-#### Retiring the host service on the live host
-
-The host user service and its weekly updater are no longer image or extension
-content: the three unit files, their payload rows and the tmpfiles wants links
-are gone, and no live host boots them. The host that ran them before the merge
-may still have the owner's manager holding `opencode.service` running from its
-deleted file, so stop it once as the owner. Run the first block **before** the
-merge that removes the files, while the unit still exists; if the merge already
-landed, the stop may answer "Unit opencode.service could not be found" and there
-is nothing left to stop.
-
-From the owner's account on smortress (`ssh smortress` as `smores`):
+After the merge has removed the payload rows, reload the manager and remove the
+old image. The dataset holds the container's session history, so export it or
+leave it in place until it is no longer wanted:
 
 ```sh
-systemctl --user stop opencode.service opencode-update.timer opencode-update.service
-systemctl --user disable opencode.service opencode-update.timer
-rm -f ~/.config/systemd/user/default.target.wants/opencode.service \
-  ~/.config/systemd/user/timers.target.wants/opencode-update.timer
+sudo systemctl daemon-reload
+sudo podman rmi ghcr.io/smores56/homelab-platform/agent-opencode:latest 2>/dev/null || true
+sudo ls -l /var/lib/state/agent/general/opencode
 ```
 
-After the merge has removed the three files, reload the owner's manager and
-remove the global wants links the old image wrote under `/etc/systemd/user`:
+Restart the Serve reconciler after the port moves, and prove the host service is
+the only listener:
 
 ```sh
-systemctl --user daemon-reload
-sudo rm -f /etc/systemd/user/default.target.wants/opencode.service \
-  /etc/systemd/user/timers.target.wants/opencode-update.timer
-systemctl --user status opencode.service opencode-update.timer
-```
-
-Both status lines must say the units could not be found.
-
-Prove the port and the route: nothing listens on 49374, the container owns
-49375, and Serve still names the container:
-
-```sh
-ss -ltn | grep 49374 || echo "no host OpenCode listener"
-sudo systemctl is-active agent-opencode.service
+sudo systemctl restart tailscale-serve.service
+ss -ltn | grep 49374
+ss -ltn | grep 49375 || echo "no container OpenCode listener"
 tailscale serve status --json | jq '.Services["svc:opencode"]'
 ```
 
-Once the phone has paired with the container and any history on the host has
-been exported, the old installer and session store are dead weight. Removing
-them does not touch the container's dataset:
+`svc:opencode` must name `http://127.0.0.1:49374`. The route is now the host
+user service, and the old container volume under
+`/var/lib/state/agent/general/opencode` is only a backup source.
+
+The extension ships the machine unit, but the owner's manager may still be
+running the transient handoff from the cutover. Once the merge has landed, stop
+that instance, reload the manager and enable the machine unit for this account;
+the image's global wants link is the other enable and is harmless:
 
 ```sh
-rm -rf ~/.opencode ~/.local/share/opencode
+systemctl --user stop opencode.service
+systemctl --user daemon-reload
+systemctl --user enable --now opencode.service
 ```
 
 ### 7.5 Block private and tailnet egress from the agent-general bridge
@@ -3900,9 +3867,9 @@ rm -rf ~/.opencode ~/.local/share/opencode
 public web and the two proxies need their pinned upstreams. It is not a route
 into the tailnet, the private LAN, link-local space or the smortress host. The
 policy is one nftables table for the whole bridge, matched on the bridge's own
-source subnet, so every container on it -- `agent-general`, `agent-opencode`
-and the browser sidecar that joins later -- is covered, including a container
-the sidecar's task adds without touching this policy. The table allows the
+source subnet, so every container on it -- `agent-general`, its proxies and any
+browser sidecar that joins later -- is covered, including a container the
+sidecar's task adds without touching this policy. The table allows the
 bridge's own subnet (the two proxies are peers there), DNS to the bridge's
 resolver on the gateway, and everything public; it drops `100.64.0.0/10`,
 `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16` and
@@ -3949,7 +3916,7 @@ dependencies and the table's presence:
 
 ```sh
 systemctl show agent-general-network.service -p ExecStartPost
-systemctl show agent-general.service agent-opencode.service -p Requires -p After
+systemctl show agent-general.service -p Requires -p After
 sudo nft list table inet agent_general_egress
 ```
 
@@ -3959,12 +3926,12 @@ table's two chains are `forward` and `input`, both at priority `-10`.
 
 #### Verify from the containers
 
-Run the three parts from both containers on the bridge. The policy matches the
-bridge's subnet, not a container name, so a container added later is covered
+Run the three parts from the agent container on the bridge. The policy matches
+the bridge's subnet, not a container name, so a container added later is covered
 without editing the table.
 
 ```sh
-for c in agent-general agent-opencode; do
+for c in agent-general; do
   sudo podman inspect "$c" >/dev/null 2>&1 || { echo "skip $c (not created yet)"; continue; }
   echo "== $c: DNS"
   sudo podman exec "$c" python3 -c 'import socket; print(socket.getaddrinfo("example.com", 443)[0][4])'

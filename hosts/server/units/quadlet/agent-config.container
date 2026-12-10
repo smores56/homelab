@@ -50,7 +50,7 @@ Requires=sops-decrypt.service
 After=zfs-ready@state.service
 After=zfs-ready@raw-git.service
 After=sops-decrypt.service
-Before=agent-local.service agent-general.service agent-opencode.service
+Before=agent-local.service agent-general.service
 
 [Container]
 Image=ghcr.io/smores56/homelab-platform/agent-runtime:latest
