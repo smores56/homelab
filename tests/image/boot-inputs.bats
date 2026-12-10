@@ -45,6 +45,18 @@ checker=scripts/boot-inputs.sh
 	refute_output --partial 'scripts/check/publish-scope.sh'
 }
 
+@test "a symlink input is hashed by its target, not followed" {
+	# The laptop rootfs ships /etc/umbriel/config.toml as an absolute symlink
+	# into the image's /usr. In a checkout that target is dangling, so
+	# following the link fails; the link target string is the image input.
+	run "$checker" --host laptop --base sha256:aaa --list
+	assert_success
+	assert_output --partial 'hosts/laptop/rootfs/etc/umbriel/config.toml'
+	run "$checker" --host laptop --base sha256:aaa
+	assert_success
+	[[ $output =~ ^[0-9a-f]{64}$ ]] || fail "the hash is not a sha256"
+}
+
 @test "the image carries the label and the push compares it" {
 	# The build labels the image from the same script, and the push step reads
 	# the label through the registry login it already has.

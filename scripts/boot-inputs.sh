@@ -94,9 +94,18 @@ fi
   done
   for file in "${files[@]}"; do
     if [[ $file == /* ]]; then
-      digest=$(sha256sum "$file")
+      path=$file
     else
-      digest=$(sha256sum "$repo/$file")
+      path=$repo/$file
+    fi
+    # A tracked symlink is an image input by its target string, not by the
+    # file it points at: the laptop's /etc/umbriel/config.toml points into
+    # /usr, which is dangling in a checkout but exists in the built image.
+    # Hashing the target string also keeps the label stable across hosts.
+    if [[ -L $path ]]; then
+      digest=$(readlink -n -- "$path" | sha256sum)
+    else
+      digest=$(sha256sum "$path")
     fi
     printf '%s\t%s\n' "${digest%% *}" "$file"
   done
