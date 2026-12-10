@@ -55,7 +55,7 @@ PROFILES = {
     },
     "dotfiles": {
         "rule": r"secrets/.*\.json$",
-        "config": "home/.config/sops/sops.yaml",
+        "config": "common/.config/sops/sops.yaml",
         "must": r"^secrets/.*\.json$",
     },
 }
