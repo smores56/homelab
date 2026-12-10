@@ -3851,12 +3851,15 @@ user service, and the old container volume under
 `/var/lib/state/agent/general/opencode` is only a backup source.
 
 The extension ships the machine unit, but the owner's manager may still be
-running the transient handoff from the cutover. Once the merge has landed, stop
-that instance, reload the manager and enable the machine unit for this account;
-the image's global wants link is the other enable and is harmless:
+running a handoff unit from the cutover: a transient instance, or a temporary
+copy under `~/.config/systemd/user` that shadows the machine unit. Once the
+merge has landed, disable and remove that handoff, reload the manager and enable
+the machine unit for this account; the image's global wants link is the other
+enable and is harmless:
 
 ```sh
-systemctl --user stop opencode.service
+systemctl --user disable --now opencode.service
+rm -f ~/.config/systemd/user/opencode.service
 systemctl --user daemon-reload
 systemctl --user enable --now opencode.service
 ```
