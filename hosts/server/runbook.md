@@ -3835,6 +3835,120 @@ them does not touch the container's dataset:
 rm -rf ~/.opencode ~/.local/share/opencode
 ```
 
+### 7.5 Block private and tailnet egress from the agent-general bridge
+
+`agent-general.network` is internet-connected by design: the agents need the
+public web and the two proxies need their pinned upstreams. It is not a route
+into the tailnet, the private LAN, link-local space or the smortress host. The
+policy is one nftables table for the whole bridge, matched on the bridge's own
+source subnet, so every container on it -- `agent-general`, `agent-opencode`
+and the browser sidecar that joins later -- is covered, including a container
+the sidecar's task adds without touching this policy. The table allows the
+bridge's own subnet (the two proxies are peers there), DNS to the bridge's
+resolver on the gateway, and everything public; it drops `100.64.0.0/10`,
+`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16` and
+`127.0.0.0/8`.
+
+The policy is image content: `/usr/share/homelab/nftables/agent-general.nft`
+holds the reviewed ranges and the program is
+`/usr/libexec/agent-general-egress`. The bridge's generated network unit runs
+the program in its `ExecStartPost`, after `podman network create` and before
+its start job completes; every container that joins the network
+`Requires/After` that job, so no container starts without the policy. The
+subnet and gateway are read from `podman network inspect`, because the
+allocator owns them. No reboot ordering change is needed: an image boot starts
+the network unit before the containers on it, and a network stop removes the
+table with `ExecStopPost`. A failed apply fails the network unit and leaves the
+containers down rather than unguarded.
+
+#### Apply on the live host
+
+Deploy this change the normal way -- the platform update window or a `bootc
+switch` and reboot -- and boot the deployment. The drop-in and the renderer
+arrive with the image; there is no hand copy onto the host. On that boot the
+network unit loaded the table before the containers started, so nothing else is
+needed. On a host that has the new userspace but whose network unit started
+before the drop-in was read, reload the manager and apply once; this does not
+restart any container:
+
+```sh
+sudo systemctl daemon-reload
+sudo /usr/libexec/agent-general-egress apply
+```
+
+Restarting the bridge is the other path; it stops and starts every container
+attached to it, so do it in a maintenance window:
+
+```sh
+sudo systemctl restart agent-general-network.service
+```
+
+The restart stops the containers first (they require the network unit), removes
+the table on the way down, recreates the bridge and applies the table before the
+containers start again. A check of the ordering is the generated units' own
+dependencies and the table's presence:
+
+```sh
+systemctl show agent-general-network.service -p ExecStartPost
+systemctl show agent-general.service agent-opencode.service -p Requires -p After
+sudo nft list table inet agent_general_egress
+```
+
+`ExecStartPost` must name `/usr/libexec/agent-general-egress apply`, and each
+container's `Requires`/`After` must name `agent-general-network.service`. The
+table's two chains are `forward` and `input`, both at priority `-10`.
+
+#### Verify from the containers
+
+Run the three parts from every container on the bridge. `agent-browser` joins
+this bridge in its own task; while it does not exist, skip the line and run the
+rest (the policy still covers it because it matches the subnet, not a name).
+
+```sh
+for c in agent-general agent-opencode agent-browser; do
+  sudo podman inspect "$c" >/dev/null 2>&1 || { echo "skip $c (not created yet)"; continue; }
+  echo "== $c: DNS"
+  sudo podman exec "$c" python3 -c 'import socket; print(socket.getaddrinfo("example.com", 443)[0][4])'
+  echo "== $c: public web"
+  sudo podman exec "$c" curl -fsS -o /dev/null -w '%{http_code}\n' https://example.com
+  echo "== $c: model proxy"
+  sudo podman exec "$c" curl -fsS -o /dev/null -w '%{http_code}\n' http://agent-proxy:18003/v1/models
+  echo "== $c: TinyFish proxy"
+  sudo podman exec "$c" curl -fsS -o /dev/null -w '%{http_code}\n' http://tinyfish-proxy:18009/healthz
+  echo "== $c: private and tailnet destinations (expect timeouts)"
+  for target in 100.64.0.1 10.0.0.125 172.16.0.1 192.168.1.1 169.254.169.254; do
+    if sudo podman exec "$c" curl -fsS --connect-timeout 3 "http://$target:443" >/dev/null 2>&1; then
+      echo "REACHABLE $target"
+    else
+      echo "blocked $target"
+    fi
+  done
+done
+```
+
+DNS must resolve, public web and both proxies must answer, and every protected
+target must fail. A private target that answers is a policy that is not loaded
+or a bridge that is not the one the policy names; read `sudo nft list table inet
+agent_general_egress` before touching the containers. The host's loopback is in
+the `input` chain's blocked set as part of `127.0.0.0/8`; from a container,
+`127.0.0.1` is the container's own loopback, and the host's advertised
+addresses are the same blocked ranges reached through `forward`.
+
+#### Roll back
+
+The policy follows the image. To stop enforcing it on a live host without
+booting an older deployment, remove the table; the next network start applies it
+again unless the drop-in is gone:
+
+```sh
+sudo /usr/libexec/agent-general-egress flush
+sudo nft list table inet agent_general_egress   # expected: No such file or directory
+```
+
+A bad policy is an image fix and a new deployment, not a hand edit of
+`/usr/share/homelab/nftables/agent-general.nft`: that file is read-only image
+content, and an edit under `/usr` disappears at the next boot.
+
 ## 8. Decommission evidence
 
 ### 8.1 Retire the Cloudflare SSH route
