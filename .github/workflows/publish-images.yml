@@ -14,7 +14,9 @@
 # whose build inputs it matches (scripts/publish-plan.sh holds the rows and each
 # Containerfile's COPY sources), and feeds the resulting matrix to the publishing
 # job. A change inside one app's tree builds exactly that app; a change no row is
-# built from builds nothing, and a dispatch builds all of them.
+# built from builds nothing, and a dispatch builds all of them. A row that builds
+# FROM another row's tag is planned into a second job that needs the first: the
+# tag it resolves moves in the same run.
 #
 # The filter below is the union of that mapping, so a run starts only for a path
 # some row is built from -- a docs, tests or CI-only change publishes nothing at
@@ -90,8 +92,10 @@ jobs:
     permissions:
       contents: read
     outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      count: ${{ steps.plan.outputs.count }}
+      base_matrix: ${{ steps.plan.outputs.base_matrix }}
+      base_count: ${{ steps.plan.outputs.base_count }}
+      derived_matrix: ${{ steps.plan.outputs.derived_matrix }}
+      derived_count: ${{ steps.plan.outputs.derived_count }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -110,12 +114,19 @@ jobs:
         run: |
           set -euo pipefail
           if [[ $EVENT == workflow_dispatch ]]; then
-            scripts/publish-plan.sh --all --github-output >>"$GITHUB_OUTPUT"
+            select=(--all)
           else
-            scripts/publish-plan.sh --changed "$BEFORE" "$SHA" --github-output \
-              >>"$GITHUB_OUTPUT"
+            select=(--changed "$BEFORE" "$SHA")
           fi
-          printf 'the plan: %s rows\n' "$(sed -n 's/^count=//p' "$GITHUB_OUTPUT")"
+          # Two halves, built as two jobs: the derived rows read their base's
+          # tag, so they run after the job that moves it (see the publish jobs).
+          scripts/publish-plan.sh "${select[@]}" --only base --prefix base \
+            --github-output >>"$GITHUB_OUTPUT"
+          scripts/publish-plan.sh "${select[@]}" --only derived --prefix derived \
+            --github-output >>"$GITHUB_OUTPUT"
+          printf 'the plan: %s base rows, %s derived rows\n' \
+            "$(sed -n 's/^base_count=//p' "$GITHUB_OUTPUT")" \
+            "$(sed -n 's/^derived_count=//p' "$GITHUB_OUTPUT")"
 
   publish:
     name: ${{ matrix.name }}
@@ -124,7 +135,7 @@ jobs:
     # runner, no build, no signature. The guard is the count rather than the
     # matrix, so an empty plan is a skipped job rather than a matrix with no
     # values in it.
-    if: needs.plan.outputs.count != '0'
+    if: needs.plan.outputs.base_count != '0'
     strategy:
       # One image failing is not a reason to abandon the others; each row signs
       # and reports on its own.
@@ -132,9 +143,32 @@ jobs:
       # The rows this pipeline builds are scripts/publish-plan.sh's declaration,
       # and this is the subset the change touched. A matrix computed at run time
       # cannot also be written here: `strategy.matrix` takes one expression.
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.base_matrix) }}
     # The pin row's prefix is the Containerfile in every row, so the matrix
     # carries one path instead of two copies of the same string.
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      name: ${{ matrix.name }}
+      dockerfile: ${{ matrix.dockerfile }}
+      pin_prefix: ${{ matrix.dockerfile }}
+    secrets: inherit
+
+  # The rows whose Containerfile builds FROM another row's tag. That tag moves
+  # in this run, so these run after the job that moved it: in one parallel
+  # matrix a derived row resolves whatever `latest` held when it started, which
+  # is how the first agent-scoped-op publish produced an agent-opencode without
+  # the base's op layer.
+  publish-derived:
+    name: ${{ matrix.name }}
+    needs: [plan, publish]
+    # A change that touches only a derived row skips the base job and still
+    # builds the row; a base that failed is not built on top of.
+    if: >
+      always() && needs.plan.outputs.derived_count != '0' &&
+      needs.publish.result != 'failure' && needs.publish.result != 'cancelled'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.derived_matrix) }}
     uses: ./.github/workflows/publish-image.yml
     with:
       name: ${{ matrix.name }}
