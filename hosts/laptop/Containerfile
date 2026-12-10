@@ -204,13 +204,18 @@ RUN set -eux; \
 # image must keep. The vendor repo file is removed: bootc updates this host, not
 # dnf. rootfs/ then overwrites the policy and allowlist with this host's user
 # and browser.
+#
+# The helper groups must be normal groups (GID >= 1000): the app's IPC layer
+# rejects a peer whose effective GID is a system group with
+# PipeAuthError(NoCreds), which surfaces as the browser extension not seeing the
+# app. 1500/1501 sit above this laptop's user allocation, which starts at 1000.
 RUN set -eux; \
     case "$(uname -m)" in \
       x86_64) op_sha="${ONEPASSWORD_SHA256_AMD64}" ;; \
       *) echo "no 1Password RPM for $(uname -m)" >&2; exit 1 ;; \
     esac; \
-    getent group onepassword >/dev/null || groupadd --system --gid 960 onepassword; \
-    getent group onepassword-mcp >/dev/null || groupadd --system --gid 961 onepassword-mcp; \
+    getent group onepassword >/dev/null || groupadd --gid 1500 onepassword; \
+    getent group onepassword-mcp >/dev/null || groupadd --gid 1501 onepassword-mcp; \
     curl -fsS --location --proto '=https' --retry 3 --connect-timeout 10 --max-time 600 \
       -o /tmp/1password.rpm \
       "https://downloads.1password.com/linux/rpm/stable/x86_64/1password-${ONEPASSWORD_VERSION}.x86_64.rpm"; \
@@ -223,8 +228,8 @@ RUN set -eux; \
     test -x /usr/bin/1password; \
     test -s /etc/1password/custom_allowed_browsers; \
     test -s /usr/share/polkit-1/actions/com.1password.1Password.policy; \
-    test "$(getent group onepassword | cut -d: -f3)" = 960; \
-    test "$(getent group onepassword-mcp | cut -d: -f3)" = 961; \
+    test "$(getent group onepassword | cut -d: -f3)" = 1500; \
+    test "$(getent group onepassword-mcp | cut -d: -f3)" = 1501; \
     test "$(stat -c %a /opt/1Password/chrome-sandbox)" = 4755; \
     test "$(stat -c %G /opt/1Password/1Password-BrowserSupport)" = onepassword; \
     test "$(stat -c %G /opt/1Password/1password-mcp)" = onepassword-mcp

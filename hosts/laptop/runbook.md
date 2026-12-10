@@ -513,6 +513,20 @@ names Firefox, and it ships native-messaging manifests under
 untrusted after an app update, confirm those files still name
 `/opt/1Password/1Password-BrowserSupport` and restart both processes.
 
+If the extension says it cannot see the desktop app at all, check the helper
+groups and the app log:
+
+```sh
+getent group onepassword onepassword-mcp   # must be 1500 and 1501
+grep 'invalid group attempted to connect' ~/.config/1Password/logs/1Password_rCURRENT.log
+```
+
+The app accepts the browser helper only when its effective GID is a normal group
+(GID >= 1000); a system-range GID makes it reject the connection with
+`PipeAuthError(NoCreds)`. The image fixes the groups at 1500/1501 for that
+reason, so a host that reports anything else is running an older deployment:
+switch to the current image rather than calling `groupmod`.
+
 Once the native browser is verified, remove the old Flatpak so the two do not
 race over the same profile:
 

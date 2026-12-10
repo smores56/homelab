@@ -44,14 +44,14 @@ else
 fi
 
 sysusers=$host/rootfs/usr/lib/sysusers.d/onepassword.conf
-if grep -qx 'g onepassword 960' "$sysusers" &&
-  grep -qx 'g onepassword-mcp 961' "$sysusers" &&
-  grep -qF 'getent group onepassword >/dev/null || groupadd --system --gid 960 onepassword' Containerfile &&
-  grep -qF 'getent group onepassword-mcp >/dev/null || groupadd --system --gid 961 onepassword-mcp' Containerfile; then
-  ok "the image declares the 1Password groups at free system GIDs"
+if grep -qx 'g onepassword 1500' "$sysusers" &&
+  grep -qx 'g onepassword-mcp 1501' "$sysusers" &&
+  grep -qF 'getent group onepassword >/dev/null || groupadd --gid 1500 onepassword' Containerfile &&
+  grep -qF 'getent group onepassword-mcp >/dev/null || groupadd --gid 1501 onepassword-mcp' Containerfile; then
+  ok "the image declares the 1Password groups at fixed GIDs above 1000"
 else
-  bad "the image declares the 1Password groups at free system GIDs" \
-    "GID 1000 is smores' group on the running host; the vendor's automatic allocation would collide"
+  bad "the image declares the 1Password groups at fixed GIDs above 1000" \
+    "a system-range GID (<1000) makes the app reject the browser helper with PipeAuthError(NoCreds); 1500/1501 clear smores' GID 1000"
 fi
 
 if grep -qF 'Waterfox ${WATERFOX_VERSION}' Containerfile &&
