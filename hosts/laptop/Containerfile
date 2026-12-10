@@ -110,6 +110,12 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # terminal truncates; the package supplies /usr/bin/wl-copy and
 # /usr/bin/wl-paste, which the build asserts below.
 #
+# fuse and fuse-libs are FUSE 2 for the OpenCode desktop AppImage. Its runtime
+# dlopens libfuse.so.2 and execs fusermount, while Fedora 45 ships only FUSE 3
+# (fuse3 and fuse-common). Without the pair the AppImage refuses to mount and
+# shows an error instead of its window. The AppImage updates itself in $HOME,
+# so the image owns only this compatibility layer; the launcher is a dotfile.
+#
 # xwayland-satellite is explicit: it used to arrive in Terra's pair dependency
 # closure, but the current pair no longer pulls it and the session's rootless
 # Xwayland path needs /usr/bin/xwayland-satellite, which the build asserts.
@@ -173,6 +179,7 @@ RUN set -eux; \
       libva-intel-media-driver \
       default-fonts-core-sans glibc-langpack-en dconf gsettings-desktop-schemas \
       gnome-keyring libsecret flatpak \
+      fuse fuse-libs \
       NetworkManager-wifi NetworkManager-bluetooth wpa_supplicant bluez \
       iwlwifi-mld-firmware \
       systemd-resolved nftables \
@@ -581,6 +588,13 @@ RUN set -eux; \
 RUN set -eux; \
     test -x /usr/bin/wl-copy; \
     test -x /usr/bin/wl-paste
+
+# FUSE 2 for the OpenCode desktop AppImage: its runtime dlopens the library and
+# execs the helper, and both are silent when missing -- the AppImage just
+# refuses to mount. Assert the pair the runtime calls.
+RUN set -eux; \
+    test -f /usr/lib64/libfuse.so.2; \
+    test -x /usr/bin/fusermount
 
 # The activation-environment import start-umbriel performs, and the one command
 # it calls: dbus-broker ships the daemon and the launch helper, never the
