@@ -89,6 +89,8 @@ source "$repo/hosts/server/check/deploy.sh"
 source "$repo/hosts/server/check/agent-egress.sh"
 # shellcheck source=/dev/null
 source "$repo/hosts/server/check/agent-opencode.sh"
+# shellcheck source=/dev/null
+source "$repo/hosts/server/check/agent-op.sh"
 
 # The verdict belongs to the entry point: an assertion in a section sourced
 # after the deploy section would print FAIL and still leave the exit status

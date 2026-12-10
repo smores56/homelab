@@ -241,3 +241,28 @@ built_row_probe() {
         assert_equal "$got" "$want"
     done
 }
+
+@test "the op ARG defaults are lib/pins.env in both agent images" {
+    # The scoped 1Password CLI is the one external tool both agent images install:
+    # the runtime image and the nanobot image. Neither publish path passes a build
+    # argument, so equal defaults are the pin, and a bump that misses one image is
+    # a suite failure rather than two releases that disagree.
+    local containerfile var want got
+    for containerfile in images/agent-runtime/Containerfile images/nanobot/Containerfile; do
+        for var in VERSION SHA256; do
+            got=$(sed -n "s/^ARG OP_${var}=//p" "$containerfile")
+            want=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "${!2}"' _ \
+                lib/pins.env "OP_${var}")
+            assert_equal "$got" "$want"
+        done
+    done
+}
+
+@test "both agent images verify the op release checksum before installing" {
+    local containerfile
+    for containerfile in images/agent-runtime/Containerfile images/nanobot/Containerfile; do
+        grep -qF -- 'echo "${OP_SHA256}  /tmp/op.zip" | sha256sum -c -' "$containerfile"
+        grep -qF -- 'op_linux_amd64_v${OP_VERSION}.zip' "$containerfile"
+        grep -qF -- '/usr/lib/1password/op --version' "$containerfile"
+    done
+}

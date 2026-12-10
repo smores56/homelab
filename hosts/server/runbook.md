@@ -1728,6 +1728,52 @@ then restart `sops-decrypt`. The recovery on a host that already booted
 red is the same install, then restart decrypt, quadlet-secrets and agent-config,
 then start the units.
 
+**The scoped 1Password service account is one token, one mount.** `agent-general`
+and `agent-opencode` mount `agent-1password-service-account` as a 0400 file;
+`/usr/local/bin/op` reads that file and execs `/usr/lib/1password/op` with
+`OP_SERVICE_ACCOUNT_TOKEN` in that one process's environment. Neither image has a
+personal account config, a `~/.config/op`, or a 1Password app socket, and the
+personal deployment mounts no token, so `op` fails closed there instead of
+finding an identity.
+
+The service account and its vault are the operator's to create in the 1Password
+web UI: a dedicated vault holding only the items the agents should read, the
+service account granted read access to it and nothing else, and the token copied
+once. Then the token goes into the bundle, under the key the index names:
+
+```sh
+scripts/secrets-operator.sh edit agent-1password-service-account.yaml   # set agent.1password_service_account_token
+scripts/secrets-operator.sh stage agent-1password-service-account.yaml  # before the update that mounts it
+```
+
+Stage it before the image lands, for the same reason as the search key: the
+image's manifest names the output, so a staged `agents.json` without the key
+fails `sops-decrypt` and takes every unit that requires it down. `stage` names
+the consumers to restart; a running container keeps the secret value it was
+created with, so a rotation needs both agent units restarted, not just decrypt.
+
+The proof is from both containers: the service account answers, a dedicated-vault
+item reads, and a vault it was not granted does not. Substitute the dedicated
+vault's name and a real item reference:
+
+```sh
+for c in agent-general agent-opencode; do
+  echo "== $c: identity and vaults"
+  sudo podman exec "$c" op whoami
+  sudo podman exec "$c" op vault list
+  echo "== $c: dedicated vault (expect the item)"
+  sudo podman exec "$c" op read 'op://<dedicated-vault>/<item>/password' >/dev/null && echo readable
+  echo "== $c: a vault outside the grant (expect a denial)"
+  sudo podman exec "$c" op read 'op://Private/<item>/password' >/dev/null 2>&1 \
+    && echo "READABLE -- the service account is scoped too wide" || echo denied
+done
+```
+
+`op whoami` must name the service account, not a human; a denial that is a sign-in
+prompt instead of a permission error means the wrapper fell back to something,
+which it has no path to do. The binary is a checksum pin in `lib/pins.env` and
+both agent images install it, so a bump that moves one image fails the suite.
+
 ### 5.7 Collector sign-ins
 
 Two collectors need a credential this repository cannot invent: the SimpleFIN

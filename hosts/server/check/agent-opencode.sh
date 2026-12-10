@@ -251,7 +251,8 @@ check "agent-opencode does not mount a host home" \
   lacks_directive '/home/'
 check "agent-opencode does not mount /run/user" \
   lacks_directive '/run/user'
-check "agent-opencode mounts no 1Password socket" lacks_directive '1password'
+check "agent-opencode mounts no 1Password app socket" \
+  lacks_directive '1Password'
 check "agent-opencode mounts no container runtime socket" \
   lacks_directive 'docker.sock'
 check "agent-opencode mounts no Podman socket" lacks_directive 'podman.sock'

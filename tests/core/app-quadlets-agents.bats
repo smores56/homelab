@@ -445,6 +445,40 @@ unset _q
     grep -qF 'http://agent-media:18010/mcp' hosts/server/scripts/agent-config-seed.sh
 }
 
+# The scoped 1Password service account (SDLC: agent sandbox, agent-scoped-op). One
+# mounted secret, read by the op wrapper at call time; the personal agent runs the
+# same image but mounts no token, so op fails closed there instead of finding a
+# personal account.
+@test "only the two agent Quadlets mount the service-account token" {
+  local unit hits=
+  for unit in "${app_quadlets[@]}"; do
+    grep -qF -- 'Secret=agent-1password-service-account' "$unit" || continue
+    hits="$hits $unit"
+  done
+  assert_equal "$hits" " hosts/server/units/quadlet/agent-general.container hosts/server/units/quadlet/agent-opencode.container"
+}
+
+@test "the service-account token is a 0400 mount, never an environment value" {
+  local unit
+  for unit in hosts/server/units/quadlet/agent-general.container \
+    hosts/server/units/quadlet/agent-opencode.container; do
+    grep -qxF -- 'Secret=agent-1password-service-account,type=mount,target=/run/secrets/agent-1password-service-account,uid=1000,gid=1000,mode=0400' "$unit"
+  done
+  ! grep -rqF -- 'Environment=OP_SERVICE_ACCOUNT_TOKEN' "${app_quadlets[@]}"
+}
+
+@test "the op wrapper reads the mount and execs the library binary" {
+  local containerfile
+  for containerfile in images/agent-runtime/Containerfile images/nanobot/Containerfile; do
+    grep -qF -- "RUN cat > /usr/local/bin/op <<'OP_WRAPPER'" "$containerfile"
+    grep -qxF -- 'RUN chmod 0755 /usr/local/bin/op' "$containerfile"
+    grep -qF -- 'token_file=${OP_SERVICE_ACCOUNT_TOKEN_FILE:-/run/secrets/agent-1password-service-account}' "$containerfile"
+    grep -qF -- 'exec /usr/lib/1password/op "$@"' "$containerfile"
+    # The only thing it prints is the path of an unreadable mount.
+    grep -qF -- 'is unreadable; the service-account token is not mounted' "$containerfile"
+  done
+}
+
 @test "the tinyfish image ships the proxy as its entrypoint" {
   grep -qF 'apps/tinyfish_proxy/proxy.py /app/apps/tinyfish_proxy/proxy.py' \
     apps/tinyfish_proxy/image/Containerfile &&
