@@ -99,14 +99,13 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # fallback is a log line rather than an error. The package's scriptlet presets
 # pipewire-pulse.socket for every user, so nothing goes in rootfs/.
 #
-# speech-dispatcher is the host half of speech synthesis. Waterfox's Flatpak
-# dlopens libspeechd.so.2, which the freedesktop runtime does not ship, and
-# connects to $XDG_RUNTIME_DIR/speech-dispatcher, a directory its metadata
-# mounts; the client library arrives with the daemon (speech-dispatcher-libs),
-# and the espeak-ng engine is a package of its own. The socket needs the explicit
-# --global enable below: the package's scriptlet enables only the system daemon,
-# and a Flatpak browser cannot start a host unit. speech-dispatcher-utils is
-# spd-say, the one command that proves the setup speaks without a browser.
+# speech-dispatcher is the host half of speech synthesis. Waterfox dlopens
+# libspeechd.so.2 and connects to $XDG_RUNTIME_DIR/speech-dispatcher; the client
+# library arrives with the daemon (speech-dispatcher-libs), and the espeak-ng
+# engine is a package of its own. The socket needs the explicit --global enable
+# below: the package's scriptlet enables only the system daemon, and a browser
+# does not start the unit itself. speech-dispatcher-utils is spd-say, the one
+# command that proves the setup speaks without a browser.
 #
 # libva-intel-media-driver is iHD, and mesa ships no VA-API driver for Xe.
 # Without it vaInitialize fails and Chromium loses the platform decoder
@@ -209,6 +208,9 @@ RUN set -eux; \
     rm -rf /tmp/rpmfusion /tmp/rpmfusion-nonfree-release.rpm; \
     dnf5 clean all
 
+# flatpak stays for one transitional image: the native apps arrive in this same
+# update, then the user Flatpaks are uninstalled after their profiles migrate.
+# Remove flatpak and the /var/lib/flatpak tmpfiles entry once they are gone.
 RUN set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
       noctalia greetd dbus-tools xorg-x11-server-Xwayland xwayland-satellite \
@@ -500,8 +502,8 @@ RUN set -eux; \
 # repository and no pin.
 #
 # speech-dispatcher.socket is the same kind of unit for a different reason: its
-# package scriptlet enables only the system daemon, and a Flatpak browser cannot
-# start a host unit, so the socket has to exist from the user manager's first
+# package scriptlet enables only the system daemon, and a browser does not start
+# the unit itself, so the socket has to exist from the user manager's first
 # start.
 RUN set -eux; \
     systemctl --global enable syncthing.service speech-dispatcher.socket
@@ -591,10 +593,9 @@ RUN set -eux; \
     test -f /usr/lib/systemd/user/pipewire-pulse.socket; \
     test -L /etc/systemd/user/sockets.target.wants/pipewire-pulse.socket
 
-# Speech synthesis: the Flatpak browser loads the client library the freedesktop
-# runtime does not ship and talks to this host's daemon socket, so the library,
-# the engine module and the socket's enable are all load-bearing. spd-say is the
-# check that speaks without a browser.
+# Speech synthesis: Waterfox loads the client library and talks to this host's
+# daemon socket, so the library, the engine module and the socket's enable are
+# all load-bearing. spd-say is the check that speaks without a browser.
 RUN set -eux; \
     test -f /usr/lib64/libspeechd.so.2; \
     test -x /usr/lib64/speech-dispatcher-modules/sd_espeak-ng; \
