@@ -3684,7 +3684,7 @@ than on the command line:
 sudo systemctl is-active agent-opencode.service
 sudo sh -c 'curl -fsS -u "opencode:$(cat /run/homelab/secrets/agent-ui-general-password.yaml)" \
   http://127.0.0.1:49375/api/info'
-tailscale serve status --json | jq '.Services["svc:opencode:443"]'
+tailscale serve status --json | jq '.Services["svc:opencode"]'
 ```
 
 **The server is the sandbox's tool environment, not the host's.** A paired
@@ -3824,7 +3824,7 @@ Prove the port and the route: nothing listens on 49374, the container owns
 ```sh
 ss -ltn | grep 49374 || echo "no host OpenCode listener"
 sudo systemctl is-active agent-opencode.service
-tailscale serve status --json | jq '.Services["svc:opencode:443"]'
+tailscale serve status --json | jq '.Services["svc:opencode"]'
 ```
 
 Once the phone has paired with the container and any history on the host has
