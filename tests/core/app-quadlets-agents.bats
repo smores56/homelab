@@ -391,9 +391,17 @@ unset _q
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$config")" \
     http://tinyfish-proxy:18009/mcp
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.enabled_tools | join(",")' "$config")" \
-    search,fetch_content
+    search,fetch_content,run_web_automation
   # No header, so no key: the proxy is the only holder.
   assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.headers // {} | length' "$config")" 0
+}
+
+# The general deployment has no attached desktop client, so TinyFish's remote
+# browser is its browsing surface. The personal deployment keeps search/fetch;
+# the seed branches on the deployment rather than widening both.
+@test "the seed enables browser automation for the general deployment only" {
+  grep -qF 'if state == "general":' "$seed_script" &&
+    grep -qF '"search", "fetch_content", "run_web_automation",' "$seed_script"
 }
 
 @test "the personal config searches through the tinyfish proxy too" {

@@ -270,7 +270,7 @@ check "the config names the TinyFish proxy" \
   "$agent_opencode_config"
 check "the config discovers the sdlc skills mount" \
   jq -e '.skills | index("/opt/opencode-skills")' "$agent_opencode_config"
-check "the config carries no browser sidecar yet" \
+check "the config names no local browser MCP server" \
   lacks 'browse' "$agent_opencode_config"
 check "the config carries no 1Password integration" \
   lacks '1password' "$agent_opencode_config"

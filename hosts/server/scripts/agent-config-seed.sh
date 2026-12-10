@@ -74,6 +74,14 @@ tools.setdefault("mcp_servers", {})["tinyfish"] = {
     "enabled_tools": ["search", "fetch_content"],
     "tool_timeout": 60,
 }
+# The general deployment's browser is TinyFish's remote one: it has no attached
+# desktop client, so it browses through the same key-holding proxy rather than a
+# local container. The personal deployment keeps search and fetch: it is the
+# sealed side, and its tool surface grows only with a decision of its own.
+if state == "general":
+    tools["mcp_servers"]["tinyfish"]["enabled_tools"] = [
+        "search", "fetch_content", "run_web_automation",
+    ]
 # The media sidecar is the personal deployment's alone: it holds the Immich key
 # and the mail password, and the general deployment must never reach it. The
 # list is the sidecar's enabled-tools list, reviewed in the Quadlet.

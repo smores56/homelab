@@ -1123,8 +1123,11 @@ repository's cosign key did not sign fails the run instead of booting; the unit
 passes no policy flag because the policy is the check.
 
 **One-time: move a digest-pinned deployment onto the tag.** A host installed
-before this rule runs `server@sha256:…`, and `bootc upgrade` against a digest
-re-resolves that same digest forever. Move it once, by hand:
+before this rule runs `server@sha256:…`, or the mixed form
+`server:latest@sha256:…` that a digest switch leaves behind. bootc follows
+neither: a digest re-resolves the same image forever, and the mixed form fails
+the pull outright with `Docker references with both a tag and digest are
+currently not supported`. Move it once, by hand:
 
 ```sh
 sudo bootc switch --enforce-container-sigpolicy \
@@ -1136,7 +1139,9 @@ sudo bootc status               # the deployment now names server:latest
       published tag and reports an update after a publish, and an unsigned build
       of the repository is refused by the policy on the same pull. Until that line
       is ticked, the fallback is the digest-resolved switch this runbook used to
-      describe.
+      describe. One host has run the mixed form: the probe refused it with the
+      tag-and-digest error above, before any pull, which is why the switch is a
+      step and not a note.
 
 `state-snapshot.timer` fires at 02:30 America/New_York, after the 21:00 Immich
 dump and the midnight R2 backup and before the 03:00 bootc window. It takes the
@@ -1695,11 +1700,13 @@ the proxy is the only holder of the key. The proxy is attached to both
 `agent-general.network` and `agent-local.network`: it keeps the egress route on
 the general side, and the sealed personal agent reaches it on its own bridge
 without a default route. nanobot 0.4.2 has one switch for its built-in web tools,
-so `tools.web.enable` is false on both and the MCP server provides both `search`
-and `fetch_content`. The MCP connection is asynchronous: the
-startup line `Registered N tools` is printed before it, so the proof is
-`MCP connected servers: ['tinyfish']` and the tool `mcp_tinyfish_search` in a
-turn. The configs whitelist the whole Podman bridge pool (`10.89.0.0/16`) in
+so `tools.web.enable` is false on both and the MCP server provides `search` and
+`fetch_content`. The general deployment also enables `run_web_automation`, its
+browser, because it has no attached desktop client; the tool is metered and runs
+in the cloud, and the proxy still holds the key. The MCP connection is
+asynchronous: the startup line `Registered N tools` is printed before it, so the
+proof is `MCP connected servers: ['tinyfish']` and the tool `mcp_tinyfish_search`
+in a turn. The configs whitelist the whole Podman bridge pool (`10.89.0.0/16`) in
 `tools.ssrf_whitelist`; without it nanobot's SSRF guard refuses the private
 address. Do not pin a single bridge /24: the allocator hands them out, and a
 bridge created earlier can take the pinned range before its owner's network
@@ -3900,12 +3907,12 @@ table's two chains are `forward` and `input`, both at priority `-10`.
 
 #### Verify from the containers
 
-Run the three parts from every container on the bridge. `agent-browser` joins
-this bridge in its own task; while it does not exist, skip the line and run the
-rest (the policy still covers it because it matches the subnet, not a name).
+Run the three parts from both containers on the bridge. The policy matches the
+bridge's subnet, not a container name, so a container added later is covered
+without editing the table.
 
 ```sh
-for c in agent-general agent-opencode agent-browser; do
+for c in agent-general agent-opencode; do
   sudo podman inspect "$c" >/dev/null 2>&1 || { echo "skip $c (not created yet)"; continue; }
   echo "== $c: DNS"
   sudo podman exec "$c" python3 -c 'import socket; print(socket.getaddrinfo("example.com", 443)[0][4])'
@@ -3916,8 +3923,12 @@ for c in agent-general agent-opencode agent-browser; do
   echo "== $c: TinyFish proxy"
   sudo podman exec "$c" curl -fsS -o /dev/null -w '%{http_code}\n' http://tinyfish-proxy:18009/healthz
   echo "== $c: private and tailnet destinations (expect timeouts)"
+  # Connect-only. `curl -f` fails on a 4xx even when the TCP handshake succeeded,
+  # so it reports a reachable target as blocked; the socket connect is the thing
+  # the policy decides.
   for target in 100.64.0.1 10.0.0.125 172.16.0.1 192.168.1.1 169.254.169.254; do
-    if sudo podman exec "$c" curl -fsS --connect-timeout 3 "http://$target:443" >/dev/null 2>&1; then
+    if sudo podman exec "$c" python3 -c \
+        'import socket,sys; socket.create_connection((sys.argv[1], 443), 3)' "$target" 2>/dev/null; then
       echo "REACHABLE $target"
     else
       echo "blocked $target"
