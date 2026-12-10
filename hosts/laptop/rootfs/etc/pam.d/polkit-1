@@ -1,0 +1,18 @@
+#%PAM-1.0
+# 1Password for Linux's system-authentication unlock asks polkit to run a PAM
+# challenge, and polkit reads this service. The same touch-only pam_u2f row as
+# sudo goes first: a tap on a key mapped in /etc/u2f_mappings satisfies auth,
+# and the account password in system-auth behind it is the fallback. The FIDO2
+# PIN is deliberately not requested here, for the same reason sudo's file gives:
+# a polkit prompt any process as smores can trigger must not spend the PIN
+# budget the disk keyslot shares.
+#
+# This is not 1Password-specific: every polkit action that asks for auth_self or
+# auth_admin now accepts the key tap, with the password still behind it. That is
+# the point of delegating to the system stack rather than teaching 1Password a
+# second credential.
+auth       sufficient   pam_u2f.so authfile=/etc/u2f_mappings cue userpresence=1 pinverification=0
+auth       include      system-auth
+account    include      system-auth
+password   include      system-auth
+session    include      system-auth

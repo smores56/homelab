@@ -466,3 +466,92 @@ does not move it either: `bootc rollback` is never the answer to a bad DDI.
 reach userspace cannot be escaped at the console; the way back is a live medium
 (`hosts/laptop/switch.md`). The drill rehearses the deployment that boots, which
 is the failure a rollback is for.
+
+## 9. 1Password, the YubiKey and Waterfox
+
+The 1Password app and the browser are native image packages, not Flatpaks: a
+Flatpak cannot use system authentication, the browser link or the SSH agent.
+The app is installed from the hash-pinned vendor RPM and Waterfox from its
+hash-pinned release tarball; both pins live in `pins.env`.
+
+### Sign in and turn on system authentication
+
+Unlock with the account password (or the Emergency Kit's Secret Key) once, then
+let the vaults sync. In 1Password, open **Settings > Security** and turn on
+**Unlock using system authentication**. Lock the app, unlock it once with the
+account password, and the next lock screen offers the system method.
+
+With the YubiKey plugged in, **touch it** when the polkit prompt appears. Turn
+on **Keep 1Password in the system tray** in Settings > General; the
+system-unlock secret is memory-only and is discarded when the app quits, so
+without the tray the lock action exits 1Password and the next unlock falls back
+to the account password (the app log says `Sys auth status NotReady`). With the
+tray on, the app stays running while locked, reports `Sys auth status Ready`,
+and the key touch works. Turn on **Start 1Password at login** as well if Quick
+Access and the browser link should be available without launching the app by
+hand. The prompt is the same `/etc/pam.d/polkit-1` stack sudo uses: a tap on a
+key in `/etc/u2f_mappings` succeeds, and the account password remains the
+fallback.
+The FIDO2 PIN is deliberately not requested on this path, so a prompt triggered
+by any process running as smores cannot spend the PIN budget the disk keyslot
+shares. The first unlock after a restart, an app update or 1Password's
+"Confirm my account password" interval still asks for the account password;
+that is 1Password's design, not a broken key.
+
+Because the key sits in polkit's PAM service, every polkit action that asks for
+authentication can accept the tap, not only 1Password. The password is always
+behind it.
+
+### Waterfox
+
+Launch the native browser as `waterfox` (or from the desktop entry). It uses the
+same `~/.waterfox` profile the Flatpak used, so no profile migration is needed.
+Install the 1Password extension from addons.mozilla.org and turn on **Integrate
+this extension with the 1Password desktop app** in the extension's Settings >
+General. In the 1Password app, **Settings > Browser** must have **Connect with
+1Password in the browser** on.
+
+The image ships `waterfox` and `waterfox-bin` in
+`/etc/1password/custom_allowed_browsers` because 1Password's built-in list only
+names Firefox, and it ships native-messaging manifests under
+`/opt/waterfox/mozilla/native-messaging-hosts/` and
+`/usr/lib64/mozilla/native-messaging-hosts/`. If the extension says the app is
+untrusted after an app update, confirm those files still name
+`/opt/1Password/1Password-BrowserSupport` and restart both processes.
+
+If the extension says it cannot see the desktop app at all, check the helper
+groups and the app log:
+
+```sh
+getent group onepassword onepassword-mcp   # must be 1500 and 1501
+grep 'invalid group attempted to connect' ~/.config/1Password/logs/1Password_rCURRENT.log
+```
+
+The app accepts the browser helper only when its effective GID is a normal group
+(GID >= 1000); a system-range GID makes it reject the connection with
+`PipeAuthError(NoCreds)`. The image fixes the groups at 1500/1501 for that
+reason, so a host that reports anything else is running an older deployment:
+switch to the current image rather than calling `groupmod`.
+
+Once the native browser is verified, remove the old Flatpak so the two do not
+race over the same profile:
+
+```sh
+flatpak uninstall --user net.waterfox.waterfox
+```
+
+### Moving a pin
+
+Both pins are manual because neither vendor ships a Fedora package. On a release:
+
+```sh
+# 1Password: read the NVRA and sha256 from the stable repo metadata.
+curl -fsSL https://downloads.1password.com/linux/rpm/stable/x86_64/repodata/repomd.xml
+# Waterfox: download the release asset and hash it; the vendor publishes no checksum.
+sha256sum waterfox-<version>.tar.bz2
+```
+
+Set `ONEPASSWORD_VERSION`/`ONEPASSWORD_SHA256_AMD64` or
+`WATERFOX_VERSION`/`WATERFOX_SHA256_AMD64` in `hosts/laptop/pins.env`, then let
+`publish-laptop-image.yml` build. The RPM's own repository file is removed from
+the image on purpose: bootc updates this host, never dnf.
