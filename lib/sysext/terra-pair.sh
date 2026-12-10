@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Resolve Terra's current signed package set into a sysext payload (SDLC #1265).
+# Resolve the laptop's signed package set into a sysext payload (SDLC #1265).
 #
 #   lib/sysext/terra-pair.sh --releasever 45 --arch x86_64 \
 #     --packages hosts/laptop/sysext/packages.txt \
 #     --payload <dir> --nevra <file>
 #
-# Terra publishes a nightly snapshot and prunes the NEVRA it superseded, so the
-# packages are resolved from its repodata at build time rather than pinned. The RPM
-# signature is the authenticity check -- the key comes from Terra's own source,
-# the way the image build fetches it -- and the sha256 the extraction re-verifies
-# is the bytes that signature vouched for.
+# The release repos and Terra's nightly snapshot resolve current NEVRAs, so the
+# packages are resolved at build time rather than pinned. Each RPM's signature
+# is the authenticity check: Terra's key comes from Terra's own source, the way
+# the image build fetches it, and Fedora's packages use the release image's
+# keys. The sha256 the extraction re-verifies is the bytes that signature
+# vouched for.
 #
 # Runs where dnf5 and rpm do: the publish workflow runs it inside the Fedora
 # release image the host boots. Extraction is lib/sysext/rpm-payload.sh's, which

@@ -162,10 +162,10 @@ RUN set -eux; \
       "https://raw.githubusercontent.com/terrapkg/packages/f${releasever}/anda/terra/gpg-keys/RPM-GPG-KEY-terra${releasever}"; \
     dnf5 -y --setopt=install_weak_deps=False install terra-release terra-gpg-keys
 
-# The Terra packages' dependency closure: dnf5 resolves what the compositor,
-# portal and Ghostty need, their own RPMs are deleted, and the rest install.
-# The image never carries a compositor, portal or Ghostty file; the sysext
-# does. Terra leaves with the transaction.
+# The extension packages' dependency closure: dnf5 resolves what the compositor,
+# portal, terminal and desktop apps need, their own RPMs are deleted, and the
+# rest install. The image never carries an extension app file; the sysext does.
+# Terra leaves with the transaction.
 #
 # localpkg_gpgcheck verifies a local RPM against the rpmdb's keys, and the base
 # imports none of the Fedora ones -- dnf5 reads them from the repository's
@@ -218,6 +218,7 @@ RUN set -eux; \
       libva-intel-media-driver \
       default-fonts-core-sans glibc-langpack-en dconf gsettings-desktop-schemas \
       gnome-keyring libsecret flatpak \
+      thunderbird evince \
       gtk4-layer-shell ncurses-term \
       fuse fuse-libs \
       NetworkManager-wifi NetworkManager-bluetooth wpa_supplicant bluez \

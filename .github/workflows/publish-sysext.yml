@@ -84,7 +84,7 @@ jobs:
                 --image "hosts/$HOST/Containerfile")
           [[ -r $boundary ]] && args+=(--boundary "$boundary")
           lib/sysext/check-boundary.sh "${args[@]}"
-      - name: resolve Terra's current pair and compare it with the published one
+      - name: resolve the current package set and compare it with the published one
         id: pair
         # A host with a package table carries a third-party nightly, whose NEVRA
         # Terra prunes, so the pair is resolved from its repodata instead of
@@ -162,7 +162,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr
 
-      - name: resolve Terra's current pair into the payload
+      - name: resolve the current package set into the payload
         # The same resolution the validate job compared: a host whose payload is
         # the repository's own files has no package table and nothing to do here.
         if: ${{ hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host)) != '' }}
@@ -211,7 +211,7 @@ jobs:
           lib/sysext/zellij-payload.sh \
             --config "hosts/$HOST/sysext/zellij.env" --payload "$work/payload"
 
-      - name: prove the pair resolves against the image the host runs
+      - name: prove the package set resolves against the image the host runs
         # The one check kept (SDLC #1265): a nightly that grew a library the image
         # lacks would otherwise publish a compositor that cannot start, and the
         # failure would land at the next login instead of here. A host with no
