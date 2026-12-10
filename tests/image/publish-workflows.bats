@@ -229,7 +229,7 @@ inputs_of() {
     # And the caller's matrix is the plan's answer rather than a second list: a
     # matrix written in the workflow and a matrix computed at run time cannot
     # both be the rows.
-    contains 'matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}' "$matrix"
+    contains 'matrix: ${{ fromJSON(needs.plan.outputs.base_matrix) }}' "$matrix"
     refute grep -qF '          - name:' "$matrix"
 }
 
@@ -380,6 +380,37 @@ inputs_of() {
 }
 
 # --- the per-row plan (SDLC #1234, T9) ---------------------------------------
+
+@test "the derived rows are built after the rows they read by tag" {
+    # agent-opencode's FROM names agent-runtime:latest, a tag this pipeline
+    # moves. Built beside the base row it resolved the tag the branch started
+    # from, so the run that changed the base published the old bytes on top
+    # (agent-scoped-op's first deploy). The plan splits the rows by
+    # derives_from and the caller orders the halves with needs:.
+    run "$plan" --all --only derived
+    assert_success
+    assert_equal "$output" "agent-opencode"$'\t'"images/agent-opencode/Containerfile"
+    run "$plan" --all --only base
+    assert_success
+    refute_output --partial 'agent-opencode'
+    # The halves partition the plan: a row in neither would never build, and one
+    # in both would build twice.
+    all=$("$plan" --all | LC_ALL=C sort)
+    halves=$({ "$plan" --all --only base; "$plan" --all --only derived; } | LC_ALL=C sort)
+    assert_equal "$halves" "$all"
+    contains 'matrix: ${{ fromJSON(needs.plan.outputs.base_matrix) }}' "$matrix"
+    contains 'matrix: ${{ fromJSON(needs.plan.outputs.derived_matrix) }}' "$matrix"
+    contains 'needs: [plan, publish]' "$matrix"
+    contains "needs.publish.result != 'failure'" "$matrix"
+}
+
+@test "the two halves write separate matrix outputs into one step" {
+    run "$plan" --all --only base --prefix base --github-output
+    assert_success
+    assert_output --partial 'base_matrix={'
+    assert_output --partial 'base_count='
+    refute_output --partial 'derived_'
+}
 
 @test "the plan builds exactly one image for a one-app change" {
     # The union filter is the workflow's, so a run starts for any app tree; the

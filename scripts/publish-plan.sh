@@ -29,10 +29,19 @@
 #   scripts/publish-plan.sh --path <path>...            # the rows a path selects
 #   scripts/publish-plan.sh --inputs                    # every row's input patterns
 #
-# Options: --matrix (print the selected rows as the JSON a `strategy.matrix`
-# takes), --github-output (write `matrix=` and `count=` as a step output block).
+# Options: --only base|derived (the half of the selection a row belongs to),
+# --matrix (print the selected rows as the JSON a `strategy.matrix` takes),
+# --github-output (write `matrix=` and `count=` as a step output block),
+# --prefix NAME (with --github-output, write `NAME_matrix=` and `NAME_count=`,
+# so the caller can read the two halves into one job's outputs).
 # Output is `<name>\t<dockerfile>` per selected row, or `<name>\t<pattern>` for
 # --inputs.
+#
+# A derived row builds FROM its base row's tag. The tag moves in the run that
+# publishes the base, so the caller builds the base rows first and the derived
+# rows after them: in one parallel matrix a derived row resolves whatever the
+# tag held when it started, and on the run that changed the base that is the
+# old image.
 #
 # A pattern is matched as a bash glob, where `*` and `**` both cross a `/`, so
 # the patterns this program prints are the ones a workflow filter can carry.
@@ -48,7 +57,7 @@ cd "$repo" || {
 }
 
 usage() {
-  printf 'usage: %s [--workflow FILE] [--all | --changed <before> <after> | --path <path>... | --inputs] [--matrix|--github-output]\n' \
+  printf 'usage: %s [--workflow FILE] [--all | --changed <before> <after> | --path <path>... | --inputs] [--only base|derived] [--prefix NAME] [--matrix|--github-output]\n' \
     "${0##*/}" >&2
 }
 
@@ -61,6 +70,8 @@ mode=''
 before='' after=''
 paths=()
 format=rows
+only=''
+prefix=''
 while (($#)); do
   case $1 in
     --all)
@@ -83,6 +94,16 @@ while (($#)); do
     --inputs)
       mode=inputs
       shift
+      ;;
+    --only)
+      [[ ${2:-} == base || ${2:-} == derived ]] || die '--only takes base or derived'
+      only=$2
+      shift 2
+      ;;
+    --prefix)
+      [[ -n ${2:-} ]] || die '--prefix needs a name'
+      prefix=$2
+      shift 2
       ;;
     --matrix)
       format=matrix
@@ -132,7 +153,9 @@ rows=(
 # A derived image's Dockerfile names its base by tag, which COPY reads cannot
 # see. The base tag moves whenever the base row's bytes move, so the derived row
 # is built from every input of the base row too; otherwise a runtime fix would
-# never reach the image that runs on top of it.
+# never reach the image that runs on top of it. The relation also orders the
+# build: the caller runs `--only base` first and `--only derived` after it, so
+# the tag this row resolves is the one that run published (see usage above).
 declare -A derives_from=(
   ["images/agent-opencode/Containerfile"]=images/agent-runtime/Containerfile
 )
@@ -265,6 +288,25 @@ for i in "${chosen[@]}"; do
   unique+=("$i")
 done
 
+# The caller builds the two halves as two jobs, in order: a row whose
+# Containerfile names another row by tag reads what the base job just published.
+# The split is derives_from rather than a second list of names.
+if [[ -n $only ]]; then
+  declare -a kept=()
+  for i in "${unique[@]}"; do
+    if [[ -n ${derives_from[${dockerfiles[i]}]:-} ]]; then
+      is_derived=1
+    else
+      is_derived=0
+    fi
+    if [[ $only == derived && $is_derived -eq 1 ]] ||
+      [[ $only == base && $is_derived -eq 0 ]]; then
+      kept+=("$i")
+    fi
+  done
+  unique=("${kept[@]}")
+fi
+
 if [[ $format == rows ]]; then
   for i in "${unique[@]}"; do
     printf '%s\t%s\n' "${names[i]}" "${dockerfiles[i]}"
@@ -284,5 +326,6 @@ if [[ $format == matrix ]]; then
   printf '%s\n' "$matrix"
   exit 0
 fi
-printf 'matrix=%s\n' "$matrix"
-printf 'count=%s\n' "${#unique[@]}"
+label=${prefix:+${prefix}_}
+printf '%smatrix=%s\n' "$label" "$matrix"
+printf '%scount=%s\n' "$label" "${#unique[@]}"
