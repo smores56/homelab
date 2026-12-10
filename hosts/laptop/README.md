@@ -18,7 +18,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
 | `pins.env` | every external reference this file owns: the `FEDORA_VERSION` knob the base tag follows, the NymVPN pin a refresh edits, and the manual 1Password and Waterfox pins. The shared CI pins (cosign) keep one copy in `lib/pins.env`; the terminal's release is the extension's pin in `sysext/zellij.env` |
 | `Containerfile` | the derived image: one explicit package set, RPM Fusion's Steam and Discord, the hash-pinned 1Password RPM and Waterfox tarball, config copy, unit enables, `bootc container lint` |
 | `rootfs/` | files copied into `/`: greetd autologin, portal override, the NymVPN unit and its polkit action, the Tailscale operator unit, the `login`, `sudo` and `polkit-1` PAM stacks, the FIDO2 mapping they read, the 1Password policy and browser allowlist, the native Waterfox desktop entry and native-messaging manifests, and the session-start reminder |
-| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the extension package set (the Umbriel pair, Ghostty, Krita, VLC, Transmission, Dolphin and the preview stack), `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
+| `sysext/` | the runtime extension's payload (SDLC #1265): `payload.tsv` for the files this repository authors (the fallback Umbriel config), `packages.txt` for the extension package set (the Umbriel pair, Ghostty, Krita, VLC, Transmission, Dolphin, the preview stack and the GTK3 dark base), `zellij.env` for the terminal release, and `usr/` for the authored files themselves |
 | `scripts/build-image.sh laptop` | at the repository root, beside every other host's: the local build, which never pushes or signs. The build context is the repository root, because the signature policy, its host registry table, the public key and the sudoers gate are in `lib/` |
 | `scripts/refresh-pins.sh laptop` | also at the repository root: resolves the NymVPN release and prints the base tag's current digest; `--check` for the watcher, `--write` to move the NymVPN pin |
 | runbook.md | the steps only a hand at the keyboard can do: token enrolment for the disk keyslot, the lock screen and sudo, rotating the FIDO2 mapping, the reboot that applies a staged update, and the compositor extension's inspection and rollback |
@@ -140,12 +140,13 @@ next fetch -- plus one login for the compositor, with no image build and no
 reboot.
 
 The same extension carries the desktop apps and the preview stack: Krita, VLC,
-Transmission, Dolphin, Sushi, `kio-extras`, `ffmpegthumbs` and
-`kdegraphics-thumbnailers`. Their main RPMs ship no `/etc` defaults and no
-GSettings schemas, so the extension can own them; the image installs only their
-Fedora dependency closure. Dolphin's preview pane uses the thumbnailers, and
-Space opens Sushi's Quick Look. Thunderbird and Evince stay in the image:
-Thunderbird ships `/etc` defaults and Evince needs a compiled GSettings schema.
+Transmission, Dolphin, Sushi, `kio-extras`, `ffmpegthumbs`,
+`kdegraphics-thumbnailers` and `adw-gtk3-theme`. Their main RPMs ship no `/etc`
+defaults and no GSettings schemas, so the extension can own them; the image
+installs only their Fedora dependency closure. Dolphin's preview pane uses the
+thumbnailers, Space opens Sushi's Quick Look, and `adw-gtk3-dark` is the GTK3
+dark base. Thunderbird and Evince stay in the image: Thunderbird ships `/etc`
+defaults and Evince needs a compiled GSettings schema.
 
 **Publish.** `.github/workflows/publish-laptop-sysext.yml` runs at 00:30, 06:30,
 12:30 and 18:30 UTC, half an hour behind Terra's own rebuilds, and on demand. The

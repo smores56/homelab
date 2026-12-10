@@ -120,11 +120,12 @@ LABEL org.opencontainers.image.title="smorespro image" \
 # terminal truncates; the package supplies /usr/bin/wl-copy and
 # /usr/bin/wl-paste, which the build asserts below.
 #
-# fuse and fuse-libs are FUSE 2 for the OpenCode desktop AppImage. Its runtime
-# dlopens libfuse.so.2 and execs fusermount, while Fedora 45 ships only FUSE 3
-# (fuse3 and fuse-common). Without the pair the AppImage refuses to mount and
-# shows an error instead of its window. The AppImage updates itself in $HOME,
-# so the image owns only this compatibility layer; the launcher is a dotfile.
+# fuse and fuse-libs are FUSE 2 for the AppImages (OpenCode, Obsidian and
+# GIMP). Their runtime dlopens libfuse.so.2 and execs fusermount, while Fedora
+# 45 ships only FUSE 3 (fuse3 and fuse-common). Without the pair the AppImage
+# refuses to mount and shows an error instead of its window. The apps update
+# themselves in $HOME, so the image owns only this compatibility layer; the
+# launchers are dotfiles.
 #
 # gtk4-layer-shell and ncurses-term are Ghostty's dependency closure. The
 # extension carries the Terra RPM; the image owns the two Fedora packages the
@@ -630,9 +631,9 @@ RUN set -eux; \
     test -x /usr/bin/wl-copy; \
     test -x /usr/bin/wl-paste
 
-# FUSE 2 for the OpenCode desktop AppImage: its runtime dlopens the library and
-# execs the helper, and both are silent when missing -- the AppImage just
-# refuses to mount. Assert the pair the runtime calls.
+# FUSE 2 for the AppImages: their runtime dlopens the library and execs the
+# helper, and both are silent when missing -- the AppImage just refuses to
+# mount. Assert the pair the runtime calls.
 RUN set -eux; \
     test -f /usr/lib64/libfuse.so.2; \
     test -x /usr/bin/fusermount

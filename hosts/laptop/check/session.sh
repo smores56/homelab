@@ -127,7 +127,7 @@ fi
 # thumbnailers feed Dolphin's own previews.
 apps_ok=1
 for pkg in krita vlc transmission-gtk dolphin kio-extras ffmpegthumbs \
-  kdegraphics-thumbnailers sushi; do
+  kdegraphics-thumbnailers sushi adw-gtk3-theme; do
   grep -qxF "$pkg" sysext/packages.txt || apps_ok=0
 done
 if ((apps_ok)) &&

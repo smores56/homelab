@@ -14,7 +14,9 @@ ghostty-terminfo
 # The desktop apps and the file browser's preview stack. Their main RPMs carry
 # no /etc defaults or GSettings schemas, so the extension can own them; the
 # image owns only their dependency closure. Sushi is the Space Quick Look;
-# kio-extras and the thumbnailers feed Dolphin's own previews.
+# kio-extras and the thumbnailers feed Dolphin's own previews. adw-gtk3-theme
+# is the GTK3 dark base the native GTK3 apps select; it was a Flatpak extension
+# before the sandbox left.
 krita
 vlc
 transmission-gtk
@@ -23,3 +25,4 @@ kio-extras
 ffmpegthumbs
 kdegraphics-thumbnailers
 sushi
+adw-gtk3-theme
