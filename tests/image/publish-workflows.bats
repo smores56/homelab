@@ -381,29 +381,6 @@ inputs_of() {
 
 # --- the per-row plan (SDLC #1234, T9) ---------------------------------------
 
-@test "the derived rows are built after the rows they read by tag" {
-    # agent-opencode's FROM names agent-runtime:latest, a tag this pipeline
-    # moves. Built beside the base row it resolved the tag the branch started
-    # from, so the run that changed the base published the old bytes on top
-    # (agent-scoped-op's first deploy). The plan splits the rows by
-    # derives_from and the caller orders the halves with needs:.
-    run "$plan" --all --only derived
-    assert_success
-    assert_equal "$output" "agent-opencode"$'\t'"images/agent-opencode/Containerfile"
-    run "$plan" --all --only base
-    assert_success
-    refute_output --partial 'agent-opencode'
-    # The halves partition the plan: a row in neither would never build, and one
-    # in both would build twice.
-    all=$("$plan" --all | LC_ALL=C sort)
-    halves=$({ "$plan" --all --only base; "$plan" --all --only derived; } | LC_ALL=C sort)
-    assert_equal "$halves" "$all"
-    contains 'matrix: ${{ fromJSON(needs.plan.outputs.base_matrix) }}' "$matrix"
-    contains 'matrix: ${{ fromJSON(needs.plan.outputs.derived_matrix) }}' "$matrix"
-    contains 'needs: [plan, publish]' "$matrix"
-    contains "needs.publish.result != 'failure'" "$matrix"
-}
-
 @test "the two halves write separate matrix outputs into one step" {
     run "$plan" --all --only base --prefix base --github-output
     assert_success
@@ -425,10 +402,9 @@ inputs_of() {
     # the plan reads the Containerfile's COPY list, so the row follows the code.
     run "$plan" --path apps/agent_proxy/proxy.py
     assert_success
-    assert_equal "$output" "agent-proxy"$'\t'"apps/agent_proxy/image/Containerfile"$'\n'"agent-runtime"$'\t'"images/agent-runtime/Containerfile"$'\n'"agent-opencode"$'\t'"images/agent-opencode/Containerfile"
+    assert_equal "$output" "agent-proxy"$'\t'"apps/agent_proxy/image/Containerfile"$'\n'"agent-runtime"$'\t'"images/agent-runtime/Containerfile"
     run "$plan" --path lib/python/data_plane/collectors/raw/simplefin.py
     assert_output --partial 'agent-runtime'
-    assert_output --partial 'agent-opencode'
     # nanobot copies no collector, so a collector's change is not a rebuild of it.
     refute_output --partial 'nanobot'
 }
@@ -436,7 +412,7 @@ inputs_of() {
 @test "the plan maps the shared proxy core to every image that copies it" {
     run "$plan" --path apps/_shared/proxy_core.py
     assert_success
-    assert_output "agent-proxy"$'\t'"apps/agent_proxy/image/Containerfile"$'\n'"agent-runtime"$'\t'"images/agent-runtime/Containerfile"$'\n'"agent-opencode"$'\t'"images/agent-opencode/Containerfile"$'\n'"tinyfish-proxy"$'\t'"apps/tinyfish_proxy/image/Containerfile"
+    assert_output "agent-proxy"$'\t'"apps/agent_proxy/image/Containerfile"$'\n'"agent-runtime"$'\t'"images/agent-runtime/Containerfile"$'\n'"tinyfish-proxy"$'\t'"apps/tinyfish_proxy/image/Containerfile"
 }
 
 @test "the plan builds nothing for a change no image is built from" {

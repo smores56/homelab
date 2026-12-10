@@ -449,21 +449,18 @@ unset _q
 # mounted secret, read by the op wrapper at call time; the personal agent runs the
 # same image but mounts no token, so op fails closed there instead of finding a
 # personal account.
-@test "only the two agent Quadlets mount the service-account token" {
+@test "only the general agent Quadlet mounts the service-account token" {
   local unit hits=
   for unit in "${app_quadlets[@]}"; do
     grep -qF -- 'Secret=agent-1password-service-account' "$unit" || continue
     hits="$hits $unit"
   done
-  assert_equal "$hits" " hosts/server/units/quadlet/agent-general.container hosts/server/units/quadlet/agent-opencode.container"
+  assert_equal "$hits" " hosts/server/units/quadlet/agent-general.container"
 }
 
 @test "the service-account token is a 0400 mount, never an environment value" {
-  local unit
-  for unit in hosts/server/units/quadlet/agent-general.container \
-    hosts/server/units/quadlet/agent-opencode.container; do
-    grep -qxF -- 'Secret=agent-1password-service-account,type=mount,target=/run/secrets/agent-1password-service-account,uid=1000,gid=1000,mode=0400' "$unit"
-  done
+  grep -qxF -- 'Secret=agent-1password-service-account,type=mount,target=/run/secrets/agent-1password-service-account,uid=1000,gid=1000,mode=0400' \
+    hosts/server/units/quadlet/agent-general.container
   ! grep -rqF -- 'Environment=OP_SERVICE_ACCOUNT_TOKEN' "${app_quadlets[@]}"
 }
 
@@ -587,7 +584,7 @@ unset _model_context
 @test "the seed quadlet orders the datasets before the gateways and runs as root" {
   grep -qE '^Requires=.*zfs-ready@state\.service' "$seed_quadlet" &&
     grep -qE '^After=.*sops-decrypt\.service' "$seed_quadlet" &&
-    grep -qxF 'Before=agent-local.service agent-general.service agent-opencode.service' "$seed_quadlet" &&
+    grep -qxF 'Before=agent-local.service agent-general.service' "$seed_quadlet" &&
     grep -qxF 'Type=oneshot' "$seed_quadlet" &&
     grep -qxF 'RemainAfterExit=yes' "$seed_quadlet" &&
     grep -qxF 'Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw' "$seed_quadlet" &&

@@ -59,10 +59,6 @@ hosts/server/units/quadlet/agent-general.network	/usr/share/containers/systemd/a
 hosts/server/units/quadlet/agent-model.container	/usr/share/containers/systemd/agent-model.container
 hosts/server/units/quadlet/agent-local.container	/usr/share/containers/systemd/agent-local.container
 hosts/server/units/quadlet/agent-general.container	/usr/share/containers/systemd/agent-general.container
-hosts/server/units/quadlet/agent-opencode.container	/usr/share/containers/systemd/agent-opencode.container
-# The code agent's OpenCode config rides the extension with the Quadlet that
-# mounts it, so the read-only mount and the unit that names it arrive together.
-hosts/server/sysext/opencode/opencode.json	/usr/share/homelab/agent/opencode/opencode.json
 hosts/server/units/quadlet/agent-proxy.container	/usr/share/containers/systemd/agent-proxy.container
 hosts/server/units/quadlet/tinyfish-proxy.container	/usr/share/containers/systemd/tinyfish-proxy.container
 hosts/server/units/quadlet/agent-collect.network	/usr/share/containers/systemd/agent-collect.network
@@ -172,6 +168,16 @@ hosts/server/units/systemd/agent-mail-stream.service	/usr/lib/systemd/system/age
 hosts/server/rootfs/usr/lib/systemd/user/zellij-main.service	/usr/lib/systemd/user/zellij-main.service
 hosts/server/rootfs/usr/lib/systemd/user/zellij-main.timer	/usr/lib/systemd/user/zellij-main.timer
 hosts/server/rootfs/usr/lib/systemd/user/zellij-web.service	/usr/lib/systemd/user/zellij-web.service
+
+# The phone app's OpenCode server (runbook §7.3) is the owner's too, and for
+# the same reason: it runs tools as the owner from the owner's home. The binary
+# is deliberately not a row -- the operator installs it with OpenCode's curl
+# installer, which is also the upgrade path, so a release is the tool's and not
+# this plane's. The unit skips a host that has not run the installer, and the
+# weekly timer is what moves the installed copy.
+hosts/server/rootfs/usr/lib/systemd/user/opencode.service	/usr/lib/systemd/user/opencode.service
+hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service	/usr/lib/systemd/user/opencode-update.service
+hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer	/usr/lib/systemd/user/opencode-update.timer
 
 # The retired names (SDLC #1335, §4) ride the extension too, and for the same
 # reason a unit does: the sweep is a runtime-plane action, so a name added to

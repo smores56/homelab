@@ -5,7 +5,7 @@
 # One credential, one mount: the service-account token is a Podman secret read by
 # the op wrapper, never an Environment= and never argv. Both agent images carry a
 # checksum-pinned binary under /usr/lib/1password and the wrapper at
-# /usr/local/bin/op; only the two agent Quadlets declare the secret, so the
+# /usr/local/bin/op; only the general agent Quadlet declares the secret, so the
 # personal agent and every non-agent container have no token to find.
 
 agent_op_images=(
@@ -14,7 +14,6 @@ agent_op_images=(
 )
 agent_op_units=(
   hosts/server/units/quadlet/agent-general.container
-  hosts/server/units/quadlet/agent-opencode.container
 )
 agent_op_mount='Secret=agent-1password-service-account,type=mount,target=/run/secrets/agent-1password-service-account,uid=1000,gid=1000,mode=0400'
 
@@ -61,8 +60,8 @@ for agent_op_unit in "${agent_op_units[@]}"; do
   check "$(basename "$agent_op_unit") mounts the service-account token at 0400" \
     has "$agent_op_mount" "$agent_op_unit"
 done
-check "only the two agent Quadlets declare the service-account token" \
-  test "$(grep -rlF -- 'Secret=agent-1password-service-account' hosts/server/units/quadlet | wc -l)" -eq 2
+check "only the general agent Quadlet declares the service-account token" \
+  test "$(grep -rlF -- 'Secret=agent-1password-service-account' hosts/server/units/quadlet | wc -l)" -eq 1
 check "no unit puts the token in an environment value" \
   lacks 'Environment=OP_SERVICE_ACCOUNT_TOKEN' hosts/server/units/quadlet
 

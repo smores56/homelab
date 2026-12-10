@@ -43,9 +43,6 @@ unit_class() { # path -> general|personal|aux|seed|ambiguous
         return
     }
     [[ $name == *general* ]] && general=1
-    # The general deployment's code agent: the name says neither deployment, but
-    # it shares the general repo/book trees and the general session dataset.
-    [[ $name == *opencode* ]] && general=1
     case $name in
         # The media sidecar is the personal deployment's: it holds the Immich key
         # and the mail password and serves agent-local only, never agent-general.

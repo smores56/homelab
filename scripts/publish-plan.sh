@@ -145,7 +145,6 @@ rows=(
   'agent-media|apps/agent_media/image/Containerfile'
   'agent-proxy|apps/agent_proxy/image/Containerfile'
   'agent-runtime|images/agent-runtime/Containerfile'
-  'agent-opencode|images/agent-opencode/Containerfile'
   'nanobot|images/nanobot/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy/image/Containerfile'
 )
@@ -156,9 +155,9 @@ rows=(
 # never reach the image that runs on top of it. The relation also orders the
 # build: the caller runs `--only base` first and `--only derived` after it, so
 # the tag this row resolves is the one that run published (see usage above).
-declare -A derives_from=(
-  ["images/agent-opencode/Containerfile"]=images/agent-runtime/Containerfile
-)
+# No row is derived today; the relation stays for the next image built FROM
+# another row's tag.
+declare -A derives_from=()
 
 # copy_sources <dockerfile>: every repository path the Containerfile copies, at
 # the precision the COPY has -- a trailing slash or a directory is a tree, a file

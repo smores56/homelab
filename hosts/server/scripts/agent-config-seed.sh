@@ -164,19 +164,6 @@ for spec in personal:local general:general; do
   # instance root, and creates only the leaf: without the parents it fails the
   # whole invocation on a fresh dataset.
   install -d -o 1000 -g 1000 -m 0750 "$home/.nanobot" "$home/.nanobot/updates"
-  # The OpenCode sibling's session volume. Podman creates a missing bind source
-  # root-owned, and the container's uid 1000 cannot write the session store
-  # there; the seed makes the directory in the dataset, before the Quadlet
-  # starts, at the same ownership as the rest of the agent state.
-  install -d -o 1000 -g 1000 -m 0750 "$home/opencode"
-  # The running OpenCode tree and its last-good copy are a nested volume in the
-  # same dataset. It is the general deployment's alone (the sibling container is
-  # the only reader), and a missing source would be a root-owned directory the
-  # updater cannot seed.
-  if [[ $state == general ]]; then
-    install -d -o 1000 -g 1000 -m 0750 "$home/opencode/opt/opencode"
-  fi
-
   # nanobot discovers skills under `$workspace/skills`, and the workspace is
   # /opt/data/workspace. The phase skills are the general deployment's: the
   # personal side has no GitHub identity and its local model is sized for the
