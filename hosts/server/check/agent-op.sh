@@ -37,6 +37,8 @@ for agent_op_image in "${agent_op_images[@]}"; do
     has 'token_file=${OP_SERVICE_ACCOUNT_TOKEN_FILE:-/run/secrets/agent-1password-service-account}' "$agent_op_image"
   check "$agent_op_image's op wrapper execs the library binary" \
     has 'exec /usr/lib/1password/op "$@"' "$agent_op_image"
+  check "$agent_op_image's op wrapper keeps the daemon pid in its private dir" \
+    has 'XDG_RUNTIME_DIR=$OP_CONFIG_DIR' "$agent_op_image"
 done
 check "the op wrapper is mode 0755 in both images" \
   test -z "$(grep -L '^RUN chmod 0755 /usr/local/bin/op$' "${agent_op_images[@]}")"
