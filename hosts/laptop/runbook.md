@@ -482,10 +482,16 @@ let the vaults sync. In 1Password, open **Settings > Security** and turn on
 account password, and the next lock screen offers the system method.
 
 With the YubiKey plugged in, **touch it** when the polkit prompt appears. Turn
-on **Start 1Password at login** in Settings > General if Quick Access and the
-browser link should be available without launching the app by hand. The
-prompt is the same `/etc/pam.d/polkit-1` stack sudo uses: a tap on a key in
-`/etc/u2f_mappings` succeeds, and the account password remains the fallback.
+on **Keep 1Password in the system tray** in Settings > General; the
+system-unlock secret is memory-only and is discarded when the app quits, so
+without the tray the lock action exits 1Password and the next unlock falls back
+to the account password (the app log says `Sys auth status NotReady`). With the
+tray on, the app stays running while locked, reports `Sys auth status Ready`,
+and the key touch works. Turn on **Start 1Password at login** as well if Quick
+Access and the browser link should be available without launching the app by
+hand. The prompt is the same `/etc/pam.d/polkit-1` stack sudo uses: a tap on a
+key in `/etc/u2f_mappings` succeeds, and the account password remains the
+fallback.
 The FIDO2 PIN is deliberately not requested on this path, so a prompt triggered
 by any process running as smores cannot spend the PIN budget the disk keyslot
 shares. The first unlock after a restart, an app update or 1Password's

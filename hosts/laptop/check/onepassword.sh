@@ -123,9 +123,11 @@ fi
 # The operator still has to sign in and turn the system-auth switch on; a check
 # cannot perform that step, so the runbook has to name it.
 if grep -q 'Unlock using system authentication' "$host/runbook.md" &&
+  grep -q 'Keep 1Password in the system tray' "$host/runbook.md" &&
   grep -q 'YubiKey' "$host/runbook.md" &&
   grep -q 'waterfox' "$host/runbook.md"; then
-  ok "the runbook carries the sign-in, system-auth and Waterfox steps"
+  ok "the runbook carries the sign-in, tray, system-auth and Waterfox steps"
 else
-  bad "the runbook carries the sign-in, system-auth and Waterfox steps"
+  bad "the runbook carries the sign-in, tray, system-auth and Waterfox steps" \
+    "the system-unlock secret is memory-only; without Keep 1Password in the system tray, locking quits the app and the key is discarded"
 fi
