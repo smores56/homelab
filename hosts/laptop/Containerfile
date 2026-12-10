@@ -165,7 +165,9 @@ RUN set -eux; \
 # The extension packages' dependency closure: dnf5 resolves what the compositor,
 # portal, terminal and desktop apps need, their own RPMs are deleted, and the
 # rest install. The image never carries an extension app file; the sysext does.
-# Terra leaves with the transaction.
+# Terra leaves with the transaction. The delete glob starts at the version digit
+# so it takes only the named RPM: a dependency subpackage such as dolphin-libs
+# or vlc-gui-qt shares the prefix and is the image's, not the extension's.
 #
 # localpkg_gpgcheck verifies a local RPM against the rpmdb's keys, and the base
 # imports none of the Fedora ones -- dnf5 reads them from the repository's
@@ -177,7 +179,7 @@ RUN set -eux; \
     pkgs=$(grep -vE '^[[:space:]]*(#|$)' /run/build/packages.txt); \
     install -d /tmp/deps; \
     dnf5 -y --setopt=install_weak_deps=False download --arch="$(uname -m)" --arch=noarch --resolve --destdir=/tmp/deps $pkgs; \
-    for pkg in $pkgs; do rm -f /tmp/deps/"$pkg"-*.rpm; done; \
+    for pkg in $pkgs; do rm -f /tmp/deps/"$pkg"-[0-9]*.rpm; done; \
     rpm --import "/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$(rpm -E %fedora)-$(uname -m)"; \
     dnf5 -y --setopt=install_weak_deps=False --setopt=localpkg_gpgcheck=True --disablerepo='*' install /tmp/deps/*.rpm; \
     rm -rf /tmp/deps; \
