@@ -125,6 +125,12 @@ if [ -z "${OP_CONFIG_DIR:-}" ]; then
 	mkdir -p -m 0700 "$OP_CONFIG_DIR"
 	export OP_CONFIG_DIR
 fi
+# op's daemon writes its pid to $XDG_RUNTIME_DIR/op-daemon.pid. The agent
+# images set XDG_RUNTIME_DIR for another runtime that root owns, so point op at
+# the private directory above: uid 1000 made it, and the daemon's pid stays with
+# the config instead of failing on a directory the agent cannot write.
+XDG_RUNTIME_DIR=$OP_CONFIG_DIR
+export XDG_RUNTIME_DIR
 
 if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
 	token_file=${OP_SERVICE_ACCOUNT_TOKEN_FILE:-/run/secrets/agent-1password-service-account}

@@ -1523,8 +1523,8 @@ would boot with no application Quadlet in either artifact until the extension
 landed. Publish both, then on the host:
 
 ```sh
-sudo systemctl start smortress-sysext-update.service   # fetch, verify, merge, apply
-sudo systemctl start smortress-platform-update.service # resolve the tag and switch
+sudo systemctl start sysext-update.service     # fetch, verify, merge, apply
+sudo systemctl start platform-update.service   # resolve the tag and switch
 sudo systemctl reboot
 ```
 
@@ -1533,7 +1533,7 @@ containers, removed and recreated. Read the generator and the containers:
 
 ```sh
 journalctl -b | grep -i quadlet-generator
-journalctl -u smortress-sysext-update.service -n 20
+journalctl -u sysext-update.service -n 20
 systemctl list-units --all 'immich-*' 'opdshelf*' 'syncthing*' 'navidrome*'
 sudo podman ps --format '{{.Names}} {{.Status}}'
 ```
@@ -1762,12 +1762,18 @@ for c in agent-general agent-opencode; do
   sudo podman exec "$c" op whoami
   sudo podman exec "$c" op vault list
   echo "== $c: dedicated vault (expect the item)"
-  sudo podman exec "$c" op read 'op://<dedicated-vault>/<item>/password' >/dev/null && echo readable
+  sudo podman exec "$c" op read 'op://<dedicated-vault>/<item>/<field>' >/dev/null && echo readable
   echo "== $c: a vault outside the grant (expect a denial)"
-  sudo podman exec "$c" op read 'op://Private/<item>/password' >/dev/null 2>&1 \
+  sudo podman exec "$c" op read 'op://Private/<item>/<field>' >/dev/null 2>&1 \
     && echo "READABLE -- the service account is scoped too wide" || echo denied
 done
 ```
+
+`<field>` is the field id the item names, not always `password`: a Login item has
+`password`, an API credential has `credential`. `op item get <item> --vault
+<dedicated-vault> --format json | jq -r '.fields[].id'` lists them.
+`Using configuration at non-standard location "/tmp/op-config"` on stderr is the
+wrapper's own `OP_CONFIG_DIR`, not a fallback to a personal account.
 
 `op whoami` must name the service account, not a human; a denial that is a sign-in
 prompt instead of a permission error means the wrapper fell back to something,
