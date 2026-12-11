@@ -204,16 +204,20 @@ A change lands through its own artifact, never by an operator's hand:
   `systemd-sysext refresh`, `daemon-reload`, then start what the extension's own
   unit list names. No reboot. A host image also carries a signed baseline of its
   payload for a first boot with no network.
-- An application image is its own artifact's move. Every Quadlet names
-  `ghcr.io/smores56/homelab/<name>:latest` with `AutoUpdate=registry`,
-  and `scripts/mirror-quadlet-images.sh` moves that tag when the image row's
-  upstream hold moves; a unit that runs podman itself passes `--pull=always`
-  instead. What makes an unattended move safe is the restore point in front of
-  it: `state-snapshot.timer` snapshots every `state/*` dataset at 02:30, holds
-  three nights and then runs `podman auto-update` (`hosts/server/runbook.md`,
-  "Roll back an app update"). A hold names its reason beside the pin it keeps in
-  `scripts/quadlet-images.sh` -- Immich's major version is the hold today -- and
-  everything else floats.
+- An application image is its own artifact's move. A third-party Quadlet names
+  its exact upstream reference (`docker.io/...` or `ghcr.io/...`) with
+  `AutoUpdate=registry`; the server's `registries.conf` routes that reference
+  through the local Zot cache, with the primary registry as fallback. A built
+  image names `ghcr.io/smores56/homelab/<name>:latest` and keeps the signed
+  publish path; only images this repository builds are signed, while each
+  third-party repository is accepted exactly and unsigned. A unit that runs
+  podman itself passes `--pull=always` instead. What makes an unattended move
+  safe is the restore point in front of it: `state-snapshot.timer` snapshots
+  every `state/*` dataset at 02:30, holds three nights and then runs
+  `podman auto-update` (`hosts/server/runbook.md`, "Roll back an app update"). A
+  hold names its reason beside the pin it keeps in `scripts/quadlet-images.sh` --
+  the Immich Postgres extension set is the hold today -- and everything else
+  floats.
 - `/etc` is never overlaid, by extension or by a converge.
   `systemd-confext` was rejected on evidence, not taste: an upper directory rooted
   in `/var` is `var_lib_t`, so the confined boot writers are refused

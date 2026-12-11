@@ -511,7 +511,8 @@ stage_path_valid() { # key
   ! stage_path_reserved "$path"
 }
 
-# The engine is the signed mirror, always. hosts/server/Containerfile still
+# The engine is the upstream restic reference through the Zot cache, always.
+# hosts/server/Containerfile still
 # installs /usr/bin/restic on the host -- a later slice removes it -- but nothing
 # in this plane runs it: every command is `podman run` of RESTIC_IMAGE, and a
 # plane with no image fails instead of falling back to it. `--pull=always`

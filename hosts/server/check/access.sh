@@ -157,9 +157,8 @@ else
 fi
 
 # Quadlets: table image references, loopback-only publication, dependency
-# wiring. The application table is the one place the reference is decided; Zot's
-# own image is the infrastructure row that does not belong to the built
-# namespace. `AutoUpdate=registry` is what moves a tag (SDLC #1282).
+# wiring. The table is the one place a reference is decided, including the
+# infrastructure row. `AutoUpdate=registry` is what moves a tag (SDLC #1282).
 # shellcheck source=../../scripts/quadlet-images.sh disable=SC1091
 source "$repo/scripts/quadlet-images.sh"
 shopt -s nullglob
@@ -170,7 +169,7 @@ fi
 for q in "${quadlets[@]}"; do
   while IFS= read -r line; do
     ref=${line#Image=}
-    if [[ $ref =~ ^ghcr\.io/smores56/homelab/[a-z0-9][a-z0-9-]*:latest$ || $ref == "$zot_image" ]]; then
+    if app_image_matches "$ref"; then
       ok "$q image is a table reference"
     else
       bad "$q image is a table reference: $ref"

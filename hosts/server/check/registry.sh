@@ -1,9 +1,9 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # helpers and globals come from the entrypoint
-# The local Zot cache that serves third-party application images. It is
-# additive until the application rows move: the old signed mirror still names
-# ghcr.io/smores56/homelab for the ten apps, and Zot's own image is the one
-# non-application Quadlet allowed outside that namespace.
+# The local Zot cache that serves third-party application images. The table
+# names the exact upstream references, the mirror config points their registries
+# at Zot, and the policy accepts each exact repository; Zot's own image is the
+# infrastructure row that stays direct.
 #
 # The check reads the committed config, not a running service. The live proof
 # is the cutover task; this section keeps the cache's contract in the tree.
@@ -14,6 +14,7 @@ zot_config=hosts/server/zot/config.json
 zot_quadlet=hosts/server/units/quadlet/zot.container
 zot_registries=hosts/server/rootfs/etc/containers/registries.conf.d/50-zot.conf
 zot_cache=/var/lib/cache/zot
+zot_ref=$(app_image_ref zot)
 
 check "the Zot config is tracked" test -s "$zot_config"
 check "the Zot Quadlet is tracked" test -s "$zot_quadlet"
@@ -110,7 +111,7 @@ for _prefix in \
 done
 unset _prefix
 
-check "the Zot Quadlet names the direct upstream image" grep -qxF "Image=$zot_image" "$zot_quadlet"
+check "the Zot Quadlet names the direct upstream image" grep -qxF "Image=$zot_ref" "$zot_quadlet"
 check "Zot re-resolves its tag" grep -qxF 'AutoUpdate=registry' "$zot_quadlet"
 check "Zot publishes only on the host loopback" grep -qxF 'PublishPort=127.0.0.1:5000:5000' "$zot_quadlet"
 check "Zot caches on tank/cache" grep -qxF "Volume=$zot_cache:/var/lib/zot:Z" "$zot_quadlet"
@@ -125,9 +126,8 @@ check "the extension ships the Zot config" \
 check "tmpfiles creates the Zot cache" \
   grep -qxF "d $zot_cache 0750 root root -" hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 
-# The Zot image is not an application row; its variable lives beside the table
-# so every check reads the same reference, and its exact repository is already
-# in the policy.
+# Zot is an infrastructure row, not an application: the Quadlet checks include
+# it, while application loops skip it. Its exact repository is in the policy.
 if [[ -n ${policy:-} && -s $policy ]]; then
   zot_policy=$policy
 else

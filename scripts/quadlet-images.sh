@@ -1,65 +1,59 @@
 #!/usr/bin/env bash
-# The application images this host runs (SDLC #708 T5; #1282 T10).
+# The images this host runs (SDLC #708 T5; #1282 T10; direct-app-images).
 #
-# Sourced by scripts/mirror-quadlet-images.sh and the application Quadlet suite under
-# tests/core/app-quadlets-*.bats, whose register loops enumerate this table; never
-# run on its own. The table is the only place an application's upstream version is
-# decided.
+# Sourced by scripts/mirror-quadlet-images.sh (while the old mirror remains for
+# rollback) and the application Quadlet suite under tests/core/app-quadlets-*.bats,
+# whose register loops enumerate this table; never run on its own. The table is
+# the only place an image reference is decided.
 #
-# Every host-facing reference is `<repo>/<name>:latest`: the Quadlets run it with
-# `AutoUpdate=registry` and the units that run podman themselves pass
-# `--pull=always`, so a long-lived tag is always re-resolved, and the restore
-# point for a bad update is the pre-update ZFS snapshot plus the digest
-# `state-snapshot` recorded (hosts/server/runbook.md, "Roll back an app update").
-# Nothing here is a digest: a digest cannot move, and moving is what an update is.
+# A row is `name|reference`: either the exact upstream reference the host runs, or
+# `built:<Containerfile>` for an image this repository builds and signs. A built
+# row's runtime reference is `ghcr.io/smores56/homelab/<name>:latest`.
 #
-# No Unit may name an upstream registry: the runtime default-reject policy accepts
-# an application image only when it is signed by the homelab cosign key and pushed
-# under ghcr.io/smores56/homelab. `mirror-quadlet-images.sh` copies each
-# upstream image into that namespace by tag, so the bytes are upstream's and the
-# signature is ours.
-#
-# name|upstream reference
-#
-# An `upstream reference` is either an upstream image reference, which
-# `mirror-quadlet-images.sh` copies at the tag it names, or
-# `built:<Containerfile>`, which names an image this repository builds and signs
-# itself (.github/workflows/publish-images.yml).
-#
-# The upstream reference is the hold: the mirror copies exactly what a row names,
-# so a version here is the only thing that stops an upstream release from reaching
-# the host. A version whose reason is not evident from the tag itself -- a
+# The third-party rows run unsigned from upstream through the local Zot cache.
+# The runtime policy accepts each exact upstream repository individually, and the
+# cache is transparent with the primary registry as its fallback. A version tag
+# here is the hold: it is the one thing that stops an upstream release from
+# reaching the host. A hold whose reason is not evident from the tag itself -- a
 # database format, a provider's minimum client -- says why in the comment above
-# the row; the rest move on the mirror's daily schedule.
+# the row; the rest float.
+#
+# Every host-facing reference floats on a tag: Quadlets use
+# `AutoUpdate=registry` and the units that run podman themselves pass
+# `--pull=always`, so a long-lived tag is always re-resolved. The restore point
+# for a bad update is the pre-update ZFS snapshot plus the digest
+# `state-snapshot` recorded (hosts/server/runbook.md, "Roll back an app update").
 #
 # shellcheck disable=SC2034  # sourced library: consumers use a subset
 
 app_repo=ghcr.io/smores56/homelab
 
-# The cache's own image. It is not an application row: the old mirror workflow
-# must never copy it into the namespace it provides, and its Quadlet names this
-# exact upstream reference directly. The ten application rows move to their
-# upstream references in the switch task.
-zot_image=ghcr.io/project-zot/zot:latest
-
+# name|upstream reference
 app_images=(
-  'immich-server|ghcr.io/immich-app/immich-server:v3.0.3'
-  'immich-machine-learning|ghcr.io/immich-app/immich-machine-learning:v3.0.3'
-  'immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord0.4.3-pgvector0.8.1'
-  'immich-valkey|docker.io/valkey/valkey:9'
-  'opdshelf|docker.io/koalilla/opds-server@sha256:b82f94f72b41686fd9169a2269d65550f411a97dfa341a330df88b0bfab0af35'
-  'syncthing|docker.io/syncthing/syncthing:2.1.7'
+  # The Immich release moves together: server and machine learning use the
+  # upstream `release` tag, and the database image follows Immich's own
+  # compatibility table. The old v3.0.3 tags stay published for the live
+  # cutover's rollback.
+  'immich-server|ghcr.io/immich-app/immich-server:release'
+  'immich-machine-learning|ghcr.io/immich-app/immich-machine-learning:release'
+  # The Postgres tag is the hold: the extension set is the database format, and
+  # the current Immich release requires vchord 1.5.0.
+  'immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord1.5.0'
+  'immich-valkey|docker.io/valkey/valkey:latest'
+  'opdshelf|docker.io/koalilla/opds-server:latest'
+  'syncthing|docker.io/syncthing/syncthing:latest'
   # The music server (SDLC #835). The library is mounted read-only; the database
   # is a state dataset in the music restore unit, not a second one.
-  'navidrome|docker.io/navidrome/navidrome:0.64.2'
+  'navidrome|docker.io/navidrome/navidrome:latest'
   # The Restic plane's engine (SDLC #1234, T5). The drivers stay on the host
   # because they own the ZFS snapshots, the state journal and the deadlines;
   # only the restic binary rides this container, so a restic upgrade stops
   # being an OS rebuild and a reboot. The three restic units name the reference
   # once as `Environment=RESTIC_IMAGE=`, which is the consumer deploy.sh
   # accepts for this row.
-  'restic|docker.io/restic/restic:0.19.1'
-  # Agent deployments (SDLC #711). agent-model is the local inference server.
+  'restic|docker.io/restic/restic:latest'
+  # Agent deployments (SDLC #711). agent-model is the local inference server;
+  # `server-cuda` is the upstream moving tag for the CUDA server build.
   # agent-runtime is Hermes with this repository's collector and proxy
   # code baked in: those programs used to ride the bootc image and be
   # bind-mounted in, which made an agent change an OS rebuild and a reboot.
@@ -92,14 +86,26 @@ app_images=(
   # checks that enforce it are ours.
   'agent-egress|built:apps/agent_egress/image/Containerfile'
   # The disposable browser agents drive (hosts/server/units/quadlet/browser.container):
-  # upstream headless Chromium with a CDP socket, mirrored because the host's
-  # default-reject policy trusts no upstream registry. The upstream tag is the
-  # hold: it is deliberately a Chromium build, not `latest`.
-  'browser|docker.io/chromedp/headless-shell:160.0.8195.19'
+  # upstream headless Chromium with a CDP socket, through the Zot cache like
+  # every other third-party row.
+  'browser|docker.io/chromedp/headless-shell:latest'
 )
 
-# app_image_upstream NAME -> the row's upstream reference, which is the hold the
-# row keeps: an upstream tag, a digest, or `built:<Containerfile>`.
+# Infrastructure is a host service, not an application: it has its own row so
+# every check reads the same reference, while the application loops never treat
+# it as a workload.
+infra_images=(
+  'zot|ghcr.io/project-zot/zot:latest'
+)
+
+# image_rows -> every table row, application first.
+image_rows() {
+  printf '%s\n' "${app_images[@]}" "${infra_images[@]}"
+}
+
+# app_image_upstream NAME -> the row's upstream reference: an exact upstream
+# image reference, or `built:<Containerfile>` for an image this repository
+# builds and signs.
 app_image_upstream() {
   local name=$1 entry _rest
   while IFS='|' read -r entry _rest; do
@@ -108,23 +114,28 @@ app_image_upstream() {
       printf '%s\n' "$_rest"
       return 0
     fi
-  done < <(printf '%s\n' "${app_images[@]}")
+  done < <(image_rows)
   echo "quadlet-images: unknown application image: $name" >&2
   return 1
 }
 
-# app_image_ref NAME -> the only reference a Quadlet or a unit may contain. The
-# tag never moves in the unit; the registry's `latest` is what moves.
+# app_image_ref NAME -> the only reference a Quadlet or a unit may contain. An
+# upstream row names its exact upstream reference; a built row names this
+# repository's `:latest`, which the publish workflow moves.
 app_image_ref() {
-  local name=$1
-  app_image_upstream "$name" >/dev/null || return 1
-  printf '%s/%s:latest\n' "$app_repo" "$name"
+  local name=$1 upstream
+  upstream=$(app_image_upstream "$name") || return 1
+  if [[ $upstream == built:* ]]; then
+    printf '%s/%s:latest\n' "$app_repo" "$name"
+    return 0
+  fi
+  printf '%s\n' "$upstream"
 }
 
-# app_image_source NAME -> the reference the mirror copies from: the upstream
-# repository at the tag (or digest) the row keeps. An upstream that names
-# neither gets `latest`, because a reference with no tag of its own resolves to
-# the registry's default and saying so is clearer than relying on it.
+# app_image_source NAME -> the reference the old mirror copies from: the upstream
+# repository at the tag (or digest) the row keeps. An upstream that names neither
+# gets `latest`, because a reference with no tag of its own resolves to the
+# registry's default and saying so is clearer than relying on it.
 app_image_source() {
   local name=$1 upstream last
   upstream=$(app_image_upstream "$name") || return 1
@@ -151,7 +162,7 @@ app_image_built() {
   printf '%s\n' "${upstream#built:}"
 }
 
-# app_image_names -> every name, one per line, in table order.
+# app_image_names -> every application name, one per line, in table order.
 app_image_names() {
   local entry _upstream
   while IFS='|' read -r entry _upstream; do
@@ -160,8 +171,17 @@ app_image_names() {
   done < <(printf '%s\n' "${app_images[@]}")
 }
 
-# app_image_matches REF -> true when REF is exactly this namespace's image at
-# `latest`. Anything else is another tag, a digest, or another registry, and the
+# image_names -> every name, applications and infrastructure, in table order.
+image_names() {
+  local entry _upstream
+  while IFS='|' read -r entry _upstream; do
+    [[ -n $entry ]] || continue
+    printf '%s\n' "$entry"
+  done < <(image_rows)
+}
+
+# app_image_matches REF -> true when REF is exactly a row's runtime reference.
+# Anything else is another tag, a digest, or an off-table registry, and the
 # runtime policy accepts none of them.
 app_image_matches() {
   local ref=$1 name
@@ -169,7 +189,7 @@ app_image_matches() {
     if [[ $ref == "$(app_image_ref "$name")" ]]; then
       return 0
     fi
-  done < <(app_image_names)
+  done < <(image_names)
   return 1
 }
 

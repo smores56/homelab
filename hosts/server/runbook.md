@@ -1475,42 +1475,39 @@ verdict red and read the second.
 
 ## 5. Applications and agents
 
-### 5.1 Publish and sign the application images
+### 5.1 Publish the images this repository builds
 
-The host's default-reject policy accepts an application image only when it is
-signed by the smortress cosign key and pushed under
-`ghcr.io/smores56/homelab`.
-
-```sh
-gh workflow run publish-app-images.yml --repo smores56/homelab
-gh run watch --repo smores56/homelab
-skopeo inspect --no-tags --format '{{.Digest}}' \
-  docker://ghcr.io/smores56/homelab/immich-server:latest
-```
-
-The copy is by tag and the workflow also runs daily: the row's upstream reference
-is the hold, and our `:latest` moves when that hold moves, so an upstream release
-reaches the host without a commit here. The mirror signs the digest it landed and
-refuses the push if the tag moved while it signed, which is what makes "the tag
-resolves to what I signed" the proof.
-
-The images this repository builds itself are one workflow over a matrix
-(`publish-images.yml`), so a dispatch publishes all five:
+Third-party applications run from their exact upstream references through the
+local Zot cache. The policy accepts each exact repository without a signature,
+and nothing is copied or signed for them. Only the five images this repository
+builds ride the signed publish path:
 
 ```sh
 gh workflow run publish-images.yml --repo smores56/homelab
 gh run watch --repo smores56/homelab
 ```
 
-A green run prints every mirrored reference and each built image's image row for
-`scripts/quadlet-images.sh`. **Make each GHCR package public and confirm the
-unauthenticated inspect answers before the host image that names it is
-deployed**: a private package is a failed pull on the first boot.
+A green run prints each built image's row for `scripts/quadlet-images.sh`.
+**Make each GHCR package public and confirm the unauthenticated inspect answers
+before the host image that names it is deployed**: a private package is a failed
+pull on the first boot.
 
-**Immich stays on v3.0.3 until the cutover restore has passed**: its database was
-written by that version, and a major bump is its own window, never a step inside a
-data migration. That is a hold in the table, not a digest in the Quadlet: the row
-names the version and the comment above it says why (5.12).
+The Zot cache is the only place an upstream tag is rechecked. Its config is
+`hosts/server/zot/config.json`, its storage is `/var/lib/cache/zot`, and its
+listener is loopback only. It is a cache, not a registry of record: a failed Zot
+makes the next pull fall back to the primary registry, and losing the cache costs
+a slower pull, never a boot.
+
+The old `publish-app-images.yml` mirror still runs daily until the direct path has
+passed its cutover. It exists for the recorded rollback, not for a new deploy; its
+signed packages are deleted after the cutover (5.12).
+
+**Immich moves to the upstream `release` tag with the direct path**: server and
+machine learning follow that tag, and the Postgres row is held at
+`17-vectorchord1.5.0` because the extension set is the database format. The live
+cutover updates `vector` and `vchord`, upgrades Immich, and keeps the old v3.0.3
+tags and the `17-vectorchord0.4.3-pgvector0.8.1` image for rollback until it
+passes (5.12).
 
 ### 5.2 Deploy a Quadlet change
 
@@ -1520,7 +1517,10 @@ runs the updater by hand. Nothing here is a `bootc switch`, and the live apply
 recreates the units whose files changed. The first landing after this move
 merges the extension before the image switches: an image that switched first
 would boot with no application Quadlet in either artifact until the extension
-landed. Publish both, then on the host:
+landed. The direct-app-images cutover is the exception: the server image carries
+the exact-repository policy and `registries.conf`, so it must boot before the
+sysext that names upstream references. Publish both from the same commit, switch
+the image first, then merge the extension. On the host:
 
 ```sh
 sudo systemctl start sysext-update.service   # fetch, verify, merge, apply
@@ -2039,10 +2039,11 @@ sudo podman image prune -f
 
 ### 5.12 Roll back an app update
 
-Every application image floats (SDLC #1282): each Quadlet names
-`ghcr.io/smores56/homelab/<name>:latest` with `AutoUpdate=registry`, and
-the mirror moves that tag when the image row's upstream hold moves. The nightly
-`state-snapshot.timer` is the restore point: at 02:30 America/New_York it takes
+Every application image floats (SDLC #1282): a third-party Quadlet names its
+exact upstream reference through the local Zot cache, a built Quadlet names
+`ghcr.io/smores56/homelab/<name>:latest`, and `AutoUpdate=registry` re-resolves
+the tag. The nightly `state-snapshot.timer` is the restore point: at 02:30
+America/New_York it takes
 `zfs snapshot -r tank/state@preupdate-<YYYYmmdd>`, holds every snapshot with
 `autoupdate`, releases and destroys nights older than three, records what each
 container was running in `/var/lib/homelab/app-update/<YYYYmmdd>.tsv`, and only
@@ -2070,10 +2071,10 @@ sudo zfs rollback -r tank/state@preupdate-20261204
 grep 'immich-server' /var/lib/homelab/app-update/20261204.tsv
 sudo podman images --digests | grep immich-server
 
-# Start the recorded digest, not the moved tag: the Quadlet's `:latest` now names
-# the image that failed.
+# Start the recorded digest, not the moved tag: the Quadlet's reference now
+# names the image that failed.
 sudo podman run -d --name immich-server-prev \
-  ghcr.io/smores56/homelab/immich-server@<recorded-digest>
+  ghcr.io/immich-app/immich-server@<recorded-digest>
 ```
 
 `zfs rollback -r` destroys the intermediate pre-update snapshots on those
@@ -2083,21 +2084,22 @@ tank/state@preupdate-<date>` frees it, which is what stops a hand-run prune from
 taking the restore point out from under a rollback. `state-snapshot.sh` only ever
 releases its own tag on snapshots older than the three it keeps.
 
-A rollback that works is then a fix, not a state to live in: correct the hold or
-the upstream in `scripts/quadlet-images.sh`, let the mirror publish, and let the
-next night's update move the tag. If the image must stay where it is, put the
-version in the row beside the reason -- that is what a hold is for:
+A rollback that works is then a fix, not a state to live in: correct the row in
+`scripts/quadlet-images.sh`. A built row needs `publish-images.yml`; a
+third-party row moves on the next pull through Zot. If the image must stay where
+it is, put the version in the row beside the reason -- that is what a hold is
+for:
 
 ```sh
 # scripts/quadlet-images.sh
-# The database format is the hold: a dump from another major does not load here.
-'immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord0.4.3-pgvector0.8.1'
+# The extension set is the database format: vchord 1.5.0 is what the current
+# Immich release requires, and an older image cannot read its data.
+'immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord1.5.0'
 ```
 
-The mirror copies the row's reference when it is next dispatched (or on its daily
-tick), so the host's `:latest` becomes that tagged build and auto-update stops
-moving it until the row changes. The Quadlet never changes: `:latest` there means
-"whatever the mirror signed last", not "the newest upstream build".
+The Quadlet never changes: its row's tag is what the next pull resolves through
+Zot, and a built image's `:latest` is what the publish workflow moves. A hold in
+the row stops `AutoUpdate=registry` from moving that unit until the row changes.
 
 A failed update leaves the night's snapshot held and the previous images running:
 the unit exits non-zero into its `OnFailure=` page, and nothing prunes the
@@ -3170,9 +3172,10 @@ Stop every writer of the unit's datasets first, including
 sudo systemctl stop immich-dump.timer
 sudo systemctl stop immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service opdshelf.service syncthing.service navidrome.service
-# Every restic command here runs the signed mirror: the host has no restic of its
-# own. The three restic units name the same `:latest`, which the mirror moves.
-restic_image=ghcr.io/smores56/homelab/restic:latest
+# Every restic command here runs the upstream restic image through the Zot cache:
+# the host has no restic of its own. The three restic units name the same
+# `:latest`, which the upstream tag moves through that cache.
+restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
 for unit in files photos books music wallpapers git repo-archive feeds agent-local agent-general agent-media; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
@@ -3221,12 +3224,12 @@ coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old
 family:
 
-There is no restic on the host: every command runs the signed mirror, so the
-block below names that image itself -- the same `:latest` the three units set as
-`RESTIC_IMAGE`, which the mirror moves on its daily tick.
+There is no restic on the host: every command runs the upstream image through
+the Zot cache, so the block below names that image itself -- the same `:latest`
+the three units set as `RESTIC_IMAGE`, which the upstream tag moves through Zot.
 
 ```sh
-sudo RESTIC_IMAGE=ghcr.io/smores56/homelab/restic:latest bash -c '
+sudo RESTIC_IMAGE=docker.io/restic/restic:latest bash -c '
   source /usr/libexec/restic-plane-common
   for backend in ssd hdd r2; do
     load_backend_env "$backend"
@@ -3266,8 +3269,8 @@ document or with the page bytes in `raw/email`, is not a restore of the feed.
 Restore the unit and let the drill read the marks:
 
 ```sh
-# The image the three restic units name; the mirror moves the tag.
-restic_image=ghcr.io/smores56/homelab/restic:latest
+# The image the three restic units name; the upstream tag moves through Zot.
+restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
 sudo /usr/libexec/restic-feeds-drill "$drill/feeds"
@@ -3400,8 +3403,8 @@ Restore it like any other unit (6.1 gives the drill), then let `git` prove the
 result rather than trusting the copy:
 
 ```sh
-# The image the three restic units name; the mirror moves the tag.
-restic_image=ghcr.io/smores56/homelab/restic:latest
+# The image the three restic units name; the upstream tag moves through Zot.
+restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
 mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository
@@ -3541,10 +3544,11 @@ sudo tail -n 1 /var/lib/homelab/restic/journal/ssd-photos.jsonl
 ```
 
 List the verified snapshots for a service and the tags that make it a recovery
-point. Every command runs the signed mirror, never the host binary:
+point. Every command runs the upstream restic image through Zot, never the host
+binary:
 
 ```sh
-sudo RESTIC_IMAGE=ghcr.io/smores56/homelab/restic:latest bash -c '
+sudo RESTIC_IMAGE=docker.io/restic/restic:latest bash -c '
   source /usr/libexec/restic-plane-common
   load_backend_env ssd
   repo=$(repo_for ssd)
