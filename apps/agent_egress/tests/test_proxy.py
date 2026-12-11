@@ -20,7 +20,7 @@ from apps.agent_egress import proxy as proxy_module
 
 
 def a_harness(dial=None) -> fixtures.Harness:
-    return fixtures.Harness(fixtures.waterfox_policy(), "waterfox", dial=dial)
+    return fixtures.Harness(fixtures.ffs_policy(), "ffs", dial=dial)
 
 
 class ConnectTest(unittest.TestCase):
@@ -103,10 +103,10 @@ class SuffixConnectTest(unittest.TestCase):
             fixtures.policy_of(
                 {
                     "version": 1,
-                    "sources": {"waterfox": {"allow": ["*.sync.services.mozilla.com:443"]}},
+                    "sources": {"ffs": {"allow": ["*.sync.services.mozilla.com:443"]}},
                 }
             ),
-            "waterfox",
+            "ffs",
             dial=self.upstream.dial,
         )
         self.addCleanup(self.upstream.close)
@@ -137,7 +137,7 @@ class AbsoluteFormTest(unittest.TestCase):
     def setUp(self) -> None:
         self.upstream = fixtures.Upstream()
         self.harness = fixtures.Harness(
-            fixtures.plain_http_policy(), "waterfox", dial=self.upstream.dial
+            fixtures.plain_http_policy(), "ffs", dial=self.upstream.dial
         )
         self.addCleanup(self.upstream.close)
         self.addCleanup(self.harness.close)
@@ -196,7 +196,7 @@ class LogTest(unittest.TestCase):
         marker = "SEKRIT-PAYLOAD-MARKER"
         with contextlib.redirect_stdout(captured):
             harness = fixtures.Harness(
-                fixtures.plain_http_policy(), "waterfox", emit=proxy_module.log
+                fixtures.plain_http_policy(), "ffs", emit=proxy_module.log
             )
             self.addCleanup(harness.close)
             absolute = harness.client()
@@ -232,11 +232,11 @@ class BindTest(unittest.TestCase):
         port = occupied.getsockname()[1]
 
         with tempfile.TemporaryDirectory() as tmp:
-            path = fixtures.write_policy(tmp, fixtures.WATERFOX)
+            path = fixtures.write_policy(tmp, fixtures.FFS)
             captured = io.StringIO()
             with contextlib.redirect_stdout(captured):
                 code = proxy_module.main(
-                    ["--policy", path, "--source", "waterfox", "--listen", f"127.0.0.1:{port}"]
+                    ["--policy", path, "--source", "ffs", "--listen", f"127.0.0.1:{port}"]
                 )
         self.assertEqual(code, 1)
         self.assertIn("bind-failed", captured.getvalue())

@@ -1284,9 +1284,10 @@ then start the units.
 ### 5.7 Collector sign-ins
 
 Each collector needs one credential this repository cannot invent, entered in the
-application's own UI: the SimpleFIN access URL, the Thundermail app password the
-mail and calendar passes read, and -- once, from a signed-in desktop profile --
-the Waterfox/Sync profile archive. **The SimpleFIN access URL embeds the account
+application's own UI or a one-shot container: the SimpleFIN access URL, the
+Thundermail app password the mail and calendar passes read, and -- once, because
+the reader has no UI -- the Mozilla Sync session `ffsclient` keeps signed in.
+**The SimpleFIN access URL embeds the account
 credentials**: never paste it into a shell that logs.
 
 **Every collector is personal-only**: the general deployment holds no personal
@@ -1294,11 +1295,11 @@ source, and no collector may run there. `uidvalidity changed` or `folders
 disappeared` is a refusal and not a deletion — the collector exits non-zero and a
 human reconciles it.
 
-**The browsing profile is the Mozilla account's session inside a restorable
-dataset**: a profile restored to another host makes that host a synced device, and
-a leaked copy is revoked from the account's connected-devices list, not by rotating
-a password. The host is seeded once from the desktop's signed-in profile; step 5.7
-of `hosts/server/runbook.md` has the archive and the one-shot.
+**The browsing session is the Mozilla account's login inside a restorable
+dataset**: a copy restored to another host is a copy of the login, and a leaked
+copy is revoked from the account's connected-devices list, not by rotating a
+password. `ffsclient` refreshes it in place; step 5.7 of
+`hosts/server/runbook.md` has the one-shot.
 
 ### 5.8 Verify the browser UIs
 

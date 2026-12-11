@@ -18,8 +18,8 @@ setup() { aq_setup; }
 #     peer, and a policy that lives in the image. A collector's reach is a
 #     reviewed fact, not something a container can edit, and nothing is published.
 @test "the browsing network is internal and addressed" {
-  local waterfox_net=hosts/server/units/quadlet/agent-waterfox.network
-  [[ -f $waterfox_net ]] && grep -qxF 'Internal=true' "$waterfox_net" && grep -qE '^Subnet=' "$waterfox_net"
+  local ffs_net=hosts/server/units/quadlet/agent-ffs.network
+  [[ -f $ffs_net ]] && grep -qxF 'Internal=true' "$ffs_net" && grep -qE '^Subnet=' "$ffs_net"
 }
 
 @test "the egress policy grants the FxA endpoints the Sync reader dials" {
@@ -34,8 +34,8 @@ document = json.load(open(sys.argv[1], encoding="utf-8"))
 # with a per-account node under sync.services.mozilla.com. The API host is named
 # exactly, not as `*.accounts.firefox.com`: the suffix grant would also admit the
 # browser's OAuth page, which no process here opens.
-assert list(document["sources"]) == ["waterfox"], document["sources"]
-assert document["sources"]["waterfox"]["allow"] == [
+assert list(document["sources"]) == ["ffs"], document["sources"]
+assert document["sources"]["ffs"]["allow"] == [
     "accounts.firefox.com:443",
     "api.accounts.firefox.com:443",
     "token.services.mozilla.com:443",
@@ -59,7 +59,7 @@ egress_gate_joins_only_the_internal_network() { # gate
 }
 
 egress_gate_is_on_the_internal_network() { # gate
-  grep -qE '^Network=agent-waterfox\.network(:ip=[0-9.]+)?$' "$(egress_gate "$1")"
+  grep -qE '^Network=agent-ffs\.network(:ip=[0-9.]+)?$' "$(egress_gate "$1")"
 }
 
 egress_gate_reaches_upstream_on_the_collectors_network() { # gate
@@ -112,7 +112,7 @@ unset _secret
 # read out of the Quadlet rather than repeated: moving the proxy has to fail this
 # section as well as the collector's.
 egress_proxy_ip() {
-  sed -n 's/^Network=agent-waterfox\.network:ip=\([0-9.]*\)$/\1/p' hosts/server/units/quadlet/agent-egress-proxy.container
+  sed -n 's/^Network=agent-ffs\.network:ip=\([0-9.]*\)$/\1/p' hosts/server/units/quadlet/agent-egress-proxy.container
 }
 
 @test "the egress proxy is addressed on the browsing network" {

@@ -147,7 +147,7 @@ OP_WRAPPER
 RUN chmod 0755 /usr/local/bin/op
 
 # The Mozilla Sync reader the browsing collector pulls history through. The
-# browser is gone (SDLC: a headless Waterfox never initializes Weave in the
+# browser is gone (SDLC: a headless browser never initializes Weave in the
 # container), so this static build is what opens the account's history
 # collection; it refreshes its own OAuth token from the session file the unit
 # mounts, which is why nothing here needs a browser or a TOTP prompt.

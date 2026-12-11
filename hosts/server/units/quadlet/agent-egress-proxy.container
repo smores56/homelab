@@ -1,8 +1,8 @@
-# The only way out of agent-waterfox.network.
+# The only way out of agent-ffs.network.
 #
 # It is dual-homed: it answers on the internal bridge and reaches upstream on the
 # collectors' network. A request is tunnelled only for a hostname the policy
-# grants the `waterfox` label, and CONNECT is additionally gated on the TLS SNI in
+# grants the `ffs` label, and CONNECT is additionally gated on the TLS SNI in
 # the first ClientHello, so a permitted CONNECT cannot be steered at another name.
 #
 # The policy is a file in the booted image, mounted read-only: what a collector
@@ -13,17 +13,17 @@
 # given in its `HTTPS_PROXY`.
 [Unit]
 Description=Egress proxy for the browsing collector
-Requires=agent-waterfox-network.service agent-collect-network.service
-After=network-online.target agent-waterfox-network.service agent-collect-network.service
+Requires=agent-ffs-network.service agent-collect-network.service
+After=network-online.target agent-ffs-network.service agent-collect-network.service
 Wants=network-online.target
 
 [Container]
 Image=ghcr.io/smores56/homelab/agent-egress:latest
 AutoUpdate=registry
 ContainerName=agent-egress-proxy
-Network=agent-waterfox.network:ip=10.89.74.2
+Network=agent-ffs.network:ip=10.89.74.2
 Network=agent-collect.network
-Exec=proxy --policy /etc/homelab/agent/egress-policy.json --source waterfox --listen 0.0.0.0:3128
+Exec=proxy --policy /etc/homelab/agent/egress-policy.json --source ffs --listen 0.0.0.0:3128
 Volume=/usr/share/homelab/agent/egress-policy.json:/etc/homelab/agent/egress-policy.json:ro
 ReadOnly=true
 Tmpfs=/tmp:rw,size=8m

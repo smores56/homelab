@@ -1,7 +1,7 @@
 {
   "version": 1,
   "sources": {
-    "waterfox": {
+    "ffs": {
       "allow": [
         "accounts.firefox.com:443",
         "api.accounts.firefox.com:443",

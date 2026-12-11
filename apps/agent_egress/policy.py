@@ -10,7 +10,7 @@ port because a bridge network has no per-tap constant to derive it from:
     {
       "version": 1,
       "sources": {
-        "waterfox": {
+        "ffs": {
           "allow": [
             "api.accounts.firefox.com:443",
             "token.services.mozilla.com:443",
