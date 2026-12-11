@@ -213,6 +213,10 @@ RUN set -eux; \
 # flatpak stays for one transitional image: the native apps arrive in this same
 # update, then the user Flatpaks are uninstalled after their profiles migrate.
 # Remove flatpak and the /var/lib/flatpak tmpfiles entry once they are gone.
+#
+# systemd-container carries systemd-dissect, which sysext-update needs to read a
+# fetched extension's extension-release before it installs it. The dependency
+# closure no longer pulls it, so the package is explicit.
 RUN set -eux; \
     dnf5 -y --setopt=install_weak_deps=False install \
       noctalia greetd dbus-tools xorg-x11-server-Xwayland xwayland-satellite \
@@ -228,7 +232,7 @@ RUN set -eux; \
       fuse fuse-libs \
       NetworkManager-wifi NetworkManager-bluetooth wpa_supplicant bluez \
       iwlwifi-mld-firmware \
-      systemd-resolved nftables \
+      systemd-resolved nftables systemd-container \
       pam-u2f pamu2fcfg \
       fprintd fprintd-pam power-profiles-daemon thermald upower \
       libinput \
@@ -476,6 +480,7 @@ RUN set -eux; \
     grep -qxF 'ExecStart=/usr/libexec/sysext-update --boot' \
       /usr/lib/systemd/system/sysext-boot.service; \
     test -x /usr/libexec/sysext-update; \
+    test -x /usr/bin/systemd-dissect; \
     test -r /usr/libexec/lib/log.sh; \
     test -e /usr/lib/verity.d/homelab-sysext.crt; \
     test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
