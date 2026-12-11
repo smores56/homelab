@@ -41,7 +41,7 @@ table inet agent_egress {
 		type filter hook forward priority -10; policy accept;
 
 		# The bridge's own subnet is the one private destination a container
-		# may reach: agent-proxy and tinyfish-proxy live there.
+		# may reach: the proxy peers live there.
 		ip saddr @agent_egress_subnets ip daddr @agent_egress_subnets accept comment "bridge peers"
 
 		# Everything else in private space is a route out of the sandbox.
