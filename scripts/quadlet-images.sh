@@ -71,7 +71,7 @@ app_images=(
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
   'agent-runtime|built:images/agent-runtime/Containerfile'
-  # nanobot, the agent runtime both deployments run. Built here,
+  # nanobot, the personal agent runtime. Built here,
   # not mirrored: the pinned wheel and its tokenizer cache are baked in so the
   # sealed personal deployment never fetches at start.
   'nanobot|built:images/nanobot/Containerfile'

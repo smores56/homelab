@@ -46,10 +46,10 @@ setup() { ts_setup; }
     assert_equal "$(jq -r '.Web | keys | join(" ")' "$status")" 'host:443'
 }
 
-# The two agent WebUIs are the reason both Services exist. They are advertised on
-# every run, and the host-side ports are the ones the Quadlets publish.
-@test "the two nanobot WebUIs keep their Service names" {
+# The personal WebUI is the only agent Service. The general one is retired, so
+# the route is cleared rather than re-advertised.
+@test "the personal nanobot WebUI keeps its Service name" {
     core_run
     assert_equal "$(service_served svc:assistant:443)" 'http://127.0.0.1:18008'
-    assert_equal "$(service_served svc:agent:443)" 'http://127.0.0.1:18007'
+    assert_equal "$(service_served svc:agent:443)" ''
 }

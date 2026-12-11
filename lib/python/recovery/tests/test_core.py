@@ -58,13 +58,6 @@ SNAPSHOTS = [
         "paths": ["/state/agent/local"],
     },
     {
-        "id": "e" * 64,
-        "short_id": "eeeeeeee",
-        "time": "2026-11-30T00:00:00Z",
-        "tags": ["unit:git", "verified"],
-        "paths": ["/var/srv/git/.zfs/snapshot/r2"],
-    },
-    {
         "id": "f" * 64,
         "short_id": "ffffffff",
         "time": "2026-11-30T00:00:00Z",
@@ -201,21 +194,6 @@ class CoreTests(unittest.TestCase):
     def test_a_pre_migration_snapshot_is_linked_at_its_stable_path(self) -> None:
         self.assertEqual(self.reader.authenticate(basic(), "127.0.0.1"), AuthResult.OK)
         view = self.reader.view
-        # A host-path snapshot reads its mountpoint but is served under /raw.
-        self.assertEqual(
-            os.readlink(view / "raw" / "git"),
-            str(
-                self.reader.mnt
-                / "ids"
-                / "eeeeeeee"
-                / "var"
-                / "srv"
-                / "git"
-                / ".zfs"
-                / "snapshot"
-                / "r2"
-            ),
-        )
         # An old stage-path snapshot reads /books and /lib/opdshelf.
         self.assertEqual(
             os.readlink(view / "raw" / "books"),

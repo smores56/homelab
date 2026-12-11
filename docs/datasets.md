@@ -39,12 +39,16 @@ writable by definition.
 | `raw/photos` | user-mutable | `<storageLabel>/<YYYY>/<YYYY-MM-DD>/<original>.<ext>`, `<file>.xmp`, `.immich` |
 | `raw/books` | user-mutable | `<Author>/<Title>/<files>` |
 | `raw/files` | user-mutable | `todos/`, `notes/`, `vault/`, `.stfolder`, `.stignore`, `.obsidian/` |
-| `raw/git` | user-mutable | `<owner>/<repo>/<worktree>` |
 | `raw/email` | user-mutable | `<YYYY>/<YYYYMMDDTHHMMSSZ>-<digest>.eml`, one file per message |
 | `raw/calendar` | user-mutable | `<collection>/<uid>.ics` (vdir) |
 | `raw/music` | immutable | `<Artist>/<Album>/<files>` |
 | `raw/wallpapers` | immutable | free tree, served static |
 | `raw/repo-archive` | immutable | reserved for the repo archive (#1198) |
+
+The pool's raw root is `root:root 0700`: the operator reaches a tree through the
+application that serves it, and an interactive account needs `sudo` to touch
+`/srv` directly. Repositories are the operator's, under `~/Repos`; they are
+remote-backed and in no Restic unit, so no `raw/git` tree exists.
 
 `raw/photos` is exposed at `/data/library`, exactly where Immich's storage
 template expects the library directory. Its derived media -- thumbnails,

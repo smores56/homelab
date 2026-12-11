@@ -137,11 +137,6 @@ locals {
         ip  = ["443"]
       },
       {
-        src = ["group:owner"]
-        dst = ["svc:agent"]
-        ip  = ["443"]
-      },
-      {
         # The Syncthing GUI's, owner-only for the same reason.
         src = ["group:owner"]
         dst = ["svc:sync"]
@@ -164,7 +159,7 @@ locals {
       },
       {
         # The names probe, from `.github/workflows/verify-fleet.yml`: a node
-        # carrying tag:probe for the length of one run resolves the six names,
+        # carrying tag:probe for the length of one run resolves the five names,
         # verifies each certificate and reads each application's status class. It
         # is the one non-owner client, so it is also the only way the names are
         # proven to work for anyone but the owner. One grant per Service, because
@@ -182,11 +177,6 @@ locals {
       {
         src = ["tag:probe"]
         dst = ["svc:assistant"]
-        ip  = ["443"]
-      },
-      {
-        src = ["tag:probe"]
-        dst = ["svc:agent"]
         ip  = ["443"]
       },
       {
@@ -228,7 +218,6 @@ locals {
         "svc:immich"    = ["tag:smortress"]
         "svc:navidrome" = ["tag:smortress"]
         "svc:assistant" = ["tag:smortress"]
-        "svc:agent"     = ["tag:smortress"]
         "svc:sync"      = ["tag:smortress"]
         "svc:opencode"  = ["tag:smortress"]
         "svc:terminal"  = ["tag:smortress"]
@@ -250,7 +239,7 @@ locals {
       # The CI names probe (#848). An OAuth client can only mint a key carrying a
       # tag its owner may apply, so the creator's group owns the tag; nothing else
       # in the tailnet carries it. It is a probe and not a deploy identity: since
-      # #1018 no tagged node reaches a port on either host, only the six Services
+      # #1018 no tagged node reaches a port on either host, only the five Services
       # the probe reads.
       "tag:probe" = ["group:owner"]
       # The public edge. An OAuth client can only mint a key carrying a tag its
@@ -274,11 +263,11 @@ locals {
     tests = [
       {
         src    = var.tailscale_login
-        accept = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:opencode:443"]
+        accept = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:opencode:443"]
       },
       {
         src  = "tag:untrusted"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:opencode:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:opencode:443"]
       },
       {
         # The edge reaches no host port at all. Its destinations are Service names
@@ -288,7 +277,7 @@ locals {
         # comment above says they cannot; what matters is that this list and the
         # accept test below name every Service the edge is granted.
         src  = "tag:vps"
-        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:pi:22", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:terminal:443", "svc:opencode:443"]
+        deny = ["tag:smortress:22", "tag:smortress:443", "tag:smortress:8443", "tag:smortress:8444", "tag:smortress:8445", "tag:smortress:8448", "tag:smortress:22000", "tag:pi:22", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:terminal:443", "svc:opencode:443"]
       },
       {
         # The edge's admitted set, one Service per grant; a grant added above
@@ -298,11 +287,11 @@ locals {
       },
       {
         # The names probe reaches, through the grants above, one port on each of
-        # the six Services it reads; those six are the whole admitted set for the
-        # tag, and it holds no host port anywhere. Another destination has to be
+        # the five Services it reads; those five are the whole admitted set for
+        # the tag, and it holds no host port anywhere. Another destination has to be
         # added here or this list fails the policy save.
         src    = "tag:probe"
-        accept = ["svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:sync:443", "svc:opds:443"]
+        accept = ["svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:sync:443", "svc:opds:443"]
       },
       {
         # Everything else stays closed to tag:probe. A deny test may not name a
@@ -340,7 +329,7 @@ resource "tailscale_acl" "this" {
   # names a tag no device carries and a service the tailnet does not have, and
   # the validator refuses it: the route would close in the same apply that opens
   # it.
-  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.agent, tailscale_service.sync, tailscale_service.terminal, tailscale_service.opencode]
+  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.sync, tailscale_service.terminal, tailscale_service.opencode]
 
   # This resource is the whole policy, not a patch: the provider refuses to
   # replace a policy it did not write unless that is said out loud, and the
@@ -392,13 +381,6 @@ resource "tailscale_service" "assistant" {
   count = var.tailnet == "" ? 0 : 1
 
   name  = "svc:assistant"
-  ports = ["tcp:443"]
-}
-
-resource "tailscale_service" "agent" {
-  count = var.tailnet == "" ? 0 : 1
-
-  name  = "svc:agent"
   ports = ["tcp:443"]
 }
 

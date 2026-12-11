@@ -38,12 +38,8 @@ while the two disagree.
 | `opdshelf-admin-password.yaml` | `secrets/apps.json` key `opdshelf.admin_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-immich-api-key.yaml` | `secrets/apps.json` key `agent.immich_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-thundermail-app-password.yaml` | `secrets/apps.json` key `agent.thundermail_app_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `agent-hosted-key.yaml` | `secrets/agents.json` key `agent.hosted_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/repo-archive.service` |
-| `agent-machine-github-token.yaml` | `secrets/agents.json` key `agent.machine_github_token`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `agent-1password-service-account.yaml` | `secrets/agents.json` key `agent.1password_service_account_token`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
-| `agent-ui-general-password.yaml` | `secrets/agents.json` key `ui.general_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `tinyfish-api-key.yaml` | `secrets/agents.json` key `tinyfish.api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 <!-- END GENERATED: secrets table -->
@@ -68,21 +64,8 @@ Every row the list below does not name rotates with `edit + stage`.
   stage the edge's copy by hand (`hosts/edge/runbook.md`).
 - `immich-db-password.yaml`, `opdshelf-admin-password.yaml`: after the stage, set
   the same password on the application's own user.
-- `agent-local-api-key.yaml`, `agent-general-api-key.yaml`,
-  `agent-hosted-key.yaml`, `agent-ui-personal-password.yaml`,
-  `agent-ui-general-password.yaml`: `hosts/server/runbook.md`, "3.5 Rotate the
-  agent's credentials" — the writers restart before the containers that read
-  them. `agent-hosted-key.yaml` reaches `agent-proxy.service` alone through
-  `AGENT_PROXY_KEY_FILE`, never a gateway.
-- `agent-machine-github-token.yaml`: the `smores56-agent` machine user's
-  classic `repo` PAT. Revoke it as the machine user, issue a replacement with
-  `repo` only, then edit + stage; the general agent's `gh`, `sdlc` CLI and git
-  credential helper read the staged file. The same value is the `agent-probe`
-  Actions environment secret `AGENT_MACHINE_GITHUB_TOKEN`, which the scheduled
-  read-only tenant probe reads (`hosts/server/runbook.md`, "The machine user
-  and its scoped token"); rotate it there too with
-  `gh secret set AGENT_MACHINE_GITHUB_TOKEN --env agent-probe`. It is not the
-  owner's token and it cannot touch `.github/workflows/**`.
+- `agent-ui-personal-password.yaml`: `hosts/server/runbook.md`, "3.5 Rotate the
+  agent's credentials" — the writer restarts before the container that reads it.
 - `agent-github-token.yaml`: revoke the PAT at GitHub, then edit + stage. The
   token must belong to `smores56` itself: the capture reads `/user/repos` for
   private repositories and the tool falls back to the public half of
@@ -108,7 +91,6 @@ sinks, never sources: this file is where a value is authored.
 | `homelab-tofu-state-rw-*` (access-key id + secret) | `secrets/cloudflare.json`, and `cloudflare` as `R2_STATE_ACCESS_KEY_ID` / `R2_STATE_SECRET_ACCESS_KEY`; bucket policy scoped to `homelab-tofu-state` alone, never the backup pair | the operator; the `cloudflare` environment | re-issue the R2 token, sops edit, `gh secret set` |
 | `homelab-tofu-state-ro-*` | `secrets/cloudflare.json`, and `cloudflare-plan` | read-only state reader | same, into `cloudflare-plan` |
 | `restic-backup-rw-*` | `secrets/cloudflare.json`; the source `boot.json["r2"]` is derived from | the operator; `scripts/cloudflare-derive.sh` | re-issue, sops edit, re-derive `r2` |
-| `agent-machine-github-token` (the same PAT) | `secrets/agents.json` key `agent.machine_github_token`, and the `agent-probe` Actions environment secret `AGENT_MACHINE_GITHUB_TOKEN` | the operator; the server's agent secret; the scheduled read-only tenant probe, and only a schedule or a manual dispatch | re-issue as the machine user, sops edit + stage, `gh secret set --env agent-probe` |
 | `restic-backup-ro-*` | `secrets/cloudflare.json`; sealed into the edge's public blob at `hosts/edge/rootfs/usr/share/homelab/recovery.secret`, which is ciphertext until the family password decrypts it | the reader at `recovery.sammohr.dev`; the kit carries the same read-only token | re-issue, sops edit, regenerate the blob (`docs/recovery.md`), rebuild and deploy |
 
 ## Identities and keys
@@ -151,9 +133,8 @@ bundles the committed manifest names.
 - `/etc/homelab/secrets.manifest` is a copy — do not hand-edit it. Adding a secret is one commit: an index entry, its key in a bundle, and the consumer that reads it.
 - The ciphertext the image carries under `/etc/homelab/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
 - `boot.json["r2"]` is generated. A hand edit survives until the next `scripts/cloudflare-derive.sh` run.
-- Nothing about the agent's GitHub write path is a GitHub App, and no `github-*` logical host may come back: the mounted token files and the wrapper scripts are the only path.
-- The general agent has one GitHub identity: the machine user. `gh`, the `sdlc` CLI and git all use the machine PAT, and it is readable by the agent; the machine user's rulesets are what bound a leak.
-- The machine user's PAT is classic and non-expiring: what bounds a leak is the rulesets and the absent `workflow` scope, not a lifetime.
+- Nothing about the agent's GitHub write path is a GitHub App, and no `github-*` logical host may come back: the mounted token file and the wrapper script are the only path.
+- `agent-github-token` is the operator's own PAT, readable only by `repo-archive.service`; the machine-user PAT was retired with the general agent.
 - The agent may restart its runtime; it may not re-pin it. Bumping `agent-runtime` or the server image is a pull request to this repository, and the required approving review makes that your merge.
 - The image signature policy on the laptop is the machine-local `/etc/containers/policy.json`: emptying it disables verification until the backup is restored, and it is the escape hatch of last resort.
 - `luks-root` keeps a passphrase key slot beside Clevis and FIDO2. That slot is the kit's way in; a lost token must cost a passphrase, not the volume.

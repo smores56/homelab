@@ -1,24 +1,20 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016,SC2034,SC2154  # helpers and globals come from the entrypoint
-# The agent-general bridge's egress policy (SDLC: agent sandbox,
-# agent-general-egress).
+# The agent-egress bridge's egress policy (SDLC: agent sandbox,
+# agent-egress).
 #
 # What this proves is one network-wide rule set, not a per-container one: the
 # policy file and its renderer ride the image, the bridge's generated network
 # unit loads the table after `podman network create` and before any container
-# that joins the bridge, the bridge's own subnet and DNS are allowed, both
-# proxies keep working, public egress keeps working, and the tailnet, RFC1918,
-# link-local and loopback destinations are dropped. The live reachability proof
-# from agent-general is §7.5 of the runbook; this section holds the tree to the
-# mechanism the boot uses.
+# that joins the bridge, the bridge's own subnet and DNS are allowed, the
+# proxy keeps working, public egress keeps working, and the tailnet, RFC1918,
+# link-local and loopback destinations are dropped. This section holds the tree
+# to the mechanism the boot uses.
 
-agent_egress_script=hosts/server/scripts/agent-general-egress.sh
-agent_egress_policy=hosts/server/rootfs/usr/share/homelab/nftables/agent-general.nft
-agent_egress_dropin=hosts/server/rootfs/etc/systemd/system/agent-general-network.service.d/10-egress.conf
-agent_egress_runbook=hosts/server/runbook.md
+agent_egress_script=hosts/server/scripts/agent-egress.sh
+agent_egress_policy=hosts/server/rootfs/usr/share/homelab/nftables/agent-egress.nft
+agent_egress_dropin=hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
 agent_egress_bridge_units=(
-  hosts/server/units/quadlet/agent-general.container
-  hosts/server/units/quadlet/agent-proxy.container
   hosts/server/units/quadlet/tinyfish-proxy.container
 )
 agent_egress_blocked=(
@@ -40,16 +36,16 @@ agent_egress_not_payload() { # destination
 agent_egress_dropin_is_the_bridge_unit() {
   local unit=${agent_egress_dropin#*/etc/systemd/system/}
   unit=${unit%%.service.d/*}
-  [[ $unit.service == agent-general-network.service ]]
+  [[ $unit.service == agent-egress-network.service ]]
 }
 
 # Quadlet's generated container units get their own Requires/After from the
 # Network= line. A container that joins by another name, or a second network,
 # would carry the policy only by accident.
-agent_egress_all_join_the_general_bridge() {
+agent_egress_all_join_the_egress_bridge() {
   local unit
   for unit in "${agent_egress_bridge_units[@]}"; do
-    grep -qxF 'Network=agent-general.network' "$unit" || return 1
+    grep -qxF 'Network=agent-egress.network' "$unit" || return 1
   done
 }
 
@@ -99,50 +95,50 @@ agent_egress_keeps_public_egress() {
 
 # --- the image ---------------------------------------------------------------
 
-check "the agent-general egress policy rides the image" \
+check "the egress policy rides the image" \
   test -f "$agent_egress_policy"
 check "the payload does not ship a second copy of the policy" \
-  agent_egress_not_payload /usr/share/homelab/nftables/agent-general.nft
-check "the agent-general egress renderer rides the image" \
-  has 'hosts/server/scripts/agent-general-egress.sh' hosts/server/Containerfile
+  agent_egress_not_payload /usr/share/homelab/nftables/agent-egress.nft
+check "the egress renderer rides the image" \
+  has 'hosts/server/scripts/agent-egress.sh' hosts/server/Containerfile
 check "the payload does not ship a second copy of the renderer" \
-  agent_egress_not_payload /usr/libexec/agent-general-egress
-check "the agent-general egress renderer is executable" \
+  agent_egress_not_payload /usr/libexec/agent-egress
+check "the egress renderer is executable" \
   test -x "$agent_egress_script"
 
 # --- the ordering ------------------------------------------------------------
 
-check "the policy is installed by agent-general's network unit" \
+check "the policy is installed by agent-egress's network unit" \
   agent_egress_dropin_is_the_bridge_unit
 check "the policy loads after the bridge exists" \
-  grep -qxF 'ExecStartPost=/usr/libexec/agent-general-egress apply' "$agent_egress_dropin"
+  grep -qxF 'ExecStartPost=/usr/libexec/agent-egress apply' "$agent_egress_dropin"
 check "a failed apply keeps the network unit failed" \
   agent_egress_apply_is_not_ignored
 check "the policy never replaces the network's own create" \
   lacks 'ExecStart=' "$agent_egress_dropin"
 check "a network stop removes the policy table" \
-  grep -qxF 'ExecStopPost=-/usr/libexec/agent-general-egress flush' "$agent_egress_dropin"
+  grep -qxF 'ExecStopPost=-/usr/libexec/agent-egress flush' "$agent_egress_dropin"
 check "every container on the bridge joins the network" \
-  agent_egress_all_join_the_general_bridge
+  agent_egress_all_join_the_egress_bridge
 
 # --- the policy --------------------------------------------------------------
 
 check "the policy is one network-wide table" \
-  grep -qxF 'table inet agent_general_egress {' "$agent_egress_policy"
+  grep -qxF 'table inet agent_egress {' "$agent_egress_policy"
 check "the policy matches the bridge's source subnet, not a container" \
   agent_egress_is_network_wide
 check "the renderer reads the allocator's subnet and gateway" \
   has 'network inspect "$network"' "$agent_egress_script"
 check "the policy carries the allocator placeholders" \
-  has '@AGENT_GENERAL_SUBNET@' "$agent_egress_policy"
+  has '@AGENT_EGRESS_SUBNET@' "$agent_egress_policy"
 check "the policy carries the DNS gateway placeholder" \
-  has '@AGENT_GENERAL_GATEWAY@' "$agent_egress_policy"
+  has '@AGENT_EGRESS_GATEWAY@' "$agent_egress_policy"
 check "the forward and input hooks run before filter's own accepts" \
   agent_egress_hooks_before_filter
 check "the bridge's own subnet is allowed before any private drop" \
   agent_egress_ordered_before \
-  'ip saddr @agent_general_subnets ip daddr @agent_general_subnets accept' \
-  'ip saddr @agent_general_subnets ip daddr @agent_general_blocked drop' \
+  'ip saddr @agent_egress_subnets ip daddr @agent_egress_subnets accept' \
+  'ip saddr @agent_egress_subnets ip daddr @agent_egress_blocked drop' \
   "$agent_egress_policy"
 check "DNS over UDP is allowed before the host drop" \
   agent_egress_ordered_before \
@@ -167,12 +163,3 @@ check "the policy does not carry the personal agent's bridge" \
   lacks 'agent-local' "$agent_egress_policy"
 
 # --- the runbook -------------------------------------------------------------
-
-check "the runbook names the egress helper" \
-  has 'agent-general-egress' "$agent_egress_runbook"
-check "the runbook's live check reads the table" \
-  has 'nft list table inet agent_general_egress' "$agent_egress_runbook"
-check "the runbook proves the policy from the agent container" \
-  has 'for c in agent-general; do' "$agent_egress_runbook"
-check "the runbook does not name the dropped browser sidecar" \
-  lacks 'agent-browser' "$agent_egress_runbook"

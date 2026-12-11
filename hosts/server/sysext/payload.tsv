@@ -55,11 +55,9 @@ hosts/server/units/quadlet/syncthing.container	/usr/share/containers/systemd/syn
 hosts/server/units/quadlet/navidrome.container	/usr/share/containers/systemd/navidrome.container
 hosts/server/units/quadlet/navidrome.network	/usr/share/containers/systemd/navidrome.network
 hosts/server/units/quadlet/agent-local.network	/usr/share/containers/systemd/agent-local.network
-hosts/server/units/quadlet/agent-general.network	/usr/share/containers/systemd/agent-general.network
+hosts/server/units/quadlet/agent-egress.network	/usr/share/containers/systemd/agent-egress.network
 hosts/server/units/quadlet/agent-model.container	/usr/share/containers/systemd/agent-model.container
 hosts/server/units/quadlet/agent-local.container	/usr/share/containers/systemd/agent-local.container
-hosts/server/units/quadlet/agent-general.container	/usr/share/containers/systemd/agent-general.container
-hosts/server/units/quadlet/agent-proxy.container	/usr/share/containers/systemd/agent-proxy.container
 hosts/server/units/quadlet/tinyfish-proxy.container	/usr/share/containers/systemd/tinyfish-proxy.container
 hosts/server/units/quadlet/agent-collect.network	/usr/share/containers/systemd/agent-collect.network
 hosts/server/units/quadlet/agent-ffs.network	/usr/share/containers/systemd/agent-ffs.network

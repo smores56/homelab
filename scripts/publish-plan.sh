@@ -143,7 +143,6 @@ shared_inputs=(
 rows=(
   'agent-egress|apps/agent_egress/image/Containerfile'
   'agent-media|apps/agent_media/image/Containerfile'
-  'agent-proxy|apps/agent_proxy/image/Containerfile'
   'agent-runtime|images/agent-runtime/Containerfile'
   'nanobot|images/nanobot/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy/image/Containerfile'

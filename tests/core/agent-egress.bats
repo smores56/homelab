@@ -1,22 +1,22 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# The agent-general bridge's egress policy.
+# The agent-egress bridge's egress policy.
 #
 # The table is network-wide: it matches the bridge's source subnet, not a
-# container or an interface, so the browser sidecar that joins later is covered
-# without a new rule. It is loaded by the generated network unit's
+# container or an interface, so a second egress-only peer is covered without a
+# new rule. It is loaded by the generated network unit's
 # ExecStartPost, after `podman network create` and before any container that
 # Requires/After the unit. The image file carries the reviewed protected ranges;
 # the renderer fills only the allocator's subnet and gateway. These tests run
 # the renderer against a fake podman and nft, so they prove the rules the host
 # would load without needing podman, nft or root.
 #
-#   bats tests/core/agent-general-egress.bats
+#   bats tests/core/agent-egress.bats
 load ../helpers
 
-policy=hosts/server/rootfs/usr/share/homelab/nftables/agent-general.nft
-renderer=hosts/server/scripts/agent-general-egress.sh
-dropin=hosts/server/rootfs/etc/systemd/system/agent-general-network.service.d/10-egress.conf
+policy=hosts/server/rootfs/usr/share/homelab/nftables/agent-egress.nft
+renderer=hosts/server/scripts/agent-egress.sh
+dropin=hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/10-egress.conf
 blocked=(100.64.0.0/10 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 127.0.0.0/8)
 
 setup() {
@@ -59,7 +59,7 @@ ipv4 = {"subnet": sys.argv[1], "gateway": sys.argv[2]}
 subnets = [ipv4]
 if sys.argv[3]:
     subnets.insert(0, {"subnet": sys.argv[3], "gateway": sys.argv[4]})
-print(json.dumps([{"name": "systemd-agent-general", "subnets": subnets}]))
+print(json.dumps([{"name": "systemd-agent-egress", "subnets": subnets}]))
 PY
 }
 
@@ -71,7 +71,7 @@ run_renderer() { # verb
     NFT_STDIN="$nft_stdin" \
     PODMAN_JSON="$podman_json" \
     NFT_LIST_STATUS="${NFT_LIST_STATUS:-1}" \
-    AGENT_GENERAL_POLICY="$policy" \
+    AGENT_EGRESS_POLICY="$policy" \
     "$renderer" "$1"
 }
 
@@ -84,27 +84,31 @@ refute_grep() {
 @test "the policy rides the network unit's start transaction" {
   [ -f "$dropin" ]
   [ "$(grep -c '^ExecStartPost=' "$dropin")" = 1 ]
-  grep -qxF 'ExecStartPost=/usr/libexec/agent-general-egress apply' "$dropin"
-  grep -qxF 'ExecStopPost=-/usr/libexec/agent-general-egress flush' "$dropin"
+  grep -qxF 'ExecStartPost=/usr/libexec/agent-egress apply' "$dropin"
+  grep -qxF 'ExecStopPost=-/usr/libexec/agent-egress flush' "$dropin"
   # A pre-start would run before `podman network create` and could not inspect
   # the bridge; a replaced ExecStart would never create it at all.
   refute_grep -q '^ExecStartPre=' "$dropin"
   refute_grep -q '^ExecStart=' "$dropin"
 }
 
+@test "the egress bridge keeps a default route and is recreated on stop" {
+  bridge=hosts/server/units/quadlet/agent-egress.network
+  grep -qxF 'NetworkDeleteOnStop=true' "$bridge"
+  refute_grep -qE '^Internal=true|^Subnet=|^Options=.*no_default_route' "$bridge"
+}
+
 @test "the policy is sourced from the bridge and not from a container" {
-  local unit
-  for unit in agent-general agent-proxy tinyfish-proxy; do
-    grep -qxF 'Network=agent-general.network' "hosts/server/units/quadlet/$unit.container"
-  done
+  grep -qxF 'Network=agent-egress.network' \
+    hosts/server/units/quadlet/tinyfish-proxy.container
   refute_grep -qE 'iifname|oifname|agent-browser|agent-local' "$policy"
   refute_grep -qE 'iifname|oifname|agent-browser|agent-local' "$renderer"
 }
 
 @test "the policy is installed as image content, not a payload row" {
-  grep -qF 'hosts/server/scripts/agent-general-egress.sh' hosts/server/Containerfile
-  refute_grep -qF 'agent-general.nft' hosts/server/sysext/payload.tsv
-  refute_grep -qF 'agent-general-egress' hosts/server/sysext/payload.tsv
+  grep -qF 'hosts/server/scripts/agent-egress.sh' hosts/server/Containerfile
+  refute_grep -qF 'agent-egress.nft' hosts/server/sysext/payload.tsv
+  refute_grep -qF '/usr/libexec/agent-egress' hosts/server/sysext/payload.tsv
 }
 
 @test "apply renders the bridge's allocated subnet and gateway" {
@@ -115,7 +119,7 @@ refute_grep() {
   grep -qF 'elements = { 10.89.75.0/24 }' "$nft_stdin"
   grep -qF 'ip daddr 10.89.75.1 udp dport 53 accept' "$nft_stdin"
   grep -qF 'ip daddr 10.89.75.1 tcp dport 53 accept' "$nft_stdin"
-  grep -qF 'args: list table inet agent_general_egress' "$nft_log"
+  grep -qF 'args: list table inet agent_egress' "$nft_log"
   grep -qF 'args: -f -' "$nft_log"
 }
 
@@ -131,9 +135,9 @@ refute_grep() {
   network_document 10.89.75.0/24 10.89.75.1
   NFT_LIST_STATUS=0 run_renderer apply
   assert_success
-  grep -qF 'args: delete table inet agent_general_egress' "$nft_log"
+  grep -qF 'args: delete table inet agent_egress' "$nft_log"
   local delete_line load_line
-  delete_line=$(grep -nF 'args: delete table inet agent_general_egress' "$nft_log" | cut -d: -f1)
+  delete_line=$(grep -nF 'args: delete table inet agent_egress' "$nft_log" | cut -d: -f1)
   load_line=$(grep -nF 'args: -f -' "$nft_log" | cut -d: -f1)
   [ -n "$delete_line" ] && [ -n "$load_line" ] && [ "$delete_line" -lt "$load_line" ]
 }
@@ -147,7 +151,7 @@ refute_grep() {
   # forward rule is the only one whose comment starts with "private", the input
   # rule is the only one whose comment is exactly "host destinations".
   awk '
-    /ip saddr @agent_general_subnets ip daddr @agent_general_subnets accept/ { peers = NR }
+    /ip saddr @agent_egress_subnets ip daddr @agent_egress_subnets accept/ { peers = NR }
     /comment "private, link-local and host destinations"/ { forward_drop = NR }
     /ct state established,related accept/ { established = NR }
     /udp dport 53 accept/ { udp = NR }
@@ -190,7 +194,7 @@ refute_grep() {
 }
 
 @test "a bridge without an IPv4 address fails the apply closed" {
-  printf '[{"name":"systemd-agent-general","subnets":[]}]\n' >"$podman_json"
+  printf '[{"name":"systemd-agent-egress","subnets":[]}]\n' >"$podman_json"
   run_renderer apply
   assert_failure
   assert_output --partial 'cannot read the IPv4 subnet'
@@ -200,12 +204,12 @@ refute_grep() {
 @test "flush removes the table without consulting podman" {
   NFT_LIST_STATUS=0 run_renderer flush
   assert_success
-  grep -qF 'args: delete table inet agent_general_egress' "$nft_log"
+  grep -qF 'args: delete table inet agent_egress' "$nft_log"
   refute_grep -qF 'args: -f -' "$nft_log"
 }
 
 @test "flush is idempotent when the table is already gone" {
   run_renderer flush
   assert_success
-  refute_grep -qF 'args: delete table inet agent_general_egress' "$nft_log"
+  refute_grep -qF 'args: delete table inet agent_egress' "$nft_log"
 }

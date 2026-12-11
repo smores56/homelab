@@ -60,7 +60,6 @@ svc:opds 8083
 svc:immich 2283
 svc:navidrome 4533
 svc:assistant 18008
-svc:agent 18007
 svc:sync 8385
 svc:opencode 49374
 svc:terminal 8082

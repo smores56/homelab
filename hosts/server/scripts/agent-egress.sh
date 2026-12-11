@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
-# Load, flush or render the network-wide egress policy for agent-general.network.
+# Load, flush or render the network-wide egress policy for agent-egress.network.
 #
 # The policy is a property of the bridge, not of a container: it matches the
-# bridge's source subnet, so every container on it -- the two agents, both
-# proxies, and the browser sidecar that joins later -- is covered without a
-# per-container rule. The network unit runs this in its ExecStartPost (see
-# hosts/server/rootfs/etc/systemd/system/agent-general-network.service.d/), so
+# bridge's source subnet, so every container on it -- now the TinyFish proxy,
+# and any egress-only peer added later -- is covered without a per-container
+# rule. The network unit runs this in its ExecStartPost (see
+# hosts/server/rootfs/etc/systemd/system/agent-egress-network.service.d/), so
 # the table is in place after `podman network create` and before any container
 # that Requires/After the network starts, and a network recreate re-renders it.
 #
 # The subnet and gateway are the Podman allocator's, not the image's: the policy
 # file carries placeholders and this program fills them from `podman network
 # inspect`. The protected ranges themselves ride the image at
-# /usr/share/homelab/nftables/agent-general.nft, read-only.
+# /usr/share/homelab/nftables/agent-egress.nft, read-only.
 #
-#   agent-general-egress apply   # render and replace the table (network start)
-#   agent-general-egress flush   # drop the table (network stop)
-#   agent-general-egress rules   # print the rules this boot would load
+#   agent-egress apply   # render and replace the table (network start)
+#   agent-egress flush   # drop the table (network stop)
+#   agent-egress rules   # print the rules this boot would load
 set -euo pipefail
 
-readonly table=agent_general_egress
-network=${AGENT_GENERAL_NETWORK:-systemd-agent-general}
-policy=${AGENT_GENERAL_POLICY:-/usr/share/homelab/nftables/agent-general.nft}
+readonly table=agent_egress
+network=${AGENT_EGRESS_NETWORK:-systemd-agent-egress}
+policy=${AGENT_EGRESS_POLICY:-/usr/share/homelab/nftables/agent-egress.nft}
 podman_bin=${PODMAN_BIN:-podman}
 nft_bin=${NFT_BIN:-nft}
 bridge_subnet=''
 bridge_gateway=''
 
 die() {
-  printf 'agent-general-egress: %s\n' "$*" >&2
+  printf 'agent-egress: %s\n' "$*" >&2
   exit 1
 }
 
@@ -75,11 +75,11 @@ render_rules() {
   local subnet=$1 gateway=$2 rules
   [[ -r $policy ]] || die "policy file $policy is not readable"
   rules=$(<"$policy")
-  [[ $rules == *@AGENT_GENERAL_SUBNET@* ]] || die "$policy has no subnet placeholder"
-  [[ $rules == *@AGENT_GENERAL_GATEWAY@* ]] || die "$policy has no gateway placeholder"
-  rules=${rules//@AGENT_GENERAL_SUBNET@/$subnet}
-  rules=${rules//@AGENT_GENERAL_GATEWAY@/$gateway}
-  [[ $rules != *@AGENT_GENERAL_* ]] || die "$policy left a placeholder unresolved"
+  [[ $rules == *@AGENT_EGRESS_SUBNET@* ]] || die "$policy has no subnet placeholder"
+  [[ $rules == *@AGENT_EGRESS_GATEWAY@* ]] || die "$policy has no gateway placeholder"
+  rules=${rules//@AGENT_EGRESS_SUBNET@/$subnet}
+  rules=${rules//@AGENT_EGRESS_GATEWAY@/$gateway}
+  [[ $rules != *@AGENT_EGRESS_* ]] || die "$policy left a placeholder unresolved"
   printf '%s\n' "$rules"
 }
 
@@ -95,14 +95,14 @@ apply() {
     "$nft_bin" delete table inet "$table"
   fi
   printf '%s\n' "$rules" | "$nft_bin" -f -
-  printf 'agent-general-egress: applied to %s (DNS at %s)\n' \
+  printf 'agent-egress: applied to %s (DNS at %s)\n' \
     "$bridge_subnet" "$bridge_gateway"
 }
 
 flush() {
   if table_exists; then
     "$nft_bin" delete table inet "$table"
-    printf 'agent-general-egress: table inet %s removed\n' "$table"
+    printf 'agent-egress: table inet %s removed\n' "$table"
   fi
 }
 

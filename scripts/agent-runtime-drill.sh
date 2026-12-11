@@ -10,10 +10,8 @@
 # one observation on this host; hosts/server/runbook.md, "Run the agent runtime drill" maps the lines
 # to the rows they close and shows what a bad result looks like.
 #
-#   mounts       no agent namespace contains the other deployment's state or a
-#                personal source tree: /var/lib/state/agent/local, /var/srv/files,
-#                /var/srv/photos and /var/srv/repo-archive are absent from the
-#                general gateway, /var/lib/state/agent/general from the personal one.
+#   mounts       the personal agent namespace cannot see a tree it does not mount:
+#                /var/srv/repo-archive is absent inside agent-local.
 #   credentials  no agent container and no collector can read the Restic
 #                password, the R2 key pair or the age identity, probed as uid 0
 #                and uid 1000 inside each namespace; the oneshot collectors that
@@ -26,8 +24,7 @@
 # Usage (as root on smortress, from a checkout of this repository):
 #   sudo scripts/agent-runtime-drill.sh mounts
 #   sudo scripts/agent-runtime-drill.sh credentials
-#   sudo scripts/agent-runtime-drill.sh restore agent-local --backend ssd
-#   sudo scripts/agent-runtime-drill.sh restore agent-general --backend all
+#   sudo scripts/agent-runtime-drill.sh restore agent-local --backend all
 #   scripts/agent-runtime-drill.sh --dry-run restore agent-local
 #
 # It prints secret names and file modes, never a value, and it never writes into
@@ -79,22 +76,18 @@ usage: agent-runtime-drill.sh <subcommand> [options]
 
 subcommands:
   mounts
-      Probe the hostile mounts from inside the running gateways. From
-      agent-general, attempt to read /var/lib/state/agent/local,
-      /var/srv/files, /var/srv/photos and /var/srv/repo-archive; from
-      agent-local, attempt /var/lib/state/agent/general. One PASS/FAIL line
-      per path with the error the namespace answered, as uid 0 and uid 1000.
-      Only the error is printed: no file name, no file content.
+      Probe a tree the personal gateway does not mount from inside it, with the
+      error the namespace answered, as uid 0 and uid 1000. Only the error is
+      printed: no file name, no file content.
 
   credentials
-      Prove no agent container (agent-local, agent-general, both facades, the
-      model server, the proxy, both web UIs) and no collector can read the
-      Restic password, the R2 key pair or the age identity. Each secret is
+      Prove the personal agent container, the model server and no collector can
+      read the Restic password, the R2 key pair or the age identity. Each secret is
       probed inside every running namespace as uid 0 and uid 1000; a oneshot
       collector that is not running is covered by its unit definition instead.
       The host copy must be staged root-only first, and that is checked.
 
-  restore <agent-local|agent-general>
+  restore agent-local
       Restore one agent dataset cold with restic-restore-drill and
       check the result: config.json with its WebUI password and provider, the
       workspace and session state, the collector quarantine and the derived index
@@ -211,7 +204,7 @@ while (($#)); do
       cmd=$1
       shift
       ;;
-    agent-local | agent-general)
+    agent-local)
       unit=$1
       shift
       ;;
@@ -227,7 +220,7 @@ case $cmd in
     [[ -z $unit ]] || usage_error "$cmd takes no unit: $unit"
     ;;
   restore)
-    [[ -n $unit ]] || usage_error "restore needs a unit: agent-local or agent-general"
+    [[ -n $unit ]] || usage_error "restore needs a unit: agent-local"
     ;;
 esac
 case $backend in
@@ -345,13 +338,9 @@ probe_path() { # probe_path <container> <path> <probe> <label>
 mounts_drill() {
   local entry
   local targets=(
-    'agent-general /var/lib/state/agent/local'
-    'agent-general /var/srv/files'
-    'agent-general /var/srv/photos'
-    'agent-general /var/srv/repo-archive'
-    'agent-local /var/lib/state/agent/general'
+    'agent-local /var/srv/repo-archive'
   )
-  say 'the general gateway must not see the personal side, nor the personal one the general side'
+  say 'the personal gateway must not see the archive tree it does not mount'
   for entry in "${targets[@]}"; do
     probe_path "${entry%% *}" "${entry#* }" "$tree_probe" "${entry%% *} ${entry#* }"
   done
@@ -367,9 +356,7 @@ secrets=(
 )
 agent_containers=(
   agent-local
-  agent-general
   agent-model
-  agent-proxy
 )
 collector_containers=(
   agent-collect-finance
@@ -577,8 +564,7 @@ expect_content() { # expect_content <unit> <root>
   # A collector's output is not here any more: the feeds are their own dataset
   # (`state/agent-feeds`, its own Restic unit and its own drill), so an agent
   # dataset restore carries the quarantine and the derived index, and nothing the
-  # collectors commit. That the general side gains neither is asserted against
-  # the layout in tests/core/agent-recovery.bats, not re-probed from a restore.
+  # collectors commit.
   if [[ $side == local ]]; then
     if non_empty "$root/quarantine"; then
       record PASS 'restored collector quarantine is not empty' "$root/quarantine"
@@ -598,7 +584,7 @@ expect_content() { # expect_content <unit> <root>
 # The mandatory half of a real restore: Restic carries no security.selinux and
 # the archive comes out root-owned, so the runbook chowns before anything starts
 # (hosts/server/runbook.md, "Open the mount's toolsets in a seeded config"). The drill applies the same step and then
-# proves uid 1000 could write what the gateway and the facade write.
+# proves uid 1000 could write what the gateway writes.
 expect_ownership() { # expect_ownership <unit> <root>
   local root=$2 side=${1#agent-} out rc=0 foreign path missed=()
   local writable=(workspace sessions)

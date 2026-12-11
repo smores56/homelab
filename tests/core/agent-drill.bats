@@ -156,10 +156,7 @@ mounts_plans() { # <path>
     grep -qF -- "$1" <<<"$out"
 }
 
-for path in /var/lib/state/agent/local /var/lib/state/agent/general /var/srv/files \
-    /var/srv/photos /var/srv/repo-archive; do
-    register "dry-run mounts plans $path" mounts_plans "$path"
-done
+register "dry-run mounts plans /var/srv/repo-archive" mounts_plans /var/srv/repo-archive
 
 @test "dry-run mounts plans a podman exec" {
     run_dry mounts
@@ -231,7 +228,7 @@ done
 }
 
 @test "dry-run restore honours --target" {
-    run_dry restore agent-general --target /var/tmp/agent-drill-proof
+    run_dry restore agent-local --target /var/tmp/agent-drill-proof
     grep -qF -- '/var/tmp/agent-drill-proof' <<<"$out"
 }
 
@@ -279,8 +276,8 @@ done
     assert_equal "$(grep -cE '(^|[^[:alnum:]_])(cat|head|tail|strings|xxd) ("|\$)' "$script")" 0
 }
 
-@test "the restore unit is an allowlist of the two agent datasets" {
-    grep -qE '^ *agent-local \| agent-general\)' "$script"
+@test "the restore unit is an allowlist of the personal agent dataset" {
+    grep -qE '^ *agent-local\)' "$script"
 }
 
 @test "the backend is an allowlist of the three destinations" {

@@ -2,11 +2,10 @@
 # that must talk to a provider -- SimpleFIN is a cloud API -- while the deployment
 # that consumes the result must not.
 #
-# This network is deliberately separate from agent-general.network even though
-# both have egress: the general deployment holds hosted-model authority, and a
-# finance collector has no business being on the same segment as the proxy that
-# carries the provider key. The collector reaches the internet and nothing else;
-# it has no route to either deployment's network, and neither deployment can
+# This network is deliberately separate from agent-egress.network even though
+# both have egress: a collector has no business being on the same segment as the
+# proxy that carries the search key. The collector reaches the internet and
+# nothing else; it has no route to the agent's networks, and the agent cannot
 # dial it.
 # Quadlet generates agent-collect-network.service from this file and creates the
 # network as `systemd-agent-collect` (the `systemd-` prefix is Quadlet's default,

@@ -150,7 +150,7 @@ class ViewPathTests(unittest.TestCase):
 
     def test_a_pre_2026_host_path_maps_by_its_mountpoint(self) -> None:
         cases = {
-            "/var/srv/git/.zfs/snapshot/r2": "/raw/git",
+            "/var/srv/photos/.zfs/snapshot/r2": "/raw/photos",
             "/var/lib/immich/postgres/.zfs/snapshot/hdd": "/state/immich/postgres",
             "/var/lib/state/opdshelf/.zfs/snapshot/hdd": "/state/opdshelf",
         }

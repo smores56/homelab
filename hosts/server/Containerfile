@@ -160,8 +160,8 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/init-data-luks.sh \
      hosts/server/scripts/open-hdd.sh scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      hosts/server/scripts/fix-crypttab.sh \
-     hosts/server/scripts/agent-general-egress.sh \
      hosts/server/scripts/quadlet-secrets.sh \
+     hosts/server/scripts/agent-egress.sh \
      hosts/server/scripts/apply-cache-quota.sh \
      scripts/deploy-page.sh scripts/update-restart.sh \
      hosts/server/scripts/user-password.sh \
@@ -219,12 +219,9 @@ COPY lib/greenboot/assertions.d/server/10-health.sh \
 COPY lib/greenboot/check/wanted.d/10-data.sh \
      /etc/greenboot/check/wanted.d/10-data.sh
 
-# The hosted-model proxy is a python program, not a shell helper, so it keeps its
-# name and needs its own mode: the libexec loop below only strips `.sh`.
-#
-# The agent runtime's own programs -- the hosted-model proxy, the source facades,
-# the collectors, the source watcher, the Syncthing GUI host check and the agent
-# config seeder -- are not here. They are built into `agent-runtime` by
+# The agent runtime's own programs -- the source facades, the collectors, the
+# source watcher, the Syncthing GUI host check and the agent config seeder -- are
+# not here. They are built into `agent-runtime` by
 # images/agent-runtime/Containerfile and pinned by scripts/quadlet-images.sh, so a
 # change to them rebuilds that container image instead of this one. Every Quadlet
 # that runs them rides the runtime extension besides
@@ -360,7 +357,6 @@ RUN set -eux; \
       zfs-ready@raw-books.service \
       zfs-ready@raw-music.service \
       zfs-ready@raw-wallpapers.service \
-      zfs-ready@raw-git.service \
       zfs-ready@raw-email.service \
       zfs-ready@raw-calendar.service \
       zfs-ready@state.service \

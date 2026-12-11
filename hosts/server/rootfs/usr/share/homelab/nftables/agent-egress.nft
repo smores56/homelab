@@ -1,31 +1,30 @@
-# The egress policy for agent-general.network, rendered per boot by
-# `agent-general-egress` with the bridge's allocated subnet and gateway.
+# The egress policy for agent-egress.network, rendered per boot by
+# `agent-egress` with the bridge's allocated subnet and gateway.
 #
-# The bridge is internet-connected by design: the model and TinyFish proxies
-# need public egress and the agents need the public web. What it must never be
-# is a route into the tailnet, the private LAN, link-local space, or the
-# smortress host. The policy is attached to the bridge's own source subnet, not
-# to an interface name and not to a container: every container on
-# agent-general.network -- the two agents, both proxies, and the browser sidecar
-# that joins later -- is covered, and a container added to the bridge is covered
-# at its first packet.
+# The bridge is internet-connected by design: the TinyFish proxy needs public
+# egress. What it must never be is a route into the tailnet, the private LAN,
+# link-local space, or the smortress host. The policy is attached to the bridge's
+# own source subnet, not to an interface name and not to a container: every
+# container on agent-egress.network -- now the proxy, and any egress-only peer
+# added later -- is covered, and a container added to the bridge is covered at
+# its first packet.
 #
 # The subnet and gateway placeholders are the allocator's values, filled by
-# `agent-general-egress` from `podman network inspect`; the protected ranges are
+# `agent-egress` from `podman network inspect`; the protected ranges are
 # the reviewed policy and do not move. The hook priority is negative so the
 # drops run before firewalld's and netavark's accept chains: a later accept in
 # another table cannot undo a drop.
-table inet agent_general_egress {
-	set agent_general_subnets {
+table inet agent_egress {
+	set agent_egress_subnets {
 		type ipv4_addr
 		flags interval
-		elements = { @AGENT_GENERAL_SUBNET@ }
+		elements = { @AGENT_EGRESS_SUBNET@ }
 	}
 
 	# Tailnet, RFC1918, link-local and loopback. The bridge's own subnet is
 	# deliberately absent: peers on the bridge are how the agents reach the two
 	# proxies, and that traffic never leaves the bridge.
-	set agent_general_blocked {
+	set agent_egress_blocked {
 		type ipv4_addr
 		flags interval
 		elements = {
@@ -42,11 +41,11 @@ table inet agent_general_egress {
 		type filter hook forward priority -10; policy accept;
 
 		# The bridge's own subnet is the one private destination a container
-		# may reach: agent-proxy and tinyfish-proxy live there.
-		ip saddr @agent_general_subnets ip daddr @agent_general_subnets accept comment "bridge peers"
+		# may reach: the proxy peers live there.
+		ip saddr @agent_egress_subnets ip daddr @agent_egress_subnets accept comment "bridge peers"
 
 		# Everything else in private space is a route out of the sandbox.
-		ip saddr @agent_general_subnets ip daddr @agent_general_blocked drop comment "private, link-local and host destinations"
+		ip saddr @agent_egress_subnets ip daddr @agent_egress_blocked drop comment "private, link-local and host destinations"
 	}
 
 	chain input {
@@ -58,16 +57,16 @@ table inet agent_general_egress {
 		# reply destination back to loopback. A container cannot turn this into
 		# a new connection to the host, because every new packet below is
 		# judged by its destination.
-		ip saddr @agent_general_subnets ct state established,related accept comment "replies to host-published ports"
+		ip saddr @agent_egress_subnets ct state established,related accept comment "replies to host-published ports"
 
 		# Podman's bridge resolver answers on the gateway. Resolution has to
 		# keep working or the sandbox has no names at all.
-		ip saddr @agent_general_subnets ip daddr @AGENT_GENERAL_GATEWAY@ udp dport 53 accept comment "bridge DNS"
-		ip saddr @agent_general_subnets ip daddr @AGENT_GENERAL_GATEWAY@ tcp dport 53 accept comment "bridge DNS over TCP"
+		ip saddr @agent_egress_subnets ip daddr @AGENT_EGRESS_GATEWAY@ udp dport 53 accept comment "bridge DNS"
+		ip saddr @agent_egress_subnets ip daddr @AGENT_EGRESS_GATEWAY@ tcp dport 53 accept comment "bridge DNS over TCP"
 
 		# The host's own addresses are not a service surface for a sandboxed
 		# agent: the gateway's other ports, the LAN address, the tailnet address
 		# and loopback are all in the blocked set.
-		ip saddr @agent_general_subnets ip daddr @agent_general_blocked drop comment "host destinations"
+		ip saddr @agent_egress_subnets ip daddr @agent_egress_blocked drop comment "host destinations"
 	}
 }

@@ -1,9 +1,7 @@
 # The agent's data plane: which tree an agent reads
 
-Two deployments read their datasets through the mounts below: the personal agent
-(`agent-local`) sees them under `/opt/data` and `/srv/…`, and the general agent
-(`agent-general`) mounts only `/srv/git` and `/srv/books`. Nothing is copied into
-the agent's own tree. A source that is a file is mounted where it already lives; a
+The personal agent (`agent-local`) reads its datasets through the mounts below
+under `/opt/data` and `/srv/…`. Nothing is copied into the agent's own tree. A source that is a file is mounted where it already lives; a
 source that has no file — Thundermail mail and calendar, SimpleFIN, the browsing
 history — is written
 once, by its collector, into a feed. Every mount below is read-only except

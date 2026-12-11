@@ -1,23 +1,23 @@
 # The TinyFish MCP proxy: the only process that holds the search key, and the
 # only thing on this host that may dial agent.tinyfish.ai.
 #
-# The general agent's MCP entry names this container by name
+# The personal agent's MCP entry names this container by name
 # (`http://tinyfish-proxy:18009/mcp`) with no Authorization header, and
 # this proxy adds the Bearer key on the way out. A prompt-injected agent can use
 # the search tool, but cannot read the key: it is a Podman secret mounted from
 # SOPS ciphertext at /run/secrets/tinyfish-api-key, uid 1000 mode 0400.
 #
-# `agent-general.network` is the egress side, so the proxy can reach the pinned
+# `agent-egress.network` is the egress side, so the proxy can reach the pinned
 # upstream. It also joins `agent-local.network` so the sealed personal agent can
 # reach the search tool without a default route: the proxy keeps its egress route
-# on the general side, and the personal container sees only this peer on its own
-# bridge. The two networks have no route to each other otherwise. Nothing in the container is written at runtime, so the root is read-only and
-# every capability drops.
+# on the egress side, and the personal container sees only this peer on its own
+# bridge. Nothing in the container is written at runtime, so the root is read-only
+# and every capability drops.
 #
 # The listen address is the container's wildcard address, not a host listener: the
 # published port is loopback-only, and a process bound to loopback in this
 # namespace would never see the DNATed traffic that arrives on eth0. There is no
-# Serve route for 18009 for the same reason there is none for the model proxy: a
+# Serve route for 18009 for the same reason there is no model route: a
 # tailnet path to it would let any device spend the search account.
 [Unit]
 Description=TinyFish MCP proxy (holds the search-key boundary)
@@ -29,7 +29,7 @@ Wants=network-online.target
 Image=ghcr.io/smores56/homelab/tinyfish-proxy:latest
 AutoUpdate=registry
 ContainerName=tinyfish-proxy
-Network=agent-general.network
+Network=agent-egress.network
 Network=agent-local.network
 User=1000:1000
 Secret=tinyfish-api-key,type=mount,target=/run/secrets/tinyfish-api-key,uid=1000,gid=1000,mode=0400
