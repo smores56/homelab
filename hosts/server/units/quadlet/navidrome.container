@@ -22,7 +22,7 @@ After=network-online.target zfs-ready@raw-music.service zfs-ready@state.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/navidrome:latest
+Image=ghcr.io/smores56/homelab/navidrome:latest
 AutoUpdate=registry
 ContainerName=navidrome
 Network=navidrome.network

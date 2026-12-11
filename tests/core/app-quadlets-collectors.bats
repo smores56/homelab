@@ -188,7 +188,7 @@ collector_stages() { # instance -> number of stages the merged unit runs
   # and every stage in every fragment spells `$AGENT_COLLECT_IMAGE` instead. No
   # digest appears anywhere: the reference floats and the mirror moves it.
   assert_equal "$(grep -rlF 'agent-runtime@sha256' hosts/server/units/systemd/agent-collect* || true)" ""
-  assert_equal "$(grep -rlF 'ghcr.io/smores56/homelab-platform/agent-runtime:latest' \
+  assert_equal "$(grep -rlF 'ghcr.io/smores56/homelab/agent-runtime:latest' \
     hosts/server/units/systemd/agent-collect*)" "$template"
 }
 

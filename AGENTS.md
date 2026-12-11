@@ -1,4 +1,4 @@
-# Agent rules for homelab-platform
+# Agent rules for homelab
 
 ## Hard rules
 

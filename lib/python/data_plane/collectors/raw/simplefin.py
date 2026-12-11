@@ -32,7 +32,7 @@ DEFAULT_TIMEOUT = 30
 #: The bridge is behind Cloudflare, which answers Error 1010 ("blocked based on
 #: your browser's signature", status 403) for the default `Python-urllib` agent.
 #: Name the caller instead of borrowing a browser's.
-USER_AGENT = "homelab-platform-agent/1.0 (+https://github.com/smores56/homelab-platform)"
+USER_AGENT = "homelab-agent/1.0 (+https://github.com/smores56/homelab)"
 #: A bearer that never expires is still one the log must not see.
 _REDACTED = "<redacted>"
 

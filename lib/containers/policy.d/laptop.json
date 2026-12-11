@@ -22,5 +22,14 @@
         {
             "type": "insecureAcceptAnything"
         }
+    ],
+    "ghcr.io/smores56/homelab/laptop": [
+        {
+            "type": "sigstoreSigned",
+            "keyPath": "/etc/pki/containers/homelab.pub",
+            "signedIdentity": {
+                "type": "matchRepository"
+            }
+        }
     ]
 }

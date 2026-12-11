@@ -1,6 +1,6 @@
 [Unit]
 Description=Snapshot the state datasets before the nightly app image update
-Documentation=https://github.com/smores56/homelab-platform
+Documentation=https://github.com/smores56/homelab
 
 [Timer]
 # 02:30 in the host's zone: after the 21:00 Immich dump and the midnight R2

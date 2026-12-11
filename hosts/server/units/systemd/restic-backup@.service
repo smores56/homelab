@@ -4,7 +4,7 @@
 # run is opened before the driver and destroyed after it, whether the services
 # succeeded, failed or the unit was stopped.
 Description=Back up every due service from the %i run snapshot
-Documentation=https://github.com/smores56/homelab-platform
+Documentation=https://github.com/smores56/homelab
 # The run snapshot is recursive across the lifecycle datasets, so every one of
 # them must be mounted before `begin` takes it: a snapshot taken early would
 # capture the root filesystem beneath the mountpoint. The repository mounts and
@@ -43,7 +43,7 @@ Environment=RESTIC_CACHE_DIR=/var/cache/restic
 # RESTIC_IMAGE and runs restic in that container with `--pull=always`, so the
 # long-lived tag is re-resolved; the host has no registry credential and the
 # runtime policy accepts only our signature, checked on that pull.
-Environment=RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest
+Environment=RESTIC_IMAGE=ghcr.io/smores56/homelab/restic:latest
 Type=oneshot
 # The slot id is deterministic from the source and the UTC slot; a retry after a
 # failed attempt is a new run id in the same slot. `begin` resumes a running

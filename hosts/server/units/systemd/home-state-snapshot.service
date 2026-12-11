@@ -1,6 +1,6 @@
 [Unit]
 Description=Capture the operator's declared home state into the state dataset
-Documentation=https://github.com/smores56/homelab-platform
+Documentation=https://github.com/smores56/homelab
 # The target is a directory in the pooled state dataset, so the mount must be
 # proved first: the same path on an unmounted dataset is the root filesystem.
 Requires=zfs-ready@state.service

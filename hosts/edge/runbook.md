@@ -25,7 +25,7 @@ scripts/render-ignition.sh --no-account --check          # prints: butane accept
 scripts/render-ignition.sh --no-account                  # writes hosts/edge/ignition/edge.json, 0644
 jq -r '.passwd.users[] | has("passwordHash")' hosts/edge/ignition/edge.json   # expect: false
 jq -r '.storage.files[].path' hosts/edge/ignition/edge.json         # exactly four public paths
-grep -c 'homelab-platform/edge:latest' hosts/edge/ignition/edge.json   # expect: 2, both autorebase units
+grep -c 'homelab/edge:latest' hosts/edge/ignition/edge.json   # expect: 2, both autorebase units
 sha512sum hosts/edge/ignition/edge.json
 git add hosts/edge/ignition/edge.json && git commit -m 'chore(edge): name the published edge tag in Ignition'
 ```
@@ -41,7 +41,7 @@ the hash of that same file.
 
 ```sh
 hash="sha512-$(sha512sum hosts/edge/ignition/edge.json | cut -d' ' -f1)"
-url="https://raw.githubusercontent.com/smores56/homelab-platform/$(git rev-parse main)/hosts/edge/ignition/edge.json"
+url="https://raw.githubusercontent.com/smores56/homelab/$(git rev-parse main)/hosts/edge/ignition/edge.json"
 sudo coreos-installer install /dev/vda \
   --ignition-url "$url" --ignition-hash "$hash" \
   --append-karg ip=192.236.188.99::192.236.188.65:255.255.255.192:smoresnet:eth0:none \
@@ -227,7 +227,7 @@ edge, and stops there: the box with the least rollback is deployed by a dispatch
 never by a merge. Review the digest the publish run printed, then release it:
 
 ```sh
-gh workflow run publish-edge-image.yml --repo smores56/homelab-platform --ref main
+gh workflow run publish-edge-image.yml --repo smores56/homelab --ref main
 gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
   --json databaseId --jq '.[0].databaseId')"
 ```
@@ -278,7 +278,7 @@ a digest re-resolves the same digest forever. Move it once, by hand:
 
 ```sh
 sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab-platform/edge:latest
+  ghcr.io/smores56/homelab/edge:latest
 sudo bootc status               # the deployment now names edge:latest
 ```
 
@@ -471,7 +471,7 @@ and apply it:
 ```sh
 digest=$(sudo bootc status --json | jq -r '.status.booted.image.imageDigest')
 sudo bootc switch --apply --soft-reboot required \
-  "ghcr.io/smores56/homelab-platform/edge@$digest"
+  "ghcr.io/smores56/homelab/edge@$digest"
 ```
 
 That run prints `Staged deployment is soft-reboot capable, preparing for
@@ -714,7 +714,7 @@ the switch with `bootc status`, then reboot:
 
 ```sh
 sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab-platform/edge:latest
+  ghcr.io/smores56/homelab/edge:latest
 sudo bootc status
 sudo systemctl reboot
 ```

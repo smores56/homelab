@@ -34,7 +34,7 @@ setup() {
     : >"$PODMAN_LOG"
     : >"$CALL_LOG"
     : >"$ZFS_STATE"
-    printf 'immich-server ghcr.io/smores56/homelab-platform/immich-server:latest\n' >"$PODMAN_PS"
+    printf 'immich-server ghcr.io/smores56/homelab/immich-server:latest\n' >"$PODMAN_PS"
     install_stubs
 }
 
@@ -197,7 +197,7 @@ nights() { # the distinct dates the pool still holds
     assert_equal "$rc" 0
     run cat "$record/20261204.tsv"
     assert_line --index 0 '# name	image	digest'
-    assert_line --index 1 "immich-server	ghcr.io/smores56/homelab-platform/immich-server:latest	sha256:$(printf 'b%.0s' {1..64})"
+    assert_line --index 1 "immich-server	ghcr.io/smores56/homelab/immich-server:latest	sha256:$(printf 'b%.0s' {1..64})"
     # The record is written before the update, so a rollback has a target even
     # for a night whose update moved `:latest`.
     upd=$(grep -n '^podman auto-update' "$CALL_LOG" | cut -d: -f1)

@@ -15,7 +15,7 @@
 #
 # No Unit may name an upstream registry: the runtime default-reject policy accepts
 # an application image only when it is signed by the homelab cosign key and pushed
-# under ghcr.io/smores56/homelab-platform. `mirror-quadlet-images.sh` copies each
+# under ghcr.io/smores56/homelab. `mirror-quadlet-images.sh` copies each
 # upstream image into that namespace by tag, so the bytes are upstream's and the
 # signature is ours.
 #
@@ -34,7 +34,7 @@
 #
 # shellcheck disable=SC2034  # sourced library: consumers use a subset
 
-app_repo=ghcr.io/smores56/homelab-platform
+app_repo=ghcr.io/smores56/homelab
 
 app_images=(
   'immich-server|ghcr.io/immich-app/immich-server:v3.0.3'

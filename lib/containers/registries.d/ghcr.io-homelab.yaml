@@ -4,3 +4,5 @@
 docker:
   ghcr.io/smores56/homelab-platform:
     use-sigstore-attachments: true
+  ghcr.io/smores56/homelab:
+    use-sigstore-attachments: true

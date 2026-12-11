@@ -47,7 +47,7 @@ unset _q
 
 # 2. The rule across the whole host tree, not only the list above: every `Image=`
 #    in the Quadlet directory and every `Environment=<NAME>_IMAGE=` in the system
-#    units is `ghcr.io/smores56/homelab-platform/<name>:latest` and nothing else.
+#    units is `ghcr.io/smores56/homelab/<name>:latest` and nothing else.
 #    `pattern.container` is in the directory and follows the rule too -- it is the
 #    file a new application is copied from, so a placeholder that disagreed with
 #    it would be the template teaching the retired pin.
@@ -55,7 +55,7 @@ floating_refs() { # <file>...
   local file ref bad=0
   for file in "$@"; do
     while IFS= read -r ref; do
-      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab-platform/[a-z0-9][a-z0-9-]*:latest$ ]]; then
+      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab/[a-z0-9][a-z0-9-]*:latest$ ]]; then
         printf '%s: %s\n' "$file" "$ref" >&2
         bad=1
       fi
@@ -76,7 +76,7 @@ floating_refs() { # <file>...
 @test "a digest-pinned image is refused by the same scan" {
   # The negative fixture: this is the shape the host ran before SDLC #1282, and a
   # scan that accepted it would pass on the tree it was written to forbid.
-  printf '[Container]\nImage=ghcr.io/smores56/homelab-platform/immich-server@sha256:%s\n' \
+  printf '[Container]\nImage=ghcr.io/smores56/homelab/immich-server@sha256:%s\n' \
     "$(printf 'a%.0s' {1..64})" >"$BATS_TEST_TMPDIR/pinned.container"
   run floating_refs "$BATS_TEST_TMPDIR/pinned.container"
   assert_failure
@@ -89,7 +89,7 @@ floating_refs() { # <file>...
   # keeps in a Quadlet.
   printf 'Environment=RESTIC_IMAGE=docker.io/restic/restic:0.19.1\n' \
     >"$BATS_TEST_TMPDIR/upstream.service"
-  printf 'Image=ghcr.io/smores56/homelab-platform/navidrome:0.64.2\n' \
+  printf 'Image=ghcr.io/smores56/homelab/navidrome:0.64.2\n' \
     >>"$BATS_TEST_TMPDIR/upstream.service"
   run floating_refs "$BATS_TEST_TMPDIR/upstream.service"
   assert_failure
@@ -187,7 +187,7 @@ built_row_probe() {
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
   built_row_probe
-  assert_equal "$(app_image_ref probe)" "ghcr.io/smores56/homelab-platform/probe:latest"
+  assert_equal "$(app_image_ref probe)" "ghcr.io/smores56/homelab/probe:latest"
 }
 
 @test "an untagged upstream row is copied at :latest" {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy every application image into ghcr.io/smores56/homelab-platform and sign
+# Copy every application image into ghcr.io/smores56/homelab and sign
 # what lands there with the homelab cosign key.
 #
 # The runtime default-reject policy accepts no upstream registry, so this is the

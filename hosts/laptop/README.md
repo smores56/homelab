@@ -2,10 +2,10 @@
 
 The bootc image for the smorespro laptop: Fedora's minimal `fedora-bootc` base
 plus an Umbriel session with the Noctalia shell. Built, signed, and published to
-`ghcr.io/smores56/homelab-platform/laptop` by `.github/workflows/publish-laptop-image.yml`.
+`ghcr.io/smores56/homelab/laptop` by `.github/workflows/publish-laptop-image.yml`.
 
 This host tree was its own repository, `smorespro-image`, until SDLC #1011
-merged it into `homelab-platform`; the merge commit carries that repository's
+merged it into `homelab`; the merge commit carries that repository's
 history, so `git log --follow` on any file here reaches it. The migration
 runbook is [`switch.md`](switch.md).
 
@@ -54,7 +54,7 @@ The design and the task graph live in the private ledger: `sdlc show 732`.
   image's repository, and allows unsigned pulls from `docker.io`, `quay.io`,
   and `registry.fedoraproject.org` so `podman pull` and local builds keep
   working next to the signature check.
-- The signing key is the `homelab-platform` keypair; only its public half is
+- The signing key is the `homelab` keypair; only its public half is
   committed here. Policy scoping (`signedIdentity: matchRepository`) is what
   keeps the two image families from trusting each other's signatures.
 - Host packages only come from this repository. `rpm-ostree install` on the
@@ -83,7 +83,7 @@ when `--check` sees a newer release; it has nothing to say about the base.
 ## Updates
 
 The laptop never reboots itself. The image follows
-`ghcr.io/smores56/homelab-platform/laptop:latest` and stages whatever that tag names:
+`ghcr.io/smores56/homelab/laptop:latest` and stages whatever that tag names:
 the rendered `platform-update.service` runs `bootc upgrade`, and on this host it
 takes no argument (`lib/hosts.d/laptop.env` sets `PLANE_UPGRADE_ARGS` empty), so
 the run stages a deployment and returns. `platform-update.timer` is the one

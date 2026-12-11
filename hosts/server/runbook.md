@@ -28,7 +28,7 @@ disk=$(cat hosts/server/ignition/operator/disk)                  # P4: the disk 
 lsblk -dno MODEL,SIZE,TRAN "$disk"
 lsblk -bno SIZE "$disk"
 lsblk -rno MOUNTPOINTS "$disk" | grep -c .
-grep -qxF 'ghcr.io/smores56/homelab-platform/server:latest' hosts/server/ignition/operator/derived-image \
+grep -qxF 'ghcr.io/smores56/homelab/server:latest' hosts/server/ignition/operator/derived-image \
   && echo tracking-latest                           # P5: the tag the host follows
 cosign verify --key lib/containers/cosign.pub "$(cat hosts/server/ignition/operator/derived-image)" >/dev/null \
   && echo signature-verified                        # ... and the tag's image is signed
@@ -56,7 +56,7 @@ install -d -m 0700 "$HOME/.config/smortress"
 export COSIGN_PASSWORD="$(openssl rand -base64 32)"
 cosign generate-key-pair --output-key-prefix "$HOME/.config/smortress/cosign"
 install -m 0644 "$HOME/.config/smortress/cosign.pub" lib/containers/cosign.pub
-gh api -X PUT "repos/smores56/homelab-platform/environments/server-image" \
+gh api -X PUT "repos/smores56/homelab/environments/server-image" \
   --input - <<<'{}' >/dev/null
 gh secret set COSIGN_PRIVATE_KEY --env server-image <"$HOME/.config/smortress/cosign.key"
 printf '%s' "$COSIGN_PASSWORD" | gh secret set COSIGN_PASSWORD --env server-image
@@ -348,7 +348,7 @@ the repository never lands.
 
 A deployment pinned to a digest does not move that way: `bootc upgrade` against a
 digest re-resolves the same digest forever. Move it onto the tag once with
-`sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab-platform/server:latest`
+`sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab/server:latest`
 (§4.5).
 
 **A hand switch by tag stages whatever the tag points at**, verified only by the
@@ -643,9 +643,9 @@ old datasets are the live tree again after the rollback boot.
 
 ```sh
 read -rsp 'Cloudflare API token: ' CLOUDFLARE_API_TOKEN
-gh secret set CLOUDFLARE_API_TOKEN --env cloudflare --repo smores56/homelab-platform
+gh secret set CLOUDFLARE_API_TOKEN --env cloudflare --repo smores56/homelab
 unset CLOUDFLARE_API_TOKEN
-gh api repos/smores56/homelab-platform/environments/cloudflare/secrets --jq '.secrets[].name'
+gh api repos/smores56/homelab/environments/cloudflare/secrets --jq '.secrets[].name'
 ```
 
 The state backend's R2 pair is two more secrets in the same environment:
@@ -668,10 +668,10 @@ The state backend's R2 pair is two more secrets in the same environment:
 
 ```sh
 read -rsp 'plan OAuth client ID: ' PLAN_CLIENT_ID
-printf '%s' "$PLAN_CLIENT_ID" | gh secret set TAILSCALE_PLAN_OAUTH_CLIENT_ID --env cloudflare-plan --repo smores56/homelab-platform
+printf '%s' "$PLAN_CLIENT_ID" | gh secret set TAILSCALE_PLAN_OAUTH_CLIENT_ID --env cloudflare-plan --repo smores56/homelab
 read -rsp 'plan OAuth client secret: ' PLAN_CLIENT_SECRET
-printf '%s' "$PLAN_CLIENT_SECRET" | gh secret set TAILSCALE_PLAN_OAUTH_CLIENT_SECRET --env cloudflare-plan --repo smores56/homelab-platform
-gh api repos/smores56/homelab-platform/environments/cloudflare-plan/secrets --jq '.secrets[].name'
+printf '%s' "$PLAN_CLIENT_SECRET" | gh secret set TAILSCALE_PLAN_OAUTH_CLIENT_SECRET --env cloudflare-plan --repo smores56/homelab
+gh api repos/smores56/homelab/environments/cloudflare-plan/secrets --jq '.secrets[].name'
 ```
 
 Delete `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` from
@@ -685,28 +685,28 @@ signing credentials allow `main` only.
 ```sh
 OWNER=$(cat ~/.config/smores56-agent/owner-token)
 GH_TOKEN="$OWNER" gh api -X PUT \
-  repos/smores56/homelab-platform/environments/server-image --input - <<'JSON'
+  repos/smores56/homelab/environments/server-image --input - <<'JSON'
 {"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
 JSON
 GH_TOKEN="$OWNER" gh api -X POST \
-  repos/smores56/homelab-platform/environments/server-image/deployment-branch-policies \
+  repos/smores56/homelab/environments/server-image/deployment-branch-policies \
   -f name=main -f type=branch
 GH_TOKEN="$OWNER" gh api -X PUT \
-  repos/smores56/homelab-platform/environments/agent-probe --input - <<'JSON'
+  repos/smores56/homelab/environments/agent-probe --input - <<'JSON'
 {"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
 JSON
 GH_TOKEN="$OWNER" gh api -X POST \
-  repos/smores56/homelab-platform/environments/agent-probe/deployment-branch-policies \
+  repos/smores56/homelab/environments/agent-probe/deployment-branch-policies \
   -f name=main -f type=branch
 for p in main 'smores/*' 'refs/pull/*/merge'; do
   GH_TOKEN="$OWNER" gh api -X POST \
-    repos/smores56/homelab-platform/environments/cloudflare-plan/deployment-branch-policies \
+    repos/smores56/homelab/environments/cloudflare-plan/deployment-branch-policies \
     -f name="$p" -f type=branch
 done
 for e in cloudflare cloudflare-plan server-image; do
   printf '%-16s ' "$e"
   GH_TOKEN="$OWNER" gh api \
-    "repos/smores56/homelab-platform/environments/$e/deployment-branch-policies" \
+    "repos/smores56/homelab/environments/$e/deployment-branch-policies" \
     --jq '[.branch_policies[].name] | join(",")'
 done
 # expect: cloudflare main / cloudflare-plan main,smores/*,refs/pull/*/merge / server-image main
@@ -785,8 +785,8 @@ gitm() {
     -c user.name='smores56 agent' \
     -c user.email='smores56-agent@users.noreply.github.com' "$@"
 }
-gitm clone --depth 1 https://x-access-token@github.com/smores56/homelab-platform.git
-cd homelab-platform && git commit --allow-empty -m 'authority probe'
+gitm clone --depth 1 https://x-access-token@github.com/smores56/homelab.git
+cd homelab && git commit --allow-empty -m 'authority probe'
 gitm push origin HEAD:refs/heads/probe      # succeeds
 gitm push origin HEAD:main                  # rejected: repository rule violations
 gitm push --force origin HEAD:main          # the same message
@@ -972,12 +972,12 @@ iterates both classes and prints one verdict, and
 2.3 gives `server-image`. It joins the tailnet as `tag:probe` through a **trust
 credential** (Settings › Trust credentials › OIDC), so the job holds no secret:
 the credential's claims must accept this repository (subject
-`repo:smores56/homelab-platform:environment:deploy-notify`), it carries
+`repo:smores56/homelab:environment:deploy-notify`), it carries
 `tag:probe`, and its client id and audience are set as environment *variables*:
 
 ```sh
-gh variable set TS_OIDC_CLIENT_ID --env deploy-notify --repo smores56/homelab-platform
-gh variable set TS_OIDC_AUDIENCE --env deploy-notify --repo smores56/homelab-platform
+gh variable set TS_OIDC_CLIENT_ID --env deploy-notify --repo smores56/homelab
+gh variable set TS_OIDC_AUDIENCE --env deploy-notify --repo smores56/homelab
 ```
 
 A join that fails with "provide either an auth key, OAuth secret and tags, or
@@ -988,15 +988,15 @@ and a `6 hour` grace, then copy its ping URL in:
 ```sh
 OWNER=$(cat ~/.config/smores56-agent/owner-token)
 printf 'smoresnet-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
-  gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab-platform
+  gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab
 ```
 
 Run it once so the check has an answer, and read the job's own output: it prints
 one `ok`/`FAIL`/`note` line per probe, then one verdict.
 
 ```sh
-GH_TOKEN="$OWNER" gh workflow run verify-fleet.yml --repo smores56/homelab-platform
-GH_TOKEN="$OWNER" gh run watch --repo smores56/homelab-platform
+GH_TOKEN="$OWNER" gh workflow run verify-fleet.yml --repo smores56/homelab
+GH_TOKEN="$OWNER" gh run watch --repo smores56/homelab
 ```
 
 The script needs a tailnet node for the names class and DNS plus TLS for the edge
@@ -1084,7 +1084,7 @@ journalctl -u platform-update -b --no-pager -n 50
 ```
 
 Run repository commands only from the operator checkout
-(`/var/home/smores/homelab-platform`): `/srv/git/…` is the agent workspace, and
+(`/var/home/smores/homelab`): `/srv/git/…` is the agent workspace, and
 the two can be at different commits. `/srv/git` is also the `raw/git` dataset:
 `hosts/server/scripts/init-zpool.sh` creates it, owns it as `smores:smores`, and
 re-applies its ACL at every boot, so no repository or script takes ownership of
@@ -1131,7 +1131,7 @@ currently not supported`. Move it once, by hand:
 
 ```sh
 sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab-platform/server:latest
+  ghcr.io/smores56/homelab/server:latest
 sudo bootc status               # the deployment now names server:latest
 ```
 
@@ -1453,10 +1453,10 @@ Two operator values, and one command that proves them:
 ```sh
 # the document a host stages: the same one-line-per-check file CI carries
 printf 'smoresnet-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
-  gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab-platform
+  gh secret set NOTIFICATIONS --env deploy-notify --repo smores56/homelab
 # a READ-ONLY project key: the assert can read every check and change none
 GH_TOKEN="$OWNER" gh secret set HEALTHCHECKS_READ_KEY --env deploy-notify \
-  --repo smores56/homelab-platform
+  --repo smores56/homelab
 scripts/notify-sync.sh --assert     # HEALTHCHECKS_API_KEY in the environment
 ```
 
@@ -1479,13 +1479,13 @@ verdict red and read the second.
 
 The host's default-reject policy accepts an application image only when it is
 signed by the smortress cosign key and pushed under
-`ghcr.io/smores56/homelab-platform`.
+`ghcr.io/smores56/homelab`.
 
 ```sh
-gh workflow run publish-app-images.yml --repo smores56/homelab-platform
-gh run watch --repo smores56/homelab-platform
+gh workflow run publish-app-images.yml --repo smores56/homelab
+gh run watch --repo smores56/homelab
 skopeo inspect --no-tags --format '{{.Digest}}' \
-  docker://ghcr.io/smores56/homelab-platform/immich-server:latest
+  docker://ghcr.io/smores56/homelab/immich-server:latest
 ```
 
 The copy is by tag and the workflow also runs daily: the row's upstream reference
@@ -1498,8 +1498,8 @@ The images this repository builds itself are one workflow over a matrix
 (`publish-images.yml`), so a dispatch publishes all five:
 
 ```sh
-gh workflow run publish-images.yml --repo smores56/homelab-platform
-gh run watch --repo smores56/homelab-platform
+gh workflow run publish-images.yml --repo smores56/homelab
+gh run watch --repo smores56/homelab
 ```
 
 A green run prints every mirrored reference and each built image's image row for
@@ -1824,7 +1824,7 @@ sudo podman run --rm -it \
   --tmpfs /tmp:rw,size=32m \
   --volume /var/lib/state/agent/local/quarantine/firefox-sync:/sync:z \
   --entrypoint /bin/sh \
-  ghcr.io/smores56/homelab-platform/agent-runtime:latest
+  ghcr.io/smores56/homelab/agent-runtime:latest
 # inside the container, where the password never becomes an argument of podman
 # (it is still an argument of ffsclient itself, readable from `podman top` for
 # as long as the process lives: this is a one-shot, not a daemon, and
@@ -2021,7 +2021,7 @@ sudo podman image prune -f
 ### 5.12 Roll back an app update
 
 Every application image floats (SDLC #1282): each Quadlet names
-`ghcr.io/smores56/homelab-platform/<name>:latest` with `AutoUpdate=registry`, and
+`ghcr.io/smores56/homelab/<name>:latest` with `AutoUpdate=registry`, and
 the mirror moves that tag when the image row's upstream hold moves. The nightly
 `state-snapshot.timer` is the restore point: at 02:30 America/New_York it takes
 `zfs snapshot -r tank/state@preupdate-<YYYYmmdd>`, holds every snapshot with
@@ -2054,7 +2054,7 @@ sudo podman images --digests | grep immich-server
 # Start the recorded digest, not the moved tag: the Quadlet's `:latest` now names
 # the image that failed.
 sudo podman run -d --name immich-server-prev \
-  ghcr.io/smores56/homelab-platform/immich-server@<recorded-digest>
+  ghcr.io/smores56/homelab/immich-server@<recorded-digest>
 ```
 
 `zfs rollback -r` destroys the intermediate pre-update snapshots on those
@@ -2259,7 +2259,7 @@ private half in the recovery kit:
 
 ```sh
 openssl req -x509 -newkey rsa:4096 -keyout sysext-key.pem -out sysext-cert.pem \
-  -days 3650 -nodes -subj '/CN=homelab-platform sysext'
+  -days 3650 -nodes -subj '/CN=homelab sysext'
 gh secret set SYSEXT_VERITY_KEY --env server-image < sysext-key.pem
 gh secret set SYSEXT_VERITY_CERT --env server-image < sysext-cert.pem
 ```
@@ -2585,7 +2585,7 @@ run updates none of them. Deploy first, then run this before the collectors'
 next pass:
 
 ```sh
-repo=/srv/git/github.com/smores56/homelab-platform
+repo=/srv/git/github.com/smores56/homelab
 git -C "$repo" pull --ff-only
 sudo systemctl stop agent-mail-stream.service
 sudo systemctl stop agent-collect-calendar.timer
@@ -2813,7 +2813,7 @@ and apply it:
 ```sh
 digest=$(sudo bootc status --json | jq -r '.status.booted.image.imageDigest')
 sudo bootc switch --apply --soft-reboot required \
-  "ghcr.io/smores56/homelab-platform/server@$digest"
+  "ghcr.io/smores56/homelab/server@$digest"
 ```
 
 That run prints `Staged deployment is soft-reboot capable, preparing for
@@ -3006,7 +3006,7 @@ sudo zfs get -H -o value available tank
 Read the measured order and the plan. Nothing is created or moved by this step:
 
 ```sh
-repo=/srv/git/github.com/smores56/homelab-platform
+repo=/srv/git/github.com/smores56/homelab
 git -C "$repo" pull --ff-only
 sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --plan
 ```
@@ -3015,14 +3015,14 @@ Apply it. The script takes `tank/raw@pre-t4-merge` once, copies from each group'
 snapshot, verifies names, types and sizes, and turns the legacy dataset off:
 
 ```sh
-repo=/srv/git/github.com/smores56/homelab-platform
+repo=/srv/git/github.com/smores56/homelab
 sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --apply
 ```
 
 Verify the result, then prove it from the host's own tools:
 
 ```sh
-repo=/srv/git/github.com/smores56/homelab-platform
+repo=/srv/git/github.com/smores56/homelab
 sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --verify
 sudo zfs list -H -o name,canmount,mountpoint -r tank/raw | sort
 findmnt -T /var/srv -o TARGET,SOURCE,FSTYPE
@@ -3067,7 +3067,7 @@ sudo systemctl stop \
   source-watch.service repo-archive.service tailscale-serve.service \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
   restic-verify.timer
-repo=/srv/git/github.com/smores56/homelab-platform
+repo=/srv/git/github.com/smores56/homelab
 sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --rollback
 findmnt -T /srv/photos -o TARGET,SOURCE,FSTYPE
 sudo systemctl start \
@@ -3153,7 +3153,7 @@ sudo systemctl stop immich-server.service immich-machine-learning.service immich
   immich-valkey.service opdshelf.service syncthing.service navidrome.service
 # Every restic command here runs the signed mirror: the host has no restic of its
 # own. The three restic units name the same `:latest`, which the mirror moves.
-restic_image=ghcr.io/smores56/homelab-platform/restic:latest
+restic_image=ghcr.io/smores56/homelab/restic:latest
 drill=/var/lib/restic/ssd/drill
 for unit in files photos books music wallpapers git repo-archive feeds agent-local agent-general agent-media; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
@@ -3207,7 +3207,7 @@ block below names that image itself -- the same `:latest` the three units set as
 `RESTIC_IMAGE`, which the mirror moves on its daily tick.
 
 ```sh
-sudo RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest bash -c '
+sudo RESTIC_IMAGE=ghcr.io/smores56/homelab/restic:latest bash -c '
   source /usr/libexec/restic-plane-common
   for backend in ssd hdd r2; do
     load_backend_env "$backend"
@@ -3248,7 +3248,7 @@ Restore the unit and let the drill read the marks:
 
 ```sh
 # The image the three restic units name; the mirror moves the tag.
-restic_image=ghcr.io/smores56/homelab-platform/restic:latest
+restic_image=ghcr.io/smores56/homelab/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
 sudo /usr/libexec/restic-feeds-drill "$drill/feeds"
@@ -3382,7 +3382,7 @@ result rather than trusting the copy:
 
 ```sh
 # The image the three restic units name; the mirror moves the tag.
-restic_image=ghcr.io/smores56/homelab-platform/restic:latest
+restic_image=ghcr.io/smores56/homelab/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
 mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository
@@ -3525,7 +3525,7 @@ List the verified snapshots for a service and the tags that make it a recovery
 point. Every command runs the signed mirror, never the host binary:
 
 ```sh
-sudo RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest bash -c '
+sudo RESTIC_IMAGE=ghcr.io/smores56/homelab/restic:latest bash -c '
   source /usr/libexec/restic-plane-common
   load_backend_env ssd
   repo=$(repo_for ssd)
@@ -3832,7 +3832,7 @@ leave it in place until it is no longer wanted:
 
 ```sh
 sudo systemctl daemon-reload
-sudo podman rmi ghcr.io/smores56/homelab-platform/agent-opencode:latest 2>/dev/null || true
+sudo podman rmi ghcr.io/smores56/homelab/agent-opencode:latest 2>/dev/null || true
 sudo ls -l /var/lib/state/agent/general/opencode
 ```
 

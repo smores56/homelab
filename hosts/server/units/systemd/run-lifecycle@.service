@@ -1,6 +1,6 @@
 [Unit]
 Description=Hold one ZFS run snapshot for a backup run and destroy it on completion
-Documentation=https://github.com/smores56/homelab-platform
+Documentation=https://github.com/smores56/homelab
 # The run snapshot is recursive across the lifecycle datasets, so every one of
 # them must be mounted before the snapshot: a run that started early would
 # capture the root filesystem beneath the mountpoint. The readiness instances

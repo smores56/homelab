@@ -47,7 +47,7 @@ thumbprint with the value smortress was installed with, on the operator machine:
 
 ```sh
 # on the operator machine
-homelab=/srv/git/github.com/smores56/homelab-platform
+homelab=/srv/git/github.com/smores56/homelab
 cd "$homelab"
 cat hosts/server/ignition/operator/tang-thumbprint
 ```
@@ -290,7 +290,7 @@ gh run watch
 ```
 
 The run summary names the signed digest, `:latest`, and a dated tag
-(`ghcr.io/smores56/homelab-platform/tang:YYYYMMDDTHHMMSSZ`) as the immutable
+(`ghcr.io/smores56/homelab/tang:YYYYMMDDTHHMMSSZ`) as the immutable
 rollback handle (`.github/workflows/publish-bootc.yml`). Record the dated tag
 with the thumbprint; §5 uses it to make the rollback target a Tang image, and
 §7 switches back to it. The run builds on an arm64 runner because the base is
@@ -413,7 +413,7 @@ uses, and copy it, the public key and the registries.d entry to the Pi:
   # proved here, on the machine that has it, and the Pi only compares bytes.
   jq -e '.default[0].type == "reject"' "$tmp/policy.json" >/dev/null
   jq -e --arg k "$tmp/homelab.pub" \
-    '.transports.docker["ghcr.io/smores56/homelab-platform"][0]
+    '.transports.docker["ghcr.io/smores56/homelab"][0]
      | .type == "sigstoreSigned" and .keyPath == $k
        and .signedIdentity.type == "matchRepository"' \
     "$tmp/policy.json" >/dev/null
@@ -453,7 +453,7 @@ the deployment under the booted one is a Tang image before any key exists:
 ```sh
 # on the Pi
 sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab-platform/tang:latest
+  ghcr.io/smores56/homelab/tang:latest
 sudo systemctl reboot
 ```
 
@@ -464,7 +464,7 @@ Now make the dated tag the deployment below it:
 ```sh
 # on the Pi
 sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab-platform/tang:<dated-tag>
+  ghcr.io/smores56/homelab/tang:<dated-tag>
 sudo systemctl reboot
 sudo bootc status
 ```
@@ -477,7 +477,7 @@ target:
 ```sh
 # on the Pi
 sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab-platform/tang:latest
+  ghcr.io/smores56/homelab/tang:latest
 sudo bootc status
 ```
 
@@ -517,7 +517,7 @@ rehearsal; run it before this section.
 curl -fsS http://10.0.0.193:7654/adv -o /tmp/adv.json
 jose fmt -j /tmp/adv.json -g payload -y -o - | jose jwk thp -i - -a S256 | head -n1
 rm -f /tmp/adv.json
-cat /srv/git/github.com/smores56/homelab-platform/hosts/server/ignition/operator/tang-thumbprint
+cat /srv/git/github.com/smores56/homelab/hosts/server/ignition/operator/tang-thumbprint
 ```
 
 Both lines must print the same thumbprint. A different one is a key-set error,
@@ -602,7 +602,7 @@ build is published:
 ```sh
 # on the Pi
 sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab-platform/tang:<dated-tag>
+  ghcr.io/smores56/homelab/tang:<dated-tag>
 sudo systemctl reboot
 sudo bootc status                  # the deployment names the dated tag
 sudo tang-show-keys 7654
@@ -616,7 +616,7 @@ deployment's own reference -- so switch back once the fix lands:
 ```sh
 # on the Pi
 sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab-platform/tang:latest
+  ghcr.io/smores56/homelab/tang:latest
 sudo bootc status
 ```
 

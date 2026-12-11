@@ -16,7 +16,7 @@ Environment=RESTIC_CACHE_DIR=/var/cache/restic
 # RESTIC_IMAGE and runs restic in that container with `--pull=always`, so the
 # long-lived tag is re-resolved; the host has no registry credential and the
 # runtime policy accepts only our signature, checked on that pull.
-Environment=RESTIC_IMAGE=ghcr.io/smores56/homelab-platform/restic:latest
+Environment=RESTIC_IMAGE=ghcr.io/smores56/homelab/restic:latest
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/restic-init

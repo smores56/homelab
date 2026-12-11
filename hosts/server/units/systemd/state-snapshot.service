@@ -1,6 +1,6 @@
 [Unit]
 Description=Snapshot the state datasets, then update the application images
-Documentation=https://github.com/smores56/homelab-platform
+Documentation=https://github.com/smores56/homelab
 # The pool unit creates and mounts every state dataset, and the datapath of an
 # application image update is exactly those mounts: a snapshot taken before they
 # are mounted is a snapshot of a directory on the root filesystem.

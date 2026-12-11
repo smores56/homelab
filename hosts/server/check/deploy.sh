@@ -287,7 +287,7 @@ quadlet_autoupdates() { # quadlet
   grep -qxF 'AutoUpdate=registry' "$1"
 }
 for quadlet in hosts/server/units/quadlet/*.container; do
-  if ! grep -qE '^Image=ghcr\.io/smores56/homelab-platform/' "$quadlet"; then
+  if ! grep -qE '^Image=ghcr\.io/smores56/homelab/' "$quadlet"; then
     bad "$quadlet names our namespace's image"
     continue
   fi
@@ -298,7 +298,7 @@ for quadlet in hosts/server/units/quadlet/*.container; do
   fi
 done
 autoupdate_fixture=$(mktemp -d)
-printf '[Container]\nImage=ghcr.io/smores56/homelab-platform/x:latest\n' >"$autoupdate_fixture/x.container"
+printf '[Container]\nImage=ghcr.io/smores56/homelab/x:latest\n' >"$autoupdate_fixture/x.container"
 if quadlet_autoupdates "$autoupdate_fixture/x.container"; then
   bad "a Quadlet without AutoUpdate=registry is refused"
 else

@@ -15,7 +15,7 @@ After=network-online.target sops-decrypt.service zfs-ready@cache.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/immich-valkey:latest
+Image=ghcr.io/smores56/homelab/immich-valkey:latest
 AutoUpdate=registry
 ContainerName=immich-valkey
 Network=immich.network

@@ -53,7 +53,7 @@ After=sops-decrypt.service
 Before=agent-local.service agent-general.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime:latest
+Image=ghcr.io/smores56/homelab/agent-runtime:latest
 AutoUpdate=registry
 ContainerName=agent-config
 # Entrypoint= replaces the image's, which is a dispatcher into a supervision tree

@@ -1,17 +1,18 @@
-# homelab-platform
+# homelab
 
-Human-owned platform for `smortress`: one immutable uCore bootc server image, the
-Podman Quadlets and systemd units baked into it, ZFS recovery groups backed by the
-host Restic plane, Tailscale Serve for reachability, Cloudflare OpenTofu for the
-zone's DNS, and the offline checks that guard all of it.
+The machine layer of my homelab: four bootc hosts (`server`, `edge`, `laptop`,
+`tang`) and everything they run headless. The server is one immutable uCore bootc
+image with the Podman Quadlets and systemd units baked into it, ZFS recovery
+groups backed by the host Restic plane, Tailscale Serve for reachability,
+Cloudflare OpenTofu for the zone's DNS, and the offline checks that guard all of it.
 
 The machine is self-contained: no unit, script, image build, or check reads a
 `dotfiles` checkout. The human-interactive environment lives in `dotfiles`, and
 [`docs/conventions.md`](docs/conventions.md) is the boundary and the naming rule
 the homelab repositories share.
 
-Agents never push here. They propose platform changes by pull request from a
-fork, so no PR workflow can read a secret.
+Agents propose platform changes by pull request; the owner merges. No PR workflow
+can read a secret.
 
 ## Layout
 

@@ -461,7 +461,7 @@ check "tmpfiles no longer creates a sudo usersfile directory" \
   lacks '/var/lib/homelab/sudo' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 
 # Every application image this host runs floats on one tag (SDLC #1282). The
-# Quadlets name `ghcr.io/smores56/homelab-platform/<name>:latest` and so do the
+# Quadlets name `ghcr.io/smores56/homelab/<name>:latest` and so do the
 # units that run podman themselves, through `Environment=<NAME>_IMAGE=`. A digest
 # here is the pin this host retired: it cannot move, so the update path would be a
 # commit and a deploy again, and the restore point would be a rule with nothing
@@ -475,7 +475,7 @@ app_image_refs_float() { # <file>...
   local file ref bad=0
   for file in "$@"; do
     while IFS= read -r ref; do
-      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab-platform/[a-z0-9][a-z0-9-]*:latest$ ]]; then
+      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab/[a-z0-9][a-z0-9-]*:latest$ ]]; then
         printf '%s: %s is not our namespace at :latest\n' "$file" "$ref" >&2
         bad=1
       fi
@@ -487,7 +487,7 @@ check "every application image the host runs floats at :latest" \
   app_image_refs_float hosts/server/units/quadlet/*.container \
   hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf
 float_fixture=$(mktemp -d)
-printf '[Container]\nImage=ghcr.io/smores56/homelab-platform/immich-server@sha256:%s\n' \
+printf '[Container]\nImage=ghcr.io/smores56/homelab/immich-server@sha256:%s\n' \
   "$(printf 'a%.0s' {1..64})" >"$float_fixture/pinned.container"
 if app_image_refs_float "$float_fixture/pinned.container"; then
   bad "a digest-pinned application image is refused"

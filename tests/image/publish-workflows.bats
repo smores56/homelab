@@ -68,13 +68,13 @@ jobs:
     steps:
       - name: build
         run: |
-          image="ghcr.io/smores56/homelab-platform/${{ inputs.name }}"
+          image="ghcr.io/smores56/homelab/${{ inputs.name }}"
       - name: inline
         run: docker build -f "${{ inputs.dockerfile }}" .
 YAML
     run interpolated_runs "$BATS_TEST_TMPDIR/bad.yml"
     assert_output --partial 'bad.yml:6'
-    assert_output --partial 'image="ghcr.io/smores56/homelab-platform/${{ inputs.name }}"'
+    assert_output --partial 'image="ghcr.io/smores56/homelab/${{ inputs.name }}"'
     assert_output --partial 'bad.yml:8'
 }
 
@@ -91,7 +91,7 @@ YAML
     # and a leading `-` would be read as another docker option.
     contains '-f "$DOCKERFILE" \' "$reusable"
     contains '-t "$image:latest" "$CONTEXT"' "$reusable"
-    contains 'image="ghcr.io/smores56/homelab-platform/$NAME"' "$reusable"
+    contains 'image="ghcr.io/smores56/homelab/$NAME"' "$reusable"
     # The name is the value that becomes a registry path, and each of the three
     # steps that reads it -- plus the validator -- takes it from the environment.
     # The sign step names none: the action takes the finished ref and repo.
@@ -375,7 +375,7 @@ inputs_of() {
     contains "if: steps.push.outputs.digest != ''" "$bootc"
     # The digest the signer proves is the one the push wrote, and the anonymous
     # pull is that same digest rather than the tag it moved.
-    contains 'ghcr.io/smores56/homelab-platform/$NAME@$DIGEST' "$reusable"
+    contains 'ghcr.io/smores56/homelab/$NAME@$DIGEST' "$reusable"
     contains 'ref: ${{ steps.push.outputs.repo }}@${{ steps.push.outputs.digest }}' "$bootc"
 }
 

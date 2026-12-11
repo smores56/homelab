@@ -19,7 +19,7 @@
 # not read a `dotfiles` checkout or a base image, because the machine is
 # self-contained (docs/conventions.md, "The boundary") -- a build or a boot must
 # never depend on the human layer. The names here are the ones a bare platform
-# name would shadow today, written once, and `homelab-platform` CI needs nothing
+# name would shadow today, written once, and `homelab` CI needs nothing
 # but this file to hold them.
 ssh-agent.service
 wallpapers.service

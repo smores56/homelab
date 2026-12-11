@@ -24,7 +24,7 @@ After=network-online.target zfs-ready@state.service sops-decrypt.service quadlet
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-media:latest
+Image=ghcr.io/smores56/homelab/agent-media:latest
 AutoUpdate=registry
 ContainerName=agent-media
 Network=agent-local.network

@@ -152,7 +152,7 @@ mutation_fails() {
     local dir=$BATS_TEST_TMPDIR/repo
     rm -rf "$dir"
     fixture "$dir"
-    (cd "$dir" && jq '.["ghcr.io/smores56/homelab-platform"][0].keyPath = "/etc/pki/containers/elsewhere.pub"' \
+    (cd "$dir" && jq '.["ghcr.io/smores56/homelab"][0].keyPath = "/etc/pki/containers/elsewhere.pub"' \
         lib/containers/policy.d/server.json >t && mv t lib/containers/policy.d/server.json)
     run bash "$dir/scripts/check/lib-drift.sh"
     assert_success

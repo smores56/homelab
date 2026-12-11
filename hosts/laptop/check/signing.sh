@@ -21,7 +21,7 @@ if [[ -s $policy ]]; then
   else
     bad "policy.json rejects by default"
   fi
-  if jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].signedIdentity.type == "matchRepository"' \
+  if jq -e '.transports.docker["ghcr.io/smores56/homelab/laptop"][0].signedIdentity.type == "matchRepository"' \
     "$policy" >/dev/null 2>&1; then
     ok "policy.json scopes the signing key to this repository"
   else
@@ -33,11 +33,17 @@ if [[ -s $policy ]]; then
   else
     bad "policy.json transport values are objects" "each transport maps a repository name to requirements"
   fi
-  if jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/homelab.pub"' \
+  if jq -e '.transports.docker["ghcr.io/smores56/homelab/laptop"][0].keyPath == "/etc/pki/containers/homelab.pub"' \
     "$policy" >/dev/null 2>&1; then
     ok "policy.json points at the shipped public key"
   else
     bad "policy.json points at the shipped public key"
+  fi
+  if jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/homelab.pub"' \
+    "$policy" >/dev/null 2>&1; then
+    ok "policy.json keeps the old repository for rollback"
+  else
+    bad "policy.json keeps the old repository for rollback"
   fi
 else
   bad "lib/containers renders this host's policy.json" \
