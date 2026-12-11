@@ -3,7 +3,7 @@
 # Behavioural checks for scripts/verify-fleet.sh (task #1030, merging #725's public
 # edge probe and #848's tailnet name probe into one run and one verdict).
 #
-# The probe needs the VPS, six live Service VIPs and a tailnet node to say
+# The probe needs the VPS, five live Service VIPs and a tailnet node to say
 # anything, so what is tested here is its contract, offline: the three classes it
 # checks and the legs each one carries, and the ways each leg fails. It fails when a
 # public name is down, when Immich's paths answer as anything but the app (a
@@ -31,7 +31,7 @@ caa_script=scripts/verify-caa.sh
 # per tailnet application so a case can name the line it expects, and the three
 # public names the edge class publishes.
 suffix=tail1234.ts.net
-apps='immich navidrome assistant agent sync opds'
+apps='immich navidrome assistant sync opds'
 photos=photos.sammohr.dev
 opds=opds.sammohr.dev
 recovery=recovery.sammohr.dev
@@ -73,7 +73,6 @@ vipof() {
         immich) printf '100.122.108.221' ;;
         navidrome) printf '100.122.108.222' ;;
         assistant) printf '100.122.108.223' ;;
-        agent) printf '100.122.108.224' ;;
         sync) printf '100.122.108.225' ;;
         opds) printf '100.122.108.226' ;;
     esac
@@ -114,7 +113,6 @@ case $host in
     immich.*) code=200 ;;
     navidrome.*) code=302 ;;
     assistant.*) code=200 ;;
-    agent.*) code=200 ;;
     sync.*) code=200 ;;
     opds.*) code=401 ;;
 esac
@@ -143,7 +141,7 @@ case ${STUB_MODE:-} in
     # were read: the class is the promise, the spelling is not.
     redirect303)
         if $tailnet; then
-            case $host in immich.* | sync.* | assistant.* | agent.* | opds.*) ;; *) code=303 ;; esac
+            case $host in immich.* | sync.* | assistant.* | opds.*) ;; *) code=303 ;; esac
         fi
         ;;
     # OPDShelf answering 200 instead of refusing: a page where the class says 4xx.
@@ -292,11 +290,11 @@ logged() {
 }
 
 # Twelve edge legs (three names with a status, a chain and an expiry each, the
-# Immich and OPDShelf wallpaper probes and the recovery challenge), twenty-five
+# Immich and OPDShelf wallpaper probes and the recovery challenge), twenty-one
 # tailnet legs (four per name and the distinct-VIP property) and the CAA check.
 @test "every check of both classes and the CAA scan runs and passes" {
     probe
-    assert_equal "$(grep -c '^ok' "$work/out")" 38
+    assert_equal "$(grep -c '^ok' "$work/out")" 34
 }
 
 @test "nothing fails on a healthy fleet" {
@@ -361,7 +359,7 @@ logged() {
 
 @test "no two tailnet names share an address" {
     probe
-    assert_contains "$(out)" 'ok   all six names resolve to distinct tailnet addresses'
+    assert_contains "$(out)" 'ok   all five names resolve to distinct tailnet addresses'
 }
 
 # --- the failures this script exists to catch: the public edge -----------------
@@ -537,7 +535,7 @@ logged() {
     assert_contains "$(out)" "FAIL immich.$suffix resolves into the tailnet"
 }
 
-# Six Services, six VIPs: two names on one address means one of them answers
+# Five Services, five VIPs: two names on one address means one of them answers
 # through something that is not its own Service.
 @test "two names on one address fail the run" {
     STUB_MODE=shared
@@ -548,13 +546,13 @@ logged() {
 @test "every name still resolves into the tailnet" {
     STUB_MODE=shared
     probe
-    assert_equal "$(grep -c "^ok   .* resolves into the tailnet" "$work/out")" 6
+    assert_equal "$(grep -c "^ok   .* resolves into the tailnet" "$work/out")" 5
 }
 
 @test "the failure names the shared address" {
     STUB_MODE=shared
     probe
-    assert_contains "$(out)" 'FAIL all six names resolve to distinct tailnet addresses'
+    assert_contains "$(out)" 'FAIL all five names resolve to distinct tailnet addresses'
 }
 
 @test "the chain failure names the tailnet name" {
@@ -597,7 +595,7 @@ logged() {
 @test "the class, not the code, is what is asserted" {
     STUB_MODE=redirect303
     probe
-    assert_equal "$(grep -c '^ok' "$work/out")" 38
+    assert_equal "$(grep -c '^ok' "$work/out")" 34
 }
 
 # A stopped Serve rule: 502 for the forward the host cannot make.
@@ -657,7 +655,7 @@ logged() {
 @test "a failing edge class still reports the tailnet's checks" {
     STUB_MODE=leak
     probe
-    assert_contains "$(out)" 'ok   all six names resolve to distinct tailnet addresses'
+    assert_contains "$(out)" 'ok   all five names resolve to distinct tailnet addresses'
 }
 
 @test "a failing tailnet class still checks the edge class" {

@@ -36,13 +36,16 @@ Environment=PATH=%h/.local/bin:%h/.local/share/mise/shims:%h/.opencode/bin:/usr/
 Environment=TERM=xterm-256color
 # A tool the server runs must not gain privilege through a setuid binary. This
 # is what keeps an agent turn from executing sudo and triggering the YubiKey
-# sudo prompt; RestrictSUIDSGID is the mount-namespace half of the same rule.
-# A same-user process can still start a transient unit or write a user-unit
-# override, so this is the direct path closed, not a uid boundary.
+# sudo prompt; RestrictSUIDSGID blocks creating SUID/SGID files in the service's
+# namespace. A same-user process can still start a transient unit or write a
+# user-unit override, so this is the direct path closed, not a uid boundary.
 NoNewPrivileges=yes
 RestrictSUIDSGID=yes
 # The server never holds a forwarded agent, so a sudo attempt cannot reach the
 # touch-required key even if a future unit change re-enables setuid execution.
+# The stable publisher path and the forwarded sockets themselves are hidden too:
+# unsetting the variable alone leaves both readable to a same-user process.
+InaccessiblePaths=%h/.ssh/agent %t/agent-forwarded
 UnsetEnvironment=SSH_AUTH_SOCK
 # The shell is the ExecStart on purpose: systemd-analyze, which the updater's
 # user pass runs on every merged unit, checks the first path and would judge a

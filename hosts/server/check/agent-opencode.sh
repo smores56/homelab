@@ -35,6 +35,8 @@ check "the OpenCode unit refuses setuid and setgid files" \
   grep -qx 'RestrictSUIDSGID=yes' "$opencode_unit"
 check "the OpenCode unit holds no forwarded ssh agent" \
   grep -qx 'UnsetEnvironment=SSH_AUTH_SOCK' "$opencode_unit"
+check "the OpenCode unit cannot reach the forwarded agent sockets" \
+  grep -qx 'InaccessiblePaths=%h/.ssh/agent %t/agent-forwarded' "$opencode_unit"
 check "the OpenCode update service is the installer's own upgrade" \
   grep -qx "ExecStart=-/bin/sh -c 'exec %h/.opencode/bin/opencode upgrade --method curl'" "$opencode_update"
 check "the OpenCode update timer fires weekly" \

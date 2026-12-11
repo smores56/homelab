@@ -17,7 +17,7 @@
 # The listen address is the container's wildcard address, not a host listener: the
 # published port is loopback-only, and a process bound to loopback in this
 # namespace would never see the DNATed traffic that arrives on eth0. There is no
-# Serve route for 18009 for the same reason there is none for the model proxy: a
+# Serve route for 18009 for the same reason there is no model route: a
 # tailnet path to it would let any device spend the search account.
 [Unit]
 Description=TinyFish MCP proxy (holds the search-key boundary)

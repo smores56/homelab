@@ -1098,8 +1098,7 @@ sudo systemctl start agent-local-network.service agent-model.service agent-local
 ```
 
 ```sh
-sudo systemctl start zfs-ready@state-agent-model.service zfs-ready@state-agent-local.service \
-  nvidia-cdi.service
+sudo systemctl start zfs-ready@state-agent-local.service nvidia-cdi.service
 sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
 sudo systemctl start agent-config.service
 sudo systemctl start tinyfish-proxy.service agent-model.service agent-local.service
@@ -1107,32 +1106,29 @@ nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 sudo podman logs agent-local 2>&1 | grep -E 'WebSocket server listening|Health endpoint'
 ```
 
-Five containers answer `Up`: the model server, the model proxy, the TinyFish
-MCP proxy and the two agents. Each
-agent is one process serving the agent loop and its WebUI, plus a health listener
-on loopback (`127.0.0.1:18790`, deliberately unpublished); there is no separate
-web UI container any more. The datasets must be `1000:1000 0750` and
-`config.json` `0600` before the agents start. A `Permission denied` under
-`/opt/data` means a restore left the tree root-owned: `chown -R 1000:1000` it,
-never widen the mode.
+Three containers answer `Up`: the model server, the TinyFish MCP proxy and the
+personal agent. The agent is one process serving the agent loop and its WebUI,
+plus a health listener on loopback (`127.0.0.1:18790`, deliberately unpublished);
+there is no separate web UI container any more. The datasets must be
+`1000:1000 0750` and `config.json` `0600` before the agent starts. A
+`Permission denied` under `/opt/data` means a restore left the tree root-owned:
+`chown -R 1000:1000` it, never widen the mode.
 
 A template change does not reach an already-seeded deployment, because the config
 is copied in once and never rewritten. The WebUI password is the exception: the
-seed unit refreshes that one field at every boot. `200` on the proxy's
-`/v1/models` is the only proof the hosted provider key works; `401` means the
-ciphertext still holds the seeded random value.
+seed unit refreshes that one field at every boot. The local model authenticates
+nothing, so the WebUI gate and the health listener are the whole proof.
 
 ```sh
 sudo rm /var/lib/state/agent/local/config.json
 sudo systemctl restart agent-config.service agent-local.service
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18003/v1/models
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/
 sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
 ```
 
 The personal side must have no egress, checked inside its own namespace: the route
 and the failed connection are the proof, not a DNS lookup. `/proc/net/route` rather
-than `ip route`, because neither agent image ships iproute2.
+than `ip route`, because the agent image ships no iproute2.
 
 ```sh
 sudo podman exec agent-local python3 -c \
@@ -1903,8 +1899,8 @@ Run it outside the schedule and read the result:
 ```sh
 sudo systemctl start repo-archive.service
 sudo journalctl -u repo-archive.service --no-pager -n 40
-jq '{captured_at, tool, repo_count}' /var/srv/repo-archive/github/manifest.json
-ls /var/srv/repo-archive/github/repositories | head
+sudo jq '{captured_at, tool, repo_count}' /var/srv/repo-archive/github/manifest.json
+sudo ls /var/srv/repo-archive/github/repositories | head
 ```
 
 `manifest.json` is written whole by a rename after the capture passes its checks,

@@ -105,9 +105,6 @@ fi
 if ! "$tailscale_bin" serve --bg --service=svc:assistant --https=443 http://127.0.0.1:18008; then
   fail "could not advertise the personal nanobot WebUI on svc:assistant https/443"
 fi
-if ! "$tailscale_bin" serve --bg --service=svc:agent --https=443 http://127.0.0.1:18007; then
-  fail "could not advertise the general nanobot WebUI on svc:agent https/443"
-fi
 # The Syncthing GUI, on a Service and nothing else, through the loopback proxy this
 # host runs in front of it (design #897, T1/T2): the GUI's Host check is on, so
 # Serve's unchanged Host is rewritten to the address the GUI trusts. There is no
@@ -170,10 +167,10 @@ done < <(
 # what a retired name needs; the per-path `off` above would leave it behind.
 #
 # 443 is the handler's port and not part of the name: `.Services` keys the entry
-# `svc:agent` and other recordings of it `svc:agent:443`, so a key is reduced to the
-# name it holds before it is compared. Only `Services` is read here -- the host
+# `svc:assistant` and other recordings of it `svc:assistant:443`, so a key is
+# reduced to the name it holds before it is compared. Only `Services` is read here -- the host
 # ports are the loop above.
-declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:agent svc:sync svc:opencode svc:terminal)
+declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:opencode svc:terminal)
 while IFS= read -r name; do
   [[ -n $name ]] || continue
   [[ " ${declared_services[*]} " == *" $name "* ]] && continue

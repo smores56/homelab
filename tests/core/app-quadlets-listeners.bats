@@ -21,7 +21,7 @@ setup() { aq_setup; }
 # the agent browser's CDP
 # socket: it authenticates nobody, so a route would hand every tailnet peer a
 # browser, and its only client runs on this host. The two agent WebUIs are not
-# here: they answer on their own Services (18007 and 18008).
+# here: it answers on its own Service (18008).
 readonly no_serve_ports=(18009 9222)
 
 # Loopback listeners that reach the tailnet through a proxy the image ships rather

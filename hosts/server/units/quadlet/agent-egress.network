@@ -2,10 +2,14 @@
 #
 # The personal agent's bridge has no default route, so its TinyFish proxy joins
 # this one to reach the pinned upstream. Nothing personal joins it: the proxy is
-# the only peer, and the agent reaches it by name on agent-local.network. A plain
-# bridge is intentional; the proxy pins its upstream host, so the bridge is not
-# a general-purpose egress path.
+# the only peer, and the agent reaches it by name on agent-local.network. The
+# proxy pins its upstream host, and the bridge's nftables policy drops the
+# tailnet, RFC1918, link-local and loopback destinations; it is not a
+# general-purpose egress path.
 [Unit]
 Description=Smortress agent egress network
 
 [Network]
+# A changed network option would otherwise survive in an existing network, so a
+# stop deletes it and the next boot recreates it from this file.
+NetworkDeleteOnStop=true

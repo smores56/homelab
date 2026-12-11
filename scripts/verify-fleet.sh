@@ -7,7 +7,7 @@
 #              the VPS's Caddy. Each answers over TLS with a certificate that
 #              chains to a public root, carries the name and has life left, and
 #              each answers as *its application*, not as anything else on 443.
-#   tailnet -- the six Service names (`immich`, `navidrome`, `assistant`, `agent`,
+#   tailnet -- the five Service names (`immich`, `navidrome`, `assistant`,
 #              `sync`, `opds` as `<app>.<tailnet>.ts.net`) answer from inside. A
 #              Service the host still advertises, Serve's forward to the loopback
 #              port, the certificate Tailscale mints for that exact name and the
@@ -37,8 +37,8 @@
 # what makes the signature a check.
 #
 # The tailnet leg asserts what a user would notice rather than a status code:
-# each name resolves into the tailnet's own range on a VIP of its own (six names,
-# six addresses, or one of them is not talking to its own Service), the chain
+# each name resolves into the tailnet's own range on a VIP of its own (five names,
+# five addresses, or one of them is not talking to its own Service), the chain
 # verifies for the name, the certificate is above FLEET_CERT_MIN_DAYS, and `GET /`
 # answers the class the application owns. The classes are promises about what a
 # stranger sees, not about how an application spells its redirect.
@@ -77,12 +77,11 @@ declare -A want=(
   [immich]=2
   [navidrome]=3
   [assistant]=2
-  [agent]=2
   [sync]=2
   [opds]=4
 )
 # The tailnet's report order, not an assertion of its own.
-tailnet_apps=(immich navidrome assistant agent sync opds)
+tailnet_apps=(immich navidrome assistant sync opds)
 tailnet_range='100.64.0.0/10'
 
 timeout_s=${FLEET_TIMEOUT:-10}
@@ -171,7 +170,6 @@ hosts=(
   "tailnet immich.$suffix immich"
   "tailnet navidrome.$suffix navidrome"
   "tailnet assistant.$suffix assistant"
-  "tailnet agent.$suffix agent"
   "tailnet sync.$suffix sync"
   "tailnet opds.$suffix opds"
 )
@@ -345,19 +343,19 @@ for entry in "${hosts[@]}"; do
   esac
 done
 
-# Six Services, six VIPs. The per-name legs place each address in the tailnet; this
+# Five Services, five VIPs. The per-name legs place each address in the tailnet; this
 # is the property that ties a name to *its own* Service, because nothing else would
 # notice two names sharing one VIP: two Services are two advertisements, and a name
 # that answers on another's address is a record pointing at the wrong place.
 if ((${#vip[@]} != ${#tailnet_apps[@]})); then
-  bad "all six names resolve to distinct tailnet addresses" \
+  bad "all five names resolve to distinct tailnet addresses" \
     "only ${#vip[@]} of ${#tailnet_apps[@]} names resolved"
 else
   distinct=$(printf '%s\n' "${vip[@]}" | sort -u | wc -l)
   if ((${#tailnet_apps[@]} == distinct)); then
-    ok "all six names resolve to distinct tailnet addresses"
+    ok "all five names resolve to distinct tailnet addresses"
   else
-    bad "all six names resolve to distinct tailnet addresses" \
+    bad "all five names resolve to distinct tailnet addresses" \
       "$(for app in "${tailnet_apps[@]}"; do printf '%s=%s ' "$app.$suffix" "${vip["$app.$suffix"]}"; done)"
   fi
 fi

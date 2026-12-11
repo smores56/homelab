@@ -29,8 +29,8 @@ personal_datasets=(state/agent-local state/agent-media raw/files raw/photos raw/
                 [[ $live == "$mountpoint" || $mountpoint == "$live"/* ]] && owners+=("$unit")
             done < <(service_paths_for "$unit")
         done
-        ((${#owners[@]} <= 1)) || {
-            printf '%s is restored by %s\n' "$key" "${owners[*]}" >&2
+        ((${#owners[@]} == 1)) || {
+            printf '%s is restored by %d units: %s\n' "$key" "${#owners[@]}" "${owners[*]}" >&2
             return 1
         }
     done

@@ -161,7 +161,7 @@ setup() { rp_setup; }
 
 # The stage binds are dataset roots owned by their service account at 0750, and a
 # root whose DAC_OVERRIDE is dropped is subject to that mode: every scan then
-# fails `open /lib/agent/general: permission denied` and the plane records an
+# fails `open /lib/immich/postgres: permission denied` and the plane records an
 # empty snapshot (extension d13fb9ed). The one capability is part of every run --
 # the local and r2 shapes, and the staged backup that consumes the dataset mounts
 # along with the unstaged calls around it.

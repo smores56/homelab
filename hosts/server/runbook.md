@@ -523,7 +523,7 @@ drill above proves.
 be re-run: `tank/state` is the mounted state root and the copy script is gone
 (`fdbcdbaa`).** It folded the per-service state datasets into one `tank/state`
 dataset at `/var/lib/state`. The old datasets and their snapshots stayed in
-place until the restore drill in §1.16, so the window was reversible. The
+place until the restore drill in §6.1, so the window was reversible. The
 cache-bound trees (Immich derived media and the model blob) were T2's window and
 were not touched here.
 
@@ -647,10 +647,15 @@ First prove no worktree has uncommitted work; the copy excludes `.worktrees`,
 whose gitdir files name the old path:
 
 ```sh
-for w in /srv/git/github.com/smores56/*/.worktrees/*; do
+dirty=0
+for w in /srv/git/*/*/*/.worktrees/*; do
   [ -d "$w" ] || continue
-  git -C "$w" status --porcelain | sed "s|^|$w: |"
+  if [ -n "$(git -C "$w" status --porcelain)" ]; then
+    git -C "$w" status --porcelain | sed "s|^|$w: |"
+    dirty=1
+  fi
 done
+[ "$dirty" -eq 0 ] || echo "STOP: commit or stash the worktrees above before continuing"
 ```
 
 Stop the general units while they still exist:
@@ -667,7 +672,7 @@ Copy as the operator (the tree is still readable at this point), then swap the
 link for the real directory:
 
 ```sh
-rsync -a --delete --exclude '.worktrees' /srv/git/github.com/ "$HOME/Repos.new/github.com/"
+rsync -a --delete --exclude '.worktrees' --exclude '.ssh' /srv/git/ "$HOME/Repos.new/"
 rm "$HOME/Repos"
 mv "$HOME/Repos.new" "$HOME/Repos"
 for r in "$HOME/Repos"/github.com/*/*; do
@@ -686,10 +691,22 @@ Deploy the image that removes the general units and the `raw/git` row. Destroy
 the two datasets only after the copy is verified; `-r` takes their snapshots too:
 
 ```sh
-sudo zfs destroy -r tank/raw/git
-sudo zfs list -H -o name tank/state/agent-general >/dev/null 2>&1 \
-  && sudo zfs destroy -r tank/state/agent-general
+if zfs list -H -o name tank/raw/git >/dev/null 2>&1; then
+  sudo zfs destroy -r tank/raw/git
+else
+  sudo rm -rf /var/srv/git
+fi
+if zfs list -H -o name tank/state/agent-general >/dev/null 2>&1; then
+  sudo zfs destroy -r tank/state/agent-general
+else
+  sudo rm -rf /var/lib/state/agent/general
+fi
 ```
+
+A T3/T4 host keeps both paths as directories inside the one `tank/raw` and
+`tank/state` dataset, which is why the fallback removes the directory. Parent
+snapshots can still hold the old tree: `sudo zfs list -t snapshot -r tank/raw
+tank/state | grep -E 'git|general'` names any to destroy by hand.
 
 Forget the retired Restic units, one backend at a time, through the signed
 mirror and the same helpers §6.5 uses. The two units are queried separately:
@@ -802,7 +819,17 @@ The general agent, its hosted-model proxy and the `smores56-agent` machine user
 were retired. The only GitHub credential on the host is
 `agent-github-token.yaml`, the operator's own PAT read by `repo-archive.service`
 (§3.4); nothing mounts a machine token and no image ships an `sdlc` wrapper.
-The operator's `sdlc` is the dotfiles CLI, run from `~/Repos`.
+The operator's `sdlc` is the dotfiles CLI, run from `~/Repos`. Revoke the
+machine user's PAT, remove it as a collaborator and delete the account; revoke
+the 1Password service account. Remove the old Podman secrets on the host:
+
+```sh
+sudo podman secret rm agent-hosted-key agent-machine-github-token \
+  agent-1password-service-account agent-ui-general-password 2>/dev/null || true
+```
+
+The retired ciphertext in `secrets/agents.json` remains until the next operator
+edit there: delete the four keys in that same SOPS change. Nothing deploys them.
 
 ## 3. Secrets and rotation
 
@@ -1576,8 +1603,7 @@ sudo systemctl start agent-local-network.service agent-model.service agent-local
 ```
 
 ```sh
-sudo systemctl start zfs-ready@state-agent-model.service zfs-ready@state-agent-local.service \
-  nvidia-cdi.service
+sudo systemctl start zfs-ready@state-agent-local.service nvidia-cdi.service
 sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
 sudo systemctl start agent-config.service
 sudo systemctl start tinyfish-proxy.service agent-model.service agent-local.service
@@ -1585,32 +1611,29 @@ nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 sudo podman logs agent-local 2>&1 | grep -E 'WebSocket server listening|Health endpoint'
 ```
 
-Five containers answer `Up`: the model server, the model proxy, the TinyFish
-MCP proxy and the two agents. Each
-agent is one process serving the agent loop and its WebUI, plus a health listener
-on loopback (`127.0.0.1:18790`, deliberately unpublished); there is no separate
-web UI container any more. The datasets must be `1000:1000 0750` and
-`config.json` `0600` before the agents start. A `Permission denied` under
+Three containers answer `Up`: the model server, the TinyFish MCP proxy and the
+personal agent. The agent is one process serving the agent loop and its WebUI,
+plus a health listener on loopback (`127.0.0.1:18790`, deliberately unpublished);
+there is no separate web UI container any more. The datasets must be
+`1000:1000 0750` and `config.json` `0600` before the agent starts. A `Permission denied` under
 `/opt/data` means a restore left the tree root-owned: `chown -R 1000:1000` it,
 never widen the mode.
 
 A template change does not reach an already-seeded deployment, because the config
 is copied in once and never rewritten. The WebUI password is the exception: the
-seed unit refreshes that one field at every boot. `200` on the proxy's
-`/v1/models` is the only proof the hosted provider key works; `401` means the
-ciphertext still holds the seeded random value.
+seed unit refreshes that one field at every boot. The local model authenticates
+nothing, so the WebUI gate and the health listener are the whole proof.
 
 ```sh
 sudo rm /var/lib/state/agent/local/config.json
 sudo systemctl restart agent-config.service agent-local.service
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18003/v1/models
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/
 sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
 ```
 
 The personal side must have no egress, checked inside its own namespace: the route
 and the failed connection are the proof, not a DNS lookup. `/proc/net/route` rather
-than `ip route`, because neither agent image ships iproute2.
+than `ip route`, because the agent image ships no iproute2.
 
 ```sh
 sudo podman exec agent-local python3 -c \
@@ -1643,8 +1666,11 @@ The personal agent searches through a TinyFish MCP tool served by
 `tinyfish-proxy`: the agent names the proxy and never the provider, and the proxy
 is the only holder of the key. It joins `agent-egress.network` for its upstream
 and `agent-local.network` for the agent, so the sealed side keeps no default
-route. `tools.web.enable` is false and the MCP server provides `search` and
-`fetch_content`. The config whitelists the whole Podman bridge pool
+route. The egress bridge is filtered by `agent-egress`: its `agent_egress` table
+drops the tailnet, RFC1918, link-local and loopback destinations and keeps only
+the bridge's peers, DNS and public egress. `sudo nft list table inet agent_egress`
+reads the live rules. `tools.web.enable` is false and the MCP server provides
+`search` and `fetch_content`. The config whitelists the whole Podman bridge pool
 (`10.89.0.0/16`) in `tools.ssrf_whitelist`; without it nanobot's SSRF guard
 refuses the private address. The proof is `MCP connected servers: ['tinyfish']`
 and the tool `mcp_tinyfish_search` in a turn:
@@ -3207,8 +3233,8 @@ Run it outside the schedule and read the result:
 ```sh
 sudo systemctl start repo-archive.service
 sudo journalctl -u repo-archive.service --no-pager -n 40
-jq '{captured_at, tool, repo_count}' /var/srv/repo-archive/github/manifest.json
-ls /var/srv/repo-archive/github/repositories | head
+sudo jq '{captured_at, tool, repo_count}' /var/srv/repo-archive/github/manifest.json
+sudo ls /var/srv/repo-archive/github/repositories | head
 ```
 
 `manifest.json` is written whole by a rename after the capture passes its checks,

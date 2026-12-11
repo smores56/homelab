@@ -96,7 +96,7 @@ collector_is_ordered_after_the_generated_network_unit() { # fragment
 }
 
 collector_is_not_on_a_deployment_network() { # template fragment
-  ! grep -qE -- '--network agent-(local|general)\.network' "$1" "$2"
+  ! grep -qE -- '--network agent-(local|egress)\.network' "$1" "$2"
 }
 
 collector_holds_its_credential_once() { # fragment secret

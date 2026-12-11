@@ -345,8 +345,8 @@ done
 # An instance has no file of its own -- `zfs-ready@raw-files.service` is enabled by
 # `zfs-ready@.service` -- so classify it from its template rather than skipping the
 # instance, which would exempt every per-dataset instance from the check. The
-# instance is any `%i`, dots included: a dataset or a variant name can carry one
-# distro unit and skip it.
+# instance is any `%i`, dots included: a dataset or a variant name can carry a
+# dot in the name and still be one unit.
 local_unit_file() { # <unit>
   local unit=$1 template
   if [[ -f hosts/server/units/systemd/$unit ]]; then

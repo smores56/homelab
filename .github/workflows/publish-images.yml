@@ -43,8 +43,8 @@ on:
       - "apps/agent_media/**"
       - "images/agent-runtime/Containerfile"
       # agent-runtime is the one image whose sources live outside its own tree:
-      # the data-plane package's module trees (never its tests), the agent proxy,
-      # and the programs the host tree hands it (SDLC #1240, #1241).
+      # the data-plane package's module trees (never its tests) and the programs
+      # the host tree hands it (SDLC #1240, #1241).
       - "lib/python/data_plane/__init__.py"
       - "lib/python/data_plane/model.py"
       - "lib/python/data_plane/errors.py"

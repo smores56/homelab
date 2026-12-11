@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """MCP reverse proxy pinned to one hosted search server.
 
-The safety rule this configuration exists for: the general agent may search the
+The safety rule this configuration exists for: the personal agent may search the
 web through TinyFish **without holding the TinyFish key**, and turning the host
 into that proxy must not turn it into a general-purpose egress hop.
 
