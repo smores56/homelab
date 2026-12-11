@@ -107,7 +107,7 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 }
 
 @test "the model server loads Qwen4 with the Engram off the GPU" {
-  grep -qF -- '-c 131072 --parallel 2' "$agent_model"
+  grep -qF -- '-c 131072 --parallel 3 --kv-unified' "$agent_model"
   grep -qF -- '--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU' "$agent_model"
   grep -qF -- '/models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf' "$agent_model"
 }
@@ -186,7 +186,7 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 @test "the assistant config points at the local model and the MCP sidecars" {
   assert_equal "$(jq -r .model "$assistant_config")" local/local-agent
   assert_equal "$(jq -r '.providers.local.settings.baseURL' "$assistant_config")" http://agent-model:8080/v1
-  assert_equal "$(jq -r '.providers.local.models["local-agent"].limit.context' "$assistant_config")" 65536
+  assert_equal "$(jq -r '.providers.local.models["local-agent"].limit.context' "$assistant_config")" 114688
   assert_equal "$(jq -r '.agents.title.model' "$assistant_config")" local/local-agent
   assert_equal "$(jq -r '.agents.summary.model' "$assistant_config")" local/local-agent
   assert_equal "$(jq -r '.agents.compaction.model' "$assistant_config")" local/local-agent

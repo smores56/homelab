@@ -1898,20 +1898,24 @@ sudo podman run -d --rm --name qwen4-fit --device nvidia.com/gpu=all \
   --security-opt label=type:nvidia_container_t \
   --volume /var/lib/cache/agent/model:/models:ro,z \
   ghcr.io/ggml-org/llama.cpp:server-cuda \
-  --host 127.0.0.1 --port 8080 -ngl 99 -c 131072 --parallel 2 -ub 128 \
+  --host 127.0.0.1 --port 8080 -ngl 99 -c 131072 --parallel 3 --kv-unified -ub 128 \
   -fa on -ctk q8_0 -ctv q8_0 --jinja --alias local-agent \
   --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \
   -m /models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf
 sleep 90
-sudo podman logs qwen4-fit 2>&1 | grep -E 'compute buffer|KV self size|load time'
+sudo podman logs qwen4-fit 2>&1 |
+  grep -E 'initializing, n_slots|compute buffer|KV self size|load time'
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 sudo podman stop qwen4-fit
 ```
 
-Keep two 64k slots when `24576 - used_memory` is at least ~1.9 GiB. If it is
-smaller, fetch the fallback first shard, copy the shared second shard to the
-fallback name, and change the unit to `UD-Q3_K_XL` with
-`-c 196608 --parallel 3`:
+**Measured on 2026-12-11**: `n_slots = 3`, `n_ctx_slot = 131072`,
+`kv_unified = true`, 21,176 MiB resident on the card, 3,400 MiB (3.32 GiB)
+headroom. That is the shipped shape. Keep it while `24576 - used_memory` is at
+least ~1.9 GiB. If a change loses that headroom, use two unified slots at the
+same `-c 131072`, or fetch the fallback first shard, copy the shared second
+shard to the fallback name, and switch to `UD-Q3_K_XL` with
+`-c 196608 --parallel 3` (three 64k slices, no unified):
 
 ```sh
 base='https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/resolve/main/UD-Q3_K_XL'
@@ -1932,7 +1936,7 @@ Record the printed compute buffer, the `nvidia-smi --query-compute-apps` figure
 and the load time in the unit comment and the design's validation. `mmproj-BF16.gguf`
 (`db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e`) is the vision
 projector and is **not** enabled in this cut: it would take the headroom the
-second slot needs.
+utility slots need.
 
 Only after the new model answers, remove the retired Inkling file. The model
 publishes no host port, so the check runs from the assistant container once it
