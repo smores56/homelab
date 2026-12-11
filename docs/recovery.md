@@ -112,12 +112,10 @@ instead, is `docs/datasets.md`.
 | `books` | `/raw/books`, `/state/opdshelf` | `/var/srv/books`, `/var/lib/state/opdshelf` |
 | `music` | `/raw/music`, `/state/navidrome` | `/var/srv/music`, `/var/lib/state/navidrome` |
 | `wallpapers` | `/raw/wallpapers` | `/var/srv/wallpapers` |
-| `git` | `/raw/git` | `/var/srv/git` |
 | `repo-archive` | `/raw/repo-archive` | `/var/srv/repo-archive` |
 | `feeds` | `/raw/email`, `/raw/calendar`, `/state/agent/feeds` | `/var/srv/email`, `/var/srv/calendar`, `/var/lib/state/agent/feeds` |
 | `agent-media` | `/state/agent/media` | `/var/lib/state/agent/media` |
 | `agent-local` | `/state/agent/local` | `/var/lib/state/agent/local` |
-| `agent-general` | `/state/agent/general` | `/var/lib/state/agent/general` |
 | `home` | `/state/home` | `/var/lib/state/home` |
 
 For each service the reader takes the newest snapshot tagged `unit:<service>`
@@ -137,7 +135,6 @@ only a pre-migration snapshot is still present and served at the same paths:
 | `/files` | `/raw/files` |
 | `/music` | `/raw/music` |
 | `/wallpapers` | `/raw/wallpapers` |
-| `/git` | `/raw/git` |
 | `/email` | `/raw/email` |
 | `/calendar` | `/raw/calendar` |
 | `/repo-archive` | `/raw/repo-archive` |
@@ -147,7 +144,6 @@ only a pre-migration snapshot is still present and served at the same paths:
 | `/lib/opdshelf` | `/state/opdshelf` |
 | `/lib/navidrome` | `/state/navidrome` |
 | `/lib/agent/local` | `/state/agent/local` |
-| `/lib/agent/general` | `/state/agent/general` |
 | `/lib/agent/feeds` | `/state/agent/feeds` |
 | `/lib/agent/media` | `/state/agent/media` |
 | `/lib/state/immich/postgres` | `/state/immich/postgres` |
@@ -156,7 +152,6 @@ only a pre-migration snapshot is still present and served at the same paths:
 | `/lib/state/opdshelf` | `/state/opdshelf` |
 | `/lib/state/navidrome` | `/state/navidrome` |
 | `/lib/state/agent/local` | `/state/agent/local` |
-| `/lib/state/agent/general` | `/state/agent/general` |
 | `/lib/state/agent/feeds` | `/state/agent/feeds` |
 | `/lib/state/agent/media` | `/state/agent/media` |
 

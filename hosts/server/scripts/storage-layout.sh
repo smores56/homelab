@@ -31,7 +31,6 @@ declare -A dataset_mount=(
   ["raw/books"]=/var/srv/books
   ["raw/music"]=/var/srv/music
   ["raw/wallpapers"]=/var/srv/wallpapers
-  ["raw/git"]=/var/srv/git
   # Mail and calendar pages are portable content in standard formats, so they
   # live in raw; the collector's ledgers and absence history stay in
   # state/agent-feeds (#1267).
@@ -50,7 +49,6 @@ declare -A dataset_mount=(
   ["state/navidrome"]=/var/lib/state/navidrome
   # Agent deployments (SDLC #711): one state tree per gateway.
   ["state/agent-local"]=/var/lib/state/agent/local
-  ["state/agent-general"]=/var/lib/state/agent/general
   # The four API feeds (design #1204, #1267): finance and browsing pages live here
   # with the ledgers and absence history for all four; mail and calendar pages
   # are the raw datasets beside it. Absence history cannot be rebuilt from a
@@ -78,10 +76,10 @@ dataset_parents=(state)
 
 #: Every table key in a deterministic order: data paths then state services.
 #: Associative arrays have no order, and the per-unit paths are compared.
-dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers raw/git
+dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers
   raw/email raw/calendar raw/repo-archive state state/immich-postgres
   state/immich-dumps state/syncthing-config state/opdshelf state/navidrome
-  state/agent-local state/agent-general state/agent-feeds state/agent-media)
+  state/agent-local state/agent-feeds state/agent-media)
 
 #: Keys that are actual ZFS datasets, in creation order. `raw` is the one
 #: dataset for `/var/srv` (SDLC #1380 T4); its `raw/<group>` rows above are
@@ -102,7 +100,6 @@ declare -gA dataset_root=(
   ["raw/books"]=raw
   ["raw/music"]=raw
   ["raw/wallpapers"]=raw
-  ["raw/git"]=raw
   ["raw/email"]=raw
   ["raw/calendar"]=raw
   ["raw/repo-archive"]=raw
@@ -112,7 +109,6 @@ declare -gA dataset_root=(
   ["state/opdshelf"]=state
   ["state/navidrome"]=state
   ["state/agent-local"]=state
-  ["state/agent-general"]=state
   ["state/agent-feeds"]=state
   ["state/agent-media"]=state
 )
@@ -124,7 +120,7 @@ dataset_root_for() { printf '%s\n' "${dataset_root[$1]:-$1}"; }
 #: the final move. The migration measures the live `used` and uses this order
 #: only to break a tie, so a host whose sizes disagree still moves its largest
 #: dataset last.
-raw_merge_order=(raw/calendar raw/email raw/wallpapers raw/repo-archive raw/git
+raw_merge_order=(raw/calendar raw/email raw/wallpapers raw/repo-archive
   raw/books raw/files raw/music raw/photos)
 
 #: A key's path below its dataset's mountpoint, empty for the dataset root
@@ -155,7 +151,6 @@ declare -A dataset_root_owner=(
   # default, which is uid 1000 -- `core` on this host, not the operator -- and
   # init-zpool chowns every dataset root at each boot, so the operator's access
   # has to be re-applied by hand every time.
-  ["raw/git"]=smores:smores
   ["raw/repo-archive"]=smores:smores
   ["raw/wallpapers"]=smores:smores
   # The operator is named rather than numbered: systemd-sysusers allocates the
@@ -181,7 +176,6 @@ declare -A dataset_mutability=(
   ["raw/files"]=user-mutable
   ["raw/photos"]=user-mutable
   ["raw/books"]=user-mutable
-  ["raw/git"]=user-mutable
   ["raw/email"]=user-mutable
   ["raw/calendar"]=user-mutable
   ["raw/repo-archive"]=user-mutable
@@ -201,14 +195,8 @@ dataset_acl_mode=passthrough
 #: applies these after its chmod, and the mask is part of the spec rather than
 #: something it inherits.
 declare -A dataset_root_acl=(
-  # /srv/git is the operator's bare-repo tree and the general deployment edits it
-  # (SDLC #995, #1009). uid 1000 is the container's contract, deliberately not a
-  # name: the account behind it is an implementation detail of this host.
-  ["raw/git"]='u:1000:rwX,m::rwx'
 )
 declare -A dataset_root_acl_default=(
-  # So a repo the operator clones after the boot is writable without another pass.
-  ["raw/git"]='d:u:1000:rwX,d:m::rwx'
 )
 
 #: A lifecycle root has no dataset table row: its owner and mode are the path
@@ -394,9 +382,10 @@ home_state_covered_by() { # dir
 }
 
 #: Why a path must not enter the class, or nothing when it may. These are the
-#: two kinds the design keeps out: derived state a toolchain rebuilds and a tree
-#: that is already a symlink into a backed-up raw dataset. The names are checked
-#: even where no home exists, because the access check runs in CI too.
+#: kinds the design keeps out: derived state a toolchain rebuilds, a tree that is
+#: a symlink into a backed-up raw dataset, and the clone root and file plane,
+#: which are not session state. The names are checked even where no home exists,
+#: because the access check runs in CI too.
 home_state_refusal() { # path
   local path target
   path=$(path_canonical "$1")
@@ -410,24 +399,20 @@ home_state_refusal() { # path
       printf 'out of scope: an ssh decision, neither captured nor restored'
       return 0
       ;;
+    "$home_state_root/Repos" | "$home_state_root/Repos/"*)
+      printf 'out of scope: the clone root is remote-backed, not session state'
+      return 0
+      ;;
+    "$home_state_root/Sync" | "$home_state_root/Sync/"*)
+      printf 'out of scope: the file plane is not in the account on this host'
+      return 0
+      ;;
   esac
   target=$(readlink -f -- "$1" 2>/dev/null) || target=''
   case $target in
-    /var/srv/git | /var/srv/git/*)
-      printf 'a symlink into raw/git, which is already backed up'
-      return 0
-      ;;
     /var/srv/files | /var/srv/files/*)
       printf 'a symlink into raw/files, which is already backed up'
       return 0
-      ;;
-  esac
-  case $path in
-    "$home_state_root/Repos" | "$home_state_root/Repos/"*)
-      printf 'a symlink into raw/git, which is already backed up'
-      ;;
-    "$home_state_root/Sync" | "$home_state_root/Sync/"*)
-      printf 'a symlink into raw/files, which is already backed up'
       ;;
   esac
 }
@@ -771,8 +756,7 @@ dataset_mount_findings() { # quadlet-dir
 
 #: Restore units, in backup order. `services` and `service_paths` are the one
 #: table that names what each unit restores; a unit key is only membership.
-units=(files photos books music wallpapers git repo-archive feeds agent-media agent-local
-  agent-general home)
+units=(files photos books music wallpapers repo-archive feeds agent-media agent-local home)
 
 #: Datasets deliberately in no unit. The state root itself is a container:
 #: each service's directory is restored by its unit. The model blob and Immich's
@@ -1015,7 +999,6 @@ declare -A path_mutability=(
   ["/var/srv/files"]=user-mutable
   ["/var/srv/photos"]=user-mutable
   ["/var/srv/books"]=user-mutable
-  ["/var/srv/git"]=user-mutable
   ["/var/srv/email"]=user-mutable
   ["/var/srv/calendar"]=user-mutable
   ["/var/srv/repo-archive"]=user-mutable
@@ -1044,7 +1027,7 @@ path_mutability_for() { # path
 #: Root ownership and mode. The defaults are the core owner and the mode an
 #: unprivileged account cannot read.
 declare -A path_owner=(
-  ["/var/srv/git"]=smores:smores
+  ["/var/srv"]=root:root
   ["/var/srv/repo-archive"]=smores:smores
   ["/var/srv/wallpapers"]=smores:smores
   # The cache root is shared: uid 1000's services read their own trees under the
@@ -1055,6 +1038,7 @@ declare -A path_owner=(
   ["/var/lib/cache/immich"]=root:root
 )
 declare -A path_mode=(
+  ["/var/srv"]=0700
   ["/var/lib/cache"]=0755
   ["/var/lib/cache/agent"]=0755
   ["/var/lib/cache/immich"]=0755
@@ -1110,7 +1094,6 @@ declare -A dataset_target_path=(
   ["raw/books"]=/var/srv/books
   ["raw/music"]=/var/srv/music
   ["raw/wallpapers"]=/var/srv/wallpapers
-  ["raw/git"]=/var/srv/git
   ["raw/email"]=/var/srv/email
   ["raw/calendar"]=/var/srv/calendar
   ["raw/repo-archive"]=/var/srv/repo-archive
@@ -1121,7 +1104,6 @@ declare -A dataset_target_path=(
   ["state/opdshelf"]=/var/lib/state/opdshelf
   ["state/navidrome"]=/var/lib/state/navidrome
   ["state/agent-local"]=/var/lib/state/agent/local
-  ["state/agent-general"]=/var/lib/state/agent/general
   ["state/agent-feeds"]=/var/lib/state/agent/feeds
   ["state/agent-media"]=/var/lib/state/agent/media
 )
@@ -1160,20 +1142,18 @@ snapshot_path_live() { # /raw/<group> or /state/<service>
 #: stable snapshot paths, so a cache path can never enter the table. The service
 #: set is the current restore-unit set: the migration must not lose a recovery
 #: point, only stop tying it to a dataset.
-services=(files photos books music wallpapers git repo-archive feeds agent-media
-  agent-local agent-general home)
+services=(files photos books music wallpapers repo-archive feeds agent-media
+  agent-local home)
 declare -A service_paths=(
   [files]="/raw/files /state/syncthing"
   [photos]="/raw/photos /state/immich"
   [books]="/raw/books /state/opdshelf"
   [music]="/raw/music /state/navidrome"
   [wallpapers]="/raw/wallpapers"
-  [git]="/raw/git"
   ["repo-archive"]="/raw/repo-archive"
   [feeds]="/raw/email /raw/calendar /state/agent/feeds"
   ["agent-media"]="/state/agent/media"
   ["agent-local"]="/state/agent/local"
-  ["agent-general"]="/state/agent/general"
   # The operator's home state is a capture directory inside the pooled state
   # root, not the root itself: /var/home is a reserved stage path and no dataset
   # row covers it.

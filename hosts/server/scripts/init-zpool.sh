@@ -92,14 +92,14 @@ for key in "${dataset_roots[@]}"; do
   if mountpoint -q "$mountpoint"; then
     # A core dataset belongs to uid 1000: it is what lets a restored tree be
     # written without a manual chown. Restic still reads as root. The mode is
-    # 0750 so an unprivileged account cannot read it.
+    # 0750 so an unprivileged account cannot read it, and the raw root is
+    # root:root 0700 so the whole /srv tree needs sudo on the host.
     chown "$(dataset_owner_for "$key")" "$mountpoint"
     chmod "$(dataset_mode_for "$key")" "$mountpoint"
     # Only now, and never before: chmod re-derives the ACL mask, so a grant
-    # applied above it would survive as an entry with no effect -- which is how
-    # the general plane lost its write access to /srv/git (SDLC #1009). `set -e`
-    # is on, so a failure here stops the boot rather than leaving a tree the
-    # plane cannot use while everything still looks healthy.
+    # applied above it would survive as an entry with no effect. `set -e` is on,
+    # so a failure here stops the boot rather than leaving a tree a consumer
+    # cannot use while everything still looks healthy.
     if acl=$(dataset_acl_for "$key") && [[ -n $acl ]]; then
       setfacl -R -m "$acl" -- "$mountpoint"
       setfacl -R -m "$(dataset_acl_default_for "$key")" -- "$mountpoint"

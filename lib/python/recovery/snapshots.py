@@ -41,7 +41,6 @@ LEGACY_LIVE_PATHS = {
     "/var/srv/books": "/raw/books",
     "/var/srv/music": "/raw/music",
     "/var/srv/wallpapers": "/raw/wallpapers",
-    "/var/srv/git": "/raw/git",
     "/var/srv/email": "/raw/email",
     "/var/srv/calendar": "/raw/calendar",
     "/var/srv/repo-archive": "/raw/repo-archive",
@@ -51,7 +50,6 @@ LEGACY_LIVE_PATHS = {
     "/var/lib/opdshelf": "/state/opdshelf",
     "/var/lib/navidrome": "/state/navidrome",
     "/var/lib/agent/local": "/state/agent/local",
-    "/var/lib/agent/general": "/state/agent/general",
     "/var/lib/agent/feeds": "/state/agent/feeds",
     "/var/lib/agent/media": "/state/agent/media",
     "/var/lib/state/immich/postgres": "/state/immich/postgres",
@@ -60,7 +58,6 @@ LEGACY_LIVE_PATHS = {
     "/var/lib/state/opdshelf": "/state/opdshelf",
     "/var/lib/state/navidrome": "/state/navidrome",
     "/var/lib/state/agent/local": "/state/agent/local",
-    "/var/lib/state/agent/general": "/state/agent/general",
     "/var/lib/state/agent/feeds": "/state/agent/feeds",
     "/var/lib/state/agent/media": "/state/agent/media",
 }

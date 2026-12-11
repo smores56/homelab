@@ -46,7 +46,6 @@ load ../helpers
     assert_equal "$(dataset_mutability_for raw/files)" user-mutable
     assert_equal "$(dataset_mutability_for raw/photos)" user-mutable
     assert_equal "$(dataset_mutability_for raw/books)" user-mutable
-    assert_equal "$(dataset_mutability_for raw/git)" user-mutable
     assert_equal "$(dataset_mutability_for raw/email)" user-mutable
     assert_equal "$(dataset_mutability_for raw/calendar)" user-mutable
     assert_equal "$(dataset_mutability_for raw/repo-archive)" user-mutable
@@ -158,21 +157,6 @@ EOF
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "${dataset_acl_mode:-}" passthrough
-}
-
-@test "the operator owns the git dataset" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_owner_for raw/git)" smores:smores
-}
-
-@test "the git dataset grants the container uid a writable ACL" {
-    # The operator owns the tree, the general deployment runs as uid 1000 and
-    # edits it (SDLC #995), so the grant has to be named rather than inherited.
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_acl_for raw/git)" 'u:1000:rwX,m::rwx'
-    assert_equal "$(dataset_acl_default_for raw/git)" 'd:u:1000:rwX,d:m::rwx'
 }
 
 @test "init-zpool applies the ACL after the chmod that would cap it" {
@@ -791,7 +775,6 @@ SH
     assert_equal "$(path_mutability_for /var/srv/files)" user-mutable
     assert_equal "$(path_mutability_for /srv/photos)" user-mutable
     assert_equal "$(path_mutability_for /var/srv/books/title/x.epub)" user-mutable
-    assert_equal "$(path_mutability_for /var/srv/git)" user-mutable
     assert_equal "$(path_mutability_for /var/srv/email)" user-mutable
     assert_equal "$(path_mutability_for /var/srv/calendar)" user-mutable
     assert_equal "$(path_mutability_for /var/srv/repo-archive)" user-mutable
@@ -818,7 +801,8 @@ SH
 @test "the target ownership keeps the operator and tenant boundaries" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(path_owner_for /var/srv/git)" smores:smores
+    assert_equal "$(path_owner_for /var/srv)" root:root
+    assert_equal "$(path_mode_for /var/srv)" 0700
     assert_equal "$(path_owner_for /srv/repo-archive)" smores:smores
     assert_equal "$(path_owner_for /var/srv/wallpapers)" smores:smores
     assert_equal "$(path_owner_for /var/srv/photos)" 1000:1000
@@ -1126,20 +1110,13 @@ STUB
     # tail is the expectation the runbook names.
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "${#raw_merge_order[@]}" 9
+    assert_equal "${#raw_merge_order[@]}" 8
     assert_equal "${raw_merge_order[-2]}" raw/music
     assert_equal "${raw_merge_order[-1]}" raw/photos
     for key in "${dataset_order[@]}"; do
         [[ $key == raw/* ]] || continue
         printf '%s\n' "${raw_merge_order[@]}" | grep -qxF "$key" || fail "$key is not in the merge order"
     done
-}
-
-@test "the raw git ACL stays declared for its directory" {
-    # shellcheck source=/dev/null
-    source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(path_acl_for /var/srv/git)" 'u:1000:rwX,m::rwx'
-    assert_equal "$(path_acl_default_for /srv/git)" 'd:u:1000:rwX,d:m::rwx'
 }
 
 @test "init-zpool applies a raw project quota only when the root is mounted" {

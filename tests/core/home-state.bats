@@ -53,8 +53,8 @@ unit_dir() { # dir name environment
 
 @test "the check reports an unlisted path and refuses the paths that stay out" {
     # One check run, four home paths: an unknown cache heap is a finding, and the
-    # derived and already-backed-up trees are findings that carry the reason the
-    # class refuses them instead of the generic "not declared" message.
+    # derived and out-of-scope trees are findings that carry the reason the class
+    # refuses them instead of the generic "not declared" message.
     units=$BATS_TEST_TMPDIR/units
     unit_dir "$units" rogue XDG_CACHE_HOME=%h/.cache/rogue
     unit_dir "$units" derived XDG_CACHE_HOME=%h/.local/bin
@@ -64,7 +64,7 @@ unit_dir() { # dir name environment
     assert_check_finding "/var/home/smores/.cache/rogue is not a declared home_state path"
     assert_check_finding "/var/home/smores/.local/bin is derived from the toolchain"
     assert_check_finding "/var/home/smores/.local/share/mise/shims is derived from the toolchain"
-    assert_check_finding "/var/home/smores/Repos is a symlink into raw/git"
+    assert_check_finding "/var/home/smores/Repos is out of scope: the clone root is remote-backed"
 }
 
 @test "the check reports a declared path over its bound" {
