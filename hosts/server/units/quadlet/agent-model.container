@@ -4,16 +4,18 @@
 #
 # `-c 196608 --parallel 3 --kv-unified` is one shared 196608-token pool across
 # three sequences, not three 65k slices: in unified mode each slot can grow to
-# the full pool, so the main session can pass 150k while title, summary and
-# compaction run beside it. The pool is one KV cache; the third slot is scheduler
-# concurrency, not a separate cache.
+# the full pool, so the main session can pass 150k while title and other small
+# utility requests run beside it. The pool is one KV cache; the third slot is
+# scheduler concurrency, not a separate cache.
 #
 # Measured on 2026-12-11 with the IQ4_XS shards: 22,168 MiB resident on the card,
 # 2,408 MiB (2.35 GiB) headroom, `n_slots = 3`, `n_ctx_slot = 196608`,
-# `kv_unified = true`. The assistant config pins 180,224 tokens so it compacts
-# before it can fill the whole shared pool and starve the utility slots. If a
-# later llama.cpp build or a different quant loses that headroom, drop to the
-# measured 131,072 pool (21,176 MiB, 3.32 GiB) before reaching for UD-Q3_K_XL.
+# `kv_unified = true`. The assistant config names that full slot and keeps a 15%
+# compaction buffer (compacting at 167,117 tokens), with background compaction
+# off: the pool cannot hold a main session and a background summary at once, so
+# the summary runs only when the session is due. If a later llama.cpp build or a
+# different quant loses that headroom, drop to the measured 131,072 pool
+# (21,176 MiB, 3.32 GiB) before reaching for UD-Q3_K_XL.
 #
 # The model file is fetched by hand into the cache root
 # (hosts/server/runbook.md, "Fetch the pinned model") and mounted read-only: it is a
@@ -62,8 +64,9 @@ SecurityLabelType=nvidia_container_t
 #
 # `-c` is the TOTAL context and `--kv-unified` makes the three sequences share
 # that pool instead of splitting it; 196608 is the pool, not a per-slot slice.
-# The assistant config compacts at 180,224 tokens, which leaves room for the
-# utility slots. `-ub 128` is what makes the prompt graph fit: at the default 512
+# The assistant config names the full slot and compacts at 167,117 tokens (a 15%
+# buffer), synchronously so no background summary shares the pool. `-ub 128` is
+# what makes the prompt graph fit: at the default 512
 # it wants a compute buffer the card cannot allocate. `-ctk/-ctv q8_0` halves the
 # KV cache and needs `-fa on`, which also keeps the attention graph small.
 # One line, not a backslash continuation: Quadlet's parser is the thing that has
