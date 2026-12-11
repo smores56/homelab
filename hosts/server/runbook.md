@@ -2175,64 +2175,6 @@ If the boot fails, restore the pre-window `immich-postgres` snapshot and
 `immich.dump`, move `admin/*` back under `library/`, move the media trees back
 into `/srv/photos`, and start the previous image.
 
-### 5.15 Prove the sysext merge (T1 spike)
-
-The spike answers one question before any unit moves: does a signed system
-extension merge into `/usr`, and does `daemon-reload` make its unit visible
-without touching the host `/etc`? It is throwaway: one unit, one release file,
-one self-signed key.
-
-The workstation is bootc, so `erofs-utils` goes into a transient overlay for
-the spike; the production build is CI (T2).
-
-```sh
-sudo dnf install --transient erofs-utils
-scripts/sysext-spike.sh build --out /tmp/sysext-spike
-scp /tmp/sysext-spike/spike.sysext.raw smortress:/tmp/
-```
-
-Use an empty `--out` directory: the script reuses the key and certificate it
-finds there.
-
-On smortress, as root, install the DDI and merge it. `--image-policy=root=verity`
-checks the verity hash; the signature trust store is T2.
-
-```sh
-sudo install -d -m 0755 /var/lib/extensions
-sudo install -m 0644 /tmp/spike.sysext.raw /var/lib/extensions/spike.sysext.raw
-sudo systemd-sysext refresh --image-policy=root=verity
-sudo systemctl daemon-reload
-sudo systemctl start sysext-spike.service
-systemctl is-active sysext-spike.service
-sudo systemd-sysusers; echo "sysusers=$?"
-sudo systemctl restart user-password; echo "password=$?"
-sudo journalctl -u user-password -b --no-pager | tail -10
-```
-
-Expected: `Merged extensions into '/usr'`; `sysext-spike.service` is `active`;
-`systemd-sysusers` exits 0. The sysext does not overlay `/etc`, so the password
-unit's failure must be its own input
-(`smores-password-hash.yaml` missing or not sha512crypt), never
-`Permission denied`. Record both exit codes and the journal line.
-
-`device-mapper: ... Required key not available` is the untrusted signature
-partition: `root=verity` still sets up verity and ignores the signature, and the
-signed trust store is T2. This spike is the one place that policy is deliberate —
-it runs on a throwaway key — and it must never reach a real merge, which is
-`root=signed` (§5.17).
-
-Roll back the spike:
-
-```sh
-sudo rm -f /var/lib/extensions/spike.sysext.raw
-sudo systemd-sysext refresh
-sudo systemctl daemon-reload
-```
-
-`systemd-sysext.service` does not reload PID 1; the explicit `daemon-reload`
-after `refresh` is the step that makes the unit visible. That is the point this
-spike proves.
-
 ### 5.16 Stage the sysext verity key
 
 `publish-sysext.yml` signs with `SYSEXT_VERITY_KEY` and `SYSEXT_VERITY_CERT` in
@@ -2255,9 +2197,8 @@ Everything this host may change without a reboot rides one signed image under
 `/var/lib/extensions`: the workload units, the Quadlets, the programs they run and
 their configs. The line, the artifact list and the trust rule are
 `docs/conventions.md`; the recipe, the labels and the publish job are
-`lib/sysext/README.md`; §5.15 proved the merge and the reload, §5.16 staged the
-key, and §4.6/§4.10 remain the boot verdict and its drill. What follows is the
-plane's own operator surface.
+`lib/sysext/README.md`; §5.16 staged the key, and §4.6/§4.10 remain the boot
+verdict and its drill. What follows is the plane's own operator surface.
 
 ```sh
 sudo systemd-sysext status
@@ -2548,10 +2489,8 @@ name the tree still ships. The live check is `systemctl is-enabled <name>`, whic
 must answer `not-found` after that run.
 
 `bats tests/image/sysext-boundary.bats` holds the boundary, and
-`hosts/server/check.sh` holds the symlink and the timer's home. The first landing
-of the timer path on this host is still unproven; §5.15's merge is what has been
-observed, so the first run of the timer is the step that turns this section from a
-procedure into a record. Watch it with the three commands at the top.
+`hosts/server/check.sh` holds the symlink and the timer's home. Watch the next
+run with the three commands at the top.
 
 ### 5.18 Move mail and calendar pages into their raw datasets (#1267)
 
