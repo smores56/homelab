@@ -3154,14 +3154,14 @@ step to completion.
 7. Record the human sign-off below: lock/unlock, the data-plane read and write,
    and the phone pairing.
 
-Human sign-off (date, operator, result):
+Human sign-off (2026-12-11, Sam Mohr, passed):
 
-- [ ] `assistant.<tailnet>.ts.net` opens the assistant and `/api/info` authenticates.
-- [ ] `agent.<tailnet>.ts.net` opens the coding server; `opencode.<tailnet>` is gone.
-- [ ] The assistant offers `local/local-agent`; the vault refused a write and `todos` accepted one.
-- [ ] The laptop's tailnet legs answer 200; `sudo scripts/assistant-proof.sh`
+- [x] `assistant.<tailnet>.ts.net` opens the assistant and `/api/info` authenticates.
+- [x] `agent.<tailnet>.ts.net` opens the coding server; `opencode.<tailnet>` is gone.
+- [x] The assistant offers `local/local-agent`; the vault refused a write and `todos` accepted one.
+- [x] The laptop's tailnet legs answer 200; `sudo scripts/assistant-proof.sh`
       exits 0 and no nanobot container or image remains.
-- [ ] The phone paired with `assistant.<tailnet>.ts.net` and the desktop lists both servers.
+- [x] The phone paired with `assistant.<tailnet>.ts.net` and the desktop lists both servers.
 
 ## 6. Recover
 
