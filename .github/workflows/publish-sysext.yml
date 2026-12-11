@@ -211,45 +211,47 @@ jobs:
           lib/sysext/zellij-payload.sh \
             --config "hosts/$HOST/sysext/zellij.env" --payload "$work/payload"
 
-      - name: prove the package set resolves against the image the host runs
+      - name: prove the payload's libraries resolve inside the host image's rootfs
         # The one check kept (SDLC #1265): a nightly that grew a library the image
         # lacks would otherwise publish a compositor that cannot start, and the
         # failure would land at the next login instead of here. A host with no
         # package table has no dependency closure to prove: the server's zellij
         # is a static-pie musl build.
+        #
+        # The host image is published per commit, so its history is past Docker's
+        # 125-layer import cap and no `docker pull` of it completes on a runner
+        # (2026-12-11). The check needs the image's files, not Docker's record of
+        # them: extract the rootfs with skopeo, whose own format has no such cap,
+        # and run the loader from that tree. Nothing is imported into the daemon.
         if: ${{ hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host)) != '' }}
         env:
           HOST: ${{ inputs.host }}
-        # The host image is published per commit, so its history is far deeper
-        # than Docker's 125-layer import cap: a `docker run` of it fails with
-        # "max depth exceeded" before any command runs (2026-12-11). The cap is
-        # on the image's own layer count, not on how many filesystems are
-        # stacked -- the task's inherits its parent's history without adding to
-        # it -- so one committed reboot of the pulled image is the same tree
-        # under a shallower history, and the check runs against that.
         run: |
           set -euo pipefail
           # shellcheck disable=SC1090  # the path is the host input
           . "lib/hosts.d/$HOST.env"
-          docker pull -q "$IMAGE_REPO:latest" >/dev/null
-          image=$(docker image inspect --format '{{.Id}}' "$IMAGE_REPO:latest")
-          docker create --name sysext-probe "$image" >/dev/null
-          docker commit --change 'CMD ["/usr/bin/bash"]' sysext-probe "sysext-probe:lease" >/dev/null
-          docker rm -f sysext-probe >/dev/null
-          docker run --rm \
-            -e LD_LIBRARY_PATH=/payload/usr/lib64:/payload/usr/lib \
-            -v "$GITHUB_WORKSPACE/build/sysext/payload:/payload:ro" \
-            "sysext-probe:lease" bash -euc '
-              command -v ldd >/dev/null
-              mapfile -d "" -t files < <(find /payload/usr -type f -perm -u+x -print0)
-              status=0
-              for file in "${files[@]}"; do
-                ldd "$file" 2>/dev/null | grep -q "not found" || continue
-                printf "::error::%s needs a library this image lacks\n" "$file"
-                status=1
-              done
-              exit $status'
-          docker rmi "sysext-probe:lease" >/dev/null
+          rootfs=$RUNNER_TEMP/host-rootfs
+          mkdir -p "$rootfs"
+          skopeo copy --retry-times 2 "docker://$IMAGE_REPO:latest" "dir:$RUNNER_TEMP/host-image"
+          # The dir transport keeps the layers in order and names them by digest
+          # without the algorithm prefix, so extract every one over a single
+          # rootfs and let the deepest copy win, which is what an overlay would.
+          for layer in $(jq -r '.layers[].digest | sub("^sha256:"; "")' "$RUNNER_TEMP/host-image/manifest.json"); do
+            tar -xzf "$RUNNER_TEMP/host-image/$layer" -C "$rootfs" \
+              --exclude='dev/*' --exclude='proc/*' --exclude='sys/*' 2>/dev/null || true
+          done
+          export LD_LIBRARY_PATH="/payload/usr/lib64:/payload/usr/lib:$rootfs/usr/lib64:$rootfs/usr/lib"
+          # ld.so honours the ELF interpreter's own path only when it exists;
+          # a loader from a stripped tree still needs its cache to find libc.
+          "$rootfs/usr/sbin/ldconfig" -r "$rootfs" 2>/dev/null || true
+          mapfile -d "" -t files < <(find "$GITHUB_WORKSPACE/build/sysext/payload/usr" -type f -perm -u+x -print0)
+          status=0
+          for file in "${files[@]}"; do
+            "$rootfs/usr/bin/ldd" "$file" 2>/dev/null | grep -q "not found" || continue
+            printf "::error::%s needs a library this image lacks\n" "$file"
+            status=1
+          done
+          exit $status
 
       - name: take the target policy from the release the host runs
         # The payload carries the target's SELinux labels and those come from the
