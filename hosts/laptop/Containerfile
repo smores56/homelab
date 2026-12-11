@@ -210,10 +210,6 @@ RUN set -eux; \
     rm -rf /tmp/rpmfusion /tmp/rpmfusion-nonfree-release.rpm; \
     dnf5 clean all
 
-# flatpak stays for one transitional image: the native apps arrive in this same
-# update, then the user Flatpaks are uninstalled after their profiles migrate.
-# Remove flatpak and the /var/lib/flatpak tmpfiles entry once they are gone.
-#
 # systemd-container carries systemd-dissect, which sysext-update needs to read a
 # fetched extension's extension-release before it installs it. The dependency
 # closure no longer pulls it, so the package is explicit.
@@ -226,7 +222,7 @@ RUN set -eux; \
       mesa-dri-drivers mesa-vulkan-drivers mesa-libEGL mesa-libgbm libglvnd-egl \
       libva-intel-media-driver \
       default-fonts-core-sans glibc-langpack-en dconf gsettings-desktop-schemas \
-      gnome-keyring libsecret flatpak \
+      gnome-keyring libsecret \
       thunderbird evince \
       gtk4-layer-shell ncurses-term \
       fuse fuse-libs \
