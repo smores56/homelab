@@ -198,14 +198,14 @@ recipe=lib/sysext/build.sh
 }
 
 # The deep image (a publish per commit) is over Docker's 125-layer import cap,
-# so a bare `docker run` of it dies before the check looks at anything
-# (2026-12-11). The check therefore runs against one committed reboot of the
-# pulled image: the same tree, a history that fits under the cap.
-@test "the library proof runs the host image through a one-layer lease" {
-    run bash -c "grep -qF '\"\$IMAGE_REPO:latest\" bash' '$workflow'"
+# so no `docker pull` of it completes on a runner (2026-12-11). The check reads
+# the image's files without importing it: skopeo copies it to a dir and the
+# loader from that tree resolves the payload's binaries.
+@test "the library proof reads the host image without importing it" {
+    grep -qF 'skopeo copy --retry-times 2 "docker://$IMAGE_REPO:latest"' "$workflow"
+    grep -qF 'ldconfig" -r "$rootfs"' "$workflow"
+    run grep -qF 'docker pull -q "$IMAGE_REPO:latest"' "$workflow"
     assert_failure
-    grep -qF 'docker pull -q "$IMAGE_REPO:latest"' "$workflow"
-    grep -qF 'docker commit --change' "$workflow"
-    grep -qF '"sysext-probe:lease" bash -euc' "$workflow"
-    grep -qF 'docker rmi "sysext-probe:lease"' "$workflow"
+    run grep -qF 'docker run --rm \' "$workflow"
+    assert_failure
 }
