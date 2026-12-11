@@ -65,6 +65,7 @@ hosts/server/units/quadlet/agent-collect.network	/usr/share/containers/systemd/a
 hosts/server/units/quadlet/agent-waterfox.network	/usr/share/containers/systemd/agent-waterfox.network
 hosts/server/units/quadlet/agent-egress-proxy.container	/usr/share/containers/systemd/agent-egress-proxy.container
 hosts/server/units/quadlet/agent-media.container	/usr/share/containers/systemd/agent-media.container
+hosts/server/units/quadlet/browser.container	/usr/share/containers/systemd/browser.container
 hosts/server/scripts/restic-plane-common.sh	/usr/libexec/restic-plane-common
 hosts/server/scripts/restic-backup.sh	/usr/libexec/restic-backup
 hosts/server/scripts/restic-verify.sh	/usr/libexec/restic-verify

@@ -85,6 +85,11 @@ app_images=(
   # peer a browsing collector may reach. Built here because the policy and the
   # checks that enforce it are ours.
   'agent-egress|built:apps/agent_egress/image/Containerfile'
+  # The disposable browser agents drive (hosts/server/units/quadlet/browser.container):
+  # upstream headless Chromium with a CDP socket, mirrored because the host's
+  # default-reject policy trusts no upstream registry. The upstream tag is the
+  # hold: it is deliberately a Chromium build, not `latest`.
+  'browser|docker.io/chromedp/headless-shell:160.0.8195.19'
 )
 
 # app_image_upstream NAME -> the row's upstream reference, which is the hold the

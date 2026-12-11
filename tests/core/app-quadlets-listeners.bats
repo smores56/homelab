@@ -19,9 +19,11 @@ setup() { aq_setup; }
 # deliberately not a Serve route. 18003 is the hosted proxy: the agent reaches it
 # by container name on agent-general.network, so a tailnet path to it would only
 # widen who can spend the provider key, and 18009 is the TinyFish MCP proxy, which
-# holds the search key for the same reason. The two agent WebUIs are not here:
-# they answer on their own Services (18007 and 18008).
-readonly no_serve_ports=(18003 18009)
+# holds the search key for the same reason. 9222 is the agent browser's CDP
+# socket: it authenticates nobody, so a route would hand every tailnet peer a
+# browser, and its only client runs on this host. The two agent WebUIs are not
+# here: they answer on their own Services (18007 and 18008).
+readonly no_serve_ports=(18003 18009 9222)
 
 # Loopback listeners that reach the tailnet through a proxy the image ships rather
 # than through a route of their own. The Syncthing GUI refuses a foreign Host, so
