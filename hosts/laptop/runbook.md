@@ -269,7 +269,7 @@ over a tree whose identity was just replaced.
 Nothing reboots this laptop for you. The image follows
 `ghcr.io/smores56/homelab/laptop:latest` and stages what the tag names; the
 reboot is the update, and it is yours to ask for. The updater is the rendered
-`platform-update.timer` -> `platform-update.service`, whose `bootc upgrade` takes no
+`image-update.timer` -> `image-update.service`, whose `bootc upgrade` takes no
 argument on this host: one daily window, persistent, so a window missed while the
 laptop was off runs at the next resume. The vendor
 `bootc-fetch-apply-updates.timer` is masked at build time -- it would run `bootc
@@ -292,15 +292,15 @@ Check what is waiting, then reboot and check what came back:
 ```sh
 bootc status                        # the deployment names laptop:latest
 sudo bootc upgrade --check          # read-only: has the tag moved?
-systemctl list-timers platform-update.timer   # the window the stage runs in
-systemctl cat platform-update.service         # one ExecStart, and no --apply
+systemctl list-timers image-update.timer   # the window the stage runs in
+systemctl cat image-update.service         # one ExecStart, and no --apply
 rpm-ostree status                             # a deployment marked "Staged: yes"
 sudo systemctl reboot
 rpm-ostree status                             # that version is now booted
 ```
 
 This host stages and a person reboots, which is the one update rule the fleet
-shares: the laptop's rendered `platform-update.service` passes no argument while
+shares: the laptop's rendered `image-update.service` passes no argument while
 the servers pass `--apply`. A deployment pinned to a digest does not move on its
 own -- `bootc upgrade` re-resolves the digest forever -- so a laptop installed
 before the rule takes
@@ -419,8 +419,8 @@ the booted deployment have to agree, and "the session survived the window" is
 the second fact this image exists for.
 
 ```sh
-systemctl list-timers platform-update.timer   # NEXT the next window, LAST the last
-systemctl cat platform-update.service         # one ExecStart, and no --apply
+systemctl list-timers image-update.timer   # NEXT the next window, LAST the last
+systemctl cat image-update.service         # one ExecStart, and no --apply
 cat ~/.local/state/bootc-update-pending       # version=<staged>, command=sudo systemctl reboot
 rpm-ostree status                             # booted: unchanged, and one "Staged: yes"
 uptime -s                                     # the session that started before the window
@@ -443,7 +443,7 @@ previous deployment is queued for the next boot and the booted one becomes the
 rollback. It does not reboot by itself, and a staged upgrade that has not been
 applied is discarded; booting the previous deployment and running it again
 swaps back. Nothing re-applies the reverted deployment: the vendor applier is
-masked and the platform timer only stages, so the drill may run at any hour,
+masked and the image update timer only stages, so the drill may run at any hour,
 though outside 04:00 no window stages in the middle of it.
 
 ```sh

@@ -16,7 +16,7 @@
 # log line. The config is copied only when it is absent: the runtime and the WebUI
 # rewrite config.json and an operator edits the copy in the dataset, so reconciling
 # the template onto a live deployment at every boot would silently revert both. The
-# platform still owns one field in that document: the WebUI password, rewritten at
+# image still owns one field in that document: the WebUI password, rewritten at
 # every boot from the decrypted `agent-ui-<deployment>-password` secret, because
 # nanobot reads it from `channels.websocket.tokenIssueSecret` and offers no `_FILE`
 # variant. Rotating the secret is therefore a `sops` edit and a restart, not a

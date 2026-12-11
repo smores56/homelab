@@ -116,7 +116,7 @@ fi
 # rendering one is what this catches.
 plane=$(mktemp -d)
 templates=$(mktemp -d)
-cp "$repo"/lib/systemd/units/platform-update*.in \
+cp "$repo"/lib/systemd/units/image-update*.in \
   "$repo"/lib/systemd/units/tailscale-up.service.in \
   "$repo"/lib/systemd/units/firewall-tailscale.service.in "$templates"/
 if python3 "$repo/lib/systemd/render-units.py" --facts "$repo/lib/hosts.d/tang.env" \
@@ -155,15 +155,15 @@ fi
 
 # --- updates: stage, never reboot ---------------------------------------------
 
-update=$plane/platform-update.service
-timer=$plane/platform-update.timer
+update=$plane/image-update.service
+timer=$plane/image-update.timer
 if grep -qx 'ExecStart=/usr/bin/bootc upgrade' "$update" 2>/dev/null &&
   ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|--reboot|/usr/bin/reboot|systemctl reboot)' "$update" &&
   grep -q '^OnCalendar=Sun ' "$timer" &&
   grep -qx 'Persistent=true' "$timer" &&
   grep -qx 'RandomizedDelaySec=15m' "$timer" &&
   grep -qF 'systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer' Containerfile &&
-  grep -q 'platform-update.timer' Containerfile &&
+  grep -q 'image-update.timer' Containerfile &&
   grep -q 'tangd.socket tailscaled.service tailscale-up.service' Containerfile; then
   ok "the update unit only stages a deployment, and the build enables it while masking both updaters"
 else
@@ -205,9 +205,9 @@ if [[ $(jq -r '."ghcr.io/smores56/homelab"[0].keyPath' "$table" 2>/dev/null) == 
   [[ $(jq -r '.transports.docker[""] // "absent"' <<<"$rendered" 2>/dev/null) == absent ]] &&
   grep -qF 'render-policy.sh tang' Containerfile &&
   grep -qF '/etc/pki/containers/homelab.pub' Containerfile; then
-  ok "the host rejects by default and trusts only the platform repository under the tang key"
+  ok "the host rejects by default and trusts only the homelab repository under the tang key"
 else
-  bad "the host rejects by default and trusts only the platform repository under the tang key"
+  bad "the host rejects by default and trusts only the homelab repository under the tang key"
 fi
 
 # --- the CI that runs this checker ---------------------------------------------

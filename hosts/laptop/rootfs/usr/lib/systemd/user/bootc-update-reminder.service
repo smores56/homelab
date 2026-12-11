@@ -1,6 +1,6 @@
 [Unit]
-Description=Tell the person at the keyboard that platform-update staged an update
-# The rendered platform-update.service runs the plain `bootc upgrade` with no
+Description=Tell the person at the keyboard that image-update staged an update
+# The rendered image-update.service runs the plain `bootc upgrade` with no
 # --apply (lib/hosts.d/laptop.env sets PLANE_UPGRADE_ARGS empty), so an update
 # never lands on its own: it sits staged until someone reboots. The vendor
 # bootc-fetch-apply-updates.timer, which would stage and reboot, is masked at

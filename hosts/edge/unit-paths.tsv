@@ -26,11 +26,11 @@
 /sysroot	system	the ostree root is always mounted; `bootc rollback --apply` remounts it writable
 /tmp	system	tmpfs the OS mounts; bootc's SELinux install_t probe writes a scratch file there
 /var/lib/caddy	tmpfiles	Caddy's ACME account key and certificates live here and nothing else creates it, so every order would fail `mkdir /var/lib/caddy: permission denied`
-/var/lib/homelab/update	system	the platform update unit StateDirectory; systemd creates it before the sandbox, and its recorder appends the restart the window took
+/var/lib/homelab/update	system	the image update unit StateDirectory; systemd creates it before the sandbox, and its recorder appends the restart the window took
 /var/lib/copyparty	system	the file server StateDirectory; systemd creates it before the unit starts, and it is the only place copyparty writes (its salts and its --hist)
 /var/tmp	system	the OS owns it; bootc stages under it and PrivateTmp= confines the unit's copy
 /run/recovery	system	the reader RuntimeDirectory; systemd creates it before the unit starts
-/run/bootc	system	the platform update unit's RuntimeDirectory; systemd creates it before the unit starts, and bootc stages the image there
-/run/ostree	system	the platform update unit's RuntimeDirectory; systemd creates it before the unit starts, and ostree keeps its scratch state there
+/run/bootc	system	the image update unit's RuntimeDirectory; systemd creates it before the unit starts, and bootc stages the image there
+/run/ostree	system	the image update unit's RuntimeDirectory; systemd creates it before the unit starts, and ostree keeps its scratch state there
 /var/cache/recovery	system	the reader CacheDirectory; systemd creates it for the restic index cache
 /var/lib/extensions	system	the sysext unit ReadWritePaths it: systemd creates the path before the merge, and the release asset the updater installs is the only thing in it

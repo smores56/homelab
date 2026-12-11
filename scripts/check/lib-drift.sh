@@ -83,7 +83,7 @@ for host in server edge tang; do
     "greenboot/assertions\.d/$host/10-health\.sh"
 done
 
-# The platform plane: one authored body per role, rendered into each image at
+# The boot plane: one authored body per role, rendered into each image at
 # build time. The roles are the templates, so a role added to lib/systemd/units/
 # is covered here without an edit -- and a second copy of it anywhere is a second
 # answer to what a host runs.
@@ -178,7 +178,7 @@ installs hosts/edge/Containerfile \
   lib/greenboot/assertions.d/edge/10-health.sh
 installs hosts/tang/Containerfile \
   lib/systemd/render-units.py \
-  'lib/systemd/units/platform-update*.in' \
+  'lib/systemd/units/image-update*.in' \
   'lib/systemd/units/tailscale-up.service.in' \
   'lib/systemd/units/firewall-tailscale.service.in' \
   lib/hosts.d/tang.env \
@@ -192,7 +192,7 @@ installs hosts/tang/Containerfile \
 installs hosts/laptop/Containerfile \
   lib/systemd/render-units.py \
   'lib/systemd/units/sysext-*.in' \
-  'lib/systemd/units/platform-update*.in' \
+  'lib/systemd/units/image-update*.in' \
   lib/hosts.d/laptop.env \
   lib/containers/cosign.pub \
   lib/containers/policy.json \
@@ -281,10 +281,10 @@ fi
 # glob here and a COPY line there are the same statement, and the render below is
 # what proves they still name the same units.
 plane_sets=(
-  'server|lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in platform-update*.in sysext-*.in tailscale-up.service.in'
+  'server|lib/systemd/units/ /run/build/units/|boot-counter*.in boot-rw.service.in deploy-page@.service.in image-update*.in sysext-*.in tailscale-up.service.in'
   'edge|lib/systemd/units/ /run/build/units/|*.in'
-  'laptop|lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/|sysext-*.in platform-update*.in'
-  'tang|lib/systemd/units/platform-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in /run/build/units/|platform-update*.in tailscale-up.service.in firewall-tailscale.service.in'
+  'laptop|lib/systemd/units/sysext-*.in lib/systemd/units/image-update*.in /run/build/units/|sysext-*.in image-update*.in'
+  'tang|lib/systemd/units/image-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in /run/build/units/|image-update*.in tailscale-up.service.in firewall-tailscale.service.in'
 )
 for entry in "${plane_sets[@]}"; do
   host=${entry%%|*}
@@ -323,7 +323,7 @@ for entry in "${plane_sets[@]}"; do
       fail "$host renders its set under the template names" \
         "rendered [${got% }], want [${want% }]"
     fi
-    for unit in platform-update.service platform-update.timer; do
+    for unit in image-update.service image-update.timer; do
       if [[ -f $out/$unit ]]; then
         ok "$host's update ships the rendered $unit"
       else

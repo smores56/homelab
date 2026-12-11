@@ -36,7 +36,7 @@ source lib/pins.env
 # shellcheck source=../../lib/hosts.d/server.env disable=SC1091
 source lib/hosts.d/server.env
 
-# The platform plane is rendered into the image at build time: the repository
+# The boot plane is rendered into the image at build time: the repository
 # holds the templates and this host's values, not the unit text. Render the set
 # the build would install, once, for every section that reads a unit.
 plane_units=$(mktemp -d)

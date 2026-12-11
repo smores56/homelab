@@ -692,7 +692,7 @@ One sitting, in this order — step 1 can block everything after it.
 
 ### 4.3 Create the deploy plane's check
 
-One dead-man check covers the deploy plane: a clean platform update pings it, and
+One dead-man check covers the deploy plane: a clean image update pings it, and
 a run of a deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
 `notifications` in `secrets/boot.json`, which the decrypt unit writes to
 `/run/homelab/secrets/notifications.yaml`, and `deploy-page` reads that key
@@ -711,13 +711,13 @@ prints the URL.
 
 ### 4.4 The operator's view of the deploy state
 
-`bootc status` is the image a host runs. The platform update journals the
+`bootc status` is the image a host runs. The image update journals the
 deployment it staged or switched to, and the timers below are the only schedules
 that move it.
 
 ```sh
 sudo bootc status
-journalctl -u platform-update -b --no-pager -n 50
+journalctl -u image-update -b --no-pager -n 50
 ```
 
 Run repository commands only from the operator checkout
@@ -729,8 +729,8 @@ it. `dotfiles` creates the root only on a host whose machine layer does not.
 
 ### 4.5 The two timers
 
-`platform-update.timer` fires at 03:00 America/New_York and starts
-`platform-update.service`, whose whole `ExecStart` is
+`image-update.timer` fires at 03:00 America/New_York and starts
+`image-update.service`, whose whole `ExecStart` is
 `bootc upgrade --apply --soft-reboot=auto`. The deployment tracks the published
 tag (`server:latest`), so the pull follows it, stages what it finds, and `--apply`
 takes the restart only when the run staged something -- in userspace when the new
@@ -743,7 +743,7 @@ polls GitHub; the published tag is the reference. The edge runs the same shape a
 To move the box before its window, start that unit; it is the only lever:
 
 ```sh
-sudo systemctl start platform-update.service
+sudo systemctl start image-update.service
 ```
 
 `bootc upgrade --check` is the read-only probe: it pulls metadata and answers
@@ -754,16 +754,16 @@ digest forever -- so such a host takes
 once.
 
 ```sh
-systemctl list-timers platform-update.timer
-systemctl status platform-update.service
-journalctl -u platform-update.service -b --no-pager
+systemctl list-timers image-update.timer
+systemctl status image-update.service
+journalctl -u image-update.service -b --no-pager
 ```
 
 The switch is what restarts: `bootc switch --apply` restarts into the new
 deployment in userspace when the deployment is soft-reboot capable, and takes
 the full boot otherwise; either way the 03:00 window applies the new image and
 greenboot judges the next boot. On the soft path `-b` still covers the switch,
-because a soft reboot keeps the boot id, so the platform unit's `-b` journal line
+because a soft reboot keeps the boot id, so the image update unit's `-b` journal line
 includes the run that switched.
 
 `TimeoutStartSec=8000` is the net under a wedged registry, not a normal budget. A
@@ -772,7 +772,7 @@ which reads `/run/homelab/secrets/notifications.yaml`, so a host whose secret
 was never seeded says so in the journal instead of paging nowhere.
 
 A successful window ends with the restart it asked bootc for, and systemd sends
-that restart as `SIGTERM` to `platform-update.service`. The unit names the signal
+that restart as `SIGTERM` to `image-update.service`. The unit names the signal
 in `SuccessExitStatus=SIGTERM` because `Type=oneshot` is the one service type
 systemd does not already read `SIGTERM` as a clean exit for: a staged update that
 restarts is `success`, not `failed`, and `OnFailure=` is never requested on that
@@ -826,7 +826,7 @@ by publishing a new image, and the rollback only puts the previous one back.
 ### 4.7 A restored or rebuilt host
 
 There is no deploy record to seed: `bootc status` is the image the host runs, and
-the platform update and the runtime extension are pull-only, so a restored host
+the image update and the runtime extension are pull-only, so a restored host
 reaches the same state on its next window and merge.
 
 ```sh
@@ -893,18 +893,18 @@ counter or the update units.
 #### Observation — safe, after every deploy
 
 ```sh
-systemctl list-timers platform-update.timer
-# NEXT 03:00 for the platform, LAST the last real run
-sudo journalctl -u platform-update.service --no-pager
-# one `bootc switch` per platform run, and no `Failed with result 'exit-code'`;
-# no `-b`, because a platform run that switched is journaled in the boot it left
+systemctl list-timers image-update.timer
+# NEXT 03:00 for the image update, LAST the last real run
+sudo journalctl -u image-update.service --no-pager
+# one `bootc upgrade` per image update run, and no `Failed with result 'exit-code'`;
+# no `-b`, because a run that restarted is journaled in the boot it left
 sudo bootc status
 # booted: the deployment the host runs; staged: empty until a window pulls again
 sudo grub2-editenv /boot/grub2/grubenv list
 # boot_success=1 boot_counter=3 and no `default` line — the counter at rest
 ```
 
-The platform unit's `-b` output is empty after a 03:00 run that switched and
+The image update unit's `-b` output is empty after a 03:00 run that restarted and
 rebooted: its lines belong to the boot it left, so read it without `-b` for the
 last window.
 
@@ -992,7 +992,7 @@ red for hours (`#1220`).
 
 | check | period / grace | answered by | pushover |
 | --- | --- | --- | --- |
-| `smortress-deploy` | 5m / 15m | the platform update and `deploy-page` on a failed unit | high |
+| `smortress-deploy` | 5m / 15m | the image update and `deploy-page` on a failed unit | high |
 | `smortress-restic` | 1h / 45m | `restic-verify.timer` at `*:40` | high |
 | `smoresnet-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
 | `smoresnet-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
@@ -1060,7 +1060,7 @@ gh run watch --repo smores56/homelab
 ```
 
 A green run prints every mirrored reference. **Make each GHCR package public and
-confirm the unauthenticated inspect answers before the platform image that names
+confirm the unauthenticated inspect answers before the host image that names
 it is deployed**: a private package is a failed pull on the first boot.
 
 **Immich stays on v3.0.3 until the cutover restore has passed**: its database was
@@ -1078,8 +1078,8 @@ would boot with no application Quadlet in either artifact until the extension
 landed. Publish both, then on the host:
 
 ```sh
-sudo systemctl start smortress-sysext-update.service   # fetch, verify, merge, apply
-sudo systemctl start smortress-platform-update.service # resolve the tag and switch
+sudo systemctl start sysext-update.service   # fetch, verify, merge, apply
+sudo systemctl start image-update.service    # run the update window now
 sudo systemctl reboot
 ```
 
@@ -1538,7 +1538,7 @@ Hold the deploy before the unit change reaches `main`, because the poll applies
 an image whenever it lands:
 
 ```sh
-sudo systemctl stop platform-update.timer
+sudo systemctl stop image-update.timer
 ```
 
 Take a rollback point and stop the application:
@@ -1575,7 +1575,7 @@ sudo journalctl -u immich-server.service -b | grep 'Media location changed'
 sudo hosts/server/scripts/immich-media-split.sh --verify
 sudo podman exec immich-postgres psql -U immich -d immich -tAc \
   "select (select count(*) from asset), (select count(*) from album), (select count(*) from person)"
-sudo systemctl start platform-update.timer
+sudo systemctl start image-update.timer
 ```
 
 Expect 17,630 assets, 37 albums and 583 people, no derived directory under

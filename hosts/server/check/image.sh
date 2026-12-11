@@ -15,7 +15,7 @@ else
   ok "base image is neither :latest nor digest-pinned"
 fi
 if [[ -n ${IMAGE_REPO:-} ]]; then ok "image repository is set"; else bad "image repository is set"; fi
-update_unit=$plane_units/platform-update.service
+update_unit=$plane_units/image-update.service
 # The deployment tracks the published tag, so the update names no repository and
 # resolves no digest: `bootc upgrade` pulls the reference the host already boots,
 # and `--apply --soft-reboot=auto` restarts only when the run staged something,
@@ -37,8 +37,8 @@ check "the daily update counts its own restart as success" \
 # was written for cannot fail for the reason it exists.
 update_fixture=$(mktemp -d)
 printf '%s\n' "ExecStart=/bin/sh -c 'digest=\$(skopeo inspect --format \"{{.Digest}}\" docker://ghcr.io/x/server:latest)'" \
-  >"$update_fixture/platform-update.service"
-if update_upgrades_the_deployment "$update_fixture/platform-update.service"; then
+  >"$update_fixture/image-update.service"
+if update_upgrades_the_deployment "$update_fixture/image-update.service"; then
   bad "a digest-resolving update is refused"
 else
   ok "a digest-resolving update is refused"
@@ -85,7 +85,7 @@ check "Containerfile leaves Podman's auto-update timer alone" \
 check "the pre-update snapshot timer is started from tmpfiles" \
   has 'state-snapshot.timer - - - - /usr/lib/systemd/system/state-snapshot.timer' \
   hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
-check "Containerfile enables the platform update timer" has 'platform-update.timer' hosts/server/Containerfile
+check "Containerfile enables the image update timer" has 'image-update.timer' hosts/server/Containerfile
 # The terminal's binary is the extension's: the host pins a zellij-build
 # release, the publish stages it into the payload, and the image installs none.
 check "the image installs no zellij" \

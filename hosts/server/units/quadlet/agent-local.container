@@ -14,7 +14,7 @@
 # agent-ui-personal-password secret.
 #
 # ReadOnly=false is deliberate: nanobot writes its config, sessions, workspace
-# and caches under the instance root (/opt/data). User=1000 is the platform
+# and caches under the instance root (/opt/data). User=1000 is the shared
 # convention and the owner of the dataset, so the runtime runs unprivileged from
 # the start and every capability drops.
 #

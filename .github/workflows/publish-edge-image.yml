@@ -15,7 +15,7 @@
 # policy-checked pull.
 #
 # Push and workflow_dispatch only, so a pull_request run never sees this file.
-# This workflow builds and publishes; it tells nobody. The daily platform update
+# This workflow builds and publishes; it tells nobody. The daily image update
 # timer on the host is what pulls the published image, so a merge lands without a
 # workflow reaching the host.
 #

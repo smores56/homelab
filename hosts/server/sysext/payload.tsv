@@ -11,7 +11,7 @@
 #
 # The Restic plane is the first payload (SDLC #1239, T5). Its units and programs
 # are not in deploy-units.txt -- a backup-plane fault must page, not roll the
-# platform digest back -- so nothing greenboot requires before it marks a boot
+# boot digest back -- so nothing greenboot requires before it marks a boot
 # good lives here. The image takes these rows back out with
 # lib/sysext/prune-image.sh, and every unit with an [Install] section below is
 # started by a tmpfiles symlink (hosts/server/rootfs/etc/tmpfiles.d/homelab.conf)
@@ -117,7 +117,7 @@ hosts/server/units/systemd/syncthing-gui-proxy.service	/usr/lib/systemd/system/s
 
 # The GitHub capture (SDLC #1240). Its program and its units ride the extension
 # for the same reason as the Restic plane's: the tool it drives is content of the
-# pinned runtime image, and a capture fault must page, not roll the platform
+# pinned runtime image, and a capture fault must page, not roll the boot
 # digest back. The timer is started by a tmpfiles link like the plane's.
 hosts/server/scripts/repo-archive-capture.sh	/usr/libexec/repo-archive-capture
 hosts/server/units/systemd/repo-archive.service	/usr/lib/systemd/system/repo-archive.service

@@ -459,20 +459,20 @@ plane_render=
 # would hide the case the flag exists for, an image that lost a unit. Rendering
 # is for the repository tree, which holds the templates and not the unit text.
 if $doctrine && [[ $root == "$repo/hosts/edge/rootfs" ]] &&
-  [[ ! -f $plane_units/platform-update.service ]]; then
+  [[ ! -f $plane_units/image-update.service ]]; then
   plane_render=$(mktemp -d)
   if python3 "$repo/lib/systemd/render-units.py" \
     --facts "$repo/lib/hosts.d/edge.env" \
     --templates "$repo/lib/systemd/units" --out "$plane_render"; then
     plane_units=$plane_render
   else
-    bad "the platform plane renders"
+    bad "the boot plane renders"
   fi
 fi
-update_service=$plane_units/platform-update.service
-update_timer=$plane_units/platform-update.timer
+update_service=$plane_units/image-update.service
+update_timer=$plane_units/image-update.timer
 
-platform_update_ships() {
+image_update_ships() {
   # One command, and it resolves nothing: the deployment tracks the published
   # tag, so `bootc upgrade` pulls the reference the host already boots and
   # `--apply` restarts only when the run staged something -- in userspace on a
@@ -498,7 +498,7 @@ platform_update_ships() {
   ! grep -qE '^(Persistent|RandomizedDelaySec)=' "$update_timer" || return 1
   grep -qxF 'WantedBy=timers.target' "$update_timer" || return 1
   $doctrine || return 0
-  grep -qE '^[[:space:]]+platform-update\.timer \\$' "$containerfile" &&
+  grep -qE '^[[:space:]]+image-update\.timer \\$' "$containerfile" &&
     grep -qE 'systemctl mask .*bootc-fetch-apply-updates\.timer' "$containerfile"
 }
 
@@ -712,6 +712,10 @@ personal_site_serves() {
   # row at the path Caddy reads. A root the manifest does not back would serve an
   # empty page on a box whose image no longer carries the site.
   $doctrine || return 0
+  # Those rows sit outside rootfs/, and stage.sh resolves them against /run/build,
+  # so the build must copy this tree in beside the rootfs. Without it the build
+  # fails at "missing source" before the payload ever reaches an image.
+  grep -qF "COPY $site/ /run/build/site/" "$containerfile" || return 1
   while IFS= read -r file; do
     rel=${file#"$repo/$site/"}
     payload_has_row "$payload" "$site/$rel" "$served/$rel" || return 1
@@ -860,7 +864,7 @@ check 'every unit the edge needs is enabled' units_enabled
 check_build 'no secret, key or operator file is in the image' no_secret_in_the_image
 check_build 'the base is a stream tag and the build records its digest' base_is_a_stream_tag
 check_build 'a pull_request workflow runs this checker on the edge tree' pull_request_runs_this_checker
-check 'the daily platform update ships' platform_update_ships
+check 'the daily image update ships' image_update_ships
 check_build 'every path the units name is created before boot' unit_paths_check
 # A boot with no network still needs the Caddy runtime: the reader, the file
 # server and the config all ride the extension, so the image carries this host's

@@ -1055,7 +1055,7 @@ One sitting, in this order — step 1 can block everything after it.
 
 ### 4.3 Create the deploy plane's check
 
-One dead-man check covers the deploy plane: a clean platform update pings it, and
+One dead-man check covers the deploy plane: a clean image update pings it, and
 a run of a deploy unit that fails pages it. The URL is the `smortress-deploy:` line of
 `notifications` in `secrets/boot.json`, which the decrypt unit writes to
 `/run/homelab/secrets/notifications.yaml`, and `deploy-page` reads that key
@@ -1074,13 +1074,13 @@ prints the URL.
 
 ### 4.4 The operator's view of the deploy state
 
-`bootc status` is the image a host runs. The platform update journals the
+`bootc status` is the image a host runs. The image update journals the
 deployment it staged or switched to, and the timers below are the only schedules
 that move it.
 
 ```sh
 sudo bootc status
-journalctl -u platform-update -b --no-pager -n 50
+journalctl -u image-update -b --no-pager -n 50
 ```
 
 Run repository commands only from the operator checkout
@@ -1093,8 +1093,8 @@ are mountpoints; the image never writes into `$HOME`.
 
 ### 4.5 The update timers
 
-`platform-update.timer` fires at 03:00 America/New_York and starts
-`platform-update.service`, whose whole `ExecStart` is
+`image-update.timer` fires at 03:00 America/New_York and starts
+`image-update.service`, whose whole `ExecStart` is
 `bootc upgrade --apply --soft-reboot=auto`. The deployment tracks the published
 tag (`server:latest`), so the pull follows it, stages what it finds, and `--apply`
 takes the restart only when the run staged something -- in userspace when the new
@@ -1107,7 +1107,7 @@ polls GitHub; the published tag is the reference. The edge runs the same shape a
 To move the box before its window, start that unit; it is the only lever:
 
 ```sh
-sudo systemctl start platform-update.service
+sudo systemctl start image-update.service
 ```
 
 `bootc upgrade --check` is the read-only probe: it pulls metadata and answers
@@ -1152,18 +1152,18 @@ rollback to that snapshot (5.12). It is not `Persistent=` either: a host that wa
 off is not owed an update, and a missed run must not fire during a restore drill.
 
 ```sh
-systemctl list-timers platform-update.timer state-snapshot.timer
-systemctl status platform-update.service state-snapshot.service
-journalctl -u platform-update.service -u state-snapshot.service -b --no-pager
+systemctl list-timers image-update.timer state-snapshot.timer
+systemctl status image-update.service state-snapshot.service
+journalctl -u image-update.service -u state-snapshot.service -b --no-pager
 ```
 
-The platform update is what restarts: `bootc upgrade --apply` hands the staged
+The image update is what restarts: `bootc upgrade --apply` hands the staged
 deployment to a userspace restart when it is soft-reboot capable and takes a
 full boot when it is not -- that is what bootc's `--apply` is -- so the 03:00
 window ends in a fresh userspace either way, and greenboot judges that boot.
 
-A soft reboot keeps `_BOOT_ID`, so the platform unit's `-b` journal line covers
-both the run that staged the deployment and the userspace that restarted: read
+A soft reboot keeps `_BOOT_ID`, so the image update unit's `-b` journal line
+covers both the run that staged the deployment and the userspace that restarted: read
 it with `-b` in that window. Only a full-reboot window puts the run in the
 previous boot, where the journal shows it without `-b`.
 
@@ -1173,7 +1173,7 @@ which reads `/run/homelab/secrets/notifications.yaml`, so a host whose secret
 was never seeded says so in the journal instead of paging nowhere.
 
 A successful window ends with the restart it asked bootc for, and systemd sends
-that restart as `SIGTERM` to `platform-update.service`. The unit names the signal
+that restart as `SIGTERM` to `image-update.service`. The unit names the signal
 in `SuccessExitStatus=SIGTERM` because `Type=oneshot` is the one service type
 systemd does not already read `SIGTERM` as a clean exit for: a staged update that
 restarts is `success`, not `failed`, and `OnFailure=` is never requested on that
@@ -1227,7 +1227,7 @@ by publishing a new image, and the rollback only puts the previous one back.
 ### 4.7 A restored or rebuilt host
 
 There is no deploy record to seed: `bootc status` is the image the host runs, and
-the platform update and the runtime extension are pull-only, so a restored host
+the image update and the runtime extension are pull-only, so a restored host
 reaches the same state on its next window and merge.
 
 ```sh
@@ -1331,18 +1331,18 @@ counter or the update units.
 #### Observation — safe, after every deploy
 
 ```sh
-systemctl list-timers platform-update.timer
-# NEXT 03:00 for the platform, LAST the last real run
-sudo journalctl -u platform-update.service --no-pager
-# one `bootc switch` per platform run, and no `Failed with result 'exit-code'`;
-# no `-b`, because a platform run that switched is journaled in the boot it left
+systemctl list-timers image-update.timer
+# NEXT 03:00 for the image update, LAST the last real run
+sudo journalctl -u image-update.service --no-pager
+# one `bootc upgrade` per image update run, and no `Failed with result 'exit-code'`;
+# no `-b`, because a run that restarted is journaled in the boot it left
 sudo bootc status
 # booted: the deployment the host runs; staged: empty until a window pulls again
 sudo grub2-editenv /boot/grub2/grubenv list
 # boot_success=1 boot_counter=3 and no `default` line — the counter at rest
 ```
 
-The platform unit's `-b` output is empty after a 03:00 run that switched and
+The image update unit's `-b` output is empty after a 03:00 run that restarted and
 rebooted: its lines belong to the boot it left, so read it without `-b` for the
 last window.
 
@@ -1430,7 +1430,7 @@ red for hours (`#1220`).
 
 | check | period / grace | answered by | pushover |
 | --- | --- | --- | --- |
-| `smortress-deploy` | 5m / 15m | the platform update and `deploy-page` on a failed unit | high |
+| `smortress-deploy` | 5m / 15m | the image update and `deploy-page` on a failed unit | high |
 | `smortress-restic` | 1h / 45m | `restic-verify.timer` at `*:40` | high |
 | `smoresnet-boot` | 1d / 6h | a green boot on the edge, and its failed switch | emergency |
 | `smoresnet-fleet` | 1d / 6h | `verify-fleet.yml`, daily at 04:23 | high |
@@ -1504,7 +1504,7 @@ gh run watch --repo smores56/homelab
 
 A green run prints every mirrored reference and each built image's image row for
 `scripts/quadlet-images.sh`. **Make each GHCR package public and confirm the
-unauthenticated inspect answers before the platform image that names it is
+unauthenticated inspect answers before the host image that names it is
 deployed**: a private package is a failed pull on the first boot.
 
 **Immich stays on v3.0.3 until the cutover restore has passed**: its database was
@@ -1523,8 +1523,8 @@ would boot with no application Quadlet in either artifact until the extension
 landed. Publish both, then on the host:
 
 ```sh
-sudo systemctl start sysext-update.service     # fetch, verify, merge, apply
-sudo systemctl start platform-update.service   # resolve the tag and switch
+sudo systemctl start sysext-update.service   # fetch, verify, merge, apply
+sudo systemctl start image-update.service    # run the update window now
 sudo systemctl reboot
 ```
 
@@ -2160,7 +2160,7 @@ Hold the deploy before the unit change reaches `main`, because the poll applies
 an image whenever it lands:
 
 ```sh
-sudo systemctl stop platform-update.timer
+sudo systemctl stop image-update.timer
 ```
 
 Take a rollback point and stop the application:
@@ -2197,7 +2197,7 @@ sudo journalctl -u immich-server.service -b | grep 'Media location changed'
 sudo hosts/server/scripts/immich-media-split.sh --verify
 sudo podman exec immich-postgres psql -U immich -d immich -tAc \
   "select (select count(*) from asset), (select count(*) from album), (select count(*) from person)"
-sudo systemctl start platform-update.timer
+sudo systemctl start image-update.timer
 ```
 
 Expect 17,630 assets, 37 albums and 583 people, no derived directory under
@@ -2599,7 +2599,7 @@ or the first pass refuses every ledger whose page file is not in the page tree.
 
 The units are the image's: `Containerfile` copies `hosts/server/units/` and the
 quadlets, and no row of `hosts/server/sysext/payload.tsv` names them. So
-`platform-update.service` is what lands them, and it reboots; a sysext
+`image-update.service` is what lands them, and it reboots; a sysext
 run updates none of them. Deploy first, then run this before the collectors'
 next pass:
 
@@ -2878,11 +2878,11 @@ readable until retention has cycled past 2026-12-09. Cache is not a rollback
 point: the way back is to move the trees again (below) or, for the model and
 container images, to re-fetch and re-pull.
 
-The new image must be published and signed before the window. Hold the platform
+The new image must be published and signed before the window. Hold the machine
 update so a deploy does not land between the move and the reboot:
 
 ```sh
-sudo systemctl stop platform-update.timer
+sudo systemctl stop image-update.timer
 sudo bootc status                    # the staged deployment names the branch image
 ```
 
@@ -2950,7 +2950,7 @@ Then start the application units and release the update timer:
 sudo systemctl start immich-valkey.service immich-postgres.service \
   immich-server.service immich-machine-learning.service
 sudo systemctl start agent-local.service agent-model.service
-sudo systemctl start platform-update.timer
+sudo systemctl start image-update.timer
 ```
 
 Prove the applications and one new upload, then record the result here:
@@ -2966,7 +2966,7 @@ cache dataset and its quotas are left in place because the previous image does
 not read them:
 
 ```sh
-sudo systemctl stop platform-update.timer
+sudo systemctl stop image-update.timer
 sudo systemctl stop immich-server.service immich-machine-learning.service \
   immich-valkey.service agent-model.service agent-local.service
 sudo hosts/server/scripts/migrate-cache.sh --rollback
@@ -2997,7 +2997,7 @@ between this move and T6 fails that group rather than reading the wrong tree.
 Hold the deploy so the image cannot move under the window:
 
 ```sh
-sudo systemctl stop platform-update.timer
+sudo systemctl stop image-update.timer
 ```
 
 Stop every writer and reader of the raw tree. The migration script refuses to
@@ -3055,7 +3055,7 @@ sudo zfs get -H -p -o value projectquota@7010 tank/raw
 `canmount=off`; each group directory must hold its files; `/srv/git` must carry
 the operator's writable ACL; and the archive's project quota must be
 `53687091200` bytes (50 GiB). A failure here is the stop point: run the rollback
-below, re-enable `platform-update.timer`, and report the failing command with its
+below, re-enable `image-update.timer`, and report the failing command with its
 output. Do not delete a legacy dataset to make a check pass.
 
 Start the writers again, in dependency order, and re-enable the deploy:
@@ -3068,7 +3068,7 @@ sudo systemctl start \
   immich-server.service tailscale-serve.service \
   repo-archive.timer \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer restic-verify.timer
-sudo systemctl start platform-update.timer
+sudo systemctl start image-update.timer
 sudo systemctl status immich-server.service navidrome.service syncthing.service --no-pager
 ```
 
@@ -3078,7 +3078,7 @@ place, hidden under the remounted trees, because a later forward run resumes fro
 the same snapshot rather than guessing which copy won:
 
 ```sh
-sudo systemctl stop platform-update.timer
+sudo systemctl stop image-update.timer
 sudo systemctl stop \
   immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service navidrome.service opdshelf.service pattern.service \
@@ -3096,7 +3096,7 @@ sudo systemctl start \
   immich-server.service tailscale-serve.service \
   repo-archive.timer \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer restic-verify.timer
-sudo systemctl start platform-update.timer
+sudo systemctl start image-update.timer
 ```
 
 `findmnt -T /srv/photos` must name `tank/raw/photos` again. The rollback loses
@@ -3118,7 +3118,7 @@ Stop the update timers and every application writer first. The migration refuses
 to run while a process is still using the account, so stop it before the plan:
 
 ```sh
-sudo systemctl stop platform-update.timer restic-backup-ssd.timer \
+sudo systemctl stop image-update.timer restic-backup-ssd.timer \
   restic-backup-hdd.timer restic-backup-r2.timer
 ```
 
@@ -3155,7 +3155,7 @@ The verify run fails unless the account is gone, the tenant's sysusers unit unde
 `--reown`). Record the result here and restart the timers:
 
 ```sh
-sudo systemctl start platform-update.timer restic-backup-ssd.timer \
+sudo systemctl start image-update.timer restic-backup-ssd.timer \
   restic-backup-hdd.timer restic-backup-r2.timer
 ```
 
@@ -3911,7 +3911,7 @@ containers down rather than unguarded.
 
 #### Apply on the live host
 
-Deploy this change the normal way -- the platform update window or a `bootc
+Deploy this change the normal way -- the image update window or a `bootc
 switch` and reboot -- and boot the deployment. The drop-in and the renderer
 arrive with the image; there is no hand copy onto the host. On that boot the
 network unit loaded the table before the containers started, so nothing else is

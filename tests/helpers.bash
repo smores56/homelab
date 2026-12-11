@@ -94,7 +94,7 @@ bats_skip() { skip "$2"; }
 # never mistaken for a proof.
 register_skip() { register "$1" bats_skip "$1" "$2"; }
 
-# render_plane <host> <outdir>: the platform units are rendered into the image
+# render_plane <host> <outdir>: the boot-plane units are rendered into the image
 # from lib/systemd/units/ and that host's facts, so a suite that asserts on one
 # renders it the same way instead of grepping a copy the tree no longer holds.
 render_plane() {

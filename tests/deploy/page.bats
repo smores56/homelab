@@ -59,7 +59,7 @@ EOF
 @test "a host pages the key it owns, not another host's" {
 	export DEPLOY_PING_KEY=smoresnet-boot
 
-	run "$page" platform-update.service
+	run "$page" image-update.service
 	assert_success
 	assert_equal "$(cat -- "$work/curl.config")" 'url = "https://hc.invalid/ping/edge/fail"'
 }

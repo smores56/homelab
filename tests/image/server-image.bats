@@ -356,14 +356,14 @@ contains() {
 
 # The daily update is enabled like every other unit in the image, and it reads the
 # shared state library and the output helpers the Containerfile copies in.
-@test "the edge image enables the daily platform update and ships what it reads" {
-	contains '      platform-update.timer \' "$edge_containerfile"
+@test "the edge image enables the daily image update and ships what it reads" {
+	contains '      image-update.timer \' "$edge_containerfile"
 	contains 'COPY scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
 	contains 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
 	local out=$BATS_TEST_TMPDIR/units
 	render_plane edge "$out"
-	contains 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$out/platform-update.service"
-	refute grep -qE 'skopeo|bootc switch' "$out/platform-update.service"
+	contains 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$out/image-update.service"
+	refute grep -qE 'skopeo|bootc switch' "$out/image-update.service"
 	# The counter is re-armed at rest by a unit the image enables.
 	contains '      boot-counter-arm.service \' "$edge_containerfile"
 }

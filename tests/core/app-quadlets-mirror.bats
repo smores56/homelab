@@ -20,7 +20,7 @@ setup() { aq_setup; }
 #     not just the index. Signing the index alone left every Quadlet pull on the
 #     first T5 boot failing with "A signature was required, but no signature
 #     exists".
-@test "platform digests skip attestation manifests" {
+@test "boot digests skip attestation manifests" {
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
   local fixture
@@ -32,7 +32,7 @@ setup() { aq_setup; }
     "sha256:aa sha256:bb"
 }
 
-@test "a single-manifest image yields no platform digests" {
+@test "a single-manifest image yields no boot digests" {
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
   assert_equal "$(printf '{"schemaVersion":2,"layers":[]}' | app_image_platform_digests)" ""

@@ -40,14 +40,14 @@ runbook=hosts/server/runbook.md
 # with a trigger whatever the last window left in /etc. The vendor bootc timer is
 # masked beside it.
 deploy_triggers_enabled_at_build() {
-    grep -qE "^[[:space:]]+platform-update\\.timer \\\\$" hosts/server/Containerfile
+    grep -qE "^[[:space:]]+image-update\\.timer \\\\$" hosts/server/Containerfile
 }
-register "the image enables the daily platform update timer" deploy_triggers_enabled_at_build
+register "the image enables the daily image update timer" deploy_triggers_enabled_at_build
 
 # Enablement in the enable list is not the same as enablement on the box: the build
 # reads the symlink systemctl wrote, which is what a boot follows.
 deploy_triggers_verified_at_build() {
-    grep -qF 'test -e /etc/systemd/system/timers.target.wants/platform-update.timer' \
+    grep -qF 'test -e /etc/systemd/system/timers.target.wants/image-update.timer' \
         hosts/server/Containerfile
 }
-register "the build fails when the platform update timer is not enabled" deploy_triggers_verified_at_build
+register "the build fails when the image update timer is not enabled" deploy_triggers_verified_at_build

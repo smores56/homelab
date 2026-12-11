@@ -11,7 +11,7 @@
 #   2. writes the WebUI password into that copy at every boot, from the
 #      decrypted `agent-ui-<deployment>-password` secret. nanobot reads the
 #      password from `channels.websocket.tokenIssueSecret` and offers no _FILE
-#      variant, so the platform owns this one field even though the operator
+#      variant, so the image owns this one field even though the operator
 #      owns the rest of the document;
 #   3. creates the collector directories and the hledger projection seed on the
 #      personal side.
@@ -33,7 +33,7 @@ die() {
 }
 
 # render_platform_fields CONFIG SECRET_FILE STATE < password
-# Reconcile the fields the platform owns in a deployment's config.json: the
+# Reconcile the fields the image owns in a deployment's config.json: the
 # WebUI password, the TinyFish MCP entry, the SSRF whitelist that lets the agent
 # reach the proxy by container name, and the disabled built-in web tools (the
 # MCP server is the search and fetch path on both sides). Everything else is the

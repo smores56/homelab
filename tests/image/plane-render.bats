@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=image
-# The renderer is the only place a host's platform unit text is produced, so a
+# The renderer is the only place a host's boot-plane unit text is produced, so a
 # value the facts do not supply, a token it does not know, or shell syntax it
 # would have to expand has to fail the build rather than ship.
 #
@@ -17,8 +17,8 @@ render_host() {
 	mkdir -p "$templates" "$out"
 	case $host in
 	server | edge) cp lib/systemd/units/*.in "$templates/" ;;
-	laptop) cp lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in "$templates/" ;;
-	tang) cp lib/systemd/units/platform-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in "$templates/" ;;
+	laptop) cp lib/systemd/units/sysext-*.in lib/systemd/units/image-update*.in "$templates/" ;;
+	tang) cp lib/systemd/units/image-update*.in lib/systemd/units/tailscale-up.service.in lib/systemd/units/firewall-tailscale.service.in "$templates/" ;;
 	esac
 	python3 lib/systemd/render-units.py --facts "lib/hosts.d/$host.env" \
 		--templates "$templates" --out "$out"
@@ -82,16 +82,16 @@ fixture() {
 	for host in server edge; do
 		render_host "$host" "$BATS_TEST_TMPDIR/$host"
 		assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' \
-			"$BATS_TEST_TMPDIR/$host/platform-update.service"
+			"$BATS_TEST_TMPDIR/$host/image-update.service"
 	done
 	for host in laptop tang; do
 		render_host "$host" "$BATS_TEST_TMPDIR/$host"
 		assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade' \
-			"$BATS_TEST_TMPDIR/$host/platform-update.service"
+			"$BATS_TEST_TMPDIR/$host/image-update.service"
 	done
 	for host in server edge laptop tang; do
 		refute grep -qE '^(ExecStart|ExecStartPre|ExecStartPost)=.*(skopeo|bootc switch)' \
-			"$BATS_TEST_TMPDIR/$host/platform-update.service"
+			"$BATS_TEST_TMPDIR/$host/image-update.service"
 	done
 }
 
@@ -104,7 +104,7 @@ fixture() {
 @test "the update counts its expected restart as success and keeps the failure table" {
 	for host in server edge laptop tang; do
 		render_host "$host" "$BATS_TEST_TMPDIR/$host"
-		unit=$BATS_TEST_TMPDIR/$host/platform-update.service
+		unit=$BATS_TEST_TMPDIR/$host/image-update.service
 		# Stage+restart and an operator stop or reboot during the window are the
 		# same SIGTERM; a oneshot needs the signal named explicitly.
 		assert grep -qxF 'Type=oneshot' "$unit"
@@ -114,7 +114,7 @@ fixture() {
 		refute grep -qE '^SuccessExitStatus=.*(SIGKILL|SIGSEGV|SIGHUP|SIGINT|SIGPIPE)' "$unit"
 	done
 	for host in server edge; do
-		unit=$BATS_TEST_TMPDIR/$host/platform-update.service
+		unit=$BATS_TEST_TMPDIR/$host/image-update.service
 		# A tag that did not move answers the check from ExecStartPost; a failure
 		# before staging, a timeout, or an abnormal signal pages once.
 		assert grep -qxF 'ExecStartPost=-/usr/libexec/deploy-page --ok %n' "$unit"
@@ -128,10 +128,10 @@ fixture() {
 @test "every host renders the same update pair under the template names" {
 	for host in server edge laptop tang; do
 		render_host "$host" "$BATS_TEST_TMPDIR/$host"
-		assert [ -f "$BATS_TEST_TMPDIR/$host/platform-update.service" ]
-		assert [ -f "$BATS_TEST_TMPDIR/$host/platform-update.timer" ]
-		assert grep -qxF 'Unit=platform-update.service' \
-			"$BATS_TEST_TMPDIR/$host/platform-update.timer"
+		assert [ -f "$BATS_TEST_TMPDIR/$host/image-update.service" ]
+		assert [ -f "$BATS_TEST_TMPDIR/$host/image-update.timer" ]
+		assert grep -qxF 'Unit=image-update.service' \
+			"$BATS_TEST_TMPDIR/$host/image-update.timer"
 	done
 }
 
@@ -143,13 +143,13 @@ fixture() {
 	render_host server "$BATS_TEST_TMPDIR/server"
 	render_host tang "$BATS_TEST_TMPDIR/tang"
 	assert grep -qxF 'OnCalendar=*-*-* 03:00:00 America/New_York' \
-		"$BATS_TEST_TMPDIR/server/platform-update.timer"
+		"$BATS_TEST_TMPDIR/server/image-update.timer"
 	refute grep -qE '^(Persistent|RandomizedDelaySec)=' \
-		"$BATS_TEST_TMPDIR/server/platform-update.timer"
+		"$BATS_TEST_TMPDIR/server/image-update.timer"
 	assert grep -qxF 'OnCalendar=Sun *-*-* 04:30:00 America/New_York' \
-		"$BATS_TEST_TMPDIR/tang/platform-update.timer"
-	assert grep -qxF 'Persistent=true' "$BATS_TEST_TMPDIR/tang/platform-update.timer"
-	assert grep -qxF 'RandomizedDelaySec=15m' "$BATS_TEST_TMPDIR/tang/platform-update.timer"
+		"$BATS_TEST_TMPDIR/tang/image-update.timer"
+	assert grep -qxF 'Persistent=true' "$BATS_TEST_TMPDIR/tang/image-update.timer"
+	assert grep -qxF 'RandomizedDelaySec=15m' "$BATS_TEST_TMPDIR/tang/image-update.timer"
 }
 
 # A host that runs part of the plane names the part, and a template it does not
@@ -161,13 +161,13 @@ fixture() {
 	tmp=$BATS_TEST_TMPDIR/partial
 	mkdir -p "$tmp/units"
 	cp lib/systemd/units/*.in "$tmp/units/"
-	sed 's/^PLANE=1$/PLANE=1\nPLANE_TEMPLATES=platform-update*.in tailscale-up.service.in/' \
+	sed 's/^PLANE=1$/PLANE=1\nPLANE_TEMPLATES=image-update*.in tailscale-up.service.in/' \
 		lib/hosts.d/edge.env >"$tmp/edge.env"
 	run python3 lib/systemd/render-units.py --facts "$tmp/edge.env" \
 		--templates "$tmp/units" --out "$tmp/out"
 	assert_success
-	assert_equal "$(ls "$tmp/out")" "platform-update.service
-platform-update.timer
+	assert_equal "$(ls "$tmp/out")" "image-update.service
+image-update.timer
 tailscale-up.service"
 }
 
@@ -200,7 +200,7 @@ tailscale-up.service"
 	render_host laptop "$BATS_TEST_TMPDIR/pageless"
 	unit=$BATS_TEST_TMPDIR/pageless/sysext-update.service
 	assert [ -f "$unit" ]
-	assert [ -f "$BATS_TEST_TMPDIR/pageless/platform-update.service" ]
+	assert [ -f "$BATS_TEST_TMPDIR/pageless/image-update.service" ]
 	# Every rendered unit, not just the one that carries the page today: the
 	# boot unit kept an unconditional OnFailure= once, and a laptop's hook then
 	# named a unit it does not ship.

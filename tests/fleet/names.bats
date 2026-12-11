@@ -438,7 +438,7 @@ EOF
     assert_output --partial 'firewall-zones.service'
 }
 
-# The laptop runs this platform and a dotfiles session, and the shared name is
+# The laptop runs this homelab image and a dotfiles session, and the shared name is
 # the one shape that can collide between the layers.
 @test "a unit whose name the layer above owns fails" {
     dir=$BATS_TEST_TMPDIR/shadow
@@ -453,8 +453,8 @@ EOF
 }
 
 # The same rule for the base image: every host runs its upstream units, so a
-# platform unit of one of those names replaces one a reader cannot see.
-@test "a platform unit of an upstream unit's name fails" {
+# host unit of one of those names replaces one a reader cannot see.
+@test "a host unit of an upstream unit's name fails" {
     dir=$BATS_TEST_TMPDIR/upstream
     fixture "$dir"
     printf '[Unit]\nDescription=the firewall daemon\n' \

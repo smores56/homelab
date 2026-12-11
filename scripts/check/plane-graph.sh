@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hold the rendered platform plane to its references.
+# Hold the rendered boot plane to its references.
 #
 #   scripts/check/plane-graph.sh
 #
@@ -9,7 +9,7 @@
 # enables, and a secret path some step actually produces.
 #
 # The class this exists for is the one no other gate sees. On 2026-12-01 the
-# edge's platform-update.service named OnFailure=deploy-page@%n.service and the
+# edge's image-update.service named OnFailure=deploy-page@%n.service and the
 # image shipped no such unit, so a failed nightly switch on the internet-facing
 # host paged nobody; the runbook described the page, both checkers grepped the
 # OnFailure= string, and systemd-analyze verify exits 0 on a dangling OnFailure=
@@ -119,11 +119,11 @@ for host in server edge; do
   done
   # A switch that stops paging is the defect this check exists for, so the hook
   # is required rather than merely resolved wherever it appears.
-  if grep -q '^OnFailure=' "$out/platform-update.service" 2>/dev/null; then
+  if grep -q '^OnFailure=' "$out/image-update.service" 2>/dev/null; then
     ok "the daily switch on $host pages on failure"
   else
     fail "the daily switch on $host pages on failure" \
-      'platform-update.service carries no OnFailure='
+      'image-update.service carries no OnFailure='
   fi
 
   # Every helper a unit runs is installed by the image that runs it. A path from

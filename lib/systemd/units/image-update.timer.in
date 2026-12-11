@@ -13,7 +13,7 @@ OnCalendar={{PLANE_ONCALENDAR}}
 AccuracySec=1min
 {{#ifset PLANE_TIMER_PERSISTENT}}Persistent={{PLANE_TIMER_PERSISTENT}}
 {{/ifset}}{{#ifset PLANE_TIMER_DELAY}}RandomizedDelaySec={{PLANE_TIMER_DELAY}}
-{{/ifset}}Unit=platform-update.service
+{{/ifset}}Unit=image-update.service
 
 [Install]
 WantedBy=timers.target

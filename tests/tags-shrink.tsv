@@ -129,3 +129,5 @@ core/agent-opencode-update	images/agent-opencode/*	the agent-opencode sandbox co
 core/agent-opencode-update	hosts/server/check/agent-opencode.sh	the static check still runs under image/server-image; the container suite is retired (2026-12-10)
 core/agent-opencode-update	hosts/server/units/quadlet/agent-opencode.container	the agent-opencode sandbox container is retired (2026-12-10)
 core/agent-opencode-update	hosts/server/scripts/agent-config-seed.sh	the agent-opencode sandbox container is retired (2026-12-10)
+deploy/edge-triggers	lib/systemd/units/platform-update.*	the updater unit is renamed to image-update.* (2026-12-11)
+deploy/update-restart	lib/systemd/units/platform-update.service.in	the updater unit is renamed to image-update.service.in (2026-12-11)

@@ -166,14 +166,14 @@ an auth key enters the image|no secret, key or operator file is in the image|hos
 the base becomes :latest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#EDGE_TAG=latest#
 the base becomes a pinned digest|the base is a stream tag and the build records its digest|lib/pins.env|sed|s#^EDGE_TAG=stable#stable@sha256:0000000000000000000000000000000000000000000000000000000000000000#
 no pull_request workflow runs the image area|a pull_request workflow runs this checker on the edge tree|.github/workflows/ci.yml|sed|\#^  pull_request:$#d
-the platform timer is no longer enabled|the daily platform update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*platform-update\.timer#d
-the platform timer goes back to a quarter-hour poll|the daily platform update ships|lib/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
-the edge stops applying its update|the daily platform update ships|lib/hosts.d/edge.env|sed|s#^PLANE_UPGRADE_ARGS=" --apply --soft-reboot=auto"#PLANE_UPGRADE_ARGS=""#
-the window demands a soft reboot it may not be able to take|the daily platform update ships|lib/hosts.d/edge.env|sed|s#--soft-reboot=auto#--soft-reboot=required#
-the expected restart is a failure again|the daily platform update ships|lib/systemd/units/platform-update.service.in|sed|\#^SuccessExitStatus=SIGTERM#d
-the vendor update timer is not masked|the daily platform update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
+the image update timer is no longer enabled|the daily image update ships|hosts/edge/Containerfile|sed|\#^[[:space:]]*image-update\.timer#d
+the image update timer goes back to a quarter-hour poll|the daily image update ships|lib/hosts.d/edge.env|sed|s#^PLANE_ONCALENDAR=.*#PLANE_ONCALENDAR="*-*-* *:0/15:00"#
+the edge stops applying its update|the daily image update ships|lib/hosts.d/edge.env|sed|s#^PLANE_UPGRADE_ARGS=" --apply --soft-reboot=auto"#PLANE_UPGRADE_ARGS=""#
+the window demands a soft reboot it may not be able to take|the daily image update ships|lib/hosts.d/edge.env|sed|s#--soft-reboot=auto#--soft-reboot=required#
+the expected restart is a failure again|the daily image update ships|lib/systemd/units/image-update.service.in|sed|\#^SuccessExitStatus=SIGTERM#d
+the vendor update timer is not masked|the daily image update ships|hosts/edge/Containerfile|sed|s#bootc-fetch-apply-updates\.timer##
 the Caddy storage directory is not created|every path the units name is created before boot|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^d /var/lib/caddy #d
-a unit names a path nothing creates|every path the units name is created before boot|lib/systemd/units/platform-update.service.in|append|ReadWritePaths=/var/lib/nothere
+a unit names a path nothing creates|every path the units name is created before boot|lib/systemd/units/image-update.service.in|append|ReadWritePaths=/var/lib/nothere
 the caddy unit stops naming its storage directory|every path the units name is created before boot|hosts/edge/rootfs/usr/lib/systemd/system/caddy.service.d/10-homelab.conf|sed|\#^ReadWritePaths=/var/lib/caddy#d
 the recovery view is mounted writable|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s#/run/recovery/view::r#/run/recovery/view::rw#
 copyparty reads the forwarded credentials|the copyparty unit serves the view read-only from loopback|hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service|sed|s# --no-bauth##
@@ -189,6 +189,7 @@ the build stops staging the payload to parse it|the Caddyfile validates at build
 the image ships no baseline CI could fill|the image ships the baseline CI signs for it|hosts/edge/Containerfile|sed|\#^COPY build/baseline/ /run/build/baseline/#d
 the extension stops shipping the caddy runtime|the extension ships the Caddy runtime|hosts/edge/sysext/payload.tsv|sed|s#^hosts/edge/rootfs/usr/share/homelab/Caddyfile.*##
 the apex serves bytes no payload row carries|the apex serves the personal-site bytes|hosts/edge/sysext/payload.tsv|sed|s#^hosts/edge/personal-site/.*##
+the build stops copying the apex site into the payload stage|the apex serves the personal-site bytes|hosts/edge/Containerfile|sed|\#^COPY hosts/edge/personal-site/ /run/build/site/#d
 the extension ships the recovery blob|the extension never ships the recovery blob|hosts/edge/sysext/payload.tsv|append|hosts/edge/rootfs/usr/share/homelab/recovery.secret /usr/share/homelab/recovery.secret
 the image enables a unit the extension ships|the image keeps the boot contract and drops what the extension ships|hosts/edge/Containerfile|sed|s#^      firewall-zones\.service#      copyparty.service \\\n      firewall-zones.service#
 the wants symlink is not written|the file server and the reader start from the wants symlinks|hosts/edge/rootfs/etc/tmpfiles.d/homelab.conf|sed|\#^L[[:space:]]+/etc/systemd/system/multi-user.target.wants/recovery.service#d

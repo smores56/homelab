@@ -134,7 +134,7 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 # read the checkout, which is the coverage tests/tags.tsv already claims. All of
 # it is keyless: `sops filestatus` and the checker parse metadata, never a value.
 
-# ciphertexts: every tracked file the platform rule must encrypt. Derived from
+# ciphertexts: every tracked file the encryption rule must encrypt. Derived from
 # the tree rather than listed here, so a bundle added by a later commit is
 # covered by that same commit. secrets/index.json is plaintext by design and the
 # policy names it as such (scripts/sops-policy.py:40).
