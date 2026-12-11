@@ -47,7 +47,7 @@ After=syncthing.service
 Wants=network.target syncthing.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime:latest
+Image=ghcr.io/smores56/homelab/agent-runtime:latest
 AutoUpdate=registry
 ContainerName=syncthing-hostcheck
 Network=host

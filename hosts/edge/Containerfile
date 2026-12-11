@@ -37,7 +37,7 @@ ARG RESTIC_SHA256
 # resolved to, both recorded here because nothing in the repository pins them.
 LABEL org.opencontainers.image.title="smoresnet edge image" \
       org.opencontainers.image.description="Derived uCore bootc image for the public edge" \
-      org.opencontainers.image.source="https://github.com/smores56/homelab-platform" \
+      org.opencontainers.image.source="https://github.com/smores56/homelab" \
       org.opencontainers.image.base.name="${BASE_IMAGE}" \
       org.opencontainers.image.base.digest="${BASE_DIGEST}" \
       org.opencontainers.image.vendor="smores56"

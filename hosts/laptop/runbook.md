@@ -267,7 +267,7 @@ over a tree whose identity was just replaced.
 ## 6. Reboot for a staged update
 
 Nothing reboots this laptop for you. The image follows
-`ghcr.io/smores56/homelab-platform/laptop:latest` and stages what the tag names; the
+`ghcr.io/smores56/homelab/laptop:latest` and stages what the tag names; the
 reboot is the update, and it is yours to ask for. The updater is the rendered
 `platform-update.timer` -> `platform-update.service`, whose `bootc upgrade` takes no
 argument on this host: one daily window, persistent, so a window missed while the
@@ -304,7 +304,7 @@ shares: the laptop's rendered `platform-update.service` passes no argument while
 the servers pass `--apply`. A deployment pinned to a digest does not move on its
 own -- `bootc upgrade` re-resolves the digest forever -- so a laptop installed
 before the rule takes
-`sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab-platform/laptop:latest`
+`sudo bootc switch --enforce-container-sigpolicy ghcr.io/smores56/homelab/laptop:latest`
 once, step 3 of `hosts/laptop/switch.md`.
 
 "The update landed" and "the laptop did not reboot itself" are two different

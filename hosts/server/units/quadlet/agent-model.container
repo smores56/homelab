@@ -44,7 +44,7 @@ Wants=network-online.target selinux-nvidia-map.service
 # upstream tag is what the mirror copies and `AutoUpdate=registry` re-resolves.
 # A pre-update snapshot, not a digest here, is what a bad build rolls back to
 # (hosts/server/runbook.md, "Roll back an app update").
-Image=ghcr.io/smores56/homelab-platform/agent-model:latest
+Image=ghcr.io/smores56/homelab/agent-model:latest
 AutoUpdate=registry
 ContainerName=agent-model
 Network=agent-local.network

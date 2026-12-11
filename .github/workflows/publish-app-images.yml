@@ -1,7 +1,7 @@
 # Mirrors and signs the application images into our GHCR namespace.
 #
 # The host runs a default-reject signature policy and trusts only
-# ghcr.io/smores56/homelab-platform signed by lib/containers/cosign.pub, so an
+# ghcr.io/smores56/homelab signed by lib/containers/cosign.pub, so an
 # application image that is not in that namespace cannot start. `--all` keeps the
 # multi-arch index intact, so what lands is byte-identical to upstream.
 #
@@ -97,8 +97,8 @@ jobs:
           # host would read rather than against a copy of it.
           lib/containers/render-policy.sh server >"$RUNNER_TEMP/policy.json"
           jq '{"default": [{"type": "reject"}],
-               "transports": {"docker": {"ghcr.io/smores56/homelab-platform":
-                 .transports.docker["ghcr.io/smores56/homelab-platform"]}}}' \
+               "transports": {"docker": {"ghcr.io/smores56/homelab":
+                 .transports.docker["ghcr.io/smores56/homelab"]}}}' \
             "$RUNNER_TEMP/policy.json" >"$RUNNER_TEMP/policy.one.json"
           # shellcheck source=./quadlet-images.sh disable=SC1091
           source scripts/quadlet-images.sh
@@ -116,7 +116,7 @@ jobs:
           {
             echo "### Application images"
             echo
-            echo "Mirrored and signed under \`ghcr.io/smores56/homelab-platform\`:"
+            echo "Mirrored and signed under \`ghcr.io/smores56/homelab\`:"
             echo
             # shellcheck source=./quadlet-images.sh disable=SC1091
             source scripts/quadlet-images.sh

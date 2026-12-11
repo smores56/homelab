@@ -43,7 +43,7 @@
         "path": "/etc/containers/policy.json",
         "contents": {
           "compression": "gzip",
-          "source": "data:;base64,H4sIAAAAAAAC/+SVQYvbMBCF7/kVRufIPrWH3LZQQlkKYdtLKTmM5VlbjaVRR+NSseS/l9hptqm9WxIoddkcghg/PX/zNEYPiyzLMlXhPXStqFX2uS8cfg+nVS+RFFCtMsX4BY2o08N9v9ouByNh8DEQS1SrXxxURWaHfFbr64y1jcIpB2MwxpyxakByQ+6MZZppxBZt7bF6k9RyWrfD9PEoXW/Wt5jiM8oNSHNQFiimCDtbcHC6DnVxt3mv15u1vn37SQ+8mrFFiKhGZvuzynb5RPfHti29hK6/dpByS4UQteV3bR3UGK9sPAoxfugDuKQpQ17AeuRYHGn0GU0euvIpvyHudxV6sZJGIz1J6kBMc4eBohXipCZ37C/MsW4MH3LsyrZDTX8/wuk3nFRT6f5keybQP+7VJZhdF3qLSYft/3JS0RFjfPW6aMhhC6UOLcg9sftn038Emee8P94xy99vEl0BOvLjC+WaJK2PaDrGG2MwyI1P0lhfq6vwQMhZMz+uxzPXh6mBGufHWFmeHxQZO0soDWwa+22Oxzh8obPlE+AS2nYmYIvhf7/4EQAA//9k5zXqiwsAAA=="
+          "source": "data:;base64,H4sIAAAAAAAC/+yVQYvbMBCF7/kVRufIPrWH3LZQQlkKYdtLKTmM5VlbjaVRR+NSseS/l9hptll7t2yg1EubQxDjp+dvnsbobpFlWaYqvIWuFbXKPveFw+/utOolkgKqVaYYv6ARdXq471fb5WAkDD4GYolq9YuDqsjskM9qfZ2xtlE45WAMxpgzVg1IbsidsUwzjdiirT1Wb5JaTut2mD4epevN+hpTfEK5AWkOygLFFGFnCw5O16Eubjbv9Xqz1tdvP+mBVzO2CBHVyGx/VtkuH+n+2Lalf6Hrrx2k3FIhRG35XVsHNcYLG49CjB/6AJ7TlCEvYD1yLI40+owmD135mN8Q97sKvVhJo5GeJHUgprnBQNEKcVKTO/bPzLFuDB9y7Mq2Q01/PsLpN5xUU+n+ZHsi0N/u1SWYXRd6i0mH7Us5qeiIMb56XTTksIVShxbkltj9tek/gryoeX+Y4v/wpsK7v6CXD69hXQE68uPb+JIkrY9oOsYrYzDIlU/SWF+ri/BAyFkzP677M9eHqYEa58dYWZ4fFBk7SygNbBr7bY7HOHyhs+UT4BLadiZgi+F/v/gRAAD//0UIwEjIDAAA"
         },
         "mode": 420
       },
@@ -52,7 +52,7 @@
         "path": "/etc/containers/registries.d/ghcr.io-homelab.yaml",
         "contents": {
           "compression": "gzip",
-          "source": "data:;base64,H4sIAAAAAAAC/0TPvW7rMAzF8d1PcYAMd7mykaEdsgbox1SgS2dGpiU1khiQVIG+feEM7cKJ+P1xDnhijxlRrKSO/ZAPZYO5KK8gw9v5Fcf5COWNVVkNC2YrCU7JsKk0PL+c3+fpgI/iWYbDc7H/iNKdSme1pTRKvAvD2OCCKnLFJgrP/JcFOahWUF+nAy4iHv8ZQuC+iUYOv2Kwkm5SS/yG8idHN8hQrKzli1fcc/O0SryyniYg5ahzkcWaKNvD45KlcaVLuFXyTbTtT8Aw3uX79kDuFHPj7naC6+DpJwAA///Ml5cJLgEAAA=="
+          "source": "data:;base64,H4sIAAAAAAAC/4zPvW7rMAyG4d1X8QEeznJsI0M7ZA3Qn6lAl86MTEtqJDEgqQK9+8IZ2q3owol8XnDEA3tICGI5NuyDvCsbzEV5BRleTs84zAcob6zKalgwW45wioZNpeLx6fQ6DyPesifpDk/Z/iNIc8qN1ZZcKfIudGODC4rIBZsoPPFPFuSgUkBtHUacRTz8M0wTt0008PQtTpbjVUoOn1B+5+AG6YqVNX/wiltuHlYJF9bjAMQUdM6yWBVlu7tfklQudJ6uhXwTrfsS0I13+fb7RO4UUuXmdoRr51+cP51/BQAA//9qKy/CbQEAAA=="
         },
         "mode": 420
       }
@@ -61,12 +61,12 @@
   "systemd": {
     "units": [
       {
-        "contents": "[Unit]\nDescription=uCore autorebase to the edge unsigned OCI reference and reboot\nConditionPathExists=!/etc/ucore-autorebase/unverified\nConditionPathExists=!/etc/ucore-autorebase/signed\nAfter=network-online.target\nWants=network-online.target\n[Service]\nType=oneshot\nStandardOutput=journal+console\nExecStart=/usr/bin/rpm-ostree rebase --bypass-driver ostree-unverified-registry:ghcr.io/smores56/homelab-platform/edge:latest\nExecStart=/usr/bin/touch /etc/ucore-autorebase/unverified\nExecStart=/usr/bin/systemctl disable ucore-unsigned-autorebase.service\nExecStart=/usr/bin/systemctl reboot\n[Install]\nWantedBy=multi-user.target\n",
+        "contents": "[Unit]\nDescription=uCore autorebase to the edge unsigned OCI reference and reboot\nConditionPathExists=!/etc/ucore-autorebase/unverified\nConditionPathExists=!/etc/ucore-autorebase/signed\nAfter=network-online.target\nWants=network-online.target\n[Service]\nType=oneshot\nStandardOutput=journal+console\nExecStart=/usr/bin/rpm-ostree rebase --bypass-driver ostree-unverified-registry:ghcr.io/smores56/homelab/edge:latest\nExecStart=/usr/bin/touch /etc/ucore-autorebase/unverified\nExecStart=/usr/bin/systemctl disable ucore-unsigned-autorebase.service\nExecStart=/usr/bin/systemctl reboot\n[Install]\nWantedBy=multi-user.target\n",
         "enabled": true,
         "name": "ucore-unsigned-autorebase.service"
       },
       {
-        "contents": "[Unit]\nDescription=uCore autorebase to the edge signed OCI reference and reboot\nConditionPathExists=/etc/ucore-autorebase/unverified\nConditionPathExists=!/etc/ucore-autorebase/signed\nAfter=network-online.target\nWants=network-online.target\n[Service]\nType=oneshot\nStandardOutput=journal+console\nExecStart=/usr/bin/rpm-ostree rebase --bypass-driver ostree-image-signed:docker://ghcr.io/smores56/homelab-platform/edge:latest\nExecStart=/usr/bin/touch /etc/ucore-autorebase/signed\nExecStart=/usr/bin/systemctl disable ucore-signed-autorebase.service\nExecStart=/usr/bin/systemctl reboot\n[Install]\nWantedBy=multi-user.target\n",
+        "contents": "[Unit]\nDescription=uCore autorebase to the edge signed OCI reference and reboot\nConditionPathExists=/etc/ucore-autorebase/unverified\nConditionPathExists=!/etc/ucore-autorebase/signed\nAfter=network-online.target\nWants=network-online.target\n[Service]\nType=oneshot\nStandardOutput=journal+console\nExecStart=/usr/bin/rpm-ostree rebase --bypass-driver ostree-image-signed:docker://ghcr.io/smores56/homelab/edge:latest\nExecStart=/usr/bin/touch /etc/ucore-autorebase/signed\nExecStart=/usr/bin/systemctl disable ucore-signed-autorebase.service\nExecStart=/usr/bin/systemctl reboot\n[Install]\nWantedBy=multi-user.target\n",
         "enabled": true,
         "name": "ucore-signed-autorebase.service"
       }

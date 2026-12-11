@@ -98,7 +98,7 @@ contains() {
         printf "%s\n%s\n" "$EDGE_IMAGE" "$IMAGE_REPO"'
 	assert_success
 	assert_regex "${lines[0]}" '^ghcr\.io/ublue-os/ucore-minimal:[A-Za-z0-9._-]+$'
-	assert_equal "${lines[1]}" ghcr.io/smores56/homelab-platform/edge
+	assert_equal "${lines[1]}" ghcr.io/smores56/homelab/edge
 }
 
 # The repository a host publishes to is that host's own fact, not an external
@@ -107,8 +107,8 @@ contains() {
 # for the edge. Each host now names it IMAGE_REPO in its own facts file, which
 # the builder, the publish workflow and the checker read as one source.
 @test "the published repository is a host fact, not a pin" {
-	contains 'IMAGE_REPO=ghcr.io/smores56/homelab-platform/server' lib/hosts.d/server.env
-	contains 'IMAGE_REPO=ghcr.io/smores56/homelab-platform/edge' lib/hosts.d/edge.env
+	contains 'IMAGE_REPO=ghcr.io/smores56/homelab/server' lib/hosts.d/server.env
+	contains 'IMAGE_REPO=ghcr.io/smores56/homelab/edge' lib/hosts.d/edge.env
 	refute grep -qE '^(EDGE_)?IMAGE_REPO=' lib/pins.env
 	contains 'lib/hosts.d/$host.env' scripts/build-image.sh
 	contains 'lib/hosts.d/edge.env' "$bootc_publish"

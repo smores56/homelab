@@ -29,8 +29,8 @@ butane=${BUTANE:-butane}
 # The edge installs from the published tag (the deployment tracks it from the
 # first boot on), and a digest still renders for a host pinned to one. A
 # reference with neither is refused.
-edge_image="ghcr.io/smores56/homelab-platform/edge:latest"
-edge_digest="ghcr.io/smores56/homelab-platform/edge@sha256:$(printf '%064d' 0)"
+edge_image="ghcr.io/smores56/homelab/edge:latest"
+edge_digest="ghcr.io/smores56/homelab/edge@sha256:$(printf '%064d' 0)"
 edge_key=lib/ssh/authorized-keys.d/smores
 
 # render_synthetic: write the rendered config under this test's own directory and
@@ -264,7 +264,7 @@ edge_ignores_sops() {
 edge_accepts_a_tag() {
     local out=$BATS_TEST_TMPDIR/edge-tag.json
     EDGE_REF=$edge_image BUTANE=$butane "$renderer" --no-account --output "$out" 2>/dev/null || return 1
-    grep -qF 'ostree-image-signed:docker://ghcr.io/smores56/homelab-platform/edge:latest' "$out"
+    grep -qF 'ostree-image-signed:docker://ghcr.io/smores56/homelab/edge:latest' "$out"
 }
 
 # A host pinned to a digest is the fallback the spike may choose, so the renderer
@@ -272,13 +272,13 @@ edge_accepts_a_tag() {
 edge_accepts_a_digest() {
     local out=$BATS_TEST_TMPDIR/edge-digest.json
     EDGE_REF=$edge_digest BUTANE=$butane "$renderer" --no-account --output "$out" 2>/dev/null || return 1
-    grep -qF 'ostree-image-signed:docker://ghcr.io/smores56/homelab-platform/edge@sha256:' "$out"
+    grep -qF 'ostree-image-signed:docker://ghcr.io/smores56/homelab/edge@sha256:' "$out"
 }
 
 # A bare repository names nothing the registry can pull: install a document from
 # it and the box has no deployment to boot.
 @test "the edge render refuses a reference with no tag or digest" {
-    run env EDGE_REF=ghcr.io/smores56/homelab-platform/edge "$renderer" --no-account --check
+    run env EDGE_REF=ghcr.io/smores56/homelab/edge "$renderer" --no-account --check
     assert_failure
     assert_output --partial '<registry>/<repo>:<tag>'
 }
@@ -439,7 +439,7 @@ PY
     local committed ref out
     committed=$BATS_TEST_DIRNAME/../../hosts/edge/ignition/edge.json
     [[ -f $committed ]] || fail 'hosts/edge/ignition/edge.json is not committed'
-    ref=$(grep -o 'ghcr.io/smores56/homelab-platform/edge:latest' "$committed" | head -1)
+    ref=$(grep -o 'ghcr.io/smores56/homelab/edge:latest' "$committed" | head -1)
     [[ -n $ref ]] || fail 'the committed document does not name the published edge tag'
     out=$(mktemp)
     EDGE_REF=$ref BUTANE=$butane "$renderer" --no-account --output "$out" >/dev/null

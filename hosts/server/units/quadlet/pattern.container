@@ -17,7 +17,7 @@
 #     update"), not a version in this file.
 #   * Uses an image the default-reject policy already trusts. T5 must sign its
 #     application image with the smortress cosign key and push it under
-#     ghcr.io/smores56/homelab-platform, or add that registry's key to policy.
+#     ghcr.io/smores56/homelab, or add that registry's key to policy.
 
 [Unit]
 Description=Smortress application Quadlet pattern (books raw group)
@@ -26,7 +26,7 @@ After=network-online.target zfs-ready@raw-books.service zfs-ready@state.service 
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/example:latest
+Image=ghcr.io/smores56/homelab/example:latest
 AutoUpdate=registry
 ContainerName=pattern
 PublishPort=127.0.0.1:8080:8080

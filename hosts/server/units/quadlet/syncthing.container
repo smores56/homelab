@@ -21,7 +21,7 @@ After=network-online.target zfs-ready@raw-files.service zfs-ready@state.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/syncthing:latest
+Image=ghcr.io/smores56/homelab/syncthing:latest
 AutoUpdate=registry
 ContainerName=syncthing
 Network=host

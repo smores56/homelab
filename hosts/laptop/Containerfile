@@ -58,7 +58,7 @@ ARG WATERFOX_SHA256_AMD64
 
 LABEL org.opencontainers.image.title="smorespro image" \
       org.opencontainers.image.description="Fedora bootc base with an Umbriel session for the smorespro laptop" \
-      org.opencontainers.image.source="https://github.com/smores56/homelab-platform" \
+      org.opencontainers.image.source="https://github.com/smores56/homelab" \
       org.opencontainers.image.base.name="${BASE_IMAGE}" \
       org.opencontainers.image.base.digest="${BASE_DIGEST}" \
       org.opencontainers.image.vendor="smores56"
@@ -541,6 +541,7 @@ RUN set -eux; \
       *) echo "BASE_IMAGE is not a quay.io/fedora/fedora-bootc release tag" >&2; exit 1 ;; \
     esac; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
+    jq -e '.transports.docker["ghcr.io/smores56/homelab/laptop"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     test -s /etc/pki/containers/homelab.pub
 

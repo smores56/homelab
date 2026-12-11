@@ -39,7 +39,7 @@ After=network-online.target zfs-ready@state.service zfs-ready@raw-git.service zf
 Wants=network-online.target agent-proxy.service tinyfish-proxy.service
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/nanobot:latest
+Image=ghcr.io/smores56/homelab/nanobot:latest
 AutoUpdate=registry
 ContainerName=agent-general
 Network=agent-general.network

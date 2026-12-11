@@ -1,6 +1,6 @@
 [Unit]
 Description=Page the healthchecks check that watches a unit
-Documentation=https://github.com/smores56/homelab-platform
+Documentation=https://github.com/smores56/homelab
 
 [Service]
 Type=oneshot

@@ -16,7 +16,7 @@
 # `-e` flags the driver passes are applied to it the way podman applies them.
 load ../helpers
 
-image=example.invalid/smores56/homelab-platform/agent-runtime@sha256:1d3c2b3a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8
+image=example.invalid/smores56/homelab/agent-runtime@sha256:1d3c2b3a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8
 token=ghp_testtoken
 shim_src=hosts/server/scripts/github-backup
 
@@ -425,7 +425,7 @@ EOF
     assert_contains "$(cat "$unit")" "ExecStart=/usr/libexec/repo-archive-capture"
     assert_contains "$(cat "$unit")" "LoadCredential=github-token:/run/homelab/secrets/agent-github-token.yaml"
     assert_contains "$(cat "$unit")" \
-        "Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab-platform/agent-runtime:latest"
+        "Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab/agent-runtime:latest"
 }
 
 # The capture rides the extension (SDLC #1240): its program and both units are

@@ -128,6 +128,9 @@ probe "policy rejects by default" jq -e '.default[0].type == "reject"' "$policy"
 probe "no docker transport-wide accept" jq -e '.transports.docker[""] == null' "$policy"
 check "firewalld is enabled in the image" has "firewalld.service" hosts/server/Containerfile
 probe "policy trusts the smortress key by path" jq -e \
+  '.transports.docker["ghcr.io/smores56/homelab"][0].keyPath == "/etc/pki/containers/homelab.pub"' \
+  "$policy"
+probe "policy keeps the old repository for rollback" jq -e \
   '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' \
   "$policy"
 check "signature attachments enabled for our repo" has 'use-sigstore-attachments: true' \
@@ -165,7 +168,7 @@ fi
 for q in "${quadlets[@]}"; do
   while IFS= read -r line; do
     ref=${line#Image=}
-    if [[ $ref =~ ^ghcr\.io/smores56/homelab-platform/[a-z0-9][a-z0-9-]*:latest$ ]]; then
+    if [[ $ref =~ ^ghcr\.io/smores56/homelab/[a-z0-9][a-z0-9-]*:latest$ ]]; then
       ok "$q image floats at :latest"
     else
       bad "$q image floats at :latest: $ref"

@@ -199,7 +199,8 @@ fi
 
 table="$repo/lib/containers/policy.d/tang.json"
 rendered=$("$repo/lib/containers/render-policy.sh" tang 2>/dev/null) || rendered=''
-if [[ $(jq -r '."ghcr.io/smores56/homelab-platform"[0].keyPath' "$table" 2>/dev/null) == /etc/pki/containers/homelab.pub ]] &&
+if [[ $(jq -r '."ghcr.io/smores56/homelab"[0].keyPath' "$table" 2>/dev/null) == /etc/pki/containers/homelab.pub ]] &&
+  [[ $(jq -r '."ghcr.io/smores56/homelab-platform"[0].keyPath' "$table" 2>/dev/null) == /etc/pki/containers/homelab.pub ]] &&
   [[ $(jq -r '.default[0].type' <<<"$rendered" 2>/dev/null) == reject ]] &&
   [[ $(jq -r '.transports.docker[""] // "absent"' <<<"$rendered" 2>/dev/null) == absent ]] &&
   grep -qF 'render-policy.sh tang' Containerfile &&

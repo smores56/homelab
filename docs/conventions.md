@@ -5,7 +5,7 @@ other documents link to this page instead of restating it.
 
 | Scope | Repository |
 | --- | --- |
-| Machine: what must run headless or be advertised by a host | `homelab-platform` |
+| Machine: what must run headless or be advertised by a host | `homelab` |
 | Human-interactive environment | `dotfiles` |
 | Archived predecessor of the platform image | `smorespro-image` |
 
@@ -15,7 +15,7 @@ Machine configuration is what must run headless or be advertised by the
 machine. Human environment is what is used from an interactive terminal or
 desktop session.
 
-- Nothing in `homelab-platform` depends on `dotfiles`: no unit, script, image
+- Nothing in `homelab` depends on `dotfiles`: no unit, script, image
   build, host check, or CI job reads a checkout or a value only a bootstrap
   produces. A tool's own cache or install directory under `$HOME` is not
   machine configuration. A host that has never seen `dotfiles` boots, serves
@@ -205,7 +205,7 @@ A change lands through its own artifact, never by an operator's hand:
   unit list names. No reboot. A host image also carries a signed baseline of its
   payload for a first boot with no network.
 - An application image is its own artifact's move. Every Quadlet names
-  `ghcr.io/smores56/homelab-platform/<name>:latest` with `AutoUpdate=registry`,
+  `ghcr.io/smores56/homelab/<name>:latest` with `AutoUpdate=registry`,
   and `scripts/mirror-quadlet-images.sh` moves that tag when the image row's
   upstream hold moves; a unit that runs podman itself passes `--pull=always`
   instead. What makes an unattended move safe is the restore point in front of

@@ -13,7 +13,7 @@ After=network-online.target zfs-ready@state.service sops-decrypt.service quadlet
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/immich-postgres:latest
+Image=ghcr.io/smores56/homelab/immich-postgres:latest
 AutoUpdate=registry
 ContainerName=immich-postgres
 Network=immich.network

@@ -38,7 +38,7 @@ After=network-online.target sops-decrypt.service quadlet-secrets.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/agent-runtime:latest
+Image=ghcr.io/smores56/homelab/agent-runtime:latest
 AutoUpdate=registry
 ContainerName=agent-proxy
 Network=agent-general.network

@@ -10,7 +10,7 @@ After=network-online.target zfs-ready@cache.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab-platform/immich-machine-learning:latest
+Image=ghcr.io/smores56/homelab/immich-machine-learning:latest
 AutoUpdate=registry
 ContainerName=immich-machine-learning
 Network=immich.network

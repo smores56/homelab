@@ -212,7 +212,7 @@ EOF
     export STUB_LOG=$log STUB_RELEASE=$BATS_TEST_TMPDIR/release
     export STUB_UNIT_STATE=$BATS_TEST_TMPDIR/state
     export PATH=$stub:$PATH
-    export SYSEXT_NAME=server SYSEXT_REPO=smores56/homelab-platform
+    export SYSEXT_NAME=server SYSEXT_REPO=smores56/homelab
     export SYSEXT_DIR=$BATS_TEST_TMPDIR/ext
     # The merged manifest inside the extension; a test that names no units
     # leaves it absent, which is what a host whose extension ships none sees.

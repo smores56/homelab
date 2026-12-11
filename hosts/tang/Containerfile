@@ -24,7 +24,7 @@ ARG TAILSCALE_SHA256_ARM64
 
 LABEL org.opencontainers.image.title="smorespi tang image" \
       org.opencontainers.image.description="Fedora IoT Tang server for the smorespi Raspberry Pi" \
-      org.opencontainers.image.source="https://github.com/smores56/homelab-platform" \
+      org.opencontainers.image.source="https://github.com/smores56/homelab" \
       org.opencontainers.image.base.name="${BASE_IMAGE}" \
       org.opencontainers.image.base.digest="${BASE_DIGEST}" \
       org.opencontainers.image.vendor="smores56"
@@ -84,6 +84,7 @@ RUN set -eux; \
     /tmp/containers/render-policy.sh tang >/etc/containers/policy.json; \
     chmod 0644 /etc/containers/policy.json /etc/pki/containers/homelab.pub; \
     jq -e '.default[0].type == "reject"' /etc/containers/policy.json >/dev/null; \
+    jq -e '.transports.docker["ghcr.io/smores56/homelab"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     jq -e '.transports.docker["ghcr.io/smores56/homelab-platform"][0].keyPath == "/etc/pki/containers/homelab.pub"' /etc/containers/policy.json >/dev/null; \
     rm -rf /tmp/containers
 

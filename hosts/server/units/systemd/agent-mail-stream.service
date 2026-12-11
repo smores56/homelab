@@ -43,7 +43,7 @@ ExecStart=/usr/bin/podman run --rm --pull=always --replace --name agent-mail-str
   --env PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane \
   --env PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint python3 \
-  ghcr.io/smores56/homelab-platform/agent-runtime:latest \
+  ghcr.io/smores56/homelab/agent-runtime:latest \
   -m data_plane.collectors.stream --root /feeds/mail --pages-root /pages \
   --host mail.thundermail.com --port 993 --user smores@thundermail.com \
   --password-file /run/secrets/agent-thundermail-app-password

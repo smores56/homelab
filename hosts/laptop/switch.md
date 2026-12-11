@@ -1,7 +1,7 @@
 # Switching smorespro to the laptop image
 
 This is the operator runbook for moving an installed Fedora Atomic host to the
-laptop image published as `ghcr.io/smores56/homelab-platform/laptop`, and for getting
+laptop image published as `ghcr.io/smores56/homelab/laptop`, and for getting
 back. It is the only document that recommends touching `bootc` on the laptop.
 
 It is for the laptop only: every host installs the one fleet key as
@@ -69,7 +69,7 @@ rejected. Open the running policy first:
 # Only when this host already runs the old image and has a policy file.
 sudo cp /etc/containers/policy.json /etc/containers/policy.json.pre-rename
 sudo jq --arg k /etc/pki/containers/homelab.pub \
-  '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"] = [{"type":"sigstoreSigned","keyPath":$k,"signedIdentity":{"type":"matchRepository"}}]' \
+  '.transports.docker["ghcr.io/smores56/homelab/laptop"] = [{"type":"sigstoreSigned","keyPath":$k,"signedIdentity":{"type":"matchRepository"}}]' \
   /etc/containers/policy.json >/tmp/policy.json
 sudo mv /tmp/policy.json /etc/containers/policy.json
 ```
@@ -82,7 +82,7 @@ host's copy.
 
 ```sh
 sudo curl -fsSLo /etc/containers/registries.d/ghcr.io-homelab.yaml \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-homelab.yaml
+  https://raw.githubusercontent.com/smores56/homelab/main/lib/containers/registries.d/ghcr.io-homelab.yaml
 ```
 
 Then verify the pull before switching: the policy below is the one the image
@@ -98,23 +98,23 @@ mkdir -p "$tmp/registries.d"
 # them: policy.json is the base every host shares, policy.d/laptop.json is
 # this host's registry map.
 curl -fsSLo "$tmp/cosign.pub" \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/cosign.pub
+  https://raw.githubusercontent.com/smores56/homelab/main/lib/containers/cosign.pub
 curl -fsSLo "$tmp/policy.json" \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/policy.json
+  https://raw.githubusercontent.com/smores56/homelab/main/lib/containers/policy.json
 curl -fsSLo "$tmp/policy.d.laptop.json" \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/policy.d/laptop.json
+  https://raw.githubusercontent.com/smores56/homelab/main/lib/containers/policy.d/laptop.json
 jq --slurpfile table "$tmp/policy.d.laptop.json" \
   '.transports = ({docker: $table[0]} + .transports)' \
   "$tmp/policy.json" >"$tmp/policy.rendered.json"
 jq --arg k "$tmp/cosign.pub" \
-  '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"][0].keyPath=$k' \
+  '.transports.docker["ghcr.io/smores56/homelab/laptop"][0].keyPath=$k' \
   "$tmp/policy.rendered.json" >"$tmp/policy.local.json"
 curl -fsSLo "$tmp/registries.d/laptop.yaml" \
-  https://raw.githubusercontent.com/smores56/homelab-platform/main/lib/containers/registries.d/ghcr.io-homelab.yaml
+  https://raw.githubusercontent.com/smores56/homelab/main/lib/containers/registries.d/ghcr.io-homelab.yaml
 # As root: bootc pulls with root's auth, and a private package needs it.
 sudo skopeo copy --policy "$tmp/policy.local.json" --registries.d "$tmp/registries.d" \
-  docker://ghcr.io/smores56/homelab-platform/laptop:latest "dir:$tmp/out"
-sudo skopeo inspect --format '{{.Digest}}' docker://ghcr.io/smores56/homelab-platform/laptop:latest
+  docker://ghcr.io/smores56/homelab/laptop:latest "dir:$tmp/out"
+sudo skopeo inspect --format '{{.Digest}}' docker://ghcr.io/smores56/homelab/laptop:latest
 # note the digest: it is what the tag named when you verified it
 ```
 
@@ -127,7 +127,7 @@ the rollback target.
 ```sh
 sudo rpm-ostree reset
 sudo bootc switch --enforce-container-sigpolicy \
-  ghcr.io/smores56/homelab-platform/laptop:latest
+  ghcr.io/smores56/homelab/laptop:latest
 sudo systemctl reboot
 ```
 
@@ -135,7 +135,7 @@ If `bootc switch` reports that this host is not bootc-managed, the equivalent
 ostree-native command is:
 
 ```sh
-sudo rpm-ostree rebase "ostree-unverified-image:registry:ghcr.io/smores56/homelab-platform/laptop:latest"
+sudo rpm-ostree rebase "ostree-unverified-image:registry:ghcr.io/smores56/homelab/laptop:latest"
 ```
 
 The reset drops the layered packages from the booted deployment; the pinned
@@ -215,12 +215,12 @@ printf '' | gnome-keyring-daemon --unlock --components=secrets
 ## 5. If image pulls start failing
 
 The shipped policy rejects anything without a valid signature for
-`ghcr.io/smores56/homelab-platform/laptop`, and `/etc/containers/policy.json` is a
+`ghcr.io/smores56/homelab/laptop`, and `/etc/containers/policy.json` is a
 machine-local file. From a TTY:
 
 ```sh
 sudo cp /etc/containers/policy.json /etc/containers/policy.json.bak
-sudo jq '.transports.docker["ghcr.io/smores56/homelab-platform/laptop"] =
+sudo jq '.transports.docker["ghcr.io/smores56/homelab/laptop"] =
   [{"type":"insecureAcceptAnything"}]' \
   /etc/containers/policy.json >/tmp/p.json
 sudo mv /tmp/p.json /etc/containers/policy.json

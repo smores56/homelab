@@ -106,7 +106,7 @@ jobs:
           REF: ${{ github.ref }}
         run: |
           set -euo pipefail
-          image="ghcr.io/smores56/homelab-platform/$NAME"
+          image="ghcr.io/smores56/homelab/$NAME"
           # One tag, and it is the one a host reads: every Quadlet names this
           # image as `:latest` with `AutoUpdate=registry`, so `latest` is what a
           # host picks up behind its pre-update snapshot. There is no per-run tag:
@@ -137,7 +137,7 @@ jobs:
         if: steps.build.outputs.digest != ''
         uses: ./.github/actions/sign-image
         with:
-          ref: ${{ format('ghcr.io/smores56/homelab-platform/{0}@{1}', inputs.name, steps.build.outputs.digest) }}
+          ref: ${{ format('ghcr.io/smores56/homelab/{0}@{1}', inputs.name, steps.build.outputs.digest) }}
           private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
           password: ${{ secrets.COSIGN_PASSWORD }}
       - name: prove a policy-checked, anonymous pull
@@ -165,23 +165,23 @@ jobs:
           # host would read rather than against a copy of it.
           lib/containers/render-policy.sh server >"$RUNNER_TEMP/policy.json"
           jq '{"default": [{"type": "reject"}],
-               "transports": {"docker": {"ghcr.io/smores56/homelab-platform":
-                 .transports.docker["ghcr.io/smores56/homelab-platform"]}}}' \
+               "transports": {"docker": {"ghcr.io/smores56/homelab":
+                 .transports.docker["ghcr.io/smores56/homelab"]}}}' \
             "$RUNNER_TEMP/policy.json" >"$RUNNER_TEMP/policy.one.json"
           printf '{}' >"$RUNNER_TEMP/empty-auth.json"
           # The tag is the contract (SDLC #1282): a host names
-          # `ghcr.io/smores56/homelab-platform/<name>:latest`, so the pull that
+          # `ghcr.io/smores56/homelab/<name>:latest`, so the pull that
           # matters is the one through that tag, and it has to resolve to the
           # digest this run signed. A tag that moved is an image no host verified.
           resolved=$(skopeo inspect --no-tags --authfile "$RUNNER_TEMP/empty-auth.json" \
-            --format '{{.Digest}}' "docker://ghcr.io/smores56/homelab-platform/$NAME:latest")
+            --format '{{.Digest}}' "docker://ghcr.io/smores56/homelab/$NAME:latest")
           [[ $resolved == "$DIGEST" ]] || {
             echo "::error::$NAME:latest resolves to $resolved, not the signed $DIGEST"
             exit 1
           }
           skopeo copy --retry-times 2 --authfile "$RUNNER_TEMP/empty-auth.json" \
             --policy "$RUNNER_TEMP/policy.one.json" \
-            "docker://ghcr.io/smores56/homelab-platform/$NAME:latest" \
+            "docker://ghcr.io/smores56/homelab/$NAME:latest" \
             "dir:$RUNNER_TEMP/pull"
           rm -rf "$RUNNER_TEMP/pull"
           echo "policy-checked anonymous pull ok: $NAME"
@@ -205,9 +205,9 @@ jobs:
           {
             echo "### $NAME image"
             echo
-            echo "\`ghcr.io/smores56/homelab-platform/$NAME:latest\`"
+            echo "\`ghcr.io/smores56/homelab/$NAME:latest\`"
             echo
-            echo "\`ghcr.io/smores56/homelab-platform/$NAME@$DIGEST\`"
+            echo "\`ghcr.io/smores56/homelab/$NAME@$DIGEST\`"
             echo
             echo "The row a Quadlet needs is in \`scripts/quadlet-images.sh\`:"
             echo
@@ -216,4 +216,4 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
           echo "row: $NAME|built:$PIN_PREFIX"
-          echo "digest: ghcr.io/smores56/homelab-platform/$NAME@$DIGEST"
+          echo "digest: ghcr.io/smores56/homelab/$NAME@$DIGEST"
