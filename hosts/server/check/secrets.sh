@@ -346,7 +346,6 @@ done
 # `zfs-ready@.service` -- so classify it from its template rather than skipping the
 # instance, which would exempt every per-dataset instance from the check. The
 # instance is any `%i`, dots included: a dataset or a variant name can carry one
-# (`zfs-ready@raw-git.v2.service`), and refusing it would file the instance as a
 # distro unit and skip it.
 local_unit_file() { # <unit>
   local unit=$1 template
@@ -421,7 +420,6 @@ declare -A unlisted_why=(
   ["zfs-ready@raw-books.service"]='mount probe for raw/books: a storage-plane fault must not roll the boot digest back'
   ["zfs-ready@raw-music.service"]='mount probe for raw/music: a storage-plane fault must not roll the boot digest back'
   ["zfs-ready@raw-wallpapers.service"]='mount probe for raw/wallpapers: a storage-plane fault must not roll the boot digest back'
-  ["zfs-ready@raw-git.service"]='mount probe for raw/git: a storage-plane fault must not roll the boot digest back'
   ["zfs-ready@raw-email.service"]='mount probe for raw/email: a storage-plane fault must not roll the boot digest back'
   ["zfs-ready@raw-calendar.service"]='mount probe for raw/calendar: a storage-plane fault must not roll the boot digest back'
   ["zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the boot digest back'
