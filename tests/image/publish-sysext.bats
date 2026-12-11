@@ -167,8 +167,8 @@ recipe=lib/sysext/build.sh
 }
 
 @test "the publish proves the pair against the image the host runs" {
-    grep -qF 'ldd "$file"' "$workflow"
-    grep -qF '"$IMAGE_REPO:latest"' "$workflow"
+    grep -qF '"$rootfs/usr/bin/ldd" "$file"' "$workflow"
+    grep -qF '"docker://$IMAGE_REPO:latest"' "$workflow"
 }
 
 @test "the recipe names the architecture it built for" {
