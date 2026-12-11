@@ -1482,10 +1482,6 @@ listener is loopback only. It is a cache, not a registry of record: a failed Zot
 makes the next pull fall back to the primary registry, and losing the cache costs
 a slower pull, never a boot.
 
-The old `publish-app-images.yml` mirror still runs daily until the direct path has
-passed its cutover. It exists for the recorded rollback, not for a new deploy; its
-signed packages are deleted after the cutover (5.12).
-
 **Immich moves to the upstream `release` tag with the direct path**: server and
 machine learning follow that tag, and the Postgres row is held at
 `17-vectorchord1.5.0` because the extension set is the database format. The live

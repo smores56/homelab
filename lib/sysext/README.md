@@ -958,35 +958,35 @@ verdict red and read the second.
 
 ## 5. Applications and agents
 
-### 5.1 Publish and sign the application images
+### 5.1 Publish the images this repository builds
 
-The host's default-reject policy accepts an application image only when it is
-signed by the smortress cosign key and pushed under
-`ghcr.io/smores56/homelab`.
-
-```sh
-gh workflow run publish-app-images.yml --repo smores56/homelab
-gh run watch --repo smores56/homelab
-skopeo inspect --no-tags --format '{{.Digest}}' \
-  docker://ghcr.io/smores56/homelab/immich-server:latest
-```
-
-The images this repository builds itself are one workflow over a matrix
-(`publish-images.yml`), so a dispatch publishes all five and each row prints the
-pin row for `scripts/quadlet-images.sh`:
+Third-party applications run from their exact upstream references through the
+local Zot cache. The policy accepts each exact repository without a signature,
+and nothing is copied or signed for them. Only the five images this repository
+builds ride the signed publish path:
 
 ```sh
 gh workflow run publish-images.yml --repo smores56/homelab
 gh run watch --repo smores56/homelab
 ```
 
-A green run prints every mirrored reference. **Make each GHCR package public and
-confirm the unauthenticated inspect answers before the host image that names
-it is deployed**: a private package is a failed pull on the first boot.
+A green run prints each built image's row for `scripts/quadlet-images.sh`.
+**Make each GHCR package public and confirm the unauthenticated inspect answers
+before the host image that names it is deployed**: a private package is a failed
+pull on the first boot.
 
-**Immich stays on v3.0.3 until the cutover restore has passed**: its database was
-written by that version, and a major bump is its own window, never a step inside a
-data migration.
+The Zot cache is the only place an upstream tag is rechecked. Its config is
+`hosts/server/zot/config.json`, its storage is `/var/lib/cache/zot`, and its
+listener is loopback only. It is a cache, not a registry of record: a failed Zot
+makes the next pull fall back to the primary registry, and losing the cache costs
+a slower pull, never a boot.
+
+**Immich moves to the upstream `release` tag with the direct path**: server and
+machine learning follow that tag, and the Postgres row is held at
+`17-vectorchord1.5.0` because the extension set is the database format. The live
+cutover updates `vector` and `vchord`, upgrades Immich, and keeps the old v3.0.3
+tags and the `17-vectorchord0.4.3-pgvector0.8.1` image for rollback until it
+passes (5.12).
 
 ### 5.2 Deploy a Quadlet change
 
@@ -1738,9 +1738,10 @@ Stop every writer of the unit's datasets first, including
 sudo systemctl stop immich-dump.timer
 sudo systemctl stop immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service opdshelf.service syncthing.service navidrome.service
-# Every restic command here runs the signed mirror: the host has no restic of its
-# own. The three restic units name the same `:latest`, which the mirror moves.
-restic_image=ghcr.io/smores56/homelab/restic:latest
+# Every restic command here runs the upstream restic image through the Zot cache:
+# the host has no restic of its own. The three restic units name the same
+# `:latest`, which the upstream tag moves through that cache.
+restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
 for unit in files photos books music wallpapers repo-archive feeds agent-local; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
@@ -1779,12 +1780,12 @@ coexist and every reader selects the newest `verified` one. After the first
 new-family snapshot is `verified` for a unit in a backend, drop exactly the old
 family:
 
-There is no restic on the host: every command runs the signed mirror, so the
-block below names that image itself -- the same `:latest` the three restic units
-set as `RESTIC_IMAGE`.
+There is no restic on the host: every command runs the upstream image through
+the Zot cache, so the block below names that image itself -- the same `:latest`
+the three units set as `RESTIC_IMAGE`, which the upstream tag moves through Zot.
 
 ```sh
-sudo RESTIC_IMAGE=ghcr.io/smores56/homelab/restic:latest bash -c '
+sudo RESTIC_IMAGE=docker.io/restic/restic:latest bash -c '
   source /usr/libexec/restic-plane-common
   for backend in ssd hdd r2; do
     load_backend_env "$backend"
@@ -1823,8 +1824,8 @@ folder's ledger disagreeing with the mailbox document, is not a restore of the
 feed. Restore the unit and let the drill read the marks:
 
 ```sh
-# The image the three restic units name; the mirror moves the tag.
-restic_image=ghcr.io/smores56/homelab/restic:latest
+# The image the three restic units name; the upstream tag moves through Zot.
+restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd feeds --target "$drill/feeds"
 sudo /usr/libexec/restic-feeds-drill "$drill/feeds/lib/state/agent/feeds"
@@ -1947,8 +1948,8 @@ Restore it like any other unit (6.1 gives the drill), then let `git` prove the
 result rather than trusting the copy:
 
 ```sh
-# The image the three restic units name; the mirror moves the tag.
-restic_image=ghcr.io/smores56/homelab/restic:latest
+# The image the three restic units name; the upstream tag moves through Zot.
+restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
 sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
 mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository

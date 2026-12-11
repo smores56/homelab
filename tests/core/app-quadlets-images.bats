@@ -109,8 +109,7 @@ table_refs() { # <file>...
 }
 
 # 3. A built row names the Containerfile this repository builds and signs itself
-#    (publish-images.yml). The bytes are ours, so there is no upstream image for
-#    the mirror to copy -- only the Containerfile has to exist.
+#    (publish-images.yml); only the Containerfile has to exist.
 builds_from_an_existing_containerfile() { # name
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
@@ -122,30 +121,8 @@ builds_from_an_existing_containerfile() { # name
   fi
 }
 
-built_row_has_no_copyable_source() { # name
-  # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
-  [[ $(app_image_source "$1" 2>/dev/null) == "" ]]
-}
-
-# 4. An upstream row's source is the reference the mirror copies: the row's own
-#    hold, with `:latest` only when the row names no tag at all.
-upstream_source_is_the_hold() { # name
-  # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
-  local upstream want
-  upstream=$(app_image_upstream "$1")
-  # Independent of app_image_source: the row's own reference, with `:latest` only
-  # when its last path segment names no tag and no digest.
-  want=docker://$upstream
-  if [[ ${upstream##*/} != *:* && ${upstream##*/} != *@* ]]; then
-    want=$want:latest
-  fi
-  assert_equal "$(app_image_source "$1")" "$want"
-}
-
-# A hold that already named our namespace would make the mirror a no-op and the
-# signature check meaningless.
+# 4. An upstream row's hold is an upstream reference, never a copy in our
+#    namespace.
 upstream_is_not_our_namespace() { # name
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
@@ -163,28 +140,15 @@ for _row in "${app_images[@]}"; do
   if [[ $_upstream == built:* ]]; then
     _built=${_upstream#built:}
     registered "$_name builds from $_built" builds_from_an_existing_containerfile "$_name"
-    registered "$_name built row has no copyable source" built_row_has_no_copyable_source "$_name"
     continue
   fi
-  registered "$_name mirror copies its hold" upstream_source_is_the_hold "$_name"
   registered "$_name hold is upstream" upstream_is_not_our_namespace "$_name"
 done
 unset _row _name _upstream _built
 
-# 5. The refusal is what protects a built row from the mirror: with a `built:`
-#    upstream there is no repository to copy, so a source that silently stripped
-#    the prefix would hand skopeo a name that cannot resolve.
 built_row_probe() {
   # shellcheck disable=SC2034  # the sourced helpers read this table
   app_images=("probe|built:images/nanobot/Containerfile")
-}
-
-@test "a built row has no copyable source" {
-  # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
-  built_row_probe
-  run app_image_source probe
-  assert_failure
 }
 
 @test "a built row names its Containerfile" {
@@ -207,14 +171,6 @@ built_row_probe() {
   assert_equal "$(app_image_ref immich-server)" \
     "ghcr.io/immich-app/immich-server:release"
   assert_equal "$(app_image_ref zot)" "ghcr.io/project-zot/zot:latest"
-}
-
-@test "an untagged upstream row is copied at :latest" {
-  # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
-  # shellcheck disable=SC2034  # the sourced helpers read this table
-  app_images=("probe|docker.io/library/nginx")
-  assert_equal "$(app_image_source probe)" "docker://docker.io/library/nginx:latest"
 }
 
 @test "an unknown name is an error, not an empty reference" {

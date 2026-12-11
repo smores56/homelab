@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # The images this host runs (SDLC #708 T5; #1282 T10; direct-app-images).
 #
-# Sourced by scripts/mirror-quadlet-images.sh (while the old mirror remains for
-# rollback) and the application Quadlet suite under tests/core/app-quadlets-*.bats,
+# Sourced by the application Quadlet suite under tests/core/app-quadlets-*.bats,
 # whose register loops enumerate this table; never run on its own. The table is
 # the only place an image reference is decided.
 #
@@ -71,9 +70,9 @@ app_images=(
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
   'agent-runtime|built:images/agent-runtime/Containerfile'
-  # nanobot, the personal agent runtime. Built here,
-  # not mirrored: the pinned wheel and its tokenizer cache are baked in so the
-  # sealed personal deployment never fetches at start.
+  # nanobot, the personal agent runtime. Built here: the pinned wheel and its
+  # tokenizer cache are baked in so the sealed personal deployment never fetches
+  # at start.
   'nanobot|built:images/nanobot/Containerfile'
   # The TinyFish MCP proxy (the search-key boundary). Built here.
   'tinyfish-proxy|built:apps/tinyfish_proxy/image/Containerfile'
@@ -132,29 +131,9 @@ app_image_ref() {
   printf '%s\n' "$upstream"
 }
 
-# app_image_source NAME -> the reference the old mirror copies from: the upstream
-# repository at the tag (or digest) the row keeps. An upstream that names neither
-# gets `latest`, because a reference with no tag of its own resolves to the
-# registry's default and saying so is clearer than relying on it.
-app_image_source() {
-  local name=$1 upstream last
-  upstream=$(app_image_upstream "$name") || return 1
-  if [[ $upstream == built:* ]]; then
-    echo "quadlet-images: $name is built from ${upstream#built:}, not copied from an upstream image" >&2
-    return 1
-  fi
-  # Only the last path segment may hold a tag or a digest: a registry port is not
-  # one, and an upstream that names neither resolves to `latest` anyway.
-  last=${upstream##*/}
-  if [[ $last != *:* && $last != *@* ]]; then
-    upstream=$upstream:latest
-  fi
-  printf 'docker://%s\n' "$upstream"
-}
-
 # app_image_built NAME -> the Containerfile a built row names. Succeeds only for
-# a built image, whose bytes are ours: there is no upstream image for the mirror
-# to copy, and publish-images.yml builds and signs it.
+# a built image, whose bytes are ours and which publish-images.yml builds and
+# signs.
 app_image_built() {
   local name=$1 upstream
   upstream=$(app_image_upstream "$name") || return 1
@@ -191,18 +170,4 @@ app_image_matches() {
     fi
   done < <(image_names)
   return 1
-}
-
-# app_image_platform_digests -> read an OCI image index on stdin and print the
-# digest of every manifest a host could select.
-#
-# containers/image verifies the platform manifest it copies, not the index
-# digest, so these are the digests the mirror has to sign in addition to the
-# index. Attestation manifests ("unknown/unknown") are never pulled as images
-# and are skipped. A single-manifest image prints nothing.
-app_image_platform_digests() {
-  jq -r '.manifests[]?
-    | select((.platform.os // "unknown") != "unknown"
-        and (.platform.architecture // "unknown") != "unknown")
-    | .digest'
 }

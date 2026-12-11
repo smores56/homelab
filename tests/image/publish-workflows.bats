@@ -298,7 +298,7 @@ inputs_of() {
 }
 
 @test "every publish path signs through the one action and one bundle format" {
-    # bootc, apps and the mirror must not restate the flag set: a cosign major
+    # bootc and the built images must not restate the flag set: a cosign major
     # bump flips the default to the referrer bundle, and a host that only reads
     # the legacy .sig tag would then reject every image.
     for path in "$bootc" "$reusable"; do
@@ -307,15 +307,14 @@ inputs_of() {
     sign_action=.github/actions/sign-image/action.yml
     contains '--new-bundle-format=false' "$sign_action"
     contains '--use-signing-config=false' "$sign_action"
-    contains '--new-bundle-format=false' scripts/mirror-quadlet-images.sh
     # The bootc publish logs in to a RUNNER_TEMP config; an export does not
     # cross steps, so the action is told where it is.
     contains 'docker_config: ${{ runner.temp }}/docker-config' "$bootc"
     # The repository the signature proves comes from the ref being signed, not
     # from a second input that could disagree with it.
     refute grep -q 'inputs.repo' "$sign_action"
-    # No workflow signs inline: the action and the mirror script are the only
-    # two places a signature is written.
+    # No workflow signs inline: the shared action is the only place a signature
+    # is written.
     run grep -l 'cosign sign' .github/workflows/*.yml
     assert_equal "$status" 1
 }

@@ -142,3 +142,12 @@ core/agent-general-egress	hosts/server/check.sh	the general agent and its egress
 core/agent-general-egress	hosts/server/Containerfile	the general agent and its egress bridge were retired (2026-12-11)
 core/agent-general-egress	hosts/server/runbook.md	the general agent and its egress bridge were retired (2026-12-11)
 image/server-image	apps/agent_proxy/*	the general agent proxy was retired (2026-12-11)
+core/app-quadlets-mirror	tests/core/app-quadlets-mirror.bats	the app mirror and its copy-only suite are retired after the direct path passed
+core/app-quadlets-mirror	tests/core/app-quadlets-lib.bash	the delivery check moved to the registry suite; the copy-only suite is retired
+core/app-quadlets-mirror	tests/helpers.bash	the delivery check moved to the registry suite; the copy-only suite is retired
+core/app-quadlets-mirror	hosts/server/units/quadlet/*	the delivery check moved to the registry suite; the copy-only suite is retired
+core/app-quadlets-mirror	hosts/server/units/systemd/*	the delivery check moved to the registry suite; the copy-only suite is retired
+core/app-quadlets-mirror	hosts/server/*	the delivery check moved to the registry suite; the copy-only suite is retired
+core/app-quadlets-mirror	scripts/quadlet-images.sh	the delivery check moved to the registry suite; the copy-only suite is retired
+core/app-quadlets-mirror	hosts/server/scripts/storage-layout.sh	the delivery check moved to the registry suite; the copy-only suite is retired
+core/app-quadlets-registry	hosts/server/units/quadlet/zot.container	the exact Zot path is folded into the unit glob the delivery check already walks
