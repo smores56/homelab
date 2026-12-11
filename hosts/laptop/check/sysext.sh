@@ -73,3 +73,12 @@ if grep -qE '^ *sysext-boot\.service( |\\)' Containerfile &&
 else
   bad "the image ships and enables the updater that applies the plane"
 fi
+
+# sysext-update mounts a fetched DDI with systemd-dissect to read its release
+# before installing it; systemd-container is not in this image's dependency
+# closure, so the package has to be named.
+if grep -qE '^[[:space:]]+.*[[:space:]]systemd-container([[:space:]]|\\)' Containerfile; then
+  ok "the image carries systemd-dissect for the updater"
+else
+  bad "the image carries systemd-dissect for the updater"
+fi
