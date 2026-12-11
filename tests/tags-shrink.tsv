@@ -157,3 +157,7 @@ core/repo-archive	tests/helpers.bash	the GitHub capture suite is renamed to core
 core/repo-archive	hosts/server/scripts/repo-archive-capture.sh	the GitHub capture is renamed to github-capture (2026-12-11)
 core/repo-archive	hosts/server/scripts/github-backup/*	the GitHub capture is renamed to github-capture (2026-12-11)
 core/repo-archive	hosts/server/units/systemd/repo-archive.*	the GitHub capture is renamed to github-capture (2026-12-11)
+deploy/sysext-spike	tests/deploy/sysext-spike.bats	the T1 sysext spike is retired; the plane is live (2026-12-11)
+deploy/sysext-spike	tests/helpers.bash	the T1 sysext spike is retired; the plane is live (2026-12-11)
+deploy/sysext-spike	scripts/sysext-spike.sh	the T1 sysext spike is retired; the plane is live (2026-12-11)
+deploy/sysext-spike	hosts/server/runbook.md	the T1 sysext spike is retired; the plane is live (2026-12-11)
