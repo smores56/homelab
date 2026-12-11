@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Copy every application image into ghcr.io/smores56/homelab and sign
+# Copy every third-party application image into ghcr.io/smores56/homelab and sign
 # what lands there with the homelab cosign key.
 #
-# The runtime default-reject policy accepts no upstream registry, so this is the
-# only way an application image reaches the host. The copy is by tag, not by
-# digest: the table's upstream reference is the hold, and `:latest` in our
-# namespace is what moves when upstream's tag moves, so the host's
-# `AutoUpdate=registry` and `--pull=always` see an update without a commit here.
+# This is the rollback copy kept until the direct path through Zot passes its
+# live cutover; the host itself names the table's upstream references. The copy
+# is by tag, not by digest: the table's upstream reference is the hold, and
+# `:latest` in our namespace moves when that hold moves, so the recorded
+# rollback image stays available.
 # `--all` keeps the multi-arch index intact. The signature is ours because it
 # carries our repository identity.
 #

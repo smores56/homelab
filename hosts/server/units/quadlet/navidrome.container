@@ -7,7 +7,7 @@
 # ND_ENFORCENONROOTUSER=true is deliberate: a dropped User= must fail loudly
 # instead of writing root-owned files into a uid-1000 dataset.
 #
-# The watcher is on by default and 0.64.2 has no switch for it. inotify over a
+# The watcher is on by default and the current release has no switch for it. inotify over a
 # bind-mounted dataset is unreliable (the OPDShelf lesson), so the debounce is
 # long and the hourly scheduled scan is the reliable path.
 # The transcode and artwork caches are tmpfs so every Restic snapshot holds only
@@ -22,7 +22,7 @@ After=network-online.target zfs-ready@raw-music.service zfs-ready@state.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab/navidrome:latest
+Image=docker.io/navidrome/navidrome:latest
 AutoUpdate=registry
 ContainerName=navidrome
 Network=navidrome.network

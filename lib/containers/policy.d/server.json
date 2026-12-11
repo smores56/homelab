@@ -34,6 +34,61 @@
             }
         }
     ],
+    "docker.io/valkey/valkey": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "docker.io/koalilla/opds-server": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "docker.io/syncthing/syncthing": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "docker.io/navidrome/navidrome": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "docker.io/restic/restic": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "docker.io/chromedp/headless-shell": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "ghcr.io/immich-app/immich-server": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "ghcr.io/immich-app/immich-machine-learning": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "ghcr.io/immich-app/postgres": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "ghcr.io/ggml-org/llama.cpp": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
+    "ghcr.io/project-zot/zot": [
+        {
+            "type": "insecureAcceptAnything"
+        }
+    ],
     "ghcr.io/smores56/homelab-platform": [
         {
             "type": "sigstoreSigned",

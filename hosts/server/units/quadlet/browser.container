@@ -7,9 +7,10 @@
 # 127.0.0.1:9222; the human's client only ever talks to OpenCode, so the browser
 # executes here whether the session is open on the desktop app or the phone.
 #
-# The image is upstream `chromedp/headless-shell`, mirrored and signed by
-# scripts/mirror-quadlet-images.sh. Its entrypoint runs a socat listener on every
-# interface in front of the browser's own loopback DevTools socket
+# The image is upstream `chromedp/headless-shell` through the local Zot cache;
+# the policy accepts this exact repository without a signature. Its entrypoint
+# runs a socat listener on every interface in front of the browser's own loopback
+# DevTools socket
 # (headless-shell ignores --remote-debugging-address), which is why the publish
 # below needs no Exec flags.
 #
@@ -29,7 +30,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/smores56/homelab/browser:latest
+Image=docker.io/chromedp/headless-shell:latest
 AutoUpdate=registry
 ContainerName=browser
 PublishPort=127.0.0.1:9222:9222

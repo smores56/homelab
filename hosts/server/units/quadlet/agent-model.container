@@ -40,11 +40,11 @@ After=network-online.target zfs-ready@cache.service nvidia-cdi.service selinux-n
 Wants=network-online.target selinux-nvidia-map.service
 
 [Container]
-# The llama.cpp server build, floated like every other application image: the
-# upstream tag is what the mirror copies and `AutoUpdate=registry` re-resolves.
-# A pre-update snapshot, not a digest here, is what a bad build rolls back to
-# (hosts/server/runbook.md, "Roll back an app update").
-Image=ghcr.io/smores56/homelab/agent-model:latest
+# The llama.cpp server build, floated like every other application image:
+# `AutoUpdate=registry` re-resolves the upstream `server-cuda` tag through the
+# local Zot cache. A pre-update snapshot, not a digest here, is what a bad build
+# rolls back to (hosts/server/runbook.md, "Roll back an app update").
+Image=ghcr.io/ggml-org/llama.cpp:server-cuda
 AutoUpdate=registry
 ContainerName=agent-model
 Network=agent-local.network

@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# Every application image is our namespace at `:latest`, and what the mirror
-# copies is that row's upstream hold -- a tag, a digest, or a Containerfile this
-# repository builds itself (SDLC #1282).
+# Every image reference is a row in scripts/quadlet-images.sh: a third-party row
+# names its exact upstream reference, a built row names this repository's signed
+# `:latest`, and the Zot cache mirrors third-party pulls transparently (SDLC
+# #1282; direct-app-images).
 #
 # One file of the suite that was tests/core/app-quadlets.bats, split so bats can
 # run the sections as parallel files (a file is one job). The tables, the
@@ -20,17 +21,17 @@ quadlet_images() { # quadlet
   sed -n 's/^Image=//p' "$1"
 }
 
-# 1. Every application image is our namespace at one tag, and the tag is the one
-#    `AutoUpdate=registry` re-resolves. A digest here is the pin this host
-#    retired: it cannot move, so a published image would never reach the host
-#    without a commit.
+# 1. Every application image is exactly a table row's runtime reference, and the
+#    tag is the one `AutoUpdate=registry` re-resolves. A digest here is the pin
+#    this host retired: it cannot move, so a released image would never reach the
+#    host without a commit.
 declares_one_image() { # quadlet
   local images
   mapfile -t images < <(quadlet_images "$1")
   assert_equal "${#images[@]}" 1
 }
 
-runs_the_latest_signed_mirror() { # quadlet
+runs_the_table_reference() { # quadlet
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
   local images
@@ -41,21 +42,23 @@ runs_the_latest_signed_mirror() { # quadlet
 
 for _q in "${app_quadlets[@]}"; do
   registered "$_q declares one image" declares_one_image "$_q"
-  registered "$_q runs the signed mirror at :latest" runs_the_latest_signed_mirror "$_q"
+  registered "$_q runs its table reference" runs_the_table_reference "$_q"
 done
 unset _q
 
 # 2. The rule across the whole host tree, not only the list above: every `Image=`
 #    in the Quadlet directory and every `Environment=<NAME>_IMAGE=` in the system
-#    units is `ghcr.io/smores56/homelab/<name>:latest` and nothing else.
-#    `pattern.container` is in the directory and follows the rule too -- it is the
-#    file a new application is copied from, so a placeholder that disagreed with
-#    it would be the template teaching the retired pin.
-floating_refs() { # <file>...
+#    units is exactly a table row's runtime reference.
+#    `pattern.container` is in the directory and names a real table row too -- it
+#    is the file a new application is copied from, so a placeholder that disagreed
+#    with the table would be the template teaching the retired pin.
+table_refs() { # <file>...
+  # shellcheck source=/dev/null
+  source scripts/quadlet-images.sh
   local file ref bad=0
   for file in "$@"; do
     while IFS= read -r ref; do
-      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab/[a-z0-9][a-z0-9-]*:latest$ ]]; then
+      if ! app_image_matches "$ref"; then
         printf '%s: %s\n' "$file" "$ref" >&2
         bad=1
       fi
@@ -64,8 +67,8 @@ floating_refs() { # <file>...
   ((! bad))
 }
 
-@test "every Quadlet image and every unit image variable floats at :latest" {
-  run floating_refs hosts/server/units/quadlet/*.container \
+@test "every Quadlet image and every unit image variable is in the table" {
+  run table_refs hosts/server/units/quadlet/*.container \
     hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf
   assert_success
   # The scan has to see both halves, or a green run proves nothing about the units.
@@ -78,23 +81,31 @@ floating_refs() { # <file>...
   # scan that accepted it would pass on the tree it was written to forbid.
   printf '[Container]\nImage=ghcr.io/smores56/homelab/immich-server@sha256:%s\n' \
     "$(printf 'a%.0s' {1..64})" >"$BATS_TEST_TMPDIR/pinned.container"
-  run floating_refs "$BATS_TEST_TMPDIR/pinned.container"
+  run table_refs "$BATS_TEST_TMPDIR/pinned.container"
   assert_failure
   assert_output --partial "immich-server@sha256"
 }
 
-@test "an upstream or version-tagged image is refused by the same scan" {
-  # A reference outside our namespace is the one the default-reject policy will
-  # not pull, and a version tag in our namespace is the hold this host no longer
-  # keeps in a Quadlet.
+@test "an off-table or version-tagged image is refused by the same scan" {
+  # An off-table upstream is not the exact reference the policy accepts, and a
+  # version tag here is the hold this host no longer keeps in a Quadlet.
   printf 'Environment=RESTIC_IMAGE=docker.io/restic/restic:0.19.1\n' \
-    >"$BATS_TEST_TMPDIR/upstream.service"
+    >"$BATS_TEST_TMPDIR/off-table.service"
   printf 'Image=ghcr.io/smores56/homelab/navidrome:0.64.2\n' \
-    >>"$BATS_TEST_TMPDIR/upstream.service"
-  run floating_refs "$BATS_TEST_TMPDIR/upstream.service"
+    >>"$BATS_TEST_TMPDIR/off-table.service"
+  run table_refs "$BATS_TEST_TMPDIR/off-table.service"
   assert_failure
   assert_output --partial "docker.io/restic/restic:0.19.1"
   assert_output --partial "navidrome:0.64.2"
+}
+
+@test "a third-party table reference and the infrastructure row are accepted" {
+  printf 'Image=ghcr.io/immich-app/immich-server:release\n' \
+    >"$BATS_TEST_TMPDIR/upstream.container"
+  printf 'Image=ghcr.io/project-zot/zot:latest\n' \
+    >>"$BATS_TEST_TMPDIR/upstream.container"
+  run table_refs "$BATS_TEST_TMPDIR/upstream.container"
+  assert_success
 }
 
 # 3. A built row names the Containerfile this repository builds and signs itself
@@ -188,6 +199,14 @@ built_row_probe() {
   source scripts/quadlet-images.sh
   built_row_probe
   assert_equal "$(app_image_ref probe)" "ghcr.io/smores56/homelab/probe:latest"
+}
+
+@test "an upstream row is referenced at its upstream reference" {
+  # shellcheck source=/dev/null
+  source scripts/quadlet-images.sh
+  assert_equal "$(app_image_ref immich-server)" \
+    "ghcr.io/immich-app/immich-server:release"
+  assert_equal "$(app_image_ref zot)" "ghcr.io/project-zot/zot:latest"
 }
 
 @test "an untagged upstream row is copied at :latest" {

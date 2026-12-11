@@ -1,0 +1,34 @@
+# The local pull-through cache for third-party application images. It is a
+# cache, not a registry of record: a pull that misses the cache goes upstream,
+# and a failed Zot falls back to the primary registry.
+#
+# The cache lives on tank/cache and is rebuilt, never backed up. The listener is
+# loopback only; the host's registries.conf points Docker Hub and the two GHCR
+# application namespaces here. The built images and Zot's own image are
+# deliberately not mirrored.
+[Unit]
+Description=Zot pull-through cache for application images
+Requires=zfs-ready@cache.service
+After=network-online.target zfs-ready@cache.service
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/project-zot/zot:latest
+AutoUpdate=registry
+ContainerName=zot
+PublishPort=127.0.0.1:5000:5000
+Volume=/var/lib/cache/zot:/var/lib/zot:Z
+Volume=/usr/share/zot/config.json:/etc/zot/config.json:ro
+# The image writes only under /var/lib/zot; /tmp is the scratch its sync
+# machinery may use while the root filesystem stays read-only.
+Tmpfs=/tmp:rw,nosuid,nodev,mode=1777,size=64m
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

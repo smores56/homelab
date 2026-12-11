@@ -460,46 +460,47 @@ check "no gdbmtool assert remains" lacks 'gdbmtool' hosts/server/Containerfile
 check "tmpfiles no longer creates a sudo usersfile directory" \
   lacks '/var/lib/homelab/sudo' hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 
-# Every application image this host runs floats on one tag (SDLC #1282). The
-# Quadlets name `ghcr.io/smores56/homelab/<name>:latest` and so do the
-# units that run podman themselves, through `Environment=<NAME>_IMAGE=`. A digest
-# here is the pin this host retired: it cannot move, so the update path would be a
-# commit and a deploy again, and the restore point would be a rule with nothing
-# to protect.
+# Every image reference this host runs is exactly a row's runtime reference
+# (SDLC #1282): the Quadlets name it, and so do the units that run podman
+# themselves, through `Environment=<NAME>_IMAGE=`. A digest here is the pin this
+# host retired: it cannot move, so the update path would be a commit and a deploy
+# again, and the restore point would be a rule with nothing to protect.
 #
-# The regex is the rule, not a description of today's tree: another registry, a
-# version tag and a digest all fail the same assertion, which is what keeps
-# `podman auto-update` from silently covering only the images that happened to be
-# written the new way.
-app_image_refs_float() { # <file>...
+# The table is the rule, not a description of today's tree: an off-table
+# upstream, a version tag and a digest all fail the same assertion, which is what
+# keeps `podman auto-update` from silently covering only the images that happened
+# to be written the new way.
+# shellcheck source=../../scripts/quadlet-images.sh disable=SC1091
+source "$repo/scripts/quadlet-images.sh"
+app_image_refs_are_table_refs() { # <file>...
   local file ref bad=0
   for file in "$@"; do
     while IFS= read -r ref; do
-      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab/[a-z0-9][a-z0-9-]*:latest$ ]]; then
-        printf '%s: %s is not our namespace at :latest\n' "$file" "$ref" >&2
+      if ! app_image_matches "$ref"; then
+        printf '%s: %s is not a table image reference\n' "$file" "$ref" >&2
         bad=1
       fi
     done < <(sed -n 's/^Image=//p; s/^Environment=[A-Z][A-Z0-9_]*_IMAGE=//p' "$file")
   done
   ((! bad))
 }
-check "every application image the host runs floats at :latest" \
-  app_image_refs_float hosts/server/units/quadlet/*.container \
+check "every image reference the host runs is in the table" \
+  app_image_refs_are_table_refs hosts/server/units/quadlet/*.container \
   hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf
 float_fixture=$(mktemp -d)
 printf '[Container]\nImage=ghcr.io/smores56/homelab/immich-server@sha256:%s\n' \
   "$(printf 'a%.0s' {1..64})" >"$float_fixture/pinned.container"
-if app_image_refs_float "$float_fixture/pinned.container"; then
+if app_image_refs_are_table_refs "$float_fixture/pinned.container"; then
   bad "a digest-pinned application image is refused"
 else
   ok "a digest-pinned application image is refused"
 fi
 printf 'Environment=RESTIC_IMAGE=docker.io/restic/restic:0.19.1\n' \
   >"$float_fixture/upstream.service"
-if app_image_refs_float "$float_fixture/upstream.service"; then
-  bad "an upstream application reference is refused"
+if app_image_refs_are_table_refs "$float_fixture/upstream.service"; then
+  bad "an off-table application reference is refused"
 else
-  ok "an upstream application reference is refused"
+  ok "an off-table application reference is refused"
 fi
 rm -rf "$float_fixture"
 

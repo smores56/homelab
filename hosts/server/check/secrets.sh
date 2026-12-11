@@ -77,8 +77,8 @@ fi
 # #1286): the image ships none, the generator reads the merged
 # /usr/share/containers/systemd after boot, and a fix is a release of the
 # extension rather than a `bootc switch` and a reboot. Every application image
-# must be our signed mirror at the pinned digest: the default-reject policy has
-# no other path to a running container. The list is derived, not written out: a
+# must be a table reference: the default-reject policy has no other path to a
+# running container. The list is derived, not written out: a
 # network file left out of the delivery makes the generator drop the container
 # that requests it, which is how opdshelf.network reached the first T5 boot
 # missing.

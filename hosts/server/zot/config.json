@@ -1,0 +1,104 @@
+{
+  "distSpecVersion": "1.1.1",
+  "storage": {
+    "rootDirectory": "/var/lib/zot",
+    "gc": true,
+    "gcDelay": "1h",
+    "gcInterval": "24h",
+    "retention": {
+      "dryRun": false,
+      "delay": "168h",
+      "policies": [
+        {
+          "repositories": ["**"],
+          "deleteReferrers": false,
+          "deleteUntagged": true,
+          "keepUntagged": {
+            "pulledWithin": "168h"
+          },
+          "keepTags": [
+            {
+              "patterns": [".*"],
+              "pulledWithin": "168h"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "http": {
+    "address": "0.0.0.0",
+    "port": "5000",
+    "compat": ["docker2s2"]
+  },
+  "log": {
+    "level": "info"
+  },
+  "extensions": {
+    "sync": {
+      "enable": true,
+      "registries": [
+        {
+          "urls": ["https://index.docker.io"],
+          "onDemand": true,
+          "manifestCheckInterval": "15m",
+          "tlsVerify": true,
+          "syncLegacyCosignTags": false,
+          "syncTimeout": "10m",
+          "content": [
+            {
+              "prefix": "/valkey/valkey",
+              "destination": "/docker-images"
+            },
+            {
+              "prefix": "/koalilla/opds-server",
+              "destination": "/docker-images"
+            },
+            {
+              "prefix": "/syncthing/syncthing",
+              "destination": "/docker-images"
+            },
+            {
+              "prefix": "/navidrome/navidrome",
+              "destination": "/docker-images"
+            },
+            {
+              "prefix": "/restic/restic",
+              "destination": "/docker-images"
+            },
+            {
+              "prefix": "/chromedp/headless-shell",
+              "destination": "/docker-images"
+            }
+          ]
+        },
+        {
+          "urls": ["https://ghcr.io"],
+          "onDemand": true,
+          "manifestCheckInterval": "15m",
+          "tlsVerify": true,
+          "syncLegacyCosignTags": false,
+          "syncTimeout": "10m",
+          "content": [
+            {
+              "prefix": "/immich-app/immich-server",
+              "destination": "/ghcr-images"
+            },
+            {
+              "prefix": "/immich-app/immich-machine-learning",
+              "destination": "/ghcr-images"
+            },
+            {
+              "prefix": "/immich-app/postgres",
+              "destination": "/ghcr-images"
+            },
+            {
+              "prefix": "/ggml-org/llama.cpp",
+              "destination": "/ghcr-images"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

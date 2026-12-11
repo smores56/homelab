@@ -255,11 +255,10 @@ check "the agent path unit is enabled globally" \
 source scripts/quadlet-images.sh
 # A table entry is used either as a Quadlet's Image= or as an argument of a
 # hand-written unit that runs podman itself (the collectors), and both name the
-# signed mirror at its floating tag, never a digest (SDLC #1282). The mirror moves
-# `:latest` in our namespace when the row's upstream hold moves, and the run that
-# picks it up is `AutoUpdate=registry` in the Quadlet or `--pull=always` on the
+# row's floating reference, never a digest (SDLC #1282). The run that picks a
+# moved tag up is `AutoUpdate=registry` in the Quadlet or `--pull=always` on the
 # podman command line -- without one of those the tag is resolved once and a
-# published image never reaches this host.
+# released image never reaches this host.
 #
 # A hand-written unit names its image one of two ways: on its own continuation
 # line of a `podman run`, or once, in an `Environment=<NAME>_IMAGE=...` the
@@ -276,9 +275,9 @@ for name in $(app_image_names); do
   if grep -qF -- "Image=$ref" hosts/server/units/quadlet/*.container ||
     grep -qE "$pattern" hosts/server/units/systemd/*.service hosts/server/units/systemd/*.service.d/*.conf ||
     grep -qE "$defined" hosts/server/units/systemd/*.service; then
-    ok "$name runs the signed mirror at :latest"
+    ok "$name runs its table reference"
   else
-    bad "$name runs the signed mirror at :latest"
+    bad "$name runs its table reference"
   fi
 done
 # The other half: a Quadlet that names a floating tag and does not ask Podman to
@@ -287,8 +286,9 @@ quadlet_autoupdates() { # quadlet
   grep -qxF 'AutoUpdate=registry' "$1"
 }
 for quadlet in hosts/server/units/quadlet/*.container; do
-  if ! grep -qE '^Image=ghcr\.io/smores56/homelab/' "$quadlet"; then
-    bad "$quadlet names our namespace's image"
+  ref=$(sed -n 's/^Image=//p' "$quadlet" | head -n 1)
+  if ! app_image_matches "${ref:-}"; then
+    bad "$quadlet names a table image reference"
     continue
   fi
   if quadlet_autoupdates "$quadlet"; then

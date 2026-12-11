@@ -9,11 +9,11 @@ Requires=sops-decrypt.service
 # No HOME under systemd; restic needs an explicit cache directory.
 CacheDirectory=restic
 Environment=RESTIC_CACHE_DIR=/var/cache/restic
-# The engine is the pinned signed mirror, named once: the driver reads it as
+# The engine is the upstream restic reference, named once: the driver reads it as
 # RESTIC_IMAGE and runs restic in that container with `--pull=always`, so the
-# long-lived tag is re-resolved; the host has no registry credential and the
-# runtime policy accepts only our signature, checked on that pull.
-Environment=RESTIC_IMAGE=ghcr.io/smores56/homelab/restic:latest
+# long-lived tag is re-resolved through the local Zot cache; the policy accepts
+# the exact restic repository.
+Environment=RESTIC_IMAGE=docker.io/restic/restic:latest
 Type=oneshot
 ExecStart=/usr/libexec/restic-verify
 # Read-only: the script uses `restic snapshots --no-lock` so a running prune
