@@ -222,3 +222,39 @@ recipe=lib/sysext/build.sh
     run test -e hosts/server/rootfs/usr/share/fontconfig/conf.avail/60-browser-cjk.conf
     assert_failure
 }
+
+# A Quadlet is authored under units/ and reaches /usr through a payload row, so
+# the manifest's source files are inputs to the extension too: without them a
+# unit fix hashes equal to the release already published and the build never
+# starts (2026-12-11).
+@test "the input digest covers the files the manifest's rows name" {
+    local script=lib/sysext/payload-inputs.sh
+    run grep -qF 'while IFS=$'"'"'\t'"'"' read -r source _dest; do' "$script"
+    assert_success
+    run grep -qF 'payload_rows "hosts/$host/sysext/payload.tsv"' "$script"
+    assert_success
+    run grep -qF 'source lib/shell/payload.bash' "$script"
+    assert_success
+    # A host whose manifest names a file is a host whose digest changes with it:
+    # the authored unit is a real row, so the script must read it.
+    local repo
+    repo=$(mktemp -d)
+    mkdir -p "$repo/lib/sysext" "$repo/lib/shell" "$repo/lib/hosts.d" \
+        "$repo/hosts/server/sysext" "$repo/hosts/server/units/quadlet" \
+        "$repo/.github/workflows"
+    cp lib/shell/*.bash "$repo/lib/shell/"
+    cp "$script" "$repo/lib/sysext/"
+    printf 'x\n' >"$repo/lib/hosts.d/server.env"
+    : >"$repo/.github/workflows/publish-sysext.yml"
+    : >"$repo/.github/workflows/publish-server-sysext.yml"
+    printf '# a\n' >"$repo/hosts/server/units/quadlet/browser.container"
+    printf 'hosts/server/units/quadlet/browser.container\t/usr/share/containers/systemd/browser.container\n' \
+        >"$repo/hosts/server/sysext/payload.tsv"
+    local first
+    first=$(cd "$repo" && bash lib/sysext/payload-inputs.sh --host server)
+    printf '# b\n' >"$repo/hosts/server/units/quadlet/browser.container"
+    run bash -c "cd '$repo' && bash lib/sysext/payload-inputs.sh --host server"
+    assert_success
+    [ "$output" != "$first" ]
+    rm -rf "$repo"
+}
