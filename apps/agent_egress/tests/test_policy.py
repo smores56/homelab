@@ -26,9 +26,7 @@ class DocumentTest(unittest.TestCase):
     def test_the_worked_example_is_read_as_a_host_and_a_port(self) -> None:
         policy = Policy.from_document(a_policy(ffs=["sync.services.mozilla.com:443"]))
         self.assertEqual(policy.source_names, ("ffs",))
-        self.assertEqual(
-            policy.allowlist("ffs"), frozenset({("sync.services.mozilla.com", 443)})
-        )
+        self.assertEqual(policy.allowlist("ffs"), frozenset({("sync.services.mozilla.com", 443)}))
         self.assertTrue(policy.permits("ffs", "sync.services.mozilla.com", 443))
         self.assertFalse(policy.permits("ffs", "sync.services.mozilla.com", 80))
 
@@ -155,9 +153,7 @@ class DocumentTest(unittest.TestCase):
     def test_a_repeated_grant_is_refused(self) -> None:
         with self.assertRaisesRegex(PolicyError, "repeats a grant"):
             Policy.from_document(
-                a_policy(
-                    ffs=["sync.services.mozilla.com:443", "SYNC.SERVICES.MOZILLA.COM:443"]
-                )
+                a_policy(ffs=["sync.services.mozilla.com:443", "SYNC.SERVICES.MOZILLA.COM:443"])
             )
 
     def test_an_unknown_source_raises(self) -> None:

@@ -195,9 +195,7 @@ class LogTest(unittest.TestCase):
         captured = io.StringIO()
         marker = "SEKRIT-PAYLOAD-MARKER"
         with contextlib.redirect_stdout(captured):
-            harness = fixtures.Harness(
-                fixtures.plain_http_policy(), "ffs", emit=proxy_module.log
-            )
+            harness = fixtures.Harness(fixtures.plain_http_policy(), "ffs", emit=proxy_module.log)
             self.addCleanup(harness.close)
             absolute = harness.client()
             self.addCleanup(absolute.close)

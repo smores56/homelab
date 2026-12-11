@@ -34,9 +34,7 @@ def plain_http_policy() -> Policy:
         {
             "version": 1,
             "sources": {
-                "ffs": {
-                    "allow": ["sync.services.mozilla.com:80", "sync.services.mozilla.com:443"]
-                }
+                "ffs": {"allow": ["sync.services.mozilla.com:80", "sync.services.mozilla.com:443"]}
             },
         }
     )
