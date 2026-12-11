@@ -366,12 +366,8 @@ PY
     section=$(sed -n '/^### 1\.15 Migrate the state root/,/^## 2\. GitHub/p' "$runbook")
     assert grep -qF 'agent-egress-proxy.service' <<<"$section"
     rollback=$(sed -n '/^# Rollback, in this order\./,/^```$/p' <<<"$section")
-    missing=
-    for unit in agent-egress-proxy.service; do
-        grep -qF -- "$unit" <<<"$rollback" || missing="$missing $unit"
-    done
-    [[ -z $missing ]] || {
-        printf 'rollback stop list omits:%s\n' "$missing" >&2
+    grep -qF -- 'agent-egress-proxy.service' <<<"$rollback" || {
+        printf 'rollback stop list omits: agent-egress-proxy.service\n' >&2
         return 1
     }
     assert grep -qF 'already mounted' <<<"$section"

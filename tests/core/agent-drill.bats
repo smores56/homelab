@@ -156,9 +156,7 @@ mounts_plans() { # <path>
     grep -qF -- "$1" <<<"$out"
 }
 
-for path in /var/srv/repo-archive; do
-    register "dry-run mounts plans $path" mounts_plans "$path"
-done
+register "dry-run mounts plans /var/srv/repo-archive" mounts_plans /var/srv/repo-archive
 
 @test "dry-run mounts plans a podman exec" {
     run_dry mounts

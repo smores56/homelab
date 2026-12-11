@@ -50,8 +50,9 @@ personal_datasets=(state/agent-local state/agent-media raw/files raw/photos raw/
     source hosts/server/scripts/storage-layout.sh
     run dataset_for_path /var/srv/git
     assert_failure
+    # The state root still covers the path, but no dataset row may name it.
     run dataset_for_path /var/lib/state/agent/general
-    assert_failure
+    assert_output state
     run service_paths_for git
     assert_failure
     run service_paths_for agent-general

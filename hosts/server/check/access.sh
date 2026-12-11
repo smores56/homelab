@@ -526,8 +526,7 @@ check "the boot decrypt still reads the /etc copy" \
 # than an environment value. It is `repo-archive`'s and is loaded as a systemd
 # credential; the ciphertext/manifest set check above keeps the file and its line
 # together.
-for name in agent-github-token.yaml; do
-  check "$name is a root-only manifest value" \
-    grep -qE "^${name//./\\.}[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$" \
-    hosts/server/rootfs/usr/share/homelab/secrets.manifest
-done
+name=agent-github-token.yaml
+check "$name is a root-only manifest value" \
+  grep -qE "^${name//./\\.}[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+root[[:space:]]+root[[:space:]]+0400[[:space:]]+value$" \
+  hosts/server/rootfs/usr/share/homelab/secrets.manifest

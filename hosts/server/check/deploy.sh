@@ -311,19 +311,18 @@ rm -rf "$autoupdate_fixture"
 # missing from the tree is missing from the image.
 check "image rootfs carries the agent config template" \
   test -s hosts/server/rootfs/usr/share/homelab/agent/local-config.json
-for template in local-config.json; do
-  # The image ships them through `COPY hosts/server/rootfs/ /`, so a template that is not
-  # tracked here is not in the image either.
-  check "the agent template $template exists" test -s "hosts/server/rootfs/usr/share/homelab/agent/$template"
-  # The local model authenticates nothing, so a template that names any key but
-  # the placeholder is a leak.
-  if jq -e '[.providers[]?.apiKey // "none"] | all(. == "none")' \
-    "hosts/server/rootfs/usr/share/homelab/agent/$template" >/dev/null; then
-    ok "the agent template $template carries no real api key"
-  else
-    bad "the agent template $template carries no real api key"
-  fi
-done
+template=local-config.json
+# The image ships it through `COPY hosts/server/rootfs/ /`, so a template that is
+# not tracked here is not in the image either.
+check "the agent template $template exists" test -s "hosts/server/rootfs/usr/share/homelab/agent/$template"
+# The local model authenticates nothing, so a template that names any key but
+# the placeholder is a leak.
+if jq -e '[.providers[]?.apiKey // "none"] | all(. == "none")' \
+  "hosts/server/rootfs/usr/share/homelab/agent/$template" >/dev/null; then
+  ok "the agent template $template carries no real api key"
+else
+  bad "the agent template $template carries no real api key"
+fi
 # The search-key boundary: the agent names the local proxy, the proxy names the
 # pinned upstream, and nothing but the proxy unit holds the key.
 check "the tinyfish image installs the proxy" \
@@ -346,18 +345,16 @@ check "the sidecar's config and Quadlet name the same tools" \
   [ "$(jq -r '.tools.mcp_servers["agent-media"].enabled_tools | join(",")' \
     hosts/server/rootfs/usr/share/homelab/agent/local-config.json)" = \
   "$(sed -n 's/^Environment=AGENT_MEDIA_ENABLED_TOOLS=//p' hosts/server/units/quadlet/agent-media.container)" ]
-for template in local-config.json; do
-  check "the $template names the tinyfish proxy, not the provider" \
-    grep -qF 'http://tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/homelab/agent/$template"
-  if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/homelab/agent/$template"; then
-    bad "the $template never names the tinyfish upstream"
-  else
-    ok "the $template never names the tinyfish upstream"
-  fi
-  check "the $template routes web tools through the MCP server" \
-    jq -e '.tools.web.enable == false and (.tools.mcp_servers.tinyfish.enabled_tools | index("fetch_content"))' \
-    "hosts/server/rootfs/usr/share/homelab/agent/$template"
-done
+check "the $template names the tinyfish proxy, not the provider" \
+  grep -qF 'http://tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/homelab/agent/$template"
+if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/homelab/agent/$template"; then
+  bad "the $template never names the tinyfish upstream"
+else
+  ok "the $template never names the tinyfish upstream"
+fi
+check "the $template routes web tools through the MCP server" \
+  jq -e '.tools.web.enable == false and (.tools.mcp_servers.tinyfish.enabled_tools | index("fetch_content"))' \
+  "hosts/server/rootfs/usr/share/homelab/agent/$template"
 key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
   sort | paste -sd' ')
 if [[ $key_mentioning == hosts/server/units/quadlet/tinyfish-proxy.container ]]; then

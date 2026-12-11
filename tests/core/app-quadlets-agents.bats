@@ -186,7 +186,8 @@ readonly local_config=hosts/server/rootfs/usr/share/homelab/agent/local-config.j
 }
 
 @test "the seed writes one deployment and refreshes only its password" {
-  grep -qF 'for spec in personal:local; do' "$seed_script"
+  grep -qF 'deployment=personal' "$seed_script"
+  grep -qF 'state=local' "$seed_script"
   grep -qF 'render_platform_fields "$config" "$ui_password"' "$seed_script"
   ! grep -q 'general' "$seed_script"
 }
@@ -194,8 +195,8 @@ readonly local_config=hosts/server/rootfs/usr/share/homelab/agent/local-config.j
 @test "the seed quadlet orders the state before the gateway and mounts no repo" {
   grep -qxF 'Before=agent-local.service' "$seed_quadlet"
   grep -qxF 'Volume=/var/lib/state/agent/local:/var/lib/state/agent/local:rw' "$seed_quadlet"
-  ! grep -q 'Volume=/srv/git' "$seed_quadlet"
-  ! grep -q 'zfs-ready@raw-git' "$seed_quadlet"
+  refute grep -q 'Volume=/srv/git' "$seed_quadlet"
+  refute grep -q 'zfs-ready@raw-git' "$seed_quadlet"
 }
 
 @test "the seed quadlet keeps only the capabilities its chowns need" {
