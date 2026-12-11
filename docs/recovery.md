@@ -112,7 +112,7 @@ instead, is `docs/datasets.md`.
 | `books` | `/raw/books`, `/state/opdshelf` | `/var/srv/books`, `/var/lib/state/opdshelf` |
 | `music` | `/raw/music`, `/state/navidrome` | `/var/srv/music`, `/var/lib/state/navidrome` |
 | `wallpapers` | `/raw/wallpapers` | `/var/srv/wallpapers` |
-| `repo-archive` | `/raw/repo-archive` | `/var/srv/repo-archive` |
+| `github` | `/raw/github` | `/var/srv/github` |
 | `feeds` | `/raw/email`, `/raw/calendar`, `/state/agent/feeds` | `/var/srv/email`, `/var/srv/calendar`, `/var/lib/state/agent/feeds` |
 | `agent-media` | `/state/agent/media` | `/var/lib/state/agent/media` |
 | `agent-local` | `/state/agent/local` | `/var/lib/state/agent/local` |
@@ -137,7 +137,7 @@ only a pre-migration snapshot is still present and served at the same paths:
 | `/wallpapers` | `/raw/wallpapers` |
 | `/email` | `/raw/email` |
 | `/calendar` | `/raw/calendar` |
-| `/repo-archive` | `/raw/repo-archive` |
+| `/repo-archive` | `/raw/github` |
 | `/lib/immich/postgres` | `/state/immich/postgres` |
 | `/lib/immich/dumps` | `/state/immich/dumps` |
 | `/lib/syncthing/config` | `/state/syncthing/config` |

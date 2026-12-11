@@ -1,5 +1,5 @@
 [Unit]
-Description=Weekly GitHub capture into the repo-archive dataset
+Description=Weekly GitHub capture into /srv/github
 
 [Timer]
 # Three hours before the R2 run, so a capture that lands Saturday night is offsite
@@ -8,7 +8,7 @@ Description=Weekly GitHub capture into the repo-archive dataset
 OnCalendar=Sat *-*-* 21:00:00
 AccuracySec=1m
 Persistent=true
-Unit=repo-archive.service
+Unit=github-capture.service
 
 [Install]
 WantedBy=timers.target

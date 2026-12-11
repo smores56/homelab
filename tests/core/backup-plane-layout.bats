@@ -76,7 +76,7 @@ tank/cache /var/lib/cache cache"
     assert_equal "$(layout_fn dataset_target_for state/navidrome)" \
         "/var/lib/state/navidrome"
     assert_equal "$(layout_fn dataset_target_for raw/photos)" "/var/srv/photos"
-    assert_equal "$(layout_fn dataset_target_for raw/repo-archive)" "/var/srv/repo-archive"
+    assert_equal "$(layout_fn dataset_target_for raw/github)" "/var/srv/github"
     assert_equal "$(layout_fn project_quota_for /var/lib/cache/immich/media)" 100G
 }
 
@@ -145,7 +145,7 @@ tank/cache /var/lib/cache cache"
 # the raw-only scans that do not fit the hourly budget.
 @test "the service cadence and hook columns are the run selection inputs" {
     assert_equal "$(layout_fn service_cadence_for music)" daily
-    assert_equal "$(layout_fn service_cadence_for repo-archive)" daily
+    assert_equal "$(layout_fn service_cadence_for github)" daily
     assert_equal "$(layout_fn service_cadence_for photos)" hourly
     assert_equal "$(layout_fn service_hook_for photos)" /usr/libexec/immich-dump
     assert_equal "$(layout_fn service_hook_for files)" ""

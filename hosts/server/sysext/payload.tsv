@@ -119,9 +119,9 @@ hosts/server/units/systemd/syncthing-gui-proxy.service	/usr/lib/systemd/system/s
 # for the same reason as the Restic plane's: the tool it drives is content of the
 # pinned runtime image, and a capture fault must page, not roll the boot
 # digest back. The timer is started by a tmpfiles link like the plane's.
-hosts/server/scripts/repo-archive-capture.sh	/usr/libexec/repo-archive-capture
-hosts/server/units/systemd/repo-archive.service	/usr/lib/systemd/system/repo-archive.service
-hosts/server/units/systemd/repo-archive.timer	/usr/lib/systemd/system/repo-archive.timer
+hosts/server/scripts/github-capture.sh	/usr/libexec/github-capture
+hosts/server/units/systemd/github-capture.service	/usr/lib/systemd/system/github-capture.service
+hosts/server/units/systemd/github-capture.timer	/usr/lib/systemd/system/github-capture.timer
 
 # The application image update (SDLC #1282). The snapshot and the `podman
 # auto-update` behind it are a workload job, not boot contract: a night without

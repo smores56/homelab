@@ -38,7 +38,7 @@ while the two disagree.
 | `opdshelf-admin-password.yaml` | `secrets/apps.json` key `opdshelf.admin_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-immich-api-key.yaml` | `secrets/apps.json` key `agent.immich_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-thundermail-app-password.yaml` | `secrets/apps.json` key `agent.thundermail_app_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
-| `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/repo-archive.service` |
+| `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/github-capture.service` |
 | `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `tinyfish-api-key.yaml` | `secrets/agents.json` key `tinyfish.api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
@@ -70,7 +70,7 @@ Every row the list below does not name rotates with `edit + stage`.
   token must belong to `smores56` itself: the capture reads `/user/repos` for
   private repositories and the tool falls back to the public half of
   `/users/<owner>/repos` when the login differs, which the wrapper refuses. It is
-  `repo-archive.service`'s alone: the unit copies it out of the
+  `github-capture.service`'s alone: the unit copies it out of the
   read-only credential directory into a runtime directory it owns, gives that
   copy the uid the capture's container runs as at creation, and the container
   mounts that one file read-only; the capture hands it to `git` through
@@ -134,7 +134,7 @@ bundles the committed manifest names.
 - The ciphertext the image carries under `/etc/homelab/secrets` is a seed only: the decrypt's `ExecStartPre` never overwrites a bundle the host already has, so a new bundle arrives by itself and a rotation stays a host write.
 - `boot.json["r2"]` is generated. A hand edit survives until the next `scripts/cloudflare-derive.sh` run.
 - Nothing about the agent's GitHub write path is a GitHub App, and no `github-*` logical host may come back: the mounted token file and the wrapper script are the only path.
-- `agent-github-token` is the operator's own PAT, readable only by `repo-archive.service`; the machine-user PAT was retired with the general agent.
+- `agent-github-token` is the operator's own PAT, readable only by `github-capture.service`; the machine-user PAT was retired with the general agent.
 - The agent may restart its runtime; it may not re-pin it. Bumping `agent-runtime` or the server image is a pull request to this repository, and the required approving review makes that your merge.
 - The image signature policy on the laptop is the machine-local `/etc/containers/policy.json`: emptying it disables verification until the backup is restored, and it is the escape hatch of last resort.
 - `luks-root` keeps a passphrase key slot beside Clevis and FIDO2. That slot is the kit's way in; a lost token must cost a passphrase, not the volume.

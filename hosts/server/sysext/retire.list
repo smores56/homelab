@@ -41,3 +41,8 @@ apps-user.service	2026-12-07
 apps-quota.service	2026-12-07
 apps-deny.service	2026-12-07
 apps-egress.service	2026-12-07
+
+# The GitHub capture was renamed from repo-archive on 2026-12-11; the old
+# timer's /etc wants link is what this entry removes.
+repo-archive.service	2026-12-11
+repo-archive.timer	2026-12-11

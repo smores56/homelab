@@ -15,7 +15,7 @@ After=zpool.service \
       zfs-ready@raw-books.service zfs-ready@raw-music.service \
       zfs-ready@raw-wallpapers.service \
       zfs-ready@raw-email.service zfs-ready@raw-calendar.service \
-      zfs-ready@raw-repo-archive.service \
+      zfs-ready@raw-github.service \
       zfs-ready@state.service \
       zfs-ready@cache.service \
       restic-init.service var-lib-restic-ssd.mount var-lib-restic-hdd.mount \
@@ -24,7 +24,7 @@ Wants=zfs-ready@raw-files.service zfs-ready@raw-photos.service \
       zfs-ready@raw-books.service zfs-ready@raw-music.service \
       zfs-ready@raw-wallpapers.service \
       zfs-ready@raw-email.service zfs-ready@raw-calendar.service \
-      zfs-ready@raw-repo-archive.service \
+      zfs-ready@raw-github.service \
       zfs-ready@state.service \
       zfs-ready@cache.service restic-init.service \
       var-lib-restic-ssd.mount var-lib-restic-hdd.mount network-online.target

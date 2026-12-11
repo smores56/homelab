@@ -43,7 +43,7 @@ LEGACY_LIVE_PATHS = {
     "/var/srv/wallpapers": "/raw/wallpapers",
     "/var/srv/email": "/raw/email",
     "/var/srv/calendar": "/raw/calendar",
-    "/var/srv/repo-archive": "/raw/repo-archive",
+    "/var/srv/repo-archive": "/raw/github",
     "/var/lib/immich/postgres": "/state/immich/postgres",
     "/var/lib/immich/dumps": "/state/immich/dumps",
     "/var/lib/syncthing/config": "/state/syncthing/config",

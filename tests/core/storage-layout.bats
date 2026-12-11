@@ -48,7 +48,7 @@ load ../helpers
     assert_equal "$(dataset_mutability_for raw/books)" user-mutable
     assert_equal "$(dataset_mutability_for raw/email)" user-mutable
     assert_equal "$(dataset_mutability_for raw/calendar)" user-mutable
-    assert_equal "$(dataset_mutability_for raw/repo-archive)" user-mutable
+    assert_equal "$(dataset_mutability_for raw/github)" user-mutable
     assert_equal "$(dataset_mutability_for raw/music)" immutable
     assert_equal "$(dataset_mutability_for raw/wallpapers)" immutable
 }
@@ -92,9 +92,9 @@ load ../helpers
     assert_failure
     run dataset_volume_allowed 'Volume=/srv/wallpapers:/data:rw'
     assert_failure
-    # raw/repo-archive carries a capture's originals, so a read-write mount is
+    # raw/github carries a capture's originals, so a read-write mount is
     # allowed; raw/music stays a finding in either spelling.
-    run dataset_volume_allowed 'Volume=/var/srv/repo-archive:/archive:rw,z'
+    run dataset_volume_allowed 'Volume=/var/srv/github:/archive:rw,z'
     assert_success
     run dataset_volume_allowed 'Volume=/var/srv/music:/music:rw,z'
     assert_failure
@@ -182,10 +182,10 @@ EOF
     done
 }
 
-@test "the operator owns the repo archive" {
+@test "the operator owns the GitHub archive" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_owner_for raw/repo-archive)" smores:smores
+    assert_equal "$(dataset_owner_for raw/github)" smores:smores
 }
 
 @test "the operator owns the wallpapers" {
@@ -251,8 +251,8 @@ EOF
 @test "the GitHub archive directory carries a project quota" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "${project_quota[/var/srv/repo-archive]:-}" 50G
-    assert_equal "$(project_id_for /var/srv/repo-archive)" 7010
+    assert_equal "${project_quota[/var/srv/github]:-}" 50G
+    assert_equal "$(project_id_for /var/srv/github)" 7010
 }
 
 # The table names the operator rather than an id, so init-zpool resolves it when
@@ -377,10 +377,10 @@ EOF
     assert_equal "$(service_paths_for photos)" $'/raw/photos\n/state/immich'
 }
 
-@test "repo-archive restores without state" {
+@test "github restores without state" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(service_paths_for repo-archive)" /raw/repo-archive
+    assert_equal "$(service_paths_for github)" /raw/github
 }
 
 @test "home restores the capture directory as a service" {
@@ -632,7 +632,7 @@ SH
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(dataset_stage_path raw/photos)" /photos
-    assert_equal "$(dataset_stage_path raw/repo-archive)" /repo-archive
+    assert_equal "$(dataset_stage_path raw/github)" /github
     assert_equal "$(dataset_stage_path state/immich-postgres)" /lib/state/immich/postgres
     assert_equal "$(dataset_stage_path state/opdshelf)" /lib/state/opdshelf
     assert_equal "$(dataset_for_stage_path /photos)" raw/photos
@@ -777,7 +777,7 @@ SH
     assert_equal "$(path_mutability_for /var/srv/books/title/x.epub)" user-mutable
     assert_equal "$(path_mutability_for /var/srv/email)" user-mutable
     assert_equal "$(path_mutability_for /var/srv/calendar)" user-mutable
-    assert_equal "$(path_mutability_for /var/srv/repo-archive)" user-mutable
+    assert_equal "$(path_mutability_for /var/srv/github)" user-mutable
     assert_equal "$(path_mutability_for /var/srv/music)" immutable
     assert_equal "$(path_mutability_for /var/srv/wallpapers)" immutable
     assert_equal "$(path_mutability_for /var/lib/state/agent/feeds)" mutable
@@ -803,7 +803,7 @@ SH
     source hosts/server/scripts/storage-layout.sh
     assert_equal "$(path_owner_for /var/srv)" root:root
     assert_equal "$(path_mode_for /var/srv)" 0700
-    assert_equal "$(path_owner_for /srv/repo-archive)" smores:smores
+    assert_equal "$(path_owner_for /srv/github)" smores:smores
     assert_equal "$(path_owner_for /var/srv/wallpapers)" smores:smores
     assert_equal "$(path_owner_for /var/srv/photos)" 1000:1000
     assert_equal "$(path_mode_for /var/srv/photos)" 0750
@@ -837,7 +837,7 @@ SH
 @test "the bounded writers keep their project quotas" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(project_quota_for /var/srv/repo-archive)" 50G
+    assert_equal "$(project_quota_for /var/srv/github)" 50G
     assert_equal "$(project_quota_for /var/lib/cache/immich/media)" 100G
 }
 
@@ -1061,7 +1061,7 @@ STUB
     assert_equal "$bad" ""
     assert_equal "$(service_cadence_for photos)" hourly
     assert_equal "$(service_cadence_for music)" daily
-    assert_equal "$(service_cadence_for repo-archive)" daily
+    assert_equal "$(service_cadence_for github)" daily
     assert_equal "$(service_hook_for photos)" /usr/libexec/immich-dump
     assert_equal "$(service_hook_for files)" ""
 }
@@ -1135,9 +1135,9 @@ STUB
     assert_success
 }
 
-@test "the repo archive accepts the raw root as its mount after the merge" {
-    run grep -F 'REPO_ARCHIVE_RAW_ROOT:-/var/srv' hosts/server/scripts/repo-archive-capture.sh
+@test "the GitHub archive accepts the raw root as its mount after the merge" {
+    run grep -F 'GITHUB_CAPTURE_RAW_ROOT:-/var/srv' hosts/server/scripts/github-capture.sh
     assert_success
-    run grep -F 'is_mountpoint "$raw_root"' hosts/server/scripts/repo-archive-capture.sh
+    run grep -F 'is_mountpoint "$raw_root"' hosts/server/scripts/github-capture.sh
     assert_success
 }

@@ -154,7 +154,7 @@ require_stopped() {
     immich-server.service immich-machine-learning.service immich-postgres.service \
     immich-valkey.service navidrome.service opdshelf.service pattern.service \
     syncthing.service agent-local.service agent-config.service \
-    source-watch.service repo-archive.service tailscale-serve.service \
+    source-watch.service github-capture.service tailscale-serve.service \
     restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
     restic-verify.timer image-update.timer; do
     systemctl is-active --quiet "$unit" 2>/dev/null && bad="$bad $unit"

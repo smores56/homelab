@@ -403,7 +403,7 @@ done
 
 The general agent, its hosted-model proxy and the `smores56-agent` machine user
 were retired. The only GitHub credential on the host is
-`agent-github-token.yaml`, the operator's own PAT read by `repo-archive.service`
+`agent-github-token.yaml`, the operator's own PAT read by `github-capture.service`
 (§3.4); nothing mounts a machine token and no image ships an `sdlc` wrapper.
 The operator's `sdlc` is the dotfiles CLI, run from `~/Repos`.
 
@@ -1743,13 +1743,13 @@ sudo systemctl stop immich-server.service immich-machine-learning.service immich
 # `:latest`, which the upstream tag moves through that cache.
 restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books music wallpapers repo-archive feeds agent-local; do
+for unit in files photos books music wallpapers github feeds agent-local; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
 # operator's trees and the capture archive.
-sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,repo-archive,feeds,agent-local}
-sudo chown -R smores:smores "$drill"/{wallpapers,repo-archive}
+sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,github,feeds,agent-local}
+sudo chown -R smores:smores "$drill"/{wallpapers,github}
 sudo chcon -R -t container_file_t "$drill"
 ```
 
@@ -1887,10 +1887,10 @@ with the kit's password remains the fallback when the edge itself is gone.
 
 ### 6.3 Capture and restore the GitHub archive
 
-`repo-archive.timer` starts the capture every Saturday at 21:00, three
+`github-capture.timer` starts the capture every Saturday at 21:00, three
 hours before the R2 run, and writes `smores56`'s repositories, issues, pull
-requests, releases, discussions, wikis and gists into `/var/srv/repo-archive/github`.
-The dataset is the `repo-archive` restore unit, so its history is already in the
+requests, releases, discussions, wikis and gists into `/var/srv/github/github`.
+The dataset is the `github` restore unit, so its history is already in the
 Restic plane. A capture runs as uid 1000, reads the PAT from the unit credential
 `github-token`, and never writes the token into the archive: `git` is given the
 clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
@@ -1898,10 +1898,10 @@ clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
 Run it outside the schedule and read the result:
 
 ```sh
-sudo systemctl start repo-archive.service
-sudo journalctl -u repo-archive.service --no-pager -n 40
-sudo jq '{captured_at, tool, repo_count}' /var/srv/repo-archive/github/manifest.json
-sudo ls /var/srv/repo-archive/github/repositories | head
+sudo systemctl start github-capture.service
+sudo journalctl -u github-capture.service --no-pager -n 40
+sudo jq '{captured_at, tool, repo_count}' /var/srv/github/github/manifest.json
+sudo ls /var/srv/github/github/repositories | head
 ```
 
 `manifest.json` is written whole by a rename after the capture passes its checks,
@@ -1934,14 +1934,14 @@ their work, and each keeps the previous manifest:
   for the pool, and never run the unit by hand with the dataset unmounted.
 - `is not writable by uid N` — the unit runs as an account that does not own the
   dataset. The mount table lists a dataset whether or not a user can reach it, so
-  this is the first check that notices. `raw/repo-archive` belongs to `smores`,
+  this is the first check that notices. `raw/github` belongs to `smores`,
   the account Ignition creates; uid 1000 on this image is `core`, a different
   account with no permission on it.
 
 **The first capture is the large one.** It clones every repository and fetches
 every large file, and the dataset is bounded at 50G
 (`hosts/server/scripts/storage-layout.sh`). Watch the first run and correct the
-quota from `zfs list tank/raw/repo-archive` once it is done: the next run
+quota from `zfs list tank/raw/github` once it is done: the next run
 fetches deltas, so the first is also the widest R2 upload this unit will cause.
 
 Restore it like any other unit (6.1 gives the drill), then let `git` prove the
@@ -1951,8 +1951,8 @@ result rather than trusting the copy:
 # The image the three restic units name; the upstream tag moves through Zot.
 restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
-sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
-mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository
+sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd github --target "$drill/github"
+mirror=$drill/github/github/github/repositories/dotfiles/repository
 sudo git -C "$mirror" fsck --connectivity-only
 sudo git -C "$mirror" log --oneline -1
 sudo git -C "$mirror" for-each-ref | wc -l
@@ -1960,7 +1960,7 @@ sudo git -C "$mirror" for-each-ref | wc -l
 
 A mirror that restores is a repository: `fsck` proves the objects, `log` proves a
 usable history, and the ref count is what `manifest.json` recorded for it. If
-`grep -r` ever finds the PAT under `/var/srv/repo-archive`, the shim did not run
+`grep -r` ever finds the PAT under `/var/srv/github`, the shim did not run
 and that is a fault to report, not a rotation to do.
 
 ## 7. Tailnet and access

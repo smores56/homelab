@@ -524,7 +524,7 @@ check "the boot decrypt still reads the /etc copy" \
 
 # The capture's GitHub credential is single-consumer (docs/secrets.md): a bare
 # value, root-only on disk, because the reader takes it as a mounted file rather
-# than an environment value. It is `repo-archive`'s and is loaded as a systemd
+# than an environment value. It is `github`'s and is loaded as a systemd
 # credential; the ciphertext/manifest set check above keeps the file and its line
 # together.
 name=agent-github-token.yaml

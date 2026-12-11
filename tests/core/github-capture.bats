@@ -29,7 +29,7 @@ setup() {
     podman_log=$tmp/podman.log
     mkdir -p "$creds" "$root" "$bin"
     printf '%s\n' "$token" >"$creds/github-token"
-    printf '1 0 8:1 / %s rw - zfs tank/raw/repo-archive rw\n' "$root" >"$mountinfo"
+    printf '1 0 8:1 / %s rw - zfs tank/raw/github rw\n' "$root" >"$mountinfo"
 
     # A capture-sized bare repo needs no network: the stub tool makes its mirrors
     # with git itself, the way the real tool does.
@@ -40,18 +40,18 @@ setup() {
     export STUB_TOKEN=$token STUB_ARGV=$tmp/argv STUB_PATH=$tmp/path STUB_OUT=$tmp/out
     export STUB_REPOS="alpha beta" STUB_MODE=ok
     export CREDENTIALS_DIRECTORY=$creds
-    export REPO_ARCHIVE_ROOT=$root REPO_ARCHIVE_MOUNTINFO=$mountinfo
+    export GITHUB_CAPTURE_ROOT=$root GITHUB_CAPTURE_MOUNTINFO=$mountinfo
     # The container's paths are the image's, and the suite points every one of
     # them at a host path: the tool, the version file beside it, the shim dir and
     # the askpass helper are named once, so the whole run is observable.
-    export REPO_ARCHIVE_PATH=$bin/github-backup
-    export REPO_ARCHIVE_GIT=$REAL_GIT
-    export REPO_ARCHIVE_VERSION_FILE=$tmp/version
-    export REPO_ARCHIVE_ASKPASS=$repo_root/$shim_src/askpass.sh
+    export GITHUB_CAPTURE_PATH=$bin/github-backup
+    export GITHUB_CAPTURE_GIT=$REAL_GIT
+    export GITHUB_CAPTURE_VERSION_FILE=$tmp/version
+    export GITHUB_CAPTURE_ASKPASS=$repo_root/$shim_src/askpass.sh
     # The image installs git.sh as /usr/libexec/github-backup/git, so the suite
     # gives it the same name in a directory of its own: PATH then resolves a real
     # shim, and the assertion below fails if that name changes.
-    export REPO_ARCHIVE_SHIM_DIR=$tmp/shim
+    export GITHUB_CAPTURE_SHIM_DIR=$tmp/shim
     mkdir -p "$tmp/shim"
     ln -s "$repo_root/$shim_src/git.sh" "$tmp/shim/git"
 
@@ -59,9 +59,9 @@ setup() {
     # reads from the dataset itself; the suite's root belongs to the user running
     # it, so no number is exported for the driver to trust.
 
-    export REPO_ARCHIVE_IMAGE=$image
+    export GITHUB_CAPTURE_IMAGE=$image
     export PODMAN_BIN=$bin/podman PODMAN_LOG=$podman_log
-    export PODMAN_STUB_BIN=$bin/container STUB_TOOL=$REPO_ARCHIVE_PATH
+    export PODMAN_STUB_BIN=$bin/container STUB_TOOL=$GITHUB_CAPTURE_PATH
     stub_podman "$bin/podman"
     write_container
     write_recorder
@@ -76,7 +76,7 @@ done
 exec "$@"
 EOF
     chmod 0755 "$bin/setpriv"
-    export REPO_ARCHIVE_SETPRIV=$bin/setpriv
+    export GITHUB_CAPTURE_SETPRIV=$bin/setpriv
 }
 
 # The fake container. The driver names two entrypoints -- the image's `cat` for
@@ -114,7 +114,7 @@ STAT
 }
 
 write_tool_stub() {
-    cat >"$REPO_ARCHIVE_PATH" <<'TOOL'
+    cat >"$GITHUB_CAPTURE_PATH" <<'TOOL'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$@" >"$STUB_ARGV"
@@ -154,13 +154,13 @@ for name in $repos; do
     git clone -q --bare "$work" "$dir/repository" 2>/dev/null
 done
 TOOL
-    chmod 0755 "$REPO_ARCHIVE_PATH"
+    chmod 0755 "$GITHUB_CAPTURE_PATH"
 }
 
 capture() {
-    run env REPO_ARCHIVE_PATH="$REPO_ARCHIVE_PATH" REPO_ARCHIVE_GIT="$REPO_ARCHIVE_GIT" \
-        REPO_ARCHIVE_VERSION_FILE="$REPO_ARCHIVE_VERSION_FILE" \
-        "$repo_root/hosts/server/scripts/repo-archive-capture.sh"
+    run env GITHUB_CAPTURE_PATH="$GITHUB_CAPTURE_PATH" GITHUB_CAPTURE_GIT="$GITHUB_CAPTURE_GIT" \
+        GITHUB_CAPTURE_VERSION_FILE="$GITHUB_CAPTURE_VERSION_FILE" \
+        "$repo_root/hosts/server/scripts/github-capture.sh"
 }
 
 @test "the shim strips a classic token from the URL before git sees it" {
@@ -217,9 +217,9 @@ capture() {
 # The unit names the engine; a capture that fell back to a host binary would run
 # the tool the image no longer installs.
 @test "the capture refuses to run without the pinned image" {
-    REPO_ARCHIVE_IMAGE='' capture
+    GITHUB_CAPTURE_IMAGE='' capture
     assert_failure
-    assert_contains "$output" "REPO_ARCHIVE_IMAGE is unset"
+    assert_contains "$output" "GITHUB_CAPTURE_IMAGE is unset"
     [[ ! -s $podman_log ]] || fail "podman ran without an image named"
 }
 
@@ -236,7 +236,7 @@ capture() {
 @test "the capture runs its tool in the image, as the dataset's uid, with two mounts" {
     capture
     assert_success
-    log=$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")
+    log=$(grep -F -- "--entrypoint $GITHUB_CAPTURE_PATH" "$podman_log")
     assert_contains "$log" "run --rm"
     assert_contains "$log" "--read-only"
     assert_contains "$log" "--security-opt label=disable"
@@ -250,7 +250,7 @@ capture() {
     # The askpass helper resolves the token inside the container from this
     # directory, which is the token file's own.
     assert_contains "$log" "-e CREDENTIALS_DIRECTORY=$creds"
-    assert_contains "$log" "--entrypoint $REPO_ARCHIVE_PATH $image"
+    assert_contains "$log" "--entrypoint $GITHUB_CAPTURE_PATH $image"
     # The credential's path, never its value: the tool reads the file the mount
     # puts at the same path inside.
     refute grep -qF "$token" "$podman_log"
@@ -258,10 +258,10 @@ capture() {
 }
 
 @test "the image the unit names is the image the tool runs in" {
-    REPO_ARCHIVE_IMAGE=example.invalid/other@sha256:deadbeef capture
+    GITHUB_CAPTURE_IMAGE=example.invalid/other@sha256:deadbeef capture
     assert_success
-    assert_contains "$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")" \
-        "--entrypoint $REPO_ARCHIVE_PATH example.invalid/other@sha256:deadbeef"
+    assert_contains "$(grep -F -- "--entrypoint $GITHUB_CAPTURE_PATH" "$podman_log")" \
+        "--entrypoint $GITHUB_CAPTURE_PATH example.invalid/other@sha256:deadbeef"
 }
 
 # The shim only protects the archive if it is what the tool's git resolves to,
@@ -355,10 +355,10 @@ capture() {
 # The version file is content of the image, so the manifest asks the image for it
 # in a run of its own rather than reading a host copy that no longer exists.
 @test "the manifest records the tool version the image writes beside it" {
-    printf '0.69.1\n' >"$REPO_ARCHIVE_VERSION_FILE"
+    printf '0.69.1\n' >"$GITHUB_CAPTURE_VERSION_FILE"
     capture
     assert_success
-    assert_contains "$(cat "$podman_log")" "--entrypoint /bin/cat $image $REPO_ARCHIVE_VERSION_FILE"
+    assert_contains "$(cat "$podman_log")" "--entrypoint /bin/cat $image $GITHUB_CAPTURE_VERSION_FILE"
     assert_equal "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tool"])' "$root/github/manifest.json")" \
         "0.69.1"
 }
@@ -373,13 +373,13 @@ printf '%s %s\\n' "\$(id -u)" "\$*" >>"$tmp/git.log"
 exec "$REAL_GIT" "\$@"
 EOF
     chmod 0755 "$bin/git-logger"
-    export REPO_ARCHIVE_GIT=$bin/git-logger
+    export GITHUB_CAPTURE_GIT=$bin/git-logger
 
     capture
     assert_success
     grep -qxF -- "$(id -u) -C $root/github/repositories/alpha/repository rev-parse --git-dir" \
         "$tmp/git.log" || fail "the mirror was not read as the account that owns it"
-    assert_contains "$(cat hosts/server/scripts/repo-archive-capture.sh)" \
+    assert_contains "$(cat hosts/server/scripts/github-capture.sh)" \
         '"$setpriv_bin" --reuid="$uid" --regid="$gid" --clear-groups'
 }
 
@@ -421,11 +421,11 @@ EOF
 # name it reads, the program the extension installs and the image it runs in are
 # all names, not paths the script can discover.
 @test "the unit runs the installed program and hands it the token as a credential" {
-    unit=hosts/server/units/systemd/repo-archive.service
-    assert_contains "$(cat "$unit")" "ExecStart=/usr/libexec/repo-archive-capture"
+    unit=hosts/server/units/systemd/github-capture.service
+    assert_contains "$(cat "$unit")" "ExecStart=/usr/libexec/github-capture"
     assert_contains "$(cat "$unit")" "LoadCredential=github-token:/run/homelab/secrets/agent-github-token.yaml"
     assert_contains "$(cat "$unit")" \
-        "Environment=REPO_ARCHIVE_IMAGE=ghcr.io/smores56/homelab/agent-runtime:latest"
+        "Environment=GITHUB_CAPTURE_IMAGE=ghcr.io/smores56/homelab/agent-runtime:latest"
 }
 
 # The capture rides the extension (SDLC #1240): its program and both units are
@@ -434,19 +434,17 @@ EOF
 @test "the capture's program and units ride the extension" {
     manifest=hosts/server/sysext/payload.tsv
     assert_contains "$(cat "$manifest")" \
-        $'hosts/server/scripts/repo-archive-capture.sh\t/usr/libexec/repo-archive-capture'
+        $'hosts/server/scripts/github-capture.sh\t/usr/libexec/github-capture'
     assert_contains "$(cat "$manifest")" \
-        $'hosts/server/units/systemd/repo-archive.service\t/usr/lib/systemd/system/repo-archive.service'
+        $'hosts/server/units/systemd/github-capture.service\t/usr/lib/systemd/system/github-capture.service'
     assert_contains "$(cat "$manifest")" \
-        $'hosts/server/units/systemd/repo-archive.timer\t/usr/lib/systemd/system/repo-archive.timer'
+        $'hosts/server/units/systemd/github-capture.timer\t/usr/lib/systemd/system/github-capture.timer'
     assert_contains "$(cat hosts/server/rootfs/etc/tmpfiles.d/homelab.conf)" \
-        "L /etc/systemd/system/timers.target.wants/repo-archive.timer - - - - /usr/lib/systemd/system/repo-archive.timer"
+        "L /etc/systemd/system/timers.target.wants/github-capture.timer - - - - /usr/lib/systemd/system/github-capture.timer"
     # The boundary check's rule, from this side: a name the image still mentions
     # is a name it still installs, and the extension would then be the copy that
-    # wins while /etc points at it. The name is matched as a file: `raw-repo-archive`
-    # is the boot contract's dataset, and `zfs-ready@raw-repo-archive.service`
-    # names it, not this capture.
-    refute grep -qE '(^|[^[:alnum:]_.@-])repo-archive' hosts/server/Containerfile
+    # wins while /etc points at it.
+    refute grep -qE '(^|[^[:alnum:]_.@-])github-capture' hosts/server/Containerfile
 }
 
 # The failure that reached the host: the mount table lists a dataset whether or
@@ -464,7 +462,7 @@ EOF
 # mount only when something else went wrong, and every write would then leave the
 # dataset root-owned.
 @test "the capture refuses a dataset owned by root" {
-    export REPO_ARCHIVE_STAT=$bin/stat STUB_STAT='0 0 750'
+    export GITHUB_CAPTURE_STAT=$bin/stat STUB_STAT='0 0 750'
     capture
     assert_failure
     assert_contains "$output" "is owned by root"
@@ -472,31 +470,31 @@ EOF
 
 # Rootful podman cannot start from a user service, so the unit runs as no user at
 # all and the container carries the uid instead. That uid is the dataset's owner,
-# read from the dataset root: the storage table names it (raw/repo-archive is
+# read from the dataset root: the storage table names it (raw/github is
 # smores:smores) and init-zpool applies that to the mount, so naming it a second
 # time is the drift that shipped -- uid 1000 is the base image's `core`, not the
 # account Ignition creates.
 @test "the capture derives its account from the dataset and names none of its own" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_owner_for raw/repo-archive)" "smores:smores"
-    unit=hosts/server/units/systemd/repo-archive.service
-    script=hosts/server/scripts/repo-archive-capture.sh
+    assert_equal "$(dataset_owner_for raw/github)" "smores:smores"
+    unit=hosts/server/units/systemd/github-capture.service
+    script=hosts/server/scripts/github-capture.sh
     refute grep -qE '^(User|Group)=' "$unit"
     refute grep -qE '1000|--user' "$unit"
-    refute grep -qE 'REPO_ARCHIVE_(UID|GID)' "$script"
-    assert_contains "$(cat "$unit")" "RuntimeDirectory=repo-archive"
+    refute grep -qE 'GITHUB_CAPTURE_(UID|GID)' "$script"
+    assert_contains "$(cat "$unit")" "RuntimeDirectory=github"
     assert_contains "$(cat "$unit")" \
-        "Environment=REPO_ARCHIVE_TOKEN_FILE=%t/repo-archive/github-token"
+        "Environment=GITHUB_CAPTURE_TOKEN_FILE=%t/github/github-token"
     # The driver reads the owner out of the dataset and runs the container as it.
     assert_contains "$(cat "$script")" 'root_uid'
 }
 
 @test "the capture runs the container as the dataset's owner" {
-    export REPO_ARCHIVE_STAT=$bin/stat STUB_STAT='4242 4343 750'
+    export GITHUB_CAPTURE_STAT=$bin/stat STUB_STAT='4242 4343 750'
     capture
     assert_success
-    assert_contains "$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")" \
+    assert_contains "$(grep -F -- "--entrypoint $GITHUB_CAPTURE_PATH" "$podman_log")" \
         "--user 4242:4343"
 }
 
@@ -507,13 +505,13 @@ EOF
 @test "the capture writes the unit's credential copy as the dataset's owner" {
     run_dir=$tmp/run
     install -d -m 0711 "$run_dir"
-    export REPO_ARCHIVE_TOKEN_FILE=$run_dir/github-token
+    export GITHUB_CAPTURE_TOKEN_FILE=$run_dir/github-token
     capture
     assert_success
     [[ -f $run_dir/github-token ]] || fail "the credential copy was not written"
     assert_equal "$(stat -c '%a' "$run_dir/github-token")" 400
     assert_equal "$(cat "$run_dir/github-token")" "$token"
-    assert_contains "$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")" \
+    assert_contains "$(grep -F -- "--entrypoint $GITHUB_CAPTURE_PATH" "$podman_log")" \
         "--volume $run_dir/github-token:$run_dir/github-token:ro"
 }
 
@@ -524,11 +522,11 @@ EOF
     local hand=$tmp/hand
     install -d -m 0711 "$hand"
     install -m 0400 "$creds/github-token" "$hand/github-token"
-    export REPO_ARCHIVE_TOKEN_FILE=$hand/github-token
+    export GITHUB_CAPTURE_TOKEN_FILE=$hand/github-token
 
     capture
     assert_success
-    log=$(grep -F -- "--entrypoint $REPO_ARCHIVE_PATH" "$podman_log")
+    log=$(grep -F -- "--entrypoint $GITHUB_CAPTURE_PATH" "$podman_log")
     assert_contains "$log" "--volume $hand/github-token:$hand/github-token:ro"
     assert_contains "$log" "-e CREDENTIALS_DIRECTORY=$hand"
     assert_contains "$(cat "$STUB_ARGV")" "file://$hand/github-token"

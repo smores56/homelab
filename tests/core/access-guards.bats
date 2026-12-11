@@ -306,7 +306,7 @@ EOF
     source hosts/server/scripts/storage-layout.sh
     dir=$BATS_TEST_TMPDIR/scripts
     mkdir -p "$dir"
-    printf '%s\n' 'podman run --rm --volume /srv/repo-archive:/archive:rw image' >"$dir/good.sh"
+    printf '%s\n' 'podman run --rm --volume /srv/github:/archive:rw image' >"$dir/good.sh"
     run script_write_findings "$dir"
     assert_success
     assert_output ""
