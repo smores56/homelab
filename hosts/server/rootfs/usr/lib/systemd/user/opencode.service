@@ -45,7 +45,16 @@ RestrictSUIDSGID=yes
 # touch-required key even if a future unit change re-enables setuid execution.
 # The stable publisher path and the forwarded sockets themselves are hidden too:
 # unsetting the variable alone leaves both readable to a same-user process.
-InaccessiblePaths=%h/.ssh/agent %t/agent-forwarded
+# The `-` prefixes: the publisher removes the link when no agent is live and
+# sshd creates the directory only on the first forwarded session, and an absent
+# InaccessiblePaths entry fails namespace setup (226/NAMESPACE), so without them
+# the server never starts on an unforwarded host. Hiding is therefore
+# conditional on a path existing at start -- a path created later is not
+# retroactively hidden -- and the directory mount carries the protection: the
+# sockets live under it, so a later link dangles into a hidden directory. The
+# link mount alone would not hold anyway; the publisher republishes by
+# replacing the link.
+InaccessiblePaths=-%h/.ssh/agent -%t/agent-forwarded
 UnsetEnvironment=SSH_AUTH_SOCK
 # The shell is the ExecStart on purpose: systemd-analyze, which the updater's
 # user pass runs on every merged unit, checks the first path and would judge a
