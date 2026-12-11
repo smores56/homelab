@@ -672,7 +672,10 @@ Copy as the operator (the tree is still readable at this point), then swap the
 link for the real directory:
 
 ```sh
-rsync -a --delete --exclude '.worktrees' --exclude '.ssh' /srv/git/ "$HOME/Repos.new/"
+# Some tracked ai-sdlc-state files are core-owned and unreadable to smores.
+sudo rsync -a --delete --no-owner --no-group --exclude '.worktrees' --exclude '.ssh' \
+  /srv/git/ "$HOME/Repos.new/"
+sudo chown -R smores:smores "$HOME/Repos.new"
 rm "$HOME/Repos"
 mv "$HOME/Repos.new" "$HOME/Repos"
 for r in "$HOME/Repos"/github.com/*/*; do
