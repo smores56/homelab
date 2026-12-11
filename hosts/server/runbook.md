@@ -1818,7 +1818,7 @@ a session that `check-session` in this container calls valid:
 sudo install -d -o 1000 -g 1000 -m 0700 \
   /var/lib/state/agent/local/quarantine/firefox-sync
 sudo podman run --rm -it \
-  --network systemd-agent-waterfox \
+  --network systemd-agent-ffs \
   --env HTTPS_PROXY=http://10.89.74.2:3128 \
   --user 1000:1000 --read-only --cap-drop=all --security-opt no-new-privileges \
   --tmpfs /tmp:rw,size=32m \
@@ -1887,9 +1887,28 @@ sudo find /etc/systemd/system -maxdepth 2 -name '*waterfox*' -print -delete
 sudo podman rm -f agent-waterfox 2>/dev/null || true
 ```
 
-The bridge those units used is still named `agent-waterfox.network` and renamed
-in a maintenance window, not here (see the issue that tracks it): Podman refuses
-two bridges on one subnet, so the old one has to be removed first.
+The bridge those units used is renamed in this change: the tree ships
+`agent-ffs.network` (podman network `systemd-agent-ffs`, policy label `ffs`)
+because the only client left is `agent-collect@sync`, which reads the account
+with `ffsclient`. A live host still has the old bridge's generated
+`systemd-agent-waterfox-network.service` and its `systemd-agent-waterfox`
+network, and Podman refuses two bridges on one subnet, so the old one goes
+first, after the update and before the new units start:
+
+```sh
+sudo systemctl stop agent-collect@sync.service agent-egress-proxy.service
+sudo systemctl stop systemd-agent-waterfox-network.service
+sudo systemctl reset-failed systemd-agent-waterfox-network.service 2>/dev/null || true
+sudo systemctl daemon-reload
+sudo podman network ls --format '{{.Name}}' | grep -qx systemd-agent-waterfox \
+  && sudo podman network rm systemd-agent-waterfox
+sudo systemctl start agent-egress-proxy.service agent-collect@sync.service
+```
+
+The proxy restarts because its `Network=` moved: a running container keeps the
+bridge it was created on. Its policy label moved too, so the image's document
+and the unit's `--source ffs` agree; a document still keyed `waterfox` is a
+startup refusal, not a silently empty allowlist.
 
 ### 5.8 Verify the browser UIs
 

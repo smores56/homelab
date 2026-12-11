@@ -52,7 +52,7 @@ collector_schedules=(
 # the calendar pass writes itself (the pages are the provider's own bytes, so its
 # mount is the one that is not `:ro`).
 collector_shapes=(
-  "sync|none||agent-waterfox-network.service|browsing-sync --records /sync/history.json --feed /feeds/browsing|/var/lib/state/agent/local/quarantine/firefox-sync/session.secret|/var/lib/state/agent/local/quarantine/firefox-sync:/sync:ro"
+  "sync|none||agent-ffs-network.service|browsing-sync --records /sync/history.json --feed /feeds/browsing|/var/lib/state/agent/local/quarantine/firefox-sync/session.secret|/var/lib/state/agent/local/quarantine/firefox-sync:/sync:ro"
   "calendar|systemd-agent-collect|agent-thundermail-app-password|sops-decrypt.service quadlet-secrets.service agent-collect-network.service|thundermail --url https://mail.thundermail.com/dav/cal/ --user smores@thundermail.com --key-file /run/secrets/agent-thundermail-app-password --feed /feeds/calendar --pages /pages||/srv/calendar:/pages:z"
   "finance|systemd-agent-collect|simplefin-access-url|sops-decrypt.service quadlet-secrets.service agent-collect-network.service|finance --access-url-file /run/secrets/simplefin-access-url --include-pending --feed /feeds/finance||"
 )
@@ -419,10 +419,10 @@ unset _case _name _frag _unit _network _credential _requires _arguments _conditi
   local frag proxy_ip proxy_port
   frag=$(drop_in sync)
   assert_equal "$(grep -cE -- '^[[:space:]]*--network ' "$frag")" 1
-  assert_equal "$(grep -c -- '--network systemd-agent-waterfox' "$frag")" 1
+  assert_equal "$(grep -c -- '--network systemd-agent-ffs' "$frag")" 1
   # The address is the proxy Quadlet's own, read here rather than repeated: a
   # proxy that moved would leave this unit dialling nothing.
-  proxy_ip=$(sed -n 's/^Network=agent-waterfox\.network:ip=\([0-9.]*\)$/\1/p' \
+  proxy_ip=$(sed -n 's/^Network=agent-ffs\.network:ip=\([0-9.]*\)$/\1/p' \
     hosts/server/units/quadlet/agent-egress-proxy.container)
   proxy_port=$(sed -n 's/^Exec=proxy .*--listen [0-9.]*:\([0-9]*\)$/\1/p' \
     hosts/server/units/quadlet/agent-egress-proxy.container)

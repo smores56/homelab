@@ -8,10 +8,13 @@
 # address and sends the target host inside CONNECT, so no name is ever resolved
 # here, and Podman ignores `--dns` on an internal bridge anyway.
 #
-# The name is historical. The headless browser that named this bridge is deleted
-# and `agent-collect@sync` is now its only client; renaming the bridge means
-# deleting `systemd-agent-waterfox` on a live host first, because Podman refuses
-# two bridges on one subnet, so that waits for a maintenance window.
+# The bridge is named for what crosses it now: `ffs` is Firefox Sync, the account
+# `agent-collect@sync` reads with `ffsclient`, and that collector is its only
+# client. It was named after the headless browser that the Sync collector
+# replaced, so a live host still has the old bridge's generated
+# `systemd-agent-waterfox-network.service`: delete it before the new unit starts,
+# because Podman refuses two bridges on one subnet
+# (`hosts/server/runbook.md`, "Collector sign-ins").
 #
 # The subnet is explicit because the proxy is addressed by the value the reader is
 # given before it starts, and a name would have to be resolved by a resolver this

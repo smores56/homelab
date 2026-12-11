@@ -546,7 +546,7 @@ f55c1e6055d8be8270bccd833c64162a38dcaffc	neither	neither	neither	neither	tests/d
 96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	hosts/laptop/switch.md
 96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	hosts/server/check/image.sh
 96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	hosts/server/runbook.md
-96e1b03c78eb6b670777be297735d95b927ea0c6	runtime	neither	neither	neither	hosts/server/units/quadlet/agent-waterfox.network
+96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	neither	neither	hosts/server/units/quadlet/agent-waterfox.network
 96e1b03c78eb6b670777be297735d95b927ea0c6	neither	both	neither	neither	lib/hosts.d/edge.env
 96e1b03c78eb6b670777be297735d95b927ea0c6	neither	neither	both	neither	lib/hosts.d/laptop.env
 96e1b03c78eb6b670777be297735d95b927ea0c6	both	neither	neither	neither	lib/hosts.d/server.env

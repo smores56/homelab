@@ -62,7 +62,7 @@ hosts/server/units/quadlet/agent-general.container	/usr/share/containers/systemd
 hosts/server/units/quadlet/agent-proxy.container	/usr/share/containers/systemd/agent-proxy.container
 hosts/server/units/quadlet/tinyfish-proxy.container	/usr/share/containers/systemd/tinyfish-proxy.container
 hosts/server/units/quadlet/agent-collect.network	/usr/share/containers/systemd/agent-collect.network
-hosts/server/units/quadlet/agent-waterfox.network	/usr/share/containers/systemd/agent-waterfox.network
+hosts/server/units/quadlet/agent-ffs.network	/usr/share/containers/systemd/agent-ffs.network
 hosts/server/units/quadlet/agent-egress-proxy.container	/usr/share/containers/systemd/agent-egress-proxy.container
 hosts/server/units/quadlet/agent-media.container	/usr/share/containers/systemd/agent-media.container
 hosts/server/units/quadlet/browser.container	/usr/share/containers/systemd/browser.container

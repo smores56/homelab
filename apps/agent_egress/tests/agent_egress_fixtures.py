@@ -17,15 +17,15 @@ from apps.agent_egress.policy import Policy
 from apps.agent_egress.proxy import Proxy
 
 #: The worked example, and only an example: the document is not keyed to it.
-WATERFOX = {"version": 1, "sources": {"waterfox": {"allow": ["sync.services.mozilla.com:443"]}}}
+FFS = {"version": 1, "sources": {"ffs": {"allow": ["sync.services.mozilla.com:443"]}}}
 
 
 def policy_of(document: object) -> Policy:
     return Policy.from_document(document)
 
 
-def waterfox_policy() -> Policy:
-    return policy_of(WATERFOX)
+def ffs_policy() -> Policy:
+    return policy_of(FFS)
 
 
 def plain_http_policy() -> Policy:
@@ -34,9 +34,7 @@ def plain_http_policy() -> Policy:
         {
             "version": 1,
             "sources": {
-                "waterfox": {
-                    "allow": ["sync.services.mozilla.com:80", "sync.services.mozilla.com:443"]
-                }
+                "ffs": {"allow": ["sync.services.mozilla.com:80", "sync.services.mozilla.com:443"]}
             },
         }
     )
