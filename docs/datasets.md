@@ -43,7 +43,7 @@ writable by definition.
 | `raw/calendar` | user-mutable | `<collection>/<uid>.ics` (vdir) |
 | `raw/music` | immutable | `<Artist>/<Album>/<files>` |
 | `raw/wallpapers` | immutable | free tree, served static |
-| `raw/repo-archive` | immutable | reserved for the repo archive (#1198) |
+| `raw/github` | immutable | reserved for the GitHub archive (#1198) |
 
 The pool's raw root is `root:root 0700`: the operator reaches a tree through the
 application that serves it, and an interactive account needs `sudo` to touch

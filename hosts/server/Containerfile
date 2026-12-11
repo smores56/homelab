@@ -360,7 +360,7 @@ RUN set -eux; \
       zfs-ready@raw-email.service \
       zfs-ready@raw-calendar.service \
       zfs-ready@state.service \
-      zfs-ready@raw-repo-archive.service \
+      zfs-ready@raw-github.service \
       zfs-ready@cache.service \
       cache-quota.service \
       quadlet-secrets.service \

@@ -461,7 +461,7 @@ up on an empty pool.
 <!-- names:legacy -->
 ```sh
 # Quiesce the writers: zpool export refuses a busy dataset by name.
-sudo systemctl stop repo-archive.timer immich-dump.timer \
+sudo systemctl stop github-capture.timer immich-dump.timer \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer
 
 # The restore point. A recursive snapshot renames with the pool, so this is
@@ -541,7 +541,7 @@ sudo systemctl stop \
   agent-egress-proxy.service \
   agent-local.service agent-media.service agent-model.service \
   agent-collect-sync.timer agent-collect-calendar.timer agent-collect-finance.timer \
-  agent-mail-stream.service state-snapshot.timer repo-archive.timer \
+  agent-mail-stream.service state-snapshot.timer github-capture.timer \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer
 
 # 2. The restore point. Every old state child is in the recursive snapshot.
@@ -820,7 +820,7 @@ done
 
 The general agent, its hosted-model proxy and the `smores56-agent` machine user
 were retired. The only GitHub credential on the host is
-`agent-github-token.yaml`, the operator's own PAT read by `repo-archive.service`
+`agent-github-token.yaml`, the operator's own PAT read by `github-capture.service`
 (§3.4); nothing mounts a machine token and no image ships an `sdlc` wrapper.
 The operator's `sdlc` is the dotfiles CLI, run from `~/Repos`. Revoke the
 machine user's PAT, remove it as a collaborator and delete the account; revoke
@@ -2894,7 +2894,7 @@ sudo systemctl stop \
   immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service navidrome.service opdshelf.service pattern.service \
   syncthing.service agent-local.service agent-config.service \
-  source-watch.service repo-archive.service tailscale-serve.service \
+  source-watch.service github-capture.service tailscale-serve.service \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
   restic-verify.timer
 ```
@@ -2932,7 +2932,7 @@ sudo "$repo/hosts/server/scripts/migrate-raw-root.sh" --verify
 sudo zfs list -H -o name,canmount,mountpoint -r tank/raw | sort
 findmnt -T /var/srv -o TARGET,SOURCE,FSTYPE
 sudo find /srv/photos -mindepth 1 -maxdepth 1 | head
-sudo zfs project -d /srv/repo-archive
+sudo zfs project -d /srv/github
 sudo zfs get -H -p -o value projectquota@7010 tank/raw
 ```
 
@@ -2950,7 +2950,7 @@ sudo systemctl start \
   syncthing.service opdshelf.service pattern.service navidrome.service \
   immich-postgres.service immich-valkey.service immich-machine-learning.service \
   immich-server.service tailscale-serve.service \
-  repo-archive.timer \
+  github-capture.timer \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer restic-verify.timer
 sudo systemctl start image-update.timer
 sudo systemctl status immich-server.service navidrome.service syncthing.service --no-pager
@@ -2967,7 +2967,7 @@ sudo systemctl stop \
   immich-server.service immich-machine-learning.service immich-postgres.service \
   immich-valkey.service navidrome.service opdshelf.service pattern.service \
   syncthing.service agent-local.service agent-config.service \
-  source-watch.service repo-archive.service tailscale-serve.service \
+  source-watch.service github-capture.service tailscale-serve.service \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
   restic-verify.timer
 repo=$HOME/Repos/github.com/smores56/homelab
@@ -2978,7 +2978,7 @@ sudo systemctl start \
   syncthing.service opdshelf.service pattern.service navidrome.service \
   immich-postgres.service immich-valkey.service immich-machine-learning.service \
   immich-server.service tailscale-serve.service \
-  repo-archive.timer \
+  github-capture.timer \
   restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer restic-verify.timer
 sudo systemctl start image-update.timer
 ```
@@ -3059,13 +3059,13 @@ sudo systemctl stop immich-server.service immich-machine-learning.service immich
 # `:latest`, which the upstream tag moves through that cache.
 restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books music wallpapers repo-archive feeds agent-local agent-media; do
+for unit in files photos books music wallpapers github feeds agent-local agent-media; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
 # operator's trees and the capture archive.
 sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,feeds,agent-local,agent-media}
-sudo chown -R smores:smores "$drill"/{wallpapers,repo-archive}
+sudo chown -R smores:smores "$drill"/{wallpapers,github}
 sudo chcon -R -t container_file_t "$drill"
 ```
 
@@ -3220,10 +3220,10 @@ with the kit's password remains the fallback when the edge itself is gone.
 
 ### 6.3 Capture and restore the GitHub archive
 
-`repo-archive.timer` starts the capture every Saturday at 21:00, three
+`github-capture.timer` starts the capture every Saturday at 21:00, three
 hours before the R2 run, and writes `smores56`'s repositories, issues, pull
-requests, releases, discussions, wikis and gists into `/var/srv/repo-archive/github`.
-The dataset is the `repo-archive` restore unit, so its history is already in the
+requests, releases, discussions, wikis and gists into `/var/srv/github/github`.
+The dataset is the `github` restore unit, so its history is already in the
 Restic plane. A capture runs as the dataset's owner -- `smores`, the account
 `hosts/server/scripts/storage-layout.sh` names and `init-zpool` applies -- reads
 the PAT from the unit credential
@@ -3233,10 +3233,10 @@ clone URL with the credential stripped and re-answers it through `GIT_ASKPASS`.
 Run it outside the schedule and read the result:
 
 ```sh
-sudo systemctl start repo-archive.service
-sudo journalctl -u repo-archive.service --no-pager -n 40
-sudo jq '{captured_at, tool, repo_count}' /var/srv/repo-archive/github/manifest.json
-sudo ls /var/srv/repo-archive/github/repositories | head
+sudo systemctl start github-capture.service
+sudo journalctl -u github-capture.service --no-pager -n 40
+sudo jq '{captured_at, tool, repo_count}' /var/srv/github/github/manifest.json
+sudo ls /var/srv/github/github/repositories | head
 ```
 
 `manifest.json` is written whole by a rename after the capture passes its checks,
@@ -3271,14 +3271,14 @@ their work, and each keeps the previous manifest:
   so nothing under it can be written. The mount table lists a dataset whether or
   not a user can reach it, so this is the first check that notices.
 - `is owned by root` — the dataset root is root-owned, which `init-zpool` only
-  leaves when it did not apply the table's owner (`raw/repo-archive` is
+  leaves when it did not apply the table's owner (`raw/github` is
   `smores:smores`). The capture runs as the dataset's owner and refuses root,
   because every write would then leave the dataset root-owned.
 
 **The first capture is the large one.** It clones every repository and fetches
 every large file, and the dataset is bounded at 50G
 (`hosts/server/scripts/storage-layout.sh`). Watch the first run and correct the
-quota from `zfs list tank/raw/repo-archive` once it is done: the next run
+quota from `zfs list tank/raw/github` once it is done: the next run
 fetches deltas, so the first is also the widest R2 upload this unit will cause.
 
 Restore it like any other unit (6.1 gives the drill), then let `git` prove the
@@ -3288,8 +3288,8 @@ result rather than trusting the copy:
 # The image the three restic units name; the upstream tag moves through Zot.
 restic_image=docker.io/restic/restic:latest
 drill=/var/lib/restic/ssd/drill
-sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd repo-archive --target "$drill/repo-archive"
-mirror=$drill/repo-archive/repo-archive/github/repositories/dotfiles/repository
+sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd github --target "$drill/github"
+mirror=$drill/github/github/github/repositories/dotfiles/repository
 sudo git -C "$mirror" fsck --connectivity-only
 sudo git -C "$mirror" log --oneline -1
 sudo git -C "$mirror" for-each-ref | wc -l
@@ -3297,7 +3297,7 @@ sudo git -C "$mirror" for-each-ref | wc -l
 
 A mirror that restores is a repository: `fsck` proves the objects, `log` proves a
 usable history, and the ref count is what `manifest.json` recorded for it. If
-`grep -r` ever finds the PAT under `/var/srv/repo-archive`, the shim did not run
+`grep -r` ever finds the PAT under `/var/srv/github`, the shim did not run
 and that is a fault to report, not a rotation to do.
 
 ### 6.4 Keep, inspect and clear a backup run
@@ -3457,7 +3457,7 @@ Retention is repository-wide and runs once a day from the same driver:
 `check --read-data-subset=1/30`. The stamps are
 `/var/lib/homelab/restic/maintenance/<backend>.daily` and `.check`; the log is
 `/var/lib/homelab/restic/maintenance/<backend>.log`. The daily services
-(`music`, `repo-archive`) are skipped by the hourly local runs and are covered by
+(`music`, `github`) are skipped by the hourly local runs and are covered by
 the daily r2 run, so their ssd/hdd verdicts are absent rather than stale.
 
 ```sh

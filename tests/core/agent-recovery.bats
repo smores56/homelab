@@ -13,7 +13,7 @@ load ../helpers
 
 # The datasets the personal side owns, and their restore units.
 personal_datasets=(state/agent-local state/agent-media raw/files raw/photos raw/music
-    raw/wallpapers raw/repo-archive state/syncthing-config state/immich-postgres
+    raw/wallpapers raw/github state/syncthing-config state/immich-postgres
     state/immich-dumps state/opdshelf)
 
 @test "the personal datasets each belong to one restore unit" {

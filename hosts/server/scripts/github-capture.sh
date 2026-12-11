@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Capture the GitHub account into the repo-archive dataset (SDLC #1198, #1240).
+# Capture the GitHub account into the `github` dataset (SDLC #1198, #1240).
 #
 # python-github-backup does the capture, and it runs inside the pinned runtime
 # image rather than here (SDLC #1240): the tool, its wheel, git-lfs and the git
@@ -13,27 +13,27 @@
 # repository/ and the API surface (issues/, pulls/, releases/, wiki/) beside it.
 set -euo pipefail
 
-root=${REPO_ARCHIVE_ROOT:-/var/srv/repo-archive}
+root=${GITHUB_CAPTURE_ROOT:-/var/srv/github}
 # The raw root is the mount after T4; the archive is a directory inside it.
-raw_root=${REPO_ARCHIVE_RAW_ROOT:-/var/srv}
+raw_root=${GITHUB_CAPTURE_RAW_ROOT:-/var/srv}
 out=$root/github
 manifest=$out/manifest.json
-mountinfo=${REPO_ARCHIVE_MOUNTINFO:-/proc/self/mountinfo}
+mountinfo=${GITHUB_CAPTURE_MOUNTINFO:-/proc/self/mountinfo}
 owner=${GITHUB_OWNER:-smores56}
 
 # The engine is the pinned runtime image, named by the unit. A capture with no
 # image fails instead of falling back to a host binary the image no longer
 # installs.
-image=${REPO_ARCHIVE_IMAGE:-}
+image=${GITHUB_CAPTURE_IMAGE:-}
 podman_bin=${PODMAN_BIN:-podman}
-setpriv_bin=${REPO_ARCHIVE_SETPRIV:-setpriv}
+setpriv_bin=${GITHUB_CAPTURE_SETPRIV:-setpriv}
 
 # The container runs as the account that owns the dataset, read from the dataset
 # root below. The unit itself is root -- a rootful podman cannot start from a user
 # service, and a rootless one would need a subuid range and a runtime directory
 # this image does not ship -- so the account travels with the container, and every
 # write under the dataset happens as its owner rather than as root. The storage
-# table names that account (raw/repo-archive is smores:smores) and init-zpool
+# table names that account (raw/github is smores:smores) and init-zpool
 # applies it to the mount; a second name here is the copy that drifts.
 
 # Paths inside the container: the image installs the tool, its version file and
@@ -41,10 +41,10 @@ setpriv_bin=${REPO_ARCHIVE_SETPRIV:-setpriv}
 # resolves first, so no clone hands a tokenised URL to a git that would persist
 # it; every one of these is overridable because the suite drives this code a
 # host path at a time.
-tool=${REPO_ARCHIVE_PATH:-/usr/libexec/github-backup/github-backup}
-version_file=${REPO_ARCHIVE_VERSION_FILE:-/usr/libexec/github-backup/version}
-shim_dir=${REPO_ARCHIVE_SHIM_DIR:-/usr/libexec/github-backup}
-git_bin=${REPO_ARCHIVE_GIT:-/usr/bin/git}
+tool=${GITHUB_CAPTURE_PATH:-/usr/libexec/github-backup/github-backup}
+version_file=${GITHUB_CAPTURE_VERSION_FILE:-/usr/libexec/github-backup/version}
+shim_dir=${GITHUB_CAPTURE_SHIM_DIR:-/usr/libexec/github-backup}
+git_bin=${GITHUB_CAPTURE_GIT:-/usr/bin/git}
 
 # The host's git reading a mirror the capture wrote, as the account that owns
 # it: this driver is root for podman, and git treats another account's
@@ -60,9 +60,9 @@ git_read() { # <dir> <arguments...>
     "$setpriv_bin" --reuid="$uid" --regid="$gid" --clear-groups -- "$git_bin" -C "$dir" "$@"
   fi
 }
-askpass=${REPO_ARCHIVE_ASKPASS:-/usr/libexec/github-backup/askpass}
-stat_bin=${REPO_ARCHIVE_STAT:-stat}
-container_path=$shim_dir:${REPO_ARCHIVE_CONTAINER_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
+askpass=${GITHUB_CAPTURE_ASKPASS:-/usr/libexec/github-backup/askpass}
+stat_bin=${GITHUB_CAPTURE_STAT:-stat}
+container_path=$shim_dir:${GITHUB_CAPTURE_CONTAINER_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
 
 # The credential systemd hands the unit, at the only path the unit can name it:
 # that directory is mounted read-only, so the copy inside it cannot be chowned to
@@ -70,7 +70,7 @@ container_path=$shim_dir:${REPO_ARCHIVE_CONTAINER_PATH:-/usr/local/sbin:/usr/loc
 # other account names a copy in a runtime directory it owns, and this driver
 # writes it below, as that account.
 cred_file=${CREDENTIALS_DIRECTORY:-}/github-token
-token_file=${REPO_ARCHIVE_TOKEN_FILE:-$cred_file}
+token_file=${GITHUB_CAPTURE_TOKEN_FILE:-$cred_file}
 # The container finds the token as $CREDENTIALS_DIRECTORY/github-token, which is
 # how the askpass helper reads it, so the directory it is handed is this file's.
 token_dir=$(dirname -- "$token_file")
@@ -95,11 +95,11 @@ is_mountpoint() {
 }
 
 if [[ -z $image ]]; then
-  echo "repo-archive-capture: REPO_ARCHIVE_IMAGE is unset; the unit must name the pinned runtime image the capture runs in" >&2
+  echo "github-capture: GITHUB_CAPTURE_IMAGE is unset; the unit must name the pinned runtime image the capture runs in" >&2
   exit 1
 fi
 if ! command -v "$podman_bin" >/dev/null 2>&1; then
-  echo "repo-archive-capture: $podman_bin is not installed; the capture runs its tool in the pinned image" >&2
+  echo "github-capture: $podman_bin is not installed; the capture runs its tool in the pinned image" >&2
   exit 1
 fi
 
@@ -108,12 +108,12 @@ fi
 # off the root filesystem.
 if ! is_mountpoint "$root" &&
   ! { [[ $root == "$raw_root"/* ]] && is_mountpoint "$raw_root"; }; then
-  echo "repo-archive-capture: $root is not a mountpoint and $raw_root is not a mountpoint; refusing to capture into the root filesystem" >&2
+  echo "github-capture: $root is not a mountpoint and $raw_root is not a mountpoint; refusing to capture into the root filesystem" >&2
   exit 1
 fi
 if ! read -r root_uid root_gid root_mode < <("$stat_bin" -c '%u %g %a' -- "$root") ||
   [[ -z ${root_mode:-} ]]; then
-  echo "repo-archive-capture: cannot read the ownership of $root" >&2
+  echo "github-capture: cannot read the ownership of $root" >&2
   exit 1
 fi
 # A mount entry says the kernel has the dataset mounted, not that the capture may
@@ -121,13 +121,13 @@ fi
 # because a root-owned dataset means something upstream went wrong, and running as
 # root would leave every write under it root-owned.
 if ((root_uid == 0)); then
-  echo "repo-archive-capture: $root is owned by root; the capture runs as the dataset's owner and nothing under it may be root's" >&2
+  echo "github-capture: $root is owned by root; the capture runs as the dataset's owner and nothing under it may be root's" >&2
   exit 1
 fi
 uid=$root_uid
 gid=$root_gid
 if ! ((8#$root_mode & 0200)); then
-  echo "repo-archive-capture: $root is not writable by its owner uid $uid, the account the capture runs as" >&2
+  echo "github-capture: $root is not writable by its owner uid $uid, the account the capture runs as" >&2
   exit 1
 fi
 
@@ -137,12 +137,12 @@ if [[ $token_file != "$cred_file" ]]; then
   install -m 0400 -o "$uid" -g "$gid" -- "$cred_file" "$token_file"
 fi
 if [[ ! -r $token_file ]]; then
-  echo "repo-archive-capture: $token_file is unreadable; the unit's LoadCredential did not run" >&2
+  echo "github-capture: $token_file is unreadable; the unit's LoadCredential did not run" >&2
   exit 1
 fi
 IFS= read -r token <"$token_file" || true
 if [[ -z ${token:-} ]]; then
-  echo "repo-archive-capture: $token_file is empty" >&2
+  echo "github-capture: $token_file is empty" >&2
   exit 1
 fi
 
@@ -229,7 +229,7 @@ if ! "$podman_bin" "${container[@]}" --entrypoint "$tool" "$image" \
   --issues --issue-comments --pulls --pull-comments \
   --releases --wikis --gists --discussions \
   --incremental 2>&1 | redact "$token" | tee "$log"; then
-  echo "repo-archive-capture: $tool failed; the archive may be incomplete" >&2
+  echo "github-capture: $tool failed; the archive may be incomplete" >&2
   exit 1
 fi
 
@@ -238,7 +238,7 @@ fi
 # once, in a warning, and then captures a public-only archive that looks complete:
 # the repositories with no other copy are exactly the ones it leaves out.
 if grep -qF 'Authenticated user is different from user being backed up' "$log"; then
-  echo "repo-archive-capture: the token is not $owner's, so private repositories were not captured; use a token owned by $owner" >&2
+  echo "github-capture: the token is not $owner's, so private repositories were not captured; use a token owned by $owner" >&2
   exit 1
 fi
 
@@ -249,7 +249,7 @@ fi
 # is missing something the run reports as captured.
 skipped=$(grep -E '^Skipping ' "$log" | grep -vE 'wiki|wasn.t modified' || true)
 if [[ -n $skipped ]]; then
-  echo "repo-archive-capture: the tool skipped a resource; the archive is missing it:" >&2
+  echo "github-capture: the tool skipped a resource; the archive is missing it:" >&2
   printf '%s\n' "$skipped" >&2
   exit 1
 fi
@@ -259,7 +259,7 @@ fi
 # dataset's quota or lost the connection leaves a valid repository whose head
 # simply stopped moving, so every such line fails the run.
 if grep -qE '^git returned [1-9]' "$log"; then
-  echo "repo-archive-capture: a git command failed during the capture:" >&2
+  echo "github-capture: a git command failed during the capture:" >&2
   grep -E '^git returned [1-9]' "$log" >&2
   exit 1
 fi
@@ -271,7 +271,7 @@ fi
 for dir in "$out"/repositories/*/repository; do
   [[ -d $dir ]] || continue
   if ! git_read "$dir" rev-parse --git-dir >/dev/null 2>&1; then
-    echo "repo-archive-capture: $dir is not a git repository; a clone did not finish" >&2
+    echo "github-capture: $dir is not a git repository; a clone did not finish" >&2
     exit 1
   fi
 done
@@ -299,7 +299,7 @@ done
 # repositories, so a zero count means the token lost its scope or every clone
 # failed, and a manifest saying so would be a green record of an empty archive.
 if ((count == 0)); then
-  echo "repo-archive-capture: the capture found no repositories; refusing to record it" >&2
+  echo "github-capture: the capture found no repositories; refusing to record it" >&2
   exit 1
 fi
 
@@ -348,7 +348,7 @@ for name, entry in sorted(old_repos.items()):
         sys.exit(1)
 PY
 then
-  echo "repo-archive-capture: refusing to replace the previous manifest; it records the last good capture" >&2
+  echo "github-capture: refusing to replace the previous manifest; it records the last good capture" >&2
   exit 1
 fi
 
@@ -356,4 +356,4 @@ hand_to_owner "$tmp_manifest"
 mv -f "$tmp_manifest" "$manifest"
 rm -f "$log"
 trap - EXIT
-echo "repo-archive-capture: captured $count repositories into $out"
+echo "github-capture: captured $count repositories into $out"

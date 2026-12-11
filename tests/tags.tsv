@@ -38,7 +38,7 @@ core/operator-access	tests/core/operator-access.bats tests/helpers.bash scripts/
 core/access-guards	tests/core/access-guards.bats tests/helpers.bash scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh scripts/tofu-cloudflare.sh hosts/server/runbook.md docs/secrets.md hosts/server/scripts/storage-layout.sh hosts/server/check/access.sh
 core/home-state	tests/core/home-state.bats tests/helpers.bash hosts/server/scripts/storage-layout.sh hosts/server/scripts/home-state-snapshot.sh hosts/server/units/systemd/home-state-snapshot.service hosts/server/units/systemd/home-state-snapshot.timer hosts/server/sysext/payload.tsv hosts/server/rootfs/etc/tmpfiles.d/homelab.conf hosts/server/check/access.sh
 core/restic-drill	tests/core/restic-drill.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/restic-restore-drill.sh hosts/server/scripts/storage-layout.sh
-core/repo-archive	tests/core/repo-archive.bats tests/helpers.bash hosts/server/scripts/repo-archive-capture.sh hosts/server/scripts/github-backup/* hosts/server/units/systemd/repo-archive.*
+core/github-capture	tests/core/github-capture.bats tests/helpers.bash hosts/server/scripts/github-capture.sh hosts/server/scripts/github-backup/* hosts/server/units/systemd/github-capture.*
 core/agent-drill	tests/core/agent-drill.bats tests/helpers.bash scripts/agent-runtime-drill.sh
 core/tailscale-serve-reconcile	tests/core/tailscale-serve-reconcile.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh tofu/tailscale.tf
 core/tailscale-serve-core-routes	tests/core/tailscale-serve-core-routes.bats tests/core/tailscale-serve-lib.bash tests/helpers.bash hosts/server/scripts/tailscale-serve.sh

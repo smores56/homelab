@@ -195,9 +195,8 @@ while IFS=$'\t' read -r source dest; do
   # host's build explains the config it no longer ships by naming it. A name on
   # an instruction line is still refused -- that is a file in both planes.
   # A name is a file, not a word: `-w` reads `@`, `-` and `.` as boundaries, so
-  # `repo-archive.service` would count as named by
-  # `zfs-ready@raw-repo-archive.service`. A file name begins and ends where
-  # nothing more of a file name continues.
+  # `capture.service` would count as named by `github-capture.service`. A file
+  # name begins and ends where nothing more of a file name continues.
   escaped=$(printf '%s' "$name" | sed 's/[.[*^$+|()?\\]/\\&/g')
   pattern="(^|[^[:alnum:]_.@-])${escaped}([^[:alnum:]_.@-]|$)"
   # A process substitution, not a pipe: a `grep -q` that matches early closes the

@@ -36,7 +36,7 @@ declare -A dataset_mount=(
   # state/agent-feeds (#1267).
   ["raw/email"]=/var/srv/email
   ["raw/calendar"]=/var/srv/calendar
-  ["raw/repo-archive"]=/var/srv/repo-archive
+  ["raw/github"]=/var/srv/github
   # The state root (SDLC #1380 T3): one dataset at /var/lib/state. Every state
   # service's contents live in a directory under it.
   ["state"]=/var/lib/state
@@ -77,7 +77,7 @@ dataset_parents=(state)
 #: Every table key in a deterministic order: data paths then state services.
 #: Associative arrays have no order, and the per-unit paths are compared.
 dataset_order=(raw/files raw/photos raw/books raw/music raw/wallpapers
-  raw/email raw/calendar raw/repo-archive state state/immich-postgres
+  raw/email raw/calendar raw/github state state/immich-postgres
   state/immich-dumps state/syncthing-config state/opdshelf state/navidrome
   state/agent-local state/agent-feeds state/agent-media)
 
@@ -102,7 +102,7 @@ declare -gA dataset_root=(
   ["raw/wallpapers"]=raw
   ["raw/email"]=raw
   ["raw/calendar"]=raw
-  ["raw/repo-archive"]=raw
+  ["raw/github"]=raw
   ["state/immich-postgres"]=state
   ["state/immich-dumps"]=state
   ["state/syncthing-config"]=state
@@ -120,7 +120,7 @@ dataset_root_for() { printf '%s\n' "${dataset_root[$1]:-$1}"; }
 #: the final move. The migration measures the live `used` and uses this order
 #: only to break a tie, so a host whose sizes disagree still moves its largest
 #: dataset last.
-raw_merge_order=(raw/calendar raw/email raw/wallpapers raw/repo-archive
+raw_merge_order=(raw/calendar raw/email raw/wallpapers raw/github
   raw/books raw/files raw/music raw/photos)
 
 #: A key's path below its dataset's mountpoint, empty for the dataset root
@@ -151,7 +151,7 @@ declare -A dataset_root_owner=(
   # default, which is uid 1000 -- `core` on this host, not the operator -- and
   # init-zpool chowns every dataset root at each boot, so the operator's access
   # has to be re-applied by hand every time.
-  ["raw/repo-archive"]=smores:smores
+  ["raw/github"]=smores:smores
   ["raw/wallpapers"]=smores:smores
   # The operator is named rather than numbered: systemd-sysusers allocates the
   # id, so a number here would go stale. init-zpool resolves the name when it
@@ -178,7 +178,7 @@ declare -A dataset_mutability=(
   ["raw/books"]=user-mutable
   ["raw/email"]=user-mutable
   ["raw/calendar"]=user-mutable
-  ["raw/repo-archive"]=user-mutable
+  ["raw/github"]=user-mutable
 )
 : "${dataset_mutability_default:=immutable}"
 
@@ -756,7 +756,7 @@ dataset_mount_findings() { # quadlet-dir
 
 #: Restore units, in backup order. `services` and `service_paths` are the one
 #: table that names what each unit restores; a unit key is only membership.
-units=(files photos books music wallpapers repo-archive feeds agent-media agent-local home)
+units=(files photos books music wallpapers github feeds agent-media agent-local home)
 
 #: Datasets deliberately in no unit. The state root itself is a container:
 #: each service's directory is restored by its unit. The model blob and Immich's
@@ -1001,7 +1001,7 @@ declare -A path_mutability=(
   ["/var/srv/books"]=user-mutable
   ["/var/srv/email"]=user-mutable
   ["/var/srv/calendar"]=user-mutable
-  ["/var/srv/repo-archive"]=user-mutable
+  ["/var/srv/github"]=user-mutable
 )
 path_mutability_for() { # path
   local path root best='' found='' class
@@ -1028,7 +1028,7 @@ path_mutability_for() { # path
 #: unprivileged account cannot read.
 declare -A path_owner=(
   ["/var/srv"]=root:root
-  ["/var/srv/repo-archive"]=smores:smores
+  ["/var/srv/github"]=smores:smores
   ["/var/srv/wallpapers"]=smores:smores
   # The cache root is shared: uid 1000's services read their own trees under the
   # same mount. The root and its parents therefore stay root-owned and
@@ -1051,7 +1051,7 @@ path_mode_for() { printf '%s\n' "${path_mode[$(path_canonical "$1")]:-$path_mode
 #: Project quotas on directories, not datasets. The values bound what ZFS
 #: accounts to the path's project.
 declare -A project_quota=(
-  ["/var/srv/repo-archive"]=50G
+  ["/var/srv/github"]=50G
   ["/var/lib/cache/immich/media"]=100G
 )
 project_quota_for() { printf '%s\n' "${project_quota[$(path_canonical "$1")]:-}"; }
@@ -1061,7 +1061,7 @@ project_quota_for() { printf '%s\n' "${project_quota[$(path_canonical "$1")]:-}"
 #: under the one `tank/cache` dataset, and the raw archive lives under `tank/raw`.
 declare -A project_id=(
   ["/var/lib/cache/immich/media"]=7001
-  ["/var/srv/repo-archive"]=7010
+  ["/var/srv/github"]=7010
 )
 project_id_for() { printf '%s\n' "${project_id[$(path_canonical "$1")]:-}"; }
 
@@ -1096,7 +1096,7 @@ declare -A dataset_target_path=(
   ["raw/wallpapers"]=/var/srv/wallpapers
   ["raw/email"]=/var/srv/email
   ["raw/calendar"]=/var/srv/calendar
-  ["raw/repo-archive"]=/var/srv/repo-archive
+  ["raw/github"]=/var/srv/github
   ["state"]=/var/lib/state
   ["state/immich-postgres"]=/var/lib/state/immich/postgres
   ["state/immich-dumps"]=/var/lib/state/immich/dumps
@@ -1142,7 +1142,7 @@ snapshot_path_live() { # /raw/<group> or /state/<service>
 #: stable snapshot paths, so a cache path can never enter the table. The service
 #: set is the current restore-unit set: the migration must not lose a recovery
 #: point, only stop tying it to a dataset.
-services=(files photos books music wallpapers repo-archive feeds agent-media
+services=(files photos books music wallpapers github feeds agent-media
   agent-local home)
 declare -A service_paths=(
   [files]="/raw/files /state/syncthing"
@@ -1150,7 +1150,7 @@ declare -A service_paths=(
   [books]="/raw/books /state/opdshelf"
   [music]="/raw/music /state/navidrome"
   [wallpapers]="/raw/wallpapers"
-  ["repo-archive"]="/raw/repo-archive"
+  ["github"]="/raw/github"
   [feeds]="/raw/email /raw/calendar /state/agent/feeds"
   ["agent-media"]="/state/agent/media"
   ["agent-local"]="/state/agent/local"
@@ -1169,7 +1169,7 @@ declare -A service_hook=(
 #: is marked daily and skipped by the hourly run.
 declare -A service_cadence=(
   [music]=daily
-  ["repo-archive"]=daily
+  ["github"]=daily
 )
 : "${service_cadence_default:=hourly}"
 

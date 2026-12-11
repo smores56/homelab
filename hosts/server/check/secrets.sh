@@ -422,7 +422,7 @@ declare -A unlisted_why=(
   ["zfs-ready@raw-wallpapers.service"]='mount probe for raw/wallpapers: a storage-plane fault must not roll the boot digest back'
   ["zfs-ready@raw-email.service"]='mount probe for raw/email: a storage-plane fault must not roll the boot digest back'
   ["zfs-ready@raw-calendar.service"]='mount probe for raw/calendar: a storage-plane fault must not roll the boot digest back'
-  ["zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the boot digest back'
+  ["zfs-ready@raw-github.service"]='mount probe for raw/github: a storage-plane fault must not roll the boot digest back'
   ["zfs-ready@cache.service"]='mount probe for cache: the model and Immich derived media are rebuildable, so an absent cache mount must not roll the boot digest back'
   ["cache-quota.service"]='applies the cache project quotas: a bound on rebuildable data is a storage-plane fault, and a quota that cannot be set is journaled rather than spending the boot counter'
 )

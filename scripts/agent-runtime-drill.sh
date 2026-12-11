@@ -11,7 +11,7 @@
 # to the rows they close and shows what a bad result looks like.
 #
 #   mounts       the personal agent namespace cannot see a tree it does not mount:
-#                /var/srv/repo-archive is absent inside agent-local.
+#                /var/srv/github is absent inside agent-local.
 #   credentials  no agent container and no collector can read the Restic
 #                password, the R2 key pair or the age identity, probed as uid 0
 #                and uid 1000 inside each namespace; the oneshot collectors that
@@ -338,7 +338,7 @@ probe_path() { # probe_path <container> <path> <probe> <label>
 mounts_drill() {
   local entry
   local targets=(
-    'agent-local /var/srv/repo-archive'
+    'agent-local /var/srv/github'
   )
   say 'the personal gateway must not see the archive tree it does not mount'
   for entry in "${targets[@]}"; do

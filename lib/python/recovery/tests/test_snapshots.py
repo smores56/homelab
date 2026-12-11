@@ -136,7 +136,7 @@ class ViewPathTests(unittest.TestCase):
         cases = {
             "/photos": "/raw/photos",
             "/files": "/raw/files",
-            "/repo-archive": "/raw/repo-archive",
+            "/repo-archive": "/raw/github",
             "/lib/opdshelf": "/state/opdshelf",
             "/lib/immich/postgres": "/state/immich/postgres",
             "/lib/agent/media": "/state/agent/media",

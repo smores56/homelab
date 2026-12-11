@@ -151,3 +151,8 @@ core/app-quadlets-mirror	hosts/server/*	the delivery check moved to the registry
 core/app-quadlets-mirror	scripts/quadlet-images.sh	the delivery check moved to the registry suite; the copy-only suite is retired
 core/app-quadlets-mirror	hosts/server/scripts/storage-layout.sh	the delivery check moved to the registry suite; the copy-only suite is retired
 core/app-quadlets-registry	hosts/server/units/quadlet/zot.container	the exact Zot path is folded into the unit glob the delivery check already walks
+core/repo-archive	tests/core/repo-archive.bats	the GitHub capture suite is renamed to core/github-capture (2026-12-11)
+core/repo-archive	tests/helpers.bash	the GitHub capture suite is renamed to core/github-capture (2026-12-11)
+core/repo-archive	hosts/server/scripts/repo-archive-capture.sh	the GitHub capture is renamed to github-capture (2026-12-11)
+core/repo-archive	hosts/server/scripts/github-backup/*	the GitHub capture is renamed to github-capture (2026-12-11)
+core/repo-archive	hosts/server/units/systemd/repo-archive.*	the GitHub capture is renamed to github-capture (2026-12-11)
