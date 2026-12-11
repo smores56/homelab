@@ -514,8 +514,8 @@ kind_of() { # kind_of <path> -> dir|file|absent
 
 expect_paths() { # expect_paths <unit> <root>
   local root=$2 side=${1#agent-} path kind
-  local files=(config.json)
-  local dirs=(workspace sessions)
+  local files=(.config/opencode/opencode.json .config/opencode/service.json)
+  local dirs=(workspace opencode/bin)
   if [[ $side == local ]]; then
     dirs+=(quarantine index)
     files+=(index/hledger/accounts.json)
@@ -533,32 +533,30 @@ expect_paths() { # expect_paths <unit> <root>
 expect_content() { # expect_content <unit> <root>
   local root=$2 side=${1#agent-} out rc
 
-  # The values are never printed: grep -q is the whole assertion.
+  # The values are never printed: jq -e is the whole assertion.
   rc=0
-  capture out grep -q '"tokenIssueSecret": "' "$root/config.json" || rc=$?
+  capture out jq -e '.port == 49376 and (.password | length > 0)' \
+    "$root/.config/opencode/service.json" || rc=$?
   if ((rc == 0)); then
-    record PASS 'restored config.json carries the WebUI password' 'value not printed'
+    record PASS 'restored service.json carries the server password' 'value not printed'
   else
-    record FAIL 'restored config.json carries the WebUI password' 'the UI would refuse every login'
+    record FAIL 'restored service.json carries the server password' 'the server would refuse every login'
   fi
   rc=0
-  capture out grep -q '"provider": "custom"' "$root/config.json" || rc=$?
+  capture out jq -e '.model == "local/local-agent"' \
+    "$root/.config/opencode/opencode.json" || rc=$?
   if ((rc == 0)); then
-    record PASS 'restored config.json names the deployment provider' 'value not printed'
+    record PASS 'restored opencode.json names the local model' 'value not printed'
   else
-    record FAIL 'restored config.json names the deployment provider' \
-      'the agent would start without a model'
+    record FAIL 'restored opencode.json names the local model' \
+      'the assistant would start without a model'
   fi
 
-  if non_empty "$root/sessions"; then
-    if non_empty "$root/workspace"; then
-      record PASS 'restored agent workspace is not empty' 'sessions and memory came back with the tree'
-    else
-      record FAIL 'restored agent workspace is not empty' 'the workspace did not come back'
-    fi
+  if non_empty "$root/workspace"; then
+    record PASS 'restored agent workspace is not empty' 'the workspace came back with the tree'
   else
     record SKIP 'restored agent workspace is not empty' \
-      'no session state yet; the workspace is created on first use'
+      'no workspace state yet; it is created on first use'
   fi
 
   # A collector's output is not here any more: the feeds are their own dataset

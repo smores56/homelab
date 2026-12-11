@@ -20,8 +20,8 @@ setup() { aq_setup; }
 # the search key, so a tailnet path to it would widen who can spend it. 9222 is
 # the agent browser's CDP
 # socket: it authenticates nobody, so a route would hand every tailnet peer a
-# browser, and its only client runs on this host. The two agent WebUIs are not
-# here: it answers on its own Service (18008).
+# browser, and its only client runs on this host. The assistant's WebUI is not
+# here: it answers on its own Service (49376).
 readonly no_serve_ports=(18009 9222)
 
 # Loopback listeners that reach the tailnet through a proxy the image ships rather

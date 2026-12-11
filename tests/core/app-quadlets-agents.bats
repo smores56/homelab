@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# The personal agent deployment: a sealed local model, its media sidecar, the
-# search-key proxy and the one config the seed writes.
+# The personal assistant deployment: a sealed local model, its media sidecar,
+# the search-key proxy and the config the seed writes.
 #
 # The general deployment was retired with its hosted-model proxy and egress
 # sandbox; this suite holds the remaining surface and refuses the retired files
@@ -19,7 +19,8 @@ readonly agent_model=hosts/server/units/quadlet/agent-model.container
 readonly agent_egress=hosts/server/units/quadlet/agent-egress.network
 readonly tinyfish_proxy=hosts/server/units/quadlet/tinyfish-proxy.container
 readonly agent_media=hosts/server/units/quadlet/agent-media.container
-readonly local_config=hosts/server/rootfs/usr/share/homelab/agent/local-config.json
+readonly assistant_config=hosts/server/rootfs/usr/share/homelab/agent/opencode.json
+readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
 
 # --- the sealed personal network -------------------------------------------
 
@@ -32,14 +33,14 @@ readonly local_config=hosts/server/rootfs/usr/share/homelab/agent/local-config.j
   grep -qxF 'NetworkDeleteOnStop=true' hosts/server/units/quadlet/agent-local.network
 }
 
-# --- the personal gateway ---------------------------------------------------
+# --- the assistant server ---------------------------------------------------
 
-@test "the personal gateway is on the sealed network only" {
+@test "the assistant is on the sealed network only" {
   assert_equal "$(grep -c '^Network=' "$agent_local")" 1
   grep -qxF 'Network=agent-local.network' "$agent_local"
 }
 
-@test "the personal gateway mounts a read-only root with writable todos and notes" {
+@test "the assistant mounts a read-only root with writable todos and notes" {
   grep -qxF 'Volume=/srv/files:/srv/files:ro' "$agent_local"
   grep -qxF 'Volume=/srv/files/todos:/srv/files/todos:rw' "$agent_local"
   grep -qxF 'Volume=/srv/files/notes:/srv/files/notes:rw' "$agent_local"
@@ -47,7 +48,7 @@ readonly local_config=hosts/server/rootfs/usr/share/homelab/agent/local-config.j
   grep -F 'zfs-ready@raw-files.service' "$agent_local"
 }
 
-@test "the personal gateway mounts the libraries and the feeds read-only" {
+@test "the assistant mounts the libraries and the feeds read-only" {
   grep -qxF 'Volume=/var/lib/state/agent/local:/opt/data:z' "$agent_local"
   grep -qxF 'Volume=/srv/photos:/srv/photos:ro' "$agent_local"
   grep -qxF 'Volume=/srv/music:/srv/music:ro' "$agent_local"
@@ -71,8 +72,11 @@ readonly local_config=hosts/server/rootfs/usr/share/homelab/agent/local-config.j
     grep -E '^/srv/(files|photos|music)|^/var/lib/state/agent/feeds')
 }
 
-@test "the personal gateway publishes the WebUI on the Serve route's port" {
-  grep -qxF 'PublishPort=127.0.0.1:18008:8765' "$agent_local"
+@test "the assistant serves OpenCode on the Serve route's port" {
+  grep -qxF 'Image=ghcr.io/smores56/homelab/assistant:latest' "$agent_local"
+  grep -qxF 'Exec=serve --service --hostname 0.0.0.0' "$agent_local"
+  grep -qxF 'PublishPort=127.0.0.1:49376:49376' "$agent_local"
+  ! grep -q '18008' "$agent_local"
 }
 
 # --- the local model --------------------------------------------------------
@@ -100,6 +104,12 @@ readonly local_config=hosts/server/rootfs/usr/share/homelab/agent/local-config.j
 @test "the model server runs flash attention with a quantized cache" {
   grep -q -- '-fa on -ctk q8_0 -ctv q8_0' "$agent_model"
   grep -q -- '--alias local-agent' "$agent_model"
+}
+
+@test "the model server loads Qwen4 with the Engram off the GPU" {
+  grep -qF -- '-c 131072 --parallel 2' "$agent_model"
+  grep -qF -- '--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU' "$agent_model"
+  grep -qF -- '/models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf' "$agent_model"
 }
 
 # --- the search-key proxy and its egress bridge ----------------------------
@@ -166,29 +176,38 @@ readonly local_config=hosts/server/rootfs/usr/share/homelab/agent/local-config.j
 
 # --- the config and its seed -----------------------------------------------
 
-@test "the image ships only the personal config template" {
-  test -s "$local_config"
+@test "the image ships only the assistant config template" {
+  test -s "$assistant_config"
+  test -s "$assistant_instructions"
   test ! -e hosts/server/rootfs/usr/share/homelab/agent/general-config.json
-  jq -e '[.providers[]?.apiKey // "none"] | all(. == "none")' "$local_config"
+  jq -e '[.providers[]?.settings.apiKey // "none"] | all(. == "none")' "$assistant_config"
 }
 
-@test "the personal config points at the local model and the media sidecar" {
-  assert_equal "$(jq -r '.providers.custom.apiBase' "$local_config")" http://agent-model:8080/v1
-  assert_equal "$(jq -r '.tools.mcp_servers.tinyfish.url' "$local_config")" http://tinyfish-proxy:18009/mcp
-  assert_equal "$(jq -r '.tools.mcp_servers["agent-media"].url' "$local_config")" http://agent-media:18010/mcp
-  assert_equal "$(jq -r '.agents.defaults.maxConcurrentSubagents' "$local_config")" 2
-  assert_equal "$(jq -r '.channels.websocket.websocketRequiresToken' "$local_config")" true
+@test "the assistant config points at the local model and the MCP sidecars" {
+  assert_equal "$(jq -r .model "$assistant_config")" local/local-agent
+  assert_equal "$(jq -r '.providers.local.settings.baseURL' "$assistant_config")" http://agent-model:8080/v1
+  assert_equal "$(jq -r '.providers.local.models["local-agent"].limit.context' "$assistant_config")" 65536
+  assert_equal "$(jq -r '.agents.title.model' "$assistant_config")" local/local-agent
+  assert_equal "$(jq -r '.agents.summary.model' "$assistant_config")" local/local-agent
+  assert_equal "$(jq -r '.agents.compaction.model' "$assistant_config")" local/local-agent
+  assert_equal "$(jq -r '.mcp.servers.tinyfish.url' "$assistant_config")" http://tinyfish-proxy:18009/mcp
+  assert_equal "$(jq -r '.mcp.servers["agent-media"].url' "$assistant_config")" http://agent-media:18010/mcp
 }
 
-@test "the config switches the built-in web tools off" {
-  jq -e '.tools.web.enable == false' "$local_config"
-  jq -e '.tools.mcp_servers.tinyfish.enabled_tools == ["search", "fetch_content"]' "$local_config"
+@test "the MCP sidecars are direct remote tools, not OAuth or Code Mode" {
+  local sidecar
+  for sidecar in tinyfish agent-media; do
+    jq -e --arg name "$sidecar" '
+      .mcp.servers[$name] |
+      .type == "remote" and .oauth == false and .codemode == false
+    ' "$assistant_config"
+  done
 }
 
-@test "the seed writes one deployment and refreshes only its password" {
-  grep -qF 'deployment=personal' "$seed_script"
+@test "the seed writes one deployment and refreshes only its service file" {
   grep -qF 'state=local' "$seed_script"
-  grep -qF 'render_platform_fields "$config" "$ui_password"' "$seed_script"
+  grep -qF 'render_service "$service" "$password"' "$seed_script"
+  grep -qF 'agent-ui-assistant-password.yaml' "$seed_script"
   ! grep -q 'general' "$seed_script"
 }
 
@@ -206,12 +225,16 @@ readonly local_config=hosts/server/rootfs/usr/share/homelab/agent/local-config.j
   assert_equal "$(grep -c '^AddCapability=' "$seed_quadlet")" 3
 }
 
-@test "the seed is idempotent and keeps the password owner-only" {
-  grep -qF 'cp -n "$template" "$config"' "$seed_script"
-  grep -qF 'chmod 0600 "$config"' "$seed_script"
+@test "the seed is idempotent and keeps the service password owner-only" {
+  grep -qF 'cp -n "$template_dir/opencode.json" "$config_dir/opencode.json"' "$seed_script"
+  grep -qF 'cp -n "$template_dir/AGENTS.md" "$config_dir/AGENTS.md"' "$seed_script"
+  grep -qF 'chmod 0600 "$service"' "$seed_script"
 }
 
-@test "the seed creates the personal index at the container uid" {
+@test "the seed creates the workspace, the OpenCode state and the collector index" {
+  grep -qF '"$home/.local/state/opencode"' "$seed_script"
+  grep -qF '"$home/workspace"' "$seed_script"
+  grep -qF '"$home/opencode/bin"' "$seed_script"
   grep -qF 'install -d -o 1000 -g 1000 -m 0750 "$home/index" "$home/index/hledger"' "$seed_script"
   grep -qF 'install -d -o 1000 -g 1000 -m 0700 "$home/quarantine/firefox-sync"' "$seed_script"
 }
@@ -236,10 +259,4 @@ readonly local_config=hosts/server/rootfs/usr/share/homelab/agent/local-config.j
     agent-1password-service-account.yaml agent-ui-general-password.yaml; do
     refute grep -qF "$name" hosts/server/rootfs/usr/share/homelab/secrets.manifest
   done
-}
-
-@test "the nanobot image ships no general-only tooling" {
-  refute grep -qF 'gh' images/nanobot/Containerfile
-  refute grep -qF 'sdlc' images/nanobot/Containerfile
-  refute grep -qF '1password' images/nanobot/Containerfile
 }

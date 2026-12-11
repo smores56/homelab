@@ -46,10 +46,15 @@ setup() { ts_setup; }
     assert_equal "$(jq -r '.Web | keys | join(" ")' "$status")" 'host:443'
 }
 
-# The personal WebUI is the only agent Service. The general one is retired, so
-# the route is cleared rather than re-advertised.
-@test "the personal nanobot WebUI keeps its Service name" {
+# The personal assistant owns the assistant Service; the coding server owns
+# `svc:agent`, so the name it used to advertise is never served.
+@test "the personal assistant keeps its Service name" {
     core_run
-    assert_equal "$(service_served svc:assistant:443)" 'http://127.0.0.1:18008'
-    assert_equal "$(service_served svc:agent:443)" ''
+    assert_equal "$(service_served svc:assistant:443)" 'http://127.0.0.1:49376'
+}
+
+@test "the coding server advertises svc:agent, not svc:opencode" {
+    core_run
+    assert_equal "$(service_served svc:agent:443)" 'http://127.0.0.1:49374'
+    assert_equal "$(service_served svc:opencode:443)" ''
 }

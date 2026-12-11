@@ -67,12 +67,14 @@ fi
 
 # --- the Serve route ---------------------------------------------------------
 
-check "svc:opencode points once at the host service" \
-  test "$(grep -cF -- '--service=svc:opencode --https=443 http://127.0.0.1:49374' "$opencode_serve")" -eq 1
+check "svc:agent points once at the host service" \
+  test "$(grep -cF -- '--service=svc:agent --https=443 http://127.0.0.1:49374' "$opencode_serve")" -eq 1
 check "no Serve route points at the retired container port" \
   lacks '127.0.0.1:49375' "$opencode_serve"
-check "the Serve prune list names svc:opencode" \
-  grep -qE '^declared_services=\(.*[[:space:]]svc:opencode[[:space:]]' "$opencode_serve"
+check "the Serve prune list names svc:agent" \
+  grep -qE '^declared_services=\(.*[[:space:]]svc:agent[[:space:]]' "$opencode_serve"
+check "the Serve script no longer advertises svc:opencode" \
+  lacks 'svc:opencode' "$opencode_serve"
 
 # --- the retired container ---------------------------------------------------
 
@@ -94,8 +96,6 @@ check "the Quadlet image table does not carry agent-opencode" \
   lacks 'agent-opencode' scripts/quadlet-images.sh
 check "the publish workflow does not watch agent-opencode" \
   lacks 'images/agent-opencode' .github/workflows/publish-images.yml
-check "the pins no longer carry an OpenCode release" \
-  lacks 'OPENCODE_VERSION' lib/pins.env
 check "the config seed no longer creates the container volume" \
   lacks 'opencode/opt/opencode' hosts/server/scripts/agent-config-seed.sh
 check "the config Quadlet no longer orders the container" \

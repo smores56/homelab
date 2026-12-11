@@ -100,7 +100,10 @@ image_installs() { # unit basename
 
 readonly tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 
-readonly agent_templates=(hosts/server/rootfs/usr/share/homelab/agent/local-config.json)
+readonly agent_templates=(
+	hosts/server/rootfs/usr/share/homelab/agent/opencode.json
+	hosts/server/rootfs/usr/share/homelab/agent/AGENTS.md
+)
 
 declares_exactly_one_network() { # quadlet
 	assert_equal "$(grep -c '^Network=' "$1")" 1

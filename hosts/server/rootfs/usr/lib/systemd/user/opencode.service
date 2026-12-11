@@ -1,5 +1,5 @@
 [Unit]
-# The phone app's OpenCode server, advertised as `svc:opencode` on every boot.
+# The phone app's OpenCode server, advertised as `svc:agent` on every boot.
 #
 # A user unit for the same reason the web terminal is one: the server runs tools
 # as the owner, from the owner's home, and SELinux allows the owner's login

@@ -70,10 +70,11 @@ app_images=(
   # `sqlite3` is absent on purpose: the apt CLI and the image disagree about
   # libsqlite3, so the plane documents `python3 -m sqlite3` instead.
   'agent-runtime|built:images/agent-runtime/Containerfile'
-  # nanobot, the personal agent runtime. Built here: the pinned wheel and its
-  # tokenizer cache are baked in so the sealed personal deployment never fetches
-  # at start.
-  'nanobot|built:images/nanobot/Containerfile'
+  # The personal assistant's OpenCode runtime: the agent-runtime toolchain plus
+  # a pinned OpenCode bootstrap and the volume-resident current/last-good
+  # entrypoint. Built here so a release bump is a signed image, not a runtime
+  # download.
+  'assistant|built:images/assistant/Containerfile'
   # The TinyFish MCP proxy (the search-key boundary). Built here.
   'tinyfish-proxy|built:apps/tinyfish_proxy/image/Containerfile'
   # The agent-media MCP sidecar (SDLC #1266, T1): the process that will hold

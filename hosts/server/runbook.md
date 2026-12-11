@@ -905,32 +905,30 @@ git commit -am 'chore(core): rotate the Immich database password'
 git push
 ```
 
-### 3.5 Rotate the agent's credentials
+### 3.5 Rotate the assistant's credentials
 
-nanobot reads its WebUI password from `channels.websocket.tokenIssueSecret`,
-which `agent-config.service` rewrites into
-`/var/lib/state/agent/local/config.json` at every start from the decrypted
-`agent-ui-personal-password` secret. A rotation reaches nothing until the writer
+The OpenCode server reads its password from `service.json`, which
+`agent-config.service` rewrites at every boot from the decrypted
+`agent-ui-assistant-password` secret. A rotation reaches nothing until the writer
 restarts first and the container that reads the value restarts after:
 
 ```sh
-scripts/secrets-operator.sh edit agent-ui-personal-password.yaml   # ui.personal_password
-scripts/secrets-operator.sh edit tinyfish-api-key.yaml             # tinyfish.api_key: the search account's key
-scripts/secrets-operator.sh stage agent-ui-personal-password.yaml
+scripts/secrets-operator.sh edit agent-ui-assistant-password.yaml   # ui.assistant_password
+scripts/secrets-operator.sh edit tinyfish-api-key.yaml              # tinyfish.api_key: the search account's key
+scripts/secrets-operator.sh stage agent-ui-assistant-password.yaml
 sudo systemctl restart quadlet-secrets.service agent-config.service
 sudo systemctl restart agent-local.service
 sudo systemctl restart tinyfish-proxy.service   # when the rotation is the search key
-git commit -am 'chore(agent): rotate the agent credentials'
+git commit -am 'chore(agent): rotate the assistant credentials'
 git push
 ```
 
-Restarting the agent is the step that is easy to skip: it read the old config
-when it started, so the WebUI keeps accepting the old password until it restarts.
-The password is written into the dataset config, so the agent process itself can
-read it; the boundary that matters is the mount and the network, not the login
-gate.
+Restarting the assistant is the step that is easy to skip: `service.json` is
+read when the server starts, so the old password keeps working until it does.
+The password file is 0600 owned by 1000, so the boundary that matters is the
+mount and the network, not the login gate.
 
-**The WebUI password sits inside a restorable dataset**, so it is in the Restic
+**The server password sits inside a restorable dataset**, so it is in the Restic
 snapshots and in R2; it gates only the personal deployment.
 
 ### 3.6 Change the SOPS policy
@@ -1607,27 +1605,25 @@ sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=al
 sudo systemctl start agent-config.service
 sudo systemctl start tinyfish-proxy.service agent-model.service agent-local.service
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
-sudo podman logs agent-local 2>&1 | grep -E 'WebSocket server listening|Health endpoint'
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 ```
 
 Three containers answer `Up`: the model server, the TinyFish MCP proxy and the
-personal agent. The agent is one process serving the agent loop and its WebUI,
-plus a health listener on loopback (`127.0.0.1:18790`, deliberately unpublished);
-there is no separate web UI container any more. The datasets must be
-`1000:1000 0750` and `config.json` `0600` before the agent starts. A `Permission denied` under
-`/opt/data` means a restore left the tree root-owned: `chown -R 1000:1000` it,
-never widen the mode.
+personal assistant. The assistant is an OpenCode server serving its session API
+and WebUI from the entrypoint's volume-resident binary; the image bootstrap is
+the fallback. The datasets must be `1000:1000 0750` and the seeded files `0600`
+before the assistant starts. A `Permission denied` under `/opt/data` means a
+restore left the tree root-owned: `chown -R 1000:1000` it, never widen the mode.
 
-A template change does not reach an already-seeded deployment, because the config
-is copied in once and never rewritten. The WebUI password is the exception: the
-seed unit refreshes that one field at every boot. The local model authenticates
-nothing, so the WebUI gate and the health listener are the whole proof.
+A template change does not reach an already-seeded deployment, because
+`opencode.json` and `AGENTS.md` are copied in once and never rewritten.
+`service.json` is the exception: the seed unit refreshes it at every boot. The
+local model authenticates nothing, so the OpenCode login shell is the proof.
 
 ```sh
-sudo rm /var/lib/state/agent/local/config.json
+sudo rm /var/lib/state/agent/local/.config/opencode/opencode.json
 sudo systemctl restart agent-config.service agent-local.service
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/
-sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 ```
 
 The personal side must have no egress, checked inside its own namespace: the route
@@ -1647,35 +1643,41 @@ listens, the unit is green, and the host cannot connect.
 
 ### 5.6 Check the agent Serve route
 
-The personal WebUI is a Service, not a path: `svc:assistant` fronts
-`127.0.0.1:18008`. The TinyFish MCP proxy on `127.0.0.1:18009` has no route: a
-tailnet path would let any device spend the search key. The retired general
-Services (`svc:agent`, `127.0.0.1:18007`) and the hosted proxy on 18003 are
-gone; `tailscale-serve` prunes them on its next run.
+The personal assistant is an OpenCode server in the `agent-local` container:
+`svc:assistant` fronts `127.0.0.1:49376`, and `svc:agent` is the coding server
+on 49374. The TinyFish MCP proxy on `127.0.0.1:18009` has no route: a tailnet
+path would let any device spend the search key. The retired general Services
+(`127.0.0.1:18007`) and the hosted proxy on 18003 are gone; `tailscale-serve`
+prunes them on its next run.
 
 ```sh
 curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
-curl -sS -o /dev/null -w '%{http_code}\n' \
-  https://assistant.<tailnet>.ts.net/webui/bootstrap   # 401 without a session
-sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
+cfg=$(umask 077; mktemp)
+sudo cat /run/homelab/secrets/agent-ui-assistant-password.yaml |
+  sed 's/^/user = "opencode:/; s/$/"/' >"$cfg"
+curl -fsS -K "$cfg" -o /dev/null https://assistant.<tailnet>.ts.net/api/info
+rm -f "$cfg"
 curl -fsS http://127.0.0.1:18009/healthz
 ```
 
-The personal agent searches through a TinyFish MCP tool served by
-`tinyfish-proxy`: the agent names the proxy and never the provider, and the proxy
-is the only holder of the key. It joins `agent-egress.network` for its upstream
-and `agent-local.network` for the agent, so the sealed side keeps no default
-route. The egress bridge is filtered by `agent-egress`: its `agent_egress` table
-drops the tailnet, RFC1918, link-local and loopback destinations and keeps only
-the bridge's peers, DNS and public egress. `sudo nft list table inet agent_egress`
-reads the live rules. `tools.web.enable` is false and the MCP server provides
-`search` and `fetch_content`. The config whitelists the whole Podman bridge pool
-(`10.89.0.0/16`) in `tools.ssrf_whitelist`; without it nanobot's SSRF guard
-refuses the private address. The proof is `MCP connected servers: ['tinyfish']`
-and the tool `mcp_tinyfish_search` in a turn:
+The first call answers `200` with the OpenCode login shell; `/api/info` answers
+only with the password the seed wrote into `service.json`, and the config file
+keeps it out of curl's argv. The last call is the search proxy's health.
+
+The personal assistant searches through a TinyFish MCP tool served by
+`tinyfish-proxy`: the assistant names the proxy and never the provider, and the
+proxy is the only holder of the key. It joins `agent-egress.network` for its
+upstream and `agent-local.network` for the assistant, so the sealed side keeps no
+default route. The egress bridge is filtered by `agent-egress`: its
+`agent_egress` table drops the tailnet, RFC1918, link-local and loopback
+destinations and keeps only the bridge's peers, DNS and public egress.
+`sudo nft list table inet agent_egress` reads the live rules. The assistant's
+`opencode.json` mounts both MCP sidecars as remote servers with OAuth off, and
+the only web path is the proxy's `search` and `fetch_content`. The proof is a
+connected catalog entry and a tool call:
 
 ```sh
-sudo podman logs agent-local --since 5m 2>&1 | grep -E 'Registered .*tools|mcp_tinyfish|Tool call'
+sudo podman logs agent-local --since 5m 2>&1 | grep -iE 'mcp|tinyfish'
 sudo podman logs tinyfish-proxy --since 5m 2>&1 | tail -5
 ```
 
@@ -1815,47 +1817,38 @@ bridge it was created on. Its policy label moved too, so the image's document
 and the unit's `--source ffs` agree; a document still keyed `waterfox` is a
 startup refusal, not a silently empty allowlist.
 
-### 5.8 Verify the browser UI
+### 5.8 Verify the assistant's WebUI
 
-The deployment is one process: `nanobot gateway` serves the agent loop, the
-WebUI and a loopback health listener. There is no separate UI container, no
-workspace and no legacy rollback UI.
+The assistant is one process: the OpenCode server serves the session API and the
+WebUI from the binary the entrypoint selects. A failed updater candidate leaves
+the previous tree or the image bootstrap answering, not a dead unit.
 
 ```sh
 sudo systemctl start agent-local.service
-sudo journalctl -u agent-local.service -n 60 --no-pager \
-  | grep -E 'WebSocket server listening|Health endpoint'
-curl -sS -o /dev/null -w '18008 / -> %{http_code}\n' http://127.0.0.1:18008/
-curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/webui/bootstrap
+sudo journalctl -u agent-local.service -n 60 --no-pager
+curl -sS -o /dev/null -w '49376 / -> %{http_code}\n' http://127.0.0.1:49376/
+sudo podman exec agent-local /bin/sh -c \
+  'exec /opt/data/opencode/bin/current/opencode --version 2>/dev/null ||
+   exec /opt/opencode/bootstrap/opencode --version'
 ```
 
-`/` answers `200` with the sign-in shell; `/webui/bootstrap` must answer `401`,
-which is the gate. The health listener is checked from inside the container:
+`/` answers `200` with the login shell. The seeded service file is the gate and
+must be `0600`:
 
 ```sh
-sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
+sudo stat -c '%u:%g %a' /var/lib/state/agent/local/.config/opencode/service.json
 ```
 
-A `200` there means no password reached the process, so read the seeded config
-(which must be `0600`):
+From a tailnet device open `https://assistant.<tailnet>.ts.net/` and sign in with
+the password in `agent-ui-assistant-password.yaml`.
 
-```sh
-sudo stat -c '%u:%g %a' /var/lib/state/agent/local/config.json
-sudo sed -n 's/.*"tokenIssueSecret": "\(.*\)".*/secret present/p' /var/lib/state/agent/local/config.json
-sudo podman exec agent-local python3 -c \
-  'import socket; socket.create_connection(("1.1.1.1", 443), 3)'; echo "exit=$?"
-```
-
-From a tailnet device open `https://assistant.<tailnet>.ts.net/` (the personal
-deployment, on the pinned local model), signing in with
-`sops -d --extract '["ui"]["personal_password"]' secrets/agents.json`.
-
-The egress probe above exits non-zero: the personal side has no default route.
-The instance workspace is `/opt/data/workspace`, deliberately: it keeps sessions,
-memory and skills out of the trees the agent also edits. The data plane is a
-topic's *project folder*, chosen in the WebUI: `/srv/files` with **Full Access**.
-Never make a Syncthing tree the instance workspace -- nanobot initializes a git
-repository and a memory directory in it.
+The egress probe in `scripts/assistant-proof.sh` exits non-zero: the personal
+side has no default route.
+The workspace is `/opt/data/workspace`, deliberately: it keeps sessions and the
+assistant's scratch files out of the trees the collector owns. The data plane is
+mounted, not a project folder: `/srv/files` read-only with `todos/` and `notes/`
+writable. Never make a Syncthing tree the workspace -- the assistant writes its
+own workspace, and a Syncthing folder is the operator's tree.
 
 ### 5.9 Fetch the pinned model
 
@@ -1863,23 +1856,98 @@ The model is in no backup: it is a blob a checksum re-derives. Fetch it once
 into the cache root, `tank/cache` at `/var/lib/cache`, which the pool unit and
 `zfs-ready@cache.service` must have mounted (the T2 migration creates it; §5.22).
 
+The artifact is `SC117/Qwen4-35B-A3B-abliterated-UD-GGUF`, quant `UD-IQ4_XS`,
+two shards. The second shard is shared with the fallback quant, so a fallback
+fetch downloads only the first one.
+
 ```sh
 sudo install -d -m 0750 -o 1000 -g 1000 /var/lib/cache/agent/model
-sudo curl -fL --retry 3 --continue-at - -o /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
-  'https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/resolve/main/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf?download=true'
-echo '36e99f1f56ca33cb356f19d7e3822938f65af1cde978ad13170238928d4c955f  /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part' \
-  | sudo sha256sum -c -
-sudo mv /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
-        /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
-sudo chown 1000:1000 /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
+base='https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/resolve/main/UD-IQ4_XS'
+name=Qwen4-35B-A3B-abliterated-UD-IQ4_XS
+for shard in 00001-of-00002 00002-of-00002; do
+  sudo curl -fL --retry 3 --continue-at - \
+    -o "/var/lib/cache/agent/model/$name-$shard.gguf.part" \
+    "$base/$name-$shard.gguf?download=true"
+done
+sudo bash -c 'cd /var/lib/cache/agent/model && sha256sum -c -' <<'EOF'
+7cfc30e5159a67346061c2084cf4e65f068b2b0ad17c12f255903767acdf317f  Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf.part
+419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4  Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00002-of-00002.gguf.part
+EOF
+for shard in 00001-of-00002 00002-of-00002; do
+  sudo mv "/var/lib/cache/agent/model/$name-$shard.gguf.part" \
+          "/var/lib/cache/agent/model/$name-$shard.gguf"
+done
+sudo chown 1000:1000 /var/lib/cache/agent/model/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-*.gguf
 ```
 
-The size and the checksum are the pin (`16525559776` bytes). **The name must be
-exactly this**: `hosts/server/units/quadlet/agent-model.container` starts the server with
-`-m /models/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf`, so a different file name is an
-image change. The Uncensored build is the same base with a merged refusal-removal
-LoRA: same byte count, same AD quant layout, same llama.cpp layout, so the llama.cpp
-pin and the memory arithmetic in the unit do not move.
+The sizes and checksums are the pin (`20516282464` and `11520258240` bytes).
+**The first shard's name must be exactly this**:
+`hosts/server/units/quadlet/agent-model.container` starts the server with
+`-m /models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf`, and
+llama.cpp finds the second shard by the `-0000N-of-0000M` suffix.
+
+Measure the primary shape before the cutover, with both the assistant and the
+model server stopped so the card is free. The server build registers
+`--fit-print` only for the `fit-params` example, not for `llama-server`; if the
+image ships `llama-fit-params`, run that with `--fit-print on` for the estimate.
+Otherwise load the fixed shape once and read the server's own log and the card:
+
+```sh
+sudo systemctl stop agent-local.service agent-model.service
+sudo podman run -d --rm --name qwen4-fit --device nvidia.com/gpu=all \
+  --security-opt label=type:nvidia_container_t \
+  --volume /var/lib/cache/agent/model:/models:ro,z \
+  ghcr.io/ggml-org/llama.cpp:server-cuda \
+  --host 127.0.0.1 --port 8080 -ngl 99 -c 131072 --parallel 2 -ub 128 \
+  -fa on -ctk q8_0 -ctv q8_0 --jinja --alias local-agent \
+  --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \
+  -m /models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf
+sleep 90
+sudo podman logs qwen4-fit 2>&1 | grep -E 'compute buffer|KV self size|load time'
+nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
+sudo podman stop qwen4-fit
+```
+
+Keep two 64k slots when `24576 - used_memory` is at least ~1.9 GiB. If it is
+smaller, fetch the fallback first shard, copy the shared second shard to the
+fallback name, and change the unit to `UD-Q3_K_XL` with
+`-c 196608 --parallel 3`:
+
+```sh
+base='https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/resolve/main/UD-Q3_K_XL'
+name=Qwen4-35B-A3B-abliterated-UD-Q3_K_XL
+sudo curl -fL --retry 3 --continue-at - \
+  -o "/var/lib/cache/agent/model/$name-00001-of-00002.gguf.part" \
+  "$base/$name-00001-of-00002.gguf?download=true"
+echo '4abe69b9844d2e5ec4f1eb91af014cf32d789277d19cc67126c8b149ce5bc9e7  /var/lib/cache/agent/model/Qwen4-35B-A3B-abliterated-UD-Q3_K_XL-00001-of-00002.gguf.part' \
+  | sudo sha256sum -c -
+sudo mv "/var/lib/cache/agent/model/$name-00001-of-00002.gguf.part" \
+        "/var/lib/cache/agent/model/$name-00001-of-00002.gguf"
+sudo cp "/var/lib/cache/agent/model/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00002-of-00002.gguf" \
+        "/var/lib/cache/agent/model/$name-00002-of-00002.gguf"
+sudo chown 1000:1000 "/var/lib/cache/agent/model/$name-"*.gguf
+```
+
+Record the printed compute buffer, the `nvidia-smi --query-compute-apps` figure
+and the load time in the unit comment and the design's validation. `mmproj-BF16.gguf`
+(`db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e`) is the vision
+projector and is **not** enabled in this cut: it would take the headroom the
+second slot needs.
+
+Only after the new model answers, remove the retired Inkling file. The model
+publishes no host port, so the check runs from the assistant container once it
+is up:
+
+```sh
+sudo systemctl start agent-model.service agent-local.service
+for _ in $(seq 1 30); do
+  sudo podman exec agent-local curl -fsS http://agent-model:8080/v1/models >/dev/null 2>&1 && break
+  sleep 2
+done
+sudo podman exec agent-local curl -fsS http://agent-model:8080/v1/models |
+  jq -e '.data[0].id == "local-agent"'
+sudo rm /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
+```
 
 ### 5.10 Run the agent runtime drill
 
@@ -1905,21 +1973,30 @@ drill on `/var/lib/restic/hdd/drill`, never under `/var/tmp`. A good run ends
 sudo rm -rf /var/lib/restic/ssd/drill/ssd-agent-*
 ```
 
-### 5.11 Reseed the deployment's config
+### 5.11 Reseed the assistant's config
 
-The config is seeded once and never reconciled, so a template change needs the
-copy removed; the seed unit recreates it and refreshes the WebUI password from the
-secret in the same pass. Nothing in the seeded document is migrated in place.
+The templates are copied once, so a template change needs the copies removed;
+the seed recreates them and refreshes `service.json` in the same pass. Nothing in
+the seeded documents is migrated in place.
 
 ```sh
-sudo rm /var/lib/state/agent/local/config.json
+sudo rm /var/lib/state/agent/local/.config/opencode/opencode.json \
+        /var/lib/state/agent/local/.config/opencode/AGENTS.md
 sudo systemctl restart agent-config.service agent-local.service
-sudo python3 -c 'import json; c=json.load(open("/var/lib/state/agent/local/config.json")); print(c["agents"]["defaults"]["provider"], c["agents"]["defaults"]["model"])'
-sudo journalctl -u agent-local.service -n 20 --no-pager
+sudo jq -r .model /var/lib/state/agent/local/.config/opencode/opencode.json
+sudo journalctl -u agent-config.service -n 20 --no-pager
 ```
 
-The printed pair must be the template's `custom` provider and its model; a missing
-`tokenIssueSecret` means the seed did not run, and every login will be refused.
+The printed model must be `local/local-agent`; a missing `service.json` means the
+seed did not run and every login will be refused.
+
+**Retirement note.** The nanobot image, the old `config.json`, `.nanobot` home,
+workspace, sessions and caches are gone; the old state lived in
+`/var/lib/state/agent/local`. `watch/`, `quarantine/` and `index/` stayed because
+the collectors own them, including the Firefox Sync session and the hledger
+account mapping. The old WebUI secret `agent-ui-personal-password.yaml` was
+replaced by `agent-ui-assistant-password.yaml`; Restic snapshots that still carry
+the old value age out under retention.
 
 ### 5.12 Roll back an app update
 
@@ -3043,6 +3120,91 @@ sudo systemctl start image-update.timer restic-backup-ssd.timer \
   restic-backup-hdd.timer restic-backup-r2.timer
 ```
 
+### 5.25 Cut over to the OpenCode assistant
+
+The order matters: the secret exists before any unit that reads it, the bootc
+image carries the templates and the new seed, the tailnet policy before the Serve
+reconciler, and the model files before `agent-model` starts. Run one numbered
+step to completion.
+
+1. Author `ui.assistant_password` in `secrets/agents.json`, delete
+   `ui.personal_password` in the same SOPS edit, and add the matching
+   `OPENCODE_ASSISTANT_PASSWORD` to the dotfiles cipher. Stage both, then verify
+   the leaf keys (the values are never printed):
+
+   ```sh
+   scripts/secrets-operator.sh edit agent-ui-assistant-password.yaml   # add ui.assistant_password, delete ui.personal_password
+   scripts/secrets-operator.sh stage agent-ui-assistant-password.yaml
+   sudo sops --decrypt secrets/agents.json |
+     jq -e '.ui.assistant_password and (.ui.personal_password | not)'
+   ```
+
+   Commit the re-encrypted `secrets/agents.json` on the feature branch
+   before the merge: the secrets-policy test reads that leaf, and the branch is
+   red until the ciphertext carries it. Commit the dotfiles cipher on its own
+   client branch in the same step; both must decrypt to the same value.
+
+2. Apply the tailnet policy (`gh workflow run tofu-apply.yml` or `tofu apply`)
+   so `svc:agent` exists and `svc:assistant` keeps its grants.
+
+3. Land the server image that carries `opencode.json`, `AGENTS.md` and the new
+   seed, publish the assistant image, and merge the sysext with the units, pin
+   and Serve script. Then deploy all three:
+
+   ```sh
+   sudo bootc upgrade
+   sudo podman pull ghcr.io/smores56/homelab/assistant:latest
+   sudo podman pull ghcr.io/smores56/homelab/agent-runtime:latest
+   sudo systemd-tmpfiles --create /etc/tmpfiles.d/homelab.conf
+   ```
+
+   Reboot into the staged bootc image, then restart the seed and the routes:
+
+   ```sh
+   sudo systemctl restart sops-decrypt.service agent-config.service
+   sudo systemctl restart agent-local.service
+   sudo systemctl restart tailscale-serve.service
+   ```
+
+   `tailscale-serve` is an active oneshot; the sysext merge does not re-run it.
+
+4. Fetch the Qwen4 shards and measure the primary shape (§5.9), then start the
+   model and the assistant:
+
+   ```sh
+   sudo systemctl start agent-model.service
+   sudo systemctl start agent-local.service
+   ```
+
+5. Confirm the assistant answers on 49376 and the model is loaded, then delete
+   only the retired children and the old image. **Do not remove the dataset
+   root**: `watch/`, `quarantine/`, `index/` and the assistant's
+   `.config/opencode/` are live.
+
+   ```sh
+   sudo rm -f /var/lib/state/agent/local/config.json
+   sudo rm -rf /var/lib/state/agent/local/.nanobot
+   sudo podman rmi ghcr.io/smores56/homelab/nanobot:latest
+   ```
+
+6. On the laptop, pull dotfiles and run the secret decrypt step. Run the host
+   proof on smortress; the laptop proves the tailnet login and the phone pairing:
+
+   ```sh
+   sudo scripts/assistant-proof.sh
+   ```
+
+7. Record the human sign-off below: lock/unlock, the data-plane read and write,
+   and the phone pairing.
+
+Human sign-off (date, operator, result):
+
+- [ ] `assistant.<tailnet>.ts.net` opens the assistant and `/api/info` authenticates.
+- [ ] `agent.<tailnet>.ts.net` opens the coding server; `opencode.<tailnet>` is gone.
+- [ ] One turn used `local/local-agent`; the vault refused a write and `todos` accepted one.
+- [ ] `sudo scripts/assistant-proof.sh` exits 0; no nanobot container or image remains.
+- [ ] The phone paired with `assistant.<tailnet>.ts.net` and the desktop lists both servers.
+
 ## 6. Recover
 
 ### 6.1 Restore an application by hand
@@ -3624,7 +3786,7 @@ anyone holding the terminal token. It is a deliberate trade, not a side effect.
 
 ### 7.3 OpenCode for the phone app
 
-`https://opencode.<tailnet>.ts.net/` is OpenCode's V2 server, paired with the
+`https://agent.<tailnet>.ts.net/` is OpenCode's V2 server, paired with the
 OpenCode app. The server is a machine-owned user unit, `opencode.service`, that
 runs the owner's installed binary from the owner's home; SELinux allows the
 owner's login domain to execute a home binary where a system service would be
@@ -3638,7 +3800,7 @@ tmpfiles fragment writes its wants link, and linger starts the owner's manager a
 boot, so a merge lands it without a reboot. `opencode-update.timer` runs
 `opencode upgrade --method curl` weekly; a running server keeps the inode it
 started with, so the new version lands on the next restart. Serve terminates TLS
-for `svc:opencode` and forwards to `127.0.0.1:49374`.
+for `svc:agent` and forwards to `127.0.0.1:49374`.
 
 The Service is declared in `tofu/tailscale.tf`; apply the tailnet policy before
 the host's reconciler runs, or the first advertise fails until the Service
@@ -3680,7 +3842,7 @@ stores the tailnet URL.
 ```sh
 sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
   /var/home/smores/.opencode/bin/opencode pair \
-  --url https://opencode.<tailnet>.ts.net
+  --url https://agent.<tailnet>.ts.net
 ```
 
 The host-local proof is the server, its owner and the Service, in that order:
@@ -3690,7 +3852,7 @@ sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
   systemctl --user is-active opencode.service
 sudo -u smores -H sh -c 'curl -fsS -u "opencode:$(jq -r .password "$HOME/.config/opencode/service.json")" \
   http://127.0.0.1:49374/api/info'
-tailscale serve status --json | jq '.Services["svc:opencode"]'
+tailscale serve status --json | jq '.Services["svc:agent"]'
 ```
 
 **The server is the owner's full tool environment, not a sandbox.** A paired
@@ -3750,10 +3912,10 @@ host service is the only listener:
 sudo systemctl restart tailscale-serve.service
 ss -ltn | grep 49374
 ss -ltn | grep 49375 || echo "no container OpenCode listener"
-tailscale serve status --json | jq '.Services["svc:opencode"]'
+tailscale serve status --json | jq '.Services["svc:agent"]'
 ```
 
-`svc:opencode` must name `http://127.0.0.1:49374`. The route is the host user
+`svc:agent` must name `http://127.0.0.1:49374`. The route is the host user
 service; no container volume remains.
 
 The extension ships the machine unit, but the owner's manager may still be

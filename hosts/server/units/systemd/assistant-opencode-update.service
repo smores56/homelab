@@ -1,0 +1,17 @@
+[Unit]
+Description=Update the personal assistant's OpenCode binary
+Documentation=https://github.com/smores56/homelab-platform/blob/main/hosts/server/runbook.md
+After=network-online.target zfs-ready@state.service
+Wants=network-online.target
+Requires=zfs-ready@state.service
+ConditionPathIsDirectory=/var/lib/state/agent/local/opencode
+OnFailure=deploy-page@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/assistant-opencode-update
+# Downloading and extracting is not urgent; a restart of the assistant is the
+# only visible effect.
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=900

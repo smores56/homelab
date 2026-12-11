@@ -161,6 +161,13 @@ hosts/server/units/systemd/agent-collect@calendar.service.d/10-collect.conf	/usr
 hosts/server/units/systemd/agent-collect@finance.service.d/10-collect.conf	/usr/lib/systemd/system/agent-collect@finance.service.d/10-collect.conf
 hosts/server/units/systemd/agent-mail-stream.service	/usr/lib/systemd/system/agent-mail-stream.service
 
+# The assistant's verified binary updater rides the extension with the Quadlet
+# it restarts: a release bump is a payload, not a reboot. The timer starts from
+# the tmpfiles link beside the collector timers.
+hosts/server/scripts/assistant-opencode-update.sh	/usr/libexec/assistant-opencode-update
+hosts/server/units/systemd/assistant-opencode-update.service	/usr/lib/systemd/system/assistant-opencode-update.service
+hosts/server/units/systemd/assistant-opencode-update.timer	/usr/lib/systemd/system/assistant-opencode-update.timer
+
 # The terminal's user units ride the extension with the binary it runs. The image
 # cannot `systemctl --global enable` a unit it no longer ships, so the tmpfiles
 # fragment writes the wants links at boot (hosts/server/rootfs/etc/tmpfiles.d/

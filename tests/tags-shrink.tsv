@@ -18,6 +18,7 @@ apps/ingress	hosts/server/scripts/serve-apps-ingress.sh	the apps tenant plane wa
 apps/ingress	hosts/server/units/systemd/apps-ingress@.service	the apps tenant plane was removed (2026-12-07)
 apps/ingress	tests/apps/ingress.bats	the apps tenant plane was removed (2026-12-07)
 apps/ingress	tests/helpers.bash	the apps tenant plane was removed (2026-12-07)
+core/app-quadlets-agents	images/nanobot/*	the nanobot image was replaced by the assistant (2026-12-11)
 apps/ingress-reconcile	hosts/server/scripts/reconcile-apps-ingress.sh	the apps tenant plane was removed (2026-12-07)
 apps/ingress-reconcile	hosts/server/units/systemd/apps-ingress-reconcile.service	the apps tenant plane was removed (2026-12-07)
 apps/ingress-reconcile	tests/apps/ingress-reconcile.bats	the apps tenant plane was removed (2026-12-07)

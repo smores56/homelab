@@ -69,7 +69,7 @@ opds=opds.sammohr.dev
 recovery=recovery.sammohr.dev
 
 # <app> -> the status class its `GET /` answers with, read off the live Services
-# on 2026-11-27. Both nanobot WebUIs serve their sign-in shell (2); the music
+# on 2026-11-27. The assistant and sync serve their sign-in shell (2); the music
 # server redirects (3); the catalogue refuses (4): the class is what the
 # application promises a stranger, and an exact code would turn a login spelling
 # change into a pager.

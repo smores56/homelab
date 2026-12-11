@@ -1,23 +1,24 @@
 # The local model server for the personal deployment: llama.cpp on the
 # GPU, reachable only from agent-local.network. No PublishPort and no other
-# network: the only client is the local gateway, by container name.
+# network: the only client is the assistant, by container name.
 #
-# `-c 65536` is a floor imposed by the runtime, not a tuning choice. Hermes
-# refuses a model whose context window is under 64,000 tokens ("below the
-# minimum 64,000 required by Hermes Agent"), so the server is started well above
-# the model's native 8,192 and the gateway config pins the same number
-# (hosts/server/rootfs/usr/share/homelab/agent/local-config.json). Raising one without the
-# other is how the gateway stops admitting the model.
+# `-c 131072 --parallel 2` gives each slot the 65,536 tokens the assistant config
+# pins (hosts/server/rootfs/usr/share/homelab/agent/opencode.json). The slot count
+# is the primary shape: it is kept only while the load log proves at least ~1.9
+# GiB of free compute memory. If the measured headroom is smaller, the fallback
+# is UD-Q3_K_XL with `-c 196608 --parallel 3`; the runbook's fetch section carries
+# the measurement command and the fallback file names.
 #
 # The model file is fetched by hand into the cache root
 # (hosts/server/runbook.md, "Fetch the pinned model") and mounted read-only: it is a
-# 15.4 GiB artefact that is re-downloadable, so it is deliberately in no backup unit.
+# 32 GB artefact that is re-downloadable, so it is deliberately in no backup unit.
 #
-# It is the Uncensored build of the same base, which bakes in a rank-1 LoRA removing
-# each layer's refusal direction. The file has the same byte count and the same AD
-# quant layout as the plain build, so every memory number below still holds. The
-# personal agent is a tool runner over the operator's own mail and files: a refusal
-# on that work is a dead turn, not a safety boundary.
+# The base is the abliterated Qwen4-35B-A3B: a 35B/3B MoE with a ~20B Engram
+# (per-layer token embedding) table. The two UD-IQ4_XS shards are the GPU weights
+# and the Engram shard; `--load-mode mmap --lazy-mode on` leaves the Engram on CPU
+# and SSD, and `-ot per_layer_token_embd=CPU` is the explicit offload. Every other
+# layer stays on the card (`-ngl 99`), so the card pays ~19.1 GiB of weights plus
+# the KV cache, not the ~10.7 GiB Engram table.
 #
 # GPU access is two directives, both needed: `AddDevice=nvidia.com/gpu=all`
 # names the device, and `SecurityLabelType=nvidia_container_t` is the SELinux
@@ -54,22 +55,16 @@ SecurityLabelType=nvidia_container_t
 # The image entrypoint is the server binary, so Exec= is the argument list only.
 #
 # `-c` is the TOTAL context and llama.cpp divides it across `--parallel` slots,
-# so 196608 / 3 gives every slot the 65,536 the gateway config pins. Three slots
-# is the subagent bound: parent plus `delegation.max_concurrent_children: 2`, and
-# a fourth slot is what the card cannot pay for (measured 23,990 MiB of 24,576 at
-# four 64k slots with fp16 KV).
+# so 131072 / 2 gives every slot the 65,536 the assistant config pins. The
+# two-slot shape is primary; the runbook's fetch section measures the compute
+# headroom with `--fit-print on` and records the fallback decision.
 #
-# Measured on this host with Inkling 2 Mini AD-Q4_K, same size and layout as the
-# Uncensored file: 20,834 MiB resident, 57 tok/s
-# generation, 123 tok/s prompt, load 33 s. `-ub 128` is what makes it fit: the
-# prompt graph is sized by the micro-batch, and at the default 512 it wants a
-# 6.5 GiB compute buffer that fails cudaMalloc. `-ctk/-ctv q8_0` halves the KV
-# cache (2 GiB per 64k slot) and needs `-fa on`, which is also what keeps the
-# attention graph small. Dropping any of the three puts the load back over the
-# card's 24 GiB.
+# `-ub 128` is what makes the prompt graph fit: at the default 512 it wants a
+# compute buffer the card cannot allocate. `-ctk/-ctv q8_0` halves the KV cache
+# and needs `-fa on`, which also keeps the attention graph small.
 # One line, not a backslash continuation: Quadlet's parser is the thing that has
 # to agree with it, and an Exec= split across lines is a question, not a fact.
-Exec=--host 0.0.0.0 --port 8080 -ngl 99 -c 196608 --parallel 3 -ub 128 -fa on -ctk q8_0 -ctv q8_0 --jinja --alias local-agent -m /models/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
+Exec=--host 0.0.0.0 --port 8080 -ngl 99 -c 131072 --parallel 2 -ub 128 -fa on -ctk q8_0 -ctv q8_0 --jinja --alias local-agent --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU -m /models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf
 Volume=/var/lib/cache/agent/model:/models:ro,z
 ReadOnly=true
 NoNewPrivileges=true

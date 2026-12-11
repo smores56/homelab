@@ -305,26 +305,23 @@ else
   ok "a Quadlet without AutoUpdate=registry is refused"
 fi
 rm -rf "$autoupdate_fixture"
-# The personal agent deployment (#711). The GPU device is declared with the
-# SELinux type the driver needs; the search key stays in the proxy.
+# The personal assistant deployment (#711, #1267). The GPU device is declared
+# with the SELinux type the driver needs; the search key stays in the proxy.
 # `COPY hosts/server/rootfs/ /` is what puts this in the image, so a template
 # missing from the tree is missing from the image.
-check "image rootfs carries the agent config template" \
-  test -s hosts/server/rootfs/usr/share/homelab/agent/local-config.json
-template=local-config.json
-# The image ships it through `COPY hosts/server/rootfs/ /`, so a template that is
-# not tracked here is not in the image either.
-check "the agent template $template exists" test -s "hosts/server/rootfs/usr/share/homelab/agent/$template"
+template=opencode.json
+check "image rootfs carries the assistant config template" \
+  test -s "hosts/server/rootfs/usr/share/homelab/agent/$template"
 # The local model authenticates nothing, so a template that names any key but
 # the placeholder is a leak.
-if jq -e '[.providers[]?.apiKey // "none"] | all(. == "none")' \
+if jq -e '[.providers[]?.settings.apiKey // "none"] | all(. == "none")' \
   "hosts/server/rootfs/usr/share/homelab/agent/$template" >/dev/null; then
-  ok "the agent template $template carries no real api key"
+  ok "the assistant template $template carries no real api key"
 else
-  bad "the agent template $template carries no real api key"
+  bad "the assistant template $template carries no real api key"
 fi
-# The search-key boundary: the agent names the local proxy, the proxy names the
-# pinned upstream, and nothing but the proxy unit holds the key.
+# The search-key boundary: the assistant names the local proxy, the proxy names
+# the pinned upstream, and nothing but the proxy unit holds the key.
 check "the tinyfish image installs the proxy" \
   has 'apps/tinyfish_proxy/proxy.py /app/apps/tinyfish_proxy/proxy.py' apps/tinyfish_proxy/image/Containerfile
 check "the tinyfish image installs the shared proxy core" \
@@ -338,13 +335,12 @@ if grep -qE 'environ\[.*(UPSTREAM|HOST)|os\.environ\.get\("TINYFISH_PROXY_UPSTRE
 else
   ok "the tinyfish proxy's upstream is not configurable at runtime"
 fi
-check "the personal config names the media sidecar" \
-  jq -e '.tools.mcp_servers["agent-media"].url == "http://agent-media:18010/mcp"' \
-  hosts/server/rootfs/usr/share/homelab/agent/local-config.json
-check "the sidecar's config and Quadlet name the same tools" \
-  [ "$(jq -r '.tools.mcp_servers["agent-media"].enabled_tools | join(",")' \
-    hosts/server/rootfs/usr/share/homelab/agent/local-config.json)" = \
-  "$(sed -n 's/^Environment=AGENT_MEDIA_ENABLED_TOOLS=//p' hosts/server/units/quadlet/agent-media.container)" ]
+check "the assistant config names the local model container" \
+  jq -e '.providers.local.settings.baseURL == "http://agent-model:8080/v1"' \
+  "hosts/server/rootfs/usr/share/homelab/agent/$template"
+check "the assistant config names both MCP sidecars" \
+  jq -e '.mcp.servers.tinyfish.url == "http://tinyfish-proxy:18009/mcp" and .mcp.servers["agent-media"].url == "http://agent-media:18010/mcp"' \
+  "hosts/server/rootfs/usr/share/homelab/agent/$template"
 check "the $template names the tinyfish proxy, not the provider" \
   grep -qF 'http://tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/homelab/agent/$template"
 if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/homelab/agent/$template"; then
@@ -352,8 +348,8 @@ if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/homelab/agent/$te
 else
   ok "the $template never names the tinyfish upstream"
 fi
-check "the $template routes web tools through the MCP server" \
-  jq -e '.tools.web.enable == false and (.tools.mcp_servers.tinyfish.enabled_tools | index("fetch_content"))' \
+check "the $template exposes the MCP tools directly" \
+  jq -e '.mcp.servers.tinyfish.type == "remote" and .mcp.servers.tinyfish.oauth == false and .mcp.servers.tinyfish.codemode == false' \
   "hosts/server/rootfs/usr/share/homelab/agent/$template"
 key_mentioning=$(grep -l 'tinyfish-api-key' hosts/server/units/quadlet/*.container "${agent_templates[@]}" 2>/dev/null |
   sort | paste -sd' ')
@@ -372,7 +368,7 @@ for unit in nvidia-cdi.service selinux-nvidia-map.service; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
-probe "agent config seeding is idempotent" grep -qF 'cp -n "$template" "$config"' hosts/server/scripts/agent-config-seed.sh
+probe "agent config seeding is idempotent" grep -qF 'cp -n "$template_dir/opencode.json" "$config_dir/opencode.json"' hosts/server/scripts/agent-config-seed.sh
 # The hledger projection's account mapping is seeded from the image the same way,
 # so the template is what an operator's copy starts from and must ship with it.
 check "image rootfs carries the hledger account mapping" \

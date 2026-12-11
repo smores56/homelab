@@ -478,32 +478,30 @@ git commit -am 'chore(core): rotate the Immich database password'
 git push
 ```
 
-### 3.5 Rotate the agent's credentials
+### 3.5 Rotate the assistant's credentials
 
-nanobot reads its WebUI password from `channels.websocket.tokenIssueSecret`,
-which `agent-config.service` rewrites into
-`/var/lib/state/agent/local/config.json` at every start from the decrypted
-`agent-ui-personal-password` secret. A rotation reaches nothing until the writer
+The OpenCode server reads its password from `service.json`, which
+`agent-config.service` rewrites at every boot from the decrypted
+`agent-ui-assistant-password` secret. A rotation reaches nothing until the writer
 restarts first and the container that reads the value restarts after:
 
 ```sh
-scripts/secrets-operator.sh edit agent-ui-personal-password.yaml   # ui.personal_password
-scripts/secrets-operator.sh edit tinyfish-api-key.yaml             # tinyfish.api_key: the search account's key
-scripts/secrets-operator.sh stage agent-ui-personal-password.yaml
+scripts/secrets-operator.sh edit agent-ui-assistant-password.yaml   # ui.assistant_password
+scripts/secrets-operator.sh edit tinyfish-api-key.yaml              # tinyfish.api_key: the search account's key
+scripts/secrets-operator.sh stage agent-ui-assistant-password.yaml
 sudo systemctl restart quadlet-secrets.service agent-config.service
 sudo systemctl restart agent-local.service
 sudo systemctl restart tinyfish-proxy.service   # when the rotation is the search key
-git commit -am 'chore(agent): rotate the agent credentials'
+git commit -am 'chore(agent): rotate the assistant credentials'
 git push
 ```
 
-Restarting the agent is the step that is easy to skip: it read the old config
-when it started, so the WebUI keeps accepting the old password until it restarts.
-The password is written into the dataset config, so the agent process itself can
-read it; the boundary that matters is the mount and the network, not the login
-gate.
+Restarting the assistant is the step that is easy to skip: `service.json` is
+read when the server starts, so the old password keeps working until it does.
+The password file is 0600 owned by 1000, so the boundary that matters is the
+mount and the network, not the login gate.
 
-**The WebUI password sits inside a restorable dataset**, so it is in the Restic
+**The server password sits inside a restorable dataset**, so it is in the Restic
 snapshots and in R2; it gates only the personal deployment.
 
 ### 3.6 Change the SOPS policy
@@ -1103,27 +1101,25 @@ sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=al
 sudo systemctl start agent-config.service
 sudo systemctl start tinyfish-proxy.service agent-model.service agent-local.service
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
-sudo podman logs agent-local 2>&1 | grep -E 'WebSocket server listening|Health endpoint'
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 ```
 
 Three containers answer `Up`: the model server, the TinyFish MCP proxy and the
-personal agent. The agent is one process serving the agent loop and its WebUI,
-plus a health listener on loopback (`127.0.0.1:18790`, deliberately unpublished);
-there is no separate web UI container any more. The datasets must be
-`1000:1000 0750` and `config.json` `0600` before the agent starts. A
-`Permission denied` under `/opt/data` means a restore left the tree root-owned:
-`chown -R 1000:1000` it, never widen the mode.
+personal assistant. The assistant is an OpenCode server serving its session API
+and WebUI from the entrypoint's volume-resident binary; the image bootstrap is
+the fallback. The datasets must be `1000:1000 0750` and the seeded files `0600`
+before the assistant starts. A `Permission denied` under `/opt/data` means a
+restore left the tree root-owned: `chown -R 1000:1000` it, never widen the mode.
 
-A template change does not reach an already-seeded deployment, because the config
-is copied in once and never rewritten. The WebUI password is the exception: the
-seed unit refreshes that one field at every boot. The local model authenticates
-nothing, so the WebUI gate and the health listener are the whole proof.
+A template change does not reach an already-seeded deployment, because
+`opencode.json` and `AGENTS.md` are copied in once and never rewritten.
+`service.json` is the exception: the seed unit refreshes it at every boot. The
+local model authenticates nothing, so the OpenCode login shell is the proof.
 
 ```sh
-sudo rm /var/lib/state/agent/local/config.json
+sudo rm /var/lib/state/agent/local/.config/opencode/opencode.json
 sudo systemctl restart agent-config.service agent-local.service
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/
-sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 ```
 
 The personal side must have no egress, checked inside its own namespace: the route
@@ -1143,32 +1139,37 @@ listens, the unit is green, and the host cannot connect.
 
 ### 5.6 Check the agent Serve route
 
-The personal WebUI is a Service, not a path: `svc:assistant` fronts
-`127.0.0.1:18008`. The TinyFish MCP proxy on `127.0.0.1:18009` has no route: a
-tailnet path would let any device spend the search key. The retired general
-Services (`svc:agent`, `127.0.0.1:18007`) and the hosted proxy on 18003 are
-gone; `tailscale-serve` prunes them on its next run.
+The personal assistant is an OpenCode server in the `agent-local` container:
+`svc:assistant` fronts `127.0.0.1:49376`, and `svc:agent` is the coding server
+on 49374. The TinyFish MCP proxy on `127.0.0.1:18009` has no route: a tailnet
+path would let any device spend the search key. The retired general Services
+(`127.0.0.1:18007`) and the hosted proxy on 18003 are gone; `tailscale-serve`
+prunes them on its next run.
 
 ```sh
 curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
-curl -sS -o /dev/null -w '%{http_code}\n' \
-  https://assistant.<tailnet>.ts.net/webui/bootstrap   # 401 without a session
-sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
+cfg=$(umask 077; mktemp)
+sudo cat /run/homelab/secrets/agent-ui-assistant-password.yaml |
+  sed 's/^/user = "opencode:/; s/$/"/' >"$cfg"
+curl -fsS -K "$cfg" -o /dev/null https://assistant.<tailnet>.ts.net/api/info
+rm -f "$cfg"
 curl -fsS http://127.0.0.1:18009/healthz
 ```
 
-The personal agent searches through a TinyFish MCP tool served by
-`tinyfish-proxy`: the agent names the proxy and never the provider, and the proxy
-is the only holder of the key. It joins `agent-egress.network` for its upstream
-and `agent-local.network` for the agent, so the sealed side keeps no default
-route. `tools.web.enable` is false and the MCP server provides `search` and
-`fetch_content`. The config whitelists the whole Podman bridge pool
-(`10.89.0.0/16`) in `tools.ssrf_whitelist`; without it nanobot's SSRF guard
-refuses the private address. The proof is `MCP connected servers: ['tinyfish']`
-and the tool `mcp_tinyfish_search` in a turn:
+The first call answers `200` with the OpenCode login shell; `/api/info` answers
+only with the password the seed wrote into `service.json`, and the config file
+keeps it out of curl's argv. The last call is the search proxy's health.
+
+The personal assistant searches through a TinyFish MCP tool served by
+`tinyfish-proxy`: the assistant names the proxy and never the provider, and the
+proxy is the only holder of the key. It joins `agent-egress.network` for its
+upstream and `agent-local.network` for the assistant, so the sealed side keeps no
+default route. The assistant's `opencode.json` mounts both MCP sidecars as
+remote servers with OAuth off, and the only web path is the proxy's `search`
+and `fetch_content`. The proof is a connected catalog entry and a tool call:
 
 ```sh
-sudo podman logs agent-local --since 5m 2>&1 | grep -E 'Registered .*tools|mcp_tinyfish|Tool call'
+sudo podman logs agent-local --since 5m 2>&1 | grep -iE 'mcp|tinyfish'
 sudo podman logs tinyfish-proxy --since 5m 2>&1 | tail -5
 ```
 
@@ -1199,70 +1200,63 @@ copy is revoked from the account's connected-devices list, not by rotating a
 password. `ffsclient` refreshes it in place; step 5.7 of
 `hosts/server/runbook.md` has the one-shot.
 
-### 5.8 Verify the browser UI
+### 5.8 Verify the assistant's WebUI
 
-The deployment is one process: `nanobot gateway` serves the agent loop, the
-WebUI and a loopback health listener. There is no separate UI container, no
-workspace and no legacy rollback UI.
+The assistant is one process: the OpenCode server serves the session API and the
+WebUI from the binary the entrypoint selects. A failed updater candidate leaves
+the previous tree or the image bootstrap answering, not a dead unit.
 
 ```sh
 sudo systemctl start agent-local.service
-sudo journalctl -u agent-local.service -n 60 --no-pager \
-  | grep -E 'WebSocket server listening|Health endpoint'
-curl -sS -o /dev/null -w '18008 / -> %{http_code}\n' http://127.0.0.1:18008/
-curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/webui/bootstrap
+sudo journalctl -u agent-local.service -n 60 --no-pager
+curl -sS -o /dev/null -w '49376 / -> %{http_code}\n' http://127.0.0.1:49376/
+sudo podman exec agent-local /bin/sh -c \
+  'exec /opt/data/opencode/bin/current/opencode --version 2>/dev/null ||
+   exec /opt/opencode/bootstrap/opencode --version'
 ```
 
-`/` answers `200` with the sign-in shell; `/webui/bootstrap` must answer `401`,
-which is the gate. The health listener is checked from inside the container:
+`/` answers `200` with the login shell. The seeded service file is the gate and
+must be `0600`:
 
 ```sh
-sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
+sudo stat -c '%u:%g %a' /var/lib/state/agent/local/.config/opencode/service.json
 ```
 
-A `200` there means no password reached the process, so read the seeded config
-(which must be `0600`):
+From a tailnet device open `https://assistant.<tailnet>.ts.net/` and sign in with
+the password in `agent-ui-assistant-password.yaml`.
 
-```sh
-sudo stat -c '%u:%g %a' /var/lib/state/agent/local/config.json
-sudo sed -n 's/.*"tokenIssueSecret": "\(.*\)".*/secret present/p' /var/lib/state/agent/local/config.json
-sudo podman exec agent-local python3 -c \
-  'import socket; socket.create_connection(("1.1.1.1", 443), 3)'; echo "exit=$?"
-```
-
-From a tailnet device open `https://assistant.<tailnet>.ts.net/` (the personal
-deployment, on the pinned local model), signing in with
-`sops -d --extract '["ui"]["personal_password"]' secrets/agents.json`.
-
-The egress probe above exits non-zero: the personal side has no default route.
-The instance workspace is `/opt/data/workspace`, deliberately: it keeps sessions,
-memory and skills out of the trees the agent also edits. The data plane is a
-topic's *project folder*, chosen in the WebUI: `/srv/files` with **Full Access**.
-Never make a Syncthing tree the instance workspace -- nanobot initializes a git
-repository and a memory directory in it.
+The egress probe in `scripts/assistant-proof.sh` exits non-zero: the personal
+side has no default route.
+The workspace is `/opt/data/workspace`, deliberately: it keeps sessions and the
+assistant's scratch files out of the trees the collector owns. The data plane is
+mounted, not a project folder: `/srv/files` read-only with `todos/` and `notes/`
+writable. Never make a Syncthing tree the workspace -- the assistant writes its
+own workspace, and a Syncthing folder is the operator's tree.
 
 ### 5.9 Fetch the pinned model
 
-The model is in no backup: it is a blob a checksum re-derives. Fetch it once into
-`state/agent-model`, which the pool unit must have created and mounted.
+The model is in no backup: it is a blob a checksum re-derives. The pinned
+artifact is `SC117/Qwen4-35B-A3B-abliterated-UD-GGUF`, quant `UD-IQ4_XS`, two
+shards; `hosts/server/runbook.md` §5.9 carries the two fetch URLs, both sha256
+values, the fallback quant and the headroom measurement. The unit's `-m` is
+`/var/lib/cache/agent/model/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf`.
+
+The short form:
 
 ```sh
-sudo chown 1000:1000 /var/lib/agent/model
-sudo curl -fL --retry 3 --continue-at - -o /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
-  'https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/resolve/main/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf?download=true'
-echo '36e99f1f56ca33cb356f19d7e3822938f65af1cde978ad13170238928d4c955f  /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part' \
-  | sudo sha256sum -c -
-sudo mv /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf.part \
-        /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
-sudo chown 1000:1000 /var/lib/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
+sudo install -d -m 0750 -o 1000 -g 1000 /var/lib/cache/agent/model
+base='https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/resolve/main/UD-IQ4_XS'
+name=Qwen4-35B-A3B-abliterated-UD-IQ4_XS
+for shard in 00001-of-00002 00002-of-00002; do
+  sudo curl -fL --retry 3 --continue-at - \
+    -o "/var/lib/cache/agent/model/$name-$shard.gguf.part" \
+    "$base/$name-$shard.gguf?download=true"
+done
 ```
 
-The size and the checksum are the pin (`16525559776` bytes). **The name must be
-exactly this**: `hosts/server/units/quadlet/agent-model.container` starts the server with
-`-m /models/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf`, so a different file name is an
-image change. The Uncensored build is the same base with a merged refusal-removal
-LoRA: same byte count, same AD quant layout, same llama.cpp layout, so the llama.cpp
-pin and the memory arithmetic in the unit do not move.
+Verify the two checksums from the runbook before removing the `.part` suffix.
+Measure the two-slot shape before deleting the retired Inkling file; if the
+headroom is under ~1.9 GiB, switch to `UD-Q3_K_XL` with three slots as §5.9 says.
 
 ### 5.10 Run the agent runtime drill
 
@@ -1289,21 +1283,22 @@ drill on `/var/lib/restic/hdd/drill`, never under `/var/tmp`. A good run ends
 sudo rm -rf /var/lib/restic/ssd/drill/ssd-agent-*
 ```
 
-### 5.11 Reseed the deployment's config
+### 5.11 Reseed the assistant's config
 
-The config is seeded once and never reconciled, so a template change needs the
-copy removed; the seed unit recreates it and refreshes the WebUI password from the
-secret in the same pass. Nothing in the seeded document is migrated in place.
+The templates are copied once, so a template change needs the copies removed;
+the seed recreates them and refreshes `service.json` in the same pass. Nothing in
+the seeded documents is migrated in place.
 
 ```sh
-sudo rm /var/lib/state/agent/local/config.json
+sudo rm /var/lib/state/agent/local/.config/opencode/opencode.json \
+        /var/lib/state/agent/local/.config/opencode/AGENTS.md
 sudo systemctl restart agent-config.service agent-local.service
-sudo python3 -c 'import json; c=json.load(open("/var/lib/state/agent/local/config.json")); print(c["agents"]["defaults"]["provider"], c["agents"]["defaults"]["model"])'
-sudo journalctl -u agent-local.service -n 20 --no-pager
+sudo jq -r .model /var/lib/state/agent/local/.config/opencode/opencode.json
+sudo journalctl -u agent-config.service -n 20 --no-pager
 ```
 
-The printed pair must be the template's `custom` provider and its model; a missing
-`tokenIssueSecret` means the seed did not run, and every login will be refused.
+The printed model must be `local/local-agent`; a missing `service.json` means the
+seed did not run and every login will be refused.
 
 ### 5.12 Refresh an image pin
 
@@ -1356,9 +1351,10 @@ When the change is to the image's own code rather than only the pin, sequence it
 land the input change and let `publish-images` publish, then run `--write` and land
 the pin. A PR that moves the units and the code before the new image exists fails
 the import probe by design, and the server `validate` job holds the OS image until
-the pin moves. The image pin is the only update path: the WebUI's own update
-control cannot write `/opt/nanobot` (root-owned), and an update that succeeded
-would diverge the container from the pin.
+the pin moves. The image pin is the only update path for the image itself: the WebUI's own
+upgrade control writes outside the `current`/`last-good` trees and is ignored by
+the entrypoint, and a hand-run `opencode upgrade` must not become a second
+update path.
 
 ### 5.13 Read the agent's data plane
 

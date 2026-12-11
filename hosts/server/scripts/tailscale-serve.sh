@@ -61,7 +61,7 @@ declare -A core_routes=(
 )
 
 # Core ingress first: whatever is wrong with the Serve status, the core
-# applications, the two nanobot WebUIs and the wallpaper tree must stay
+# applications, the two OpenCode servers and the wallpaper tree must stay
 # reachable. Nothing below this point may run before these declarations.
 for https in "${!core_routes[@]}"; do
   backend=http://127.0.0.1:${core_routes[$https]}
@@ -102,8 +102,8 @@ fi
 if ! "$tailscale_bin" serve --bg --service=svc:navidrome --https=443 http://127.0.0.1:4533; then
   fail "could not advertise the Navidrome Service on svc:navidrome https/443"
 fi
-if ! "$tailscale_bin" serve --bg --service=svc:assistant --https=443 http://127.0.0.1:18008; then
-  fail "could not advertise the personal nanobot WebUI on svc:assistant https/443"
+if ! "$tailscale_bin" serve --bg --service=svc:assistant --https=443 http://127.0.0.1:49376; then
+  fail "could not advertise the personal assistant on svc:assistant https/443"
 fi
 # The Syncthing GUI, on a Service and nothing else, through the loopback proxy this
 # host runs in front of it (design #897, T1/T2): the GUI's Host check is on, so
@@ -117,8 +117,8 @@ fi
 # OpenCode's server (runbook §7.3): the phone app pairs against the Service
 # name. The host user service binds 127.0.0.1:49374 from the owner's home, so
 # this Service and that unit are the only pair.
-if ! "$tailscale_bin" serve --bg --service=svc:opencode --https=443 http://127.0.0.1:49374; then
-  fail "could not advertise the OpenCode server on svc:opencode https/443"
+if ! "$tailscale_bin" serve --bg --service=svc:agent --https=443 http://127.0.0.1:49374; then
+  fail "could not advertise the OpenCode server on svc:agent https/443"
 fi
 
 # The status is only needed to prune retired routes; if it cannot be read,
@@ -170,7 +170,7 @@ done < <(
 # `svc:assistant` and other recordings of it `svc:assistant:443`, so a key is
 # reduced to the name it holds before it is compared. Only `Services` is read here -- the host
 # ports are the loop above.
-declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:opencode svc:terminal)
+declared_services=(svc:opds svc:immich svc:navidrome svc:assistant svc:sync svc:agent svc:terminal)
 while IFS= read -r name; do
   [[ -n $name ]] || continue
   [[ " ${declared_services[*]} " == *" $name "* ]] && continue

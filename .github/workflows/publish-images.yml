@@ -58,7 +58,8 @@ on:
       - "hosts/server/scripts/agent-config-seed.sh"
       - "images/agent-runtime/todo.cfg"
       - "images/agent-runtime/todo"
-      - "images/nanobot/Containerfile"
+      - "images/assistant/Containerfile"
+      - "images/assistant/entrypoint.sh"
       - "apps/tinyfish_proxy/image/Containerfile"
       - "apps/tinyfish_proxy/proxy.py"
       # Every row builds with the repository root as its context, so the

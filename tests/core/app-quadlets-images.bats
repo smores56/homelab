@@ -148,14 +148,14 @@ unset _row _name _upstream _built
 
 built_row_probe() {
   # shellcheck disable=SC2034  # the sourced helpers read this table
-  app_images=("probe|built:images/nanobot/Containerfile")
+  app_images=("probe|built:images/assistant/Containerfile")
 }
 
 @test "a built row names its Containerfile" {
   # shellcheck source=/dev/null
   source scripts/quadlet-images.sh
   built_row_probe
-  assert_equal "$(app_image_built probe)" images/nanobot/Containerfile
+  assert_equal "$(app_image_built probe)" images/assistant/Containerfile
 }
 
 @test "a built row is referenced by our namespace at :latest" {
@@ -200,6 +200,18 @@ built_row_probe() {
         got=$(sed -n "s/^ARG GITHUB_BACKUP_${var}=//p" "$runtime_containerfile")
         want=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "${!2}"' _ \
             lib/pins.env "GITHUB_BACKUP_${var}")
+        assert_equal "$got" "$want"
+    done
+}
+
+@test "the assistant image's OpenCode ARG defaults are lib/pins.env" {
+    # The same no---build-arg rule as the runtime image: the Containerfile's
+    # defaults are the only pin the published assistant sees.
+    local var want got
+    for var in VERSION SHA256; do
+        got=$(sed -n "s/^ARG OPENCODE_${var}=//p" images/assistant/Containerfile)
+        want=$(bash -c 'set -euo pipefail; source "$1"; printf "%s" "${!2}"' _ \
+            lib/pins.env "OPENCODE_${var}")
         assert_equal "$got" "$want"
     done
 }

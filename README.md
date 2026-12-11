@@ -28,7 +28,7 @@ can read a secret.
 | `lib/python/data_plane/` | The portable data-plane library the collectors run: provider bytes into one feed per source (`lib/python/data_plane/README.md`) |
 | `lib/python/recovery/` | The recovery reader on the edge: the blob generator, the mount and the view, its HTTP surface (`docs/recovery.md`) |
 | `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |
-| `images/` | Container image sources with no application source: agent runtime, nanobot |
+| `images/` | Container image sources with no application source: the agent runtime and the assistant |
 | `tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`hosts/edge/runbook.md`), tailnet policy |
 | `hosts/edge/` | The edge image: Caddyfile and the personal-site bytes it serves, firewalld zones, sshd drop-in and deploy units (`hosts/edge/runbook.md`) |
 | `hosts/laptop/` | The laptop image: Containerfile, rootfs, pins, its checker and runbook; merged in with `smorespro-image`'s history (`hosts/laptop/README.md`) |

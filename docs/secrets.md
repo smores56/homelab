@@ -39,7 +39,7 @@ while the two disagree.
 | `agent-immich-api-key.yaml` | `secrets/apps.json` key `agent.immich_api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-thundermail-app-password.yaml` | `secrets/apps.json` key `agent.thundermail_app_password`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `agent-github-token.yaml` | `secrets/agents.json` key `agent.github_token`, value | `root:root` `0400` | `hosts/server/units/systemd/github-capture.service` |
-| `agent-ui-personal-password.yaml` | `secrets/agents.json` key `ui.personal_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
+| `agent-ui-assistant-password.yaml` | `secrets/agents.json` key `ui.assistant_password`, value | `root:root` `0400` | `hosts/server/scripts/agent-config-seed.sh` |
 | `simplefin-access-url.yaml` | `secrets/agents.json` key `simplefin.access_url`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 | `tinyfish-api-key.yaml` | `secrets/agents.json` key `tinyfish.api_key`, value | `root:root` `0400` | `hosts/server/scripts/quadlet-secrets.sh` |
 <!-- END GENERATED: secrets table -->
@@ -64,8 +64,8 @@ Every row the list below does not name rotates with `edit + stage`.
   stage the edge's copy by hand (`hosts/edge/runbook.md`).
 - `immich-db-password.yaml`, `opdshelf-admin-password.yaml`: after the stage, set
   the same password on the application's own user.
-- `agent-ui-personal-password.yaml`: `hosts/server/runbook.md`, "3.5 Rotate the
-  agent's credentials" — the writer restarts before the container that reads it.
+- `agent-ui-assistant-password.yaml`: `hosts/server/runbook.md`, "3.5 Rotate the
+  assistant's credentials" — the writer restarts before the container that reads it.
 - `agent-github-token.yaml`: revoke the PAT at GitHub, then edit + stage. The
   token must belong to `smores56` itself: the capture reads `/user/repos` for
   private repositories and the tool falls back to the public half of

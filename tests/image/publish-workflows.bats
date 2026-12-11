@@ -399,13 +399,24 @@ inputs_of() {
 @test "the plan maps a source outside the image's own tree to the image that copies it" {
     # agent-runtime is built from the host tree and from other apps' modules:
     # the plan reads the Containerfile's COPY list, so the row follows the code.
+    # The assistant derives from agent-runtime, so its base's inputs rebuild it
+    # too; that is the relation the next test proves.
     run "$plan" --path hosts/server/scripts/agent-config-seed.sh
     assert_success
-    assert_equal "$output" "agent-runtime"$'\t'"images/agent-runtime/Containerfile"
+    assert_output --partial "agent-runtime"$'\t'"images/agent-runtime/Containerfile"
+    assert_output --partial "assistant"$'\t'"images/assistant/Containerfile"
     run "$plan" --path lib/python/data_plane/collectors/raw/simplefin.py
     assert_output --partial 'agent-runtime'
-    # nanobot copies no collector, so a collector's change is not a rebuild of it.
-    refute_output --partial 'nanobot'
+    assert_output --partial 'assistant'
+}
+
+@test "the plan builds the assistant after its agent-runtime base" {
+    run "$plan" --path images/agent-runtime/Containerfile --only derived
+    assert_success
+    assert_output --partial 'assistant'
+    run "$plan" --path images/assistant/Containerfile --only base
+    assert_success
+    refute_output --partial 'assistant'
 }
 
 @test "the plan maps the shared proxy core to every image that copies it" {

@@ -1,0 +1,31 @@
+# The personal assistant's runtime: the agent-runtime toolchain plus a pinned
+# OpenCode binary. The binary here is the offline bootstrap; the server prefers a
+# volume-resident current/last-good copy, so the host updater can move OpenCode
+# without rebuilding this image or giving the sealed container egress.
+#
+# The base is the same image the collectors and the config seed run from: it has
+# bash, git, ripgrep, jq and the data-plane modules the assistant's shell tools
+# expect. OpenCode itself is a single dynamically linked ELF, not a Node app.
+FROM ghcr.io/smores56/homelab/agent-runtime:latest
+
+# The publish workflow calls `docker build` with no --build-arg, so these
+# defaults are the only pin the published image sees. They are a second copy of
+# lib/pins.env; tests/core/app-quadlets-images.bats holds the two equal.
+ARG OPENCODE_VERSION=2.5.1
+ARG OPENCODE_SHA256=44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def
+
+RUN set -eux; \
+    curl -fsSLo /tmp/opencode.tar.gz \
+      "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/opencode-linux-x64.tar.gz"; \
+    echo "${OPENCODE_SHA256}  /tmp/opencode.tar.gz" | sha256sum -c -; \
+    install -d -m 0755 /opt/opencode/bootstrap; \
+    tar -xzf /tmp/opencode.tar.gz -C /opt/opencode/bootstrap; \
+    test -x /opt/opencode/bootstrap/opencode; \
+    /opt/opencode/bootstrap/opencode --version; \
+    rm -f /tmp/opencode.tar.gz
+
+COPY images/assistant/entrypoint.sh /usr/libexec/assistant-entrypoint
+RUN chmod 0755 /usr/libexec/assistant-entrypoint
+
+WORKDIR /opt/data
+ENTRYPOINT ["/usr/libexec/assistant-entrypoint"]

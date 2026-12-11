@@ -1,86 +1,81 @@
-# The personal nanobot deployment. It serves the agent loop and the WebUI the
-# owner signs into, and it reaches exactly one model: the pinned llama.cpp
-# server on agent-local.network.
+# The personal OpenCode assistant. It serves the assistant's sessions and WebUI
+# from the same sealed network that reaches exactly one model and two MCP
+# sidecars: the pinned llama.cpp server on agent-local.network, the TinyFish
+# proxy and the media sidecar. The bridge has no default route, so the agent's
+# web tools have nothing to reach and the server has no public egress.
 #
-# This is the deployment's whole network boundary: agent-local.network is the
-# only network, and it has no default route (no route off the host, no NAT), so
-# the agent's web tools have nothing to reach and are switched off in the
-# seeded config. The tailnet still reaches the WebUI because Serve forwards to
-# 127.0.0.1:18008, which is host-side DNAT -- a published port, not a route in
+# The tailnet still reaches the WebUI because Serve forwards to
+# 127.0.0.1:49376, which is host-side DNAT -- a published port, not a route in
 # this container's namespace.
 #
-# The WebUI password is not in this unit. agent-config.service writes
-# it into the seeded config every boot from the decrypted
-# agent-ui-personal-password secret.
+# The server password is not in this unit. agent-config.service writes it into
+# the seeded $HOME/.config/opencode/service.json every boot from the decrypted
+# agent-ui-assistant-password secret.
 #
-# ReadOnly=false is deliberate: nanobot writes its config, sessions, workspace
-# and caches under the instance root (/opt/data). User=1000 is the shared
-# convention and the owner of the dataset, so the runtime runs unprivileged from
-# the start and every capability drops.
+# ReadOnly=false is deliberate: OpenCode writes its config, sessions, database
+# and workspace under $HOME (/opt/data). User=1000 is the shared convention and
+# the owner of the dataset, so the runtime runs unprivileged from the start and
+# every capability drops.
 #
 # /srv/files is the personal data plane (SDLC #995, #1000): one Syncthing folder
 # holding the todo list, the Obsidian notes and the vault, mounted rather than
-# served, because the runtime's own `exec`, `read_file` and `write_file` tools
-# are the interface now. The root is read-only so a write beside the three
-# directories cannot land on the container's overlay and vanish on restart. The
-# writable children are nested binds, which Podman orders by path depth: todos
-# and notes win over the read-only parent, and the vault stays read-only at the
-# kernel. raw/files is a Syncthing folder owned by uid 1000 (core), which is the
-# uid this container runs as, and the tree already carries container_file_t, so
-# no relabel and no ACL grant are involved.
+# served, because the runtime's own shell, read and write tools are the
+# interface now. The root is read-only so a write beside the three directories
+# cannot land on the container's overlay and vanish on restart. The writable
+# children are nested binds, which Podman orders by path depth: todos and notes
+# win over the read-only parent, and the vault stays read-only at the kernel.
 #
 # The libraries and the API sources are the rest of the data plane (design
 # #1204, #1267). /srv/photos and /srv/music are mounted where they already live,
 # read-only: they are Restic-backed trees, and a shell that could edit one is a
-# mount that contradicts every backup policy it has. /var/lib/state/agent/feeds holds
-# finance and browsing pages plus every source's ledger; mail and calendar pages are
-# the /srv/email and /srv/calendar datasets below. All four are read-only to the
-# agent: a nested read-only bind under /opt/data, so the deeper mount wins at the
-# kernel. Nothing here mounts a replica path, because the collected tree this
-# replaces no longer exists.
+# mount that contradicts every backup policy it has. /var/lib/state/agent/feeds
+# holds finance and browsing pages plus every source's ledger; mail and calendar
+# pages are the /srv/email and /srv/calendar datasets below. All four are
+# read-only to the assistant: a nested read-only bind under /opt/data, so the
+# deeper mount wins at the kernel.
 [Unit]
-Description=nanobot personal agent (local model, no egress)
+Description=OpenCode personal assistant (local model, no egress)
 Requires=zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service sops-decrypt.service agent-config.service
 After=network-online.target zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service sops-decrypt.service agent-config.service agent-model.service
 Wants=network-online.target agent-model.service
 
 [Container]
-Image=ghcr.io/smores56/homelab/nanobot:latest
+Image=ghcr.io/smores56/homelab/assistant:latest
 AutoUpdate=registry
 ContainerName=agent-local
 Network=agent-local.network
 User=1000:1000
-Exec=--home /opt/data gateway --foreground
+# The image entrypoint chooses $HOME/opencode/bin/current, then last-good, then
+# the image bootstrap. The server reads its port, password and environment from
+# the seeded service.json under the same HOME.
+Exec=serve --service --hostname 0.0.0.0
 Environment=HOME=/opt/data
-# The published port is DNATed to eth0 inside this container, so the WebUI
-# binds the container address rather than loopback. It is not a host listener:
-# the publish is loopback-only.
-Environment=NANOBOT_CHANNELS__WEBSOCKET__HOST=0.0.0.0
+Environment=SHELL=/bin/bash
 Environment=TZ=America/New_York
 Volume=/var/lib/state/agent/local:/opt/data:z
 # The personal plane. No :z: the dataset keeps its container_file_t label, and a
 # relabel on a Syncthing folder would churn a tree this unit does not own.
 Volume=/srv/files:/srv/files:ro
-# The two write targets: the list the agent manages and the notes it may edit.
+# The two write targets: the list the assistant manages and the notes it edits.
 Volume=/srv/files/todos:/srv/files/todos:rw
 Volume=/srv/files/notes:/srv/files/notes:rw
-# The one surviving permission rule: the vault is read-only to the agent, and the
-# mount is what says so.
+# The one surviving permission rule: the vault is read-only to the assistant, and
+# the mount is what says so.
 Volume=/srv/files/vault:/srv/files/vault:ro
 # The libraries, where they live: read-only, and no :z for the same reason the
 # plane above has none -- these datasets keep their container_file_t label.
 Volume=/srv/photos:/srv/photos:ro
 Volume=/srv/music:/srv/music:ro
 # The API feeds: one read-only copy per source, written by the collectors under
-# /var/lib/state/agent/feeds and never by this container. Mail and calendar keep only
-# their ledgers here; their pages are the two raw datasets below.
+# /var/lib/state/agent/feeds and never by this container. Mail and calendar keep
+# only their ledgers here; their pages are the two raw datasets below.
 Volume=/var/lib/state/agent/feeds:/opt/data/feeds:ro
 # Mail and calendar pages, read-only at the kernel: the collectors write them,
-# and an agent that could edit one would be writing into a Restic-backed raw
+# and an assistant that could edit one would be writing into a Restic-backed raw
 # dataset.
 Volume=/srv/email:/opt/data/email:ro
 Volume=/srv/calendar:/opt/data/calendar:ro
-PublishPort=127.0.0.1:18008:8765
+PublishPort=127.0.0.1:49376:49376
 ReadOnly=false
 NoNewPrivileges=true
 DropCapability=ALL

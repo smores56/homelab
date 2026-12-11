@@ -41,7 +41,8 @@
 # publishes the base, so the caller builds the base rows first and the derived
 # rows after them: in one parallel matrix a derived row resolves whatever the
 # tag held when it started, and on the run that changed the base that is the
-# old image.
+# old image. The assistant is the one derived row today: it starts from
+# agent-runtime, so a runtime fix rebuilds it and the build order is base first.
 #
 # A pattern is matched as a bash glob, where `*` and `**` both cross a `/`, so
 # the patterns this program prints are the ones a workflow filter can carry.
@@ -144,7 +145,7 @@ rows=(
   'agent-egress|apps/agent_egress/image/Containerfile'
   'agent-media|apps/agent_media/image/Containerfile'
   'agent-runtime|images/agent-runtime/Containerfile'
-  'nanobot|images/nanobot/Containerfile'
+  'assistant|images/assistant/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy/image/Containerfile'
 )
 
@@ -154,9 +155,8 @@ rows=(
 # never reach the image that runs on top of it. The relation also orders the
 # build: the caller runs `--only base` first and `--only derived` after it, so
 # the tag this row resolves is the one that run published (see usage above).
-# No row is derived today; the relation stays for the next image built FROM
-# another row's tag.
 declare -A derives_from=()
+derives_from["images/assistant/Containerfile"]=images/agent-runtime/Containerfile
 
 # copy_sources <dockerfile>: every repository path the Containerfile copies, at
 # the precision the COPY has -- a trailing slash or a directory is a tree, a file

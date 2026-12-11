@@ -302,9 +302,9 @@ done
 
 # The facade's memory index went with the facade (SDLC #995), so the drill no
 # longer rebuilds one; what must still be proven is that the restored tree is the
-# memory profile itself, which is what the reader now reads with a shell.
-@test "the restore checks the memory profile, not a derived index" {
-    grep -qF 'memory' "$script" && ! grep -qF 'MemoryIndex' "$script"
+# assistant's own state, which is what the server reads with the seeded config.
+@test "the restore checks the assistant state, not a derived index" {
+    grep -qF 'opencode/bin' "$script" && ! grep -qF 'MemoryIndex' "$script"
 }
 
 @test "an absent oneshot collector is classified, not failed" {

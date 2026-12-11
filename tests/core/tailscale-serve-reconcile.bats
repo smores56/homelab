@@ -59,9 +59,9 @@ expect_services() { # "name backend", one Service per line
 svc:opds 8083
 svc:immich 2283
 svc:navidrome 4533
-svc:assistant 18008
+svc:assistant 49376
 svc:sync 8385
-svc:opencode 49374
+svc:agent 49374
 svc:terminal 8082
 EOF
 }

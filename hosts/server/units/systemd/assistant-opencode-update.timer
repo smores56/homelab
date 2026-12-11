@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly OpenCode update for the personal assistant
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+Persistent=true
+RandomizedDelaySec=30m
+
+[Install]
+WantedBy=timers.target

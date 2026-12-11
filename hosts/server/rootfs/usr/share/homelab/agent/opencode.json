@@ -1,0 +1,78 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "local/local-agent",
+  "default_agent": "assistant",
+  "websearch": false,
+  "permissions": [
+    {
+      "action": "external_directory",
+      "resource": "/srv/files/**",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "/srv/photos/**",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "/srv/music/**",
+      "effect": "allow"
+    }
+  ],
+  "providers": {
+    "local": {
+      "name": "Local llama.cpp",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://agent-model:8080/v1"
+      },
+      "models": {
+        "local-agent": {
+          "name": "Qwen4-35B-A3B abliterated",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
+        }
+      }
+    }
+  },
+  "agents": {
+    "assistant": {
+      "description": "Personal assistant over the owner's data plane",
+      "mode": "primary",
+      "model": "local/local-agent"
+    },
+    "title": {
+      "model": "local/local-agent"
+    },
+    "summary": {
+      "model": "local/local-agent"
+    },
+    "compaction": {
+      "model": "local/local-agent"
+    }
+  },
+  "mcp": {
+    "servers": {
+      "tinyfish": {
+        "type": "remote",
+        "url": "http://tinyfish-proxy:18009/mcp",
+        "oauth": false,
+        "codemode": false
+      },
+      "agent-media": {
+        "type": "remote",
+        "url": "http://agent-media:18010/mcp",
+        "oauth": false,
+        "codemode": false
+      }
+    }
+  }
+}
