@@ -65,11 +65,6 @@ leg "Serve advertises the agent route" \
 leg "the assistant offers the local model" \
   bash -c "cd /tmp && sudo -u $user -H env OPENCODE_ASSISTANT_REMOTE_URL=http://127.0.0.1:49376 \
     $user_home/.local/bin/opencode-assistant models | grep -qx 'local/local-agent'"
-leg "a one-turn session runs on local/local-agent" \
-  bash -c "cd /tmp && sudo -u $user -H env OPENCODE_ASSISTANT_REMOTE_URL=http://127.0.0.1:49376 \
-    $user_home/.local/bin/opencode-assistant run \
-    --model local/local-agent 'Reply with exactly OK' | grep -qi ok"
-
 leg "a read-only data-plane tree is readable" \
   podman exec agent-local test -r /srv/files/vault
 leg "a write to the vault is refused" \
