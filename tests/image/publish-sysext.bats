@@ -202,7 +202,8 @@ recipe=lib/sysext/build.sh
 # (2026-12-11). The check therefore runs against one committed reboot of the
 # pulled image: the same tree, a history that fits under the cap.
 @test "the library proof runs the host image through a one-layer lease" {
-    ! grep -qF 'docker run --rm \' -A3 "$workflow" | grep -qF '"$IMAGE_REPO:latest" bash'
+    run bash -c "grep -qF '\"\$IMAGE_REPO:latest\" bash' '$workflow'"
+    assert_failure
     grep -qF 'docker pull -q "$IMAGE_REPO:latest"' "$workflow"
     grep -qF 'docker commit --change' "$workflow"
     grep -qF '"sysext-probe:lease" bash -euc' "$workflow"
