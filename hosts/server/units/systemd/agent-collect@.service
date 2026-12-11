@@ -47,11 +47,10 @@ UMask=0077
 # retries here; the next tick does.
 # retries here; the next tick does.
 Restart=no
-# The runtime image, `:latest` in this namespace, which is the reference the
-# mirror keeps current. It is written once, here: every stage in every drop-in
-# names `$AGENT_COLLECT_IMAGE` and never a digest, so the mirror's publish moves
-# every collector at once and no collector can run a different runtime than its
-# neighbour.
+# The runtime image, `:latest` in this namespace, which the publish workflow keeps
+# current. It is written once, here: every stage in every drop-in names
+# `$AGENT_COLLECT_IMAGE` and never a digest, so one publish moves every collector
+# at once and no collector can run a different runtime than its neighbour.
 #
 # Every one of these values is named **unbraced**, `$AGENT_COLLECT_HARDENING` and
 # not `${AGENT_COLLECT_HARDENING}`: systemd expands `${...}` to a single word

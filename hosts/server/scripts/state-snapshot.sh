@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The restore point an application image update is allowed to make (SDLC #1282).
 #
-# Every application Quadlet runs `:latest` with `AutoUpdate=registry`, so the host
-# moves to whatever the mirror signed last without a commit here. What makes that
-# safe is this run, which happens first: one snapshot of every `state/*` dataset,
+# Every application Quadlet runs a floating reference with `AutoUpdate=registry`,
+# so the host follows its row without a commit here: an upstream reference
+# through Zot, or a built image's published `:latest`. What makes that safe is
+# this run, which happens first: one snapshot of every `state/*` dataset,
 # held and kept for three nights, and a record of the reference and digest each
 # container was running before the update. A bad migration is then `zfs rollback`
 # plus starting the recorded image, in seconds, instead of the restore drill the

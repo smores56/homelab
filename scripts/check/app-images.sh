@@ -145,8 +145,8 @@ done
 
 # `name|built:<Containerfile>` is the row for an image this repository builds
 # itself; the path in it is the one the matrix builds, so a row that names
-# another context is an image the mirror would never publish where a Quadlet
-# looks for it.
+# another context is an image the publish workflow would never produce where a
+# Quadlet looks for it.
 built_rows() {
   sed -n "s/^[[:space:]]*'\([^|']*\)|built:\([^|']*\)'.*/\1|\2/p" "$images"
 }

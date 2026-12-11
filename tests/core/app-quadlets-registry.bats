@@ -1,19 +1,15 @@
 #!/usr/bin/env bats
 # bats file_tags=core
 # The local Zot cache: the config that preserves upstream digests, the
-# loopback-only Quadlet, the sysext delivery, the cache dataset, and the exact
-# policy entry that lets the cache's own image start.
-#
-# This file is additive while the application rows still name the old signed
-# mirror. The table and the ten upstream references arrive with the switch
-# task; this suite holds the cache's own contract in the meantime.
+# loopback-only Quadlet, the sysext delivery, the cache dataset, the exact
+# policy entries, and the payload delivery every Quadlet depends on.
 #
 #   bats tests/core/app-quadlets-registry.bats
 load ../helpers
+load ./app-quadlets-lib
 
-setup() {
-  cd "$repo_root" || return 1
-}
+setup_file() { aq_setup_file; }
+setup() { aq_setup; }
 
 @test "the Zot config keeps Docker media types and upstream digests as-is" {
   run jq -e '.http.compat | index("docker2s2")' hosts/server/zot/config.json
@@ -179,3 +175,18 @@ EOS
     <<<"$policy"
   assert_success
 }
+
+# Every unit the generator has to convert is delivered. A network file left out
+# of the Containerfile makes the generator drop the container that requests it,
+# and opdshelf.network did exactly that on the first T5 boot. The delivery is
+# either this image's COPY or a payload row (SDLC #1241), never both: the
+# extension merges above the image, so a file in both is the extension winning.
+# This assertion moved here when the mirror suite retired.
+for _u in hosts/server/units/quadlet/*.container hosts/server/units/quadlet/*.network; do
+  _unit=${_u#hosts/server/units/quadlet/}
+  if [[ $_unit == pattern.container ]]; then
+    continue
+  fi
+  registered "the extension ships $_unit" image_installs "$_unit"
+done
+unset _u _unit

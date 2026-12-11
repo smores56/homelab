@@ -186,7 +186,8 @@ collector_stages() { # instance -> number of stages the merged unit runs
   # `hosts/server/units/systemd/agent-collect*` covers the template, the three
   # fragments and the three timers: the reference belongs to the template alone,
   # and every stage in every fragment spells `$AGENT_COLLECT_IMAGE` instead. No
-  # digest appears anywhere: the reference floats and the mirror moves it.
+  # digest appears anywhere: the reference floats and the publish workflow moves
+  # it.
   assert_equal "$(grep -rlF 'agent-runtime@sha256' hosts/server/units/systemd/agent-collect* || true)" ""
   assert_equal "$(grep -rlF 'ghcr.io/smores56/homelab/agent-runtime:latest' \
     hosts/server/units/systemd/agent-collect*)" "$template"
