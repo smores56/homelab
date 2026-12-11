@@ -91,7 +91,7 @@ bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	runtime	neither	neither	neither	hosts/s
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	boot	neither	neither	neither	hosts/server/scripts/storage-layout.sh
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	neither	neither	neither	neither	hosts/server/scripts/syncthing-hostcheck.sh
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	runtime	neither	neither	neither	hosts/server/units/quadlet/agent-config.container
-bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	runtime	neither	neither	neither	hosts/server/units/quadlet/agent-general.container
+bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	neither	neither	neither	neither	hosts/server/units/quadlet/agent-general.container
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	runtime	neither	neither	neither	hosts/server/units/quadlet/agent-local.container
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	runtime	neither	neither	neither	hosts/server/units/quadlet/agent-media.container
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	runtime	neither	neither	neither	hosts/server/units/quadlet/immich-postgres.container
@@ -391,7 +391,7 @@ c63dcb097956992d6f10a374010cff080d971946	neither	neither	neither	neither	tests/t
 4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	neither	neither	neither	neither	hosts/server/runbook.md
 4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	neither	neither	neither	neither	hosts/server/scripts/agent-config-seed.sh
 4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	runtime	neither	neither	neither	hosts/server/units/quadlet/agent-config.container
-4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	runtime	neither	neither	neither	hosts/server/units/quadlet/agent-proxy.container
+4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	neither	neither	neither	neither	hosts/server/units/quadlet/agent-proxy.container
 4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	neither	neither	neither	neither	images/agent-runtime/Containerfile
 4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	neither	neither	neither	neither	images/nanobot/Containerfile
 4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	neither	neither	neither	neither	images/nanobot/bin/sdlc
