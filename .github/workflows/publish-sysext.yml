@@ -220,14 +220,26 @@ jobs:
         if: ${{ hashFiles(format('hosts/{0}/sysext/packages.txt', inputs.host)) != '' }}
         env:
           HOST: ${{ inputs.host }}
+        # The host image is published per commit, so its history is far deeper
+        # than Docker's 125-layer import cap: a `docker run` of it fails with
+        # "max depth exceeded" before any command runs (2026-12-11). The cap is
+        # on the image's own layer count, not on how many filesystems are
+        # stacked -- the task's inherits its parent's history without adding to
+        # it -- so one committed reboot of the pulled image is the same tree
+        # under a shallower history, and the check runs against that.
         run: |
           set -euo pipefail
           # shellcheck disable=SC1090  # the path is the host input
           . "lib/hosts.d/$HOST.env"
+          docker pull -q "$IMAGE_REPO:latest" >/dev/null
+          image=$(docker image inspect --format '{{.Id}}' "$IMAGE_REPO:latest")
+          docker create --name sysext-probe "$image" >/dev/null
+          docker commit --change 'CMD ["/usr/bin/bash"]' sysext-probe "sysext-probe:lease" >/dev/null
+          docker rm -f sysext-probe >/dev/null
           docker run --rm \
             -e LD_LIBRARY_PATH=/payload/usr/lib64:/payload/usr/lib \
             -v "$GITHUB_WORKSPACE/build/sysext/payload:/payload:ro" \
-            "$IMAGE_REPO:latest" bash -euc '
+            "sysext-probe:lease" bash -euc '
               command -v ldd >/dev/null
               mapfile -d "" -t files < <(find /payload/usr -type f -perm -u+x -print0)
               status=0
@@ -237,6 +249,7 @@ jobs:
                 status=1
               done
               exit $status'
+          docker rmi "sysext-probe:lease" >/dev/null
 
       - name: take the target policy from the release the host runs
         # The payload carries the target's SELinux labels and those come from the
