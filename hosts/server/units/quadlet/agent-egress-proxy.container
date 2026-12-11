@@ -21,7 +21,7 @@ Wants=network-online.target
 Image=ghcr.io/smores56/homelab/agent-egress:latest
 AutoUpdate=registry
 ContainerName=agent-egress-proxy
-Network=agent-ffs.network:ip=10.89.74.2
+Network=agent-ffs.network:ip=10.89.73.2
 Network=agent-collect.network
 Exec=proxy --policy /etc/homelab/agent/egress-policy.json --source ffs --listen 0.0.0.0:3128
 Volume=/usr/share/homelab/agent/egress-policy.json:/etc/homelab/agent/egress-policy.json:ro

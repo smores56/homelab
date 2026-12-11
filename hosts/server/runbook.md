@@ -1819,7 +1819,7 @@ sudo install -d -o 1000 -g 1000 -m 0700 \
   /var/lib/state/agent/local/quarantine/firefox-sync
 sudo podman run --rm -it \
   --network systemd-agent-ffs \
-  --env HTTPS_PROXY=http://10.89.74.2:3128 \
+  --env HTTPS_PROXY=http://10.89.73.2:3128 \
   --user 1000:1000 --read-only --cap-drop=all --security-opt no-new-privileges \
   --tmpfs /tmp:rw,size=32m \
   --volume /var/lib/state/agent/local/quarantine/firefox-sync:/sync:z \
