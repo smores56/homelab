@@ -471,12 +471,15 @@ check "tmpfiles no longer creates a sudo usersfile directory" \
 # version tag and a digest all fail the same assertion, which is what keeps
 # `podman auto-update` from silently covering only the images that happened to be
 # written the new way.
+# shellcheck source=../../scripts/quadlet-images.sh disable=SC1091
+source "$repo/scripts/quadlet-images.sh"
 app_image_refs_float() { # <file>...
   local file ref bad=0
   for file in "$@"; do
     while IFS= read -r ref; do
-      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab/[a-z0-9][a-z0-9-]*:latest$ ]]; then
-        printf '%s: %s is not our namespace at :latest\n' "$file" "$ref" >&2
+      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab/[a-z0-9][a-z0-9-]*:latest$ &&
+        $ref != "$zot_image" ]]; then
+        printf '%s: %s is not a table image reference\n' "$file" "$ref" >&2
         bad=1
       fi
     done < <(sed -n 's/^Image=//p; s/^Environment=[A-Z][A-Z0-9_]*_IMAGE=//p' "$file")

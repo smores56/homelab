@@ -52,10 +52,13 @@ unset _q
 #    file a new application is copied from, so a placeholder that disagreed with
 #    it would be the template teaching the retired pin.
 floating_refs() { # <file>...
+  # shellcheck source=/dev/null
+  source scripts/quadlet-images.sh
   local file ref bad=0
   for file in "$@"; do
     while IFS= read -r ref; do
-      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab/[a-z0-9][a-z0-9-]*:latest$ ]]; then
+      if [[ ! $ref =~ ^ghcr\.io/smores56/homelab/[a-z0-9][a-z0-9-]*:latest$ &&
+        $ref != "$zot_image" ]]; then
         printf '%s: %s\n' "$file" "$ref" >&2
         bad=1
       fi

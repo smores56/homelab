@@ -36,6 +36,12 @@
 
 app_repo=ghcr.io/smores56/homelab
 
+# The cache's own image. It is not an application row: the old mirror workflow
+# must never copy it into the namespace it provides, and its Quadlet names this
+# exact upstream reference directly. The ten application rows move to their
+# upstream references in the switch task.
+zot_image=ghcr.io/project-zot/zot:latest
+
 app_images=(
   'immich-server|ghcr.io/immich-app/immich-server:v3.0.3'
   'immich-machine-learning|ghcr.io/immich-app/immich-machine-learning:v3.0.3'
