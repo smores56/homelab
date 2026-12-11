@@ -2,18 +2,18 @@
 # GPU, reachable only from agent-local.network. No PublishPort and no other
 # network: the only client is the assistant, by container name.
 #
-# `-c 131072 --parallel 3 --kv-unified` is one shared 131072-token pool across
-# three sequences, not three 43k slices: in unified mode each slot can grow to
-# the full pool, so the main session can pass 100k while title, summary and
-# compaction run beside it. The pool is the same KV memory as the old two-slot
-# shape; the third slot is scheduler concurrency, not a larger cache.
+# `-c 196608 --parallel 3 --kv-unified` is one shared 196608-token pool across
+# three sequences, not three 65k slices: in unified mode each slot can grow to
+# the full pool, so the main session can pass 150k while title, summary and
+# compaction run beside it. The pool is one KV cache; the third slot is scheduler
+# concurrency, not a separate cache.
 #
-# Measured on 2026-12-11 with the IQ4_XS shards: 21,176 MiB resident on the card,
-# 3,400 MiB (3.32 GiB) headroom, `n_slots = 3`, `n_ctx_slot = 131072`,
-# `kv_unified = true`. The assistant config pins 114,688 tokens so it compacts
+# Measured on 2026-12-11 with the IQ4_XS shards: 22,168 MiB resident on the card,
+# 2,408 MiB (2.35 GiB) headroom, `n_slots = 3`, `n_ctx_slot = 196608`,
+# `kv_unified = true`. The assistant config pins 180,224 tokens so it compacts
 # before it can fill the whole shared pool and starve the utility slots. If a
-# later llama.cpp build or a different quant loses that headroom, the fallback is
-# two unified slots or UD-Q3_K_XL with the runbook's measurement repeated.
+# later llama.cpp build or a different quant loses that headroom, drop to the
+# measured 131,072 pool (21,176 MiB, 3.32 GiB) before reaching for UD-Q3_K_XL.
 #
 # The model file is fetched by hand into the cache root
 # (hosts/server/runbook.md, "Fetch the pinned model") and mounted read-only: it is a
@@ -61,14 +61,14 @@ SecurityLabelType=nvidia_container_t
 # The image entrypoint is the server binary, so Exec= is the argument list only.
 #
 # `-c` is the TOTAL context and `--kv-unified` makes the three sequences share
-# that pool instead of splitting it; 131072 is the pool, not a per-slot slice.
-# The assistant config compacts at 114,688 tokens, which leaves room for the
+# that pool instead of splitting it; 196608 is the pool, not a per-slot slice.
+# The assistant config compacts at 180,224 tokens, which leaves room for the
 # utility slots. `-ub 128` is what makes the prompt graph fit: at the default 512
 # it wants a compute buffer the card cannot allocate. `-ctk/-ctv q8_0` halves the
 # KV cache and needs `-fa on`, which also keeps the attention graph small.
 # One line, not a backslash continuation: Quadlet's parser is the thing that has
 # to agree with it, and an Exec= split across lines is a question, not a fact.
-Exec=--host 0.0.0.0 --port 8080 -ngl 99 -c 131072 --parallel 3 --kv-unified -ub 128 -fa on -ctk q8_0 -ctv q8_0 --jinja --alias local-agent --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU -m /models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf
+Exec=--host 0.0.0.0 --port 8080 -ngl 99 -c 196608 --parallel 3 --kv-unified -ub 128 -fa on -ctk q8_0 -ctv q8_0 --jinja --alias local-agent --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU -m /models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf
 Volume=/var/lib/cache/agent/model:/models:ro,z
 ReadOnly=true
 NoNewPrivileges=true

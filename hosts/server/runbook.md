@@ -1898,7 +1898,7 @@ sudo podman run -d --rm --name qwen4-fit --device nvidia.com/gpu=all \
   --security-opt label=type:nvidia_container_t \
   --volume /var/lib/cache/agent/model:/models:ro,z \
   ghcr.io/ggml-org/llama.cpp:server-cuda \
-  --host 127.0.0.1 --port 8080 -ngl 99 -c 131072 --parallel 3 --kv-unified -ub 128 \
+  --host 127.0.0.1 --port 8080 -ngl 99 -c 196608 --parallel 3 --kv-unified -ub 128 \
   -fa on -ctk q8_0 -ctv q8_0 --jinja --alias local-agent \
   --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \
   -m /models/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf
@@ -1909,12 +1909,13 @@ nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 sudo podman stop qwen4-fit
 ```
 
-**Measured on 2026-12-11**: `n_slots = 3`, `n_ctx_slot = 131072`,
-`kv_unified = true`, 21,176 MiB resident on the card, 3,400 MiB (3.32 GiB)
+**Measured on 2026-12-11**: `n_slots = 3`, `n_ctx_slot = 196608`,
+`kv_unified = true`, 22,168 MiB resident on the card, 2,408 MiB (2.35 GiB)
 headroom. That is the shipped shape. Keep it while `24576 - used_memory` is at
-least ~1.9 GiB. If a change loses that headroom, use two unified slots at the
-same `-c 131072`, or fetch the fallback first shard, copy the shared second
-shard to the fallback name, and switch to `UD-Q3_K_XL` with
+least ~1.9 GiB. If a change loses that headroom, drop to the measured 131,072
+pool (21,176 MiB, 3.32 GiB headroom) before reaching for UD-Q3_K_XL. Only if
+even the 131,072 pool fails: fetch the fallback first shard, copy the shared
+second shard to the fallback name, and switch to `UD-Q3_K_XL` with
 `-c 196608 --parallel 3` (three 64k slices, no unified):
 
 ```sh
