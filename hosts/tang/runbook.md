@@ -47,7 +47,7 @@ thumbprint with the value smortress was installed with, on the operator machine:
 
 ```sh
 # on the operator machine
-homelab=/srv/git/github.com/smores56/homelab
+homelab=$HOME/Repos/github.com/smores56/homelab
 cd "$homelab"
 cat hosts/server/ignition/operator/tang-thumbprint
 ```
@@ -517,7 +517,7 @@ rehearsal; run it before this section.
 curl -fsS http://10.0.0.193:7654/adv -o /tmp/adv.json
 jose fmt -j /tmp/adv.json -g payload -y -o - | jose jwk thp -i - -a S256 | head -n1
 rm -f /tmp/adv.json
-cat /srv/git/github.com/smores56/homelab/hosts/server/ignition/operator/tang-thumbprint
+cat ~/Repos/github.com/smores56/homelab/hosts/server/ignition/operator/tang-thumbprint
 ```
 
 Both lines must print the same thumbprint. A different one is a key-set error,

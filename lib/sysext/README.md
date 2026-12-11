@@ -399,83 +399,13 @@ done
 # expect: cloudflare main / cloudflare-plan main,smores/*,refs/pull/*/merge / server-image main
 ```
 
-### 2.4 The machine user and its scoped token
+### 2.4 The general agent's machine identity is retired
 
-The general shell agents act on GitHub as a dedicated machine account, never as
-`smores56`, with a ceiling of Write: push branches, open pull requests, edit
-issues, and nothing else.
-
-1. Create the account in a browser, with an address that is not the owner's and not
-   a `+` alias; enable TOTP 2FA, store the recovery codes, add no SSH key, OAuth
-   app, security key or organisation.
-2. Create the classic PAT as the machine user, scope `repo` only. Without
-   `workflow` the token cannot create or update `.github/workflows/**`.
-3. Make it a Write collaborator everywhere and accept the invitations as the
-   machine user. Archived repositories refuse the change.
-
-   ```sh
-   OWNER=$(cat ~/.config/smores56-agent/owner-token)
-   MACHINE=$(cat ~/.config/smores56-agent/token)
-   while read -r r; do
-     out=$(GH_TOKEN="$OWNER" gh api -X PUT \
-       "repos/smores56/$r/collaborators/smores56-agent" -f permission=push 2>&1) || {
-         printf 'skip %s: %s\n' "$r" "$(printf '%s' "$out" | tr '\n' ' ')"; continue; }
-     printf 'invited %s\n' "$r"
-   done < <(gh repo list smores56 --limit 400 --json name --jq '.[].name')
-   GH_TOKEN="$MACHINE" gh api user/repository_invitations --paginate \
-     --jq '.[] | [.id, .repository.full_name] | @tsv' |
-   while IFS=$'	' read -r id repo; do
-     GH_TOKEN="$MACHINE" gh api -X PATCH "user/repository_invitations/$id" >/dev/null &&
-       printf 'accepted %s\n' "$repo"
-   done
-   ```
-
-   ```sh
-   while read -r r; do
-     role=$(GH_TOKEN="$OWNER" gh api \
-       "repos/smores56/$r/collaborators/smores56-agent/permission" --jq .role_name)
-     perms=$(GH_TOKEN="$MACHINE" gh api "repos/smores56/$r" \
-       --jq '[.permissions.admin,.permissions.maintain,.permissions.push] | @tsv')
-     printf '%-24s %-6s %s\n' "$r" "$role" "$perms"
-   done < <(gh repo list smores56 --limit 400 --json name,isArchived \
-     --jq '.[] | select(.isArchived|not) | .name')
-   ```
-
-### 2.5 Prove the ceiling
-
-A plain `git push` authenticates as the owner even when the URL carries
-`x-access-token`, so the proof must run through a clean environment:
-
-```sh
-TOKEN_FILE="$HOME/.config/smores56-agent/token"
-printf '#!/bin/sh\ncat "%s"\n' "$TOKEN_FILE" >/tmp/askpass-machine.sh
-chmod 700 /tmp/askpass-machine.sh
-gitm() {
-  env -i PATH=/usr/bin:/bin HOME=/tmp/empty-home GIT_CONFIG_NOSYSTEM=1 \
-    GIT_CONFIG_GLOBAL=/dev/null GIT_ASKPASS=/tmp/askpass-machine.sh \
-    GIT_TERMINAL_PROMPT=0 git -c credential.helper= \
-    -c user.name='smores56 agent' \
-    -c user.email='smores56-agent@users.noreply.github.com' "$@"
-}
-gitm clone --depth 1 https://x-access-token@github.com/smores56/homelab.git
-cd homelab && git commit --allow-empty -m 'authority probe'
-gitm push origin HEAD:refs/heads/probe      # succeeds
-gitm push origin HEAD:main                  # rejected: repository rule violations
-gitm push --force origin HEAD:main          # the same message
-gitm push origin :main                      # refusing to delete the current branch
-```
-
-A push touching `.github/workflows/**` is refused earlier, by the missing
-`workflow` scope; Administration endpoints answer `404`. Close the probe PR,
-delete the branch, then revoke the transient owner token and remove both local
-copies:
-
-```sh
-rm -f ~/.config/smores56-agent/owner-token ~/.config/smores56-agent/token
-```
-
-Rotating the machine PAT is: revoke it as the machine user, create a replacement
-with scope `repo` only, and replace the `agent-github-token.yaml` ciphertext.
+The general agent, its hosted-model proxy and the `smores56-agent` machine user
+were retired. The only GitHub credential on the host is
+`agent-github-token.yaml`, the operator's own PAT read by `repo-archive.service`
+(§3.4); nothing mounts a machine token and no image ships an `sdlc` wrapper.
+The operator's `sdlc` is the dotfiles CLI, run from `~/Repos`.
 
 ## 3. Secrets and rotation
 
@@ -550,24 +480,19 @@ git push
 
 ### 3.5 Rotate the agent's credentials
 
-nanobot reads its WebUI password from `channels.websocket.tokenIssueSecret`, which
-`agent-config.service` rewrites into
-`/var/lib/state/agent/{local,general}/config.json` at every start from the decrypted
-`agent-ui-*-password` secret. The hosted provider key never enters either agent:
-it is `agent-hosted-key`, mounted by `agent-proxy.service` alone. A rotation
-therefore reaches nothing until the writer restarts first and the containers that
-read the values restart after:
+nanobot reads its WebUI password from `channels.websocket.tokenIssueSecret`,
+which `agent-config.service` rewrites into
+`/var/lib/state/agent/local/config.json` at every start from the decrypted
+`agent-ui-personal-password` secret. A rotation reaches nothing until the writer
+restarts first and the container that reads the value restarts after:
 
 ```sh
-scripts/secrets-operator.sh edit agent-hosted-key.yaml             # agent.hosted_key: the provider's key, not ours
 scripts/secrets-operator.sh edit agent-ui-personal-password.yaml   # ui.personal_password
-scripts/secrets-operator.sh edit agent-ui-general-password.yaml    # ui.general_password
 scripts/secrets-operator.sh edit tinyfish-api-key.yaml             # tinyfish.api_key: the search account's key
-scripts/secrets-operator.sh stage agent-hosted-key.yaml            # all four are in agents.json
+scripts/secrets-operator.sh stage agent-ui-personal-password.yaml
 sudo systemctl restart quadlet-secrets.service agent-config.service
-sudo systemctl restart agent-local.service agent-general.service
-sudo systemctl restart agent-proxy.service   # when the rotation is the hosted key
-sudo systemctl restart tinyfish-proxy.service agent-general.service   # when it is the search key
+sudo systemctl restart agent-local.service
+sudo systemctl restart tinyfish-proxy.service   # when the rotation is the search key
 git commit -am 'chore(agent): rotate the agent credentials'
 git push
 ```
@@ -578,10 +503,8 @@ The password is written into the dataset config, so the agent process itself can
 read it; the boundary that matters is the mount and the network, not the login
 gate.
 
-**The WebUI passwords sit inside a restorable dataset**, so they are in the Restic
-snapshots and in R2; they gate only their own deployment. The provider key is in
-no dataset at all.
-
+**The WebUI password sits inside a restorable dataset**, so it is in the Restic
+snapshots and in R2; it gates only the personal deployment.
 
 ### 3.6 Change the SOPS policy
 
@@ -720,12 +643,10 @@ sudo bootc status
 journalctl -u image-update -b --no-pager -n 50
 ```
 
-Run repository commands only from the operator checkout
-(`/var/home/smores/homelab`): `/srv/git/…` is the agent workspace, and
-the two can be at different commits. `/srv/git` is also the `raw/git` dataset:
-`hosts/server/scripts/init-zpool.sh` creates it, owns it as `smores:smores`, and
-re-applies its ACL at every boot, so no repository or script takes ownership of
-it. `dotfiles` creates the root only on a host whose machine layer does not.
+Run repository commands only from the operator checkout under `~/Repos`. The
+server keeps no repo tree in `/srv`: the raw root is `root:root 0700`, so every
+path in `/srv` needs `sudo`, and the operator's clones are the only working
+trees. No `git` service is in the backup set.
 
 ### 4.5 The two timers
 
@@ -1166,8 +1087,7 @@ still be invisible to the reader.
 ```sh
 systemd-analyze verify hosts/server/units/systemd/nvidia-cdi.service
 sudo /usr/lib/systemd/system-generators/podman-system-generator -dryrun -v 2>&1 \
-  | grep -E 'agent-(config|model|local|general|proxy)\.(service|network)'
-systemctl cat agent-proxy.service | head -40
+  | grep -E 'agent-(config|model|local|egress)\.(service|network)'
 ```
 
 ```sh
@@ -1179,10 +1099,10 @@ sudo systemctl start agent-local-network.service agent-model.service agent-local
 
 ```sh
 sudo systemctl start zfs-ready@state-agent-model.service zfs-ready@state-agent-local.service \
-  zfs-ready@state-agent-general.service nvidia-cdi.service
+  nvidia-cdi.service
 sudo nvidia-ctk cdi list                                     # nvidia.com/gpu=all
 sudo systemctl start agent-config.service
-sudo systemctl start agent-proxy.service tinyfish-proxy.service agent-model.service agent-general.service agent-local.service
+sudo systemctl start tinyfish-proxy.service agent-model.service agent-local.service
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 sudo podman logs agent-local 2>&1 | grep -E 'WebSocket server listening|Health endpoint'
 ```
@@ -1225,61 +1145,43 @@ sudo podman exec agent-local python3 -c \
 port on an internal network and firewalld never trusts one, so the container
 listens, the unit is green, and the host cannot connect.
 
-### 5.6 Check the agent Serve routes
+### 5.6 Check the agent Serve route
 
-The two agent WebUIs are Services, not paths: `svc:assistant` fronts the personal
-deployment on `127.0.0.1:18008` and `svc:agent` the general one on
-`127.0.0.1:18007`. **There is no handler for `127.0.0.1:18003` and there must
-never be one**: a tailnet path to the proxy would let any device spend the
-provider key. The TinyFish MCP proxy on `127.0.0.1:18009` is in the same class
-and has no route either. The retired `/apps/agent-local` and
-`/apps/agent-general` handlers are pruned by `tailscale-serve` on its
-next run.
-
-The WebUI answers on the Service; the health listener is not published, so it is
-probed from inside the container. `/webui/bootstrap` is the gate: `401` without a
-password, `200` with one.
+The personal WebUI is a Service, not a path: `svc:assistant` fronts
+`127.0.0.1:18008`. The TinyFish MCP proxy on `127.0.0.1:18009` has no route: a
+tailnet path would let any device spend the search key. The retired general
+Services (`svc:agent`, `127.0.0.1:18007`) and the hosted proxy on 18003 are
+gone; `tailscale-serve` prunes them on its next run.
 
 ```sh
 curl -fsS -o /dev/null -w '%{http_code}\n' https://assistant.<tailnet>.ts.net/
-curl -fsS -o /dev/null -w '%{http_code}\n' https://agent.<tailnet>.ts.net/
 curl -sS -o /dev/null -w '%{http_code}\n' \
-  https://agent.<tailnet>.ts.net/webui/bootstrap   # 401 without a session
-sudo podman exec agent-general curl -fsS http://127.0.0.1:18790/health
+  https://assistant.<tailnet>.ts.net/webui/bootstrap   # 401 without a session
+sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
 curl -fsS http://127.0.0.1:18009/healthz
 ```
 
-Both agents search through a TinyFish MCP tool served by
-`tinyfish-proxy`; each agent names the proxy and never the provider, and
-the proxy is the only holder of the key. The proxy is attached to both
-`agent-general.network` and `agent-local.network`: it keeps the egress route on
-the general side, and the sealed personal agent reaches it on its own bridge
-without a default route. nanobot 0.4.2 has one switch for its built-in web tools,
-so `tools.web.enable` is false on both and the MCP server provides both `search`
-and `fetch_content`. The MCP connection is asynchronous: the
-startup line `Registered N tools` is printed before it, so the proof is
-`MCP connected servers: ['tinyfish']` and the tool `mcp_tinyfish_search` in a
-turn. The configs whitelist the whole Podman bridge pool (`10.89.0.0/16`) in
-`tools.ssrf_whitelist`; without it nanobot's SSRF guard refuses the private
-address. Do not pin a single bridge /24: the allocator hands them out, and a
-bridge created earlier can take the pinned range before its owner's network
-exists. A turn that searches logs a
-call to it:
+The personal agent searches through a TinyFish MCP tool served by
+`tinyfish-proxy`: the agent names the proxy and never the provider, and the proxy
+is the only holder of the key. It joins `agent-egress.network` for its upstream
+and `agent-local.network` for the agent, so the sealed side keeps no default
+route. `tools.web.enable` is false and the MCP server provides `search` and
+`fetch_content`. The config whitelists the whole Podman bridge pool
+(`10.89.0.0/16`) in `tools.ssrf_whitelist`; without it nanobot's SSRF guard
+refuses the private address. The proof is `MCP connected servers: ['tinyfish']`
+and the tool `mcp_tinyfish_search` in a turn:
 
 ```sh
-sudo podman logs agent-general --since 5m 2>&1 | grep -E 'Registered .*tools|mcp_tinyfish|Tool call'
+sudo podman logs agent-local --since 5m 2>&1 | grep -E 'Registered .*tools|mcp_tinyfish|Tool call'
 sudo podman logs tinyfish-proxy --since 5m 2>&1 | tail -5
 ```
 
 **The search key is a bundle addition, so stage it before the image lands.**
 `tinyfish-api-key.yaml` is named by the image's manifest; a host whose staged
-`agents.json` predates the key fails `sops-decrypt` on the new boot,
-and every unit that requires it (both agents, the proxy) stays down. Stage with
+`agents.json` predates the key fails `sops-decrypt` on the new boot. Stage with
 `scripts/secrets-operator.sh stage tinyfish-api-key.yaml` (or install the
 ciphertext into `/var/lib/homelab/secrets/agents.json`) **before** the update,
-then restart `sops-decrypt`. The recovery on a host that already booted
-red is the same install, then restart decrypt, quadlet-secrets and agent-config,
-then start the units.
+then restart `sops-decrypt`.
 
 ### 5.7 Collector sign-ins
 
@@ -1290,8 +1192,8 @@ the reader has no UI -- the Mozilla Sync session `ffsclient` keeps signed in.
 **The SimpleFIN access URL embeds the account
 credentials**: never paste it into a shell that logs.
 
-**Every collector is personal-only**: the general deployment holds no personal
-source, and no collector may run there. `uidvalidity changed` or `folders
+**Every collector is personal-only**: the personal deployment is the only one,
+and no collector runs anywhere else. `uidvalidity changed` or `folders
 disappeared` is a refusal and not a deletion — the collector exits non-zero and a
 human reconciles it.
 
@@ -1301,20 +1203,18 @@ copy is revoked from the account's connected-devices list, not by rotating a
 password. `ffsclient` refreshes it in place; step 5.7 of
 `hosts/server/runbook.md` has the one-shot.
 
-### 5.8 Verify the browser UIs
+### 5.8 Verify the browser UI
 
-Each deployment is one process: `nanobot gateway` serves the agent loop, the WebUI
-and a loopback health listener. There is no separate UI container, no workspace and no legacy
-rollback UI.
+The deployment is one process: `nanobot gateway` serves the agent loop, the
+WebUI and a loopback health listener. There is no separate UI container, no
+workspace and no legacy rollback UI.
 
 ```sh
-sudo systemctl start agent-local.service agent-general.service
+sudo systemctl start agent-local.service
 sudo journalctl -u agent-local.service -n 60 --no-pager \
   | grep -E 'WebSocket server listening|Health endpoint'
-for port in 18008 18007; do
-  curl -sS -o /dev/null -w "$port / -> %{http_code}\n" http://127.0.0.1:$port/
-  curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$port/webui/bootstrap
-done
+curl -sS -o /dev/null -w '18008 / -> %{http_code}\n' http://127.0.0.1:18008/
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18008/webui/bootstrap
 ```
 
 `/` answers `200` with the sign-in shell; `/webui/bootstrap` must answer `401`,
@@ -1322,8 +1222,10 @@ which is the gate. The health listener is checked from inside the container:
 
 ```sh
 sudo podman exec agent-local curl -fsS http://127.0.0.1:18790/health
-``` A `200` there means no
-password reached the process, so read the seeded config (which must be `0600`):
+```
+
+A `200` there means no password reached the process, so read the seeded config
+(which must be `0600`):
 
 ```sh
 sudo stat -c '%u:%g %a' /var/lib/state/agent/local/config.json
@@ -1333,22 +1235,14 @@ sudo podman exec agent-local python3 -c \
 ```
 
 From a tailnet device open `https://assistant.<tailnet>.ts.net/` (the personal
-deployment, on the pinned local model) and `https://agent.<tailnet>.ts.net/` (the
-general deployment), signing in with each deployment's own password:
+deployment, on the pinned local model), signing in with
+`sops -d --extract '["ui"]["personal_password"]' secrets/agents.json`.
 
-```sh
-sops -d --extract '["ui"]["personal_password"]' secrets/agents.json
-sops -d --extract '["ui"]["general_password"]' secrets/agents.json
-```
-
-The egress probe above exits non-zero on the personal side. The general side has
-egress and reaches the hosted model only through `agent-proxy`.
-
-Each deployment's instance workspace is `/opt/data/workspace`, deliberately: it
-keeps sessions, memory and skills out of the trees the agent also edits. The data
-plane is a topic's *project folder*, chosen in the WebUI: `/srv/files` with
-**Full Access** on the personal side, `/srv/git` on the general side. Never make a
-Syncthing or repository tree the instance workspace -- nanobot initializes a git
+The egress probe above exits non-zero: the personal side has no default route.
+The instance workspace is `/opt/data/workspace`, deliberately: it keeps sessions,
+memory and skills out of the trees the agent also edits. The data plane is a
+topic's *project folder*, chosen in the WebUI: `/srv/files` with **Full Access**.
+Never make a Syncthing tree the instance workspace -- nanobot initializes a git
 repository and a memory directory in it.
 
 ### 5.9 Fetch the pinned model
@@ -1382,11 +1276,10 @@ sudo systemctl stop agent-collect-finance.timer \
   agent-collect-calendar.timer agent-collect-sync.timer
 sudo systemctl stop agent-mail-stream.service \
   syncthing.service
-sudo systemctl stop agent-local.service agent-general.service agent-proxy.service
+sudo systemctl stop agent-local.service
 sudo scripts/agent-runtime-drill.sh mounts
 sudo scripts/agent-runtime-drill.sh credentials
 sudo scripts/agent-runtime-drill.sh restore agent-local --backend all
-sudo scripts/agent-runtime-drill.sh restore agent-general --backend all
 ```
 
 `present and listable` or `readable` on any line is the finding: a container that
@@ -1400,7 +1293,7 @@ drill on `/var/lib/restic/hdd/drill`, never under `/var/tmp`. A good run ends
 sudo rm -rf /var/lib/restic/ssd/drill/ssd-agent-*
 ```
 
-### 5.11 Reseed a deployment's config
+### 5.11 Reseed the deployment's config
 
 The config is seeded once and never reconciled, so a template change needs the
 copy removed; the seed unit recreates it and refreshes the WebUI password from the
@@ -1415,18 +1308,6 @@ sudo journalctl -u agent-local.service -n 20 --no-pager
 
 The printed pair must be the template's `custom` provider and its model; a missing
 `tokenIssueSecret` means the seed did not run, and every login will be refused.
-
-The first boot after the Hermes swap is also the cutover. The seed removes the
-dead `.env` and `webui.env` (it cannot delete what already sits in a Restic
-snapshot, but nothing stages it any more), and the retired containers leave
-stopped stubs and one named volume behind:
-
-```sh
-sudo podman rm -f agent-webui-general agent-webui-personal \
-  agent-workspace-personal
-sudo podman volume rm agent-workspace-state
-sudo podman image prune -f
-```
 
 ### 5.12 Refresh an image pin
 
@@ -1865,13 +1746,13 @@ sudo systemctl stop immich-server.service immich-machine-learning.service immich
 # own. The three restic units name the same `:latest`, which the mirror moves.
 restic_image=ghcr.io/smores56/homelab/restic:latest
 drill=/var/lib/restic/ssd/drill
-for unit in files photos books music wallpapers git repo-archive feeds agent-local agent-general; do
+for unit in files photos books music wallpapers repo-archive feeds agent-local; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
 # The owner is the table's per dataset: uid 1000 for everything except the
 # operator's trees and the capture archive.
-sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,repo-archive,feeds,agent-local,agent-general}
-sudo chown -R smores:smores "$drill"/{wallpapers,git,repo-archive}
+sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,repo-archive,feeds,agent-local}
+sudo chown -R smores:smores "$drill"/{wallpapers,repo-archive}
 sudo chcon -R -t container_file_t "$drill"
 ```
 
