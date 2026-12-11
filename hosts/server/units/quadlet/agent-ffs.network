@@ -18,12 +18,15 @@
 #
 # The subnet is explicit because the proxy is addressed by the value the reader is
 # given before it starts, and a name would have to be resolved by a resolver this
-# bridge does not have. The block above (10.89.73.0/24) is deliberately left
-# unused: Podman refuses two bridges on one subnet, so a retired network has to
-# be removed before its address can be handed out again.
+# bridge does not have. It is the block the deleted browser never used, taken now
+# rather than reusing the old bridge's own: a stopped service leaves the bridge's
+# definition in /etc/containers/networks, and netavark refuses a new bridge on a
+# subnet a stale definition still names. A fresh block makes that rename apply
+# without deleting a root-owned network by hand. 10.89.74.0/24 stays retired for
+# the same reason: Podman refuses two bridges on one subnet.
 [Unit]
 Description=Smortress browsing-collector network (no egress; allowlist proxy only)
 
 [Network]
-Subnet=10.89.74.0/24
+Subnet=10.89.73.0/24
 Internal=true
