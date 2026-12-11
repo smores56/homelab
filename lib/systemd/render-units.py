@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render one host's platform units from the shared templates.
+"""Render one host's boot-plane units from the shared templates.
 
     lib/systemd/render-units.py --facts lib/hosts.d/edge.env \
         --templates lib/systemd/units --out /usr/lib/systemd/system
@@ -18,7 +18,7 @@ Only {{token}} is substituted, and a `{{#if KEY}}` block is kept or dropped. The
 unit text is copied otherwise byte for byte: a renderer that expanded shell
 syntax would rewrite whatever an ExecStart hands a shell.
 
-A facts file with no PLANE=1 describes a host that runs no platform plane; this
+A facts file with no PLANE=1 describes a host that runs no boot plane; this
 program then renders nothing and exits 0.
 
 A host does not have every directive, and a directive it does not have is not an
@@ -140,7 +140,7 @@ def render(template: pathlib.Path, facts: dict[str, str]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="render-units.py",
-        description="Render one host's platform units from lib/systemd/units/.",
+        description="Render one host's boot-plane units from lib/systemd/units/.",
     )
     parser.add_argument(
         "--facts", required=True, type=pathlib.Path, help="the host's KEY=VALUE facts file"

@@ -117,7 +117,7 @@ for unit in quadlet-secrets.service tailscale-serve.service \
   fi
 done
 
-# Deploy plane (#798, #1010). A platform deploy ends in a reboot, so the pieces
+# Deploy plane (#798, #1010). A image deploy ends in a reboot, so the pieces
 # that decide whether the new deployment stays are asserted here: the daily
 # update and the arm unit that leaves greenboot's counter at rest, plus the list
 # of units greenboot's required check reads.
@@ -205,7 +205,7 @@ check "the image installs scripts/deploy-page.sh" \
 
 # The units the image starts at boot: the counter arm unit and the daily update
 # timer.
-for unit in boot-counter-arm.service platform-update.timer; do
+for unit in boot-counter-arm.service image-update.timer; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # The notify document is one `check: url` line per pinger: the helper reads a
@@ -228,7 +228,7 @@ check "the deploy wait list requires the pool" grep -qxF 'zpool.service' "$units
 # seeded by hand after the first landing, so a failed run there must page rather
 # than roll the host back onto an image that cannot deploy.
 if grep -vE '^[[:space:]]*#' "$units_file" |
-  grep -qE '^platform-update\.(service|timer)[[:space:]]*$'; then
+  grep -qE '^image-update\.(service|timer)[[:space:]]*$'; then
   bad "the deploy wait list requires no update unit (their secret is seeded after the first deploy)"
 else
   ok "the deploy wait list requires no update unit (their secret is seeded after the first deploy)"
@@ -354,7 +354,7 @@ local_unit_file() { # <unit>
     printf 'hosts/server/units/systemd/%s\n' "$unit"
     return 0
   fi
-  # The platform plane's units are rendered into the image at build time, so the
+  # The boot plane's units are rendered into the image at build time, so the
   # driver's render is where they are; a reason for one of them is still a reason
   # this tree declares.
   if [[ -f $plane_units/$unit ]]; then
@@ -408,24 +408,24 @@ declare -A unlisted_why=(
   # what makes them the opposite of a serving signal: an absent or unpowered backup
   # disk is a red destination, not a failed host. The hourly verifier pings the
   # backup check red when a destination is not current, so the plane pages on its
-  # own and a missing disk must not roll the platform digest back.
-  ["var-lib-restic-ssd.mount"]='the SSD Restic repository: nofail by design, and the hourly verifier pages the backup check red when it is not mounted, so a missing backup disk must not roll the platform digest back'
-  ["var-lib-restic-hdd.mount"]='the HDD Restic repository: nofail by design, and the verifier pages the backup check red, so an unplugged or unpowered backup disk must not roll the platform digest back'
+  # own and a missing disk must not roll the boot digest back.
+  ["var-lib-restic-ssd.mount"]='the SSD Restic repository: nofail by design, and the hourly verifier pages the backup check red when it is not mounted, so a missing backup disk must not roll the boot digest back'
+  ["var-lib-restic-hdd.mount"]='the HDD Restic repository: nofail by design, and the verifier pages the backup check red, so an unplugged or unpowered backup disk must not roll the boot digest back'
   # The plane's other units are not enabled by the image any more (SDLC #1239):
   # the extension ships them, so they are no candidate here -- a key for one would
   # be a stale exemption, and this table judges only what the image starts.
   # The readiness instances are one mount probe per dataset: a dataset that is
   # not mounted is a storage-plane fault no image rollback can fix.
-  ["zfs-ready@raw-files.service"]='mount probe for raw/files: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@raw-photos.service"]='mount probe for raw/photos: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@raw-books.service"]='mount probe for raw/books: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@raw-music.service"]='mount probe for raw/music: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@raw-wallpapers.service"]='mount probe for raw/wallpapers: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@raw-git.service"]='mount probe for raw/git: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@raw-email.service"]='mount probe for raw/email: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@raw-calendar.service"]='mount probe for raw/calendar: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the platform digest back'
-  ["zfs-ready@cache.service"]='mount probe for cache: the model and Immich derived media are rebuildable, so an absent cache mount must not roll the platform digest back'
+  ["zfs-ready@raw-files.service"]='mount probe for raw/files: a storage-plane fault must not roll the boot digest back'
+  ["zfs-ready@raw-photos.service"]='mount probe for raw/photos: a storage-plane fault must not roll the boot digest back'
+  ["zfs-ready@raw-books.service"]='mount probe for raw/books: a storage-plane fault must not roll the boot digest back'
+  ["zfs-ready@raw-music.service"]='mount probe for raw/music: a storage-plane fault must not roll the boot digest back'
+  ["zfs-ready@raw-wallpapers.service"]='mount probe for raw/wallpapers: a storage-plane fault must not roll the boot digest back'
+  ["zfs-ready@raw-git.service"]='mount probe for raw/git: a storage-plane fault must not roll the boot digest back'
+  ["zfs-ready@raw-email.service"]='mount probe for raw/email: a storage-plane fault must not roll the boot digest back'
+  ["zfs-ready@raw-calendar.service"]='mount probe for raw/calendar: a storage-plane fault must not roll the boot digest back'
+  ["zfs-ready@raw-repo-archive.service"]='mount probe for raw/repo-archive: a storage-plane fault must not roll the boot digest back'
+  ["zfs-ready@cache.service"]='mount probe for cache: the model and Immich derived media are rebuildable, so an absent cache mount must not roll the boot digest back'
   ["cache-quota.service"]='applies the cache project quotas: a bound on rebuildable data is a storage-plane fault, and a quota that cannot be set is journaled rather than spending the boot counter'
 )
 # Judge a candidate whatever kind of unit it is. A `.service` carries a `Type`; a

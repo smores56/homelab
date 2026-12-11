@@ -311,7 +311,7 @@ c532af5bc69aab89a37f8999a531b55d7a34429c	boot	neither	neither	neither	hosts/serv
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	hosts/server/check/image.sh
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	hosts/server/runbook.md
 c532af5bc69aab89a37f8999a531b55d7a34429c	runtime	runtime	runtime	neither	lib/sysext/README.md
-c532af5bc69aab89a37f8999a531b55d7a34429c	boot	boot	boot	boot	lib/systemd/units/platform-update.service.in
+c532af5bc69aab89a37f8999a531b55d7a34429c	boot	boot	neither	neither	lib/systemd/units/platform-update.service.in
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	tests/deploy/edge-triggers.bats
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	tests/deploy/update-restart.bats
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	tests/docs.bats

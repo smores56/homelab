@@ -2,7 +2,7 @@
 
 ## Hard rules
 
-- This repository is human-merge only. Platform changes arrive as pull requests
+- This repository is human-merge only. Machine changes arrive as pull requests
   from a branch in this repository; a pull request receives no secret beyond the
   default `GITHUB_TOKEN` and the read-only plan credentials, and the write
   `cloudflare` environment remains on `main`. A pull request that changes
@@ -25,7 +25,7 @@
   operates (`hosts/server/runbook.md`, `hosts/laptop/runbook.md`,
   `hosts/edge/runbook.md`) with the exact commands; no TODO/TBD placeholders.
 
-## Platform conventions
+## Machine conventions
 
 - The machine is self-contained ([`docs/conventions.md`](docs/conventions.md)):
   no unit, script, image build, or check reads a `dotfiles` checkout or a
@@ -64,9 +64,9 @@
   Cloudflare OpenTofu (`tofu/`) owns the zone, and the VPS runs this
   repository's own signed image, `hosts/edge/` (`hosts/edge/runbook.md`).
 - `apps/` holds the source and unit tests of the image packages. Deploys are
-  pull-only and timer-triggered: the `platform-update.timer` unit itself runs
-  `bootc switch` for the platform plane, and `sysext-update.timer` merges the
-  signed runtime plane. greenboot owns the boot verdict.
+  pull-only and timer-triggered: `image-update.timer` runs `bootc upgrade` for
+  the boot plane, and `sysext-update.timer` merges the signed runtime plane.
+  greenboot owns the boot verdict.
 
 ## Before you commit
 

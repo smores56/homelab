@@ -39,13 +39,13 @@ else
   # --- 1. the committed config is the canonical render ----------------------
 
   if [[ ! -f $config ]]; then
-    fail "the committed config is the canonical $profile render" \
+    fail "the committed config is the canonical render" \
       '.sops.yaml is missing; every secrets/ ciphertext is keyed by it'
   elif python3 "$policy" render --profile "$profile" >"$tmp/rendered" 2>"$tmp/render.err"; then
     if cmp -s "$config" "$tmp/rendered"; then
-      ok "the committed config is the canonical $profile render"
+      ok "the committed config is the canonical render"
     else
-      fail "the committed config is the canonical $profile render" \
+      fail "the committed config is the canonical render" \
         '.sops.yaml differs from scripts/sops-policy.py; render it rather than editing a recipient'
       diff -u "$config" "$tmp/rendered" | sed -n '3,14p' | sed 's/^/     /'
     fi

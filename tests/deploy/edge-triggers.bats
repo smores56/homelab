@@ -4,8 +4,8 @@
 # window that makes a fresh box reachable.
 #
 # #1018 deleted the receiver, listener and Serve forward; #1010 kept the absence.
-# Since #1115 the edge has one trigger: platform-update.timer at 03:30,
-# which runs the shared deploy-update platform role. The poll, queue, drain and
+# Since #1115 the edge has one trigger: image-update.timer at 03:30,
+# which runs the shared deploy-update deploy-update role. The poll, queue, drain and
 # edge boot gate are gone.
 #
 #   bats tests/deploy/edge-triggers.bats
@@ -15,13 +15,13 @@ rootfs=hosts/edge/rootfs
 units=$rootfs/usr/lib/systemd/system
 containerfile=hosts/edge/Containerfile
 
-@test "the daily platform update ships and is enabled" {
+@test "the daily image update ships and is enabled" {
 	# the plane is rendered into the image, so the build's own render is what
 	# this asserts on
 	local out=$BATS_TEST_TMPDIR/plane
 	render_plane edge "$out"
-	local service=$out/platform-update.service
-	local timer=$out/platform-update.timer
+	local service=$out/image-update.service
+	local timer=$out/image-update.timer
 	[[ -f $service ]] || fail "$service is missing"
 	[[ -f $timer ]] || fail "$timer is missing"
 	assert grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$service"
@@ -29,8 +29,8 @@ containerfile=hosts/edge/Containerfile
 	assert grep -qxF 'OnFailure=deploy-page@%n.service' "$service"
 	assert grep -qxF 'SuccessExitStatus=SIGTERM' "$service"
 	assert grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$timer"
-	assert grep -qxF 'Unit=platform-update.service' "$timer"
-	assert grep -qE '^[[:space:]]+platform-update\.timer \\$' "$containerfile"
+	assert grep -qxF 'Unit=image-update.service' "$timer"
+	assert grep -qE '^[[:space:]]+image-update\.timer \\$' "$containerfile"
 }
 
 # The OnFailure target used to name a unit the edge image never shipped: the page
@@ -68,7 +68,7 @@ containerfile=hosts/edge/Containerfile
 @test "a night with nothing to switch still answers the check" {
 	out=$BATS_TEST_TMPDIR/quiet
 	render_plane edge "$out"
-	local service=$out/platform-update.service
+	local service=$out/image-update.service
 	assert grep -qxF 'ExecStartPost=-/usr/libexec/deploy-page --ok %n' "$service"
 	assert grep -qxF 'Environment=DEPLOY_PING_KEY=smoresnet-boot' "$service"
 	assert grep -qxF 'Environment=DEPLOY_PING_SECRET=/etc/homelab/notifications.yaml' "$service"

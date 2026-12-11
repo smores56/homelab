@@ -504,13 +504,13 @@ declare -A host_write_roots=(
 )
 
 #: Real writes outside every root above that are not storage: /boot and /sysroot
-#: are the bootc deployment platform-update writes, /tmp and /var/tmp are
+#: are the bootc deployment image-update writes, /tmp and /var/tmp are
 #: scratch. Naming them is the allowance, not a silent exclusion.
 #: `/run/homelab/secrets` (a tmpfs sops-decrypt rebuilds every boot) and
 #: `/etc/{luks,crypttab}` (provisioning) are deliberately outside this table.
 declare -A host_write_allowance=(
-  ["/boot"]=platform-update
-  ["/sysroot"]=platform-update
+  ["/boot"]=image-update
+  ["/sysroot"]=image-update
   ["/tmp"]=scratch
   ["/var/tmp"]=scratch
 )

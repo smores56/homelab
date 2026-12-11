@@ -26,7 +26,7 @@
 # resolves through the CDI spec that nvidia-cdi.service generates at
 # boot, which is why this unit is ordered after it.
 #
-# `User=1000:1000` follows the platform convention, and the state/agent-* datasets
+# `User=1000:1000` follows the shared convention, and the state/agent-* datasets
 # are owned by uid 1000 for it. The runtime image (agent-runtime) drops privileges
 # to uid 10000 internally, which is *not* honoured here on purpose: a container
 # uid that no dataset is owned by cannot write its own state. See the residual risk

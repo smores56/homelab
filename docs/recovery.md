@@ -282,7 +282,7 @@ with `/lock`, a reader restart or a reboot.
 
 ## Deploy, verify, rollback
 
-The daily `platform-update.timer` (03:30) is the only deploy path: the
+The daily update timer (03:30) is the only deploy path: the
 deployment tracks the published `edge:latest` tag, so the timer runs `bootc
 upgrade --apply --soft-reboot=auto`, which stages what the tag names and
 restarts into it only when the run staged something, in userspace when the
@@ -290,8 +290,8 @@ deployment allows it -- so the reader, the file server, the Caddyfile and the
 blob move together with the image. Nothing on the box polls GitHub.
 
 ```sh
-sudo systemctl start platform-update.service   # one window, now
-journalctl -u platform-update.service -n 50 --no-pager
+sudo systemctl start image-update.service   # one window, now
+journalctl -u image-update.service -n 50 --no-pager
 sudo bootc status
 sudo bootc rollback --apply                              # back to the previous deployment
 ```

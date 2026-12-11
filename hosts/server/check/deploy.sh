@@ -91,7 +91,7 @@ deploy_files=()
 while IFS= read -r file; do deploy_files+=("$file"); done < <(
   printf '%s\n' scripts/deploy-*.sh \
     hosts/server/rootfs/usr/share/homelab/deploy-units.txt \
-    lib/systemd/units/platform-update.service.in lib/systemd/units/platform-update.timer.in \
+    lib/systemd/units/image-update.service.in lib/systemd/units/image-update.timer.in \
     lib/systemd/units/sysext-update.service.in lib/systemd/units/sysext-update.timer.in \
     lib/systemd/units/sysext-boot.service.in \
     lib/systemd/units/boot-counter-arm.service.in lib/systemd/units/boot-counter.service.in \
@@ -119,7 +119,7 @@ else
 fi
 
 # Every timer this tree ships must be started, or it silently never fires. The
-# platform plane's timer is rendered at build time and is not in this glob:
+# boot plane's timer is rendered at build time and is not in this glob:
 # scripts/check/plane-graph.sh holds it against the enable list instead.
 #
 # A timer the payload ships (SDLC #1239) is not in the image, so the image cannot

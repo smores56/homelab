@@ -178,7 +178,7 @@ gateway_is_writable_state_under_hardening() { # quadlet
   grep -q '^ReadOnly=false$' "$1" && grep -q '^NoNewPrivileges=true$' "$1"
 }
 
-# nanobot runs unprivileged from the start, so the platform uid is declared rather
+# nanobot runs unprivileged from the start, so the shared uid is declared rather
 # than reached through an image-side remap, and there is no capability left to
 # keep.
 gateway_runs_as_uid_1000() { # quadlet
@@ -378,7 +378,7 @@ unset _q
 }
 
 # A config seeded before this feature exists on disk and the seed is `cp -n`, so
-# the platform-owned fields are reconciled at every boot instead.
+# the image-owned fields are reconciled at every boot instead.
 @test "the seed reconciles both deployments' tinyfish entry and whitelist" {
   grep -qF 'tools.setdefault("mcp_servers", {})["tinyfish"]' "$seed_script" &&
     grep -qF 'SUBNET = "10.89.0.0/16"' "$seed_script" &&

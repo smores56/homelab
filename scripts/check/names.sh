@@ -510,7 +510,7 @@ else
 fi
 
 # --- 8. a name a layer above already owns --------------------------------------
-# The laptop runs this platform and a `dotfiles` user session, and any host runs
+# The laptop runs this homelab image and a `dotfiles` user session, and any host runs
 # its base image's units, and a bare name is the one shape that can collide
 # between the layers: whichever unit started is not something the name says. The
 # list is static by design -- see names.shadow.

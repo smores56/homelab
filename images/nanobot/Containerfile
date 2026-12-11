@@ -136,7 +136,7 @@ RUN python -m venv /opt/nanobot \
     && mkdir -p /opt/nanobot/cache/tiktoken \
     && /opt/nanobot/bin/python -c 'import tiktoken; tiktoken.get_encoding("cl100k_base")'
 
-# uid 1000 is the platform convention and the owner of both state datasets. The
+# uid 1000 is the shared convention and the owner of both state datasets. The
 # account exists so Python's getpwuid calls resolve; nothing is created in its
 # home, which is the mounted dataset.
 RUN groupadd -g 1000 nanobot \

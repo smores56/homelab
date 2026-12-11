@@ -7,7 +7,7 @@ other documents link to this page instead of restating it.
 | --- | --- |
 | Machine: what must run headless or be advertised by a host | `homelab` |
 | Human-interactive environment | `dotfiles` |
-| Archived predecessor of the platform image | `smorespro-image` |
+| Archived predecessor of the laptop image | `smorespro-image` |
 
 ## The boundary
 
@@ -113,7 +113,7 @@ lib/
   containers/   policy, registries.d, cosign.pub
   greenboot/    required checks
   hosts.d/      <host>.env: what only that host decides
-  systemd/      units/: the platform plane's templates, and the renderer
+  systemd/      units/: the boot plane's templates, and the renderer
   ssh/          authorized-keys.d/: the one key every host reads
   sudoers/      the sudoers gate
   pins.env      shared tool pins
@@ -141,7 +141,7 @@ docs/           flat topic pages
   `README.md` and `switch.md`. `tang/` is the same shape for a Fedora IoT host:
   its `pins.env` holds the arm64 base and its one vendored tarball, and its
   `rootfs/` is the whole delivery because Fedora IoT ships the boot chain.
-- The platform plane is the one exception, and it is a parameterised body rather
+- The boot plane is the one exception, and it is a parameterised body rather
   than a shared tree: one authored unit per role in `lib/systemd/units/*.in`,
   that host's values in `lib/hosts.d/<host>.env`, and
   `lib/systemd/render-units.py` writing each template under its own basename
@@ -186,7 +186,7 @@ symlink outlives a rollback that removes what it points at.
 
 A change lands through its own artifact, never by an operator's hand:
 
-- A boot change is a merge: `platform-update.timer` runs `bootc upgrade` in the
+- A boot change is a merge: the daily update timer runs `bootc upgrade` in the
   host's window, and every image tracks `<IMAGE_REPO>:latest`, so the run stages
   whatever the publisher signed last and does nothing at all when the tag has not
   moved. `--apply` restarts into what the run staged, and only then -- in
@@ -285,15 +285,15 @@ a consumer's mount mode is checked against.
 All SOPS ciphertext is JSON, one file per consumer domain, with one registry of
 what each file holds.
 
-- Platform: `secrets/boot.json`, `secrets/apps.json`, `secrets/agents.json`,
+- Machine: `secrets/boot.json`, `secrets/apps.json`, `secrets/agents.json`,
   `secrets/cloudflare.json`. `dotfiles` holds one file for its own domain, and
   both use the same layout.
 - `secrets/index.json` is the owner and consumer registry: every output names
   its bundle, key, consumer, owner, group, mode, and output shape. The rendered
   manifest is never hand-edited.
 - `.sops.yaml` and the dotfiles SOPS config are generated policy, never
-  ciphertext. The platform owns the canonical policy; `dotfiles` vendors a
-  byte-identical copy and drift-checks toward it, and platform CI never fetches
+  ciphertext. This repository owns the canonical policy; `dotfiles` vendors a
+  byte-identical copy and drift-checks toward it, and CI never fetches
   `dotfiles`.
 - Secret keys are `snake_case` in SOPS and hyphenated only where a runtime name
   requires it (`app-<name>-<secret>`, Podman secret names). That transform is

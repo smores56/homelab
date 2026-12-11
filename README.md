@@ -11,7 +11,7 @@ The machine is self-contained: no unit, script, image build, or check reads a
 [`docs/conventions.md`](docs/conventions.md) is the boundary and the naming rule
 the homelab repositories share.
 
-Agents propose platform changes by pull request; the owner merges. No PR workflow
+Agents propose machine changes by pull request; the owner merges. No PR workflow
 can read a secret.
 
 ## Layout

@@ -16,7 +16,7 @@
 #
 # ReadOnly=false is deliberate: nanobot writes its config, sessions, workspace
 # and caches under the instance root (/opt/data), which is the mounted dataset
-# and its only write target. User=1000 is the platform convention and the owner
+# and its only write target. User=1000 is the shared convention and the owner
 # of the dataset; the runtime runs unprivileged from the start, so every
 # capability drops.
 #

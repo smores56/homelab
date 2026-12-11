@@ -4,7 +4,7 @@
 # #1058).
 #
 # `scripts/sops-policy.py` is canonical in this repository. `.sops.yaml` is its
-# platform render, and the keyless `check --repo` covers every tracked
+# committed render, and the keyless `check --repo` covers every tracked
 # ciphertext's recipient block. scripts/check/sops-drift.sh owns both rules; no
 # fetch, no dotfiles checkout, no identity.
 #
@@ -122,17 +122,17 @@ mutation_fails() {
 # A recipient edited by hand is the failure this whole check exists for: that
 # identity stops decrypting the next ciphertext, and only the host notices.
 @test "a config with an edited recipient fails the comparison" {
-    mutation_fails 'the committed config is the canonical platform render' \
+    mutation_fails 'the committed config is the canonical render' \
         sed -i 's/^  - &yk3 .*/  - \&yk3 age1replaced/' .sops.yaml
 }
 
 @test "a config with an edited creation rule fails the comparison" {
-    mutation_fails 'the committed config is the canonical platform render' \
+    mutation_fails 'the committed config is the canonical render' \
         sed -i 's|^  - path_regex: .*|  - path_regex: ^secrets/.*$|' .sops.yaml
 }
 
 @test "a missing config fails the comparison" {
-    mutation_fails 'the committed config is the canonical platform render' \
+    mutation_fails 'the committed config is the canonical render' \
         rm -f .sops.yaml
 }
 

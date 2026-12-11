@@ -4,11 +4,11 @@
 # sysext: the runtime extension this image carries. The compositor, its portal and
 # the session config live in the extension, so the image needs the pieces that let
 # the plane land and stay: a trust anchor for the merge, the updater rendered from
-# the platform templates, and the boot fetch that installs the extension before
+# the shared templates, and the boot fetch that installs the extension before
 # greetd when the merged tree does not carry the compositor.
 
 if grep -qxF 'COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt' Containerfile &&
-  grep -qxF 'COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/' Containerfile; then
+  grep -qxF 'COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/image-update*.in /run/build/units/' Containerfile; then
   ok "the image ships the merge's trust anchor and renders the sysext units"
 else
   bad "the image ships the merge's trust anchor and renders the sysext units"
@@ -25,11 +25,11 @@ else
 fi
 
 # This host's template set, stated by the one COPY line: the sysext units it runs
-# and the platform update pair it stages. A full render would add the page and the
+# and the image update pair it stages. A full render would add the page and the
 # tailnet join, which are not this host's -- and the update it does render takes
 # no argument, so a stage never becomes a reboot.
 if ! grep -qF 'lib/systemd/units/ /run/build/units/' Containerfile &&
-  grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service" Containerfile &&
+  grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/image-update.service" Containerfile &&
   grep -qF "grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)'" Containerfile; then
   ok "the laptop renders its own template set and its update only stages"
 else

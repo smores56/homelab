@@ -21,7 +21,7 @@ load helpers
 @test "the server runbook holds the daily deploy and greenboot rollback drill" {
     runbook=hosts/server/runbook.md
     assert grep -qF '4.10 Daily deploy and greenboot rollback drill' "$runbook"
-    for timer in platform-update.timer state-snapshot.timer; do
+    for timer in image-update.timer state-snapshot.timer; do
         assert grep -qF "$timer" "$runbook"
     done
     assert grep -qF 'grub2-editenv /boot/grub2/grubenv list' "$runbook"
@@ -101,7 +101,7 @@ load helpers
     drill=$(sed -n '/^## 8\. The staged-update drill/,$p' hosts/laptop/runbook.md)
     assert grep -qF '### Observation — after every window' <<<"$drill"
     assert grep -qF '### Rollback rehearsal' <<<"$drill"
-    assert grep -qF 'systemctl list-timers platform-update.timer' <<<"$drill"
+    assert grep -qF 'systemctl list-timers image-update.timer' <<<"$drill"
     # shellcheck disable=SC2088 # a literal ~ in prose is the path the reminder writes
     assert grep -qF '~/.local/state/bootc-update-pending' <<<"$drill"
     assert grep -qF 'rpm-ostree status' <<<"$drill"
@@ -223,7 +223,7 @@ load helpers
 @test "the edge runbook holds its drill and the edge update timer" {
     runbook=hosts/edge/runbook.md
     assert grep -qF 'Daily deploy and greenboot rollback drill (edge)' "$runbook"
-    assert grep -qF 'platform-update.timer' "$runbook"
+    assert grep -qF 'image-update.timer' "$runbook"
     assert grep -qF 'boot-counter-arm.service' "$runbook"
 }
 

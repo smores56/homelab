@@ -233,7 +233,7 @@ gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 \
 ```
 
 **The box pulls it at 03:30, not at the dispatch.**
-`platform-update.timer` fires at 03:30 and starts `platform-update.service`, whose
+`image-update.timer` fires at 03:30 and starts `image-update.service`, whose
 whole `ExecStart` is `bootc upgrade --apply --soft-reboot=auto`: the deployment
 tracks the published tag (`edge:latest`), so the pull follows it, stages what it
 finds, and `--apply` takes the restart only when the run staged something -- a
@@ -245,7 +245,7 @@ reference. 03:30 is when the box moves, and greenboot judges that boot.
 To move the box before its window, start that unit; it is the only lever:
 
 ```sh
-sudo systemctl start platform-update.service
+sudo systemctl start image-update.service
 ```
 
 `bootc upgrade --check` is the read-only probe: it pulls metadata, changes no
@@ -253,8 +253,8 @@ deployment, and answers whether the tag has moved.
 
 ```sh
 sudo bootc upgrade --check      # "No update available" until the tag moves
-systemctl list-timers platform-update.timer
-journalctl -u platform-update.service --no-pager -n 50
+systemctl list-timers image-update.timer
+journalctl -u image-update.service --no-pager -n 50
 sudo bootc status               # the booted image names a tag, not a digest
 sudo grub2-editenv /boot/grub2/grubenv list
 # boot_success=1, boot_counter=3, no default — the counter at rest
@@ -311,7 +311,7 @@ Without that file the page is a journal line instead of a page, which is the
 failure mode to know before trusting the box to shout.
 
 A successful window ends with the restart it asked bootc for, and systemd sends
-that restart as `SIGTERM` to `platform-update.service`. The unit names the signal
+that restart as `SIGTERM` to `image-update.service`. The unit names the signal
 in `SuccessExitStatus=SIGTERM` because `Type=oneshot` is the one service type
 systemd does not already read `SIGTERM` as a clean exit for: a staged update that
 restarts is `success`, not `failed`, and `OnFailure=` is never requested on that
@@ -409,8 +409,8 @@ maintenance window rather than a spare box — there is one edge.
 last boot was judged green:
 
 ```sh
-systemctl list-timers platform-update.timer      # NEXT 03:30, LAST the last run
-journalctl -b -u platform-update.service --no-pager
+systemctl list-timers image-update.timer      # NEXT 03:30, LAST the last run
+journalctl -b -u image-update.service --no-pager
 # one `bootc switch` per window, no `Failed with result 'exit-code'`
 sudo bootc status                                          # booted: what runs now
 sudo grub2-editenv /boot/grub2/grubenv list                # boot_success=1, boot_counter=3
@@ -443,7 +443,7 @@ deployment, and then a green boot after the removal that puts
 
 ### Soft reboot, and forcing a full one
 
-`platform-update.service` runs `bootc upgrade --apply --soft-reboot=auto`: a
+`image-update.service` runs `bootc upgrade --apply --soft-reboot=auto`: a
 deployment that can take a soft reboot -- same kernel, initramfs, kargs and
 bootloader, and an SELinux store that matches the incoming image's -- restarts
 userspace instead of the box, and one that cannot takes the full reboot as
@@ -499,7 +499,7 @@ change, not a flag change.
 
 ### Move the box into the homelab namespace (copy-first cutover)
 
-The live edge predates the shared `homelab` namespace and the current platform
+The live edge predates the shared `homelab` namespace and the current boot
 plane. The cutover is copy-first: the old state is copied to `/etc/homelab` and
 `/var/lib/homelab`, the deployment switches to `edge:latest`, and the legacy
 paths are removed only after the new boot is green. An automatic or manual
@@ -729,14 +729,14 @@ Only a green greenboot verdict and five answering names allow cleanup:
 
 ```sh
 sudo bootc status                     # names edge:latest, not @sha256:
-systemctl list-timers platform-update.timer sysext-update.timer
-sudo systemctl cat platform-update.service
+systemctl list-timers image-update.timer sysext-update.timer
+sudo systemctl cat image-update.service
 systemd-sysext status
 sudo systemctl show -p Result -p ExecMainStatus greenboot-healthcheck.service
 ```
 
 Expected: the booted deployment names `edge:latest`; both timers are active;
-`platform-update.service` carries
+`image-update.service` carries
 `ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto` and
 `OnFailure=deploy-page@%n.service`; the sysext baseline is merged; the
 healthcheck is `success`/`0`.
@@ -796,7 +796,7 @@ Keep the backup and the preserved legacy extension until the first scheduled
 update path works:
 
 ```sh
-journalctl -u platform-update.service --no-pager -n 80
+journalctl -u image-update.service --no-pager -n 80
 sudo bootc upgrade --check
 ```
 

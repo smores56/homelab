@@ -73,7 +73,7 @@ mutation_fails() {
 
 @test "a timer the image never enables fails the graph" {
     mutation_fails 'never enables it' \
-        sed -i 's|platform-update.timer|nothing.timer|' hosts/edge/Containerfile
+        sed -i 's|image-update.timer|nothing.timer|' hosts/edge/Containerfile
 }
 
 @test "a staged secret the runbook no longer names fails the graph" {

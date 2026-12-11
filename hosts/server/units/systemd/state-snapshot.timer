@@ -4,7 +4,7 @@ Documentation=https://github.com/smores56/homelab
 
 [Timer]
 # 02:30 in the host's zone: after the 21:00 Immich dump and the midnight R2
-# backup, and before the 03:00 platform update, so the restore point is taken
+# backup, and before the 03:00 image update, so the restore point is taken
 # while nothing else is writing and a rollback never competes with a reboot.
 OnCalendar=*-*-* 02:30:00
 AccuracySec=1m

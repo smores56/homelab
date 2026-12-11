@@ -17,7 +17,7 @@ Before=shutdown.target
 Type=oneshot
 ExecStart=/usr/libexec/state-snapshot
 # The bound is the net under a wedged registry: the timer's window closes before
-# the platform update's 03:00 reboot, so a run that reaches this one is cut rather
+# the image update's 03:00 reboot, so a run that reaches this one is cut rather
 # than left to compete with a boot.
 TimeoutStartSec=1500
 UMask=0077

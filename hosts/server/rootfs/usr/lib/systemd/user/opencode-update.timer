@@ -6,7 +6,7 @@ Description=Update OpenCode weekly
 ConditionUser=smores
 
 [Timer]
-# Sunday morning, away from the nightly backup window and the platform update.
+# Sunday morning, away from the nightly backup window and the image update.
 # A delayed start keeps the download off the exact minute every host wakes up.
 OnCalendar=Sun *-*-* 04:00:00
 RandomizedDelaySec=1h

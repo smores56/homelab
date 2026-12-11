@@ -156,7 +156,7 @@ require_stopped() {
     syncthing.service agent-local.service agent-general.service agent-config.service \
     source-watch.service repo-archive.service tailscale-serve.service \
     restic-backup-ssd.timer restic-backup-hdd.timer restic-backup-r2.timer \
-    restic-verify.timer platform-update.timer; do
+    restic-verify.timer image-update.timer; do
     systemctl is-active --quiet "$unit" 2>/dev/null && bad="$bad $unit"
   done
   [[ -z $bad ]] || die "still active:$bad; stop them before the move"

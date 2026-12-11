@@ -84,9 +84,9 @@ when `--check` sees a newer release; it has nothing to say about the base.
 
 The laptop never reboots itself. The image follows
 `ghcr.io/smores56/homelab/laptop:latest` and stages whatever that tag names:
-the rendered `platform-update.service` runs `bootc upgrade`, and on this host it
+the rendered `image-update.service` runs `bootc upgrade`, and on this host it
 takes no argument (`lib/hosts.d/laptop.env` sets `PLANE_UPGRADE_ARGS` empty), so
-the run stages a deployment and returns. `platform-update.timer` is the one
+the run stages a deployment and returns. `image-update.timer` is the one
 trigger: `OnCalendar=daily` and `Persistent=true`, because a laptop that is shut
 or asleep at its window is the normal case rather than an outage.
 `ostree-finalize-staged` applies the staged deployment at the next shutdown a
@@ -105,7 +105,7 @@ A staged deployment waits for a person, so the session has to say so.
 greetd's autologin session is not a login shell, so `/etc/profile.d` would never
 run for the only user this laptop has -- and at the start of every session it
 reads `rpm-ostree status`, shows a `notify-send` reminder naming the version
-`platform-update` staged, and writes the marker the prompt reads:
+`image-update` staged, and writes the marker the prompt reads:
 
 | Marker | Content |
 | --- | --- |
@@ -118,8 +118,8 @@ reboot that would do nothing.
 Only a publish and a reboot prove the live half (SDLC #1020):
 
 ```sh
-systemctl list-timers platform-update.timer       # the next daily window
-systemctl cat platform-update.service             # one ExecStart, and it omits --apply
+systemctl list-timers image-update.timer       # the next daily window
+systemctl cat image-update.service             # one ExecStart, and it omits --apply
 rpm-ostree status                                 # a staged deployment, booted one unchanged
 uptime -s                                         # the session that staged it survived
 cat ~/.local/state/bootc-update-pending           # what the fresh session was told

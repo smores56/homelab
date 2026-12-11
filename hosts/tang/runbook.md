@@ -389,7 +389,7 @@ Keep the LAN SSH open: it is the break-glass path when the tailnet is down.
 
 ## 5. The image and the Tang keys
 
-The stock image is the platform; this repository's image is the Tang server. The
+The stock image is the base; this repository's image is the Tang server. The
 first switch has one trap: `bootc switch --enforce-container-sigpolicy` uses the
 running host's `/etc/containers/policy.json`, and stock Fedora IoT ships a policy
 whose default is `insecureAcceptAnything`. Stage this repository's policy, its
@@ -483,7 +483,7 @@ sudo bootc status
 
 Do not restore keys unless the booted deployment is a Tang image and the switch
 to `:latest` is staged. A stock deployment under the booted one is the state
-that can strand the Pi with no `tangd` and no `platform-update.timer`.
+that can strand the Pi with no `tangd` and no `image-update.timer`.
 
 ### Restore the key set from the kit
 
@@ -667,15 +667,15 @@ a fresh key for `tag:pi` and repeat this section, including the keyed reboot.
 ## 9. Updating
 
 This host stages and a person reboots -- the fleet's update rule, stated once in
-`docs/conventions.md` ("Delivery"). `platform-update.timer` fires Sunday at
+`docs/conventions.md` ("Delivery"). `image-update.timer` fires Sunday at
 04:30, after smortress and the edge; its whole command is `bootc upgrade`, which
 stages the deployment the tag names and stops.
 
 ```sh
 # on the Pi
-systemctl list-timers platform-update.timer
+systemctl list-timers image-update.timer
 sudo bootc upgrade --check      # read-only: has the tag moved?
-sudo systemctl start platform-update.service
+sudo systemctl start image-update.service
 sudo bootc status               # the staged deployment
 sudo systemctl reboot           # only when smortress is not due to come up
 ```

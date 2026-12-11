@@ -363,8 +363,8 @@ COPY hosts/laptop/rootfs/ /
 # The runtime extension (SDLC #1243): the session config lives under /usr/share
 # and arrives as a signed DDI, so changing it is not a change to this image. The
 # merge verifies the DDI's verity signature against the trust anchor shipped
-# here, and the platform templates render this host's updater. The template set is
-# this host's two: the sysext units it runs and the platform update pair, because
+# here, and the shared templates render this host's updater. The template set is
+# this host's two: the sysext units it runs and the image update pair, because
 # bootc updates on the laptop stage and wait for a person -- the rendered service
 # takes no argument, and the timer is persistent because a laptop asleep at its
 # window is the normal case. The rendered pair is the whole update path; the
@@ -372,7 +372,7 @@ COPY hosts/laptop/rootfs/ /
 # The trust anchor is .crt: the userspace validator enumerates only *.crt, and
 # the kernel keyring has no cert for a runtime extension (SDLC #1344).
 COPY lib/containers/sysext-verity.pem /usr/lib/verity.d/homelab-sysext.crt
-COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/platform-update*.in /run/build/units/
+COPY lib/systemd/render-units.py lib/systemd/units/sysext-*.in lib/systemd/units/image-update*.in /run/build/units/
 # The zone installer is the tree's one shared firewall unit (lib/systemd/units/
 # firewall-zones.service.in); it is copied beside the update pair so this host
 # renders it rather than shipping a second body of the same name.
@@ -435,7 +435,7 @@ RUN set -eux; \
 # bootc images enable units at build time; the generator picks the rest up
 # from their [Install] sections.
 #
-# bootc updates are staged, never applied: the rendered platform-update.service
+# bootc updates are staged, never applied: the rendered image-update.service
 # takes no argument, so a run stages a deployment and returns, and that deployment
 # applies at the next shutdown a person asked for -- a laptop that reboots itself
 # mid-session lands at the disk's FIDO2 prompt with nobody there to touch the key.
@@ -459,7 +459,7 @@ RUN set -eux; \
       nym-vpnd.service \
       sysext-update.timer \
       sysext-boot.service \
-      platform-update.timer \
+      image-update.timer \
       sysext-first-boot.service; \
     systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer; \
     systemctl set-default graphical.target
@@ -479,10 +479,10 @@ RUN set -eux; \
     test -r /usr/libexec/lib/log.sh; \
     test -e /usr/lib/verity.d/homelab-sysext.crt; \
     test -e /usr/lib/systemd/system/systemd-sysext.service.d/10-signed.conf; \
-    grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/platform-update.service; \
-    ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)' /usr/lib/systemd/system/platform-update.service; \
-    grep -qxF 'Persistent=true' /usr/lib/systemd/system/platform-update.timer; \
-    test -e /etc/systemd/system/timers.target.wants/platform-update.timer; \
+    grep -qxF 'ExecStart=/usr/bin/bootc upgrade' /usr/lib/systemd/system/image-update.service; \
+    ! grep -qE '^ExecStart(=|Pre=|Post=).*(--apply|bootc switch|skopeo)' /usr/lib/systemd/system/image-update.service; \
+    grep -qxF 'Persistent=true' /usr/lib/systemd/system/image-update.timer; \
+    test -e /etc/systemd/system/timers.target.wants/image-update.timer; \
     test -L /etc/systemd/system/bootc-fetch-apply-updates.timer; \
     test ! -e /usr/lib/systemd/system/deploy-page@.service
 

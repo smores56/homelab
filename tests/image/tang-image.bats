@@ -59,7 +59,7 @@ a token lands in the tree|no private key or token in the tree|hosts/tang/rootfs/
 the greenboot check stops reading the advert|greenboot's tang assertion defines assertions() and checks the advert once keys exist|lib/greenboot/assertions.d/tang/10-health.sh|s#tang-show-keys 7654#true#
 the greenboot assertion stops defining assertions()|greenboot's tang assertion defines assertions() and checks the advert once keys exist|lib/greenboot/assertions.d/tang/10-health.sh|s#^assertions() {#assertions_gone() {#
 the greenboot runner stops shipping|the Containerfile installs the greenboot runner at /etc/greenboot/check/required.d/10-health.sh|hosts/tang/Containerfile|s#/etc/greenboot/check/required.d/10-health.sh#/etc/greenboot/assertions.d/10-health.sh#
-the policy table names another key|the host rejects by default and trusts only the platform repository under the tang key|lib/containers/policy.d/tang.json|s#/etc/pki/containers/homelab.pub#/etc/pki/containers/other.pub#
+the policy table names another key|the host rejects by default and trusts only the homelab repository under the tang key|lib/containers/policy.d/tang.json|s#/etc/pki/containers/homelab.pub#/etc/pki/containers/other.pub#
 EOF
 }
 
