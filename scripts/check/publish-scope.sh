@@ -295,7 +295,10 @@ runtime_patterns=()
 if $has_extension; then
   runtime_patterns+=(
     "hosts/$host/sysext/**"
-    lib/sysext/**
+    # The recipe's programs, not the page beside them: a document cannot change
+    # a byte the DDI carries, and matching `lib/sysext/**` republished every
+    # host's extension when #371 edited `lib/sysext/README.md`.
+    lib/sysext/*.sh
     "lib/hosts.d/$host.env"
     "$sysext_shared"
     "$sysext_caller"

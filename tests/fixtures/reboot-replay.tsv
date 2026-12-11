@@ -52,7 +52,7 @@ ae519d552df9d567a76e27e419c1cf82aa91b247	neither	neither	neither	neither	tests/t
 6e03d97901e83848507958ef1beed29cb269895f	neither	neither	neither	neither	hosts/server/runbook.md
 6e03d97901e83848507958ef1beed29cb269895f	boot	neither	neither	neither	hosts/server/scripts/init-zpool.sh
 6e03d97901e83848507958ef1beed29cb269895f	neither	neither	neither	neither	hosts/server/scripts/migrate-raw-root.sh
-6e03d97901e83848507958ef1beed29cb269895f	runtime	neither	neither	neither	hosts/server/scripts/repo-archive-capture.sh
+6e03d97901e83848507958ef1beed29cb269895f	neither	neither	neither	neither	hosts/server/scripts/repo-archive-capture.sh
 6e03d97901e83848507958ef1beed29cb269895f	boot	neither	neither	neither	hosts/server/scripts/storage-layout.sh
 6e03d97901e83848507958ef1beed29cb269895f	boot	neither	neither	neither	hosts/server/scripts/zfs-ready.sh
 6e03d97901e83848507958ef1beed29cb269895f	neither	neither	neither	neither	tests/core/app-quadlets-datasets.bats
@@ -107,7 +107,7 @@ bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	runtime	neither	neither	neither	hosts/s
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	runtime	neither	neither	neither	hosts/server/units/systemd/agent-mail-stream.service
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	runtime	neither	neither	neither	hosts/server/units/systemd/restic-backup@.service
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	boot	neither	neither	neither	hosts/server/units/systemd/zpool.service
-bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	runtime	runtime	runtime	neither	lib/sysext/README.md
+bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	neither	neither	neither	neither	lib/sysext/README.md
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	neither	neither	neither	neither	tests/core/agent-recovery.bats
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	neither	neither	neither	neither	tests/core/app-quadlets-agents.bats
 bdf9bbfa6b20e928b8e8c5314e4c66f597bbd13c	neither	neither	neither	neither	tests/core/app-quadlets-collections.bats
@@ -310,7 +310,7 @@ c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	hosts/e
 c532af5bc69aab89a37f8999a531b55d7a34429c	boot	neither	neither	neither	hosts/server/Containerfile
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	hosts/server/check/image.sh
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	hosts/server/runbook.md
-c532af5bc69aab89a37f8999a531b55d7a34429c	runtime	runtime	runtime	neither	lib/sysext/README.md
+c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	lib/sysext/README.md
 c532af5bc69aab89a37f8999a531b55d7a34429c	boot	boot	neither	neither	lib/systemd/units/platform-update.service.in
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	tests/deploy/edge-triggers.bats
 c532af5bc69aab89a37f8999a531b55d7a34429c	neither	neither	neither	neither	tests/deploy/update-restart.bats
@@ -424,7 +424,7 @@ def752658b2507745dd4ebe9dcbb231477876ec4	neither	neither	neither	neither	tests/d
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	hosts/server/runbook.md
 6add27faffb5ae9c9c927ab95ac79243bed625e2	runtime	neither	neither	neither	hosts/server/scripts/tailscale-serve.sh
 6add27faffb5ae9c9c927ab95ac79243bed625e2	both	neither	neither	neither	hosts/server/sysext/payload.tsv
-6add27faffb5ae9c9c927ab95ac79243bed625e2	runtime	runtime	runtime	neither	lib/sysext/README.md
+6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	lib/sysext/README.md
 6add27faffb5ae9c9c927ab95ac79243bed625e2	runtime	both	runtime	neither	lib/sysext/stage.sh
 6add27faffb5ae9c9c927ab95ac79243bed625e2	boot	boot	boot	neither	scripts/sysext-update.sh
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	tests/deploy/sysext-update.bats
@@ -451,7 +451,7 @@ a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/pyt
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/python/data_plane/collectors/stream/imap_daemon.py
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/python/data_plane/collectors/stream/imap_wire.py
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/python/data_plane/tests/test_imap_stream.py
-a4b2584f5a03f15093b71566604d346eae01db9a	runtime	runtime	runtime	neither	lib/sysext/README.md
+a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/sysext/README.md
 a4b2584f5a03f15093b71566604d346eae01db9a	runtime	runtime	runtime	neither	lib/sysext/zellij-payload.sh
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	scripts/boot-inputs.sh
 a4b2584f5a03f15093b71566604d346eae01db9a	boot	boot	boot	boot	scripts/build-image.sh
@@ -506,7 +506,7 @@ ee8d33bbe7b0b1d9faba650f2190b949ec1b62b5	neither	neither	neither	neither	hosts/e
 ee8d33bbe7b0b1d9faba650f2190b949ec1b62b5	neither	runtime	neither	neither	hosts/edge/rootfs/usr/share/homelab/Caddyfile
 ee8d33bbe7b0b1d9faba650f2190b949ec1b62b5	neither	neither	neither	neither	hosts/edge/runbook.md
 ee8d33bbe7b0b1d9faba650f2190b949ec1b62b5	neither	neither	neither	neither	hosts/server/runbook.md
-ee8d33bbe7b0b1d9faba650f2190b949ec1b62b5	runtime	runtime	runtime	neither	lib/sysext/README.md
+ee8d33bbe7b0b1d9faba650f2190b949ec1b62b5	neither	neither	neither	neither	lib/sysext/README.md
 ee8d33bbe7b0b1d9faba650f2190b949ec1b62b5	neither	neither	neither	neither	tests/image/edge-image.bats
 ee8d33bbe7b0b1d9faba650f2190b949ec1b62b5	neither	neither	neither	neither	tests/tofu/check.bats
 ee8d33bbe7b0b1d9faba650f2190b949ec1b62b5	neither	neither	neither	neither	tofu/README.md

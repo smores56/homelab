@@ -269,6 +269,15 @@ assert scopes["no/such/path"] == "neither", scopes
 PY
 }
 
+@test "the recipe's README does not republish the extension" {
+	# Only the recipe's programs are inputs to the DDI. The page beside them is
+	# a document, and a change there cannot move a byte a host merges: #371
+	# edited it and republished edge's extension with no payload change.
+	run "$checker" lib/sysext/README.md
+	assert_success
+	assert_output "neither"$'\t'"lib/sysext/README.md"
+}
+
 @test "a caller with the classifier and no path list is a trigger" {
 	# The cutover shape: the caller keeps its workflow and its inputs, delegates
 	# the trigger to classify-push.yml, and has no paths: block to drift.
