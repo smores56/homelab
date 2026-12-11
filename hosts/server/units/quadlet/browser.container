@@ -14,11 +14,11 @@
 # below needs no Exec flags.
 #
 # The image ships DejaVu and no fontconfig default, so CJK pages render as tofu.
-# The two mounts fix that without a second image: the extension installs Noto
-# Sans CJK (hosts/server/sysext/payload.tsv), and the alias file names it as the
-# fallback face. Both are read-only, and a missing directory mounts empty rather
-# than failing, so the unit still starts on a host whose extension predates the
-# font.
+# The extension installs Noto Sans CJK (hosts/server/sysext/packages.txt) and
+# the mount below hands the container the face; the RPM's own fontconfig
+# snippets name it as the sans-serif and monospace fallback. Only the font
+# directory is mounted, never a single file: a bind of one missing file makes
+# Podman refuse to start the container, while a missing directory mounts empty.
 #
 # There is no dataset and no ReadOnly: the profile is container-local, so a
 # restart forgets cookies and logins, and Chromium needs the writable tree.
@@ -34,7 +34,6 @@ AutoUpdate=registry
 ContainerName=browser
 PublishPort=127.0.0.1:9222:9222
 Volume=/usr/share/fonts/google-noto-sans-cjk-vf-fonts:/usr/share/fonts/google-noto-sans-cjk-vf-fonts:ro
-Volume=/usr/share/fontconfig/conf.avail/60-browser-cjk.conf:/etc/fonts/conf.d/60-browser-cjk.conf:ro
 ShmSize=1g
 NoNewPrivileges=true
 
