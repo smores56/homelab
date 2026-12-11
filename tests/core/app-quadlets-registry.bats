@@ -95,3 +95,87 @@ setup() {
     <<<"$policy"
   assert_success
 }
+
+@test "the mirror config tries Zot first and keeps the primary registry as fallback" {
+  local scope mirror
+  while IFS='|' read -r scope mirror; do
+    run python3 - hosts/server/rootfs/etc/containers/registries.conf.d/50-zot.conf \
+      "$scope" "$mirror" <<'PY'
+import sys, tomllib
+
+path, prefix, mirror = sys.argv[1:]
+with open(path, "rb") as config:
+    data = tomllib.load(config)
+for registry in data.get("registry", []):
+    if registry.get("prefix") != prefix:
+        continue
+    if registry.get("location") != prefix:
+        sys.exit(1)
+    if registry.get("mirror") != [{"location": mirror, "insecure": True}]:
+        sys.exit(1)
+    sys.exit(0)
+sys.exit(1)
+PY
+    assert_success
+  done <<'EOS'
+docker.io|127.0.0.1:5000/docker-images
+ghcr.io/immich-app|127.0.0.1:5000/ghcr-images/immich-app
+ghcr.io/ggml-org|127.0.0.1:5000/ghcr-images/ggml-org
+EOS
+}
+
+@test "the mirror config leaves the built and Zot namespaces direct" {
+  run python3 - hosts/server/rootfs/etc/containers/registries.conf.d/50-zot.conf <<'PY'
+import sys, tomllib
+
+with open(sys.argv[1], "rb") as config:
+    data = tomllib.load(config)
+registries = data.get("registry", [])
+if len(registries) != 3:
+    sys.exit(1)
+for registry in registries:
+    locations = [registry.get("prefix", ""), registry.get("location", "")]
+    locations += [mirror.get("location", "") for mirror in registry.get("mirror", [])]
+    for location in locations:
+        if location == "ghcr.io" or location.startswith(
+            ("ghcr.io/smores56", "ghcr.io/project-zot")
+        ):
+            sys.exit(1)
+        if "smores56" in location or "project-zot" in location:
+            sys.exit(1)
+sys.exit(0)
+PY
+  assert_success
+}
+
+@test "the policy allows each exact upstream repository" {
+  local policy repo
+  policy=$(./lib/containers/render-policy.sh server)
+  while IFS= read -r repo; do
+    run jq -e --arg repo "$repo" \
+      '.transports.docker[$repo][0].type == "insecureAcceptAnything"' <<<"$policy"
+    assert_success
+  done <<'EOS'
+docker.io/valkey/valkey
+docker.io/koalilla/opds-server
+docker.io/syncthing/syncthing
+docker.io/navidrome/navidrome
+docker.io/restic/restic
+docker.io/chromedp/headless-shell
+ghcr.io/immich-app/immich-server
+ghcr.io/immich-app/immich-machine-learning
+ghcr.io/immich-app/postgres
+ghcr.io/ggml-org/llama.cpp
+EOS
+}
+
+@test "the policy keeps built images signed and names no mirror path" {
+  local policy
+  policy=$(./lib/containers/render-policy.sh server)
+  run jq -e '.transports.docker["ghcr.io/smores56/homelab"][0].type == "sigstoreSigned"' \
+    <<<"$policy"
+  assert_success
+  run jq -e '[.transports.docker | keys[] | select(startswith("127.0.0.1:5000"))] | length == 0' \
+    <<<"$policy"
+  assert_success
+}
