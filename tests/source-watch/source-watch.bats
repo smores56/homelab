@@ -45,12 +45,15 @@ PY
 # presence is the readiness marker and a create in the test cannot be lost to a
 # startup race.
 start_watcher() {
-  local roots=$1 feed=$2
+  local roots=$1 feed=$2 before
   shift 2
+  before=$(grep -c . "$feed/changes.jsonl" 2>/dev/null || true)
   python3 "$watcher" --roots "$roots" --feed "$feed/changes.jsonl" "$@" >/dev/null 2>&1 &
   watcher_pid=$!
+  # The file is also the readiness marker on a restart, but it already exists
+  # then: wait for the new run's rescan instead of the old file.
   for _ in $(seq 1 50); do
-    [[ -e $feed/changes.jsonl ]] && return 0
+    [[ $(grep -c . "$feed/changes.jsonl" 2>/dev/null || true) -gt ${before:-0} ]] && return 0
     sleep 0.1
   done
   return 1
