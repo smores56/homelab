@@ -14,6 +14,8 @@
 #
 #   * every file under hosts/<host>/sysext/ -- the manifest and the files it
 #     names (the package table too);
+#   * every file the manifest's rows name as their source -- the Quadlets,
+#     units and scripts the extension ships;
 #   * lib/sysext/*.sh -- the stager, the resolver, the builder and the labeler;
 #   * lib/hosts.d/<host>.env -- the release file's ID, version and the
 #     capability the boot fetch waits for;
@@ -55,9 +57,20 @@ done
 [[ -r $repo/lib/hosts.d/$host.env ]] || die "no host facts: lib/hosts.d/$host.env"
 
 cd "$repo"
+# shellcheck source=../shell/payload.bash
+source lib/shell/payload.bash
 {
   sha256sum lib/sysext/*.sh "lib/hosts.d/$host.env" \
     .github/workflows/publish-sysext.yml \
     ".github/workflows/publish-$host-sysext.yml"
   find "hosts/$host/sysext" -type f -exec sha256sum {} +
+  # The manifest's own source rows: a Quadlet the extension ships is authored
+  # under units/ or rootfs/, outside the tree above, so without this a unit fix
+  # hashes equal to the release already published and the build never starts
+  # (2026-12-11). Missing is an error: a row naming a file that is not there is
+  # a broken extension, not an unchanged one.
+  while IFS=$'\t' read -r source _dest; do
+    [[ -n $source ]] || continue
+    sha256sum -- "$source"
+  done < <(payload_rows "hosts/$host/sysext/payload.tsv")
 } | LC_ALL=C sort -k2 | sha256sum | cut -d' ' -f1
