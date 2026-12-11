@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Prove the personal-assistant cutover from the tailnet and from inside the
-# assistant's boundary. Run on smortress after the operator apply.
+# Prove the personal-assistant cutover on the host and from inside the
+# assistant's boundary. Run on smortress after the operator apply; prove the
+# tailnet names from a personal client instead. The host advertises the
+# Services, so it is not one of their clients and its own Service names do not
+# resolve here.
 #
 # Every leg is named, and a failed leg does not hide the next: the script
 # collects the failures and exits 1 if any remain. It never prints the assistant
@@ -41,22 +44,30 @@ install -m 0600 /dev/null "$curl_config"
 escaped=$(tr -d '\n' <"$password_file" | sed 's/[\\"]/\\&/g')
 {
   printf 'user = "opencode:%s"\n' "$escaped"
-  printf 'url = "https://assistant.%s/api/info"\n' "$tailnet"
+  printf 'url = "http://127.0.0.1:49376/api/info"\n'
 } >"$curl_config"
 
 leg "assistant login shell answers 200" \
-  curl -fsS -o /dev/null "https://assistant.$tailnet/"
+  curl -fsS -o /dev/null "http://127.0.0.1:49376/"
 leg "assistant API authenticates" \
   bash -c "curl -fsS -K '$curl_config' | jq -e '.version' >/dev/null"
 leg "agent login shell answers 200" \
-  curl -fsS -o /dev/null "https://agent.$tailnet/"
-leg "the retired opencode Service does not resolve" \
-  bash -c "! getent hosts opencode.$tailnet >/dev/null 2>&1"
+  curl -fsS -o /dev/null "http://127.0.0.1:49374/"
+leg "Serve advertises the assistant route" \
+  bash -c "tailscale serve status --json | jq -e '.Services[\"svc:assistant\"].Web[\"assistant.$tailnet:443\"].Handlers[\"/\"].Proxy == \"http://127.0.0.1:49376\"' >/dev/null"
+leg "Serve advertises the agent route" \
+  bash -c "tailscale serve status --json | jq -e '.Services[\"svc:agent\"].Web[\"agent.$tailnet:443\"].Handlers[\"/\"].Proxy == \"http://127.0.0.1:49374\"' >/dev/null"
 
+# The host is not a Service client; point the client at the published loopback
+# port so this leg proves the assistant, not the host's Service DNS. The remote
+# CLI sends its working directory as the project location, so run from /tmp,
+# which exists on both the host and in the container.
 leg "the assistant offers the local model" \
-  bash -c "sudo -u $user -H $user_home/.local/bin/opencode-assistant models | grep -qx 'local/local-agent'"
+  bash -c "cd /tmp && sudo -u $user -H env OPENCODE_ASSISTANT_REMOTE_URL=http://127.0.0.1:49376 \
+    $user_home/.local/bin/opencode-assistant models | grep -qx 'local/local-agent'"
 leg "a one-turn session runs on local/local-agent" \
-  bash -c "sudo -u $user -H $user_home/.local/bin/opencode-assistant run \
+  bash -c "cd /tmp && sudo -u $user -H env OPENCODE_ASSISTANT_REMOTE_URL=http://127.0.0.1:49376 \
+    $user_home/.local/bin/opencode-assistant run \
     --model local/local-agent 'Reply with exactly OK' | grep -qi ok"
 
 leg "a read-only data-plane tree is readable" \

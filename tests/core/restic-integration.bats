@@ -393,7 +393,10 @@ feeds_backup() {
 feeds_snapshot() {
     feeds_backup
     install -d -m 0755 "$work/drill"
-    restic -r "$RESTIC_BASE/ssd/restic" restore "$verified_id" \
+    # The backup runs as root in a user namespace, so the snapshot records
+    # root-owned files. Restore the same way: an unprivileged restore cannot
+    # lchown them and exits 1.
+    unshare --map-root-user restic -r "$RESTIC_BASE/ssd/restic" restore "$verified_id" \
         --target "$work/drill" --no-lock >/dev/null 2>&1 ||
         fail "restic could not restore the feeds snapshot"
     drill_root=$work/drill

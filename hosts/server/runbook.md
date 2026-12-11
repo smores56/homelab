@@ -3131,8 +3131,24 @@ step to completion.
    sudo podman rmi ghcr.io/smores56/homelab/nanobot:latest
    ```
 
-6. On the laptop, pull dotfiles and run the secret decrypt step. Run the host
-   proof on smortress; the laptop proves the tailnet login and the phone pairing:
+6. On the laptop and on smortress, pull and apply the dotfiles, then run the
+   secret decrypt step so each machine has the assistant client and its own
+   password file. The host advertises the Services but is not one of their
+   clients, so its own Service names do not resolve; prove those from the
+   laptop:
+
+   ```sh
+   getent hosts assistant.<tailnet>.ts.net agent.<tailnet>.ts.net
+   curl -fsS -o /dev/null -w 'assistant %{http_code}\n' https://assistant.<tailnet>.ts.net/
+   curl -fsS -o /dev/null -w 'agent %{http_code}\n' https://agent.<tailnet>.ts.net/
+   ! getent hosts opencode.<tailnet>.ts.net
+   cd /tmp && opencode-assistant run --model local/local-agent 'Reply with exactly OK'
+   ```
+
+   Expect two Service VIPs, `200` from both URLs, no `opencode` name, and `OK`.
+   The remote CLI sends its working directory as the project location, so run
+   it from `/tmp`: that path exists on the laptop and in the container.
+   Then run the host and boundary proof on smortress:
 
    ```sh
    sudo scripts/assistant-proof.sh
@@ -3146,7 +3162,8 @@ Human sign-off (date, operator, result):
 - [ ] `assistant.<tailnet>.ts.net` opens the assistant and `/api/info` authenticates.
 - [ ] `agent.<tailnet>.ts.net` opens the coding server; `opencode.<tailnet>` is gone.
 - [ ] One turn used `local/local-agent`; the vault refused a write and `todos` accepted one.
-- [ ] `sudo scripts/assistant-proof.sh` exits 0; no nanobot container or image remains.
+- [ ] The laptop's tailnet legs answer 200 and `opencode-assistant` runs a turn;
+      `sudo scripts/assistant-proof.sh` exits 0 and no nanobot container or image remains.
 - [ ] The phone paired with `assistant.<tailnet>.ts.net` and the desktop lists both servers.
 
 ## 6. Recover
