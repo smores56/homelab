@@ -4,8 +4,8 @@
 # Three networks, one authority each: agent-local.network faces the agent (and
 # has no default route), immich.network reaches the library API, and
 # agent-collect.network is the egress side for the mail and calendar hosts. It
-# never joins agent-general.network, so the sidecar's credentials cannot be
-# spent through the deployment that holds hosted-model authority.
+# never joins the egress bridge, so the sidecar's credentials cannot be spent
+# through the proxy that holds the search key.
 #
 # The Immich key and the Thundermail app password arrive as Secret= mounts and are
 # read from /run/secrets at call time, so a rotation reaches the next request

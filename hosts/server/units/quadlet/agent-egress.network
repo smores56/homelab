@@ -1,0 +1,11 @@
+# The outbound side for a proxy that holds a provider key.
+#
+# The personal agent's bridge has no default route, so its TinyFish proxy joins
+# this one to reach the pinned upstream. Nothing personal joins it: the proxy is
+# the only peer, and the agent reaches it by name on agent-local.network. A plain
+# bridge is intentional; the proxy pins its upstream host, so the bridge is not
+# a general-purpose egress path.
+[Unit]
+Description=Smortress agent egress network
+
+[Network]

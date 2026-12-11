@@ -1,22 +1,19 @@
 # smortress agent-runtime: the pinned Hermes runtime plus the programs this
 # repository ships into it.
 #
-# The two gateways run the upstream image untouched. Every other consumer runs
-# our code inside that same image: the hosted-model proxy (`apps/agent_proxy/`),
-# the collectors and the mail stream, which need the `lib/python/data_plane/` they
-# import. Those used to be installed by the bootc image
-# under `/usr/lib/data-plane` (and `/usr/libexec/agent-proxy`) and bind-mounted
-# into the container, which made every change to them an OS image rebuild and a
-# host reboot. They are baked here instead, at the paths the units already name,
-# so `Entrypoint=python3` and
+# The gateway runs the upstream image untouched. Every other consumer runs our
+# code inside that same image: the collectors and the mail stream, which need the
+# `lib/python/data_plane/` they import. Those used to be installed by the bootc
+# image under `/usr/lib/data-plane` and bind-mounted into the container, which
+# made every change to them an OS image rebuild and a host reboot. They are baked
+# here instead, at the paths the units already name, so `Entrypoint=python3` and
 # `PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane` resolve with no
 # host mount at all.
 #
 # The base is the digest the gateway deployment runs; bumping the runtime moves
 # this digest with it. The modules are listed one by one rather than by glob:
-# `apps/agent_proxy/tests/` must never reach an
-# image, and a module left off the list is an import error at the first start
-# instead of a silent difference at review time.
+# a test tree must never reach an image, and a module left off the list is an
+# import error at the first start instead of a silent difference at review time.
 FROM docker.io/nousresearch/hermes-agent@sha256:276d44685c65c0cb2a25f190b63c65c8906f9dc76486fb1c05ae71b5826bda08
 
 # The package's tests sit at data_plane/tests beside the code (#1081), so the
@@ -26,12 +23,6 @@ COPY lib/python/data_plane/__init__.py lib/python/data_plane/model.py \
      lib/python/data_plane/errors.py /usr/lib/data-plane/python/data_plane/
 COPY lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/
 COPY lib/python/data_plane/derived/ /usr/lib/data-plane/python/data_plane/derived/
-COPY apps/agent_proxy/proxy.py /usr/libexec/apps/agent_proxy/proxy.py
-COPY apps/_shared/proxy_core.py /usr/libexec/apps/_shared/proxy_core.py
-
-# The proxy's own unit execs the file directly, so it carries the executable bit
-# the bootc image gave it.
-RUN chmod 0755 /usr/libexec/apps/agent_proxy/proxy.py
 
 # The shell the agent now runs (SDLC #995) needs two tools the base lacks. `rg`,
 # `git` and `curl` are already there; `jq` and `gh` are not.
@@ -55,12 +46,9 @@ RUN set -eux; \
     apt-get install -y --no-install-recommends jq gh git-lfs; \
     rm -rf /var/lib/apt/lists/*
 
-# `git` refuses a repository whose owner is not the effective uid, and the general
-# deployment edits /srv/git, which the operator owns (SDLC #1009). The check
-# compares uids, so a shared group would not clear it either. Naming every path
-# safe is the only lever that does not move repository ownership, and the tree it
-# exposes is the operator's own bare repos on a read-write mount -- the grant is
-# the mount, and this only stops git second-guessing it.
+# `git` refuses a repository whose owner is not the effective uid. The capture
+# reads restored mirrors whose owner can differ from the container's uid, so the
+# check is cleared explicitly rather than left to the tree's ownership.
 RUN git config --system --add safe.directory '*'
 
 # The agent's todo interface (SDLC #1000): todo.txt-cli 2.14.0 from the pinned
@@ -80,71 +68,6 @@ RUN set -eux; \
       /usr/local/share/bash-completion/completions/todo.sh; \
     rm -rf /tmp/todo.tgz "/tmp/todo.txt_cli-${TODOTXT_VERSION}"
 
-# The scoped 1Password CLI (SDLC: agent sandbox, agent-scoped-op). The service
-# account's token is a mounted secret; this image carries the binary under
-# /usr/lib/1password and a wrapper at /usr/local/bin/op that reads the mount, so
-# the gateway environment never holds the token. 1Password publishes the Linux
-# CLI only as a zip, so the extraction uses the base's python rather than adding
-# unzip to the runtime.
-#
-# The pin lives in lib/pins.env as well: the publish workflow passes no build
-# argument, so these ARG defaults are the only pin the signed image sees.
-ARG OP_VERSION=2.43.0
-ARG OP_SHA256=bf8618bc435d44f024459f31c7e6c55f7497dcc4f05caf0168c59edd1facc751
-RUN set -eux; \
-    curl -fsSLo /tmp/op.zip \
-      "https://cache.agilebits.com/dist/1P/op2/pkg/v${OP_VERSION}/op_linux_amd64_v${OP_VERSION}.zip"; \
-    echo "${OP_SHA256}  /tmp/op.zip" | sha256sum -c -; \
-    python3 -m zipfile -e /tmp/op.zip /tmp/op; \
-    install -D -m 0755 /tmp/op/op /usr/lib/1password/op; \
-    rm -rf /tmp/op /tmp/op.zip; \
-    test "$(/usr/lib/1password/op --version)" = "${OP_VERSION}"
-
-# The wrapper is a here-document, not a file beside this Containerfile: the
-# publish plan reads an image's inputs off every COPY source, so a separate
-# wrapper would be a path the workflow's trigger filter has to name as well.
-# The one instruction keeps the wrapper and the pin in the file the row already
-# tracks. images/nanobot carries the same body; the image suite compares them.
-RUN cat > /usr/local/bin/op <<'OP_WRAPPER'
-#!/bin/sh
-# The agents' op: authenticate as the scoped 1Password service account. The token
-# is a mounted file, so no agent's environment holds it and a process table never
-# shows it; the wrapper reads it only for the op process it execs.
-#
-# The real binary is under /usr/lib/1password, not on PATH, so nothing runs it
-# around this wrapper. A deployment without the mount (the personal agent) fails
-# closed instead of falling back to a personal account: there is none in either
-# image.
-set -eu
-
-# The CLI's daemon socket and cache are runtime state, not configuration: keep
-# them in the container's /tmp so the agent's state dataset never holds a socket
-# (a snapshot/backup of that dataset would only have to skip one).
-if [ -z "${OP_CONFIG_DIR:-}" ]; then
-	OP_CONFIG_DIR=/tmp/op-config
-	mkdir -p -m 0700 "$OP_CONFIG_DIR"
-	export OP_CONFIG_DIR
-fi
-# op's daemon writes its pid to $XDG_RUNTIME_DIR/op-daemon.pid. The agent
-# images set XDG_RUNTIME_DIR for another runtime that root owns, so point op at
-# the private directory above: uid 1000 made it, and the daemon's pid stays with
-# the config instead of failing on a directory the agent cannot write.
-XDG_RUNTIME_DIR=$OP_CONFIG_DIR
-export XDG_RUNTIME_DIR
-
-if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
-	token_file=${OP_SERVICE_ACCOUNT_TOKEN_FILE:-/run/secrets/agent-1password-service-account}
-	[ -r "$token_file" ] || {
-		printf 'op: %s is unreadable; the service-account token is not mounted\n' "$token_file" >&2
-		exit 1
-	}
-	OP_SERVICE_ACCOUNT_TOKEN=$(cat "$token_file")
-	export OP_SERVICE_ACCOUNT_TOKEN
-fi
-
-exec /usr/lib/1password/op "$@"
-OP_WRAPPER
-RUN chmod 0755 /usr/local/bin/op
 
 # The Mozilla Sync reader the browsing collector pulls history through. The
 # browser is gone (SDLC: a headless browser never initializes Weave in the

@@ -160,7 +160,6 @@ COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh ho
      hosts/server/scripts/init-data-luks.sh \
      hosts/server/scripts/open-hdd.sh scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      hosts/server/scripts/fix-crypttab.sh \
-     hosts/server/scripts/agent-general-egress.sh \
      hosts/server/scripts/quadlet-secrets.sh \
      hosts/server/scripts/apply-cache-quota.sh \
      scripts/deploy-page.sh scripts/update-restart.sh \
@@ -360,7 +359,6 @@ RUN set -eux; \
       zfs-ready@raw-books.service \
       zfs-ready@raw-music.service \
       zfs-ready@raw-wallpapers.service \
-      zfs-ready@raw-git.service \
       zfs-ready@raw-email.service \
       zfs-ready@raw-calendar.service \
       zfs-ready@state.service \

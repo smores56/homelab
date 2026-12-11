@@ -417,7 +417,7 @@ fi
 # tree gives an image -- a unit, a template's unit, a container -- is not one: the
 # image is already that host's. Only the unambiguous shapes count. A role prefix
 # fails, and so does a path component that starts with one, while `immich-server`
-# is a type name, `agent-general` is an agent, and prose is prose.
+# is a type name, `agent-local` is an agent, and prose is prose.
 roles_named=()
 roled=0
 while IFS=$'\t' read -r name where; do

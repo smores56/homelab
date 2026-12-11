@@ -305,26 +305,18 @@ else
   ok "a Quadlet without AutoUpdate=registry is refused"
 fi
 rm -rf "$autoupdate_fixture"
-# Agent deployments (#711). The hosted proxy is the one program that holds a
-# provider credential, so the checks that matter are that it is the program its
-# own image ships, that its upstream cannot be moved at runtime, and that the GPU
-# device is declared with the SELinux type the driver needs.
-check "the runtime image installs the agent proxy" \
-  has 'apps/agent_proxy/proxy.py /usr/libexec/apps/agent_proxy/proxy.py' images/agent-runtime/Containerfile
-check "the runtime image installs the shared proxy core" \
-  has 'apps/_shared/proxy_core.py /usr/libexec/apps/_shared/proxy_core.py' images/agent-runtime/Containerfile
-check "the runtime image makes the agent proxy executable" \
-  has 'chmod 0755 /usr/libexec/apps/agent_proxy/proxy.py' images/agent-runtime/Containerfile
-# `COPY hosts/server/rootfs/ /` is what puts these in the image, so a template that is
+# The personal agent deployment (#711). The GPU device is declared with the
+# SELinux type the driver needs; the search key stays in the proxy.
+# `COPY hosts/server/rootfs/ /` is what puts this in the image, so a template
 # missing from the tree is missing from the image.
-check "image rootfs carries the agent config templates" \
-  test -s hosts/server/rootfs/usr/share/homelab/agent/local-config.json -a -s hosts/server/rootfs/usr/share/homelab/agent/general-config.json
-for template in local-config.json general-config.json; do
+check "image rootfs carries the agent config template" \
+  test -s hosts/server/rootfs/usr/share/homelab/agent/local-config.json
+for template in local-config.json; do
   # The image ships them through `COPY hosts/server/rootfs/ /`, so a template that is not
   # tracked here is not in the image either.
   check "the agent template $template exists" test -s "hosts/server/rootfs/usr/share/homelab/agent/$template"
-  # The proxy holds the only hosted credential and the local model authenticates
-  # nothing, so a template that names any key but the placeholder is a leak.
+  # The local model authenticates nothing, so a template that names any key but
+  # the placeholder is a leak.
   if jq -e '[.providers[]?.apiKey // "none"] | all(. == "none")' \
     "hosts/server/rootfs/usr/share/homelab/agent/$template" >/dev/null; then
     ok "the agent template $template carries no real api key"
@@ -350,17 +342,11 @@ fi
 check "the personal config names the media sidecar" \
   jq -e '.tools.mcp_servers["agent-media"].url == "http://agent-media:18010/mcp"' \
   hosts/server/rootfs/usr/share/homelab/agent/local-config.json
-if jq -e '.tools.mcp_servers["agent-media"]' \
-  hosts/server/rootfs/usr/share/homelab/agent/general-config.json >/dev/null 2>&1; then
-  bad "the general config never names the media sidecar"
-else
-  ok "the general config never names the media sidecar"
-fi
 check "the sidecar's config and Quadlet name the same tools" \
   [ "$(jq -r '.tools.mcp_servers["agent-media"].enabled_tools | join(",")' \
     hosts/server/rootfs/usr/share/homelab/agent/local-config.json)" = \
   "$(sed -n 's/^Environment=AGENT_MEDIA_ENABLED_TOOLS=//p' hosts/server/units/quadlet/agent-media.container)" ]
-for template in local-config.json general-config.json; do
+for template in local-config.json; do
   check "the $template names the tinyfish proxy, not the provider" \
     grep -qF 'http://tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/homelab/agent/$template"
   if grep -qF 'agent.tinyfish.ai' "hosts/server/rootfs/usr/share/homelab/agent/$template"; then
@@ -379,15 +365,6 @@ if [[ $key_mentioning == hosts/server/units/quadlet/tinyfish-proxy.container ]];
 else
   bad "only the tinyfish proxy names the search key" "${key_mentioning:-none}"
 fi
-check "the proxy pins its upstream as a constant" has 'UPSTREAM_HOST = "api.neuralwatt.com"' apps/agent_proxy/proxy.py
-# A runtime knob for the host would be the same hole as a request field.
-if grep -qE 'environ\[.*(UPSTREAM|PROVIDER)' apps/agent_proxy/proxy.py ||
-  grep -qE 'os\.environ\.get\("AGENT_PROXY_UPSTREAM' apps/agent_proxy/proxy.py; then
-  bad "the proxy's upstream is not configurable at runtime"
-else
-  ok "the proxy's upstream is not configurable at runtime"
-fi
-check "the proxy reads its key from a file" has 'DEFAULT_KEY_FILE = "/run/secrets/agent-hosted-key"' apps/agent_proxy/proxy.py
 check "the model container requires the CDI spec unit" \
   grep -qE '^Requires=.*nvidia-cdi\.service' hosts/server/units/quadlet/agent-model.container
 check "the model container is ordered after the CDI spec unit" \
@@ -420,12 +397,9 @@ check "the seed quadlet runs the installed script" \
 # not here: this image must carry no copy of them, which is what keeps an agent-code
 # change off the OS rebuild path. The units import them from the image and mount
 # nothing from the host, so there is no second copy to drift.
-for path in 'apps/agent_proxy' 'apps/_shared' \
-  'lib/python/data_plane' '/usr/lib/data-plane' '/usr/libexec/apps/agent_proxy'; do
+for path in 'apps/_shared' 'lib/python/data_plane' '/usr/lib/data-plane'; do
   check "the host image ships no $path" lacks "$path" hosts/server/Containerfile
 done
-check "the proxy unit mounts no host copy of its program" \
-  lacks 'Volume=/usr/libexec/apps/agent_proxy' hosts/server/units/quadlet/agent-proxy.container
 for unit in hosts/server/units/systemd/agent-collect@.service \
   hosts/server/units/systemd/agent-collect@sync.service.d/10-collect.conf; do
   check "$unit mounts no host copy of the tree" lacks '--volume /usr/lib/data-plane' "$unit"
@@ -433,10 +407,6 @@ done
 check "the runtime image installs the facade libraries" \
   has 'lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/' \
   images/agent-runtime/Containerfile
-check "the runtime image installs the proxy" \
-  has 'apps/agent_proxy/proxy.py /usr/libexec/apps/agent_proxy/proxy.py' images/agent-runtime/Containerfile
-check "the runtime image installs the shared proxy core" \
-  has 'apps/_shared/proxy_core.py /usr/libexec/apps/_shared/proxy_core.py' images/agent-runtime/Containerfile
 # The suite sits beside the code it tests (#1081), so one COPY of a tree that
 # contains it is enough to ship it. The image must copy no test tree at all.
 if grep -qE '^COPY.*/tests' images/agent-runtime/Containerfile; then

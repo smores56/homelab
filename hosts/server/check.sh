@@ -10,8 +10,7 @@
 # `ok`/`FAIL` helpers, sources each `check/` section in the order below and
 # exits on their verdict. An assertion lives in the section that owns it --
 # image and Containerfile in image.sh, the sudo and access surface in access.sh,
-# the secrets layout in secrets.sh, the agent-general bridge's egress policy in
-# agent-egress.sh, the deploy plane in deploy.sh -- and this file holds only the
+# the secrets layout in secrets.sh, and the deploy plane in deploy.sh -- and this file holds only the
 # verdict.
 set -euo pipefail
 
@@ -86,11 +85,9 @@ source "$repo/hosts/server/check/secrets.sh"
 # shellcheck source=/dev/null
 source "$repo/hosts/server/check/deploy.sh"
 # shellcheck source=/dev/null
-source "$repo/hosts/server/check/agent-egress.sh"
 # shellcheck source=/dev/null
 source "$repo/hosts/server/check/agent-opencode.sh"
 # shellcheck source=/dev/null
-source "$repo/hosts/server/check/agent-op.sh"
 
 # The verdict belongs to the entry point: an assertion in a section sourced
 # after the deploy section would print FAIL and still leave the exit status

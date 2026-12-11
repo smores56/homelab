@@ -400,9 +400,9 @@ inputs_of() {
 @test "the plan maps a source outside the image's own tree to the image that copies it" {
     # agent-runtime is built from the host tree and from other apps' modules:
     # the plan reads the Containerfile's COPY list, so the row follows the code.
-    run "$plan" --path apps/agent_proxy/proxy.py
+    run "$plan" --path hosts/server/scripts/agent-config-seed.sh
     assert_success
-    assert_equal "$output" "agent-proxy"$'\t'"apps/agent_proxy/image/Containerfile"$'\n'"agent-runtime"$'\t'"images/agent-runtime/Containerfile"
+    assert_equal "$output" "agent-runtime"$'\t'"images/agent-runtime/Containerfile"
     run "$plan" --path lib/python/data_plane/collectors/raw/simplefin.py
     assert_output --partial 'agent-runtime'
     # nanobot copies no collector, so a collector's change is not a rebuild of it.
@@ -412,7 +412,7 @@ inputs_of() {
 @test "the plan maps the shared proxy core to every image that copies it" {
     run "$plan" --path apps/_shared/proxy_core.py
     assert_success
-    assert_output "agent-proxy"$'\t'"apps/agent_proxy/image/Containerfile"$'\n'"agent-runtime"$'\t'"images/agent-runtime/Containerfile"$'\n'"tinyfish-proxy"$'\t'"apps/tinyfish_proxy/image/Containerfile"
+    assert_output "tinyfish-proxy"$'\t'"apps/tinyfish_proxy/image/Containerfile"
 }
 
 @test "the plan builds nothing for a change no image is built from" {

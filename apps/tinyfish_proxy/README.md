@@ -6,17 +6,16 @@ dial TinyFish's MCP server, and the only thing that holds the TinyFish key.
 
 ## Why the key lives here and not in the agent
 
-The general agent (`hosts/server/units/quadlet/agent-general.container`) is
-internet-connected by design and runs a broad tool surface. The TinyFish key is a
-paid account. If the key sat in the agent's `config.json`, every tool the agent
-can reach would sit next to it. So the agent's MCP entry names
+The personal agent runs a broad tool surface over the owner's data. The TinyFish
+key is a paid account. If the key sat in the agent's `config.json`, every tool
+the agent can reach would sit next to it. So the agent's MCP entry names
 `http://tinyfish-proxy:18009/mcp` with no header, and this proxy adds
 `Authorization: Bearer <key>` on the way out. The key is a Podman secret mounted
 from SOPS ciphertext at `/run/secrets/tinyfish-api-key`, uid 1000 mode 0400.
 
-This is the same boundary as `apps/agent_proxy`: the hosted model key and the
-search key are both spent by a process the agent cannot read, and the agent talks
-to a fixed local name instead of the provider.
+The search key is spent by a process the agent cannot read, and the agent talks
+to a fixed local name instead of the provider. The proxy joins
+`agent-egress.network` for its upstream and `agent-local.network` for the agent.
 
 ## What it refuses, structurally
 

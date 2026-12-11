@@ -350,7 +350,6 @@ zero=0000000000000000000000000000000000000000
     run sh -c "printf '%s\n' apps/_shared/proxy_core.py | sh tests/pytest-dirs.sh"
     assert_success
     assert_line "apps/_shared/tests"
-    assert_line "apps/agent_proxy/tests"
     assert_line "apps/tinyfish_proxy/tests"
 
     total=$(find lib/python apps -type d -name tests | wc -l)

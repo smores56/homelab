@@ -15,8 +15,8 @@ sidecar holds both credentials as Podman secrets mounted read-only at
 
 It joins `agent-local.network` to face the agent, `immich.network` for the
 library API and `agent-collect.network` for the mail and calendar hosts. It
-never joins `agent-general.network`, and neither of the other two networks has
-a route to it. The design is SDLC #1266.
+never joins `agent-egress.network`, and neither of the other two networks has a
+route to it. The design is SDLC #1266.
 
 ## What exists today
 

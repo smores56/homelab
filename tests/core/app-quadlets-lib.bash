@@ -40,8 +40,6 @@ readonly app_quadlets=(
 	hosts/server/units/quadlet/navidrome.container
 	hosts/server/units/quadlet/agent-model.container
 	hosts/server/units/quadlet/agent-local.container
-	hosts/server/units/quadlet/agent-general.container
-	hosts/server/units/quadlet/agent-proxy.container
 	hosts/server/units/quadlet/tinyfish-proxy.container
 	hosts/server/units/quadlet/agent-media.container
 	hosts/server/units/quadlet/browser.container
@@ -102,8 +100,7 @@ image_installs() { # unit basename
 
 readonly tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 
-readonly agent_templates=(hosts/server/rootfs/usr/share/homelab/agent/local-config.json
-	hosts/server/rootfs/usr/share/homelab/agent/general-config.json)
+readonly agent_templates=(hosts/server/rootfs/usr/share/homelab/agent/local-config.json)
 
 declares_exactly_one_network() { # quadlet
 	assert_equal "$(grep -c '^Network=' "$1")" 1

@@ -29,7 +29,6 @@ images=scripts/quadlet-images.sh
 declared=(
   'agent-egress|apps/agent_egress|apps/agent_egress/image/Containerfile'
   'agent-media|apps/agent_media|apps/agent_media/image/Containerfile'
-  'agent-proxy|apps/agent_proxy|apps/agent_proxy/image/Containerfile'
   'agent-runtime|standalone|images/agent-runtime/Containerfile'
   'nanobot|standalone|images/nanobot/Containerfile'
   'tinyfish-proxy|apps/tinyfish_proxy|apps/tinyfish_proxy/image/Containerfile'

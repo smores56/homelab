@@ -32,11 +32,11 @@ desktop session.
   ssh-agent, fonts, wallpapers, tokens and keys produced for the user, and the
   rootless desktop Quadlets that belong to an interactive session. None of it
   is a prerequisite for a host.
-- `/srv/git` on the server is the `raw/git` directory inside the `tank/raw`
-  dataset: `hosts/server/scripts/init-zpool.sh` creates it, owns it, and
-  re-applies its ACL at every boot. `dotfiles` may create the root on a host
-  whose machine layer does not, and never takes ownership of one that already
-  exists.
+- `/srv` is the machine's data plane under one `root:root 0700` root: the
+  operator reaches a tree through the application that serves it, and an
+  interactive account needs `sudo` for the path. `dotfiles` never links a `/srv`
+  tree into `$HOME`; the operator's clones live under `~/Repos`, which no unit
+  reads.
 
 ## Naming
 
