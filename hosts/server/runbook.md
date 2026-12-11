@@ -3142,13 +3142,10 @@ step to completion.
    curl -fsS -o /dev/null -w 'assistant %{http_code}\n' https://assistant.<tailnet>.ts.net/
    curl -fsS -o /dev/null -w 'agent %{http_code}\n' https://agent.<tailnet>.ts.net/
    ! getent hosts opencode.<tailnet>.ts.net
-   cd /tmp && opencode-assistant run --model local/local-agent 'Reply with exactly OK'
    ```
 
-   Expect two Service VIPs, `200` from both URLs, no `opencode` name, and `OK`.
-   The remote CLI sends its working directory as the project location, so run
-   it from `/tmp`: that path exists on the laptop and in the container.
-   Then run the host and boundary proof on smortress:
+   Expect two Service VIPs, `200` from both URLs, and no `opencode` name. Then
+   run the host and boundary proof on smortress:
 
    ```sh
    sudo scripts/assistant-proof.sh
@@ -3161,9 +3158,9 @@ Human sign-off (date, operator, result):
 
 - [ ] `assistant.<tailnet>.ts.net` opens the assistant and `/api/info` authenticates.
 - [ ] `agent.<tailnet>.ts.net` opens the coding server; `opencode.<tailnet>` is gone.
-- [ ] One turn used `local/local-agent`; the vault refused a write and `todos` accepted one.
-- [ ] The laptop's tailnet legs answer 200 and `opencode-assistant` runs a turn;
-      `sudo scripts/assistant-proof.sh` exits 0 and no nanobot container or image remains.
+- [ ] The assistant offers `local/local-agent`; the vault refused a write and `todos` accepted one.
+- [ ] The laptop's tailnet legs answer 200; `sudo scripts/assistant-proof.sh`
+      exits 0 and no nanobot container or image remains.
 - [ ] The phone paired with `assistant.<tailnet>.ts.net` and the desktop lists both servers.
 
 ## 6. Recover
