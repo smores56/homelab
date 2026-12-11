@@ -1,0 +1,11 @@
+# The server extension's RPM payload (lib/sysext/terra-pair.sh --packages).
+#
+# One package today: the CJK face the browser container renders non-Latin text
+# with. Its image ships DejaVu and nothing for CJK, and a page's Chinese or
+# Japanese characters otherwise render as tofu. The extension is where it
+# belongs because the font is read-only content for one service, not a change
+# to the browser image or a dataset.
+#
+# Package names only: the dependency closure is the release image's own, so the
+# rows that ship from this repository win where the two name a path.
+google-noto-sans-cjk-vf-fonts
