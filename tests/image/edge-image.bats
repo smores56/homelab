@@ -113,10 +113,10 @@ the TLS floor is dropped|every public name requests a P-384 certificate|hosts/ed
 the photos name is renamed|Caddy serves photos.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^photos\.sammohr\.dev#photos.example.dev#
 the opds name is renamed|Caddy serves opds.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^opds\.sammohr\.dev#opds.example.dev#
 the MTA-STS name is renamed|Caddy serves mta-sts.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mta-sts\.sammohr\.dev#mta-sts.example.dev#
-the MTA-STS policy names the wrong MX|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mx: mail\.thundermail\.com$#mx: mail.example.com#
-the MTA-STS name answers every path|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^[[:space:]]*respond 404$##
-the MTA-STS document answers a status a sender discards|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^POLICY$#POLICY 500#
-the MTA-STS policy names a second MX|the MTA-STS name serves the provider policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mx: mail\.thundermail\.com$#mx: mail.thundermail.com\nmx: mail.example.com#
+the MTA-STS policy names the wrong MX|the MTA-STS name serves the edge policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mx: us1-smtp\.messagingengine\.com$#mx: mail.example.com#
+the MTA-STS name answers every path|the MTA-STS name serves the edge policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^[[:space:]]*respond 404$##
+the MTA-STS document answers a status a sender discards|the MTA-STS name serves the edge policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^POLICY$#POLICY 500#
+the MTA-STS policy names a second MX|the MTA-STS name serves the edge policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mx: us1-smtp\.messagingengine\.com$#mx: us1-smtp.messagingengine.com\nmx: mail.example.com#
 the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
 the bootstrap name is renamed|Caddy serves bootstrap.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^bootstrap\.sammohr\.dev#bootstrap.example.dev#
 the bootstrap redirect stops pointing at the script|the bootstrap name redirects to the dotfiles script|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#scripts/bootstrap\.sh 302#scripts/other.sh 302#

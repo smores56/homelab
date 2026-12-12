@@ -945,66 +945,66 @@ under `set -o pipefail` (or `curl -fsSO` first) when the exit status matters.
 
 ## Mail for the apex
 
-`sammohr.dev` takes its mail from Thundermail, and `tofu/mail.tf` is the whole
-delivery path: MX, SPF, DKIM selectors, TLS reports, DMARC and the SRV
-autoconfig set. The old provider's records were deleted from the
-Cloudflare zone when the apex moved to Thundermail, so none remain and there is
-nothing to delete before an apply. Cloudflare answers a second MX or TXT at a
-name it already has, so a record this misses does not fail the apply: it splits
-inbound mail and voids SPF and DMARC while the plan is green. Apply, then read
-the zone back.
+`sammohr.dev` takes its mail from Fastmail, and `tofu/mail.tf` is the whole
+delivery path: the two MX records, SPF, DKIM selectors, TLS reports, DMARC and
+the SRV autoconfig set. The old Thundermail records are replaced by the same
+apply; Cloudflare answers a duplicate MX at the same priority or a second SPF or
+DMARC TXT at a name it already has, so a record this misses does not fail the
+apply: it splits inbound mail and voids SPF and DMARC while the plan is green.
+Apply, then read the zone back.
 
-1. The old provider's records are gone — the apex is Thundermail — so there is
-   nothing to delete before an apply.
+1. The old Thundermail records are declared in the same file, so the apply
+   replaces them; there is nothing to delete by hand.
 2. Merge the PR. `tofu-apply` plans and applies unattended.
-3. Read the zone back, and assert one answer per MX/TXT name — a second record
-   is the half-applied state above:
+3. Read the zone back. Two MX answers are intended (priority 10 and 20); each
+   TXT name must have one answer, because a second v=spf1 or v=DMARC1 is a
+   permerror:
    ```sh
    dig +short -t MX sammohr.dev @1.1.1.1
    dig +short -t TXT sammohr.dev @1.1.1.1
    dig +short -t TXT _dmarc.sammohr.dev @1.1.1.1
    dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
    dig +short -t TXT _smtp._tls.sammohr.dev @1.1.1.1
-   dig +short -t CNAME tm1._domainkey.sammohr.dev @1.1.1.1
+   dig +short -t CNAME fm1._domainkey.sammohr.dev @1.1.1.1
    dig +short -t SRV _imaps._tcp.sammohr.dev @1.1.1.1
    dig +short -t SRV _caldavs._tcp.sammohr.dev @1.1.1.1
    ```
-   Expected: `10 mail.thundermail.com.`, `v=spf1 include:spf.thundermail.com
-   -all`, `v=DMARC1; p=none; rua=mailto:postmaster@sammohr.dev`,
-   `v=STSv1; id=18139500144460329770`,
+   Expected: `10 us1-smtp.messagingengine.com.`, `20
+   us2-smtp.messagingengine.com.`, `v=spf1
+   include:spf.messagingengine.com ?all`, `v=DMARC1; p=none;
+   rua=mailto:postmaster@sammohr.dev`, `v=STSv1; id=2026121201`,
    `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,
-   `tm1.sammohr.dev.dkim.thunderhosted.com.`, `0 1 993 mail.thundermail.com.`
-   and `0 1 443 mail.thundermail.com.`
-4. MTA-STS is served by this box. Thundermail serves a policy and issues a
-   certificate for its own names only and states custom-domain MTA-STS is not
-   automated (`support.tb.pro`, "What is MTA-STS, and when do I need to publish
-   it?"), so `mta-sts.sammohr.dev` is an edge name
-   (`hosts/edge/rootfs/usr/share/homelab/Caddyfile`) answering the provider's
-   policy content, and `_mta-sts` is the pointer at it. Prove both, in this
-   order — the TXT was published only after the document answered, because a
-   pointer with nothing behind it is a fetch failure on every message
+   `fm1.sammohr.dev.dkim.fmhosted.com.`, `0 1 993 imap.fastmail.com.`
+   and `0 1 443 caldav.fastmail.com.`
+4. MTA-STS is served by this box. Fastmail's setup flow asks for MX, DKIM and
+   SPF and does not publish a custom-domain MTA-STS policy, so
+   `mta-sts.sammohr.dev` is an edge name
+   (`hosts/edge/rootfs/usr/share/homelab/Caddyfile`) answering a policy that
+   names both Fastmail MX hosts, and `_mta-sts` is the pointer at it. Prove both,
+   in this order — the TXT was published only after the document answered,
+   because a pointer with nothing behind it is a fetch failure on every message
    (RFC 8461 §6, §8.1):
    ```sh
    curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
    dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
    ```
-   The body must name `mx: mail.thundermail.com` over a certificate a sender
-   accepts. A certificate error means the edge has not merged the extension
-   that carries this file: the 04:00 timer does it, or `sudo systemctl start
+   The body must name `mx: us1-smtp.messagingengine.com` and
+   `mx: us2-smtp.messagingengine.com` over a certificate a sender accepts. A
+   certificate error means the edge has not merged the extension that carries
+   this file: the 04:00 timer does it, or `sudo systemctl start
    sysext-update.service` then `sudo /usr/libexec/caddy-apply` closes the gap by
    hand.
 5. Bump `mail_mta_sts_id` whenever the document changes, in the same commit: the
    id is what makes a cached sender re-fetch, and one that does not move leaves
-   every sender on the old policy for its `max_age`. It starts at
-   `18139500144460329770` because that is the constant Thundermail's setup
-   wizard compares against — the checklist never fetches the document, so the
-   value is cosmetic and ours to move from the first edit. `mode: testing`
-   reports and never rejects; move it to `enforce` once a week of `_smtp._tls`
-   reports shows nothing legitimate failing.
-6. Wait for the DKIM keys, which the provider mints for the domain after it is
+   every sender on the old policy for its `max_age`. It starts at `2026121201`
+   as the first Fastmail policy; the value is ours to move from the first edit.
+   `mode: testing` reports and never rejects; move it to `enforce` once a week of
+   `_smtp._tls` reports shows nothing legitimate failing.
+6. Wait for the DKIM keys, which Fastmail publishes for the domain after it is
    added — until then the selector CNAME points at a name that does not resolve:
    ```sh
-   dig +short -t TXT tm1._domainkey.sammohr.dev @1.1.1.1
+   dig +short -t CNAME fm1._domainkey.sammohr.dev @1.1.1.1
+   dig +short -t TXT fm1._domainkey.sammohr.dev @1.1.1.1
    ```
    A `v=DKIM1;…` answer is the key; an empty one means signing is not live yet.
 7. Send a message from another account and read the receiving headers: `spf=pass
@@ -1018,7 +1018,7 @@ adkim=s` and merge — the plan is an in-place update.
 
 A rollback is the same file edited back to its previous values; the content
 edits and a record type change (a replacement) apply unattended. There is no old
-provider to revert to — the apex is Thundermail and its records are gone — so
+provider to revert to — the apex is Fastmail and its records are gone — so
 reverting the commit destroys the records on the next apply and leaves the names
 empty, with mail down.
 
