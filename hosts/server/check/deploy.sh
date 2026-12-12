@@ -338,8 +338,8 @@ fi
 check "the assistant config names the local model container" \
   jq -e '.providers.local.settings.baseURL == "http://agent-model:8080/v1"' \
   "hosts/server/rootfs/usr/share/homelab/agent/$template"
-check "the assistant config names both MCP sidecars" \
-  jq -e '.mcp.servers.tinyfish.url == "http://tinyfish-proxy:18009/mcp" and .mcp.servers["agent-media"].url == "http://agent-media:18010/mcp"' \
+check "the assistant config names only the TinyFish sidecar" \
+  jq -e '.mcp.servers.tinyfish.url == "http://tinyfish-proxy:18009/mcp" and (.mcp.servers | length) == 1' \
   "hosts/server/rootfs/usr/share/homelab/agent/$template"
 check "the $template names the tinyfish proxy, not the provider" \
   grep -qF 'http://tinyfish-proxy:18009/mcp' "hosts/server/rootfs/usr/share/homelab/agent/$template"
@@ -368,7 +368,7 @@ for unit in nvidia-cdi.service selinux-nvidia-map.service; do
   check "image enables $unit" has "$unit" hosts/server/Containerfile
 done
 # shellcheck disable=SC2016  # the matched text is a line of the seed script
-probe "agent config seeding is idempotent" grep -qF 'cp -n "$template_dir/opencode.json" "$config_dir/opencode.json"' hosts/server/scripts/agent-config-seed.sh
+probe "agent config is installed read-only" grep -qF 'install -m 0444 -o root -g root "$template_dir/opencode.json"' hosts/server/scripts/agent-config-seed.sh
 # The hledger projection's account mapping is seeded from the image the same way,
 # so the template is what an operator's copy starts from and must ship with it.
 check "image rootfs carries the hledger account mapping" \

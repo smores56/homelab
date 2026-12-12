@@ -53,21 +53,23 @@ check "the assistant hard-limits providers, MCP servers and skills" \
     (.policies | any(.action == "provider.use" and .resource == "local" and .effect == "allow")) and
     (.policies | any(.action == "mcp.use" and .resource == "*" and .effect == "deny")) and
     (.policies | any(.action == "mcp.use" and .resource == "tinyfish" and .effect == "allow")) and
-    (.policies | any(.action == "mcp.use" and .resource == "agent-media" and .effect == "allow")) and
     (.policies | any(.action == "skill.use" and .resource == "*" and .effect == "deny"))
   ' "$assistant_config"
-check "the assistant hard-denies browser, rune, subagent and direct web tools" \
+check "the assistant hard-denies browser, rune, subagent, media fetch and direct web tools" \
   jq -e '
     (.policies | any(.action == "tool.use" and .resource == "browser:*" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "rune:*" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "subagent:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "tinyfish_fetch_content" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "webfetch:*" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "websearch:*" and .effect == "deny"))
   ' "$assistant_config"
 check "the assistant disables the built-in coding agents" \
   jq -e '[.agents.build.disabled, .agents.plan.disabled, .agents.general.disabled, .agents.explore.disabled] | all(. == true)' "$assistant_config"
-check "the config mounts both MCP sidecars as remote servers" \
-  test "$(grep -c '"type": "remote"' "$assistant_config")" -eq 2
+check "the config mounts only the TinyFish sidecar as a remote server" \
+  test "$(grep -c '"type": "remote"' "$assistant_config")" -eq 1
+check "the config names no media sidecar" \
+  lacks 'agent-media' "$assistant_config"
 check "the config never carries a provider key" \
   lacks 'apiKey' "$assistant_config"
 check "the assistant instructions name the workspace and the read-only plane" \
@@ -81,8 +83,8 @@ check "the seed gives the server's shell tools a shell" \
   grep -qF '"SHELL": "/bin/bash"' "$assistant_seed"
 check "the seed keeps the service file owner-only" \
   grep -qF 'chmod 0600 "$service"' "$assistant_seed"
-check "the seed copies the templates once" \
-  grep -qF 'cp -n "$template_dir/opencode.json"' "$assistant_seed"
+check "the seed installs the templates read-only" \
+  grep -qF 'install -m 0444 -o root -g root "$template_dir/opencode.json"' "$assistant_seed"
 check "the seed creates the workspace and the OpenCode state" \
   grep -qF '"$home/workspace"' "$assistant_seed"
 check "the seed unit orders the assistant server behind it" \

@@ -156,8 +156,9 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 
 # --- the media sidecar ------------------------------------------------------
 
-@test "the agent-media sidecar joins the local, Immich and collector networks" {
-  grep -qxF 'Network=agent-local.network' "$agent_media"
+@test "the agent-media sidecar is off the assistant network" {
+  run grep -qxF 'Network=agent-local.network' "$agent_media"
+  assert_failure
   grep -qxF 'Network=immich.network' "$agent_media"
   grep -qxF 'Network=agent-collect.network' "$agent_media"
   ! grep -qxF 'Network=agent-egress.network' "$agent_media"
@@ -192,7 +193,7 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
   jq -e '[.providers[]?.settings.apiKey // "none"] | all(. == "none")' "$assistant_config"
 }
 
-@test "the assistant config points at the local model and the MCP sidecars" {
+@test "the assistant config points at the local model and the TinyFish sidecar" {
   assert_equal "$(jq -r .model "$assistant_config")" local/local-agent
   assert_equal "$(jq -r '.providers.local.settings.baseURL' "$assistant_config")" http://agent-model:8080/v1
   assert_equal "$(jq -r '.providers.local.models["local-agent"].limit.context' "$assistant_config")" 196608
@@ -202,7 +203,7 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
   assert_equal "$(jq -r '.agents.summary.model' "$assistant_config")" local/local-agent
   assert_equal "$(jq -r '.agents.compaction.model' "$assistant_config")" local/local-agent
   assert_equal "$(jq -r '.mcp.servers.tinyfish.url' "$assistant_config")" http://tinyfish-proxy:18009/mcp
-  assert_equal "$(jq -r '.mcp.servers["agent-media"].url' "$assistant_config")" http://agent-media:18010/mcp
+  assert_equal "$(jq -r '.mcp.servers | length' "$assistant_config")" 1
 }
 
 @test "the assistant hard-limits providers, MCP, skills and tools" {
@@ -211,11 +212,11 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
     (.policies | any(.action == "provider.use" and .resource == "local" and .effect == "allow")) and
     (.policies | any(.action == "mcp.use" and .resource == "*" and .effect == "deny")) and
     (.policies | any(.action == "mcp.use" and .resource == "tinyfish" and .effect == "allow")) and
-    (.policies | any(.action == "mcp.use" and .resource == "agent-media" and .effect == "allow")) and
     (.policies | any(.action == "skill.use" and .resource == "*" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "browser:*" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "rune:*" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "subagent:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "tinyfish_fetch_content" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "webfetch:*" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "websearch:*" and .effect == "deny"))
   ' "$assistant_config"
@@ -225,14 +226,12 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
   jq -e '[.agents.build.disabled, .agents.plan.disabled, .agents.general.disabled, .agents.explore.disabled] | all(. == true)' "$assistant_config"
 }
 
-@test "the MCP sidecars are direct remote tools, not OAuth or Code Mode" {
-  local sidecar
-  for sidecar in tinyfish agent-media; do
-    jq -e --arg name "$sidecar" '
-      .mcp.servers[$name] |
-      .type == "remote" and .oauth == false and .codemode == false
-    ' "$assistant_config"
-  done
+@test "the MCP sidecar is a direct remote tool, not OAuth or Code Mode" {
+  jq -e --arg name tinyfish '
+    .mcp.servers[$name] |
+    .type == "remote" and .oauth == false and .codemode == false
+  ' "$assistant_config"
+  refute jq -e '.mcp.servers["agent-media"]' "$assistant_config"
 }
 
 @test "the seed writes one deployment and refreshes only its service file" {
@@ -256,9 +255,9 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
   assert_equal "$(grep -c '^AddCapability=' "$seed_quadlet")" 3
 }
 
-@test "the seed is idempotent and keeps the service password owner-only" {
-  grep -qF 'cp -n "$template_dir/opencode.json" "$config_dir/opencode.json"' "$seed_script"
-  grep -qF 'cp -n "$template_dir/AGENTS.md" "$config_dir/AGENTS.md"' "$seed_script"
+@test "the seed installs the templates read-only and keeps the service password owner-only" {
+  grep -qF 'install -m 0444 -o root -g root "$template_dir/opencode.json" "$config_dir/opencode.json"' "$seed_script"
+  grep -qF 'install -m 0444 -o root -g root "$template_dir/AGENTS.md" "$config_dir/AGENTS.md"' "$seed_script"
   grep -qF 'chmod 0600 "$service"' "$seed_script"
 }
 

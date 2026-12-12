@@ -1,22 +1,22 @@
-# The agent-media MCP sidecar: the process that will hold the Immich API key and
-# the Thundermail app password and serve typed tools to the sealed personal agent.
+# The agent-media MCP sidecar: the process that holds the Immich API key and
+# the Thundermail app password. It is off the assistant's agent-local network;
+# the assistant config names only the TinyFish proxy, so the typed media tools
+# are no longer reachable from the sealed container.
 #
-# Three networks, one authority each: agent-local.network faces the agent (and
-# has no default route), immich.network reaches the library API, and
+# Two networks, one authority each: immich.network reaches the library API and
 # agent-collect.network is the egress side for the mail and calendar hosts. It
 # never joins the egress bridge, so the sidecar's credentials cannot be spent
 # through the proxy that holds the search key.
 #
 # The Immich key and the Thundermail app password arrive as Secret= mounts and are
 # read from /run/secrets at call time, so a rotation reaches the next request
-# and a container start never needs the value. They are the sidecar's alone: the
-# agent names this container and never holds either credential.
+# and a container start never needs the value.
 #
 # The listen address is the container's wildcard address, not a host listener:
-# no port is published, and the agent reaches this container by name over
-# agent-local.network. The root is read-only and every capability drops; the one
-# writable path is the agent-media dataset, which holds the audit log and the
-# Sieve mirror, and no other container mounts it.
+# no port is published and no assistant network reaches it. The root is
+# read-only and every capability drops; the one writable path is the agent-media
+# dataset, which holds the audit log and the Sieve mirror, and no other
+# container mounts it.
 [Unit]
 Description=agent-media MCP sidecar (Immich, mail and calendar tools)
 Requires=zfs-ready@state.service sops-decrypt.service quadlet-secrets.service
@@ -27,7 +27,6 @@ Wants=network-online.target
 Image=ghcr.io/smores56/homelab/agent-media:latest
 AutoUpdate=registry
 ContainerName=agent-media
-Network=agent-local.network
 Network=immich.network
 Network=agent-collect.network
 User=1000:1000

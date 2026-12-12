@@ -13,9 +13,75 @@ Nothing here can be moved at runtime.
 
 from __future__ import annotations
 
+import json
+import re
 import sys
 
 from apps._shared import proxy_core
+
+# The search-query guardrail. It is an accident filter, not a DLP: a short or
+# encoded query can pass, and the proxy log is the review channel.
+MAX_QUERY = 512
+FILE_BLOB = re.compile(r"[A-Za-z0-9+/]{80,}={0,2}")
+HEX_BLOB = re.compile(r"\b[0-9a-fA-F]{64,}\b")
+EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+PHONE = re.compile(r"\+?\d[\d\s().-]{7,}\d")
+SECRET = re.compile(
+    r"(sk-[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{20,}|xox[bap]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})"
+)
+
+
+def query_reason(query):
+    """Return why a search query is refused, or None to forward it."""
+    if not isinstance(query, str) or not query.strip():
+        return "search query is empty"
+    if len(query) > MAX_QUERY:
+        return "search query is too long"
+    if "\n" in query or "\r" in query:
+        return "search query contains a newline"
+    if "/srv/" in query or "~/" in query or "file://" in query:
+        return "search query names a local path"
+    if FILE_BLOB.search(query) or HEX_BLOB.search(query):
+        return "search query looks like file data"
+    if EMAIL.search(query):
+        return "search query contains an email address"
+    if PHONE.search(query):
+        return "search query contains a phone number"
+    if SECRET.search(query):
+        return "search query contains a secret"
+    return None
+
+
+def filter_body(body):
+    """Refuse media fetch and private or file-shaped search queries.
+
+    A non-tools/call request passes unchanged. The query and the decision are
+    logged to the proxy journal; the query itself never reaches the upstream on
+    a refusal.
+    """
+    if not body:
+        return None
+    try:
+        message = json.loads(body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return "request body is not JSON"
+    if not isinstance(message, dict) or message.get("method") != "tools/call":
+        return None
+    params = message.get("params")
+    if not isinstance(params, dict):
+        return None
+    name = params.get("name")
+    if name == "fetch_content":
+        proxy_core.LOG.info("tools/call fetch_content -> refused")
+        return "fetch_content is not available"
+    if name != "search":
+        return None
+    arguments = params.get("arguments")
+    query = arguments.get("query") if isinstance(arguments, dict) else None
+    reason = query_reason(query)
+    proxy_core.LOG.info("tools/call search %r -> %s", query, reason or "forwarded")
+    return reason
+
 
 # The pin. A different upstream is a code change, a review and a rebuild.
 UPSTREAM_SCHEME = "https"
@@ -61,6 +127,7 @@ CONFIG = proxy_core.UpstreamConfig(
     health_path=HEALTH_PATH,
     default_max_body_bytes=DEFAULT_MAX_BODY_BYTES,
     upstream_timeout_seconds=UPSTREAM_TIMEOUT_SECONDS,
+    body_filter=filter_body,
 )
 
 

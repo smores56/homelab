@@ -4,10 +4,9 @@
 #
 # For the personal deployment (personal -> local) this does three things:
 #
-#   1. copies the image's OpenCode config template and AGENTS.md in *once*
-#      (`cp -n`), because an operator edits the copy in the dataset and
-#      reconciling the template onto a live deployment at every boot would
-#      silently revert those edits;
+#   1. installs the image's OpenCode config template and AGENTS.md as root-owned
+#      0444 on every boot. The host template is the edit path; the assistant
+#      can read them but cannot change what it loads;
 #   2. writes ~/.config/opencode/service.json at every boot with the port, the
 #      OpenCode server password and SHELL. The password comes from the decrypted
 #      `agent-ui-assistant-password` secret, and it never appears in this
@@ -85,10 +84,8 @@ install -d -o 1000 -g 1000 -m 0750 "$home/workspace"
 # writes both trees here.
 install -d -o 1000 -g 1000 -m 0750 "$home/opencode/bin"
 
-cp -n "$template_dir/opencode.json" "$config_dir/opencode.json"
-cp -n "$template_dir/AGENTS.md" "$config_dir/AGENTS.md"
-chown 1000:1000 "$config_dir/opencode.json" "$config_dir/AGENTS.md"
-chmod 0600 "$config_dir/opencode.json" "$config_dir/AGENTS.md"
+install -m 0444 -o root -g root "$template_dir/opencode.json" "$config_dir/opencode.json"
+install -m 0444 -o root -g root "$template_dir/AGENTS.md" "$config_dir/AGENTS.md"
 render_service "$service" "$password"
 # The service file holds the server password, so only its owner reads it. The
 # assistant owns the dataset and therefore the file.
