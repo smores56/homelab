@@ -6,17 +6,7 @@
   "permissions": [
     {
       "action": "external_directory",
-      "resource": "/srv/files/**",
-      "effect": "allow"
-    },
-    {
-      "action": "external_directory",
-      "resource": "/srv/photos/**",
-      "effect": "allow"
-    },
-    {
-      "action": "external_directory",
-      "resource": "/srv/music/**",
+      "resource": "/srv/**",
       "effect": "allow"
     }
   ],

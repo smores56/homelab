@@ -58,6 +58,15 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
   grep -F 'zfs-ready@state.service' "$agent_local"
 }
 
+@test "the assistant mounts the rest of /srv read-only" {
+  grep -qxF 'Volume=/srv/books:/srv/books:ro' "$agent_local"
+  grep -qxF 'Volume=/srv/github:/srv/github:ro' "$agent_local"
+  grep -qxF 'Volume=/srv/wallpapers:/srv/wallpapers:ro' "$agent_local"
+  grep -F 'zfs-ready@raw-books.service' "$agent_local"
+  grep -F 'zfs-ready@raw-github.service' "$agent_local"
+  grep -F 'zfs-ready@raw-wallpapers.service' "$agent_local"
+}
+
 @test "every personal-plane mount but todos and notes is read-only" {
   local line
   while IFS= read -r line; do
@@ -69,7 +78,7 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
       return 1
     }
   done < <(sed -n 's/^Volume=//p' "$agent_local" |
-    grep -E '^/srv/(files|photos|music)|^/var/lib/state/agent/feeds')
+    grep -E '^/srv/(files|photos|music|books|github|wallpapers)|^/var/lib/state/agent/feeds')
 }
 
 @test "the assistant serves OpenCode on the Serve route's port" {
