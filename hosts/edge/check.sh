@@ -762,12 +762,10 @@ mta_sts_document() {
        f { print }' "$root/usr/share/homelab/Caddyfile"
 }
 
-# Thundermail publishes a policy and issues a certificate for its own names only,
-# and states custom-domain MTA-STS is not automated (support.tb.pro, "What is
-# MTA-STS, and when do I need to publish it?"), so the name a sender fetches is
-# this box's to answer. The document is a contract, not a set of keywords: a
-# status other than 200 is discarded (RFC 8461 §3.3), a second `mx` widens what
-# a sender in `enforce` accepts, and the id in the TXT is what makes a cached
+# Fastmail's setup flow stops at MX, DKIM and SPF, so the name a sender fetches
+# is this box's to answer. The document is a contract, not a set of keywords: a
+# status other than 200 is discarded (RFC 8461 §3.3), the `mx` set must be the
+# hosts mail actually arrives at, and the id in the TXT is what makes a cached
 # sender re-fetch. Comparing the body whole is what keeps all three visible.
 mta_sts_policy() {
   local block doc
@@ -778,7 +776,8 @@ mta_sts_policy() {
   [[ $doc == 'version: STSv1
 mode: testing
 max_age: 86400
-mx: mail.thundermail.com' ]] || return 1
+mx: us1-smtp.messagingengine.com
+mx: us2-smtp.messagingengine.com' ]] || return 1
 
   # One path answers, and the name answers nothing else: the marker closes the
   # document alone, the catch-all is a 404, and a proxy, a file root or a
@@ -843,7 +842,7 @@ check 'the core limit is spelled the way systemd reads it' unit_limits_spelled_r
 check 'the reader mounts the view where the file server can see it' reader_mounts_on_the_host
 check 'Caddy never answers the HTTP-01 challenge' http01_never_answered
 check 'Caddy has no admin API' admin_off
-check 'the MTA-STS name serves the provider policy and nothing else' mta_sts_policy
+check 'the MTA-STS name serves the edge policy and nothing else' mta_sts_policy
 check 'Caddy serves exactly the nine public names' exactly_nine_names
 check 'no site proxies 443' no_site_proxies_443
 check 'no site answers plain HTTP' no_plain_http_site
