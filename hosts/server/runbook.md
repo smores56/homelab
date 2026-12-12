@@ -1620,6 +1620,13 @@ A template change does not reach an already-seeded deployment, because
 `service.json` is the exception: the seed unit refreshes it at every boot. The
 local model authenticates nothing, so the OpenCode login shell is the proof.
 
+The template also fixes the assistant's surface: policies deny every provider
+except `local`, every MCP server except `tinyfish` and `agent-media`, every
+skill, and the browser, rune, subagent and direct-web tools; the built-in
+build, plan, general and explore agents are disabled. Policies apply after a
+client's session approvals, so the desktop app cannot grant the browser to an
+assistant session.
+
 ```sh
 sudo rm /var/lib/state/agent/local/.config/opencode/opencode.json
 sudo systemctl restart agent-config.service agent-local.service

@@ -196,6 +196,26 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
   assert_equal "$(jq -r '.mcp.servers["agent-media"].url' "$assistant_config")" http://agent-media:18010/mcp
 }
 
+@test "the assistant hard-limits providers, MCP, skills and tools" {
+  jq -e '
+    (.policies | any(.action == "provider.use" and .resource == "*" and .effect == "deny")) and
+    (.policies | any(.action == "provider.use" and .resource == "local" and .effect == "allow")) and
+    (.policies | any(.action == "mcp.use" and .resource == "*" and .effect == "deny")) and
+    (.policies | any(.action == "mcp.use" and .resource == "tinyfish" and .effect == "allow")) and
+    (.policies | any(.action == "mcp.use" and .resource == "agent-media" and .effect == "allow")) and
+    (.policies | any(.action == "skill.use" and .resource == "*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "browser:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "rune:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "subagent:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "webfetch:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "websearch:*" and .effect == "deny"))
+  ' "$assistant_config"
+}
+
+@test "the assistant disables the built-in coding agents" {
+  jq -e '[.agents.build.disabled, .agents.plan.disabled, .agents.general.disabled, .agents.explore.disabled] | all(. == true)' "$assistant_config"
+}
+
 @test "the MCP sidecars are direct remote tools, not OAuth or Code Mode" {
   local sidecar
   for sidecar in tinyfish agent-media; do

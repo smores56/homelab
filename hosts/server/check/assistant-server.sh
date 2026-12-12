@@ -43,6 +43,25 @@ check "the assistant compacts synchronously inside the shared context pool" \
   grep -qF '"background": false' "$assistant_config"
 check "the assistant keeps 15% of the window free for the summary" \
   grep -qF '"buffer": "15%"' "$assistant_config"
+check "the assistant hard-limits providers, MCP servers and skills" \
+  jq -e '
+    (.policies | any(.action == "provider.use" and .resource == "*" and .effect == "deny")) and
+    (.policies | any(.action == "provider.use" and .resource == "local" and .effect == "allow")) and
+    (.policies | any(.action == "mcp.use" and .resource == "*" and .effect == "deny")) and
+    (.policies | any(.action == "mcp.use" and .resource == "tinyfish" and .effect == "allow")) and
+    (.policies | any(.action == "mcp.use" and .resource == "agent-media" and .effect == "allow")) and
+    (.policies | any(.action == "skill.use" and .resource == "*" and .effect == "deny"))
+  ' "$assistant_config"
+check "the assistant hard-denies browser, rune, subagent and direct web tools" \
+  jq -e '
+    (.policies | any(.action == "tool.use" and .resource == "browser:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "rune:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "subagent:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "webfetch:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "websearch:*" and .effect == "deny"))
+  ' "$assistant_config"
+check "the assistant disables the built-in coding agents" \
+  jq -e '[.agents.build.disabled, .agents.plan.disabled, .agents.general.disabled, .agents.explore.disabled] | all(. == true)' "$assistant_config"
 check "the config mounts both MCP sidecars as remote servers" \
   test "$(grep -c '"type": "remote"' "$assistant_config")" -eq 2
 check "the config never carries a provider key" \
