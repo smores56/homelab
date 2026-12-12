@@ -943,24 +943,27 @@ dotfiles script.
 stream and succeeds; a failed install then looks like a successful no-op. Run it
 under `set -o pipefail` (or `curl -fsSO` first) when the exit status matters.
 
-## Mail for the apex
+## Mail for the apex and subdomains
 
 `sammohr.dev` takes its mail from Fastmail, and `tofu/mail.tf` is the whole
-delivery path: the two MX records, SPF, DKIM selectors, TLS reports, DMARC and
-the SRV autoconfig set. The old Thundermail records are replaced by the same
-apply; Cloudflare answers a duplicate MX at the same priority or a second SPF or
-DMARC TXT at a name it already has, so a record this misses does not fail the
-apply: it splits inbound mail and voids SPF and DMARC while the plan is green.
-Apply, then read the zone back.
+delivery path: the apex and `*.sammohr.dev` MX pairs, SPF, DKIM selectors, TLS
+reports, DMARC and the SRV autoconfig set. The wildcard pair is what makes
+Fastmail's subdomain addressing turn `anything@sam.sammohr.dev` into
+`sam+anything@sammohr.dev`. The old Thundermail records are replaced by the same
+apply; Cloudflare answers a duplicate MX at the same name and priority or a
+second SPF or DMARC TXT at a name it already has, so a record this misses does
+not fail the apply: it splits inbound mail and voids SPF and DMARC while the
+plan is green. Apply, then read the zone back.
 
 1. The old Thundermail records are declared in the same file, so the apply
    replaces them; there is nothing to delete by hand.
 2. Merge the PR. `tofu-apply` plans and applies unattended.
-3. Read the zone back. Two MX answers are intended (priority 10 and 20); each
-   TXT name must have one answer, because a second v=spf1 or v=DMARC1 is a
-   permerror:
+3. Read the zone back. Each MX name gets two answers (priority 10 and 20) —
+   apex and wildcard; each TXT name must have one answer, because a second
+   v=spf1 or v=DMARC1 is a permerror:
    ```sh
    dig +short -t MX sammohr.dev @1.1.1.1
+   dig +short -t MX sam.sammohr.dev @1.1.1.1
    dig +short -t TXT sammohr.dev @1.1.1.1
    dig +short -t TXT _dmarc.sammohr.dev @1.1.1.1
    dig +short -t TXT _mta-sts.sammohr.dev @1.1.1.1
@@ -969,8 +972,8 @@ Apply, then read the zone back.
    dig +short -t SRV _imaps._tcp.sammohr.dev @1.1.1.1
    dig +short -t SRV _caldavs._tcp.sammohr.dev @1.1.1.1
    ```
-   Expected: `10 us1-smtp.messagingengine.com.`, `20
-   us2-smtp.messagingengine.com.`, `v=spf1
+   Expected for both MX queries: `10 us1-smtp.messagingengine.com.`, `20
+   us2-smtp.messagingengine.com.` Then `v=spf1
    include:spf.messagingengine.com ?all`, `v=DMARC1; p=none;
    rua=mailto:postmaster@sammohr.dev`, `v=STSv1; id=2026121201`,
    `v=TLSRPTv1; rua=mailto:postmaster@sammohr.dev`,

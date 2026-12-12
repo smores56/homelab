@@ -463,16 +463,25 @@ mail_lacks() { ! mail_present "$1" | grep -qF -- "$2"; }
     has 'us2[[:space:]]*=[[:space:]]*\{ host = "us2-smtp\.messagingengine\.com", priority = 20 \}'
 }
 
+@test "the wildcard MX set routes subdomain mail to Fastmail" {
+    mail_has mx_wildcard 'for_each = local.mail_mx'
+    mail_has mx_wildcard 'name = "*.${var.domain}"'
+    mail_has mx_wildcard 'type = "MX"'
+    mail_has mx_wildcard 'content = each.value.host'
+    mail_has mx_wildcard 'priority = each.value.priority'
+}
+
 @test "the SPF record names Fastmail and stays neutral" {
     mail_has spf 'name = var.domain'
     mail_has spf 'type = "TXT"'
     mail_has spf 'v=spf1 include:spf.messagingengine.com ?all'
 }
 
-# One MX resource with two for_each records, one SPF TXT. A second MX at the
-# same priority would split delivery, and a second v=spf1 is a permerror.
-@test "the config declares one MX resource and one SPF record" {
-    eq "$(count '^[[:space:]]*type[[:space:]]*=[[:space:]]*"MX"')" 1
+# The apex and wildcard MX resources each carry the same two for_each records;
+# one SPF TXT. A duplicate MX at the same name and priority would split
+# delivery, and a second v=spf1 is a permerror.
+@test "the config declares the apex and wildcard MX sets and one SPF record" {
+    eq "$(count '^[[:space:]]*type[[:space:]]*=[[:space:]]*"MX"')" 2
     eq "$(count 'v=spf1')" 1
 }
 
@@ -524,7 +533,7 @@ mail_lacks() { ! mail_present "$1" | grep -qF -- "$2"; }
 
 @test "no mail record still names Thundermail" {
     local record
-    for record in mx spf dmarc mta_sts tls_rpt dkim srv; do
+    for record in mx mx_wildcard spf dmarc mta_sts tls_rpt dkim srv; do
         mail_lacks "$record" 'thundermail' ||
             fail "the $record record still names Thundermail"
         mail_lacks "$record" 'thunderhosted' ||
