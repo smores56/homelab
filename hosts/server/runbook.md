@@ -1911,8 +1911,16 @@ sudo podman stop qwen4-fit
 
 **Measured on 2026-12-11**: `n_slots = 3`, `n_ctx_slot = 196608`,
 `kv_unified = true`, 22,168 MiB resident on the card, 2,408 MiB (2.35 GiB)
-headroom. That is the shipped shape. Keep it while `24576 - used_memory` is at
-least ~1.9 GiB. If a change loses that headroom, drop to the measured 131,072
+headroom. That is the shipped shape. The assistant config names that full slot
+(`limit.context: 196608`) and compacts at 85% (`buffer: "15%"`, 167,117 tokens),
+with background compaction off: the pool cannot hold a main session and a
+background summary at once, so the summary runs synchronously when due. A
+llama.cpp context collision is not recoverable in OpenCode 2.5.1 (it arrives as
+an HTTP 500, not a classified overflow), so this headroom is the protection.
+The pool fits one large request at a time; a large subagent concurrent with a
+near-ceiling session is the remaining way to overflow it. Keep it while
+`24576 - used_memory` is at least ~1.9 GiB. If a change loses that
+headroom, drop to the measured 131,072
 pool (21,176 MiB, 3.32 GiB headroom) before reaching for UD-Q3_K_XL. Only if
 even the 131,072 pool fails: fetch the fallback first shard, copy the shared
 second shard to the fallback name, and switch to `UD-Q3_K_XL` with

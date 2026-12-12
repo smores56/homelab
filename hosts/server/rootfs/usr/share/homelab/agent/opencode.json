@@ -20,6 +20,14 @@
       "effect": "allow"
     }
   ],
+  "compaction": {
+    "auto": true,
+    "background": false,
+    "buffer": "15%",
+    "keep": {
+      "tokens": 15000
+    }
+  },
   "providers": {
     "local": {
       "name": "Local llama.cpp",
@@ -36,7 +44,7 @@
             "output": ["text"]
           },
           "limit": {
-            "context": 180224,
+            "context": 196608,
             "output": 8192
           }
         }

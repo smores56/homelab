@@ -38,7 +38,11 @@ check "the config names the local model" \
 check "the config points the local provider at the model container" \
   grep -qF '"baseURL": "http://agent-model:8080/v1"' "$assistant_config"
 check "the config gives the local model tools and text limits" \
-  grep -qF '"context": 180224' "$assistant_config"
+  grep -qF '"context": 196608' "$assistant_config"
+check "the assistant compacts synchronously inside the shared context pool" \
+  grep -qF '"background": false' "$assistant_config"
+check "the assistant keeps 15% of the window free for the summary" \
+  grep -qF '"buffer": "15%"' "$assistant_config"
 check "the config mounts both MCP sidecars as remote servers" \
   test "$(grep -c '"type": "remote"' "$assistant_config")" -eq 2
 check "the config never carries a provider key" \

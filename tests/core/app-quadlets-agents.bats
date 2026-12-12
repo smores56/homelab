@@ -186,7 +186,9 @@ readonly assistant_instructions=hosts/server/rootfs/usr/share/homelab/agent/AGEN
 @test "the assistant config points at the local model and the MCP sidecars" {
   assert_equal "$(jq -r .model "$assistant_config")" local/local-agent
   assert_equal "$(jq -r '.providers.local.settings.baseURL' "$assistant_config")" http://agent-model:8080/v1
-  assert_equal "$(jq -r '.providers.local.models["local-agent"].limit.context' "$assistant_config")" 180224
+  assert_equal "$(jq -r '.providers.local.models["local-agent"].limit.context' "$assistant_config")" 196608
+  assert_equal "$(jq -r '.compaction.background' "$assistant_config")" false
+  assert_equal "$(jq -r '.compaction.buffer' "$assistant_config")" 15%
   assert_equal "$(jq -r '.agents.title.model' "$assistant_config")" local/local-agent
   assert_equal "$(jq -r '.agents.summary.model' "$assistant_config")" local/local-agent
   assert_equal "$(jq -r '.agents.compaction.model' "$assistant_config")" local/local-agent
