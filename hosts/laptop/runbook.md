@@ -226,13 +226,14 @@ starts at the first login with nothing to type. The GUI is loopback only:
    the device.
 2. Accept the laptop on the smortress GUI and share the one folder with it as
    Send & Receive: ID `files` (`/srv/files` there), holding `todos/`, `notes/`
-   and `vault/`. Accept it on the laptop at `~/Sync`, the dir dotfiles creates.
+   and `vault/`. Accept it on the laptop at `~/Sync`, the directory dotfiles
+   creates at mode 0700 so the `agent` account cannot read the notes or vault.
 3. Check it without the GUI. The first sync is about 5.1G; subsequent ones are
    incremental.
 
 ```sh
 systemctl --user status syncthing
-ls -ld ~/Sync ~/Sync/todos
+ls -ld ~/Sync ~/Sync/todos   # ~/Sync is drwx------, not group-traversable
 ```
 
 The LAN is the path that works. The image's public zone opens 22000/tcp and
