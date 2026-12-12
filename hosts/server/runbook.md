@@ -3761,41 +3761,43 @@ anyone holding the terminal token. It is a deliberate trade, not a side effect.
 
 `https://agent.<tailnet>.ts.net/` is OpenCode's V2 server, paired with the
 OpenCode app. The server is a machine-owned user unit, `opencode.service`, that
-runs the owner's installed binary from the owner's home; SELinux allows the
-owner's login domain to execute a home binary where a system service would be
+runs the agent's installed binary from the agent's home; SELinux allows the
+agent's login domain to execute a home binary where a system service would be
 denied. The binary is not image or extension content: it is installed with
-OpenCode's curl installer at `~/.opencode/bin/opencode`, and `opencode upgrade`
-is its upgrade path. The unit runs `serve --service`, which reads
-`~/.config/opencode/service.json` for the port, the password and the provider
-environment. `ConditionPathExists` makes a host that has not run the installer
-skip the unit instead of crash-looping. The extension ships the unit, the image's
-tmpfiles fragment writes its wants link, and linger starts the owner's manager at
-boot, so a merge lands it without a reboot. `opencode-update.timer` runs
-`opencode upgrade --method curl` weekly; a running server keeps the inode it
-started with, so the new version lands on the next restart. Serve terminates TLS
-for `svc:agent` and forwards to `127.0.0.1:49374`.
+OpenCode's curl installer at `~/.opencode/bin/opencode` as the agent, and
+`opencode upgrade` is its upgrade path. The unit runs `serve --service`, which
+reads `~/.config/opencode/service.json` for the port, the password and the
+provider environment. `ConditionPathExists` makes a host that has not run the
+installer skip the unit instead of crash-looping. The extension ships the unit,
+the image's tmpfiles fragment writes its wants link, and linger starts the
+agent's manager at boot, so a merge lands it without a reboot.
+`opencode-update.timer` runs `opencode upgrade --method curl` weekly; a running
+server keeps the inode it started with, so the new version lands on the next
+restart. Serve terminates TLS for `svc:agent` and forwards to
+`127.0.0.1:49374`.
 
 The Service is declared in `tofu/tailscale.tf`; apply the tailnet policy before
 the host's reconciler runs, or the first advertise fails until the Service
 exists.
 
-Install and configure it as the owner, not root: the binary, the service config
+Install and configure it as the agent, not root: the binary, the service config
 and the session database all follow `HOME`, and `-H` is what makes that the
-owner's home. Stop the unit before the `service set` commands: changing a
+agent's home. Stop the unit before the `service set` commands: changing a
 setting stops the background server itself, and a systemd-owned server would be
 restarted by `Restart=always` before the new config is in place. On a host whose
-`service.json` already exists, skip the password line to keep paired clients
-working; otherwise generate one and update the dotfiles secret below.
+`service.json` already exists, copy it to the agent's home to keep paired
+clients working; otherwise generate a password and update the dotfiles secret
+below.
 
 ```sh
-sudo -u smores -H sh -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'
-sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+sudo -u agent -H sh -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'
+sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
   systemctl --user stop opencode.service
-sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set port 49374
-sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set password "$(openssl rand -hex 24)"
-sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set env NEURALWATT_API_KEY '<value>'
-sudo -u smores -H /var/home/smores/.opencode/bin/opencode service set env TINYFISH_API_KEY '<value>'
-sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set port 49374
+sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set password "$(openssl rand -hex 24)"
+sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set env NEURALWATT_API_KEY '<value>'
+sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set env TINYFISH_API_KEY '<value>'
+sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
   systemctl --user start opencode.service
 ```
 
@@ -3808,37 +3810,39 @@ changing the service password, update the dotfiles secret that feeds that file,
 run the dotfiles decrypt script, and re-pair any device that already held the
 old password.
 
-Pair the phone from the owner's account. The link is one-time and expires in
+Pair the phone from the agent's account. The link is one-time and expires in
 five minutes; `--url` makes it name the Service instead of localhost, so the app
 stores the tailnet URL.
 
 ```sh
-sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
-  /var/home/smores/.opencode/bin/opencode pair \
+sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
+  /var/home/agent/.opencode/bin/opencode pair \
   --url https://agent.<tailnet>.ts.net
 ```
 
-The host-local proof is the server, its owner and the Service, in that order:
+The host-local proof is the server, its account and the Service, in that order:
 
 ```sh
-sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores) \
+sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
   systemctl --user is-active opencode.service
-sudo -u smores -H sh -c 'curl -fsS -u "opencode:$(jq -r .password "$HOME/.config/opencode/service.json")" \
+sudo -u agent -H sh -c 'curl -fsS -u "opencode:$(jq -r .password "$HOME/.config/opencode/service.json")" \
   http://127.0.0.1:49374/api/info'
 tailscale serve status --json | jq '.Services["svc:agent"]'
 ```
 
-**The server is the owner's full tool environment, not a sandbox.** A paired
-session can read and write everything the `smores` account can, including
-`~/Repos`, `~/.ssh` and the decrypted secrets the owner can reach, and it can run
-any program the owner can. The tailnet grant is owner-only and the password is
-the second gate, so treat the pairing as an SSH key: rotate the password, which
-signs every paired session out, when a device is lost. It is tailnet-only and
-the public edge does not proxy it.
+**The server is the agent's full tool environment, not a sandbox.** A paired
+session can read and write everything the `agent` account can, including the
+shared `~/Repos`, and it can run any program the agent can. The owner's 600
+secrets, the assistant data and the `/srv` data plane stay outside that
+account. The tailnet grant is owner-only and the password is the second gate, so
+treat the pairing as an SSH key: rotate the password, which signs every paired
+session out, when a device is lost. It is tailnet-only and the public edge does
+not proxy it.
 
-The session store is `~/.local/share/opencode/opencode.db`; it is outside every
-dataset and every `home_state` row, so a reinstall loses the history even though
-a reboot does not. Export anything worth keeping before replacing the install.
+The session store is the agent's `~/.local/share/opencode/opencode.db`; it is
+outside every dataset and every `home_state` row, so a reinstall loses the
+history even though a reboot does not. Export anything worth keeping before
+replacing the install.
 
 ### 7.4 Why OpenCode is not in the agent sandbox
 
@@ -3846,12 +3850,12 @@ The phone app's server used to be `agent-opencode`, a container on the general
 agent's bridge. It was retired because the sandbox's boundary was the problem: a
 session could reach only the container's mounts, its tool set and its provider
 proxies, not the owner's home, SSH agent, 1Password socket or the libraries the
-owner's shell actually uses. The host user service is the server now, and the
-container, its image, its config and its session volume are gone from the tree.
-The general agent and its bridge were retired with the repo-root change; the host
-OpenCode server is the only agent surface. The container is retired on the live
-host by the next extension merge; the manual cleanup below is for a host that
-still has it.
+owner's shell actually uses. The host user service now runs as the `agent`
+account, and the container, its image, its config and its session volume are
+gone from the tree. The general agent and its bridge were retired with the
+repo-root change; the host OpenCode server is the only agent surface.
+The container is retired on the live host by the next extension merge; the
+manual cleanup below is for a host that still has it.
 
 Stop the unit before the merge removes the Quadlet, or the stop may answer
 "Unit agent-opencode.service could not be found" and there is nothing left to
@@ -3864,8 +3868,8 @@ sudo systemctl disable agent-opencode.service 2>/dev/null || true
 
 The container's paired clients hold the container's server password. To keep
 them working across the switch, stop the host unit and set its password to the
-same value before the Serve route moves: `opencode service set password
-"$(cat ~/.config/opencode/remote-password)"` as the owner. Otherwise re-pair the
+same value before the Serve route moves: as the agent, copy the owner's
+`remote-password` into the agent's `service set password`. Otherwise re-pair the
 phone after the switch.
 
 After the merge has removed the payload rows, reload the manager and remove the

@@ -1,5 +1,5 @@
 [Unit]
-# Replace the operator-installed OpenCode binary with the newest release
+# Replace the agent-installed OpenCode binary with the newest release
 # (runbook §7.3). The tool's curl installation is the upgrade path; pinning a
 # version in this repository would turn every OpenCode release into an image
 # release, and the phone app is expected to follow the tool.
@@ -7,8 +7,8 @@
 # The running server keeps the inode it started with, so an update lands on the
 # next restart and never interrupts a session mid-call. The timer is weekly;
 # `opencode upgrade` is a no-op when the binary is already current.
-Description=Update the owner's OpenCode installation
-ConditionUser=smores
+Description=Update the agent's OpenCode installation
+ConditionUser=agent
 ConditionPathExists=%h/.opencode/bin/opencode
 # A failed download is logged, not paged: the timer tries again next week, and
 # the server keeps running the copy it has. The updater's user pass also starts
