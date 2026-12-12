@@ -118,8 +118,11 @@ EOS
 printf 'notify-send %s\n' "$*" >>"$STUB_CALLS"
 EOS
     chmod +x "$stubs/rpm-ostree" "$stubs/notify-send"
+    # jq is the script's, not a stub. A mise-managed jq cannot read its config
+    # under the fixture HOME, so the system directory comes before the shims;
+    # the stubs still come first.
     run env -u XDG_STATE_HOME HOME="$home" STUB_CALLS="$calls" \
-        STUB_STATUS_JSON="$1" PATH="$stubs:$PATH" bash "$reminder"
+        STUB_STATUS_JSON="$1" PATH="$stubs:/usr/bin:$PATH" bash "$reminder"
 }
 
 @test "the reminder announces the still-staged update a reboot would apply" {

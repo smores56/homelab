@@ -12,6 +12,8 @@ opencode_update=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service
 opencode_timer=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer
 opencode_serve=hosts/server/scripts/tailscale-serve.sh
 opencode_runbook=hosts/server/runbook.md
+agent_sysusers=hosts/server/rootfs/etc/sysusers.d/agent.conf
+agent_tmpfiles=hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 retired_image=images/agent-opencode
 retired_quadlet=hosts/server/units/quadlet/agent-opencode.container
 retired_config=hosts/server/sysext/opencode/opencode.json
@@ -19,13 +21,21 @@ does_not_ship() { ! payload_ships "$sysext_manifest" "$1"; }
 
 # --- the host user units -----------------------------------------------------
 
-check "the OpenCode unit runs the owner's installed server" \
+check "the image creates the coding agent in the owner group" \
+  grep -qx 'u agent smores "Coding agent" /var/home/agent /usr/sbin/nologin' "$agent_sysusers"
+check "the OpenCode unit runs the agent's installed server" \
   grep -qx "ExecStart=/bin/sh -c 'exec %h/.opencode/bin/opencode serve --service'" "$opencode_unit"
-check "the OpenCode unit pins the owner" \
-  grep -qx 'ConditionUser=smores' "$opencode_unit"
+check "the OpenCode unit pins the agent" \
+  grep -qx 'ConditionUser=agent' "$opencode_unit"
+check "the OpenCode unit gives the agent a shared write mask" \
+  grep -qx 'UMask=0002' "$opencode_unit"
+check "the image creates the agent's home" \
+  grep -qx 'd /var/home/agent 0700 agent smores -' "$agent_tmpfiles"
+check "the image lingers the agent" \
+  grep -qx 'f /var/lib/systemd/linger/agent 0644 root root -' "$agent_tmpfiles"
 check "the OpenCode unit skips a host that has not run the installer" \
   grep -qx 'ConditionPathExists=%h/.opencode/bin/opencode' "$opencode_unit"
-check "the OpenCode unit resolves the owner's tools through the shims" \
+check "the OpenCode unit resolves the agent's tools through the shims" \
   grep -q '%h/.local/share/mise/shims' "$opencode_unit"
 check "the OpenCode unit keeps a dead server restarting" \
   grep -qx 'Restart=always' "$opencode_unit"
@@ -39,10 +49,12 @@ check "the OpenCode unit hides forwarded agent paths that exist at start" \
   grep -qx 'InaccessiblePaths=-%h/.ssh/agent -%t/agent-forwarded' "$opencode_unit"
 check "the OpenCode update service is the installer's own upgrade" \
   grep -qx "ExecStart=-/bin/sh -c 'exec %h/.opencode/bin/opencode upgrade --method curl'" "$opencode_update"
+check "the OpenCode update service pins the agent" \
+  grep -qx 'ConditionUser=agent' "$opencode_update"
 check "the OpenCode update timer fires weekly" \
   grep -qx 'OnCalendar=Sun \*-\*-\* 04:00:00' "$opencode_timer"
-check "the OpenCode update timer pins the owner" \
-  grep -qx 'ConditionUser=smores' "$opencode_timer"
+check "the OpenCode update timer pins the agent" \
+  grep -qx 'ConditionUser=agent' "$opencode_timer"
 
 # --- the payload and its enablement ------------------------------------------
 
@@ -103,11 +115,11 @@ check "the config Quadlet no longer orders the container" \
 
 # --- the runbook -------------------------------------------------------------
 
-check "the runbook pairs from the owner's account" \
-  has 'sudo -u smores -H XDG_RUNTIME_DIR=/run/user/$(id -u smores)' "$opencode_runbook"
+check "the runbook pairs from the agent's account" \
+  has 'sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent)' "$opencode_runbook"
 check "the runbook proves the host service" \
   has 'systemctl --user is-active opencode.service' "$opencode_runbook"
-check "the runbook warns that the server is the owner's full environment" \
-  has "The server is the owner's full tool environment, not a sandbox." "$opencode_runbook"
+check "the runbook warns that the server is the agent's full environment" \
+  has "The server is the agent's full tool environment, not a sandbox." "$opencode_runbook"
 check "the runbook records the container retirement" \
   has 'The container is retired' "$opencode_runbook"

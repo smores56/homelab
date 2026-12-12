@@ -24,12 +24,14 @@ check "the assistant runs unprivileged with every capability dropped" \
 check "the assistant keeps no new privileges and drops every capability" \
   bash -c "grep -qxF 'NoNewPrivileges=true' '$assistant_quadlet' && grep -qxF 'DropCapability=ALL' '$assistant_quadlet'"
 check "the assistant config allows the mounted data plane" \
-  grep -qF '"/srv/files/**"' "$assistant_config"
+  grep -qF '"/srv/**"' "$assistant_config"
+check "the assistant mounts the book library read-only" \
+  grep -qxF 'Volume=/srv/books:/srv/books:ro' "$assistant_quadlet"
 check "the assistant keeps the dataset writable at the shared uid" \
   grep -qxF 'Volume=/var/lib/state/agent/local:/opt/data:z' "$assistant_quadlet"
 check "the assistant's only writes are todos, notes and its own home" \
   test "$(sed -n 's/^Volume=//p' "$assistant_quadlet" |
-    grep -E '^/srv/(files|photos|music)' | grep -vc ':ro$')" -eq 2
+    grep -E '^/srv/(files|photos|music|books)' | grep -vc ':ro$')" -eq 2
 check "the assistant no longer publishes the retired WebUI" \
   lacks '18008' "$assistant_quadlet"
 
@@ -49,21 +51,23 @@ check "the assistant hard-limits providers, MCP servers and skills" \
     (.policies | any(.action == "provider.use" and .resource == "local" and .effect == "allow")) and
     (.policies | any(.action == "mcp.use" and .resource == "*" and .effect == "deny")) and
     (.policies | any(.action == "mcp.use" and .resource == "tinyfish" and .effect == "allow")) and
-    (.policies | any(.action == "mcp.use" and .resource == "agent-media" and .effect == "allow")) and
     (.policies | any(.action == "skill.use" and .resource == "*" and .effect == "deny"))
   ' "$assistant_config"
-check "the assistant hard-denies browser, rune, subagent and direct web tools" \
+check "the assistant hard-denies browser, rune, subagent, media fetch and direct web tools" \
   jq -e '
     (.policies | any(.action == "tool.use" and .resource == "browser:*" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "rune:*" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "subagent:*" and .effect == "deny")) and
+    (.policies | any(.action == "tool.use" and .resource == "tinyfish_fetch_content" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "webfetch:*" and .effect == "deny")) and
     (.policies | any(.action == "tool.use" and .resource == "websearch:*" and .effect == "deny"))
   ' "$assistant_config"
 check "the assistant disables the built-in coding agents" \
   jq -e '[.agents.build.disabled, .agents.plan.disabled, .agents.general.disabled, .agents.explore.disabled] | all(. == true)' "$assistant_config"
-check "the config mounts both MCP sidecars as remote servers" \
-  test "$(grep -c '"type": "remote"' "$assistant_config")" -eq 2
+check "the config mounts only the TinyFish sidecar as a remote server" \
+  test "$(grep -c '"type": "remote"' "$assistant_config")" -eq 1
+check "the config names no media sidecar" \
+  lacks 'agent-media' "$assistant_config"
 check "the config never carries a provider key" \
   lacks 'apiKey' "$assistant_config"
 check "the assistant instructions name the workspace and the read-only plane" \
@@ -77,8 +81,8 @@ check "the seed gives the server's shell tools a shell" \
   grep -qF '"SHELL": "/bin/bash"' "$assistant_seed"
 check "the seed keeps the service file owner-only" \
   grep -qF 'chmod 0600 "$service"' "$assistant_seed"
-check "the seed copies the templates once" \
-  grep -qF 'cp -n "$template_dir/opencode.json"' "$assistant_seed"
+check "the seed installs the templates read-only" \
+  grep -qF 'install -m 0444 -o root -g root "$template_dir/opencode.json"' "$assistant_seed"
 check "the seed creates the workspace and the OpenCode state" \
   grep -qF '"$home/workspace"' "$assistant_seed"
 check "the seed unit orders the assistant server behind it" \

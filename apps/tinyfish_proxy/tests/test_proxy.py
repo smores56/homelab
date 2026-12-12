@@ -7,6 +7,7 @@ assertions that are about *this* upstream, notably the MCP session headers.
 
 from __future__ import annotations
 
+import json
 import unittest
 
 from apps._shared.tests.proxy_contract import FakeResponse, ProxyContract
@@ -68,6 +69,77 @@ class ProxyTest(ProxyContract, unittest.TestCase):
         self.assertEqual(sent["headers"]["Mcp-Protocol-Version"], "2025-06-18")
         self.assertNotIn("X-Forwarded-For", sent["headers"])
         self.assertNotIn("Host", sent["headers"])
+
+    def _tool_call(self, name, arguments=None, request_id=1):
+        params = {"name": name}
+        if arguments is not None:
+            params["arguments"] = arguments
+        return self.json_request(
+            "POST",
+            "/mcp",
+            {"jsonrpc": "2.0", "id": request_id, "method": "tools/call", "params": params},
+        )
+
+    def test_search_query_is_forwarded_and_logged(self):
+        self.upstream.requests.clear()
+        with self.assertLogs("proxy-core", level="INFO") as logs:
+            response, _body = self._tool_call("search", {"query": "OpenCode agent boundary"})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(
+            json.loads(self.upstream.requests[0]["body"])["params"]["arguments"]["query"],
+            "OpenCode agent boundary",
+        )
+        self.assertIn("OpenCode agent boundary", "\n".join(logs.output))
+        self.assertIn("forwarded", "\n".join(logs.output))
+
+    def test_srv_shaped_search_is_refused_before_the_upstream(self):
+        self.upstream.requests.clear()
+        with self.assertLogs("proxy-core", level="INFO") as logs:
+            response, body = self._tool_call("search", {"query": "/srv/files/vault"})
+        self.assertEqual(response.status, 400)
+        self.assertIn("local path", json.loads(body)["error"]["message"])
+        self.assertEqual(self.upstream.requests, [])
+        self.assertIn("/srv/files/vault", "\n".join(logs.output))
+        self.assertIn("local path", "\n".join(logs.output))
+
+    def test_fetch_content_is_refused(self):
+        self.upstream.requests.clear()
+        with self.assertLogs("proxy-core", level="INFO"):
+            response, body = self._tool_call("fetch_content", {"url": "https://example.invalid"})
+        self.assertEqual(response.status, 400)
+        self.assertIn("fetch_content", json.loads(body)["error"]["message"])
+        self.assertEqual(self.upstream.requests, [])
+
+    def test_query_filter_refuses_private_and_file_shaped_queries(self):
+        for query in (
+            "line\nbreak",
+            "x" * (proxy.MAX_QUERY + 1),
+            "read ~/.ssh",
+            "/var/srv/files/vault",
+            "/home/smores/.config/opencode/assistant-password",
+            "/opt/data/workspace",
+            "/var/lib/state/agent/local",
+            "file:///etc/passwd",
+            "user@example.com",
+            "+1 (555) 123-4567",
+            "A" * 120,
+            "sk-" + "a" * 24,
+            "ghp_" + "b" * 24,
+        ):
+            with self.subTest(query=query):
+                self.assertIsNotNone(proxy.query_reason(query))
+        for query in ("OpenCode agent boundary", "2026-12-11", "CVE-2024-12345"):
+            with self.subTest(query=query):
+                self.assertIsNone(proxy.query_reason(query))
+
+    def test_sensitive_query_is_redacted_in_the_log(self):
+        secret = "sk-" + "a" * 24
+        with self.assertLogs("proxy-core", level="INFO") as logs:
+            response, _body = self._tool_call("search", {"query": secret})
+        self.assertEqual(response.status, 400)
+        text = "\n".join(logs.output)
+        self.assertIn("contains a secret", text)
+        self.assertNotIn(secret, text)
 
     def test_session_header_on_the_response_survives(self):
         self.upstream.response = FakeResponse(

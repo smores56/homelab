@@ -2,8 +2,8 @@
 # The weekly update of the operator-installed OpenCode binary (runbook §7.3).
 Description=Update OpenCode weekly
 # The image's global enable reaches every lingered account; the binary and the
-# service config are the owner's, so only the owner's manager owns this timer.
-ConditionUser=smores
+# service config are the agent's, so only the agent's manager owns this timer.
+ConditionUser=agent
 
 [Timer]
 # Sunday morning, away from the nightly backup window and the image update.

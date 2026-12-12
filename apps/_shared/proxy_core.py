@@ -34,6 +34,7 @@ import os
 import signal
 import sys
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -84,6 +85,9 @@ class UpstreamConfig:
     health_path: str = "/healthz"
     default_max_body_bytes: int = DEFAULT_MAX_BODY_BYTES
     upstream_timeout_seconds: float = UPSTREAM_TIMEOUT_SECONDS
+    #: Refuse a request body before it reaches the upstream. Returns a reason
+    #: or None; the proxy answers 400 and never forwards the body on a reason.
+    body_filter: Callable[[bytes], str | None] | None = None
 
     def target(self, path: str, query: str) -> str:
         """The upstream request target: fixed for an MCP path, else passthrough."""
@@ -166,7 +170,16 @@ class ProxyHandler(BaseHTTPRequestHandler):
         body = self._read_body()
         if body is None:
             return
-
+        if self.config.body_filter is not None:
+            try:
+                reason = self.config.body_filter(body)
+            except Exception:
+                # A filter bug is a refused request, never a crash that could
+                # let the body through another path.
+                reason = "request body not accepted"
+            if reason is not None:
+                self._error(400, reason)
+                return
         self._forward(method, self.config.target(parts.path, parts.query), body)
 
     def _read_body(self) -> bytes | None:

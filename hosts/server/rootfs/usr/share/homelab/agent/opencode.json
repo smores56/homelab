@@ -6,17 +6,7 @@
   "permissions": [
     {
       "action": "external_directory",
-      "resource": "/srv/files/**",
-      "effect": "allow"
-    },
-    {
-      "action": "external_directory",
-      "resource": "/srv/photos/**",
-      "effect": "allow"
-    },
-    {
-      "action": "external_directory",
-      "resource": "/srv/music/**",
+      "resource": "/srv/**",
       "effect": "allow"
     }
   ],
@@ -50,9 +40,9 @@
       "effect": "allow"
     },
     {
-      "action": "mcp.use",
-      "resource": "agent-media",
-      "effect": "allow"
+      "action": "tool.use",
+      "resource": "tinyfish_fetch_content",
+      "effect": "deny"
     },
     {
       "action": "skill.use",
@@ -141,12 +131,6 @@
       "tinyfish": {
         "type": "remote",
         "url": "http://tinyfish-proxy:18009/mcp",
-        "oauth": false,
-        "codemode": false
-      },
-      "agent-media": {
-        "type": "remote",
-        "url": "http://agent-media:18010/mcp",
         "oauth": false,
         "codemode": false
       }
