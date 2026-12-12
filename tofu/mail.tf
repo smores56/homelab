@@ -1,7 +1,10 @@
-# Mail for the apex: Fastmail receives every address at the domain, so this
-# set is the whole delivery path (`hosts/edge/runbook.md`, "Mail for the apex").
-# The records were dashboard edits under the provider this replaced; they are
-# declared here so the cutover, and the next provider change, are reviewed.
+# Mail for the apex and subdomains: Fastmail receives every address at the
+# domain, so this set is the whole delivery path (`hosts/edge/runbook.md`,
+# "Mail for the apex and subdomains"). The wildcard MX pair is what lets
+# Fastmail's subdomain addressing turn `anything@sam.sammohr.dev` into
+# `sam+anything@sammohr.dev`; the apex pair is unchanged. The records were
+# dashboard edits under the provider this replaced; they are declared here so
+# the cutover, and the next provider change, are reviewed.
 #
 # Nothing here is proxied. A proxied CNAME hides the target from the resolver,
 # which is what a DKIM selector is for, and MX, TXT and SRV cannot be proxied at
@@ -12,7 +15,9 @@
 locals {
   mail_ttl = 300
 
-  # Fastmail's regional inbound MX pair, as its domain setup prints them.
+  # Fastmail's regional inbound MX pair, as its domain setup prints them. The
+  # same pair answers at the apex and at `*.sammohr.dev`; the wildcard records
+  # are shadowed by any explicit MX at a subdomain that needs different mail.
   mail_mx = {
     us1 = { host = "us1-smtp.messagingengine.com", priority = 10 }
     us2 = { host = "us2-smtp.messagingengine.com", priority = 20 }
@@ -50,6 +55,18 @@ resource "cloudflare_dns_record" "mail_mx" {
   priority = each.value.priority
   ttl      = local.mail_ttl
   comment  = "Fastmail inbound mail (${each.key})"
+}
+
+resource "cloudflare_dns_record" "mail_mx_wildcard" {
+  for_each = local.mail_mx
+
+  zone_id  = data.cloudflare_zone.this.zone_id
+  name     = "*.${var.domain}"
+  type     = "MX"
+  content  = each.value.host
+  priority = each.value.priority
+  ttl      = local.mail_ttl
+  comment  = "Fastmail inbound mail for subdomains (${each.key})"
 }
 
 resource "cloudflare_dns_record" "mail_spf" {
