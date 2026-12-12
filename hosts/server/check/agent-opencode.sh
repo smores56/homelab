@@ -12,6 +12,7 @@ opencode_update=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service
 opencode_timer=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer
 opencode_serve=hosts/server/scripts/tailscale-serve.sh
 opencode_runbook=hosts/server/runbook.md
+agent_sysusers=hosts/server/rootfs/etc/sysusers.d/agent.conf
 retired_image=images/agent-opencode
 retired_quadlet=hosts/server/units/quadlet/agent-opencode.container
 retired_config=hosts/server/sysext/opencode/opencode.json
@@ -19,6 +20,8 @@ does_not_ship() { ! payload_ships "$sysext_manifest" "$1"; }
 
 # --- the host user units -----------------------------------------------------
 
+check "the image creates the coding agent in the owner group" \
+  grep -qx 'u agent smores "Coding agent" /var/home/agent /usr/sbin/nologin' "$agent_sysusers"
 check "the OpenCode unit runs the owner's installed server" \
   grep -qx "ExecStart=/bin/sh -c 'exec %h/.opencode/bin/opencode serve --service'" "$opencode_unit"
 check "the OpenCode unit pins the owner" \
