@@ -37,11 +37,14 @@ to a fixed local name instead of the provider. The proxy joins
 
 The assistant has one TinyFish tool, `search`. The proxy also refuses
 `fetch_content`, and refuses a search query that is empty, longer than 512
-characters, contains a newline, names a local path (`/srv/`, `~/`, `file://`),
-looks like a file or hex blob, or contains an obvious email, phone number or
-secret. The query and the decision are logged to the proxy journal; the query
-never reaches the upstream on a refusal. This is an accident filter, not a DLP:
-a short or encoded query can pass, and the log and review are the control.
+characters, contains a newline, names a local path (`/srv/`, `/var/srv/`,
+`/home/`, `/opt/data/`, `/var/lib/state/`, `~/`, `file://`), looks like a file
+or hex blob, or contains an obvious email, phone number or secret. The query
+and the decision are logged to the proxy journal; sensitive refusals log only
+the length, and the query never reaches the upstream on a refusal. This is an
+accident filter, not a DLP: a short or encoded query, or a JSON-RPC batch
+(it parses single objects only), can pass, and the log and review are the
+control.
 
 ## Run
 

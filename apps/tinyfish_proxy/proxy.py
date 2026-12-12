@@ -25,7 +25,7 @@ MAX_QUERY = 512
 FILE_BLOB = re.compile(r"[A-Za-z0-9+/]{80,}={0,2}")
 HEX_BLOB = re.compile(r"\b[0-9a-fA-F]{64,}\b")
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-PHONE = re.compile(r"\+?\d[\d\s().-]{7,}\d")
+PHONE = re.compile(r"\+?\d{1,3}[ .-]?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}")
 SECRET = re.compile(
     r"(sk-[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{20,}|xox[bap]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})"
 )
@@ -39,7 +39,14 @@ def query_reason(query):
         return "search query is too long"
     if "\n" in query or "\r" in query:
         return "search query contains a newline"
-    if "/srv/" in query or "~/" in query or "file://" in query:
+    if (
+        any(
+            path in query
+            for path in ("/srv/", "/var/srv/", "/home/", "/opt/data/", "/var/lib/state/")
+        )
+        or "~/" in query
+        or "file://" in query
+    ):
         return "search query names a local path"
     if FILE_BLOB.search(query) or HEX_BLOB.search(query):
         return "search query looks like file data"
@@ -79,7 +86,14 @@ def filter_body(body):
     arguments = params.get("arguments")
     query = arguments.get("query") if isinstance(arguments, dict) else None
     reason = query_reason(query)
-    proxy_core.LOG.info("tools/call search %r -> %s", query, reason or "forwarded")
+    if reason and any(word in reason for word in ("email", "phone", "secret", "file data")):
+        proxy_core.LOG.info(
+            "tools/call search (%s bytes) -> %s",
+            len(query) if isinstance(query, str) else 0,
+            reason,
+        )
+    else:
+        proxy_core.LOG.info("tools/call search %r -> %s", query, reason or "forwarded")
     return reason
 
 

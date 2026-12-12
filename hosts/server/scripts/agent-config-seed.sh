@@ -6,7 +6,7 @@
 #
 #   1. installs the image's OpenCode config template and AGENTS.md as root-owned
 #      0444 on every boot. The host template is the edit path; the assistant
-#      can read them but cannot change what it loads;
+#      can read them; a session edit is replaced at boot;
 #   2. writes ~/.config/opencode/service.json at every boot with the port, the
 #      OpenCode server password and SHELL. The password comes from the decrypted
 #      `agent-ui-assistant-password` secret, and it never appears in this

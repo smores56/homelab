@@ -35,8 +35,8 @@
 # deeper mount wins at the kernel.
 [Unit]
 Description=OpenCode personal assistant (local model, no egress)
-Requires=zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-books.service zfs-ready@raw-github.service zfs-ready@raw-wallpapers.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service sops-decrypt.service agent-config.service
-After=network-online.target zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-books.service zfs-ready@raw-github.service zfs-ready@raw-wallpapers.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service sops-decrypt.service agent-config.service agent-model.service
+Requires=zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-books.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service sops-decrypt.service agent-config.service
+After=network-online.target zfs-ready@state.service zfs-ready@raw-files.service zfs-ready@raw-photos.service zfs-ready@raw-music.service zfs-ready@raw-books.service zfs-ready@raw-email.service zfs-ready@raw-calendar.service sops-decrypt.service agent-config.service agent-model.service
 Wants=network-online.target agent-model.service
 
 [Container]
@@ -66,12 +66,10 @@ Volume=/srv/files/vault:/srv/files/vault:ro
 # plane above has none -- these datasets keep their container_file_t label.
 Volume=/srv/photos:/srv/photos:ro
 Volume=/srv/music:/srv/music:ro
-# The rest of /srv, read-only: the book library, the machine-owned git
-# workspace, and the wallpaper tree. The assistant reads all of /srv; writes
-# stay todos, notes and its own home.
+# The book library, read-only. The machine-owned git workspace and the
+# wallpaper tree stay outside the assistant: they are not the personal data
+# plane and the agent may read them. Writes stay todos, notes and its own home.
 Volume=/srv/books:/srv/books:ro
-Volume=/srv/github:/srv/github:ro
-Volume=/srv/wallpapers:/srv/wallpapers:ro
 # The API feeds: one read-only copy per source, written by the collectors under
 # /var/lib/state/agent/feeds and never by this container. Mail and calendar keep
 # only their ledgers here; their pages are the two raw datasets below.

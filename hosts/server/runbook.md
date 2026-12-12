@@ -3780,14 +3780,22 @@ The Service is declared in `tofu/tailscale.tf`; apply the tailnet policy before
 the host's reconciler runs, or the first advertise fails until the Service
 exists.
 
+The image's sysusers/tmpfiles create the `agent` account and home; the owner's
+home modes, shared repository write, binary and service config come from the
+dotfiles repo's `install-agent-account.sh`, run as root. Review that script
+first: it lives in the agent-writable dotfiles checkout.
+
 Install and configure it as the agent, not root: the binary, the service config
 and the session database all follow `HOME`, and `-H` is what makes that the
 agent's home. Stop the unit before the `service set` commands: changing a
 setting stops the background server itself, and a systemd-owned server would be
 restarted by `Restart=always` before the new config is in place. On a host whose
-`service.json` already exists, copy it to the agent's home to keep paired
-clients working; otherwise generate a password and update the dotfiles secret
-below.
+`service.json` already exists, copy its password to the agent's home to keep
+paired clients working; otherwise generate a password and update the dotfiles
+secret below. The dotfiles `install-agent-account.sh` is the normal path: it
+reads the owner's 600 `remote-password` and writes the agent's 600
+`service.json` without the value in argv. Use the manual commands below only as
+a fallback.
 
 ```sh
 sudo -u agent -H sh -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'

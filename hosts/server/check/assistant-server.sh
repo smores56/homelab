@@ -25,15 +25,13 @@ check "the assistant keeps no new privileges and drops every capability" \
   bash -c "grep -qxF 'NoNewPrivileges=true' '$assistant_quadlet' && grep -qxF 'DropCapability=ALL' '$assistant_quadlet'"
 check "the assistant config allows the mounted data plane" \
   grep -qF '"/srv/**"' "$assistant_config"
-check "the assistant mounts the remaining /srv datasets read-only" \
-  bash -c "grep -qxF 'Volume=/srv/books:/srv/books:ro' '$assistant_quadlet' &&
-    grep -qxF 'Volume=/srv/github:/srv/github:ro' '$assistant_quadlet' &&
-    grep -qxF 'Volume=/srv/wallpapers:/srv/wallpapers:ro' '$assistant_quadlet'"
+check "the assistant mounts the book library read-only" \
+  grep -qxF 'Volume=/srv/books:/srv/books:ro' "$assistant_quadlet"
 check "the assistant keeps the dataset writable at the shared uid" \
   grep -qxF 'Volume=/var/lib/state/agent/local:/opt/data:z' "$assistant_quadlet"
 check "the assistant's only writes are todos, notes and its own home" \
   test "$(sed -n 's/^Volume=//p' "$assistant_quadlet" |
-    grep -E '^/srv/(files|photos|music|books|github|wallpapers)' | grep -vc ':ro$')" -eq 2
+    grep -E '^/srv/(files|photos|music|books)' | grep -vc ':ro$')" -eq 2
 check "the assistant no longer publishes the retired WebUI" \
   lacks '18008' "$assistant_quadlet"
 

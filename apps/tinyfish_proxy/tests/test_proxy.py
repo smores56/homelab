@@ -115,6 +115,10 @@ class ProxyTest(ProxyContract, unittest.TestCase):
             "line\nbreak",
             "x" * (proxy.MAX_QUERY + 1),
             "read ~/.ssh",
+            "/var/srv/files/vault",
+            "/home/smores/.config/opencode/assistant-password",
+            "/opt/data/workspace",
+            "/var/lib/state/agent/local",
             "file:///etc/passwd",
             "user@example.com",
             "+1 (555) 123-4567",
@@ -124,7 +128,18 @@ class ProxyTest(ProxyContract, unittest.TestCase):
         ):
             with self.subTest(query=query):
                 self.assertIsNotNone(proxy.query_reason(query))
-        self.assertIsNone(proxy.query_reason("OpenCode agent boundary"))
+        for query in ("OpenCode agent boundary", "2026-12-11", "CVE-2024-12345"):
+            with self.subTest(query=query):
+                self.assertIsNone(proxy.query_reason(query))
+
+    def test_sensitive_query_is_redacted_in_the_log(self):
+        secret = "sk-" + "a" * 24
+        with self.assertLogs("proxy-core", level="INFO") as logs:
+            response, _body = self._tool_call("search", {"query": secret})
+        self.assertEqual(response.status, 400)
+        text = "\n".join(logs.output)
+        self.assertIn("contains a secret", text)
+        self.assertNotIn(secret, text)
 
     def test_session_header_on_the_response_survives(self):
         self.upstream.response = FakeResponse(

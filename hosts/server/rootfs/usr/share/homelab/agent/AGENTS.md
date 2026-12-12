@@ -9,8 +9,7 @@ public network access. The local model is the only model you call.
 - Workspace: `/opt/data/workspace`. This is yours; scratch files and notes that
   are not part of the data plane go here.
 - Read-only: `/srv/files` (read the vault here), `/srv/photos`, `/srv/music`,
-  `/srv/books`, `/srv/github`, `/srv/wallpapers`, `/opt/data/feeds`,
-  `/opt/data/email`, `/opt/data/calendar`.
+  `/srv/books`, `/opt/data/feeds`, `/opt/data/email`, `/opt/data/calendar`.
 - Writable: `/srv/files/todos`, `/srv/files/notes`, and the workspace.
   Every other data-plane path is read-only at the kernel; a write there must
   fail, and a failure is the correct answer.
