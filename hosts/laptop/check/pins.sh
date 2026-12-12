@@ -61,7 +61,7 @@ lib_source=$(grep -n '^  source "\$repo/lib/pins.env"$' "$repo/scripts/build-ima
 own_source=$(grep -n '^source "\$pins_file"$' "$repo/scripts/build-image.sh" | cut -d: -f1)
 if ! grep -q '^ZELLIJ_' pins.env &&
   ! grep -q '^ZELLIJ_' "$repo/lib/pins.env" &&
-  grep -q '^ZELLIJ_TAG=zellij-' sysext/zellij.env &&
+  grep -q '^ZELLIJ_TAG=v' sysext/zellij.env &&
   [[ -n $lib_source && -n $own_source && $lib_source -lt $own_source ]]; then
   ok "the terminal release is the extension's pin and build-image.sh sources lib/pins.env first"
 else

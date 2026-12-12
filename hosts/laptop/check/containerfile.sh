@@ -112,10 +112,9 @@ else
   bad "the switch runbook lives beside the laptop image"
 fi
 
-# The laptop's terminal is the GNU build, the only one with `zellij terminal`;
-# the image installs none and the extension's pin names that asset. A musl
-# regression or a silent fall back to an upstream release fails here instead of
-# in the session.
+# The laptop's terminal is the upstream GNU build; the image installs none and
+# the extension's pin names that asset. A musl regression or a silent fall back
+# to the server's asset fails here instead of in the session.
 if ! grep -qF 'install -m 0755 zellij /usr/bin/zellij' Containerfile &&
   grep -qx 'ZELLIJ_ASSET=zellij-x86_64-unknown-linux-gnu' sysext/zellij.env &&
   ! grep -qF 'zellij-x86_64-unknown-linux-musl' sysext/zellij.env; then

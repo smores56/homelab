@@ -2,8 +2,8 @@
 # The owner's `smortress` session, kept alive between attachments.
 #
 # A zellij session ends with its last pane or with the owner's quit, and nothing
-# brings it back: the session manager's remote pane lists sessions that exist,
-# so a box with no session is a box with nothing to attach to. The web unit used
+# brings it back: the session manager lists sessions that exist, so a box with
+# no session is a box with nothing to attach to. The web unit used
 # to create `smortress` once, in its own ExecStartPost, and a session that ended
 # any other way was gone until the web server restarted.
 Description=keep the owner's smortress zellij session alive

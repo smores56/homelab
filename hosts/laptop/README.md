@@ -224,12 +224,11 @@ Six exceptions, all absent from Fedora:
   into `/opt/waterfox` because a Flatpak browser cannot connect to the native
   1Password app; the same `~/.waterfox` profile the Flatpak used carries over.
   The pin is manual.
-- Zellij publishes no RPM, and the release that carries `zellij remote` is not
-  out yet: `smores56/zellij-build` builds an upstream commit plus its patch
-  series and publishes the GNU tarball, the only build with the desktop
-  terminal (`zellij terminal`). The extension ships it: `sysext/zellij.env`
-  pins the release, the publish verifies the tarball against the `.sha256sum`
-  the release published beside it, and the image installs no zellij.
+- Zellij publishes no RPM, but upstream 0.46.1 ships the desktop terminal
+  (`zellij terminal`): the extension stages the upstream GNU tarball.
+  `sysext/zellij.env` pins the release, the publish verifies it against the
+  `.sha256sum` the release published beside it, and the image installs no
+  zellij. The custom zellij-build line is no longer used.
 - Ghostty publishes no Fedora package. It rides the runtime extension with
   Zellij, and the image installs its Fedora dependency closure (`gtk4-layer-shell`
   and `ncurses-term`) so the publish's `ldd` gate passes. Its palette, font and

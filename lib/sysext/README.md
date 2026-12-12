@@ -29,8 +29,8 @@ current signed RPMs at publish time: `lib/sysext/terra-pair.sh` writes the
 resolved set to `<host>.nevra`, and `lib/sysext/rpm-payload.sh` extracts each
 verified RPM's `/usr` tree into the same payload directory. `stage.sh` layers the
 repository's rows over that tree, so an authored file wins over the RPM's copy.
-A pinned release outside an RPM, such as the terminal, is staged by
-`lib/sysext/zellij-payload.sh` from the host's `sysext/zellij.env`.
+A pinned release outside an RPM, such as the upstream Zellij terminal, is staged
+by `lib/sysext/zellij-payload.sh` from the host's `sysext/zellij.env`.
 
 The staged tree names what it ships, because `systemctl daemon-reload` after a
 merge makes a new unit visible and starts nothing:
