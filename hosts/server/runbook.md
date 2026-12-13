@@ -3828,18 +3828,24 @@ anyone holding the terminal token. It is a deliberate trade, not a side effect.
 `https://agent.<tailnet>.ts.net/` is OpenCode's V2 server, paired with the
 OpenCode app. The server runs as the agent in a rootless Podman Quadlet
 (`agent-coding.container`) under the agent's user manager: a private
-`slirp4netns` network namespace with its own loopback and internet, publishing
-`127.0.0.1:49374` on the host. Only the agent's home and `~/Documents` are
-mounted; `/srv`, `~/Sync` and the owner's `~/Repos` are absent, so the coding
-server is not a reader of the personal data plane. The agent works in its own
-checkouts under its home. The old direct `opencode.service` is
-masked for the agent so it cannot start a second listener. The binary is the
-agent's own (`~/.opencode/bin/opencode`, installed with OpenCode's curl
-installer and upgraded by `opencode upgrade`); the Quadlet mounts the agent
-home and a Fedora-compatible runtime image, so the dynamically linked binary
-finds its libc. `serve --service` reads `~/.config/opencode/service.json` for
-the port, the password and the provider environment. Serve terminates TLS for
-`svc:agent` and forwards to `127.0.0.1:49374`.
+`pasta` network namespace with its own loopback and internet, publishing
+`127.0.0.1:49374` on the host. The only mounts are the agent home and `~/Documents`.
+`/srv`, `~/Sync` and the owner's `~/Repos` are absent, so the
+coding server is not a reader of the personal data plane. The agent works in
+its own checkouts under its home. The old direct `opencode.service` is masked
+for the agent so it cannot start a second listener. The binary is the agent's
+own (`~/.opencode/bin/opencode`, installed with OpenCode's curl installer and
+upgraded by `opencode upgrade`); the Quadlet mounts the agent home into the
+generic runtime image, so the dynamically linked binary finds its libc.
+`serve --service` reads `~/.config/opencode/service.json` for the port, the
+password and the provider environment. Serve terminates TLS for `svc:agent` and
+forwards to `127.0.0.1:49374`.
+
+The container runs with SELinux separation disabled. The server executes a
+binary from the agent's home and writes its rootless store there; relabelling
+either tree to `container_file_t` would reach the whole home and the Podman
+store itself. The user split and the two mounts are the boundary, and the
+sandbox claim is not one this host makes.
 
 Rootless podman needs a subordinate UID/GID range for the agent; the dotfiles
 installer adds `524288-589823` when `/etc/subuid`/`/etc/subgid` have no `agent`
@@ -3868,6 +3874,10 @@ The image's sysusers/tmpfiles create the `agent` and `assistant` accounts with
 their own groups and homes; the owner's home mode, the `~/Documents` ACL, the
 binary, the service config and the Quadlet come from the dotfiles repo's
 `install-agent-account.sh`, run as root. The owner's `~/Repos` is not shared.
+Stop a manually started `opencode serve` before the installer: it is not a
+unit, so the script can stop the old units but not that process, and the
+Quadlet cannot publish `49374` while it holds the port. `ss -ltn | grep 49374`
+must print nothing first.
 `/srv` is `smores`-owned again; `storage-layout.sh` declares the dataset owners
 and the assistant's read ACLs, and `migrate-agent-home-isolation.sh` does the
 one-time recursive chown before the assistant's next boot.
@@ -3900,13 +3910,13 @@ a fallback.
 ```sh
 sudo -u agent -H sh -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'
 sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  systemctl --user stop opencode.service
+  systemctl --user stop agent-coding.service
 sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set port 49374
 sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set password "$(openssl rand -hex 24)"
 sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set env NEURALWATT_API_KEY '<value>'
 sudo -u agent -H /var/home/agent/.opencode/bin/opencode service set env TINYFISH_API_KEY '<value>'
 sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  systemctl --user start opencode.service
+  systemctl --user start agent-coding.service
 ```
 
 The two provider keys are the same pair the desktop's service carries; the
@@ -3932,7 +3942,7 @@ The host-local proof is the server, its account and the Service, in that order:
 
 ```sh
 sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent) \
-  systemctl --user is-active opencode.service
+  systemctl --user is-active agent-coding.service
 sudo -u agent -H sh -c 'curl -fsS -u "opencode:$(jq -r .password "$HOME/.config/opencode/service.json")" \
   http://127.0.0.1:49374/api/info'
 tailscale serve status --json | jq '.Services["svc:agent"]'
