@@ -13,6 +13,10 @@ load helpers
     assert_success
 }
 
+@test "no retired agent-runtime brand remains" {
+    assert_no_retired_agent_brand
+}
+
 # The deploy model is timers, and the drill is what proves it: a runbook that
 # drops either leaves an operator with no procedure for the plane it operates.
 # Two assertions rather than a doc linter: the names are the ones the units are
