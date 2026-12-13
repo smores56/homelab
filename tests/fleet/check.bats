@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=fleet
-# Behavioural checks for scripts/verify-fleet.sh (task #1030, merging #725's public
+# Behavioural checks for infra/scripts/verify-fleet.sh (task #1030, merging #725's public
 # edge probe and #848's tailnet name probe into one run and one verdict).
 #
 # The probe needs the VPS, five live Service VIPs and a tailnet node to say
@@ -24,8 +24,8 @@
 # test with its own scratch directory under $BATS_TEST_TMPDIR.
 load ../helpers
 
-script=scripts/verify-fleet.sh
-caa_script=scripts/verify-caa.sh
+script=infra/scripts/verify-fleet.sh
+caa_script=infra/scripts/verify-caa.sh
 
 # The suffix every case below states unless it is testing the derivation, one FQDN
 # per tailnet application so a case can name the line it expects, and the three
@@ -60,7 +60,7 @@ setup() {
 # the openssl stub answers like a real pair (s_client prints the verify line, `x509
 # -checkend` succeeds only while the window still fits inside the certificate's
 # remaining life, and `x509 -issuer` prints the issuer the case states, which is
-# what scripts/verify-caa.sh reads).
+# what infra/scripts/verify-caa.sh reads).
 install_stubs() {
     local bin=$BATS_FILE_TMPDIR/stubs
     mkdir -p "$bin"
@@ -766,7 +766,7 @@ logged() {
     assert_contains "$(err)" 'unknown argument --nonsense'
 }
 
-# --- the CAA invariant (scripts/verify-caa.sh) --------------------------------
+# --- the CAA invariant (infra/scripts/verify-caa.sh) --------------------------------
 # The zone's CAA records and the CA behind the edge's certificate are two networks
 # away, so the mapping and the scan are what is tested: a record set that omits the
 # served CA must fail, an empty set must not, and every issuer organization the
@@ -796,7 +796,7 @@ run_caa() {
 
 caa_out() { cat "$work/caa.out"; }
 
-@test "scripts/verify-caa.sh is present" {
+@test "infra/scripts/verify-caa.sh is present" {
     [ -r "$caa_script" ]
 }
 

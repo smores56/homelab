@@ -42,7 +42,7 @@ derive_run() {
     CLOUDFLARE_SECRETS_FILE=$work/secrets/cloudflare.json \
     SMORTRESS_BOOT_BUNDLE=$work/secrets/boot.json \
     SMORTRESS_SOPS_CONFIG=$work/.sops.yaml \
-        scripts/cloudflare-derive.sh
+        infra/scripts/cloudflare-derive.sh
 }
 
 # derived: one field of the bundle the derivation wrote.

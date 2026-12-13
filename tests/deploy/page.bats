@@ -7,7 +7,7 @@
 #   bats tests/deploy/page.bats
 load ../helpers
 
-page=scripts/deploy-page.sh
+page=infra/scripts/deploy-page.sh
 
 setup() {
 	[ -x "$page" ]

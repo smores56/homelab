@@ -11,7 +11,7 @@
 # checker itself, so the suite drives the program the gate runs.
 load ../helpers
 
-checker=scripts/check/names.sh
+checker=infra/scripts/check/names.sh
 
 track() { # <dir> [message]: everything written since the last call is one commit
     git -C "$1" add -A
@@ -20,12 +20,12 @@ track() { # <dir> [message]: everything written since the last call is one commi
 
 fixture() { # <dir>: a repository with the checker, its list, and one row in both
     local dir=$1
-    mkdir -p "$dir/scripts/check" "$dir/hosts/server/units/systemd" \
-        "$dir/hosts/edge/rootfs/usr/lib/systemd/system" "$dir/lib/systemd/units"
-    cp scripts/check/names.sh scripts/check/lib.sh scripts/check/names.shadow \
-        "$dir/scripts/check/"
+    mkdir -p "$dir/infra/scripts/check" "$dir/hosts/server/units/systemd" \
+        "$dir/hosts/edge/rootfs/usr/lib/systemd/system" "$dir/infra/lib/systemd/units"
+    cp infra/scripts/check/names.sh infra/scripts/check/lib.sh infra/scripts/check/names.shadow \
+        "$dir/infra/scripts/check/"
     printf '# the one name this fixture already has\nsmortress-legacy.service\tT4 the fixture row\n' \
-        >"$dir/scripts/check/names.allowlist"
+        >"$dir/infra/scripts/check/names.allowlist"
     printf '[Unit]\nDescription=the server pool\n' \
         >"$dir/hosts/server/units/systemd/zpool.service"
     printf '[Unit]\nDescription=a name the rule already retired\n' \
@@ -35,7 +35,7 @@ fixture() { # <dir>: a repository with the checker, its list, and one row in bot
 }
 
 run_check() { # <dir>: the checker, from inside the tree it was copied into
-    run bash "$1/scripts/check/names.sh"
+    run bash "$1/infra/scripts/check/names.sh"
 }
 
 @test "the tree as committed carries no identity name in a unit or a path" {
@@ -77,7 +77,7 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
     dir=$BATS_TEST_TMPDIR/row
     fixture "$dir"
     printf '# the one name this fixture already has\nsmortress-legacy.service\n' \
-        >"$dir/scripts/check/names.allowlist"
+        >"$dir/infra/scripts/check/names.allowlist"
     track "$dir" row
     run_check "$dir"
     assert_failure
@@ -90,7 +90,7 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
     printf '[Unit]\nDescription=the other legacy name\n' \
         >"$dir/hosts/server/units/systemd/zpool.service"
     printf '# out of order on purpose\nzpool.service\tT4 the later row\nsmortress-legacy.service\tT4 the fixture row\n' \
-        >"$dir/scripts/check/names.allowlist"
+        >"$dir/infra/scripts/check/names.allowlist"
     track "$dir" order
     run_check "$dir"
     assert_failure
@@ -101,11 +101,11 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
 # and a missing file is zero legacy names rather than a check that skipped the
 # question. The row mechanism stays for a later rename to ratchet with.
 @test "the tree ships no allowlist and passes without one" {
-    run git ls-files scripts/check/names.allowlist
+    run git ls-files infra/scripts/check/names.allowlist
     assert_output ''
     run bash "$checker"
     assert_success
-    assert_output --partial 'no scripts/check/names.allowlist'
+    assert_output --partial 'no infra/scripts/check/names.allowlist'
 }
 
 # And no file is not no rule: the legacy name a tree carries is still the one
@@ -113,7 +113,7 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
 @test "a tree with no allowlist still fails the legacy name it carries" {
     dir=$BATS_TEST_TMPDIR/no-list
     fixture "$dir"
-    rm "$dir/scripts/check/names.allowlist"
+    rm "$dir/infra/scripts/check/names.allowlist"
     track "$dir" no-list
     run_check "$dir"
     assert_failure
@@ -141,7 +141,7 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
     dir=$BATS_TEST_TMPDIR/template
     fixture "$dir"
     printf '[Unit]\nDescription=the firewall a host inherits\n' \
-        >"$dir/lib/systemd/units/firewall-smortress.service.in"
+        >"$dir/infra/lib/systemd/units/firewall-smortress.service.in"
     track "$dir" template
     run_check "$dir"
     assert_failure
@@ -215,9 +215,9 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
 @test "a path literal under /usr/share carrying an identity token fails" {
     dir=$BATS_TEST_TMPDIR/path
     fixture "$dir"
-    mkdir -p "$dir/scripts"
+    mkdir -p "$dir/infra/scripts"
     printf 'install -D -m 0644 policy.json /usr/share/smoresnet/policy.json\n' \
-        >"$dir/scripts/install-policy.sh"
+        >"$dir/infra/scripts/install-policy.sh"
     track "$dir" path
     run_check "$dir"
     assert_failure
@@ -230,11 +230,11 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
 @test "a path literal under /usr/libexec or /usr/lib/systemd is judged" {
     dir=$BATS_TEST_TMPDIR/roots
     fixture "$dir"
-    mkdir -p "$dir/scripts"
+    mkdir -p "$dir/infra/scripts"
     printf 'install -D -m 0755 caddy-apply /usr/libexec/smoresnet-caddy-apply\n' \
-        >"$dir/scripts/install-caddy.sh"
+        >"$dir/infra/scripts/install-caddy.sh"
     printf 'COPY app.service /usr/lib/systemd/system/smortress-app.service\n' \
-        >>"$dir/scripts/install-caddy.sh"
+        >>"$dir/infra/scripts/install-caddy.sh"
     track "$dir" roots
     run_check "$dir"
     assert_failure
@@ -275,9 +275,9 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
 @test "a path component starting with a role fails" {
     dir=$BATS_TEST_TMPDIR/role-path
     fixture "$dir"
-    mkdir -p "$dir/scripts"
+    mkdir -p "$dir/infra/scripts"
     printf 'install -D -m 0644 apps.json /usr/share/server-apps/apps.json\n' \
-        >"$dir/scripts/install-apps.sh"
+        >"$dir/infra/scripts/install-apps.sh"
     track "$dir" role-path
     run_check "$dir"
     assert_failure
@@ -292,8 +292,8 @@ run_check() { # <dir>: the checker, from inside the tree it was copied into
 @test "the sysext asset, its previous copy, its release and the baseline are role locations" {
     dir=$BATS_TEST_TMPDIR/role-asset
     fixture "$dir"
-    mkdir -p "$dir/scripts"
-    cat >"$dir/scripts/sysext.sh" <<'EOF'
+    mkdir -p "$dir/infra/scripts"
+    cat >"$dir/infra/scripts/sysext.sh" <<'EOF'
 install -m 0644 raw /var/lib/extensions/server.sysext.raw
 cp /var/lib/extensions/server.sysext.raw /var/lib/extensions/server.sysext.raw.prev
 install -D -m 0644 raw /run/build/baseline/edge.sysext.raw
@@ -304,7 +304,7 @@ EOF
     assert_success
     assert_output --partial 'checks, 0 problems'
     printf 'install -m 0644 raw /var/lib/extensions/server-apps.sysext.raw\n' \
-        >"$dir/scripts/sysext.sh"
+        >"$dir/infra/scripts/sysext.sh"
     track "$dir" role-asset-sibling
     run_check "$dir"
     assert_failure
@@ -403,7 +403,7 @@ EOF
     assert_failure
     assert_output --partial 'one unit name is one body'
     printf '[Unit]\nDescription=the firewall zones for {{TS_HOSTNAME}}\n' \
-        >"$dir/lib/systemd/units/firewall-zones.service.in"
+        >"$dir/infra/lib/systemd/units/firewall-zones.service.in"
     track "$dir" rendered
     # The template is the one body, so the two committed files are now copies of a
     # rendered unit rather than a shared name: the tree has to lose both.
@@ -424,7 +424,7 @@ EOF
     dir=$BATS_TEST_TMPDIR/copy
     fixture "$dir"
     printf '[Unit]\nDescription=the firewall zones\n' \
-        >"$dir/lib/systemd/units/firewall-zones.service.in"
+        >"$dir/infra/lib/systemd/units/firewall-zones.service.in"
     track "$dir" template
     run_check "$dir"
     assert_success
@@ -497,15 +497,15 @@ EOF
 # base image, so the names it refuses are written in the repository and CI needs
 # nothing else to hold them.
 @test "the shadow list is a static file in this repository" {
-    run git ls-files scripts/check/names.shadow
-    assert_output 'scripts/check/names.shadow'
+    run git ls-files infra/scripts/check/names.shadow
+    assert_output 'infra/scripts/check/names.shadow'
     # Rows are names a layer above owns, never a path into that layer, and the
     # only column a row may carry is the host tree that replaces the name on
     # purpose: the file has to be enough on its own for CI to hold the rule.
     run awk -F'\t' '
         /^[[:space:]]*(#|$)/ { next }
         NF > 2 || (NF == 2 && $2 !~ /^hosts\/[a-z]+$/) { print }
-    ' scripts/check/names.shadow
+    ' infra/scripts/check/names.shadow
     assert_output ''
 }
 

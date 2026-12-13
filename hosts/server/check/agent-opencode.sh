@@ -101,11 +101,11 @@ check "the extension ships no retired agent-opencode container" \
 check "the extension ships no retired agent-opencode config" \
   does_not_ship '/usr/share/homelab/agent/opencode/opencode.json'
 check "the publish plan does not build agent-opencode" \
-  lacks 'agent-opencode' scripts/publish-plan.sh
+  lacks 'agent-opencode' infra/scripts/publish-plan.sh
 check "the image ownership table does not declare agent-opencode" \
-  lacks 'agent-opencode' scripts/check/app-images.sh
+  lacks 'agent-opencode' infra/scripts/check/app-images.sh
 check "the Quadlet image table does not carry agent-opencode" \
-  lacks 'agent-opencode' scripts/quadlet-images.sh
+  lacks 'agent-opencode' infra/scripts/quadlet-images.sh
 check "the publish workflow does not watch agent-opencode" \
   lacks 'images/agent-opencode' .github/workflows/publish-images.yml
 check "the config seed no longer creates the container volume" \
@@ -132,4 +132,4 @@ check "the runbook does not call the owner's repos shared" \
 check "the runbook records the old bridge retirement" \
   has 'The old `agent-opencode` container is still retired' "$opencode_runbook"
 check "the runbook runs the boundary proof" \
-  has 'sudo scripts/check-agent-boundary.sh' "$opencode_runbook"
+  has 'sudo infra/scripts/check-agent-boundary.sh' "$opencode_runbook"

@@ -31,8 +31,8 @@ smoresnet-boot: 'https://hc.invalid/ping/edge'
 EOF
 	export DEPLOY_PING_SECRET=$doc
 	export DEPLOY_CURL_BIN=$work/bin/curl
-	# shellcheck source=../../scripts/lib/notify.sh
-	source scripts/lib/notify.sh
+	# shellcheck source=../../../infra/scripts/lib/notify.sh
+	source infra/scripts/lib/notify.sh
 }
 
 @test "a check posts to its own url and nobody else's" {

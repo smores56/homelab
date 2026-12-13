@@ -12,7 +12,7 @@ load helpers
     differing=''
     for repo in "${HOMELAB_REPO:-$repo_root}" \
         "${HOMELAB_APPS_REPO:-$HOME/Repos/github.com/smores56/homelab-apps}"; do
-        copy=$repo/scripts/sops-policy.py
+        copy=$repo/infra/scripts/sops-policy.py
         [ -f "$copy" ] || continue
         cmp -s "$dotfiles_root/scripts/sops-policy.py" "$copy" || differing="$differing $copy"
     done

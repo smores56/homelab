@@ -9,7 +9,7 @@
 # A pinger is the file that answers the check and must name it in its own text.
 # A host fact (`infra/lib/hosts.d/*.env` setting PLANE_PING_KEY) is also a valid entry:
 # it is what binds a shared unit to this host's check, whose text then says only
-# {{PLANE_PING_KEY}}. scripts/check/notify.sh proves both, and proves the document
+# {{PLANE_PING_KEY}}. infra/scripts/check/notify.sh proves both, and proves the document
 # is declared in every file that stages it.
 smortress-deploy	5m	15m	pushover:high,email	infra/lib/hosts.d/server.env
 smortress-restic	1h	45m	pushover:high,email	hosts/server/scripts/restic-verify.sh

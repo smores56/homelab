@@ -6,21 +6,21 @@
   from a branch in this repository; a pull request receives no secret beyond the
   default `GITHUB_TOKEN` and the read-only plan credentials, and the write
   `cloudflare` environment remains on `main`. A pull request that changes
-  `.github/` or `scripts/` plans only when the actor is the owner; that review
+  `.github/` or `infra/scripts/` plans only when the actor is the owner; that review
   is the gate.
 - No secrets in git, in manifests, or in workflow files. Secrets are SOPS+age
   ciphertext under `secrets/` and are decrypted at boot or by the operator; CI
   references none.
 - Every GitHub Action reference is pinned to a 40-character commit SHA. CI fails
-  otherwise (`scripts/check/action-pins.sh`).
+  otherwise (`infra/scripts/check/action-pins.sh`).
 - A workflow triggered by `pull_request` must not reference `secrets.*` other
   than `secrets.GITHUB_TOKEN`. `tofu-plan-pr.yml` is the single, checked
   exception: read-only plan credentials only, with the guard markers
-  `scripts/check/pr-secret-boundary.sh` requires. Never use
+  `infra/scripts/check/pr-secret-boundary.sh` requires. Never use
   `pull_request_target` (blocked by default in public repos from 2026-12-02).
 - `*.tf`, `.github/`, `infra/lib/` and `hosts/` are Kanbei-critical
   (`docs/kanbei-critical.md`). Keep `CODEOWNERS`, that document, and
-  `scripts/check/codeowners.sh` in sync.
+  `infra/scripts/check/codeowners.sh` in sync.
 - Anything an operator must do by hand goes in the runbook beside the code it
   operates (`hosts/server/runbook.md`, `hosts/laptop/runbook.md`,
   `hosts/edge/runbook.md`) with the exact commands; no TODO/TBD placeholders.
@@ -49,7 +49,7 @@
   reloads PID 1, verifies what it brought and pages on a failure
   (`hosts/server/sysext/payload.tsv`). `/etc` is never overlaid, so runtime
   config lives under `/usr/share` and an image-shipped symlink is how `/etc`
-  points at it. `scripts/check/publish-scope.sh` decides which side a path is,
+  points at it. `infra/scripts/check/publish-scope.sh` decides which side a path is,
   and the two publish triggers follow it. A hold names its reason beside the pin
   it keeps; everything else floats on `:latest` behind the pre-update snapshot.
 - Data lives on ZFS recovery datasets under `/var/srv` and `/var/lib`, each with
@@ -117,7 +117,7 @@ through `tests/tags.sh`: one `check` job selects the suites a diff needs and
 runs exactly those files, so there is no per-area job list to keep in sync.
 
 The suites need the tools CI installs: on a fresh host run
-`scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH. That installs
+`infra/scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH. That installs
 `uv`; the Python tools (`pytest`, `ruff`, `ty`) come from `uv.lock`, so run
 them as `uv run --frozen <tool>`. It also fills `$XDG_DATA_HOME/bats` with the
 assertion libraries the `.bats` suites load.

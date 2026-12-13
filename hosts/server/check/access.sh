@@ -49,7 +49,7 @@ check "the one local policy module is the model map" \
 check "no policy loader unit ships" \
   test ! -e hosts/server/units/systemd/selinux-sudo-rssh.service
 check "no policy loader script ships" \
-  test ! -e scripts/selinux-sudo-rssh-load.sh
+  test ! -e infra/scripts/selinux-sudo-rssh-load.sh
 check "the image wires no policy loader" lacks 'selinux-sudo-rssh' hosts/server/Containerfile
 
 # The two boot units converge the image's policy store instead of writing it on
@@ -81,7 +81,7 @@ fi
 # nothing reads and the runbooks would still describe. A checker names the
 # patterns it refuses, so the checkers are outside the scan for the same reason
 # the server's own is: the laptop's sudo stack asserts the module is absent.
-check "the enrollment script is gone" test ! -e scripts/enroll-yubikey-totp.sh
+check "the enrollment script is gone" test ! -e infra/scripts/enroll-yubikey-totp.sh
 if git grep -qF -e 'pam_oath' -e 'users.oath' -e 'HOTP/T30' -- . \
   ':(exclude)hosts/server/check.sh' ':(exclude)hosts/server/check/*' \
   ':(exclude)hosts/server/Containerfile' ':(exclude)hosts/laptop/check.sh' \
@@ -118,7 +118,7 @@ fi
 # The policy is two halves in infra/lib/containers and the image renders them, so the
 # probes read what a host would: the document the renderer produces from the
 # contract and this host's registry table. A stale copy in the host tree has
-# nowhere to be, which is what scripts/check/lib-drift.sh holds.
+# nowhere to be, which is what infra/scripts/check/lib-drift.sh holds.
 policy=$(mktemp)
 trap 'rm -f "$policy"' EXIT
 ./infra/lib/containers/render-policy.sh server >"$policy"
@@ -159,8 +159,8 @@ fi
 # Quadlets: table image references, loopback-only publication, dependency
 # wiring. The table is the one place a reference is decided, including the
 # infrastructure row. `AutoUpdate=registry` is what moves a tag (SDLC #1282).
-# shellcheck source=../../scripts/quadlet-images.sh disable=SC1091
-source "$repo/scripts/quadlet-images.sh"
+# shellcheck source=../../infra/scripts/quadlet-images.sh disable=SC1091
+source "$repo/infra/scripts/quadlet-images.sh"
 shopt -s nullglob
 quadlets=(hosts/server/units/quadlet/*.container)
 if ((${#quadlets[@]} == 0)); then

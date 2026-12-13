@@ -58,7 +58,7 @@ resource "cloudflare_dns_record" "edge" {
 # CA set Cloudflare appends to any zone with a CAA record, and CAA admits
 # issuance if *any* matching set permits it, so the served issuer is admitted by
 # the union (hosts/edge/runbook.md, "The zone, when it changes").
-# `scripts/verify-caa.sh` asserts that
+# `infra/scripts/verify-caa.sh` asserts that
 # union against the certificate actually served.
 resource "cloudflare_dns_record" "caa_issue" {
   zone_id = data.cloudflare_zone.this.zone_id

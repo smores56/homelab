@@ -72,7 +72,7 @@ egress_gate_reads_the_policy_read_only() { # gate
 
 quadlet_runs_a_pinned_image() { # quadlet
   # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
+  source infra/scripts/quadlet-images.sh
   local image
   image=$(grep -oE '^Image=.*' "$1" | cut -d= -f2-)
   image_is_pinned_in_the_table "$image"

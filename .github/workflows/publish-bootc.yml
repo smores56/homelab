@@ -216,7 +216,7 @@ jobs:
         id: build
         env:
           IMAGE: ${{ inputs.image }}
-        run: scripts/build-image.sh "$IMAGE"
+        run: infra/scripts/build-image.sh "$IMAGE"
       - name: lint the built image
         # The image's own unit check, run inside the image so the base's bootc
         # judges it. `systemd-analyze verify` has no whole-root mode (it exits

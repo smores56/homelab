@@ -17,7 +17,7 @@ load ../helpers
 bundle_fixture() {
     work=$BATS_TEST_TMPDIR/work
     export SOPS_AGE_KEY_FILE=$work/key.txt
-    mkdir -p "$work/secrets/server" "$work/scripts"
+    mkdir -p "$work/secrets/server" "$work/infra/scripts"
     age-keygen -o "$SOPS_AGE_KEY_FILE" >/dev/null 2>&1
     recipient=$(grep '^# public key:' "$SOPS_AGE_KEY_FILE" | awk '{print $NF}')
 
@@ -40,13 +40,13 @@ YAML
  {"name":"b.yaml","bundle":"b.yaml","key":"*","uid":"$(id -un)","gid":"$(id -gn)","mode":"0400","output":"document","consumer":""}
 ]}
 JSON
-    cat >"$work/scripts/secrets-bundles.json" <<'JSON'
+    cat >"$work/infra/scripts/secrets-bundles.json" <<'JSON'
 {"boot.json":{"a.yaml":"nested.value","b.yaml":"nested.map"}}
 JSON
 }
 
 # apply_bundles: the migration, as the operator runs it.
-apply_bundles() { python3 scripts/secrets-bundle.py --repo "$work" --apply --write-index; }
+apply_bundles() { python3 infra/scripts/secrets-bundle.py --repo "$work" --apply --write-index; }
 
 # missing_source_fixture: a migrated tree with one source ciphertext and the
 # target index removed, so the next apply has a gap to refuse.
@@ -82,7 +82,7 @@ bundle_round_trip() {
     assert_success
     mkdir -p "$work/src"
     cp "$work/secrets/boot.json" "$work/src/boot.json"
-    python3 scripts/secrets-index.py render-manifest --index "$work/secrets/index.bundles.json" --out "$work/manifest"
+    python3 infra/scripts/secrets-index.py render-manifest --index "$work/secrets/index.bundles.json" --out "$work/manifest"
     run env SMORTRESS_AGE_KEY="$SOPS_AGE_KEY_FILE" SMORTRESS_SECRETS_SRC="$work/src" \
         SMORTRESS_SECRETS_DST="$work/run" HOMELAB_SECRETS_MANIFEST="$work/manifest" \
         hosts/server/scripts/sops-decrypt.sh
@@ -106,7 +106,7 @@ bundle_round_trip() {
 @test "an apply without an explicit identity is refused before writing" {
     bundle_fixture
     run env -u SOPS_AGE_KEY_FILE -u SOPS_AGE_KEY -u SOPS_AGE_KEY_CMD \
-        python3 scripts/secrets-bundle.py --repo "$work" --apply --write-index
+        python3 infra/scripts/secrets-bundle.py --repo "$work" --apply --write-index
     assert_failure
     assert_output --partial 'SOPS_AGE_KEY'
     assert [ ! -e "$work/secrets/boot.json" ]

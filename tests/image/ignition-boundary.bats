@@ -23,7 +23,7 @@ load ../helpers
 
 template=hosts/server/ignition/smortress.bu
 edge_template=hosts/edge/ignition/edge.bu
-renderer=scripts/render-ignition.sh
+renderer=infra/scripts/render-ignition.sh
 butane=${BUTANE:-butane}
 
 # The edge installs from the published tag (the deployment tracks it from the

@@ -29,14 +29,14 @@ checker=hosts/edge/check.sh
 # the last two are not part of the fixture.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/hosts/edge" "$dir/infra/lib" "$dir/scripts" "$dir/docs" "$dir/.github/workflows"
+    mkdir -p "$dir/hosts/edge" "$dir/infra/lib" "$dir/infra/scripts" "$dir/docs" "$dir/.github/workflows"
     cp -a hosts/edge/. "$dir/hosts/edge/"
     cp infra/lib/pins.env "$dir/infra/lib/"
     # the plane is rendered from these at check time, so a mutation of either
     # has to reach the checker; the payload rows read the table through this
     # checkout's reader
     cp -a infra/lib/hosts.d infra/lib/systemd infra/lib/shell "$dir/infra/lib/"
-    cp scripts/build-image.sh "$dir/scripts/"
+    cp infra/scripts/build-image.sh "$dir/infra/scripts/"
     cp .github/workflows/publish-edge-image.yml "$dir/.github/workflows/"
     cp .github/workflows/publish-bootc.yml "$dir/.github/workflows/"
     cp .github/workflows/ci.yml "$dir/.github/workflows/"
@@ -119,7 +119,7 @@ the MTA-STS document answers a status a sender discards|the MTA-STS name serves 
 the MTA-STS policy names a second MX|the MTA-STS name serves the edge policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mx: us1-smtp\.messagingengine\.com$#mx: us1-smtp.messagingengine.com\nmx: mail.example.com#
 the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
 the bootstrap name is renamed|Caddy serves bootstrap.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^bootstrap\.sammohr\.dev#bootstrap.example.dev#
-the bootstrap redirect stops pointing at the script|the bootstrap name redirects to the user bootstrap script|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#scripts/bootstrap\.sh 302#scripts/other.sh 302#
+the bootstrap redirect stops pointing at the script|the bootstrap name redirects to the user bootstrap script|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#user/scripts/bootstrap\.sh 302#user/scripts/other.sh 302#
 the apex name is renamed|Caddy serves sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^sammohr\.dev \{#sammohr.example.dev {#
 the apex serves the wrong root|the apex serves the personal-site bytes|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#root \* /usr/share/personal-site#root * /srv/public#
 the apex stops serving files|the apex serves the personal-site bytes|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#^[[:space:]]*file_server$#d

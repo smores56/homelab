@@ -26,7 +26,7 @@ name: tofu-plan-pr
 #      restricted to `main` and `smores/*`. A branch edit that declares `environment:
 #      cloudflare` is refused before any secret is injected, so the write token
 #      is unreachable from a branch;
-#   3. a PR touching `.github/` or `scripts/` plans only when the actor is the
+#   3. a PR touching `.github/` or `infra/scripts/` plans only when the actor is the
 #      owner: the head workflow is the one holding the token, so a CI change is
 #      the owner's review, never an automatic plan for a collaborator;
 #   4. executable HCL (`local-exec`, `remote-exec`, `provisioner`, the
@@ -38,13 +38,13 @@ name: tofu-plan-pr
 #      applied the label is only knowable from the issue timeline -- a call the
 #      guard cannot make cheaply and no PR has ever needed.
 #
-# A fifth step, `scripts/check/tofu-providers.py`, closes the fetch set before
+# A fifth step, `infra/scripts/check/tofu-providers.py`, closes the fetch set before
 # `tofu init` on the same reasoning: `init` downloads every provider a config
 # names and runs it with the plan's credentials in the environment, so only the
 # providers in the committed lock file may be declared and no `module` may name
 # a remote source.
 #
-# scripts/check/pr-secret-boundary.sh asserts these guards statically, and
+# infra/scripts/check/pr-secret-boundary.sh asserts these guards statically, and
 # tests/tofu/check.bats asserts the credential split.
 #
 # The plan is `ci.yml`'s `plan` job, and `ci.yml` holds the pull request trigger:
@@ -52,7 +52,7 @@ name: tofu-plan-pr
 # reaches it through `needs` rather than sitting beside it as a second required
 # check. The job's own guard is what makes a docs-only pull request cheap: no
 # infra/tofu/ change means no plan and no credential.
-# scripts/check/pr-secret-boundary.sh follows a caller into this file, so the
+# infra/scripts/check/pr-secret-boundary.sh follows a caller into this file, so the
 # secret rule still polices it even though nothing here says `pull_request`.
 on:
   workflow_call:
@@ -104,7 +104,7 @@ jobs:
 
           if grep -qE '^(\.github|scripts)/' <<<"$changed"; then
             if [[ $ACTOR != "$OWNER" ]]; then
-              echo "::error::this PR changes .github/ or scripts/."
+              echo "::error::this PR changes .github/ or infra/scripts/."
               echo "::error::On a pull_request event the workflow holding the token is the PR head's, so only the owner may plan a CI change."
               exit 1
             fi
@@ -152,7 +152,7 @@ jobs:
       - name: assert only locked providers and no remote module
         # guard: provider-allowlist
         if: steps.guard.outputs.run == 'true'
-        run: scripts/check/tofu-providers.py infra/tofu
+        run: infra/scripts/check/tofu-providers.py infra/tofu
 
       # The header's claim, observed: a write with each credential must come
       # back 403. Every attempt below is chosen so that a credential which could

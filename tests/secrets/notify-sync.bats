@@ -8,7 +8,7 @@
 #   bats tests/secrets/notify-sync.bats
 load ../helpers
 
-script=scripts/notify-sync.sh
+script=infra/scripts/notify-sync.sh
 repo_root=$BATS_TEST_DIRNAME/../..
 
 setup() {

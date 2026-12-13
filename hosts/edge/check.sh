@@ -88,7 +88,7 @@ zones_helper=$root/usr/libexec/firewall-zones
 sshd_dropin=$root/etc/ssh/sshd_config.d/05-edge-hardening.conf
 containerfile=$repo/hosts/edge/Containerfile
 pins=$repo/infra/lib/pins.env
-build_script=$repo/scripts/build-image.sh
+build_script=$repo/infra/scripts/build-image.sh
 # The definition the caller invokes, not the caller: the digest resolution and the
 # `.sig` assertion live there since both hosts share them, and the caller holds
 # only this host's trigger.
@@ -489,7 +489,7 @@ image_update_ships() {
     # the unit only fails in the publish job: the tree check names the same
     # pieces the build greps for.
     grep -qF "grep -qxF 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto'" "$containerfile" || return 1
-    grep -qF 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
+    grep -qF 'COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page' "$containerfile" || return 1
     grep -qF 'chmod 0755 /usr/libexec/deploy-page' "$containerfile" || return 1
   fi
   grep -qxF 'OnCalendar=*-*-* 03:30:00 America/New_York' "$update_timer" || return 1
@@ -903,13 +903,13 @@ check 'the file server and the reader start from the wants symlinks' \
 
 # --- the publish trigger (SDLC #1234, T9) ------------------------------------
 
-# The trigger is derived, not trusted: scripts/check/publish-scope.sh reads this
+# The trigger is derived, not trusted: infra/scripts/check/publish-scope.sh reads this
 # host's Containerfile, the payload table that prunes rows back out and the
 # definitions that build and sign, and fails when the caller does not delegate
 # its trigger to classify-push.yml. The derivation reads git's
 # index, so a fixture copy of the tree -- what the mutation suite builds -- is not
 # a checkout it can speak for, and reports a skip instead of a verdict.
-publish_scope_check() { "$repo/scripts/check/publish-scope.sh" --host edge --check >/dev/null; }
+publish_scope_check() { "$repo/infra/scripts/check/publish-scope.sh" --host edge --check >/dev/null; }
 publish_checkout=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || true)
 if [[ $publish_checkout == "$repo" ]]; then
   check_build 'the caller delegates the trigger and the boot set still derives' publish_scope_check

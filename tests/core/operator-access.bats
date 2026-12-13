@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# Offline checks for scripts/operator-access.sh.
+# Offline checks for infra/scripts/operator-access.sh.
 #
 # The host half — a real dataset owned 1000:1000 and the real operator account —
 # is hosts/server/runbook.md. This proves the half that does not
@@ -11,7 +11,7 @@
 # grant to the wrong uid.
 load ../helpers
 
-script=scripts/operator-access.sh
+script=infra/scripts/operator-access.sh
 
 # Both stubs and the scratch tree are per test: each @test runs in its own
 # process, so nothing may be left in a global a sibling test would race.

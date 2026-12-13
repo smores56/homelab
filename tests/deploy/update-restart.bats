@@ -13,7 +13,7 @@
 #   bats tests/deploy/update-restart.bats
 load ../helpers
 
-recorder=$repo_root/scripts/update-restart.sh
+recorder=$repo_root/infra/scripts/update-restart.sh
 
 setup() {
 	state=$BATS_TEST_TMPDIR/state
@@ -102,7 +102,7 @@ stamp_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
 	# which is how a missing COPY becomes a failed build rather than a failed
 	# record.
 	for host in server edge; do
-		grep -qF 'scripts/update-restart.sh' "hosts/$host/Containerfile" ||
+		grep -qF 'infra/scripts/update-restart.sh' "hosts/$host/Containerfile" ||
 			fail "hosts/$host/Containerfile does not install the recorder"
 	done
 	grep -qF 'ExecStartPost=-/usr/libexec/update-restart after' \

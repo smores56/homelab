@@ -3,7 +3,7 @@
 # The infra/lib/ drift comparison, and the mutations it must refuse (SDLC #1024).
 #
 # Design #1011 asks for one copy per contract and a CI comparison that fails on
-# drift. scripts/check/lib-drift.sh is that comparison: one copy of each shared
+# drift. infra/scripts/check/lib-drift.sh is that comparison: one copy of each shared
 # artifact, no host tree keeping its own, every host wiring infra/lib/, the per-host
 # halves composing, and nothing naming a retired path.
 #
@@ -15,16 +15,16 @@
 #   bats tests/image/lib-drift.bats
 load ../helpers
 
-checker=scripts/check/lib-drift.sh
+checker=infra/scripts/check/lib-drift.sh
 
 # fixture <dir>: the tree the checker derives from its own location, which is
 # infra/lib/ (the artifacts and their halves), the three host trees it holds copies
 # against, and the Containerfiles that state which lib files each host installs.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/infra/lib" "$dir/scripts/check" "$dir/hosts/server" "$dir/hosts/edge" "$dir/hosts/laptop" "$dir/hosts/tang"
+    mkdir -p "$dir/infra/lib" "$dir/infra/scripts/check" "$dir/hosts/server" "$dir/hosts/edge" "$dir/hosts/laptop" "$dir/hosts/tang"
     cp -r infra/lib/. "$dir/infra/lib/"
-    cp scripts/check/lib-drift.sh scripts/check/lib.sh "$dir/scripts/check/"
+    cp infra/scripts/check/lib-drift.sh infra/scripts/check/lib.sh "$dir/infra/scripts/check/"
     cp hosts/server/Containerfile "$dir/hosts/server/"
     cp hosts/edge/Containerfile "$dir/hosts/edge/"
     cp hosts/laptop/Containerfile "$dir/hosts/laptop/"
@@ -80,7 +80,7 @@ mutation_fails() {
     rm -rf "$dir"
     fixture "$dir"
     (cd "$dir" && "$@")
-    out=$(bash "$dir/scripts/check/lib-drift.sh" 2>&1) && {
+    out=$(bash "$dir/infra/scripts/check/lib-drift.sh" 2>&1) && {
         printf 'the comparison passed a mutated tree; it was looking for %s\n%s\n' "$fragment" "$out" >&2
         return 1
     }
@@ -105,7 +105,7 @@ mutation_fails() {
     mkdir -p "$dir/.worktrees/ghost/lib/containers"
     cp infra/lib/containers/cosign.pub "$dir/.worktrees/ghost/lib/containers/"
     printf 'still reads bootc/lib/ here\n' >"$dir/.worktrees/ghost/notes.md"
-    run bash "$dir/scripts/check/lib-drift.sh"
+    run bash "$dir/infra/scripts/check/lib-drift.sh"
     assert_success
     assert_output --partial 'checks, 0 problems'
 }
@@ -154,7 +154,7 @@ mutation_fails() {
     fixture "$dir"
     (cd "$dir" && jq '.["ghcr.io/smores56/homelab"][0].keyPath = "/etc/pki/containers/elsewhere.pub"' \
         infra/lib/containers/policy.d/server.json >t && mv t infra/lib/containers/policy.d/server.json)
-    run bash "$dir/scripts/check/lib-drift.sh"
+    run bash "$dir/infra/scripts/check/lib-drift.sh"
     assert_success
 }
 
@@ -183,12 +183,12 @@ mutation_fails() {
 # host, not in review.
 @test "a file that still names a retired path fails the comparison" {
     mutation_fails 'nothing names the retired path bootc/lib/' \
-        bash -c 'mkdir -p scripts && printf "source bootc/lib/deploy.sh\n" >scripts/stale.sh'
+        bash -c 'mkdir -p scripts && printf "source bootc/lib/deploy.sh\n" >infra/scripts/stale.sh'
 }
 
 @test "a file that still names the retired greenboot check fails the comparison" {
     mutation_fails 'nothing names the retired path 10-smortress-health.sh' \
-        bash -c 'printf "test -x /etc/greenboot/check/required.d/10-smortress-health.sh\n" >scripts/stale.sh'
+        bash -c 'printf "test -x /etc/greenboot/check/required.d/10-smortress-health.sh\n" >infra/scripts/stale.sh'
 }
 
 # The plane is one authored body per role. A host tree that holds a rendered unit

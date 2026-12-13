@@ -61,12 +61,12 @@ recipe=infra/lib/sysext/build.sh
     # What the classifier routes to the caller is the manifest's left column and
     # the recipe, held there by the publish split's checker: a payload row
     # without a runtime path is a change that publishes nothing.
-    run scripts/check/publish-scope.sh --sets --host server
+    run infra/scripts/check/publish-scope.sh --sets --host server
     assert_success
     assert_output --partial "runtime"$'\t'"hosts/server/sysext/**"
     assert_output --partial "runtime"$'\t'"infra/lib/sysext/build.sh"
     assert_output --partial "runtime"$'\t'".github/workflows/publish-sysext.yml"
-    run scripts/check/publish-scope.sh --check --host server
+    run infra/scripts/check/publish-scope.sh --check --host server
     assert_success
 }
 
@@ -83,11 +83,11 @@ recipe=infra/lib/sysext/build.sh
         grep -qF 'artifact: sysext' ".github/workflows/publish-$host-sysext.yml"
         grep -qF 'uses: ./.github/workflows/publish-sysext.yml' \
             ".github/workflows/publish-$host-sysext.yml"
-        run scripts/check/publish-scope.sh --sets --host "$host"
+        run infra/scripts/check/publish-scope.sh --sets --host "$host"
         assert_success
         assert_output --partial "runtime"$'\t'"hosts/$host/sysext/**"
     done
-    run scripts/check/publish-scope.sh --check
+    run infra/scripts/check/publish-scope.sh --check
     assert_success
 }
 

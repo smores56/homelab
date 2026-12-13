@@ -8,7 +8,7 @@
 #   bats tests/image/boot-inputs.bats
 load ../helpers
 
-checker=scripts/boot-inputs.sh
+checker=infra/scripts/boot-inputs.sh
 
 @test "the hash is deterministic and the resolved base is an input" {
 	run "$checker" --host server --base sha256:aaa
@@ -41,7 +41,7 @@ checker=scripts/boot-inputs.sh
 	refute_output --partial 'infra/lib/python/'
 	# The set is the classifier's answer, not a matcher of this program's own:
 	# a path it calls neither is absent from the hash.
-	refute_output --partial 'scripts/check/publish-scope.sh'
+	refute_output --partial 'infra/scripts/check/publish-scope.sh'
 }
 
 @test "a symlink input is hashed by its target, not followed" {
@@ -59,7 +59,7 @@ checker=scripts/boot-inputs.sh
 @test "the image carries the label and the push compares it" {
 	# The build labels the image from the same script, and the push step reads
 	# the label through the registry login it already has.
-	grep -qF 'org.smores.boot-inputs' scripts/build-image.sh ||
+	grep -qF 'org.smores.boot-inputs' infra/scripts/build-image.sh ||
 		fail "the build does not label the image"
 	grep -qF 'BOOT_INPUTS: ${{ steps.build.outputs.boot-inputs }}' \
 		.github/workflows/publish-bootc.yml || fail "the push step has no hash"

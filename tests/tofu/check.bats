@@ -19,7 +19,7 @@
 load ../helpers
 
 backend=infra/tofu/backend.tf
-providers=scripts/check/tofu-providers.py
+providers=infra/scripts/check/tofu-providers.py
 
 setup_file() {
     # Marker comment lines are file boundaries; a match is reported with its file.

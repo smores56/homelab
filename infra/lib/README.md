@@ -14,7 +14,7 @@ either host, and the daily update timer is what starts a deploy.
 
 | Path | Consumed by |
 | --- | --- |
-| `pins.env` | `hosts/server/Containerfile`, `images/*` publishers, `scripts/refresh-pins.sh` with `server` or `edge` |
+| `pins.env` | `hosts/server/Containerfile`, `images/*` publishers, `infra/scripts/refresh-pins.sh` with `server` or `edge` |
 | `sysext/` | the shared runtime system-extension recipe and its contract (`infra/lib/sysext/README.md`) |
 | `shell/tsv.bash` | the shared reader for tab-delimited tables: the stager, the updater, the host checks and the notify checks |
 | `shell/payload.bash` | the payload table's two columns on top of `shell/tsv.bash`: resolved rows, field access, exact membership and duplicate destinations |

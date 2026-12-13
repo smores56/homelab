@@ -53,7 +53,7 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*
 
 # The agent's Python workflows run through uv; the pin and checksum are the
-# same ones scripts/install-ci-tools.sh uses, so the image and the gate run one
+# same ones infra/scripts/install-ci-tools.sh uses, so the image and the gate run one
 # version.
 ARG UV_VERSION=0.13.8
 ARG UV_SHA256=5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91

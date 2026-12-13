@@ -12,7 +12,7 @@
 #   bats tests/deploy/edge-bootstrap.bats
 load ../helpers
 
-script=scripts/edge-bootstrap.sh
+script=infra/scripts/edge-bootstrap.sh
 commit=0123456789abcdef0123456789abcdef01234567
 other_commit=89abcdef0123456789abcdef0123456789abcdef
 digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
@@ -403,7 +403,7 @@ wrote_nothing() {
 
 @test "the summary names the probe and the tofu ordering" {
     run_ok "$(standard_document)" --host-key "$kit_key"
-    assert_contains "$out" "scripts/verify-fleet.sh"
+    assert_contains "$out" "infra/scripts/verify-fleet.sh"
     assert_contains "$out" "infra/tofu/terraform.tfvars"
 }
 

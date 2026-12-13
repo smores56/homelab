@@ -191,14 +191,14 @@ jobs:
             printf 'pytest=false\nty=false\n' >>"$GITHUB_OUTPUT"
           fi
           # Both comparisons the deleted drift job ran.
-          flag drift '^(\.sops\.yaml|infra/lib/|hosts/|scripts/check/(sops-drift|lib-drift)\.sh|scripts/sops-policy\.py)'
+          flag drift '^(\.sops\.yaml|infra/lib/|hosts/|infra/scripts/check/(sops-drift|lib-drift)\.sh|infra/scripts/sops-policy\.py)'
           # The code that decides this check: only the owner may edit it. Read
           # from the diff, not the selection, so a dispatch (no diff) does not
           # demand an owner. A same-repo pull request runs the head's workflow
           # file, so a diff that edits it is judged by the code it ships; a fork
           # PR gets the base file instead, but the file that merges is still the
           # head's, so the refusal does not depend on where the branch came from.
-          if ! scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"; then
+          if ! infra/scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"; then
             printf '::error::the diff edits the code that decides this check, and %s is not %s\n' \
               "$ACTOR" "$OWNER"
             printf '::error::the workflow that runs on the pull request is the head file, so only %s may change it.\n' \
@@ -309,7 +309,7 @@ jobs:
         if: steps.select.outputs.ty == 'true'
         run: uv run --frozen ty check
 
-      # scripts/sops-policy.py is canonical here: the checker renders
+      # infra/scripts/sops-policy.py is canonical here: the checker renders
       # .sops.yaml from it and runs the keyless policy check, so this needs no
       # network and no identity. The lib comparison also runs inside the image
       # suites; here it is a rule, so a host tree that grows a second copy fails
@@ -317,9 +317,9 @@ jobs:
       - name: drift (sops policy, shared lib)
         if: steps.select.outputs.drift == 'true'
         run: |
-          scripts/check/sops-drift.sh
-          scripts/check/plane-graph.sh
-          scripts/check/lib-drift.sh
+          infra/scripts/check/sops-drift.sh
+          infra/scripts/check/plane-graph.sh
+          infra/scripts/check/lib-drift.sh
 
       # The plan's verdict reaches the one required check here. A skip is the
       # plan saying there was nothing to plan (no infra/tofu/ change) or no fork

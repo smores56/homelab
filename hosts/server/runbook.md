@@ -108,8 +108,8 @@ operator file: it ships as ciphertext, minted by 3.3.
 
 ```sh
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt
-scripts/render-ignition.sh --check    # prints: render-ignition: butane accepted
-scripts/render-ignition.sh            # prints the install command to run
+infra/scripts/render-ignition.sh --check    # prints: render-ignition: butane accepted
+infra/scripts/render-ignition.sh            # prints the install command to run
 stat -c '%a %n' hosts/server/ignition/smortress.ign
 jq -r '.storage.luks | map(.name) | join(",")' hosts/server/ignition/smortress.ign
 jq -r '.storage.luks | map(has("keyFile")) | join(",")' hosts/server/ignition/smortress.ign
@@ -155,10 +155,10 @@ sudo bootc status                          # the deployment names server:latest
 sudo bootc upgrade --check                 # nothing to stage until the tag moves
 ls /etc/ucore-autorebase                   # signed, unverified
 systemctl is-enabled ucore-unsigned-autorebase.service ucore-signed-autorebase.service || true
-scripts/verify-image.sh "$(cat hosts/server/ignition/operator/derived-image)"   # from another machine
+infra/scripts/verify-image.sh "$(cat hosts/server/ignition/operator/derived-image)"   # from another machine
 ```
 
-Expect both markers and `disabled` twice. `scripts/verify-image.sh` must print
+Expect both markers and `disabled` twice. `infra/scripts/verify-image.sh` must print
 `verified <ref>` with a matching registry digest and a legacy `.sig` lookaside
 tag.
 
@@ -687,7 +687,7 @@ git config --file "$HOME/.config/git/local.inc" --remove-section maintenance 2>/
 git config --file "$HOME/.config/git/local.inc" maintenance.prefetch.enabled false
 cd "$HOME/Repos/github.com/smores56/dotfiles"
 git fetch origin && git checkout main && git pull --ff-only
-sh scripts/install-mise.sh
+sh infra/scripts/install-mise.sh
 ```
 
 Deploy the image that removes the general units and the `raw/git` row. Destroy
@@ -911,9 +911,9 @@ The R2 pair is authored only in the Cloudflare bundle, then derived:
 
 ```sh
 sops secrets/cloudflare.json          # restic-backup-rw-*
-scripts/cloudflare-derive.sh
-scripts/secrets-operator.sh stage r2-credentials.yaml
-scripts/secrets-operator.sh verify
+infra/scripts/cloudflare-derive.sh
+infra/scripts/secrets-operator.sh stage r2-credentials.yaml
+infra/scripts/secrets-operator.sh verify
 ```
 
 ### 3.2 Add an output the index does not name
@@ -922,11 +922,11 @@ An output the index already names is `edit` and `stage`, nothing else. A new one
 is an index line plus its key in a bundle, in one commit.
 
 ```sh
-python3 scripts/secrets-index.py list | grep notifications     # bundle and consumer
-scripts/secrets-operator.sh edit notifications.yaml      # notifications.smortress-deploy
-scripts/secrets-operator.sh stage notifications.yaml
-scripts/secrets-operator.sh verify                       # policy, index and bundles agree
-python3 scripts/secrets-check.py --shadow      # manifest matches the index
+python3 infra/scripts/secrets-index.py list | grep notifications     # bundle and consumer
+infra/scripts/secrets-operator.sh edit notifications.yaml      # notifications.smortress-deploy
+infra/scripts/secrets-operator.sh stage notifications.yaml
+infra/scripts/secrets-operator.sh verify                       # policy, index and bundles agree
+python3 infra/scripts/secrets-check.py --shadow      # manifest matches the index
 ```
 
 Only a secret whose *manifest line* changes needs the image and a reboot. A hand
@@ -940,9 +940,9 @@ seed rewrites the read copy on every boot.
 read -rsp 'smores account password: ' password; echo
 printf '%s\n' "$password" | openssl passwd -6 -stdin   # the hash to paste
 unset password
-scripts/secrets-operator.sh edit smores-password-hash.yaml     # smores.password_hash
-scripts/secrets-operator.sh stage smores-password-hash.yaml
-scripts/secrets-operator.sh verify
+infra/scripts/secrets-operator.sh edit smores-password-hash.yaml     # smores.password_hash
+infra/scripts/secrets-operator.sh stage smores-password-hash.yaml
+infra/scripts/secrets-operator.sh verify
 ```
 
 Commit the bundle, put the password in the recovery kit, then apply it and prove
@@ -962,8 +962,8 @@ Rotate the ciphertext and stage it, then change the password in PostgreSQL from 
 staged copy before restarting the containers that read it:
 
 ```sh
-scripts/secrets-operator.sh edit immich-db-password.yaml   # immich.db_password: openssl rand -hex 32
-scripts/secrets-operator.sh stage immich-db-password.yaml
+infra/scripts/secrets-operator.sh edit immich-db-password.yaml   # immich.db_password: openssl rand -hex 32
+infra/scripts/secrets-operator.sh stage immich-db-password.yaml
 sudo podman exec -i immich-postgres psql -U immich -d immich \
   -c "ALTER USER immich WITH PASSWORD '$(sudo sops --decrypt --extract '["immich"]["db_password"]' /var/lib/homelab/secrets/apps.json)'"
 sudo systemctl restart quadlet-secrets.service immich-postgres.service immich-server.service
@@ -979,9 +979,9 @@ The OpenCode server reads its password from `service.json`, which
 restarts first and the container that reads the value restarts after:
 
 ```sh
-scripts/secrets-operator.sh edit agent-ui-assistant-password.yaml   # ui.assistant_password
-scripts/secrets-operator.sh edit tinyfish-api-key.yaml              # tinyfish.api_key: the search account's key
-scripts/secrets-operator.sh stage agent-ui-assistant-password.yaml
+infra/scripts/secrets-operator.sh edit agent-ui-assistant-password.yaml   # ui.assistant_password
+infra/scripts/secrets-operator.sh edit tinyfish-api-key.yaml              # tinyfish.api_key: the search account's key
+infra/scripts/secrets-operator.sh stage agent-ui-assistant-password.yaml
 sudo systemctl restart quadlet-secrets.service agent-config.service
 sudo systemctl restart agent-local.service
 sudo systemctl restart tinyfish-proxy.service   # when the rotation is the search key
@@ -999,7 +999,7 @@ snapshots and in R2; it gates only the personal deployment.
 
 ### 3.6 Change the SOPS policy
 
-`scripts/sops-policy.py` is canonical in this repository. `scripts/check/sops-drift.sh`
+`infra/scripts/sops-policy.py` is canonical in this repository. `infra/scripts/check/sops-drift.sh`
 renders `.sops.yaml` from it and runs the keyless policy check, so CI fails when
 the committed config or any ciphertext's recipient block drifts. Dotfiles keeps a
 byte-identical vendored copy and compares toward this repository in its own test,
@@ -1007,16 +1007,16 @@ so the dependency runs one way: a human checkout may audit the machine, never th
 reverse. Change the policy here, copy it to dotfiles, then render and rekey:
 
 ```sh
-python3 scripts/sops-policy.py render --profile platform >.sops.yaml
-scripts/secrets-operator.sh rekey --rotate
-scripts/secrets-operator.sh verify
+python3 infra/scripts/sops-policy.py render --profile platform >.sops.yaml
+infra/scripts/secrets-operator.sh rekey --rotate
+infra/scripts/secrets-operator.sh verify
 ```
 
 ## 4. Deploy
 
 ### 4.1 Create the fleet check
 
-One check covers the public edge and the tailnet names: `scripts/verify-fleet.sh`
+One check covers the public edge and the tailnet names: `infra/scripts/verify-fleet.sh`
 iterates both classes and prints one verdict, and
 `.github/workflows/verify-fleet.yml` runs it daily. It reads its ping URL from the
 `deploy-notify` Environment; give that environment the `main`-only branch policy
@@ -1055,10 +1055,10 @@ class, so it is also the operator's tool during an outage; `--dry-run` prints th
 plan without contacting anything:
 
 ```sh
-scripts/verify-fleet.sh --dry-run                     # the nine entries and the CAA row
-scripts/verify-fleet.sh                               # one verdict
-FLEET_CERT_MIN_DAYS=100000 scripts/verify-fleet.sh     # every certificate leg, red
-CAA_ZONE=example.com scripts/verify-caa.sh            # a zone with no CAA, a notice
+infra/scripts/verify-fleet.sh --dry-run                     # the nine entries and the CAA row
+infra/scripts/verify-fleet.sh                               # one verdict
+FLEET_CERT_MIN_DAYS=100000 infra/scripts/verify-fleet.sh     # every certificate leg, red
+CAA_ZONE=example.com infra/scripts/verify-caa.sh            # a zone with no CAA, a notice
 ```
 
 `verify-caa.sh` prints a `note` and exits 0 until the zone's `CAA` records exist;
@@ -1100,7 +1100,7 @@ One sitting, in this order — step 1 can block everything after it.
 6. **One green dispatch**: `gh workflow run verify-fleet.yml`, then read the
    `ok`/`note` lines.
 7. **One deliberate failure**: from a scratch branch, point one probe in
-   `scripts/verify-fleet.sh` at a host that cannot answer, run
+   `infra/scripts/verify-fleet.sh` at a host that cannot answer, run
    `gh workflow run verify-fleet.yml --ref <branch>`, and watch the run go
    red and the page arrive. Delete the branch.
 
@@ -1115,7 +1115,7 @@ one update window, and seed the secret the way 3.2 seeds any other:
 
 ```sh
 sops secrets/boot.json                     # notifications: smortress-deploy: <ping url>
-scripts/secrets-operator.sh stage notifications.yaml
+infra/scripts/secrets-operator.sh stage notifications.yaml
 sudo systemctl restart sops-decrypt.service
 sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && echo seeded
 ```
@@ -1470,7 +1470,7 @@ arm unit proving it ran, which is the half a red boot cannot show.
 ### 4.11 Notifications
 
 One plane, declared in `infra/lib/notify/checks.tsv` and gated by
-`scripts/check/notify.sh`: every ping goes through `scripts/lib/notify.sh`, and a
+`infra/scripts/check/notify.sh`: every ping goes through `infra/scripts/lib/notify.sh`, and a
 check's name is its key in the `notifications` document, its row in that file, and
 its name in the account. A pinger that dies fails the pull request instead of
 aging red in the dashboard — the failure that left two retired checks and `apps`
@@ -1485,7 +1485,7 @@ red for hours (`#1220`).
 
 All four checks live in one project (the assert reads that project with one
 key), and they are declared with exactly the slugs, periods and graces in the
-table above — `scripts/notify-sync.sh --assert` compares them.
+table above — `infra/scripts/notify-sync.sh --assert` compares them.
 
 Two Pushover integrations, created once in the project with **no checks
 selected** so they apply to all four, then toggled per check: `pushover` (priority
@@ -1505,7 +1505,7 @@ printf 'smoresnet-fleet: %s\n' '<ping url>' | GH_TOKEN="$OWNER" \
 # a READ-ONLY project key: the assert can read every check and change none
 GH_TOKEN="$OWNER" gh secret set HEALTHCHECKS_READ_KEY --env deploy-notify \
   --repo smores56/homelab
-scripts/notify-sync.sh --assert     # HEALTHCHECKS_API_KEY in the environment
+infra/scripts/notify-sync.sh --assert     # HEALTHCHECKS_API_KEY in the environment
 ```
 
 `--assert` fails on a declared check the account lacks, and on a period or grace
@@ -1535,7 +1535,7 @@ gh workflow run publish-images.yml --repo smores56/homelab
 gh run watch --repo smores56/homelab
 ```
 
-A green run prints each built image's row for `scripts/quadlet-images.sh`.
+A green run prints each built image's row for `infra/scripts/quadlet-images.sh`.
 **Make each GHCR package public and confirm the unauthenticated inspect answers
 before the host image that names it is deployed**: a private package is a failed
 pull on the first boot.
@@ -1758,7 +1758,7 @@ sudo podman logs tinyfish-proxy --since 5m 2>&1 | tail -5
 **The search key is a bundle addition, so stage it before the image lands.**
 `tinyfish-api-key.yaml` is named by the image's manifest; a host whose staged
 `agents.json` predates the key fails `sops-decrypt` on the new boot. Stage with
-`scripts/secrets-operator.sh stage tinyfish-api-key.yaml` (or install the
+`infra/scripts/secrets-operator.sh stage tinyfish-api-key.yaml` (or install the
 ciphertext into `/var/lib/homelab/secrets/agents.json`) **before** the update,
 then restart `sops-decrypt`.
 
@@ -1916,7 +1916,7 @@ sudo stat -c '%u:%g %a' /var/lib/state/agent/local/.config/opencode/service.json
 From a tailnet device open `https://assistant.<tailnet>.ts.net/` and sign in with
 the password in `agent-ui-assistant-password.yaml`.
 
-The egress probe in `scripts/assistant-proof.sh` exits non-zero: the personal
+The egress probe in `infra/scripts/assistant-proof.sh` exits non-zero: the personal
 side has no default route.
 The workspace is `/opt/data/workspace`, deliberately: it keeps sessions and the
 assistant's scratch files out of the trees the collector owns. The data plane is
@@ -2039,14 +2039,14 @@ sudo rm /var/lib/cache/agent/model/Inkling-2-Mini-Uncensored-AD-Q4_K.gguf
 ### 5.10 Run the agent runtime drill
 
 ```sh
-scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
+infra/scripts/agent-runtime-drill.sh --dry-run mounts        # plan only, unprivileged
 sudo systemctl stop agent-collect-finance.timer \
   agent-collect-calendar.timer agent-collect-sync.timer
 sudo systemctl stop agent-mail-stream.service syncthing.service
 sudo systemctl stop agent-local.service
-sudo scripts/agent-runtime-drill.sh mounts
-sudo scripts/agent-runtime-drill.sh credentials
-sudo scripts/agent-runtime-drill.sh restore agent-local --backend all
+sudo infra/scripts/agent-runtime-drill.sh mounts
+sudo infra/scripts/agent-runtime-drill.sh credentials
+sudo infra/scripts/agent-runtime-drill.sh restore agent-local --backend all
 ```
 
 `present and listable` or `readable` on any line is the finding: a container that
@@ -2133,13 +2133,13 @@ taking the restore point out from under a rollback. `state-snapshot.sh` only eve
 releases its own tag on snapshots older than the three it keeps.
 
 A rollback that works is then a fix, not a state to live in: correct the row in
-`scripts/quadlet-images.sh`. A built row needs `publish-images.yml`; a
+`infra/scripts/quadlet-images.sh`. A built row needs `publish-images.yml`; a
 third-party row moves on the next pull through Zot. If the image must stay where
 it is, put the version in the row beside the reason -- that is what a hold is
 for:
 
 ```sh
-# scripts/quadlet-images.sh
+# infra/scripts/quadlet-images.sh
 # The extension set is the database format: vchord 1.5.0 is what the current
 # Immich release requires, and an older image cannot read its data.
 'immich-postgres|ghcr.io/immich-app/postgres:17-vectorchord1.5.0'
@@ -2543,7 +2543,7 @@ To add a row, five edits and the checkers that hold them:
    which is the image's half of the same decision. A unit under
    `hosts/server/units/systemd/` has exactly one owner: the image ships it (a line
    in that list) or the extension does (a row here). `infra/lib/sysext/check-boundary.sh`
-   and `scripts/check/publish-scope.sh` refuse a unit in both files and a unit in
+   and `infra/scripts/check/publish-scope.sh` refuse a unit in both files and a unit in
    neither, so a unit added to `units/systemd` and left unclassified, or a moved
    unit whose old line stays, fails the gate.
 3. Take the name out of `hosts/server/Containerfile`: the whole-directory copies
@@ -2561,7 +2561,7 @@ To add a row, five edits and the checkers that hold them:
    `[Install]`.
 5. Nothing else: every caller delegates its trigger to
    `.github/workflows/classify-push.yml`, which classifies the push's paths with
-   `scripts/check/publish-scope.sh`. The manifest row is the routing statement;
+   `infra/scripts/check/publish-scope.sh`. The manifest row is the routing statement;
    there is no second routing list to edit.
 
 A unit that leaves the tree -- a rename, a deleted collector -- is not finished
@@ -2799,7 +2799,7 @@ SoftRebootsCount` counts userspace restarts, and `/proc/sys/kernel/random/boot_i
 moves only on a full reboot, so each window writes `soft`, `full` or `none` for
 the previous one to `/var/lib/homelab/update/restarts.tsv` (§4.5's timer, one
 window behind). The weekly report reads it when it is handed the file --
-`scripts/reboot-report.sh --since <date> --host server --restarts <dump>` with
+`infra/scripts/reboot-report.sh --since <date> --host server --restarts <dump>` with
 that host's `/var/lib/homelab/update/restarts.tsv` copied off the box. The CI
 run cannot reach a host, so its issues say `unknown` rather than guess.
 
@@ -3159,8 +3159,8 @@ step to completion.
    the leaf keys (the values are never printed):
 
    ```sh
-   scripts/secrets-operator.sh edit agent-ui-assistant-password.yaml   # add ui.assistant_password, delete ui.personal_password
-   scripts/secrets-operator.sh stage agent-ui-assistant-password.yaml
+   infra/scripts/secrets-operator.sh edit agent-ui-assistant-password.yaml   # add ui.assistant_password, delete ui.personal_password
+   infra/scripts/secrets-operator.sh stage agent-ui-assistant-password.yaml
    sudo sops --decrypt secrets/agents.json |
      jq -e '.ui.assistant_password and (.ui.personal_password | not)'
    ```
@@ -3230,7 +3230,7 @@ step to completion.
    run the host and boundary proof on smortress:
 
    ```sh
-   sudo scripts/assistant-proof.sh
+   sudo infra/scripts/assistant-proof.sh
    ```
 
 7. Record the human sign-off below: lock/unlock, the data-plane read and write,
@@ -3241,7 +3241,7 @@ Human sign-off (2026-12-11, Sam Mohr, passed):
 - [x] `assistant.<tailnet>.ts.net` opens the assistant and `/api/info` authenticates.
 - [x] `agent.<tailnet>.ts.net` opens the coding server; `opencode.<tailnet>` is gone.
 - [x] The assistant offers `local/local-agent`; the vault refused a write and `todos` accepted one.
-- [x] The laptop's tailnet legs answer 200; `sudo scripts/assistant-proof.sh`
+- [x] The laptop's tailnet legs answer 200; `sudo infra/scripts/assistant-proof.sh`
       exits 0 and no nanobot container or image remains.
 - [x] The phone paired with `assistant.<tailnet>.ts.net` and the desktop lists both servers.
 
@@ -4030,7 +4030,7 @@ deploy ref:
 
 ```sh
 cd ~/Repos/github.com/smores56/dotfiles
-sudo scripts/check-agent-boundary.sh
+sudo infra/scripts/check-agent-boundary.sh
 ```
 
 ## 8. Decommission evidence
@@ -4040,9 +4040,9 @@ sudo scripts/check-agent-boundary.sh
 SSH is tailnet-only, so the Cloudflare route is deleted and not replaced.
 
 ```sh
-./scripts/tofu-cloudflare.sh plan -no-color     # expect: 5 to destroy, 0 to add, 0 to change
+./infra/scripts/tofu-cloudflare.sh plan -no-color     # expect: 5 to destroy, 0 to add, 0 to change
 gh workflow run tofu-apply.yml                  # re-run the merge's plan-and-apply without a merge
-./scripts/tofu-cloudflare.sh state list | grep ssh || echo "no ssh objects in state"
+./infra/scripts/tofu-cloudflare.sh state list | grep ssh || echo "no ssh objects in state"
 ```
 
 **A replace or a destroy anywhere else means the state and the config disagree:
@@ -4066,7 +4066,7 @@ destroy left are the three proofs.
 ### 8.2 Remove the reader's Access gate
 
 ```sh
-./scripts/tofu-cloudflare.sh plan -no-color     # expect: destroys only, or no changes once applied
+./infra/scripts/tofu-cloudflare.sh plan -no-color     # expect: destroys only, or no changes once applied
 gh workflow run tofu-apply.yml                  # re-run the merge's plan-and-apply without a merge
 curl -sS -o /dev/null -D - https://recovery.sammohr.dev/ | head -3
 ```
@@ -4074,7 +4074,7 @@ curl -sS -o /dev/null -D - https://recovery.sammohr.dev/ | head -3
 The probe must show the reader's own Basic challenge -- `401` with
 `WWW-Authenticate: Basic realm="Smores recovery"` -- never a redirect to
 `*.cloudflareaccess.com`: an Access redirect means something recreated an
-application on the name. `scripts/verify-fleet.sh` asserts the same thing from
+application on the name. `infra/scripts/verify-fleet.sh` asserts the same thing from
 outside.
 
 ### 8.3 Remove the stale `~/.cloudflared` caches

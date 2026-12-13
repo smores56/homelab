@@ -86,7 +86,7 @@ guard_run() {
 }
 
 @test "the bootstrap script puts the wired zone on the connection and says so" {
-    guard_run bash scripts/access-bootstrap.sh
+    guard_run bash infra/scripts/access-bootstrap.sh
     assert_success
     assert_output 'access-bootstrap: wired interfaces in the bootstrap zone until enrollment'
     run cat "$STUB_LOG"
@@ -99,7 +99,7 @@ guard_run() {
 
 @test "a refused zone change keeps the bootstrap window unclaimed" {
     : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=modify bash scripts/access-bootstrap.sh
+    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=modify bash infra/scripts/access-bootstrap.sh
     assert_failure 4
     refute_output --partial 'access-bootstrap:'
     run cat "$STUB_LOG"
@@ -108,7 +108,7 @@ guard_run() {
 
 @test "a refused reload keeps the bootstrap window unclaimed" {
     : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_FIREWALL_FAIL=1 bash scripts/access-bootstrap.sh
+    run env PATH="$work/bin:$PATH" FAKE_FIREWALL_FAIL=1 bash infra/scripts/access-bootstrap.sh
     assert_failure 1
     refute_output --partial 'access-bootstrap:'
 }
@@ -140,7 +140,7 @@ guard_run() {
     run env PATH="$work/bin:$PATH" CLOUDFLARE_API_TOKEN=token \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/none.json" \
-        bash scripts/tofu-cloudflare.sh plan
+        bash infra/scripts/tofu-cloudflare.sh plan
     assert_failure 1
     assert_output --partial 'this repository state is authoritative'
     run cat "$STUB_LOG"
@@ -152,7 +152,7 @@ guard_run() {
     run env -u CLOUDFLARE_API_TOKEN PATH="$work/bin:$PATH" \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/missing.json" \
-        bash scripts/tofu-cloudflare.sh plan
+        bash infra/scripts/tofu-cloudflare.sh plan
     assert_failure 1
     assert_output --partial 'cannot read'
     run cat "$STUB_LOG"
@@ -167,7 +167,7 @@ guard_run() {
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/cloudflare.json" \
         R2_ACCESS_KEY_ID=backup-id R2_SECRET_ACCESS_KEY=backup-secret \
-        bash scripts/tofu-cloudflare.sh plan
+        bash infra/scripts/tofu-cloudflare.sh plan
     assert_failure 1
     assert_output --partial 'homelab-tofu-state-rw-access-key-id'
     assert_output --partial 'homelab-tofu-state-rw-secret-access-key'
@@ -182,7 +182,7 @@ guard_run() {
         CLOUDFLARE_API_TOKEN=token AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/cloudflare.json" \
-        bash scripts/tofu-cloudflare.sh plan -no-color
+        bash infra/scripts/tofu-cloudflare.sh plan -no-color
     assert_success
     run cat "$STUB_LOG"
     refute_line --partial 'sops'
@@ -197,7 +197,7 @@ guard_run() {
         CLOUDFLARE_API_TOKEN=token \
         CLOUDFLARE_LEGACY_TOFU_DIR="$work/no-legacy" \
         CLOUDFLARE_SECRETS_FILE="$work/cloudflare.json" \
-        bash scripts/tofu-cloudflare.sh plan
+        bash infra/scripts/tofu-cloudflare.sh plan
     assert_success
     run cat "$STUB_LOG"
     assert_line --partial 'AWS=state-access-id/state-secret'
@@ -205,7 +205,7 @@ guard_run() {
 
 @test "a failed reapply does not stop the bootstrap window opening" {
     : >"$STUB_LOG"
-    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=reapply bash scripts/access-bootstrap.sh
+    run env PATH="$work/bin:$PATH" FAKE_NMCLI_FAIL=reapply bash infra/scripts/access-bootstrap.sh
     assert_success
     assert_output 'access-bootstrap: wired interfaces in the bootstrap zone until enrollment'
     run cat "$STUB_LOG"

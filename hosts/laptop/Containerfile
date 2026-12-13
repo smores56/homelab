@@ -1,5 +1,5 @@
 # Derived bootc image for smorespro: Fedora's minimal bootc base plus an
-# Umbriel session. Built by scripts/build-image.sh laptop and published by
+# Umbriel session. Built by infra/scripts/build-image.sh laptop and published by
 # .github/workflows/publish-laptop-image.yml, with the repository root as the
 # build context: the signature policy, the public key and the sudoers gate this
 # image shares with the other hosts live in infra/lib/, which no host tree contains.
@@ -324,7 +324,7 @@ RUN set -eux; \
 # what this host runs -- and the pinned binaries replace the package's in
 # /usr/bin. A tree unit of the same name is what the naming policy refuses:
 # `tailscaled.service` is tang's deliberate replacement, and a second body for
-# one name is exactly the ambiguity scripts/check/names.shadow exists to stop.
+# one name is exactly the ambiguity infra/scripts/check/names.shadow exists to stop.
 # This RUN must follow the package step, and check/tailscale.sh holds that order.
 RUN set -eux; \
     case "$(uname -m)" in \
@@ -392,9 +392,9 @@ RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
 # fetch rather than behind a second artifact.
 # The updater sources log.sh from this directory; without it the program exits at
 # its first source line, which is every boot and every night.
-COPY scripts/lib/ /usr/libexec/lib/
+COPY infra/scripts/lib/ /usr/libexec/lib/
 COPY infra/lib/shell/ /usr/libexec/lib/shell/
-COPY scripts/sysext-update.sh /usr/libexec/sysext-update
+COPY infra/scripts/sysext-update.sh /usr/libexec/sysext-update
 RUN chmod 0755 /usr/libexec/sysext-update
 
 # The containers signature policy is one contract with one per-host table, and

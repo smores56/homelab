@@ -1,5 +1,5 @@
 # Derived uCore bootc image for the public edge (design #939, task T4). Built by
-# scripts/build-image.sh edge and published by
+# infra/scripts/build-image.sh edge and published by
 # .github/workflows/publish-edge-image.yml.
 #
 # The base doctrine is hosts/server/Containerfile's, unchanged: the base is the
@@ -26,7 +26,7 @@ ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
-# The digest the tag resolved to at build time, passed by scripts/build-image.sh
+# The digest the tag resolved to at build time, passed by infra/scripts/build-image.sh
 # and the publish workflow. The image asserts nothing about its value; it is
 # recorded so a built image still names the exact base it was built on.
 ARG BASE_DIGEST
@@ -112,20 +112,20 @@ COPY infra/lib/greenboot/assertions.d/edge/10-health.sh \
 
 # The deploy state library is the lock and the tenant record; the daily update
 # program sources it and nothing else. The server's build installs it from
-# scripts/ through the server's libexec loop; here it arrives under the name that
+# infra/scripts/ through the server's libexec loop; here it arrives under the name that
 # loop would give it.
-COPY scripts/lib/ /usr/libexec/lib/
+COPY infra/scripts/lib/ /usr/libexec/lib/
 COPY infra/lib/shell/ /usr/libexec/lib/shell/
-COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
+COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
 # The daily update program and its pre-switch hooks. The deploy-update role is the only
 # edge deploy path: it switches the published edge reference and greenboot judges
 # the boot. There is no receiver, no poll, no queue, and no edge boot gate.
-COPY scripts/deploy-page.sh /usr/libexec/deploy-page
-COPY scripts/sysext-update.sh /usr/libexec/sysext-update
+COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page
+COPY infra/scripts/sysext-update.sh /usr/libexec/sysext-update
 # The update window records whether its restart was a soft reboot, so the reboot
 # report can name it: a soft reboot keeps the kernel, so nothing in the journal
 # separates the two afterwards.
-COPY scripts/update-restart.sh /usr/libexec/update-restart
+COPY infra/scripts/update-restart.sh /usr/libexec/update-restart
 # The signed copy of this host's payload, so a first boot with no network still
 # has its Caddy runtime: the reader, the file server and the config all ride the
 # extension now (SDLC #1244), and greenboot judges the boot that starts them. CI

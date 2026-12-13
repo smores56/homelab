@@ -40,7 +40,7 @@ fi
 # not install, and nothing else compares the two. The publish workflow takes
 # cosign from the shared action and nowhere else, so the script it runs is the
 # whole chain from the pin to the installed binary.
-installer=scripts/install-ci-tools.sh
+installer=infra/scripts/install-ci-tools.sh
 if ! grep -q '^COSIGN_' pins.env &&
   grep -q '^COSIGN_SHA256=' "$repo/infra/lib/pins.env" &&
   grep -qF 'uses: ./.github/actions/install-ci-tools' "$bootc_workflow" &&
@@ -57,8 +57,8 @@ fi
 # input digest covers it. The build script must take infra/lib/pins.env before the
 # laptop file, or the server's IMAGE_REPO wins and the image is tagged into the
 # server repo.
-lib_source=$(grep -n '^  source "\$repo/infra/lib/pins.env"$' "$repo/scripts/build-image.sh" | cut -d: -f1)
-own_source=$(grep -n '^source "\$pins_file"$' "$repo/scripts/build-image.sh" | cut -d: -f1)
+lib_source=$(grep -n '^  source "\$repo/infra/lib/pins.env"$' "$repo/infra/scripts/build-image.sh" | cut -d: -f1)
+own_source=$(grep -n '^source "\$pins_file"$' "$repo/infra/scripts/build-image.sh" | cut -d: -f1)
 if ! grep -q '^ZELLIJ_' pins.env &&
   ! grep -q '^ZELLIJ_' "$repo/infra/lib/pins.env" &&
   grep -q '^ZELLIJ_TAG=v' sysext/zellij.env &&

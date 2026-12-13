@@ -3,7 +3,7 @@
 #
 # bootc never reconciles /var, so /etc/shadow is whatever the install or the last
 # change left there. The hash arrives three ways and has to agree: Ignition sets
-# it at install (scripts/render-ignition.sh), this unit re-applies it at every
+# it at install (infra/scripts/render-ignition.sh), this unit re-applies it at every
 # boot, and the operator changes it by minting a new ciphertext
 # (hosts/server/runbook.md, "Rotate the smores account password"). The ciphertext is
 # secrets/boot.json (smores.password_hash), decrypted into /run by

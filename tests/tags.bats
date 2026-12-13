@@ -587,8 +587,8 @@ suite_tags() {  # the area each suite declares, at any depth under tests/
 @test "the owner guard runs on the code that decides what CI runs" {
     # The guard lives in a script so tests/ci-guard.bats can hold its answer;
     # this holds the job to invoking it at all, and to passing the diff it read.
-    grep -qF -- 'scripts/check/ci-owner-guard.sh' .github/workflows/ci.yml
-    grep -qF -- 'scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"' .github/workflows/ci.yml
+    grep -qF -- 'infra/scripts/check/ci-owner-guard.sh' .github/workflows/ci.yml
+    grep -qF -- 'infra/scripts/check/ci-owner-guard.sh "$ACTOR" "$OWNER" <"$changed"' .github/workflows/ci.yml
 }
 
 @test "the one check job runs the selector, not a list of its own" {

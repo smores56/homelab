@@ -43,4 +43,4 @@ jobs:
           set -euo pipefail
           # Eight days back covers the week that just ended in full, whatever
           # weekday this run lands on.
-          ./scripts/reboot-report.sh --ensure-issue --since "$(date -u -d '8 days ago' +%F)"
+          ./infra/scripts/reboot-report.sh --ensure-issue --since "$(date -u -d '8 days ago' +%F)"

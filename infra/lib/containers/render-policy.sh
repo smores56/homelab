@@ -18,8 +18,8 @@
 # docker repository map that is that role's.
 #
 # Nothing carries a rendered copy: each Containerfile renders at build time,
-# scripts/render-ignition.sh renders the document the installer writes, the
-# publish job renders the one entry it pulls with, and scripts/check/lib-drift.sh
+# infra/scripts/render-ignition.sh renders the document the installer writes, the
+# publish job renders the one entry it pulls with, and infra/scripts/check/lib-drift.sh
 # renders every role to prove the halves still compose. A second copy of the
 # finished document is the thing this file exists to make impossible.
 #

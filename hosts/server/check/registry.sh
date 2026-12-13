@@ -7,8 +7,8 @@
 #
 # The check reads the committed config, not a running service. The live proof
 # is the cutover task; this section keeps the cache's contract in the tree.
-# shellcheck source=../../scripts/quadlet-images.sh disable=SC1091
-source "$repo/scripts/quadlet-images.sh"
+# shellcheck source=../../infra/scripts/quadlet-images.sh disable=SC1091
+source "$repo/infra/scripts/quadlet-images.sh"
 
 zot_config=hosts/server/zot/config.json
 zot_quadlet=hosts/server/units/quadlet/zot.container

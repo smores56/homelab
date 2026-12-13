@@ -5,12 +5,12 @@
 # to it moves verdicts -- and an accidental one moves them silently. The replay
 # is the tripwire: it holds the same commits and paths to the scopes they had
 # when the file was written, and the only way to change the answer is to say so
-# with `scripts/check/reboot-replay.sh --write`.
+# with `infra/scripts/check/reboot-replay.sh --write`.
 #
 #   bats tests/image/reboot-replay.bats
 load ../helpers
 
-checker=scripts/check/reboot-replay.sh
+checker=infra/scripts/check/reboot-replay.sh
 golden=tests/fixtures/reboot-replay.tsv
 
 @test "the frozen routing is what the classifier says today" {
@@ -45,7 +45,7 @@ golden=tests/fixtures/reboot-replay.tsv
 }
 
 @test "the golden file documents the one way to refresh it" {
-	assert grep -qF 'scripts/check/reboot-replay.sh --write' "$golden"
+	assert grep -qF 'infra/scripts/check/reboot-replay.sh --write' "$golden"
 }
 
 commits() {

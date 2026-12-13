@@ -16,7 +16,7 @@ export PYTHONPATH
 
 # bats searches only $BATS_LIB_PATH, which defaults to /usr/lib/bats: no root
 # here, and the same path on every host. Assigned, never appended: an inherited
-# entry could shadow the pinned library. scripts/install-ci-tools.sh fills it.
+# entry could shadow the pinned library. infra/scripts/install-ci-tools.sh fills it.
 BATS_LIB_PATH=${BATS_LIB_DEST:-${XDG_DATA_HOME:-$HOME/.local/share}/bats}
 export BATS_LIB_PATH
 bats_load_library bats-support

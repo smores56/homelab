@@ -18,7 +18,7 @@
 #      are probed once and reported as advisory: their status is the upstream's,
 #      and a sleeping server is not this config's fault.
 #
-# scripts/sysext-update.sh runs this only on a night its merge replaced the
+# infra/scripts/sysext-update.sh runs this only on a night its merge replaced the
 # image, and the host's facts name it (SYSEXT_APPLY_HOOK, infra/lib/hosts.d/edge.env)
 # so the shared updater carries no edge knowledge. The boot path runs no apply:
 # it merges before caddy.service starts, and a probe there would answer before

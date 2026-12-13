@@ -1,12 +1,12 @@
 # The classifier's routing, frozen over the pushes this file names (SDLC #1333,
 # T5). One row per (commit, path) a push changed, with the scope
-# scripts/check/publish-scope.sh gives that path for each host: boot, runtime,
+# infra/scripts/check/publish-scope.sh gives that path for each host: boot, runtime,
 # both or neither.
 #
 # A deliberate change to the split moves these verdicts, and the move is part of
 # the change: refresh the file with
 #
-#   scripts/check/reboot-replay.sh --write
+#   infra/scripts/check/reboot-replay.sh --write
 #
 # Nothing else writes it, so a reclassification nobody meant fails
 # tests/image/reboot-replay.bats.
@@ -162,7 +162,7 @@ ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	runtime	neither	neither	neither	hosts/s
 ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	neither	neither	neither	neither	mise.lock
 ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	neither	neither	neither	neither	mise.toml
 ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	neither	neither	neither	neither	scripts/deploy-apps.sh
-ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	boot	boot	boot	neither	scripts/lib/notify.sh
+ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	neither	neither	neither	neither	scripts/lib/notify.sh
 59db16ef22bcdb067dada5dea6df0f1fb031209a	neither	neither	neither	neither	tests/tags.tsv
 22a90123e5f13707c671b8bbd0aeb71feb4905ae	neither	neither	neither	neither	.github/workflows/ci.yml
 22a90123e5f13707c671b8bbd0aeb71feb4905ae	neither	neither	neither	neither	mise.lock
@@ -181,7 +181,7 @@ ff13f7d01234f7ab70639441cf9cf7f1c1bad69d	boot	boot	boot	neither	scripts/lib/noti
 47997a3eb1935c2943c5aaa903592112e06fc067	runtime	neither	neither	neither	hosts/server/scripts/restic-backup.sh
 47997a3eb1935c2943c5aaa903592112e06fc067	runtime	neither	neither	neither	hosts/server/scripts/run-lifecycle.sh
 47997a3eb1935c2943c5aaa903592112e06fc067	neither	neither	neither	neither	scripts/deploy-apps.sh
-47997a3eb1935c2943c5aaa903592112e06fc067	boot	boot	boot	neither	scripts/lib/notify.sh
+47997a3eb1935c2943c5aaa903592112e06fc067	neither	neither	neither	neither	scripts/lib/notify.sh
 47997a3eb1935c2943c5aaa903592112e06fc067	neither	neither	neither	neither	tests/core/app-quadlets-lib.bash
 47997a3eb1935c2943c5aaa903592112e06fc067	neither	neither	neither	neither	tests/core/restic-plane-lib.bash
 47997a3eb1935c2943c5aaa903592112e06fc067	neither	neither	neither	neither	tests/core/tailscale-serve-lib.bash
@@ -408,10 +408,10 @@ c63dcb097956992d6f10a374010cff080d971946	neither	neither	neither	neither	tests/t
 4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	neither	neither	neither	neither	tests/pytest-dirs.sh
 4fc5d26e3b876143a6b8f06ef22c412b9ef8ec98	neither	neither	neither	neither	tests/tags.tsv
 03224396ca84ceebb1e1a2122dc05f4f034e00fe	neither	neither	neither	neither	hosts/server/runbook.md
-03224396ca84ceebb1e1a2122dc05f4f034e00fe	boot	boot	boot	neither	scripts/sysext-update.sh
+03224396ca84ceebb1e1a2122dc05f4f034e00fe	neither	neither	neither	neither	scripts/sysext-update.sh
 03224396ca84ceebb1e1a2122dc05f4f034e00fe	neither	neither	neither	neither	tests/deploy/sysext-update.bats
 def752658b2507745dd4ebe9dcbb231477876ec4	neither	neither	neither	neither	hosts/server/runbook.md
-def752658b2507745dd4ebe9dcbb231477876ec4	boot	boot	boot	neither	scripts/sysext-update.sh
+def752658b2507745dd4ebe9dcbb231477876ec4	neither	neither	neither	neither	scripts/sysext-update.sh
 def752658b2507745dd4ebe9dcbb231477876ec4	neither	neither	neither	neither	tests/deploy/sysext-update.bats
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	docs/conventions.md
 6add27faffb5ae9c9c927ab95ac79243bed625e2	boot	neither	neither	neither	hosts/server/Containerfile
@@ -426,7 +426,7 @@ def752658b2507745dd4ebe9dcbb231477876ec4	neither	neither	neither	neither	tests/d
 6add27faffb5ae9c9c927ab95ac79243bed625e2	both	neither	neither	neither	hosts/server/sysext/payload.tsv
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	lib/sysext/README.md
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	lib/sysext/stage.sh
-6add27faffb5ae9c9c927ab95ac79243bed625e2	boot	boot	boot	neither	scripts/sysext-update.sh
+6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	scripts/sysext-update.sh
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	tests/deploy/sysext-update.bats
 6add27faffb5ae9c9c927ab95ac79243bed625e2	neither	neither	neither	neither	tests/image/sysext-build.bats
 a4b2584f5a03f15093b71566604d346eae01db9a	runtime	runtime	runtime	neither	.github/workflows/publish-sysext.yml
@@ -454,7 +454,7 @@ a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/pyt
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/sysext/README.md
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	lib/sysext/zellij-payload.sh
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	scripts/boot-inputs.sh
-a4b2584f5a03f15093b71566604d346eae01db9a	boot	boot	boot	boot	scripts/build-image.sh
+a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	scripts/build-image.sh
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	scripts/edge-bootstrap.sh
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	tests/core/access-guards.bats
 a4b2584f5a03f15093b71566604d346eae01db9a	neither	neither	neither	neither	tests/deploy/edge-bootstrap.bats
@@ -493,7 +493,7 @@ ef0ccead17b4dc0e7ce218f680417030d230edf1	neither	neither	neither	neither	tofu/ma
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	scripts/check/notify.sh
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	scripts/check/publish-scope.sh
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	scripts/notify-sync.sh
-44943bc52ffc7d7208e174868726d2c27a0dc2e9	boot	boot	boot	neither	scripts/sysext-update.sh
+44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	scripts/sysext-update.sh
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	tests/core/tsv.bats
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	tests/image/classify-push.bats
 44943bc52ffc7d7208e174868726d2c27a0dc2e9	neither	neither	neither	neither	tests/lint.bats

@@ -10,12 +10,12 @@ set -uo pipefail
 
 self_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 _smolib=$self_dir/log.sh
-[[ -r $_smolib ]] || _smolib=$self_dir/../../../scripts/lib/log.sh
+[[ -r $_smolib ]] || _smolib=$self_dir/../../../infra/scripts/lib/log.sh
 [[ -r $_smolib ]] || _smolib=/usr/libexec/lib/log.sh
 # shellcheck source=/dev/null
 source "$_smolib"
 _notify=$self_dir/notify.sh
-[[ -r $_notify ]] || _notify=$self_dir/../../../scripts/lib/notify.sh
+[[ -r $_notify ]] || _notify=$self_dir/../../../infra/scripts/lib/notify.sh
 [[ -r $_notify ]] || _notify=/usr/libexec/lib/notify.sh
 # shellcheck source=/dev/null
 source "$_notify"

@@ -11,7 +11,7 @@
 load ../helpers
 bats_require_minimum_version 1.5.0
 
-classifier=$repo_root/scripts/classify-push.sh
+classifier=$repo_root/infra/scripts/classify-push.sh
 
 @test "a push publishes the artifacts its paths can change" {
 	run classify push "$base" "$boot_sha" image

@@ -4,7 +4,7 @@
 # of tests/core/app-quadlets.bats so the sections run as parallel files; sourced
 # with `load ./app-quadlets-lib`.
 # `repo_root` comes from tests/helpers.bash; the tables come from
-# scripts/quadlet-images.sh and hosts/server/scripts/storage-layout.sh, which are sourced here at
+# infra/scripts/quadlet-images.sh and hosts/server/scripts/storage-layout.sh, which are sourced here at
 # file scope because a register loop enumerates them before any setup runs, and
 # the checkers below source the tables they exercise themselves, so a check of
 # this file alone cannot see where they come from or who uses them.
@@ -58,8 +58,8 @@ readonly baked_containerfiles=(
 # instead of calling their helpers: bats re-evaluates a section file in every one
 # of its test processes, so a fork per row costs a second of wall clock per
 # hundred rows, and the loops are the only thing that runs that often.
-# shellcheck source=../scripts/quadlet-images.sh disable=SC1091
-source scripts/quadlet-images.sh
+# shellcheck source=../infra/scripts/quadlet-images.sh disable=SC1091
+source infra/scripts/quadlet-images.sh
 # shellcheck source=../../hosts/server/scripts/storage-layout.sh disable=SC1091
 source hosts/server/scripts/storage-layout.sh
 
@@ -81,7 +81,7 @@ quadlet_sets() { # quadlet key=value
 
 image_is_pinned_in_the_table() { # image reference
 	# shellcheck source=/dev/null
-	source scripts/quadlet-images.sh
+	source infra/scripts/quadlet-images.sh
 	if ! app_image_matches "$1"; then
 		printf '%s\n' "$1" >&2
 		return 1

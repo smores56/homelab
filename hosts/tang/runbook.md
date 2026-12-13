@@ -278,7 +278,7 @@ prints, which drops the `thp` pin, so a regen silently downgrades the binding.
 # on the operator machine, in the repository
 cd "$homelab"
 git switch main && git pull --ff-only
-scripts/build-image.sh tang          # local proof; needs podman and binfmt for arm64
+infra/scripts/build-image.sh tang          # local proof; needs podman and binfmt for arm64
 ```
 
 CI publishes on any change under `hosts/tang/`, or by hand:

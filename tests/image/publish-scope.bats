@@ -7,7 +7,7 @@
 # The design's complaint was measurable: 492 commits in two weeks rebuilt and
 # rebooted the host, and 451 of them touched no boot-critical file. The trigger
 # used to be a path filter guessed at in two YAML files; it is now one classifier
-# over the push range, and scripts/check/publish-scope.sh derives both sets from
+# over the push range, and infra/scripts/check/publish-scope.sh derives both sets from
 # the tree and refuses a caller that does not delegate to it.
 # Everything below runs that checker: its verdicts on real paths, its refusals
 # against fixture workflows, and the two triggers it holds together.
@@ -15,7 +15,7 @@
 #   bats tests/image/publish-scope.bats
 load ../helpers
 
-checker=scripts/check/publish-scope.sh
+checker=infra/scripts/check/publish-scope.sh
 image_workflow=.github/workflows/publish-server-image.yml
 sysext_workflow=.github/workflows/publish-server-sysext.yml
 # Every host artifact answers to a caller of its own, so the split is an
@@ -120,8 +120,8 @@ boot	hosts/server/rootfs/etc/pam.d/sudo
 boot	hosts/server/units/systemd/sops-decrypt.service
 runtime	hosts/server/units/quadlet/syncthing.container
 boot	secrets/boot.json
-boot	scripts/sysext-update.sh
-boot	scripts/build-image.sh
+boot	infra/scripts/sysext-update.sh
+boot	infra/scripts/build-image.sh
 boot	.github/workflows/publish-bootc.yml
 boot	infra/lib/pins.env
 runtime	infra/lib/sysext/build.sh
@@ -131,7 +131,7 @@ runtime	hosts/server/scripts/tailscale-serve.sh
 both	infra/lib/sysext/prune-image.sh
 neither	hosts/server/check/deploy.sh
 neither	hosts/server/scripts/immich-media-split.sh
-neither	scripts/check/action-pins.sh
+neither	infra/scripts/check/action-pins.sh
 neither	infra/lib/python/data_plane/collectors/raw/browsing_sync.py
 neither	apps/_shared/proxy_core.py
 neither	secrets/cloudflare.json
@@ -319,14 +319,14 @@ YAML
 }
 
 @test "the classifier workflow runs the program the suite exercises" {
-	# The decision is scripts/classify-push.sh (tests/image/classify-push.bats
+	# The decision is infra/scripts/classify-push.sh (tests/image/classify-push.bats
 	# drives it); what is left here is the workflow's half: full history for the
 	# range, no token left behind, and its three inputs passed through.
 	workflow=.github/workflows/classify-push.yml
 	grep -qF 'fetch-depth: 0' "$workflow" || fail "the classifier checks out history"
 	grep -qF 'persist-credentials: false' "$workflow" ||
 		fail "the classifier leaves the token in .git/config"
-	grep -qF './scripts/classify-push.sh' "$workflow" ||
+	grep -qF './infra/scripts/classify-push.sh' "$workflow" ||
 		fail "the workflow does not run the classifier program"
 	grep -qF 'HOST: ${{ inputs.host }}' "$workflow" ||
 		fail "the workflow does not pass the host"

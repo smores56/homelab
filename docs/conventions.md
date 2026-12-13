@@ -46,7 +46,7 @@ other file and directory.
 
 - Importable Python packages, modules, and tests: `snake_case`
   (`infra/lib/python/<package>/`, `apps/<package>/tests/`).
-- Executable programs in any language: kebab (`scripts/check/doc-refs.py`).
+- Executable programs in any language: kebab (`infra/scripts/check/doc-refs.py`).
 - Directories, documents, units, Quadlet files, runbooks, and sourced shell
   libraries: kebab (`hosts/server/`, `docs/secrets.md`, `apps-lib.bash`).
 - An application's deployed name is kebab; its Python import name is snake.
@@ -86,8 +86,8 @@ Two rules make a bare unit name safe:
   laptop runs both layers, and which of the two a shadowed name starts is not
   something the name says.
 
-`scripts/check/names.sh` holds the four buckets over the tree. No name that
-predates the rule is left, so `scripts/check/names.allowlist` is gone: a missing
+`infra/scripts/check/names.sh` holds the four buckets over the tree. No name that
+predates the rule is left, so `infra/scripts/check/names.allowlist` is gone: a missing
 file is zero legacy names, and the row mechanism it held stays for a later rename
 to ratchet with.
 
@@ -127,8 +127,8 @@ apps/
   <name>/       source, tests, and image/ when it builds a container
 images/         only images with no application source
 user/           human-interactive domain imported from dotfiles, own gate
-scripts/        shared CI, deploy, and operator scripts
-scripts/check/  the repo-wide checkers, one file per subject
+infra/scripts/        shared CI, deploy, and operator scripts
+infra/scripts/check/  the repo-wide checkers, one file per subject
 tests/          bats suites for host and shell contracts
 docs/           flat topic pages
 ```
@@ -137,7 +137,7 @@ docs/           flat topic pages
   exist: each has folded into `infra/lib/` or into its host root.
 - The host trees are not one template. `server/` is the only host with a unit
   tree: `units/systemd/` ships beside its `Containerfile`, while `units/quadlet/`
-  is the payload's (the image ships no Quadlet), with `scripts/` and `check/`. `edge/` bakes its units into
+  is the payload's (the image ships no Quadlet), with `infra/scripts/` and `check/`. `edge/` bakes its units into
   `rootfs/usr/lib/systemd/system/`. `laptop/` has the same shape as the others
   and adds a `pins.env` of its own for the versions it moves alone, plus
   `README.md` and `switch.md`. `tang/` is the same shape for a Fedora IoT host:
@@ -148,7 +148,7 @@ docs/           flat topic pages
   that host's values in `infra/lib/hosts.d/<host>.env`, and
   `infra/lib/systemd/render-units.py` writing each template under its own basename
   into the image at build time. Nothing rendered is committed, and a host tree
-  holding one is `scripts/check/lib-drift.sh` failing. The unit name is the
+  holding one is `infra/scripts/check/lib-drift.sh` failing. The unit name is the
   behaviour, so the runbooks, the enablement and `journalctl -u` read the same
   on every host.
 - Units, programs and Quadlet filenames are named by type, with no fleet token
@@ -156,7 +156,7 @@ docs/           flat topic pages
   name systemd derives from a path keeps that name and carries a `Description=`
   instead, because a `var-lib-restic-hdd.mount` cannot be renamed.
 - Checkers have two homes by scope: repo-wide assertions under
-  `scripts/check/<subject>`, and image assertions under
+  `infra/scripts/check/<subject>`, and image assertions under
   `hosts/<host>/check.sh` plus its `check/` sections.
 - Documentation is flat under `docs/`, one page per topic; runbooks live in the
   host they operate, and an application's document lives with the application.
@@ -172,7 +172,7 @@ Two signed artifacts, one line: the boot contract and the runtime plane.
 - The runtime system extension carries the units, Quadlets and programs a host's
   payload manifest declares (`hosts/server/sysext/payload.tsv`). It merges live
   under `/usr` and never over `/etc`, so the boot writers keep owning `/etc`.
-- `scripts/check/publish-scope.sh` derives both sets from the tree and holds the
+- `infra/scripts/check/publish-scope.sh` derives both sets from the tree and holds the
   two publish triggers to them: a change that can affect one artifact
   republishes that artifact alone, and a change that can affect neither -- a
   CI-only script, a test, a document, a secret the image does not bake --
@@ -217,7 +217,7 @@ A change lands through its own artifact, never by an operator's hand:
   safe is the restore point in front of it: `state-snapshot.timer` snapshots
   every `state/*` dataset at 02:30, holds three nights and then runs
   `podman auto-update` (`hosts/server/runbook.md`, "Roll back an app update"). A
-  hold names its reason beside the pin it keeps in `scripts/quadlet-images.sh` --
+  hold names its reason beside the pin it keeps in `infra/scripts/quadlet-images.sh` --
   the Immich Postgres extension set is the hold today -- and everything else
   floats.
 - `/etc` is never overlaid, by extension or by a converge.
@@ -239,7 +239,7 @@ Six artifacts keep the runtime plane honest, one owner each:
   (a line here) or the extension (a payload row). A line carries the reason it
   is the image's — a boot needs it before the merge, or the task that moves it
   has not run — and the line is deleted by the move. `infra/lib/sysext/check-boundary.sh`
-  and `scripts/check/publish-scope.sh` refuse a unit in both files and a unit in
+  and `infra/scripts/check/publish-scope.sh` refuse a unit in both files and a unit in
   neither, and `deploy-units.txt` may not name a payload unit.
 - `hosts/<host>/sysext/retire.list` is the names the tree dropped and the
   image's enable list could not remove: a rename leaves the old unit's
@@ -254,7 +254,7 @@ Six artifacts keep the runtime plane honest, one owner each:
   a Quadlet's symlink is its own generator's. A user unit is not PID 1's to
   start, so it is named in `sysext-user-units.txt` instead: the updater's user
   pass reloads each lingered manager and starts or restarts the list there.
-- `scripts/sysext-update.sh` validates and pages, and never rolls back. On the
+- `infra/scripts/sysext-update.sh` validates and pages, and never rolls back. On the
   timer a listed unit that does not verify starts none of them; at boot every
   name is answered by `LoadState` (a Quadlet's unit has no file the analyzer can
   read) and the loadable set starts in one transaction, a name that does not
@@ -309,7 +309,7 @@ what each file holds.
 
 ## Enforcement
 
-[`scripts/check/doc-refs.py`](../scripts/check/doc-refs.py) holds references to
+[`infra/scripts/check/doc-refs.py`](../infra/scripts/check/doc-refs.py) holds references to
 live paths, `docs/kanbei-critical.md` names the paths that need owner review,
 and `tests/gate.sh` is the check every change runs. Each rule above gains a
 mechanical check where the tree can express it: ruff and pytest for Python,

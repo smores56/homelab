@@ -16,7 +16,7 @@
 #   bats tests/deploy/sysext-update.bats
 load ../helpers
 
-updater=scripts/sysext-update.sh
+updater=infra/scripts/sysext-update.sh
 
 setup() {
     stub=$BATS_TEST_TMPDIR/stub
@@ -1022,8 +1022,8 @@ EOF
 # never a payload row: a row would put the thing that starts the plane inside the
 # plane it starts.
 @test "the boot unit is image machinery and not a payload row" {
-    run scripts/check/publish-scope.sh infra/lib/systemd/units/sysext-boot.service.in
-    assert_equal "$output" "$(printf 'boot\tlib/systemd/units/sysext-boot.service.in')"
+    run infra/scripts/check/publish-scope.sh infra/lib/systemd/units/sysext-boot.service.in
+    assert_equal "$output" "$(printf 'boot\tinfra/lib/systemd/units/sysext-boot.service.in')"
     refute grep -q 'sysext-boot' hosts/server/sysext/payload.tsv \
         hosts/edge/sysext/payload.tsv hosts/laptop/sysext/payload.tsv
 }

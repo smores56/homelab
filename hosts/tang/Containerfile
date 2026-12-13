@@ -1,5 +1,5 @@
 # Derived Fedora IoT bootc image for smorespi: the estate's Tang server. Built
-# by scripts/build-image.sh tang and published by
+# by infra/scripts/build-image.sh tang and published by
 # .github/workflows/publish-tang-image.yml, with the repository root as the
 # build context: the signature policy, its registry table and the public key
 # the host verifies its own updates against live in infra/lib/, and no host tree
@@ -62,7 +62,7 @@ RUN python3 /run/build/units/render-units.py --facts /run/build/host.env \
     --templates /run/build/units --out /usr/lib/systemd/system && rm -rf /run/build
 # greenboot's boot verdict: the one runner it executes in check/required.d, plus
 # this host's assertion beside it, from infra/lib/ because a host tree holds no copy of
-# what infra/lib/ authors (scripts/check/lib-drift.sh fails one that does). The check
+# what infra/lib/ authors (infra/scripts/check/lib-drift.sh fails one that does). The check
 # passes before the keys are copied and proves the advert carries the staged
 # thumbprint once they are.
 COPY infra/lib/greenboot/required.d/10-health.sh \
@@ -75,7 +75,7 @@ COPY infra/lib/greenboot/assertions.d/tang/10-health.sh \
 # this host's registry trust, which is the homelab repository under the
 # repository's single cosign key. Rendering here is what makes the table and the
 # key path in the image one statement; the same composition is asserted from the
-# tree by scripts/check/lib-drift.sh.
+# tree by infra/scripts/check/lib-drift.sh.
 COPY infra/lib/containers/policy.json infra/lib/containers/render-policy.sh /tmp/containers/
 COPY infra/lib/containers/policy.d/tang.json /tmp/containers/policy.d/
 COPY infra/lib/containers/cosign.pub /etc/pki/containers/homelab.pub

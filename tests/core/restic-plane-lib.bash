@@ -595,7 +595,7 @@ seed_fixture() {
     export SMORTRESS_SECRETS_BAKED=$seed/baked SMORTRESS_SECRETS_SRC=$seed/host \
         SMORTRESS_SECRETS_IMAGE_MANIFEST=$seed/image.manifest \
         SMORTRESS_SECRETS_IMAGE_INDEX=$seed/image.index.json \
-        SMORTRESS_INDEX_BIN=$repo_root/scripts/secrets-index.py \
+        SMORTRESS_INDEX_BIN=$repo_root/infra/scripts/secrets-index.py \
         SMORTRESS_SECRETS_RETIRED=$seed/retired \
         HOMELAB_SECRETS_MANIFEST=$seed/host.manifest
 }
@@ -656,7 +656,7 @@ EOF
         SMORTRESS_SECRETS_SRC=$refresh/host \
         SMORTRESS_SECRETS_IMAGE_MANIFEST=$refresh/hosts/server/secrets.manifest \
         SMORTRESS_SECRETS_IMAGE_INDEX=$refresh/image.index.json \
-        SMORTRESS_INDEX_BIN=$repo_root/scripts/secrets-index.py \
+        SMORTRESS_INDEX_BIN=$repo_root/infra/scripts/secrets-index.py \
         SMORTRESS_SECRETS_RETIRED=$refresh/retired \
         HOMELAB_SECRETS_MANIFEST=$refresh/host/secrets.manifest
 }

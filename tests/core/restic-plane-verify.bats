@@ -79,9 +79,9 @@ row_scripts() {
     local id=$1 scripts=$work/row-scripts
     install -d -m 0755 "$scripts"
     cp hosts/server/scripts/restic-verify.sh \
-        hosts/server/scripts/restic-plane-common.sh "$scripts/"
+        hosts/server/scripts/restic-plane-common.sh "$infra/scripts/"
     sed -i "s#^[[:space:]]*\[ssd\]=.*#  [ssd]='var-lib-restic-ssd.mount|restic-ssd|ssd/restic|weekly|10%,20GiB|$id'#" \
-        "$scripts/restic-plane-common.sh"
+        "$infra/scripts/restic-plane-common.sh"
     printf '%s\n' "$scripts"
 }
 
@@ -90,8 +90,8 @@ row_scripts() {
 drive_row() {
     local scripts
     scripts=$(row_scripts "$1")
-    drive NOTIFY_LIB=$repo_root/scripts/lib/notify.sh \
-        "$scripts/restic-verify.sh" --no-ping
+    drive NOTIFY_LIB=$repo_root/infra/scripts/lib/notify.sh \
+        "$infra/scripts/restic-verify.sh" --no-ping
 }
 
 @test "a repository id that is not the declared one names both ids" {

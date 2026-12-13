@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # bats file_tags=core
-# Every image reference is a row in scripts/quadlet-images.sh: a third-party row
+# Every image reference is a row in infra/scripts/quadlet-images.sh: a third-party row
 # names its exact upstream reference, a built row names this repository's signed
 # `:latest`, and the Zot cache mirrors third-party pulls transparently (SDLC
 # #1282; direct-app-images).
@@ -33,7 +33,7 @@ declares_one_image() { # quadlet
 
 runs_the_table_reference() { # quadlet
   # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
+  source infra/scripts/quadlet-images.sh
   local images
   mapfile -t images < <(quadlet_images "$1")
   printf '%s\n' "${images[0]:-}" >&2
@@ -54,7 +54,7 @@ unset _q
 #    with the table would be the template teaching the retired pin.
 table_refs() { # <file>...
   # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
+  source infra/scripts/quadlet-images.sh
   local file ref bad=0
   for file in "$@"; do
     while IFS= read -r ref; do
@@ -112,7 +112,7 @@ table_refs() { # <file>...
 #    (publish-images.yml); only the Containerfile has to exist.
 builds_from_an_existing_containerfile() { # name
   # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
+  source infra/scripts/quadlet-images.sh
   local built
   built=$(app_image_built "$1") || return 1
   if [[ ! -f $built ]]; then
@@ -125,7 +125,7 @@ builds_from_an_existing_containerfile() { # name
 #    namespace.
 upstream_is_not_our_namespace() { # name
   # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
+  source infra/scripts/quadlet-images.sh
   local upstream
   upstream=$(app_image_upstream "$1")
   printf '%s\n' "$upstream" >&2
@@ -153,21 +153,21 @@ built_row_probe() {
 
 @test "a built row names its Containerfile" {
   # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
+  source infra/scripts/quadlet-images.sh
   built_row_probe
   assert_equal "$(app_image_built probe)" images/assistant/Containerfile
 }
 
 @test "a built row is referenced by our namespace at :latest" {
   # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
+  source infra/scripts/quadlet-images.sh
   built_row_probe
   assert_equal "$(app_image_ref probe)" "ghcr.io/smores56/homelab/probe:latest"
 }
 
 @test "an upstream row is referenced at its upstream reference" {
   # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
+  source infra/scripts/quadlet-images.sh
   assert_equal "$(app_image_ref immich-server)" \
     "ghcr.io/immich-app/immich-server:release"
   assert_equal "$(app_image_ref zot)" "ghcr.io/project-zot/zot:latest"
@@ -175,7 +175,7 @@ built_row_probe() {
 
 @test "an unknown name is an error, not an empty reference" {
   # shellcheck source=/dev/null
-  source scripts/quadlet-images.sh
+  source infra/scripts/quadlet-images.sh
   run app_image_ref no-such-image
   assert_failure
   run app_image_upstream no-such-image
@@ -195,7 +195,7 @@ built_row_probe() {
     local var want got
     for var in VERSION SHA256; do
         got=$(sed -n "s/^ARG UV_${var}=//p" "$runtime_containerfile")
-        want=$(sed -n "s/^UV_${var}=//p" scripts/install-ci-tools.sh)
+        want=$(sed -n "s/^UV_${var}=//p" infra/scripts/install-ci-tools.sh)
         assert_equal "$got" "$want"
     done
 }

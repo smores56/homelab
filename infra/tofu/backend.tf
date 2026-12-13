@@ -6,7 +6,7 @@
 # configuration. Nothing here is a credential: the access key pair comes from the
 # environment (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`), which is the
 # `cloudflare` environment's R2 token in CI and the SOPS-decrypted pair locally
-# (scripts/tofu-cloudflare.sh).
+# (infra/scripts/tofu-cloudflare.sh).
 #
 # The identifiers are inline rather than passed with `-backend-config` on
 # purpose: the account tag is already committed in `terraform.tfvars`, and a

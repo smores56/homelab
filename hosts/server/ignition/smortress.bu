@@ -13,7 +13,7 @@
 # command appends `ip=dhcp rd.neednet=1` so dracut can reach Tang before root
 # is opened; no mutable network manager unit or sync unit is configured here.
 #
-# Rendered by scripts/render-ignition.sh. No secret enters this file (design
+# Rendered by infra/scripts/render-ignition.sh. No secret enters this file (design
 # #701): the only key slots are the Clevis binding and a key the host generates
 # for itself. The render is still mode 0600 because it carries the account
 # password hash; FCOS removes /boot/ignition after provisioning.

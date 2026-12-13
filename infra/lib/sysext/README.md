@@ -83,7 +83,7 @@ merges it before anything that reads the plane starts.
 
 `.github/workflows/publish-sysext.yml` is the reusable definition, called by
 `publish-server-sysext.yml`, `publish-edge-sysext.yml` and
-`publish-laptop-sysext.yml` when `scripts/check/publish-scope.sh` says their
+`publish-laptop-sysext.yml` when `infra/scripts/check/publish-scope.sh` says their
 payload changed. It:
 
 1. validates the host and runs `infra/lib/sysext/check-boundary.sh`;
@@ -104,7 +104,7 @@ write is a push-path action.
 
 ## Apply
 
-`sysext-update.timer` runs `scripts/sysext-update.sh` for the host's
+`sysext-update.timer` runs `infra/scripts/sysext-update.sh` for the host's
 `SYSEXT_ONCALENDAR`:
 
 - fetch the release, check the published sha256, and leave the installed image

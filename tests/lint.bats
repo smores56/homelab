@@ -20,7 +20,7 @@ load helpers
 
 @test "every shell script passes shellcheck" {
     # shellcheck disable=SC2046
-    run shellcheck scripts/*.sh scripts/lib/*.sh scripts/check/*.sh infra/lib/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(machine_files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
+    run shellcheck infra/scripts/*.sh infra/scripts/lib/*.sh infra/scripts/check/*.sh infra/lib/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(machine_files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
     assert_success
 }
 
@@ -35,17 +35,17 @@ load helpers
 }
 
 @test "every remote action is pinned to a full commit sha" {
-    run scripts/check/action-pins.sh
+    run infra/scripts/check/action-pins.sh
     assert_success
 }
 
 @test "no pull_request workflow reads a secret outside the exempt one" {
-    run scripts/check/pr-secret-boundary.sh
+    run infra/scripts/check/pr-secret-boundary.sh
     assert_success
 }
 
 @test "CODEOWNERS and the critical doc agree" {
-    run scripts/check/codeowners.sh
+    run infra/scripts/check/codeowners.sh
     assert_success
 }
 
@@ -54,15 +54,15 @@ load helpers
 # git root because the checker cd's to `git rev-parse --show-toplevel`.
 codeowners_fixture() {  # codeowners doc
     fixture=$BATS_TEST_TMPDIR/repo
-    mkdir -p "$fixture/scripts/check" "$fixture/docs"
-    cp scripts/check/codeowners.sh "$fixture/scripts/check/"
+    mkdir -p "$fixture/infra/scripts/check" "$fixture/docs"
+    cp infra/scripts/check/codeowners.sh "$fixture/infra/scripts/check/"
     printf '%s' "$1" >"$fixture/CODEOWNERS"
     printf '%s' "$2" >"$fixture/docs/kanbei-critical.md"
     git -C "$fixture" init -q
 }
 
 codeowners_run() {
-    run bash -c 'cd "$1" && bash scripts/check/codeowners.sh' _ "$fixture"
+    run bash -c 'cd "$1" && bash infra/scripts/check/codeowners.sh' _ "$fixture"
 }
 
 @test "the CODEOWNERS check refuses a pattern only CODEOWNERS lists" {
@@ -99,17 +99,17 @@ hosts/ @smores56
 }
 
 @test "every image has a declared owner beside its source" {
-    run scripts/check/app-images.sh
+    run infra/scripts/check/app-images.sh
     assert_success
 }
 
 @test "every path follows the naming, layout, unit and image conventions" {
-    run scripts/check/conventions.sh
+    run infra/scripts/check/conventions.sh
     assert_success
 }
 
 @test "no python module is imported by no code and no test" {
-    run scripts/check/orphans.py
+    run infra/scripts/check/orphans.py
     assert_success
 }
 

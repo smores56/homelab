@@ -21,8 +21,8 @@ gh workflow run publish-edge-image.yml
 gh run watch "$(gh run list --workflow publish-edge-image.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 read -r EDGE_REF                     # paste the `pin: ` line: .../edge:latest
 export EDGE_REF
-scripts/render-ignition.sh --no-account --check          # prints: butane accepted
-scripts/render-ignition.sh --no-account                  # writes hosts/edge/ignition/edge.json, 0644
+infra/scripts/render-ignition.sh --no-account --check          # prints: butane accepted
+infra/scripts/render-ignition.sh --no-account                  # writes hosts/edge/ignition/edge.json, 0644
 jq -r '.passwd.users[] | has("passwordHash")' hosts/edge/ignition/edge.json   # expect: false
 jq -r '.storage.files[].path' hosts/edge/ignition/edge.json         # exactly four public paths
 grep -c 'homelab/edge:latest' hosts/edge/ignition/edge.json   # expect: 2, both autorebase units
@@ -62,7 +62,7 @@ recovery codes the box never rejoins.
 
 ## Bootstrap the fresh edge
 
-`scripts/edge-bootstrap.sh` runs on the box as root, refuses a bad value before it
+`infra/scripts/edge-bootstrap.sh` runs on the box as root, refuses a bad value before it
 writes anything, and is idempotent. Have the values at hand before it: the
 preauthorized `tag:vps` auth key, the `SMORTRESS_FQDN` and the ACME address, plus
 Caddy's data directory from the recovery kit. The edge keeps the host key sshd made on the box, so a reinstall
@@ -75,7 +75,7 @@ Ignition document and nothing else, and firewalld publishes 22 until
 ```sh
 # The script needs no sibling file: the libraries it sources are the image's own,
 # at the paths the image's programs use.
-scp scripts/edge-bootstrap.sh root@192.236.188.99:/root/          # the box's address
+scp infra/scripts/edge-bootstrap.sh root@192.236.188.99:/root/          # the box's address
 scp <kit>/ssh_host_ed25519_key <kit>/ssh_host_ed25519_key.pub \
   root@192.236.188.99:/root/kit/
 ssh root@192.236.188.99
@@ -118,7 +118,7 @@ not the one committed in `infra/tofu/terraform.tfvars`, update `edge_ipv4` and a
 **before** the probe, or the probe measures the old box:
 
 ```sh
-scripts/verify-fleet.sh
+infra/scripts/verify-fleet.sh
 ```
 
 **Issuance needs the public name**: ACME resolves a name before it can validate it,
@@ -481,7 +481,7 @@ The window records which happened in `/var/lib/homelab/update/restarts.tsv`
 (`soft`, `full` or `none`, one window behind; `systemctl show -p
 SoftRebootsCount` and `/proc/sys/kernel/random/boot_id` are the evidence), and
 the weekly report reads the same file when it is given it
-(`scripts/reboot-report.sh --host edge --restarts <dump>`); CI cannot reach the
+(`infra/scripts/reboot-report.sh --host edge --restarts <dump>`); CI cannot reach the
 box, so an issue with no dump says `unknown`.
 
 To force a full reboot once bootc has staged `/run/nextroot`:
@@ -757,7 +757,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://sammohr.dev/
 curl -sS -o /dev/null -w '%{http_code}\n' https://resume.sammohr.dev/
 curl -sS -o /dev/null -w '%{http_code}\n' https://keyboards.sammohr.dev/
 curl -fsS https://mta-sts.sammohr.dev/.well-known/mta-sts.txt
-scripts/verify-fleet.sh
+infra/scripts/verify-fleet.sh
 ```
 
 Expected: `photos` 200, `opds` 401, `recovery` 401, `bootstrap` 302, and the
@@ -915,7 +915,7 @@ answers it with a 302 to
 The script lives in this repository's `user/` domain, so this name redirects
 rather than carrying a copy that would drift; the redirect target is the one
 place a machine file names the human-interactive domain, and
-`scripts/check/conventions.sh` carries the exception (`docs/conventions.md`,
+`infra/scripts/check/conventions.sh` carries the exception (`docs/conventions.md`,
 "The boundary").
 
 **A push to `main` that touches `user/scripts/bootstrap.sh` is privileged code

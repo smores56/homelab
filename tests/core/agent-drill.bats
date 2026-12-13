@@ -14,7 +14,7 @@
 #   bats tests/core/agent-drill.bats
 load ../helpers
 
-script=scripts/agent-runtime-drill.sh
+script=infra/scripts/agent-runtime-drill.sh
 
 # The shims a dry run must never reach, the record they write, and the script
 # itself are per test: each @test runs in its own process.

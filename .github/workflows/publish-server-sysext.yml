@@ -6,7 +6,7 @@
 # OS, which is the whole of what this split is for. The bootc image's trigger is
 # publish-server-image.yml; this file is the extension's.
 #
-# scripts/check/publish-scope.sh is what decides: it derives both sets from the
+# infra/scripts/check/publish-scope.sh is what decides: it derives both sets from the
 # tree -- the image's from its Containerfile's COPY sources and the build's own
 # inputs, the extension's from hosts/server/sysext/payload.tsv and the recipe
 # that builds it -- and fails when this caller disagrees with it. So the set is

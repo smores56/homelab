@@ -5,9 +5,9 @@
 # The group was a chain of commands; the first is the image's own driver:
 #
 #   hosts/server/check.sh
-#   scripts/render-ignition.sh --synthetic --check
+#   infra/scripts/render-ignition.sh --synthetic --check
 #   tests/core/ignition-boundary.sh            -> tests/image/ignition-boundary.bats
-#   scripts/render-ignition.sh --synthetic --stock --check
+#   infra/scripts/render-ignition.sh --synthetic --stock --check
 #
 # The Ignition boundary suite is its own file; this one holds the two commands
 # that are assertions by exiting 0. The server driver prints its own ~770
@@ -28,7 +28,7 @@
 load ../helpers
 
 static_checks=hosts/server/check.sh
-renderer=scripts/render-ignition.sh
+renderer=infra/scripts/render-ignition.sh
 server_containerfile=hosts/server/Containerfile
 runtime_containerfile=images/agent-runtime/Containerfile
 edge_containerfile=hosts/edge/Containerfile
@@ -110,9 +110,9 @@ contains() {
 	contains 'IMAGE_REPO=ghcr.io/smores56/homelab/server' infra/lib/hosts.d/server.env
 	contains 'IMAGE_REPO=ghcr.io/smores56/homelab/edge' infra/lib/hosts.d/edge.env
 	refute grep -qE '^(EDGE_)?IMAGE_REPO=' infra/lib/pins.env
-	contains 'infra/lib/hosts.d/$host.env' scripts/build-image.sh
+	contains 'infra/lib/hosts.d/$host.env' infra/scripts/build-image.sh
 	contains 'infra/lib/hosts.d/edge.env' "$bootc_publish"
-	run scripts/check/publish-scope.sh --sets --host edge
+	run infra/scripts/check/publish-scope.sh --sets --host edge
 	assert_success
 	assert_output --partial "boot"$'\t'"infra/lib/hosts.d/edge.env"
 }
@@ -122,36 +122,36 @@ contains() {
 # host are its dry path: neither reaches a container engine, which is why they
 # run here.
 @test "build-image.sh takes a host and names every Containerfile" {
-	run scripts/build-image.sh --help
+	run infra/scripts/build-image.sh --help
 	assert_success
-	assert_output --partial 'scripts/build-image.sh [server|edge|laptop|tang]'
-	run scripts/build-image.sh nosuch
+	assert_output --partial 'infra/scripts/build-image.sh [server|edge|laptop|tang]'
+	run infra/scripts/build-image.sh nosuch
 	assert_failure 2
 	assert_output --partial 'unknown host nosuch'
-	contains 'hosts/edge/Containerfile' scripts/build-image.sh
-	contains 'hosts/server/Containerfile' scripts/build-image.sh
-	contains 'hosts/laptop/Containerfile' scripts/build-image.sh
+	contains 'hosts/edge/Containerfile' infra/scripts/build-image.sh
+	contains 'hosts/server/Containerfile' infra/scripts/build-image.sh
+	contains 'hosts/laptop/Containerfile' infra/scripts/build-image.sh
 }
 
 # The same dry path for the refresh: the host argument is the only thing that
 # selects a pins file, and the flags mean one thing whichever host is named.
 @test "refresh-pins.sh takes a host and one mode at a time" {
-	run scripts/refresh-pins.sh --help
+	run infra/scripts/refresh-pins.sh --help
 	assert_success
-	assert_output --partial 'scripts/refresh-pins.sh [server|edge|laptop]'
+	assert_output --partial 'infra/scripts/refresh-pins.sh [server|edge|laptop]'
 	assert_output --partial '--check'
 	assert_output --partial '--write'
-	run scripts/refresh-pins.sh nosuch
+	run infra/scripts/refresh-pins.sh nosuch
 	assert_failure 2
 	assert_output --partial 'usage: refresh-pins.sh'
-	run scripts/refresh-pins.sh server laptop
+	run infra/scripts/refresh-pins.sh server laptop
 	assert_failure 2
 	assert_output --partial 'one host at a time'
-	run scripts/refresh-pins.sh --check --write
+	run infra/scripts/refresh-pins.sh --check --write
 	assert_failure 2
 	assert_output --partial '--check and --write are one at a time'
-	contains 'hosts/laptop/pins.env' scripts/refresh-pins.sh
-	contains 'infra/lib/pins.env' scripts/refresh-pins.sh
+	contains 'hosts/laptop/pins.env' infra/scripts/refresh-pins.sh
+	contains 'infra/lib/pins.env' infra/scripts/refresh-pins.sh
 }
 
 # The publish side of the same doctrine, split across the two files the split now
@@ -163,11 +163,11 @@ contains() {
 	assert_success
 	contains 'image: edge' "$edge_workflow"
 	contains 'uses: ./.github/workflows/classify-push.yml' "$edge_workflow"
-	run scripts/check/publish-scope.sh --sets --host edge
+	run infra/scripts/check/publish-scope.sh --sets --host edge
 	assert_success
 	assert_output --partial "boot"$'\t'"hosts/edge/rootfs/**"
 	assert_output --partial "boot"$'\t'"infra/lib/pins.env"
-	contains 'run: scripts/build-image.sh "$IMAGE"' "$bootc_publish"
+	contains 'run: infra/scripts/build-image.sh "$IMAGE"' "$bootc_publish"
 	# One environment holds the signing key for every artifact in this
 	# repository, so the shared workflow names it rather than deriving an
 	# `edge-image` that would hold none.
@@ -358,8 +358,8 @@ contains() {
 # shared state library and the output helpers the Containerfile copies in.
 @test "the edge image enables the daily image update and ships what it reads" {
 	contains '      image-update.timer \' "$edge_containerfile"
-	contains 'COPY scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
-	contains 'COPY scripts/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
+	contains 'COPY infra/scripts/lib/ /usr/libexec/lib/' "$edge_containerfile"
+	contains 'COPY infra/scripts/deploy-page.sh /usr/libexec/deploy-page' "$edge_containerfile"
 	local out=$BATS_TEST_TMPDIR/units
 	render_plane edge "$out"
 	contains 'ExecStart=/usr/bin/bootc upgrade --apply --soft-reboot=auto' "$out/image-update.service"
@@ -390,7 +390,7 @@ contains() {
 # would leave the image stale; publish-scope.bats owns that derivation, and this
 # holds the edge's concrete inputs to it.
 @test "the edge build hashes every path its Containerfile copies" {
-	run scripts/boot-inputs.sh --host edge --list
+	run infra/scripts/boot-inputs.sh --host edge --list
 	assert_success
 	assert_output --partial 'hosts/edge/Containerfile'
 	assert_output --partial 'hosts/edge/rootfs/'

@@ -25,11 +25,11 @@ fixture() {
     local dir=$1
     mkdir -p "$dir/hosts"
     cp -a hosts/tang "$dir/hosts/tang"
-    mkdir -p "$dir/infra/lib" "$dir/scripts" "$dir/tests" "$dir/.github/workflows"
+    mkdir -p "$dir/infra/lib" "$dir/infra/scripts" "$dir/tests" "$dir/.github/workflows"
     cp -a infra/lib/containers infra/lib/hosts.d infra/lib/greenboot infra/lib/systemd "$dir/infra/lib/"
     cp -a tests/tags.sh tests/tags.tsv "$dir/tests/"
     cp -a .github/workflows/publish-tang-image.yml .github/workflows/publish-bootc.yml "$dir/.github/workflows/"
-    cp -a scripts/build-image.sh "$dir/scripts/"
+    cp -a infra/scripts/build-image.sh "$dir/infra/scripts/"
 }
 
 @test "the tang checker passes on the tree" {
@@ -90,13 +90,13 @@ EOF
 }
 
 @test "the build script knows the tang host and its arm64 base" {
-    run grep -c 'tang) pins_file=$repo/hosts/$host/pins.env ;;' scripts/build-image.sh
+    run grep -c 'tang) pins_file=$repo/hosts/$host/pins.env ;;' infra/scripts/build-image.sh
     assert_output "1"
-    run grep -q 'platform=linux/arm64' scripts/build-image.sh
+    run grep -q 'platform=linux/arm64' infra/scripts/build-image.sh
     assert_success
-    run grep -q -- '--platform "$platform"' scripts/build-image.sh
+    run grep -q -- '--platform "$platform"' infra/scripts/build-image.sh
     assert_success
-    run grep -q 'fedora-iot:\[0-9\]+-aarch64' scripts/build-image.sh
+    run grep -q 'fedora-iot:\[0-9\]+-aarch64' infra/scripts/build-image.sh
     assert_success
 }
 

@@ -15,7 +15,7 @@
 # they report a skip, never a silent pass.
 load ../helpers
 
-policy=scripts/sops-policy.py
+policy=infra/scripts/sops-policy.py
 
 # scratch_repo <profile>: a git repository holding nothing but the policy
 # rendered for that profile. The recipients it grants land in $repo_age, which is
@@ -137,7 +137,7 @@ check_repo() { python3 "$policy" check --repo "$1" >/dev/null 2>&1; }
 # ciphertexts: every tracked file the encryption rule must encrypt. Derived from
 # the tree rather than listed here, so a bundle added by a later commit is
 # covered by that same commit. secrets/index.json is plaintext by design and the
-# policy names it as such (scripts/sops-policy.py:40).
+# policy names it as such (infra/scripts/sops-policy.py:40).
 ciphertexts() {
     git ls-files 'secrets/*.yaml' 'secrets/*.json' |
         grep -Ev '^secrets/index(\.bundles)?\.json$'
@@ -351,7 +351,7 @@ fi
 # in the first place.
 
 @test "the document's host table is what the index renders" {
-    run python3 scripts/secrets-index.py table --check
+    run python3 infra/scripts/secrets-index.py table --check
     assert_success
     assert_output --partial 'output(s) render'
 }

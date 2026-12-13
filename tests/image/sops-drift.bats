@@ -3,9 +3,9 @@
 # The SOPS drift comparison, and the mutations it must refuse (SDLC #1032,
 # #1058).
 #
-# `scripts/sops-policy.py` is canonical in this repository. `.sops.yaml` is its
+# `infra/scripts/sops-policy.py` is canonical in this repository. `.sops.yaml` is its
 # committed render, and the keyless `check --repo` covers every tracked
-# ciphertext's recipient block. scripts/check/sops-drift.sh owns both rules; no
+# ciphertext's recipient block. infra/scripts/check/sops-drift.sh owns both rules; no
 # fetch, no dotfiles checkout, no identity.
 #
 # A comparison nobody has seen fail is a comparison that proves nothing, so each
@@ -16,19 +16,19 @@
 #   bats tests/image/sops-drift.bats
 load ../helpers
 
-checker=scripts/check/sops-drift.sh
+checker=infra/scripts/check/sops-drift.sh
 
 # fixture <dir>: a small git checkout the checker derives from its own location.
 # It is a real repository because `sops-policy.py check` reads `git ls-files`.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/scripts/check" "$dir/secrets"
-    cp scripts/sops-policy.py "$dir/scripts/"
-    cp scripts/check/sops-drift.sh scripts/check/lib.sh "$dir/scripts/check/"
+    mkdir -p "$dir/infra/scripts/check" "$dir/secrets"
+    cp infra/scripts/sops-policy.py "$dir/infra/scripts/"
+    cp infra/scripts/check/sops-drift.sh infra/scripts/check/lib.sh "$dir/infra/scripts/check/"
     cp .sops.yaml "$dir/"
     cp secrets/boot.json "$dir/secrets/"
     git init -q "$dir"
-    git -C "$dir" add scripts/sops-policy.py scripts/check/sops-drift.sh \
+    git -C "$dir" add infra/scripts/sops-policy.py infra/scripts/check/sops-drift.sh \
         .sops.yaml secrets/boot.json
     git -C "$dir" -c user.name=fixture -c user.email=fixture@example.invalid \
         commit -qm fixture
@@ -45,7 +45,7 @@ fixture() {
 # The config in this checkout, not a fixture of it: whoever edits a recipient by
 # hand fails here even before CI runs.
 @test "the committed config is the render of the committed policy" {
-    run bash -c 'python3 scripts/sops-policy.py render --profile platform | diff -u .sops.yaml -'
+    run bash -c 'python3 infra/scripts/sops-policy.py render --profile platform | diff -u .sops.yaml -'
     assert_success
 }
 
@@ -66,7 +66,7 @@ fixture() {
     git -C "$dir" -c user.name=fixture -c user.email=fixture@example.invalid \
         commit -qm fixture
 
-    run python3 "$dir/scripts/sops-policy.py" check --repo "$dir"
+    run python3 "$dir/infra/scripts/sops-policy.py" check --repo "$dir"
     assert_success
 }
 
@@ -93,12 +93,12 @@ fixture() {
     }
     run check_job
     assert_success
-    assert_output --partial 'scripts/check/sops-drift.sh'
-    assert_output --partial 'scripts/check/lib-drift.sh'
+    assert_output --partial 'infra/scripts/check/sops-drift.sh'
+    assert_output --partial 'infra/scripts/check/lib-drift.sh'
 }
 
 @test "the drift comparison selects its own suite" {
-    run sh tests/tags.sh scripts/check/sops-drift.sh
+    run sh tests/tags.sh infra/scripts/check/sops-drift.sh
     assert_output --partial 'tests/image/sops-drift.bats'
 }
 
@@ -112,7 +112,7 @@ mutation_fails() {
     rm -rf "$dir"
     fixture "$dir"
     (cd "$dir" && "$@")
-    out=$(bash "$dir/scripts/check/sops-drift.sh" 2>&1) && {
+    out=$(bash "$dir/infra/scripts/check/sops-drift.sh" 2>&1) && {
         printf 'the comparison passed a mutated tree; it was looking for %s\n%s\n' "$fragment" "$out" >&2
         return 1
     }

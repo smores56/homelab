@@ -17,9 +17,9 @@ load ../helpers
 
 reusable=.github/workflows/publish-image.yml
 matrix=.github/workflows/publish-images.yml
-checker=scripts/check/publish-inputs.sh
+checker=infra/scripts/check/publish-inputs.sh
 # The planner that decides which rows a push builds (SDLC #1234, T9).
-plan=scripts/publish-plan.sh
+plan=infra/scripts/publish-plan.sh
 # The other pipeline: three hosts' callers over one definition, so the bootc
 # build, the push, the signature and the environment exist once.
 bootc=.github/workflows/publish-bootc.yml
@@ -99,7 +99,7 @@ YAML
 }
 
 @test "the publishing job does not exist until the inputs are validated" {
-    contains 'run: scripts/check/publish-inputs.sh' "$reusable"
+    contains 'run: infra/scripts/check/publish-inputs.sh' "$reusable"
     # The publishing job is the one that installs cosign, holds the key and logs
     # in to the registry; `needs:` is what keeps it off the queue until the
     # validate job has passed, which is the "before any shell runs" claim.
@@ -147,16 +147,16 @@ inputs_of() {
     for caller in "${callers[@]}"; do
         contains 'uses: ./.github/workflows/classify-push.yml' "$caller"
     done
-    run scripts/check/publish-scope.sh --sets
+    run infra/scripts/check/publish-scope.sh --sets
     assert_success
     assert_output --partial "boot"$'\t'".github/workflows/publish-bootc.yml"
 }
 
 @test "one definition builds both bootc artifacts" {
     # The laptop's publish workflow is its own definition with its own suite;
-    # among the bootc files, a second `scripts/build-image.sh` would be the copy
+    # among the bootc files, a second `infra/scripts/build-image.sh` would be the copy
     # this split removes.
-    run grep -lF 'run: scripts/build-image.sh' "$bootc" "${callers[@]}"
+    run grep -lF 'run: infra/scripts/build-image.sh' "$bootc" "${callers[@]}"
     assert_success
     # The laptop is the third host the one definition carries: its base comes
     # from its own pins file, its repository from the host facts, and its own
@@ -168,7 +168,7 @@ inputs_of() {
     assert_equal "$output" "$bootc"
     # The name is an argument from the environment, quoted, so a value carrying a
     # `-` or a word split cannot become another argument.
-    run grep -B2 -F 'run: scripts/build-image.sh "$IMAGE"' "$bootc"
+    run grep -B2 -F 'run: infra/scripts/build-image.sh "$IMAGE"' "$bootc"
     assert_output --partial 'IMAGE: ${{ inputs.image }}'
 }
 
@@ -210,7 +210,7 @@ inputs_of() {
 @test "the plan is the tree's list of application images" {
     # An app-owned context builds from the whole application tree, a standalone
     # one from its own; the row's name is not derivable from either path, which
-    # is why the plan declares the pair and scripts/check/app-images.sh holds the
+    # is why the plan declares the pair and infra/scripts/check/app-images.sh holds the
     # declaration to the tree's ownership table.
     rows=()
     while IFS= read -r dockerfile; do
@@ -429,7 +429,7 @@ inputs_of() {
     # The paths that used to rebuild everything through the union filter, and
     # still start a run when every app pipeline changes at once.
     for path in docs/conventions.md tests/image/publish-workflows.bats \
-        scripts/check/names.sh apps/agent_profile/README.md; do
+        infra/scripts/check/names.sh apps/agent_profile/README.md; do
         run "$plan" --path "$path"
         assert_success
         assert_equal "$output" ""
@@ -512,6 +512,6 @@ inputs_of() {
     bootc=.github/workflows/publish-bootc.yml
     contains 'podman run --rm --entrypoint /usr/bin/bootc "$IMAGE" container lint' "$bootc"
     contains 'IMAGE: ${{ steps.build.outputs.image }}' "$bootc"
-    contains 'image=%s' scripts/build-image.sh
-    contains '$image' scripts/build-image.sh
+    contains 'image=%s' infra/scripts/build-image.sh
+    contains '$image' infra/scripts/build-image.sh
 }

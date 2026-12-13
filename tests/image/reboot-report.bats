@@ -14,7 +14,7 @@
 #   bats tests/image/reboot-report.bats
 load ../helpers
 
-report=$repo_root/scripts/reboot-report.sh
+report=$repo_root/infra/scripts/reboot-report.sh
 
 @test "the publishes with no boot path are the ones that changed none" {
 	run "$report" --since "$today" --host server
@@ -128,7 +128,7 @@ report=$repo_root/scripts/reboot-report.sh
 	cd "$repo_root" || fail 'cannot enter the checkout'
 	wf=.github/workflows/reboot-report.yml
 	assert [ -r "$wf" ]
-	assert grep -qF 'scripts/reboot-report.sh --ensure-issue' "$wf"
+	assert grep -qF 'infra/scripts/reboot-report.sh --ensure-issue' "$wf"
 	assert grep -qF 'issues: write' "$wf"
 	assert grep -qF 'cron:' "$wf"
 	assert grep -qF 'fetch-depth: 0' "$wf"

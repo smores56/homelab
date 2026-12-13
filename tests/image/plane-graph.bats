@@ -15,16 +15,16 @@
 #   bats tests/image/plane-graph.bats
 load ../helpers
 
-checker=scripts/check/plane-graph.sh
+checker=infra/scripts/check/plane-graph.sh
 
 # fixture <dir>: what the checker reads -- the plane's templates, facts and
 # renderer, both Containerfiles, the decrypt manifest and the edge's path table
 # and runbook.
 fixture() {
     local dir=$1
-    mkdir -p "$dir/infra/lib" "$dir/scripts/check" "$dir/hosts/server/rootfs/usr/share/homelab" "$dir/hosts/edge"
+    mkdir -p "$dir/infra/lib" "$dir/infra/scripts/check" "$dir/hosts/server/rootfs/usr/share/homelab" "$dir/hosts/edge"
     cp -a infra/lib/systemd infra/lib/hosts.d "$dir/infra/lib/"
-    cp "$checker" scripts/check/lib.sh "$dir/scripts/check/"
+    cp "$checker" infra/scripts/check/lib.sh "$dir/infra/scripts/check/"
     cp hosts/server/Containerfile "$dir/hosts/server/"
     cp hosts/edge/Containerfile "$dir/hosts/edge/"
     cp hosts/server/rootfs/usr/share/homelab/secrets.manifest \
@@ -53,7 +53,7 @@ mutation_fails() {
     rm -rf "$dir"
     fixture "$dir"
     (cd "$dir" && "$@")
-    out=$(bash "$dir/scripts/check/plane-graph.sh" 2>&1) && {
+    out=$(bash "$dir/infra/scripts/check/plane-graph.sh" 2>&1) && {
         printf 'the graph passed a mutated tree; it was looking for %s\n%s\n' "$fragment" "$out" >&2
         return 1
     }

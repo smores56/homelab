@@ -14,7 +14,7 @@
 #   bats tests/deploy/edge-boot-counter.bats
 load ../helpers
 
-counter=scripts/boot-counter-install.sh
+counter=infra/scripts/boot-counter-install.sh
 
 # The snippet is greenboot's own at boot; here it only has to be a file whose
 # content is copied or not, so it carries the one word the installer verifies.
@@ -31,7 +31,7 @@ setup() {
     rm -rf "$root" "$bin"
     mkdir -p "$bin"
     install -D -m 0755 "$counter" "$root/usr/libexec/boot-counter"
-    install -D -m 0644 scripts/lib/log.sh "$root/usr/libexec/lib/log.sh"
+    install -D -m 0644 infra/scripts/lib/log.sh "$root/usr/libexec/lib/log.sh"
     snippet=$root/usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg
     install -D -m 0644 /dev/null "$snippet"
     printf '%s\n' "$snippet_text" >"$snippet"

@@ -1,4 +1,4 @@
-# Derived uCore bootc image for smortress. Built by scripts/build-image.sh server
+# Derived uCore bootc image for smortress. Built by infra/scripts/build-image.sh server
 # and published by .github/workflows/publish-server-image.yml.
 #
 # The base is the uCore stable-nvidia stream tag, not a digest-pinned build:
@@ -59,7 +59,7 @@ RUN set -eux; \
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
-# The digest the tag resolved to at build time, passed by scripts/build-image.sh
+# The digest the tag resolved to at build time, passed by infra/scripts/build-image.sh
 # and the publish workflow. The image asserts nothing about its value; it is
 # recorded so a built image still names the exact base it was built on.
 ARG BASE_DIGEST
@@ -152,22 +152,22 @@ RUN set -eux; \
     semanage port -l | awk '$1 == "http_port_t" && $2 == "tcp" { for (i = 3; i <= NF; i++) { n = $i; gsub(/,/, "", n); if (n == 8384) p8384 = 1; if (n == 8385) p8385 = 1 } } END { exit !(p8384 && p8385) }' || { echo "8384/8385 are not both http_port_t tcp ports in the image store (SDLC #1374)" >&2; exit 1; }
 # /usr/local is a symlink to /var on bootc, so helpers go under /usr/libexec
 # and lose the .sh suffix that the units would otherwise have to know about.
-COPY scripts/lib/ /usr/libexec/lib/
+COPY infra/scripts/lib/ /usr/libexec/lib/
 COPY infra/lib/shell/ /usr/libexec/lib/shell/
-COPY scripts/boot-counter-install.sh /usr/libexec/boot-counter
+COPY infra/scripts/boot-counter-install.sh /usr/libexec/boot-counter
 COPY hosts/server/scripts/storage-layout.sh hosts/server/scripts/zfs-ready.sh hosts/server/scripts/sops-decrypt.sh \
      hosts/server/scripts/secrets-seed.sh hosts/server/scripts/init-zpool.sh \
      hosts/server/scripts/init-data-luks.sh \
-     hosts/server/scripts/open-hdd.sh scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
+     hosts/server/scripts/open-hdd.sh infra/scripts/access-bootstrap.sh hosts/server/scripts/access-lockdown.sh \
      hosts/server/scripts/fix-crypttab.sh \
      hosts/server/scripts/quadlet-secrets.sh \
      hosts/server/scripts/agent-egress.sh \
      hosts/server/scripts/apply-cache-quota.sh \
-     scripts/deploy-page.sh scripts/update-restart.sh \
+     infra/scripts/deploy-page.sh infra/scripts/update-restart.sh \
      hosts/server/scripts/user-password.sh \
      hosts/server/scripts/data-health.sh \
      hosts/server/scripts/selinux-policy-converge.sh \
-     scripts/sysext-update.sh \
+     infra/scripts/sysext-update.sh \
      /run/build/libexec/
 # Application Quadlets ride the runtime extension (SDLC #1286). The generator
 # scans /usr/share/containers/systemd after the merge, so the image ships none:
@@ -222,11 +222,11 @@ COPY infra/lib/greenboot/check/wanted.d/10-data.sh \
 # The agent runtime's own programs -- the source facades, the collectors, the
 # source watcher, the Syncthing GUI host check and the agent config seeder -- are
 # not here. They are built into `agent-runtime` by
-# images/agent-runtime/Containerfile and pinned by scripts/quadlet-images.sh, so a
+# images/agent-runtime/Containerfile and pinned by infra/scripts/quadlet-images.sh, so a
 # change to them rebuilds that container image instead of this one. Every Quadlet
 # that runs them rides the runtime extension besides
 # (hosts/server/sysext/payload.tsv, SDLC #1241).
-COPY scripts/secrets-index.py /usr/libexec/secrets-index
+COPY infra/scripts/secrets-index.py /usr/libexec/secrets-index
 # The GitHub capture's own git and credential helper (SDLC #1198) are
 # agent-runtime content (SDLC #1240), with the tool they wrap: the capture runs
 # inside that image, and this one ships neither the wheel nor the shims.

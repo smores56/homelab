@@ -3,7 +3,7 @@
 # This file is deliberately not installed into the image and has no [Install]
 # section: a placeholder must never start. Copy it to
 # /etc/containers/systemd/<app>.container, replace the image reference below with
-# the new application's row in scripts/quadlet-images.sh, and select the recovery
+# the new application's row in infra/scripts/quadlet-images.sh, and select the recovery
 # group the application actually consumes. The reference below is a real table
 # row so the whole-host scan can hold the template to the same rule as every
 # other Quadlet.

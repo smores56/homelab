@@ -308,7 +308,7 @@ sudo ls /run/recovery/view/raw | head
 
 `401` unauthenticated is "the gate works", not a failure: the edge's greenboot
 check reports the name as an advisory probe (it never fails the boot), and
-`scripts/verify-fleet.sh` asserts it with the Basic challenge from outside. A
+`infra/scripts/verify-fleet.sh` asserts it with the Basic challenge from outside. A
 `502` here is the reader or the file server, not the network; a `200` before
 anyone logged in is the gate missing.
 
@@ -373,7 +373,7 @@ is why a single shared password is accountable here.
   measured 391 MiB after browsing the photos tree. A reader that will not start
   at all answers `502`, which the edge's greenboot check reports as an advisory
   line rather than rolling the deployment back; the failure is caught by
-  `scripts/verify-fleet.sh` and the drill below, not by the boot verdict.
+  `infra/scripts/verify-fleet.sh` and the drill below, not by the boot verdict.
 
 ## The drill: smortress powered off
 
@@ -418,7 +418,7 @@ curl -sX POST -u 'sam@sammohr.dev' -D - https://recovery.sammohr.dev/lock -o /de
 | `hosts/edge/rootfs/usr/lib/systemd/system/copyparty.service` | the file server unit |
 | `hosts/edge/rootfs/usr/share/homelab/Caddyfile` | the name's route: gate, `/lock`, file server |
 | `hosts/edge/runbook.md` | the operator's steps on the box: verify, `/lock`, the greenboot verdict |
-| `scripts/verify-fleet.sh` | the outside-in probe: the name answers `401` with the challenge |
+| `infra/scripts/verify-fleet.sh` | the outside-in probe: the name answers `401` with the challenge |
 
 The R2 credential is read-only and cannot delete offsite data. That denial is
 the control that makes an internet-facing reader with one shared login
