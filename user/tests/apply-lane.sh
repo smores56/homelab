@@ -52,6 +52,14 @@ MISE_TRUSTED_CONFIG_PATHS=$root:$from_dir
 export MISE_TRUSTED_CONFIG_PATHS
 rm -rf "$source"
 cp -a "$root" "$source"
+# A monorepo checkout is a subtree of a git repository, so the copied user/
+# domain carries no .git of its own; make the fixture a checkout either way so
+# the bootstrap's named ref exists.
+if ! git -C "$source" rev-parse --git-dir >/dev/null 2>&1; then
+    git -C "$source" init -q
+    git -C "$source" add -A
+    git -C "$source" -c user.name=ci -c user.email=ci@example.invalid commit -qm ci
+fi
 git -C "$source" checkout -q -B ci-apply
 
 # Two passes, the order install-mise.sh runs: the first clones without linking,

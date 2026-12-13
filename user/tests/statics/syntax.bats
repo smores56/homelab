@@ -118,10 +118,10 @@ lazygit_config=$dotfiles_root/common/.config/lazygit/config.yml.tera
     # did not write, and the real one is Noctalia's.
     printf '[dotfiles]\n"%s/lazygit.yml" = { source = "%s", mode = "template" }\n' \
         "$work" "$lazygit_config" >"$work/mise.toml"
-    run env HOME="$home" mise -C "$work" trust -q
+    run env HOME="$home" XDG_CONFIG_HOME="$home/.config" mise -C "$work" trust -q
     assert_success
     render() {
-        env HOME="$home" mise -C "$work" dot apply -q "$work/lazygit.yml"
+        env HOME="$home" XDG_CONFIG_HOME="$home/.config" mise -C "$work" dot apply -q "$work/lazygit.yml"
     }
     render
     run cat "$work/lazygit.yml"
