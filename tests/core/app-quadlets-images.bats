@@ -190,6 +190,16 @@ built_row_probe() {
         images/agent-runtime/Containerfile
 }
 
+@test "the runtime image's uv ARG defaults are install-ci-tools.sh" {
+    # The image and the local gate run one uv version; a bump must move both.
+    local var want got
+    for var in VERSION SHA256; do
+        got=$(sed -n "s/^ARG UV_${var}=//p" "$runtime_containerfile")
+        want=$(sed -n "s/^UV_${var}=//p" scripts/install-ci-tools.sh)
+        assert_equal "$got" "$want"
+    done
+}
+
 @test "the runtime image's github-backup ARG defaults are lib/pins.env" {
     # SDLC #1240: publish-image.yml calls `docker build` with no --build-arg, so
     # the ARG defaults in the Containerfile are the only pin the published image

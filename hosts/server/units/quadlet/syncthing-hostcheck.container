@@ -51,8 +51,8 @@ Image=ghcr.io/smores56/homelab/agent-runtime:latest
 AutoUpdate=registry
 ContainerName=syncthing-hostcheck
 Network=host
-# Entrypoint= replaces the image's, which is a dispatcher into a supervision tree
-# that boots a gateway; this is one script and needs none of it.
+# Entrypoint= replaces the image's default argv exec; this is one script and
+# needs none of it.
 Entrypoint=/usr/libexec/syncthing-hostcheck
 User=1000:1000
 Volume=/var/lib/state/syncthing/config:/var/lib/state/syncthing/config:ro

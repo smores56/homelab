@@ -45,8 +45,8 @@ Before=agent-local.service
 Image=ghcr.io/smores56/homelab/agent-runtime:latest
 AutoUpdate=registry
 ContainerName=agent-config
-# Entrypoint= replaces the image's, which is a dispatcher into a supervision tree
-# that boots an agent; this is one script and needs none of it.
+# Entrypoint= replaces the image's default argv exec; this is one script and
+# needs none of it.
 Entrypoint=/usr/libexec/agent-config-seed
 # The seeded service file holds the OpenCode password: it is created under this
 # umask and installed with an explicit owner and mode. podman's `--umask` and not
