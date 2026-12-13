@@ -60,7 +60,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: scope
-        # The decision is infra/scripts/classify-push.sh, which tests/image/
+        # The decision is infra/scripts/classify-push.sh, which infra/scripts/tests/
         # classify-push.bats drives: a push is the range, and a dispatch or a
         # schedule takes the caller's own artifact.
         env:

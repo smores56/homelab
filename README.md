@@ -52,15 +52,14 @@ can read a secret.
 infra/scripts/install-ci-tools.sh ~/.local/bin # bats, GNU parallel, the pinned tools; also fills ~/.local/share/bats
 
 # every suite, tracked or not
-git ls-files -z --cached --others --exclude-standard \
-    'tests/*.bats' 'tests/*/*.bats' |
+git ls-files -z --cached --others --exclude-standard '*.bats' ':!user/**' |
     xargs -0 bats --jobs "$(nproc)" --no-parallelize-within-files
 # only the suites this branch touches (the pre-push hook runs these)
 tests/tags.sh --changed
 
-bats infra/tofu/tests/check.bats               # Cloudflare config shape, no credentials
-bats tests/core/                         # core gate, apps tenant, Restic plane, Quadlets
-bats tests/deploy/                       # the daily update, greenboot's check, the apps apply, the edge
+bats infra/tofu/tests/check.bats         # Cloudflare config shape, no credentials
+bats hosts/server/tests/                 # Quadlets, storage, the Restic plane and Serve routes
+bats hosts/edge/tests/                   # the daily update, greenboot, the apps apply and the edge
 ```
 
 `tests/tags.sh` selects suites from `tests/tags.tsv`; `AGENTS.md` states the

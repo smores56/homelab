@@ -21,7 +21,7 @@ __pycache__/
 .venv/
 
 # A root-level image/ is never repository content: image sources live under
-# apps/images/, apps/<name>/image/ and tests/image/, so a tree here is a mis-mounted
+# apps/images/, apps/<name>/image/ and the suites beside them, so a tree here is a mis-mounted
 # build that only leaves ghosts behind.
 /image/
 

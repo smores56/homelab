@@ -13,7 +13,7 @@ podman_bin=${PODMAN_BIN:-podman}
 # Secret name == ciphertext name without the .yaml suffix. Only secrets that a
 # Quadlet declares are listed here; an unlisted file is a manifest mistake, not
 # something to publish.
-# One line on purpose: the application Quadlet suite (tests/core/app-quadlets-*.bats)
+# One line on purpose: the application Quadlet suite (hosts/server/tests/app-quadlets-*.bats)
 # reads the names from the `readonly names=(` line to prove every declared secret has
 # a decrypted source.
 readonly names=(immich-db-password opdshelf-admin-password agent-immich-api-key agent-thundermail-app-password tinyfish-api-key simplefin-access-url)
