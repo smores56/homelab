@@ -11,18 +11,12 @@ xdg-desktop-portal-umbriel-nightly
 # Fedora closure the publish's ldd gate resolves; the extension carries these.
 ghostty
 ghostty-terminfo
-# The desktop apps and the file browser's preview stack. Their main RPMs carry
-# no /etc defaults or GSettings schemas, so the extension can own them; the
-# image owns only their dependency closure. Sushi is the Space Quick Look;
-# kio-extras and the thumbnailers feed Dolphin's own previews. adw-gtk3-theme
-# is the GTK3 dark base the native GTK3 apps select; it was a Flatpak extension
-# before the sandbox left.
+# The desktop apps. Their main RPMs carry no /etc defaults or GSettings
+# schemas, so the extension can own them; the image owns only their dependency
+# closure. adw-gtk3-theme is the GTK3 dark base the native GTK3 apps select; it
+# was a Flatpak extension before the sandbox left. Thunar is the file manager
+# and stays in the image: its and tumbler's RPMs ship /etc/xdg defaults.
 krita
 vlc
 transmission-gtk
-dolphin
-kio-extras
-ffmpegthumbs
-kdegraphics-thumbnailers
-sushi
 adw-gtk3-theme
