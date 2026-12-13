@@ -138,6 +138,16 @@ else
   bad "the desktop apps and previews ride the extension"
 fi
 
+# The KDE platform theme is a plugin, not an app: the extension carries it so
+# Qt apps under Umbriel resolve kdeglobals, while the image owns its Breeze
+# style and StatusNotifier closure.
+if grep -qxF 'plasma-integration' sysext/packages.txt &&
+  ! grep -qE '^ +(.* )?plasma-integration[ ;]' Containerfile; then
+  ok "the KDE platform theme rides the extension, not the image"
+else
+  bad "the KDE platform theme rides the extension, not the image"
+fi
+
 # The closure keeps a dependency subpackage the app's name prefixes: dolphin
 # links to dolphin-libs and vlc's GUI is vlc-gui-qt. A bare `-$pkg-*` delete
 # takes them from the image too, leaving a library neither side carries.

@@ -26,3 +26,7 @@ ffmpegthumbs
 kdegraphics-thumbnailers
 sushi
 adw-gtk3-theme
+# Umbriel is not a Plasma session, so Qt has no KDE platform theme to find and
+# falls back to the generic light palette. The extension carries the plugin;
+# the image owns the Breeze style and StatusNotifier closure it requires.
+plasma-integration
