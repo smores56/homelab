@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Matcha Email
+Comment=Terminal email client
+Exec=matcha %u
+TryExec=matcha
+Icon=matcha
+Terminal=true
+Categories=Network;Email;
+MimeType=x-scheme-handler/mailto;

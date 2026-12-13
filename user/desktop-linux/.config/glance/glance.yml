@@ -1,0 +1,13 @@
+# The dashboard is Thunderbird's start page. Add widgets (bookmarks, RSS,
+# search) under this column when they are wanted; a `d` restarts the service
+# after the copy-mode file lands.
+server:
+  port: 8080
+
+pages:
+  - name: Home
+    columns:
+      - size: full
+        widgets:
+          - type: clock
+            hour-format: 24h

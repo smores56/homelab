@@ -1,0 +1,70 @@
+#!/bin/sh
+# Run the owner's coding OpenCode client against this machine's agent server.
+#
+# The laptop is a first-class coding host: the default endpoint is the local
+# agent server at 127.0.0.1:49374, so the client works with the tailnet down.
+# The smortress agent server is an explicit opt-in: OPENCODE_REMOTE=1 selects
+# https://agent.stonecat-jazz.ts.net (or OPENCODE_REMOTE_URL). An explicit
+# `--server` or `--standalone` is the caller's endpoint, not ours.
+#
+# The password is the decrypted file scripts/decrypt-secrets.sh writes, not a
+# value in this script. It is the same coding-server password for the local and
+# the remote endpoint.
+set -eu
+umask 077
+
+real=$HOME/.opencode/bin/opencode
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+local_url=http://127.0.0.1:49374
+remote_url=${OPENCODE_REMOTE_URL:-https://agent.stonecat-jazz.ts.net}
+password_file=$config/opencode/remote-password
+
+if [ ! -x "$real" ]; then
+    printf 'opencode: no binary at %s\n' "$real" >&2
+    printf 'opencode: install it with the curl installer\n' >&2
+    exit 1
+fi
+
+# An endpoint the caller names is theirs; do not stack --server on --standalone.
+for arg in "$@"; do
+    case $arg in
+        --server | --server=* | --standalone) exec "$real" "$@" ;;
+    esac
+done
+
+# These manage this machine's install, service, config or one-time pairing, not
+# a session. A pair for a remote app runs on the server host.
+case ${1:-} in
+    service | upgrade | uninstall | completions | debug | auth | mcp | plugin | pair | serve | acp | reload | --help | -h | --version | -v)
+        exec "$real" "$@"
+        ;;
+esac
+
+# smortress is the agent server; its Service name does not resolve from the
+# host and the local endpoint is the same server. Every other host is local
+# unless the caller opts into the remote.
+url=$local_url
+if [ "${OPENCODE_REMOTE:-0}" = 1 ] && [ "$(uname -n)" != smortress ]; then
+    url=$remote_url
+fi
+
+if [ ! -r "$password_file" ]; then
+    printf 'opencode: no coding-server password at %s\n' "$password_file" >&2
+    printf 'opencode: add OPENCODE_SERVICE_PASSWORD to secrets/dotfiles.json, then run scripts/decrypt-secrets.sh\n' >&2
+    exit 1
+fi
+
+password=$(cat "$password_file")
+# A local client is a UI over the agent server, not a second server as the
+# owner. A missing server is an error, never a smokes fallback.
+if [ "$url" = "$local_url" ]; then
+    if ! OPENCODE_PASSWORD=$password "$real" --server "$local_url" api server.info >/dev/null 2>&1; then
+        printf 'opencode: the agent server at %s is not answering\n' "$local_url" >&2
+        printf 'opencode: start the agent server; do not start a local smokes server\n' >&2
+        exit 1
+    fi
+fi
+
+OPENCODE_PASSWORD=$password
+export OPENCODE_PASSWORD
+exec "$real" --server "$url" "$@"

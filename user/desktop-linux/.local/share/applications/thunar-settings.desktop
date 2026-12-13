@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Thunar Preferences
+Comment=Tune the file manager's behaviour
+Icon=preferences-system
+Exec=thunar --preferences
+Terminal=false
+Categories=Settings;FileTools;
+Keywords=Thunar;Preferences;Settings;Config;
+NoDisplay=true

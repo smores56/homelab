@@ -1,0 +1,23 @@
+{
+  "accounts": [
+    {
+      "id": "d7419bf9-ca6a-4c1a-9fcf-6ec482ee02cb",
+      "name": "Sam Mohr",
+      "email": "smores@thundermail.com",
+      "service_provider": "custom",
+      "fetch_email": "smores@thundermail.com",
+      "catch_all": true,
+      "imap_server": "mail.thundermail.com",
+      "imap_port": 993,
+      "smtp_server": "mail.thundermail.com",
+      "smtp_port": 465,
+      "pass_cmd": "$HOME/.local/bin/matcha-pass thundermail"
+    }
+  ],
+  "enable_split_pane": true,
+  "split_pane_orientation": "horizontal",
+  "theme": "Lavender",
+  "date_format": "MM/DD/YYYY hh:MM AM",
+  "has_seen_setup_guide": true,
+  "mouse_enabled": true
+}

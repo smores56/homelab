@@ -1,0 +1,94 @@
+#!/bin/sh
+# Obsidian runs from its official AppImage, outside Flatpak.
+#
+# Obsidian's release assets carry the version in their names, so the first
+# launch asks GitHub for the latest release, takes the matching architecture's
+# AppImage and verifies the sha256 GitHub publishes with it. The download lands
+# in ~/Applications under one stable name, so later launches exec it directly.
+#
+# Fedora's base ships FUSE 3 only. The laptop image installs FUSE 2 for the
+# AppImage runtime; a machine that has not rebooted into that image yet falls
+# back to the runtime's extraction mode, which needs no libfuse but unpacks the
+# app under the cache on every launch.
+set -eu
+
+case $(uname -m) in
+    x86_64) arch=x86_64 ;;
+    aarch64 | arm64) arch=arm64 ;;
+    *) printf 'obsidian: unsupported architecture %s\n' "$(uname -m)" >&2; exit 1 ;;
+esac
+appimage=${OBSIDIAN_APPIMAGE:-$HOME/Applications/obsidian.AppImage}
+api=${OBSIDIAN_RELEASE_API:-https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest}
+
+note() {
+    command -v notify-send >/dev/null 2>&1 \
+        && notify-send --app-name=Obsidian Obsidian "$1" 2>/dev/null || true
+}
+
+if [ ! -x "$appimage" ]; then
+    note "Downloading Obsidian..."
+    dir=$(dirname "$appimage")
+    mkdir -p "$dir"
+    json=$(curl -fsSL --proto '=https' --retry 3 \
+        -H 'User-Agent: dotfiles-obsidian' "$api") || {
+        note "Could not read Obsidian's release feed"
+        printf 'obsidian: could not read %s\n' "$api" >&2
+        exit 1
+    }
+    info=$(printf '%s\n' "$json" | /usr/bin/python3 -c '
+import json, sys
+
+arch = sys.argv[1]
+for asset in json.load(sys.stdin).get("assets", []):
+    name = asset.get("name", "")
+    if not name.startswith("Obsidian-") or not name.endswith(".AppImage"):
+        continue
+    if ("-arm64" in name) != (arch == "arm64"):
+        continue
+    digest = asset.get("digest") or ""
+    if not digest.startswith("sha256:"):
+        continue
+    print(asset["browser_download_url"])
+    print(digest[len("sha256:"):])
+    break
+else:
+    sys.exit(1)
+' "$arch") || {
+        note "Obsidian's release has no AppImage for this machine"
+        printf 'obsidian: no AppImage for %s in %s\n' "$arch" "$api" >&2
+        exit 1
+    }
+    url=$(printf '%s\n' "$info" | sed -n '1p')
+    sha=$(printf '%s\n' "$info" | sed -n '2p')
+    tmp=$(mktemp "$dir/.obsidian.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT HUP INT TERM
+    curl -fsSL --proto '=https' --retry 3 -o "$tmp" "$url" || {
+        note "Could not download Obsidian"
+        printf 'obsidian: could not download %s\n' "$url" >&2
+        exit 1
+    }
+    actual=$(sha256sum "$tmp" | awk '{print $1}')
+    if [ "$actual" != "$sha" ]; then
+        note "Obsidian's checksum did not match"
+        printf 'obsidian: checksum mismatch for %s\n' "$url" >&2
+        exit 1
+    fi
+    chmod 755 "$tmp"
+    mv -f "$tmp" "$appimage"
+    trap - EXIT HUP INT TERM
+fi
+
+# The laptop image's FUSE 2, or a machine still on the FUSE 3-only base.
+fuse_lib=${OBSIDIAN_FUSE_LIB:-/usr/lib64/libfuse.so.2}
+if [ -e "$fuse_lib" ] && command -v fusermount >/dev/null 2>&1; then
+    exec "$appimage" "$@"
+fi
+
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/obsidian
+mkdir -p "$cache"
+find "$cache" -mindepth 1 -maxdepth 1 -name 'appimage_extracted_*' -mtime +7 \
+    -exec rm -rf {} + 2>/dev/null || true
+TMPDIR=$cache
+APPIMAGE_EXTRACT_AND_RUN=1
+export TMPDIR APPIMAGE_EXTRACT_AND_RUN
+exec "$appimage" "$@"

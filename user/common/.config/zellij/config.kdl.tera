@@ -1,0 +1,136 @@
+default_shell "fish"
+// Sessions, tabs and panes start in the operator's home instead of the cwd of
+// whatever launched them (Finder, a file manager, an editor, a subdirectory).
+// Tera renders the absolute path from the environment: zellij does not expand ~.
+default_cwd "{{ env.HOME }}"
+// A resurrected tab outlives the processes that owned it and leaves stale
+// panes behind.
+session_serialization false
+// The web client is refused unless the session was created with sharing on,
+// and it is read once at creation: SSH-started sessions need this line, while
+// browser-started ones force it on themselves.
+web_sharing "on"
+show_startup_tips false
+
+// One bar instead of two: the compact bar holds the mode and the tabs, and the
+// bar controller hides it unless the mode or tab count needs it.
+default_layout "minimal"
+
+theme "ansi"
+
+// One constant session per machine, so a bare zellij lands where the launchers do.
+session_name "main"
+attach_to_session true
+
+// A tab left at its default name with one pane shows that pane's OSC title
+// (fish sets it to the foreground command and cwd) instead of "Tab #N".
+pane_frame_style "titles"
+
+ui {
+    pane_frames {
+        rounded_corners true
+        // The bars draw "Zellij (main)"; the name is noise once every machine
+        // runs one constant session. Keeps the branding, drops the parens.
+        hide_session_name true
+    }
+}
+
+// The bar is a reference, not a fixture: the background bar controller shows
+// it only outside the base mode or when a second tab exists. It stays visible
+// until the controller has its grant, so a missing plugin or permission leaves
+// a usable bar. Zellij 0.46.1 cannot ask a pane-less plugin for permissions
+// (upstream #4982); the installer pre-grants these two in the cache. Delete the
+// bar-controller node in ~/.cache/zellij/permissions.kdl to revoke.
+hidden_bars_notification false
+// The bar itself is the mode cue while it is shown; the corner hints would
+// duplicate it.
+mode_hints_when_bars_hidden false
+// The inbox stays on its key; its indicator does not need a permanent slot.
+session_indicator false
+
+// The standalone `zellij terminal` window. The built-in ansi theme has no
+// terminal_colors table, so the Rose Pine Moon palette lives here; in another
+// terminal the sixteen come from that terminal's own palette.
+terminal {
+    // A command another program opens in Zellij (the app menu's -e, a file
+    // manager) lands as a tab in the focused session instead of a new one.
+    terminal_requests "existing_session"
+    font "GoogleSansCode NFM"
+    // Upstream's terminal has no font_fallback key; the Nerd Font build carries
+    // the icons, and Zellij's bundled Symbols face draws the private-use ones.
+    // The focused terminal tab shows the desktop through it; 0.8 keeps the
+    // Rose Pine text readable over the wallpaper.
+    opacity 0.8
+    macos_option_as_alt "both"
+{%- if vars.zellij_terminal_font_size is defined %}
+    font_size {{ vars.zellij_terminal_font_size }}
+{%- endif %}
+    theme {
+        background "#232136"
+        black "#393552"
+        red "#eb6f92"
+        green "#3e8fb0"
+        yellow "#f6c177"
+        blue "#9ccfd8"
+        magenta "#c4a7e7"
+        cyan "#ea9a97"
+        white "#e0def4"
+        bright_black "#6e6a86"
+        bright_red "#eb6f92"
+        bright_green "#3e8fb0"
+        bright_yellow "#f6c177"
+        bright_blue "#9ccfd8"
+        bright_magenta "#c4a7e7"
+        bright_cyan "#ea9a97"
+        bright_white "#e0def4"
+    }
+}
+
+keybinds {
+    normal {
+        // Alt+arrows belong to the terminal apps (word jumps).
+        unbind "Alt Left" "Alt Right" "Alt Up" "Alt Down" "Ctrl q"
+
+        bind "Ctrl Alt Left"  { MoveFocusOrTab "Left"; }
+        bind "Ctrl Alt Right" { MoveFocusOrTab "Right"; }
+        bind "Ctrl Alt Down"  { MoveFocus "Down"; }
+        bind "Ctrl Alt Up"    { MoveFocus "Up"; }
+    }
+}
+explicit_theme_hue "dark"
+// The browser paints ANSI slots from this block alone: it never reads the
+// built-in theme's ANSI table, so these spell the Rose Pine Moon palette.
+web_client {
+    font_size 15
+    theme {
+        foreground "#e0def4"
+        background "#232136"
+        cursor "#e0def4"
+        cursor_accent "#232136"
+        selection_foreground "#e0def4"
+        selection_background "#44415a"
+        black "#393552"
+        red "#eb6f92"
+        green "#3e8fb0"
+        yellow "#f6c177"
+        blue "#9ccfd8"
+        magenta "#c4a7e7"
+        cyan "#ea9a97"
+        white "#e0def4"
+        bright_black "#6e6a86"
+        bright_red "#eb6f92"
+        bright_green "#3e8fb0"
+        bright_yellow "#f6c177"
+        bright_blue "#9ccfd8"
+        bright_magenta "#c4a7e7"
+        bright_cyan "#ea9a97"
+        bright_white "#e0def4"
+    }
+}
+
+// Built from zellij-bar-controller/ and installed by the bootstrap from the
+// digest-pinned release; the local location keeps the permission cache key
+// stable across versions. Requires a restart.
+load_plugins {
+    "file:bar-controller"
+}

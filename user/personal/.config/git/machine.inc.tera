@@ -1,0 +1,34 @@
+# Rendered by mise.
+[init]
+    # Clones copy the template hooks, including the one that registers a new
+    # checkout for background maintenance.
+    templateDir = ~/.config/git/template
+
+[user]
+    name = "Sam Mohr"
+    email = "sam@sammohr.dev"
+[smores]
+    flow = "local"
+    reposRoot = "{{ vars.repos_root }}"
+    reposDepth = "{{ vars.repos_depth }}"
+
+# Work checkouts, by path and by remote URL as written (insteadOf does not apply).
+[includeIf "gitdir:{{ vars.repos_root }}/github.com/blitzy-ai/"]
+    path = ~/.config/git/work.inc
+[includeIf "hasconfig:remote.*.url:git@github.com:blitzy-ai/**"]
+    path = ~/.config/git/work.inc
+[includeIf "hasconfig:remote.*.url:ssh://git@github.com/blitzy-ai/**"]
+    path = ~/.config/git/work.inc
+[includeIf "hasconfig:remote.*.url:https://github.com/blitzy-ai/**"]
+    path = ~/.config/git/work.inc
+[includeIf "gitdir:{{ vars.repos_root }}/github.com/blitzy-platform/"]
+    path = ~/.config/git/work.inc
+[includeIf "hasconfig:remote.*.url:git@github.com:blitzy-platform/**"]
+    path = ~/.config/git/work.inc
+[includeIf "hasconfig:remote.*.url:ssh://git@github.com/blitzy-platform/**"]
+    path = ~/.config/git/work.inc
+[includeIf "hasconfig:remote.*.url:https://github.com/blitzy-platform/**"]
+    path = ~/.config/git/work.inc
+
+[includeIf "gitdir:~/Blitzy/"]
+    path = ~/.config/git/work.inc

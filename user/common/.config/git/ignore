@@ -1,0 +1,6 @@
+# A normal clone (the work laptop) keeps its worktrees in-repo.
+.worktrees/
+
+**/.claude/settings.local.json
+
+**/.claude/.cc-writes/

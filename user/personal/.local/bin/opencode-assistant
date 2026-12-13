@@ -1,0 +1,52 @@
+#!/bin/sh
+# Default the owner's personal-assistant OpenCode client at
+# assistant.stonecat-jazz.ts.net.
+#
+# The assistant is the sealed container's server. Remote machines reach it at
+# assistant.stonecat-jazz.ts.net; on smortress the container publishes 49376 on
+# loopback and the Service name does not resolve. It never reads the coding
+# server's password: its password is its own decrypted file,
+# scripts/decrypt-secrets.sh's OPENCODE_ASSISTANT_PASSWORD.
+#
+# An explicit `--server` or `--standalone` is the caller's endpoint, not ours.
+set -eu
+umask 077
+
+real=$HOME/.opencode/bin/opencode
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+url=${OPENCODE_ASSISTANT_REMOTE_URL:-https://assistant.stonecat-jazz.ts.net}
+if [ "$(uname -n)" = smortress ]; then
+    url=http://127.0.0.1:49376
+fi
+password_file=$config/opencode/assistant-password
+
+if [ ! -x "$real" ]; then
+    printf 'opencode-assistant: no binary at %s\n' "$real" >&2
+    printf 'opencode-assistant: install it with the curl installer\n' >&2
+    exit 1
+fi
+
+# An endpoint the caller names is theirs; do not stack --server on --standalone.
+for arg in "$@"; do
+    case $arg in
+        --server | --server=* | --standalone) exec "$real" "$@" ;;
+    esac
+done
+
+# These manage this machine's install, service, config or one-time pairing, not
+# the remote session. A pair for a remote app runs on the server host.
+case ${1:-} in
+    service | upgrade | uninstall | completions | debug | auth | mcp | plugin | pair | serve | acp | reload | --help | -h | --version | -v)
+        exec "$real" "$@"
+        ;;
+esac
+
+if [ ! -r "$password_file" ]; then
+    printf 'opencode-assistant: no server password at %s\n' "$password_file" >&2
+    printf 'opencode-assistant: add OPENCODE_ASSISTANT_PASSWORD to secrets/dotfiles.json, then run scripts/decrypt-secrets.sh\n' >&2
+    exit 1
+fi
+
+OPENCODE_PASSWORD=$(cat "$password_file")
+export OPENCODE_PASSWORD
+exec "$real" --server "$url" "$@"

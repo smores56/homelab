@@ -1,0 +1,6 @@
+# mise reads this before any config file loads. auto_env turns the platform
+# environments on in every config location: mise.linux.toml and mise.macos.toml
+# and their locks load on the matching OS, ranked below the explicit role
+# environments. It is a config layer, not a selection: MISE_ENV and
+# {{ mise_env }} still name only the role environments.
+auto_env = true

@@ -1,0 +1,13 @@
+# Linux on any machine, desktop or server: auto_env (miserc.toml) loads this
+# file and its lock on every linux host, ranked below the role environments. The
+# GUI machine adds desktop-linux in miserc.local.toml; the headless identity
+# host selects only personal and still gets these.
+
+[tools]
+# Resource TUI. aqua's btop assets are linux-only from 1.4.6 on.
+"aqua:aristocratos/btop" = { version = "1.4.8", platforms = ["linux-x64", "linux-arm64"] }
+# The SOPS reader and its age identities: smortress holds the cipher.
+"aqua:getsops/sops" = { version = "3.13.3", platforms = ["linux-x64", "linux-arm64"] }
+"aqua:FiloSottile/age" = { version = "1.4.0", platforms = ["linux-x64", "linux-arm64"] }
+# Upstream publishes no linux-arm64 binary; the lockfile check reads `platforms`.
+"github:olastor/age-plugin-fido2-hmac" = { version = "0.6.0", platforms = ["linux-x64"] }

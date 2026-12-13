@@ -1,0 +1,50 @@
+theme = "rose_pine_moon"
+
+[editor]
+cursorline = true
+bufferline = "multiple"
+color-modes = true
+true-color = true
+completion-replace = true
+jump-label-alphabet = "sntgrwfmpvcldbxieahyouk"
+end-of-line-diagnostics = "hint"
+
+[editor.lsp]
+display-messages = true
+
+[editor.inline-diagnostics]
+cursor-line = "hint"
+
+# No [editor.auto-save]: Helix passes auto_format: false when autosaving
+# (helix-term/src/handlers/auto_save.rs), so an autosaved buffer reaches disk
+# unformatted and never runs rumdl or the LSP formatters. :w keeps formatting.
+
+[editor.file-picker]
+hidden = false
+
+[editor.indent-guides]
+render = true
+
+[editor.whitespace.render]
+space = "all"
+tab = "all"
+
+[editor.soft-wrap]
+enable = true
+
+[editor.cursor-shape]
+insert = "bar"
+select = "underline"
+
+[keys.normal]
+C-r = [
+    ":config-reload",
+    ":reload-all",
+    ":lsp-restart",
+]
+C-x = ":buffer-close"
+
+[keys.normal.space]
+s = ":write"
+c = ":quit"
+t = "hover"

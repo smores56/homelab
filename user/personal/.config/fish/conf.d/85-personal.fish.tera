@@ -1,0 +1,23 @@
+status is-interactive; or return
+
+# r jumps to a personal checkout; ~/Repos is <host>/<owner>/<repo>.
+abbr -a r 'for d in {{ vars.repos_root }}/*/*/*/; set d (path normalize $d); printf "%s\t%s\n" (path basename $d) $d; end | fzf --with-nth 1 | read f; and c (string split -f2 \t $f)'
+abbr -a sm ssh smortress -t fish
+abbr -a sn ssh root@smoresnet -t fish
+# a is the agent server, al this machine's local service, as the assistant.
+abbr -a a opencode
+abbr -a al opencode-local
+abbr -a as opencode-assistant
+
+function gc --description 'clone a repository under the repositories root'
+    if test (count $argv) -ne 1
+        echo 'usage: gc owner/repo' >&2
+        return 2
+    end
+    set -l parts (string split / -- $argv[1])
+    if test (count $parts) -ne 2
+        echo 'usage: gc owner/repo' >&2
+        return 2
+    end
+    gh repo clone $argv[1] {{ vars.repos_root }}/github.com/$argv[1]
+end

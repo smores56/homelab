@@ -1,0 +1,131 @@
+/* Rosé Pine Moon for Thunderbird chrome, rendered from the palette in
+   global/mise.desktop-linux.toml. Thunderbird's Dark theme hard-codes Mozilla greys
+   in skin/layout.css, skin/colors.css and skin/tree-listbox.css; those tokens
+   are what toolbars, trees, cards and dialogs read, so overriding them recolors
+   the whole window. Message bodies keep the sender's styling: chrome only. */
+
+:root {
+  color-scheme: dark;
+
+  --rp-base: rgb({{ vars.rp_base }});
+  --rp-surface: rgb({{ vars.rp_surface }});
+  --rp-overlay: rgb({{ vars.rp_overlay }});
+  --rp-muted: rgb({{ vars.rp_muted }});
+  --rp-subtle: rgb({{ vars.rp_subtle }});
+  --rp-text: rgb({{ vars.rp_text }});
+  --rp-love: rgb({{ vars.rp_love }});
+  --rp-gold: rgb({{ vars.rp_gold }});
+  --rp-rose: rgb({{ vars.rp_rose }});
+  --rp-pine: rgb({{ vars.rp_pine }});
+  --rp-foam: rgb({{ vars.rp_foam }});
+  --rp-iris: rgb({{ vars.rp_iris }});
+
+  /* Base is content, surface is chrome and sidebars, overlay is what sits on
+     either. layout-* drives the main window; color-* the newer dialogs. */
+  --layout-background-0: var(--rp-base);
+  --layout-background-1: var(--rp-surface);
+  --layout-background-2: var(--rp-overlay);
+  --layout-background-3: var(--rp-overlay);
+  --layout-background-4: color-mix(in srgb, var(--rp-overlay) 60%, var(--rp-base));
+  --layout-color-0: var(--rp-text);
+  --layout-color-1: var(--rp-text);
+  --layout-color-2: var(--rp-subtle);
+  --layout-color-3: var(--rp-muted);
+  --layout-border-0: var(--rp-overlay);
+  --layout-border-1: var(--rp-overlay);
+  --layout-border-2: var(--rp-muted);
+
+  --color-surface-base: var(--rp-base);
+  --color-surface-raised: var(--rp-surface);
+  --color-surface-subtle: var(--rp-overlay);
+  --color-surface-lower: var(--rp-overlay);
+  --color-surface-deep: var(--rp-overlay);
+  --color-surface-border: var(--rp-overlay);
+  --color-surface-border-intense: var(--rp-muted);
+  --color-text-base: var(--rp-text);
+  --color-text-secondary: var(--rp-subtle);
+  --color-text-muted: var(--rp-muted);
+  --color-text-brand: var(--rp-iris);
+  --color-text-highlight: var(--rp-iris);
+  --color-text-critical: var(--rp-love);
+  --color-text-success: var(--rp-foam);
+  --color-text-warning: var(--rp-gold);
+  --color-primary-default: var(--rp-iris);
+  --color-primary-hover: color-mix(in srgb, var(--rp-iris) 85%, var(--rp-rose));
+  --color-primary-pressed: color-mix(in srgb, var(--rp-iris) 70%, var(--rp-base));
+  --color-primary-soft: color-mix(in srgb, var(--rp-iris) 18%, var(--rp-base));
+  --color-critical-soft: color-mix(in srgb, var(--rp-love) 18%, var(--rp-base));
+  --color-warning-soft: color-mix(in srgb, var(--rp-gold) 18%, var(--rp-base));
+  --color-success-soft: color-mix(in srgb, var(--rp-foam) 18%, var(--rp-base));
+
+  /* Selection is a dark iris so the light text stays readable in every pane;
+     the bright iris is left to focus rings and accents. 40% keeps the pair
+     above WCAG AA instead of exactly on the line. */
+  --selected-item-color: color-mix(in srgb, var(--rp-iris) 40%, var(--rp-base));
+  --selected-item-text-color: var(--rp-text);
+  --sidebar-highlight-background-color: var(--selected-item-color);
+  --sidebar-highlight-text-color: var(--rp-text);
+  --focus-outline-color: var(--rp-iris);
+  --toolbar-field-focus-border-color: var(--rp-iris);
+  --tabline-color: var(--rp-iris);
+  --link-color: var(--rp-foam);
+  --link-color-hover: var(--rp-foam);
+  --link-color-active: var(--rp-foam);
+  --link-color-visited: var(--rp-iris);
+
+  /* Toolbar, tab strip and folder pane: three surfaces, no hard borders. */
+  --lwt-accent-color: var(--rp-base);
+  --lwt-text-color: var(--rp-text);
+  --toolbar-background-color: var(--rp-surface);
+  --toolbar-text-color: var(--rp-text);
+  --toolbar-field-background-color: var(--rp-surface);
+  --toolbar-field-color: var(--rp-text);
+  --toolbar-field-border-color: var(--rp-overlay);
+  --sidebar-background-color: var(--rp-surface);
+  --sidebar-background: var(--rp-surface);
+  --sidebar-text-color: var(--rp-text);
+  --sidebar-color: var(--rp-text);
+  --sidebar-border-color: var(--rp-overlay);
+  --sidebar-border: var(--rp-overlay);
+  --tree-view-bg: var(--rp-base);
+  --tree-view-color: var(--rp-text);
+
+  /* Shape: the stock 3px corners and 2px card gutters read as a table. */
+  --button-border-radius: 6px;
+  --listbox-border-radius: 8px;
+  --card-container-padding-block: 3px;
+  --thread-pane-container-gap: 4px;
+
+  /* Cards are raised from the pane instead of cut out of it. */
+  --tree-pane-background: var(--rp-base);
+  --tree-card-background: var(--rp-surface);
+  --tree-card-border: var(--rp-overlay);
+  --tree-card-border-hover: color-mix(in srgb, var(--rp-iris) 55%, transparent);
+  --tree-card-border-focus: var(--rp-iris);
+
+  scrollbar-color: color-mix(in srgb, var(--rp-muted) 80%, transparent) transparent;
+}
+
+/* The stock tab strip paints a gradient and a drop shadow. */
+#tabs-toolbar {
+  background-image: none;
+  box-shadow: none;
+}
+
+.tabmail-tab {
+  border-radius: 8px 8px 0 0;
+  margin-inline-end: 3px;
+}
+
+.tabmail-tab .tab-background[selected="true"],
+:root[lwtheme] .tabmail-tab .tab-background[selected="true"] {
+  background-image: none;
+  background-color: var(--toolbar-background-color);
+}
+
+.searchBox,
+.themeableSearchBox,
+#searchInput {
+  background-color: var(--rp-surface);
+  color: var(--rp-text);
+}

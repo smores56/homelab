@@ -1,0 +1,71 @@
+# The repo's own dev tasks. Everything a machine gets, tools and dotfiles and
+# the bootstrap, lives in global/ (~/.config/mise): smortress personal,
+# smorespro desktop-linux,personal, smoreswork desktop-macos,work.
+min_version = "2026.12.6"
+
+# The obvious gate is the narrow one: the suites the changed paths select, plus
+# the statics tags.sh --run always appends, so an inner loop pays only for what
+# it touched. `check:changed` stays an alias for the docs and hooks that name it.
+[tasks.check]
+description = "Run the suites the changed paths select against origin/main"
+alias = "check:changed"
+# A selection can be every suite (a tags.tsv or harness change), which is the
+# same load as check:all, so this task takes the same lock. A narrow selection
+# waits at most one gate behind and never fights one for the disk.
+run = '''. ./scripts/check-gate.sh &&
+gate_lock "${XDG_RUNTIME_DIR:-/var/tmp}/dotfiles-gate-all.lock" &&
+sh tests/tags.sh --changed --base origin/main --run &&
+{ gate_stamp_write || :; }'''
+
+# The full suite, explicitly: CI runs it directly, and a merge to main runs it
+# through this task.
+[tasks."check:all"]
+description = "Run the gate: every suite and static check, in parallel"
+# One path with -r: a directory argument is not recursive on its own, and a suite
+# in a subdirectory must not need a second argument here to be gated.
+# TMPDIR=/var/tmp here, in `test`, and in tags.sh: /tmp is a tmpfs the parallel
+# fixtures fill (ENOSPC mid-run), while /var/tmp stays short enough for a fixture
+# HOME's agent socket to fit under the 104-byte AF_UNIX path limit.
+# A green run stamps the exact tree/base so the pre-push hook skips what it just
+# ran; a dirty tree cannot stamp, so that stays a plain green gate.
+# One full gate at a time per machine: two of these at 16 jobs each leave a
+# deleted fixture HOME in uninterruptible I/O for minutes, which reads as a hang.
+# The wait is bounded so a leaked lock fails loudly instead of stalling forever.
+run = '''. ./scripts/check-gate.sh &&
+gate_lock "${XDG_RUNTIME_DIR:-/var/tmp}/dotfiles-gate-all.lock" &&
+TMPDIR=/var/tmp bats --jobs "$(getconf _NPROCESSORS_ONLN)" -r tests/ &&
+{ gate_stamp_write || :; }'''
+
+# mise appends the arguments to the script as words, so the selection has to run
+# in a shell whose positional parameters are the appended ones.
+[tasks.test]
+description = "Run one suite by name: mise run test fish"
+run = '''sh -c 'f=$(ls tests/"$1".bats tests/statics/"$1".bats 2>/dev/null | head -1)
+[ -n "$f" ] || { printf "no suite named %s\\n" "$1" >&2; exit 2; }
+TMPDIR=/var/tmp exec bats "$f"' sh "$@"'''
+
+[tasks."check:desktop-linux"]
+description = "Reproduce CI's Fedora apply lane locally with podman"
+run = '''
+podman run --rm -e HOME=/root -e TERM=dumb \
+  -v "$PWD:/src:ro" -v "$(command -v mise):/usr/local/bin/mise:ro" \
+  -w /src fedora:43 sh -euxc 'dnf install -y git >/dev/null
+                              sh tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise'
+'''
+
+[tasks.hooks]
+description = "Point git at the repo's hooks (the pre-push gate)"
+run = "git config core.hooksPath .githooks"
+
+[tasks."opencode:projects"]
+description = "Name each OpenCode server's home project and delete every other project"
+run = "sh scripts/prune-opencode-projects.sh"
+
+[tasks."check:sops"]
+description = "check the SOPS readers in the known checkouts"
+run = '''python3 scripts/sops-policy.py check --repo "$PWD"
+for repo in "${HOMELAB_REPO:-$HOME/Repos/github.com/smores56/homelab-platform}" \
+            "${HOMELAB_APPS_REPO:-$HOME/Repos/github.com/smores56/homelab-apps}"; do
+    [ -d "$repo" ] || continue
+    python3 scripts/sops-policy.py check --repo "$repo"
+done'''

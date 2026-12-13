@@ -1,0 +1,46 @@
+#!/bin/sh
+# Summon the one Zellij window for <session>. Attaching hands the request to
+# the desktop app, which reuses that session's window; --create would always
+# open a second window, so it is only passed when the session is missing.
+set -eu
+
+name=${1:?usage: zellij-terminal <session> [args...]}
+shift
+
+zellij=${ZELLIJ_BIN:-$(command -v zellij || true)}
+# A GUI-launched caller has no mise shims on PATH; macOS keeps the binary in
+# the app bundle.
+[ -n "$zellij" ] || zellij=$HOME/Applications/Zellij.app/Contents/MacOS/zellij
+[ -x "$zellij" ] || {
+    printf 'zellij-terminal: zellij not found\n' >&2
+    exit 127
+}
+
+# Umbriel ignores a raise request from a window without a fresh
+# xdg-activation token, and the desktop app only holds the token it was
+# started with, so a later `zellij terminal` cannot surface its window. Focus
+# it through the compositor's own IPC first.
+focus_session_window() {
+    [ "${XDG_CURRENT_DESKTOP:-}" = umbriel ] || return 0
+    command -v umbriel >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
+    window=$(umbriel windows --json 2>/dev/null |
+        jq -r --arg name "$name" '
+            [ .[] | select(.app_id == "dev.zellij.Zellij")
+                  | select(.title | startswith(".zj-panel") | not) ]
+            | (map(select(.title == $name)) + .)
+            | (.[0].id // empty)' 2>/dev/null) || return 0
+    [ -n "$window" ] || return 0
+    umbriel msg window-focus "$window" >/dev/null 2>&1 || true
+}
+
+# A new session takes the CLI's cwd, not default_cwd, and GUI launchers run
+# this from /.
+cd "$HOME"
+focus_session_window
+
+if "$zellij" list-sessions --no-formatting 2>/dev/null |
+    awk -v name="$name" 'index($0, name " ") == 1 && index($0, "(EXITED") == 0 { found = 1 }
+        END { exit !found }'; then
+    exec "$zellij" terminal "$name" "$@"
+fi
+exec "$zellij" terminal -c "$name" "$@"
