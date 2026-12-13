@@ -8,7 +8,7 @@ hosts/tang/tests/tang-image.bats	2	butane, podman or arm64 emulation is unavaila
 infra/scripts/tests/policy.bats	1	no age identity on this host
 # These suites can skip on a host that lacks their tool, but do not skip here;
 # max 0 makes a skip name the environment instead of reading as unbudgeted.
-infra/tests/actionlint.bats	1	actionlint is absent; CI runs this suite without it
+infra/tests/actionlint.bats	1	actionlint is absent on this host; CI installs it
 infra/scripts/tests/agent-drill.bats	2	the suite is running as root
 hosts/server/tests/agent-recovery.bats	0	recovery tools are absent
 hosts/server/tests/immich-dump.bats	0	immich tools are absent

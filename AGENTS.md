@@ -116,11 +116,26 @@ suite without a row fails instead of running nowhere. CI reads the same table
 through `tests/tags.sh`: one `check` job selects the suites a diff needs and
 runs exactly those files, so there is no per-area job list to keep in sync.
 
+`pants.toml` and `infra/scripts/pants-build.py` turn the same table into a Pants
+target graph. `mise run pants -- --changed-since=origin/main
+--changed-dependents=transitive test` runs what a diff selects, and
+`mise run pants -- test ::` runs the full suite. BUILD is generated and
+gitignored, so go through that task (or run the generator first); a direct
+`pants` invocation reads a stale graph. CI's `check` regenerates the graph and
+refuses a diff whose Pants targets and `tests/tags.sh` suites disagree, so
+neither reader can narrow the other silently; a run with no diff (the nightly, a
+dispatch) executes `pants test ::` instead of the bats runner. This buys
+selection, not test caching: the suites read the checkout and `.git`, so they
+run in a Pants workspace environment and are never cached. NativeLink tasks add
+caching for hermetic build actions later.
+
 The suites need the tools CI installs: on a fresh host run
 `infra/scripts/install-ci-tools.sh ~/.local/bin` and put it on PATH. That installs
 `uv`; the Python tools (`pytest`, `ruff`, `ty`) come from `uv.lock`, so run
 them as `uv run --frozen <tool>`. It also fills `$XDG_DATA_HOME/bats` with the
-assertion libraries the `.bats` suites load.
+assertion libraries the `.bats` suites load, and installs `actionlint`, so the
+workflow-lint suite runs instead of skipping. `INSTALL_PANTS=1` adds Pants; only
+the required check's full run needs it.
 
 The formatters and checker are the tree's own: `uv run --frozen ruff format`
 and `uv run --frozen ruff check` for Python (`pyproject.toml`),

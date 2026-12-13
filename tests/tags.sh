@@ -150,8 +150,26 @@ matches() {
 
 printf '%s\n' "$paths" >"$work"
 
+# A domain row (user/) owns its paths outright: the machine gate has a separate
+# tree and must not run a suite because a broad pattern such as the docs row's
+# `*.md` also matched a path in the domain. The user row states the rule; this
+# enforces it before any other row can add a tag. The check is separate from the
+# row loop so it does not depend on where the domain row sits in the table.
+is_domain() {
+  case $1 in user) return 0 ;; esac
+  return 1
+}
+
 while IFS= read -r path; do
   [ -n "$path" ] || continue
+  domain=false
+  while IFS=$tab read -r tag patterns || [ -n "$tag" ]; do
+    case $tag in '' | '#'*) continue ;; esac
+    is_domain "$tag" || continue
+    # shellcheck disable=SC2086 # a row lists its patterns space-separated
+    matches "$path" $patterns && domain=true
+  done <"$root/tests/tags.tsv"
+  $domain && continue
   claimed=false
   while IFS=$tab read -r tag patterns || [ -n "$tag" ]; do
     case $tag in '' | '#'*) continue ;; esac
@@ -173,14 +191,7 @@ if $all; then
   every_suite
   exit 0
 fi
-# A domain row (user/) is a claim, not a suite: its paths are owned by another
-# gate and this selector runs nothing for them.
-is_domain() {
-  case $1 in user) return 0 ;; esac
-  return 1
-}
 for tag in $tags; do
-  is_domain "$tag" && continue
   path=$(suite_path "$tag")
   [ -n "$path" ] && printf '%s\n' "$path"
 done
