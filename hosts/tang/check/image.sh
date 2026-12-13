@@ -218,7 +218,7 @@ fi
 # that names the wrong suite is worse than none.
 if [[ -f $repo/tests/tags.sh ]]; then
   selected=$(sh "$repo/tests/tags.sh" hosts/tang/Containerfile 2>/dev/null) || selected=''
-  if grep -qxF tests/image/tang-image.bats <<<"$selected"; then
+  if grep -qxF hosts/tang/tests/tang-image.bats <<<"$selected"; then
     ok "a changed tang path selects the tang suite"
   else
     bad "a changed tang path selects the tang suite" "$selected"

@@ -126,9 +126,10 @@ The formatters and checker are the tree's own: `uv run --frozen ruff format`
 and `uv run --frozen ruff check` for Python (`pyproject.toml`),
 `uv run --frozen ty check` for types, `shfmt` for shell with the style
 `.editorconfig` gives it, and `tofu fmt -check -recursive infra/tofu`.
-`tests/lint.bats` runs them; `mise run ty` runs the type check alone, and CI's
+`infra/tests/lint.bats` runs them; `mise run ty` runs the type check alone, and CI's
 `check` job runs both whenever a path they cover changes.
 
 Behavioural suites are `.bats` files run by bats; a new one needs a row in
-`tests/tags.tsv` (the tag is its path under `tests/`), which `tests/tags.bats`
-holds to the tree.
+`tests/tags.tsv` (a logical tag, with the suite path as its `.bats` token),
+which `tests/tags.bats` holds to the tree. Suites live beside the package they
+own, not in `tests/`: that directory is the harness.

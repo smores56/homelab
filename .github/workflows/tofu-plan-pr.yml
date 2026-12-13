@@ -45,7 +45,7 @@ name: tofu-plan-pr
 # a remote source.
 #
 # infra/scripts/check/pr-secret-boundary.sh asserts these guards statically, and
-# tests/tofu/check.bats asserts the credential split.
+# infra/tofu/tests/check.bats asserts the credential split.
 #
 # The plan is `ci.yml`'s `plan` job, and `ci.yml` holds the pull request trigger:
 # `check` is the one required check and needs this job, so the plan's verdict

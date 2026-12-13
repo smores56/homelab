@@ -3,7 +3,7 @@ name: ci
 on:
   pull_request:
     # The default three events, spelled out: the pre-merge plan's own tests read
-    # this list (tests/tofu/check.bats), and a label event would let a Write
+    # this list (infra/tofu/tests/check.bats), and a label event would let a Write
     # collaborator re-run a refused plan by labelling their own PR.
     types: [opened, synchronize, reopened]
   push:

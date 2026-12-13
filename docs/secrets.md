@@ -22,7 +22,7 @@ YubiKeys. All five decrypt every row below; a decrypted value lands
 `root:root 0400` under `/run/homelab/secrets`.
 
 The table is rendered from `secrets/index.json` by `infra/scripts/secrets-index.py
-table`: edit the index, never the table, and `tests/secrets/policy.bats` fails
+table`: edit the index, never the table, and `infra/scripts/tests/policy.bats` fails
 while the two disagree.
 
 <!-- BEGIN GENERATED: secrets table (infra/scripts/secrets-index.py table) -->
@@ -103,7 +103,7 @@ sinks, never sources: this file is where a value is authored.
 | `smores` account password | the kit only, Bitwarden plus the paper copy; git holds the sha512crypt hash | the operator | `hosts/server/runbook.md`, "3.3 Rotate the smores account password" |
 | `luks-root` passphrase | a key slot on the OS disk, and the kit | the operator; Clevis (Tang + TPM2, threshold 2) is the unattended path | `cryptsetup luksAddKey` the new one, then remove the old slot |
 
-What a checkout without a key proves: `bats tests/secrets/policy.bats` reads the
+What a checkout without a key proves: `bats infra/scripts/tests/policy.bats` reads the
 tracked corpus and fails on drift. Every file must report encrypted, carry a
 complete `sops:` block — an armored age payload per recipient, `mac`, `version`,
 `lastmodified` — hold no plaintext leaf outside that block, and every

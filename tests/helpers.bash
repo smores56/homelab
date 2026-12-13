@@ -75,29 +75,21 @@ expect_failure() {
 
 # register <description> <command...>: a @test a suite generates in a loop —
 # bats only understands a literal `@test`. The tag is read from the file's own
-# `# bats file_tags=` line, which does not cover a test registered this way, so
-# a suite's area is written once. bats resolves the description with `eval`, so
-# it must stay a literal or a value from the tree, never plan or tenant data.
-# The tag is derived from the path, not read from the file: every test of every
-# file sources this file and re-runs its registration loops, so a subprocess here
-# costs one fork per registered test (97 per app-quadlets test, which hung the
-# gate). tests/tags.bats holds this table to the `# bats file_tags=` lines.
+# `# bats file_tags=` line: suites live beside the package they own, so a path
+# no longer says which gate runs them. Reading the file is a builtin loop, not a
+# subprocess: every test of every file re-runs its registration loops.
 register() {
-	# A nested suite's area is its first directory at any depth: matching
-	# `*/tests/*/*.bats` in a `case` would stop at two levels and drop a deeper
-	# suite into the `lint` default, where its tests run in the wrong job.
-	local rel=${BATS_TEST_FILENAME##*tests/}
-	if [[ $rel == */* ]]; then
-		tag=${rel%%/*}
-	else
-		case $rel in
-		lint.bats | tags.bats | ci-gate.bats | gate.bats) tag=lint ;;
-		docs.bats) tag=docs ;;
-		actionlint.bats) tag=actionlint ;;
-		tofu-fmt.bats) tag=tofu ;;
-		*) tag=lint ;;
+	local line
+	tag=lint
+	while IFS= read -r line; do
+		case $line in
+		'# bats file_tags='*)
+			tag=${line#*file_tags=}
+			tag=${tag%% *}
+			break
+			;;
 		esac
-	fi
+	done <"$BATS_TEST_FILENAME"
 	bats_test_function --tags "$tag" --description "$1" -- "${@:2}"
 }
 

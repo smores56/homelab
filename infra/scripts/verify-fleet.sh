@@ -60,7 +60,7 @@
 #
 # Knobs: FLEET_TIMEOUT (10 s), FLEET_CERT_MIN_DAYS (14), FLEET_TAILNET_SUFFIX,
 # FLEET_CAFILE, TAILSCALE_BIN, GETENT_BIN, CURL_BIN and OPENSSL_BIN; the CAA check
-# keeps its own and reads DIG_BIN and OPENSSL_BIN from here. tests/fleet/check.bats
+# keeps its own and reads DIG_BIN and OPENSSL_BIN from here. infra/scripts/tests/check.bats
 # drives all of this code offline through stub binaries.
 set -uo pipefail
 

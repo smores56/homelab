@@ -111,7 +111,7 @@ jobs:
             -e "ARCH=$(uname -m)" -v "$PWD:/repo:ro" -v "$work:/pair" "$RELEASE" \
             bash -ec '
               dnf5 -y install -q cpio
-              exec /repo/lib/sysext/terra-pair.sh --releasever "$RELEASEVER" \
+              exec /repo/infra/lib/sysext/terra-pair.sh --releasever "$RELEASEVER" \
                 --arch "$ARCH" --packages "/repo/hosts/$HOST/sysext/packages.txt" \
                 --payload /pair/payload --nevra "/pair/$HOST.nevra"'
           # The container wrote as root; the line and the digest below are the
@@ -184,7 +184,7 @@ jobs:
             -e "ARCH=$(uname -m)" -v "$GITHUB_WORKSPACE:/repo" "$RELEASE" \
             bash -ec '
               dnf5 -y install -q cpio
-              exec /repo/lib/sysext/terra-pair.sh --releasever "$RELEASEVER" \
+              exec /repo/infra/lib/sysext/terra-pair.sh --releasever "$RELEASEVER" \
                 --arch "$ARCH" --packages "/repo/hosts/$HOST/sysext/packages.txt" \
                 --payload /repo/build/sysext/payload \
                 --nevra "/repo/build/sysext/$HOST.nevra"'

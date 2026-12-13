@@ -179,7 +179,7 @@ range, and includes the linked files in a folder zip. The image build re-proves
 the listing, the `206`, the `207`, the folder zip and the zero-write property
 against the packaged copyparty in `hosts/edge/Containerfile`'s smoke step, over a
 scratch volume whose only entry is a symlink outside it; `hosts/edge/check.sh`
-holds the step's flags and `tests/image/edge-image.bats` holds the checker to
+holds the step's flags and `hosts/edge/tests/edge-image.bats` holds the checker to
 mutations, so a version that stopped following the symlinks fails the build
 rather than serving empty folders.
 

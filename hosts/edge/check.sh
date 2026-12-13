@@ -6,7 +6,7 @@
 # The image is the edge's whole configuration, so the shape an on-box verify
 # proved at runtime is asserted here against the tree the
 # image ships: hosts/edge/rootfs, the Containerfile that copies it, the pins it
-# builds from, and the workflow that publishes it. tests/image/edge-image.bats
+# builds from, and the workflow that publishes it. hosts/edge/tests/edge-image.bats
 # drives this file and reverts each invariant one at a time, so a check that
 # cannot fail for the reason it exists is a failing test rather than a silent one.
 #
@@ -399,7 +399,7 @@ base_is_a_stream_tag() {
 workflow_filters() { sed -n '/^ *paths:/,/^ *[a-z-]*:$/p' "$1" | sed -n 's/^ *- "\(.*\)"$/\1/p'; }
 
 # The checker is only as good as the CI that runs it. The suite that carries this
-# file is tests/image/edge-image.bats, selected through tests/tags.tsv: a
+# file is hosts/edge/tests/edge-image.bats, selected through tests/tags.tsv: a
 # pull_request workflow runs tests/tags.sh over the diff and executes exactly the
 # suites it names. So the row has to select that suite for the edge tree, and the
 # workflow that runs the selector must not filter the paths it runs on -- a filter
@@ -413,7 +413,7 @@ pull_request_runs_this_checker() {
     # Command substitution, not a pipe into `grep -q`: pipefail (set above) makes
     # a producer that dies of SIGPIPE after grep's early exit fail the check.
     selected=$(sh "$repo/tests/tags.sh" hosts/edge/Containerfile)
-    grep -qxF tests/image/edge-image.bats <<<"$selected" || return 1
+    grep -qxF hosts/edge/tests/edge-image.bats <<<"$selected" || return 1
   fi
   for workflow in "$repo"/.github/workflows/*.yml; do
     [[ -e $workflow ]] || continue

@@ -87,7 +87,7 @@ exempt=(
   infra/scripts/check/names.sh
   infra/scripts/check/names.allowlist
   infra/scripts/check/names.shadow
-  tests/fleet/names.bats
+  infra/scripts/tests/names.bats
 )
 
 # The nominal name of each host tree's machine: the identity bucket, and the one

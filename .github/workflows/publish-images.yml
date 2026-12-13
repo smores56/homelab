@@ -20,7 +20,7 @@
 #
 # The filter below is the union of that mapping, so a run starts only for a path
 # some row is built from -- a docs, tests or CI-only change publishes nothing at
-# all. `tests/image/publish-workflows.bats` holds the filter and the mapping to
+# all. `infra/scripts/tests/publish-workflows.bats` holds the filter and the mapping to
 # the tree in both directions.
 #
 # The three images that are not rows are not application images: the server, the

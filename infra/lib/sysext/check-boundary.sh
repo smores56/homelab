@@ -84,7 +84,7 @@ done
 quadlets=/usr/share/containers/systemd
 # The podman rule is infra/lib/sysext/stage.sh's generated_unit: the file name is not
 # the unit, and a kind added there has to be added here. A test in
-# tests/image/sysext-boundary.bats holds the three copies together.
+# infra/lib/sysext/tests/sysext-boundary.bats holds the three copies together.
 generated_unit() {
   local stem=${1%.*} kind=${1##*.}
   case $kind in

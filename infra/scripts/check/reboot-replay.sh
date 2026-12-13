@@ -116,7 +116,7 @@ frozen_header() {
 #   infra/scripts/check/reboot-replay.sh --write
 #
 # Nothing else writes it, so a reclassification nobody meant fails
-# tests/image/reboot-replay.bats.
+# infra/scripts/tests/reboot-replay.bats.
 HEADER
   printf 'commit\tserver\tedge\tlaptop\ttang\tpath\n'
 }

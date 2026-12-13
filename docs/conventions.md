@@ -129,9 +129,15 @@ apps/images/         only images with no application source
 user/           human-interactive domain imported from dotfiles, own gate
 infra/scripts/        shared CI, deploy, and operator scripts
 infra/scripts/check/  the repo-wide checkers, one file per subject
-tests/          bats suites for host and shell contracts
+infra/tofu/           the Cloudflare OpenTofu config
+secrets/        SOPS ciphertext and its index
+tests/          the gate harness: selector, skip budgets, fixtures, helpers
 docs/           flat topic pages
 ```
+
+A suite lives beside the package it owns: `hosts/<host>/tests/`,
+`infra/.../tests/`, `apps/<name>/tests/`, `docs/tests/`. `tests/` holds no
+subject suite, only the harness every suite loads.
 
 - `libs/`, `bootc/`, a top-level `units/`, and a top-level `ignition/` do not
   exist: each has folded into `infra/lib/` or into its host root.

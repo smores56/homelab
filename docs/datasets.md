@@ -91,7 +91,7 @@ not therefore refused.
 mounts a `/srv` path no dataset row covers, that names an unclean source path,
 or that hides a volume in `PodmanArgs=`, where the table cannot see it.
 `dataset_mount_findings`, `dataset_volume_finding` and `dataset_for_path` in the
-table are the same rule the check calls, and `tests/core/storage-layout.bats`
+table are the same rule the check calls, and `hosts/server/tests/storage-layout.bats`
 tests them directly with fixture Quadlets.
 
 A writable mount is an access proxy, not a proof of content: the layout column

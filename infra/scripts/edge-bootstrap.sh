@@ -38,7 +38,7 @@
 # Idempotent: every step writes the same file, starts the same unit, or records
 # the same commit, and the summary says what a re-run left alone.
 #
-# Every knob is environment-overridable so tests/deploy/edge-bootstrap.bats can
+# Every knob is environment-overridable so hosts/edge/tests/edge-bootstrap.bats can
 # drive this exact code against a throwaway tree. Production sets none of them.
 #
 set -euo pipefail

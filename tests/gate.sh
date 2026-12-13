@@ -84,7 +84,7 @@ all_suites() { # every suite in the worktree, the set AGENTS.md names
   # A staged deletion still sits in the index, and bats aborts the whole run
   # on one missing file, so the index alone is not the answer.
   git ls-files --cached --others --exclude-standard |
-    awk '/^tests\/.*\.bats$/ { print }' |
+    awk '/\.bats$/ && $0 !~ /^user\// { print }' |
     while IFS= read -r file; do
       [ -f "$root/$file" ] && printf '%s\n' "$file"
     done
@@ -118,7 +118,7 @@ unclaimed() {
 }
 
 build_plan() {
-  all_count=$(find "$root/tests" -name '*.bats' -type f | wc -l)
+  all_count=$(all_suites | wc -l)
   plan_pytest=''
   if $full || [ "${GATE_FULL:-0}" = 1 ]; then
     plan_suites=$(all_suites)

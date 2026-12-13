@@ -270,7 +270,7 @@ Stop and read the state; do not continue and do not improvise a workaround.
 - **P4 or P5 fails.** Rewrite `disk` and re-render, or restore the signing key from
   the kit and re-publish before pinning a digest.
 - **The render shows `keyFile` or a second LUKS device.** Fix
-  `hosts/server/ignition/smortress.bu`, re-run `bats tests/image/ignition-boundary.bats`.
+  `hosts/server/ignition/smortress.bu`, re-run `bats hosts/server/tests/ignition-boundary.bats`.
 - **No `p4`, or `blkid` exits 0 on `luks-root`.** Re-run the install; `wipefs -a`
   the target from the live media first if it fails again.
 - **No `/etc/ucore-autorebase/unverified` marker** (or, one stage later, no
@@ -2575,7 +2575,7 @@ and pages if one refuses, and `infra/lib/sysext/check-boundary.sh` refuses a ret
 name the tree still ships. The live check is `systemctl is-enabled <name>`, which
 must answer `not-found` after that run.
 
-`bats tests/image/sysext-boundary.bats` holds the boundary, and
+`bats infra/lib/sysext/tests/sysext-boundary.bats` holds the boundary, and
 `hosts/server/check.sh` holds the symlink and the timer's home. Watch the next
 run with the three commands at the top.
 

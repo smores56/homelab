@@ -30,19 +30,24 @@ planned() {  # planned: the suites a plan printed, in order
     printf '%s\n' "$output" | awk 'seen { print } /^suites: / { seen = 1 }'
 }
 
+suite_count() {  # every machine suite in the tree, wherever it lives
+    git -C "$repo_root" ls-files --cached --others --exclude-standard |
+        awk '/\.bats$/ && $0 !~ /^user\//' | wc -l
+}
+
 @test "plan prints the affected plan and where it came from" {
-    run sh "$gate" plan tests/lint.bats
+    run sh "$gate" plan infra/tests/lint.bats
     assert_success
     assert_line "source: affected"
     assert_line "suites: 1"
-    assert_line "tests/lint.bats"
+    assert_line "infra/tests/lint.bats"
 }
 
 @test "plan --full names every suite in the tree" {
     run sh "$gate" plan --full
     assert_success
     assert_line "source: full"
-    total=$(find tests -name '*.bats' -type f | wc -l)
+    total=$(suite_count)
     assert_line "suites: $total"
     assert_equal "$(planned | wc -l)" "$total"
 }
@@ -50,7 +55,7 @@ planned() {  # planned: the suites a plan printed, in order
 @test "a path no row claims is reported as a fallback, not as affected" {
     # The table's safety net runs everything; the plan has to say why, or the
     # next unclaimed path costs a full run with no signal.
-    total=$(find tests -name '*.bats' -type f | wc -l)
+    total=$(suite_count)
     run sh "$gate" plan no/such/path.txt
     assert_success
     assert_line "source: fallback"
@@ -59,7 +64,7 @@ planned() {  # planned: the suites a plan printed, in order
 
 @test "a harness change is an affected plan that happens to be every suite" {
     # tests/helpers.bash is in the `all` row, which is a claim like any other.
-    total=$(find tests -name '*.bats' -type f | wc -l)
+    total=$(suite_count)
     run sh "$gate" plan tests/helpers.bash
     assert_success
     assert_line "source: affected"
@@ -110,13 +115,13 @@ planned() {  # planned: the suites a plan printed, in order
 # suites, all of them for files that no longer exist, which the plan then reads
 # as suites to order. A write drops what the tree no longer has.
 @test "a write drops the entries of suites that no longer exist" {
-    printf '{"version":1,"suites":{"tests/core/gone.bats":{"seconds":9},"tests/lint.bats":{"seconds":1}}}\n' \
+    printf '{"version":1,"suites":{"tests/core/gone.bats":{"seconds":9},"infra/tests/lint.bats":{"seconds":1}}}\n' \
         >"$GATE_CACHE/timings.json"
 
     run sh "$gate" run --suite "$passing"
     assert_success
     jq -e '.suites | has("tests/core/gone.bats") | not' "$GATE_CACHE/timings.json"
-    jq -e '.suites | has("tests/lint.bats")' "$GATE_CACHE/timings.json"
+    jq -e '.suites | has("infra/tests/lint.bats")' "$GATE_CACHE/timings.json"
 }
 
 @test "a failing suite does not stop the others in the same run" {
@@ -165,7 +170,7 @@ planned() {  # planned: the suites a plan printed, in order
 
 @test "the plan is exactly what tests/tags.sh selects" {
     # Ordering and naming are the runner's; the membership is the selector's.
-    for path in tests/lint.bats tests/core/app-quadlets-images.bats docs/secrets.md infra/scripts/deploy-state.sh; do
+    for path in infra/tests/lint.bats hosts/server/tests/app-quadlets-images.bats docs/secrets.md infra/scripts/deploy-state.sh; do
         run sh "$gate" plan "$path"
         assert_success
         selected=$(sh "$repo_root/tests/tags.sh" "$path" | sed '/^$/d' | sort)
@@ -175,7 +180,7 @@ planned() {  # planned: the suites a plan printed, in order
 @test "a fallback needs a path that selects everything on its own" {
     # `.gitignore` is in `none` and selects nothing; paired with a harness file
     # it must not make the plan look like the table failed open.
-    total=$(find tests -name '*.bats' -type f | wc -l)
+    total=$(suite_count)
     run sh "$gate" plan .gitignore tests/helpers.bash
     assert_success
     assert_line "source: affected"
@@ -183,10 +188,10 @@ planned() {  # planned: the suites a plan printed, in order
 }
 
 @test "run works from a subdirectory of the checkout" {
-    run bash -c "cd '$repo_root/tests' && sh '$gate' plan tests/lint.bats"
+    run bash -c "cd '$repo_root/tests' && sh '$gate' plan infra/tests/lint.bats"
     assert_success
     assert_line "source: affected"
-    assert_line "tests/lint.bats"
+    assert_line "infra/tests/lint.bats"
 }
 
 @test "a one-job pool runs instead of failing" {
@@ -213,10 +218,10 @@ planned() {  # planned: the suites a plan printed, in order
     for _ in 1 2 3 4 5; do
         sh "$gate" plan --full >"$BATS_TEST_TMPDIR/full.out" &
         one=$!
-        sh "$gate" plan tests/lint.bats >"$BATS_TEST_TMPDIR/one.out" &
+        sh "$gate" plan infra/tests/lint.bats >"$BATS_TEST_TMPDIR/one.out" &
         two=$!
         wait "$one" "$two"
-        grep -qx "tests/lint.bats" "$BATS_TEST_TMPDIR/one.out" || return 1
+        grep -qx "infra/tests/lint.bats" "$BATS_TEST_TMPDIR/one.out" || return 1
         grep -qx "suites: 1" "$BATS_TEST_TMPDIR/one.out" || return 1
         grep -qx "source: full" "$BATS_TEST_TMPDIR/full.out" || return 1
     done
@@ -309,7 +314,7 @@ zero=0000000000000000000000000000000000000000
     assert_success
     assert_line "pytest: $total directories"
 
-    run sh "$gate" plan tests/lint.bats
+    run sh "$gate" plan infra/tests/lint.bats
     assert_success
     assert_line "pytest: none"
 }
@@ -357,7 +362,7 @@ zero=0000000000000000000000000000000000000000
     assert_success
     assert_equal "$(printf '%s\n' "$output" | sed '/^$/d' | wc -l)" "$total"
 
-    run sh -c "printf '%s\n' tests/lint.bats | sh tests/pytest-dirs.sh"
+    run sh -c "printf '%s\n' infra/tests/lint.bats | sh tests/pytest-dirs.sh"
     assert_success
     assert_output ""
 }
