@@ -28,7 +28,7 @@ fi
 
 if grep -qF 'spawn zellij terminal -c main' sysext/usr/share/umbriel/config.toml 2>/dev/null &&
   grep -qF 'spawn waterfox' sysext/usr/share/umbriel/config.toml &&
-  grep -qF 'spawn dolphin' sysext/usr/share/umbriel/config.toml &&
+  grep -qF 'spawn thunar' sysext/usr/share/umbriel/config.toml &&
   ! grep -q 'wezterm' sysext/usr/share/umbriel/config.toml; then
   ok "the fallback session opens its apps"
 else
@@ -122,34 +122,32 @@ else
   bad "the backup terminal rides the extension with its closure in the image"
 fi
 
-# The desktop apps ride the extension with the preview stack: their main RPMs
-# carry no /etc defaults or GSettings schemas, so the image owns only their
-# dependency closure. Sushi is the Space Quick Look; kio-extras and the
-# thumbnailers feed Dolphin's own previews.
+# The desktop apps ride the extension: their main RPMs carry no /etc defaults
+# or GSettings schemas, so the image owns only their dependency closure.
 apps_ok=1
-for pkg in krita vlc transmission-gtk dolphin kio-extras ffmpegthumbs \
-  kdegraphics-thumbnailers sushi adw-gtk3-theme; do
+for pkg in krita vlc transmission-gtk adw-gtk3-theme; do
   grep -qxF "$pkg" sysext/packages.txt || apps_ok=0
 done
 if ((apps_ok)) &&
-  ! grep -qE '^ +(.* )?(krita|vlc|transmission-gtk|dolphin|sushi)[ ;]' Containerfile; then
-  ok "the desktop apps and previews ride the extension"
+  ! grep -qE '^ +(.* )?(krita|vlc|transmission-gtk)[ ;]' Containerfile; then
+  ok "the desktop apps ride the extension"
 else
-  bad "the desktop apps and previews ride the extension"
+  bad "the desktop apps ride the extension"
 fi
 
-# The closure keeps a dependency subpackage the app's name prefixes: dolphin
-# links to dolphin-libs and vlc's GUI is vlc-gui-qt. A bare `-$pkg-*` delete
-# takes them from the image too, leaving a library neither side carries.
+# The closure keeps a dependency subpackage the app's name prefixes: vlc's GUI
+# is vlc-gui-qt. A bare `-$pkg-*` delete takes them from the image too,
+# leaving a library neither side carries.
 if grep -qF 'rm -f /tmp/deps/"$pkg"-[0-9]*.rpm' Containerfile; then
   ok "the image deletes only the named RPMs, not their dependency subpackages"
 else
   bad "the image deletes only the named RPMs, not their dependency subpackages"
 fi
 
-# Thunderbird ships /etc defaults and Evince needs a compiled GSettings schema,
-# so both stay image packages rather than extension payloads.
-if grep -qE '^ +(.* )?thunderbird evince[ ;]' Containerfile; then
+# Thunar and tumbler ship /etc/xdg defaults, Thunderbird ships /etc defaults and
+# Evince needs a compiled GSettings schema, so all of them stay image packages
+# rather than extension payloads.
+if grep -qE '^ +(.* )?thunderbird evince thunar tumbler[ ;]' Containerfile; then
   ok "the /etc and GSettings apps stay in the image"
 else
   bad "the /etc and GSettings apps stay in the image"
