@@ -3,9 +3,10 @@
 # The owner guard for the code that decides what CI runs (infra/scripts/check/ci-owner-guard.sh).
 #
 # A same-repo pull request runs the head's copy of the workflow file, and the
-# workflow plus the selector decide which suites the one required check runs, so
-# a diff that edits any of them must come from the owner. The guard is a script
-# and not a workflow step so this suite can hold it to that.
+# workflow, the selector and the Pants graph decide which suites the one
+# required check runs, so a diff that edits any of them must come from the
+# owner. The guard is a script and not a workflow step so this suite can hold it
+# to that.
 #
 #   bats infra/scripts/tests/ci-guard.bats
 load ../../../tests/helpers
@@ -46,6 +47,18 @@ guard_on() {  # guard_on <actor> <path...>: the guard's status and output
     guard_on someone .github/workflows/ci.yml
     assert_failure 1
     assert_output --partial ".github/workflows/ci.yml decides this check"
+}
+
+@test "another actor may not edit the Pants graph" {
+    guard_on someone infra/scripts/pants-build.py
+    assert_failure 1
+    assert_output --partial "infra/scripts/pants-build.py decides this check"
+}
+
+@test "another actor may not edit the Pants configuration" {
+    guard_on someone pants.toml
+    assert_failure 1
+    assert_output --partial "pants.toml decides this check"
 }
 
 @test "another actor may land a diff that touches none of the guarded paths" {

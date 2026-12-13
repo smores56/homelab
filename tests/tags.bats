@@ -165,12 +165,65 @@ suites() {  # every machine suite path, one per line
 }
 
 @test "all holds the files that decide what runs" {
-    # The selector, the helper every suite loads, and the hook change which
-    # suites run, so a change to them has to run everything once. Exact list:
-    # `tags.tsv` and `tags.bats` assert the table instead, and the ratchet below
-    # covers them, so dropping a harness file is a deliberate edit here.
+    # The selector, the helper every suite loads, the Pants graph and its
+    # configuration, and the hook change which suites run, so a change to them
+    # has to run everything once. Exact list: `tags.tsv` and `tags.bats` assert
+    # the table instead, and the ratchet below covers them, so dropping a
+    # harness file is a deliberate edit here.
     all=$(awk -F'\t' '$1 == "all" { print $2 }' "$tags_file")
-    assert_equal "$all" "tests/tags.sh tests/helpers.bash .githooks/*"
+    assert_equal "$all" "tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py"
+}
+
+@test "the Pants graph is generated from the table" {
+    # Pants cannot discover that a Bats suite reads a config file, so the graph
+    # is generated from the same rows tags.sh reads. This holds the generator
+    # to the three properties selection depends on: a suite depends on every
+    # file its row names, the all row reaches every target, and a path no row
+    # claims depends on every target (Pants' half of tags.sh's fail-open).
+    fixture=$BATS_TEST_TMPDIR/pants
+    mkdir -p "$fixture/demo/tests" "$fixture/apps/demo/tests" "$fixture/tests"
+    git -C "$fixture" init -q
+    printf '%s\n' \
+        'all	tests/harness.sh' \
+        'demo	demo/tests/a.bats demo/config.ini' \
+        'none	.gitignore' \
+        >"$fixture/tests/tags.tsv"
+    printf '%s\n' '#!/bin/sh' >"$fixture/tests/harness.sh"
+    printf '%s\n' '@test "a" { true; }' >"$fixture/demo/tests/a.bats"
+    printf '%s\n' 'value' >"$fixture/demo/config.ini"
+    printf '%s\n' 'orphan' >"$fixture/orphan.txt"
+    printf '%s\n' 'value' >"$fixture/pyproject.toml"
+    printf '%s\n' 'x = 1' >"$fixture/apps/demo/main.py"
+    printf '%s\n' 'def test_x(): pass' >"$fixture/apps/demo/tests/test_demo.py"
+    git -C "$fixture" add -A
+
+    target() { printf '%s' "$1" | sha1sum | cut -c1-12; }
+
+    run python3 "$repo_root/infra/scripts/pants-build.py" --root "$fixture"
+    assert_success
+    assert_output --partial "unowned path selects every suite: orphan.txt"
+
+    build=$fixture/BUILD
+    run sed -n '/name="bats-demo"/,/^)/p' "$build"
+    assert_success
+    assert_output --partial ":f_$(target demo/tests/a.bats)"
+    assert_output --partial ":f_$(target demo/config.ini)"
+    assert_output --partial ":f_$(target tests/harness.sh)"
+    assert_output --partial ":f_$(target orphan.txt)"
+
+    run sed -n '/name="pytest"/,/^)/p' "$build"
+    assert_success
+    assert_output --partial ":f_$(target apps/demo/main.py)"
+    assert_output --partial ":f_$(target pyproject.toml)"
+
+    run grep -F "//:bats-demo	demo/tests/a.bats" "$fixture/.pants-suites.tsv"
+    assert_success
+
+    cp "$build" "$BATS_TEST_TMPDIR/BUILD.first"
+    run python3 "$repo_root/infra/scripts/pants-build.py" --root "$fixture"
+    assert_success
+    run cmp "$BATS_TEST_TMPDIR/BUILD.first" "$build"
+    assert_success
 }
 
 # --- the ratchet -------------------------------------------------------------
@@ -440,6 +493,13 @@ hosts/server/tests/storage-layout.bats"
     # The user gate is independent: a dotfile change must not pull the machine
     # suites in, and must not fall open to every suite either.
     run sh "$tags_sh" user/common/.config/fish/config.fish
+    assert_output ""
+}
+
+@test "a user markdown file selects no machine suite" {
+    # The docs row's `*.md` is broad enough to match user/README.md; the domain
+    # row owns the path outright, so the machine docs suite does not run for it.
+    run sh "$tags_sh" user/README.md
     assert_output ""
 }
 

@@ -37,6 +37,12 @@ concurrency:
 # (tags.sh's fail-open), and then the folded checks run too, so a table that
 # stops covering the tree runs more than needed, never less.
 #
+# Pants reads the same table as a generated target graph. `check` regenerates it
+# and, on a diff, refuses a run whose Pants targets and tags.sh suites disagree;
+# a run with no diff (the nightly, a dispatch) executes `pants test ::` instead
+# of the bats runner, so the full suite proves the graph rather than only
+# comparing it. Neither reader can silently narrow the other.
+#
 # The pre-merge plan stays a job rather than a step: a reusable workflow cannot
 # be a step, and the plan needs its own `cloudflare-plan` environment, which the
 # required check must never hold. It runs on every pull request and its own
@@ -158,6 +164,11 @@ jobs:
           if [[ $(sort "$suites") == "$all" ]]; then
             fallback=true
           fi
+          nodiff=false
+          if [[ -z $base || $base =~ ^0+$ ]]; then
+            nodiff=true
+          fi
+          printf 'base=%s\nnodiff=%s\n' "$base" "$nodiff" >>"$GITHUB_OUTPUT"
           printf 'suites (%s):\n' "$(wc -l <"$suites")"
           sed 's/^/  /' "$suites"
           # flag <name> <extended regex>: a folded check runs when the diff
@@ -223,6 +234,8 @@ jobs:
           fi
 
       - uses: ./.github/actions/install-ci-tools
+        with:
+          pants: true
 
       - name: install pinned butane
         # The image suites render the Ignition configs, and a render without
@@ -257,10 +270,50 @@ jobs:
           fi
           unshare --map-root-user true
 
+      # Pants reads the same tests/tags.tsv as tags.sh, through a graph this
+      # step regenerates. A diff can only cost the bats runner time if both
+      # readers name the same suites first. A run with no diff (the nightly, a
+      # dispatch) is the opposite: Pants executes the full suite, which is how
+      # the graph itself is verified instead of only compared. A generator or
+      # Pants failure fails the one required check; an empty selection succeeds
+      # because both readers agree there is no work.
+      - name: pants
+        env:
+          BASE: ${{ steps.select.outputs.base }}
+          NODIFF: ${{ steps.select.outputs.nodiff }}
+        run: |
+          set -euo pipefail
+          python3 infra/scripts/pants-build.py
+          full=$NODIFF
+          if [[ $full != true ]] &&
+            [[ $(comm -12 <(sort "$RUNNER_TEMP/changed") <(sort .pants-invisible.tsv) | wc -l) -gt 0 ]]; then
+            # The laptop config is an absolute symlink Pants cannot scan, so a
+            # diff touching it cannot select a target. The table's row still
+            # names the suite; Pants falls back to the whole graph instead of
+            # silently selecting nothing.
+            printf 'a changed path is invisible to Pants; running the full suite\n'
+            full=true
+          fi
+          if [[ $full == true ]]; then
+            pants test ::
+            exit 0
+          fi
+          pants --changed-since="$BASE" --changed-dependents=transitive list \
+            --filter-target-type=test_shell_command >"$RUNNER_TEMP/pants-targets"
+          awk -F'\t' 'NR == FNR { suite[$1] = $2; next } ($0 in suite) { print suite[$0] }' \
+            .pants-suites.tsv "$RUNNER_TEMP/pants-targets" | sort -u >"$RUNNER_TEMP/pants-suites"
+          sort -u "$RUNNER_TEMP/suites" >"$RUNNER_TEMP/selector-suites"
+          if ! diff -u "$RUNNER_TEMP/selector-suites" "$RUNNER_TEMP/pants-suites"; then
+            printf '::error::Pants and tests/tags.sh select different suites\n'
+            exit 1
+          fi
+
       # Exactly the selected files, and nothing else: tags.sh already decided
       # which suites the diff selects, so no tag filter narrows this further. An
-      # empty selection runs nothing and still succeeds (a `none` row only).
+      # empty selection runs nothing and still succeeds (a `none` row only). A
+      # run with no diff is the pants step's full execution instead.
       - name: bats
+        if: steps.select.outputs.nodiff != 'true'
         run: |
           set -euo pipefail
           if [[ ! -s $RUNNER_TEMP/suites ]]; then
@@ -279,18 +332,13 @@ jobs:
       # One invocation per tests directory. The root run cannot work: two apps
       # ship a tests/test_proxy.py, and pytest maps both to `tests.test_proxy`
       # unless the whole tree is one package. Per directory keeps every suite
-      # and lets a colocated helper import its sibling by bare name.
+      # and lets a colocated helper import its sibling by bare name. A run with
+      # no diff skips this step: the pants step's full execution runs pytest.
       - name: pytest
-        if: steps.select.outputs.pytest == 'true'
+        if: steps.select.outputs.nodiff != 'true' && steps.select.outputs.pytest == 'true'
         run: |
           set -euo pipefail
-          if [[ -s $RUNNER_TEMP/changed ]]; then
-            mapfile -t suites < <(tests/pytest-dirs.sh <"$RUNNER_TEMP/changed")
-          else
-            # A dispatch or nightly has no diff; the old step ran every
-            # directory, and the full selection is the same set.
-            mapfile -t suites < <(tests/pytest-dirs.sh --all)
-          fi
+          mapfile -t suites < <(tests/pytest-dirs.sh <"$RUNNER_TEMP/changed")
           if [[ ${#suites[@]} -eq 0 ]]; then
             printf 'no pytest directory selected; nothing to run\n'
             exit 0

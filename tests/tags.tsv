@@ -3,7 +3,7 @@
 # `all` runs every suite and `none` runs none; a path no row claims is `all`.
 #
 # The harness decides what runs, so a change to it changes any result: `all`.
-all	tests/tags.sh tests/helpers.bash .githooks/*
+all	tests/tags.sh tests/helpers.bash .githooks/* pants.toml infra/scripts/pants-build.py
 none	.gitignore CODEOWNERS
 # `user/` is the human-interactive domain imported from dotfiles. Its gate is
 # the dotfiles gate run from that directory (`mise run check`), and its CI is
@@ -93,7 +93,7 @@ docs	docs/tests/docs.bats infra/scripts/check/doc-refs.py hosts/*/runbook.md *.m
 tofu-fmt	infra/tofu/tests/tofu-fmt.bats infra/tofu/*
 actionlint	infra/tests/actionlint.bats .github/*
 tofu/check	infra/tofu/tests/check.bats tests/helpers.bash infra/tofu/* infra/scripts/check/tofu-providers.py
-tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv
+tags	tests/tags.bats .github/workflows/*.yml tests/tags.tsv pants.toml infra/scripts/pants-build.py
 gate	tests/gate.bats tests/gate.sh tests/pytest-dirs.sh tests/skips.sh tests/skips.tsv mise.toml mise.lock
 skips	tests/skips.bats tests/skips.sh tests/skips.tsv
 core/agent-recovery	hosts/server/tests/agent-recovery.bats tests/helpers.bash hosts/server/scripts/restic-plane-common.sh hosts/server/scripts/restic-backup.sh hosts/server/scripts/restic-verify.sh hosts/server/scripts/restic-restore-drill.sh hosts/server/units/systemd/restic-* hosts/server/units/systemd/agent-*.service hosts/server/units/systemd/agent-*.service.d/* hosts/server/units/quadlet/agent-*.container hosts/server/scripts/storage-layout.sh

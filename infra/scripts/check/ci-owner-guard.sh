@@ -3,12 +3,15 @@
 #
 #   git diff --name-only <base>...HEAD | ci-owner-guard.sh <actor> <owner>
 #
-# `.github/workflows/` decides which jobs run, and `tests/tags.sh` with
-# `tests/tags.tsv` decides which suites the one required `check` job runs. A same-repo pull request runs the head's copy of the
-# workflow file, so a diff that edits any of them is judged by the code it
-# ships; only the repository owner may edit them (docs/kanbei-critical.md). The
-# guard reads the diff, not the selection: a dispatch or a fresh branch has no
-# diff and passes, and so does a diff that touches none of them.
+# `.github/workflows/` decides which jobs run, `tests/tags.sh` with
+# `tests/tags.tsv` decides which suites the one required `check` job runs, and
+# `pants.toml` with `infra/scripts/pants-build.py` decides the independent
+# Pants graph that check agrees with. A same-repo pull request runs the head's
+# copy of the workflow file, so a diff that edits any of them is judged by the
+# code it ships; only the repository owner may edit them
+# (docs/kanbei-critical.md). The guard reads the diff, not the selection: a
+# dispatch or a fresh branch has no diff and passes, and so does a diff that
+# touches none of them.
 #
 # Exit codes: 0 no guarded path, or the actor is the owner; 1 a guarded path and
 # another actor; 2 usage.
@@ -25,7 +28,7 @@ status=0
 while IFS= read -r path; do
   [[ -n $path ]] || continue
   case $path in
-    .github/workflows/* | tests/tags.sh | tests/tags.tsv) ;;
+    .github/workflows/* | tests/tags.sh | tests/tags.tsv | pants.toml | infra/scripts/pants-build.py) ;;
     *) continue ;;
   esac
   if [[ $actor != "$owner" ]]; then
