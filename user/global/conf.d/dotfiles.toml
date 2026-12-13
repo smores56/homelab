@@ -1,0 +1,175 @@
+# Each directory of the checkout is a dotfile group: its files land in ~ at their
+# own path, and a group's `entries` shape the few that need more than a link. A
+# machine deploys the groups its config.local.toml selects (scripts/detect-envs.sh
+# writes it beside the environments, and the pre-dotfiles hook refuses a list that
+# does not match them); with none selected mise would apply every group. No
+# source here is a path: relative ones start at the group's root.
+
+# Agent skills are linked by scripts/link-sdlc-skills.sh so ai-sdlc and
+# dotfiles skills share ~/.agents/skills; the groups exclude .agents instead
+# of deploying it per-file.
+# Every machine.
+[dotfile_groups.common]
+root = "common"
+exclude = ["__pycache__", ".config/sops/**", ".agents/**"]
+
+[dotfile_groups.common.entries]
+# SOPS is a personal-machine reader; the work Mac has neither the tools nor the
+# identity, so the policy file stops at Linux.
+"~/.config/sops/sops.yaml" = { variants = [{ os = "linux" }] }
+# OpenCode loads these shared files; copies with fixed modes keep the
+# owner's checkout from changing what the owner's client reads.
+"~/.config/opencode/opencode.json" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/cli.json" = { mode = "copy", permissions = "0644" }
+"~/.config/opencode/AGENTS.md" = { mode = "copy", permissions = "0644" }
+# OpenCode skips a symlinked plugin entrypoint, so this one file is deployed as
+# a copy. A helper the entrypoint imports needs its own copy entry; the rest of
+# the plugin tree stays linked.
+"~/.config/opencode/plugins/session-bridge/index.ts" = { mode = "copy", permissions = "0644" }
+# lazygit on macOS reads ~/Library/Application Support unless XDG_CONFIG_HOME is set.
+# config.yml is a template: Noctalia's lazygit template rewrites the theme block
+# in place, and the template pulls that palette in from themes/ instead.
+"~/.config/lazygit/config.yml" = { source = ".config/lazygit/config.yml.tera", mode = "template", variants = [
+  { os = "macos", target = "~/Library/Application Support/lazygit/config.yml" },
+  { default = true },
+] }
+# Rendered so an environment can size the standalone window's font.
+"~/.config/zellij/config.kdl" = { mode = "template" }
+# The backup terminal, rendered to match Zellij's terminal block: same font,
+# palette and opacity, and the same per-machine font size.
+"~/.config/ghostty/config" = { mode = "template" }
+
+# Personal machines (smortress and the laptop): the personal git identity, the
+# smortress SSH routes and the ~/Repos helpers.
+[dotfile_groups.personal]
+root = "personal"
+exclude = [".agents/**"]
+
+[dotfile_groups.personal.entries]
+"~/.config/fish/conf.d/85-personal.fish" = { mode = "template" }
+"~/.config/git/machine.inc" = { mode = "template" }
+# The launchers read the owner's server passwords. Install copies with a fixed
+# mode so an edit in the owner's checkout is not live until an apply.
+"~/.local/bin/opencode" = { mode = "copy", permissions = "0755" }
+"~/.local/bin/opencode-local" = { mode = "copy", permissions = "0755" }
+"~/.local/bin/opencode-assistant" = { mode = "copy", permissions = "0755" }
+
+# smoreswork only: its git identity, work env and fish, and Claude Code, which
+# runs on no other machine.
+[dotfile_groups.work]
+root = "work"
+
+[dotfile_groups.work.entries]
+# The retired personal tailscale and ssh-agent route must never return to the
+# work Mac; the loaded jobs are booted out by the final hook.
+"~/Library/LaunchAgents/dev.sammohr.tailscaled.plist" = { mode = "absent", variants = [{ os = "macos" }] }
+"~/Library/LaunchAgents/dev.sammohr.git-fetch.plist" = { mode = "absent", variants = [{ os = "macos" }] }
+"~/Library/LaunchAgents/dev.sammohr.ssh-agent.plist" = { mode = "absent", variants = [{ os = "macos" }] }
+"~/.local/bin/tailscale" = { mode = "absent", variants = [{ os = "macos" }] }
+"~/.local/bin/tailscaled" = { mode = "absent", variants = [{ os = "macos" }] }
+"~/.local/bin/ssh-agent-smortress" = { mode = "absent", variants = [{ os = "macos" }] }
+"~/.config/git/machine.inc" = { mode = "template" }
+# Claude Code rewrites settings.json, so only the keys this repo owns merge in;
+# its own approvals in the permission arrays are replaced on every apply.
+"~/.claude/settings.json/work" = { source = ".claude-merge/settings.json", merge = true }
+
+# The macOS desktop (desktop-macos): AeroSpace and the screenshot helper.
+[dotfile_groups.desktop-macos]
+root = "desktop-macos"
+
+[dotfile_groups.desktop-macos.entries]
+# The launcher names this machine's one session, so it is rendered here.
+"~/.config/aerospace/aerospace.toml" = { mode = "template" }
+
+# The personal Linux laptop's desktop (desktop-linux). Linux-only entries, so
+# the tree is deployed entry by entry instead of walked.
+[dotfile_groups.desktop-linux]
+root = "desktop-linux"
+exclude = ["/*"]
+
+[dotfile_groups.desktop-linux.entries]
+# Thunar's Preferences and Bulk Rename apps live where the launcher starts
+# nothing, so hidden copies here replace the package's entries.
+"~/.local/share/applications/thunar-settings.desktop" = { variants = [{ os = "linux" }] }
+"~/.local/share/applications/thunar-bulk-rename.desktop" = { variants = [{ os = "linux" }] }
+"~/.local/bin/wallpapers" = { variants = [{ os = "linux" }] }
+"~/.local/bin/umbriel-move" = { variants = [{ os = "linux" }] }
+"~/.local/bin/umbriel-layout" = { variants = [{ os = "linux" }] }
+"~/.local/bin/umbriel-run-or-raise" = { variants = [{ os = "linux" }] }
+# Quadlet units: the Stremio server builds its image from the Containerfile in
+# the same directory, so the server and its GPU passthrough survive a reinstall.
+"~/.config/containers/systemd" = { mode = "symlink-each", variants = [{ os = "linux" }] }
+"~/.config/fish/conf.d/80-linux.fish" = { variants = [{ os = "linux" }] }
+# matcha's account config and its pass_cmd; the work Mac keeps neither.
+"~/.config/matcha" = { mode = "symlink-each", variants = [{ os = "linux" }] }
+"~/.local/bin/matcha-pass" = { variants = [{ os = "linux" }] }
+# The smortress sudo tap's agent socket is a Linux desktop concern.
+"~/.config/shell/env.d/10-ssh-agent.sh" = { variants = [{ os = "linux" }] }
+"~/.config/mimeapps.list" = { mode = "copy", variants = [{ os = "linux" }] }
+# Waterfox recognizes itself by the executable it runs as, /opt/waterfox/waterfox-bin,
+# which the image's own entry does not name (it launches /usr/bin/waterfox, the
+# wrapper). The browser found no entry for itself, so every "set default" wrote a
+# hidden userapp-*.desktop over the list above; this entry names the real binary
+# and keeps the list authoritative.
+"~/.local/share/applications/waterfox.desktop" = { variants = [{ os = "linux" }] }
+"~/.config/umbriel/config.toml" = { mode = "template", variants = [{ os = "linux" }] }
+"~/.local/share/applications/dev.zellij.Zellij.desktop" = { mode = "template", variants = [{ os = "linux" }] }
+# The mailto handler; a copy, unlike the zellij entry, because matcha's own
+# setup-mailto rewrites it with a versioned install path.
+"~/.local/share/applications/matcha.desktop" = { mode = "copy", variants = [{ os = "linux" }] }
+# OpenCode Rune, Obsidian and GIMP are AppImages: the Rune launcher seeds the
+# app's server list and execs the user's AppImage, so mise owns the entry,
+# icons and launcher rather than the app. The retired Electron client's live
+# copies and AppImages are absent, so an apply removes them.
+"~/.local/bin/opencode-rune" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
+"~/.local/bin/opencode-rune-seed" = { mode = "copy", permissions = "0755", variants = [{ os = "linux" }] }
+"~/.local/share/applications/dev.opencode.rune.desktop" = { mode = "copy", permissions = "0644", variants = [{ os = "linux" }] }
+"~/.local/bin/opencode-desktop" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/bin/opencode-desktop-seed" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/applications/ai.opencode.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/Applications/opencode-desktop-linux-x86_64.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/Applications/opencode-desktop-linux-arm64.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/32x32/apps/ai.opencode.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/64x64/apps/ai.opencode.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/128x128/apps/ai.opencode.png" = { variants = [{ os = "linux" }] }
+"~/.local/bin/obsidian" = { variants = [{ os = "linux" }] }
+"~/.local/share/applications/obsidian.desktop" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/32x32/apps/obsidian.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/64x64/apps/obsidian.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/128x128/apps/obsidian.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/512x512/apps/obsidian.png" = { variants = [{ os = "linux" }] }
+"~/.local/bin/gimp" = { variants = [{ os = "linux" }] }
+"~/.local/share/applications/gimp.desktop" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/32x32/apps/gimp.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/64x64/apps/gimp.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/128x128/apps/gimp.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/256x256/apps/gimp.png" = { variants = [{ os = "linux" }] }
+"~/.local/share/icons/hicolor/512x512/apps/gimp.png" = { variants = [{ os = "linux" }] }
+"~/.config/noctalia" = { mode = "symlink-each", variants = [{ os = "linux" }] }
+# Rosé Pine Moon, rendered from the desktop-linux profile's palette vars.
+# libadwaita and GTK3 are Noctalia's built-in GTK templates; the files below
+# only import the stylesheets they generate.
+"~/.config/gtk-4.0/gtk.css" = { mode = "template", variants = [{ os = "linux" }] }
+"~/.config/gtk-3.0/gtk.css" = { mode = "template", variants = [{ os = "linux" }] }
+# Thunderbird is Gecko, so GTK CSS never reaches its chrome: its palette is a
+# userChrome stylesheet. Its start page is the desktop's Glance container, so
+# only the dashboard config is a dotfile here.
+"~/.config/thunderbird/userChrome.css" = { mode = "template", variants = [{ os = "linux" }] }
+# The quadlet in containers/systemd mounts this directory read-only, so the
+# file must be a real copy: a symlink into the checkout does not resolve inside
+# the container.
+"~/.config/glance/glance.yml" = { mode = "copy", variants = [{ os = "linux" }] }
+
+[dotfiles]
+# ssh refuses a group- or other-readable home, key or config. A permissions-only
+# entry repairs the live paths without creating them; the checkout's own config
+# modes stay in bootstrap-task, because apply does not follow a link to its
+# source.
+"~/.ssh" = { permissions = "0700" }
+"~/.ssh/id_smortress" = { permissions = "0600", variants = [{ os = "linux" }] }
+# A bash login reads only ~/.bash_profile, a non-login one only ~/.bashrc.
+"~/.bash_profile/shell-env" = { block = '[ -r "$HOME/.config/shell/env.sh" ] && . "$HOME/.config/shell/env.sh"' }
+"~/.bashrc/shell-env" = { block = '[ -r "$HOME/.config/shell/env.sh" ] && . "$HOME/.config/shell/env.sh"' }
+# macOS /etc/zprofile's path_helper reorders PATH after ~/.zshenv; a block
+# because installers append their own lines here.
+"~/.zprofile/shell-env" = { block = '''emulate sh -c 'f=${XDG_CONFIG_HOME:-$HOME/.config}/shell/env.sh; [ -r "$f" ] && . "$f"; unset f'''' }

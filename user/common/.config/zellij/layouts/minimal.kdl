@@ -1,0 +1,9 @@
+// Stock compact layout: one terminal pane and the compact bar at the bottom.
+// The bar controller is a background plugin, not a pane, so closing the last
+// terminal pane still closes its tab instead of leaving a bar-only tab behind.
+layout {
+    pane
+    pane size=1 borderless=true {
+        plugin location="compact-bar"
+    }
+}

@@ -5,6 +5,11 @@
 # The harness decides what runs, so a change to it changes any result: `all`.
 all	tests/tags.sh tests/helpers.bash .githooks/*
 none	.gitignore CODEOWNERS
+# `user/` is the human-interactive domain imported from dotfiles. Its gate is
+# the dotfiles gate run from that directory (`mise run check`), and its CI is
+# `.github/workflows/user.yml`; a machine gate selects no suite for it. `user`
+# is a domain row, not a suite path, so the selector prints nothing for it.
+user	user/*
 ci-guard	tests/ci-guard.bats scripts/check/ci-owner-guard.sh tests/tags.sh tests/tags.tsv
 core/agent-pages-migration	tests/core/agent-pages-migration.bats tests/helpers.bash hosts/server/scripts/migrate-agent-pages.sh
 core/app-quadlets-images	tests/core/app-quadlets-images.bats tests/core/app-quadlets-lib.bash tests/helpers.bash hosts/server/units/quadlet/* hosts/server/units/systemd/* hosts/server/* scripts/quadlet-images.sh hosts/server/scripts/storage-layout.sh images/assistant/* images/agent-runtime/* scripts/install-ci-tools.sh lib/pins.env

@@ -1,0 +1,28 @@
+# 120 columns is the width prose is edited at, so the formatter and MD013 agree
+# with it. Reflow is what makes MD013's fix wrap a long paragraph; without it
+# `rumdl fmt -` reports the line and leaves it alone. semantic-line-breaks ends
+# lines at sentences first and only reaches for clause punctuation or a
+# conjunction when a sentence would cross the limit, so a paragraph keeps
+# meaningful lines instead of greedily filled ones. This lives under
+# ~/.config/rumdl/ because that is where rumdl looks for user-level config when
+# no project config exists; the formatter feeds it stdin, so the working
+# directory decides discovery.
+[global]
+line-length = 120
+
+[MD013]
+reflow = true
+reflow-mode = "semantic-line-breaks"
+
+# MD009 (trailing spaces) fires mid-sentence while typing and is fixed by the
+# formatter anyway, so the diagnostic is off.
+[MD009]
+enabled = false
+
+# A note is not a documentation page: it rarely opens with an H1, and a standalone
+# emphasis line is how prose marks a scene break or a piece of correspondence.
+[MD036]
+enabled = false
+
+[MD041]
+enabled = false

@@ -1,0 +1,8 @@
+# macOS on any machine: auto_env (miserc.toml) loads this file and its lock on
+# macOS, ranked below the role environments. The work laptop adds desktop-macos
+# and work, and it is the fleet's only Apple silicon.
+
+[tools]
+# Upstream 0.46.1 carries `zellij terminal`; the remote pane is not used, so
+# track the released build rather than a custom zellij-build pin.
+"aqua:zellij-org/zellij" = { version = "0.46.1", platforms = ["macos-arm64"] }

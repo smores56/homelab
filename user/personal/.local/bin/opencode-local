@@ -1,0 +1,14 @@
+#!/bin/sh
+# The local agent service, kept as a named entry for muscle memory and for a
+# caller that wants the local endpoint after opting into the remote default.
+set -eu
+umask 077
+
+case $0 in
+    */*) self=$0 ;;
+    *) self=$(command -v "$0" 2>/dev/null || printf '%s\n' "$0") ;;
+esac
+dir=$(CDPATH='' cd -- "$(dirname "$self")" && pwd -P)
+OPENCODE_LOCAL=1
+export OPENCODE_LOCAL
+exec "$dir/opencode" "$@"

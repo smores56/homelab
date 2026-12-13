@@ -1,0 +1,32 @@
+# Mitos ships a definition for every server named here, so this file changes
+# only per-language behavior; `ms --health languages` shows what resolves.
+# Mitos's built-in spell checker replaces Helix's harper-ls: en_US ships with
+# the editor and needs no server.
+[[language]]
+name = "python"
+auto-format = true
+language-servers = ["ruff", "basedpyright"]
+
+[[language]]
+name = "json"
+auto-format = false
+
+# oxide first: Mitos takes each feature from the first server offering it, and
+# oxide's backlinks, tags, and daily notes beat a pure linter's. rumdl is a
+# formatter here, not a server: its MD013 reports every paragraph whose sentence
+# packing the reflow will change, which is every paragraph until it is written.
+# Mitos's built-in markdown entry also lists rumdl as a server, so naming the
+# list explicitly keeps it off.
+[[language]]
+name = "markdown"
+auto-format = true
+language-servers = ["markdown-oxide"]
+# --silent keeps remaining diagnostics out of stdout: without it the formatter
+# prepends them to the formatted buffer Mitos reads back.
+formatter = { command = "rumdl", args = ["fmt", "--silent", "-"] }
+spelling.languages = ["en_US"]
+
+[[language]]
+name = "toml"
+auto-format = true
+language-servers = ["taplo"]

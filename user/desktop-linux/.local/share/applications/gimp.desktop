@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=GNU Image Manipulation Program
+Comment=Create images and edit photographs
+Exec=gimp %U
+TryExec=gimp
+Icon=gimp
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;GTK;
+Keywords=image;picture;photo;draw;paint;edit;
+StartupNotify=true
+StartupWMClass=gimp
+MimeType=image/x-xcf;application/pdf;application/postscript;image/apng;image/avif;image/bmp;image/gif;image/heif;image/jp2;image/jpeg;image/jxl;image/openraster;image/png;image/qoi;image/svg+xml;image/tiff;image/vnd.microsoft.icon;image/webp;image/x-exr;image/x-ico;image/x-pcx;image/x-portable-anymap;image/x-psd;image/x-tga;

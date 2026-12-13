@@ -1,0 +1,3 @@
+#!/bin/sh
+# gh loads an extension by this path; the binary is mise's pinned gh-stack.
+exec gh-stack "$@"

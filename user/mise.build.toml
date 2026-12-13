@@ -1,0 +1,22 @@
+# Build-only toolchain for the vendored cbonsai and the YubiKey touch detector.
+# The build tasks reload mise with MISE_ENV=build so these tools exist for the
+# compiles and nowhere else. A task-scoped `tools` table cannot carry
+# conda:ncurses: mise resolves the conda dependency closure into the lockfile but
+# the task installer never reads it.
+[tools]
+"core:zig" = "0.17.1"
+"conda:ncurses" = "6.6"
+# The detector is pure Go; CGO is off because the gpgme detector is patched out.
+"core:go" = "1.27.5"
+# Builds the local OpenCode GUI plugin. Build-only so it never shadows the work
+# Mac's nvm node.
+bun = "1.4.5"
+
+[tasks.cbonsai-build]
+description = "Compile the vendored cbonsai with the build-only toolchain"
+file = "scripts/build-cbonsai.sh"
+
+[tasks.yubikey-touch-detector-build]
+description = "Build the pinned YubiKey touch detector"
+file = "scripts/build-yubikey-touch-detector.sh"
+

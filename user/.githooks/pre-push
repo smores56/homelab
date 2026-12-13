@@ -1,0 +1,17 @@
+#!/bin/sh
+# The gate before any push: the suites the changed paths select, plus the static
+# checks, which always run. CI runs every suite with --jobs.
+# `git config core.hooksPath .githooks` (mise run hooks) enables it.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+# git exports GIT_DIR and friends to a hook; the suite makes fixture repositories.
+. "$root/tests/hook-env-lib.bash"
+# A prior `mise run check` on this exact tree and base already ran the suites
+# and the statics. Only a miss pays for them again, and only a clean miss can
+# stamp: a dirty tree is not the tree the stamp would name.
+. "$root/scripts/check-gate.sh"
+cd "$root"
+if ! gate_stamp_match; then
+    sh "$root/tests/tags.sh" --changed --base origin/main --run
+    gate_stamp_write || :
+fi

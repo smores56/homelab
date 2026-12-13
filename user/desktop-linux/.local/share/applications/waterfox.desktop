@@ -1,0 +1,26 @@
+[Desktop Entry]
+Version=1.0
+Name=Waterfox
+Comment=A lightweight, free and open source web browser built for the modern web
+Exec=/opt/waterfox/waterfox-bin %u
+Icon=waterfox
+Terminal=false
+Type=Application
+MimeType=text/html;text/xml;application/xhtml+xml;application/vnd.mozilla.xul+xml;text/mml;x-scheme-handler/http;x-scheme-handler/https;
+StartupNotify=true
+StartupWMClass=waterfox
+Categories=Network;WebBrowser;
+Keywords=Internet;WWW;Browser;Web;Explorer;
+Actions=new-window;new-private-window;profilemanager;
+
+[Desktop Action new-window]
+Name=Open a New Window
+Exec=/opt/waterfox/waterfox-bin %u
+
+[Desktop Action new-private-window]
+Name=Open a New Private Window
+Exec=/opt/waterfox/waterfox-bin --private-window %u
+
+[Desktop Action profilemanager]
+Name=Open the Profile Manager
+Exec=/opt/waterfox/waterfox-bin --ProfileManager %u

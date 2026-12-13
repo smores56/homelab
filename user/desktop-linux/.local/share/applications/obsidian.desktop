@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Obsidian
+Comment=Markdown-based knowledge base
+Exec=obsidian %U
+TryExec=obsidian
+Icon=obsidian
+Terminal=false
+Categories=Office;
+Keywords=markdown;notes;vault;
+StartupNotify=true
+StartupWMClass=obsidian
+MimeType=text/markdown;application/x-obsidian-canvas;application/x-obsidian-base;x-scheme-handler/obsidian;

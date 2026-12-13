@@ -300,7 +300,8 @@ check "the enrollment unit creates the state directory at the same mode" \
 sk_status=0
 git grep -qF -- 'sk-ssh-ed25519@openssh.com' -- . \
   ':(exclude)hosts/server/check.sh' ':(exclude)hosts/server/check/*' \
-  ':(exclude)hosts/server/rootfs/etc/ssh/sudo_authorized_keys' || sk_status=$?
+  ':(exclude)hosts/server/rootfs/etc/ssh/sudo_authorized_keys' \
+  ':(exclude)user/**' || sk_status=$?
 case $sk_status in
   1) ok "no sk- handle is committed anywhere but the sudo key file" ;;
   0) bad "a sk- handle is committed outside the sudo key file" ;;

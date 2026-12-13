@@ -1,0 +1,298 @@
+# polkit_agent: the lock screen reaches fprintd over D-Bus, so the only elevated
+# step is enrollment (`fprintd-enroll` is auth_self); without this agent polkit
+# has nothing to prompt with and the daemon answers Not Authorized.
+[shell]
+telemetry_enabled = false
+polkit_agent = true
+clipboard_enabled = true
+clipboard_auto_paste = "auto"
+time_format = "{:%-I:%M %p}"
+font_family = "Google Sans Code"
+avatar_path = "~/.config/noctalia/avatar.png"
+# Lock-screen password reveal shows random glyphs rather than the typed text.
+password_style = "random"
+# Volume/brightness OSDs read the compositor's own audio state under Umbriel.
+umbriel_audio_provider_enabled = true
+
+# The niri session saved Print captures to one folder with a readable name.
+# Keep that layout, and also put the PNG on the clipboard (the default), so a
+# screenshot can be pasted straight into chat.
+[shell.screenshot]
+directory = "~/Pictures/Screenshots"
+filename_pattern = "Screenshot from %Y-%m-%d %H-%M-%S"
+save_to_file = true
+copy_to_clipboard = true
+
+# The Tailnet plugin's management actions need Tailscale operator access;
+# smorespro's image grants it at boot, and the README has the one-off command.
+[plugins]
+enabled = ["rylos/tailnet"]
+
+[theme]
+mode = "dark"
+source = "community"
+community_palette = "Rose Pine Moon"
+
+# The builtin umbriel template writes ~/.config/umbriel/noctalia.toml, which
+# Umbriel's optional include picks up. The community templates repaint apps that
+# read their own config instead of the compositor, so they follow the palette.
+# GTK 3 and 4 are Noctalia's too: one apply hook owns both gtk.css files, and
+# the Thunar template is app-scoped CSS layered on top of that one palette.
+[theme.templates]
+builtin_ids = ["btop", "ghostty", "umbriel", "gtk3", "gtk4"]
+community_ids = ["opencode", "zen-browser", "discord", "obsidian", "steam", "bat", "eza", "fzf", "glow", "lazygit", "yazi", "zellij", "thunar"]
+
+[location]
+auto_locate = true
+
+[bar.main]
+position = "top"
+thickness = 28
+padding = 8
+margin_edge = 3
+margin_ends = 3
+margin_opposite_edge = 3
+background_opacity = 0.75
+start = ["launcher", "clock", "sysmon", "media", "workspaces"]
+center = ["active_window"]
+end = ["tray", "tailnet", "notifications", "battery", "volume", "brightness", "control-center"]
+
+[widget.tailnet]
+type = "rylos/tailnet:bar"
+
+[widget.workspaces]
+enabled = false
+hide_when_empty = true
+
+[widget.clock]
+format = "{:%-I:%M %p %a, %b %d}"
+vertical_format = "{:%-I:%M %p}"
+tooltip_format = "{:%-I:%M %p %a, %b %d}"
+
+# The wallpaper timer mirrors smortress's canonical tree here, grouped by
+# aspect. Noctalia's picker, launcher provider and rotation all read these
+# folders; per-monitor directories keep each panel's shape, and recursion lets
+# an output without an override (a newly docked monitor) use the whole pool.
+[wallpaper]
+enabled = true
+directory = "~/Pictures/Wallpapers"
+per_monitor_directories = true
+fill_color = "#232136"
+# Fade in from black at startup so Umbriel's first frame (black) and the splash
+# hand into the wallpaper instead of snapping to it.
+transition = ["fade"]
+transition_duration = 1500
+transition_on_startup = true
+
+[wallpaper.automation]
+enabled = true
+interval_seconds = 1800
+order = "random"
+recursive = true
+
+# DP-1 is the external 5K2K panel and eDP-1 the laptop panel. A rotated panel
+# keeps its folder, so it is cropped into the other shape rather than rebucketed.
+[wallpaper.monitor.DP-1]
+directory = "~/Pictures/Wallpapers/Ultrawide"
+
+[wallpaper.monitor.eDP-1]
+directory = "~/Pictures/Wallpapers/Standard"
+
+[weather]
+enabled = true
+unit = "fahrenheit"
+
+[calendar]
+enabled = true
+
+# Fastmail CalDAV. The account lives here, not in the GUI's settings.toml, so
+# an apply restores it; the password is a file credential that bootstrap
+# decrypts from sops (FASTMAIL_CALENDAR_APP_PASSWORD). The login is the
+# fastmail.com account, not the sammohr.dev alias, and Fastmail's documented
+# root answers PROPFIND with 404 while /dav/ is the discovery root. Empty
+# `calendars` syncs every discovered calendar.
+[calendar.account.fastmail]
+type = "caldav"
+name = "Fastmail"
+provider = "custom"
+server_url = "https://caldav.fastmail.com/dav/"
+username = "sam.mohr@fastmail.com"
+calendars = []
+credential_source = "file"
+password_file = "~/.config/noctalia/fastmail-caldav-password"
+color = "primary"
+
+# Top corners mirror the bar's ends: left opens the launcher, right the control
+# center, so a pointer flick reaches the same panels as a click.
+[hot_corners]
+enabled = true
+
+[hot_corners.top_left]
+action = "launcher"
+
+[hot_corners.top_right]
+action = "control_center"
+
+# Desktop widgets stay off; the bar carries the same information.
+[desktop_widgets]
+enabled = false
+
+[audio]
+enable_overdrive = true
+enable_sounds = true
+
+[nightlight]
+enabled = true
+
+[dock]
+enabled = false
+
+[lockscreen]
+enabled = true
+lock_before_suspend = true
+fingerprint = true
+blur_intensity = 0.4
+tint_intensity = 0.4
+
+# One login box per output, placed against that panel's logical mode: DP-1
+# 3413x1440 (5120x2160 at 1.5), eDP-1 1440x960 (2880x1920 at 2.0). Re-place
+# with the lockscreen widget editor if a panel's scale or mode changes.
+[lockscreen_widgets]
+enabled = true
+schema_version = 2
+widget_order = ["lockscreen-login-box@eDP-1", "lockscreen-login-box@DP-1"]
+
+[lockscreen_widgets.grid]
+cell_size = 16
+major_interval = 4
+visible = true
+
+[lockscreen_widgets.widget."lockscreen-login-box@DP-1"]
+box_height = 196.0
+box_width = 810.0
+cx = 1706.500244140625
+cy = 1318.666748046875
+output = "DP-1"
+placement_height = 1440.0
+placement_width = 3413.0
+rotation = 0.0
+type = "login_box"
+
+[lockscreen_widgets.widget."lockscreen-login-box@DP-1".settings]
+background_color = "surface_container"
+background_opacity = 0.88
+background_radius = 12.0
+center_password_text = false
+input_opacity = 1.0
+input_radius = 6.0
+layout = "regular"
+show_caps_lock = true
+show_keyboard_layout = true
+show_login_button = true
+show_media = true
+show_media_controls = true
+show_password_reveal = true
+show_session_buttons = true
+show_unlock_hint = true
+show_weather = true
+
+[lockscreen_widgets.widget."lockscreen-login-box@eDP-1"]
+box_height = 196.0
+box_width = 810.0
+cx = 720.0
+cy = 778.0
+output = "eDP-1"
+placement_height = 960.0
+placement_width = 1440.0
+rotation = 0.0
+type = "login_box"
+
+[lockscreen_widgets.widget."lockscreen-login-box@eDP-1".settings]
+background_color = "surface_container"
+background_opacity = 0.88
+background_radius = 12.0
+center_password_text = false
+input_opacity = 1.0
+input_radius = 6.0
+layout = "regular"
+show_caps_lock = true
+show_keyboard_layout = true
+show_login_button = true
+show_media = true
+show_media_controls = true
+show_password_reveal = true
+show_session_buttons = true
+show_unlock_hint = true
+show_weather = true
+
+[shell.launcher]
+app_grid = true
+# Open on the flat All list rather than the Recent tab.
+default_view = "all"
+
+[shell.launcher.providers.session]
+global = true
+
+# Panels open as glass over the workspace, and the control center opens near
+# the pointer instead of at a fixed edge.
+[shell.panel]
+open_near_click_control_center = true
+transparency_mode = "glass"
+
+# Only lock, reboot and shutdown are offered in the session menu.
+[[shell.session.actions]]
+action = "lock"
+countdown_seconds = 0.0
+enabled = true
+shortcut = "1"
+variant = "default"
+
+[[shell.session.actions]]
+action = "logout"
+countdown_seconds = 0.0
+enabled = false
+shortcut = "2"
+variant = "default"
+
+[[shell.session.actions]]
+action = "lock_and_suspend"
+countdown_seconds = 0.0
+enabled = false
+shortcut = "3"
+variant = "default"
+
+[[shell.session.actions]]
+action = "reboot"
+countdown_seconds = 0.0
+enabled = true
+shortcut = "4"
+variant = "default"
+
+[[shell.session.actions]]
+action = "shutdown"
+countdown_seconds = 0.0
+enabled = true
+shortcut = "5"
+variant = "destructive"
+
+[shell.window_switcher]
+style = "grid"
+
+[idle]
+behavior_order = ["lock", "screen-off", "suspend"]
+pre_action_fade_seconds = 2.0
+
+[idle.behavior.lock]
+timeout = 600
+action = "lock"
+enabled = true
+
+[idle.behavior.screen-off]
+timeout = 660
+action = "screen_off"
+enabled = true
+
+[idle.behavior.suspend]
+timeout = 900
+action = "lock_and_suspend"
+enabled = true

@@ -1,0 +1,14 @@
+#!/bin/sh
+# The CLI and the agent skills live in smores56/ai-sdlc; this launcher
+# points at the checkout the machine keeps under its repository root. The
+# dotfiles link this file to ~/.local/bin/sdlc, and link-sdlc-skills.sh links
+# the skills. The tree is the ledger, named by $AI_SDLC_STATE.
+set -eu
+
+checkout=${SDLC_CHECKOUT:-$HOME/Repos/github.com/smores56/ai-sdlc}
+if [ ! -r "$checkout/sdlc_commands.py" ]; then
+    printf 'sdlc: %s is missing; clone smores56/ai-sdlc there\n' "$checkout" >&2
+    exit 1
+fi
+
+exec python3 "$checkout/sdlc_commands.py" "$@"

@@ -1,0 +1,25 @@
+#!/bin/sh
+# screenshot region|monitor|window: Umbriel's Print captures on macOS. Each one
+# is saved where Noctalia saves, under its name, and put on the clipboard;
+# macOS's own shortcuts do one or the other and have no focused-window capture.
+set -eu
+
+# The suffix is Noctalia's default append_mode_suffix for the same capture.
+case ${1:-} in
+region) suffix=region && set -- -i ;;
+monitor) suffix=desktop && set -- -D "$(aerospace list-monitors --focused --format '%{monitor-appkit-nsscreen-screens-id}')" ;;
+window) suffix=window && set -- -o -l "$(aerospace list-windows --focused --format '%{window-id}')" ;;
+*)
+    echo 'usage: screenshot region|monitor|window' >&2
+    exit 2
+    ;;
+esac
+
+# Bootstrap creates the folder, and macOS's own captures share it.
+file=$HOME/Pictures/Screenshots/$(date '+Screenshot from %Y-%m-%d %H-%M-%S')-$suffix.png
+screencapture -x "$@" "$file"
+# Esc during a region capture writes no file.
+[ -e "$file" ] || exit 0
+osascript -e 'on run argv' \
+    -e 'set the clipboard to (read (POSIX file (item 1 of argv)) as «class PNGf»)' \
+    -e 'end run' "$file"

@@ -1,0 +1,6 @@
+version: "1"
+aliases:
+    co: pr checkout
+    pv: pr view
+editor: hx
+git_protocol: https

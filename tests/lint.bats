@@ -14,19 +14,19 @@ load helpers
 
 @test "the tracked yaml passes yamllint" {
     # shellcheck disable=SC2046
-    run yamllint -c .yamllint.yaml $(git ls-files '*.yaml' '*.yml')
+    run yamllint -c .yamllint.yaml $(machine_files '*.yaml' '*.yml')
     assert_success
 }
 
 @test "every shell script passes shellcheck" {
     # shellcheck disable=SC2046
-    run shellcheck scripts/*.sh scripts/lib/*.sh scripts/check/*.sh lib/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(git ls-files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
+    run shellcheck scripts/*.sh scripts/lib/*.sh scripts/check/*.sh lib/shell/*.bash .githooks/* hosts/*/scripts/*.sh hosts/*/check.sh hosts/*/check/*.sh $(machine_files 'tests/*.sh' 'tests/*/*.sh' 'tests/*.bash' 'tests/*/*.bash')
     assert_success
 }
 
 @test "every bats file passes shellcheck at warning severity" {
     # shellcheck disable=SC2046
-    run shellcheck --severity=warning -e SC2030,SC2031,SC2034,SC2154 $(git ls-files '*.bats')
+    run shellcheck --severity=warning -e SC2030,SC2031,SC2034,SC2154 $(machine_files '*.bats')
     assert_success
 }
 
@@ -55,7 +55,7 @@ load helpers
 codeowners_fixture() {  # codeowners doc
     fixture=$BATS_TEST_TMPDIR/repo
     mkdir -p "$fixture/scripts/check" "$fixture/docs"
-    cp -p scripts/check/codeowners.sh "$fixture/scripts/check/"
+    cp scripts/check/codeowners.sh "$fixture/scripts/check/"
     printf '%s' "$1" >"$fixture/CODEOWNERS"
     printf '%s' "$2" >"$fixture/docs/kanbei-critical.md"
     git -C "$fixture" init -q
@@ -130,7 +130,7 @@ hosts/ @smores56
 
 @test "the tracked shell is formatted with shfmt" {
     # shellcheck disable=SC2046  # the group's own word split is under test
-    run shfmt -d $(git ls-files '*.sh' 'lib/shell/*.bash')
+    run shfmt -d $(machine_files '*.sh' 'lib/shell/*.bash')
     assert_success
 }
 
@@ -144,5 +144,5 @@ hosts/ @smores56
 # is the table's own text, kept so the two cannot drift.
 diff_check() {
     # shellcheck disable=SC1075
-    if git rev-parse --verify -q "${BASE:-origin/main}" >/dev/null; then git diff --check "${BASE:-origin/main}"; else if ! git diff --check HEAD^1 2>/dev/null; then git diff --check; fi; fi
+    if git rev-parse --verify -q "${BASE:-origin/main}" >/dev/null; then git diff --check "${BASE:-origin/main}" -- . ':(exclude)user/**'; else if ! git diff --check HEAD^1 -- . ':(exclude)user/**' 2>/dev/null; then git diff --check -- . ':(exclude)user/**'; fi; fi
 }

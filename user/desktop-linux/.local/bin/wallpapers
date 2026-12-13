@@ -1,0 +1,126 @@
+#!/bin/sh
+# Mirror smortress's canonical wallpaper tree into ~/Pictures/Wallpapers, where
+# Noctalia's picker and rotation read it. tailscale serve publishes the tree at
+# /wallpapers, device-authenticated, so no credential is needed. The mirror is
+# exact: add images on smortress, not in the local folder.
+# WALLPAPERS_SOURCE, WALLPAPERS_RCLONE and WALLPAPERS_DEST override the defaults.
+set -eu
+
+source=${WALLPAPERS_SOURCE:-}
+dest=${WALLPAPERS_DEST:-$HOME/Pictures/Wallpapers}
+state=${XDG_STATE_HOME:-$HOME/.local/state}/wallpapers
+
+log() { printf 'wallpapers: %s\n' "$*" >&2; }
+usage() {
+    log "usage: wallpapers [sync]"
+    exit 2
+}
+
+find_rclone() {
+    [ -n "${WALLPAPERS_RCLONE:-}" ] && { printf '%s\n' "$WALLPAPERS_RCLONE"; return 0; }
+    for candidate in "$(command -v rclone 2>/dev/null || true)" \
+            "$HOME/.local/bin/rclone" "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims/rclone"; do
+        if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# The tailnet suffix is read from tailscaled rather than pinned here.
+source_url() {
+    if [ -n "$source" ]; then
+        printf '%s\n' "$source"
+        return 0
+    fi
+    # Without jq the parse below yields an empty name, which would blame
+    # tailscaled for a missing package.
+    if ! command -v jq >/dev/null 2>&1; then
+        log "jq is required to read the tailnet name from tailscaled and is not on PATH"
+        return 1
+    fi
+    status=$(tailscale status --json 2>/dev/null) || status=
+    dns=$(printf '%s' "$status" | jq -r '.Self.DNSName // empty' 2>/dev/null) || dns=
+    dns=${dns%.}
+    suffix=${dns#*.}
+    if [ -z "$dns" ] || [ "$suffix" = "$dns" ]; then
+        log "cannot read the tailnet name from tailscaled; set WALLPAPERS_SOURCE"
+        return 1
+    fi
+    printf 'https://smortress.%s/wallpapers/\n' "$suffix"
+}
+
+remote_url() {
+    url=$1
+    case $url in
+        http://* | https://*) ;;
+        *)
+            log "WALLPAPERS_SOURCE must be an http(s) URL, not $url"
+            return 1
+            ;;
+    esac
+    printf ":http,url='%s':" "$url"
+}
+
+# The timer and a manual run must not sync into each other.
+lock() {
+    mkdir -p "$state"
+    exec 9>"$state/lock"
+    if ! flock -n 9; then
+        log "another run holds $state/lock; skipping"
+        exit 0
+    fi
+}
+
+sync_mirror() {
+    rclone_bin=$(find_rclone) \
+        || { log 'rclone is required; run mise bootstrap'; return 1; }
+    url=$(source_url) || return 1
+    remote=$(remote_url "$url") || return 1
+    # Noctalia's startup rotation can run before the first mirror lands and
+    # then wait a full interval; remember whether this run seeds the folder.
+    seeded=0
+    if [ -z "$(find "$dest" -type f -print -quit 2>/dev/null)" ]; then
+        seeded=1
+    fi
+    mkdir -p "$dest"
+    # Probe before syncing, so an unreachable host never empties the mirror.
+    # Top-level entries may be directories (the canonical tree groups images by
+    # aspect), so a --files-only probe reports an exposed tree as empty.
+    if ! listing=$("$rclone_bin" lsf "$remote" --max-depth 1 \
+            --contimeout 20s --timeout 240s --retries 2 2>/dev/null); then
+        log "cannot list $url; keeping the mirrored set"
+        return 1
+    fi
+    if [ -z "$listing" ]; then
+        log "source listing is empty; keeping the mirrored set"
+        return 1
+    fi
+    # Noctalia points one monitor at each aspect folder. A renamed or missing
+    # folder would make rclone delete the local copy and leave that monitor
+    # with nothing, so refuse the sync instead.
+    for aspect in Standard Ultrawide; do
+        if ! printf '%s\n' "$listing" | grep -qx "$aspect/"; then
+            log "source is missing $aspect/; keeping the mirrored set"
+            return 1
+        fi
+    done
+    "$rclone_bin" sync "$remote" "$dest" \
+        --contimeout 20s --timeout 780s --retries 2 --stats 0 || return 1
+    # Noctalia stamped its startup attempt against the empty folder; a random
+    # switch now makes it retry instead of waiting a whole interval.
+    if [ "$seeded" -eq 1 ] && command -v noctalia >/dev/null 2>&1; then
+        noctalia msg wallpaper-random >/dev/null 2>&1 || :
+    fi
+}
+
+case ${1:-sync} in
+    sync)
+        lock
+        sync_mirror
+        ;;
+    *)
+        usage
+        ;;
+esac

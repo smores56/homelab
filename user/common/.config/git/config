@@ -1,0 +1,71 @@
+# The machine.inc include stays last: an include is read where it appears, so a
+# section below it would override the identity it chose.
+[init]
+    defaultBranch = main
+
+[core]
+    pager = delta
+
+[pull]
+    rebase = true
+
+[push]
+    autoSetupRemote = true
+
+[fetch]
+    prune = true
+
+[rebase]
+    autoStash = true
+    autosquash = true
+    updateRefs = true
+
+[merge]
+    conflictstyle = zdiff3
+    # A land is a fast-forward or a squash, never a merge commit.
+    ff = only
+
+[alias]
+    # merge.ff is only, so --ff restores the squash path here.
+    squash = merge --squash --ff
+
+[rerere]
+    enabled = true
+
+[diff]
+    algorithm = histogram
+    colorMoved = default
+
+[interactive]
+    diffFilter = delta --color-only
+
+[delta]
+    navigate = true
+    line-numbers = true
+
+[column]
+    ui = auto
+
+[help]
+    autocorrect = prompt
+
+[credential "https://github.com"]
+    helper =
+    helper = !PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH" gh auth git-credential
+
+[credential "https://gist.github.com"]
+    helper =
+    helper = !PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH" gh auth git-credential
+
+# Every remote goes over https with the machine's token, old ssh remotes too.
+[url "https://github.com/"]
+    insteadOf = git@github.com:
+    insteadOf = ssh://git@github.com/
+
+# Local, untracked settings (maintenance registrations and the like) stay out of
+# this file, so a write never changes the checkout.
+[include]
+    path = ~/.config/git/local.inc
+
+[include]
+    path = ~/.config/git/machine.inc

@@ -198,11 +198,11 @@ keyboards.sammohr.dev {
 }
 
 # The bootstrap installer: `curl -fsSL https://bootstrap.sammohr.dev | sh` reads
-# dotfiles' scripts/bootstrap.sh. The script is the dotfiles repository's, so
-# this name redirects rather than carrying a copy that would drift; main is what
-# a fresh machine should get. A 302 rather than a permanent redirect, because
-# the script changes with the repository, and Caddy terminates TLS here so the
-# name is trusted before the redirect is read.
+# the human-interactive domain's user/scripts/bootstrap.sh. The script is the
+# monorepo's, so this name redirects rather than carrying a copy that would
+# drift; main is what a fresh machine should get. A 302 rather than a permanent
+# redirect, because the script changes with the repository, and Caddy terminates
+# TLS here so the name is trusted before the redirect is read.
 bootstrap.sammohr.dev {
 	tls {
 		key_type p384
@@ -212,5 +212,5 @@ bootstrap.sammohr.dev {
 		}
 	}
 	header X-Robots-Tag noindex
-	redir https://raw.githubusercontent.com/smores56/dotfiles/main/scripts/bootstrap.sh 302
+	redir https://raw.githubusercontent.com/smores56/homelab/main/user/scripts/bootstrap.sh 302
 }

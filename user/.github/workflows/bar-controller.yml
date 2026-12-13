@@ -1,0 +1,91 @@
+name: bar-controller
+
+# The Zellij bar controller is a wasm plugin, not a dotfile: it is built here
+# because it is consumed by the Zellij config and lives in this repository. A
+# branch push builds and tests it; only a main push may publish, and only when
+# the tag does not exist. A built-input change without a VERSION bump fails the
+# release instead of overwriting one, while a workflow-only change keeps the
+# published asset.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - zellij-bar-controller/src/**
+      - zellij-bar-controller/Cargo.toml
+      - zellij-bar-controller/Cargo.lock
+      - zellij-bar-controller/rust-toolchain.toml
+      - zellij-bar-controller/VERSION
+      - .github/workflows/bar-controller.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Install the pinned plugin toolchain
+        working-directory: zellij-bar-controller
+        run: rustup target add wasm32-wasip1
+      - name: Test
+        working-directory: zellij-bar-controller
+        run: cargo test --locked
+      - name: Build
+        working-directory: zellij-bar-controller
+        run: cargo build --locked --release --target wasm32-wasip1
+      - name: Package
+        working-directory: zellij-bar-controller
+        run: |
+          mkdir -p dist
+          cp target/wasm32-wasip1/release/zellij-bar-controller.wasm dist/bar-controller.wasm
+          (cd dist && sha256sum bar-controller.wasm >bar-controller.wasm.sha256sum)
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: bar-controller
+          path: zellij-bar-controller/dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      BEFORE: ${{ github.event.before }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(cat zellij-bar-controller/VERSION)
+          if [[ ! $version =~ ^[1-9][0-9]*$ ]]; then
+            echo "zellij-bar-controller/VERSION must be a positive integer, got '$version'" >&2
+            exit 1
+          fi
+          tag="bar-controller-v$version"
+          built=(zellij-bar-controller/src zellij-bar-controller/Cargo.toml zellij-bar-controller/Cargo.lock zellij-bar-controller/rust-toolchain.toml)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [[ ! $BEFORE =~ ^0+$ ]] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- "${built[@]}"; then
+              echo "no built input changed; $tag stays as published"
+              exit 0
+            fi
+            echo "release $tag already exists; bump zellij-bar-controller/VERSION instead" >&2
+            exit 1
+          fi
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" \
+            --title "bar-controller v$version" \
+            --notes "Zellij bar controller built from zellij-bar-controller/ at $(git rev-parse --short HEAD)."

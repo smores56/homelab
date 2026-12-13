@@ -1,0 +1,8 @@
+[Unit]
+Description=Forward the agent-coding CDP gateway to the browser container
+Requires=browser-cdp-proxy.socket
+After=browser-cdp-proxy.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:9222
+NoNewPrivileges=true

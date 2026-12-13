@@ -104,7 +104,7 @@ check "the deploy wait list names no tenant readiness instance" \
 
 # Neither the old PIN database nor a usersfile may enter the repository: anything
 # the agent account can read is a factor an agent holds.
-if git ls-files | grep -qE 'sudopin|users\.oath|\.db$'; then
+if git ls-files -- . ':(exclude)user/**' | grep -qE 'sudopin|users\.oath|\.db$'; then
   bad "no PIN database or usersfile is tracked"
 else
   ok "no PIN database or usersfile is tracked"

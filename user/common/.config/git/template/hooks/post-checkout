@@ -1,0 +1,35 @@
+#!/bin/sh
+# Git's template hook: `git clone` copies it into the new repository and runs it
+# after the first checkout, so a plain clone joins the background maintenance
+# schedule with no second command. The repos-root guard keeps fixtures and
+# throwaway repositories out of the user's maintenance list.
+root=$(git config --get smores.reposRoot) || exit 0
+[ -n "$root" ] || exit 0
+# A lane may write ~/ for its root; git config hands it back verbatim.
+case $root in "~") root=$HOME ;; "~"/*) root=$HOME${root#\~} ;; esac
+# Physical paths on both sides: the root may sit behind a symlink (~/Repos on
+# smortress), and the hook's cwd arrives resolved.
+root=$(cd "$root" 2>/dev/null && pwd -P) || exit 0
+# The bootstrap walker accepts the same 1..4; a layout outside that is a code
+# change, so a bogus value must not register anything.
+depth=$(git config --get smores.reposDepth 2>/dev/null)
+depth=${depth:-3}
+case $depth in 1|2|3|4) ;; *) exit 0 ;; esac
+here=$(pwd -P)
+case $here/ in
+    "${root%/}"/*) ;;
+    *) exit 0 ;;
+esac
+# A checkout at the declared level, not one nested inside another: the work Mac
+# keeps its clones flat, the personal root hosts <host>/<owner>/<repo>.
+[ "$here" = "${root%/}" ] && exit 0
+rel=${here#"${root%/}"/}
+[ "$(printf '%s\n' "$rel" | awk -F/ '{print NF}')" -eq "$depth" ] || exit 0
+# The global config is a symlink into the dotfiles checkout, so register into the
+# untracked include instead and leave the checkout alone.
+local_cfg=$HOME/.config/git/local.inc
+mkdir -p "${local_cfg%/*}" 2>/dev/null || exit 0
+[ -e "$local_cfg" ] || : >"$local_cfg" 2>/dev/null || exit 0
+git config --get-all maintenance.repo 2>/dev/null | grep -qxF "$here" \
+    || GIT_CONFIG_GLOBAL=$local_cfg git maintenance register >/dev/null 2>&1
+exit 0

@@ -1,0 +1,84 @@
+diff -ruN yubikey-touch-detector-1.15.0/detector/gpg_linux.go nogpg2/detector/gpg_linux.go
+--- yubikey-touch-detector-1.15.0/detector/gpg_linux.go	2026-09-20 18:03:47.000000000 -0400
++++ nogpg2/detector/gpg_linux.go	2026-12-03 00:34:30.412612606 -0500
+@@ -1,3 +1,5 @@
++//go:build ignore
++
+ package detector
+ 
+ import (
+diff -ruN yubikey-touch-detector-1.15.0/detector/gpg_linux_test.go nogpg2/detector/gpg_linux_test.go
+--- yubikey-touch-detector-1.15.0/detector/gpg_linux_test.go	2026-09-20 18:03:47.000000000 -0400
++++ nogpg2/detector/gpg_linux_test.go	2026-12-03 00:34:30.412732469 -0500
+@@ -1,3 +1,5 @@
++//go:build ignore
++
+ package detector
+ 
+ import (
+diff -ruN yubikey-touch-detector-1.15.0/main_linux.go nogpg2/main_linux.go
+--- yubikey-touch-detector-1.15.0/main_linux.go	2026-09-20 18:03:47.000000000 -0400
++++ nogpg2/main_linux.go	2026-12-03 00:34:30.412427349 -0500
+@@ -1,62 +1,12 @@
+ package main
+ 
+ import (
+-	"os"
+-	"path"
+-	"path/filepath"
+-	"strings"
+ 	"sync"
+ 
+-	"github.com/proglottis/gpgme"
+-	log "github.com/sirupsen/logrus"
+-
+ 	"github.com/maximbaz/yubikey-touch-detector/detector"
+ )
+ 
+ func initDetectors(notifiers, exits *sync.Map) {
+ 	go detector.WatchU2F(notifiers)
+ 	go detector.WatchHMAC(notifiers)
+-	initGPGBasedDetectors(notifiers, exits)
+-}
+-
+-func initGPGBasedDetectors(notifiers, exits *sync.Map) {
+-	var gpgPrivateKeysDirPath = path.Join(gpgme.GetDirInfo("homedir"), "private-keys-v1.d")
+-	if _, err := os.Stat(gpgPrivateKeysDirPath); err != nil {
+-		log.Debugf("Directory '%s' does not exist or cannot stat it\n", gpgPrivateKeysDirPath)
+-		return
+-	}
+-
+-	filesToWatch, err := findShadowedPrivateKeys(gpgPrivateKeysDirPath)
+-	if err != nil {
+-		log.Debugf("Error finding shadowed private keys: %v\n", err)
+-		return
+-	}
+-
+-	if len(filesToWatch) == 0 {
+-		log.Debugf("No shadowed private keys found.\n")
+-		return
+-	}
+-
+-	go detector.WatchGPG(filesToWatch, notifiers, exits)
+-}
+-
+-func findShadowedPrivateKeys(folderPath string) ([]string, error) {
+-	var result []string
+-	err := filepath.WalkDir(folderPath, func(path string, info os.DirEntry, err error) error {
+-		if err != nil || info.IsDir() {
+-			return err
+-		}
+-		data, err := os.ReadFile(path)
+-		if err != nil {
+-			return err
+-		}
+-		if strings.Contains(string(data), "shadowed-private-key") {
+-			result = append(result, path)
+-		}
+-		return nil
+-	})
+-	if err != nil {
+-		return nil, err
+-	}
+-	return result, nil
+ }

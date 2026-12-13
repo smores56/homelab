@@ -1,0 +1,146 @@
+# CLI tools for every machine. Bump one at a time, then relock: the common set
+# for both platforms, then the Mac's role environments, whose platform file a
+# Linux host loads only when selected. Platform-only tools live in
+# mise.linux.toml and mise.macos.toml, which auto_env loads on the matching OS.
+#   mise lock --global --platform linux-x64,linux-arm64,macos-arm64
+#   MISE_ENV=macos,desktop-macos,work mise lock --global --platform macos-arm64
+# git is the host's: it bootstraps mise.
+# auto_env (miserc.toml) decides whether the platform files load (mise
+# 2026.12.0), and the gate's `tasks validate` is 2026.12.6; a bootstrap's tool
+# step reads no other floor, so pin the higher here rather than only in the
+# repo's own mise.toml.
+min_version = "2026.12.6"
+
+[settings]
+locked = true
+experimental = true
+# Keep the last run's redacted output for `mise tasks log` after an unattended
+# apply fails.
+task.logs = true
+# mise is installed by scripts/install-mise.sh, so nothing else updates it; the
+# 24h release-age floor still applies. A locked install re-checks provenance
+# where the lockfile recorded it instead of trusting the row.
+self_update.auto = true
+locked_verify_provenance = true
+# The checkout is whatever ~/.config/mise links into, so the root follows it
+# and a moved checkout needs no edit here. canonicalize resolves the link.
+dotfiles.root = "{{ mise_config_dir | canonicalize | dirname }}"
+
+[tools]
+# tofu/opentofu for homelab and the Cloudflare state.
+opentofu = "1.13.11"
+# butane renders homelab's ignition; scripts/render-ignition.sh pins 0.29.x.
+"aqua:coreos/butane" = "0.29.0"
+python = "3.15.3"
+gh = "2.107.0"
+jq = "1.8.2"
+yq = "4.54.3"
+ripgrep = "16.0.0"
+fd = "10.5.2"
+bat = "0.27.0"
+# vfox, not aqua: aqua has no darwin asset and would need cargo on the work Mac.
+eza = "0.23.5"
+"aqua:bootandy/dust" = "1.2.8"
+uv = "0.13.14"
+shellcheck = "0.12.0"
+# shellcheck only lints; shfmt is the shell formatter.
+"aqua:mvdan/sh" = "3.15.0"
+# The homelab gate runs both; yamllint is pipx like basedpyright.
+"aqua:rhysd/actionlint" = "1.7.12"
+"aqua:fish-shell/fish-shell" = "4.9.3"
+# The gate's test runner; `bats --jobs` shells out to GNU parallel, which has no
+# aqua entry and no GitHub release, so conda-forge's noarch build.
+"aqua:bats-core/bats-core" = "1.14.0"
+"conda:parallel" = "20260922"
+"github:Gobidev/pfetch-rs" = "3.1.1"
+"aqua:junegunn/fzf" = "0.75.0"
+"aqua:helix-editor/helix" = "25.07.1"
+# Mitos is Helix's selection-first successor; no aqua entry, so its GitHub
+# release assets are the source. The binary is `ms`.
+"github:mitos-editor/mitos" = "0.3.0"
+"aqua:jesseduffield/lazygit" = "0.67.0"
+"aqua:sxyazi/yazi" = "26.9.1"
+"aqua:ajeetdsouza/zoxide" = "0.11.0"
+"aqua:dandavison/delta" = "0.23.0"
+# The desktop app is the native image package on Linux (the Flatpak cannot use
+# system authentication); this is the CLI that scripts call for `op inject`,
+# `op run` and `op item`. aqua's http entry resolves the same cache.agilebits.com
+# zip for linux and darwin, so the work Mac needs no .pkg.
+"aqua:1password/cli" = "2.43.0"
+# Helix language servers. No npm servers: a mise node would shadow the work
+# Mac's nvm node. No mdformat: its plugins cannot be dependency-locked.
+"aqua:astral-sh/ruff" = "0.17.7"
+"github:Feel-ix-343/markdown-oxide" = "0.25.12"
+"github:Automattic/harper" = { version = "3.4.0", bin = "harper-ls" }
+"github:LuaLS/lua-language-server" = "3.19.2"
+"pipx:yamllint" = "1.38.0"
+"pipx:basedpyright" = "1.40.2"
+"github:umputun/revdiff" = "1.15.0"
+"github:agynio/gh-pr-review" = { version = "1.6.2", bin = "gh-pr-review" }
+# todo.txt TUI; the list is the Syncthing file plane at ~/Sync/todos.
+"github:webstonehq/tuxedo" = "2026.12.1"
+# Email TUI; config is ~/.config/matcha, cache ~/.cache/matcha. Passwords come
+# from the OS keyring, or an account's pass_cmd when it has one.
+"github:floatpane/matcha" = "1.7.0"
+"aqua:tamasfe/taplo" = "0.10.0"
+"aqua:rvben/rumdl" = "0.4.2"
+# yazi's preview stack comes from mise so no host image has to carry it:
+# file detects MIME types, 7zip lists archives (7z and 7zz), chafa is the image
+# driver when no compositor/terminal graphics path applies (umbriel: always),
+# poppler gives pdftoppm for PDFs, ffmpeg for video thumbnails, imagemagick for
+# AVIF/HEIC/JXL and fonts, and resvg for SVG. jq, ripgrep, fd, fzf and zoxide
+# are already above.
+"conda:file" = "5.48"
+"conda:7zip" = "26.06"
+"conda:chafa" = "1.18.3"
+"conda:poppler" = "26.12.0"
+"conda:ffmpeg" = "9.1.0"
+"conda:imagemagick" = "7.1.2_31"
+"conda:resvg" = "0.51.0"
+
+# Every shell activates mise from its own startup files; fish splits the one
+# file it has into interactive activation and scripted shims. The repo's fish
+# startup lives in conf.d, so mise owns config.fish alone.
+[bootstrap.mise_shell_activate]
+bash = true
+zsh = true
+fish = "auto"
+
+[bootstrap.linux.systemd.units.git-fetch]
+description = "Fetch every registered checkout"
+type = "oneshot"
+exec_start = "~/.local/bin/git-fetch-all"
+timeout_start_sec = "15min"
+restart = "on-failure"
+restart_sec = "60s"
+no_new_privileges = true
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.git-fetch-timer]
+description = "Hourly fetch of registered checkouts"
+on_calendar = "*-*-* *:17:00"
+randomized_delay_sec = "10min"
+persistent = true
+unit = "git-fetch"
+start = false
+
+[bootstrap.directories."~/.config/systemd/user/dev.mise.git-fetch.service.d"]
+os = "linux"
+
+[bootstrap.files."~/.config/systemd/user/dev.mise.git-fetch.service.d/limits.conf"]
+os = "linux"
+content = '''
+[Unit]
+StartLimitIntervalSec=900
+StartLimitBurst=3
+'''
+
+# launchd hands a job no shell and discards stdio, so the wrapper resolves $HOME
+# and truncates its log past 1 MiB; the fetch itself is the script the Linux
+# timer runs.
+[bootstrap.macos.launchd.agents.git-fetch]
+program = "/bin/sh"
+args = ["-c", 'umask 077; log="$HOME/Library/Logs/git-fetch.log"; if [ -f "$log" ] && [ "$(wc -c <"$log")" -gt 1048576 ]; then : >"$log"; fi; exec "$HOME/.local/bin/git-fetch-all" >>"$log" 2>&1']
+start_calendar_interval = [{ minute = 17 }]
+

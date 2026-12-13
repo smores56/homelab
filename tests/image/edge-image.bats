@@ -119,7 +119,7 @@ the MTA-STS document answers a status a sender discards|the MTA-STS name serves 
 the MTA-STS policy names a second MX|the MTA-STS name serves the edge policy and nothing else|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^mx: us1-smtp\.messagingengine\.com$#mx: us1-smtp.messagingengine.com\nmx: mail.example.com#
 the recovery name is renamed|Caddy serves recovery.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^recovery\.sammohr\.dev#recovery.example.dev#
 the bootstrap name is renamed|Caddy serves bootstrap.sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^bootstrap\.sammohr\.dev#bootstrap.example.dev#
-the bootstrap redirect stops pointing at the script|the bootstrap name redirects to the dotfiles script|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#scripts/bootstrap\.sh 302#scripts/other.sh 302#
+the bootstrap redirect stops pointing at the script|the bootstrap name redirects to the user bootstrap script|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#scripts/bootstrap\.sh 302#scripts/other.sh 302#
 the apex name is renamed|Caddy serves sammohr.dev|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#^sammohr\.dev \{#sammohr.example.dev {#
 the apex serves the wrong root|the apex serves the personal-site bytes|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|s#root \* /usr/share/personal-site#root * /srv/public#
 the apex stops serving files|the apex serves the personal-site bytes|hosts/edge/rootfs/usr/share/homelab/Caddyfile|sed|\#^[[:space:]]*file_server$#d

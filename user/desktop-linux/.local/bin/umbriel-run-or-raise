@@ -1,0 +1,100 @@
+#!/bin/sh
+# Focus the first window of an XDG application through Umbriel, or launch its
+# desktop entry when no window is open. With no argument it targets the current
+# https handler, so the browser chord follows xdg-settings instead of naming
+# Waterfox; --mime follows any other xdg-mime default. Matching uses
+# StartupWMClass first, then the desktop id and its tail, because entries such
+# as Thunderbird publish no StartupWMClass.
+set -eu
+
+umbriel=${UMBRIEL_BIN:-umbriel}
+jq=${JQ_BIN:-jq}
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+
+usage() {
+    printf 'usage: umbriel-run-or-raise [--mime <type> | <desktop-id>]\n' >&2
+    exit 2
+}
+
+mime=
+case ${1:-} in
+    --mime)
+        [ $# -ge 2 ] || usage
+        mime=$2
+        [ -n "$mime" ] || usage
+        shift 2
+        [ $# -eq 0 ] || usage
+        ;;
+    '') ;;
+    *)
+        [ $# -eq 1 ] || usage
+        desktop=$1
+        shift
+        ;;
+esac
+
+if [ -n "$mime" ]; then
+    desktop=$(xdg-mime query default "$mime" 2>/dev/null || true)
+    [ -n "$desktop" ] || {
+        printf 'umbriel-run-or-raise: no handler for %s\n' "$mime" >&2
+        exit 1
+    }
+elif [ -z "${desktop:-}" ]; then
+    desktop=$(xdg-settings get default-web-browser 2>/dev/null || true)
+    [ -n "$desktop" ] || desktop=$(xdg-mime query default x-scheme-handler/https 2>/dev/null || true)
+    [ -n "$desktop" ] || {
+        printf 'umbriel-run-or-raise: no desktop entry\n' >&2
+        exit 1
+    }
+fi
+
+# desktop_value <desktop-id> <Key>: a field from the desktop entry, searched
+# where XDG installs applications. Empty when the entry or field is absent.
+desktop_value() {
+    entry=$1
+    field=$2
+    old_ifs=$IFS
+    IFS=:
+    for dir in "$data_home/applications" ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+        IFS=$old_ifs
+        if [ -f "$dir/$entry" ]; then
+            value=$(sed -n "s/^$field=//p" "$dir/$entry" | head -n 1)
+            if [ -n "$value" ]; then
+                printf '%s\n' "$value"
+                return 0
+            fi
+        fi
+    done
+    IFS=$old_ifs
+    return 0
+}
+
+stem=${desktop%.desktop}
+class=$(desktop_value "$desktop" StartupWMClass)
+[ -n "$class" ] || class=$stem
+tail=${stem##*.}
+
+# A missing compositor (or jq) skips the lookup and launches as before.
+window=
+if command -v "$umbriel" >/dev/null 2>&1 && command -v "$jq" >/dev/null 2>&1; then
+    window=$("$umbriel" windows --json 2>/dev/null | "$jq" -r \
+        --arg class "$class" --arg stem "$stem" --arg tail "$tail" '
+        (if type == "object" and has("ok") then .ok else . end) as $windows |
+        [ $windows[] | select(((.app_id // "") | ascii_downcase) as $id
+            | ($id == ($class | ascii_downcase))
+              or ($id == ($stem | ascii_downcase))
+              or ($id == ($tail | ascii_downcase))
+              or (($id | split(".") | last) == ($tail | ascii_downcase)))
+          | select(((.title // "") | startswith(".zj-panel")) | not) ]
+        | (.[0].id // empty)' 2>/dev/null) || window=
+fi
+
+if [ -n "$window" ]; then
+    exec "$umbriel" msg window-focus "$window" >/dev/null 2>&1
+fi
+
+command -v gtk-launch >/dev/null 2>&1 || {
+    printf 'umbriel-run-or-raise: gtk-launch not found\n' >&2
+    exit 127
+}
+exec gtk-launch "$desktop"

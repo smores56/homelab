@@ -1,0 +1,80 @@
+# One row per suite: the tag names tests/<tag>.bats, and the patterns are the
+# changed paths that select it. Every row a path matches counts, in any order, so one path can
+# select several suites; a changed suite claims itself without a pattern.
+# `all` runs every suite and `none` runs none; a path no row claims is `all`.
+#
+# The harness decides what runs, so a change to it changes any result: `all`.
+all	tests/tags.sh tests/tags.tsv tests/tags.bats tests/helpers.bash tests/*-lib.bash .githooks/*
+none	*.md .github/* .gitignore
+# Helix's markdown save path: the formatter and the rumdl diagnostics share the
+# user config, so either file changing needs the behavior suite.
+markdown	common/.config/helix/languages.toml common/.config/rumdl/rumdl.toml
+# Static-only config and build paths: no suite owns them, so the always-run
+# statics are their whole guard. Each explicit `none` row keeps an edit on the
+# static floor; tags.bats holds this list to its declared allowlist.
+# common/.config/git/config: git config, checked by the statics
+none	common/.config/git/config
+# common/.config/git/ignore: git ignore rules, checked by the statics
+none	common/.config/git/ignore
+# common/.config/git/template/hooks/post-checkout: template hook, checked by the statics
+none	common/.config/git/template/hooks/post-checkout
+# common/.config/helix/config.toml: helix config, parsed by syntax.bats
+none	common/.config/helix/config.toml
+# common/.config/mitos/config.toml: mitos config, parsed by syntax.bats
+none	common/.config/mitos/config.toml
+# common/.config/mitos/languages.toml: parsed by syntax.bats, servers checked by mitos.bats
+none	common/.config/mitos/languages.toml
+# common/.config/lazygit/config.yml.tera: lazygit config, checked by the statics
+none	common/.config/lazygit/config.yml.tera
+# common/.config/user-dirs.conf: user dirs update toggle, read by the suite below
+none	common/.config/user-dirs.conf
+# common/.config/user-dirs.dirs: the dir list install-user-dirs.sh creates
+none	common/.config/user-dirs.dirs
+# common/.config/yazi/yazi.toml and theme.toml: yazi configs, parsed by syntax.bats
+none	common/.config/yazi/yazi.toml common/.config/yazi/theme.toml
+# scripts/build-cbonsai.sh: build script, syntax-checked by the statics
+none	scripts/build-cbonsai.sh
+# scripts/build-yubikey-touch-detector.sh: build script, syntax-checked by the statics
+none	scripts/build-yubikey-touch-detector.sh
+# scripts/cbonsai-printstdscr.patch: build patch, checked by the statics
+none	scripts/cbonsai-printstdscr.patch
+# scripts/yubikey-touch-detector-nogpg.patch: build patch, checked by the statics
+none	scripts/yubikey-touch-detector-nogpg.patch
+hook-env	tests/hook-env-lib.bash
+check-gate	scripts/check-gate.sh mise.toml tests/check-gate.bats
+tags	tests/tags.bats
+prune-dotfile-state	scripts/prune-dotfile-state.sh common/.config/gh/*
+detect-envs	scripts/detect-envs.sh
+install-user-dirs	scripts/install-user-dirs.sh
+sops-policy	scripts/sops-policy.py common/.config/sops/sops.yaml
+sops-age-key-contract	personal/.local/bin/sops-age-key common/.config/sops/* secrets/dotfiles.json
+sops-age-key	personal/.local/bin/sops-age-key common/.config/sops/*
+# OpenCode's configured shell is the wrapper the fish suite exercises.
+fish	common/.config/opencode/opencode.json common/.zshenv common/.config/shell/* common/.config/fish/* desktop-linux/.config/fish/* personal/.config/fish/* work/.config/shell/* work/.config/fish/*
+zellij-tab	common/.local/bin/zellij-tab-name
+add-sudo-credential	scripts/add-sudo-credential.sh
+check-sudo-pins	scripts/check-sudo-pins.sh
+check-yubikey-interfaces	scripts/check-yubikey-interfaces.sh
+bootstrap-script	scripts/bootstrap.sh
+decrypt-secrets	scripts/decrypt-secrets.sh
+matcha-pass	desktop-linux/.local/bin/matcha-pass desktop-linux/.config/matcha/* tests/matcha-pass.bats
+zellij-remote	personal/.local/bin/zellij-remote
+opencode-remote	personal/.local/bin/opencode personal/.local/bin/opencode-local personal/.local/bin/opencode-assistant
+prune-opencode-projects	scripts/prune-opencode-projects.sh scripts/opencode-projects.py tests/prune-opencode-projects.bats
+opencode-rune	tests/opencode-rune.bats desktop-linux/.local/bin/opencode-rune desktop-linux/.local/bin/opencode-rune-seed desktop-linux/.local/share/applications/dev.opencode.rune.desktop desktop-linux/.local/share/icons/hicolor/*/apps/ai.opencode.png desktop-linux/.config/mimeapps.list
+zellij-terminal	common/.local/bin/zellij-terminal desktop-linux/.local/share/applications/dev.zellij.Zellij.desktop.tera tests/zellij-terminal.bats
+wallpapers	desktop-linux/.local/bin/wallpapers desktop-linux/.config/noctalia/config.toml tests/wallpapers.bats
+umbriel-layout	desktop-linux/.local/bin/umbriel-layout tests/umbriel-layout.bats desktop-linux/.config/umbriel/config.toml.tera
+umbriel-move	desktop-linux/.local/bin/umbriel-move tests/umbriel-move.bats desktop-linux/.config/umbriel/config.toml.tera
+umbriel-run-or-raise	desktop-linux/.local/bin/umbriel-run-or-raise tests/umbriel-run-or-raise.bats desktop-linux/.config/umbriel/config.toml.tera desktop-linux/KEYBINDS.md
+desktop-theme	desktop-linux/.config/gtk-4.0/* desktop-linux/.config/gtk-3.0/* desktop-linux/.config/noctalia/config.toml desktop-linux/.config/mimeapps.list desktop-linux/.config/thunderbird/* desktop-linux/.config/glance/* desktop-linux/.config/containers/systemd/* scripts/install-desktop-theme.sh
+sdlc	common/.local/bin/sdlc
+link-sdlc-skills	scripts/link-sdlc-skills.sh tests/link-sdlc-skills.bats
+bootstrap-task	mise.toml mise.*.toml mise.*.lock global/* desktop-linux/* desktop-macos/* personal/* work/* scripts/bootstrap-task.sh scripts/retire-old-units.sh scripts/install-*.sh common/.local/bin/*
+check-agent-boundary	scripts/check-agent-boundary.sh tests/check-agent-boundary.bats
+install-agent-account	scripts/install-agent-account.sh tests/install-agent-account.bats
+zellij-default-cwd	common/.config/zellij/* tests/zellij-default-cwd.bats
+zellij-bar	common/.config/zellij/config.kdl.tera common/.config/zellij/layouts/minimal.kdl zellij-bar-controller/* scripts/install-zellij-bar-controller.sh global/conf.d/bootstrap.toml tests/zellij-bar.bats .github/workflows/bar-controller.yml
+aerospace-layout	desktop-macos/.local/bin/aerospace-layout tests/aerospace-layout.bats
+screenshot	desktop-macos/.local/bin/screenshot tests/screenshot.bats
+appimage-apps	tests/appimage-apps.bats desktop-linux/.local/bin/obsidian desktop-linux/.local/bin/gimp desktop-linux/.local/share/applications/obsidian.desktop desktop-linux/.local/share/applications/gimp.desktop desktop-linux/.local/share/icons/hicolor/*/apps/obsidian.png desktop-linux/.local/share/icons/hicolor/*/apps/gimp.png desktop-linux/.config/mimeapps.list

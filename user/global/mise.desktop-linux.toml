@@ -1,0 +1,132 @@
+# The personal Linux laptop's desktop: its tools, packages and user units; its
+# files are the desktop-linux dotfile group.
+
+# Rosé Pine Moon, from rose-pine-palette/palette.json (moon), as "r,g,b": the
+# Thunderbird userChrome stylesheet takes rgb(). One source for the pieces the
+# dotfiles render themselves; Noctalia renders the palette for everything else.
+[vars]
+rp_base = "35,33,54"
+rp_surface = "42,39,63"
+rp_overlay = "57,53,82"
+rp_muted = "110,106,134"
+rp_subtle = "144,140,170"
+rp_text = "224,222,244"
+rp_love = "235,111,146"
+rp_gold = "246,193,119"
+rp_rose = "234,154,151"
+rp_pine = "62,143,176"
+rp_foam = "156,207,216"
+rp_iris = "196,167,231"
+
+[tools]
+"aqua:umlx5h/gtrash" = { version = "0.0.6", os = ["linux"] }
+"aqua:rclone/rclone" = { version = "1.76.0", os = ["linux"] }
+
+# The desktop apps are native: the image installs Steam, Discord, Thunderbird,
+# Evince and Thunar, the runtime extension carries Krita, VLC and Transmission,
+# and Obsidian and GIMP run from their official AppImages. 1Password and
+# Waterfox stay image packages because both need the host.
+
+[bootstrap.hooks.post-dotfiles]
+description = "refresh the font cache and wire Thunderbird's profile"
+run = '''if [ "$(uname -s)" = Linux ] && [ -d "$HOME/.local/share/fonts" ] \
+        && command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f >/dev/null 2>&1 || true
+fi
+# Thunderbird creates its profile on first launch, which a bootstrap can
+# precede. Rerunning the wiring after the dotfiles links the userChrome.css of
+# the profile it just created.
+checkout="{{ mise_config_dir | canonicalize | dirname }}"
+sh "$checkout/scripts/install-desktop-theme.sh" --thunderbird
+# A copy-mode config can land with a label the running container cannot read,
+# and the container's :Z mount is only relabelled on creation; a restart is
+# also how a config edit takes effect.
+if [ "$(uname -s)" = Linux ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl --user try-restart glance.service >/dev/null 2>&1 || true
+fi
+sh "$checkout/scripts/link-sdlc-skills.sh"'''
+
+# A session sets no XDG_DATA_DIRS, so gettext's default left ~/.local/share out:
+# an app whose desktop entry the dotfiles override under ~/.local/share was
+# listed twice, once by each directory in the search path. The desktop reads this
+# on a new login.
+[env]
+XDG_DATA_DIRS = "{{ env.HOME }}/.local/share:/usr/local/share:/usr/share"
+
+# The desktop hand-off after packages: scripts/install-desktop-theme.sh installs
+# the pinned icon pack and writes the gsettings, before the dotfiles, when the
+# theme paths do not exist yet.
+[bootstrap.hooks.post-packages]
+description = "install the desktop theme"
+run = '''[ "$(uname -s)" = Linux ] || exit 0
+checkout="{{ mise_config_dir | canonicalize | dirname }}"
+sh "$checkout/scripts/install-desktop-theme.sh"'''
+
+# The sudo tap needs the agent before any terminal exists: a user unit on a
+# fixed socket, not per-shell, so one loaded credential survives every terminal.
+# The socket sits beside the handles, not under the state dir: a state reset
+# would unlink a running agent's socket and silently turn sudo into a password
+# prompt. The pre-start cleanup removes a socket a reboot left behind, and the
+# post-start script loads the resident handles the tap signs with.
+[bootstrap.linux.systemd.units.ssh-agent]
+description = "OpenSSH authentication agent for the smortress sudo tap"
+after = ["default.target"]
+umask = "0077"
+exec_start_pre = ["-/usr/bin/mkdir -p -m 0700 %h/.ssh", "-/usr/bin/rm -f %h/.ssh/agent.sock"]
+exec_start = "/usr/bin/ssh-agent -D -a %h/.ssh/agent.sock"
+environment = { SUDO_CREDENTIAL_WAIT = "100" }
+exec_start_post = ["{{ mise_config_dir | canonicalize | dirname }}/scripts/add-sudo-credential.sh"]
+restart = "on-failure"
+
+# Every touch ends at this laptop's hidraw device, the forwarded agent included,
+# so this unit notifies for local and SSH sudo alike. It is enabled but not
+# started here: the binary is built by the bootstrap task, which starts it.
+[bootstrap.linux.systemd.units.yubikey-touch-detector]
+description = "Desktop notifications when a YubiKey is waiting for a touch"
+after = ["graphical-session.target"]
+exec_start = "%h/.local/bin/yubikey-touch-detector --notify"
+restart = "on-failure"
+restart_sec = "5s"
+start = false
+
+# The timer starts the service; a bootstrap must not block on a full sync.
+[bootstrap.linux.systemd.units.wallpapers]
+description = "Mirror the canonical wallpaper tree into ~/Pictures/Wallpapers"
+after = ["graphical-session.target"]
+type = "oneshot"
+exec_start = "%h/.local/bin/wallpapers sync"
+timeout_start_sec = "20min"
+restart = "on-failure"
+restart_sec = "30s"
+environment = { PATH = "%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+# Only the timer starts it: a bootstrap must not block on a full sync, and on a
+# fresh host the tools the sync needs are installed later in the run.
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.wallpapers-timer]
+description = "Keep the wallpaper mirror fresh"
+on_unit_inactive_sec = "3h"
+unit = "wallpapers"
+start = false
+
+# systemd has no bootstrap key for the start limits or the timer's startup
+# clock, so the drop-ins carry them.
+[bootstrap.directories."~/.config/systemd/user/dev.mise.wallpapers.service.d"]
+os = "linux"
+[bootstrap.files."~/.config/systemd/user/dev.mise.wallpapers.service.d/limits.conf"]
+os = "linux"
+content = '''
+[Unit]
+StartLimitIntervalSec=600
+StartLimitBurst=10
+'''
+
+[bootstrap.directories."~/.config/systemd/user/dev.mise.wallpapers-timer.timer.d"]
+os = "linux"
+[bootstrap.files."~/.config/systemd/user/dev.mise.wallpapers-timer.timer.d/startup.conf"]
+os = "linux"
+content = '''
+[Timer]
+OnStartupSec=2min
+'''

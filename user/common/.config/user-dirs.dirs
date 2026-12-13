@@ -1,0 +1,12 @@
+# The XDG user dirs every machine deploys. Desktop, Templates, Public, Projects,
+# Music, and Videos are deliberately absent: Fedora's /etc/xdg/user-dirs.defaults
+# adds them, and user-dirs.conf disables the update service that would put them
+# back. REPOS and SYNC are this repo's own keys, which `xdg-user-dir` reads like
+# any other; REPOS is the personal clone root, the personal profile's repos_root,
+# and SYNC is materialized only on the Linux desktop.
+# Format is the spec's own: XDG_<name>_DIR="$HOME/<path>".
+XDG_DOWNLOAD_DIR="$HOME/Downloads"
+XDG_DOCUMENTS_DIR="$HOME/Documents"
+XDG_PICTURES_DIR="$HOME/Pictures"
+XDG_REPOS_DIR="$HOME/Repos"
+XDG_SYNC_DIR="$HOME/Sync"

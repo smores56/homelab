@@ -1,0 +1,114 @@
+#!/bin/sh
+# GIMP runs from its official AppImage, outside Flatpak.
+#
+# GIMP's download tree publishes one directory per stable series. The first
+# launch reads the root, picks the newest series, then the newest AppImage for
+# this architecture, and checks it against the SHA256SUMS file beside it. The
+# download lands in ~/Applications under one stable name, so later launches
+# exec it directly.
+#
+# Fedora's base ships FUSE 3 only. The laptop image installs FUSE 2 for the
+# AppImage runtime; a machine that has not rebooted into that image yet falls
+# back to the runtime's extraction mode, which needs no libfuse but unpacks the
+# app under the cache on every launch.
+set -eu
+
+case $(uname -m) in
+    x86_64) arch=x86_64 ;;
+    aarch64 | arm64) arch=aarch64 ;;
+    *) printf 'gimp: unsupported architecture %s\n' "$(uname -m)" >&2; exit 1 ;;
+esac
+appimage=${GIMP_APPIMAGE:-$HOME/Applications/gimp.AppImage}
+base=${GIMP_DOWNLOAD_BASE:-https://download.gimp.org/gimp}
+
+note() {
+    command -v notify-send >/dev/null 2>&1 \
+        && notify-send --app-name=GIMP GIMP "$1" 2>/dev/null || true
+}
+
+if [ ! -x "$appimage" ]; then
+    note "Downloading GIMP..."
+    dir=$(dirname "$appimage")
+    mkdir -p "$dir"
+    root=$(curl -fsSL --proto '=https' --retry 3 "$base/") || {
+        note "Could not read GIMP's download directory"
+        printf 'gimp: could not read %s\n' "$base/" >&2
+        exit 1
+    }
+    series=$(printf '%s\n' "$root" \
+        | grep -oE 'v[0-9]+\.[0-9]+/' \
+        | sort -V | tail -n 1)
+    series=${series%/}
+    if [ -z "${series:-}" ]; then
+        note "GIMP's download directory names no stable series"
+        printf 'gimp: no stable series in %s/\n' "$base" >&2
+        exit 1
+    fi
+    listing_url=$base/$series/linux/
+    listing=$(curl -fsSL --proto '=https' --retry 3 "$listing_url") || {
+        note "Could not read GIMP's download directory"
+        printf 'gimp: could not read %s\n' "$listing_url" >&2
+        exit 1
+    }
+    asset=$(printf '%s\n' "$listing" \
+        | grep -oE 'GIMP-[0-9][^"<>]*\.AppImage' \
+        | grep -- "-$arch\.AppImage$" \
+        | while IFS= read -r name; do
+            version=${name#GIMP-}
+            version=${version%-"$arch".AppImage}
+            # A packaging rebuild (3.2.8-1) is newer than its base (3.2.8);
+            # sort -V alone reads the dash as older.
+            key=$(printf '%s\n' "$version" \
+                | sed 's/-\([0-9][0-9]*\)$/.\1/')
+            printf '%s %s\n' "$key" "$name"
+        done \
+        | sort -V | tail -n 1 | cut -d' ' -f2-)
+    if [ -z "${asset:-}" ]; then
+        note "GIMP's download directory has no AppImage for this machine"
+        printf 'gimp: no AppImage for %s in %s\n' "$arch" "$listing_url" >&2
+        exit 1
+    fi
+    sums=$(curl -fsSL --proto '=https' --retry 3 "${listing_url}SHA256SUMS") || {
+        note "Could not read GIMP's checksums"
+        printf 'gimp: could not read %s\n' "${listing_url}SHA256SUMS" >&2
+        exit 1
+    }
+    sha=$(printf '%s\n' "$sums" | awk -v asset="$asset" '$2 == asset { print $1; exit }')
+    if [ -z "${sha:-}" ]; then
+        note "GIMP's checksums do not name $asset"
+        printf 'gimp: no checksum for %s\n' "$asset" >&2
+        exit 1
+    fi
+    url=$listing_url$asset
+    tmp=$(mktemp "$dir/.gimp.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT HUP INT TERM
+    curl -fsSL --proto '=https' --retry 3 -o "$tmp" "$url" || {
+        note "Could not download GIMP"
+        printf 'gimp: could not download %s\n' "$url" >&2
+        exit 1
+    }
+    actual=$(sha256sum "$tmp" | awk '{print $1}')
+    if [ "$actual" != "$sha" ]; then
+        note "GIMP's checksum did not match"
+        printf 'gimp: checksum mismatch for %s\n' "$url" >&2
+        exit 1
+    fi
+    chmod 755 "$tmp"
+    mv -f "$tmp" "$appimage"
+    trap - EXIT HUP INT TERM
+fi
+
+# The laptop image's FUSE 2, or a machine still on the FUSE 3-only base.
+fuse_lib=${GIMP_FUSE_LIB:-/usr/lib64/libfuse.so.2}
+if [ -e "$fuse_lib" ] && command -v fusermount >/dev/null 2>&1; then
+    exec "$appimage" "$@"
+fi
+
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/gimp
+mkdir -p "$cache"
+find "$cache" -mindepth 1 -maxdepth 1 -name 'appimage_extracted_*' -mtime +7 \
+    -exec rm -rf {} + 2>/dev/null || true
+TMPDIR=$cache
+APPIMAGE_EXTRACT_AND_RUN=1
+export TMPDIR APPIMAGE_EXTRACT_AND_RUN
+exec "$appimage" "$@"

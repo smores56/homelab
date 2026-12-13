@@ -1,0 +1,117 @@
+{
+  "version": 4,
+  "lines": [
+    [
+      {
+        "id": "1",
+        "type": "model",
+        "color": "cyan",
+        "rawValue": true,
+        "merge": true
+      },
+      {
+        "id": "c7b6c6e2-2d0b-4160-9fe0-8be0789d7eba",
+        "type": "thinking-effort",
+        "backgroundColor": "bgBrightYellow",
+        "rawValue": true
+      },
+      {
+        "id": "6215f05c-8a2f-41f2-9fc1-9d543226e289",
+        "type": "context-bar",
+        "backgroundColor": "bgBrightBlue",
+        "rawValue": true,
+        "merge": true,
+        "metadata": {
+          "display": "slider-only"
+        }
+      },
+      {
+        "id": "7e17b319-381b-431a-b02a-90bb3017c13a",
+        "type": "custom-symbol",
+        "backgroundColor": "bgCyan",
+        "customSymbol": "🔄",
+        "merge": true
+      },
+      {
+        "id": "f94222ce-b0a6-4d9a-98a8-8fe92182291d",
+        "type": "cache-hit-rate",
+        "backgroundColor": "bgBrightRed",
+        "numberFormat": {
+          "style": "compact"
+        },
+        "rawValue": true,
+        "metadata": {
+          "cacheScopeSession": "false"
+        }
+      },
+      {
+        "id": "1005c78a-e780-4e03-8d72-a8d7b3551ddd",
+        "type": "session-clock",
+        "backgroundColor": "bgBrightBlue",
+        "rawValue": true,
+        "merge": true
+      },
+      {
+        "id": "ece9c735-44bf-4dcf-aeaf-f1b57af210e2",
+        "type": "session-cost",
+        "backgroundColor": "bgBrightMagenta",
+        "rawValue": true
+      },
+      {
+        "id": "7",
+        "type": "git-changes",
+        "color": "yellow"
+      },
+      {
+        "id": "2ddfeeef-0527-42c3-a922-01fd089a1e94",
+        "type": "git-review",
+        "backgroundColor": "bgYellow",
+        "rawValue": true,
+        "merge": true
+      },
+      {
+        "id": "e04284b8-4b56-4bd0-a68e-6a5e6ee42fc1",
+        "type": "git-ci-status",
+        "backgroundColor": "bgBrightWhite",
+        "rawValue": false
+      },
+      {
+        "id": "f05ba137-7832-4cfa-a3eb-3104de78e77c",
+        "type": "voice-status",
+        "backgroundColor": "bgBlue",
+        "rawValue": false
+      }
+    ],
+    [],
+    []
+  ],
+  "flexMode": "full",
+  "compactThreshold": 60,
+  "colorLevel": 2,
+  "defaultPadding": " ",
+  "defaultPaddingSide": "both",
+  "inheritSeparatorColors": false,
+  "globalBold": false,
+  "gitCacheTtlSeconds": 5,
+  "terminalWidthCacheTtlSeconds": 5,
+  "customCommandCacheTtlSeconds": 0,
+  "minimalistMode": false,
+  "powerline": {
+    "enabled": true,
+    "separators": [
+      ""
+    ],
+    "separatorInvertBackground": [
+      false
+    ],
+    "startCaps": [
+      ""
+    ],
+    "endCaps": [
+      ""
+    ],
+    "theme": "catppuccin",
+    "autoAlign": true,
+    "continueThemeAcrossLines": true
+  }
+}

@@ -1,0 +1,26 @@
+#!/bin/sh
+# matcha's pass_cmd reader: print one MATCHA_PASS_* value from the mode-600 file
+# scripts/decrypt-secrets.sh writes at bootstrap. matcha evaluates pass_cmd at
+# startup, so reading a file here keeps the age identity out of the TUI.
+set -eu
+
+if [ $# -ne 1 ]; then
+    printf 'usage: %s <account>\n' "$0" >&2
+    exit 2
+fi
+
+file=${XDG_CONFIG_HOME:-$HOME/.config}/matcha/passwords.env
+key=MATCHA_PASS_$(printf '%s' "$1" | tr '[:lower:]-' '[:upper:]_')
+
+[ -r "$file" ] || {
+    printf 'matcha-pass: %s is missing; run scripts/decrypt-secrets.sh\n' "$file" >&2
+    exit 1
+}
+
+# Anchored, and only the first match: one account name, one key.
+value=$(sed -n "s/^${key}=//p" "$file" | head -n 1)
+[ -n "$value" ] || {
+    printf 'matcha-pass: %s is not in %s\n' "$key" "$file" >&2
+    exit 1
+}
+printf '%s\n' "$value"

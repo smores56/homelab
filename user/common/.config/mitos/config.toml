@@ -1,0 +1,66 @@
+# Mitos is Helix's successor, so this mirrors common/.config/helix/config.toml
+# through Mitos's canonical names (the mapping `:config-migrate` produces):
+# cursorline -> editor.cursor.highlight-line, color-modes ->
+# editor.statusline.mode.color, true-color -> terminal.true-color,
+# completion-replace -> editor.completion.replace, end-of-line-diagnostics ->
+# editor.diagnostics.end-of-line.severity, inline-diagnostics.cursor-line ->
+# editor.diagnostics.inline.cursor-line.
+
+theme = "rose_pine_moon"
+
+[editor]
+jump-label-alphabet = "sntgrwfmpvcldbxieahyouk"
+
+[editor.bufferline]
+show = "multiple"
+
+[editor.completion]
+replace = true
+
+[editor.cursor]
+highlight-line = true
+
+[editor.cursor.shape]
+insert = "bar"
+select = "underline"
+
+[editor.diagnostics.end-of-line]
+severity = "hint"
+
+[editor.diagnostics.inline]
+cursor-line = "hint"
+
+[editor.file-picker]
+hidden = false
+
+[editor.indent-guides]
+render = true
+
+[editor.lsp.messages]
+enable = true
+
+[editor.soft-wrap]
+enable = true
+
+[editor.statusline.mode]
+color = true
+
+[editor.whitespace.render]
+space = "all"
+tab = "all"
+
+[terminal]
+true-color = true
+
+[keys.normal]
+C-r = [
+    ":config-reload",
+    ":reload-all",
+    ":lsp-restart",
+]
+C-x = ":buffer-close"
+
+[keys.normal.space]
+s = ":write"
+c = ":quit"
+t = "hover"

@@ -1,0 +1,20 @@
+[Unit]
+Description=Glance dashboard (Thunderbird start page)
+Documentation=https://github.com/glanceapp/glance
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+ContainerName=glance
+# Pinned tag: a bump is a dotfiles commit, like the other desktop pins.
+Image=docker.io/glanceapp/glance:v0.8.8
+# The config is rendered by the desktop dotfile group; Glance only reads it.
+Volume=%h/.config/glance:/app/config:ro,Z
+# Loopback only: the start page is local, so the local user is the boundary.
+PublishPort=127.0.0.1:8099:8080
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

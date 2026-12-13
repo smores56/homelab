@@ -1,0 +1,88 @@
+#!/bin/sh
+# Run OpenCode Rune over the owner's three OpenCode servers: the `laptop`
+# agent server, the `server` coding service, and the assistant. Rune keeps
+# its server list in its own database; `opencode-rune-seed` writes the three
+# HTTP entries and their passwords before the app starts, and selects this
+# machine's local agent server on a fresh store. The remote smortress entry is
+# optional and never the default. OPENCODE_NO_LOCAL_SERVER keeps the app from
+# starting a coding server as the owner; every entry is an existing HTTP
+# service.
+#
+# The AppImage is user state under ~/Applications and owns its updates.
+set -eu
+umask 077
+
+appimage=${OPENCODE_RUNE_APPIMAGE:-$HOME/Applications/OpenCode-Rune.AppImage}
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+data=${OPENCODE_RUNE_DATA_DIR:-$data_home/rune-opencode}
+if [ -z "${OPENCODE_RUNE_DATA_DIR:-}" ]; then
+    # Each release channel keeps its own data folder. Follow the store the
+    # installed AppImage has already opened; a first run gets the dev folder.
+    newest=
+    for candidate in rune-opencode rune-opencode.stable rune-opencode.beta; do
+        db=$data_home/$candidate/opencode.sqlite
+        [ -f "$db" ] || continue
+        if [ -z "$newest" ] || [ "$db" -nt "$newest" ]; then
+            data=$data_home/$candidate
+            newest=$db
+        fi
+    done
+fi
+password_file=$config/opencode/remote-password
+assistant_password=$config/opencode/assistant-password
+local_url=http://127.0.0.1:49374
+agent_url=${OPENCODE_REMOTE_URL:-https://agent.stonecat-jazz.ts.net}
+assistant_url=${OPENCODE_ASSISTANT_REMOTE_URL:-https://assistant.stonecat-jazz.ts.net}
+# The two coding entries are named by role, not by the host's DNS name.
+local_name=laptop
+remote_name=server
+
+if [ ! -x "$appimage" ]; then
+    printf 'opencode-rune: no AppImage at %s\n' "$appimage" >&2
+    printf 'opencode-rune: set OPENCODE_RUNE_APPIMAGE or install OpenCode Rune there\n' >&2
+    exit 1
+fi
+if [ ! -r "$password_file" ]; then
+    printf 'opencode-rune: no coding-server password at %s\n' "$password_file" >&2
+    printf 'opencode-rune: run scripts/decrypt-secrets.sh or scripts/install-agent-account.sh\n' >&2
+    exit 1
+fi
+
+# smortress is the coding server: its Service name does not resolve from the
+# host, so its local agent server is that endpoint, and the assistant publishes
+# 49376 on loopback. The same password file serves the local agent server.
+if [ "$(uname -n)" = smortress ]; then
+    agent_url=$local_url
+    assistant_url=http://127.0.0.1:49376
+    local_name=server
+fi
+
+# The helper is the launcher's sibling in the checkout, not a PATH tool. A
+# running app holds its database; the helper leaves it alone and the next
+# launch catches up.
+self=$0
+case $self in
+    */*) ;;
+    *) self=$(command -v -- "$self" 2>/dev/null) || self=$0 ;;
+esac
+helper=$(dirname -- "$self")/opencode-rune-seed
+if [ -x "$helper" ]; then
+    if [ -r "$assistant_password" ]; then
+        "$helper" --data "$data" --select "$local_url" \
+            --server "$local_url" "$password_file" "$local_name" \
+            --server "$agent_url" "$password_file" "$remote_name" \
+            --server "$assistant_url" "$assistant_password" assistant || true
+    else
+        "$helper" --data "$data" --select "$local_url" \
+            --server "$local_url" "$password_file" "$local_name" \
+            --server "$agent_url" "$password_file" "$remote_name" || true
+    fi
+fi
+
+# A parent shell's endpoint would bind Rune to one server and skip the stored
+# list; the launcher owns the three entries instead.
+unset OPENCODE_SERVER_URL OPENCODE_SERVER_PASSWORD
+OPENCODE_NO_LOCAL_SERVER=1
+export OPENCODE_NO_LOCAL_SERVER
+exec "$appimage" "$@"
