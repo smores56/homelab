@@ -13,7 +13,7 @@ load helpers
     assert_success
 }
 
-@test "no retired agent-runtime brand remains" {
+@test "no retired agent framework brand remains" {
     assert_no_retired_agent_brand
 }
 

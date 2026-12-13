@@ -3853,7 +3853,8 @@ entry. If the agent's rootless store was created under a different graph driver
 (the `overlay overwritten by vfs` warning), reset that empty store once:
 
 ```sh
-sudo -u agent -H XDG_RUNTIME_DIR=/run/user/$(id -u agent)   podman system reset --force
+sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
+  XDG_RUNTIME_DIR=/run/user/$(id -u agent) podman system reset --force
 ```
 
 The host is local-first: the laptop's `opencode` and Rune clients default to
@@ -3882,8 +3883,8 @@ must print nothing first.
 `/srv` is `smores`-owned again; `storage-layout.sh` declares the dataset owners
 and the assistant's read ACLs, and `migrate-agent-home-isolation.sh` does the
 one-time recursive chown before the assistant's next boot.
-Review the scripts first: they live in the agent-writable dotfiles checkout.
-The boundary is the Unix user split, not a data UID.
+Review the scripts first: they live in the owner's dotfiles checkout, which
+the agent cannot write. The boundary is the Unix user split, not a data UID.
 
 The assistant's move to uid 967 is a one-time ownership migration. Stop the
 assistant and Syncthing, run the migration, then start them again:
@@ -3905,8 +3906,10 @@ restarted by `Restart=always` before the new config is in place. On a host whose
 paired clients working; otherwise generate a password and update the dotfiles
 secret below. The dotfiles `install-agent-account.sh` is the normal path: it
 reads the owner's 600 `remote-password` and writes the agent's 600
-`service.json` without the value in argv. Use the manual commands below only as
-a fallback.
+`service.json` without the value in argv. If the owner's `service.json` is
+absent, the installer warns and writes only the shell; run the two
+`service set env` commands below for the provider keys before pairing. Use the
+manual commands below only as a fallback.
 
 ```sh
 sudo -u agent -H sh -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'
@@ -3980,8 +3983,10 @@ agent home and `~/Documents`. `/srv`, `~/Sync` and the owner's `~/Repos` are not
 in the container.
 
 The boundary that does hold is the user split. The agent cannot become `smores`
-because it cannot write anything `smores` executes; the owner's home is 700 with
-only `u:agent:--x` for the `~/Documents` path. `/srv` is `smores`-owned; the
+because the trees the owner executes from are outside its reach: `~/Repos`, the
+systemd units and the dotfiles client are not writable by the agent, and
+`~/Documents` is shared data the owner does not execute. The owner's home is 700
+with only `u:agent:--x` for the `~/Documents` path. `/srv` is `smores`-owned; the
 assistant reads it through an ACL, with read-write only on `todos` and `notes`.
 The coding agent has no `/srv` ACL. The assistant is its own `assistant` user,
 and it cannot read the owner's or agent's home. Syncthing stays on the shared
@@ -4014,6 +4019,7 @@ folder, the assistant principal, the netns and mounts, local-first, and the
 deploy ref:
 
 ```sh
+cd ~/Repos/github.com/smores56/dotfiles
 sudo scripts/check-agent-boundary.sh
 ```
 

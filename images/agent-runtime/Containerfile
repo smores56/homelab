@@ -67,10 +67,10 @@ RUN set -eux; \
     rm -rf /tmp/uv.tar.gz /tmp/uv-x86_64-unknown-linux-gnu; \
     uv --version
 
-# The image's runtime principal. UID 1000 is the number the state datasets use;
-# the coding container maps the host agent onto it with `keep-id`, and the
-# assistant and collectors run as it directly. The default user stays root so
-# the config seed's chowns work.
+# The image's runtime principal. UID 1000 is the collectors' shared application
+# uid; the coding container maps the host agent onto it with `keep-id`. The
+# assistant is its own 967 principal and uses this image only for its toolchain.
+# The default user stays root so the config seed's chowns work.
 RUN set -eux; \
     groupadd --gid 1000 agent; \
     useradd --uid 1000 --gid 1000 --home-dir /opt/data --shell /bin/bash \
@@ -87,11 +87,13 @@ WORKDIR /opt/data
 # check is cleared explicitly rather than left to the tree's ownership.
 RUN git config --system --add safe.directory '*'
 
-# The agent's todo interface (SDLC #1000): todo.txt-cli 2.14.0 from the pinned
-# release tarball. Debian's todotxt-cli is 2.11.0-2, which still sources
+# The assistant's todo interface (SDLC #1000): todo.txt-cli 2.14.0 from the
+# pinned release tarball. Debian's todotxt-cli is 2.11.0-2, which still sources
 # ./VERSION-FILE from the CWD -- a path the agent can write -- and installs a
 # renamed binary under a second global config (GHSA-pm3w-5f88-pwpq). 2.14.0
-# reads no external VERSION-FILE, and the checksum is the release's own.
+# reads no external VERSION-FILE, and the checksum is the release's own. The
+# coding container does not mount /srv; this wrapper is for the assistant,
+# which mounts the file plane.
 ARG TODOTXT_VERSION=2.14.0
 ARG TODOTXT_SHA256=71a703ecbf79a163f1aa9b831e7ea0e6036cdbb06fdfc6b5c3502b627efb873d
 RUN set -eux; \
