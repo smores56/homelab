@@ -23,11 +23,10 @@ desktop session.
   the one exception: its Caddy redirect points at the installer the `dotfiles`
   repository owns, so the URL names that repository while nothing here reads a
   checkout.
-- The machine ships what it advertises. The terminal is zellij from the image,
-  the newest smores56/zellij-build release checked against its published
-  sha256 and started by a machine-owned user unit; the laptop image
-  ships a complete Umbriel session whose fallback config names only applications
-  that image installs.
+- The machine ships what it advertises. The terminal is upstream Zellij from
+  the runtime extension, checked against its published sha256 and started by a
+  machine-owned user unit; the laptop image ships a complete Umbriel session
+  whose fallback config names only applications that image installs.
 - `dotfiles` layers the human environment on top: shell, editor, window manager,
   ssh-agent, fonts, wallpapers, tokens and keys produced for the user, and the
   rootless desktop Quadlets that belong to an interactive session. None of it

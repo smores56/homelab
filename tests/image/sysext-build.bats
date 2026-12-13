@@ -303,13 +303,13 @@ zellij_payload=lib/sysext/zellij-payload.sh
     done
 }
 
-@test "the zellij stager refuses a tag the build repository did not mint" {
+@test "the zellij stager refuses a tag no release minted" {
     sed 's/^ZELLIJ_TAG=.*/ZELLIJ_TAG=not-a-release/' \
         hosts/server/sysext/zellij.env >"$BATS_TEST_TMPDIR/zellij.env"
     run "$zellij_payload" --config "$BATS_TEST_TMPDIR/zellij.env" \
         --payload "$BATS_TEST_TMPDIR" --check
     assert_failure 2
-    assert_output --partial 'not a zellij-build release'
+    assert_output --partial 'not a Zellij release tag'
 }
 
 @test "the zellij stager verifies the checksum and installs the binary" {

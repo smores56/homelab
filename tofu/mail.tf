@@ -1,7 +1,10 @@
-# Mail for the apex: Thundermail receives every address at the domain, so this
-# set is the whole delivery path (`hosts/edge/runbook.md`, "Mail for the apex").
-# The records were dashboard edits under the provider this replaced; they are
-# declared here so the cutover, and the next provider change, are reviewed.
+# Mail for the apex and subdomains: Fastmail receives every address at the
+# domain, so this set is the whole delivery path (`hosts/edge/runbook.md`,
+# "Mail for the apex and subdomains"). The wildcard MX pair is what lets
+# Fastmail's subdomain addressing turn `anything@sam.sammohr.dev` into
+# `sam+anything@sammohr.dev`; the apex pair is unchanged. The records were
+# dashboard edits under the provider this replaced; they are declared here so
+# the cutover, and the next provider change, are reviewed.
 #
 # Nothing here is proxied. A proxied CNAME hides the target from the resolver,
 # which is what a DKIM selector is for, and MX, TXT and SRV cannot be proxied at
@@ -12,54 +15,71 @@
 locals {
   mail_ttl = 300
 
-  # The provider's own name, as it prints it at setup.
-  mail_target = "mail.thundermail.com"
+  # Fastmail's regional inbound MX pair, as its domain setup prints them. The
+  # same pair answers at the apex and at `*.sammohr.dev`; the wildcard records
+  # are shadowed by any explicit MX at a subdomain that needs different mail.
+  mail_mx = {
+    us1 = { host = "us1-smtp.messagingengine.com", priority = 10 }
+    us2 = { host = "us2-smtp.messagingengine.com", priority = 20 }
+  }
 
-  # The MTA-STS policy version. `18139500144460329770` is the constant
-  # Thundermail's setup wizard prints for every domain and compares against, so
-  # seeding it here keeps that checklist quiet; RFC 8461 §3.1 only asks that the
-  # id move when the policy does. The document is the edge's
-  # (hosts/edge/rootfs/usr/share/homelab/Caddyfile), so the first edit to it
-  # replaces this with a value of our own and bumps it in the same commit.
-  mail_mta_sts_id = "18139500144460329770"
+  # The MTA-STS policy version. `2026121201` is the first Fastmail policy: the
+  # previous provider's id was its setup-wizard constant, and RFC 8461 §3.1 only
+  # asks that the id move when the policy does. The document is the edge's
+  # (hosts/edge/rootfs/usr/share/homelab/Caddyfile), so any edit to it bumps this
+  # in the same commit.
+  mail_mta_sts_id = "2026121201"
 
-  # Client autoconfiguration: priority 0 is the "lowest number" the provider
-  # asks for, weight 1 balances nothing with one target. The CalDAV/CardDAV
-  # names keep the `s` that RFC 6764 gives the TLS services: the provider's own
-  # zone publishes `_caldavs` and `_carddavs` and no plaintext pair, so the
-  # unsuffixed names autoconfigure nothing.
+  # Client autoconfiguration, from Fastmail's "Full list of DNS records".
+  # `_submissions` is the TLS submission service Fastmail publishes; its
+  # `_submission` entry is a disabled placeholder, so this set omits it.
   mail_srv = {
-    _jmap       = 443
-    _caldavs    = 443
-    _carddavs   = 443
-    _imaps      = 993
-    _submission = 587
+    _jmap        = { port = 443, target = "api.fastmail.com" }
+    _caldavs     = { port = 443, target = "caldav.fastmail.com" }
+    _carddavs    = { port = 443, target = "carddav.fastmail.com" }
+    _imaps       = { port = 993, target = "imap.fastmail.com" }
+    _submissions = { port = 465, target = "smtp.fastmail.com" }
   }
 
   # The three DKIM selectors, each a CNAME under `<selector>._domainkey`.
-  mail_dkim_selectors = ["tm1", "tm2", "tm3"]
+  mail_dkim_selectors = ["fm1", "fm2", "fm3"]
 }
 
 resource "cloudflare_dns_record" "mail_mx" {
+  for_each = local.mail_mx
+
   zone_id  = data.cloudflare_zone.this.zone_id
   name     = var.domain
   type     = "MX"
-  content  = local.mail_target
-  priority = 10
+  content  = each.value.host
+  priority = each.value.priority
   ttl      = local.mail_ttl
-  comment  = "Thundermail inbound mail"
+  comment  = "Fastmail inbound mail (${each.key})"
+}
+
+resource "cloudflare_dns_record" "mail_mx_wildcard" {
+  for_each = local.mail_mx
+
+  zone_id  = data.cloudflare_zone.this.zone_id
+  name     = "*.${var.domain}"
+  type     = "MX"
+  content  = each.value.host
+  priority = each.value.priority
+  ttl      = local.mail_ttl
+  comment  = "Fastmail inbound mail for subdomains (${each.key})"
 }
 
 resource "cloudflare_dns_record" "mail_spf" {
   zone_id = data.cloudflare_zone.this.zone_id
   name    = var.domain
   type    = "TXT"
-  content = "v=spf1 include:spf.thundermail.com -all"
+  content = "v=spf1 include:spf.messagingengine.com ?all"
   ttl     = local.mail_ttl
-  # `-all` closes the domain to everything the provider's own include does not
-  # name; a second service that sends as the apex is added to that include's
-  # chain, not to a second TXT here (two v=spf1 records are a permerror).
-  comment = "Thundermail outbound SPF"
+  # `?all` is Fastmail's documented value: it is neutral rather than a hard
+  # fail, so a forwarder that did not rewrite the envelope is not rejected.
+  # A second service that sends as the apex is added to that include's chain,
+  # not to a second TXT here (two v=spf1 records are a permerror).
+  comment = "Fastmail outbound SPF"
 }
 
 # Relaxed to `p=none` for the cutover: quarantine on a new provider would file
@@ -73,18 +93,15 @@ resource "cloudflare_dns_record" "mail_dmarc" {
   type    = "TXT"
   content = "v=DMARC1; p=none; rua=mailto:postmaster@${var.domain}"
   ttl     = local.mail_ttl
-  comment = "relaxed for the Thundermail cutover"
+  comment = "relaxed for the Fastmail cutover"
 }
 
 # MTA-STS: the document is the edge's (hosts/edge/rootfs/usr/share/homelab/
-# Caddyfile, `mta-sts.sammohr.dev`) because Thundermail issues a certificate for
-# its own names only and states custom-domain MTA-STS is not automated
-# (support.tb.pro, "What is MTA-STS, and when do I need to publish it?"). The
-# CNAME its setup wizard suggests cannot work — it answers with
-# `*.thundermail.com`, which no sender accepts for `mta-sts.<domain>`
-# (RFC 8461 §3.3). This TXT went in only after the document answered: a pointer
-# with nothing behind it is a fetch failure on every message (§6), which is why
-# §8.1 asks for the body first.
+# Caddyfile, `mta-sts.sammohr.dev`) because Fastmail's setup flow asks for MX,
+# DKIM and SPF only and does not publish a custom-domain MTA-STS policy. The
+# policy names the same two MX hosts this file publishes. This TXT goes in only
+# after the document answers: a pointer with nothing behind it is a fetch
+# failure on every message (§6), which is why §8.1 asks for the body first.
 resource "cloudflare_dns_record" "mail_mta_sts" {
   zone_id = data.cloudflare_zone.this.zone_id
   name    = "_mta-sts.${var.domain}"
@@ -103,17 +120,17 @@ resource "cloudflare_dns_record" "mail_tls_rpt" {
   comment = "TLS failure reports to postmaster"
 }
 
-# The selector's public key lives in the provider's zone (`thunderhosted.com`),
-# which is the authority a CNAME-based DKIM setup delegates to. The provider
-# mints the per-domain name after the domain is added, so the target answers
-# nothing until then; the runbook's read-back waits for the key, not the CNAME.
+# The selector's public key lives in Fastmail's zone (`dkim.fmhosted.com`),
+# which is the authority a CNAME-based DKIM setup delegates to. Fastmail mints
+# the per-domain name after the domain is added, so the target answers nothing
+# until then; the runbook's read-back waits for the key, not the CNAME.
 resource "cloudflare_dns_record" "mail_dkim" {
   for_each = toset(local.mail_dkim_selectors)
 
   zone_id = data.cloudflare_zone.this.zone_id
   name    = "${each.value}._domainkey.${var.domain}"
   type    = "CNAME"
-  content = "${each.value}.${var.domain}.dkim.thunderhosted.com"
+  content = "${each.value}.${var.domain}.dkim.fmhosted.com"
   # A proxied DKIM CNAME answers with Cloudflare addresses instead of the
   # selector, so the signature cannot be verified. This is the record the
   # dashboard would have made orange on its own.
@@ -137,8 +154,8 @@ resource "cloudflare_dns_record" "mail_srv" {
   data = {
     priority = 0
     weight   = 1
-    port     = each.value
-    target   = local.mail_target
+    port     = each.value.port
+    target   = each.value.target
   }
   comment = "client autoconfig, ${each.key}"
 }

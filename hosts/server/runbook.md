@@ -3878,6 +3878,7 @@ Stop a manually started `opencode serve` before the installer: it is not a
 unit, so the script can stop the old units but not that process, and the
 Quadlet cannot publish `49374` while it holds the port. `ss -ltn | grep 49374`
 must print nothing first.
+
 `/srv` is `smores`-owned again; `storage-layout.sh` declares the dataset owners
 and the assistant's read ACLs, and `migrate-agent-home-isolation.sh` does the
 one-time recursive chown before the assistant's next boot.

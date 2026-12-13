@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage the pinned zellij-build release into a host's /usr payload.
+# Stage the pinned Zellij release into a host's /usr payload.
 #
 # The payload manifest carries the repository's own files; a binary whose source
 # is another repository's release is staged here, before lib/sysext/stage.sh
@@ -69,10 +69,12 @@ source "$config"
 
 [[ $ZELLIJ_REPO =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
   die "not a repository: $ZELLIJ_REPO"
-# A tag the build repository did not mint is a pin nobody published: refuse it
-# here rather than turn a typo into a 404 in the publish job.
-[[ $ZELLIJ_TAG =~ ^zellij-[0-9a-f]{7}-p[1-9][0-9]*$ ]] ||
-  die "not a zellij-build release: $ZELLIJ_TAG"
+# Accept an upstream release tag (vX.Y.Z) and the older zellij-build pin
+# (zellij-<sha7>-pN). A tag nobody published is a typo the publish job would
+# otherwise turn into a 404.
+[[ $ZELLIJ_TAG =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ||
+  $ZELLIJ_TAG =~ ^zellij-[0-9a-f]{7}-p[1-9][0-9]*$ ]] ||
+  die "not a Zellij release tag: $ZELLIJ_TAG"
 [[ $ZELLIJ_ASSET =~ ^[A-Za-z0-9_.-]+$ ]] ||
   die "not an asset name: $ZELLIJ_ASSET"
 [[ $ZELLIJ_DEST == /usr/* && $ZELLIJ_DEST != *..* ]] ||
@@ -87,7 +89,16 @@ trap 'find "$work" -mindepth 1 -delete; rmdir "$work"' EXIT
 for asset in "$ZELLIJ_ASSET.tar.gz" "$ZELLIJ_ASSET.sha256sum"; do
   curl -fsSL --retry 3 --connect-timeout 10 -o "$work/$asset" "$base/$asset"
 done
-(cd "$work" && sha256sum --check --status --strict "$ZELLIJ_ASSET.sha256sum")
+expected=$(awk 'NR == 1 { print $1 }' "$work/$ZELLIJ_ASSET.sha256sum")
+tarball_sha=$(sha256sum "$work/$ZELLIJ_ASSET.tar.gz" | awk '{ print $1 }')
+if [[ $expected != "$tarball_sha" ]]; then
+  # Upstream's .sha256sum names the binary inside the tarball; the older
+  # zellij-build assets name the tarball itself.
+  binary_sha=$(tar -xOf "$work/$ZELLIJ_ASSET.tar.gz" zellij |
+    sha256sum | awk '{ print $1 }')
+  [[ $expected == "$binary_sha" ]] ||
+    die "checksum mismatch for $ZELLIJ_ASSET"
+fi
 tar -xzf "$work/$ZELLIJ_ASSET.tar.gz" -C "$work" zellij
 install -D -m 0755 "$work/zellij" "$payload$ZELLIJ_DEST"
 printf '%s\t%s\n' "$ZELLIJ_DEST" \

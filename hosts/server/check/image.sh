@@ -86,12 +86,14 @@ check "the pre-update snapshot timer is started from tmpfiles" \
   has 'state-snapshot.timer - - - - /usr/lib/systemd/system/state-snapshot.timer' \
   hosts/server/rootfs/etc/tmpfiles.d/homelab.conf
 check "Containerfile enables the image update timer" has 'image-update.timer' hosts/server/Containerfile
-# The terminal's binary is the extension's: the host pins a zellij-build
+# The terminal's binary is the extension's: the host pins an upstream Zellij
 # release, the publish stages it into the payload, and the image installs none.
 check "the image installs no zellij" \
   lacks 'install -m 0755 zellij /usr/bin/zellij' hosts/server/Containerfile
-check "the extension pins the zellij release" \
-  has 'ZELLIJ_TAG=zellij-' hosts/server/sysext/zellij.env
+check "the extension pins the upstream Zellij release" \
+  has 'ZELLIJ_REPO=zellij-org/zellij' hosts/server/sysext/zellij.env
+check "the extension pins a release tag" \
+  has 'ZELLIJ_TAG=v' hosts/server/sysext/zellij.env
 check "the extension ships the static musl build" \
   has 'ZELLIJ_ASSET=zellij-x86_64-unknown-linux-musl' hosts/server/sysext/zellij.env
 check "the publish stages the release into the payload" \
