@@ -165,6 +165,10 @@ def failures() -> list[tuple[str, str]]:
     bad: set[tuple[str, str]] = set()
     files = tracked()
     for rel in files:
+        if rel.startswith("user/"):
+            # The human-interactive domain has its own documentation gate; a
+            # machine doc checker must not judge its paths as machine paths.
+            continue
         if rel in HISTORICAL:
             continue
         path = ROOT / rel

@@ -12,7 +12,7 @@ load ../helpers
     run test -n "$var_root" -a "$var_root" = "$boot_root" -a "$var_root" = "$dirs_root"
     assert_success
     # The Linux machines' checkout is the clone under that root.
-    run grep -qF "$var_root/github.com/smores56/dotfiles" "$dotfiles_root/scripts/install-mise.sh"
+    run grep -qF "$var_root/github.com/smores56/homelab" "$dotfiles_root/scripts/install-mise.sh"
     assert_success
 }
 

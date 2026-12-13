@@ -22,7 +22,7 @@
 # Loop
 - CI is a second gate, never a debugger: reproduce any failure locally with the same command before pushing again. A failure only CI can reproduce is an environment bug to fix, not a reason to push
 - Definition of done is the repo's gate exiting 0 in your worktree: `mise run check` for the inner loop and `mise run check:all` before merging, else the command its AGENTS.md names. Report the command, exit code, and summary line; never claim green without them
-- Inner loop: run the failing test alone, make the minimal fix, then `mise run check` (the changed selection plus the statics; `tests/gate.sh run` in homelab-platform); run `mise run check:all` before merging to main
+- Inner loop: run the failing test alone, make the minimal fix, then `mise run check` (the changed selection plus the statics; `tests/gate.sh run` in homelab); run `mise run check:all` before merging to main
 - Commit first, then gate, then push: `mise run check` (`check:changed` is its alias) and `check:all` stamp the exact HEAD tree and merge-base with `origin/main` only on a clean tree; the pre-push hook runs the same narrow selection and skips it on a matching stamp, so a gated push pays for them once. A dirty tree never stamps: commit and gate again
 - Run any verify command that can exceed five minutes (`mise run check:all`, bats sweep) as a background shell task writing to a log; wait for the notification or check the log once, never busy-poll
 - One task = one commit = one green check. Target ~200 changed lines and ~5 files; split the task before starting, not after the diff exists

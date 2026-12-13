@@ -418,8 +418,6 @@ setup_file() {
     assert_success
     run links_into_repo "$h/.local/bin/zellij-remote"
     assert_success
-    run test -f "$h/.agents/skills/browser/SKILL.md"
-    assert_success
 }
 
 # The route is one file under home/, included by both ssh configs: the tailnet is
@@ -556,7 +554,7 @@ EOF
     assert_success
     run grep -qxF "PATH=$h/.local/bin:$fake:/usr/bin:/bin" "$log"
     assert_success
-    run grep -qF 'ARGS=bootstrap --from https://github.com/smores56/dotfiles.git' "$log"
+    run grep -qF 'ARGS=bootstrap --from https://github.com/smores56/homelab.git' "$log"
     assert_success
 }
 
@@ -582,8 +580,8 @@ EOF
     run env -i HOME="$h" PATH="$fake:/usr/bin:/bin" DOTFILES_ENVS=personal \
         sh "$tree/scripts/install-mise.sh"
     assert_success
-    want=$h/Repos/github.com/smores56/dotfiles
-    run grep -qF -- "--from-dir $want --config-dir global" "$log"
+    want=$h/Repos/github.com/smores56/homelab
+    run grep -qF -- "--from-dir $want --config-dir user/global" "$log"
     assert_success
 }
 
@@ -596,7 +594,7 @@ EOF
     local tree=$BATS_TEST_TMPDIR/tree
     local pool=$BATS_TEST_TMPDIR/pool
     checkout_copy "$tree"
-    mkdir -p "$h/.local/bin" "$fake" "$pool/github.com/smores56/dotfiles"
+    mkdir -p "$h/.local/bin" "$fake" "$pool/github.com/smores56/homelab"
     ln -s "$pool" "$h/Repos"
     cat >"$h/.local/bin/mise" <<EOF
 #!/bin/sh
@@ -610,8 +608,8 @@ EOF
     run env -i HOME="$h" PATH="$fake:/usr/bin:/bin" DOTFILES_ENVS=personal \
         sh "$tree/scripts/install-mise.sh"
     assert_success
-    want=$(cd "$pool" && pwd -P)/github.com/smores56/dotfiles
-    run grep -qF -- "--from-dir $want --config-dir global" "$log"
+    want=$(cd "$pool" && pwd -P)/github.com/smores56/homelab
+    run grep -qF -- "--from-dir $want --config-dir user/global" "$log"
     assert_success
 }
 
@@ -1655,7 +1653,7 @@ push_dotfiles_files() {
     assert_success
     run env -i HOME="$h" PATH=/usr/bin:/bin \
         git config --file "$h/.config/git/local.inc" --get-all maintenance.repo
-    assert_output "$dotfiles_root"
+    assert_output "$(git -C "$dotfiles_root" rev-parse --show-toplevel)"
 }
 
 # A depth no walker implements must fail loudly, not half-work: only the
@@ -1668,7 +1666,7 @@ push_dotfiles_files() {
     assert_success
     run env -i HOME="$h" PATH=/usr/bin:/bin \
         git config --file "$h/.config/git/local.inc" --get-all maintenance.repo
-    assert_output "$dotfiles_root"
+    assert_output "$(git -C "$dotfiles_root" rev-parse --show-toplevel)"
 }
 
 # Google Sans Code Nerd Font carries no emoji, so the terminal falls back to

@@ -69,7 +69,7 @@ umbriel-move	desktop-linux/.local/bin/umbriel-move tests/umbriel-move.bats deskt
 umbriel-run-or-raise	desktop-linux/.local/bin/umbriel-run-or-raise tests/umbriel-run-or-raise.bats desktop-linux/.config/umbriel/config.toml.tera desktop-linux/KEYBINDS.md
 desktop-theme	desktop-linux/.config/gtk-4.0/* desktop-linux/.config/gtk-3.0/* desktop-linux/.config/noctalia/config.toml desktop-linux/.config/mimeapps.list desktop-linux/.config/thunderbird/* desktop-linux/.config/glance/* desktop-linux/.config/containers/systemd/* scripts/install-desktop-theme.sh
 sdlc	common/.local/bin/sdlc
-link-sdlc-skills	scripts/link-sdlc-skills.sh tests/link-sdlc-skills.bats personal/.agents/*
+link-sdlc-skills	scripts/link-sdlc-skills.sh tests/link-sdlc-skills.bats
 bootstrap-task	mise.toml mise.*.toml mise.*.lock global/* desktop-linux/* desktop-macos/* personal/* work/* scripts/bootstrap-task.sh scripts/retire-old-units.sh scripts/install-*.sh common/.local/bin/*
 check-agent-boundary	scripts/check-agent-boundary.sh tests/check-agent-boundary.bats
 install-agent-account	scripts/install-agent-account.sh tests/install-agent-account.bats

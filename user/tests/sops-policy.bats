@@ -8,8 +8,9 @@ load helpers
     run python3 "$dotfiles_root/scripts/sops-policy.py" check --repo "$dotfiles_root"
     assert_success
 
+    repo_root=$(git -C "$dotfiles_root" rev-parse --show-toplevel)
     differing=''
-    for repo in "${HOMELAB_REPO:-$HOME/Repos/github.com/smores56/homelab-platform}" \
+    for repo in "${HOMELAB_REPO:-$repo_root}" \
         "${HOMELAB_APPS_REPO:-$HOME/Repos/github.com/smores56/homelab-apps}"; do
         copy=$repo/scripts/sops-policy.py
         [ -f "$copy" ] || continue

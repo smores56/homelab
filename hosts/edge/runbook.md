@@ -911,17 +911,18 @@ keeps the previous certificate and configuration in service.
 `curl -fsSL https://bootstrap.sammohr.dev | sh`. Like the other public names it
 is a grey-cloud A record at this box (`tofu/cluster.tf`, `edge_hosts`), and Caddy
 answers it with a 302 to
-`https://raw.githubusercontent.com/smores56/dotfiles/main/scripts/bootstrap.sh`.
-The script lives in the dotfiles repository, so this name redirects rather than
-carrying a copy that would drift; the redirect target is the one place the
-machine files name `dotfiles`, and `scripts/check/conventions.sh` carries the
-exception (`docs/conventions.md`, "The boundary").
+`https://raw.githubusercontent.com/smores56/homelab/main/user/scripts/bootstrap.sh`.
+The script lives in this repository's `user/` domain, so this name redirects
+rather than carrying a copy that would drift; the redirect target is the one
+place a machine file names the human-interactive domain, and
+`scripts/check/conventions.sh` carries the exception (`docs/conventions.md`,
+"The boundary").
 
-**A push to dotfiles `main` is privileged code delivery**: the installer runs
-with the invoking user's `sudo`, and this name always serves what `main` holds.
-Review a dotfiles change that touches the bootstrap script as you would a change
-to a sudoers file. The redirect is deliberately not pinned: a fresh machine
-should get the fix, not a tag that can rot.
+**A push to `main` that touches `user/scripts/bootstrap.sh` is privileged code
+delivery**: the installer runs with the invoking user's `sudo`, and this name
+always serves what `main` holds. Review such a change as you would a change to a
+sudoers file. The redirect is deliberately not pinned: a fresh machine should
+get the fix, not a tag that can rot.
 
 **The redirect is a 302, not a permanent one**, so a client re-reads the URL on
 each install. GitHub still caches the file itself (`cache-control: max-age=300`),
@@ -937,7 +938,7 @@ curl -sSIL https://bootstrap.sammohr.dev | grep -iE '^(HTTP|location)'
 ```
 
 Expected: the edge's IPv4, then `HTTP/2 302` and a `location:` pointing at the
-dotfiles script.
+`user/scripts/bootstrap.sh` in this repository.
 
 `curl -fsSL ... | sh` exits 0 even when `curl` fails, because `sh` reads an empty
 stream and succeeds; a failed install then looks like a successful no-op. Run it

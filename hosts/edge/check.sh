@@ -787,9 +787,9 @@ mx: us2-smtp.messagingengine.com' ]] || return 1
   ! grep -qE '^[[:space:]]*(reverse_proxy|file_server|redir)\b' <<<"$block"
 }
 
-# `bootstrap` redirects to dotfiles' script, so the name is only useful while
-# the target is that repository's main branch. It keeps the P-384/TLS-floor
-# shape because Caddy still terminates TLS on this name.
+# `bootstrap` redirects to the human-interactive domain's script, so the name is
+# only useful while the target is this repository's main branch. It keeps the
+# P-384/TLS-floor shape because Caddy still terminates TLS on this name.
 bootstrap_block() {
   awk '/^bootstrap\.sammohr\.dev \{/ { f = 1 } f { print } f && /^\}/ { exit }' \
     "$root/usr/share/homelab/Caddyfile"
@@ -798,7 +798,7 @@ bootstrap_block() {
 bootstrap_redirect() {
   local block
   block=$(bootstrap_block) || return 1
-  [[ $block == *'redir https://raw.githubusercontent.com/smores56/dotfiles/main/scripts/bootstrap.sh 302'* ]]
+  [[ $block == *'redir https://raw.githubusercontent.com/smores56/homelab/main/user/scripts/bootstrap.sh 302'* ]]
 }
 
 recovery_blob() {
@@ -821,7 +821,7 @@ check 'Caddy serves photos.sammohr.dev' serves photos.sammohr.dev
 check 'Caddy serves opds.sammohr.dev' serves opds.sammohr.dev
 check 'Caddy serves recovery.sammohr.dev' serves recovery.sammohr.dev
 check 'Caddy serves bootstrap.sammohr.dev' serves bootstrap.sammohr.dev
-check 'the bootstrap name redirects to the dotfiles script' bootstrap_redirect
+check 'the bootstrap name redirects to the user bootstrap script' bootstrap_redirect
 check 'Caddy serves mta-sts.sammohr.dev' serves mta-sts.sammohr.dev
 check 'Caddy serves sammohr.dev' serves sammohr.dev
 check 'the apex serves the personal-site bytes' personal_site_serves

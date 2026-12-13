@@ -4,9 +4,9 @@
 The recipients below are the canonical set, and this file is canonical in
 homelab. `render` writes a repository's committed config from them;
 `check` is keyless and fails when a ciphertext, a rule, or the config disagrees;
-`rekey` is the only mode that needs an identity. Dotfiles vendors this file
-byte-for-byte and compares toward this repository; no machine repository reads a
-human checkout.
+`rekey` is the only mode that needs an identity. The user domain vendors this
+file byte-for-byte and compares toward the machine repository; no machine
+repository reads a human checkout.
 
 The machine identity is deliberately in every rule: one unattended reader
 boots the host and applies the tenant. Narrowing it is a future design, not a
@@ -252,7 +252,14 @@ def main() -> int:
         return 0
 
     repo = Path(args.repo).resolve()
-    if not (repo / ".git").exists():
+    # A monorepo subdirectory (user/) is a valid policy root for the paths and
+    # git index relative to it; only a path outside a work tree is refused.
+    inside = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--is-inside-work-tree"],
+        capture_output=True,
+        text=True,
+    )
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
         err(f"{repo} is not a git checkout")
         return 2
 

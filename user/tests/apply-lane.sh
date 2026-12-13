@@ -105,7 +105,6 @@ present "$HOME/.config/mimeapps.list"
 present "$HOME/.local/share/applications/dev.zellij.Zellij.desktop"
 link "$HOME/.local/bin/sdlc"
 present "$HOME/.agents/skills/sdlc/SKILL.md"
-case $env_set in *personal*) present "$HOME/.agents/skills/browser/SKILL.md" ;; esac
 case $env_set in *work*) present "$HOME/.claude/skills/sdlc/SKILL.md" ;; esac
 case $env_set in
     *personal*)

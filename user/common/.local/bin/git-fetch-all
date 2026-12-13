@@ -32,8 +32,15 @@ ff_checkout() {
 }
 
 # The checkout ~/.config/mise links into, the way `d` finds it; compared by
-# physical path because a registration may spell it through a link.
+# physical path because a registration may spell it through a link. In the
+# monorepo that is <checkout>/user, while the registered repository is the
+# checkout itself, so the repository is resolved separately.
 dotfiles_checkout=$(cd -P "${XDG_CONFIG_HOME:-$HOME/.config}/mise/.." 2>/dev/null && pwd -P)
+dotfiles_repo=
+if [ -n "$dotfiles_checkout" ]; then
+    dotfiles_repo=$(git -C "$dotfiles_checkout" rev-parse --show-toplevel 2>/dev/null) || dotfiles_repo=
+    [ -z "$dotfiles_repo" ] || dotfiles_repo=$(cd -P "$dotfiles_repo" && pwd -P)
+fi
 
 # Run a command under a wall-clock limit, 124 when it ran out: a hung apply must
 # never hold the job, and a hung hook child dies with the group on GNU timeout.
@@ -91,8 +98,9 @@ apply_dotfiles() {
     rm -f "$out"
 }
 
-# Allowlist, fail closed: true for a path `mise dot apply` cannot fully deliver,
-# so an unknown path asks for a bootstrap.
+# Allowlist, fail closed: true for a path under the human-interactive domain
+# that `mise dot apply` cannot fully deliver, so an unknown path asks for a
+# bootstrap. The caller has already stripped the `user/` prefix.
 needs_bootstrap() {
     case $1 in
         # A changed unit or agent keeps its old definition running until reloaded
@@ -116,7 +124,16 @@ flag_bootstrap() { # flag_bootstrap <repo> <before> <after>
     [ -e "$marker" ] && return 0
     path=$(git -C "$1" diff --name-only "$2" "$3" 2>/dev/null |
         while IFS= read -r changed; do
-            needs_bootstrap "$changed" && { printf '%s\n' "$changed"; break; }
+            case $changed in
+                user/*) rel=${changed#user/} ;;
+                *)
+                    # A legacy standalone checkout has the same paths without
+                    # the domain prefix; the monorepo's machine paths do not.
+                    [ "$dotfiles_checkout" = "$dotfiles_repo" ] || continue
+                    rel=$changed
+                    ;;
+            esac
+            needs_bootstrap "$rel" && { printf '%s\n' "$changed"; break; }
         done)
     [ -n "$path" ] || return 0
     mkdir -p "$(dirname "$marker")" &&
@@ -168,8 +185,8 @@ for repo in $repos; do
         before=$(git -C "$repo" rev-parse -q --verify HEAD 2>/dev/null)
         ff_checkout "$repo"
         after=$(git -C "$repo" rev-parse -q --verify HEAD 2>/dev/null)
-        if [ -n "$dotfiles_checkout" ] && [ "$after" != "$before" ] &&
-            [ "$(cd -P "$repo" && pwd -P)" = "$dotfiles_checkout" ]; then
+        if [ -n "$dotfiles_repo" ] && [ "$after" != "$before" ] &&
+            [ "$(cd -P "$repo" && pwd -P)" = "$dotfiles_repo" ]; then
             flag_bootstrap "$repo" "$before" "$after"
             apply_dotfiles
         fi

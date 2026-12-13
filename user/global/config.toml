@@ -27,9 +27,9 @@ locked_verify_provenance = true
 dotfiles.root = "{{ mise_config_dir | canonicalize | dirname }}"
 
 [tools]
-# tofu/opentofu for homelab-platform and the Cloudflare state.
+# tofu/opentofu for homelab and the Cloudflare state.
 opentofu = "1.13.11"
-# butane renders homelab-platform's ignition; scripts/render-ignition.sh pins 0.29.x.
+# butane renders homelab's ignition; scripts/render-ignition.sh pins 0.29.x.
 "aqua:coreos/butane" = "0.29.0"
 python = "3.15.3"
 gh = "2.107.0"
@@ -45,7 +45,7 @@ uv = "0.13.14"
 shellcheck = "0.12.0"
 # shellcheck only lints; shfmt is the shell formatter.
 "aqua:mvdan/sh" = "3.15.0"
-# The homelab-platform gate runs both; yamllint is pipx like basedpyright.
+# The homelab gate runs both; yamllint is pipx like basedpyright.
 "aqua:rhysd/actionlint" = "1.7.12"
 "aqua:fish-shell/fish-shell" = "4.9.3"
 # The gate's test runner; `bats --jobs` shells out to GNU parallel, which has no

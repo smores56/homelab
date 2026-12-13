@@ -55,7 +55,15 @@ podman run --rm -e HOME=/root -e TERM=dumb \
 
 [tasks.hooks]
 description = "Point git at the repo's hooks (the pre-push gate)"
-run = "git config core.hooksPath .githooks"
+# In the monorepo the repository hook is the machine gate's; this directory's
+# .githooks is the user gate's, and installing it would replace the machine
+# hook. Only a standalone checkout still owns the repository hook.
+run = '''root=$(git rev-parse --show-toplevel)
+if [ "$root" = "$(pwd -P)" ]; then
+    git config core.hooksPath .githooks
+else
+    printf 'the repository hook is the machine gate; run mise run check for the user gate\\n'
+fi'''
 
 [tasks."opencode:projects"]
 description = "Name each OpenCode server's home project and delete every other project"
@@ -63,9 +71,10 @@ run = "sh scripts/prune-opencode-projects.sh"
 
 [tasks."check:sops"]
 description = "check the SOPS readers in the known checkouts"
-run = '''python3 scripts/sops-policy.py check --repo "$PWD"
-for repo in "${HOMELAB_REPO:-$HOME/Repos/github.com/smores56/homelab-platform}" \
-            "${HOMELAB_APPS_REPO:-$HOME/Repos/github.com/smores56/homelab-apps}"; do
-    [ -d "$repo" ] || continue
-    python3 scripts/sops-policy.py check --repo "$repo"
+run = '''repo=$(git rev-parse --show-toplevel)
+python3 scripts/sops-policy.py check --repo "$PWD"
+for checkout in "${HOMELAB_REPO:-$repo}" \
+                "${HOMELAB_APPS_REPO:-$HOME/Repos/github.com/smores56/homelab-apps}"; do
+    [ -d "$checkout" ] || continue
+    python3 scripts/sops-policy.py check --repo "$checkout"
 done'''

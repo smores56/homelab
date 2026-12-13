@@ -140,6 +140,8 @@ fi
 
 repo=$(git rev-parse --show-toplevel) || die 'not a git checkout'
 cd "$repo" || die "cannot enter $repo"
+# shellcheck source=scripts/check/lib.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
 # The shared reader travels with the checker, not with the tree it inspects.
 # shellcheck source=/dev/null
 source "$(dirname -- "${BASH_SOURCE[0]}")/../../lib/shell/payload.bash"
@@ -482,7 +484,7 @@ fi
 # classified.
 if [[ $mode == check ]]; then
   tracked=()
-  while IFS= read -r path; do tracked+=("$path"); done < <(git ls-files)
+  while IFS= read -r path; do tracked+=("$path"); done < <(machine_tracked)
   ((${#tracked[@]})) || die 'no tracked path to check'
   declare -a counts=(0 0 0 0)
   for path in "${tracked[@]}"; do

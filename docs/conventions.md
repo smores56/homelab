@@ -5,8 +5,9 @@ other documents link to this page instead of restating it.
 
 | Scope | Repository |
 | --- | --- |
-| Machine: what must run headless or be advertised by a host | `homelab` |
-| Human-interactive environment | `dotfiles` |
+| Machine: what must run headless or be advertised by a host | `homelab` (`hosts/`, `apps/`, `infra/`) |
+| Human-interactive environment | `homelab` (`user/`) |
+| Archived predecessor of the human environment | `dotfiles` |
 | Archived predecessor of the laptop image | `smorespro-image` |
 
 ## The boundary
@@ -15,25 +16,26 @@ Machine configuration is what must run headless or be advertised by the
 machine. Human environment is what is used from an interactive terminal or
 desktop session.
 
-- Nothing in `homelab` depends on `dotfiles`: no unit, script, image
-  build, host check, or CI job reads a checkout or a value only a bootstrap
-  produces. A tool's own cache or install directory under `$HOME` is not
-  machine configuration. A host that has never seen `dotfiles` boots, serves
-  everything it advertises, and passes its gate. The public `bootstrap` name is
-  the one exception: its Caddy redirect points at the installer the `dotfiles`
-  repository owns, so the URL names that repository while nothing here reads a
-  checkout.
+- Nothing in the machine domains (`hosts/`, `apps/`, `infra/`) depends on
+  `user/`: no unit, script, image build, host check, or CI job reads that tree
+  or a value only its bootstrap produces. A tool's own cache or install
+  directory under `$HOME` is not machine configuration. A host that has never
+  seen a `user/` checkout boots, serves everything it advertises, and passes its
+  gate. The public `bootstrap` name is the one exception: its Caddy redirect
+  points at `user/scripts/bootstrap.sh`, a path inside this repository, while
+  no machine file reads the tree. The old `~/Repos/github.com/smores56/dotfiles`
+  path is a compatibility redirect to `user/` where a machine still has it.
 - The machine ships what it advertises. The terminal is upstream Zellij from
   the runtime extension, checked against its published sha256 and started by a
   machine-owned user unit; the laptop image ships a complete Umbriel session
   whose fallback config names only applications that image installs.
-- `dotfiles` layers the human environment on top: shell, editor, window manager,
+- `user/` layers the human environment on top: shell, editor, window manager,
   ssh-agent, fonts, wallpapers, tokens and keys produced for the user, and the
   rootless desktop Quadlets that belong to an interactive session. None of it
   is a prerequisite for a host.
 - `/srv` is the machine's data plane under one `root:root 0700` root: the
   operator reaches a tree through the application that serves it, and an
-  interactive account needs `sudo` for the path. `dotfiles` never links a `/srv`
+  interactive account needs `sudo` for the path. `user/` never links a `/srv`
   tree into `$HOME`; the operator's clones live under `~/Repos`, which no unit
   reads.
 
@@ -124,6 +126,7 @@ hosts/
 apps/
   <name>/       source, tests, and image/ when it builds a container
 images/         only images with no application source
+user/           human-interactive domain imported from dotfiles, own gate
 scripts/        shared CI, deploy, and operator scripts
 scripts/check/  the repo-wide checkers, one file per subject
 tests/          bats suites for host and shell contracts
@@ -289,15 +292,15 @@ All SOPS ciphertext is JSON, one file per consumer domain, with one registry of
 what each file holds.
 
 - Machine: `secrets/boot.json`, `secrets/apps.json`, `secrets/agents.json`,
-  `secrets/cloudflare.json`. `dotfiles` holds one file for its own domain, and
-  both use the same layout.
+  `secrets/cloudflare.json`. `user/` holds one file for its own domain
+  (`user/secrets/dotfiles.json`), and both use the same layout.
 - `secrets/index.json` is the owner and consumer registry: every output names
   its bundle, key, consumer, owner, group, mode, and output shape. The rendered
   manifest is never hand-edited.
-- `.sops.yaml` and the dotfiles SOPS config are generated policy, never
-  ciphertext. This repository owns the canonical policy; `dotfiles` vendors a
-  byte-identical copy and drift-checks toward it, and CI never fetches
-  `dotfiles`.
+- `.sops.yaml` and the `user/` SOPS config are generated policy, never
+  ciphertext. This repository owns the canonical machine policy; `user/` vendors
+  a byte-identical copy and drift-checks toward it, and machine CI never reads
+  `user/`.
 - Secret keys are `snake_case` in SOPS and hyphenated only where a runtime name
   requires it (`app-<name>-<secret>`, Podman secret names). That transform is
   declared and checked, not implicit.

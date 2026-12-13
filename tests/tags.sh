@@ -159,6 +159,13 @@ if $all; then
   find "$root/tests" -name '*.bats' -type f | sed "s#^$root/##" | sort
   exit 0
 fi
+# A domain row (user/) is a claim, not a suite: its paths are owned by another
+# gate and this selector runs nothing for them.
+is_domain() {
+  case $1 in user) return 0 ;; esac
+  return 1
+}
 for tag in $tags; do
+  is_domain "$tag" && continue
   printf 'tests/%s.bats\n' "$tag"
 done

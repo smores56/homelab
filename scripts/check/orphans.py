@@ -45,7 +45,7 @@ def tracked() -> list[str]:
         text=True,
         check=True,
     )
-    return result.stdout.splitlines()
+    return [rel for rel in result.stdout.splitlines() if not rel.startswith("user/")]
 
 
 def module_of(rel: str) -> str | None:

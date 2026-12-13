@@ -126,11 +126,13 @@ register_git_maintenance() {
             || log "could not disable the scheduled prefetch in $local_cfg"
     fi
     first=
-    # The dotfiles checkout is registered wherever it sits: the work Mac keeps it
-    # in its state directory, outside the flat repos root, and a task worktree
-    # has a .git file instead of a directory.
+    # The user tree is a subdirectory of the monorepo checkout, so the
+    # registration is the repository root, not this directory. A legacy
+    # standalone checkout has its own .git and is registered at its root.
     if [ -e "$repo_root/.git" ]; then
         own=$(cd "$repo_root" 2>/dev/null && pwd -P) && register_checkout "$own"
+    elif own=$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null); then
+        own=$(cd "$own" 2>/dev/null && pwd -P) && register_checkout "$own"
     fi
     register_repos_root
     [ -n "$first" ] || return 0

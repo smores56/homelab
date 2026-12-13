@@ -6,10 +6,11 @@ image with the Podman Quadlets and systemd units baked into it, ZFS recovery
 groups backed by the host Restic plane, Tailscale Serve for reachability,
 Cloudflare OpenTofu for the zone's DNS, and the offline checks that guard all of it.
 
-The machine is self-contained: no unit, script, image build, or check reads a
-`dotfiles` checkout. The human-interactive environment lives in `dotfiles`, and
+The machine is self-contained: no unit, script, image build, or check reads the
+human-interactive domain. That domain lives under `user/`, imported with its
+history from the historical `dotfiles` repository, and
 [`docs/conventions.md`](docs/conventions.md) is the boundary and the naming rule
-the homelab repositories share.
+the domains share.
 
 Agents propose machine changes by pull request; the owner merges. No PR workflow
 can read a secret.
@@ -28,6 +29,7 @@ can read a secret.
 | `lib/python/data_plane/` | The portable data-plane library the collectors run: provider bytes into one feed per source (`lib/python/data_plane/README.md`) |
 | `lib/python/recovery/` | The recovery reader on the edge: the blob generator, the mount and the view, its HTTP surface (`docs/recovery.md`) |
 | `apps/<pkg>/image/` | The Containerfile an application package builds from, beside the source it copies |
+| `user/` | The human-interactive domain: dotfiles, mise environments and user units, imported from `dotfiles` with history and gated by its own `mise run check` (`user/README.md`) |
 | `images/` | Container image sources with no application source: the agent runtime and the assistant |
 | `tofu/` | Cloudflare OpenTofu (provider v5): the zone's DNS, the CAA pin (`hosts/edge/runbook.md`), tailnet policy |
 | `hosts/edge/` | The edge image: Caddyfile and the personal-site bytes it serves, firewalld zones, sshd drop-in and deploy units (`hosts/edge/runbook.md`) |

@@ -1,13 +1,15 @@
 # dotfiles
 
 My setup for three machines, managed entirely by mise: tools, dotfiles,
-desktop apps, and the bootstrap.
+desktop apps, and the bootstrap. It lives under `user/` in `homelab`, imported
+with its history from the historical `dotfiles` repository.
 
-The human-interaction-only rule holds this repository together: it is the
+The human-interaction-only rule holds this domain together: it is the
 human-interactive environment, and a script or a config here is something a
 person runs or edits by hand, never something a machine depends on. Machine
-configuration is `homelab-platform`, it never depends on a checkout here, and
-[its conventions page](https://github.com/smores56/homelab-platform/blob/main/docs/conventions.md)
+configuration is the machine domains of `homelab`, they never depend on a
+checkout here, and
+[their conventions page](https://github.com/smores56/homelab/blob/main/docs/conventions.md)
 is the boundary between the two.
 
 One exception: the hourly fetch job may run `mise dot apply --prune`
@@ -39,12 +41,13 @@ curl -fsSL https://bootstrap.sammohr.dev | sh
 mise bootstrap --only user   # sets the login shell; asks for your password
 ```
 
-The checkout is `~/Repos/github.com/smores56/dotfiles`. The only link into it is
-`~/.config/mise`, which points at its `global/` directory, so the machine config
-is mise's global config and every `mise` command works from any directory.
+The checkout is `~/Repos/github.com/smores56/homelab`, and this environment is
+its `user/` directory. The only link into it is `~/.config/mise`, which points
+at `user/global`, so the machine config is mise's global config and every `mise`
+command works from any directory.
 
-On the work Mac, clone this repository to `~/Repos/github.com/smores56/dotfiles`
-and run its `scripts/install-mise.sh`. `scripts/install-homebrew.sh`
+On the work Mac, clone `homelab` to `~/Repos/github.com/smores56/homelab` and
+run `user/scripts/install-mise.sh`. `scripts/install-homebrew.sh`
 is the one step that asks for an admin password (it writes `/opt/homebrew`);
 everything else runs as the user. The work Mac installs none of the personal
 credentials in `secrets/dotfiles.json` and has no SOPS identity, tailnet route
@@ -63,9 +66,15 @@ that list deploys nothing and says to run `sh scripts/detect-envs.sh --save`.
 `DOTFILES_ENVS=<set> sh scripts/detect-envs.sh --save`, which replaces the
 selection saved earlier.
 
+The historical checkout at `~/Repos/github.com/smores56/dotfiles` is a
+compatibility redirect: the bootstrap links it to `homelab/user` when the path
+is free. A real checkout there is left alone, because it may hold work; remove
+it when it is clean, and every command that names the old path resolves through
+the link afterwards.
+
 | If it fails with | Do this |
 | --- | --- |
-| `on macOS, clone to ~/Repos/...` | run `~/Repos/github.com/smores56/dotfiles/scripts/install-mise.sh` instead |
+| `on macOS, clone to ~/Repos/...` | run `~/Repos/github.com/smores56/homelab/user/scripts/install-mise.sh` instead |
 | `unknown environment identity` (or `desktop`), or `<name> is a reserved platform environment name` | run `sh scripts/detect-envs.sh --save` from the checkout, then re-run |
 | `has no dotfile_groups` or `selects [...] but the environments need [...]` | run `sh scripts/detect-envs.sh --save` from the checkout, then re-run |
 | `conflicting dotfile declarations` | run `sh scripts/detect-envs.sh --save` from the checkout, then re-run |
@@ -276,11 +285,11 @@ off the machine:
 cp -a ~/.ssh ~/.config/sops /media/<usb>/
 ```
 
-The credential-handle backup itself is the sequence in homelab-platform's
+The credential-handle backup itself is the sequence in homelab's
 `docs/recovery-kit.md`; it needs the YubiKey that created the handle.
 
 Then install the OS ([the laptop image switch
-runbook](https://github.com/smores56/homelab-platform/blob/main/hosts/laptop/switch.md)
+runbook](https://github.com/smores56/homelab/blob/main/hosts/laptop/switch.md)
 for the desktop), restore those two directories, and run the setup above.
 
 On a new machine or after a YubiKey reset, add that key's block and re-encrypt.
@@ -326,7 +335,7 @@ A few things are set once per host, outside the repository:
   The agent's shell tool runs the wrapper's bash, which sources the shared env,
   so commands keep POSIX syntax and see `GH_TOKEN`. Setting or unsetting the
   value stops the service, and its next start reads it
-- smortress authorizes root only for the keys pinned in homelab-platform's
+- smortress authorizes root only for the keys pinned in homelab's
   `hosts/server/rootfs/etc/ssh/sudo_authorized_keys`, and the bootstrap's
   `scripts/check-sudo-pins.sh` compares them with this machine's handles and
   with what its agent holds. A handle the image does not pin authenticates

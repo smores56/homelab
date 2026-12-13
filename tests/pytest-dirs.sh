@@ -42,6 +42,10 @@ every=false
 while IFS= read -r path; do
   [ -n "$path" ] || continue
   case $path in
+    user/*)
+      # The human-interactive domain has its own gate; machine pytest reads
+      # nothing there, not even a Python file it would otherwise collect.
+      ;;
     pyproject.toml | pytest.ini | tox.ini | setup.cfg | conftest.py)
       every=true
       break

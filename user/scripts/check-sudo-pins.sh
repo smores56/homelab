@@ -12,7 +12,7 @@ log() { printf 'check-sudo-pins: %s\n' "$*" >&2; }
 # homelab-platform checkout through the knob the SOPS audit already uses. Only
 # the Linux machines run this check, and a missing checkout or a moved path
 # fails rather than passes.
-pins=${SUDO_PINS_FILE:-${HOMELAB_REPO:-$HOME/Repos/github.com/smores56/homelab-platform}/hosts/server/rootfs/etc/ssh/sudo_authorized_keys}
+pins=${SUDO_PINS_FILE:-${HOMELAB_REPO:-$(git -C "$(dirname -- "$0")/.." rev-parse --show-toplevel 2>/dev/null || printf '%s' "$HOME/Repos/github.com/smores56/homelab")}/hosts/server/rootfs/etc/ssh/sudo_authorized_keys}
 if [ ! -f "$pins" ]; then
     log "no pins at $pins; the platform checkout is missing or the path is wrong"
     exit 2

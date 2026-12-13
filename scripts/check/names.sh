@@ -144,7 +144,7 @@ exempt_path() { # <path>: the checker's own files, which are not judged by it
   return 1
 }
 
-mapfile -t tracked < <(git ls-files)
+mapfile -t tracked < <(machine_tracked)
 judged=()
 for path in "${tracked[@]}"; do
   exempt_path "$path" && continue

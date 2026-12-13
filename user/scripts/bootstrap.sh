@@ -1,11 +1,11 @@
 #!/bin/sh
-# Bring a fresh personal Linux machine to a plain dotfiles clone under ~/Repos,
-# then hand off to its install-mise.sh. Served as https://bootstrap.sammohr.dev,
-# so it runs without a checkout or mise. The BOOTSTRAP_* overrides exist for the
-# test.
+# Bring a fresh personal Linux machine to a plain homelab clone under ~/Repos,
+# then hand off to the human-interactive domain's install-mise.sh. Served as
+# https://bootstrap.sammohr.dev, so it runs without a checkout or mise. The
+# BOOTSTRAP_* overrides exist for the test.
 set -eu
 
-REMOTE=${BOOTSTRAP_REMOTE:-https://github.com/smores56/dotfiles.git}
+REMOTE=${BOOTSTRAP_REMOTE:-https://github.com/smores56/homelab.git}
 ROOT=${BOOTSTRAP_ROOT:-$HOME/Repos}
 case $ROOT in
     */) ROOT=${ROOT%/} ;;
@@ -15,7 +15,7 @@ esac
 die() { printf 'bootstrap: %s\n' "$*" >&2; exit 1; }
 log() { printf 'bootstrap: %s\n' "$*"; }
 
-[ "$(uname -s)" = Darwin ] && die "on macOS, clone to ~/Repos/github.com/smores56/dotfiles and run its scripts/install-mise.sh instead"
+[ "$(uname -s)" = Darwin ] && die "on macOS, clone https://github.com/smores56/homelab to ~/Repos/github.com/smores56/homelab and run user/scripts/install-mise.sh instead"
 
 case $REMOTE in
     https://*) path=${REMOTE#https://} ;;
@@ -76,8 +76,23 @@ git -C "$repo" merge-base --is-ancestor HEAD origin/main \
 git -C "$repo" reset --hard origin/main >/dev/null \
     || die "could not update $repo to origin/main"
 
-[ -x "$repo/scripts/install-mise.sh" ] \
-    || die "$repo has no scripts/install-mise.sh"
+# The old standalone checkout path is a compatibility redirect: machines and
+# runbooks that still name ~/Repos/github.com/smores56/dotfiles resolve to the
+# user domain inside the monorepo. A real checkout there is someone's work, so
+# it is left alone; remove it or replace it with this link when it is clean.
+old=$ROOT/$host/$owner/dotfiles
+if [ -L "$old" ]; then
+    log "the old dotfiles path is already a link: $old"
+elif [ -e "$old" ]; then
+    log "an old dotfiles checkout still exists at $old; the monorepo is now the source"
+else
+    ln -s "$repo/user" "$old" \
+        || die "could not link the old dotfiles path to $repo/user"
+    log "linked $old to $repo/user"
+fi
 
-log "running the checkout's installer"
-exec "$repo/scripts/install-mise.sh"
+[ -x "$repo/user/scripts/install-mise.sh" ] \
+    || die "$repo has no user/scripts/install-mise.sh"
+
+log "running the user domain's installer"
+exec "$repo/user/scripts/install-mise.sh"

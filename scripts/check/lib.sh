@@ -25,6 +25,15 @@ summary() {
   ((problems == 0))
 }
 
+# machine_tracked: the tracked paths the machine domains own. `user/` is the
+# human-interactive domain imported from dotfiles: it has its own gate and its
+# own CI, and a machine checker that read it would judge machine rules over
+# files that never reach a host.
+machine_tracked() {
+  git -C "${repo:?machine_tracked needs the caller to set repo}" \
+    ls-files -- . ':(exclude)user/**'
+}
+
 # tree_files: every file on disk in this tree, minus the two directories that are
 # not this tree. `.git` is history, and `.worktrees/` holds other checkouts --
 # task worktrees live inside the repository -- so a second checkout carries a

@@ -121,7 +121,13 @@ suites() {  # every suite path under tests/, one per line
 @test "every tags.tsv row names a suite that exists" {
     bad=''
     while IFS=$tab read -r tag patterns || [ -n "$tag" ]; do
-        case $tag in ''|'#'*|all|none) continue ;; esac
+        case $tag in
+            ''|'#'*|all|none) continue ;;
+            # The independent user domain has a gate of its own, not a machine
+            # suite; the row exists so its paths are claimed rather than falling
+            # open to every machine suite.
+            user) continue ;;
+        esac
         [ -f "tests/$tag.bats" ] || bad="$bad $tag"
     done <"$tags_file"
     assert_equal "$bad" ""
@@ -435,6 +441,13 @@ tests/core/storage-layout.bats"
 @test "a path no row claims selects every suite" {
     run sh "$tags_sh" brand/new/thing
     assert_equal "$(printf '%s\n' "$output" | wc -l)" "$(find tests -name '*.bats' | wc -l)"
+}
+
+@test "the user domain selects no machine suite" {
+    # The user gate is independent: a dotfile change must not pull the machine
+    # suites in, and must not fall open to every suite either.
+    run sh "$tags_sh" user/common/.config/fish/config.fish
+    assert_output ""
 }
 
 @test "a harness change selects every suite" {

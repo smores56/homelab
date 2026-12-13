@@ -29,6 +29,9 @@ pythonpath = [".", "lib/python"]
 [tool.ruff]
 line-length = 100
 target-version = "py314"
+# `user/` is the human-interactive domain imported from dotfiles. It has its own
+# gate and its own formatting decisions; a machine formatter must not read it.
+extend-exclude = ["user"]
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, warnings, import order, pyupgrade and bugbear: the
@@ -44,3 +47,7 @@ ignore = [
 # apps/ruff.toml, but ty checks the whole tree against 3.14's stdlib.
 [tool.ty.environment]
 python-version = "3.14"
+
+[tool.ty.src]
+# The user domain is checked by its own gate; `ty` reads the machine tree.
+exclude = ["user"]

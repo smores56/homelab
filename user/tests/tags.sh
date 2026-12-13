@@ -41,7 +41,9 @@ if [ -z "$paths" ]; then
             exit 2
         }
         paths=$(
-            git -C "$root" diff --name-only "$compare" || exit 1
+            # --relative keeps a monorepo checkout's user/ domain names local:
+            # the tag table is written from this tree, not the repository root.
+            git -C "$root" diff --relative --name-only "$compare" || exit 1
             git -C "$root" ls-files --others --exclude-standard || exit 1
         ) || exit 1
     else

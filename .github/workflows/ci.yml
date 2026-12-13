@@ -175,10 +175,21 @@ jobs:
           # test or the module beside it), or a pytest config or conftest file it
           # would load. Conservative on purpose: a path pytest would collect must
           # never skip the run, so every *.py counts, wherever it sits.
-          flag pytest '^(pyproject\.toml|pytest\.ini|tox\.ini|setup\.cfg|conftest\.py|lib/python/|apps/)|\.py$'
-          # ty reads the same tree pytest does, plus the lock and interpreter
-          # pin that decide which Python it resolves against.
-          flag ty '^(pyproject\.toml|uv\.lock|\.python-version)|\.py$'
+          #
+          # A diff wholly inside `user/` is the human-interactive domain's own
+          # gate; this job runs no machine Python check for it.
+          machine_diff=true
+          if [[ -s $changed ]] && ! grep -qvE '^user/' "$changed"; then
+            machine_diff=false
+          fi
+          if [[ $machine_diff == true ]]; then
+            flag pytest '^(pyproject\.toml|pytest\.ini|tox\.ini|setup\.cfg|conftest\.py|lib/python/|apps/)|\.py$'
+            # ty reads the same tree pytest does, plus the lock and interpreter
+            # pin that decide which Python it resolves against.
+            flag ty '^(pyproject\.toml|uv\.lock|\.python-version)|\.py$'
+          else
+            printf 'pytest=false\nty=false\n' >>"$GITHUB_OUTPUT"
+          fi
           # Both comparisons the deleted drift job ran.
           flag drift '^(\.sops\.yaml|lib/|hosts/|scripts/check/(sops-drift|lib-drift)\.sh|scripts/sops-policy\.py)'
           # The code that decides this check: only the owner may edit it. Read

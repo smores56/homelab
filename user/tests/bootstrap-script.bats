@@ -13,9 +13,9 @@ setup() {
     marker=$BATS_TEST_TMPDIR/marker
     mise_log=$BATS_TEST_TMPDIR/mise.log
 
-    mkdir -p "$src/scripts" "$repos"
-    printf '#!/bin/sh\ntouch "$BOOTSTRAP_MARKER"\n' >"$src/scripts/install-mise.sh"
-    chmod +x "$src/scripts/install-mise.sh"
+    mkdir -p "$src/user/scripts" "$repos"
+    printf '#!/bin/sh\ntouch "$BOOTSTRAP_MARKER"\n' >"$src/user/scripts/install-mise.sh"
+    chmod +x "$src/user/scripts/install-mise.sh"
     git -C "$src" init -q -b main
     git -C "$src" add -A
     git -C "$src" -c user.email=fixture@example.invalid -c user.name=fixture \
@@ -31,7 +31,7 @@ exit 9
 EOF
     chmod +x "$home/.local/bin/mise"
 
-    repo=$repos/github.com/smores56/dotfiles
+    repo=$repos/github.com/smores56/homelab
 }
 
 # run_bootstrap <home> <root>: the script as a fresh login shell sees it, with
@@ -39,10 +39,10 @@ EOF
 run_bootstrap() {
     env -i HOME="$1" PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
         BOOTSTRAP_ROOT="$2" \
-        BOOTSTRAP_REMOTE="https://github.com/smores56/dotfiles.git" \
+        BOOTSTRAP_REMOTE="https://github.com/smores56/homelab.git" \
         BOOTSTRAP_MARKER="$marker" \
         GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$remote.insteadOf" \
-        GIT_CONFIG_VALUE_0=https://github.com/smores56/dotfiles.git \
+        GIT_CONFIG_VALUE_0=https://github.com/smores56/homelab.git \
         sh "$script"
 }
 
@@ -91,7 +91,7 @@ rewrite_origin() {
 
 @test "the default branch is checked out at the clone root" {
     bootstrapped
-    run test -f "$repo/scripts/install-mise.sh"
+    run test -f "$repo/user/scripts/install-mise.sh"
     assert_success
     run git -C "$repo" rev-parse --abbrev-ref HEAD
     assert_output main
@@ -138,6 +138,26 @@ rewrite_origin() {
     assert_success
 }
 
+@test "the old dotfiles path redirects to the user domain" {
+    bootstrapped
+    run test -L "$repos/github.com/smores56/dotfiles"
+    assert_success
+    run readlink -f "$repos/github.com/smores56/dotfiles"
+    assert_output "$(readlink -f "$repo/user")"
+}
+
+@test "an old dotfiles checkout is left alone" {
+    mkdir -p "$repos/github.com/smores56/dotfiles"
+    printf 'operator work\n' >"$repos/github.com/smores56/dotfiles/untracked"
+    run run_bootstrap "$home" "$repos"
+    assert_success
+    assert_output --partial 'an old dotfiles checkout still exists'
+    run test -L "$repos/github.com/smores56/dotfiles"
+    assert_failure
+    run cat "$repos/github.com/smores56/dotfiles/untracked"
+    assert_output 'operator work'
+}
+
 # --- a force-push on origin rewrote the history the worktree has
 
 @test "a bootstrap after an upstream history rewrite exits 0" {
@@ -171,23 +191,23 @@ rewrite_origin() {
 
 @test "a bootstrap refuses a checkout with uncommitted changes" {
     bootstrapped
-    printf '\n# local edit\n' >>"$repo/scripts/install-mise.sh"
+    printf '\n# local edit\n' >>"$repo/user/scripts/install-mise.sh"
     run run_bootstrap "$home" "$repos"
     assert_failure
 }
 
 @test "the hand edit survives the refusal" {
     bootstrapped
-    printf '\n# local edit\n' >>"$repo/scripts/install-mise.sh"
+    printf '\n# local edit\n' >>"$repo/user/scripts/install-mise.sh"
     run run_bootstrap "$home" "$repos"
     assert_failure
-    run grep -qF '# local edit' "$repo/scripts/install-mise.sh"
+    run grep -qF '# local edit' "$repo/user/scripts/install-mise.sh"
     assert_success
 }
 
 @test "the refused bootstrap never runs the installer" {
     bootstrapped
-    printf '\n# local edit\n' >>"$repo/scripts/install-mise.sh"
+    printf '\n# local edit\n' >>"$repo/user/scripts/install-mise.sh"
     rm -f "$marker"
     run run_bootstrap "$home" "$repos"
     assert_failure
@@ -197,13 +217,13 @@ rewrite_origin() {
 
 @test "the root defaults to ~/Repos and is created without sudo" {
     run env -i HOME="$home" PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-        BOOTSTRAP_REMOTE="https://github.com/smores56/dotfiles.git" \
+        BOOTSTRAP_REMOTE="https://github.com/smores56/homelab.git" \
         BOOTSTRAP_MARKER="$marker" \
         GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$remote.insteadOf" \
-        GIT_CONFIG_VALUE_0=https://github.com/smores56/dotfiles.git \
+        GIT_CONFIG_VALUE_0=https://github.com/smores56/homelab.git \
         sh "$script"
     assert_success
-    run test -d "$home/Repos/github.com/smores56/dotfiles/.git"
+    run test -d "$home/Repos/github.com/smores56/homelab/.git"
     assert_success
 }
 
@@ -212,15 +232,15 @@ rewrite_origin() {
     mkdir -p "$srv/git"
     printf 'machine workspace\n' >"$srv/git/marker"
     run env -i HOME="$home" PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
-        BOOTSTRAP_REMOTE="https://github.com/smores56/dotfiles.git" \
+        BOOTSTRAP_REMOTE="https://github.com/smores56/homelab.git" \
         BOOTSTRAP_MARKER="$marker" \
         GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$remote.insteadOf" \
-        GIT_CONFIG_VALUE_0=https://github.com/smores56/dotfiles.git \
+        GIT_CONFIG_VALUE_0=https://github.com/smores56/homelab.git \
         sh "$script"
     assert_success
     run test -d "$home/Repos" -a ! -L "$home/Repos"
     assert_success
-    run test -d "$home/Repos/github.com/smores56/dotfiles/.git"
+    run test -d "$home/Repos/github.com/smores56/homelab/.git"
     assert_success
     run test "$(cat "$srv/git/marker")" = "machine workspace"
     assert_success

@@ -83,8 +83,10 @@ load helpers
 # allowed matches are the lines that state the rule, name the calendar
 # component, or list the issue-status vocabulary (`status:todo|...`), never a
 # literal placeholder.
-@test "no tracked page carries a placeholder" {
-    mapfile -t pages < <(git ls-files '*.md')
+@test "the tracked page placeholder scan reads only the machine domains" {
+    # The rule is the machine's: the user domain has its own docs and its own
+    # gate, and words like "todo" there are prose, not a placeholder.
+    mapfile -t pages < <(machine_files '*.md')
     assert test "${#pages[@]}" -gt 0
     # Strip the exempt tokens from each matching line before judging it, so an
     # exempt word elsewhere on the line cannot hide a real placeholder beside it.

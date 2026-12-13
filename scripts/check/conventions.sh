@@ -17,7 +17,7 @@ cd -- "$repo" || exit 1
 # shellcheck source=scripts/check/lib.sh
 . "$repo/scripts/check/lib.sh"
 
-mapfile -t tracked < <(git ls-files)
+mapfile -t tracked < <(machine_tracked)
 
 # --- 1. names ---------------------------------------------------------------
 # Snake case where Python's import syntax requires it, kebab everywhere else.
@@ -213,10 +213,11 @@ for path in "${tracked[@]}"; do
       gsub(/\$\{XDG_[A-Z_]+:-[^}]*\}?/, "", line)
       if (line ~ /^[[:space:]]*(#|\/\/)/) next
       # The one exception: the public bootstrap name redirects to the installer
-      # the dotfiles repository owns (docs/conventions.md, "The boundary").
+      # inside the independent user domain of this repository (docs/conventions.md,
+      # the boundary section).
       bootstrap = (path == "hosts/edge/rootfs/usr/share/homelab/Caddyfile" ||
                    path == "hosts/edge/check.sh") &&
-                  line ~ /raw\.githubusercontent\.com\/smores56\/dotfiles\/main\/scripts\/bootstrap\.sh/
+                  line ~ /raw\.githubusercontent\.com\/smores56\/homelab\/main\/user\/scripts\/bootstrap\.sh/
       if (!bootstrap && line ~ /(^|[.\/~])dotfiles([^a-zA-Z0-9_-]|$)/) print FNR "\tdotfiles\t" line
       # A word boundary, not a prefix: `HOMELAB_SECRETS_DIR` starts with HOME
       # and expands nothing of a home directory.
