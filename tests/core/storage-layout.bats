@@ -25,10 +25,30 @@ load ../helpers
     assert_equal "${#dataset_order[@]}" "${#dataset_mount[@]}"
 }
 
-@test "core datasets belong to uid 1000" {
+@test "the operator owns the data plane and the assistant owns its state" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(dataset_owner_for raw/files)" 1000:1000
+    assert_equal "$(dataset_owner_for raw/files)" smores:smores
+    assert_equal "$(dataset_owner_for state/agent-local)" assistant:assistant
+    assert_equal "$(dataset_owner_for state/immich-postgres)" 1000:1000
+}
+
+@test "the data plane root is smores-owned and traversable" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_owner_for raw)" smores:smores
+    assert_equal "$(dataset_mode_for raw)" 0751
+}
+
+@test "the assistant reads the data plane and writes only its two targets" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    assert_equal "$(dataset_acl_for raw/files)" "u:assistant:rX,u:core:rwX,u:smores:rwX"
+    assert_equal "$(path_acl_for /var/srv/files/todos)" \
+        "u:assistant:rwX,u:core:rwX,u:smores:rwX"
+    assert_equal "$(path_acl_for /var/srv/files/notes)" \
+        "u:assistant:rwX,u:core:rwX,u:smores:rwX"
+    assert_equal "$(dataset_acl_for raw/books)" "u:assistant:rX,u:core:rwX,u:smores:rX"
 }
 
 @test "core datasets are unreadable by the tenant" {
@@ -164,9 +184,26 @@ EOF
     # entry with `#effective:r-x` -- which is exactly how the general plane lost
     # its write access. The line order is the property under test.
     chmod_line=$(grep -n 'chmod "$(dataset_mode_for' hosts/server/scripts/init-zpool.sh | head -n1 | cut -d: -f1)
-    acl_line=$(grep -n 'setfacl -R -m "$acl"' hosts/server/scripts/init-zpool.sh | head -n1 | cut -d: -f1)
+    acl_line=$(grep -n 'setfacl -R -P -m "$acl"' hosts/server/scripts/init-zpool.sh | head -n1 | cut -d: -f1)
     [[ -n $chmod_line && -n $acl_line ]]
     [[ $acl_line -gt $chmod_line ]]
+}
+
+@test "init-zpool applies the access and default ACLs in one pass" {
+    run grep -qF 'setfacl -R -P -m "$acl" -d -m "$def"' \
+        hosts/server/scripts/init-zpool.sh
+    assert_success
+}
+
+@test "every path with an access ACL also declares a default" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    for path in "${!path_acl[@]}"; do
+        [[ -n $(path_acl_default_for "$path") ]] || {
+            printf 'no default ACL declared for %s\n' "$path" >&2
+            return 1
+        }
+    done
 }
 
 @test "every dataset with an access ACL also declares a default" {
@@ -226,7 +263,9 @@ EOF
     source hosts/server/scripts/storage-layout.sh
     orphans=''
     for key in "${!dataset_root_owner[@]}" "${!dataset_root_mode[@]}"; do
-        [[ -n ${dataset_mount[$key]:-} ]] || orphans="$orphans $key"
+        [[ -n ${dataset_mount[$key]:-} ]] && continue
+        [[ " ${dataset_roots[*]} " == *" $key "* ]] && continue
+        orphans="$orphans $key"
     done
     [[ -z $orphans ]] || printf 'override on an unknown dataset:%s\n' "$orphans" >&2
     assert_equal "$orphans" ""
@@ -801,12 +840,12 @@ SH
 @test "the target ownership keeps the operator and tenant boundaries" {
     # shellcheck source=/dev/null
     source hosts/server/scripts/storage-layout.sh
-    assert_equal "$(path_owner_for /var/srv)" root:root
-    assert_equal "$(path_mode_for /var/srv)" 0700
+    assert_equal "$(path_owner_for /var/srv)" smores:smores
+    assert_equal "$(path_mode_for /var/srv)" 0751
     assert_equal "$(path_owner_for /srv/github)" smores:smores
     assert_equal "$(path_owner_for /var/srv/wallpapers)" smores:smores
-    assert_equal "$(path_owner_for /var/srv/photos)" 1000:1000
-    assert_equal "$(path_mode_for /var/srv/photos)" 0750
+    assert_equal "$(dataset_owner_for raw/photos)" smores:smores
+    assert_equal "$(dataset_mode_for raw/photos)" 0750
     run test -z "${path_owner[/var/lib/state/apps]:-}"
     assert_success
 }

@@ -13,9 +13,9 @@
 # agent-ui-assistant-password secret.
 #
 # ReadOnly=false is deliberate: OpenCode writes its config, sessions, database
-# and workspace under $HOME (/opt/data). User=1000 is the shared convention and
-# the owner of the dataset, so the runtime runs unprivileged from the start and
-# every capability drops.
+# and workspace under $HOME (/opt/data). User=967:967 is the assistant's own
+# principal, not the shared application uid 1000 and not the coding agent, so
+# the runtime runs unprivileged from the start and every capability drops.
 #
 # /srv/files is the personal data plane (SDLC #995, #1000): one Syncthing folder
 # holding the todo list, the Obsidian notes and the vault, mounted rather than
@@ -44,7 +44,7 @@ Image=ghcr.io/smores56/homelab/assistant:latest
 AutoUpdate=registry
 ContainerName=agent-local
 Network=agent-local.network
-User=1000:1000
+User=967:967
 # The image entrypoint chooses $HOME/opencode/bin/current, then last-good, then
 # the image bootstrap. The server reads its port, password and environment from
 # the seeded service.json under the same HOME.

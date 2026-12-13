@@ -30,6 +30,10 @@ load helpers
     assert_success
 }
 
+@test "no retired agent framework brand remains" {
+    assert_no_retired_agent_brand
+}
+
 @test "every remote action is pinned to a full commit sha" {
     run scripts/check/action-pins.sh
     assert_success

@@ -34,6 +34,15 @@ assert_contains() {
 	fi
 }
 
+# The retired agent framework's name must not return to the tracked tree. The
+# bracketed pattern keeps the assertion from matching its own source, and git
+# grep keeps untracked caches (`.venv`, `node_modules`) out. Both the lint and
+# docs suites call this so a script or a runbook edit is covered.
+assert_no_retired_agent_brand() {
+	run git grep -i -n 'h[e]rmes'
+	assert_output ""
+}
+
 # count_in <file> <pattern>: how many lines carry the pattern. A file the subject
 # never wrote is zero calls, not a reader error.
 count_in() {

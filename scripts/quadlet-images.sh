@@ -53,8 +53,8 @@ app_images=(
   'restic|docker.io/restic/restic:latest'
   # Agent deployments (SDLC #711). agent-model is the local inference server;
   # `server-cuda` is the upstream moving tag for the CUDA server build.
-  # agent-runtime is Hermes with this repository's collector and proxy
-  # code baked in: those programs used to ride the bootc image and be
+  # agent-runtime is the generic Python 3.14 runtime with this repository's
+  # collector code baked in: those programs used to ride the bootc image and be
   # bind-mounted in, which made an agent change an OS rebuild and a reboot.
   # b12602 is the first build carrying the merged Inkling 2 loop architecture
   # (llama.cpp PR #32694, merged 2026-11-20): the previous pin, b12464 of

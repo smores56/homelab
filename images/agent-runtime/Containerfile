@@ -1,20 +1,20 @@
-# smortress agent-runtime: the pinned Hermes runtime plus the programs this
+# smortress agent-runtime: the generic Python runtime plus the programs this
 # repository ships into it.
 #
-# The gateway runs the upstream image untouched. Every other consumer runs our
-# code inside that same image: the collectors and the mail stream, which need the
-# `lib/python/data_plane/` they import. Those used to be installed by the bootc
-# image under `/usr/lib/data-plane` and bind-mounted into the container, which
-# made every change to them an OS image rebuild and a host reboot. They are baked
-# here instead, at the paths the units already name, so `Entrypoint=python3` and
-# `PYTHONPATH=/usr/lib/data-plane/python:/usr/lib/data-plane` resolve with no
-# host mount at all.
+# The coding server, the personal assistant and the collectors all run from
+# this image. It carries the Python data plane and the shell tools those
+# consumers name; it carries no agent framework, no browser and no supervisor.
 #
-# The base is the digest the gateway deployment runs; bumping the runtime moves
-# this digest with it. The modules are listed one by one rather than by glob:
-# a test tree must never reach an image, and a module left off the list is an
-# import error at the first start instead of a silent difference at review time.
-FROM docker.io/nousresearch/hermes-agent@sha256:276d44685c65c0cb2a25f190b63c65c8906f9dc76486fb1c05ae71b5826bda08
+# The base is the pinned Python 3.14 image (Debian trixie): Python 3.14 is the
+# version `pyproject.toml` pins for the data plane, and every tool below is
+# either a Debian package or a checksum-pinned release. The modules are listed
+# one by one rather than by glob: a test tree must never reach an image, and a
+# module left off the list is an import error at the first start instead of a
+# silent difference at review time.
+FROM docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+
+LABEL org.opencontainers.image.base.name="docker.io/library/python:3.14-slim" \
+      org.opencontainers.image.base.digest="sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e"
 
 # The package's tests sit at data_plane/tests beside the code (#1081), so the
 # package root is never copied wholesale: the three module trees below are,
@@ -24,38 +24,76 @@ COPY lib/python/data_plane/__init__.py lib/python/data_plane/model.py \
 COPY lib/python/data_plane/collectors/ /usr/lib/data-plane/python/data_plane/collectors/
 COPY lib/python/data_plane/derived/ /usr/lib/data-plane/python/data_plane/derived/
 
-# The shell the agent now runs (SDLC #995) needs two tools the base lacks. `rg`,
-# `git` and `curl` are already there; `jq` and `gh` are not.
+# The shell the agents run (SDLC #995) needs bash, git, curl, ripgrep, jq and
+# the GitHub CLI; the GitHub capture also needs git-lfs. The coding agent also
+# gets the ordinary build and shell tools a checkout needs -- a compiler,
+# make/cmake, the common dev headers, tmux, less and file -- because it is the
+# consumer that installs and runs language toolchains. The Python base is
+# minimal, so every tool is installed explicitly. `procps` gives the agent's
+# shell `ps`; `passwd` provides useradd for the runtime principal below.
 #
-# `sqlite3` is deliberately NOT installed. The apt CLI links the system
-# libsqlite3 while the image already carries a different one, and the first query
-# answers "SQLite header and source version mismatch" -- measured in this image,
-# not assumed. Python ships the same CLI against the library it actually uses:
-# `python3 -m sqlite3 <db> 'select ...'` prints 3.53.1 here, which is the version
-# worth having. Nothing in the plane needs the apt binary.
+# `sqlite3` is deliberately NOT installed: the apt CLI and Python's bundled
+# SQLite can disagree, and the plane documents `python3 -m sqlite3` instead.
+# Nothing in the plane needs the apt binary.
 #
 # The lists are removed in the same layer so a rebuilt image does not carry an
 # apt index that goes stale between pins.
 #
-# `git-lfs` is not a convenience here: the GitHub capture reads repository history
-# with git, and a history that names large files without git-lfs stores pointers to
-# objects it never fetched while the run reports success (SDLC #1198). It sits in
-# this RUN rather than one of its own so the apt index is fetched once.
+# `git-lfs` is not a convenience here: the GitHub capture reads repository
+# history with git, and a history that names large files without git-lfs stores
+# pointers to objects it never fetched while the run reports success (SDLC
+# #1198). It sits in this RUN rather than one of its own so the apt index is
+# fetched once.
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends jq gh git-lfs; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      bash build-essential ca-certificates cmake curl file git git-lfs gh gzip \
+      iputils-ping jq less libffi-dev libssl-dev libsqlite3-dev openssh-client \
+      openssl passwd pkg-config procps ripgrep tmux unzip xz-utils zlib1g-dev; \
     rm -rf /var/lib/apt/lists/*
+
+# The agent's Python workflows run through uv; the pin and checksum are the
+# same ones scripts/install-ci-tools.sh uses, so the image and the gate run one
+# version.
+ARG UV_VERSION=0.13.8
+ARG UV_SHA256=5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
+RUN set -eux; \
+    curl -fsSLo /tmp/uv.tar.gz \
+      "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz"; \
+    echo "${UV_SHA256}  /tmp/uv.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/uv.tar.gz -C /tmp; \
+    install -m 0755 /tmp/uv-x86_64-unknown-linux-gnu/uv \
+      /tmp/uv-x86_64-unknown-linux-gnu/uvx /usr/local/bin/; \
+    rm -rf /tmp/uv.tar.gz /tmp/uv-x86_64-unknown-linux-gnu; \
+    uv --version
+
+# The image's runtime principal. UID 1000 is the collectors' shared application
+# uid; the coding container maps the host agent onto it with `keep-id`. The
+# assistant is its own 967 principal and uses this image only for its toolchain.
+# The default user stays root so the config seed's chowns work.
+RUN set -eux; \
+    groupadd --gid 1000 agent; \
+    useradd --uid 1000 --gid 1000 --home-dir /opt/data --shell /bin/bash \
+      --no-create-home agent; \
+    install -d -m 0755 -o agent -g agent /opt/data
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH=/opt/data/.local/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WORKDIR /opt/data
 
 # `git` refuses a repository whose owner is not the effective uid. The capture
 # reads restored mirrors whose owner can differ from the container's uid, so the
 # check is cleared explicitly rather than left to the tree's ownership.
 RUN git config --system --add safe.directory '*'
 
-# The agent's todo interface (SDLC #1000): todo.txt-cli 2.14.0 from the pinned
-# release tarball. Debian's todotxt-cli is 2.11.0-2, which still sources
+# The assistant's todo interface (SDLC #1000): todo.txt-cli 2.14.0 from the
+# pinned release tarball. Debian's todotxt-cli is 2.11.0-2, which still sources
 # ./VERSION-FILE from the CWD -- a path the agent can write -- and installs a
 # renamed binary under a second global config (GHSA-pm3w-5f88-pwpq). 2.14.0
-# reads no external VERSION-FILE, and the checksum is the release's own.
+# reads no external VERSION-FILE, and the checksum is the release's own. The
+# coding container does not mount /srv; this wrapper is for the assistant,
+# which mounts the file plane.
 ARG TODOTXT_VERSION=2.14.0
 ARG TODOTXT_SHA256=71a703ecbf79a163f1aa9b831e7ea0e6036cdbb06fdfc6b5c3502b627efb873d
 RUN set -eux; \
@@ -126,9 +164,9 @@ RUN set -eux; \
 
 # The three programs that stop being bootc image content (SDLC #1240): their units
 # run them inside this image, at the names the units already exec, so the .sh
-# suffix goes. Each ships here because the image carries what it needs -- the base
-# has bash, curl, awk, jq and python 3.14.9, and source-watch needs the last of
-# those for its PEP 758 `except A, B:` syntax.
+# suffix goes. Each ships here because the image carries what it needs -- bash,
+# curl, awk, jq and Python 3.14, and source-watch needs the last of those for its
+# PEP 758 `except A, B:` syntax.
 COPY hosts/server/scripts/source-watch.py /usr/libexec/source-watch
 COPY hosts/server/scripts/syncthing-hostcheck.sh /usr/libexec/syncthing-hostcheck
 COPY hosts/server/scripts/agent-config-seed.sh /usr/libexec/agent-config-seed
@@ -140,3 +178,10 @@ RUN chmod 0755 /usr/libexec/source-watch /usr/libexec/syncthing-hostcheck \
 COPY images/agent-runtime/todo.cfg /etc/todo/config
 COPY images/agent-runtime/todo /usr/local/bin/todo
 RUN chmod 0755 /usr/local/bin/todo
+
+# No agent framework or supervisor: every consumer names its own entrypoint
+# (the coding server's opencode, the assistant's script, the collectors'
+# python3). The default just execs the command, which is what the pattern
+# container's `sleep infinity` needs.
+ENTRYPOINT ["/bin/sh", "-c", "exec \"$@\"", "--"]
+CMD []

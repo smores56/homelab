@@ -53,9 +53,8 @@ StartLimitBurst=5
 Image=ghcr.io/smores56/homelab/agent-runtime:latest
 AutoUpdate=registry
 ContainerName=source-watch
-# Entrypoint= replaces the image's, which is a dispatcher into a supervision tree
-# that boots a gateway and would ignore a program it does not know. This is one
-# script and needs none of it.
+# Entrypoint= replaces the image's default argv exec; this is one script and
+# needs none of it.
 Entrypoint=/usr/libexec/source-watch
 Exec=--roots /usr/share/homelab/agent/watch-roots.json --feed /var/lib/state/agent/local/watch/changes.jsonl
 User=1000:1000
