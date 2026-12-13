@@ -205,16 +205,16 @@ declare -A dataset_root_acl=(
   # The assistant reads the data plane; Syncthing and the application plane
   # keep the uid-1000 write/read they already had. The agent has no entry.
   ["raw/files"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
-  ["raw/books"]="u:assistant:rX,u:core:rX,u:smores:rX"
-  ["raw/photos"]="u:assistant:rX,u:core:rX,u:smores:rX"
+  ["raw/books"]="u:assistant:rX,u:core:rwX,u:smores:rX"
+  ["raw/photos"]="u:assistant:rX,u:core:rwX,u:smores:rX"
   ["raw/music"]="u:assistant:rX,u:core:rX,u:smores:rX"
   ["raw/email"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
   ["raw/calendar"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
 )
 declare -A dataset_root_acl_default=(
   ["raw/files"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
-  ["raw/books"]="u:assistant:rX,u:core:rX,u:smores:rX"
-  ["raw/photos"]="u:assistant:rX,u:core:rX,u:smores:rX"
+  ["raw/books"]="u:assistant:rX,u:core:rwX,u:smores:rX"
+  ["raw/photos"]="u:assistant:rX,u:core:rwX,u:smores:rX"
   ["raw/music"]="u:assistant:rX,u:core:rX,u:smores:rX"
   ["raw/email"]="u:assistant:rX,u:core:rwX,u:smores:rwX"
   ["raw/calendar"]="u:assistant:rX,u:core:rwX,u:smores:rwX"

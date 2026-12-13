@@ -48,7 +48,7 @@ load ../helpers
         "u:assistant:rwX,u:core:rwX,u:smores:rwX"
     assert_equal "$(path_acl_for /var/srv/files/notes)" \
         "u:assistant:rwX,u:core:rwX,u:smores:rwX"
-    assert_equal "$(dataset_acl_for raw/books)" "u:assistant:rX,u:core:rX,u:smores:rX"
+    assert_equal "$(dataset_acl_for raw/books)" "u:assistant:rX,u:core:rwX,u:smores:rX"
 }
 
 @test "core datasets are unreadable by the tenant" {
@@ -184,9 +184,26 @@ EOF
     # entry with `#effective:r-x` -- which is exactly how the general plane lost
     # its write access. The line order is the property under test.
     chmod_line=$(grep -n 'chmod "$(dataset_mode_for' hosts/server/scripts/init-zpool.sh | head -n1 | cut -d: -f1)
-    acl_line=$(grep -n 'setfacl -R -m "$acl"' hosts/server/scripts/init-zpool.sh | head -n1 | cut -d: -f1)
+    acl_line=$(grep -n 'setfacl -R -P -m "$acl"' hosts/server/scripts/init-zpool.sh | head -n1 | cut -d: -f1)
     [[ -n $chmod_line && -n $acl_line ]]
     [[ $acl_line -gt $chmod_line ]]
+}
+
+@test "init-zpool applies the access and default ACLs in one pass" {
+    run grep -qF 'setfacl -R -P -m "$acl" -d -m "$def"' \
+        hosts/server/scripts/init-zpool.sh
+    assert_success
+}
+
+@test "every path with an access ACL also declares a default" {
+    # shellcheck source=/dev/null
+    source hosts/server/scripts/storage-layout.sh
+    for path in "${!path_acl[@]}"; do
+        [[ -n $(path_acl_default_for "$path") ]] || {
+            printf 'no default ACL declared for %s\n' "$path" >&2
+            return 1
+        }
+    done
 }
 
 @test "every dataset with an access ACL also declares a default" {

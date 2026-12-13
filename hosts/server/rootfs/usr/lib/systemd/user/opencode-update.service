@@ -4,9 +4,9 @@
 # version in this repository would turn every OpenCode release into an image
 # release, and the phone app is expected to follow the tool.
 #
-# The running server keeps the inode it started with, so an update lands on the
-# next restart and never interrupts a session mid-call. The timer is weekly;
-# `opencode upgrade` is a no-op when the binary is already current.
+# The wrapper proves the candidate in the runtime image, then restarts the
+# server once. The timer is weekly at 04:00; `opencode upgrade` is a no-op when
+# the binary is already current.
 Description=Update the agent's OpenCode installation
 ConditionUser=agent
 ConditionPathExists=%h/.opencode/bin/opencode
@@ -19,11 +19,11 @@ StartLimitBurst=3
 
 [Service]
 Type=oneshot
-# The installer's own method, so the upgrade replaces the home binary rather
-# than looking for a package manager this host does not run. The leading `-`
-# makes the run best-effort: a network failure must not page, because the
-# running server is already serving the old binary.
-ExecStart=-/bin/sh -c 'exec %h/.opencode/bin/opencode upgrade --method curl'
+# The wrapper keeps the previous binary and proves the candidate inside the
+# coding container before restarting the server. The leading `-` makes the run
+# best-effort: a network failure must not page, because the running server is
+# already serving the old binary.
+ExecStart=-/usr/libexec/agent-opencode-update %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container
 # A release download is hundreds of megabytes; the default 90s would fail a
 # slow but healthy upgrade.
 TimeoutStartSec=600

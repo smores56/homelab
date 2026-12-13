@@ -9,6 +9,8 @@
 
 opencode_update=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.service
 opencode_timer=hosts/server/rootfs/usr/lib/systemd/user/opencode-update.timer
+image_update=hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.service
+image_timer=hosts/server/rootfs/usr/lib/systemd/user/agent-image-update.timer
 opencode_serve=hosts/server/scripts/tailscale-serve.sh
 opencode_runbook=hosts/server/runbook.md
 agent_sysusers=hosts/server/rootfs/etc/sysusers.d/agent.conf
@@ -22,9 +24,9 @@ does_not_ship() { ! payload_ships "$sysext_manifest" "$1"; }
 # --- the account the rootless server runs as ---------------------------------
 
 check "the image gives the coding agent its own group" \
-  grep -qx 'g agent -' "$agent_sysusers"
+  grep -qx 'g agent 968' "$agent_sysusers"
 check "the image creates the coding agent outside the owner's group" \
-  grep -qx 'u agent agent "Coding agent" /var/home/agent /usr/sbin/nologin' "$agent_sysusers"
+  grep -qx 'u agent 968:968 "Coding agent" /var/home/agent /usr/sbin/nologin' "$agent_sysusers"
 check "the image creates the agent's private home" \
   grep -qx 'd /var/home/agent 0700 agent agent -' "$agent_tmpfiles"
 check "the image lingers the agent" \
@@ -32,19 +34,28 @@ check "the image lingers the agent" \
 
 # --- the updater -------------------------------------------------------------
 
-check "the OpenCode update service is the installer's own upgrade" \
-  grep -qx "ExecStart=-/bin/sh -c 'exec %h/.opencode/bin/opencode upgrade --method curl'" "$opencode_update"
+check "the OpenCode update service runs the verified wrapper" \
+  grep -qx 'ExecStart=-/usr/libexec/agent-opencode-update %h/.opencode/bin/opencode %h/.config/containers/systemd/agent-coding.container' "$opencode_update"
+check "the extension ships the OpenCode update wrapper" \
+  payload_ships "$sysext_manifest" /usr/libexec/agent-opencode-update
 check "the OpenCode update service pins the agent" \
   grep -qx 'ConditionUser=agent' "$opencode_update"
 check "the OpenCode update timer fires weekly" \
   grep -qx 'OnCalendar=Sun \*-\*-\* 04:00:00' "$opencode_timer"
 check "the OpenCode update timer pins the agent" \
   grep -qx 'ConditionUser=agent' "$opencode_timer"
+check "the runtime image update runs podman auto-update" \
+  grep -qx 'ExecStart=/usr/bin/podman auto-update' "$image_update"
+check "the runtime image update timer is weekly" \
+  grep -qx 'OnCalendar=Sun \*-\*-\* 05:00:00' "$image_timer"
+check "the runtime image update pins the agent" \
+  grep -qx 'ConditionUser=agent' "$image_timer"
 
 # --- the payload and its enablement ------------------------------------------
 
 missing=
-for unit in opencode-update.service opencode-update.timer; do
+for unit in opencode-update.service opencode-update.timer \
+  agent-image-update.service agent-image-update.timer; do
   payload_ships "$sysext_manifest" "/usr/lib/systemd/user/$unit" || missing+="$unit "
 done
 if [[ -z $missing ]]; then
@@ -54,6 +65,8 @@ else
 fi
 check "the image enables the OpenCode update timer" \
   grep -qxF 'L /etc/systemd/user/timers.target.wants/opencode-update.timer - - - - /usr/lib/systemd/user/opencode-update.timer' "$agent_tmpfiles"
+check "the image enables the runtime image update timer" \
+  grep -qxF 'L /etc/systemd/user/timers.target.wants/agent-image-update.timer - - - - /usr/lib/systemd/user/agent-image-update.timer' "$agent_tmpfiles"
 
 # --- the retired direct server ----------------------------------------------
 

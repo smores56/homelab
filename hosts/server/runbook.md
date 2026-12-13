@@ -1677,17 +1677,18 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:49376/
 Three containers answer `Up`: the model server, the TinyFish MCP proxy and the
 personal assistant. The assistant is an OpenCode server serving its session API
 and WebUI from the entrypoint's volume-resident binary; the image bootstrap is
-the fallback. The datasets must be `1000:1000 0750` and the seeded files `0600`
-before the assistant starts. A `Permission denied` under `/opt/data` means a
-restore left the tree root-owned: `chown -R 1000:1000` it, never widen the mode.
+the fallback. The data plane is `smores:smores` and the assistant state is
+`assistant:assistant`, both `0750`; the app-owned feeds and media stay
+`1000:1000`. A `Permission denied` under `/opt/data` means a restore left the
+tree root-owned: `chown -R assistant:assistant` it, never widen the mode.
 
-A template change does not reach an already-seeded deployment, because
-`opencode.json` and `AGENTS.md` are copied in once and never rewritten.
-`service.json` is the exception: the seed unit refreshes it at every boot. The
+A template change reaches an already-seeded deployment at the next boot: the
+seed installs `opencode.json` and `AGENTS.md` `0444` every time, replacing an
+edit to the live copy. `service.json` is refreshed the same way. The
 local model authenticates nothing, so the OpenCode login shell is the proof.
 
 The template also fixes the assistant's surface: policies deny every provider
-except `local`, every MCP server except `tinyfish` and `agent-media`, every
+except `local`, every MCP server except `tinyfish`, every
 skill, and the browser, rune, subagent and direct-web tools; the built-in
 build, plan, general and explore agents are disabled. Policies apply after a
 client's session approvals, so the desktop app cannot grant the browser to an
@@ -3263,10 +3264,11 @@ drill=/var/lib/restic/ssd/drill
 for unit in files photos books music wallpapers github feeds agent-local agent-media; do
   sudo RESTIC_IMAGE="$restic_image" /usr/libexec/restic-restore-drill ssd "$unit" --target "$drill/$unit"
 done
-# The owner is the table's per dataset: uid 1000 for everything except the
-# operator's trees and the capture archive.
-sudo chown -R 1000:1000 "$drill"/{files,photos,books,music,feeds,agent-local,agent-media}
-sudo chown -R smores:smores "$drill"/{wallpapers,github}
+# The table's owners: smores for the data plane and capture archive, the
+# assistant for its state, and uid 1000 for the app-owned feeds and media.
+sudo chown -R smores:smores "$drill"/{files,photos,books,music,wallpapers,github}
+sudo chown -R assistant:assistant "$drill/agent-local"
+sudo chown -R 1000:1000 "$drill"/{feeds,agent-media}
 sudo chcon -R -t container_file_t "$drill"
 ```
 
@@ -3835,8 +3837,12 @@ coding server is not a reader of the personal data plane. The agent works in
 its own checkouts under its home. The old direct `opencode.service` is masked
 for the agent so it cannot start a second listener. The binary is the agent's
 own (`~/.opencode/bin/opencode`, installed with OpenCode's curl installer and
-upgraded by `opencode upgrade`); the Quadlet mounts the agent home into the
-generic runtime image, so the dynamically linked binary finds its libc.
+refreshed weekly by `agent-opencode-update`); the wrapper proves the candidate
+inside the runtime image and restores `opencode.last-good` if it cannot run or
+serve. The Quadlet mounts the agent home into the generic runtime image, so the
+dynamically linked binary finds its libc. A second weekly timer runs
+`podman auto-update` in the agent's rootless store, and the Quadlet's
+`AutoUpdate=registry` restarts the container when the runtime tag moves.
 `serve --service` reads `~/.config/opencode/service.json` for the port, the
 password and the provider environment. Serve terminates TLS for `svc:agent` and
 forwards to `127.0.0.1:49374`.
@@ -3848,9 +3854,11 @@ store itself. The user split and the two mounts are the boundary, and the
 sandbox claim is not one this host makes.
 
 Rootless podman needs a subordinate UID/GID range for the agent; the dotfiles
-installer adds `524288-589823` when `/etc/subuid`/`/etc/subgid` have no `agent`
-entry. If the agent's rootless store was created under a different graph driver
-(the `overlay overwritten by vfs` warning), reset that empty store once:
+installer adds the next free 65536 block after every existing range when
+`/etc/subuid`/`/etc/subgid` have no `agent` entry, so the agent never shares the
+owner's mapping. If the agent's rootless store was created under a different
+graph driver (the `overlay overwritten by vfs` warning), reset that empty store
+once:
 
 ```sh
 sudo -u agent -H env -C /var/home/agent HOME=/var/home/agent \
@@ -3871,10 +3879,11 @@ The Service is declared in `tofu/tailscale.tf`; apply the tailnet policy before
 the host's reconciler runs, or the first advertise fails until the Service
 exists.
 
-The image's sysusers/tmpfiles create the `agent` and `assistant` accounts with
-their own groups and homes; the owner's home mode, the `~/Documents` ACL, the
-binary, the service config and the Quadlet come from the dotfiles repo's
-`install-agent-account.sh`, run as root. The owner's `~/Repos` is not shared.
+The image's sysusers/tmpfiles create the `agent` (uid/gid 968) and `assistant`
+(uid/gid 967) accounts with their own groups and homes; the owner's home mode,
+the `~/Documents` ACL, the binary, the service config and the Quadlet come from
+the dotfiles repo's `install-agent-account.sh`, run as root. The owner's
+`~/Repos` is not shared.
 Stop a manually started `opencode serve` before the installer: it is not a
 unit, so the script can stop the old units but not that process, and the
 Quadlet cannot publish `49374` while it holds the port. `ss -ltn | grep 49374`
@@ -3886,8 +3895,9 @@ one-time recursive chown before the assistant's next boot.
 Review the scripts first: they live in the owner's dotfiles checkout, which
 the agent cannot write. The boundary is the Unix user split, not a data UID.
 
-The assistant's move to uid 967 is a one-time ownership migration. Stop the
-assistant and Syncthing, run the migration, then start them again:
+The assistant's move to uid 967 is a one-time ownership migration. The script
+stops the assistant, Syncthing, the application containers and the collector
+writers itself, then starts them again after the ACL pass:
 
 ```sh
 sudo hosts/server/scripts/migrate-agent-home-isolation.sh --dry-run

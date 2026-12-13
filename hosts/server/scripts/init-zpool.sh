@@ -101,8 +101,12 @@ for key in "${dataset_roots[@]}"; do
     # so a failure here stops the boot rather than leaving a tree a consumer
     # cannot use while everything still looks healthy.
     if acl=$(dataset_acl_for "$key") && [[ -n $acl ]]; then
-      setfacl -R -m "$acl" -- "$mountpoint"
-      setfacl -R -m "$(dataset_acl_default_for "$key")" -- "$mountpoint"
+      def=$(dataset_acl_default_for "$key")
+      [[ -n $def ]] || {
+        echo "init-zpool: no default ACL for $key" >&2
+        exit 1
+      }
+      setfacl -R -P -m "$acl" -d -m "$def" -- "$mountpoint"
     fi
     # A dataset with a quota in the table gets it at first boot; the applier
     # re-asserts it at every deploy.
@@ -126,8 +130,12 @@ for key in "${raw_merge_order[@]}"; do
   chown "$(dataset_owner_for "$key")" -- "$path"
   chmod "$(dataset_mode_for "$key")" -- "$path"
   if acl=$(dataset_acl_for "$key") && [[ -n $acl ]]; then
-    setfacl -R -m "$acl" -- "$path"
-    setfacl -R -m "$(dataset_acl_default_for "$key")" -- "$path"
+    def=$(dataset_acl_default_for "$key")
+    [[ -n $def ]] || {
+      echo "init-zpool: no default ACL for $key" >&2
+      exit 1
+    }
+    setfacl -R -P -m "$acl" -d -m "$def" -- "$path"
   fi
   if quota=$(project_quota_for "$path") && [[ -n $quota ]] && ! mountpoint -q "$path"; then
     project=$(project_id_for "$path")
@@ -156,8 +164,12 @@ done
 for path in "${!path_acl[@]}"; do
   [[ -e $path ]] || continue
   if acl=$(path_acl_for "$path") && [[ -n $acl ]]; then
-    setfacl -R -m "$acl" -- "$path"
-    setfacl -R -m "$(path_acl_default_for "$path")" -- "$path"
+    def=$(path_acl_default_for "$path")
+    [[ -n $def ]] || {
+      echo "init-zpool: no default ACL for $path" >&2
+      exit 1
+    }
+    setfacl -R -P -m "$acl" -d -m "$def" -- "$path"
   fi
 done
 
